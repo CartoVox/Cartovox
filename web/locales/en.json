@@ -34745,6 +34745,7 @@
     "Years {min}–{max}. Bars show explicit durations; dots mark events without an end year. Persistent consequences remain recorded in the event.": "Years {min}–{max}. Bars show explicit durations; dots mark events without an end year. Persistent consequences remain recorded in the event.",
     "Years {min}–{max}. Bars show how long events lasted; dots mark events with no end year. Lasting effects stay noted in each event.": "Years {min}–{max}. Bars show how long events lasted; dots mark events with no end year. Lasting effects stay noted in each event.",
     "Years {min}–{max}. Each bar runs from birth to death; round dots are Chronicle events, square dots are dated scenes.": "Years {min}–{max}. Each bar runs from birth to death; round dots are Chronicle events, square dots are dated scenes.",
+    "Years {span}": "Years {span}",
     "Yellow": "Yellow",
     "Yellow dwarf, as the Sun (G)": "Yellow dwarf, as the Sun (G)",
     "Yellow-white star (F)": "Yellow-white star (F)",

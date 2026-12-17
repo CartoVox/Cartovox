@@ -28,6 +28,9 @@
   // The result card's words in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // A history year as the world's calendar writes it (web/world-calendar.js,
+  // FK-12): "1204 TA"; with no eras set, the year as it is.
+  const calendarYear = year => globalThis.AtlasWorldCalendar?.year?.(year) ?? year;
   // A sentence the server wrote, from the message it sent beside its
   // English (world/ui_text.py); that English without one.
   const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say?.(message, english)
@@ -115,9 +118,10 @@
   }
   function journeyCsv(result) {
     const rows = [
-      ['From', 'To', 'Mode', 'Season', 'Route', 'Party size', 'Year', 'History branch', 'History basis', 'Distance (km)', 'Days'],
+      ['From', 'To', 'Mode', 'Season', 'Route', 'Party size', 'Year', 'Calendar year', 'History branch', 'History basis', 'Distance (km)', 'Days'],
       [result.start?.name, result.end?.name, result.mode_label, result.season_label,
         result.profile_label || 'Balanced', result.party_size || 4, result.year,
+        result.year === null || result.year === undefined ? '' : calendarYear(result.year),
         result.history_branch || 'canon', result.history?.basis || 'current_world', result.distance_km, result.travel_days],
       [],
       ['First day', 'Last day', 'Entry', 'Ground', 'Latitude', 'Longitude', 'Distance (km)', 'Journal'],
@@ -172,7 +176,7 @@
     const title = `${result.start?.name || 'Start'} → ${result.end?.name || 'End'}`;
     const dated = result.year !== null && result.year !== undefined;
     const summary = [result.mode_label, result.season_label, result.profile_label || 'Balanced',
-      `${result.party_size || 4} travellers`, dated ? `Year ${result.year} · ${result.history?.branch_title || result.history_branch || 'Canon'} (${result.history_branch || 'canon'}) · ${result.history?.basis || 'canon'} · ${result.history?.status || 'unknown'}` : 'Current saved world']
+      `${result.party_size || 4} travellers`, dated ? `Year ${calendarYear(result.year)} · ${result.history?.branch_title || result.history_branch || 'Canon'} (${result.history_branch || 'canon'}) · ${result.history?.basis || 'canon'} · ${result.history?.status || 'unknown'}` : 'Current saved world']
       .filter(Boolean).join(' · ');
     const note = `${summary}; ${result.distance_km} km in ${result.travel_days} days. Coordinates are this world's own `
       + `degrees; its radius is ${localeNumber(Math.round(radius))} km, so a tool that assumes Earth `
@@ -1189,7 +1193,7 @@
       el.assumptionsSummary.textContent = [
         optionLabel(el.season), optionLabel(el.profile),
         t('party of {size}', { size }),
-        el.year?.value ? t('year {year} · {branch}', { year: el.year.value, branch: optionLabel(el.historyBranch) })
+        el.year?.value ? t('year {year} · {branch}', { year: calendarYear(el.year.value), branch: optionLabel(el.historyBranch) })
           : t('Current world'),
         el.setOut?.value ? t('sets out on day {day}', { day: el.setOut.value }) : '',
       ].filter(Boolean).join(' · ');
@@ -2004,13 +2008,13 @@
       if (!dated || result.scope === 'region' || !(Number(result.departure_day) >= 1)) return '';
       const legs = Array.isArray(result.year_legs) ? result.year_legs : [];
       if (legs.length > 1) {
-        const rows = legs.map(leg => `<li><strong>${escapeHtml(t('Year {year}', { year: leg.year }))}</strong><span>${escapeHtml(t('{days} days', { days: deviceNumber(Number(leg.travel_days)) }))} · ${escapeHtml(displayUnit('distance-km', leg.distance_km, 0))}</span></li>`).join('');
+        const rows = legs.map(leg => `<li><strong>${escapeHtml(t('Year {year}', { year: calendarYear(leg.year) }))}</strong><span>${escapeHtml(t('{days} days', { days: deviceNumber(Number(leg.travel_days)) }))} · ${escapeHtml(displayUnit('distance-km', leg.distance_km, 0))}</span></li>`).join('');
         return `<article class="travel-history-summary travel-year-legs" data-travel-year-legs><strong data-i18n="By year">By year</strong><ul>${rows}</ul>
           <p data-i18n="The journey is still under way when the year turns, so from where the party stands then it goes on by the new year’s roads and borders.">The journey is still under way when the year turns, so from where the party stands then it goes on by the new year’s roads and borders.</p></article>`;
       }
       const note = result.mode === 'ship'
         ? t('At sea there are no roads or borders, so a sailing keeps its departure year throughout.')
-        : t('The journey arrives before the year turns, so it is read in year {year} throughout.', { year: result.year });
+        : t('The journey arrives before the year turns, so it is read in year {year} throughout.', { year: calendarYear(result.year) });
       return `<p class="travel-estimate-note" data-travel-year-legs>${escapeHtml(note)}</p>`;
     }
 
@@ -2229,7 +2233,7 @@
         ${isShip ? doorToDoorMarkup(result.door_to_door) : ''}
         ${wayMarkup(result)}
         ${supplies.resupply_warning ? `<p class="travel-summary-warning">${escapeHtml(readingWords(supplies.resupply_warning))}</p>` : ''}
-        ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>${escapeHtml(t('Year {year}', { year: result.history.year }))} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}
+        ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>${escapeHtml(t('Year {year}', { year: calendarYear(result.history.year) }))} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}
         ${yearLegsMarkup(result, dated)}`;
       if (el.overview) el.overview.hidden = false;
       desk?.shown();
@@ -2295,6 +2299,9 @@
           ? state.campaignData.active_id || '' : '';
         const single = campaignId ? { ...rest, campaign_id: campaignId } : rest;
         const world = encodeURIComponent(state.activeWorldId);
+        // The result card writes its years in the world's calendar, so the
+        // calendar is read (once per world) alongside the route.
+        const calendarRead = Promise.resolve(globalThis.AtlasWorldCalendar?.load?.(state.activeWorldId)).catch(() => null);
         const { response, result } = await trackWork(async () => {
           const answer = itinerary
             ? await request(`/api/worlds/${world}/travel/itinerary`, {
@@ -2334,6 +2341,8 @@
           }
           return;
         }
+        await calendarRead;
+        if (version !== solveVersion) return;
         if (result.itinerary) renderItinerary(result);
         else renderTravelRoute(result);
         if (el.note && !wildSuggestion) {
@@ -2434,6 +2443,8 @@
       pickStart: () => setPicking(picking === 'start' ? null : 'start'),
       pickEnd: () => setPicking(picking === 'end' ? null : 'end'),
       assumptions: () => { syncAssumptions(); syncResultState(); },
+      // An era renamed in the Chronicle rewrites the assumptions' year.
+      calendar: () => syncAssumptions(),
       mode: () => { syncRimSpeed(); syncResultState(); },
       history: () => {
         // A repeated change event for the same year must not discard a route
@@ -2581,6 +2592,7 @@
       el.setOut?.addEventListener('input', handlers.assumptions);
       el.historyBranch?.addEventListener('change', handlers.history);
       doc.addEventListener?.('keydown', handlers.key);
+      globalThis.addEventListener?.('cartovox:world-calendar-changed', handlers.calendar);
       el.map?.addEventListener('wheel', viewHandlers.wheel, { passive: false });
       el.stage?.addEventListener('pointerdown', viewHandlers.pointerDown);
       el.stage?.addEventListener('pointermove', viewHandlers.pointerMove);
@@ -2625,6 +2637,7 @@
       el.setOut?.removeEventListener('input', handlers.assumptions);
       el.historyBranch?.removeEventListener('change', handlers.history);
       doc.removeEventListener?.('keydown', handlers.key);
+      globalThis.removeEventListener?.('cartovox:world-calendar-changed', handlers.calendar);
       setPicking(null);
       el.map?.removeEventListener('wheel', viewHandlers.wheel);
       el.stage?.removeEventListener('pointerdown', viewHandlers.pointerDown);

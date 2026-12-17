@@ -997,11 +997,17 @@ def patch_history_calendar(_world_id: str, world_dir: str, body: Body,
     from world.calendar_eras import CalendarErasConflict, save
     from world.document_lock import DocumentBusy
     try:
-        return JsonResponse(save(world_dir, body or {}))
+        saved = save(world_dir, body or {})
     except (DocumentBusy, CalendarErasConflict) as exc:
         return JsonResponse(error_body(exc), 409)
     except (OSError, TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
+    # The codex vault's Sky pages date their Chronicle events in this
+    # calendar; a built vault's pages are rewritten (its chart is not).
+    from world.sky_lore import VAULT_DIR, write_vault_pages
+    if os.path.isdir(os.path.join(world_dir, "codex", "_generated", VAULT_DIR)):
+        write_vault_pages(world_dir, pages_only=True)
+    return JsonResponse(saved)
 
 
 def patch_history_pins(_world_id: str, world_dir: str, body: Body,

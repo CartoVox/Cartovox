@@ -30,18 +30,29 @@
     return held?.activeWorldId || '';
   }
 
-  function formatAxisTick(year, spanYears, yearDays) {
+  /* A history year as the world's calendar writes it (web/world-calendar.js,
+     FK-12): "1204 TA"; with no eras set, the year as it is. */
+  const calendar = () => globalThis.AtlasWorldCalendar;
+  const calendarYear = year => calendar()?.year?.(year) ?? year;
+
+  /* An axis tick: "Y200" (or "1204 TA" in the world's calendar), with its
+     month or day when zoomed close. */
+  function formatAxisTick(year, spanYears, yearDays, written = calendarYear) {
+    const mark = whole => {
+      const shown = written(whole);
+      return shown === whole || shown === String(whole) ? `Y${whole}` : String(shown);
+    };
     if (spanYears <= 0.2) {
       const whole = Math.floor(year);
       const day = Math.max(1, Math.round((year - whole) * yearDays) + 1);
-      return `Y${whole} d${day}`;
+      return `${mark(whole)} d${day}`;
     }
     if (spanYears <= 10) {
       const whole = Math.floor(year);
       const month = Math.min(12, Math.max(1, Math.floor((year - whole) * 12) + 1));
-      return `Y${whole} m${month}`;
+      return `${mark(whole)} m${month}`;
     }
-    return `Y${Math.round(year)}`;
+    return mark(Math.round(year));
   }
 
 
@@ -295,11 +306,12 @@
     }
 
     function yearsText(item) {
-      const from = Math.round(item.start_year), to = Math.round(item.end_year);
-      if (item.kind === 'realm') {
-        return to - from <= 1 ? t('Year {year}', {year: from}) : t('Years {from}–{to}', {from, to: to - 1});
-      }
-      return to - from <= 1 ? t('Year {year}', {year: from}) : t('Years {from}–{to}', {from, to});
+      const from = Math.round(item.start_year);
+      const to = Math.round(item.end_year) - (item.kind === 'realm' ? 1 : 0);
+      if (to - from <= (item.kind === 'realm' ? 0 : 1)) return t('Year {year}', {year: calendarYear(from)});
+      // In the world's calendar one era's mark is written once: "1204–1300 TA".
+      if (calendar()?.eras?.().length) return t('Years {span}', {span: calendar().span(from, to)});
+      return t('Years {from}–{to}', {from, to});
     }
 
     function zoomTo(lo, hi) {
@@ -359,7 +371,9 @@
         + ` data-mt-item="${esc(item.id)}" tabindex="0" role="button" aria-pressed="${item.id === selectedId}"${extra}>`
         + `<title>${esc(`${item.title} · ${yearsText(item)}${item.subtitle ? ' · ' + (item.lane === 'cities' ? item.subtitle : t(item.subtitle)) : ''}`)}</title>${inner}</g>`;
 
-      for (const era of eras) {
+      for (const held of eras) {
+        // Living History's "Years 0–99: …" titles in the world's calendar.
+        const era = {...held, title: calendar()?.eraTitle?.(held.title) ?? held.title};
         const x1 = Math.max(plotLeft, xOf(era.start_year)), x2 = Math.min(plotRight, xOf(era.end_year));
         if (x2 - x1 < 2) continue;
         const label = eraLabel(era.title, yearsText(era), x2 - x1 - 12, measure);
@@ -493,8 +507,11 @@
       if (!worldId) return;
       if (statusEl) statusEl.textContent = t('Loading multi-track timeline…');
       try {
+        // The axis and the spans write their years in the world's calendar.
+        const calendarRead = Promise.resolve(calendar()?.load?.(worldId)).catch(() => null);
         const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/multitrack-timeline`);
         const body = await res.json();
+        await calendarRead;
         if (!res.ok) throw new Error(body.error || t('Could not load timeline.'));
         data = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
         if (!(data.items || []).some(row => row.id === selectedId)) selectedId = '';
@@ -559,6 +576,8 @@
     fitBtn?.addEventListener('click', fitAll);
     svg?.addEventListener('click', event => { choose(event.target); });
     doc.defaultView?.addEventListener?.('resize', () => { resetWidths(); if (dialog.open) render(); });
+    // An era renamed in the Chronicle redraws the open timeline's years.
+    doc.defaultView?.addEventListener?.('cartovox:world-calendar-changed', () => { resetWidths(); if (dialog.open) render(); });
     svg?.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       if (choose(event.target)) event.preventDefault();

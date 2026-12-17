@@ -365,11 +365,28 @@ def test_a_journey_downloads_as_csv_with_its_header_and_one_row_per_entry():
     """)
     output = subprocess.run([NODE, "-e", source], capture_output=True, check=True).stdout.decode("utf-8")
     lines = output.split("\r\n")  # RFC 4180 line endings
-    assert lines[0] == "From,To,Mode,Season,Route,Party size,Year,History branch,History basis,Distance (km),Days"
-    assert lines[1] == 'Highport,"Vale, End",On foot,Typical year,Balanced,13,50,other-line,alternate,120,5'
+    assert lines[0] == "From,To,Mode,Season,Route,Party size,Year,Calendar year,History branch,History basis,Distance (km),Days"
+    assert lines[1] == 'Highport,"Vale, End",On foot,Typical year,Balanced,13,50,50,other-line,alternate,120,5'
     assert lines[3].startswith("First day,Last day,Entry,Ground,Latitude,Longitude")
     assert lines[4] == '1,2,Days 1–2,Temperate forest,37.5,-77.5,54.2,"Through ""old"" woods; a river to ford."'
     assert len([line for line in lines[4:] if line]) == 2
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_journeys_csv_and_gpx_write_its_year_in_the_world_calendar():
+    """FK-12: with eras set the CSV keeps the history year for tools and adds
+    the calendar's ("1254 TA"); the GPX description reads the calendar's."""
+    source = textwrap.dedent(f"""
+        globalThis.AtlasWorldCalendar = {{ year: y => `${{Number(y) + 1204}} TA` }};
+        const travel = require({json.dumps((WEB / "travel.js").as_posix())});
+        const r = {{ start: {{ name: 'Highport' }}, end: {{ name: 'Vale' }}, mode: 'foot', mode_label: 'On foot',
+          season_label: 'Typical year', distance_km: 120, travel_days: 5, year: 50,
+          route: {{ coordinates: [[0, 0], [1, 1]] }}, journal: [] }};
+        process.stdout.write(JSON.stringify({{ csv: travel.journeyCsv(r), gpx: travel.journeyGpx(r) }}));
+    """)
+    out = json.loads(subprocess.run([NODE, "-e", source], capture_output=True, check=True).stdout.decode("utf-8"))
+    assert out["csv"].split("\r\n")[1].split(",")[6:8] == ["50", "1254 TA"]
+    assert "Year 1254 TA · " in out["gpx"] and "Year 50 " not in out["gpx"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

@@ -568,11 +568,15 @@ def _say(value: Any) -> str:
 def vault_pages(world_dir: str) -> Dict[str, bytes]:
     """The Sky folder's pages (path inside it to bytes): one a figure and
     the Night sky overview, which embeds the star chart."""
+    from . import calendar_eras
     from .codex import properties_lines
     state = _state(world_dir)
     # The faiths and events are read only when a lore names some.
     linked = any(row["lore"].get("faiths") or row["lore"].get("events") for row in state["figures"])
     links = _links(world_dir) if linked else {"faiths": [], "events": []}
+    # The history's years as the world's calendar writes them ("Year 1204
+    # TA", world/calendar_eras.py, FK-12), read when a page dates an event.
+    reckoning: Any = False
     faiths = {row["id"]: row["name"] for row in links["faiths"]}
     events = {row["id"]: row for row in links["events"]}
     titles = page_titles(state["figures"])
@@ -605,8 +609,11 @@ def vault_pages(world_dir: str) -> Dict[str, bytes]:
         dated = [events[key] for key in lore.get("events") or [] if key in events]
         if dated:
             lines += ["## In the Chronicle", ""]
+            if reckoning is False:
+                reckoning = calendar_eras.load(world_dir)
             for event in dated:
-                when = f"Year {event['year']}: " if event.get("year") is not None else ""
+                when = (f"Year {calendar_eras.label(reckoning, event['year'])}: "
+                        if event.get("year") is not None else "")
                 lines.append(f"- {when}{event['title']}")
             lines.append("")
         files[f"{titles[str(row['id'])]}.md"] = ("\n".join(lines).rstrip() + "\n").encode("utf-8")
@@ -628,12 +635,14 @@ def vault_pages(world_dir: str) -> Dict[str, bytes]:
     return files
 
 
-def write_vault_pages(world_dir: str) -> List[str]:
+def write_vault_pages(world_dir: str, *, pages_only: bool = False) -> List[str]:
     """The Sky folder of ``codex/_generated``: a page each figure, the Night
     sky page and its chart; a page for a figure since deleted goes. A file
     is written only where it changed, and the chart drawn only when the sky
-    it is drawn from did (a lore save draws nothing). Returns the files the
-    folder holds; none for a world whose sky cannot be read."""
+    it is drawn from did (a lore save draws nothing). ``pages_only`` leaves
+    the chart alone: a world calendar save rewrites only the pages' years.
+    Returns the files the folder holds; none for a world whose sky cannot
+    be read."""
     from .windows_safe import atomic_write_bytes
     folder = os.path.join(world_dir, "codex", "_generated", VAULT_DIR)
     if not os.path.isdir(os.path.dirname(folder)):
@@ -646,30 +655,31 @@ def write_vault_pages(world_dir: str) -> List[str]:
     chart = os.path.join(folder, CHART_FILE)
     relative = os.path.relpath(chart, world_dir)
     receipt = None
-    try:
-        import matplotlib
-        from . import star_chart
-        from .publication_cache import input_digest
-        from .publication_reuse import PublicationReuse
-        data = star_chart.catalogue(world_dir)
-        months = star_chart._month_ticks(data["cfg"])
-        title = star_chart._world_name(world_dir)
-        options = ("both", "png", "night", "en", 150.0, None)
-        reuse = PublicationReuse(world_dir, name="vault-star-chart")
-        # These are the exact inputs passed to the renderer. In particular,
-        # ground-only changes to world_data.npz need not redraw the sky.
-        # Use the existing product receipt to verify the PNG on disk.
-        # Constellation prose belongs to the Markdown page, not to its ink.
-        figures = [(row["name"], row["edges"], row.get("colour"))
-                   for row in data["figures"]]
-        rendering = {name: str(value) for name, value in matplotlib.rcParams.items()}
-        key = reuse.key(input_digest((title, months, options, data["stars"], figures,
-                                      data["ecliptic"], data["moon_path"], rendering)))
-        if not reuse.can_keep("sky chart", key, [relative]):
-            files[CHART_FILE] = star_chart._draw_catalogue(data, months, title, *options)
-            receipt = reuse, key
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
+    if not pages_only:
+        try:
+            import matplotlib
+            from . import star_chart
+            from .publication_cache import input_digest
+            from .publication_reuse import PublicationReuse
+            data = star_chart.catalogue(world_dir)
+            months = star_chart._month_ticks(data["cfg"])
+            title = star_chart._world_name(world_dir)
+            options = ("both", "png", "night", "en", 150.0, None)
+            reuse = PublicationReuse(world_dir, name="vault-star-chart")
+            # These are the exact inputs passed to the renderer. In particular,
+            # ground-only changes to world_data.npz need not redraw the sky.
+            # Use the existing product receipt to verify the PNG on disk.
+            # Constellation prose belongs to the Markdown page, not to its ink.
+            figures = [(row["name"], row["edges"], row.get("colour"))
+                       for row in data["figures"]]
+            rendering = {name: str(value) for name, value in matplotlib.rcParams.items()}
+            key = reuse.key(input_digest((title, months, options, data["stars"], figures,
+                                          data["ecliptic"], data["moon_path"], rendering)))
+            if not reuse.can_keep("sky chart", key, [relative]):
+                files[CHART_FILE] = star_chart._draw_catalogue(data, months, title, *options)
+                receipt = reuse, key
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
     for name in os.listdir(folder):
         if name.endswith(".md") and name not in files:
             os.remove(os.path.join(folder, name))

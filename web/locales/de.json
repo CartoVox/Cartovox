@@ -34745,6 +34745,7 @@
     "Years {min}–{max}. Bars show explicit durations; dots mark events without an end year. Persistent consequences remain recorded in the event.": "Jahre {min}–{max}. Balken zeigen ausdrückliche Dauern; Punkte markieren Ereignisse ohne Endjahr. Dauerhafte Folgen bleiben im Ereignis verzeichnet.",
     "Years {min}–{max}. Bars show how long events lasted; dots mark events with no end year. Lasting effects stay noted in each event.": "Jahre {min}–{max}. Balken zeigen, wie lange Ereignisse dauerten; Punkte markieren Ereignisse ohne Endjahr. Bleibende Folgen sind im Ereignis vermerkt.",
     "Years {min}–{max}. Each bar runs from birth to death; round dots are Chronicle events, square dots are dated scenes.": "Jahre {min}–{max}. Jeder Balken reicht von der Geburt bis zum Tod; runde Punkte sind Chronik-Ereignisse, eckige Punkte datierte Szenen.",
+    "Years {span}": "Jahre {span}",
     "Yellow": "Gelb",
     "Yellow dwarf, as the Sun (G)": "Gelber Zwerg wie die Sonne (G)",
     "Yellow-white star (F)": "Gelbweißer Stern (F)",

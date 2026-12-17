@@ -153,3 +153,19 @@ def test_an_era_too_long_for_its_strip_still_says_which_era_it_is():
     ''')
     assert out == ['Years 200–299: The Red Cough of Seladolen', 'The Red Cough of Seladolen',
                    'Years 200–300', '', 'Years 1–2']
+
+
+def test_the_axis_writes_its_years_in_the_world_calendar_and_is_unchanged_unset():
+    # FK-12: with eras set the ticks read "1299 TA m7" and "1 FoA", not "Y95".
+    calendar = Path(MODULE).with_name('world-calendar.js')
+    out = run_commonjs(MODULE, f'''
+      globalThis.addEventListener = () => {{}};
+      const cal = require({json.dumps(str(calendar))});
+      cal._set({{eras: [{{name: 'the Third Age', short: 'TA', start: 0, first: 1204}},
+                        {{name: 'the Fourth Age', short: 'FoA', start: 96, first: 1}}]}});
+      const set = [api.formatAxisTick(95.5, 5, 365), api.formatAxisTick(96, 500, 365),
+                   api.formatAxisTick(10.01, 0.1, 365)];
+      cal._set({{eras: []}});
+      return [set, [api.formatAxisTick(95.5, 5, 365), api.formatAxisTick(96, 500, 365)]];
+    ''')
+    assert out == [['1299 TA m7', '1 FoA', '1214 TA d5'], ['Y95 m7', 'Y96']]

@@ -266,3 +266,29 @@ def test_library_search_finds_untouched_generated_constellations(world, monkeypa
     assert sky_lore.names_index(world) == []
     from world.storage import classify_path
     assert classify_path(sky_lore.NAMES_INDEX) == "derived_cache"
+
+
+def test_sky_pages_date_chronicle_events_in_the_world_calendar_and_follow_a_calendar_save(world, monkeypatch):
+    """FK-12: a constellation page lists its Chronicle events by the world's
+    calendar ("Year 1304 TA"), unset as before ("Year 100"); saving the
+    calendar rewrites a built vault's pages and leaves the chart alone."""
+    from studio_routes.world_mutations import patch_history_calendar
+    os.makedirs(os.path.join(world, "codex", "_generated"))
+    monkeypatch.setattr(sky_lore, "_links", lambda _root: {
+        "faiths": [], "events": [{"id": "ev_comet", "title": "The comet over Kesh", "year": 100, "era": ""}]})
+    figure = sky_lore.constellations(world)[0]
+    sc.update_lore(world, {figure["id"]: {"events": ["ev_comet"]}})
+    folder = os.path.join(world, "codex", "_generated", sky_lore.VAULT_DIR)
+    page = os.path.join(folder, f"{figure['name']}.md")
+    assert "- Year 100: The comet over Kesh" in open(page, encoding="utf-8").read()
+    chart = os.path.join(folder, sky_lore.CHART_FILE)
+    chart_stamp = os.stat(chart).st_mtime_ns if os.path.isfile(chart) else None
+    answer = patch_history_calendar("w", world, {"eras": [{"name": "the Third Age", "short": "TA",
+                                                           "start": 0, "first": 1204}],
+                                                 "base_updated_at": None}, {})
+    assert answer.status == 200 and answer.body["set"]
+    assert "- Year 1304 TA: The comet over Kesh" in open(page, encoding="utf-8").read()
+    assert (os.stat(chart).st_mtime_ns if os.path.isfile(chart) else None) == chart_stamp
+    cleared = patch_history_calendar("w", world, {"eras": [], "base_updated_at": answer.body["updated_at"]}, {})
+    assert cleared.status == 200
+    assert "- Year 100: The comet over Kesh" in open(page, encoding="utf-8").read()
