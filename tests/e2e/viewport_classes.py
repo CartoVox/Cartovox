@@ -699,6 +699,7 @@ LOGIC = frozenset({
     "test_waterworks_card_journey.py",
     "test_village_kit_flow.py",
     "test_voxel_flow.py",
+    "test_weather_day_flow.py",
     "test_weather_extremes_flow.py",
     "test_weather_on_map_flow.py",
     "test_weather_sea_level_flow.py",
