@@ -649,6 +649,7 @@ LOGIC = frozenset({
     "test_starter_templates_flow.py",
     "test_starter_world_retirement_flow.py",
     "test_startup_budget.py",
+    "test_station_card_flow.py",
     "test_storage_settings_flow.py",
     "test_story_contract_flow.py",
     "test_story_pin_nature_flow.py",

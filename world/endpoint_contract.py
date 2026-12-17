@@ -328,6 +328,7 @@ SERVICE_OWNER_RULES = (
     ("/map-tile", "world.map_tiles"),
     ("/styles/", "world.styles"),
     ("/reading", "world.hover_reading"),
+    ("/station", "world.station_card"),
     ("/region", "world.regions"),
     ("/physiography", "world.physiography"),
     ("/classification", "world.planet_classes"),

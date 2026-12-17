@@ -228,6 +228,24 @@ def get_reading(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_station(_world_id: str, world_dir: str, query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    """A weather station for one place: wind, heat, rain, tide and sunrise."""
+    from world.station_card import read
+
+    try:
+        lat = _finite_query(query, "lat", "0")
+        lon = _finite_query(query, "lon", "0")
+        season = query_value(query, "season", "") or None
+        day_text = query_value(query, "day", "")
+        day = float(day_text) if day_text else None
+        return JsonResponse(read(world_dir, lat, lon, season, day))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_map_histogram(_world_id: str, world_dir: str, query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
     """How much of a data map lies in each step of its key's colour scale."""

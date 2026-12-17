@@ -656,6 +656,7 @@
             return;
           }
           renderCell(data, options);
+          fillStation(lat, lon, version, worldId);
           fillDeposits(lat, lon, version, worldId);
           fillGeosites(lat, lon, version, worldId);
           if (options.selectionLabel) {
@@ -707,6 +708,66 @@
 
       /* Named deposits within reach of this cell (world/deposits.py), filled
          in after the cell so a first placement never holds the inspector. */
+      function stationLine(key, text) {
+        return [key, text == null || text === '' ? t('Not saved for this place.') : text];
+      }
+
+      /* Wind, heat, rain, the tide's period and sunrise for the place just
+         opened. The hour of high water at a shore is not modelled. */
+      async function fillStation(lat, lon, version, worldId) {
+        const holder = elements.cellInspectorBody?.querySelector?.('[data-cell-station]');
+        if (!holder) return;
+        let card = null;
+        try {
+          const query = new URLSearchParams({ lat, lon });
+          const response = await fetchRequest(
+            `/api/worlds/${encodeURIComponent(worldId)}/station?${query}`);
+          card = await response.json();
+          if (!response.ok || card?.schema_version !== 1) card = null;
+        } catch (_) {
+          card = null;
+        }
+        if (version !== inspectVersion || state.activeWorldId !== worldId) return;
+        const live = elements.cellInspectorBody?.querySelector?.('[data-cell-station]');
+        if (!live) return;
+        if (!card) {
+          live.innerHTML = `<p class="cell-grid-note" data-i18n="The station could not be read.">${escapeHtml(t('The station could not be read.'))}</p>`;
+          return;
+        }
+        const wind = card.wind
+          ? [card.wind.from, card.wind.speed_m_s != null ? `${card.wind.speed_m_s} m/s` : null]
+            .filter(Boolean).join(' · ')
+          : null;
+        const humidity = card.humidity == null ? null : `${Math.round(card.humidity * 100)}%`;
+        const cloud = card.cloud == null ? null
+          : `${Math.round(card.cloud * 100)}%${card.cloud_basis === 'rain' ? ` · ${t('Rain-linked cloud')}` : ''}`;
+        const rain = card.rain_mm_day == null ? null : `${card.rain_mm_day} mm/d`;
+        const pressure = card.pressure_hpa == null ? null : `${card.pressure_hpa} hPa`;
+        const tide = card.tide_range_m == null ? null : `${card.tide_range_m} m`;
+        const nextHigh = card.next_high_water == null ? null
+          : [card.next_high_water, card.next_high_water_m == null ? null : `${card.next_high_water_m} m`]
+            .filter(Boolean).join(' · ');
+        const highWater = card.high_water_every_hours == null
+          ? null : `${card.high_water_every_hours} h`;
+        const sunrise = card.sunrise == null ? null
+          : (card.sunrise_day == null ? card.sunrise : `${card.sunrise} · ${t('day {day}', { day: card.sunrise_day })}`);
+        live.innerHTML = `${cellRows([
+          stationLine('Wind', wind),
+          stationLine('Temperature', card.temperature_c == null ? null : `${card.temperature_c}°`),
+          stationLine('Humidity', humidity),
+          stationLine('Cloud', cloud),
+          stationLine('Year-mean rain', rain),
+          stationLine('Pressure', pressure),
+          stationLine('Tide range', tide),
+          ...(nextHigh
+            ? [stationLine('Next high water', nextHigh)]
+            : [stationLine('High water every', highWater)]),
+          stationLine('Sunrise', sunrise),
+        ])}${(card.limits || []).includes('tide-hour')
+          ? `<p class="cell-grid-note" data-i18n="The hour of high water at this shore is not modelled.">${escapeHtml(t('The hour of high water at this shore is not modelled.'))}</p>`
+          : ''}`;
+      }
+
       async function fillDeposits(lat, lon, version, worldId) {
         if (typeof context.depositsNear !== 'function') return;
         let rows = null;
@@ -957,6 +1018,7 @@
             ['Precious metals', cellValue(gr.potentials?.precious_metals == null ? null : gr.potentials.precious_metals * 100, '%', 0)],
             ['Salt / evaporites', cellValue(gr.potentials?.evaporites == null ? null : gr.potentials.evaporites * 100, '%', 0)],
           ])}<p class="cell-grid-note" data-i18n="Prospectivity estimates favourable geology; it is not a proven reserve.">Prospectivity estimates favourable geology; it is not a proven reserve.</p>${typeof context.depositsNear === 'function' ? '<div class="cell-deposits" data-cell-deposits><p class="cell-grid-note" data-i18n="Looking for named deposits nearby…">Looking for named deposits nearby…</p></div>' : ''}</section>`, groups)}
+          <section id="cell-section-station" tabindex="-1"><h4 data-i18n="Weather station">Weather station</h4><div data-cell-station><p class="cell-grid-note" data-i18n="Reading the station…">Reading the station…</p></div></section>
           ${cellGroup('climate', 'Climate', 'Temperature, rain, light and hazards', `
           <section id="cell-section-climate" tabindex="-1"><h4 data-i18n="Climate">Climate</h4>${cellRows([
             ...(!isWater ? [['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)]] : []),
