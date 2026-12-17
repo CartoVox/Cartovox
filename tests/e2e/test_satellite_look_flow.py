@@ -40,6 +40,8 @@ def test_satellite_look_with_clouds_zoom_export_and_back(atlas_page, tmp_path):
     expect(layer).to_have_attribute('data-state', 'ready', timeout=90_000)
     expect(layer).to_be_visible()
     expect(page.locator('#map-satellite-status')).to_contain_text('% cloud', timeout=30_000)
+    # The season's kinds of cloud are named after the cover (TP-2).
+    expect(page.locator('#map-satellite-status')).to_contain_text('Kinds:')
     shown = page.locator('#map-cloud-layer img.is-shown')
     assert 'season=midsummer' in shown.get_attribute('src')
     # Laid on the sheet's own box.
