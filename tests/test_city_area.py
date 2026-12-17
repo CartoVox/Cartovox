@@ -12,7 +12,7 @@ def test_ordinary_plans_and_encoded_districts_keep_their_pre_area_fingerprints()
     # Captured on f3f3af883, before the area path existed. The parity fixture
     # fingerprints the entire plan (except elapsed time) and every district's CVD1 bytes.
     # The 60,000 city re-pinned for CB2: its footprint now grows era by era from a nucleus
-    # (cartovox-city-growth-sim.js). The village re-pinned for CN-1/CS-2 (1.2.1): its roads
+    # (cartovox-city-growth-sim.js). The village re-pinned for CN-1/CS-2 (1.3): its roads
     # out now run on along its street's line to the sheet's edge.
     # CS-6 D2 re-pins only the river city. Its old town now has street rows,
     # rear courts and backhouses in place of scattered detached houses.

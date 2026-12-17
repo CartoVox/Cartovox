@@ -69,11 +69,11 @@ out({middle:geom.pointInRing([0,0],grown),inland:geom.pointInRing([280,0],grown)
 
 # Mainland towns are planned exactly as before the fix: the plan and every chunk, hashed.
 # (Measured at 53659b72b with and without it; refresh only for a deliberate engine change.
-# drawn-coast re-pinned for CS-2 (1.2.1): a town on drawn ground now has its roads out.)
+# drawn-coast re-pinned for CS-2 (1.3): a town on drawn ground now has its roads out.)
 # CS-5 C2 removed the unplanned grid draw for seed 42. Plain and drawn-coast
 # still hold all 3,000 people, with 366 and 353 buildings (was 405 and 356).
 # With the D2 terraces, C6 gives each coast two moles and four piers. Street and building
-# coordinates are unchanged (docs/qa/1.2.1-cs-sites.md).
+# coordinates are unchanged (docs/qa/1.3-cs-sites.md).
 # CB1 D3 adds typed premises, anchors and household counts to the hashed chunks.
 MAINLAND = {
     'plain': (3000, 42, '{}', 'null', '9a76290dbf06840f'),

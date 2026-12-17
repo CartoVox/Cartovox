@@ -166,7 +166,7 @@ def test_river_epoch_keeps_the_ice_but_retires_water(installed, monkeypatch, sou
     from world import stage_points
 
     def keys():
-        code = ("stage-source-v1:terrain:1.2.1:" + "a" * (6 * 64) + ":runtime-v1:cpu"
+        code = ("stage-source-v1:terrain:1.3:" + "a" * (6 * 64) + ":runtime-v1:cpu"
                 if source else fresh_ground_identity())
         return {s: stage_points._prefix_code(code, s) for s in ("tec", "clim", "glacial", "hyd", "surface")}
 

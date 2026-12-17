@@ -1,4 +1,4 @@
-"""City builder small fixes (CartoVox 1.2.1, CN-1 / CR-1 / CS-2): the temples switch
+"""City builder small fixes (CartoVox 1.3, CN-1 / CR-1 / CS-2): the temples switch
 obeyed by every planner path, one "Old" district a city, a blank city's tongue fitted to
 its style and climate, a medina's mosques, a castle's ways, a town's own name, roads out
 of hamlets and of towns on drawn ground, and the interface's context keys."""

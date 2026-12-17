@@ -363,5 +363,5 @@ def test_epoch_243_and_244_record_meandering_rivers_and_are_not_ground_keeping()
     for ep in (243, 244):
         assert ep in notes
         release, text = notes[ep]
-        assert release == "CartoVox 1.2.1"
+        assert release == "CartoVox 1.3"
         assert "meander" in text.lower()
