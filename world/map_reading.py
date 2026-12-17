@@ -306,19 +306,103 @@ READING_STEPS = (
 )
 
 
-def _normalise_legend(legend: Optional[Iterable[Mapping[str, Any]]]
-                      ) -> Dict[int, str]:
-    out: Dict[int, str] = {}
+#: How near (0..1 RGB distance) a legend row's colour must lie to a
+#: cluster's centre to name it. A row carries the colour of the swatch the
+#: author named; once the coastline moves the land's palette is cut again
+#: and its clusters renumber, so the colour, not the number, says which
+#: cluster the author meant. Near enough to follow a centre that shifted
+#: when the palette was recut; nearer than two distinct colours of a map.
+LEGEND_MATCH_TOLERANCE = 0.08
+#: How near a pixel must lie to a named colour no cluster carries to be it.
+LEGEND_PIXEL_TOLERANCE = 0.07
+#: A row whose own cluster still has its colour keeps that cluster.
+LEGEND_SAME_COLOUR = 0.01
+
+
+def legend_colour(value: Any) -> Optional[np.ndarray]:
+    """A legend row's colour, 0..1 RGB, from "#rrggbb" or [r, g, b] 0..255."""
+    if isinstance(value, str):
+        text = value.strip().lstrip("#")
+        if len(text) == 6:
+            try:
+                return np.array([int(text[i:i + 2], 16) for i in (0, 2, 4)],
+                                dtype=float) / 255.0
+            except ValueError:
+                return None
+        return None
+    if isinstance(value, (list, tuple)) and len(value) == 3:
+        try:
+            colour = np.array([float(v) for v in value], dtype=float)
+        except (TypeError, ValueError):
+            return None
+        if np.all(np.isfinite(colour)) and np.all((colour >= 0) & (colour <= 255)):
+            return colour / 255.0
+    return None
+
+
+def legend_rows(legend: Optional[Iterable[Mapping[str, Any]]]
+                ) -> List[Dict[str, Any]]:
+    """The author's legend as rows: cluster number (or None), class, colour
+    (0..1 RGB, or None for a row saved before rows carried one) and whether
+    the row names the detected sea's own cluster."""
+    rows: List[Dict[str, Any]] = []
     for row in legend or ():
         if not isinstance(row, Mapping):
             continue
-        try:
-            cluster = int(row.get("cluster"))
-        except (TypeError, ValueError):
-            continue
         class_id = str(row.get("class") or "")
-        if class_id in CLASSES and cluster >= 0:
-            out[cluster] = class_id
+        if class_id not in CLASSES:
+            continue
+        try:
+            cluster: Optional[int] = int(row.get("cluster"))
+        except (TypeError, ValueError):
+            cluster = None
+        colour = legend_colour(row.get("hex", row.get("colour")))
+        sea = row.get("sea") is True
+        if cluster is not None and cluster < 0:
+            cluster = None
+        if cluster is None and colour is None and not sea:
+            continue
+        rows.append({"cluster": cluster, "class": class_id, "colour": colour, "sea": sea})
+    return rows
+
+
+def match_legend(legend: Optional[Iterable[Mapping[str, Any]]],
+                 centres: np.ndarray, sea_index: Optional[int] = None,
+                 unmatched: Optional[List[Dict[str, Any]]] = None
+                 ) -> Dict[int, str]:
+    """{cluster: class} for the author's legend against this palette.
+
+    A row that names the sea names the sea's cluster. A row with a colour
+    names its own cluster while that cluster still has the colour, else
+    the land cluster nearest the colour within LEGEND_MATCH_TOLERANCE, else
+    nothing. A row with only a number (a recipe saved before rows carried
+    colours) names that cluster, as it always did. Later rows win.
+
+    Rows with a colour that name no cluster are added to ``unmatched``."""
+    centres = np.asarray(centres, dtype=float).reshape(-1, 3)
+    count = centres.shape[0]
+    land_count = count if sea_index is None else min(count, int(sea_index))
+    out: Dict[int, str] = {}
+    for row in legend_rows(legend):
+        target: Optional[int] = None
+        if row["sea"]:
+            target = sea_index if sea_index is not None and sea_index < count else None
+        elif row["colour"] is not None:
+            own = row["cluster"]
+            if own is not None and own < land_count and float(np.linalg.norm(
+                    centres[own] - row["colour"])) <= LEGEND_SAME_COLOUR:
+                target = own
+            elif land_count:
+                distance = np.linalg.norm(centres[:land_count] - row["colour"], axis=1)
+                nearest = int(np.argmin(distance))
+                if float(distance[nearest]) <= LEGEND_MATCH_TOLERANCE:
+                    target = nearest
+        elif row["cluster"] is not None:
+            target = row["cluster"]
+        if target is not None:
+            out[int(target)] = row["class"]
+        elif unmatched is not None and row["colour"] is not None and not row["sea"]:
+            unmatched.append(row)
     return out
 
 
@@ -410,7 +494,8 @@ def read_classes(rgb: np.ndarray, land: np.ndarray, *,
         map_light = float(np.median(light))
     else:
         map_light = 0.5
-    overrides = _normalise_legend(legend)
+    loose: List[Dict[str, Any]] = []
+    overrides = match_legend(legend, centres, sea_index, loose)
 
     clusters: List[Dict[str, Any]] = []
     cluster_class = np.full(count, CLASS_IDS.index("unknown"), dtype=np.int8)
@@ -436,6 +521,7 @@ def read_classes(rgb: np.ndarray, land: np.ndarray, *,
             "reason": ("set by you" if index in overrides else reason),
             "from_legend": index in overrides,
             "texture": round(float(texture[index]), 2),
+            **({"sea": True} if index == sea_index else {}),
         })
     # Second pass, by neighbourhood. On a drawn map one colour serves two
     # things: the dark ink of a range's hatching also draws the trunks and
@@ -490,6 +576,20 @@ def read_classes(rgb: np.ndarray, land: np.ndarray, *,
     class_index = cluster_class[labels]
     class_index = np.where(split == 1, forest_id, class_index)
     class_index = np.where(split == 2, mountain_id, class_index)
+    if loose and land.any():
+        # A colour the author named that no cluster carries any more -- a
+        # few lake pixels the palette merged into a neighbour once the
+        # coastline moved -- still names its own pixels.
+        pixels = rgb[land]
+        own = np.linalg.norm(pixels - centres[labels[land]], axis=1)
+        named = class_index[land].copy()
+        for row in loose:
+            gap = np.linalg.norm(pixels - row["colour"], axis=1)
+            near = (gap <= LEGEND_PIXEL_TOLERANCE) & (gap < own)
+            named[near] = CLASS_IDS.index(row["class"])
+            own = np.where(near, gap, own)
+        class_index = class_index.copy()
+        class_index[land] = named
     # A cluster the author or the rules call water, sitting inside detected
     # land, is a lake or inland sea; leave it to the class raster. A land
     # class sitting in the sea (a legend swatch, a compass rose) is noise:
@@ -517,7 +617,9 @@ def read_classes(rgb: np.ndarray, land: np.ndarray, *,
         "classes": classes,
         "land_classes": land_classes,
         "readable": len(land_classes) >= 2,
-        "legend": [{"cluster": c, "class": k} for c, k in sorted(overrides.items())],
+        "legend": [{"cluster": c, "class": k,
+                    "hex": "#%02x%02x%02x" % tuple(int(round(v * 255.0)) for v in centres[c])}
+                   for c, k in sorted(overrides.items()) if c < count],
         "labels": labels,
         "class_index": class_index,
         "class_index_fine": fine_index,

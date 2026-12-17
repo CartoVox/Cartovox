@@ -1652,7 +1652,8 @@ def preview(source: Mapping[str, Any],
             ocean_sensitivity: float = 0.22,
             import_rivers: Any = DEFAULT_RIVER_MODE,
             width: int = PREVIEW_WIDTH,
-            height: int = PREVIEW_HEIGHT) -> Dict[str, Any]:
+            height: int = PREVIEW_HEIGHT,
+            legend: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
     """What CartoVox would read from this file, before it builds anything.
 
     Reports the coastline it infers and the drainage that would run on it, so
@@ -1670,7 +1671,7 @@ def preview(source: Mapping[str, Any],
         cleaned, resolved_kind, sea_level)
     trace_land, interpretation, despeckled = _confirmed_land(
         cleaned, resolved_kind, sea_level, ocean_sensitivity, operations,
-        auto_mask=kind in ("", "auto"))
+        auto_mask=kind in ("", "auto"), legend=legend)
     drawn_land = trace_land
     from .import_presets import suggest as suggest_style
     style_suggestion = (suggest_style(detected, cleaned.get("rgb"), drawn_land)
@@ -1961,16 +1962,40 @@ def _reading_shape(shape) -> Tuple[int, int]:
     return max(1, int(round(height * READING_WIDTH / width))), READING_WIDTH
 
 
+def coastline_legend(legend: Optional[Sequence[Mapping[str, Any]]], guides: Any
+                     ) -> Optional[Sequence[Mapping[str, Any]]]:
+    """The legend that may move the coastline: the author's colour key for
+    the main map, never a Köppen or biome guide's, which names that guide's
+    colours (and the review sends it in the same place)."""
+    if not legend:
+        return None
+    from .import_guides import COVER_GUIDES, normalise_guides
+    if any(kind in normalise_guides(guides) for kind in COVER_GUIDES):
+        return None
+    return legend
+
+
 def _confirmed_land(cleaned: Mapping[str, Any], resolved: str, sea_level: float,
                     ocean_sensitivity: float,
-                    operations: Sequence[Mapping[str, Any]], *, auto_mask: bool = False
+                    operations: Sequence[Mapping[str, Any]], *, auto_mask: bool = False,
+                    legend: Optional[Sequence[Mapping[str, Any]]] = None
                     ) -> Tuple[np.ndarray, Dict[str, Any], int]:
-    """The land mask the author confirms: the kind's reading plus despeckling.
+    """The land mask the author confirms: the kind's reading, the author's
+    colour key (`author_coastline`), then despeckling.
+
+    With a legend, ``interpretation["author_legend"]`` is the legend with
+    every row's colour filled in: the one to read the map's meaning with,
+    since the reading's clusters renumber when the coastline moves.
 
     A vector file's polygons are never despeckled (VECTOR_OUTLINES_KEPT).
     """
     land, interpretation = _land_for_kind(
         cleaned, resolved, sea_level, ocean_sensitivity, operations, auto_mask=auto_mask)
+    if legend:
+        land, author_legend, moved = author_coastline(cleaned, land, resolved, legend)
+        interpretation = {**interpretation, "author_legend": author_legend}
+        if moved is not None:
+            interpretation["author_water"] = moved
     specks_removed = 0
     for step in operations or []:
         if str((step or {}).get("op") or "") == "despeckle" and not cleaned.get("vector"):
@@ -2110,6 +2135,153 @@ def symbols_summary(symbols: Mapping[str, Any]) -> str:
               "means more.")
 
 
+def _reading_inputs(rgb: np.ndarray, land: np.ndarray,
+                    palette: Optional[np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
+    """The colours and land the colour reading clusters, at the reading size."""
+    height, width = _reading_shape(np.asarray(land).shape)
+    rgb = _resize_rgb(rgb, width, height)
+    if palette is not None:
+        # Resizing blends the flat colours' edges again; read them flat.
+        rgb = _snap_to_palette(rgb, palette)
+    land = _resize(np.asarray(land, dtype=float), width, height) >= 0.5
+    return rgb, land
+
+
+#: How near (0..1 RGB distance) a pixel lies to a colour the author named
+#: Water -- or to a blend of it with the sea beside it -- to be that water.
+AUTHOR_WATER_TOLERANCE = 0.07
+
+
+def _segment_gap(pixels: np.ndarray, start: np.ndarray,
+                 end: Optional[np.ndarray]) -> np.ndarray:
+    """Each pixel's distance to the blend of two colours (or to one)."""
+    if end is None:
+        return np.linalg.norm(pixels - start, axis=1)
+    span = end - start
+    length = float(span @ span)
+    along = (np.clip(((pixels - start) @ span) / length, 0.0, 1.0)
+             if length > 1e-12 else np.zeros(pixels.shape[0]))
+    return np.linalg.norm(pixels - (start + along[:, None] * span), axis=1)
+
+
+def author_coastline(cleaned: Mapping[str, Any], land: np.ndarray, kind: str,
+                     legend: Optional[Sequence[Mapping[str, Any]]]
+                     ) -> Tuple[np.ndarray, List[Dict[str, Any]], Optional[Dict[str, Any]]]:
+    """The coastline with the author's colour key applied to it.
+
+    A colour the author names Water is water: its pixels, and the blends
+    of it with the sea beside it, become sea wherever they reach the
+    detected sea or the edge of the sheet. That is the dark open ocean a
+    colour reader left as land because it is too dark to be its sea, and
+    the gradient between the two. Named water the land encloses is a lake
+    and stays one: the class raster keeps it as water inside the land, and
+    the build lays it as a lake (map_intent ``lakes``), as it did before.
+    Strokes thinner than a few pixels are not taken (a river in the named
+    colour would cut the land; the river reading decides those).
+
+    Only the sea's colours move the coastline. The sea is one cluster in the
+    reading, so naming it a land class says nothing about which part of it
+    is land, and it is left as sea, as before.
+
+    Returns the land, the legend with every row's colour filled in (a row
+    saved with only a cluster number is given the colour that number has on
+    this, the detected, coastline -- the coastline it was chosen on), and a
+    report of what moved, or None when nothing did. With no legend the land
+    is returned untouched.
+    """
+    from . import map_reading
+    land = np.asarray(land, dtype=bool)
+    rows = map_reading.legend_rows(legend)
+    rgb = cleaned.get("rgb")
+    if not rows or rgb is None or kind not in COLOUR_KINDS + ("land-water",):
+        return land, list(legend or []), None
+    resolved: List[Dict[str, Any]] = []
+    centres = None
+    sea_index = None
+    for row in rows:
+        colour, sea = row["colour"], row["sea"]
+        if colour is None and not sea:
+            if centres is None:
+                palette = _flat_palette(rgb)
+                small_rgb, small_land = _reading_inputs(rgb, land, palette)
+                _labels, centres = map_reading.quantise(small_rgb, mask=small_land)
+                sea_index = centres.shape[0]
+            if row["cluster"] == sea_index:
+                sea = True
+            elif row["cluster"] is not None and row["cluster"] < sea_index:
+                colour = centres[row["cluster"]]
+        out: Dict[str, Any] = {"class": row["class"]}
+        if row["cluster"] is not None:
+            out["cluster"] = int(row["cluster"])
+        if colour is not None:
+            out["hex"] = "#%02x%02x%02x" % tuple(int(round(float(v) * 255.0)) for v in colour)
+        if sea:
+            out["sea"] = True
+        resolved.append(out)
+    # The latest row for a colour is the author's word on it.
+    named: Dict[str, str] = {}
+    for row in resolved:
+        if row.get("hex") and not row.get("sea"):
+            named[row["hex"]] = row["class"]
+    water = [map_reading.legend_colour(code) for code, cid in named.items() if cid == "water"]
+    other = [map_reading.legend_colour(code) for code, cid in named.items() if cid != "water"]
+    if not water or not land.any():
+        return land, resolved, None
+    pixels_rgb = np.asarray(rgb, dtype=float)
+    if pixels_rgb.shape[:2] != land.shape:
+        pixels_rgb = _resize_rgb(pixels_rgb, land.shape[1], land.shape[0])
+    import cv2
+    edge = np.zeros(land.shape, dtype=bool)
+    edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
+    # The open sea: the water that reaches the edge of the sheet, or the
+    # largest body of it when none does. Water the reader found inside the
+    # land is a lake, and does not make a lake of named water the sea.
+    _count, bodies = cv2.connectedComponents((~land).astype(np.uint8), connectivity=8)
+    open_ids = np.unique(bodies[edge & ~land])
+    open_ids = open_ids[open_ids > 0]
+    if open_ids.size == 0 and _count > 1:
+        open_ids = np.array([1 + int(np.argmax(np.bincount(bodies[~land].ravel())[1:]))])
+    sea = np.isin(bodies, open_ids)
+    coast_sea = sea & (cv2.dilate(land.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+    sea_colour = (np.median(pixels_rgb[coast_sea], axis=0) if coast_sea.any() else None)
+    pixels = pixels_rgb[land]
+    near_water = np.full(pixels.shape[0], np.inf)
+    for colour in water:
+        near_water = np.minimum(near_water, _segment_gap(pixels, colour, sea_colour))
+    taken = near_water <= AUTHOR_WATER_TOLERANCE
+    for colour in other:
+        # A colour the author named something else stays that.
+        taken &= near_water < np.linalg.norm(pixels - colour, axis=1)
+    candidate = np.zeros(land.shape, dtype=bool)
+    candidate[land] = taken
+    if not candidate.any():
+        return land, resolved, None
+    radius = max(1, int(round(min(land.shape) / 512)))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1))
+
+    def reaching(mask: np.ndarray) -> np.ndarray:
+        """The parts of ``mask`` joined to the detected sea or the edge."""
+        _count, pieces = cv2.connectedComponents(mask.astype(np.uint8), connectivity=8)
+        joined = np.unique(pieces[(sea | edge) & mask])
+        return np.isin(pieces, joined[joined > 0])
+
+    # The water's body, opened so a thin stroke in the named colour (a river
+    # running into the sea) is not taken; a speck of it in the sea is.
+    body = cv2.morphologyEx((candidate | ~land).astype(np.uint8), cv2.MORPH_OPEN, kernel) > 0
+    body = reaching(body) & candidate
+    # The opening rounds the water's edge back by its radius; take that
+    # fringe again where it is the same water, joined to the sea.
+    to_sea = (candidate & reaching(candidate | ~land)
+              & (cv2.dilate(body.astype(np.uint8), kernel) > 0))
+    if not to_sea.any():
+        return land, resolved, None
+    moved = int(to_sea.sum())
+    _lakes, _ = cv2.connectedComponents((candidate & ~to_sea).astype(np.uint8), connectivity=8)
+    report = {"cells": moved, "share": round(moved / land.size, 4),
+              "lakes_kept": int(_lakes - 1)}
+    return land & ~to_sea, resolved, report
+
+
 def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
                      kind: str,
                      legend: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -2151,12 +2323,8 @@ def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
                            "heightfield", "elevation-metres") else "") + "."),
             "summary": "No classes read: not a colour map.",
         }
-    height, width = _reading_shape(np.asarray(land).shape)
-    rgb = _resize_rgb(rgb, width, height)
-    if palette is not None:
-        # Resizing blends the flat colours' edges again; read them flat.
-        rgb = _snap_to_palette(rgb, palette)
-    land = _resize(np.asarray(land, dtype=float), width, height) >= 0.5
+    rgb, land = _reading_inputs(rgb, land, palette)
+    height, width = land.shape
     reading = map_reading.read_classes(rgb, land, legend=legend)
     report = map_reading.json_safe(reading)
     report["summary"] = map_reading.describe(reading)
@@ -2358,9 +2526,11 @@ def inspect(data: bytes, filename: str = "",
         if operations or complete_world or (sea_level is not None and float(sea_level) != 0):
             raise ValueError("Keep the rebuild map's original frame and zero metre waterline; use a PNG heightmap to reframe the terrain.")
         complete_world = False
+    # The colour key moves the coastline unless it is a cover guide's key.
+    coast_legend = coastline_legend(legend, guides)
     result = preview(source, operations, kind=kind, sea_level=sea_level,
                      ocean_sensitivity=ocean_sensitivity,
-                     import_rivers=import_rivers)
+                     import_rivers=import_rivers, legend=coast_legend)
     resolved = result["using_kind"]
     land = result.pop("land_mask")
     elevation = result.pop("elevation")
@@ -2436,11 +2606,15 @@ def inspect(data: bytes, filename: str = "",
     # The map's meaning, read from the cleaned colours and the confirmed
     # coastline at the reading size -- the same reading generation gets.
     cleaned = apply_operations(source, operations)
+    reading_legend = legend
     if resolved in COLOUR_KINDS and cleaned.get("rgb") is not None:
-        confirmed, _interpretation, _specks = _confirmed_land(
-            cleaned, resolved, result["sea_level"], ocean_sensitivity, operations)
+        confirmed, confirmed_reading, _specks = _confirmed_land(
+            cleaned, resolved, result["sea_level"], ocean_sensitivity, operations,
+            legend=coast_legend)
+        reading_legend = confirmed_reading.get("author_legend", legend)
     else:
         confirmed = land
+        reading_legend = (result.get("interpretation") or {}).get("author_legend", legend)
     if result["map_rivers"].get("found"):
         result["map_rivers"]["overlay_data_url"] = render_river_overlay(
             result["map_rivers"], trace_land.shape)
@@ -2454,7 +2628,8 @@ def inspect(data: bytes, filename: str = "",
                           operations, guides, legend=legend, crop_frame=crop_frame,
                           max_source_bytes=max_source_bytes, strict=False)
     reading = (guided["reading"] if guided["reading"] is not None
-               else read_map_meaning(cleaned, confirmed, resolved, legend, drawn=bool(drawn)))
+               else read_map_meaning(cleaned, confirmed, resolved, reading_legend,
+                                     drawn=bool(drawn)))
     class_index = reading.pop("_class_index", None)
     result["reading"] = reading
     if guided.get("tectonic_guide") is not None and "tectonic" in guided["reports"]:
@@ -3714,7 +3889,8 @@ def prepare_generation(data: bytes, filename: str = "",
     sea_level, sea_level_source = resolve_sea_level(cleaned, resolved, sea_level)
     land, interpretation, specks_removed = _confirmed_land(
         cleaned, resolved, sea_level, ocean_sensitivity, operations,
-        auto_mask=kind in ("", "auto"))
+        auto_mask=kind in ("", "auto"), legend=coastline_legend(legend, guides))
+    reading_legend = interpretation.get("author_legend", legend)
     # Exactly the repair the preview showed: the author confirmed a continent
     # with its rivers filled in, so that is the continent generation gets.
     land, river_reading = read_map_rivers(
@@ -3753,7 +3929,8 @@ def prepare_generation(data: bytes, filename: str = "",
     # The map's meaning at working resolution, kept as provenance and, for
     # colour maps, as the class raster generation will honour.
     reading = (guided["reading"] if guided["reading"] is not None
-               else read_map_meaning(cleaned, land, resolved, legend, drawn=bool(drawn)))
+               else read_map_meaning(cleaned, land, resolved, reading_legend,
+                                     drawn=bool(drawn)))
     class_index = reading.pop("_class_index", None)
     reading.pop("overlay_data_url", None)
     reading.pop("preview_data_url", None)

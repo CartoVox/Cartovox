@@ -100,5 +100,36 @@ def test_clear_a_scatter_undo_it_and_name_a_colour(atlas_page):
         picker.locator('[data-import-pick-class="wetland"]').click()
     legend = request.value.post_data_json['legend']
     assert any(row['class'] == 'wetland' for row in legend)
+    # A row names its colour, so it survives the clusters renumbering.
+    assert all(row.get('hex', '').startswith('#') for row in legend)
     _settled(page)
     assert page.locator('.import-legend-row.is-set').count() >= 1
+
+
+def test_naming_the_dark_ocean_water_moves_the_coastline(atlas_page):
+    """A tester's open ocean was painted near black beyond a teal coastal
+    sea; read as a continent, it stayed one after they named the colour
+    Water. Naming it now moves the coastline the review shows."""
+    from tests.test_import_author_water import _ocean_map
+    rgb, _land, _ocean, _lake = _ocean_map()
+    page = open_create(atlas_page)
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    first = _reread(page, lambda: page.locator('#terrain-heightfield-file').set_input_files(
+        {'name': 'dark-ocean.png', 'mimeType': 'image/png', 'buffer': _png(Image.fromarray(rgb))}))
+    assert first['after']['land_share'] > 0.5
+    figure = page.locator('[data-import-pick-figure]').first
+    figure.scroll_into_view_if_needed()
+    box = figure.bounding_box()
+    # The open ocean between the four landmasses.
+    page.mouse.click(box['x'] + box['width'] * 250 / 512, box['y'] + box['height'] * 140 / 256)
+    picker = page.locator('[data-import-colour-pick]').first
+    picker.wait_for(state='visible')
+    with page.expect_response('**/api/import-workshop/inspect', timeout=90_000) as response:
+        with page.expect_request('**/api/import-workshop/inspect') as request:
+            picker.locator('[data-import-pick-class="water"]').click()
+    _settled(page)
+    legend = request.value.post_data_json['legend']
+    assert [row['class'] for row in legend] == ['water'] and legend[0]['hex'].startswith('#')
+    named = response.value.json()
+    assert named['after']['land_share'] < 0.32
+    assert named['after']['landmasses'] <= 6

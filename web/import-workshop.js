@@ -206,12 +206,31 @@
           : { ...regionPreset(detail.size || '50mi', cleanup.region_ratio), latitude_band };
       }
 
-      /* The author's legend: cluster index -> class id. Sent with every
-         inspection so the overlay and the shares reflect it, and carried in
-         the confirmed interpretation so generation honours it. */
+      /* The author's legend: one row per colour named, `{cluster, class,
+         hex, sea}`. Sent with every inspection so the overlay, the shares
+         and the coastline reflect it, and carried in the confirmed
+         interpretation so generation honours it. A row is the colour, not
+         the cluster number: naming a colour Water moves the coastline, the
+         land's palette is cut again and its clusters renumber, so the
+         server matches rows by colour. A row from a recipe saved before
+         rows carried colours has its number only, and keeps it. */
+      function legendKey(row) {
+        if (row.sea) return 'sea';
+        return row.hex ? String(row.hex).toLowerCase() : String(row.cluster);
+      }
+
+      function legendRow(cluster, klass, hex, sea) {
+        const row = { cluster: Number(cluster), class: String(klass || '') };
+        if (/^#[0-9a-f]{6}$/i.test(String(hex || ''))) row.hex = String(hex).toLowerCase();
+        if (sea === true || sea === 'true') row.sea = true;
+        return row;
+      }
+
       function importLegend() {
         return Object.entries(cleanup.legend || {})
-          .map(([cluster, klass]) => ({ cluster: Number(cluster), class: String(klass) }))
+          .map(([key, entry]) => (entry && typeof entry === 'object'
+            ? legendRow(entry.cluster, entry.class, entry.hex, entry.sea)
+            : legendRow(key, entry)))
           .filter(row => Number.isInteger(row.cluster) && row.class);
       }
 
@@ -2640,8 +2659,9 @@
          samples the picture under the pointer and offers the nearest of
          them a class, which is the same answer as its legend menu. Every
          legend change can be undone, one at a time. */
-      function setLegendClass(cluster, klass) {
-        cleanup.legend = { ...(cleanup.legend || {}), [cluster]: klass };
+      function setLegendClass(cluster, klass, hex, sea) {
+        const row = legendRow(cluster, klass, hex, sea);
+        cleanup.legend = { ...(cleanup.legend || {}), [legendKey(row)]: row };
         if (state.terrainImportUpload?.interpretation) {
           state.terrainImportUpload.interpretation.legend = importLegend();
         }
@@ -2738,6 +2758,7 @@
         const choices = Object.entries(CLASS_LABELS).map(([id, label]) =>
           `<button type="button" class="import-colour-pick-choice ${id === row.class ? 'is-current' : ''}"
             data-import-pick-class="${id}" data-import-pick-cluster="${row.cluster}"
+            data-import-pick-hex="${escapeHtml(row.hex || '')}"${row.sea ? ' data-import-pick-sea="true"' : ''}
             aria-pressed="${id === row.class ? 'true' : 'false'}">${escapeHtml(t(label))}</button>`).join('');
         popover.innerHTML = `<div class="import-colour-pick-head">${swatch(row.hex)}
             <strong>${escapeHtml(t('This colour means'))}</strong>
@@ -2773,7 +2794,7 @@
           (koppen ? row.share_of_land : row.share) >= 0.002).slice(0, koppen ? 32 : 18);
         // What a click on the picture can name: the colours with a menu.
         const pickable = rows.filter(row => !row.locked && /^#[0-9a-f]{6}$/i.test(row.hex || ''))
-          .map(row => ({ cluster: row.cluster, hex: row.hex, class: row.class }));
+          .map(row => ({ cluster: row.cluster, hex: row.hex, class: row.class, sea: row.sea === true }));
         const options_ = klass => Object.entries(CLASS_LABELS).map(([id, label]) =>
           `<option value="${id}" ${id === klass ? 'selected' : ''}>${escapeHtml(t(label))}</option>`).join('');
         const legendRows = rows.map(row => `
@@ -2782,7 +2803,7 @@
             <span class="import-legend-share">${decimalText(((koppen ? row.share_of_land : row.share) * 100).toFixed(1))}%</span>
             ${row.locked
               ? `<span class="import-legend-fixed">${escapeHtml(row.name || t(CLASS_LABELS[row.class] || ''))}</span>`
-              : `<select data-tip="Choose how the world builder interprets this map colour." data-import-class="${row.cluster}" aria-label="${escapeHtml(koppen
+              : `<select data-tip="Choose how the world builder interprets this map colour." data-import-class="${row.cluster}" data-import-hex="${escapeHtml(row.hex || '')}"${row.sea ? ' data-import-sea="true"' : ''} aria-label="${escapeHtml(koppen
                 ? t('Cover for Köppen zone {code}', { code: row.code }) : t('Class for colour {hex}', { hex: row.hex }))}">${options_(row.class)}</select>`}
             <span class="import-legend-why" title="${escapeHtml(row.reason)}">${
               row.from_legend ? escapeHtml(t('you')) : koppen ? escapeHtml(row.code || '—') : `${Math.round(row.confidence * 100)}%`}</span>
@@ -3206,7 +3227,8 @@
         cleanup.legend = {};
         (Array.isArray(interpretation.legend) ? interpretation.legend : []).forEach(row => {
           if (Number.isInteger(Number(row?.cluster)) && row?.class) {
-            cleanup.legend[String(row.cluster)] = String(row.class);
+            const entry = legendRow(row.cluster, row.class, row.hex, row.sea);
+            cleanup.legend[legendKey(entry)] = entry;
           }
         });
         // The interview answers the recipe recorded; their settings arrive
@@ -4332,7 +4354,8 @@
             return;
           }
           if (event.target.dataset.importClass !== undefined) {
-            setLegendClass(event.target.dataset.importClass, event.target.value);
+            setLegendClass(event.target.dataset.importClass, event.target.value,
+              event.target.dataset.importHex, event.target.dataset.importSea);
             scheduleInspection();
             return;
           }
@@ -4692,7 +4715,8 @@
             const popover = picked.closest('[data-import-colour-pick]');
             if (popover) popover.hidden = true;
             if (picked.getAttribute('aria-pressed') !== 'true') {
-              setLegendClass(picked.dataset.importPickCluster, picked.dataset.importPickClass);
+              setLegendClass(picked.dataset.importPickCluster, picked.dataset.importPickClass,
+                picked.dataset.importPickHex, picked.dataset.importPickSea);
               inspectImportSource();
             }
             return;

@@ -47,7 +47,10 @@ def test_the_author_legend_outranks_the_rules():
     assert row["class"] == "wetland"
     assert row["from_legend"] is True and row["confidence"] == 1.0
     assert "wetland" in corrected["classes"]
-    assert corrected["legend"] == [{"cluster": desert["cluster"], "class": "wetland"}]
+    # The legend as applied carries the colour it named, so it still names
+    # that colour once the coastline moves and the clusters renumber.
+    assert corrected["legend"] == [{"cluster": desert["cluster"], "class": "wetland",
+                                    "hex": desert["hex"]}]
     # Garbage in the legend is ignored rather than crashing the reading.
     same = mr.read_classes(rgb, land, legend=[{"cluster": "x"}, {"cluster": 3, "class": "lava"}, None])
     assert same["legend"] == []

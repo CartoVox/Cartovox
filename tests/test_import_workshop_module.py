@@ -1125,3 +1125,42 @@ def test_a_refused_file_says_the_limit_why_and_what_to_do():
         "That file is larger than the current 2048 MB limit. That is the "
         "largest map file CartoVox takes. Save the map at a smaller size and "
         "try again.")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_legend_row_is_its_colour_not_its_cluster_number():
+    """Naming a colour Water moves the coastline and the land's clusters
+    renumber; the next colour named under the same number is a different
+    colour and must not replace the first. Old recipes keep their numbers."""
+    result = _run("""
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{
+          if(url.endsWith('/limits')) return {ok:true,json:async()=>({})};
+          calls.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>({using_kind:'colour-map',detected:{kind:'colour-map'},
+            after:{land_share:.3,landmasses:2},applied:[]})};}});
+      controller.init();
+      state.terrainImportUpload={name:'ocean.png',size:1024,
+        data_url:'data:image/png;base64,AAAA',interpretation:null};
+      await controller.inspectImportSource();
+      nodes['import-workshop'].querySelectorAll=()=>[];
+      const panel=nodes['import-workshop'];
+      panel.listeners.change({target:{dataset:{importClass:'18',importHex:'#020709'},value:'water'}});
+      await controller.inspectImportSource();
+      const named=calls.at(-1).legend;
+      panel.listeners.change({target:{dataset:{importClass:'18',importHex:'#5C813B'},value:'forest'}});
+      panel.listeners.change({target:{dataset:{importClass:'24',importHex:'#081b22',importSea:'true'},
+        value:'water'}});
+      await controller.inspectImportSource();
+      const both=calls.at(-1).legend;
+      controller.restoreUpload({name:'recipe.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:{legend:[{cluster:5,class:'forest'},{cluster:18,class:'water',hex:'#020709'}]}});
+      await controller.inspectImportSource();
+      process.stdout.write(JSON.stringify({named,both,restored:calls.at(-1).legend}));
+    """)
+    assert result["named"] == [{"cluster": 18, "class": "water", "hex": "#020709"}]
+    assert result["both"] == [{"cluster": 18, "class": "water", "hex": "#020709"},
+                              {"cluster": 18, "class": "forest", "hex": "#5c813b"},
+                              {"cluster": 24, "class": "water", "hex": "#081b22", "sea": True}]
+    assert result["restored"] == [{"cluster": 5, "class": "forest"},
+                                  {"cluster": 18, "class": "water", "hex": "#020709"}]
