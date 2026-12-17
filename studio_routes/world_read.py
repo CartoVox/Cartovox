@@ -41,6 +41,7 @@ from studio_routes.region_world_reads import (
     get_title_picture,
 )
 from studio_routes.continent_reads import (
+    get_blocky_shores,
     get_continent_atlas, get_continent_atlas_plate,
     get_continent_cell, get_continent_engine_pack, get_continent_heightmap, get_continent_map,
     get_continent_terrain3d,
@@ -536,6 +537,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/continents", "continents", get_continents),
     _world_route("/api/worlds/{world_id}/continents/{path}",
                  r"continents/(?P<path>[^/]+)", get_continent),
+    _world_route("/api/worlds/{world_id}/continent-blocky-shores", "continent-blocky-shores",
+                 get_blocky_shores),
     _world_route("/api/worlds/{world_id}/continent-map", "continent-map", get_continent_map),
     _world_route("/api/worlds/{world_id}/continent-tile", "continent-tile", get_continent_tile),
     _world_route("/api/worlds/{world_id}/continent-cell", "continent-cell", get_continent_cell),

@@ -332,8 +332,139 @@ def _core_cells(sf, tile_id: str) -> int:
     return 0
 
 
+def _shore_grid(land: np.ndarray):
+    """Where Standard land meets the sea in a right angle or a straight run.
+
+    ``corners`` marks a grid vertex where the coast turns and does not pass
+    straight through. ``h_run`` and ``v_run`` mark an axis-aligned coast
+    edge with two more coast edges beside it.
+    """
+    ground = np.asarray(land, dtype=bool)
+    horizontal = ground[:-1, :] != ground[1:, :]
+    vertical = ground[:, :-1] != ground[:, 1:]
+    straight_h = horizontal[:, :-1] & horizontal[:, 1:]
+    straight_v = vertical[:-1, :] & vertical[1:, :]
+    corners = ((horizontal[:, :-1] | horizontal[:, 1:])
+               & (vertical[:-1, :] | vertical[1:, :])
+               & ~straight_h & ~straight_v)
+    h_run = horizontal[:, :-2] & horizontal[:, 1:-1] & horizontal[:, 2:]
+    v_run = vertical[:-2, :] & vertical[1:-1, :] & vertical[2:, :]
+    padded = np.pad(ground, 1, mode="edge")
+    surrounded = (padded[1:-1, 1:-1] & padded[:-2, 1:-1] & padded[2:, 1:-1]
+                  & padded[1:-1, :-2] & padded[1:-1, 2:])
+    coast = ground ^ surrounded
+    return coast, corners, h_run, v_run
+
+
+def _standard_span(core, per: int, height: int, width: int):
+    """A finer tile's core as rows and columns of the Standard frame."""
+    row0, row1, col0, col1 = (float(v) for v in core)
+    top = max(0, int(math.floor(row0 / per)))
+    bottom = min(height, max(top + 1, int(math.ceil(row1 / per))))
+    left = max(0, int(math.floor(col0 / per)))
+    right = min(width, max(left + 1, int(math.ceil(col1 / per))))
+    return top, bottom, left, right
+
+
+def _mask_sum(mask: np.ndarray, top: int, bottom: int, left: int, right: int) -> int:
+    if mask.size == 0 or bottom <= top or right <= left:
+        return 0
+    bottom = min(mask.shape[0], bottom)
+    right = min(mask.shape[1], right)
+    top = min(max(0, top), bottom)
+    left = min(max(0, left), right)
+    if bottom <= top or right <= left:
+        return 0
+    return int(mask[top:bottom, left:right].sum())
+
+
+#: A shore is listed when the stair-step is long enough to see on Standard:
+#: a handful of coast cells, several right angles or a run of three edges,
+#: and a score that does not reward a long smooth shore for a few corners.
+SHORE_MIN_CELLS = 5
+SHORE_MIN_CORNERS = 4
+SHORE_MIN_RUNS = 3
+SHORE_MIN_SCORE = 1.6
+SHORE_CORNER_WEIGHT = 1.35
+SHORE_RUN_WEIGHT = 1.75
+
+
+def blocky_shores(world_dir: str, number: int, level: str = "fine") -> Dict[str, Any]:
+    """Standard shore that still steps from cell to cell, and the finer
+    tiles that would cover it.
+
+    A tile already built at ``level``, or whose Standard cells are already
+    covered by a finer tile, is left out. The list is the most stair-stepped
+    first.
+    """
+    if level not in FINER:
+        raise ValueError("Finer detail is fine or finest")
+    from .continent_views import arrays
+    record = read_record(world_dir, number)
+    steps = steps_of(world_dir, number)
+    land = np.asarray(arrays(world_dir, number, ("land",))["land"], dtype=bool)
+    height, width = land.shape
+    if height < 4 or width < 4:
+        return {"level": level, "count": 0, "tiles": []}
+    coast, corners, h_run, v_run = _shore_grid(land)
+    covered = np.zeros(land.shape, dtype=bool)
+    for name in FINER:
+        per = per_standard(steps, name)
+        built = set(built_tiles(record, name))
+        step = steps[cn.LEVEL_ORDER.index(name)]
+        for tile in step.tiles:
+            if tile["id"] not in built:
+                continue
+            top, bottom, left, right = _standard_span(tile["core"], per, height, width)
+            covered[top:bottom, left:right] = True
+    open_coast = coast & ~covered
+    open_corners = corners & ~covered[:corners.shape[0], :corners.shape[1]]
+    open_h = h_run & ~covered[:h_run.shape[0], :h_run.shape[1]]
+    open_v = v_run & ~covered[:v_run.shape[0], :v_run.shape[1]]
+    target = steps[cn.LEVEL_ORDER.index(level)]
+    per = per_standard(steps, level)
+    built_here = set(built_tiles(record, level))
+    items = []
+    for tile in target.tiles:
+        if tile["id"] in built_here:
+            continue
+        top, bottom, left, right = _standard_span(tile["core"], per, height, width)
+        patch = land[top:bottom, left:right]
+        if patch.size == 0 or patch.all() or not patch.any():
+            continue
+        if not (~covered[top:bottom, left:right]).any():
+            continue
+        coast_cells = _mask_sum(open_coast, top, bottom, left, right)
+        if coast_cells < SHORE_MIN_CELLS:
+            continue
+        stair_corners = _mask_sum(open_corners, top, max(top, bottom - 1), left, max(left, right - 1))
+        straight_runs = (_mask_sum(open_h, top, max(top, bottom - 1), left, max(left, right - 2))
+                         + _mask_sum(open_v, top, max(top, bottom - 2), left, max(left, right - 1)))
+        if stair_corners < SHORE_MIN_CORNERS and straight_runs < SHORE_MIN_RUNS:
+            continue
+        score = round((stair_corners * SHORE_CORNER_WEIGHT + straight_runs * SHORE_RUN_WEIGHT)
+                      / max(3.5, math.sqrt(coast_cells)), 2)
+        if score < SHORE_MIN_SCORE:
+            continue
+        row0, row1, col0, col1 = (float(v) for v in tile["core"])
+        items.append({
+            "tile_id": tile["id"],
+            "score": score,
+            "coast_cells": coast_cells,
+            "stair_corners": stair_corners,
+            "straight_runs": straight_runs,
+            "fx0": round(col0 / target.frame.w, 5),
+            "fy0": round(row0 / target.frame.h, 5),
+            "fx1": round(min(1.0, col1 / target.frame.w), 5),
+            "fy1": round(min(1.0, row1 / target.frame.h), 5),
+        })
+    items.sort(key=lambda row: (-row["score"], -row["stair_corners"], row["tile_id"]))
+    return {"level": level, "count": len(items), "tiles": items}
+
+
 def plan(world_dir: str, number: int, level: str, window: Optional[Sequence[float]] = None,
-         budget_bytes: Optional[int] = None) -> Dict[str, Any]:
+         budget_bytes: Optional[int] = None, *,
+         tile_ids: Optional[Sequence[str]] = None) -> Dict[str, Any]:
     """What a request for ``level`` under ``window`` would build: the new
     tiles of each finer level (the level's own, and for Finest the Fine
     tiles they read), within the disk budget, and its estimate."""
@@ -345,7 +476,15 @@ def plan(world_dir: str, number: int, level: str, window: Optional[Sequence[floa
     steps = steps_of(world_dir, number)
     index = cn.LEVEL_ORDER.index(level)
     have = {name: set(built_tiles(record, name)) for name in FINER}
-    wanted = tiles_under(steps[index], window, per_standard(steps, level))
+    per = per_standard(steps, level)
+    if tile_ids is not None:
+        chosen = {str(tile_id) for tile_id in tile_ids}
+        known = {tile["id"] for tile in steps[index].tiles}
+        if not chosen or chosen - known:
+            raise ValueError(Text("A tile is not part of this continent"))
+        wanted = [tile["id"] for tile in steps[index].tiles if tile["id"] in chosen]
+    else:
+        wanted = tiles_under(steps[index], window, per)
     room = budget - disk_bytes(record)
     new: Dict[str, List[str]] = {"fine": [], "finest": []}
     left_out = 0
@@ -354,8 +493,8 @@ def plan(world_dir: str, number: int, level: str, window: Optional[Sequence[floa
             continue
         cost = {level: [tile_id]}
         if level == "finest":
-            cost["fine"] = [p for p in parents_needed(steps[2], steps[1], [tile_id])
-                            if p not in have["fine"] and p not in new["fine"]]
+            cost["fine"] = [parent for parent in parents_needed(steps[2], steps[1], [tile_id])
+                            if parent not in have["fine"] and parent not in new["fine"]]
         bytes_ = sum(_core_cells(steps[cn.LEVEL_ORDER.index(name)], t) * DISK_BYTES_PER_CELL
                      for name, ids in cost.items() for t in ids)
         if bytes_ > room:
@@ -379,6 +518,7 @@ def plan(world_dir: str, number: int, level: str, window: Optional[Sequence[floa
 def generate(world_dir: str, number: int, level: Optional[str] = "fine",
              window: Optional[Sequence[float]] = None, *,
              budget_bytes: Optional[int] = None,
+             tile_ids: Optional[Sequence[str]] = None,
              progress: Optional[Callable[[float, str], None]] = None,
              stop: Optional[Callable[[], bool]] = None, log: Optional[Callable[[str], None]] = None,
              workers: Optional[int] = None) -> Dict[str, Any]:
@@ -411,7 +551,8 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
         record = _empty(record.get("budget_bytes") or DEFAULT_BUDGET_BYTES)
     if budget_bytes is not None:
         record["budget_bytes"] = int(budget_bytes)
-    asked = plan(world_dir, number, level, window, record["budget_bytes"]) if level else {
+    asked = plan(world_dir, number, level, window, record["budget_bytes"],
+                 tile_ids=tile_ids) if level else {
         "new": {"fine": [], "finest": []}, "left_out": 0, "wanted": 0}
     steps = steps_of(world_dir, number)
     layout = ContinentLayout(world_dir, number)
@@ -717,11 +858,13 @@ def update(world_dir: str, number: int, **kwargs) -> Optional[Dict[str, Any]]:
 
 
 def run_job(handle, world_dir: str, number: int, level: Optional[str],
-            window: Optional[Sequence[float]], budget_bytes: Optional[int] = None) -> None:
+            window: Optional[Sequence[float]], budget_bytes: Optional[int] = None,
+            tile_ids: Optional[Sequence[str]] = None) -> None:
     """The background job behind ``POST …/continents/{n}/detail``."""
     from .jobs import GenerationCancelled
     try:
         result = generate(world_dir, number, level, window, budget_bytes=budget_bytes,
+                          tile_ids=tile_ids,
                           progress=handle.progress, log=handle.log, stop=handle.stop_requested)
     except (GenerationCancelled, cg.GenerationStopped) as exc:
         handle.cancelled(exc, Text("Stopped; the finished tiles are kept"),

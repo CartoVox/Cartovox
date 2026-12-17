@@ -470,6 +470,20 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
     if level not in cd.FINER:
         return JsonResponse(error_body(Text("Finer detail is fine or finest")), 400)
     window = body.get("window")
+    asked_tiles = None
+    raw_tiles = body.get("tile_ids")
+    if raw_tiles is not None:
+        if not isinstance(raw_tiles, list) or len(raw_tiles) > 400:
+            return JsonResponse(error_body(Text("Choose the coast tiles to rebuild")), 400)
+        asked_tiles = []
+        for tile_id in raw_tiles:
+            if not isinstance(tile_id, str) or not tile_id or len(tile_id) > 80:
+                return JsonResponse(error_body(Text("Choose the coast tiles to rebuild")), 400)
+            asked_tiles.append(tile_id)
+        if not asked_tiles:
+            return JsonResponse({**error_body(Text("No tile of this continent lies here to add finer detail to")),
+                                 "status": "nothing_here"}, 409)
+        window = None
     if window is not None:
         if not (isinstance(window, (list, tuple)) and len(window) == 4
                 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in window)
@@ -488,7 +502,8 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
             return JsonResponse(error_body(Text("Generate the continent map, or update it, before adding "
                                                 "finer detail")), 409)
         planned = cd.plan(world_dir, int(number), level, window,
-                          budget_bytes=cd.clean_budget(budget) if budget is not None else None)
+                          budget_bytes=cd.clean_budget(budget) if budget is not None else None,
+                          tile_ids=asked_tiles)
     except ContinentsUnavailable as exc:
         return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
@@ -519,7 +534,8 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] adding {level} detail to continent {number} of {world_id}",
         first_step=Text("Reading the world for the finer detail…"),
-        runner=lambda handle: cd.run_job(handle, world_dir, int(number), level, window),
+        runner=lambda handle, level=level, window=window, tiles=asked_tiles: cd.run_job(
+            handle, world_dir, int(number), level, window, tile_ids=tiles),
         kind="continent_detail", cancellable=True,
         # Writes only under continents/<n>/, and its record says how far it got.
         world_dir=None,

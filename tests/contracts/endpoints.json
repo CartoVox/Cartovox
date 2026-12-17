@@ -598,6 +598,7 @@
     "GET /api/worlds/{world_id}/colour-ramps": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/continent-atlas": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-atlas/plate": {"service": "world.continent_views", "side_effect": "local-cache-write"},
+    "GET /api/worlds/{world_id}/continent-blocky-shores": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-cell": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-engine-pack": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-heightmap": {"service": "world.continent_views", "side_effect": "local-cache-write"},

@@ -26,6 +26,9 @@
 * ``GET …/continent-overlays?number=N``: the world's rivers near the
   continent, in latitude and longitude, and the continent's own realm,
   state and county borders, roads, railways and sea lanes (``settled``).
+* ``GET …/continent-blocky-shores?number=N[&level=fine]``: Standard shore
+  that still steps from cell to cell, and the finer tiles that would
+  cover it (world/continent_detail.py ``blocky_shores``).
 * ``GET …/continent-weather?number=N&kind=K``: the weather year's radar,
   the Satellite look's clouds and night side over the continent's frame,
   and the weather at a point (``weather_read``).
@@ -258,6 +261,17 @@ def weather_read(world_dir: str, fm: FrameMap, query: Query) -> RouteResponse:
                                           query_value(query, "step", "0"),
                                           query_value(query, "steps", "12")))
     raise ValueError("kind is radar, clouds, night, sky or at")
+
+
+@_guarded
+def get_blocky_shores(world_dir: str, query: Query) -> RouteResponse:
+    """Standard shore that still steps, and the finer tiles that cover it."""
+    from world.continent_detail import FINER, blocky_shores
+    from world.ui_text import Text
+    level = str(query_value(query, "level", "fine") or "fine")
+    if level not in FINER:
+        raise ValueError(Text("Finer detail is fine or finest"))
+    return JsonResponse(blocky_shores(world_dir, _number(query), level))
 
 
 @_guarded

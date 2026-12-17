@@ -373,6 +373,7 @@ LOGIC = frozenset({
     "test_authored_deposits_flow.py",
     "test_authored_place_flow.py",
     "test_azgaar_structure_flow.py",
+    "test_blocky_coast_flow.py",
     "test_brief_describe_choices_flow.py",
     "test_brief_land_recovery_flow.py",
     "test_brief_requirement_ledger_flow.py",

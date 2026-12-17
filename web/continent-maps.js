@@ -1352,6 +1352,15 @@
           </details>
           <button type="button" class="text-btn" data-style-packs-open>${escapeHtml(t('Style packs'))}</button>
           <button type="button" class="text-btn" data-colour-ramps-open>${escapeHtml(t('Colour ramps'))}</button>
+          <details class="map-political-fold continent-shores" id="continent-shores" hidden>
+            <summary><strong class="map-political-title">${escapeHtml(t('Blocky coasts'))}</strong></summary>
+            <div class="map-political-list">
+              <button type="button" class="text-btn" id="continent-shore-scan">${escapeHtml(t('Scan coasts'))}</button>
+              <button type="button" class="text-btn" id="continent-shore-rebuild" hidden>${escapeHtml(t('Regenerate selected'))}</button>
+              <p class="side-note" id="continent-shore-note" hidden></p>
+              <div class="continent-shore-list" id="continent-shore-list"></div>
+            </div>
+          </details>
           <p class="side-note continent-appearance-note">${escapeHtml(t('The World map’s detail, sharpening, detail preview, time strip, lettering and symbols wait on the World map; this map’s finer detail is in the line at the top right, and its symbols are drawn on its large map and Render Studio sheet.'))}</p>
         </div>`);
       doc.addEventListener('cartovox:map-name-style', () => {
@@ -2595,6 +2604,20 @@
       living()?.reset();
       stage.hidden = false;
       stage.dataset.subject = open.region ? 'region' : 'continent';
+      shoreRows = [];
+      const shorePanel = el('continent-shores');
+      if (shorePanel) {
+        shorePanel.hidden = Boolean(open.region);
+        const shoreList = el('continent-shore-list');
+        if (shoreList) shoreList.replaceChildren();
+        const shoreNote = el('continent-shore-note');
+        if (shoreNote) {
+          shoreNote.hidden = true;
+          shoreNote.textContent = '';
+        }
+        const shoreRebuild = el('continent-shore-rebuild');
+        if (shoreRebuild) shoreRebuild.hidden = true;
+      }
       if (homeChip) homeChip.hidden = true;
       doc.body.classList.add('continent-map-open');
       // A disc world's disc is open: its hidden globe's card and readouts
@@ -3224,6 +3247,7 @@
       if (el('continent-swipe')) el('continent-swipe').hidden = true;
       showDrawing(false);
       releaseOver();
+      clearShores();
       hideHandoffChip();
       stage?.removeAttribute('data-handoff-under');
       const wasHome = open.home;
@@ -4197,6 +4221,7 @@
         waiting += 1;
       }
       if (over?.waiting) waiting += 1;
+      paintShores(ctx, camera, width, height, ratio);
       if (warped) setWarped(shown, ratio, now, tilesIn, pictures);
       placeShell();
       distanceScale()?.schedule();
@@ -4847,22 +4872,124 @@
       button.textContent = mine ? t('Building finer detail…') : t('Finer detail here');
     }
 
+    let shoreRows = [];
+
+    function clearShores() {
+      shoreRows = [];
+      const list = el('continent-shore-list');
+      if (list) list.replaceChildren();
+      const note = el('continent-shore-note');
+      if (note) {
+        note.hidden = true;
+        note.textContent = '';
+      }
+      const rebuild = el('continent-shore-rebuild');
+      if (rebuild) rebuild.hidden = true;
+      const panel = el('continent-shores');
+      if (panel) panel.hidden = true;
+    }
+
+    function syncShoreRebuild() {
+      const rebuild = el('continent-shore-rebuild');
+      if (rebuild) rebuild.hidden = !shoreRows.some(row => row.checked);
+    }
+
+    function renderShoreList() {
+      const list = el('continent-shore-list');
+      const note = el('continent-shore-note');
+      if (!list || !note) return;
+      list.replaceChildren();
+      if (!shoreRows.length) {
+        note.hidden = false;
+        note.textContent = t('No stair-stepped shore is waiting for finer tiles.');
+      } else {
+        note.hidden = true;
+        note.textContent = '';
+        for (const row of shoreRows) {
+          const label = doc.createElement('label');
+          const box = doc.createElement('input');
+          box.type = 'checkbox';
+          box.checked = row.checked !== false;
+          box.dataset.shore = row.tile_id;
+          const text = doc.createElement('span');
+          text.textContent = t('Shore {tile}, score {score}', { tile: row.tile_id, score: row.score });
+          label.append(box, text);
+          list.appendChild(label);
+        }
+      }
+      syncShoreRebuild();
+    }
+
+    async function scanShores() {
+      if (!open || open.region) return;
+      const button = el('continent-shore-scan');
+      if (button) button.setAttribute('aria-busy', 'true');
+      const world = `/api/worlds/${encodeURIComponent(open.worldId)}`;
+      const { ok, body } = await getJson(
+        `${world}/continent-blocky-shores?number=${encodeURIComponent(open.number)}&level=fine`);
+      if (button) button.setAttribute('aria-busy', 'false');
+      if (!open || open.region) return;
+      if (!ok) {
+        shoreRows = [];
+        el('continent-shore-list')?.replaceChildren();
+        const note = el('continent-shore-note');
+        if (note) {
+          note.hidden = false;
+          note.textContent = t('The coast scan could not be read.');
+        }
+        syncShoreRebuild();
+        draw();
+        return;
+      }
+      shoreRows = (body.tiles || []).map(row => ({ ...row, checked: true }));
+      renderShoreList();
+      draw();
+    }
+
+    /* Checked stair-stepped shores, in the frame the map is panning. */
+    function paintShores(ctx, camera, width, height, ratio) {
+      if (!open || open.region || open.projection !== 'laea') return;
+      const rows = shoreRows.filter(row => row.checked);
+      if (!rows.length) return;
+      const frame = open.info.frame;
+      ctx.save();
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.setLineDash([5, 4]);
+      for (const row of rows) {
+        const x0 = (row.fx0 * frame.width - camera.cx) * camera.scale + width / 2;
+        const y0 = (row.fy0 * frame.height - camera.cy) * camera.scale + height / 2;
+        const x1 = (row.fx1 * frame.width - camera.cx) * camera.scale + width / 2;
+        const y1 = (row.fy1 * frame.height - camera.cy) * camera.scale + height / 2;
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = 'rgba(42, 32, 18, 0.9)';
+        ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = 'rgb(255, 214, 102)';
+        ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      ctx.restore();
+    }
+
     /* Build `level` (fine or finest; the next one the view asks for when
-       none) under the view's Standard cells `box` (the screen's when none). */
-    async function addDetail(level = null, box = null, auto = false) {
+       none) under the view's Standard cells `box` (the screen's when none).
+       `tileIds` rebuilds those finer tiles and no others. */
+    async function addDetail(level = null, box = null, auto = false, tileIds = null) {
       if (!open || detailJob || detailPending || !open.info.detail) return;
       const current = open;
       const levels = detailLevels(current);
-      box = box || viewBox();
-      level = level || nextDetailLevel(current.info.detail?.coverage, box, levels) || levels[levels.length - 1];
-      const window = box.map(v => Math.round(v * 100) / 100);
+      const chosen = Array.isArray(tileIds) && tileIds.length ? tileIds.map(String) : null;
+      box = chosen ? null : (box || viewBox());
+      level = chosen ? (level || 'fine')
+        : (level || nextDetailLevel(current.info.detail?.coverage, box, levels) || levels[levels.length - 1]);
+      const window = chosen ? null : box.map(v => Math.round(v * 100) / 100);
       // A region's finer level is built through its own job, under the
       // view of the level open (world/region_generation.py plan_window).
       const world = `/api/worlds/${encodeURIComponent(current.worldId)}`;
       const url = current.region
         ? `${world}/region-maps/${encodeURIComponent(current.region)}/generate`
         : `${world}/continents/${current.number}/detail`;
-      const payload = current.region ? { level, window, from: current.level } : { level, window };
+      const payload = current.region ? { level, window, from: current.level }
+        : (chosen ? { level, tile_ids: chosen } : { level, window });
       const send = asked => getJson(asked.estimate_only ? `${url}?estimate=1` : url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked) });
       const costs = win.AtlasJobCosts;
@@ -4902,6 +5029,7 @@
         if (open !== current) return;
         if (message) note(message);
         await refreshDetail();
+        if (chosen && open === current && !current.region) await scanShores();
       };
       bridge().pollGenerationLogs?.(current.worldId, {
         kind: current.region ? 'region_map' : 'continent_detail',
@@ -6352,6 +6480,19 @@
       wireSwipe();
       stage.querySelector('#continent-locator').addEventListener('click', onLocatorClick);
       el('continent-finer').addEventListener('click', () => addDetail());
+      el('continent-shore-scan').addEventListener('click', () => scanShores());
+      el('continent-shore-rebuild').addEventListener('click', () => {
+        const ids = shoreRows.filter(row => row.checked).map(row => row.tile_id);
+        if (ids.length) addDetail('fine', null, false, ids);
+      });
+      el('continent-shore-list').addEventListener('change', event => {
+        const box = event.target;
+        if (!box?.dataset?.shore) return;
+        const row = shoreRows.find(item => item.tile_id === box.dataset.shore);
+        if (row) row.checked = box.checked;
+        syncShoreRebuild();
+        draw();
+      });
       el('continent-projection-select').addEventListener('change', event => setProjection(event.target.value));
       el('continent-season-select').addEventListener('change', event => {
         if (!open) return;

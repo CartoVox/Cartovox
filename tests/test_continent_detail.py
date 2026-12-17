@@ -347,3 +347,77 @@ def test_the_tile_nearest_the_view_is_shown_first_and_the_world_read_once(world,
     monkeypatch.setattr(cd, "_build_level", lambda *a, first=None, **k: _BUILD_LEVEL(*a, **k))
     cd.generate(str(world), 1, "fine", window, workers=1)
     assert tiles() == shown_first
+
+
+def test_a_rectangle_of_land_steps_and_a_diagonal_does_not():
+    """Axis-aligned edges of a block count as stairs; a one-cell diagonal has no run."""
+    block = np.zeros((12, 16), dtype=bool)
+    block[2:8, 3:10] = True
+    _coast, corners, horizontal, vertical = cd._shore_grid(block)
+    assert int(corners.sum()) >= 4
+    assert int(horizontal.sum()) + int(vertical.sum()) >= 3
+    diagonal = np.zeros((12, 16), dtype=bool)
+    for index in range(8):
+        diagonal[index + 2, index + 2] = True
+    _coast, _corners, horizontal, vertical = cd._shore_grid(diagonal)
+    assert int(horizontal.sum()) + int(vertical.sum()) == 0
+
+
+def test_stair_stepped_shores_are_ranked_and_one_tile_is_rebuilt(world, monkeypatch):
+    """A scan ranks uncovered Standard shore, and rebuilding one tile builds only that tile."""
+    from studio_routes.jobs import dispatch_job_route
+    from studio_routes.world_read import dispatch_world_read_route
+    from world.jobs import JobRegistry, MemoryGate
+    before = _hashes(world)
+    report = cd.blocky_shores(str(world), 1, "fine")
+    assert report["count"] >= 1, report
+    scores = [row["score"] for row in report["tiles"]]
+    assert scores == sorted(scores, reverse=True)
+    assert all(0 <= row["fx0"] < row["fx1"] <= 1 and 0 <= row["fy0"] < row["fy1"] <= 1
+               for row in report["tiles"])
+    assert _hashes(world) == before
+    first = report["tiles"][0]["tile_id"]
+    planned = cd.plan(str(world), 1, "fine", tile_ids=[first])
+    assert planned["wanted"] == 1 and planned["new"]["fine"] == [first]
+    with pytest.raises(ValueError, match="not part of this continent"):
+        cd.plan(str(world), 1, "fine", tile_ids=["not-a-tile"])
+    assert _hashes(world) == before
+    root = str(world.parent)
+    read = dispatch_world_read_route(
+        f"/api/worlds/{world.name}/continent-blocky-shores",
+        query={"number": ["1"], "level": ["fine"]}, worlds_root=root)
+    assert read.status == 200 and read.body["tiles"][0]["tile_id"] == first
+    refused = dispatch_world_read_route(
+        f"/api/worlds/{world.name}/continent-blocky-shores",
+        query={"number": ["1"], "level": ["standard"]}, worlds_root=root)
+    assert refused.status == 400
+    seen = {}
+
+    def recorded(handle, *args, tile_ids=None, **kwargs):
+        seen["tile_ids"] = list(tile_ids or [])
+        handle.complete("The finer detail is ready")
+
+    monkeypatch.setattr(cd, "run_job", recorded)
+    registry = JobRegistry("blocky-shores", gate=MemoryGate())
+    started = dispatch_job_route(
+        f"/api/worlds/{world.name}/continents/1/detail",
+        body={"level": "fine", "window": [0, 10, 0, 10], "tile_ids": [first]},
+        worlds_root=root, context={"launch": registry.launch})
+    assert started.status == 200 and started.body["plan"]["new"]["fine"] == [first]
+    deadline = time.time() + 30
+    while registry.jobs[world.name]["status"] in ("running", "queued"):
+        assert time.time() < deadline
+        time.sleep(0.05)
+    assert seen["tile_ids"] == [first]
+    assert registry.jobs[world.name]["status"] == "completed"
+    empty = dispatch_job_route(
+        f"/api/worlds/{world.name}/continents/1/detail",
+        body={"tile_ids": []}, worlds_root=root, context={"launch": registry.launch})
+    assert empty.status == 409 and empty.body["status"] == "nothing_here"
+    monkeypatch.undo()
+    cd.generate(str(world), 1, "fine", tile_ids=[first], workers=1)
+    built = set(cd.built_tiles(cd.read_record(str(world), 1), "fine"))
+    assert built == {first}
+    again = cd.blocky_shores(str(world), 1, "fine")
+    assert first not in {row["tile_id"] for row in again["tiles"]}
+    assert _hashes(world) == before

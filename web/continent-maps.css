@@ -169,6 +169,17 @@ body.continent-map-open #app #tab-studio #map-viewport > .map-dock-resolution { 
 #app .continent-detail[hidden],
 #app .continent-finer[hidden] { display: none; }
 #app .continent-appearance-note { margin: var(--space-1) 0 0; }
+#app .continent-shores { margin-top: var(--space-2); }
+#app .continent-shores[hidden] { display: none; }
+#app .continent-shores .text-btn { white-space: normal; text-align: start; }
+#app .continent-shore-list {
+  display: grid; gap: var(--space-1); max-height: 11rem; overflow: auto;
+  margin-top: var(--space-1);
+}
+#app .continent-shore-list label {
+  display: flex; gap: var(--space-1); align-items: flex-start;
+  font: 400 var(--text-xs)/1.35 var(--sans); overflow-wrap: anywhere;
+}
 /* The map's status line ("Leonida: 791 m cells, simulated"), read in the
    World map's readout stack at the bottom left with its key and scale
    (continent-maps.js buildStage), in the readout line's own look, so the
