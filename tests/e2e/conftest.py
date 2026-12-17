@@ -945,6 +945,14 @@ def atlas_page(
             # "Could not reconnect to updates"). The request collector
             # excuses the aborted request itself; this is its echo.
             return
+        source = str((getattr(message, "location", None) or {}).get("url") or "")
+        if ("status of 400" in message.text and "kind=radar" in source
+                and ("/region-weather?" in source or "/continent-weather?" in source)):
+            # A weather year read again drops its radar frames still loading
+            # (continent-weather.js dropRadar) and the server refuses frames
+            # of the old year. Chromium cancels them unsent; WebKit has often
+            # sent them already, and logs the refusal as it lands.
+            return
         failures.console_errors.append(message.text)
 
     def on_dialog(dialog: Any) -> None:
@@ -964,11 +972,14 @@ def atlas_page(
 
     def on_request_failed(request_: Any) -> None:
         detail = str(request_.failure)
+        # Chromium says net::ERR_ABORTED; WebKit says "Load request cancelled"
+        # or, since its 2026 builds, just "cancelled". One cancellation.
+        aborted = "ERR_ABORTED" in detail or detail in ("Load request cancelled", "cancelled")
         if ("/map-tile?" in request_.url
-                and ("ERR_ABORTED" in detail or detail == "Load request cancelled")):
+                and aborted):
             # Zoom, turn and layer changes cancel superseded viewport reads.
             return
-        if "/downscale/sharpen?" in request_.url and "ERR_ABORTED" in detail:
+        if "/downscale/sharpen?" in request_.url and aborted:
             # Sharpen as I zoom (on unless turned off) asks for the window
             # the map came to rest on and cancels it when the map moves on
             # before it arrives (map-sharpen.js cancel(), counted in its
@@ -976,54 +987,53 @@ def atlas_page(
             # opening the Sculptor, each move the map.
             return
         if (("/continent-tile?" in request_.url or "/region-tile?" in request_.url)
-                and ("ERR_ABORTED" in detail or (request_.method == "GET"
-                     and request_.resource_type == "fetch" and detail == "Load request cancelled"))):
+                and aborted):
             # pumpTiles drops offscreen and prefetched tiles (letGo aborts
             # their fetch). WebKit spells this cancellation differently.
             return
         if (("/region-weather?" in request_.url or "/continent-weather?" in request_.url)
                 and "kind=radar" in request_.url
-                and ("ERR_ABORTED" in detail or detail == "Load request cancelled")):
+                and aborted):
             # A weather year that shuts or is read again drops its radar
             # frames still loading (continent-weather.js dropRadar): a
             # rebuild from the What-if wind fold rewrites the year's inputs.
             return
-        if "/coast-lab/image?" in request_.url and "ERR_ABORTED" in detail:
+        if "/coast-lab/image?" in request_.url and aborted:
             # The Coast Lab replaces its picture's src on every mode, zoom
             # and overlay change (coast-lab.js refreshImage), which cancels
             # the picture still loading.
             return
         if (request_.resource_type == "image" and "/cutaway-block?" in request_.url
-                and "ERR_ABORTED" in detail):
+                and aborted):
             # Measure's Cutaway block redraws its picture on every depth,
             # exaggeration and layer choice (cutaway-block.js showImage),
             # which cancels the drawing still loading for the last choice.
             return
-        if (request_.resource_type == "image" and "ERR_ABORTED" in detail
+        if (request_.resource_type == "image" and aborted
                 and re.fullmatch(r"/api/worlds/[^/]+/file/[^/]+\.png", urlsplit(request_.url).path)
                 and "rev=" in urlsplit(request_.url).query):
             # A world map's picture names what it is drawn from (rev=); a
             # rename, recolour or new nation gives the open map a new one,
             # and the <img> drops the picture it was still loading for it.
             return
-        if "/file/city_plans/" in request_.url and "ERR_ABORTED" in detail:
+        if "/file/city_plans/" in request_.url and aborted:
             # The Atlas's plate list shows a city plan's thumbnail with
             # loading="lazy" (atlas-browser.js); one still waiting when the
             # list is hidden is cancelled before it is ever sent.
             return
         if (request_.method == "GET" and request_.url.endswith("/geology")
-                and "ERR_ABORTED" in detail):
+                and aborted):
             # Each inspected cell disposes the last one's rock editor, which
             # cancels its rock catalogue read (rock-editor.js AbortController).
             return
         if (request_.method == "GET" and "/omni-search?" in request_.url
-                and "ERR_ABORTED" in detail):
+                and aborted):
             # The command palette searches the open world as the author
             # types and cancels the search still on its way at each new
             # letter and when the palette closes (atlas-command.js askWorld),
             # so choosing a row before the answer comes cancels it.
             return
-        if request_.method == "GET" and "ERR_ABORTED" in detail:
+        if request_.method == "GET" and aborted:
             path = urlsplit(request_.url).path
             # The Create summary replaces its land-shape thumbnail with the
             # live preview. Opening another world aborts the old town-plan index.
@@ -1032,7 +1042,7 @@ def atlas_page(
                 return
         # WebKit calls the same navigation cancellation "Load request
         # cancelled". Keep the navigation and old-document guards below.
-        navigation_abort = "ERR_ABORTED" in detail or detail == "Load request cancelled"
+        navigation_abort = aborted
         if failures.ignore_navigation_aborts and navigation_abort:
             return
         if navigation_abort:
