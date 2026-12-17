@@ -88,6 +88,25 @@ def get_climate_moisture_path(
         return JsonResponse(error_body(exc), 400)
 
 
+def get_planet_whatif(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    """The planet what-if's starting point: this world's tilt, day, year,
+    star and orbit, the bounds each may move within (world/config.py
+    LIMITS) and the kinds of star (world/planet_whatif.py). ``warm=1``
+    also starts solving the world's own coarse look in memory, so the
+    first preview is quicker; nothing is written."""
+    try:
+        from world.planet_whatif import describe, warm
+        answer = describe(world_dir)
+        if query_value(query, "warm", "") == "1" and answer.get("available"):
+            answer["warming"] = warm(world_dir)
+        return JsonResponse(answer)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_climate_seasons(_world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> JsonResponse:
     at = None

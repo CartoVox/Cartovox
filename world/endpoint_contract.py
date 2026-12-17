@@ -287,6 +287,7 @@ SERVICE_OWNER_RULES = (
     ("/chronicle-connections", "world.chronicle_connections"),
     ("}/history", "world.living_history"),
     ("/climate-", "world.climate_lab"),
+    ("/planet-whatif", "world.planet_whatif"),
     ("/weather-year/route", "world.weather_route"),
     ("/weather-year/sheet", "world.weather_sheet"),
     ("/weather-year", "world.weather_year"),
@@ -498,7 +499,7 @@ RENDER_PREVIEW_READ_SUFFIXES = ("/render-studio/preview", "/render-studio/previe
 
 READ_COMPUTE_SUFFIXES = (
     *RENDER_PREVIEW_READ_SUFFIXES,
-    "/campaign-battle", "/campaign-war", "/climate-compare", "/coast-lab/try", "/erosion-lab/preview", "/city-names",
+    "/campaign-battle", "/campaign-war", "/climate-compare", "/planet-whatif", "/coast-lab/try", "/erosion-lab/preview", "/city-names",
     "/feature-civilization-operation", "/feature-class-operation",
     "/feature-fantasy-operation", "/feature-realm-operation",
     "/feature-route-operation", "/feature-terrain-operation",

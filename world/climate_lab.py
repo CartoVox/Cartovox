@@ -1044,6 +1044,12 @@ COMPARABLE = {
     "surface_pressure_bar": "Surface pressure",
     "stellar_irradiance_wm2": "Stellar flux",
     "orbital_eccentricity": "Orbital eccentricity",
+    # The star and the orbit's size, which set the stellar flux with it
+    # (world/orbit.py stellar_flux_wm2): the planet what-if's star and
+    # orbit (world/planet_whatif.py) are applied through here.
+    "star_luminosity_solar": "Star luminosity",
+    "star_mass_solar": "Star mass",
+    "orbital_distance_au": "Orbit distance",
     "atmospheric_greenhouse_c": "Greenhouse warming",
     "global_mean_precip_mm": "Planetary rainfall",
     "target_ice_fraction": "Ice target",
@@ -1081,6 +1087,7 @@ UNITS = {
     "surface_pressure_bar": " bar", "stellar_irradiance_wm2": " W/m²",
     "atmospheric_greenhouse_c": " °C", TEMPERATURE_CHANGE: " °C",
     "global_mean_precip_mm": " mm", RAINFALL_CHANGE: "%",
+    "star_luminosity_solar": " L☉", "star_mass_solar": " M☉", "orbital_distance_au": " AU",
     "flat_sun_height_km": " km", "flat_wind_turn_deg": "°",
 }
 
@@ -1202,6 +1209,8 @@ _SETTING_WORDS = {
     "rotation_direction": Text("spin direction"), "year_length_days": Text("year length"),
     "surface_pressure_bar": Text("surface pressure"), "stellar_irradiance_wm2": Text("stellar flux"),
     "orbital_eccentricity": Text("orbital eccentricity"),
+    "star_luminosity_solar": Text("star luminosity"), "star_mass_solar": Text("star mass"),
+    "orbital_distance_au": Text("orbit distance"),
     "atmospheric_greenhouse_c": Text("greenhouse warming"),
     "global_mean_precip_mm": Text("planetary rainfall"), "target_ice_fraction": Text("ice target"),
     "climate_samples_per_year": Text("climate samples a year"),

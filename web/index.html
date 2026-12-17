@@ -6880,6 +6880,62 @@
                     <div id="climate-adjust-review" class="climate-adjust-review" aria-live="polite" data-no-hints></div>
                   </section>
 
+                  <!-- Another tilt, day, star or orbit, previewed coarsely on
+                       this world's own ground before anything is rebuilt
+                       (web/planet-whatif.js, world/planet_whatif.py). -->
+                  <section id="planet-whatif" class="climate-section planet-whatif" hidden>
+                    <h5 data-i18n="Change the planet">Change the planet</h5>
+                    <p class="side-note" data-i18n="Lean the axis, change the day, the star or the orbit, and see this world’s climates before you rebuild. The preview is coarse and saves nothing.">Lean the axis, change the day, the star or the orbit, and see this world’s climates before you rebuild. The preview is coarse and saves nothing.</p>
+                    <p class="side-note climate-line" data-keep-note data-i18n="Another tilt, day, star or orbit, previewed on this ground.">Another tilt, day, star or orbit, previewed on this ground.</p>
+                    <p id="planet-whatif-unavailable" class="side-note" data-keep-note></p>
+                    <div id="planet-whatif-body" class="planet-whatif-body">
+                      <label class="climate-adjust-control" for="planet-whatif-tilt">
+                        <span data-i18n="Axial tilt">Axial tilt</span>
+                        <output id="planet-whatif-tilt-value" for="planet-whatif-tilt"></output>
+                      </label>
+                      <input id="planet-whatif-tilt" type="range" min="0" max="180" step="any" value="24.5">
+                      <label class="climate-adjust-control" for="planet-whatif-day">
+                        <span data-i18n="Day length">Day length</span>
+                        <output id="planet-whatif-day-value" for="planet-whatif-day"></output>
+                      </label>
+                      <input id="planet-whatif-day" type="range" min="0" max="3.301" step="any" value="1.415">
+                      <label class="climate-adjust-select" for="planet-whatif-star"><span data-i18n="Star">Star</span>
+                        <select id="planet-whatif-star"></select></label>
+                      <label class="planet-whatif-check" for="planet-whatif-keep-light">
+                        <input type="checkbox" id="planet-whatif-keep-light" checked>
+                        <span data-i18n="Keep the sunlight: move the orbit with a new star">Keep the sunlight: move the orbit with a new star</span></label>
+                      <label class="climate-adjust-control" for="planet-whatif-light">
+                        <span data-i18n="Star luminosity">Star luminosity</span>
+                        <output id="planet-whatif-light-value" for="planet-whatif-light"></output>
+                      </label>
+                      <input id="planet-whatif-light" type="range" min="-4" max="3" step="any" value="0">
+                      <label class="climate-adjust-control" for="planet-whatif-orbit">
+                        <span data-i18n="Orbit distance">Orbit distance</span>
+                        <output id="planet-whatif-orbit-value" for="planet-whatif-orbit"></output>
+                      </label>
+                      <input id="planet-whatif-orbit" type="range" min="-2" max="3" step="any" value="0">
+                      <label class="climate-adjust-control" for="planet-whatif-eccentricity">
+                        <span data-i18n="Orbital eccentricity">Orbital eccentricity</span>
+                        <output id="planet-whatif-eccentricity-value" for="planet-whatif-eccentricity"></output>
+                      </label>
+                      <input id="planet-whatif-eccentricity" type="range" min="0" max="0.92" step="any" value="0">
+                      <label class="planet-whatif-check" for="planet-whatif-kepler">
+                        <input type="checkbox" id="planet-whatif-kepler" checked>
+                        <span data-i18n="The year follows the orbit and the day">The year follows the orbit and the day</span></label>
+                      <p id="planet-whatif-year" class="side-note" data-keep-note></p>
+                      <div class="climate-actions">
+                        <button type="button" id="btn-planet-whatif-reset" class="btn btn-ghost btn-sm" disabled
+                                data-i18n="Reset" data-i18n-attrs="title" title="Return the planet’s settings to this world’s own.">Reset</button>
+                      </div>
+                      <p id="planet-whatif-status" class="side-note" role="status" aria-live="polite"></p>
+                      <div id="planet-whatif-result" class="planet-whatif-result" aria-live="polite" data-no-hints></div>
+                      <div class="climate-actions">
+                        <button type="button" id="btn-planet-whatif-rebuild" class="btn btn-secondary btn-sm" hidden
+                                data-i18n="Review and rebuild" data-i18n-attrs="title" title="Rebuild this world with the planet you previewed, after a review of what it will do; the world as it is now stays as a restore point.">Review and rebuild</button>
+                      </div>
+                    </div>
+                  </section>
+
                   <section class="climate-section">
                     <h5 data-i18n="Try a setting">Try a setting</h5>
                     <p class="side-note" data-i18n="Compare one setting against the world as it is, with maps, and apply it only if you like the result.">Compare one setting against the world as it is, with maps, and apply it only if you like the result.</p>
@@ -14512,6 +14568,7 @@
   <script src="embedded-pages.js" defer></script>
   <script src="planet-classification.js" defer></script>
   <script src="climate-adjust.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="planet-whatif.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="measure-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="cutaway-block.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="pin-icons.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

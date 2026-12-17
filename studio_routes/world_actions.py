@@ -736,6 +736,38 @@ def post_climate_compare(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def post_planet_whatif(world_id: str, world_dir: str, body: Body,
+                       _context: Context) -> JsonResponse:
+    """Another tilt, day, star or orbit solved coarsely on this world's own
+    ground beside the world as it is (world/planet_whatif.py). Writes
+    nothing; applying is ``/climate-apply`` with the answer's ``fields``."""
+    from world.planet_whatif import Superseded, Unavailable, preview
+
+    allowed = {"changes", "year_follows_orbit", "active_revision"}
+    if any(key not in allowed for key in body):
+        return JsonResponse(error_body(Text("Send the planet's settings as 'changes'.")), 400)
+    changes = body.get("changes")
+    if not isinstance(changes, dict) or not changes:
+        return JsonResponse(error_body(Text("Planet changes must be an object")), 400)
+    try:
+        return JsonResponse(preview(
+            world_dir, world_id, changes,
+            year_follows_orbit=bool(body.get("year_follows_orbit")),
+            expected_revision=body.get("active_revision")))
+    except Superseded as exc:
+        return JsonResponse({**error_body(exc), "superseded": True}, 409)
+    except Unavailable as exc:
+        return JsonResponse({**error_body(exc), "unavailable": True}, 409)
+    except RuntimeError as exc:
+        return JsonResponse(error_body(exc), 409)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    except (EOFError, OSError, zipfile.BadZipFile) as exc:
+        return JsonResponse(error_body(exc), 503)
+
+
 def post_climate_review(_world_id: str, world_dir: str, body: Body,
                         _context: Context) -> JsonResponse:
     from world.climate_lab import review_bundle
@@ -2032,6 +2064,8 @@ WORLD_ACTION_ROUTES = (
                  post_nation_brief),
     _world_route("/api/worlds/{world_id}/climate-compare", "climate-compare",
                  post_climate_compare),
+    _world_route("/api/worlds/{world_id}/planet-whatif", "planet-whatif",
+                 post_planet_whatif),
     _world_route("/api/worlds/{world_id}/climate-review", "climate-review",
                  post_climate_review),
     _world_route("/api/worlds/{world_id}/render-studio/plan",

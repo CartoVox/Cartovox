@@ -115,18 +115,19 @@ def test_one_climate_place_holds_both_old_surfaces_without_clipping(atlas_page):
             "btn-world-rules-code", "btn-climate-review"):
         expect(page.locator(f"#{control}")).to_have_count(1)
 
-    # The place reads in one order: read, change, try, one region, rules,
-    # share, bundle. Every section has the same anatomy: a heading, the "i"
-    # that holds its explanation, and one short line.
+    # The place reads in one order: read, change, change the planet (PW-1),
+    # try, one region, rules, share, bundle. Every section has the same
+    # anatomy: a heading, the "i" that holds its explanation, and one short
+    # line.
     assert panel.locator("h5").evaluate_all(
         "(els) => els.map(el => (el.childNodes[0]?.textContent || '').trim())") == [
-        "Read the climate", "Change rain and warmth", "Try a setting",
+        "Read the climate", "Change rain and warmth", "Change the planet", "Try a setting",
         "One region only", "Rules of the world", "Share these rules",
         "Review bundle"]
     sections = panel.locator(".climate-section")
-    expect(sections).to_have_count(7)
-    expect(panel.locator(".climate-section .hint-mark")).to_have_count(7)
-    expect(panel.locator(".climate-section > .climate-line")).to_have_count(7)
+    expect(sections).to_have_count(8)
+    expect(panel.locator(".climate-section .hint-mark")).to_have_count(8)
+    expect(panel.locator(".climate-section > .climate-line")).to_have_count(8)
     expect(panel).to_contain_text("Read it, then change it")
     expect(panel).to_contain_text(
         "Read a season, change the planet’s rain and warmth, or compare one setting")

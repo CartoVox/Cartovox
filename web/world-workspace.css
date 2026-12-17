@@ -3000,6 +3000,55 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   #app #climate-lab-panel .climate-actions:not(:has(> .btn:not(.hidden):not([hidden]))) {
     display: none;
   }
+  /* Change the planet (web/planet-whatif.js): each slider under its name
+     and value, then the two worlds under one swipe or side by side. */
+  #app #climate-lab-panel .planet-whatif-body { display: grid; gap: var(--space-2); min-width: 0; }
+  #app #climate-lab-panel .planet-whatif-body > :is(.side-note, .planet-whatif-result):empty { display: none; }
+  #app #climate-lab-panel .planet-whatif-body > .side-note { margin: 0; }
+  #app #climate-lab-panel .planet-whatif-body .climate-adjust-control { margin-top: 0; }
+  #app #climate-lab-panel .planet-whatif-body input[type="range"] { width: 100%; min-width: 0; margin: 0; }
+  #app #climate-lab-panel .planet-whatif-check {
+    display: flex; align-items: flex-start; gap: var(--space-2);
+    font-size: var(--text-sm); color: var(--dock-ink-2);
+  }
+  #app #climate-lab-panel .planet-whatif-check input { flex: none; margin: 0; }
+  #app #climate-lab-panel .planet-whatif-result { display: grid; gap: var(--space-2); min-width: 0; }
+  #app #climate-lab-panel .planet-whatif-result h5 { margin: 0; }
+  #app #climate-lab-panel .planet-whatif-result[aria-busy="true"] :is(.planet-whatif-pictures, .planet-whatif-summary) {
+    opacity: .55;
+  }
+  #app #climate-lab-panel .planet-whatif-switch { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  #app #climate-lab-panel .planet-whatif-switch .pill-btn[aria-pressed="true"] {
+    background: var(--accent-dim); border-color: var(--accent-line); color: var(--accent-hi);
+  }
+  #app #climate-lab-panel .planet-whatif-swipe { position: relative; margin: 0; min-width: 0; }
+  #app #climate-lab-panel :is(.planet-whatif-swipe, .planet-whatif-pair) img {
+    display: block; width: 100%; height: auto;
+    image-rendering: pixelated; border: 1px solid var(--dock-line);
+  }
+  #app #climate-lab-panel .planet-whatif-pair figure { margin: 0; min-width: 0; }
+  #app #climate-lab-panel .planet-whatif-pair figcaption { margin-bottom: var(--space-1); font-size: var(--text-sm); }
+  #app #climate-lab-panel .planet-whatif-swipe .planet-whatif-then { position: absolute; inset: 0; }
+  #app #climate-lab-panel .planet-whatif-tag {
+    position: absolute; top: var(--space-1); padding: 0 var(--space-1);
+    font-size: var(--text-xs); color: var(--dock-ink); background: var(--dock-surface);
+    pointer-events: none;
+  }
+  #app #climate-lab-panel .planet-whatif-tag-now { left: var(--space-1); }
+  #app #climate-lab-panel .planet-whatif-tag-then { right: var(--space-1); }
+  #app #climate-lab-panel .planet-whatif-key {
+    display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
+    margin: 0; padding: 0; list-style: none; font-size: var(--text-xs);
+  }
+  #app #climate-lab-panel .planet-whatif-key li { display: inline-flex; align-items: center; gap: var(--space-1); }
+  #app #climate-lab-panel .planet-whatif-swatch {
+    display: inline-block; width: var(--space-3); height: var(--space-3);
+    border: 1px solid var(--dock-line);
+  }
+  #app #climate-lab-panel .planet-whatif-summary {
+    display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-4);
+    font-size: var(--text-sm); color: var(--dock-ink-2); overflow-wrap: anywhere;
+  }
 }
 
 @layer overrides {

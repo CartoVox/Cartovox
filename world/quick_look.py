@@ -132,12 +132,35 @@ def _cascade(grid, cfg, elevation: np.ndarray, woodland=None,
     return {"land": land, "elevation": np.asarray(hydrology.elev),
             "precip": np.asarray(climate.precip_annual, dtype=np.float64),
             "temp": np.asarray(climate.temp_annual, dtype=np.float64),
+            # The year's extremes and its Köppen codes, for the planet
+            # what-if (world/planet_whatif.py); the sculpt look leaves them.
+            "temp_warmest": np.asarray(climate.temp_warmest, dtype=np.float64),
+            "temp_coldest": np.asarray(climate.temp_coldest, dtype=np.float64),
+            "koppen": _koppen(cfg, climate, land, aridity),
             "river": np.asarray(hydrology.is_river, dtype=bool),
             "lake": np.asarray(getattr(hydrology, "lake",
                                        np.zeros_like(land)), dtype=bool),
             "biome": np.asarray(biome_id), "aridity": np.asarray(aridity),
             "moisture_states": climate.moisture_states(),
             "land_evaporation": land_evaporation, "first_air": first_air}
+
+
+def _koppen(cfg, climate, land: np.ndarray, aridity) -> np.ndarray:
+    """Köppen codes of a coarse climate (world/koppen.py), its four seasons
+    read at their own resolution, which on this grid is the whole grid."""
+    from .koppen import SEASONS, classify_arrays
+    names = list(cfg.seasons)
+    order = [names.index(name) for name in SEASONS] if set(SEASONS) <= set(names) \
+        else list(range(len(names)))
+    seasons = [climate.seasons[names[index]] for index in order]
+    weights = np.asarray(climate.season_weights, dtype=np.float64)[order]
+    return classify_arrays(
+        land=land, temp_annual=climate.temp_annual, temp_warmest=climate.temp_warmest,
+        temp_coldest=climate.temp_coldest, precip_annual=climate.precip_annual,
+        aridity=aridity,
+        seasonal_temperature=np.stack([season["temperature"] for season in seasons]),
+        seasonal_precip_raw=np.stack([season["precip_raw"] for season in seasons]),
+        season_weights=weights / max(float(weights.sum()), 1e-12))
 
 
 def _picture(look: Mapping[str, Any]) -> str:
@@ -199,43 +222,35 @@ def _quick_config(world_dir: str, height: int, width: int):
     return dataclasses.replace(cfg, width=width, height=height, **values)
 
 
-def quick_look(world_dir: str, world_id: str, operations: Any, *,
-               region_briefs: Any = None,
-               expected_revision: Optional[str] = None,
-               width: int = QUICK_WIDTH) -> Dict[str, Any]:
-    """Run the coarse cascade before and after the pending edits."""
-    from .manifest import load_manifest
-    from .sculpt_preview import (_validated_operations, calculate_delta,
-                                 pending_digest)
-    from .sphere import Grid
-    from .low_memory import saved_worker_policy
+def cached_look(world_dir: str, revision: str, width: int = QUICK_WIDTH) -> bool:
+    """Whether the saved ground's look at about ``width`` is already solved."""
+    real = os.path.realpath(world_dir)
+    with _CACHE_LOCK:
+        return any(key[0] == real and key[1] == revision and key[2] <= width
+                   for key in _BEFORE_CACHE)
 
-    started = time.monotonic()
-    edits = _validated_operations(operations)
-    identity: Any = edits
-    if region_briefs:
-        from .region_briefs import terrain_operations
-        identity = {"elevation_nudges": edits,
-                    "region_briefs": list(region_briefs)}
-        edits = edits + _validated_operations(terrain_operations(region_briefs))
-    manifest = load_manifest(world_dir) or {}
-    revision = str(manifest.get("active_revision") or "legacy")
-    if expected_revision and str(expected_revision) != revision:
-        raise RuntimeError(
-            f"The active revision changed from {expected_revision} to {revision}")
-    full_grid, elevation, delta = calculate_delta(world_dir, edits)
+
+def saved_look(world_dir: str, revision: str, full_grid, elevation: np.ndarray,
+               width: int = QUICK_WIDTH) -> Dict[str, Any]:
+    """The saved ground's own coarse look, solved once per world revision.
+
+    The "before" half of every comparison on this world: the sculpt quick
+    look's and the planet what-if's (world/planet_whatif.py). Returns the
+    coarse ``grid``, its ``cfg``, the ``before`` cascade, the grid's
+    ``width`` and ``height`` and the ``applied`` elevation nudges."""
+    from .built_islands import built_mask
+    from .override import get_world_overrides
+    from .low_memory import saved_worker_policy
+    from .sphere import Grid
+
     ratio = elevation.shape[1] / max(elevation.shape[0], 1)
     width = int(min(width, elevation.shape[1]))
     height = max(2, int(round(width / ratio)))
     cfg = _quick_config(world_dir, height, width)
     grid = Grid(width, height, full_grid.radius_km)
-
-    # Built islands, applied and pending, on the coarse grid.
-    from .built_islands import built_mask
-    from .override import get_world_overrides
+    # Built islands already applied, on the coarse grid.
     applied = list(get_world_overrides(world_dir).get("elevation_nudges") or [])
     saved_built = built_mask(grid, applied)
-    edited_built = built_mask(grid, applied + edits)
     key = (os.path.realpath(world_dir), revision, width)
     with _CACHE_LOCK:
         before = _BEFORE_CACHE.get(key)
@@ -256,6 +271,41 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
             if len(_BEFORE_CACHE) > 4:
                 _BEFORE_CACHE.clear()
             _BEFORE_CACHE[key] = before
+    return {"grid": grid, "cfg": cfg, "before": before, "width": width,
+            "height": height, "applied": applied, "built": saved_built}
+
+
+def quick_look(world_dir: str, world_id: str, operations: Any, *,
+               region_briefs: Any = None,
+               expected_revision: Optional[str] = None,
+               width: int = QUICK_WIDTH) -> Dict[str, Any]:
+    """Run the coarse cascade before and after the pending edits."""
+    from .manifest import load_manifest
+    from .sculpt_preview import (_validated_operations, calculate_delta,
+                                 pending_digest)
+    from .low_memory import saved_worker_policy
+
+    started = time.monotonic()
+    edits = _validated_operations(operations)
+    identity: Any = edits
+    if region_briefs:
+        from .region_briefs import terrain_operations
+        identity = {"elevation_nudges": edits,
+                    "region_briefs": list(region_briefs)}
+        edits = edits + _validated_operations(terrain_operations(region_briefs))
+    manifest = load_manifest(world_dir) or {}
+    revision = str(manifest.get("active_revision") or "legacy")
+    if expected_revision and str(expected_revision) != revision:
+        raise RuntimeError(
+            f"The active revision changed from {expected_revision} to {revision}")
+    full_grid, elevation, delta = calculate_delta(world_dir, edits)
+    saved = saved_look(world_dir, revision, full_grid, elevation, width)
+    grid, cfg, before = saved["grid"], saved["cfg"], saved["before"]
+    width, height = saved["width"], saved["height"]
+
+    # Built islands, applied and pending, on the coarse grid.
+    from .built_islands import built_mask
+    edited_built = built_mask(grid, saved["applied"] + edits)
     # Forest or open country written into a drawn region, times the Forest
     # and Clearing strokes: they move no ground, so this is where the look
     # shows them.

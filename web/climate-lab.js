@@ -23,6 +23,10 @@
     // Lab's drawer with its requests, confirmation and build window.
     const Biomes = typeof module !== 'undefined' && module.exports
       ? require('./custom-biomes.js') : globalThis.AtlasCustomBiomes;
+    // Another tilt, day, star or orbit previewed on this world's ground
+    // (web/planet-whatif.js), rebuilt through this controller's apply.
+    const Whatif = typeof module !== 'undefined' && module.exports
+      ? require('./planet-whatif.js') : globalThis.AtlasPlanetWhatif;
 
     // Global temperature leads: it is what an author looking to make the
     // planet warmer or colder asks for. It is a change in degrees from the
@@ -127,6 +131,7 @@
       let applyVersion = 0;
       const adjust = Adjust?.create?.({ ...context, onPending: () => syncPending() }) || null;
       const rules = Biomes?.createWorldRules?.({ ...context, onPending: () => syncPending() }) || null;
+      const whatif = Whatif?.create?.(context) || null;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -529,6 +534,7 @@
       async function worldChanged(worldId) {
         await adjust?.worldChanged(worldId);
         rules?.worldChanged(worldId);
+        whatif?.worldChanged(worldId);
         if (!initialized || worldId !== state.activeWorldId) return;
         seasonsVersion += 1;
         comparisonVersion += 1;
@@ -677,6 +683,7 @@
       function init() {
         adjust?.init();
         rules?.init();
+        whatif?.init();
         if (initialized) return controller;
         const panel = doc.getElementById?.('climate-lab-panel');
         const toggle = doc.getElementById?.('btn-climate-lab');
@@ -696,6 +703,7 @@
             fillParameters(true);
             syncValueHint();
             adjust?.open();
+            whatif?.open();
             loadSeasons();
             syncPending();
           }
@@ -722,6 +730,7 @@
       function dispose() {
         adjust?.dispose();
         rules?.dispose();
+        whatif?.dispose();
         if (!initialized) return;
         initialized = false;
         seasonsVersion += 1;
@@ -765,6 +774,7 @@
         syncPending,
         isInitialized: () => initialized,
         adjust: () => adjust,
+        whatif: () => whatif,
       });
       return controller;
     }
