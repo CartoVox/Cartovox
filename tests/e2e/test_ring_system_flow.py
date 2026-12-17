@@ -192,6 +192,15 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
         expect(ring_btns.nth(1)).to_have_text('Aurelia Outer')
         expect(ring_btns.nth(1)).to_have_attribute('aria-pressed', 'false')
 
+        # A fresh ring system opens on its System view (44ad68f5a), which parks
+        # the map dock since b4802df36: leave it for the active ring's own map.
+        def leave_system_view():
+            system_toggle = page.locator('#btn-ring-system-view')
+            if system_toggle.get_attribute('aria-pressed') == 'true':
+                system_toggle.click()
+            expect(page.locator('#ring-system-view')).to_be_hidden()
+
+        leave_system_view()
         show_flat_world_card(page)
         expect(page.locator('#flat-world-card-title')).to_have_text('Solaris Inner')
         expect(page.locator('#flat-world-card .flat-world-badge')).to_have_text('2 rings')
@@ -260,6 +269,7 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
         expect(page.locator('#ring-system-picker .ring-system-picker-btn').nth(1)).to_have_attribute('aria-pressed', 'true')
 
         # Variant round-trip opens Create pre-loaded with the system.
+        leave_system_view()
         show_flat_world_card(page)
         page.locator('#ringworld-new-from-settings').click()
         variant = page.locator('#ringworld-variant-dialog')

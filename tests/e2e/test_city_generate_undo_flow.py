@@ -23,7 +23,9 @@ def _doc_hash(page):
 
 @pytest.mark.viewports('desktop')
 def test_generate_is_one_undoable_step_and_leaves_no_stale_arterial_overlay(atlas_page):
-    page = _open(atlas_page)
+    # The shared opener starts the builder in German since 22fbaa98e; this
+    # journey names its buttons in English.
+    page = _open(atlas_page, german=False)
     _generate(page, 'castle-town', 'Before Generate', population='3000', seed='42')
     page.wait_for_function('!window.CartoVoxCityBuilder.editor.busy && !window.CartoVoxCityBuilder.state.busy')
     before = _doc_hash(page)
