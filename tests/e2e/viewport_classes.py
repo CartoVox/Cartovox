@@ -95,6 +95,7 @@ LAYOUT = frozenset({
     "test_chronicle_event_order_flow.py",
     "test_family_tree_flow.py",
     "test_real_earth_heights_flow.py",
+    "test_reality_check_flow.py",
     "test_import_export_page_flow.py",
     "test_title_screen_flow.py",
     "test_tags_flow.py",
