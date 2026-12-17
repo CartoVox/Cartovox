@@ -17,6 +17,10 @@
       ? require('./brief-ledger.js') : globalThis.AtlasBriefLedger;
     const Formatting = typeof module !== 'undefined' && module.exports
       ? require('./formatting.js') : globalThis.AtlasFormatting;
+    /* The seasons beside Earth (reality-check.js, TP-6), looked up when
+       drawn: it is a sibling asset of the World workspace. */
+    const realityCheck = () => (typeof module !== 'undefined' && module.exports
+      ? require('./reality-check.js') : globalThis.AtlasRealityCheck);
 
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -651,6 +655,8 @@
         /* Realms & settlements fills its own row (realms-control.js), so the
            same control answers here, in the Sculptor and in the Lore editor. */
         context.renderRealms?.();
+        realityCheck()?.attach(panel, {
+          worldId: state.activeWorldId, revision: world.active_revision || '', request });
         if (drawer && drawer.scrollTop !== scrollTop) drawer.scrollTop = scrollTop;
         loadMeaning(world);
       }
@@ -1829,6 +1835,7 @@
                 : escapeHtml(t('{count} independent plausibility questions remain; they do not affect this score.', {count: independentQuestions}))}`
               : ''}</p>`}
           ${earthRows.length ? `<details class="health-more" data-health-section="earth" ${openSections.has('earth') ? 'open' : ''}><summary>${escapeHtml(t('Compared with Earth ({count})', {count: earthRows.length}))}</summary><div>${earthRows.map(checkButton).join('')}</div></details>` : ''}
+          ${realityCheck()?.fold(openSections.has('reality')) || ''}
           ${informational.length ? `<details class="health-more" data-health-section="limits" ${openSections.has('limits') ? 'open' : ''}><summary>${escapeHtml(t('Model limits & unavailable checks ({count})', {count: informational.length}))}</summary><div>${informational.map(checkButton).join('')}</div></details>` : ''}
           ${passed.length ? `<details class="health-more" data-health-section="passed" ${openSections.has('passed') ? 'open' : ''}><summary>${escapeHtml(t('Passed checks ({count})', {count: passed.length}))}</summary><div>${passed.map(checkButton).join('')}</div></details>` : ''}
         </details>`;

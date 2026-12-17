@@ -7907,6 +7907,51 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   font-size: var(--text-2xs);
   cursor: pointer;
 }
+/* Reality check by season (reality-check.js, TP-6): the saved seasons
+   beside Earth's. Words wrap rather than clip at 960x640. */
+.health-more > .reality-check { gap: var(--space-2); color: var(--ink-2); font-size: var(--text-xs); line-height: 1.4; }
+.reality-check p { margin: 0; overflow-wrap: anywhere; }
+.reality-intro, .reality-note, .reality-credit, .reality-range { color: var(--ink-3); font-size: var(--text-2xs); }
+.reality-controls { display: flex; flex-direction: column; gap: var(--space-1); }
+.reality-switch { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.reality-switch button {
+  min-height: 24px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: 650 var(--text-2xs)/1.2 var(--sans);
+  white-space: normal;
+  cursor: pointer;
+}
+.reality-switch button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); color: var(--accent-hi); }
+.reality-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--ink-3); font-size: var(--text-2xs); }
+.reality-field select { flex: 1 1 10em; min-width: 0; font-size: var(--text-xs); }
+.reality-heading { margin: var(--space-1) 0 0; color: var(--ink-2); font: 650 var(--text-2xs)/1.3 var(--sans); text-transform: uppercase; letter-spacing: .06em; }
+.reality-headlines { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.reality-headline { display: flex; flex-direction: column; padding-left: var(--space-2); border-left: 2px solid var(--accent-line); overflow-wrap: anywhere; }
+.reality-headline strong { color: var(--ink); font-weight: 650; }
+.reality-quiet { color: var(--ink-3); }
+.reality-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--text-2xs); }
+.reality-table caption { margin-bottom: var(--space-1); color: var(--ink-3); text-align: left; overflow-wrap: anywhere; }
+.reality-table th, .reality-table td { padding: 2px var(--space-1); border-bottom: 1px solid var(--line); text-align: right; overflow-wrap: anywhere; }
+.reality-table thead th { color: var(--ink-3); font-weight: 650; }
+.reality-table th[scope="row"] { color: var(--ink-3); font-weight: 400; text-align: left; white-space: nowrap; }
+.reality-table td { color: var(--ink); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.reality-table td.is-empty { color: var(--ink-3); }
+.reality-chart { margin: 0; }
+.reality-chart svg { display: block; width: 100%; height: 96px; border: 1px solid var(--line); background: var(--bg-sunken); }
+.reality-chart-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.reality-chart-world, .reality-chart-earth { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.reality-chart-world { stroke: var(--accent); }
+.reality-chart-earth { stroke: var(--ink-3); stroke-dasharray: 4 3; }
+.reality-chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-top: var(--space-1); color: var(--ink-3); font-size: var(--text-2xs); }
+.reality-key { display: inline-flex; align-items: center; gap: var(--space-1); }
+.reality-key i { display: block; width: 16px; height: 0; border-top: 2px solid var(--accent); }
+.reality-key i.is-earth { border-top: 2px dashed var(--ink-3); }
+.reality-not-comparable { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--line); }
+.reality-not-comparable ul { margin: 0; padding-left: var(--space-4); }
 }
 
 @layer overrides {
