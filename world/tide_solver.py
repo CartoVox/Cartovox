@@ -74,6 +74,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from . import windows_safe
+
 SOLVER_VERSION = 1
 CACHE_DIR = ".tides-cache"
 CACHE_FILE = "tides.npz"
@@ -784,7 +786,7 @@ def _save(path: str, key: str, solution: TideSolution) -> None:
     temporary = f"{path}.part.{os.getpid()}.{threading.get_ident()}"
     with open(temporary, "wb") as handle:
         np.savez_compressed(handle, **arrays)
-    os.replace(temporary, path)
+    windows_safe.replace_file(temporary, path)
 
 
 def _load(path: str, key: str) -> Optional[TideSolution]:

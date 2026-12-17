@@ -157,6 +157,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "terrain_import": "terrain_import",
     # Real Earth: the Earth comparison reads whether the ground is the real ETOPO foundation (K5a).
     "earth_reference": "terrain_import",
+    # The import workshop's shared frames (selection, preview, generation).
+    "workshop_shape": "terrain_import",
     "relief_guide": "terrain_import",
     # Levels the land the tectonics (or an import) raised.
     "flat_land": "tectonics",
@@ -176,6 +178,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "planet_ring": "orbit",
     "real_earth": "terrain_import",
     "earth_coast": "render",
+    # The Shaded atlas look (FK-2).
+    "shaded_atlas": "render",
     "observed_water": "hydrology",
     # A doughnut planet's size, density and spin: its gravity, day and
     # sunlight round the tube (docs/design/torus-worlds.md).
@@ -221,6 +225,10 @@ MODULE_SYSTEM: Dict[str, str] = {
     "ice_sheets": "climate",
     "world_update_job_runners": "climate",
     "tides": "tides",
+    # The real tide solve, its year and storm surge (TP-3).
+    "tide_solver": "tides",
+    "tide_year": "tides",
+    "storm_surge": "tides",
     "glaciation": "glaciation",
     "hydrology": "hydrology",
     # Settled lakes and their per-cell loss laws (lake routing model 2).
@@ -267,6 +275,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "resources": "resources",
     "domestication": "domestication",
     "civilization": "civilization",
+    # The world's shape as the trade engine's graph (ES-1).
+    "trade_geometry": "civilization",
     # A region map's peoples, settled by the world's suitability weights.
     "region_peoples": "civilization",
     # The author's settlement and realm edits, applied between hearth
@@ -346,8 +356,16 @@ MODULE_SYSTEM: Dict[str, str] = {
     # The Sculptor's quick look: a coarse climate, river and biome solve over
     # pending edits, like the seed preview a throwaway run.
     "quick_look": "preview",
+    # Create's shape candidates: ground, imported foundation, latitude
+    # reading and the read-only shape requests behind each card.
+    "candidate_ground": "preview",
+    "candidate_import": "preview",
+    "candidate_reading": "preview",
+    "candidate_shape": "preview",
     "health": "health",
     "health_places": "health",
+    # Reality check by season (TP-6): reads the saved seasons against Earth.
+    "earth_seasons": "health",
     "health_repair": "health",
     "metrics": "health",
     "climate_lab": "climate_lab",
@@ -367,6 +385,12 @@ MODULE_SYSTEM: Dict[str, str] = {
     "body_maps": "climate_lab",
     # A place's almanac: the saved sun, moon and tides for one place's year.
     "place_almanac": "climate_lab",
+    # A place's weather station card (TP-4), the day's two-level weather
+    # (TP-1) and the planet what-if preview (PW-1): readings beside the
+    # saved climate that save nothing.
+    "station_card": "climate_lab",
+    "weather_synoptic": "climate_lab",
+    "planet_whatif": "climate_lab",
     # The planet card's own sentences about the spin and the sky; they ask
     # rotation_sign which way the planet turns (HELPER_READS).
     "celestial": "climate_lab",
@@ -459,6 +483,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "build_estimate": "generation_preflight",
     # Validates the saved recipe before recovering an interrupted build.
     "rebuild_recovery": "generation_preflight",
+    # The save points between stages that a late edit restarts from (RB1).
+    "stage_points": "generation_preflight",
     "rebuild_drafts": "generation_preflight",
     # Restores a saved world's records into its output folder before a
     # rebuild; the folder is the only setting it reads.
