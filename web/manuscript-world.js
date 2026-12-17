@@ -765,6 +765,21 @@
         if (event.detail.worldId === view.worldId && event.detail.id === view.sideDossier?.id)
           openGazetteerEntry(event.detail.id, {focus: false});
       });
+      // The world calendar changed (web/world-calendar.js, FK-12): the open
+      // dossier's Chronicle years are written in it, so it is read again; the
+      // vault page beside it stays as it is.
+      listen(deps.window || globalThis, 'cartovox:world-calendar-changed', async () => {
+        const id = view.sideDossier?.id;
+        const worldId = view.worldId;
+        if (!id || !worldId) return;
+        const turn = sideSequence;
+        let result;
+        try { result = await api(gazetteerUrl(worldId, '/entry', { id })); } catch (error) { return; }
+        if (turn !== sideSequence || view.worldId !== worldId || view.sideDossier?.id !== id) return;
+        if (!result.ok || !Array.isArray(result.body?.sections)) return;
+        view.sideDossier = result.body;
+        renderSide();
+      });
       listen(el(ids.sideSearch), 'input', event => {
         view.sideQuery = String(event?.target?.value ?? '');
         renderSide();

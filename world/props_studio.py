@@ -188,6 +188,19 @@ class _World:
         return say(key if isinstance(key, Text) else Text(key, **values), getattr(self, "language", "en"))
 
     @cached_property
+    def reckoning(self):
+        """The world calendar (world/calendar_eras.py), or None when unset."""
+        from .calendar_eras import load
+        return load(self.dir)
+
+    def year(self, value: Any) -> Any:
+        """A history year as the world writes it; unset, the value as it is."""
+        if self.reckoning is None:
+            return value
+        from .calendar_eras import label
+        return label(self.reckoning, value)
+
+    @cached_property
     def wraps_map(self):
         from .planar_grid import sheet_of
         sheet = sheet_of(self.dir)
@@ -520,7 +533,7 @@ class _World:
             radius = float((self.summary.get("planet") or {}).get("radius_km") or 6371.0)
             told = place_chronicle(self.dir, place["id"], place["name"], (place["lon"], place["lat"]), radius)
             for row in reversed(told["events"]):
-                add(row["title"], row.get("era") or "", self.tr('Year {year}', year=row['year']))
+                add(row["title"], row.get("era") or "", self.tr('Year {year}', year=self.year(row['year'])))
         except (OSError, ValueError, KeyError, LookupError, TypeError):
             pass
         names = {str(place.get("name") or "").casefold(), str((realm or {}).get("name") or "").casefold()} - {""}

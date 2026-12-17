@@ -85,7 +85,7 @@ CartoVox 1.3 follows CartoVox 1.2, released on 13 December 2026.
 
 - Lore wiki: the Chronicle's new Lore wiki button downloads the history and the pins as linked Markdown pages for Obsidian or any wiki: an index, a page for every era with its events, every realm and settlement (when it was founded and ended, its capital, great works and ruins, the events it took part in), every accepted trade run, every story pin and map pin, and the facts every Living History run keeps. Pages carry front matter Obsidian's Properties and Dataview read, file names are safe on Windows, macOS and Linux, headings and folders are in your interface language, and the same world always gives the same zip.
 
-- World calendar: Chronicle › Run history › World calendar writes the history's years in your world's own reckoning. Year 0 of the history can be 1204 of the Third Age, and a new era can count again from 1 in any year you choose. Living History, the Chronicle, trade previews, the player chronicle, the reader companion and the lore wiki all show the years that way; the saved years keep their own numbers, and a world with no calendar set reads exactly as before.
+- World calendar: Chronicle › Run history › World calendar writes the history's years in your world's own reckoning. Year 0 of the history can be 1204 of the Third Age, and a new era can count again from 1 in any year you choose. Living History, the Chronicle, trade previews, the player chronicle, the reader companion, the lore wiki, gazetteer dossier timelines, the Compendium's era maps and search results all show the years that way; the saved years keep their own numbers, and a world with no calendar set reads exactly as before.
 
 ## Cities
 

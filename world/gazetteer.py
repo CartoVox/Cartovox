@@ -561,6 +561,10 @@ def _endpoint_index(world_dir, stamp):
 
 
 
+#: A lore timeline year that is a history year alone: "12", "Year 12".
+_LORE_YEAR = re.compile(r"^(Year\s+)?(-?\d+)$")
+
+
 class _World:
     def __init__(self, world_dir: str, scope: Any = None):
         self.dir = os.path.realpath(world_dir)
@@ -631,6 +635,26 @@ class _World:
         from .historical_maps import HISTORY_FILE
         path = os.path.join(self.dir, HISTORY_FILE)
         return _filed_events(path, stat_stamp(path))
+
+    @cached_property
+    def reckoning(self) -> Optional[dict]:
+        """The world calendar the author set (world/calendar_eras.py), or
+        None: a dossier's history years are written in it. Unset, every year
+        reads exactly as the history counts it."""
+        from .calendar_eras import load
+        return load(self.dir)
+
+    def year(self, value: Any) -> str:
+        """A history year as this world writes it (``1204 TA``); unset, as
+        ``str`` writes it. The lore's own "Year 12" is a history year too
+        (the Chronicle reads it so); its other words ("Present") stay."""
+        if self.reckoning is None:
+            return str(value)
+        from .calendar_eras import label
+        if isinstance(value, str):
+            match = _LORE_YEAR.match(value)
+            return f"{match.group(1)}{label(self.reckoning, int(match.group(2)))}" if match else value
+        return label(self.reckoning, value)
 
     @cached_property
     def names(self) -> dict:
@@ -3085,7 +3109,8 @@ def _story_material(world: _World, name: str, *, realm_name: str = "",
                 continue
             participants = [str(x) for x in (event.get("participants") or [])]
             if _mentions(event.get("location"), name) or name in participants:
-                items.append({"kind": "event", "title": f"{event.get('year')}: {_clean_markdown_links(event.get('event'))}",
+                items.append({"kind": "event", "title": f"{world.year(event.get('year'))}: "
+                                                        f"{_clean_markdown_links(event.get('event'))}",
                               "text": event.get("persistent_consequence") or event.get("result"),
                               "status": AUTHORED if event.get("canon_status") == "author_canon"
                               else MEASURED if event.get("canon_status") == "measured_foundation" else SUGGESTION})
@@ -3498,14 +3523,25 @@ def _roll_tables(world: _World, dossier: Dict[str, Any]) -> None:
         dossier["roll_table_scope"] = {"id": scope, "revision": world.roll_tables.get("revision", 0)}
 
 
-def _chronicle_when(era: Mapping[str, Any], event: Mapping[str, Any]) -> str:
-    """"Year 312", "Year 312–318", or the era's own words for an undated event."""
+def _chronicle_when(era: Mapping[str, Any], event: Mapping[str, Any],
+                    reckoning: Optional[Mapping[str, Any]] = None) -> str:
+    """"Year 312", "Year 312–318", or the era's own words for an undated event;
+    with a world calendar (world/calendar_eras.py) "Year 1516 TA", "Year
+    1516–1522 TA", the era's history-year label and title in it too."""
     year, end = event.get("year"), event.get("end_year")
     if isinstance(year, int):
         # end_year is exclusive: a one-year event is "Year 105".
         last = end - 1 if isinstance(end, int) else None
+        if reckoning is not None:
+            from .calendar_eras import label as year_label, span_label
+            return "Year " + (span_label(reckoning, year, last) if last is not None and last > year
+                              else year_label(reckoning, year))
         return f"Year {year}" + (f"–{last}" if last is not None and last > year else "")
     label = str(era.get("year_label") or "")
+    if reckoning is not None:
+        from .calendar_eras import era_label, era_title
+        return (era_label(reckoning, label) if label and label != "Undated"
+                else era_title(reckoning, era.get("title") or ""))
     return label if label and label != "Undated" else str(era.get("title") or "")
 
 
@@ -3570,7 +3606,7 @@ def _chronicle_section(world: _World, dossier: Mapping[str, Any]) -> Optional[Di
         text = " ".join(_clean_markdown_links(event.get("description")).split())
         if len(text) > MENTION_EXCERPT:
             text = text[:MENTION_EXCERPT].rsplit(" ", 1)[0] + "…"
-        when = _chronicle_when(era, event)
+        when = _chronicle_when(era, event, world.reckoning)
         item = {"kind": "event", "title": f"{when}: {event.get('title')}" if when else str(event.get("title")),
                 "text": text or None,
                 "status": MODELLED if event.get("canon_status") == "living_history" else AUTHORED,
@@ -7350,7 +7386,7 @@ def _city_part(world: _World, dossier: Dict[str, Any], place_id: str, population
     section = _section("city", Text("The city"), facts, items=items if len(items) > 1 else ())
     if section:
         dossier["sections"].append(section)
-    grew = _city_growth_items(city.get("growth") or [])
+    grew = _city_growth_items(city.get("growth") or [], world)
     if grew:
         growth = _section("city-growth", Text("How the city grew"), (), items=grew)
         if growth:
@@ -7376,7 +7412,7 @@ _CITY_BEGAN = {
 }
 
 
-def _city_growth_items(entries: Sequence[Mapping[str, Any]]) -> List[Any]:
+def _city_growth_items(entries: Sequence[Mapping[str, Any]], world: Optional[_World] = None) -> List[Any]:
     """A city's growth (city_world.growth_lore) as the dossier says it: each entry what
     the growth did, its year where the history dates it, its quarter by the city's name."""
     items: List[Any] = []
@@ -7399,7 +7435,8 @@ def _city_growth_items(entries: Sequence[Mapping[str, Any]]) -> List[Any]:
         else:
             continue
         year = row.get("year")
-        items.append(Text("{year}: {what}", year=str(year), what=what) if year is not None else what)
+        shown = world.year(year) if world is not None else str(year)
+        items.append(Text("{year}: {what}", year=shown, what=what) if year is not None else what)
     return items
 
 
@@ -7568,7 +7605,8 @@ def _sky_dossier(world: _World, fid: str) -> Dict[str, Any]:
         for key in lore["events"]:
             event = events.get(key)
             if event:
-                title = (Text("Year {year}: {event}", year=event["year"], event=event["title"])
+                title = (Text("Year {year}: {event}", event=event["title"],
+                              year=event["year"] if world.reckoning is None else world.year(event["year"]))
                          if event["year"] is not None else event["title"])
                 items.append({"kind": "event", "title": title, "text": event["era"] or None, "status": AUTHORED})
         dossier["sections"].append(_section("events", Text("Its part in the Chronicle"), items=items, status=AUTHORED))

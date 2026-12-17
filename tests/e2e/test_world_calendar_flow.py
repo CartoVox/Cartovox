@@ -4,14 +4,17 @@ A century of Living History is run; with no world calendar every year reads
 as it always has. Chronicle › Run history › World calendar sets year 0 of the
 history as 1204 of the Third Age: the run's summary, the era's heading, the
 events' years and a trade preview's year read "… TA", and a German reader
-sees the fold in German with nothing cut off at desktop or 960x640. Cleared,
-every year reads as before and the world's saved files are as they were.
+sees the fold in German with nothing cut off at desktop or 960x640. A place's
+dossier open in the Compendium reads its Chronicle years in the calendar
+without being opened again (FK-12b). Cleared, every year reads as before and
+the world's saved files are as they were.
 """
 import hashlib
 
 import pytest
 from playwright.sync_api import expect
 
+from compendium_helpers import open_gazetteer_entry
 from test_living_history_flow import WORLD_ID, _open_chronicle, _wait_for_the_run, history_page  # noqa: F401
 from tests.e2e.test_continent_map_flow import _nothing_clipped
 
@@ -19,6 +22,26 @@ pytestmark = pytest.mark.e2e
 
 SAVED = ("history_run.json", "historical_map.json", "history_pins.json", "world_data.npz", "world_lore.json",
          "world_summary.json", "overrides.json")
+
+
+def _place_with_a_timeline(page):
+    """A settlement or realm whose dossier lists the run's events ("In the Chronicle")."""
+    return page.evaluate("""async id => {
+      const base = `/api/worlds/${encodeURIComponent(id)}/gazetteer`;
+      const index = await (await fetch(base)).json();
+      const rows = (index.entries || []).filter(row => row.kind === 'cities' || row.kind === 'realms');
+      for (const row of rows.slice(0, 80)) {
+        const dossier = await (await fetch(`${base}/entry?id=${encodeURIComponent(row.id)}`)).json();
+        const section = (dossier.sections || []).find(s => s.id === 'chronicle');
+        const first = section?.items?.find(item => item.chronicle_event);
+        if (first) return {id: row.id, name: row.name, title: first.title};
+      }
+      return null;
+    }""", WORLD_ID)
+
+
+def _dossier_years(page):
+    return page.locator(".gazetteer-article [data-ms-section='chronicle'] [data-gazetteer-chronicle]")
 
 
 def _texts(page):
@@ -46,6 +69,18 @@ def test_the_history_reads_in_the_world_calendar_and_clearing_it_restores_every_
     assert "from year 0" in before["summary"], before
     assert not (world / "calendar_eras.json").exists()
 
+    # A place's dossier in the Compendium lists the run's events by history year.
+    place = _place_with_a_timeline(page)
+    assert place and place["title"].startswith("Year "), place
+    plain_year = int(place["title"].split(":")[0].split("–")[0].removeprefix("Year "))
+    history_page.open_tab("dossier")
+    article = open_gazetteer_entry(page, place["id"], place["name"])
+    expect(article.locator("header h3")).to_have_text(place["name"])
+    expect(_dossier_years(page).first).to_have_text(place["title"])
+    dossier_before = _dossier_years(page).all_text_contents()
+    history_page.open_tab("chronicle")
+    history_page.open_chronicle_context("run")
+
     fold = page.locator("#chronicle-calendar")
     fold.locator("summary").click()
     expect(page.locator("#chronicle-calendar-preview")).to_have_text("Years are written as the history counts them.")
@@ -69,6 +104,14 @@ def test_the_history_reads_in_the_world_calendar_and_clearing_it_restores_every_
     expect(page.locator("#chronicle-heading")).to_contain_text("TA")
     reckoned = _texts(page)
     assert any(" TA" in text for text in reckoned["events"]), reckoned
+
+    # The open dossier reads its years in the calendar too, without being opened again.
+    history_page.open_tab("dossier")
+    expect(article.locator("header h3")).to_have_text(place["name"])
+    expect(_dossier_years(page).first).to_contain_text(f"Year {1204 + plain_year}")
+    assert all(" TA" in text for text in _dossier_years(page).all_text_contents())
+    _nothing_clipped(page, ".gazetteer-article [data-ms-section='chronicle']")
+    history_page.open_tab("chronicle")
 
     # A trade preview's year too.
     history_page.open_chronicle_context("run")
@@ -102,4 +145,8 @@ def test_the_history_reads_in_the_world_calendar_and_clearing_it_restores_every_
     history_page.open_chronicle_context("read")
     expect(page.locator("#chronicle-heading")).to_have_text(before["heading"])
     assert _texts(page)["events"] == before["events"]
+    # The dossier gives back the very years it showed before.
+    history_page.open_tab("dossier")
+    expect(_dossier_years(page).first).to_have_text(place["title"])
+    assert _dossier_years(page).all_text_contents() == dossier_before
     assert saved() == before_files

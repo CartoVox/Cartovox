@@ -2781,6 +2781,26 @@
       if (state.activeWorldId === worldId) await context.refreshWorldData?.();
     }
 
+    /* The world calendar changed (web/world-calendar.js, FK-12): a dossier's
+       Chronicle years are written in it on the server, so the open page and
+       the hover cards are read again. Each answer is kept by the saved files,
+       the calendar's among them, so clearing it gives back the first one. */
+    async function rereadForCalendar() {
+      const worldId = view.worldId;
+      if (!worldId || worldId !== state.activeWorldId) return;
+      preview.dossiers.clear();
+      const entry = view.entryId;
+      if (!entry || !view.dossier) return;
+      const turn = sequence;
+      const result = await json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(entry)}`);
+      if (!result.ok || !Array.isArray(result.body?.sections)) return;
+      if (turn !== sequence || view.entryId !== entry || state.activeWorldId !== worldId) return;
+      view.dossier = result.body;
+      view.dossierWorld = state.activeWorldData;
+      preview.dossiers.set(String(entry), result.body);
+      redrawInPlace();
+    }
+
     function init() {
       if (initialized) return controller;
       initialized = true;
@@ -2793,6 +2813,7 @@
         editPage(id, button.dataset.section, from);
       });
       listen(doc, 'cartovox:dossier-saved', event => refreshEditedPage(event).catch(error => announce('error', error.message)));
+      listen(context.window || globalThis, 'cartovox:world-calendar-changed', () => { rereadForCalendar().catch(() => {}); });
       // A tag saved anywhere changes what the index carries; read it again.
       listen(doc, 'cartovox:tags-saved', event => {
         if (event.detail?.worldId && event.detail.worldId !== state.activeWorldId) return;

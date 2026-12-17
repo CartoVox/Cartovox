@@ -81,14 +81,18 @@
     ));
   }
 
+  /* History years in the world calendar (web/world-calendar.js, FK-12);
+     unset, exactly as the history counts them. */
+  const calendar = () => globalThis.AtlasWorldCalendar;
+
   function eraDate(era) {
     const label = String(era?.year_label || '').trim();
-    return label && label !== 'Undated' ? label : t('Undated');
+    return label && label !== 'Undated' ? (calendar()?.eraLabel?.(label) ?? label) : t('Undated');
   }
 
   function eventDate(event, era) {
     const year = number(event?.year);
-    return year === null ? eraDate(era) : t('Year {year}', {year});
+    return year === null ? eraDate(era) : t('Year {year}', {year: calendar()?.year?.(year) ?? year});
   }
 
   /* The marks a past era's map carries: its own events, and the lasting
@@ -288,6 +292,7 @@
 
     function eraMarkup(eras, index, data) {
       const era = eras[index];
+      const title = era.title ? (calendar()?.eraTitle?.(era.title) ?? era.title) : '';
       const own = (Array.isArray(era.events) ? era.events : []);
       const types = new Map((data?.event_types || []).map(row =>
         [String(row.id), String(row.label || row.id)]));
@@ -298,10 +303,10 @@
         || annotations?.projectWorld;
       const map = url ? `<figure class="compendium-era-map">
           <div class="chronicle-map compendium-era-map-frame">
-            <img src="${escapeHtml(url)}" alt="${escapeHtml(t('Map of {name}', {name: era.title || t('Era')}))}">
+            <img src="${escapeHtml(url)}" alt="${escapeHtml(t('Map of {name}', {name: title || t('Era')}))}">
             ${mapMarkup(eras, index, {annotations, projection: project})}
           </div>
-          <figcaption>${escapeHtml(t('Map of {name}', {name: era.title || t('Era')}))}</figcaption>
+          <figcaption>${escapeHtml(t('Map of {name}', {name: title || t('Era')}))}</figcaption>
         </figure>` : '';
       const events = own.length
         ? `<ul class="compendium-era-events">${own.map(event => {
@@ -312,7 +317,7 @@
         : `<p class="compendium-maps-note">${escapeHtml(t('No events in this era.'))}</p>`;
       return `<section class="compendium-era-section" data-era-id="${escapeHtml(era.id || '')}">
           <header class="compendium-era-head">
-            <h2>${escapeHtml(era.title || t('Era'))}</h2>
+            <h2>${escapeHtml(title || t('Era'))}</h2>
             <p class="compendium-maps-note">${escapeHtml(eraDate(era))}${era.summary ? ` · ${escapeHtml(era.summary)}` : ''}</p>
             <button type="button" class="btn btn-ghost btn-sm" data-compendium-era-open="${escapeHtml(era.id || '')}">${escapeHtml(t('Open in Chronicle'))}</button>
           </header>

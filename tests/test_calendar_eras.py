@@ -174,3 +174,99 @@ def test_the_reader_companion_timeline_writes_years_in_the_calendar_and_is_uncha
     assert any(line.startswith("- Year 1299 TA–3 FoA — ") for line in reckoned)
     ce.save(str(world), {"eras": []})
     assert reader_packet._timeline(str(world)) == plain
+
+
+def _dossier_world(tmp_path):
+    """The gazetteer's test world with a Chronicle that names its realm."""
+    from tests.test_gazetteer import WORLD_ID, build_world
+    world = build_world(tmp_path)
+    (world / "historical_map.json").write_text(json.dumps({"schema_version": 1, "branch_id": "canon", "eras": [
+        {"id": "mine", "title": "Years 0–99: The Rise", "year_label": "0–99", "start_year": 0, "end_year": 100,
+         "events": [
+             {"id": "e1", "title": "The Vale is crowned", "year": 3, "participants": ["Kingdom of the Vale"],
+              "canon_status": "author_canon"},
+             {"id": "e2", "title": "The Vale's long war", "year": 95, "end_year": 99,
+              "participants": ["Kingdom of the Vale"], "canon_status": "author_canon"},
+             {"id": "e3", "title": "The Vale remembers", "participants": ["Kingdom of the Vale"],
+              "canon_status": "author_canon"}]}]}))
+    return world, WORLD_ID
+
+
+def _chronicle_titles(body):
+    section = next(row for row in body["sections"] if row["id"] == "chronicle")
+    return [str(item["title"]) for item in section["items"]]
+
+
+def test_a_dossier_timeline_writes_its_years_in_the_calendar_and_is_unchanged_unset(tmp_path):
+    from world import gazetteer as gz
+    from world.ui_text import say
+    world, _ = _dossier_world(tmp_path)
+    plain = gz.build_gazetteer_entry(str(world), "realms:C1")
+    assert _chronicle_titles(plain) == ["Year 3: The Vale is crowned", "Year 95–98: The Vale's long war",
+                                        "0–99: The Vale remembers"]
+    def lore(entry):
+        return [say(item["title"], "en") for row in entry["sections"] for item in row.get("items") or []
+                if isinstance(item, dict) and item.get("kind") == "event" and not item.get("chronicle_event")]
+
+    town = gz.build_gazetteer_entry(str(world), "cities:C1")
+    assert lore(town) == ["Year 1: Highport is founded."]
+    ce.save(str(world), AGES)
+    reckoned = gz.build_gazetteer_entry(str(world), "realms:C1")
+    assert _chronicle_titles(reckoned) == ["Year 1207 TA: The Vale is crowned",
+                                           "Year 1299 TA–3 FoA: The Vale's long war",
+                                           "1204 TA–4 FoA: The Vale remembers"]
+    # The lore's own "Year 1" is a history year as well.
+    assert lore(gz.build_gazetteer_entry(str(world), "cities:C1")) == ["Year 1205 TA: Highport is founded."]
+    ce.save(str(world), {"eras": []})
+    assert json.dumps(gz.build_gazetteer_entry(str(world), "cities:C1"), sort_keys=True, default=str) \
+        == json.dumps(town, sort_keys=True, default=str)
+    assert json.dumps(gz.build_gazetteer_entry(str(world), "realms:C1"), sort_keys=True, default=str) \
+        == json.dumps(plain, sort_keys=True, default=str)
+
+
+def test_the_kept_dossier_follows_the_calendar_and_clearing_gives_back_the_same_bytes(tmp_path):
+    from tests.test_gazetteer import _hashes
+    from studio_routes.world_read import dispatch_world_read_route
+    world, world_id = _dossier_world(tmp_path)
+
+    def entry():
+        answer = dispatch_world_read_route(f"/api/worlds/{world_id}/gazetteer/entry",
+                                           query={"id": ["realms:C1"]}, worlds_root=str(tmp_path))
+        assert answer.status == 200
+        return json.dumps(answer.body, sort_keys=True)
+
+    first = entry()
+    saved = _hashes(world)
+    assert entry() == first
+    assert "Year 3: The Vale is crowned" in first and " TA" not in first
+    ce.save(str(world), AGES)
+    reckoned = entry()
+    assert "Year 1207 TA: The Vale is crowned" in reckoned and "Year 3: The Vale" not in reckoned
+    # A changed calendar is a new answer at once, with nothing rebuilt by hand.
+    ce.save(str(world), {"eras": [{"name": "the Long Count", "short": "LC", "start": 0, "first": 1}],
+                         "base_updated_at": ce.read(str(world))["updated_at"]})
+    assert "Year 4 LC: The Vale is crowned" in entry()
+    ce.save(str(world), {"eras": []})
+    assert entry() == first
+    assert _hashes(world) == saved
+
+
+def test_search_results_write_chronicle_years_in_the_calendar_and_are_unchanged_unset(tmp_path):
+    from world import omni_search
+    world, _ = _dossier_world(tmp_path)
+    omni_search._CACHE.clear()
+
+    def rows():
+        return {row["title"]: row["subtitle"] for row in omni_search.search(str(world), "vale", limit="40",
+                                                                           per_group="40")["results"]
+                if row["group"] == "chronicle"}
+
+    plain = rows()
+    assert plain["The Vale is crowned"] == "Years 0–99: The Rise · 3"
+    ce.save(str(world), AGES)
+    reckoned = rows()
+    assert reckoned["The Vale is crowned"] == "Years 1204 TA–4 FoA: The Rise · 1207 TA"
+    assert reckoned["The Vale remembers"] == "Years 1204 TA–4 FoA: The Rise · 1204 TA"
+    ce.save(str(world), {"eras": []})
+    assert rows() == plain
+    omni_search._CACHE.clear()

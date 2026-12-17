@@ -361,30 +361,41 @@ def _lore_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
 
 
 def _chronicle_stamp(world_dir: str) -> Any:
+    # The world calendar writes the years a record shows (world/calendar_eras.py).
     return (_stat(os.path.join(world_dir, "historical_map.json")),
-            _stat(os.path.join(world_dir, "world_lore.json")))
+            _stat(os.path.join(world_dir, "world_lore.json")),
+            _stat(os.path.join(world_dir, "calendar_eras.json")))
 
 
 def _chronicle_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
+    from .calendar_eras import era_label, era_title, label, load as load_reckoning
     from .historical_maps import HISTORY_FILE, _lines
     from .manifest import read_json
     raw = read_json(os.path.join(world_dir, HISTORY_FILE), {}) or {}
     lines, _skipped = _lines(raw if isinstance(raw, Mapping) else {})
+    # The years a record shows are the world calendar's; unset, as counted.
+    reckoning = load_reckoning(world_dir)
     out = []
     for line in lines:
         branch = line["id"]
         for era in line["eras"]:
+            title = era.get("title") if reckoning is None else era_title(reckoning, era.get("title") or "")
+            years = era.get("year_label")
+            if reckoning is not None and years and years != "Undated":
+                years = era_label(reckoning, years)
             out.append(record(
-                "era", "chronicle", f"era:{branch}:{era['id']}", era.get("title"),
-                " · ".join(part for part in (era.get("year_label"), line.get("title") if branch != "canon" else "")
+                "era", "chronicle", f"era:{branch}:{era['id']}", title,
+                " · ".join(part for part in (years, line.get("title") if branch != "canon" else "")
                            if part and part != "Undated"),
                 era.get("summary") or "", kind_label="Era",
                 open={"type": "chronicle", "year": era.get("start_year"), "branch": branch}))
             for event in era["events"]:
                 when = event.get("year") if event.get("year") is not None else era.get("start_year")
+                if reckoning is not None and when is not None:
+                    when = label(reckoning, when)
                 out.append(record(
                     "event", "chronicle", f"event:{branch}:{event['id']}", event.get("title"),
-                    " · ".join(str(part) for part in (era.get("title"), when if when is not None else "",
+                    " · ".join(str(part) for part in (title, when if when is not None else "",
                                                       line.get("title") if branch != "canon" else "") if part != ""),
                     " ".join(str(event.get(key) or "") for key in ("description", "cause", "result", "author_question")),
                     kind_label="Event",
