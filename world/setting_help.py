@@ -386,6 +386,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "weather_year": "climate_lab",
     # The weather by the day (TP-1) and a place's station card read off it.
     "weather_synoptic": "climate_lab",
+    "planet_whatif": "climate_lab",
     "station_card": "climate_lab",
     "weather_events": "climate_lab",
     "weather_route": "climate_lab",
