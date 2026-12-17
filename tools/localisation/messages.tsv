@@ -41491,3 +41491,18 @@ Range between low and high water at springs, from the tide solved on this world'
 surge {surge}	Sturmflut {surge}	surcote {surge}	marea de tormenta {surge}	maré de tempestade {surge}	spiętrzenie {surge}
 ({height} at high water)	({height} bei Hochwasser)	({height} à la pleine mer)	({height} en pleamar)	({height} na preia-mar)	({height} przy wysokiej wodzie)
 high water {times} · {range} m today	Hochwasser {times} · {range} m heute	pleine mer {times} · {range} m aujourd'hui	pleamar {times} · {range} m hoy	preia-mar {times} · {range} m hoje	wysoka woda {times} · {range} m dziś
+Map frame	Kartenrahmen	Cadre de carte	Marco del mapa	Moldura do mapa	Ramka mapy
+Nautical chart	Seekarte	Carte marine	Carta náutica	Carta náutica	Mapa morska
+Antique brass	Antikes Messing	Laiton ancien	Latón antiguo	Latão antigo	Stary mosiądz
+Sci-fi telemetry	Science-Fiction-Telemetrie	Télémétrie de science-fiction	Telemetría de ciencia ficción	Telemetria de ficção científica	Telemetria science fiction
+Name placement	Namensplatzierung	Placement des noms	Colocación de los nombres	Posição dos nomes	Położenie nazw
+On map only	Nur auf der Karte	Sur la carte seulement	Solo en el mapa	Só no mapa	Tylko na mapie
+On the map border	Am Kartenrand	Sur le bord de la carte	En el borde del mapa	Na margem do mapa	Na krawędzi mapy
+Biome tints	Biomtönungen	Teintes de biomes	Tintes de biomas	Tons dos biomas	Odcienie biomów
+Scrub and steppe	Busch und Steppe	Brousse et steppe	Matorral y estepa	Mato e estepe	Zarośla i step
+Forests and jungle	Wälder und Dschungel	Forêts et jungle	Bosques y selva	Florestas e selva	Lasy i dżungla
+Grasslands	Grasländer	Prairies	Praderas	Pradarias	Łąki
+Tundra and ice	Tundra und Eis	Toundra et glace	Tundra y hielo	Tundra e gelo	Tundra i lód
+These sliders tint the Biomes view. The saved world stays as it is.	Diese Regler tönen die Biome-Ansicht. Die gespeicherte Welt bleibt, wie sie ist.	Ces curseurs teintent la vue Biomes. Le monde enregistré reste tel qu’il est.	Estos controles tiñen la vista Biomas. El mundo guardado sigue como está.	Estes controlos tingem a vista Biomas. O mundo guardado fica como está.	Te suwaki barwią widok Biomów. Zapisany świat zostaje taki, jaki jest.
+Build this region map again from the world as it is now.	Erzeugen Sie diese Regionskarte erneut aus der Welt, wie sie jetzt ist.	Construisez à nouveau cette carte de région à partir du monde tel qu’il est.	Vuelva a construir este mapa de región a partir del mundo tal como está ahora.	Construa de novo este mapa de região a partir do mundo tal como está agora.	Zbuduj tę mapę regionu ponownie ze świata, jaki jest teraz.
+Open this saved world on this closer map.	Öffnen Sie diese gespeicherte Welt auf dieser näheren Karte.	Ouvrez ce monde enregistré sur cette carte plus proche.	Abra este mundo guardado en este mapa más cercano.	Abra este mundo guardado neste mapa mais próximo.	Otwórz ten zapisany świat na tej bliższej mapie.

@@ -158,6 +158,10 @@ STATE_OWNERSHIP = {
         "map-sharpen.js", CLEAR,
         "whether zooming in past the saved cells lays finer ground over the "
         "view (View, Sharpen as I zoom); a reset turns it back on"),
+    "cartovox.submapLook": (
+        "continent-maps.js", CLEAR,
+        "a closer map's frame, name placement and biome tints; a preference, "
+        "so a reset clears it"),
     "cartovox.mapGrid": ("map-extras.js", CLEAR, ""),
     "cartovox.sceneEditor.v1": (
         "render-objects.js", CLEAR,
@@ -370,6 +374,10 @@ SESSION_STATE_OWNERSHIP = {
     "cartovox.mapView": ("map-catalog.js", "session only",
                          "the map each world was left on, kept across a "
                          "return from Scenes and the other separate pages"),
+    "cartovox.lastSubmap": ("continent-maps.js", "session only",
+                            "the closer map last open in this window"),
+    "cartovox.pendingSubmap": ("continent-maps.js", "session only",
+                               "a Library card's closer map, opened once with its world"),
     "cartovox.titleScreenSeen": ("title-screen.js", "session only",
                                  "the title screen shows once per launch; a "
                                  "reload in the same window goes straight back "

@@ -242,8 +242,10 @@ def get_region_tile(_world_id: str, world_dir: str, query: Query) -> RouteRespon
                       code=interface_language(query_value(query, "lang")),
                       grid=query_value(query, "grid") or None)
         return BinaryResponse(body, "image/png", cache_control=cache)
+    from world.biome_tints import parse as biome_tint
     body = render_tile(world_dir, rid, level, view, z, x, y, season=season, rev=rev,
-                       variant=variant, choices=choices)
+                       variant=variant, choices=choices,
+                       biome_tint=biome_tint(query_value(query, "bt")))
     return BinaryResponse(body, "image/png", cache_control=cache)
 
 

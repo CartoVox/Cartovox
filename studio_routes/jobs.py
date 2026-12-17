@@ -663,6 +663,15 @@ def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
     say it is ready."""
     from world import region_peoples as rp
     chosen = record["levels"][level]
+    # An explicit rebuild of a finished level puts that level in the regions'
+    # Trash and builds it again. A plain request for a level that is already
+    # current still answers ready and starts nothing.
+    if (body or {}).get("replace") is True and chosen.get("status") == "generated":
+        from world.region_generation import delete as discard_level
+        from world.region_maps import region_record
+        discard_level(world_dir, rid, level)
+        record = region_record(world_dir, rid)
+        chosen = record["levels"][level]
     settle = rp.wanted(world_dir, rid) if peoples is None else peoples
     if chosen.get("status") == "generated" and (
             not settle or rp.status(world_dir, rid, level) == "fresh"):

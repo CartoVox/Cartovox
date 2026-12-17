@@ -1234,7 +1234,7 @@ def _field_names(view: str, season: Optional[str]) -> Tuple[str, ...]:
 def colour(view: str, values: Mapping[str, np.ndarray], land: np.ndarray, shade: np.ndarray,
            season: Optional[str] = None, *, style: str = "natural",
            scale: Optional[Tuple[float, float]] = None,
-           shallows: str = "glow") -> np.ndarray:
+           shallows: str = "glow", biome_tint: Optional[tuple] = None) -> np.ndarray:
     """RGB (0..255, float) of sampled fields for one view; ``scale`` is a
     :data:`STRETCHED` view's range on this map (:func:`stretched_range`).
     Relief colours its sea by the World map's Shallows choice, from
@@ -1308,7 +1308,13 @@ def colour(view: str, values: Mapping[str, np.ndarray], land: np.ndarray, shade:
         offshore = (~land) & np.isin(classes, [RESOURCE_INDEX[key] for key in OFFSHORE_KEYS])
         sea = np.where(offshore[..., None], sea * 0.45 + rgb * 0.55, sea)
     elif view in CLASS_TABLES:
-        rgb = _class_rgb(values[name], CLASS_TABLES[view]())
+        table = CLASS_TABLES[view]()
+        # A Biomes-view strength below 100 blends that family toward land.
+        # Absent, the table is the one the view already uses.
+        if view == "biomes" and biome_tint:
+            from .biome_tints import apply as apply_biome_tint
+            table = apply_biome_tint(table, biome_tint)
+        rgb = _class_rgb(values[name], table)
     elif view in SCALAR_RAMPS:
         ramp, low, high = SCALAR_RAMPS[view]
         rgb = _cmap(ramp, values[name], low, high)
@@ -1416,7 +1422,8 @@ def _refined_key(world_dir, number, rev, detail, level, x, y, halo):
 
 def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: int, *,
                 season: Optional[str] = None, rev: Optional[str] = None,
-                variant: Optional[str] = None, choices=None) -> bytes:
+                variant: Optional[str] = None, choices=None,
+                biome_tint: Optional[tuple] = None) -> bytes:
     """One tile of a view as PNG bytes: the views here by their own rules,
     every other catalogue view and style by the World map's painters
     (world/continent_catalog.py). ``choices`` are the World map key's
@@ -1434,6 +1441,10 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     # The look is in the key: a tile kept in memory is the look it was drawn in.
     key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, include,
            style, shallows, detail and detail["revision"], level, x, y)
+    # Only a real tint changes the key, so an untinted tile stays the one
+    # already kept for this look.
+    if biome_tint:
+        key = key + (("biome_tint", biome_tint),)
     hit = _cached(key)
     if hit is not None:
         return hit
@@ -1483,7 +1494,7 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         scale = (continent_range(world_dir, number, view, season, rev)
                  if view in STRETCHED else None)
         rgb = colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale,
-                     shallows=shallows)
+                     shallows=shallows, biome_tint=biome_tint)
         if include is not None:
             rgb = hide_classes(world_dir, view, rgb, sampled[class_field(view)], land,
                                sampled["_shade"], include)

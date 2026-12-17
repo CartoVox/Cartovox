@@ -956,6 +956,32 @@
     let busy = false;
     // The open continent, or null.
     let open = null;
+    // The closer map's frame, where its names sit, and the Biomes sliders.
+    // A reset clears the look. The last view and a Library jump last only
+    // for this window.
+    const SUBMAP_LOOK_KEY = 'cartovox.submapLook';
+    const LAST_SUBMAP_KEY = 'cartovox.lastSubmap';
+    const PENDING_SUBMAP_KEY = 'cartovox.pendingSubmap';
+    const BIOME_TINTS = Object.freeze([
+      ['deserts', 'Deserts'],
+      ['scrub', 'Scrub and steppe'],
+      ['forests', 'Forests and jungle'],
+      ['wetlands', 'Wetlands'],
+      ['grasslands', 'Grasslands'],
+      ['tundra', 'Tundra and ice'],
+    ]);
+    const FRAME_THEMES = Object.freeze({
+      parchment: { ink: 'rgba(92, 64, 32, 0.92)', paper: 'rgba(236, 220, 184, 0.94)', rule: 'rgba(120, 84, 42, 0.85)' },
+      nautical: { ink: 'rgba(16, 48, 82, 0.94)', paper: 'rgba(214, 228, 236, 0.94)', rule: 'rgba(16, 64, 104, 0.82)' },
+      brass: { ink: 'rgba(88, 58, 22, 0.94)', paper: 'rgba(214, 176, 96, 0.92)', rule: 'rgba(122, 84, 28, 0.86)' },
+      blueprint: { ink: 'rgba(214, 232, 255, 0.95)', paper: 'rgba(18, 52, 102, 0.9)', rule: 'rgba(150, 196, 255, 0.86)' },
+      telemetry: { ink: 'rgba(140, 255, 206, 0.95)', paper: 'rgba(8, 28, 24, 0.9)', rule: 'rgba(80, 220, 170, 0.82)' },
+    });
+    let submapLook = readStoredLook();
+    let pendingJumpWorld = '';
+    let hoverTimer = 0;
+    let hoverToken = 0;
+    const hoverHeights = new Map();
     let openRequest = 0;
     let stage = null;
     let canvas = null;
@@ -1359,6 +1385,36 @@
               <button type="button" class="text-btn" id="continent-shore-rebuild" hidden>${escapeHtml(t('Regenerate selected'))}</button>
               <p class="side-note" id="continent-shore-note" hidden></p>
               <div class="continent-shore-list" id="continent-shore-list"></div>
+            </div>
+          </details>
+          <details class="map-political-fold continent-look" id="continent-look">
+            <summary><strong class="map-political-title">${escapeHtml(t('Map frame'))}</strong></summary>
+            <div class="map-political-list continent-look-controls">
+              <label>
+                <span>${escapeHtml(t('Map frame'))}</span>
+                <select id="continent-frame-select" aria-label="${escapeHtml(t('Map frame'))}">
+                  <option value="none">${escapeHtml(t('None'))}</option>
+                  <option value="parchment">${escapeHtml(t('Parchment'))}</option>
+                  <option value="nautical">${escapeHtml(t('Nautical chart'))}</option>
+                  <option value="brass">${escapeHtml(t('Antique brass'))}</option>
+                  <option value="blueprint">${escapeHtml(t('Survey blueprint'))}</option>
+                  <option value="telemetry">${escapeHtml(t('Sci-fi telemetry'))}</option>
+                </select>
+              </label>
+              <label>
+                <span>${escapeHtml(t('Name placement'))}</span>
+                <select id="continent-name-place" aria-label="${escapeHtml(t('Name placement'))}">
+                  <option value="map">${escapeHtml(t('On map only'))}</option>
+                  <option value="border">${escapeHtml(t('On the map border'))}</option>
+                </select>
+              </label>
+            </div>
+          </details>
+          <details class="map-political-fold continent-biome-tints" id="continent-biome-tints">
+            <summary><strong class="map-political-title">${escapeHtml(t('Biome tints'))}</strong></summary>
+            <div class="map-political-list">
+              <p class="side-note">${escapeHtml(t('These sliders tint the Biomes view. The saved world stays as it is.'))}</p>
+              ${BIOME_TINTS.map(([id, label]) => `<label class="continent-tint"><span>${escapeHtml(t(label))}</span><input type="range" min="0" max="100" value="100" data-biome-tint="${id}" aria-label="${escapeHtml(t(label))}"></label>`).join('')}
             </div>
           </details>
           <p class="side-note continent-appearance-note">${escapeHtml(t('The World map’s detail, sharpening, detail preview, time strip, lettering and symbols wait on the World map; this map’s finer detail is in the line at the top right, and its symbols are drawn on its large map and Render Studio sheet.'))}</p>
@@ -2412,6 +2468,171 @@
       return `/api/worlds/${encodeURIComponent(current.worldId)}/${current.region ? 'region' : 'continent'}-${name}?${subjectQuery(current)}`;
     }
 
+    /* The saved look, or the plain map when nothing has been chosen. */
+    function readStoredLook() {
+      let raw = null;
+      try { raw = localStorage.getItem(SUBMAP_LOOK_KEY); } catch (_error) { raw = null; }
+      let parsed = null;
+      if (raw) {
+        try { parsed = JSON.parse(raw); } catch (_error) { parsed = null; }
+      }
+      const theme = parsed && (parsed.theme === 'none' || FRAME_THEMES[parsed.theme]) ? parsed.theme : 'none';
+      const names = parsed && parsed.names === 'border' ? 'border' : 'map';
+      const tints = BIOME_TINTS.map((_, index) => {
+        const number = Math.round(Number(parsed && parsed.tints ? parsed.tints[index] : NaN));
+        return number >= 0 && number <= 100 ? number : 100;
+      });
+      return { theme, names, tints };
+    }
+
+    function writeLook() {
+      try {
+        localStorage.setItem(SUBMAP_LOOK_KEY, JSON.stringify(submapLook));
+      } catch (_error) { /* a private window keeps the look for this sitting */ }
+    }
+
+    function syncLookControls() {
+      const frame = el('continent-frame-select');
+      if (frame) frame.value = submapLook.theme;
+      const names = el('continent-name-place');
+      if (names) names.value = submapLook.names;
+      for (const slider of stage?.querySelectorAll('[data-biome-tint]') || []) {
+        const index = BIOME_TINTS.findIndex(([id]) => id === slider.dataset.biomeTint);
+        if (index >= 0) slider.value = String(submapLook.tints[index]);
+      }
+    }
+
+    /* Strengths below 100 tint only the Biomes view. All at 100 is the
+       same tile address the view already used. */
+    function biomeTintQuery() {
+      if (!open || open.view !== 'biomes') return '';
+      if (submapLook.tints.every(value => Number(value) === 100)) return '';
+      return `&bt=${submapLook.tints.map(value => Math.round(Number(value))).join(',')}`;
+    }
+
+    function rememberSubmap() {
+      const spec = captureMap();
+      if (!spec || !open) return;
+      try {
+        sessionStorage.setItem(LAST_SUBMAP_KEY, JSON.stringify({ ...spec, worldId: open.worldId }));
+      } catch (_error) { /* this window keeps the view until it closes */ }
+    }
+
+    function readLastSubmap(worldId) {
+      let raw = null;
+      try { raw = sessionStorage.getItem(LAST_SUBMAP_KEY); } catch (_error) { return null; }
+      if (!raw) return null;
+      try {
+        const spec = JSON.parse(raw);
+        return spec && spec.worldId === worldId ? spec : null;
+      } catch (_error) {
+        return null;
+      }
+    }
+
+    /* A Library card's closer map, taken once for the world just opened. */
+    function takePendingSubmap(worldId) {
+      let raw = null;
+      try { raw = sessionStorage.getItem(PENDING_SUBMAP_KEY); } catch (_error) { return null; }
+      if (!raw) return null;
+      let spec = null;
+      try { spec = JSON.parse(raw); } catch (_error) { spec = null; }
+      if (!spec || spec.worldId !== worldId) {
+        if (!spec) {
+          try { sessionStorage.removeItem(PENDING_SUBMAP_KEY); } catch (_error) { /* junk */ }
+        }
+        return null;
+      }
+      try { sessionStorage.removeItem(PENDING_SUBMAP_KEY); } catch (_error) { /* read once */ }
+      pendingJumpWorld = worldId;
+      return spec;
+    }
+
+    function resetHover() {
+      win.clearTimeout(hoverTimer);
+      hoverTimer = 0;
+      hoverToken += 1;
+      hoverHeights.clear();
+    }
+
+    /* Height at the pointer, from the cell the map already reads. The
+       coordinates stay up while the cell is on its way. */
+    function scheduleHeight(fx, fy, usable, base) {
+      win.clearTimeout(hoverTimer);
+      if (!usable || !open) return;
+      const key = `${Math.round(fx * 32)}|${Math.round(fy * 32)}`;
+      const known = hoverHeights.get(key);
+      const readout = el('map-mouse-coords');
+      if (known != null && readout) {
+        const next = `${base} · ${measure('length-m', known)}`;
+        if (readout.textContent !== next) readout.textContent = next;
+        return;
+      }
+      const current = open;
+      const token = ++hoverToken;
+      hoverTimer = win.setTimeout(() => {
+        if (!open || open !== current || token !== hoverToken) return;
+        getJson(`${subjectRoute(current, 'cell')}&fx=${fx}&fy=${fy}`).then(({ ok, body }) => {
+          if (!ok || !open || open !== current || token !== hoverToken) return;
+          const height = Number(body.elevation_m);
+          if (!Number.isFinite(height)) return;
+          hoverHeights.set(key, height);
+          if (hoverHeights.size > 256) hoverHeights.clear();
+          const line = el('map-mouse-coords');
+          if (line && line.textContent === base) {
+            line.textContent = `${base} · ${measure('length-m', height)}`;
+          }
+        }).catch(() => {});
+      }, 75);
+    }
+
+    /* A decorative frame on the map's own sheet, and its title across the
+       bottom edge. A reprojected sheet keeps the picture it already has. */
+    function paintFrame(ctx, view) {
+      const theme = FRAME_THEMES[submapLook.theme];
+      if (!theme || !open || open.projection !== 'laea') return;
+      const edge = frameEdge(view);
+      const width = edge.right - edge.left;
+      const height = edge.bottom - edge.top;
+      if (!(width > 8 && height > 8)) return;
+      const band = 10;
+      ctx.save();
+      ctx.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
+      ctx.strokeStyle = theme.rule;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(edge.left, edge.top, width, height);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(edge.left - band, edge.top - band, width + band * 2, height + band * 2);
+      ctx.strokeStyle = theme.ink;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = band;
+      ctx.strokeRect(edge.left - band / 2, edge.top - band / 2, width + band, height + band);
+      ctx.globalAlpha = 1;
+      paintCartouche(ctx, edge, theme);
+      ctx.restore();
+    }
+
+    function paintCartouche(ctx, edge, theme) {
+      const title = String(open.region ? regionTitle(open.info) : (open.info.name || t('Continent'))).slice(0, 80);
+      ctx.save();
+      ctx.font = `600 13px ${look().sans}`;
+      const pad = 14;
+      const boxWidth = Math.min(Math.max(0, edge.right - edge.left - 24), ctx.measureText(title).width + pad * 2);
+      const boxHeight = 24;
+      const x = (edge.left + edge.right) / 2 - boxWidth / 2;
+      const y = edge.bottom - boxHeight / 2;
+      ctx.fillStyle = theme.paper;
+      ctx.fillRect(x, y, boxWidth, boxHeight);
+      ctx.strokeStyle = theme.ink;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, boxWidth, boxHeight);
+      ctx.fillStyle = theme.ink;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, x + boxWidth / 2, y + boxHeight / 2, Math.max(0, boxWidth - pad));
+      ctx.restore();
+    }
+
     async function openContinent(number) {
       return openSubject({ number }, `continent-map?number=${number}`);
     }
@@ -2602,7 +2823,9 @@
         worldLayer: appState().activeLayer || null,
       };
       living()?.reset();
+      resetHover();
       stage.hidden = false;
+      syncLookControls();
       stage.dataset.subject = open.region ? 'region' : 'continent';
       shoreRows = [];
       const shorePanel = el('continent-shores');
@@ -2632,6 +2855,7 @@
       measuring()?.reset();
       grid()?.sync();
       fit();
+      rememberSubmap();
       distanceScale()?.useMeasurer(measureScale);
       syncBar();
       markLibrary();
@@ -3216,6 +3440,8 @@
     function close() {
       openRequest += 1;
       if (!open) return;
+      rememberSubmap();
+      resetHover();
       // A Close-up armed on this map is put down with it: armed, it took
       // the next click on the World map, far from where the author was.
       if (appState().regionLensArmed) win.setRegionLensArmed?.(false);
@@ -3521,7 +3747,7 @@
       if (kind === 'geography') return `${base}&kind=geography${appearanceQuery()}`;
       // The right of Compare's divider: its own view, on its defaults.
       if (side) return `${base}&view=${encodeURIComponent(side.view)}${appearanceQuery()}`;
-      return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}${appearanceQuery()}`;
+      return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}${appearanceQuery()}${biomeTintQuery()}`;
     }
 
     /* The World map's look as its tiles are drawn in: a new look (the
@@ -3549,7 +3775,8 @@
        map's revision, which an update under way moves on as each of its
        tiles lands (followUpdate). */
     function pictureKey(place) {
-      return `${place}|${detailQuery()}|${open.info.revision}`;
+      const tint = place.startsWith('coast|') || place.startsWith('compare|') ? '' : biomeTintQuery();
+      return `${place}|${detailQuery()}|${open.info.revision}${tint ? `|${tint}` : ''}`;
     }
 
     /* A tile's place (what it shows, and where) and the detail it is drawn
@@ -4222,6 +4449,7 @@
       }
       if (over?.waiting) waiting += 1;
       paintShores(ctx, camera, width, height, ratio);
+      paintFrame(ctx, view);
       if (warped) setWarped(shown, ratio, now, tilesIn, pictures);
       placeShell();
       distanceScale()?.schedule();
@@ -4340,7 +4568,7 @@
           frame: info.frame, scale: camera.scale, base: info.base_pixels_per_cell, width, height, toScreen,
           rect: { left, top, right, bottom },
         }, { hidden: !open.overlays.labels, places: open.overlays.places, look: look(), chosen: open.chosen,
-          collect: Boolean(stamps) });
+          collect: Boolean(stamps), borderNames: submapLook.names === 'border' });
         if (stamps) stamps.push(...layer().stamps());
       }
       measurer?.paintOver(ctx);
@@ -6368,6 +6596,7 @@
         if (description) text = description;
       }
       if (readout.textContent !== text) readout.textContent = text;
+      scheduleHeight(fx, fy, Boolean(inside && !projected && place), text);
     }
 
     function wireStage() {
@@ -6410,7 +6639,11 @@
         if (!drag) return;
         const moved = drag.moved;
         drag = null;
-        if (!moved) {
+        if (moved) {
+          rememberSubmap();
+          return;
+        }
+        {
           const rect = canvas.getBoundingClientRect();
           const x = event.clientX - rect.left;
           const y = event.clientY - rect.top;
@@ -6443,6 +6676,7 @@
         toolPress = null;
       });
       canvas.addEventListener('pointerleave', () => {
+        win.clearTimeout(hoverTimer);
         const readout = el('map-mouse-coords');
         if (readout && open && !appState().regionLensArmed) readout.textContent = t('Hover for coordinates');
       });
@@ -6452,6 +6686,7 @@
         const rect = canvas.getBoundingClientRect();
         stopFlight();
         zoomBy(Math.exp(-event.deltaY * 0.0022), event.clientX - rect.left, event.clientY - rect.top);
+        rememberSubmap();
       }, { passive: false });
       // The keyboard's pan, zoom and reading: the arrows move the map an
       // eighth of the window (Shift, half), + and − zoom, and Enter reads
@@ -6469,6 +6704,7 @@
           open.camera.cx += pan[0] * width * share / open.camera.scale;
           open.camera.cy += pan[1] * height * share / open.camera.scale;
           draw();
+          rememberSubmap();
         } else if (event.key === 'Enter' && open) {
           const { width, height } = size();
           if (!closeUpAt(width / 2, height / 2)) readAt(width / 2, height / 2);
@@ -6540,6 +6776,34 @@
         if (!open || !key) return;
         open.overlays[key] = Boolean(event.target.checked);
         win.renderMapLayerLegend?.(null);
+        draw();
+      });
+      let tintTimer = 0;
+      el('continent-overlay-layers').addEventListener('input', event => {
+        const tint = event.target?.dataset?.biomeTint;
+        if (!tint) return;
+        const index = BIOME_TINTS.findIndex(([id]) => id === tint);
+        if (index < 0) return;
+        const number = Math.round(Number(event.target.value));
+        submapLook.tints[index] = number >= 0 && number <= 100 ? number : 100;
+        writeLook();
+        if (open?.view !== 'biomes') return;
+        win.clearTimeout(tintTimer);
+        tintTimer = win.setTimeout(() => {
+          if (open?.view !== 'biomes') return;
+          dropTiles(open);
+          draw();
+        }, 120);
+      });
+      el('continent-frame-select').addEventListener('change', event => {
+        const value = event.target.value;
+        submapLook.theme = value === 'none' || FRAME_THEMES[value] ? value : 'none';
+        writeLook();
+        draw();
+      });
+      el('continent-name-place').addEventListener('change', event => {
+        submapLook.names = event.target.value === 'border' ? 'border' : 'map';
+        writeLook();
         draw();
       });
       // The map swallows pointer events for panning; keep the stage's own.
@@ -6711,6 +6975,11 @@
     /* The home reopen runs alongside the world catalogue load. A caller
        waiting on the sculpt can follow this same open through the region job. */
     function openHome(world, options = {}) {
+      if (pendingJumpWorld) {
+        const jumping = pendingJumpWorld === world?.id;
+        pendingJumpWorld = '';
+        if (jumping) return Promise.resolve(false);
+      }
       const record = world?.region_world;
       if (!record?.region || (!record.built && record.status !== 'rebuild_needed')) {
         openingHome = null;
@@ -6829,6 +7098,20 @@
       win.addEventListener('atlas:interface-language-changed', syncMapToolAvailability);
       win.addEventListener('cartovox:world-opened', event => {
         if (homeChip && homeRegion?.worldId !== event.detail?.id) homeChip.hidden = true;
+        const worldId = event.detail?.id;
+        if (!worldId) return;
+        const pending = takePendingSubmap(worldId);
+        if (open && open.worldId !== worldId) close();
+        if (pending) {
+          restoreMap(pending);
+          return;
+        }
+        if (open) return;
+        // A region world's own map opens itself. Restoring the last view
+        // here would race that open.
+        if (appState().activeWorldData?.region_world) return;
+        const last = readLastSubmap(worldId);
+        if (last) restoreMap(last);
       });
       // A city saved in the city builder: its town is drawn and named as it
       // stands now, with no rebuild of the map.

@@ -169,6 +169,21 @@ body.continent-map-open #app #tab-studio #map-viewport > .map-dock-resolution { 
 #app .continent-detail[hidden],
 #app .continent-finer[hidden] { display: none; }
 #app .continent-appearance-note { margin: var(--space-1) 0 0; }
+#app .continent-look-controls,
+#app .continent-biome-tints .map-political-list {
+  display: grid; gap: var(--space-2);
+}
+#app .continent-look-controls label,
+#app .continent-tint {
+  display: grid; gap: var(--space-1);
+  font: 400 var(--text-xs)/1.35 var(--sans);
+  overflow-wrap: anywhere;
+}
+#app .continent-look-controls select,
+#app .continent-tint input[type="range"] {
+  width: 100%; min-width: 0;
+  font: 400 var(--text-xs)/1.35 var(--sans);
+}
 #app .continent-shores { margin-top: var(--space-2); }
 #app .continent-shores[hidden] { display: none; }
 #app .continent-shores .text-btn { white-space: normal; text-align: start; }

@@ -621,6 +621,23 @@
             case 'open-world':
               actions.loadWorldIntoStudio(control.dataset.worldId, { control, fresh: true });
               break;
+            case 'open-submap':
+              try {
+                sessionStorage.setItem('cartovox.pendingSubmap', JSON.stringify({
+                  worldId: control.dataset.worldId,
+                  kind: control.dataset.submapKind,
+                  number: control.dataset.submapKind === 'continent' ? Number(control.dataset.submapId) : null,
+                  region: control.dataset.submapKind === 'region' ? control.dataset.submapId : null,
+                  level: control.dataset.submapLevel || 'standard',
+                  view: 'relief',
+                  projection: 'laea',
+                  fx: 0.5,
+                  fy: 0.5,
+                  zoom: 1,
+                }));
+              } catch (_error) { /* a private window opens the world map */ }
+              actions.loadWorldIntoStudio(control.dataset.worldId, { control, fresh: true });
+              break;
             case 'favorite-world':
               actions.toggleFavorite(
                 control.dataset.worldId, control.dataset.favorite === 'true');

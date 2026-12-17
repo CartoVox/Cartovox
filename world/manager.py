@@ -401,6 +401,10 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         entry["summary_stat"] = cached["summary_stat"]
         if cached.get("summary_name"):
             entry["summary_name"] = cached["summary_name"]
+    from .library_submaps import listed as listed_submaps
+    submaps = listed_submaps(world_dir)
+    if submaps:
+        entry["submaps"] = submaps
     return entry
 
 

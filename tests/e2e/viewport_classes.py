@@ -76,6 +76,7 @@ def is_layout(node_id: str) -> bool:
 
 LAYOUT = frozenset({
     "test_blocky_coast_flow.py",
+    "test_map_extras_flow.py",
     "test_trade_history_flow.py",
     "test_canvas_editing_flow.py",
     "test_scene_editor_desk_flow.py",

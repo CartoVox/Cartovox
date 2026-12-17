@@ -431,6 +431,26 @@
         }
         last = accepted.reverse();
       }
+      // Names that sit on the frame's edge move into the border margin.
+      // The title cartouche is drawn by the map, not by a label.
+      if (options.borderNames && view.toScreen && view.frame) {
+        const [x0, y0] = view.toScreen(0, 0);
+        const [x1, y1] = view.toScreen(view.frame.width, view.frame.height);
+        const band = 36;
+        for (const shape of last) {
+          if (!shape.boxes.length) continue;
+          const box = bounds(shape);
+          const cx = (box[0] + box[2]) / 2;
+          const cy = (box[1] + box[3]) / 2;
+          let dx = 0;
+          let dy = 0;
+          if (cx < x0 + band) dx = (x0 - band) - cx;
+          else if (cx > x1 - band) dx = (x1 + band) - cx;
+          if (cy < y0 + band) dy = (y0 - band) - cy;
+          else if (cy > y1 - band) dy = (y1 + band) - cy;
+          if (dx || dy) shiftShape(shape, dx, dy);
+        }
+      }
       if (!options.collect) {
         for (const shape of last) draw(ctx, shape, shape.lettering, shape.chosen);
       }
@@ -576,6 +596,22 @@
     }
 
     return Object.freeze({ reset, paint, hit, drawn, gather, stamps });
+  }
+
+  function shiftShape(shape, dx, dy) {
+    for (const glyph of shape.glyphs) {
+      glyph.x += dx;
+      glyph.y += dy;
+    }
+    shape.boxes = shape.boxes.map(box => [box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy]);
+    if (shape.mark) {
+      shape.mark.x += dx;
+      shape.mark.y += dy;
+    }
+    if (shape.anchor) {
+      shape.anchor[0] += dx;
+      shape.anchor[1] += dy;
+    }
   }
 
   function bounds(shape) {

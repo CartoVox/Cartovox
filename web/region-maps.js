@@ -187,6 +187,7 @@
               <span>${escapeHtml(`${level.statusLabel} · ${level.cell} · ${level.detail}`)}</span>
               ${level.open ? `<button type="button" class="btn btn-primary btn-sm" data-tip="Open the saved regional map at this level of detail." data-region-action="open" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(t('Open'))}</button>` : ''}
               ${level.generate && !level.refused ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Build this level of detail for the regional map." data-region-action="generate" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(level.status === 'not_generated' ? t('Generate') : level.finish ? t('Finish generating') : t('Update'))}</button>` : ''}
+              ${level.status === 'generated' ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Build this region map again from the world as it is now." data-region-action="regenerate" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(t('Regenerate'))}</button>` : ''}
               ${level.free ? `<button type="button" class="btn btn-ghost btn-sm" data-region-action="free" data-region="${escapeHtml(card.id)}" data-level="${level.level}" title="${escapeHtml(t('Free the disk this finer level takes; Standard stays'))}">${escapeHtml(t('Free finer detail'))}</button>` : ''}
             </div>`).join('')}
             ${card.budget ? `<label class="continent-field continent-card-budget"><span>${escapeHtml(t('Finer detail may use'))}</span>
@@ -221,11 +222,12 @@
       return ok ? data : null;
     }
 
-    async function generate(region, level) {
+    async function generate(region, level, replace = false) {
       const worldId = appState().activeWorldId;
       say(t('Starting the region map…'));
+      const payload = replace ? { level, replace: true } : { level };
       const { ok, body: data } = await request(worldUrl(`region-maps/${encodeURIComponent(region)}/generate`), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
       if (!ok) { say(win.AtlasJobCosts?.text(data.cost, 'error') || data.error || t('The region map could not start.')); return; }
       if (data.status === 'ready') { say(t('The region map is ready')); load(); return; }
@@ -424,6 +426,7 @@
       if (action === 'draw') startDrawing();
       else if (action === 'here') here();
       else if (action === 'generate') generate(control.dataset.region, control.dataset.level);
+      else if (action === 'regenerate') generate(control.dataset.region, control.dataset.level, true);
       else if (action === 'open') viewer()?.openRegion?.(control.dataset.region, control.dataset.level);
       else if (action === 'delete') remove(control.dataset.region);
       else if (action === 'free') freeLevel(control.dataset.region, control.dataset.level);

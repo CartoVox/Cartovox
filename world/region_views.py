@@ -584,7 +584,8 @@ def _step_tile_parts(world_dir: str, rid: str, level: str, rev: str, plan, sf: r
 
 def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int, y: int, *,
                 season: Optional[str] = None, rev: Optional[str] = None,
-                variant: Optional[str] = None, choices=None) -> bytes:
+                variant: Optional[str] = None, choices=None,
+                biome_tint: Optional[tuple] = None) -> bytes:
     """One tile of a view as PNG bytes: the continent views' own rules, or
     for every other catalogue view and style the World map's painters
     (world/continent_catalog.py), with the World map key's ``choices``."""
@@ -602,6 +603,8 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     detail = finer(world_dir, rid, level)
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, style, shallows,
            include, disc and disc.get("edge"), detail and detail["revision"], z, x, y)
+    if biome_tint:
+        key = key + (("biome_tint", biome_tint),)
     hit = _cached(key)
     if hit is not None:
         return hit
@@ -636,7 +639,7 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
         scale = (region_range(world_dir, rid, level, view, season, rev)
                  if view in cv.STRETCHED else None)
         rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale,
-                        shallows=shallows)
+                        shallows=shallows, biome_tint=biome_tint)
         if include is not None:
             rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
                                   sampled["_shade"], include)
