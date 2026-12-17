@@ -73,7 +73,7 @@ def build_world(directory, height=60, width=120, seasonal=True,
                    "moon_orbital_period_days": 27.0,
                    "orbital_eccentricity": eccentricity,
                    "longitude_of_periapsis_deg": (periapsis + 90.0) % 360.0,
-                   "ocean_salinity_ppt": 35.0,
+                   "ocean_salinity_ppt": 35.0, "tides_enabled": tides,
                    "seasons": list(SEASONS)}, handle)
     with open(os.path.join(directory, "world.json"), "w",
               encoding="utf-8") as handle:
@@ -366,8 +366,39 @@ class Frames(Fixture):
                     self.assertTrue(changed.any())
                     self.assertFalse((changed & ~edge).any())
 
-    def test_tide_paints_the_saved_range_over_sea_only(self):
+    def test_tide_paints_the_solved_spring_range_over_the_whole_sea(self):
         year = wy.load_year(self.world)
+        values = wy.scalar_field(year, "tide", 0, 12)
+        self.assertTrue(np.all(values[year.land] == 0))
+        self.assertTrue(np.all(values[~year.land] > 0))
+        rgb = wy.paint_frame(year, "tide", 0, 12, ice=False)
+        base = wy._base_image(year)
+        inked = np.all(rgb == np.array(wy.COAST_RGB, dtype=np.uint8), axis=-1)
+        painted = np.any(np.abs(rgb.astype(float) - base) > 2, axis=-1) & ~inked
+        self.assertFalse(np.any(painted & year.land))
+
+    def test_hourly_sea_level_rises_and_falls_with_the_hour(self):
+        index = wy.year_index(self.world, steps=12)
+        layer = next(row for row in index["layers"] if row["id"] == "sea_level")
+        self.assertTrue(layer["hourly"] and layer["available"])
+        year = wy.load_year(self.world)
+        early = wy.scalar_field(year, "sea_level", 0, 12, 0.0)
+        later = wy.scalar_field(year, "sea_level", 0, 12, 6.0)
+        self.assertTrue(np.all(np.isnan(early[year.land])))
+        self.assertGreater(float(np.nanmax(np.abs(later - early))), 0.01)
+        self.assertNotEqual(wy.frame_png(self.world, "sea_level", 0, 12, hour=0),
+                            wy.frame_png(self.world, "sea_level", 0, 12, hour=6))
+        # A layer that does not change by the hour ignores it.
+        self.assertEqual(wy.frame_png(self.world, "rain", 0, 12, hour=0),
+                         wy.frame_png(self.world, "rain", 0, 12, hour=6))
+        with self.assertRaises(ValueError):
+            wy.frame_png(self.world, "sea_level", 0, 12, hour="noon")
+
+    def test_tide_paints_the_saved_range_over_sea_only_without_a_solved_tide(self):
+        year = wy.load_year(self.world)
+        held = year.tides
+        year.tides = {}
+        self.addCleanup(setattr, year, "tides", held)
         rgb = wy.paint_frame(year, "tide", 0, 12, ice=False)
         base = wy._base_image(year)
         inked = np.all(rgb == np.array(wy.COAST_RGB, dtype=np.uint8), axis=-1)
