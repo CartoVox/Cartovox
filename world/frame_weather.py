@@ -18,10 +18,11 @@ tiles:
   layers keep to the map's own fine sea, and the ice edge is drawn on it;
   the coast and rivers are the map's own, drawn over the picture by the
   viewer.
-* **Clouds** are the World map's: the same season's cover, wind and storms,
-  the cover read through the same noise warp and resampled as the radar is,
-  and the same seeded texture read at the frame's own points on the sphere,
-  blended on a finer map with that texture at the map's own scale.
+* **Clouds** are the World map's: the same season's kinds of cloud, wind
+  and storms, resampled as the radar is, and the same seeded cells read at
+  the frame's own points on the sphere and its own pixel size, so a finer
+  map shows cells (cumulus a few hundred metres across) the World sheet
+  can only show as a haze; shadows fall from the same sun.
 * **Night** is the same sun on the same date, at an hour of local solar time
   at the frame's centre, read at every pixel's latitude and longitude. The
   lights are the map's own places: a region's towns, villages, hamlets and
@@ -57,13 +58,6 @@ BAND_ROWS = 128
 #: Correction passes of the conservative resampling; the slowest mode of the
 #: residual shrinks by three quarters a pass.
 RESAMPLE_PASSES = 12
-#: On a map finer than the World sheet, the cloud texture is blended with
-#: the same texture at the map's own scale (about DETAIL_FIELDS cloud
-#: fields across it), at most DETAIL_WEIGHT of it, reached when the map's
-#: pixel is DETAIL_HALVINGS halvings finer than the World sheet's.
-DETAIL_FIELDS = 3.0
-DETAIL_WEIGHT = 0.6
-DETAIL_HALVINGS = 6.0
 #: A place's lights cover about this many km in radius per square root of a
 #: thousand people (a town of 10,000 about 1.1 km), never less than
 #: LIGHT_MIN_PX across a pixel.
@@ -402,24 +396,10 @@ def _points(lat: np.ndarray, lon: np.ndarray):
     return (cos_lat * np.cos(lo), cos_lat * np.sin(lo), np.sin(la)), la, lo
 
 
-def cloud_detail(fm: FrameMap, radius_km: float) -> Optional[Tuple[float, float]]:
-    """The finer texture blended into the World's on this map, as
-    ``satellite_clouds.cloud_density`` takes it: its frequency (about three
-    cloud fields across the frame) and its weight, growing with how much
-    finer the map's pixel is than the World sheet's (none on a map no finer,
-    at most :data:`DETAIL_WEIGHT`)."""
-    from . import satellite_clouds as sc
-    world_px_km = 2.0 * math.pi * radius_km / sc.SHEET_WIDTH
-    finer = math.log2(max(world_px_km / max(fm.km_per_px(), 1e-6), 1.0))
-    if finer < 1.0:
-        return None
-    width_km = fm.frame.cell_km * max(fm.frame.w, fm.frame.h)
-    frequency = max(sc.TEXTURE_FREQUENCY, DETAIL_FIELDS * radius_km / width_km)
-    return frequency, DETAIL_WEIGHT * min(1.0, finer / DETAIL_HALVINGS)
-
-
 def clouds_webp(world_dir: str, fm: FrameMap, season: str, frame: Any = 0) -> bytes:
-    """The Satellite look's clouds over the map's frame, as WebP."""
+    """The Satellite look's clouds over the map's frame, as WebP: the World
+    sheet's kinds, cells and shadows (world/satellite_clouds.py), drawn at
+    the map's own pixel, so a finer map shows cells the World cannot."""
     from . import satellite_clouds as sc
     from .config import load_saved_config, rotation_sign
     from .manifest import read_json
@@ -432,58 +412,69 @@ def clouds_webp(world_dir: str, fm: FrameMap, season: str, frame: Any = 0) -> by
     if cover is None:
         raise LookupError("This world keeps no saved seasons to read clouds from.")
     cfg, _ = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}))
-    table = sc._lattice(int(cfg.seed or 0))
     hours = float(frame) * sc.DRIFT_STEP_HOURS
     period = sc.DRIFT_FRAMES * sc.DRIFT_STEP_HOURS
     storms = sc.season_storms(world_dir, season, hours)
     spin = rotation_sign(cfg)
-    detail = cloud_detail(fm, float(cfg.radius_km))
+    radius_km = float(cfg.radius_km)
+    km_per_px = fm.km_per_px()
     lat_all, lon_all = fm.geo()
     h, w = lat_all.shape
     finite = np.isfinite(lat_all)
-    # The cover is read where the World sheet's warp reads it, in degrees
-    # (its sheet is SHEET_WIDTH pixels round, half that pole to pole).
-    warp_lat = np.zeros((h, w))
-    warp_lon = np.zeros((h, w))
-    for top in range(0, h, BAND_ROWS):
-        rows = slice(top, top + BAND_ROWS)
-        points, _la, _lo = _points(np.nan_to_num(lat_all[rows]), np.nan_to_num(lon_all[rows]))
-        dx, dy = sc.edge_warp(points, table)
-        warp_lon[rows] = dx * 360.0 / sc.SHEET_WIDTH
-        warp_lat[rows] = -dy * 360.0 / sc.SHEET_WIDTH
-    amount = resample(cover["cover"], np.clip(lat_all + warp_lat, -89.999, 89.999), lon_all + warp_lon)
-    del warp_lat, warp_lon
-    wind_u = resample(cover["wind_u"], lat_all, lon_all)
-    wind_v = resample(cover["wind_v"], lat_all, lon_all)
-    temperature = resample(cover["temperature"], lat_all, lon_all)
+    amounts = sc.diurnal_amounts(world_dir, season, cover, hours)
+    kinds = {name: resample(amounts[name], lat_all, lon_all) for name in sc.KINDS}
+    drift_u, drift_v = sc.drift_wind(cover, radius_km)
+    wind_u = resample(drift_u, lat_all, lon_all)
+    wind_v = resample(drift_v, lat_all, lon_all)
+    warmth = resample(cover["temperature"], lat_all, lon_all)
     alpha = np.zeros((h, w), dtype=np.float32)
     brightness = np.zeros((h, w), dtype=np.float32)
+    shade = np.zeros((h, w), dtype=np.float32)
+    lift = np.zeros((h, w), dtype=np.float32)
     for top in range(0, h, BAND_ROWS):
         rows = slice(top, top + BAND_ROWS)
         points, la, lo = _points(np.nan_to_num(lat_all[rows]), np.nan_to_num(lon_all[rows]))
-        a, b = sc.cloud_density(
-            points, la, lo, np.nan_to_num(amount[rows]).astype(np.float32),
-            np.nan_to_num(wind_u[rows]).astype(np.float32),
-            np.nan_to_num(wind_v[rows]).astype(np.float32),
-            np.nan_to_num(temperature[rows]).astype(np.float32), table,
-            hours=hours, period=period, radius_m=float(cfg.radius_km) * 1000.0, storms=storms,
-            spin=spin, radius_km=float(cfg.radius_km), detail=detail)
+        a, b, s, z = sc.draw_clouds(
+            points, la, lo,
+            {name: np.clip(np.nan_to_num(kinds[name][rows]), 0.0, 1.0).astype(np.float32) for name in sc.KINDS},
+            np.nan_to_num(wind_u[rows]).astype(np.float32), np.nan_to_num(wind_v[rows]).astype(np.float32),
+            km_per_px=km_per_px, radius_km=radius_km, seed=int(cfg.seed or 0), hours=hours,
+            period=period, storms=storms, spin=spin,
+            temperature=np.nan_to_num(warmth[rows]).astype(np.float32))
         alpha[rows] = np.where(finite[rows], a, 0.0)
-        brightness[rows] = b
-    # Shadows fall away from the northwest light, as on the World sheet; the
-    # frame does not wrap, so nothing comes round its edge.
-    shift = sc.SHADOW_OFFSET_PX
-    shadow = np.zeros_like(alpha)
-    shadow[shift:, shift:] = alpha[:-shift, :-shift]
-    blurred = Image.fromarray(np.clip(shadow * 255.0, 0, 255).astype(np.uint8), "L").filter(
-        ImageFilter.GaussianBlur(sc.SHADOW_BLUR))
-    shadow = np.asarray(blurred, dtype=np.float32) / 255.0
+        brightness[rows], shade[rows], lift[rows] = b, np.where(finite[rows], s, 0.0), z
+    # Shadows from the same sun as the World sheet's, carried from km on the
+    # ground into the frame's own pixels.
+    sun = sc.sun_at(world_dir, season, hours)
+    east, north = sc.sun_offsets(sun, sc._sun_lat(world_dir, np.nan_to_num(lat_all)), np.nan_to_num(lon_all))
+    col_per_km, row_per_km = _pixels_per_km(lat_all, lon_all, radius_km)
+    dx = -lift * (east * col_per_km[0] + north * col_per_km[1])
+    dy = -lift * (east * row_per_km[0] + north * row_per_km[1])
+    cast = sc._displaced(shade, np.nan_to_num(dx), np.nan_to_num(dy), 0, wrap=False)
     out = np.zeros((h, w, 4), dtype=np.uint8)
     for top in range(0, h, BAND_ROWS):
         rows = slice(top, top + BAND_ROWS)
-        out[rows] = sc.cloud_pixels(alpha[rows], brightness[rows], shadow[rows])
+        out[rows] = sc.cloud_pixels(alpha[rows], brightness[rows], cast[rows])
     out[~finite] = 0
     return _keep(key, _webp(out))
+
+
+def _pixels_per_km(lat: np.ndarray, lon: np.ndarray, radius_km: float):
+    """How far (columns, rows) a km east and a km north move on the frame:
+    ``((col per km east, col per km north), (row per km east, row per km
+    north))``, from the frame's own latitudes and longitudes."""
+    la = np.nan_to_num(lat)
+    lo = np.degrees(np.unwrap(np.radians(np.nan_to_num(lon)), axis=1))
+    dlat_r, dlat_c = np.gradient(la)
+    dlon_r, dlon_c = np.gradient(lo)
+    km_deg = math.pi * radius_km / 180.0
+    cos = np.maximum(np.cos(np.radians(la)), 0.02)
+    # Ground km per pixel step: east and north components of a column and a row.
+    e_c, n_c = dlon_c * km_deg * cos, dlat_c * km_deg
+    e_r, n_r = dlon_r * km_deg * cos, dlat_r * km_deg
+    det = e_c * n_r - e_r * n_c
+    det = np.where(np.abs(det) > 1e-12, det, np.inf)
+    return (n_r / det, -e_r / det), (-n_c / det, e_c / det)
 
 
 # ---------------------------------------------------------------------------

@@ -259,10 +259,27 @@
       if (!info) return '';
       if (!info.available) return info.note || info.error || t('Clouds are unavailable for this world.');
       const storms = (info.storms || []).length;
-      return storms
+      const whole = storms
         ? t('{cover}% cloud from this season’s rain and air; {storms} storms from the weather year.',
           { cover: Math.round(info.cover * 100), storms })
         : t('{cover}% cloud from this season’s rain and air.', { cover: Math.round(info.cover * 100) });
+      return [whole, kindsText()].filter(Boolean).join(' ');
+    }
+
+    /* The season's kinds of cloud (world/satellite_clouds.py KINDS), most
+       first: each kind's own share of the sky. */
+    const CLOUD_KINDS = {
+      cumulus: () => t('Cumulus'), thunderstorm: () => t('Cumulonimbus'), layer: () => t('Layer cloud'),
+      cirrus: () => t('Cirrus'), low: () => t('Low cloud and fog'),
+    };
+    function kindsText() {
+      const kinds = Object.entries(info?.kinds || {})
+        .filter(([name, share]) => CLOUD_KINDS[name] && Math.round(Number(share) * 100) >= 1)
+        .sort((a, b) => b[1] - a[1]);
+      if (!kinds.length) return '';
+      return t('Kinds: {kinds}.', {
+        kinds: kinds.map(([name, share]) => `${CLOUD_KINDS[name]()} ${Math.round(Number(share) * 100)}%`).join(', '),
+      });
     }
 
     function nightText() {
