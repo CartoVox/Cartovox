@@ -86,7 +86,11 @@ def test_trace_survives_close_reload_and_portable_file(atlas_page, tmp_path):
     page.locator('#tracing-drafts-modal').wait_for(state='hidden')
     loaded = snapshot(page)
     assert trace(loaded) == trace(expected)
-    assert loaded['source_upload_id'] != expected['source_upload_id']
+    # The portable file's picture became an upload of its own. The original
+    # is a framed map, traced over its crop (embedded, no upload id), so the
+    # two never share an upload.
+    assert loaded.get('source_upload_id')
+    assert loaded['source_upload_id'] != expected.get('source_upload_id')
     page.locator('#import-viewer-tool-water').click()
     stage.click(position={'x': 130, 'y': 120})
     page.locator('#import-viewer-close-outline').click()
