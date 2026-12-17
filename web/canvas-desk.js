@@ -96,12 +96,20 @@
     host.append(plane);
     return update => {
       function sync() {
-        plane.style.left = host.scrollLeft + 'px';
-        plane.style.top = host.scrollTop + 'px';
+        // Parked at the old scroll position, the planes themselves held the
+        // scroll range open: a sheet zoomed out stayed scrolled past its
+        // own edge. Every plane steps aside so the browser clamps the
+        // scroll first (the minimap and the rulers each have one).
+        const planes = host.querySelectorAll(':scope > .canvas-plane');
+        for (const each of planes) each.style.left = each.style.top = '0px';
+        const left = host.scrollLeft + 'px', top = host.scrollTop + 'px';
+        for (const each of planes) Object.assign(each.style, {left, top});
         update();
       }
       host.addEventListener('scroll', sync);
-      new ResizeObserver(sync).observe(host);
+      const observer = new ResizeObserver(sync);
+      // The sheet shrinking (a zoom out) changes the range without a scroll.
+      for (const element of [host, ...host.children]) if (element !== plane) observer.observe(element);
     };
   }
   function rulers({host, adapter}, overview) {
