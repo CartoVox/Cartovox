@@ -50,7 +50,9 @@ def test_campaign_and_city_language_changes_keep_open_fields(atlas_page, tmp_pat
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip("/") + "/city-builder.html")
     expect(page.locator("html")).to_have_attribute("lang", "fr")
-    preset = page.locator("#city-population-presets button").nth(1)
+    # Hamlet now leads the presets (9d5b6ef57), so the Market town button is
+    # found by its source label rather than its position.
+    preset = page.locator('#city-population-presets button[data-i18n="Market town"]')
     expect(preset).to_have_text("Bourg")
     page.locator("#city-name").fill("Duskfall")
     page.screenshot(path=tmp_path / "city-fr.png")

@@ -95,8 +95,12 @@ def test_place_review_cancel_create_reload_and_return(atlas_page):
         page.evaluate("selectMapView('biomes')")
         expect(page.locator('#active-map-view-title')).to_contain_text('Biomes')
         page.locator('#btn-zoom-in').click()
-        source = page.evaluate('({zoom:state.mapZoom, layer:state.activeLayer})')
         card = _open_town_card(atlas_page, 'Westhaven')
+        # The camera the author leaves from is the one beside the open card:
+        # docking the Places tool keeps the place the same size on screen,
+        # so a zoomed map's zoom changes as the stage narrows (a164e5e89).
+        source = page.evaluate('({zoom:state.mapZoom, layer:state.activeLayer})')
+        assert source['zoom'] > 1
         card.get_by_role('button', name='Write a scene here', exact=True).click()
         modal = page.locator('#scene-start-modal')
         expect(modal).to_be_visible()
