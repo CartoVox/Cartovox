@@ -305,6 +305,19 @@ def _derive(world_dir: str, number: int, rev: str, name: str) -> np.ndarray:
     if name == "_shade":
         signed = arrays(world_dir, number, ("_relief_height",), rev)["_relief_height"]
         return hill_shade(signed, _frame(world_dir, number).cell_km)
+    if name in ("_atlas_coef", "_atlas_aux"):
+        # The Shaded atlas's carved surface and its other fields, worked out
+        # once on the whole frame so every tile reads the same carving.
+        from .shaded_atlas import window_pack
+        base = arrays(world_dir, number, ("_relief_height", "_signed"), rev)
+        packed = dict(zip(("_atlas_coef", "_atlas_aux"),
+                          window_pack(base["_relief_height"], base["_signed"],
+                                      _frame(world_dir, number).cell_km)))
+        other = "_atlas_aux" if name == "_atlas_coef" else "_atlas_coef"
+        with _LOCK:
+            _remember(_ARRAYS, (os.path.realpath(world_dir), int(number), rev, other),
+                      packed[other], _ARRAY_BYTES)
+        return packed[name]
     if name == "_lake_sign":
         fields = arrays(world_dir, number, LAKE_FIELDS, rev)
         return lake_sign(fields["elevation"], fields["lake"], fields.get("lake_depth_m"),
@@ -813,6 +826,22 @@ def refine_ground(sampled: Dict[str, np.ndarray], fields: Mapping[str, np.ndarra
         sampled["_lake_sign"] = refined_lake(fields["_lake_sign"], positions)
 
 
+def atlas_ground(sampled: Dict[str, Any], fields: Mapping[str, np.ndarray], rows: np.ndarray,
+                 cols: np.ndarray, scale: float, cell_km: float, *, at=None) -> None:
+    """The Shaded atlas's light at the pixels (world/shaded_atlas.py): worked
+    out at the pixels from the carved surface once a cell is
+    :data:`REFINE_FROM` pixels or more, else read from the cells'."""
+    if "_atlas_aux" not in sampled:
+        return
+    from .shaded_atlas import AUX, pixel_light
+    if scale >= REFINE_FROM:
+        sampled["_atlas_light"] = pixel_light(fields["_atlas_coef"], fields["_atlas_aux"],
+                                              rows, cols, scale, cell_km, at=at)
+    else:
+        sampled["_atlas_light"] = sampled["_atlas_aux"][..., AUX.index("light")]
+    sampled["_atlas_scale"] = float(scale)
+
+
 #: Tile pixels per fine cell from which class edges are drawn smooth.
 SMOOTH_CLASSES_FROM = 3.0
 
@@ -1044,10 +1073,15 @@ def _finer_window(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
     f = row["step"].frame
     lrows = (np.asarray(rows, dtype=float) + 0.5) * per - 0.5
     lcols = (np.asarray(cols, dtype=float) + 0.5) * per - 0.5
-    r0 = max(int(math.floor(float(lrows.min()))) - FINER_HALO, 0)
-    r1 = min(int(math.ceil(float(lrows.max()))) + FINER_HALO + 1, f.h)
-    c0 = max(int(math.floor(float(lcols.min()))) - FINER_HALO, 0)
-    c1 = min(int(math.ceil(float(lcols.max()))) + FINER_HALO + 1, f.w)
+    # The Shaded atlas's carving reads further round each cell.
+    halo = FINER_HALO
+    if "_atlas_aux" in names:
+        from .shaded_atlas import CARVE_REACH
+        halo = max(halo, CARVE_REACH)
+    r0 = max(int(math.floor(float(lrows.min()))) - halo, 0)
+    r1 = min(int(math.ceil(float(lrows.max()))) + halo + 1, f.h)
+    c0 = max(int(math.floor(float(lcols.min()))) - halo, 0)
+    c1 = min(int(math.ceil(float(lcols.max()))) + halo + 1, f.w)
     r1, c1 = max(r1, r0 + 1), max(c1, c0 + 1)
     stored = [name for name in dict.fromkeys(names) if not name.startswith("_")]
     fine, known = read(row, (r0, r1, c0, c1), stored)
@@ -1103,6 +1137,7 @@ def finer_sampled(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
         else:
             out[name] = sample(value, wr, wc)
     refine_ground(out, fields, wr, wc, fine_scale, row["step"].frame.cell_km, at=on_level)
+    atlas_ground(out, fields, wr, wc, fine_scale, row["step"].frame.cell_km, at=on_level)
     return out
 
 
@@ -1240,6 +1275,10 @@ def colour(view: str, values: Mapping[str, np.ndarray], land: np.ndarray, shade:
     Relief colours its sea by the World map's Shallows choice, from
     ``_sea_floor`` (a softened sea floor) where the caller samples one."""
     lit = (0.62 + 0.5 * shade)[..., None]
+    if view == "relief" and style == "shaded_atlas" and "_atlas_aux" in values:
+        from .shaded_atlas import colour_relief
+        return colour_relief(values, land, shallows=shallows,
+                             scale_px=values.get("_atlas_scale", 1.0))
     if view == "relief":
         from .map_appearance import (land_ramp, ramp, ramp_stops, sea_colour_depth,
                                      sea_relief_shading)
@@ -1456,6 +1495,9 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         names = ["_koppen", "_signed", "_shade"]
     if satellite:
         names += ["_satellite", "lake", "temp_annual", "_lake_sign"]
+    atlas = view == "relief" and style == "shaded_atlas"
+    if atlas:
+        names += ["_atlas_aux"]
     rows, cols = _pixel_cells(window)
     finer = _finer_at(detail, window["scale"], rows, cols)
     if finer is not None:
@@ -1464,7 +1506,8 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         sampled = finer_sampled(world_dir, number, rev, finer, view, season, satellite, names,
                                 rows, cols, window["scale"])
     else:
-        fields = arrays(world_dir, number, (*names, "_relief_height"), rev)
+        fields = arrays(world_dir, number,
+                        (*names, "_relief_height", *(("_atlas_coef",) if atlas else ())), rev)
 
         def sampled_field(name):
             value = fields[name]
@@ -1481,6 +1524,7 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         refine_ground(sampled, fields, rows, cols, window["scale"], frame.cell_km,
                       shared=(_refined_key(world_dir, number, rev, detail, level, x, y, halo),
                               wide_rows, wide_cols, halo) if SHARE_RELIEF else None)
+        atlas_ground(sampled, fields, rows, cols, window["scale"], frame.cell_km)
     land = sampled["_signed"] > 0
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]

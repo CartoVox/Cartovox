@@ -191,14 +191,14 @@ def _on_step(finest: rm.StepFrame, sf: rm.StepFrame, rows: np.ndarray, cols: np.
     return row, col
 
 
-def _box(sf: rm.StepFrame, rows: np.ndarray, cols: np.ndarray) -> tuple:
+def _box(sf: rm.StepFrame, rows: np.ndarray, cols: np.ndarray, halo: int = HALO_CELLS) -> tuple:
     """The rows and columns of step ``sf`` positions read: theirs and
-    :data:`HALO_CELLS` more round them, inside the frame."""
+    ``halo`` (:data:`HALO_CELLS`) more round them, inside the frame."""
     f = sf.frame
-    r0 = max(int(math.floor(float(rows.min()))) - HALO_CELLS, 0)
-    r1 = min(int(math.ceil(float(rows.max()))) + HALO_CELLS + 1, f.h)
-    c0 = max(int(math.floor(float(cols.min()))) - HALO_CELLS, 0)
-    c1 = min(int(math.ceil(float(cols.max()))) + HALO_CELLS + 1, f.w)
+    r0 = max(int(math.floor(float(rows.min()))) - halo, 0)
+    r1 = min(int(math.ceil(float(rows.max()))) + halo + 1, f.h)
+    c0 = max(int(math.floor(float(cols.min()))) - halo, 0)
+    c1 = min(int(math.ceil(float(cols.max()))) + halo + 1, f.w)
     return r0, max(r1, r0 + 1), c0, max(c1, c0 + 1)
 
 
@@ -207,7 +207,12 @@ def _read(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, rows: np
     """Step ``sf``'s fields over the window the positions need, and the
     positions within it."""
     from .region_generation import level_fields
-    r0, r1, c0, c1 = _box(sf, rows, cols)
+    halo = HALO_CELLS
+    if "_atlas_aux" in names:
+        # The Shaded atlas's carving reads further round each cell.
+        from .shaded_atlas import CARVE_REACH
+        halo = max(halo, CARVE_REACH)
+    r0, r1, c0, c1 = _box(sf, rows, cols, halo)
     stored = [name for name in names if not name.startswith("_")]
     fields = level_fields(world_dir, rid, level, stored, step=sf.step,
                           window=(r0, r1, c0, c1), plan=plan)
@@ -235,6 +240,10 @@ def _derived(fields: Dict[str, np.ndarray], names: Sequence[str], cell_km: float
         fields["_signed"] = cv.traced_coast_height(fields["elevation"], fields["land"])
     if "_shade" in names:
         fields["_shade"] = cv.hill_shade(fields["_relief_height"], cell_km)
+    if "_atlas_aux" in names:
+        from .shaded_atlas import window_pack
+        fields["_atlas_coef"], fields["_atlas_aux"] = window_pack(
+            fields["_relief_height"], fields["_signed"], cell_km)
     if "_lake_sign" in names:
         # The lakes traced from their water's level (continent_views.lake_sign).
         if "lake" in fields:
@@ -609,6 +618,8 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     if hit is not None:
         return hit
     names = _view_names(view, season, satellite, world_dir)
+    if view == "relief" and style == "shaded_atlas":
+        names = [*names, "_atlas_aux"]
     steps = plan["steps"]
     finest = steps[-1]
     window = tile_window(finest.frame.w, finest.frame.h, z, x, y, extra_levels(detail))
@@ -678,6 +689,7 @@ def _sampled(world_dir: str, rid: str, level: str, plan, rows: np.ndarray, cols:
 
     out = {name: sampled_field(name) for name in drawn if name in fields}
     cv.refine_ground(out, fields, wr, wc, scale, sf.frame.cell_km, at=(srows, scols))
+    cv.atlas_ground(out, fields, wr, wc, scale, sf.frame.cell_km, at=(srows, scols))
     return out
 
 
@@ -1111,6 +1123,10 @@ def _picture(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, width
     style, shallows, _rivers = look(world_dir)
     names = _view_names(view, None, world_dir=world_dir)
     drawn = [name for name in names if name != "_satellite"]
+    atlas = view == "relief" and style == "shaded_atlas"
+    if atlas:
+        from .shaded_atlas import AUX, CARVE_REACH
+        drawn.append("_atlas_aux")
     # The finest frame's edges on the step's cells (the plane's lattice:
     # a lattice unit is a finest cell).
     x0 = (finest.x_units - sf.x_units) / sf.units
@@ -1128,12 +1144,19 @@ def _picture(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, width
         r1 = min(sf.frame.h, int(math.ceil(bottom_y)) + 1)
         c0 = max(0, int(math.floor(x0)) - 1)
         c1 = min(sf.frame.w, int(math.ceil(x1)) + 1)
+        # The Shaded atlas carves a wider window, so strips meet as tiles do.
+        margin = CARVE_REACH if atlas else 0
+        wr0, wr1 = max(0, r0 - margin), min(sf.frame.h, r1 + margin)
+        wc0, wc1 = max(0, c0 - margin), min(sf.frame.w, c1 + margin)
         fields = level_fields(world_dir, rid, level,
                               [name for name in names if not name.startswith("_")],
-                              step=sf.step, window=(r0, r1, c0, c1), plan=plan)
-        _fate_fields(world_dir, fields, r0, c0)
+                              step=sf.step, window=(wr0, wr1, wc0, wc1), plan=plan)
+        _fate_fields(world_dir, fields, wr0, wc0)
         _derived(fields, drawn, sf.frame.cell_km, world_dir, sf.frame.radius_km)
-        cells = {name: fields[name] for name in drawn if name in fields}
+        inner = (slice(r0 - wr0, r1 - wr0), slice(c0 - wc0, c1 - wc0))
+        cells = {name: fields[name][inner] for name in drawn if name in fields}
+        if atlas:
+            cells["_atlas_light"] = cells["_atlas_aux"][..., AUX.index("light")]
         land = cells["_signed"] > 0
         cells["elevation"] = cells.get("elevation", cells["_signed"])
         rgb = cv.colour(view, cells, land, cells["_shade"], None, style=style, shallows=shallows)

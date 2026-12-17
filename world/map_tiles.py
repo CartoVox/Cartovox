@@ -1906,6 +1906,20 @@ def _limb_clip(projection, bounds):
     return "polygon(" + ",".join(points(left, dy) + points(right[::-1], dy[::-1])) + ")"
 
 
+def _atlas_land(source, sx, sy):
+    """The land's heights through the exact cubic B-spline of its cells
+    (world/shaded_atlas.py), longitude wrapping; the coefficients worked out
+    once a source."""
+    from .shaded_atlas import bspline_coefficients, bspline_read
+    with _LOCK:
+        coefficients = getattr(source, "atlas_land_coefficients", None)
+    if coefficients is None:
+        coefficients = bspline_coefficients(source.land_side, wrap_columns=True, dtype=np.float32)
+        with _LOCK:
+            source.atlas_land_coefficients = coefficients
+    return bspline_read(coefficients, sy, sx, wrap_columns=True)
+
+
 def _ground_at(source, key, sample):
     """Reuse a few tiles' sampled ground across views in this worker."""
     cache = source.tile_ground
@@ -1970,6 +1984,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     # cells; every cell's centre keeps its saved land, sea and colour.
     satellite_look = (view == "relief"
                       and load_presentation(source.world_dir)["map_style"] == "satellite")
+    atlas_look = (view == "relief" and not satellite_look
+                  and load_presentation(source.world_dir)["map_style"] == "shaded_atlas")
     warped = None
     if satellite_look and scale >= SMOOTH_CLASSES_FROM:
         warped = _class_sampler(sx, sy, int(getattr(source.cfg, "seed", 0) or 0),
@@ -1991,7 +2007,11 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         # 1 m high beside a sea 4 km deep made a cell-wide pale ramp, a glow
         # round every island, and the land's edge a slope into the sea.
         if latitude is None:
-            z_land = _within_cells(continuous(source.land_side), source.land_side, sx[:1], sy[:, :1])
+            # The Shaded atlas lights its land from the exact cubic B-spline
+            # through the cells (world/shaded_atlas.py): slope and curvature
+            # continuous, so no cell lattice shows in its strong light.
+            through = _atlas_land(source, sx, sy) if atlas_look else continuous(source.land_side)
+            z_land = _within_cells(through, source.land_side, sx[:1], sy[:, :1])
             z_sea = _within_cells(continuous(source.sea_side), source.sea_side, sx[:1], sy[:, :1])
         else:
             z_land = points(source.land_side, bounded=True)
@@ -2044,7 +2064,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     # A layer switch or a changed Biomes legend repaints the same ground.
     # The source owns the revision (including Earth packs and drawn coasts).
     key = (bounds["width"], bounds["height"], bounds["x"], bounds["y"], projection,
-           satellite_look, view in _tile_views.FLOW_VIEWS)
+           satellite_look, view in _tile_views.FLOW_VIEWS, atlas_look)
     shore, land, z_land, z_sea, z_floor, lit_sea = _ground_at(source, key, sample_ground)
     z = np.where(land, z_land, z_sea)
     # A built island's paving at its height, the sea beside it the sea's

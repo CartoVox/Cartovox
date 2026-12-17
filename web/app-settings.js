@@ -83,8 +83,8 @@
      studio_routes reads these; a world's own presentation.json stays its own. */
   const VECTOR_SIZES = Object.freeze(['a4', 'a3', 'a2', 'a1', 'a0', 'letter', 'tabloid',
     'poster-24', 'poster-36', 'poster-18x24', 'poster-24x36', 'poster-27x40', 'custom']);
-  const MAP_LOOKS = Object.freeze(['natural', 'verdant', 'graphical', 'parchment', 'dusk',
-    'tropical', 'ember', 'aurora', 'classic', 'tints', 'tints_fine', 'fantasy', 'paper',
+  const MAP_LOOKS = Object.freeze(['natural', 'verdant', 'graphical', 'shaded_atlas', 'parchment',
+    'dusk', 'tropical', 'ember', 'aurora', 'classic', 'tints', 'tints_fine', 'fantasy', 'paper',
     'illustrated', 'satellite', 'vintage', 'ink_wash', 'minimal', 'night', 'blueprint',
     'woodcut', 'watercolour', 'portolan', 'admiralty']);
   const DEFAULT_GROUPS = Object.freeze({
@@ -162,7 +162,8 @@
     'vectorMap.seaChartProjection': ['Sea chart projection', {
       cahill: 'Cahill butterfly', waterman: 'Waterman butterfly' }],
     'mapLook.map_style': ['Map look for new worlds', {
-      natural: 'Natural', verdant: 'Verdant', graphical: 'Graphical relief', parchment: 'Parchment',
+      natural: 'Natural', verdant: 'Verdant', graphical: 'Graphical relief',
+      shaded_atlas: 'Shaded atlas', parchment: 'Parchment',
       dusk: 'Dusk', tropical: 'Tropical', ember: 'Ember', aurora: 'Aurora', classic: 'Classic',
       tints: 'Layer tints', tints_fine: 'Layer tints, fine', fantasy: 'Pastel fantasy',
       paper: 'Old paper', illustrated: 'Illustrated', satellite: 'Satellite',

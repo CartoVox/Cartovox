@@ -150,6 +150,13 @@ MAP_STYLES = {
         "sea": ["#061426", "#08243d", "#0a3555", "#0c4c70", "#126c8c", "#2b91ad", "#68bac4", "#afe3d8"],
         "lake": "#41b9c4", "river": "#56c8cf", "river_casing": "#185f72",
     },
+    "shaded_atlas": {
+        "label": "Shaded atlas",
+        "note": "Swiss-style relief: a warm north-west sun, cool indigo shadows, carved valleys and benched height colours.",
+        "land": ["#6f9a5c", "#8db269", "#b4c17a", "#d6c88a", "#d2a66e", "#b9805c", "#9a7462", "#a9a29c", "#d8dbde", "#f6f7f8"],
+        "sea": ["#16304f", "#1d4066", "#26527c", "#326890", "#4583a8", "#62a0be", "#8cc3d4", "#b5dfe4"],
+        "lake": "#5e9fbc", "river": "#4a8fb0", "river_casing": "#285c78",
+    },
     "parchment": {
         "label": "Parchment", "note": "Warm paper, olive plains and muted ink-blue seas.",
         "land": ["#999d77", "#b8b28a", "#d2c49b", "#dfcca5", "#cbb18e", "#b69a7b", "#a38b7d", "#c3b4a1", "#e6dcc7", "#f4ecd9"],
@@ -507,11 +514,12 @@ def grade_colors(colors, style=DEFAULT_MAP_STYLE):
     # Vibrant styles use more chroma with much less of the pale paper wash.
     # Keep the existing styles' grading unchanged for saved worlds.
     paper_mix = .025 if style in {
-        "tropical", "ember", "aurora", "illustrated", "graphical"
+        "tropical", "ember", "aurora", "illustrated", "graphical", "shaded_atlas"
     } else .12
     paper, saturation, ink = {
         "verdant": ((232, 247, 227), .94, (0, 4, 1)),
         "graphical": ((222, 244, 222), 1.12, (-6, 0, -2)),
+        "shaded_atlas": ((238, 240, 228), .98, (2, 1, -2)),
         "parchment": ((237, 219, 185), .74, (8, 1, -6)),
         "dusk": ((210, 216, 241), .83, (2, -1, 9)),
         "tropical": ((222, 255, 232), 1.24, (-3, 4, 1)),

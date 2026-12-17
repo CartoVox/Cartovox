@@ -30,8 +30,8 @@
   //: The look selects the gallery stands beside, wherever they appear.
   const SELECTS = Object.freeze(['map-style-select', 'render-palette', 'large-map-style']);
   //: The looks that have a picture (every id in world/map_appearance.py MAP_STYLES).
-  const LOOKS = Object.freeze(['natural', 'verdant', 'graphical', 'parchment', 'dusk', 'tropical',
-    'ember', 'aurora', 'classic', 'tints', 'tints_fine', 'fantasy', 'paper', 'illustrated',
+  const LOOKS = Object.freeze(['natural', 'verdant', 'graphical', 'shaded_atlas', 'parchment', 'dusk',
+    'tropical', 'ember', 'aurora', 'classic', 'tints', 'tints_fine', 'fantasy', 'paper', 'illustrated',
     'satellite', 'vintage', 'ink_wash', 'minimal', 'night', 'blueprint', 'woodcut', 'watercolour',
     'portolan', 'admiralty']);
 

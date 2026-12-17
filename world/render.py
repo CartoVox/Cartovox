@@ -842,7 +842,11 @@ def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows
     for top in range(0, rgb.shape[0], BAND_ROWS):
         rows = slice(top, top + BAND_ROWS)
         band, water = rgb[rows], sea[rows]
-        band[...] = land_ramp(elev[rows], land_stops)
+        if map_style == "shaded_atlas":
+            from .shaded_atlas import soft_benches
+            band[...] = land_ramp(soft_benches(elev[rows]), land_stops)
+        else:
+            band[...] = land_ramp(elev[rows], land_stops)
         band[water] = ramp(sea_colour_depth(elev[rows][water], shallows,
                                            sea_detail_px=sea_detail_px), sea_stops)
     if map_style == "graphical":
@@ -854,7 +858,14 @@ def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows
     rgb = wash_ice_sheets(rgb, land, ice_thickness)
     from .sea_ice import wash_frozen_sea
     rgb = wash_frozen_sea(rgb, sea_ice)
-    if map_style == "classic":
+    atlas_cliff = None
+    if map_style == "shaded_atlas":
+        from .shaded_atlas import paint_world
+        atlas_cliff = paint_world(rgb, grid, cfg, elev, land, sea_relief=sea_relief,
+                                  shallows=shallows, sea_stops=sea_stops,
+                                  curvature=_curvature, neighbour_sum=_neighbour_sum,
+                                  neighbour_any=_neighbour_any)
+    elif map_style == "classic":
         shade = np.where(land, 0.42 + 0.78 * sh,
                          0.80 + 0.30 * (sea_relief * sh + (1 - sea_relief) * .7))[..., None]
         rgb *= shade
@@ -975,9 +986,13 @@ def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows
 
     # Coastline
     coast_ink = (.42 if map_style == "classic"
-                 else .58 if map_style == "graphical" else .76)
+                 else .58 if map_style in ("graphical", "shaded_atlas") else .76)
     if draw_geography:
-        rgb[coast] *= coast_ink
+        if atlas_cliff is not None:
+            from .shaded_atlas import ink_world_coast
+            ink_world_coast(rgb, coast, atlas_cliff)
+        else:
+            rgb[coast] *= coast_ink
 
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
     return np.clip(rgb, 0, 255, out=rgb).astype(np.uint8)
