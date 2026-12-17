@@ -4268,10 +4268,14 @@
        corners, which its sea margin makes open water (the most common of the
        four, read off the whole frame's picture once it is held), so a map
        narrower than the screen stands on its own sea rather than on black.
-       Null until that picture is in. */
+       Null until that picture is in. The view's own level is drawn without
+       its parents once it is complete (paintGround), so the whole frame's
+       picture is asked for here, after the view's tiles: held only when a
+       coarser level happened to be, a view chosen at a closer level stood
+       on black. */
     function marginColour() {
-      const entry = heldImage(0, 0, 0);
-      if (!entry?.picture) return null;
+      const entry = image({ level: 0, x: 0, y: 0 }, null, AHEAD_PRIORITY - 1);
+      if (!entry?.ready || !entry.picture) return entry?.state === 'failed' ? null : undefined;
       if (open.margin?.picture === entry.picture) return open.margin.colour;
       const info = open.info;
       const base = info.base_pixels_per_cell;
@@ -4299,13 +4303,14 @@
       return colour;
     }
 
-    /* Past the frame's edge, the margin colour (marginColour). */
+    /* Past the frame's edge, the margin colour (marginColour). Returns
+       whether the paint still waits for that colour. */
     function paintMargin(ctx, view) {
-      const colour = marginColour();
-      if (!colour) return;
       const { width, height, ratio } = view;
       const box = frameEdge(view);
-      if (box.left <= 0 && box.top <= 0 && box.right >= width && box.bottom >= height) return;
+      if (box.left <= 0 && box.top <= 0 && box.right >= width && box.bottom >= height) return false;
+      const colour = marginColour();
+      if (!colour) return colour === undefined;
       ctx.save();
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.fillStyle = colour;
@@ -4314,6 +4319,7 @@
       ctx.rect(box.left, box.top, box.right - box.left, box.bottom - box.top);
       ctx.fill('evenodd');
       ctx.restore();
+      return false;
     }
 
     // How many tiles the last paint was still waiting for.
@@ -4397,12 +4403,12 @@
       // Taking over from the World map, the World map shows past the frame.
       // A continent's frame has a sea margin all round; a region's or a
       // disc's corners may be land, and keep the stage's own ground.
-      if (!warped && !open.region && !info.disc && !stage?.hasAttribute('data-handoff-under')) {
-        paintMargin(ctx, view);
-      }
+      const marginWaits = !warped && !open.region && !info.disc && !stage?.hasAttribute('data-handoff-under')
+        && paintMargin(ctx, view);
       const tiles = byCentre(tilesFor(info, level, left, top, right, bottom), camera.cx, camera.cy);
       const ground = paintGround(ctx, tiles, null, view, [left, top, right, bottom]);
       let { waiting, fading } = ground;
+      if (marginWaits) waiting += 1;
       const { pictures, coasts } = ground;
       if (pictures) open.firstGround?.();
       // Compare: right of the divider, the second view's tiles.
