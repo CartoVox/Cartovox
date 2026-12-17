@@ -607,6 +607,10 @@ class PlanetConfig:
     eddy_length_km: float = 420.0
     storm_wander_ms: float = 3.2               # storm-track meander amplitude
     global_mean_precip_mm: float = 1100.0      # planetary water budget; Earth ~1000
+    # A region world's what-if prevailing wind (world/whatif_wind.py): ()
+    # or (from_deg, speed_ms, lat, lon, width_km, height_km). Laid on the
+    # seasons' winds inside the region only; never on a whole planet.
+    region_wind: tuple = ()
 
     # ================================================================
     # CLIMATE — ocean
@@ -1560,6 +1564,8 @@ _HIDDEN_IN_STUDIO = {
     "use_domestication_hearths", "extensions_enabled", "biome_vocabulary", "generate_city_maps",
     # An author's biomes have their own editor (web/custom-biomes.js).
     "custom_biomes", "custom_species", "ecosystem_mode",
+    # A region world's what-if wind is set in the Weather panel (web/region-wind.js).
+    "region_wind",
     # Provenance, not a knob: it records which classifier produced a world.
     "biome_model_version",
     "sea_level_m", "terrain_source_sea_level_m", "rift_reach_km", "subduction_reach_km",
@@ -1726,6 +1732,9 @@ def _coerce_config_value(name, raw, current):
     if name == "custom_biomes":
         from .custom_biomes import normalise
         return tuple(normalise(raw))
+    if name == "region_wind":
+        from .whatif_wind import normalise
+        return normalise(raw)
     if name in {"custom_species", "ecosystem_mode"}:
         from . import author_species
         return (tuple(author_species.normalise(raw)) if name == "custom_species"
@@ -1977,7 +1986,7 @@ OPTIONAL_RING_DEFAULTS = {"ring_edge_treatment": "natural", "ring_wall_wear": "n
 
 # Absent optional choices carry their original behaviour in saved configs,
 # checkpoints and replay recipes, without marking old worlds for migration.
-OPTIONAL_SAVED_DEFAULTS = {**OPTIONAL_RING_DEFAULTS, "real_earth": ""}
+OPTIONAL_SAVED_DEFAULTS = {**OPTIONAL_RING_DEFAULTS, "real_earth": "", "region_wind": ()}
 
 
 def omit_unused_ring_choices(record):

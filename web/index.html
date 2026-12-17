@@ -7104,6 +7104,35 @@
                            step="0.25" value="0" aria-label="Hour of the day" data-i18n-attrs="aria-label">
                     <output id="weather-year-hour-value" for="weather-year-hour">00:00</output>
                   </div>
+                  <details id="region-wind" class="region-wind" hidden>
+                    <summary data-i18n="What-if wind">What-if wind</summary>
+                    <p class="side-note" data-i18n="Try another prevailing wind over this region. The moisture is solved again under it and its rain shown beside the rain now. Nothing changes unless you apply it.">Try another prevailing wind over this region. The moisture is solved again under it and its rain shown beside the rain now. Nothing changes unless you apply it.</p>
+                    <div class="region-wind-inputs">
+                      <label><span data-i18n="From">From</span>
+                        <input id="region-wind-direction" type="text" autocomplete="off" spellcheck="false" value="SE"
+                               placeholder="SE · 135" aria-label="Wind from: a compass point or a bearing" data-i18n-attrs="aria-label"></label>
+                      <label><span data-i18n="Speed (m/s)">Speed (m/s)</span>
+                        <input id="region-wind-speed" type="number" min="1" max="20" step="0.5" value="7"
+                               aria-label="Wind speed in metres per second" data-i18n-attrs="aria-label"></label>
+                      <button id="btn-region-wind-preview" class="btn btn-ghost btn-sm" type="button" data-i18n="Preview">Preview</button>
+                    </div>
+                    <p id="region-wind-status" class="side-note" role="status" aria-live="polite"></p>
+                    <div id="region-wind-result" hidden>
+                      <p class="region-wind-badge" data-i18n="What-if preview · not saved">What-if preview · not saved</p>
+                      <p id="region-wind-title" class="side-note"></p>
+                      <div class="region-wind-pictures">
+                        <figure><img id="region-wind-saved" alt="Rain now" data-i18n-attrs="alt"><figcaption data-i18n="Rain now">Rain now</figcaption></figure>
+                        <figure><img id="region-wind-what-if" alt="Rain under the what-if wind" data-i18n-attrs="alt"><figcaption data-i18n="Under the what-if wind">Under the what-if wind</figcaption></figure>
+                        <figure><img id="region-wind-change" alt="Change: blue wetter, brown drier" data-i18n-attrs="alt"><figcaption data-i18n="Change: blue wetter, brown drier">Change: blue wetter, brown drier</figcaption></figure>
+                      </div>
+                      <dl id="region-wind-facts" class="region-wind-facts"></dl>
+                      <p id="region-wind-present" class="side-note"></p>
+                    </div>
+                    <div class="region-wind-actions">
+                      <button id="btn-region-wind-apply" class="btn btn-sm" type="button" disabled data-i18n="Apply to the world">Apply to the world</button>
+                      <button id="btn-region-wind-undo" class="btn btn-ghost btn-sm" type="button" disabled data-i18n="Undo the last wind">Undo the last wind</button>
+                    </div>
+                  </details>
                   <details id="weather-animation-export" class="animation-export">
                 <summary data-i18n="Export animation">Export animation</summary>
                 <p class="side-note" data-i18n="Loop the selected layer and ice edge through the saved seasons. Weather frames are seasonal blends; wind particles and individual storms are outside this loop.">Loop the selected layer and ice edge through the saved seasons. Weather frames are seasonal blends; wind particles and individual storms are outside this loop.</p>
@@ -14604,6 +14633,7 @@
   <script src="continent-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-sculpt.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-weather.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="region-wind.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="region-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="large-map-export.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="seasonal-plates-export.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

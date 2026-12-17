@@ -1162,6 +1162,7 @@
     "POST /api/worlds/{world_id}/region-sculpt": {"service": "world.region_sculpt", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/region-world": {"service": "world.region_worlds", "side_effect": "background-job-and-world-write"},
     "POST /api/worlds/{world_id}/region-world/candidates": {"service": "world.region_worlds", "side_effect": "read-only-computation"},
+    "POST /api/worlds/{world_id}/region-world/wind": {"service": "world.region_worlds", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/render-studio/decorate-seas": {"service": "world.render_studio", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/render-studio/editable-terrain": {"service": "world.render_studio", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/render-studio/flyover": {"service": "world.render_studio", "side_effect": "read-only-computation"},

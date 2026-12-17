@@ -742,6 +742,8 @@ def _key(world_dir: str, elevation: np.ndarray, land: np.ndarray, cfg) -> str:
     digest.update(np.ascontiguousarray(land, dtype=bool).tobytes())
     import dataclasses
     settings = dataclasses.asdict(cfg) if dataclasses.is_dataclass(cfg) else dict(vars(cfg))
+    # The tide reads no wind: a region's what-if wind keeps its tides.
+    settings.pop("region_wind", None)
     digest.update(json.dumps(settings, sort_keys=True, default=str).encode())
     sky = os.path.join(world_dir, "sky_scenario.json")
     if os.path.isfile(sky):

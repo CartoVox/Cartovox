@@ -4781,6 +4781,10 @@ class Climate:
         wind_constants = self._wind_constants()
         barrier = self._blocking_barrier()
         surface_ratio = self._surface_wind_ratio()
+        # A region world's what-if prevailing wind, inside its region and the
+        # ring round it (world/whatif_wind.py); None on every other world.
+        from .whatif_wind import climate_wind
+        region_wind = climate_wind(g, cfg)
         rise_ground = self._rain_rise_ground()
         terrain_gradient = self._rain_terrain_gradient(rise_ground)
         # Kept on the climate before the seasons start, so every season's
@@ -5062,6 +5066,9 @@ class Climate:
                     }
                     window_inputs["fill"]["precip_source_raw"] = held.get(
                         "precip_source_raw") or {}
+                if region_wind is not None:
+                    from .whatif_wind import lay
+                    su, sv, cu, cv = lay(su, sv, cu, cv, region_wind, surface_ratio)
                 # Land is 0, not NaN: `precipitation` clips this into
                 # magnus_qsat, and a NaN there would propagate into the
                 # evaporation term for every cell the wind touches.

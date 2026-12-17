@@ -195,6 +195,9 @@ class ErosionAcceptSpec:
     #: manifest once the rebuild has finished.
     disc: Mapping[str, Any] | None = None
     setup: Mapping[str, Any] | None = None
+    #: A region world's region built again on the rebuilt world before the
+    #: job ends (a what-if wind, world/whatif_wind.py), as Update builds it.
+    region_home: bool = False
     # Only the home-orbit editor stages extra moon changes for tides.
     sky_moons: list | None = None
     sky_revision: str | None = None
@@ -300,6 +303,15 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
                 name_continuity=True,
                 output_dir=world_dir,
                 repair_attempts=[spec.repair] if spec.repair else ())
+        if spec.region_home:
+            from .region_worlds import rebuild_home
+            try:
+                rebuild_home(world_dir, log=handle.log,
+                             progress=lambda fraction, label: handle.progress(
+                                 0.95 + 0.045 * fraction, label))
+            except Exception as exc:  # noqa: BLE001 - the host world itself rebuilt cleanly
+                handle.log(f"[region] the region map could not be rebuilt ({exc}); "
+                           "it is built again when the world opens")
         if spec.setup:
             _save_setup(world_dir, spec.setup, handle, rebuilt=bool(spec.settings))
         if spec.brief_updates:

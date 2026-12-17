@@ -2218,6 +2218,93 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
                           "settings": overrides_for(settings)}))
 
 
+def post_region_wind(world_id: str, world_dir: str, body: Body,
+                     context: Context) -> JsonResponse:
+    """A region world's what-if prevailing wind (world/whatif_wind.py, TP-7).
+
+    ``action`` "preview" solves the region's rain under the typed
+    ``direction`` and ``speed`` and answers with it, labelled a what-if;
+    nothing is written. "apply" makes it the world's ``region_wind`` and
+    rebuilds the world from its climate onward, keeping the terrain, as a
+    Climate Lab change does; the region's tiles follow when it is opened
+    again. "undo" puts the wind it replaced back the same way. A
+    confirmation's ``estimate`` comes with ``confirm`` false.
+    """
+    from world import whatif_wind as ww
+    from world.build_estimate import quote
+    from world.build_history import load as load_build_history
+    from world.manifest import update_manifest
+    from world.stage_checkpoint import would_resume_climate
+
+    action = str(body.get("action") or "preview")
+    if action not in ("preview", "apply", "undo"):
+        return JsonResponse(error_body(Text("Choose preview, apply or undo for the what-if wind.")), 400)
+    try:
+        record = ww.region_record(world_dir)
+        if action == "preview":
+            return JsonResponse(ww.preview(world_dir, body.get("direction"), body.get("speed")))
+        saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+        present = ww.normalise(saved.get("region_wind") or ())
+        if action == "apply":
+            value = ww.setting(ww.parse_direction(body.get("direction")),
+                               ww.clean_speed(body.get("speed")), record)
+        else:
+            value = ww.normalise(record.get("wind_undo") or ())
+            if "wind_undo" not in record:
+                raise ww.WhatIfWindError("There is no what-if wind to undo on this region.")
+    except ww.WhatIfWindError as exc:
+        return JsonResponse(error_body(exc), 400)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 409)
+    if tuple(value) == tuple(present):
+        return JsonResponse(error_body(Text("This region already has that wind.")), 400)
+    seed = saved_world_seed(world_dir)
+    if seed is None or not saved:
+        return JsonResponse(error_body(Text("This world does not record the seed it was built with, "
+                                            "so its wind cannot be changed without rebuilding a "
+                                            "different world.")), 409)
+    if value:
+        wind = ww.describe(value)
+        label = Text("What-if wind from {compass} at {speed} m/s", compass=wind["compass"],
+                     speed=wind["speed_ms"])
+    else:
+        label = Text("The region’s own wind back")
+    fields = {"region_wind": list(value)}
+    keeps_terrain, _why = would_resume_climate(world_dir, fields)
+    try:
+        estimate = sidecars(quote("climate_rebuild" if keeps_terrain else "rebuild",
+                                  width=int(saved.get("width") or 0),
+                                  height=int(saved.get("height") or 0), atlas=False,
+                                  history=load_build_history()))
+    except (TypeError, ValueError):
+        estimate = None
+    described = {"label": label, "i18n": {"label": label.message()}, "estimate": estimate,
+                 "keeps_terrain": keeps_terrain, "region_wind": list(value),
+                 "region": record["region"], "level": record["level"]}
+    if not body.get("confirm"):
+        return JsonResponse(described)
+    refused = _held_world_refusal(world_dir)
+    if refused is not None:
+        return refused
+    # The one step Undo takes back: the wind this one replaces.
+    update_manifest(world_dir, {"region_world": {**record, "wind_undo": list(present)}})
+    from world.manifest import load_manifest
+    preset = (load_manifest(world_dir) or {}).get("preset") or "balanced"
+    updated = {**saved, **fields}
+    spec = world_update_job_runners.ErosionAcceptSpec(
+        world_id, world_dir, seed, preset, label, fields, updated,
+        revision_kind="climate", subject="climate", review=True, region_home=True)
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] re-simulating {world_id} — {label}",
+        first_step=label,
+        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        kind="climate", cancellable=False, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
+        started_response=described))
+
+
 def post_climate_apply(world_id: str, world_dir: str, body: Body,
                        context: Context) -> JsonResponse:
     """Rebuild a saved world with a change the Climate Lab compared.
@@ -3518,6 +3605,8 @@ WORLD_JOB_ROUTES = (
              post_continent_detail),
     _world_route("/api/worlds/{world_id}/region-world", "region-world",
                  post_region_world_build),
+    _world_route("/api/worlds/{world_id}/region-world/wind", "region-world/wind",
+                 post_region_wind),
     JobRoute("/api/worlds/{world_id}/region-maps/{path}/generate",
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/region-maps/"
                         r"(?P<path>[^/]+)/generate$"),

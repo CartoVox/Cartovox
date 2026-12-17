@@ -153,6 +153,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "geologic_from_world": "tectonics",
     # Deep Time's saved continuation reads the grid it resumes on.
     "geologic_checkpoint": "tectonics",
+    # The stage points a resumed rebuild starts from read the grid it resumes on.
+    "stage_points": "tectonics",
+    "workshop_shape": "tectonics",
     "frame": "tectonics",
     "terrain_import": "terrain_import",
     # Real Earth: the Earth comparison reads whether the ground is the real ETOPO foundation (K5a).
@@ -225,10 +228,12 @@ MODULE_SYSTEM: Dict[str, str] = {
     "ice_sheets": "climate",
     "world_update_job_runners": "climate",
     "tides": "tides",
-    # The real tide solve, its year and storm surge (TP-3).
+    # The tide solved on the sea floor, its year and the storms' surge.
     "tide_solver": "tides",
     "tide_year": "tides",
     "storm_surge": "tides",
+    # A region world's what-if prevailing wind, laid on the climate's winds.
+    "whatif_wind": "climate",
     "glaciation": "glaciation",
     "hydrology": "hydrology",
     # Settled lakes and their per-cell loss laws (lake routing model 2).
@@ -312,6 +317,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "satellite_overlays": "render",
     # The weather year, clouds and night over a continent's or region's map.
     "frame_weather": "render",
+    "shaded_atlas": "render",
     "sea_ice": "render",
     "hazard_maps": "render",
     "styles": "render",
@@ -350,6 +356,11 @@ MODULE_SYSTEM: Dict[str, str] = {
     # An imported or drawn map's candidate cards: the build's first steps on
     # a small grid, one per seed.
     "import_candidates": "preview",
+    # Create's candidate cards: their ground, the map they read and its shape.
+    "candidate_ground": "preview",
+    "candidate_import": "preview",
+    "candidate_reading": "preview",
+    "candidate_shape": "preview",
     # The brief reading's setup checks: advice on coupled settings, never a
     # change to them.
     "create_setup_checks": "preview",
@@ -372,6 +383,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "climate_explain": "climate_lab",
     # Plays the saved seasons as a year; reads the orbit only to date them.
     "weather_year": "climate_lab",
+    # The weather by the day (TP-1) and a place's station card read off it.
+    "weather_synoptic": "climate_lab",
+    "station_card": "climate_lab",
     "weather_events": "climate_lab",
     "weather_route": "climate_lab",
     "weather_sheet": "climate_lab",
@@ -2181,6 +2195,9 @@ DEFINITIONS: Dict[str, str] = {
     "global_mean_precip_mm": "The planet's whole water budget: the average "
                              "rainfall over the surface in a year. Earth's "
                              "is about 1,000 mm.",
+    "region_wind": "A region world's what-if prevailing wind: where it blows "
+                   "from and how strongly, over the region and a ring round it "
+                   "only. Set from the Weather panel's What-if wind.",
     "itcz_shift_deg": "How far the tropical rain belt moves north and south "
                       "with the seasons. A larger swing gives stronger "
                       "monsoons and wider wet-and-dry tropics.",

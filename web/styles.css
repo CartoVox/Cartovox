@@ -9168,6 +9168,26 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   font-size: var(--text-sm); pointer-events: none; border: 1px solid var(--line);
 }
 .weather-year-transport input[type="range"] { flex: 1 1 200px; min-width: 0; }
+/* A region world's what-if wind (web/region-wind.js). */
+.region-wind { padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.region-wind > summary { cursor: pointer; font-size: var(--text-base); color: var(--ink); }
+.region-wind-inputs { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; margin-top: var(--space-2); }
+.region-wind-inputs label { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-base); color: var(--ink-2); }
+.region-wind-inputs input[type="text"] { width: 8em; min-width: 0; }
+.region-wind-inputs input[type="number"] { width: 5em; min-width: 0; }
+.region-wind-badge {
+  display: inline-block; margin: var(--space-2) 0 var(--space-1); padding: 2px var(--space-2);
+  border: 1px dashed var(--ink-2); color: var(--ink); font-size: var(--text-sm); letter-spacing: 0.02em;
+}
+.region-wind-pictures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.region-wind-pictures figure { margin: 0; min-width: 0; }
+.region-wind-pictures img { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: var(--bg-sunken); }
+.region-wind-pictures figcaption { font-size: var(--text-sm); color: var(--ink-2); margin-top: var(--space-1); }
+.region-wind-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 0; }
+.region-wind-facts div { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); }
+.region-wind-facts dt { color: var(--ink-2); }
+.region-wind-facts dd { margin: 0; color: var(--ink); text-align: right; }
+.region-wind-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .weather-year-date { font-size: var(--text-md); color: var(--ink); }
 .weather-year-date em { color: var(--ink-2); font-style: normal; }
 .weather-year-legend { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-2); align-items: center; font-size: var(--text-sm); color: var(--ink-2); }
