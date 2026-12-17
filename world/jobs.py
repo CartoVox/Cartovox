@@ -23,6 +23,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 import errno
 import json
+import logging
 import os
 import re
 import sys
@@ -861,6 +862,15 @@ class JobHandle:
             job["status"] = "failed"
             cp_snapshot = dict(job)
         if cp_snapshot is not None:
+            # The job record above lives in the app; the server log is what a
+            # diagnostics bundle carries (desktop/api.py redacts its paths).
+            # Without this line a failed rebuild read there as a run that
+            # simply stopped after its last step.
+            logging.getLogger("cartovox.jobs").error(
+                "job failed (%s%s): %s", cp_snapshot.get("kind") or "job",
+                ", world put back as it was" if world_unchanged else "",
+                str(error) or type(error).__name__,
+                exc_info=(type(error), error, error.__traceback__) if log_traceback else None)
             self.checkpoint.write(cp_snapshot, force=True)
         self.registry.release(self.world_id)
         if cp_snapshot is not None:
