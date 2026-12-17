@@ -62,6 +62,12 @@ def show_flat_world_card(page):
     # app-library sets flat-world-open before switching to the map. A card
     # in the inactive workspace is invisible even when already switched on.
     page.locator('#tab-studio.active').wait_for(state='visible')
+    # A ring system opens on its 3D System view (44ad68f5a), which parks the
+    # map dock (b4802df36): leave it for the active ring's own map first.
+    system_toggle = page.locator('#btn-ring-system-view')
+    if system_toggle.count() and system_toggle.get_attribute('aria-pressed') == 'true':
+        system_toggle.click()
+        page.locator('#ring-system-view').wait_for(state='hidden')
     card = page.locator('#flat-world-card')
     if card.is_visible():
         return

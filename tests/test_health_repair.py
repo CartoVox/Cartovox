@@ -94,7 +94,9 @@ def world(tmp_path):
 
 def test_the_prepared_strokes_are_ordinary_valid_sculpt_edits(world):
     _directory, checks = world
-    for check_id, tool in (("terrain.compact_inland_seas", "noise"),
+    # The fixture's inland sea is 2,500 m deep under its shore, out of a
+    # roughen stroke's reach, so its prepared stroke raises shallows.
+    for check_id, tool in (("terrain.compact_inland_seas", "land"),
                            ("hydrology.hairpin_turns", "smooth")):
         repair = checks[check_id]["repair"]
         assert repair["kind"] == "prepared_sculpt", check_id

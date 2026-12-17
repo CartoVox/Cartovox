@@ -30519,6 +30519,7 @@
     "The water leaves the line where {reasons}; those cells are marked on the map.": "L’eau quitte le tracé là où {reasons} ; ces cellules sont marquées sur la carte.",
     "The water passage": "La traversée",
     "The water survey must cover at least {metres} metres.": "Le relevé de l’eau doit couvrir au moins {metres} mètres.",
+    "The water under this shore is too deep for roughening, so one stroke that raises shallows and headlands along half of the shore is drawn for you. Look at it on the map, then apply it or discard it.": "L'eau au pied de ce rivage est trop profonde pour la rugosité : un trait qui soulève des hauts-fonds et des caps le long de la moitié du rivage est donc tracé pour vous. Regardez-le sur la carte, puis appliquez-le ou abandonnez-le.",
     "The water upwind runs {value} C cooler than its latitude.": "L’eau au vent est {value} °C plus froide que la normale de sa latitude.",
     "The water upwind runs {value} C warmer than its latitude.": "L’eau au vent est {value} °C plus chaude que la normale de sa latitude.",
     "The way": "Le chemin",

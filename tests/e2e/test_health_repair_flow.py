@@ -37,7 +37,10 @@ SAVED = ("world_data.npz", "world_config.json", "simulation_health.json",
 
 def _source(data_root: Path) -> Path:
     """The Sketch world, built once a session and copied for each journey,
-    so every viewport starts from the warning rather than the repair."""
+    so every viewport starts from the warning rather than the repair.
+    Seed 20: since the 1.3 generator changes seed 11 no longer leaves a
+    compact inland sea (13, 17 and 20 do among seeds 1-25). Its shore is a
+    2,400 m drop, so the prepared repair raises shallows, not roughness."""
     import dataclasses
 
     from e2e.prebuilt import build_world
@@ -47,7 +50,7 @@ def _source(data_root: Path) -> Path:
     source = data_root / "health-repair-source"
     if not (source / "world_data.npz").exists():
         cfg, _ = enforce_studio_quality(get_preset_config("balanced"), tier="sketch")
-        cfg = dataclasses.replace(cfg, seed=11, out_dir=str(source))
+        cfg = dataclasses.replace(cfg, seed=20, out_dir=str(source))
         build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
     return source
 
@@ -62,7 +65,7 @@ def _world(atlas_page) -> Path:
     if world_dir.exists():
         shutil.rmtree(world_dir)
     shutil.copytree(source, world_dir)
-    ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=11, name=NAME,
+    ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=20, name=NAME,
                     project_status="completed")
     record_revision(str(world_dir), kind="generate", label="Sketch",
                     resolved_config=read_json(str(world_dir / "world_config.json"), {}))

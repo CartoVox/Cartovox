@@ -589,7 +589,8 @@ def smoothing_stroke(mask: np.ndarray, focus: tuple, *, radius_km: float,
 
 
 def shore_stroke(basin: np.ndarray, land: np.ndarray, *, radius_km: float,
-                 relief_m: float, nodes: int = 8) -> Optional[Dict[str, Any]]:
+                 relief_m: float, nodes: int = 8,
+                 elevation: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
     """A Roughen stroke along half of a water body's shore.
 
     The half is the one east of north through south, read from the basin's
@@ -619,7 +620,30 @@ def shore_stroke(basin: np.ndarray, land: np.ndarray, *, radius_km: float,
     picked = np.stack([rows[half], columns[half]], axis=1)[order]
     if len(picked) > nodes:
         picked = picked[np.linspace(0, len(picked) - 1, nodes).round().astype(int)]
+    path = [_node(int(row), int(column), height, width) for row, column in picked]
+    if elevation is not None and steep_shore(elevation, shore if shore.any() else basin, relief_m):
+        # Water this deep under the shore is out of a roughen stroke's
+        # reach (it moves the ground well under its relief), so it would
+        # change the map and not the outline. Raise shallows and headlands
+        # just above the waterline instead, along the same half.
+        return {"mode": "stroke", "tool": "land", "radius_km": round(float(radius_km), 1),
+                "hardness": 0.35, "strength": 1.0, "affect": "all",
+                "target_m": SHALLOWS_M, "path": path}
     return {"mode": "stroke", "tool": "noise", "radius_km": round(float(radius_km), 1),
             "hardness": 0.35, "strength": 1.0, "affect": "all",
-            "delta_m": round(float(relief_m), 1),
-            "path": [_node(int(row), int(column), height, width) for row, column in picked]}
+            "delta_m": round(float(relief_m), 1), "path": path}
+
+
+#: How high a prepared shallows stroke lifts a deep shore: headlands just
+#: above the waterline, not new uplands.
+SHALLOWS_M = 80.0
+
+
+def steep_shore(elevation: np.ndarray, shore: np.ndarray, relief_m: float) -> bool:
+    """Whether the water along ``shore`` is too deep for a roughen stroke of
+    ``relief_m`` to cross the waterline: it moves the ground by well under
+    half its relief, so a median depth past that leaves the outline as it was.
+    """
+    depths = -np.asarray(elevation, dtype=float)[np.asarray(shore, dtype=bool)]
+    depths = depths[np.isfinite(depths)]
+    return bool(depths.size) and float(np.median(depths)) > 0.4 * float(relief_m)

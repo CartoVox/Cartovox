@@ -169,6 +169,7 @@ CartoVox 1.3 follows CartoVox 1.2, released on 13 December 2026.
 - A city picture or SVG can size its names for the paper you will print it on; leave Paper on "As on screen" for screens and virtual tabletops.
 
 ## Fixes
+- The prepared repair for a large round inland sea now changes its outline when the shore is a deep drop: it raises shallows and headlands along half the shore, where a roughen stroke could not reach the waterline and left the warning standing.
 - A river map drawn in thin black lines, with red basin outlines and small blue lakes, is read by itself again: antialiased one-pixel lines and compressed pictures no longer hide the rivers.
 - Closing some sheets, such as a ringworld's sector detail, no longer freezes the window.
 - Opening an editable copy of an imported map works again.

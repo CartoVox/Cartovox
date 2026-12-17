@@ -158,13 +158,30 @@ class SimulationHealthTests(unittest.TestCase):
         self.assertEqual(finding["status"], "warning")
         self.assertEqual(finding["location"]["layer"], "relief")
         self.assertEqual(finding["repair"]["kind"], "prepared_sculpt")
-        self.assertEqual(finding["repair"]["tool"], "roughen")
         self.assertGreaterEqual(finding["repair"]["radius_km"], 200)
+        # 2,500 m of water under the shore is out of a roughen stroke's
+        # reach: the stroke drawn for the author raises shallows instead.
+        self.assertEqual(finding["repair"]["tool"], "land")
+        edit = finding["repair"]["edit"]
+        self.assertEqual((edit["mode"], edit["tool"], edit["target_m"]), ("stroke", "land", 80.0))
+        self.assertTrue(2 <= len(edit["path"]) <= 8)
+        self.assertEqual(finding["place"]["kind"], "region")
+        self.assertIn("too deep for roughening", finding["repair"]["guidance"])
+
+    def test_a_shallow_round_inland_sea_is_roughened(self):
+        yy, xx = np.mgrid[:20, :40]
+        land = xx >= 8
+        land[(yy - 10) ** 2 + (xx - 24) ** 2 <= 16] = False
+        report = self._report(
+            land=land, elevation=np.where(land, 300.0, -150.0))
+        finding = next(check for check in report["checks"]
+                       if check["id"] == "terrain.compact_inland_seas")
+        self.assertEqual(finding["status"], "warning")
+        self.assertEqual(finding["repair"]["tool"], "roughen")
         # The stroke is drawn for the author: a Roughen line on the shore.
         edit = finding["repair"]["edit"]
         self.assertEqual((edit["mode"], edit["tool"]), ("stroke", "noise"))
         self.assertTrue(2 <= len(edit["path"]) <= 8)
-        self.assertEqual(finding["place"]["kind"], "region")
 
     def test_repairs_are_only_attached_to_located_review_findings(self):
         report = self._report()

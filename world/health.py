@@ -518,11 +518,15 @@ def _core_checks(report: _Report, grid: Grid, arrays: Mapping[str, np.ndarray],
                 suggested_action=Text("Inspect terrain import scaling or tectonic relief multipliers."),
             )
 
-    _compact_inland_water_check(report, grid, land)
+    elevation = (np.asarray(arrays["elevation"], dtype=float)
+                 if "elevation" in arrays and np.asarray(arrays["elevation"]).shape == land.shape
+                 else None)
+    _compact_inland_water_check(report, grid, land, elevation)
 
 
 def _compact_inland_water_check(report: _Report, grid: Grid,
-                                land: np.ndarray) -> None:
+                                land: np.ndarray,
+                                elevation: Optional[np.ndarray] = None) -> None:
     """Find large, near-circular enclosed seas on a cheap diagnostic grid."""
     stride = max(1, int(np.ceil(grid.h / 180.0)))
     water = ~land[::stride, ::stride]
@@ -565,7 +569,9 @@ def _compact_inland_water_check(report: _Report, grid: Grid,
     basin = np.repeat(np.repeat(labels == component["id"], stride, axis=0),
                       stride, axis=1)[:grid.h, :grid.w]
     radius_km = int(np.clip(np.sqrt(component["area_km2"] / np.pi) * 0.38, 200, 800))
-    stroke = shore_stroke(basin, land, radius_km=radius_km, relief_m=500)
+    stroke = shore_stroke(basin, land, radius_km=radius_km, relief_m=500,
+                          elevation=elevation)
+    shallows = bool(stroke) and stroke.get("tool") == "land"
     report.add(
         "terrain.compact_inland_seas", "Terrain", "warning",
         Text("A large inland sea is unusually compact"),
@@ -578,12 +584,15 @@ def _compact_inland_water_check(report: _Report, grid: Grid,
         suggested_action=Text("Inspect the marked basin; keep it for lore or reshape it with the basin/coast tools."),
         repair={
             "kind": "prepared_sculpt" if stroke else "guided_sculpt",
-            "tool": "roughen",
+            "tool": "land" if shallows else "roughen",
             "radius_km": radius_km,
-            "intensity_m": 500,
+            "intensity_m": 80 if shallows else 500,
             "bearing_deg": 45,
             "title": Text("Break up the basin outline"),
             "guidance": (Text(
+                "The water under this shore is too deep for roughening, so one stroke "
+                "that raises shallows and headlands along half of the shore is drawn for you. "
+                "Look at it on the map, then apply it or discard it.") if shallows else Text(
                 "One light Roughen stroke along half of the shore is drawn for you. "
                 "Look at it on the map, then apply it or discard it.") if stroke else Text(
                 "Use one light terrain-detail stroke along the most artificial "

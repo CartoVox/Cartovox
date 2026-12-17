@@ -272,7 +272,7 @@ def test_inspect_workshop_settings_and_wide_candidates(atlas_page):
         expect(cards.first.get_by_role('button', name='Select', exact=True)).to_be_visible()
         cards.first.get_by_role('button', name='Select', exact=True).click()
         preview.select_option(alternate)
-        workshop.locator('.ringworld-inspect button').click()
+        workshop.locator('.ringworld-inspect .planar-preview-button').click()
         expect(viewer.locator('img')).to_have_attribute('src', cards.first.locator('img').get_attribute('src'))
         viewer.get_by_role('button', name='Close', exact=True).click()
         expect(workshop.locator('.ringworld-footer output')).to_contain_text('701')
