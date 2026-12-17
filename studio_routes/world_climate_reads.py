@@ -154,7 +154,8 @@ def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
             return JsonResponse(layer_values(
                 world_dir, query_value(query, "layer", "rain") or "rain",
                 query_value(query, "step", "0"),
-                query_value(query, "steps", str(DEFAULT_STEPS)), **_weather_revision(query)))
+                query_value(query, "steps", str(DEFAULT_STEPS)),
+                hour=query_value(query, "hour", "0") or "0", **_weather_revision(query)))
         if (query_value(query, "overlay", "") or "") in ("1", "yes", "on"):
             # The colours alone, laid over the World map in its own lens.
             from studio_routes.world_map_reads import _viewing
@@ -164,12 +165,14 @@ def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
                 query_value(query, "step", "0"),
                 query_value(query, "steps", str(DEFAULT_STEPS)), ice=ice,
                 projection=projection, centre_lon=centre_lon,
+                hour=query_value(query, "hour", "0") or "0",
                 **_weather_revision(query))
             return BinaryResponse(body, "image/webp", body_etag=True)
         body = frame_png(
             world_dir, query_value(query, "layer", "rain") or "rain",
             query_value(query, "step", "0"),
             query_value(query, "steps", str(DEFAULT_STEPS)), ice=ice,
+            hour=query_value(query, "hour", "0") or "0",
             **_weather_revision(query))
         return BinaryResponse(body, "image/png", body_etag=True)
     except FileNotFoundError as exc:

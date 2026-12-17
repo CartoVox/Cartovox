@@ -124,6 +124,8 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # so a second visit to a view does not draw it again.
 # ``.body-maps-cache`` holds the maps of the world's moons and planets
 # (world/body_maps.py), drawn again from the seed and the sky when missing.
+# ``.tides-cache`` holds the tide solved on the saved sea floor
+# (world/tide_solver.py), solved again when the floor or the sky changes.
 # ``continents`` holds each continent map's record (world/continents.py),
 # framed again from the saved world, byte for byte, when it is missing, and
 # its generated tiles (world/continent_generation.py), built again to the same
@@ -131,7 +133,7 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
                         ".regional-refinements", ".detail-sections", ".deposits-cache",
                         ".geosites-cache", ".render-cache", ".map-tiles", ".kept-answers",
-                        "continents", ".body-maps-cache"})
+                        "continents", ".body-maps-cache", ".tides-cache"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Region maps (world/region_maps.py): regions/<id>/region.json is the
 # author's extent, everything else under regions/ is built from it.

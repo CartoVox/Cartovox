@@ -7042,6 +7042,12 @@
                       <option value="400" data-i18n="Fast">Fast</option>
                     </select>
                   </div>
+                  <div id="weather-year-hour-row" class="weather-year-row weather-year-transport" hidden>
+                    <span data-i18n="Hour">Hour</span>
+                    <input id="weather-year-hour" type="range" min="0" max="24"
+                           step="0.25" value="0" aria-label="Hour of the day" data-i18n-attrs="aria-label">
+                    <output id="weather-year-hour-value" for="weather-year-hour">00:00</output>
+                  </div>
                   <details id="weather-animation-export" class="animation-export">
                 <summary data-i18n="Export animation">Export animation</summary>
                 <p class="side-note" data-i18n="Loop the selected layer and ice edge through the saved seasons. Weather frames are seasonal blends; wind particles and individual storms are outside this loop.">Loop the selected layer and ice edge through the saved seasons. Weather frames are seasonal blends; wind particles and individual storms are outside this loop.</p>

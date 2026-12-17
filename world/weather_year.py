@@ -104,6 +104,11 @@ LAYERS: Dict[str, Dict[str, Any]] = {
              "moves": False,
              "note": Text("Typical range between low and high tide along each "
                           "coast. It does not change with the step.")},
+    "sea_level": {"label": Text("Sea level (tide)"), "unit": "m", "covers": "sea",
+                  "moves": True, "hourly": True,
+                  "note": Text("The tide's height above mean sea level at the chosen "
+                               "hour, solved on this world's sea floor from its own "
+                               "moons and star. Storm surge is not included.")},
     "itcz": {"label": Text("ITCZ (modelled belt)"), "unit": "index", "covers": "all",
              "moves": True,
              "note": Text("The climate model's tropical convergence belt follows the sun and shifts farther over land. A seasonal model guide, not observed storm tracks.")},
@@ -139,6 +144,8 @@ RAMPS: Dict[str, Tuple[Tuple[float, str], ...]] = {
     "storm": ((0.0, "#1b2432"), (0.4, "#ff9e00"), (0.7, "#ff5400"),
               (1.0, "#9d0208")),
     "tide": ((0.0, "#1b2432"), (0.5, "#2a9d8f"), (1.0, "#e9f5db")),
+    "sea_level": ((0.0, "#2c1e6b"), (0.3, "#3b6fd8"), (0.5, "#e6eef2"),
+                  (0.7, "#4fb39c"), (1.0, "#0b5d4b")),
     "itcz": ((0.0, "#1b2432"), (0.3, "#245d85"), (0.7, "#49a89a"), (1.0, "#ffe5a0")),
     "ice": ((0.0, "#1b2432"), (0.4, "#4f7ea8"), (0.75, "#b9d7ec"), (1.0, "#f6fbff")),
     # Typical convergence is below one percent/day. Preserve those small
@@ -255,6 +262,8 @@ class YearData:
     #: (world/sea_ice_year.py, world/ocean_blooms.py).
     sea_ice: Optional[dict] = field(default=None, repr=False)
     blooms: Optional[dict] = field(default=None, repr=False)
+    #: The solved tide on this grid (world/tide_year.py), on first use.
+    tides: Optional[dict] = field(default=None, repr=False)
     observed_months: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -323,6 +332,8 @@ def _layer_bounds(frames: Dict[str, Dict[str, np.ndarray]],
         bounds["tide"] = (0.0, max(4.0, tide_hi))
     else:
         bounds["tide"] = (0.0, 4.0)
+    # Set from the solved tide on first use (world/tide_year.py).
+    bounds["sea_level"] = (-1.0, 1.0)
 
     reference = {"wind": max(1.0, wind_p99)}
     return bounds, reference
@@ -612,6 +623,28 @@ def normalise_steps(steps: Any) -> int:
     return count
 
 
+#: Layers that read the solved tide rather than the seasons' air.
+TIDE_LAYERS = frozenset({"tide", "sea_level"})
+#: An hourly layer's hour is kept to this many parts of an hour, so the
+#: frame caches hold a slider's stops, not every float it can send.
+HOUR_PARTS = 4
+
+
+def normalise_hour(hour: Any, layer: str, year: "YearData") -> float:
+    """The hour of the step's day an hourly layer is read at: 0 for a
+    layer that does not change by the hour."""
+    if not LAYERS.get(layer, {}).get("hourly"):
+        return 0.0
+    try:
+        value = float(hour)
+    except (TypeError, ValueError):
+        raise ValueError("hour must be a number") from None
+    if not math.isfinite(value):
+        raise ValueError("hour must be a number")
+    day = float((year.calendar.get("day") or {}).get("hours") or 24.0)
+    return round(round((value % day) * HOUR_PARTS) / HOUR_PARTS, 4)
+
+
 def normalise_step(step: Any, steps: int) -> int:
     try:
         index = int(step)
@@ -785,8 +818,8 @@ def ice_edge_mask(year: YearData, temperature: np.ndarray,
     return frozen & adjacent
 
 
-def scalar_field(year: YearData, layer: str, step: int, steps: int
-                 ) -> np.ndarray:
+def scalar_field(year: YearData, layer: str, step: int, steps: int,
+                 hour: float = 0.0) -> np.ndarray:
     if layer not in LAYERS:
         raise ValueError(f"Unknown weather layer {layer!r}")
     phase = step_phase(step, steps)
@@ -823,7 +856,15 @@ def scalar_field(year: YearData, layer: str, step: int, steps: int
         centre = shift * (1 + year.itcz_land_boost * pull)
         latitude = year.latitude_deg[:, None]
         return np.exp(-((latitude - centre) / 5.) ** 2).astype(np.float32)
+    if layer == "sea_level":
+        from .tide_year import sea_level
+        return sea_level(year, step, steps, hour)
     if layer == "tide":
+        from .tide_year import spring_range
+        solved = spring_range(year)
+        if solved is not None:
+            # The solved tide's range at springs, over the whole sea.
+            return solved
         if year.coastal_tide_m is None:
             return np.zeros(year.shape, dtype=np.float32)
         # The saved range already reaches across shelf seas, so it is
@@ -917,7 +958,8 @@ def _display_land(year: YearData, shape: Tuple[int, int]) -> np.ndarray:
 
 
 def paint_frame(year: YearData, layer: str, step: int, steps: int,
-                ice: bool = True, factor: int = 1, display: bool = False) -> np.ndarray:
+                ice: bool = True, factor: int = 1, display: bool = False,
+                hour: float = 0.0) -> np.ndarray:
     """RGB bytes for one frame of one layer.
 
     ``factor`` above 1 paints a display frame that many times larger along
@@ -930,7 +972,7 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
         from .wind_map import paint
         return paint(year, step, steps, tuple(int(factor) * side for side in year.shape), ice=ice)
     spec = LAYERS[layer]
-    values = scalar_field(year, layer, step, steps)
+    values = scalar_field(year, layer, step, steps, hour)
     lo, hi = year.bounds[layer]
     unit = np.clip((values - lo) / max(hi - lo, 1e-9), 0.0, 1.0)
     if layer == "rain":
@@ -954,7 +996,7 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
     alpha = np.where(mask, LAYER_ALPHA, 0.0)[..., None].astype(np.float32)
     rgb = rgb * (1.0 - alpha) + colour * alpha
 
-    if ice and layer != "tide":
+    if ice and layer not in TIDE_LAYERS:
         from .sea_ice_year import extent_mask
         phase = step_phase(step, steps)
         edge = ice_edge_mask(year, blended_field(year, "temperature", phase),
@@ -1014,6 +1056,10 @@ def _display_frame(year: YearData, layer: str, step: int, steps: int,
     out = np.clip(fine + 0.5, 0, 255).astype(np.uint8)
     if layer == "pressure":
         out = _mark_centres(out, year, step, steps)
+    if layer == "tide":
+        from .tide_year import ink
+        sea = ~_display_land(year, shape)
+        out = np.clip(ink(year, out.astype(np.float32), sea) + 0.5, 0, 255).astype(np.uint8)
     return out
 
 
@@ -1133,11 +1179,11 @@ def _mark_centres(rgb: np.ndarray, year: YearData, step: int, steps: int) -> np.
 
 @functools.lru_cache(maxsize=192)
 def _frame_png_cached(path: str, source_stamp: tuple, layer: str, step: int,
-                      steps: int, ice: bool) -> bytes:
+                      steps: int, ice: bool, hour: float = 0.0) -> bytes:
     year = _year_data(path, source_stamp)
     from PIL import Image
     rgb = paint_frame(year, layer, step, steps, ice=ice,
-                      factor=display_factor(year.shape), display=True)
+                      factor=display_factor(year.shape), display=True, hour=hour)
     buffer = io.BytesIO()
     Image.fromarray(rgb, mode="RGB").save(buffer, format="PNG",
                                           optimize=False, compress_level=6)
@@ -1146,7 +1192,8 @@ def _frame_png_cached(path: str, source_stamp: tuple, layer: str, step: int,
 
 
 def frame_png(world_dir: str, layer: str, step: Any = 0,
-              steps: Any = DEFAULT_STEPS, ice: bool = True, *, revision: str | None = None) -> bytes:
+              steps: Any = DEFAULT_STEPS, ice: bool = True, *, revision: str | None = None,
+              hour: Any = 0.0) -> bytes:
     """One frame of the year as PNG bytes at the saved seasonal resolution."""
     if layer not in LAYERS:
         raise ValueError(f"Unknown weather layer {layer!r}")
@@ -1154,7 +1201,8 @@ def frame_png(world_dir: str, layer: str, step: Any = 0,
     index = normalise_step(step, count)
     year = load_year(world_dir, revision=revision)
     result = _frame_png_cached(os.path.join(year.source_world, "world_data.npz"),
-                              year.source_stamp, layer, index, count, bool(ice))
+                              year.source_stamp, layer, index, count, bool(ice),
+                              normalise_hour(hour, layer, year))
     assert_year_current(year)
     return result
 
@@ -1165,7 +1213,7 @@ OVERLAY_ALPHA = 0.62
 
 
 def paint_overlay(year: YearData, layer: str, step: int, steps: int,
-                  ice: bool = True, factor: int = 1) -> np.ndarray:
+                  ice: bool = True, factor: int = 1, hour: float = 0.0) -> np.ndarray:
     """RGBA bytes of one frame's colours alone, for laying over the map.
 
     No sea or land base and no coast: the map under it has its own. Where a
@@ -1176,7 +1224,7 @@ def paint_overlay(year: YearData, layer: str, step: int, steps: int,
         return paint(year, step, steps, tuple(int(factor) * side for side in year.shape),
                      overlay=True, ice=ice)
     spec = LAYERS[layer]
-    values = scalar_field(year, layer, step, steps)
+    values = scalar_field(year, layer, step, steps, hour)
     lo, hi = year.bounds[layer]
     unit = np.clip((values - lo) / max(hi - lo, 1e-9), 0.0, 1.0)
     if layer == "rain":
@@ -1193,7 +1241,7 @@ def paint_overlay(year: YearData, layer: str, step: int, steps: int,
         mask = (~year.land) & (values > 0)
     mask &= np.isfinite(values)
     alpha = np.where(mask, OVERLAY_ALPHA, 0.0).astype(np.float32)
-    if ice and layer != "tide":
+    if ice and layer not in TIDE_LAYERS:
         from .sea_ice_year import extent_mask
         phase = step_phase(step, steps)
         edge = ice_edge_mask(year, blended_field(year, "temperature", phase),
@@ -1209,6 +1257,10 @@ def paint_overlay(year: YearData, layer: str, step: int, steps: int,
         lines = isobar_mask(year, step, steps, shape)
         rgba[lines, :3] = ISOBAR_RGB
         rgba[lines, 3] = 230.0
+    if layer == "tide":
+        from .tide_year import ink
+        sea = ~_display_land(year, shape)
+        rgba = ink(year, rgba, sea, alpha=True)
     out = np.clip(rgba + 0.5, 0, 255).astype(np.uint8)
     if layer == "pressure":
         out = _mark_centres(out, year, step, steps)
@@ -1217,12 +1269,13 @@ def paint_overlay(year: YearData, layer: str, step: int, steps: int,
 
 @functools.lru_cache(maxsize=96)
 def _overlay_cached(path: str, source_stamp: tuple, layer: str, step: int,
-                    steps: int, ice: bool, projection: str, centre: float) -> bytes:
+                    steps: int, ice: bool, projection: str, centre: float,
+                    hour: float = 0.0) -> bytes:
     year = _year_data(path, source_stamp)
     from PIL import Image
     from .presentation import project_image, turn_source
     rgba = paint_overlay(year, layer, step, steps, ice=ice,
-                         factor=display_factor(year.shape))
+                         factor=display_factor(year.shape), hour=hour)
     image = Image.fromarray(rgba, mode="RGBA")
     if projection != "equirectangular" or centre:
         image = project_image(turn_source(image, centre), projection)
@@ -1235,7 +1288,7 @@ def _overlay_cached(path: str, source_stamp: tuple, layer: str, step: int,
 def overlay_webp(world_dir: str, layer: str, step: Any = 0,
                  steps: Any = DEFAULT_STEPS, ice: bool = True, *,
                  projection: str = "equirectangular", centre_lon: float = 0.0,
-                 revision: str | None = None) -> bytes:
+                 revision: str | None = None, hour: Any = 0.0) -> bytes:
     """One frame's colours as a WebP with alpha, turned and projected as
     the World map's own sheet is, to lay over it."""
     if layer not in LAYERS:
@@ -1247,7 +1300,8 @@ def overlay_webp(world_dir: str, layer: str, step: Any = 0,
     year = load_year(world_dir, revision=revision)
     result = _overlay_cached(os.path.join(year.source_world, "world_data.npz"),
                              year.source_stamp, layer, index, count, bool(ice),
-                             normalise_projection(projection), round(centre, 3))
+                             normalise_projection(projection), round(centre, 3),
+                             normalise_hour(hour, layer, year))
     assert_year_current(year)
     return result
 
@@ -1257,7 +1311,8 @@ VALUE_COLUMNS = 180
 
 
 def layer_values(world_dir: str, layer: str, step: Any = 0,
-                 steps: Any = DEFAULT_STEPS, *, revision: str | None = None) -> Dict[str, Any]:
+                 steps: Any = DEFAULT_STEPS, *, revision: str | None = None,
+                 hour: Any = 0.0) -> Dict[str, Any]:
     """One step of a layer as numbers, for reading at the pointer: the
     frame grid, row by row from the north, in the unit the key shows
     (rain in millimetres a day where the world's rain is calibrated)."""
@@ -1266,7 +1321,8 @@ def layer_values(world_dir: str, layer: str, step: Any = 0,
     count = normalise_steps(steps)
     index = normalise_step(step, count)
     year = load_year(world_dir, revision=revision)
-    values = np.asarray(scalar_field(year, layer, index, count), dtype=np.float64)
+    values = np.asarray(scalar_field(year, layer, index, count,
+                                     normalise_hour(hour, layer, year)), dtype=np.float64)
     unit = LAYERS[layer]["unit"]
     if layer == "rain" and year.rain_mm_day:
         values = values * year.rain_mm_day
@@ -1412,6 +1468,19 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
             spec = {**spec, "label": Text("Stationary heating footprint"), "moves": False,
                     "note": Text("Projected stellar illumination proxy; stationary in longitude, "
                                  "not a simulated ITCZ or convergence diagnosis.")}
+        solved_tide = None
+        if key in TIDE_LAYERS:
+            from .tide_year import state as tide_state
+            solved_tide = tide_state(year)
+            if key == "sea_level" and solved_tide is None:
+                continue
+            if key == "tide" and solved_tide is not None:
+                spec = {**spec, "note": Text(
+                    "Range between low and high water at springs, from the tide "
+                    "solved on this world's sea floor. Pale lines join the places "
+                    "high water reaches together, twelve to a cycle of the main "
+                    "tide; gold rings are amphidromes, where the tide wheels round "
+                    "a point that hardly rises at all.")}
         lo, hi = year.bounds[key]
         unit = spec["unit"]
         if key == "rain" and year.rain_mm_day:
@@ -1426,11 +1495,13 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
             "unit": unit,
             "covers": spec["covers"],
             "moves": spec["moves"],
+            "hourly": bool(spec.get("hourly")),
             "note": spec["note"],
             "min": round(lo, 2),
             "max": round(hi, 2),
             "stops": ramp_stops(key),
-            "available": ((key != "tide" or year.coastal_tide_m is not None)
+            "available": ((key != "tide" or year.coastal_tide_m is not None
+                           or solved_tide is not None)
                 and (key not in DIAGNOSTICS or diagnostic_available(year, key))),
         })
         # The label and note in the reader's language (world/ui_text.py).

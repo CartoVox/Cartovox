@@ -497,7 +497,19 @@ def _tide_window(year: YearData, name: str, lat: float, lon: float,
         "range_factor": round(factor, 2),
         "expected_range_m": round(tide * factor, 1),
         "days_to_next_spring_tide": next_spring,
+        **_solved_tide(year, lat, lon, day),
     }
+
+
+def _solved_tide(year: YearData, lat: float, lon: float, day: float) -> Dict[str, Any]:
+    """The day's high and low waters and the hours the sea stands above its
+    mean at a port, from the tide solved on the world's sea floor
+    (world/tide_year.py); nothing where the world has none."""
+    from .tide_year import harbour_day
+    table = harbour_day(year, (90.0 - float(lat)) / 180.0,
+                        ((float(lon) + 180.0) % 360.0) / 360.0,
+                        day % year.orbit["year_length_days"])
+    return {"solved_tide": table} if table else {}
 
 
 def later_years(world_dir: str, seed: int, steps: int, frequency, intensity, variability,

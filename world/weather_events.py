@@ -18,8 +18,11 @@ What is sampled, and from what:
   ride the westerlies for a few days. They are the weather most coasts
   actually get; cyclones are the weather they fear.
 * **Landfalls** are recorded where a track crosses from sea to land, with the
-  wind at the time and the typical tidal range of that coast, because surge
-  arriving on a spring high tide is the thing a harbour master plans around.
+  wind at the time, the typical tidal range of that coast, the surge the
+  storm raises there (world/storm_surge.py) and, where the tide is solved,
+  that day's high water and the storm tide the two make together, because
+  surge arriving on a spring high tide is the thing a harbour master plans
+  around.
 * **A year's character** comes from a variability dial: a seeded sea-surface
   offset and a little wander in every track, so two years from the same world
   differ the way real years do.
@@ -595,6 +598,8 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
     dates = [step_date(year, step, count) for step in range(count)]
     step_days = [row["day_of_year"] for row in dates]
     _add_gusts(year, events)
+    from .storm_surge import add_surges
+    add_surges(world_dir, year, events)
     for index, event in enumerate(events):
         event["id"] = f"{event['kind']}-{index + 1}"
         event["end_day"] = event["track"][-1]["day"] if event["track"] else event["start_day"]

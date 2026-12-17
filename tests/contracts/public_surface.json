@@ -3189,6 +3189,7 @@
     "id:weather-year-currents": "input",
     "id:weather-year-drift": "input",
     "id:weather-year-frequency": "select",
+    "id:weather-year-hour": "input",
     "id:weather-year-ice": "input",
     "id:weather-year-intensity": "select",
     "id:weather-year-layer": "select",

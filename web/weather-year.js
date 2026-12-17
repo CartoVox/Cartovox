@@ -254,6 +254,7 @@
         index: null,
         steps: 12,
         step: 0,
+        hour: 0,
         layer: 'rain',
         frames: new Map(),
         vectors: new Map(),
@@ -383,6 +384,7 @@
           }
           const note = node('weather-year-note');
           if (note) note.textContent = say(data.i18n?.note, data.note || '');
+          syncHour();
           renderLegend();
           renderDate();
           preloadFrames();
@@ -847,6 +849,7 @@
         const params = new URLSearchParams({
           layer: year.layer, step: String(displayStep()), steps: String(year.steps),
           ice: iceEnabled() ? '1' : '0', overlay: '1' });
+        if (layerHourly()) params.set('hour', String(layerHour()));
         if (year.index?.source_revision) params.set('revision', year.index.source_revision);
         try {
           const sheet = new URL(node('active-map-img')?.getAttribute('src') || '', 'http://atlas.local');
@@ -1372,8 +1375,16 @@
           const landfalls = (event.landfalls || []).length;
           const tide = landfalls && event.landfalls[0].tide_range_m
             ? ` ${t('on a {range} tide', { range: measure('length-m', event.landfalls[0].tide_range_m, 1) })}` : '';
+          // The worst surge of its landfalls (world/storm_surge.py), and the
+          // sea it stands on at that day's high water where the tide is solved.
+          const worst = (event.landfalls || []).filter(row => row.surge_m != null)
+            .sort((a, b) => b.surge_m - a.surge_m)[0];
+          const surge = worst
+            ? `, ${t('surge {surge}', { surge: measure('length-m', worst.surge_m, 1) })}`
+              + (worst.storm_tide_m != null ? ` ${t('({height} at high water)', { height: measure('length-m', worst.storm_tide_m, 1) })}` : '')
+            : '';
           const where = landfalls
-            ? (landfalls === 1 ? t('1 landfall') : t('{count} {count|one:landfall|other:landfalls}', { count: landfalls })) + tide
+            ? (landfalls === 1 ? t('1 landfall') : t('{count} {count|one:landfall|other:landfalls}', { count: landfalls })) + tide + surge
             : t('stays at sea');
           const gust = event.peak_gust ? `, ${t('gusts {gust}', { gust: measure('wind-ms', event.peak_gust) })}` : '';
           const line = [stormCategoryWord(event.category), eventDate(event),
@@ -1505,7 +1516,51 @@
       }
 
       function frameKey(layer, step) {
-        return `${layer}:${year.steps}:${step}:${iceEnabled() ? 1 : 0}`;
+        return `${layer}:${year.steps}:${step}:${iceEnabled() ? 1 : 0}:${layerHour(layer)}`;
+      }
+
+      /* An hourly layer (the tide's sea level) is read at an hour of the
+         step's day; every other layer at none. */
+      function layerHourly(layer = year.layer) {
+        return Boolean((year.index?.layers || []).find(row => row.id === layer)?.hourly);
+      }
+
+      function layerHour(layer = year.layer) {
+        return layerHourly(layer) ? Number(year.hour || 0) : 0;
+      }
+
+      function hourQuery(layer = year.layer) {
+        return layerHourly(layer) ? `&hour=${layerHour(layer)}` : '';
+      }
+
+      function dayHours() {
+        return Number(year.index?.calendar?.day_hours) || 24;
+      }
+
+      function clockWords(hour) {
+        const minutes = Math.round(Number(hour || 0) * 60);
+        return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+      }
+
+      function syncHour() {
+        const row = node('weather-year-hour-row');
+        const slider = node('weather-year-hour');
+        const shown = layerHourly();
+        if (row) row.hidden = !shown;
+        if (slider) {
+          slider.max = String(dayHours());
+          if (Number(year.hour || 0) > dayHours()) year.hour = 0;
+          slider.value = String(year.hour || 0);
+        }
+        const output = node('weather-year-hour-value');
+        if (output) output.textContent = clockWords(year.hour || 0);
+      }
+
+      function changeHour(event) {
+        year.hour = Math.max(0, Math.min(dayHours(), Number(event?.target?.value ?? node('weather-year-hour')?.value) || 0));
+        syncHour();
+        showFrame();
+        broadcast();
       }
 
       function iceEnabled() {
@@ -1514,7 +1569,7 @@
 
       function frameUrl(layer, step) {
         return worldPath(`/frame?layer=${encodeURIComponent(layer)}`
-          + `&step=${step}&steps=${year.steps}&ice=${iceEnabled() ? 1 : 0}` + revisionQuery());
+          + `&step=${step}&steps=${year.steps}&ice=${iceEnabled() ? 1 : 0}` + hourQuery(layer) + revisionQuery());
       }
 
       function revisionQuery() {
@@ -1527,7 +1582,7 @@
         if (entry) return entry;
         const image = createImage();
         if (!image) return null;
-        entry = { image, ready: false, layer, step };
+        entry = { image, ready: false, layer, step, hour: layerHour(layer) };
         const version = loadVersion, worldId = year.worldId;
         year.frames.set(key, entry);
         // Retain at most one 48-frame season cycle; visiting new diagnostic
@@ -1536,7 +1591,8 @@
         image.onload = () => {
           if (!currentWorld(version, worldId) || year.frames.get(key) !== entry) return;
           entry.ready = true;
-          if (entry.layer === year.layer && entry.step === displayStep()) drawFrame(entry);
+          if (entry.layer === year.layer && entry.step === displayStep()
+            && entry.hour === layerHour()) drawFrame(entry);
         };
         image.onerror = () => {
           if (!currentWorld(version, worldId) || year.frames.get(key) !== entry) return;
@@ -1882,7 +1938,7 @@
       /* The shown layer's numbers for a step (frame?values=1), for the
          reading at the pointer; read once a step is hovered. */
       function layerValues() {
-        const key = `${year.layer}:${year.steps}:${displayStep()}`;
+        const key = `${year.layer}:${year.steps}:${displayStep()}:${layerHour()}`;
         const kept = year.values.get(key);
         if (kept) return kept.data;
         const entry = { data: null };
@@ -1890,6 +1946,7 @@
         const worldId = year.worldId;
         const params = new URLSearchParams({ layer: year.layer, step: String(displayStep()),
           steps: String(year.steps), values: '1' });
+        if (layerHourly()) params.set('hour', String(layerHour()));
         if (year.index?.source_revision) params.set('revision', year.index.source_revision);
         Promise.resolve(request?.(worldPath(`/frame?${params}`)))
           .then(response => (response?.ok ? response.json() : null))
@@ -2094,6 +2151,7 @@
 
       function changeLayer() {
         year.layer = node('weather-year-layer')?.value || year.layer;
+        syncHour();
         renderLegend();
         preloadFrames();
         showFrame();
@@ -2233,6 +2291,7 @@
           setEnlarged(false);
         });
         listen(node('weather-year-layer'), 'change', changeLayer);
+        listen(node('weather-year-hour'), 'input', changeHour);
         listen(node('weather-year-legend'), 'click', event => {
           const button = event.target.closest?.('[data-wind-export]');
           if (button) downloadWindMap(button);

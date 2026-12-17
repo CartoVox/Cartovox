@@ -61,6 +61,18 @@
     'between springs and neaps': t('between springs and neaps'),
     'no spring or neap tides': t('no spring or neap tides'),
   }, value);
+  // The departure day's tide table from the tide solved on the sea floor
+  // (world/tide_year.py harbour_day): high waters by the world's own clock.
+  const tideClock = hour => {
+    const minutes = Math.round(Number(hour || 0) * 60);
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  };
+  const solvedTideLine = table => {
+    const highs = (table?.high_waters || []).map(row => tideClock(row.hour));
+    if (!highs.length) return '';
+    return `<span data-travel-solved-tide>${escapeHtml(t('high water {times} · {range} m today', {
+      times: highs.join(', '), range: table.range_today_m }))}</span>`;
+  };
   // world/desert_ground.py underfoot_words, at midday and under a fixed star.
   const underfootWords = value => known({
     'too hot to walk on at midday; burns bare skin in seconds': t('too hot to walk on at midday; burns bare skin in seconds'),
@@ -491,6 +503,7 @@
           <article><span class="eyebrow">${escapeHtml(portName(row.name))}</span>
             <strong>${escapeHtml(t('{state} · {range} m range', { state: tideWord(row.state), range: row.expected_range_m }))}</strong>
             <span>${escapeHtml(t('typical {range} m', { range: row.typical_range_m }) + next)}</span>
+            ${solvedTideLine(row.solved_tide)}
           </article>`;
         }).join('');
       }

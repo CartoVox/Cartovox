@@ -1044,6 +1044,7 @@
     "weather-year-currents": "NESTED:btn-weather-year",
     "weather-year-drift": "NESTED:btn-weather-year",
     "weather-year-frequency": "NESTED:btn-weather-year",
+    "weather-year-hour": "NESTED:btn-weather-year",
     "weather-year-ice": "NESTED:btn-weather-year",
     "weather-year-intensity": "NESTED:btn-weather-year",
     "weather-year-layer": "NESTED:btn-weather-year",
