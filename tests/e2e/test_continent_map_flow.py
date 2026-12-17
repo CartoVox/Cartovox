@@ -160,7 +160,7 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     assert int(page.locator("#continent-stage").get_attribute("data-borders-drawn")) > 0
     # Map appearance › Borders and places holds the map's own switches.
     page.locator("#map-view-menu > summary").click()
-    page.locator("#continent-overlay-layers summary").click()
+    page.locator("#continent-overlay-layers .continent-overlays > summary").click()
     roads = page.locator('#continent-overlay-layers input[data-overlay="roads"]')
     roads.uncheck()
     page.wait_for_function(
