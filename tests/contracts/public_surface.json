@@ -2899,6 +2899,7 @@
     "id:settings-group-select": "select",
     "id:settings-link-year": "input",
     "id:settings-manage-fonts": "button",
+    "id:settings-map-pace-select": "select",
     "id:settings-memory-allowance": "select",
     "id:settings-recipe-code": "textarea",
     "id:settings-recipe-file": "input",

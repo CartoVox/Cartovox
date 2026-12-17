@@ -45,6 +45,7 @@ from __future__ import annotations
 from collections import OrderedDict
 import math
 import os
+import threading
 import time
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence
 
@@ -251,6 +252,66 @@ def read_tile_fields(path, names):
         return {name: data[name] for name in names if name in data.files}
 
 
+_FIELD_LOCK = threading.Lock()
+_FIELDS: "OrderedDict[tuple, tuple]" = OrderedDict()
+_FIELD_BYTES = 0
+
+
+def clear_field_cache() -> None:
+    """Drop the shared finer-detail arrays. Tests use it between cases."""
+    global _FIELD_BYTES
+    with _FIELD_LOCK:
+        _FIELDS.clear()
+        _FIELD_BYTES = 0
+
+
+def _caller_arrays(fields):
+    """A caller's own arrays, so a write cannot change the cached ones."""
+    return {name: np.array(value, copy=True) for name, value in fields.items()}
+
+
+def cached_tile_fields(path, names):
+    """``read_tile_fields``, reusing arrays already decoded in this process.
+
+    The cache key is the file's path, size and modification time plus the
+    names asked for, so a rebuilt tile is read again. The cached arrays are
+    write-protected; the caller receives copies. A set of arrays larger than
+    the pace's memory budget is not kept.
+    """
+    global _FIELD_BYTES
+    names = tuple(names)
+    stamp = os.stat(path)
+    key = (os.path.realpath(path), stamp.st_mtime_ns, stamp.st_size, names)
+    with _FIELD_LOCK:
+        hit = _FIELDS.get(key)
+        if hit is not None:
+            _FIELDS.move_to_end(key)
+            return _caller_arrays(hit[0])
+    loaded = read_tile_fields(path, names)
+    held = {}
+    size = 0
+    for name, value in loaded.items():
+        copy = np.array(value, copy=True)
+        copy.setflags(write=False)
+        held[name] = copy
+        size += int(copy.nbytes)
+    from .performance import tile_ram_budget
+    budget = int(tile_ram_budget())
+    with _FIELD_LOCK:
+        current = _FIELDS.get(key)
+        if current is not None:
+            _FIELDS.move_to_end(key)
+            return _caller_arrays(current[0])
+        if 0 < size <= budget:
+            while _FIELDS and _FIELD_BYTES + size > budget:
+                _old, (_dropped, removed) = _FIELDS.popitem(last=False)
+                _FIELD_BYTES -= removed
+            if _FIELD_BYTES + size <= budget:
+                _FIELDS[key] = (held, size)
+                _FIELD_BYTES += size
+    return _caller_arrays(held)
+
+
 class ParentTileReader:
     """Reuse decoded parent fields across adjacent tiles during planning of one step."""
 
@@ -277,12 +338,14 @@ class ParentTileReader:
 
 
 def read_window(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
-                names: Sequence[str], *, reader=read_tile_fields) -> tuple:
+                names: Sequence[str], *, reader=None) -> tuple:
     """Fields ``names`` over the frame's rows and columns ``bounds``
     (``[r0, r1, c0, c1]``, which may reach past the frame), stitched from the
     stored cells of ``tiles`` (each with its ``path``, its water archive's
     if it has one (``water``), and its window's ``bounds``). Returns the
     arrays and which cells some tile stores."""
+    if reader is None:
+        reader = cached_tile_fields
     r0, r1, c0, c1 = (int(v) for v in bounds)
     shape = (r1 - r0, c1 - c0)
     known = np.zeros(shape, dtype=bool)

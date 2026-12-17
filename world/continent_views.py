@@ -24,7 +24,8 @@ for the World map's continent scope (web/continent-maps.js):
   longitude, for the browser to project through the frame
   (:func:`overlays`); the places come from the lore map.
 
-Nothing here writes to the world: tiles are kept in memory only.
+Nothing here changes the world. A drawn tile is kept in memory and in a
+size-capped cache beside the continent.
 """
 
 from __future__ import annotations
@@ -203,13 +204,53 @@ def _size(value) -> int:
 
 
 def _remember(cache: OrderedDict, key, value, budget: int) -> None:
-    """Keep ``value``, dropping the longest unused entries past ``budget``."""
+    """Keep ``value``, dropping the longest unused entries past ``budget``.
+
+    Drawn tiles take the map pace's memory budget. The disk copy is written
+    by :func:`_keep`, after this lock is released.
+    """
+    if cache is _TILES:
+        from .performance import tile_ram_budget
+        budget = tile_ram_budget()
     cache[key] = value
     cache.move_to_end(key)
     total = sum(_size(v) for v in cache.values())
     while total > budget and len(cache) > 1:
         _old, dropped = cache.popitem(last=False)
         total -= _size(dropped)
+
+
+def _keep(key, body: bytes) -> bytes:
+    """Remember a freshly drawn tile, then write it without holding the view lock."""
+    with _LOCK:
+        _remember(_TILES, key, body, _TILE_BYTES)
+    from .tile_disk import store
+    try:
+        store(key, body)
+    except (OSError, TypeError, ValueError):
+        return body
+    return body
+
+
+def _cached(key):
+    """The tile last drawn for ``key``, from memory or the disk cache."""
+    with _LOCK:
+        if key in _TILES:
+            _TILES.move_to_end(key)
+            return _TILES[key]
+    from .tile_disk import load
+    try:
+        body = load(key)
+    except (OSError, TypeError, ValueError):
+        return None
+    if body is None:
+        return None
+    with _LOCK:
+        if key in _TILES:
+            _TILES.move_to_end(key)
+            return _TILES[key]
+        _remember(_TILES, key, body, _TILE_BYTES)
+        return _TILES[key]
 
 
 def arrays(world_dir: str, number: int, names: Iterable[str],
@@ -1393,10 +1434,9 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     # The look is in the key: a tile kept in memory is the look it was drawn in.
     key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, include,
            style, shallows, detail and detail["revision"], level, x, y)
-    with _LOCK:
-        if key in _TILES:
-            _TILES.move_to_end(key)
-            return _TILES[key]
+    hit = _cached(key)
+    if hit is not None:
+        return hit
     frame = _frame(world_dir, number)
     window = tile_window(frame.w, frame.h, level, x, y, _extra(detail))
     satellite = view == "relief" and style == "satellite"
@@ -1455,9 +1495,7 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=False, compress_level=3)
     body = buffer.getvalue()
-    with _LOCK:
-        _remember(_TILES, key, body, _TILE_BYTES)
-    return body
+    return _keep(key, body)
 
 
 #: The views that draw a ring's strip beyond its field as its own.
@@ -1481,10 +1519,9 @@ def _catalogue_tile(world_dir: str, number: int, view: str, level: int, x: int, 
     detail = _detail(world_dir, number)
     key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, variant, choices,
            cc.view_source_stamp(world_dir, view), detail and detail["revision"], level, x, y)
-    with _LOCK:
-        if key in _TILES:
-            _TILES.move_to_end(key)
-            return _TILES[key]
+    hit = _cached(key)
+    if hit is not None:
+        return hit
     frame = _frame(world_dir, number)
     window = tile_window(frame.w, frame.h, level, x, y, _extra(detail))
     rows, cols = _pixel_cells(window)
@@ -1494,9 +1531,7 @@ def _catalogue_tile(world_dir: str, number: int, view: str, level: int, x: int, 
     outside = ((rows < -0.5) | (rows > frame.h - 0.5))[:, None] | \
               ((cols < -0.5) | (cols > frame.w - 0.5))[None, :]
     body = _png(rgb, outside)
-    with _LOCK:
-        _remember(_TILES, key, body, _TILE_BYTES)
-    return body
+    return _keep(key, body)
 
 
 #: Pixels a coast tile is traced past its edge, under its neighbour's.
@@ -1550,10 +1585,9 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
     style, shallows, _rivers = look(world_dir)
     key = ("json", os.path.realpath(world_dir), int(number), rev, detail and detail["revision"],
            style, shallows, level, x, y)
-    with _LOCK:
-        if key in _TILES:
-            _TILES.move_to_end(key)
-            return _TILES[key]
+    hit = _cached(key)
+    if hit is not None:
+        return hit
     frame = _frame(world_dir, number)
     window = tile_window(frame.w, frame.h, level, x, y, _extra(detail))
     halo = shore_halo(shallows, style)
@@ -1591,9 +1625,7 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
                              shapes, radius_km, frame.cell_km)
     paths = shore_paths(signed, halo, shallows, style)
     body = json.dumps({"tile_size": TILE_SIZE, "paths": paths}, separators=(",", ":")).encode()
-    with _LOCK:
-        _remember(_TILES, key, body, _TILE_BYTES)
-    return body
+    return _keep(key, body)
 
 
 # ---------------------------------------------------------------------------

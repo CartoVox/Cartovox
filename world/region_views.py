@@ -36,7 +36,8 @@ from the routes this module answers:
   cells than the open one (a large region), the catalogue views are worked
   out on them there too (:func:`step_parts`).
 
-Nothing here writes: tiles are drawn in memory and kept a while.
+Nothing here changes the region. A drawn tile is kept in memory and in a
+size-capped cache beside the region.
 """
 
 from __future__ import annotations
@@ -332,10 +333,37 @@ def disc_edge(disc: Optional[Mapping[str, Any]], frame, rows: np.ndarray, cols: 
     return edge_paint(rgb, x[None, :], y[:, None], disc, frame.cell_km / pixels_per_cell)
 
 
-def _remember(key, body: bytes) -> bytes:
+def _remember(key, body: bytes, *, persist: bool = True) -> bytes:
+    from .performance import tile_ram_budget
     with _LOCK:
-        cv._remember(_TILES, key, body, _TILE_BYTES)
+        cv._remember(_TILES, key, body, tile_ram_budget())
+    if persist:
+        from .tile_disk import store
+        try:
+            store(key, body)
+        except (OSError, TypeError, ValueError):
+            pass
     return body
+
+
+def _cached(key):
+    """The tile last drawn for ``key``, from memory or the disk cache."""
+    with _LOCK:
+        if key in _TILES:
+            _TILES.move_to_end(key)
+            return _TILES[key]
+    from .tile_disk import load
+    try:
+        body = load(key)
+    except (OSError, TypeError, ValueError):
+        return None
+    if body is None:
+        return None
+    with _LOCK:
+        if key in _TILES:
+            _TILES.move_to_end(key)
+            return _TILES[key]
+    return _remember(key, body, persist=False)
 
 
 def catalogue_target(world_dir: str, rid: str, level: str, rev: Optional[str] = None):
@@ -574,10 +602,9 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     detail = finer(world_dir, rid, level)
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, style, shallows,
            include, disc and disc.get("edge"), detail and detail["revision"], z, x, y)
-    with _LOCK:
-        if key in _TILES:
-            _TILES.move_to_end(key)
-            return _TILES[key]
+    hit = _cached(key)
+    if hit is not None:
+        return hit
     names = _view_names(view, season, satellite, world_dir)
     steps = plan["steps"]
     finest = steps[-1]
@@ -1190,10 +1217,9 @@ def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: in
     disc = _disc(world_dir, rid)
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, variant, choices,
            cc.view_source_stamp(world_dir, view), disc and disc.get("edge"), z, x, y)
-    with _LOCK:
-        if key in _TILES:
-            _TILES.move_to_end(key)
-            return _TILES[key]
+    hit = _cached(key)
+    if hit is not None:
+        return hit
     finest = plan["steps"][-1]
     window = tile_window(finest.frame.w, finest.frame.h, z, x, y)
     rows, cols = cv._pixel_cells(window)
@@ -1218,10 +1244,9 @@ def render_geography(world_dir: str, rid: str, level: str, z: int, x: int, y: in
     style, shallows, _rivers = look(world_dir)
     key = ("json", os.path.realpath(world_dir), rid, level, rev,
            detail and detail["revision"], style, shallows, z, x, y)
-    with _LOCK:
-        if key in _TILES:
-            _TILES.move_to_end(key)
-            return _TILES[key]
+    hit = _cached(key)
+    if hit is not None:
+        return hit
     steps = plan["steps"]
     finest = steps[-1]
     window = tile_window(finest.frame.w, finest.frame.h, z, x, y, extra_levels(detail))

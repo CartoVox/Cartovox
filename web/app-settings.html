@@ -684,6 +684,20 @@
                       data-i18n="Quiet builds: half the cores, background priority" data-i18n-attrs="title" title="Leave more capacity for other apps by using half the cores at background priority.">Quiet builds: half the cores, background priority</button>
             </fieldset>
 
+            <fieldset class="settings-field" id="settings-map-pace">
+              <legend data-i18n="Map pace">Map pace</legend>
+              <label class="settings-option">
+                <span data-i18n="Pace">Pace</span>
+                <select id="settings-map-pace-select" aria-describedby="settings-map-pace-note">
+                  <option value="adaptive" data-i18n="Adaptive">Adaptive</option>
+                  <option value="quiet" data-i18n="Quiet">Quiet</option>
+                  <option value="balanced" data-i18n="Balanced">Balanced</option>
+                  <option value="unleashed" data-i18n="Unleashed">Unleashed</option>
+                </select>
+              </label>
+              <p class="settings-hint" id="settings-map-pace-note" data-keep-note data-i18n="Adaptive follows free memory and uses every core. Quiet uses one core and the smallest caches. Balanced uses half the cores. Unleashed uses every core and the largest caches. A world is the same at any pace.">Adaptive follows free memory and uses every core. Quiet uses one core and the smallest caches. Balanced uses half the cores. Unleashed uses every core and the largest caches. A world is the same at any pace.</p>
+            </fieldset>
+
             <fieldset class="settings-field" id="settings-undo-depth">
               <legend data-i18n="Undo steps editors remember">Undo steps editors remember</legend>
               <div class="settings-options">

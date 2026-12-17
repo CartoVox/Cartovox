@@ -887,7 +887,7 @@
         // (world/performance.py); the pages that show them follow the event.
         if (sectionReset.dataset.settingsResetSection === 'performance') {
           fetch('/api/performance', {method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({memory_allowance_gb: null, build_cores: null, build_priority: 'normal'})})
+            body: JSON.stringify({memory_allowance_gb: null, build_cores: null, build_priority: 'normal', map_pace: 'adaptive'})})
             .then(response => response.ok ? response.json() : null)
             .then(value => { if (value) window.dispatchEvent(new CustomEvent('cartovox:performance-changed', {detail: value})); })
             .catch(() => {});

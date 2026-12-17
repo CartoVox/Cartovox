@@ -1,9 +1,9 @@
 'use strict';
-/* Settings, Performance: how many cores a build may use and whether it
-   gives way to the author's other programs (world/performance.py). Both
-   belong to the computer, so the local server keeps them beside the memory
-   allowance. Neither changes a world: the same seed builds the same world
-   on one core or all of them, at either priority -- only the time differs. */
+/* Settings, Performance: how many cores a build may use, whether it
+   gives way to the author's other programs, and the map pace
+   (world/performance.py). They belong to the computer, so the local server
+   keeps them beside the memory allowance. None of them changes a world:
+   the same seed builds the same world on one core or all of them. */
 (function () {
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -17,7 +17,10 @@
     const priority = document.getElementById('settings-build-priority-select');
     const priorityNote = document.getElementById('settings-build-priority-note');
     const quiet = document.getElementById('btn-settings-quiet-builds');
-    if (!cores || !coresNote || !priority || !priorityNote || bound.has(cores)) return;
+    const pace = document.getElementById('settings-map-pace-select');
+    const paceNote = document.getElementById('settings-map-pace-note');
+    const paceHint = 'Adaptive follows free memory and uses every core. Quiet uses one core and the smallest caches. Balanced uses half the cores. Unleashed uses every core and the largest caches. A world is the same at any pace.';
+    if (!cores || !coresNote || !priority || !priorityNote || !pace || !paceNote || bound.has(cores)) return;
     bound.add(cores);
     let state = null;
 
@@ -50,10 +53,12 @@
         quiet.disabled = Boolean(value.cores_override)
           || (Number(value.build_cores) === half && priority.value === 'background');
       }
+      pace.value = value.map_pace || 'adaptive';
+      paceNote.textContent = t(paceHint);
     }
 
     async function send(body, note, failed) {
-      cores.disabled = priority.disabled = true;
+      cores.disabled = priority.disabled = pace.disabled = true;
       if (quiet) quiet.disabled = true;
       note.textContent = t('Saving…');
       try {
@@ -68,6 +73,7 @@
       } finally {
         cores.disabled = Boolean(state?.cores_override);
         priority.disabled = false;
+        pace.disabled = false;
       }
     }
 
@@ -75,6 +81,8 @@
       {build_cores: cores.value ? Number(cores.value) : null}, coresNote, t('The cores setting was not saved')));
     priority.addEventListener('change', () => send(
       {build_priority: priority.value}, priorityNote, t('The priority was not saved')));
+    pace.addEventListener('change', () => send(
+      {map_pace: pace.value}, paceNote, t('The pace was not saved')));
     quiet?.addEventListener('click', () => {
       const total = Math.max(1, Number(state?.processors) || 1);
       send({build_cores: Math.max(1, Math.floor(total / 2)), build_priority: 'background'},
