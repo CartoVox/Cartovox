@@ -53,37 +53,72 @@ def _pressure_hpa(value: Optional[float]) -> Optional[float]:
     return None
 
 
+#: The saved fields a station reads, per world, kept between clicks (as
+#: hover_reading keeps its own): opening world_data.npz on every click
+#: decompressed whole-world grids to read one cell.
+_STATION_FIELDS: Dict[Any, Dict[str, Any]] = {}
+_STATION_FIELDS_LIMIT = 2
+
+
+def _station_fields(world_dir: str) -> Dict[str, Any]:
+    from .freshness import input_stamp
+    real = os.path.realpath(world_dir)
+    key = (real, input_stamp(real, ("world_data.npz",)))
+    cached = _STATION_FIELDS.get(key)
+    if cached is not None:
+        return cached
+    path = os.path.join(real, "world_data.npz")
+    fields: Dict[str, Any] = {}
+    if os.path.isfile(path):
+        wanted = ["pressure", "mslp_hpa", "coastal_tidal_range_m"]
+        for season in SEASONS:
+            wanted += [f"season_{season}_temperature", f"season_{season}_pressure"]
+        with np.load(path, allow_pickle=False) as data:
+            names = set(data.files)
+            for name in wanted:
+                if name in names:
+                    fields[name] = np.asarray(data[name])
+            for season in SEASONS:
+                moist = [f"season_{season}_moisture_{part}" for part in ("ocean", "recycled")]
+                if set(moist).issubset(names):
+                    fields[f"season_{season}_moisture"] = sum(
+                        np.asarray(data[name], dtype=np.float32) for name in moist)
+    for stale in [k for k in _STATION_FIELDS if k[0] == real]:
+        _STATION_FIELDS.pop(stale, None)
+    if len(_STATION_FIELDS) >= _STATION_FIELDS_LIMIT:
+        _STATION_FIELDS.pop(next(iter(_STATION_FIELDS)))
+    _STATION_FIELDS[key] = fields
+    return fields
+
+
 def _optional_fields(world_dir: str, latitude: float, longitude: float,
                      season: Optional[str]) -> Dict[str, Optional[float]]:
-    path = os.path.join(world_dir, "world_data.npz")
     found: Dict[str, Optional[float]] = {
         "season_temperature_c": None,
         "moisture": None,
         "pressure_hpa": None,
         "tide_range_m": None,
     }
-    if not os.path.isfile(path):
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         return found
-    with np.load(path, allow_pickle=False) as data:
-        names = set(data.files)
-        if season in SEASONS:
-            temp_name = f"season_{season}_temperature"
-            if temp_name in names:
-                found["season_temperature_c"] = _cell(data[temp_name], latitude, longitude)
-            moist = [f"season_{season}_moisture_{part}" for part in ("ocean", "recycled")]
-            if set(moist).issubset(names):
-                total = sum(np.asarray(data[name], dtype=np.float32) for name in moist)
-                found["moisture"] = _cell(total, latitude, longitude)
-            pressure_name = f"season_{season}_pressure"
-        else:
-            pressure_name = "pressure"
-        for name in (pressure_name, "pressure", "mslp_hpa"):
-            if name in names:
-                found["pressure_hpa"] = _pressure_hpa(_cell(data[name], latitude, longitude))
-                if found["pressure_hpa"] is not None:
-                    break
-    from .place_almanac import _coast_tide
-    found["tide_range_m"] = _coast_tide(world_dir, latitude, longitude)
+    fields = _station_fields(world_dir)
+    if season in SEASONS:
+        found["season_temperature_c"] = _cell(
+            fields.get(f"season_{season}_temperature"), latitude, longitude)
+        found["moisture"] = _cell(fields.get(f"season_{season}_moisture"), latitude, longitude)
+        pressure_name = f"season_{season}_pressure"
+    else:
+        pressure_name = "pressure"
+    for name in (pressure_name, "pressure", "mslp_hpa"):
+        if name in fields:
+            found["pressure_hpa"] = _pressure_hpa(_cell(fields[name], latitude, longitude))
+            if found["pressure_hpa"] is not None:
+                break
+    coast = fields.get("coastal_tidal_range_m")
+    if coast is not None:
+        from .place_almanac import _coast_tide
+        found["tide_range_m"] = _coast_tide(
+            world_dir, latitude, longitude, field=np.asarray(coast, dtype=np.float32))
     return found
 
 

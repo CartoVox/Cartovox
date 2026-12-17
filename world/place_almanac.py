@@ -123,12 +123,17 @@ def _moon_dates(calendar: Mapping[str, Any], year_days: float) -> List[Dict[str,
     return out
 
 
-def _coast_tide(world_dir: str, lat: float, lon: float) -> Optional[float]:
-    """The saved spring tidal range at the coast nearest the place, in m, or None inland."""
-    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        if "coastal_tidal_range_m" not in data.files:
-            return None
-        field = np.asarray(data["coastal_tidal_range_m"], dtype=np.float32)
+def _coast_tide(world_dir: str, lat: float, lon: float,
+                field: Optional[np.ndarray] = None) -> Optional[float]:
+    """The saved spring tidal range at the coast nearest the place, in m, or None inland.
+
+    ``field``: the saved ``coastal_tidal_range_m`` grid when the caller
+    already holds it (world/station_card.py keeps it between clicks)."""
+    if field is None:
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            if "coastal_tidal_range_m" not in data.files:
+                return None
+            field = np.asarray(data["coastal_tidal_range_m"], dtype=np.float32)
     height, width = field.shape
     row = min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))
     col = int((lon + 180.0) / 360.0 * width) % width
