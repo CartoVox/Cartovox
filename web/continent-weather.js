@@ -96,9 +96,24 @@
     let cloudsWaiting = false;
 
     doc.addEventListener?.('cartovox:weather-year', event => {
+      const before = weather;
       weather = event.detail || null;
+      // A year that shut, or was read again, has no use for its frames still
+      // on their way: a rebuild that rewrites the year's inputs as it starts
+      // would have the server refuse them (region-wind.js).
+      if (before?.open && (!weather?.open || weather.revision !== before.revision)) dropRadar();
       redraw();
     });
+
+    function dropRadar() {
+      for (const [url, entry] of pictures) {
+        if (entry.ready || entry.failed || !url.includes('kind=radar')) continue;
+        entry.image.onload = null;
+        entry.image.onerror = null;
+        entry.image.src = '';
+        pictures.delete(url);
+      }
+    }
     for (const id of ['map-satellite-controls', 'map-style-select']) {
       const control = doc.getElementById(id);
       control?.addEventListener('change', () => redraw());

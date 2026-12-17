@@ -67,7 +67,16 @@
 
     function current() {
       const open = win?.AtlasContinentMaps?.instance?.current?.();
-      return open && open.home && open.region ? open : null;
+      // The map's public reading has no world id: the open world is the app's.
+      const worldId = (globalThis.AtlasHelpers?.appState?.() || win?.state || {}).activeWorldId;
+      return open && open.home && open.region && worldId ? { ...open, worldId } : null;
+    }
+
+    /* Whether the same region world is still open (current() is a fresh reading each call). */
+    function still(open) {
+      const now = current();
+      return Boolean(now && open && now.worldId === open.worldId && now.region === open.region
+        && now.level === open.level);
     }
 
     async function json(url, options) {
@@ -99,6 +108,11 @@
         && Array.isArray(record.data?.wind_undo));
       const result = el('region-wind-result');
       if (result) result.hidden = !ready;
+    }
+
+    function weatherShown() {
+      const panel = el('weather-year-panel');
+      return Boolean(panel && !panel.classList?.contains('hidden'));
     }
 
     async function readRecord(open) {
@@ -140,7 +154,7 @@
         const { ok, body } = await post(open.worldId, {
           action: 'preview', direction: el('region-wind-direction')?.value || '',
           speed: el('region-wind-speed')?.value || '' });
-        if (current() !== open) return;
+        if (!still(open)) return;
         if (!ok) { status(say(body.i18n?.error, body.error) || t('The what-if wind could not be solved.')); return; }
         shown = { worldId: open.worldId, data: body };
         render(body);
@@ -152,28 +166,47 @@
     }
 
     async function rebuild(open, body, title) {
-      const plan = await post(open.worldId, body);
-      if (!plan.ok) { status(say(plan.body.i18n?.error, plan.body.error)); return; }
-      const label = say(plan.body.i18n?.label, plan.body.label);
-      const estimate = say(plan.body.estimate?.i18n?.text, plan.body.estimate?.text || '');
-      const description = [
-        `${label}.`,
-        plan.body.keeps_terrain
-          ? t('The terrain stays exactly as it is. The climate is solved again with this wind over the region, then its rivers, lakes, life and towns, and the region’s map is built again on it. The world as it is now stays in its history as a restore point.')
-          : t('The whole world is simulated again with this wind over the region, and the region’s map is built again on it. The world as it is now stays in its history as a restore point.'),
-        estimate,
-      ].filter(Boolean).join(' ');
-      const answer = await bridge().requestConfirmation?.({
-        eyebrow: t('What-if wind'), title, description, confirmLabel: t('Apply and rebuild') });
-      if (!answer || current() !== open) return;
-      const started = await post(open.worldId, { ...body, confirm: true });
-      if (!started.ok) { status(say(started.body.i18n?.error, started.body.error)); return; }
-      status(t('Rebuilding: {label}.', { label }));
-      shown = null;
-      bridge().attachJob?.(open.worldId, {
-        kind: 'climate', subtitle: t('What-if wind · rebuild'), startText: label,
-        doneText: t('{label}. A restore point is in this world’s history.', { label }),
-      });
+      // The rebuild rewrites the inputs of the weather year this fold sits
+      // in the moment it starts, and any frame of the old year still on its
+      // way would then be refused. So the Weather tool shuts before anything
+      // is asked (the confirmation's own redraw asks for none) and opens on
+      // the new year when the rebuild ends, or at once if nothing starts.
+      const reopen = Boolean(bridge().holdWeatherYear?.());
+      const resume = () => { if (reopen && !weatherShown()) bridge().resumeWeatherYear?.(); };
+      let launched = false;
+      try {
+        const plan = await post(open.worldId, body);
+        if (!plan.ok) { status(say(plan.body.i18n?.error, plan.body.error)); return; }
+        const label = say(plan.body.i18n?.label, plan.body.label);
+        const estimate = say(plan.body.estimate?.i18n?.text, plan.body.estimate?.text || '');
+        const description = [
+          `${label}.`,
+          plan.body.keeps_terrain
+            ? t('The terrain stays exactly as it is. The climate is solved again with this wind over the region, then its rivers, lakes, life and towns, and the region’s map is built again on it. The world as it is now stays in its history as a restore point.')
+            : t('The whole world is simulated again with this wind over the region, and the region’s map is built again on it. The world as it is now stays in its history as a restore point.'),
+          estimate,
+        ].filter(Boolean).join(' ');
+        const answer = await bridge().requestConfirmation?.({
+          eyebrow: t('What-if wind'), title, description, confirmLabel: t('Apply and rebuild') });
+        if (!answer || !still(open)) return;
+        const started = await post(open.worldId, { ...body, confirm: true });
+        if (!started.ok) { status(say(started.body.i18n?.error, started.body.error)); return; }
+        launched = true;
+        status(t('Rebuilding: {label}.', { label }));
+        shown = null;
+        bridge().attachJob?.(open.worldId, {
+          kind: 'climate', subtitle: t('What-if wind · rebuild'), startText: label,
+          doneText: t('{label}. A restore point is in this world’s history.', { label }),
+          onComplete: () => {
+            resume();
+            // The record says whether there is a wind to put back (Undo).
+            void readRecord(open);
+          },
+          onFailure: resume,
+        });
+      } finally {
+        if (!launched) resume();
+      }
     }
 
     async function apply() {
@@ -222,7 +255,11 @@
         if (shown && shown.worldId !== open?.worldId) shown = null;
         sync();
       });
-      win?.addEventListener?.('cartovox:world-opened', () => { shown = null; record = null; sync(); });
+      win?.addEventListener?.('cartovox:world-opened', () => {
+        shown = null; record = null; sync();
+        const open = current();
+        if (open && el('region-wind')?.open) void readRecord(open);
+      });
       sync();
     }
 

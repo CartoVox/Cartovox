@@ -989,6 +989,17 @@ window.AtlasEditorBridge = Object.freeze({
   // A job another route started (Create's flat-world sheet, a flat world's
   // Sculpt rebuild) shown in the generation dialog and dock like any other.
   attachJob: (worldId, options) => generationRunnerDomain.attach(worldId, options),
+  // A rebuild started from inside the Weather panel (region-wind.js)
+  // rewrites the weather year's inputs as it starts: the open panel shuts
+  // for the rebuild (true when it was open) and opens on the new year.
+  // Only an open panel is touched, so a deferred controller is never woken.
+  holdWeatherYear: () => {
+    const panel = document.getElementById('weather-year-panel');
+    if (!panel || panel.classList.contains('hidden')) return false;
+    weatherYearDomain.close();
+    return true;
+  },
+  resumeWeatherYear: () => weatherYearDomain.open(),
   pollGenerationLogs,
   answerCreateRoute,
   // Create's Mark your mountains sheet writes its marks onto the brief, then
