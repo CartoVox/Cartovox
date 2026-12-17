@@ -89,6 +89,9 @@ SAME_COLOUR = 20
 INKED_SATURATION = 60
 #: The picture's colour groups read, largest first.
 MAX_GROUPS = 10
+#: A paint covering less of the sheet is noise (a handful of small lakes
+#: in their own blue cover about 0.04%).
+GROUP_SHARE = .0002
 PALETTE_LIMIT = 12
 PALETTE_ROLES = ("river", "lake", "basin", "land", "sea", "ignore")
 
@@ -195,8 +198,8 @@ def colour_groups(picture: np.ndarray, land: np.ndarray) -> List[Dict[str, Any]]
     areas cover, away from the coast, so a sea painted in the lakes' blue
     still shows its lakes."""
     import cv2
-    from .tectonic_painted import STROKE_WIDTH_SHARE, VIVID_VALUE, _small, hex_colour
-    small = _small(picture, 1024)
+    from .tectonic_painted import STROKE_WIDTH_SHARE, VIVID_VALUE, hex_colour, small_keeping_lines
+    small = small_keeping_lines(picture, 1024)
     land_small = _fit_land(_inland(np.asarray(land, bool)), small.shape[:2])
     hsv = cv2.cvtColor(small, cv2.COLOR_RGB2HSV)
     inked = (hsv[..., 1] >= INKED_SATURATION) & (hsv[..., 2] >= VIVID_VALUE)
@@ -205,19 +208,77 @@ def colour_groups(picture: np.ndarray, land: np.ndarray) -> List[Dict[str, Any]]
         return []
     pixels = small[inked].astype(np.int32)
     keys = (pixels[:, 0] // 8) * 1024 + (pixels[:, 1] // 8) * 32 + pixels[:, 2] // 8
-    bins = np.bincount(keys, minlength=32768)
-    centres: List[np.ndarray] = []
-    for peak in np.argsort(bins)[::-1]:
-        if bins[peak] < total * .0005 or len(centres) >= MAX_GROUPS:
+    # Counted with each bin's neighbours: a compressed picture scatters one
+    # paint over many nearby shades, none of which alone looks like much.
+    cube = np.pad(np.bincount(keys, minlength=32768).reshape(32, 32, 32), 1)
+    bins = sum(cube[1 + dr:33 + dr, 1 + dg:33 + dg, 1 + db:33 + db]
+               for dr in (-1, 0, 1) for dg in (-1, 0, 1) for db in (-1, 0, 1)).reshape(-1)
+    coords = np.stack([keys // 1024, (keys // 32) % 32, keys % 32], axis=1)
+    raw: List[np.ndarray] = []
+    for peak in np.argsort(bins, kind="stable")[::-1]:
+        if bins[peak] < total * GROUP_SHARE or len(raw) >= 4 * MAX_GROUPS:
             break
         # The paint's own colour, not the bin's middle.
-        centre = pixels[keys == peak].mean(axis=0)
-        if any(np.linalg.norm(centre - other) < SAME_COLOUR for other in centres):
+        near = (np.abs(coords - (peak // 1024, (peak // 32) % 32, peak % 32)) <= 1).all(axis=1)
+        centre = pixels[near].mean(axis=0)
+        if any(np.linalg.norm(centre - other) < SAME_COLOUR for other in raw):
             continue
-        centres.append(centre)
-    distance = np.stack([np.sqrt(((pixels - centre) ** 2).sum(axis=1)) for centre in centres])
-    nearest = distance.argmin(axis=0)
+        raw.append(centre)
+    radius = [2.0 * SAME_COLOUR] * len(raw)
+    shades = len(raw)  # the hue pass's centres follow
+    # What no shade claims, grouped by hue: small lakes on a compressed
+    # picture are one blue scattered too widely for any shade to count.
+    hue = hsv[..., 0][inked].astype(np.int32)
+    left = (np.ones(len(pixels), bool) if not raw else
+            np.stack([np.sqrt(((pixels - c) ** 2).sum(axis=1)) for c in raw]).min(axis=0) > 2 * SAME_COLOUR)
+    for band in np.argsort(np.bincount(hue[left] // 10, minlength=18))[::-1]:
+        members = left & (hue // 10 == band)
+        if members.sum() < total * GROUP_SHARE or len(raw) >= 4 * MAX_GROUPS:
+            break
+        centre = pixels[members].mean(axis=0)
+        if any(np.linalg.norm(centre - other) < SAME_COLOUR for other in raw):
+            continue
+        raw.append(centre)
+        spread = np.sqrt(((pixels[members] - centre) ** 2).sum(axis=1))
+        radius.append(max(2.0 * SAME_COLOUR, float(np.percentile(spread, 90))))
+    if not raw:
+        return []
+    # A thin line's antialiased edge is its paint blended toward the ground
+    # (red into pink on white): a shade lying between a backdrop and a
+    # stronger paint, in thin runs, belongs to it, so one red is one group.
+    # A lake in a paler shade of the rivers' blue fills an area of its own,
+    # and stays its own paint.
+    backdrops = [np.median(small[part], axis=0).astype(float)
+                 for part in (land_small, ~land_small) if part.any()]
+    distance = np.stack([np.sqrt(((pixels - centre) ** 2).sum(axis=1)) / (reach / (2 * SAME_COLOUR))
+                         for centre, reach in zip(raw, radius)])
+    nearest_raw = distance.argmin(axis=0)
     close = distance.min(axis=0) <= 2 * SAME_COLOUR
+    raw_masks = []
+    for i in range(len(raw)):
+        mask = np.zeros(inked.shape, bool)
+        mask[inked] = close & (nearest_raw == i)
+        raw_masks.append(mask)
+    thin = [(cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0).sum()
+            < .3 * max(1, int(mask.sum())) for mask in raw_masks]
+    order = sorted(range(len(raw)), key=lambda i: (i >= shades, -max(
+        (float(np.linalg.norm(raw[i] - b)) for b in backdrops), default=0.0)))
+    owner = {}
+    kept_raw: List[int] = []
+    centres: List[np.ndarray] = []
+    for i in order:
+        for k, j in enumerate(kept_raw):
+            if thin[i] and any(_blend_of(raw[i], raw[j], b) for b in backdrops):
+                owner[i] = k
+                break
+        else:
+            if len(centres) < MAX_GROUPS:
+                owner[i] = len(centres)
+                kept_raw.append(i)
+                centres.append(raw[i])
+    mapped = np.asarray([owner.get(i, -1) for i in range(len(raw))])
+    nearest = mapped[nearest_raw]
+    close &= nearest >= 0
     size = max(5, int(round(small.shape[1] * STROKE_WIDTH_SHARE)) | 1)
     disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
     inland_core = cv2.erode(land_small.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
@@ -227,23 +288,53 @@ def colour_groups(picture: np.ndarray, land: np.ndarray) -> List[Dict[str, Any]]
         mask = np.zeros(inked.shape, bool)
         mask[inked] = close & (nearest == index)
         count = int(mask.sum())
-        if count < total * .0005:
+        if count < total * GROUP_SHARE:
             continue
         opened = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, disc) > 0
-        strokes = mask & ~opened
-        # Strokes run some way: a fill's ragged edge is not a line.
-        pieces, labels, stats, _ = cv2.connectedComponentsWithStats(strokes.astype(np.uint8), connectivity=8)
+        # Small compact blobs (ponds a few pixels across) are filled areas
+        # too, though narrower than the opening: roughly round, mostly full.
+        parts, blob_labels, blob_stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+        wide = blob_stats[:, cv2.CC_STAT_WIDTH]
+        tall = blob_stats[:, cv2.CC_STAT_HEIGHT]
+        compact = ((blob_stats[:, cv2.CC_STAT_AREA] >= 9) & (np.minimum(wide, tall) >= 3)
+                   & (np.maximum(wide, tall) <= 4 * np.minimum(wide, tall))
+                   & (blob_stats[:, cv2.CC_STAT_AREA] >= .4 * wide * tall))
+        compact[0] = False
+        blobs = compact[blob_labels] & mask
+        strokes = mask & ~opened & ~blobs
+        # Strokes run some way: a fill's ragged edge is not a line. An
+        # antialiased hairline is dotted, so gaps of a pixel or two are bridged.
+        joined = cv2.dilate(strokes.astype(np.uint8), np.ones((5, 5), np.uint8))
+        pieces, labels, stats, _ = cv2.connectedComponentsWithStats(joined, connectivity=8)
         reach = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
         runs = reach >= max(5, .02 * small.shape[1])
         runs[0] = False
-        found.append({"hex": hex_colour(np.median(small[mask], axis=0)),
+        # The paint itself: the group's most colourful fifth, not its
+        # antialiased blends into the land or the sea.
+        own = small[mask].astype(float)
+        chroma = own.max(axis=1) - own.min(axis=1)
+        own = own[chroma >= np.percentile(chroma, 80)]
+        found.append({"hex": hex_colour(own.mean(axis=0)),
                       "share": round(count / total, 5),
-                      "line_like": round(float(runs[labels].sum() / count), 3),
-                      "filled": round(float(opened.sum() / count), 3),
+                      "line_like": round(float((runs[labels] & strokes).sum() / count), 3),
+                      "filled": round(float(max(opened.sum(), blobs.sum()) / count), 3),
                       "on_land": round(float((mask & land_small).sum() / count), 3),
-                      "inland_fill": round(float((opened & inland_core).sum() / inland_cells), 5)})
+                      "inland_fill": round(float(((opened | blobs) & inland_core).sum() / inland_cells), 5)})
     found.sort(key=lambda row: row["share"], reverse=True)
     return found
+
+
+def _blend_of(shade: np.ndarray, paint: np.ndarray, ground: np.ndarray) -> bool:
+    """Whether ``shade`` lies between ``ground`` and ``paint``: the paint
+    thinned toward the ground, as an antialiased edge is."""
+    span = np.asarray(paint, float) - ground
+    length = float(np.linalg.norm(span))
+    if length < 40:
+        return False
+    offset = np.asarray(shade, float) - ground
+    t = float(offset @ span) / (length * length)
+    residual = float(np.linalg.norm(offset - t * span))
+    return .1 <= t <= 1.0 and residual <= max(16.0, .15 * length)
 
 
 def _watery(colour: Sequence[int]) -> bool:
@@ -257,8 +348,12 @@ def _pick_colours(picture: np.ndarray, land: np.ndarray, chosen: Mapping[str, An
     groups = colour_groups(picture, land)
     lined = sorted((row for row in groups if row["line_like"] >= LINE_LIKE),
                    key=lambda row: row["share"] * row["line_like"], reverse=True)
-    if not lined:
-        lined = [row for row in dark_lines(picture) if row["line_like"] >= LINE_LIKE]
+    if not any(_watery(parse_colour(row["hex"])) for row in lined):
+        # No blue lines: black rivers on light land come before a line in
+        # another colour, which on a river map is the basins drawn round
+        # them, a border or a road.
+        lined = [row for row in dark_lines(picture, _inland(np.asarray(land, bool)))
+                 if row["line_like"] >= LINE_LIKE] + lined
     watery = [row for row in lined if _watery(parse_colour(row["hex"]))]
     picked: Dict[str, Any] = {"candidates": groups}
     if chosen.get("river_colour"):
@@ -270,6 +365,8 @@ def _pick_colours(picture: np.ndarray, land: np.ndarray, chosen: Mapping[str, An
                          "narrow lines, and it has no dark lines on a light background. "
                          "Pick the colour your rivers are drawn in.")
     river_hue = _hue(picked["river"])
+    # Black or grey rivers have no hue of their own: any vivid line is apart.
+    river_grey = max(picked["river"]) - min(picked["river"]) <= 60
 
     def apart(row: Mapping[str, Any], *others: Optional[Sequence[int]]) -> bool:
         colour = np.asarray(parse_colour(row["hex"]), float)
@@ -285,7 +382,9 @@ def _pick_colours(picture: np.ndarray, land: np.ndarray, chosen: Mapping[str, An
         # the rivers' hue in another shade.
         # Filled areas inside the coastline in a colour of their own, but
         # not the ground itself (the colour covering most of the land).
-        filled = [row for row in groups if row["filled"] >= .5
+        filled = [row for row in groups if (row["filled"] >= .5
+                                            or (row["filled"] >= .25 and row["line_like"] < LINE_LIKE
+                                                and _watery(parse_colour(row["hex"]))))
                   and LAKE_INLAND_FILL[0] <= row["inland_fill"] < LAKE_INLAND_FILL[1]
                   and apart(row, picked["river"])
                   and (_watery(parse_colour(row["hex"]))
@@ -302,7 +401,7 @@ def _pick_colours(picture: np.ndarray, land: np.ndarray, chosen: Mapping[str, An
         # A second line-like colour well away from the water's hue: the
         # outlines of the basins, when the author drew them.
         others = [row for row in lined if apart(row, picked["river"], picked.get("lake"))
-                  and _hue_apart(_hue(parse_colour(row["hex"])), river_hue) > 15
+                  and (river_grey or _hue_apart(_hue(parse_colour(row["hex"])), river_hue) > 15)
                   and not _watery(parse_colour(row["hex"]))
                   and max(parse_colour(row["hex"])) - min(parse_colour(row["hex"])) > 60]
         picked["basin"] = parse_colour(others[0]["hex"]) if others else None
@@ -458,6 +557,41 @@ def _claimed(rgb: np.ndarray, colour: Sequence[int], rivals: Sequence[Optional[S
     return mask
 
 
+#: An antialiased pixel at least this far from the ground toward a line's
+#: ink is part of the line (a hairline is mostly such pixels).
+INK_BLEND = .3
+
+
+def _ink_blends(rgb: np.ndarray, ground: Sequence[float],
+                inks: Mapping[str, Optional[Sequence[int]]]) -> Dict[str, np.ndarray]:
+    """Pixels that are a blend of the ground and one of the line inks, at
+    least INK_BLEND of the way to the ink and lying close to the line
+    between the two: the paler edge and dotted body of a line drawn one pixel
+    wide and antialiased, which a colour tolerance takes for the ground. A
+    pixel near more than one such blend goes to the nearest."""
+    ground = np.asarray(ground, np.float32)
+    rows = {name: np.asarray(ink, np.float32) - ground for name, ink in inks.items() if ink is not None}
+    rows = {name: span for name, span in rows.items() if float(np.linalg.norm(span)) >= 80}
+    out = {name: np.zeros(rgb.shape[:2], bool) for name in inks}
+    if not rows:
+        return out
+    for start in range(0, rgb.shape[0], 256):
+        block = rgb[start:start + 256].astype(np.float32) - ground
+        best = np.full(block.shape[:2], np.inf, np.float32)
+        owner = np.full(block.shape[:2], -1, np.int8)
+        names = list(rows)
+        for index, name in enumerate(names):
+            span = rows[name]
+            length = float(np.linalg.norm(span))
+            t = (block @ span) / (length * length)
+            residual = np.linalg.norm(block - t[..., None] * span, axis=2)
+            fits = (t >= INK_BLEND) & (residual <= max(16.0, .12 * length)) & (residual < best)
+            best[fits], owner[fits] = residual[fits], index
+        for index, name in enumerate(names):
+            out[name][start:start + 256] = owner == index
+    return out
+
+
 def _inland(land: np.ndarray) -> np.ndarray:
     """Land and the water it encloses: a lake the main map already shows
     is still a lake, while water reaching the sheet's edge is the sea."""
@@ -482,8 +616,14 @@ def _inland_fills(painted: np.ndarray, inland: np.ndarray, size: int) -> np.ndar
     sliver = max(3, size // 3) | 1
     width = {False: sliver, True: size}
     kept = np.zeros(painted.shape, bool)
+    # A lake lying wholly inside the land is kept as drawn, however small:
+    # only paint reaching the coast can be a sliver of a misfitting sea.
+    coastal = np.zeros(pieces, bool)
+    coastal[np.unique(labels[painted & ~(cv2.erode(inland.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)])] = True
+    coastal[0] = False
+    kept |= painted & inland & ~sea_paint[labels] & ~coastal[labels]
     for is_sea in (False, True):
-        part = painted & inland & (sea_paint[labels] == is_sea)
+        part = painted & inland & (sea_paint[labels] == is_sea) & (coastal[labels] | is_sea)
         if part.any():
             disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (width[is_sea], width[is_sea]))
             kept |= cv2.morphologyEx(part.astype(np.uint8), cv2.MORPH_OPEN, disc) > 0
@@ -809,6 +949,41 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
                             tolerance) if picked.get("lake") is not None else np.zeros_like(river))
         basin_lines = (_claimed(picture, picked["basin"], [picked["river"], picked.get("lake"), *backdrops],
                                 tolerance) if picked.get("basin") is not None else np.zeros_like(river))
+    # A hairline drawn antialiased reads as dots of its colour with paler
+    # pixels between them, nearer the ground than the ink: those blends are
+    # the line too, and the gaps left are closed, so a one-pixel river is one
+    # line rather than a row of specks.
+    if land.any():
+        ground = (parse_colour(next((key for key, value in legend.items() if value == "land"), None))
+                  if legend else None)
+        if ground is None:
+            ground = np.median(picture[land], axis=0)
+        blends = _ink_blends(picture, ground, {"river": picked.get("river"), "basin": picked.get("basin")})
+        # Not at the coast: there the ground blends into the sea, which on a
+        # grey sea is exactly a half-inked black line. Nor in the sea's own
+        # colour. A river's mouth is joined to the coast below.
+        away = cv2.erode(land.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+        if sea.any():
+            sea_colour = np.median(picture[sea], axis=0).astype(np.int32)
+            away &= ((picture.astype(np.int32) - sea_colour) ** 2).sum(axis=2) > SAME_COLOUR ** 2
+        # Only beside the ink itself: a hairline's dots and their paler
+        # neighbours, not the pale rim of a lake that shares the blue.
+        beside = np.ones((3, 3), np.uint8)
+        off_lakes = ~(cv2.dilate(painted.astype(np.uint8), beside) > 0)
+        river |= (blends["river"] & away & off_lakes
+                  & (cv2.dilate(river.astype(np.uint8), beside) > 0))
+        basin_lines |= blends["basin"] & away & ~river
+    bridge = np.ones((3, 3), np.uint8)
+
+    def hairline(mask: np.ndarray) -> bool:
+        # Lines a pixel or two wide: almost nothing survives a 3 x 3 opening.
+        count = int(mask.sum())
+        return count > 0 and (cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, bridge) > 0).sum() < .3 * count
+
+    if hairline(river & land):
+        river = (cv2.morphologyEx(river.astype(np.uint8), cv2.MORPH_CLOSE, bridge) > 0) & ~painted
+    if hairline(basin_lines & land):
+        basin_lines = (cv2.morphologyEx(basin_lines.astype(np.uint8), cv2.MORPH_CLOSE, bridge) > 0) & ~river
     # Drawn wider than any river, the river colour is a lake.
     size = int(np.clip(round(short * LAKE_WIDTH_SHARE), 5, 41)) | 1
     disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
@@ -820,7 +995,9 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
         # closing would join them into a band along every river.
         painted = (cv2.morphologyEx(painted.astype(np.uint8), cv2.MORPH_CLOSE,
                                     np.ones((3, 3), np.uint8)) > 0) & ~river
-        lakes |= _area_specks(_inland_fills(painted, inland, size), max(9, size * size // 2))
+        # A lake in its own paint that outlasts the sliver opening is a lake,
+        # however small: a map's ponds are a few pixels across.
+        lakes |= _area_specks(_inland_fills(painted, inland, size), max(9, (max(3, size // 3) | 1) ** 2))
     speck = max(3, int(round(.006 * width)))
     count, labels, stats, _ = cv2.connectedComponentsWithStats(
         (river & ~lakes).astype(np.uint8), connectivity=8)

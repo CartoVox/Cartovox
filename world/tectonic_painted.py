@@ -220,6 +220,29 @@ def _small(rgb: np.ndarray, width: int) -> np.ndarray:
     return cv2.resize(rgb, (width, height), interpolation=cv2.INTER_AREA)
 
 
+def small_keeping_lines(rgb: np.ndarray, width: int) -> np.ndarray:
+    """The picture at most ``width`` across, each block of pixels standing as
+    its most unlike pixel: a one-pixel, antialiased line survives the
+    reduction in its own colour, where averaging fades it into the ground
+    (a black hairline on white becomes a pale grey dotted run)."""
+    if rgb.shape[1] <= width:
+        return rgb
+    k = int(np.ceil(rgb.shape[1] / width))
+    rows, cols = (rgb.shape[0] // k) * k, (rgb.shape[1] // k) * k
+    if rows < k:
+        return _small(rgb, width)
+    out = np.empty((rows // k, cols // k, 3), np.uint8)
+    band = max(1, 4096 // k)  # block rows a pass, so a huge picture is read in strips
+    for top in range(0, rows // k, band):
+        part = rgb[top * k:min(rows, (top + band) * k), :cols].astype(np.int16)
+        n = part.shape[0] // k
+        blocks = part.reshape(n, k, cols // k, k, 3).transpose(0, 2, 1, 3, 4).reshape(n, cols // k, k * k, 3)
+        apart = ((blocks - blocks.mean(axis=2, keepdims=True)) ** 2).sum(axis=3)
+        pick = apart.argmax(axis=2)[..., None, None]
+        out[top:top + n] = np.take_along_axis(blocks, pick, axis=2)[:, :, 0, :]
+    return out
+
+
 def line_colours(rgb: np.ndarray, limit: int = 5) -> List[Dict[str, Any]]:
     """Vivid colours in the picture, most line-like first.
 
@@ -270,27 +293,37 @@ def line_colours(rgb: np.ndarray, limit: int = 5) -> List[Dict[str, Any]]:
     return found
 
 
-def dark_lines(rgb: np.ndarray) -> List[Dict[str, Any]]:
+def dark_lines(rgb: np.ndarray, light: Optional[np.ndarray] = None) -> List[Dict[str, Any]]:
     """Black or dark lines on an otherwise light picture, as a line colour
     candidate (none when the picture is not light, or the dark lies in
-    filled areas rather than strokes).
+    filled areas rather than strokes). ``light``, when given, is where the
+    picture should be light (the land of a river map whose sea is grey).
 
     Read only when no vivid colour lies in strokes: on a coloured render,
     dark coastlines and lettering are not the plate lines."""
     import cv2
-    small = _small(rgb, 1024)
+    small = small_keeping_lines(rgb, 1024)
     value = small.max(axis=2)
     dark = value < DARK_VALUE
-    if not .0005 < dark.mean() < .15 or float(np.median(value)) < LIGHT_VALUE:
+    area = np.ones(dark.shape, bool)
+    if light is not None:
+        area = cv2.resize(np.asarray(light, np.uint8), (dark.shape[1], dark.shape[0]),
+                          interpolation=cv2.INTER_NEAREST) > 0
+        if not area.any():
+            return []
+    if not .0005 < dark[area].mean() < .15 or float(np.median(value[area])) < LIGHT_VALUE:
         return []
     size = max(5, int(round(small.shape[1] * STROKE_WIDTH_SHARE)) | 1)
     disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
     strokes = dark & ~(cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_OPEN, disc) > 0)
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(strokes.astype(np.uint8), connectivity=8)
+    # An antialiased hairline is a dotted run of dark pixels: a stroke is
+    # measured with its gaps of a pixel or two bridged.
+    joined = cv2.dilate(strokes.astype(np.uint8), np.ones((5, 5), np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(joined, connectivity=8)
     reach = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
     runs = reach >= max(5, .02 * small.shape[1])
     runs[0] = False
-    strokes = runs[labels]
+    strokes = runs[labels] & strokes
     if not strokes.any():
         return []
     return [{"hex": hex_colour(np.median(small[strokes], axis=0)), "share": round(float(dark.mean()), 5),

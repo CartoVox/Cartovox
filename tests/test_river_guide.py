@@ -338,3 +338,46 @@ def test_worlds_without_author_rivers_are_left_alone():
     grid, z, land = _ground()
     out, report = river_guide.shape_ground(grid, z, land, [], {"lakes": [], "basins": []})
     assert np.array_equal(out, z) and report["networks"] == 0
+
+
+def _hairline_guide():
+    """Black one-pixel rivers, red basin outlines and small blue lakes on
+    white land in a grey sea, drawn large and reduced so every line is
+    antialiased, then compressed: a river map exported from another tool."""
+    scale, width, height = 4, 480, 320
+    sea, land = (111, 111, 111), (255, 255, 255)
+    big = Image.new("RGB", (width * scale, height * scale), sea)
+    draw = ImageDraw.Draw(big)
+    draw.ellipse([60 * scale, 40 * scale, 420 * scale, 290 * scale], fill=land)
+    trunks = [[(70, 165), (140, 160), (210, 150), (260, 120), (300, 90)],
+              [(140, 160), (150, 210), (175, 250)],
+              [(210, 150), (230, 200), (280, 230), (330, 250)],
+              [(260, 120), (330, 140), (380, 170)]]
+    for line in trunks:
+        draw.line([(x * scale, y * scale) for x, y in line], fill=(0, 0, 0), width=scale)
+    for line in ([(240, 30), (240, 300)], [(50, 110), (430, 110)]):
+        draw.line([(x * scale, y * scale) for x, y in line], fill=(220, 30, 30), width=scale)
+    for x, y in ((300, 90), (380, 170)):
+        draw.ellipse([(x - 6) * scale, (y - 4) * scale, (x + 6) * scale, (y + 4) * scale], fill=(0, 0, 255))
+    small = big.resize((width, height), Image.Resampling.LANCZOS)
+    stream = io.BytesIO()
+    small.save(stream, format="WEBP", quality=80)
+    coast = Image.new("RGB", (width, height), (30, 60, 140))
+    ImageDraw.Draw(coast).ellipse([60, 40, 420, 290], fill=(230, 220, 190))
+    return _png(coast), stream.getvalue()
+
+
+def test_hairline_black_rivers_with_red_basins_and_small_lakes_are_read_by_themselves():
+    coast, guide = _hairline_guide()
+    review = iw.inspect(coast, "coast.png", kind="land-water",
+                        guides={"rivers": {"data": guide, "filename": "rivers.webp"}})
+    assert not review["guides"]["errors"]
+    report = review["guides"]["layers"]["rivers"]
+    river = [int(report["river_colour"][i:i + 2], 16) for i in (1, 3, 5)]
+    lake = [int(report["lake_colour"][i:i + 2], 16) for i in (1, 3, 5)]
+    basin = [int(report["basin_colour"][i:i + 2], 16) for i in (1, 3, 5)]
+    assert max(river) < 110 and max(river) - min(river) < 30          # black
+    assert lake[2] > 150 and lake[2] > lake[0] + 60                    # blue
+    assert basin[0] > 120 and basin[0] > basin[1] + 50                 # red
+    assert report["river_count"] >= 3 and report["lake_count"] == 2
+    assert report["basin_count"] >= 3
