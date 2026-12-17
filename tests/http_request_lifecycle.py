@@ -1,5 +1,6 @@
 """Drain real HTTP handlers before a fixture removes their temporary data."""
 from contextlib import contextmanager
+import selectors
 import threading
 
 
@@ -25,6 +26,7 @@ class RequestLifecycle:
 
         def tracked_handler(request, address):
             try:
+                self._await_request(request)
                 handle(request, address)
             finally:
                 self._finished()
@@ -32,6 +34,26 @@ class RequestLifecycle:
         server.process_request = tracked_dispatch
         server.process_request_thread = tracked_handler
         return self
+
+    def _await_request(self, request):
+        """A connection the browser opened but has sent nothing on (a
+        preconnect, or a spare it kept after the page left) is no read: it
+        does not hold up a drain while it waits. WebKit leaves one open after
+        a burst of region tiles, which held every drain to its timeout. Bytes
+        that arrive during a cleanup wait for it like a new dispatch does."""
+        with selectors.DefaultSelector() as waiting:
+            waiting.register(request, selectors.EVENT_READ)
+            if waiting.select(0):
+                return
+            with self._condition:
+                self._active -= 1
+                self._condition.notify_all()
+            try:
+                waiting.select()
+            finally:
+                with self._condition:
+                    self._condition.wait_for(lambda: not self._paused)
+                    self._active += 1
 
     def _finished(self):
         with self._condition:

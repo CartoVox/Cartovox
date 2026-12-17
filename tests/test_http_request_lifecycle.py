@@ -118,6 +118,25 @@ def test_a_drain_timeout_resumes_dispatch_without_removing_data():
             release.set()
 
 
+def test_an_idle_connection_does_not_hold_up_cleanup_and_its_late_read_waits_for_it():
+    """A browser's spare connection with no request on it is not a read in
+    flight; a request sent on it during cleanup waits for cleanup to end."""
+    import socket
+    import time
+    handled = threading.Event()
+    with serving(lambda _path: handled.set()) as (address, lifecycle):
+        idle = socket.create_connection(address, timeout=3)
+        try:
+            time.sleep(0.2)  # the server has accepted it and is waiting
+            with lifecycle.quiesce(timeout=1):
+                idle.sendall(b'GET /late HTTP/1.0\r\n\r\n')
+                assert not handled.wait(0.2)
+            assert handled.wait(3)
+            assert idle.recv(64).startswith(b'HTTP/1.0 200')
+        finally:
+            idle.close()
+
+
 def test_recovery_fixture_outlives_browser_diagnostics_and_only_cleans_its_world(tmp_path):
     import os
     from pathlib import Path

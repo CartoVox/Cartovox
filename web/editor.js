@@ -1812,8 +1812,12 @@ class MapEditor {
         .contains('is-minimized');
       const label = minimized ? 'Show controls' : 'Hide controls';
       const words = minimize.querySelector('.sculpt-fold-label') || minimize;
-      words.textContent = editorText(label);
-      words.dataset.i18n = label;
+      // Only when it changes: a control committed by this very press (a
+      // typed target blurring) lands here between mousedown and mouseup, and
+      // WebKit drops the click when the text node it pressed is replaced.
+      const text = editorText(label);
+      if (words.textContent !== text) words.textContent = text;
+      if (words.dataset.i18n !== label) words.dataset.i18n = label;
       minimize.setAttribute('aria-pressed', String(Boolean(minimized)));
       // Folded to the rail at desktop widths the button is an icon, so
       // its tooltip carries the name.
