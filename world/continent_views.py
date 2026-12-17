@@ -98,6 +98,10 @@ VIEWS: Dict[str, Dict[str, Any]] = {
     "seismic_hazard": {"title": "Seismic hazard", "fields": ("_seismic", "elevation", "land")},
     "tsunami_exposure": {"title": "Tsunami exposure", "fields": ("_tsunami", "elevation",
                                                                  "land")},
+    # Tree crowns over the bare ground close up (world/tree_canopy.py, FK-7).
+    "tree_canopy": {"title": "Tree canopy", "fields": ("_canopy", "_canopy_ground", "biome_id",
+                                                       "elevation", "land"),
+                    "group": "life_society"},
 }
 
 #: The views drawn from the surface a continent classifies once its water is
@@ -105,7 +109,8 @@ VIEWS: Dict[str, Dict[str, Any]] = {
 #: no surface yet (R3), so its viewer leaves them out.
 SURFACE_VIEWS = frozenset((
     "natural_colour", "biomes", "vegetation_types", "soils", "soil_fertility", "glacial",
-    "resources", "karst", "volcanoes", "farming", "seismic_hazard", "tsunami_exposure"))
+    "resources", "karst", "volcanoes", "farming", "seismic_hazard", "tsunami_exposure",
+    "tree_canopy"))
 
 #: Which of the World map's catalogue views each continent view stands for.
 #: A catalogue view not named here is not on continent maps yet.
@@ -330,6 +335,13 @@ def _derive(world_dir: str, number: int, rev: str, name: str) -> np.ndarray:
                            _frame(world_dir, number).radius_km)
     if name == "_satellite":
         return satellite_albedo(arrays(world_dir, number, NATURAL_FIELDS, rev))
+    if name in ("_canopy", "_canopy_ground"):
+        from . import tree_canopy
+        fields = arrays(world_dir, number, CANOPY_FIELDS, rev)
+        frame = _frame(world_dir, number)
+        if name == "_canopy":
+            return tree_canopy.cover(fields, frame.cell_km)
+        return tree_canopy.ground_rgb(fields, frame.radius_km)
     if name == "_vegetation":
         from .vegetation_types import classify_arrays
         fields = arrays(world_dir, number, VEGETATION_FIELDS, rev)
@@ -362,6 +374,8 @@ NATURAL_FIELDS = ("biome_id", "canopy", "elevation", "land", "lake", "is_river",
                   "temp_annual")
 VEGETATION_FIELDS = ("land", "elevation", "biome_id", "temp_coldest", "temp_warmest",
                      "precip_annual", "canopy", *(f"season_{s}_precip_mm" for s in SEASONS))
+#: What the Tree canopy's cover and bare ground read (world/tree_canopy.py).
+CANOPY_FIELDS = NATURAL_FIELDS
 
 
 def natural_rgb(fields: Mapping[str, np.ndarray], radius_km: float) -> np.ndarray:
@@ -1265,11 +1279,18 @@ def _field_names(view: str, season: Optional[str]) -> Tuple[str, ...]:
 def colour(view: str, values: Mapping[str, np.ndarray], land: np.ndarray, shade: np.ndarray,
            season: Optional[str] = None, *, style: str = "natural",
            scale: Optional[Tuple[float, float]] = None,
-           shallows: str = "glow", biome_tint: Optional[tuple] = None) -> np.ndarray:
+           shallows: str = "glow", biome_tint: Optional[tuple] = None,
+           canopy_opacity: Optional[int] = None) -> np.ndarray:
     """RGB (0..255, float) of sampled fields for one view; ``scale`` is a
     :data:`STRETCHED` view's range on this map (:func:`stretched_range`).
     Relief colours its sea by the World map's Shallows choice, from
-    ``_sea_floor`` (a softened sea floor) where the caller samples one."""
+    ``_sea_floor`` (a softened sea floor) where the caller samples one.
+    The Tree canopy draws its crowns where ``values["_canopy_at"]`` holds
+    the pixels' places (world/tree_canopy.py ``paint``), at
+    ``canopy_opacity`` percent."""
+    if view == "tree_canopy":
+        from .tree_canopy import paint
+        return paint(values, land, shade, opacity=canopy_opacity)
     lit = (0.62 + 0.5 * shade)[..., None]
     if view == "relief" and style == "shaded_atlas" and "_atlas_aux" in values:
         from .shaded_atlas import colour_relief
@@ -1458,11 +1479,13 @@ def _refined_key(world_dir, number, rev, detail, level, x, y, halo):
 def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: int, *,
                 season: Optional[str] = None, rev: Optional[str] = None,
                 variant: Optional[str] = None, choices=None,
-                biome_tint: Optional[tuple] = None) -> bytes:
+                biome_tint: Optional[tuple] = None,
+                canopy_opacity: Optional[int] = None) -> bytes:
     """One tile of a view as PNG bytes: the views here by their own rules,
     every other catalogue view and style by the World map's painters
     (world/continent_catalog.py). ``choices`` are the World map key's
-    (continent_catalog.Choices); the views here honour its class filter."""
+    (continent_catalog.Choices); the views here honour its class filter.
+    ``canopy_opacity`` (percent) is the Tree canopy's alone."""
     from PIL import Image
     record = _record(world_dir, number)
     rev = rev or revision(world_dir, number, record)
@@ -1480,6 +1503,11 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     # already kept for this look.
     if biome_tint:
         key = key + (("biome_tint", biome_tint),)
+    canopy = view == "tree_canopy"
+    if canopy:
+        from . import tree_canopy
+        canopy_opacity = tree_canopy.parse_opacity(canopy_opacity)
+        key = key + (("tree_canopy", tree_canopy.VERSION, canopy_opacity),)
     hit = _cached(key)
     if hit is not None:
         return hit
@@ -1528,13 +1556,17 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         space = arrays(world_dir, number, ("_airless",), rev)["_airless"]
         if space.any():
             sampled["_airless"] = strip_at(space, rows, cols)
+    if canopy:
+        # The crowns are placed by position on the frame (world/tree_canopy.py).
+        sampled["_canopy_at"] = (rows, cols, window["scale"],
+                                 tree_canopy.seed(world_dir, ("continent", int(number))))
     if satellite:
         rgb = satellite_colour(sampled, land)
     else:
         scale = (continent_range(world_dir, number, view, season, rev)
                  if view in STRETCHED else None)
         rgb = colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale,
-                     shallows=shallows, biome_tint=biome_tint)
+                     shallows=shallows, biome_tint=biome_tint, canopy_opacity=canopy_opacity)
         if include is not None:
             rgb = hide_classes(world_dir, view, rgb, sampled[class_field(view)], land,
                                sampled["_shade"], include)
@@ -1853,6 +1885,9 @@ def native_key(view: str, season: Optional[str], values: Mapping[str, np.ndarray
     elif view == "natural_colour":
         from .natural_colour import COLOUR_KEY
         out["entries"] = [[row["colour"], row["label"]] for row in COLOUR_KEY]
+    elif view == "tree_canopy":
+        from .tree_canopy import key_entries
+        out["entries"] = key_entries()
     elif view == "plates":
         plates = _present(values["plate_id"], np.ones(land.shape, dtype=bool))
         # A label with a value to fill in carries it, so the key reads in the

@@ -1629,7 +1629,8 @@ def viewer(world_dir: str, native: Mapping[str, Mapping[str, Any]],
     # ``own``: drawn by the viewer's own rules from the step or level that
     # suits each zoom (the rest are worked out on the map's whole frame).
     rows = [{"id": key, "title": spec["title"], "seasonal": bool(spec.get("seasonal")),
-             "group": group_of.get(key, "terrain"), "detail": FINE, "own": True}
+             "group": spec.get("group") or group_of.get(key, "terrain"), "detail": FINE,
+             "own": True}
             for key, spec in native.items()]
     for row in rows:
         if row["id"] in CLASS_FILTERS:

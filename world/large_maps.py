@@ -832,13 +832,28 @@ def _window(rows: np.ndarray, cols: np.ndarray, frame) -> Tuple[int, int, int, i
     return r0, r1, c0, c1
 
 
+def canopy_at(subject, view: str, rows: np.ndarray, cols: np.ndarray, scale: float):
+    """Where the Tree canopy's crowns are drawn on a block of pixels (its
+    places on the subject's frame and pixels a cell, with the crowns' seed:
+    world/tree_canopy.py ``paint``), as the map's tiles place them; None for
+    any other view."""
+    if view != "tree_canopy":
+        return None
+    from .tree_canopy import seed
+    number = getattr(subject, "number", None)
+    ident = ("continent", int(number)) if number is not None else ("region", subject.rid)
+    return (np.asarray(rows, dtype=float), np.asarray(cols, dtype=float), float(scale),
+            seed(subject.world_dir, ident))
+
+
 def paint_tile(fields: Mapping[str, np.ndarray], window: Tuple[int, int, int, int],
                rows: np.ndarray, cols: np.ndarray, layout: Layout, view: str,
                season: Optional[str], style: str, *, world_dir: Optional[str] = None,
-               include=None) -> np.ndarray:
+               include=None, at=None) -> np.ndarray:
     """One block of pixels (``rows`` by ``cols`` cell positions) of a view,
     RGB uint8, from fields read over ``window``; ``include`` the World map
-    key's classes shown (continent_views.hide_classes)."""
+    key's classes shown (continent_views.hide_classes); ``at`` the Tree
+    canopy's crowns' places (:func:`canopy_at`)."""
     r0, _r1, c0, _c1 = window
     lr, lc = rows - r0, cols - c0
     sampled = {}
@@ -851,6 +866,8 @@ def paint_tile(fields: Mapping[str, np.ndarray], window: Tuple[int, int, int, in
                                       for k in range(value.shape[2])], axis=-1)
         else:
             sampled[name] = cv.sample(value, lr, lc)
+    if at is not None:
+        sampled["_canopy_at"] = at
     return paint_sampled(sampled, view, season, style, world_dir=world_dir, include=include)
 
 
@@ -982,7 +999,8 @@ def _raster_tiles(subject: Subject, layout: Layout, view: str, season: Optional[
                 # Read once a chunk, and only where Standard draws it.
                 fields = subject.cells(names, window) if fields is None else fields
                 rgb = paint_tile(fields, window, rows, tile_cols, layout, view, season, style,
-                                 world_dir=subject.world_dir, include=include)
+                                 world_dir=subject.world_dir, include=include,
+                                 at=canopy_at(subject, view, rows, tile_cols, layout.scale))
             yield tx, rgb
 
 
@@ -996,6 +1014,9 @@ def _finer_tile(subject: Subject, layout: Layout, view: str, season: Optional[st
     sampled = finer(view, season, names, rows, cols, layout.scale)
     if sampled is None:
         return None
+    at = canopy_at(subject, view, rows, cols, layout.scale)
+    if at is not None:
+        sampled["_canopy_at"] = at
     return paint_sampled(sampled, view, season, subject.map_style, world_dir=subject.world_dir,
                          include=getattr(subject.choices, "include", None))
 
@@ -1018,7 +1039,8 @@ def raster_block(subject: Subject, layout: Layout, view: str, season: Optional[s
         fields = subject.cells(names, window)
         rgb = paint_tile(fields, window, rows, cols, layout, view, season, subject.map_style,
                          world_dir=subject.world_dir,
-                         include=getattr(subject.choices, "include", None))
+                         include=getattr(subject.choices, "include", None),
+                         at=canopy_at(subject, view, rows, cols, layout.scale))
     return _with_edge(subject, layout, rows, x0, rgb)
 
 

@@ -977,6 +977,9 @@
       blueprint: { ink: 'rgba(214, 232, 255, 0.95)', paper: 'rgba(18, 52, 102, 0.9)', rule: 'rgba(150, 196, 255, 0.86)' },
       telemetry: { ink: 'rgba(140, 255, 206, 0.95)', paper: 'rgba(8, 28, 24, 0.9)', rule: 'rgba(80, 220, 170, 0.82)' },
     });
+    // The Tree canopy view's opacity, in percent (world/tree_canopy.py).
+    const CANOPY_VIEW = 'tree_canopy';
+    const CANOPY_OPACITY = Object.freeze({ min: 10, max: 100, step: 5, fallback: 70 });
     let submapLook = readStoredLook();
     let pendingJumpWorld = '';
     // A world opened out of sight (the app's quiet reopen at start, behind
@@ -1426,6 +1429,20 @@
             <div class="map-political-list">
               <p class="side-note">${escapeHtml(t('These sliders tint the Biomes view. The saved world stays as it is.'))}</p>
               ${BIOME_TINTS.map(([id, label]) => `<label class="continent-tint"><span>${escapeHtml(t(label))}</span><input type="range" min="0" max="100" value="100" data-biome-tint="${id}" aria-label="${escapeHtml(t(label))}"></label>`).join('')}
+            </div>
+          </details>
+          <details class="map-political-fold continent-canopy" id="continent-canopy">
+            <summary><strong class="map-political-title">${escapeHtml(t('Tree canopy'))}</strong></summary>
+            <div class="map-political-list continent-canopy-controls">
+              <p class="side-note">${escapeHtml(t('Close up, tree crowns from this map’s tree, shrub and grass cover, thinner on steep ground and along streams. The saved world stays as it is.'))}</p>
+              <button type="button" class="text-btn" id="continent-canopy-show" aria-pressed="false"
+                      data-tip="Show this map’s Tree canopy view; press again for the view you had.">${escapeHtml(t('Show tree canopy'))}</button>
+              <label class="continent-tint" for="continent-canopy-opacity">
+                <span class="continent-canopy-label"><span>${escapeHtml(t('Canopy opacity'))}</span>
+                  <output id="continent-canopy-value" for="continent-canopy-opacity"></output></span>
+                <input type="range" id="continent-canopy-opacity" min="${CANOPY_OPACITY.min}" max="${CANOPY_OPACITY.max}"
+                       step="${CANOPY_OPACITY.step}" value="${CANOPY_OPACITY.fallback}" aria-label="${escapeHtml(t('Canopy opacity'))}">
+              </label>
             </div>
           </details>
           <p class="side-note continent-appearance-note">${escapeHtml(t('The World map’s detail, sharpening, detail preview, time strip, lettering and symbols wait on the World map; this map’s finer detail is in the line at the top right, and its symbols are drawn on its large map and Render Studio sheet.'))}</p>
@@ -2291,8 +2308,11 @@
 
     function setView(view, season = null, projection = undefined) {
       if (!open || !open.info.views.some(row => row.id === view)) return;
+      // The view before the canopy, for its button's way back.
+      if (view === CANOPY_VIEW && open.view !== CANOPY_VIEW) open.beforeCanopy = open.view;
       open.view = view;
       open.season = open.info.views.find(row => row.id === view)?.seasonal ? season : null;
+      syncCanopy();
       if (projection !== undefined) open.projection = open.info.disc || open.info.frame?.sheet ? 'laea' : projection || 'laea';
       syncBar();
       markLibrary();
@@ -2493,7 +2513,34 @@
         const number = Math.round(Number(parsed && parsed.tints ? parsed.tints[index] : NaN));
         return number >= 0 && number <= 100 ? number : 100;
       });
-      return { theme, names, tints };
+      return { theme, names, tints, canopy: canopyOpacity(parsed && parsed.canopy) };
+    }
+
+    /* An opacity held to the slider's range and steps; the default when
+       none or an unreadable one is given. */
+    function canopyOpacity(value) {
+      const number = Number(value);
+      if (value == null || value === '' || !Number.isFinite(number)) return CANOPY_OPACITY.fallback;
+      const stepped = Math.round(number / CANOPY_OPACITY.step) * CANOPY_OPACITY.step;
+      return Math.max(CANOPY_OPACITY.min, Math.min(CANOPY_OPACITY.max, stepped));
+    }
+
+    /* The Tree canopy's opacity on its tiles' addresses (`view`: the view
+       a tile shows); every other view's address is as it was. */
+    function canopyQuery(view) {
+      return view === CANOPY_VIEW ? `&co=${submapLook.canopy}` : '';
+    }
+
+    function syncCanopy() {
+      const slider = el('continent-canopy-opacity');
+      if (slider) slider.value = String(submapLook.canopy);
+      const shown = el('continent-canopy-value');
+      if (shown) shown.textContent = localeNumber(submapLook.canopy / 100, { style: 'percent' });
+      const button = el('continent-canopy-show');
+      if (!button) return;
+      const offered = Boolean(open?.info?.views?.some(row => row.id === CANOPY_VIEW));
+      button.hidden = !offered;
+      button.setAttribute('aria-pressed', String(open?.view === CANOPY_VIEW));
     }
 
     function writeLook() {
@@ -2511,6 +2558,7 @@
         const index = BIOME_TINTS.findIndex(([id]) => id === slider.dataset.biomeTint);
         if (index >= 0) slider.value = String(submapLook.tints[index]);
       }
+      syncCanopy();
     }
 
     /* Strengths below 100 tint only the Biomes view. All at 100 is the
@@ -3118,7 +3166,7 @@
       warmed = key;
       const base = `/api/worlds/${encodeURIComponent(ahead.world)}/continent-tile?number=${body.number}`;
       const look = appearanceQuery();
-      const picture = `&view=${encodeURIComponent(catalogue.view)}${catalogue.season ? `&season=${catalogue.season}` : ''}${look}`;
+      const picture = `&view=${encodeURIComponent(catalogue.view)}${catalogue.season ? `&season=${catalogue.season}` : ''}${look}${canopyQuery(catalogue.view)}`;
       for (const tile of tiles) {
         const at = `${base}&level=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${body.revision}`;
         win.fetch(`${at}${picture}`, { priority: 'low' }).catch(() => {});
@@ -3776,8 +3824,8 @@
       // is a new address for it too.
       if (kind === 'geography') return `${base}&kind=geography${appearanceQuery()}`;
       // The right of Compare's divider: its own view, on its defaults.
-      if (side) return `${base}&view=${encodeURIComponent(side.view)}${appearanceQuery()}`;
-      return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}${appearanceQuery()}${biomeTintQuery()}`;
+      if (side) return `${base}&view=${encodeURIComponent(side.view)}${appearanceQuery()}${canopyQuery(side.view)}`;
+      return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}${appearanceQuery()}${biomeTintQuery()}${canopyQuery(open.view)}`;
     }
 
     /* The World map's look as its tiles are drawn in: a new look (the
@@ -3806,7 +3854,11 @@
        tiles lands (followUpdate). */
     function pictureKey(place) {
       const tint = place.startsWith('coast|') || place.startsWith('compare|') ? '' : biomeTintQuery();
-      return `${place}|${detailQuery()}|${open.info.revision}${tint ? `|${tint}` : ''}`;
+      // A new opacity is a new picture; the place's last one stands in
+      // until it comes, so the canopy fades without the map going blank.
+      const canopy = place.startsWith(`${CANOPY_VIEW}|`) || place.startsWith(`compare|${CANOPY_VIEW}|`)
+        ? canopyQuery(CANOPY_VIEW) : '';
+      return `${place}|${detailQuery()}|${open.info.revision}${tint ? `|${tint}` : ''}${canopy}`;
     }
 
     /* A tile's place (what it shows, and where) and the detail it is drawn
@@ -6387,9 +6439,9 @@
           + `&${current.region ? 'z' : 'level'}=${level}&x=${x}&y=${y}&rev=${info.revision}${detailQuery()}`;
         // The view on screen keeps its key's choices; another its defaults.
         if (view === current.view && (!seasonal.has(view) || season === current.season)) {
-          return `${base}&view=${encodeURIComponent(view)}${current.season ? `&season=${current.season}` : ''}${choicesQuery()}${appearanceQuery()}`;
+          return `${base}&view=${encodeURIComponent(view)}${current.season ? `&season=${current.season}` : ''}${choicesQuery()}${appearanceQuery()}${canopyQuery(view)}`;
         }
-        return `${base}&view=${encodeURIComponent(view)}${seasonal.has(view) ? `&season=${encodeURIComponent(season)}` : ''}${appearanceQuery()}`;
+        return `${base}&view=${encodeURIComponent(view)}${seasonal.has(view) ? `&season=${encodeURIComponent(season)}` : ''}${appearanceQuery()}${canopyQuery(view)}`;
       };
       const pyramid = { tile_size: info.tile_size, base_pixels_per_cell: info.base_pixels_per_cell,
         max_level: info.max_level, width: info.frame.width, height: info.frame.height };
@@ -6852,6 +6904,21 @@
         submapLook.names = event.target.value === 'border' ? 'border' : 'map';
         writeLook();
         draw();
+      });
+      el('continent-canopy-show').addEventListener('click', () => {
+        if (!open) return;
+        if (open.view === CANOPY_VIEW) setView(open.beforeCanopy || 'relief');
+        else setView(CANOPY_VIEW);
+      });
+      let canopyTimer = 0;
+      el('continent-canopy-opacity').addEventListener('input', event => {
+        submapLook.canopy = canopyOpacity(event.target.value);
+        writeLook();
+        syncCanopy();
+        win.clearTimeout(canopyTimer);
+        canopyTimer = win.setTimeout(() => {
+          if (open?.view === CANOPY_VIEW || open?.compare?.view === CANOPY_VIEW) draw();
+        }, 120);
       });
       // The map swallows pointer events for panning; keep the stage's own.
       // A card's place actions are carried by place-actions.js's listener

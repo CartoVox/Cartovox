@@ -262,6 +262,19 @@ def _derived(fields: Dict[str, np.ndarray], names: Sequence[str], cell_km: float
         fields["_natural"] = rgb
     if "_satellite" in names:
         fields["_satellite"] = cv.satellite_albedo(fields)
+    if "_canopy" in names or "_canopy_ground" in names:
+        # The Tree canopy's cover and bare ground (world/tree_canopy.py).
+        from . import tree_canopy
+        if "_canopy" in names:
+            fields["_canopy"] = tree_canopy.cover(fields, cell_km)
+        if "_canopy_ground" in names:
+            ground = tree_canopy.ground_rgb(fields, radius_km)
+            if fields.get("_dead_water"):
+                from .home_fate import paint_dead_water, paint_stage
+                paint_stage(ground, fields["_fate_stage"])
+                paint_dead_water(ground, fields["land"].astype(bool), fields.get("lake"),
+                                 fields.get("is_river"))
+            fields["_canopy_ground"] = ground
     if "_vegetation" in names:
         from .vegetation_types import classify_arrays
         fields["_vegetation"] = classify_arrays(
@@ -275,7 +288,8 @@ def _derived(fields: Dict[str, np.ndarray], names: Sequence[str], cell_km: float
 
 #: What each drawn field is drawn from.
 _INPUTS = {"_natural": cv.NATURAL_FIELDS, "_satellite": cv.NATURAL_FIELDS,
-           "_vegetation": cv.VEGETATION_FIELDS, "_lake_sign": cv.LAKE_FIELDS}
+           "_vegetation": cv.VEGETATION_FIELDS, "_lake_sign": cv.LAKE_FIELDS,
+           "_canopy": cv.CANOPY_FIELDS, "_canopy_ground": cv.CANOPY_FIELDS}
 #: Measured on the first step's whole frame (``_hazards``).
 _HAZARDS = ("_seismic", "_tsunami")
 
@@ -594,10 +608,12 @@ def _step_tile_parts(world_dir: str, rid: str, level: str, rev: str, plan, sf: r
 def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int, y: int, *,
                 season: Optional[str] = None, rev: Optional[str] = None,
                 variant: Optional[str] = None, choices=None,
-                biome_tint: Optional[tuple] = None) -> bytes:
+                biome_tint: Optional[tuple] = None,
+                canopy_opacity: Optional[int] = None) -> bytes:
     """One tile of a view as PNG bytes: the continent views' own rules, or
     for every other catalogue view and style the World map's painters
-    (world/continent_catalog.py), with the World map key's ``choices``."""
+    (world/continent_catalog.py), with the World map key's ``choices``.
+    ``canopy_opacity`` (percent) is the Tree canopy's alone."""
     from PIL import Image
     from .presentation import look
     plan, _record = _plan(world_dir, rid, level)
@@ -614,6 +630,11 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
            include, disc and disc.get("edge"), detail and detail["revision"], z, x, y)
     if biome_tint:
         key = key + (("biome_tint", biome_tint),)
+    canopy = view == "tree_canopy"
+    if canopy:
+        from . import tree_canopy
+        canopy_opacity = tree_canopy.parse_opacity(canopy_opacity)
+        key = key + (("tree_canopy", tree_canopy.VERSION, canopy_opacity),)
     hit = _cached(key)
     if hit is not None:
         return hit
@@ -644,13 +665,17 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
         space = frame_airless(world_dir, finest.frame, rows, cols)
         if space is not None:
             sampled["_airless"] = space
+    if canopy:
+        # The crowns are placed by position on the frame (world/tree_canopy.py).
+        sampled["_canopy_at"] = (rows, cols, window["scale"],
+                                 tree_canopy.seed(world_dir, ("region", rid)))
     if satellite:
         rgb = cv.satellite_colour(sampled, land)
     else:
         scale = (region_range(world_dir, rid, level, view, season, rev)
                  if view in cv.STRETCHED else None)
         rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale,
-                        shallows=shallows, biome_tint=biome_tint)
+                        shallows=shallows, biome_tint=biome_tint, canopy_opacity=canopy_opacity)
         if include is not None:
             rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
                                   sampled["_shade"], include)

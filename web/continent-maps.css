@@ -184,6 +184,14 @@ body.continent-map-open #app #tab-studio #map-viewport > .map-dock-resolution { 
   width: 100%; min-width: 0;
   font: 400 var(--text-xs)/1.35 var(--sans);
 }
+/* The Tree canopy's way in and its opacity (world/tree_canopy.py). */
+#app .continent-canopy-controls { display: grid; gap: var(--space-2); }
+#app .continent-canopy-controls .text-btn { white-space: normal; text-align: start; justify-self: start; }
+#app .continent-canopy-controls .text-btn[aria-pressed="true"] { color: var(--dock-ink); }
+#app .continent-canopy-label {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-2);
+}
+#app .continent-canopy-label output { font-variant-numeric: tabular-nums; color: var(--dock-ink-2); }
 #app .continent-shores { margin-top: var(--space-2); }
 #app .continent-shores[hidden] { display: none; }
 #app .continent-shores .text-btn { white-space: normal; text-align: start; }

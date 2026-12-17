@@ -181,7 +181,8 @@ def get_continent_tile(world_dir: str, query: Query) -> RouteResponse:
     from world.biome_tints import parse as biome_tint
     body = render_tile(world_dir, number, view, level, x, y, season=season, rev=rev,
                        variant=variant, choices=choices,
-                       biome_tint=biome_tint(query_value(query, "bt")))
+                       biome_tint=biome_tint(query_value(query, "bt")),
+                       canopy_opacity=query_value(query, "co"))
     return BinaryResponse(body, "image/png", cache_control=cache)
 
 
