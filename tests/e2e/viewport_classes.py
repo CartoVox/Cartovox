@@ -300,6 +300,7 @@ LAYOUT = frozenset({
     "test_sculpt_straight_polygon_flow.py",
     "test_sculpt_workspace_flow.py",
     "test_sculptor_keeps_view_flow.py",
+    "test_shaded_atlas_look_flow.py",
     "test_sheet_density_flow.py",
     "test_sheet_tools_flow.py",
     "test_society_flow.py",
