@@ -118,6 +118,44 @@ def _read(page, path):
     return page.evaluate("async url => (await fetch(url)).json()", path)
 
 
+#: The map's readable lines (web/map-mark-reading.js roadCategories).
+_LINES = {"roads", "railways", "sea_lanes", "river_services"}
+
+
+def _lone_road_points(lore):
+    """Points where a road runs alone, with the road and the clearance
+    (degrees) to every other line and place mark: the longest roads first,
+    each from the middle of its longest run out.
+
+    The world's roads share corridors: several routes run over the same
+    cells, and a pointer on a shared cell reads whichever of them the
+    reading meets first, which is as right as any other. A road is read
+    by its name only where it runs alone, so it is read there."""
+    import numpy as np
+
+    lines = [route for route in lore["routes"] if route["category"] in _LINES]
+    marks = np.array([(place["lon"], place["lat"]) for place in lore["features"]
+                      if place.get("sheet_mark")], dtype=float).reshape(-1, 2)
+    roads = sorted((route for route in lines if route["category"] == "roads"),
+                   key=lambda route: -route["length_km"])
+    for road in roads:
+        pieces = [(a, b) for route in lines if route is not road
+                  for segment in route.get("segments") or () for a, b in zip(segment, segment[1:])]
+        a = np.array([piece[0] for piece in pieces], dtype=float).reshape(-1, 2)
+        d = np.array([piece[1] for piece in pieces], dtype=float).reshape(-1, 2) - a
+        span = np.maximum((d * d).sum(axis=1), 1e-12)
+        for segment in sorted(road["segments"], key=len, reverse=True):
+            middle = len(segment) // 2
+            for k in sorted(range(1, len(segment) - 1), key=lambda k: abs(k - middle)):
+                point = np.asarray(segment[k], dtype=float)
+                t = np.clip(((point - a) * d).sum(axis=1) / span, 0.0, 1.0)
+                near = np.hypot(*(a + t[:, None] * d - point).T)
+                clear = float(min(near.min(initial=90.0),
+                                  np.hypot(*(marks - point).T).min(initial=90.0)))
+                if clear >= 1.5:
+                    yield road, segment[k], clear
+
+
 @pytest.mark.viewports('desktop', reason='one continent, read by name; one viewport is enough')
 def test_a_continents_names_are_drawn_opened_found_and_focused(atlas_page):
     page = atlas_page.page
@@ -505,21 +543,64 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
         expect(page.locator(f'#map-layer-legend [data-map-symbol="{symbol}"]').first).to_be_visible()
 
     # The Settlement sheet draws the same saved roads as the World overlay.
-    road = page.evaluate("""state.loreMapData.routes.filter(route => route.category === 'roads')
-      .sort((a, b) => b.length_km - a.length_km)[0]""")
-    segment = max(road['segments'], key=len)
-    lon, lat = segment[len(segment) // 2]
-    page.evaluate("([lat, lon]) => focusWorldMapCoordinate(lat, lon, 'civilization', false)", [lat, lon])
-    page.wait_for_function("state.activeLayer === 'civilization' && state.mapZoom > 1")
-    atlas_page.wait_for_map_ready()
+    # Read where the road runs alone: on a corridor several roads share,
+    # the pointer reads the one it meets first.
+    from itertools import islice
+    lone = list(islice(_lone_road_points(page.evaluate("state.loreMapData")), 60))
+    assert lone, "no road runs alone anywhere on this world"
+
+    point = """([lat, lon]) => AtlasMapGeometry.latLonToPoint(
+      AtlasMapGeometry.geoRectForImage(document.querySelector('#active-map-img'),
+        state.mapCatalog.find(row => row.id === state.activeLayer).geo_frame), lat, lon)"""
 
     def world_point(lat, lon):
-        return page.evaluate("""([lat, lon]) => AtlasMapGeometry.latLonToPoint(
-          AtlasMapGeometry.geoRectForImage(document.querySelector('#active-map-img'),
-            state.mapCatalog.find(row => row.id === state.activeLayer).geo_frame), lat, lon)""", [lat, lon])
+        # A focus that changes the view pans once the new picture is in
+        # (map-interactions.js focusCoordinate), which can be after the map
+        # reads as ready: the point is read once it has stopped moving.
+        page.wait_for_function(f"""([lat, lon]) => {{
+          const at = ({point})([lat, lon]);
+          const key = at && `${{Math.round(at.x)}},${{Math.round(at.y)}}`;
+          const still = key && window.__cvxPointSeen === key;
+          window.__cvxPointSeen = key;
+          return still;
+        }}""", arg=[lat, lon], polling=250)
+        return page.evaluate(point, [lat, lon])
 
-    at = world_point(lat, lon)
-    page.mouse.move(at['x'], at['y'])
+    def hover(at):
+        # Each focus centres its point, so two in a row can land on the
+        # same pixel, where a move is no move and the readout is not read.
+        page.mouse.move(at['x'] + 40, at['y'] + 40)
+        page.mouse.move(at['x'], at['y'])
+
+    def open_spot(layer):
+        """A road where it runs alone, focused on `layer`, with the map
+        itself under the point (a name drawn over the map takes the
+        pointer, and the readout is the map's), clear of every other line
+        by more than the pointer's reach (6 px, web/map-mark-reading.js)
+        and of every mark by more than a mark's (8 px)."""
+        tries = {}
+        for road, (spot_lon, spot_lat), clear in lone:
+            # Two tries a road: its points sit together, under one name.
+            tries[road['id']] = tries.get(road['id'], 0) + 1
+            if tries[road['id']] > 2:
+                continue
+            page.evaluate("([lat, lon, layer]) => focusWorldMapCoordinate(lat, lon, layer, false)",
+                          [spot_lat, spot_lon, layer])
+            page.wait_for_function("layer => state.activeLayer === layer && state.mapZoom > 1", arg=layer)
+            atlas_page.wait_for_map_ready()
+            at = world_point(spot_lat, spot_lon)
+            beside = world_point(spot_lat, spot_lon + clear)
+            if abs(beside['x'] - at['x']) > 8 and page.evaluate("""([x, y]) => {
+              const box = document.getElementById('map-viewport').getBoundingClientRect();
+              return x > box.left + 40 && x < box.right - 40 && y > box.top + 40 && y < box.bottom - 40
+                && document.elementFromPoint(x, y)?.id === 'active-map-img'
+                && document.elementFromPoint(x + 40, y + 40)?.id === 'active-map-img';
+            }""", [at['x'], at['y']]):
+                return road, at
+        raise AssertionError(f"no lone road lies open on the {layer} map")
+
+    road, at = open_spot('civilization')
+    hover(at)
     expect(readout).to_contain_text(road['name'])
     page.mouse.click(at['x'], at['y'])
     expect(inspector).to_contain_text(road['name'])
@@ -531,19 +612,20 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
                   [capital['lat'], capital['lon']])
     atlas_page.wait_for_map_ready()
     at = world_point(capital['lat'], capital['lon'])
-    page.mouse.move(at['x'], at['y'])
+    hover(at)
     expect(readout).to_contain_text(capital['name'])
     page.mouse.click(at['x'], at['y'])
     expect(page.locator('#lore-feature-name')).to_have_text(capital['name'])
     page.locator('#btn-close-lore-feature').click()
 
     # Political overlays use a star and the same live route reading.
-    page.evaluate("([lat, lon]) => focusWorldMapCoordinate(lat, lon, 'realms', false)", [lat, lon])
+    page.evaluate("([lat, lon]) => focusWorldMapCoordinate(lat, lon, 'realms', false)",
+                  [capital['lat'], capital['lon']])
     page.wait_for_function("state.activeLayer === 'realms'")
     atlas_page.wait_for_map_ready()
     key_contains('capital-star')
-    at = world_point(lat, lon)
-    page.mouse.move(at['x'], at['y'])
+    road, at = open_spot('realms')
+    hover(at)
     expect(readout).to_contain_text(road['name'])
 
     world_path = f'/api/worlds/{WORLD_ID}'
