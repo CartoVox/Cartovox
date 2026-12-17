@@ -77,6 +77,32 @@ def feature_operations(run):
     return operations
 
 
+WORK_PINS = {"harbour": ("Great harbour", "lighthouse"), "market": ("Great market hall", "chest"),
+             "granary": ("Great granary", "wheat"), "sanctuary": ("Great sanctuary", "temple"),
+             "foundry": ("Great foundry", "anvil")}
+
+
+def story_pins(run):
+    """Completed great works that still stand become story pins (ES-2)."""
+    run_id = run["run_id"]
+    if not re.fullmatch(r"[0-9a-f]{32}", run_id):
+        raise ValueError("Invalid trade run")
+    pins = []
+    for i, work in enumerate((run.get("empire") or {}).get("works", [])):
+        if work["completed"] is None or work["ended"] is not None:
+            continue
+        kind, icon = WORK_PINS[work["kind"]]
+        lon, lat = work["at"]
+        if not (math.isfinite(lon) and math.isfinite(lat) and -180 <= lon <= 180 and -90 <= lat <= 90):
+            raise ValueError("Invalid trade position")
+        name = f"{kind} of {work['town']}"[:120]
+        pins.append(normalise_operation("custom_pois", dict(
+            id=f"edit_trade_{run_id}_work_{i}", name=name, lat=lat, lon=lon, kind=kind, icon=icon,
+            magical=False, origin="trade", trade_run=run_id, trade_work=work["kind"],
+            description=f"Built by {work['realm_name']} from {work['started']} to {work['completed']}.")))
+    return pins
+
+
 def promotions(folder, routes, g):
     """Match improvements to entire saved roads, respecting any author edit."""
     from pathlib import Path

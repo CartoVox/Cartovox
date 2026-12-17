@@ -120,6 +120,21 @@ def _resources(arrays, g):
     return np.asarray(out)
 
 
+def _governments(lore):
+    """Authored government designs by realm id. An unreadable one counts as none."""
+    from .government import normalise
+    out = {}
+    for row in lore.get("realms") or []:
+        if isinstance(row, dict) and row.get("id") and row.get("government") is not None:
+            try:
+                design = normalise(row["government"])
+            except (TypeError, ValueError):
+                continue
+            if design:
+                out[str(row["id"])] = design
+    return out
+
+
 def _corridors(g, native, graph, sites):
     """New corridors must stay on dry ground or cross one continuous sea."""
     lon, lat = g.seed_lonlat
@@ -242,12 +257,13 @@ def survey(folder, region=None, stop=None, scope=None):
             g.site_fields = {key: arrays[key][ij] for key in
                              ("elevation", "temp_annual", "precip_annual", "suitability") if key in arrays}
         g.deposits = _resources(arrays, g)
+        g.governments = _governments(lore)
         g.links = _corridors(g, native, graph, sites)
         from .trade_features import promotions
         g.promotions = promotions(folder, routes, g) if frame is None else {}
         g.geometry = dict(kind=geo.kind, scope=scope, digest=graph.digest)
     digest = hashlib.sha256(g.fingerprint.encode())
-    digest.update(json.dumps([g.geometry, shape, keys, g.courses], sort_keys=True).encode())
+    digest.update(json.dumps([g.geometry, shape, keys, g.courses, g.governments], sort_keys=True).encode())
     for a in (g.deposits, *g.seed_lonlat, g.links.a, g.links.b, g.links.km, g.links.recorded):
         digest.update(a.tobytes())
     g.fingerprint = digest.hexdigest()

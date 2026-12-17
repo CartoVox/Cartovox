@@ -7398,6 +7398,9 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 #trade-bar { position: absolute; z-index: 6; inset-inline: 12%; top: 56px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: var(--bg-panel); padding: 6px; border: 1px solid var(--line); border-radius: var(--r); }
 #trade-bar input { flex: 1; min-width: 64px; }
 .trade-layer { pointer-events: none; }
+#trade-trend { inline-size: 100%; block-size: 40px; cursor: pointer; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel); }
+#trade-trend path { fill: none; stroke: var(--accent, currentColor); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#trade-trend line { stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .trade-layer path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .trade-layer circle { stroke: var(--bg-panel); stroke-width: .75; vector-effect: non-scaling-stroke; }
 .chronicle-history-settings { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: var(--space-2); }

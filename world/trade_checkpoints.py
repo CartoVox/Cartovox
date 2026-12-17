@@ -14,7 +14,7 @@ LIMIT = 64 << 20
 
 
 def identity(engine):
-    args = ["trade/2", engine.seed, engine.g.fingerprint, engine.params.as_dict(), engine.pins]
+    args = ["trade/3", engine.seed, engine.g.fingerprint, engine.params.as_dict(), engine.pins]
     return hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest()
 
 
@@ -23,7 +23,8 @@ def capture(engine):
     state.update(identity=identity(engine), roles=engine.roles, created=sorted(engine.created.items()),
                  error=engine.worst_error, timeline=engine.timeline, yearly=engine.yearly,
                  parcels={k: getattr(engine, k).tolist() for k in ENGINE_ARRAYS},
-                 links={k: getattr(engine.links, k).tolist() for k in LINK_ARRAYS})
+                 links={k: getattr(engine.links, k).tolist() for k in LINK_ARRAYS},
+                 life=engine.life.capture())
     raw = json.dumps(state, separators=(",", ":"), allow_nan=False, sort_keys=True).encode()
     if len(raw) > LIMIT:
         raise ValueError("Trade restart exceeds limit")
@@ -48,6 +49,7 @@ def restore(engine, point):
                 if array.shape != before.shape or not np.isfinite(array).all():
                     raise ValueError("Trade checkpoint shape")
                 setattr(obj, name, array)
+        engine.life.restore(data["life"])
         engine.roles = data["roles"]
         engine.created = dict(data["created"])
         engine.worst_error = data["error"]

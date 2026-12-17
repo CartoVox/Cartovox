@@ -1837,6 +1837,14 @@ class Engine:
                     row["mine"].append(mine)
         return out
 
+    def _war_factor(self, a: int, b: int) -> float:
+        """A variant's own pull on a pair's war odds; exactly 1 in an ordinary run."""
+        return 1.0
+
+    def _learning_contacts(self) -> Dict[Tuple[int, int], Dict[str, List[int]]]:
+        """The realms one can learn from at an era's end; in an ordinary run its neighbours."""
+        return self._contacts()
+
     def _wars(self, year: int, rng: np.random.Generator, sums: Mapping[str, np.ndarray]) -> None:
         contacts = self._contacts()
         strength = {r: self.strength(r, sums) for r in range(len(self.realms)) if self.alive(r)}
@@ -1861,6 +1869,7 @@ class Engine:
                 relation = 2.5
             else:
                 relation = 1.0
+            relation *= self._war_factor(a, b)
             mine = sorted(set(contact["mine"]))
             attack = strength.get(a, 0.0) * float(np.mean(np.exp(-self.dcap[mine] / self.reach_km)))
             rough = float(np.mean(self.g.rough[theirs]))
@@ -2735,7 +2744,7 @@ class Engine:
         food = self.era_food
         before = [int(row.get("technology", 0)) for row in self.realms]
         top = max(before, default=0)
-        contacts = self._contacts()
+        contacts = self._learning_contacts()
         steps = []
         for r, realm in enumerate(self.realms):
             marks = realm.get("era") or _era_marks()

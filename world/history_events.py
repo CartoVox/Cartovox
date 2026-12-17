@@ -58,6 +58,11 @@ KINDS: Dict[str, Tuple[str, int]] = {
     "town_grown": ("settlement", 2),
     "town_abandoned": ("settlement", 3),
     "road": ("route", 2),
+    # Trade runs only (world/trade_empire.py).
+    "first_trade": ("politics", 1),
+    "reform": ("politics", 2),
+    "great_work": ("settlement", 2),
+    "raid": ("war", 1),
 }
 assert all(kind in EVENT_TYPES for kind, _ in KINDS.values())
 

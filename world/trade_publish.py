@@ -11,7 +11,7 @@ import tempfile
 from . import publication_journal as journal, trade_sheet
 from .manifest import load_manifest, read_json
 from .override import _merge_overrides, get_world_overrides, save_world_overrides
-from .trade_features import feature_operations
+from .trade_features import feature_operations, story_pins
 from .trade_preview import load, discard
 from .ui_text import Text
 
@@ -52,7 +52,7 @@ def _chronicle(folder, run, label):
                       ids_file="history_chronicle_ids_"+prefix+".json")
 
 
-def _rebuild(folder, target, run, ops):
+def _rebuild(folder, target, run, ops, pins=()):
     """Writers with in-place output need an independent scratch folder.
     Publish only their reviewed products, never their temporary revision."""
     from .scientific_validation import validate_saved_world
@@ -62,7 +62,7 @@ def _rebuild(folder, target, run, ops):
         ".publication-journal", "revisions", "objects", ".export-cache", "*.lock"))
     sheet = run["geometry"]["kind"] in ("sheet", "torus", "ring")
     original = trade_sheet.baseline(target) if sheet else None
-    updates = {"feature_removals": ops}
+    updates = {"feature_removals": ops, **({"custom_pois": list(pins)} if pins else {})}
     with worker_limit(1):
         if sheet:
             from .config import load_saved_config
@@ -88,19 +88,21 @@ def accept(folder, run_id, label):
     folder = Path(folder).resolve()
     run = pending(folder, run_id)
     ops = feature_operations(run)
+    pins = story_pins(run)
+    updates = {"feature_removals": ops, **({"custom_pois": pins} if pins else {})}
     with tempfile.TemporaryDirectory(prefix="trade-build-") as scratch:
         target = Path(scratch)/folder.name
         validation = original = None
-        if ops and not run.get("local"):
-            validation, original = _rebuild(folder, target, run, ops)
+        if (ops or pins) and not run.get("local"):
+            validation, original = _rebuild(folder, target, run, ops, pins)
 
         def stage(copy):
             if run != pending(folder, run_id):
                 raise ValueError("Trade source changed")
-            if not ops:
+            if not ops and not pins:
                 return
             if run.get("local"):
-                new = _merge_overrides(get_world_overrides(str(folder)), {"feature_removals": ops})
+                new = _merge_overrides(get_world_overrides(str(folder)), updates)
                 save_world_overrides(str(copy), new)
                 return
             for path in target.rglob("*"):

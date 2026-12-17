@@ -23,7 +23,7 @@ def test_trade_preview_scrubs_the_main_map_and_discards(history_page, viewport):
     page.locator("#trade-run").click()
     expect(page.locator("#trade-status")).not_to_contain_text("Growing trade", timeout=30000)
     expect(page.locator("#trade-status")).to_have_text("Trade preview ready")
-    expect(page.locator("#trade-key span")).to_have_count(14)
+    expect(page.locator("#trade-key span")).to_have_count(18)
     expect(page.locator("#chronicle-map-overlay .trade-layer")).to_have_attribute("data-year", "99")
     page.locator("#trade-year").press("Home")
     expect(page.locator("#chronicle-map-overlay .trade-layer")).to_have_attribute("data-year", "0")
@@ -38,6 +38,52 @@ def test_trade_preview_scrubs_the_main_map_and_discards(history_page, viewport):
     page.locator("#trade-discard").click()
     expect(page.locator("#trade-result")).to_be_hidden()
     assert hashes() == before
+
+
+def test_trade_empire_life_reads_by_year_and_the_freight_chart_picks_a_year(history_page, viewport):
+    """ES-2: forms of rule, trade ties, great works and ruins follow the year;
+    the freight chart under the slider sets the year it is clicked at."""
+    from world import trade_preview
+    try:
+        page = _open_chronicle(history_page)
+        page.locator("#chronicle-history-span").fill("200")
+        page.locator("#trade-panel summary").click()
+        page.locator("#trade-seed").fill("17")
+        page.locator("#trade-run").click()
+        expect(page.locator("#trade-status")).to_have_text("Trade preview ready", timeout=60000)
+        empire = page.locator("#trade-empire")
+        expect(empire).to_contain_text("Trade ties:")
+        expect(empire).to_contain_text("Forms of rule:")
+        expect(empire).to_contain_text("Great works")
+        for name in ("Wild ground", "Raided route", "Great work", "Ruin"):
+            expect(page.locator("#trade-key span", has_text=name).first).to_be_visible()
+        chart = page.locator("#trade-trend")
+        expect(chart.locator("path")).to_have_count(1)
+        year = page.locator("#trade-year")
+        expect(year).to_have_value("199")
+        chart.click(position={"x": 2, "y": 20})
+        assert int(year.input_value()) <= 2
+        expect(page.locator("#chronicle-map-overlay .trade-layer")).to_have_attribute("data-year", year.input_value())
+        early = empire.inner_text()
+        width = chart.bounding_box()["width"]
+        chart.click(position={"x": width-2, "y": 20})
+        assert int(year.input_value()) >= 196
+        line = chart.locator("line")
+        assert float(line.get_attribute("x1")) > 190
+        late = empire.inner_text()
+        assert early != late, (early, late)
+        # The text and the chart stay inside the panel in every language.
+        for lang in ("de", "pt", "pl", "en"):
+            page.evaluate("l => window.atlasAppSettings.set({appearance:{language:l}})", lang)
+            expect(page.locator("html")).to_have_attribute("lang", lang)
+            expect(empire).to_contain_text(page.evaluate("AtlasInterfaceLanguage.t('Forms of rule: {forms}', {forms: ''})").strip())
+            assert page.locator("#trade-panel").evaluate("e => e.scrollWidth <= e.clientWidth + 1"), (viewport, lang)
+            assert chart.evaluate("e => e.getBoundingClientRect().right <= e.parentElement.getBoundingClientRect().right + 1")
+        page.locator("#trade-discard").click()
+        expect(page.locator("#trade-result")).to_be_hidden()
+    finally:
+        # A failure must not leave its preview to the next viewport's world.
+        trade_preview._slot(history_page.server.data_root/"worlds"/WORLD_ID).unlink(missing_ok=True)
 
 
 def test_trade_shortcut_uses_the_point_and_localised_controls(history_page, viewport):
@@ -134,6 +180,11 @@ def test_accept_trade_and_undo_together(atlas_page, shape, monkeypatch):
         saved = read_json(str(record), {})
         assert saved["geometry"]["kind"] == {"flat": "sheet"}.get(shape, shape)
         edits = read_json(str(root/"overrides.json"), {}).get("feature_removals", [])
+        works = lambda: [pin for pin in read_json(str(root/"overrides.json"), {}).get("custom_pois", [])
+                         if pin.get("origin") == "trade"]
+        pinned = works()
+        assert len(pinned) == sum(w["completed"] is not None and w["ended"] is None
+                                  for w in saved["empire"]["works"])
         towns = {op["author_name"] for op in edits if op.get("trade_town")}
         if shape == "globe":
             assert 0 < len(towns) < 45 and 0 < sum(op["action"] == "draw" for op in edits) < 60
@@ -151,11 +202,12 @@ def test_accept_trade_and_undo_together(atlas_page, shape, monkeypatch):
         page.locator("#chronicle-undo").click()
         expect(page.locator("#chronicle-redo")).to_be_enabled(timeout=30000)
         assert not record.exists()
-        assert not read_json(str(root/"overrides.json"), {}).get("feature_removals")
+        assert not read_json(str(root/"overrides.json"), {}).get("feature_removals") and not works()
         page.locator("#chronicle-redo").click()
         expect(page.locator("#chronicle-undo")).to_be_enabled(timeout=30000)
         assert record.exists()
         assert edits == read_json(str(root/"overrides.json"), {}).get("feature_removals", [])
+        assert works() == pinned
     finally:
         from world import trade_preview
         trade_preview._slot(root).unlink(missing_ok=True)

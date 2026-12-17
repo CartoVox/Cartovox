@@ -68,6 +68,7 @@ outputs/
 !/docs/design/1.0-polish-plan.md
 !/docs/design/shaped-create-audit-2026-12-07.md
 !/docs/design/es1-*.md
+!/docs/design/es-2-*.md
 !/docs/design/im1-*.md
 !/docs/design/tp*-*.md
 !/docs/design/fk*.md

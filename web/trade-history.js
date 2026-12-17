@@ -10,6 +10,10 @@
     waystation: ['Waystation', '#586f32'],
   };
   const routes = ['', '#903d20', '#006a9b', '#24222d', '#007875'];
+  const works = {harbour: 'Great harbour', market: 'Great market hall', granary: 'Great granary',
+    sanctuary: 'Great sanctuary', foundry: 'Great foundry'};
+  const forms = ['Chiefdom', 'Crown', 'Merchant republic', 'Federation', 'Theocracy'];
+  const marks = {work: '#6d3f8f', ruin: '#6b6259', wild: '#3f6b35', raid: '#b3261e'};
   const t = (key, values) => root.AtlasInterfaceLanguage?.t(key, values) ?? key;
   const local = () => root.AtlasContinentMaps?.instance;
 
@@ -18,16 +22,30 @@
     const roles = new Map();
     const upgrades = new Set();
     const stocks = run.final.ceilings.map(row => row.map(n => n > 0 ? 4 : -1));
+    // Empire life (ES-2). An older preview has none and draws as before.
+    const life = run.empire;
+    const wild = life ? life.start_wild.slice() : [];
+    const ties = new Map((life?.start_ties || []).map(([a, b, s]) => [a + ':' + b, s]));
+    const rule = new Map((life?.start_forms || []).map((form, r) => [r, form]));
+    const raids = new Map();
     for (const changes of run.changes) {
       if (changes.year > year) break;
       for (const [edge, mode] of changes.links) modes[edge] = mode;
       for (const edge of changes.upgrades || []) upgrades.add(edge);
       for (const [town, role] of changes.roles) roles.set(town, role);
       for (const [i, p, level] of changes.stocks) stocks[i][p] = level;
+      for (const [p, band] of changes.wild || []) wild[p] = band;
+      for (const [a, b, s] of changes.ties || []) ties.set(a + ':' + b, s);
+      for (const [r, form] of changes.forms || []) rule.set(r, form);
+      for (const [edge, until] of changes.raids || []) raids.set(edge, until);
     }
     const towns = run.final.towns.filter(town => (town.founded == null || town.founded <= year)
       && (town.ended == null || town.ended > year));
-    return {year, modes, roles, stocks, towns, upgrades};
+    const built = (life?.works || []).filter(w => w.started <= year && (w.ended == null || w.ended > year))
+      .map(w => ({...w, done: w.completed != null && w.completed <= year}));
+    const ruins = (life?.ruins || []).filter(row => row[3] <= year && (row[4] == null || row[4] > year));
+    for (const [edge, until] of [...raids]) if (until < year) raids.delete(edge);
+    return {year, modes, roles, stocks, towns, upgrades, wild, ties, rule, raids, works: built, ruins};
   }
 
   function create({document: doc, state, fetch, switchTab, annotations, escapeHtml, listen, redraw, filed, requestConfirmation}) {
@@ -64,6 +82,7 @@
         parts.push(`<circle cx="${point.x}" cy="${point.y}" r="${radius*scale}" fill="${color}" opacity="${opacity}"><title>${escapeHtml(title)}</title></circle>`);
       };
       run.points.forEach((p, index) => {
+        if (frame.wild[index] >= 2) circle(project(...p), 2 + frame.wild[index], marks.wild, t('Wild ground'), .06 + frame.wild[index]*.05);
         const levels = frame.stocks.map(row => row[index]).filter(n => n >= 0);
         const depleted = levels.length ? 4 - Math.min(...levels) : 0;
         if (depleted) circle(project(...p), 1.4 + depleted, '#bd6226', t('Resource wear'), .13 + depleted*.08);
@@ -76,9 +95,22 @@
         for (const segment of segments) {
           if (segment.length < 2 || segment.some(p => !p || !Number.isFinite(p.x+p.y))) continue;
           const d = 'M' + segment.map(p => p.x + ',' + p.y).join('L');
-          parts.push(`<path data-mode="${mode}" d="${d}" stroke="${routes[mode]}" stroke-width="${frame.upgrades.has(i) ? 2.5 : old ? 1 : 1.7}" stroke-dasharray="${mode === 4 ? '1 3' : mode === 2 ? '5 3' : mode === 3 ? '2 1' : 'none'}"/>`);
+          const raided = frame.raids.has(i);
+          parts.push(`<path data-mode="${mode}"${raided ? ' data-raided="1"' : ''} d="${d}" stroke="${raided ? marks.raid : routes[mode]}" stroke-width="${frame.upgrades.has(i) ? 2.5 : old ? 1 : 1.7}" stroke-dasharray="${raided ? '1 2' : mode === 4 ? '1 3' : mode === 2 ? '5 3' : mode === 3 ? '2 1' : 'none'}">${raided ? `<title>${escapeHtml(t('Raided route'))}</title>` : ''}</path>`);
         }
       });
+      for (const [, id, name] of frame.ruins) {
+        const town = run.final.towns.find(row => row.id === id);
+        const point = town && project(...town.at);
+        if (point && Number.isFinite(point.x + point.y)) parts.push(`<path class="trade-ruin" d="M${point.x-3*scale},${point.y-3*scale}l${6*scale},${6*scale}m0,${-6*scale}l${-6*scale},${6*scale}" stroke="${marks.ruin}" stroke-width="1.4"><title>${escapeHtml(name+' · '+t('Ruin'))}</title></path>`);
+      }
+      for (const work of frame.works) {
+        const point = project(...work.at);
+        if (!point || !Number.isFinite(point.x + point.y)) continue;
+        const r = 4.2*scale;
+        const label = t(works[work.kind]) + ' · ' + work.town + (work.done ? '' : ' · ' + t('under construction'));
+        parts.push(`<path class="trade-work" data-kind="${work.kind}" d="M${point.x},${point.y-r}L${point.x+r},${point.y}L${point.x},${point.y+r}L${point.x-r},${point.y}Z" fill="${work.done ? marks.work : 'none'}" stroke="${marks.work}" stroke-width="1.4"><title>${escapeHtml(label)}</title></path>`);
+      }
       for (const town of frame.towns) {
         const kind = kinds[frame.roles.get(town.id)];
         if (kind) circle(project(...town.at), town.founded == null ? 2.4 : 3.6, kind[1], town.name+' · '+t(kind[0]));
@@ -130,6 +162,7 @@
       const links = frame.modes.filter((m, i) => m && !run.edges[i][2]).length;
       const towns = frame.towns.filter(town => town.founded != null).length;
       get('summary').textContent = t('New connections {links} · New towns {towns}', {links, towns});
+      empire();
       if (focus) {
         const distance = town => {
           const [x, y] = town.at;
@@ -181,9 +214,36 @@
       setYear(frame.year, false);
       year.focus();
     }
+    function empire() {
+      const life = run.empire;
+      const box = get('empire');
+      const chart = get('trend');
+      box.hidden = chart.hidden = !life;
+      if (!life) return;
+      const count = list => list.length;
+      const stances = [...frame.ties.values()];
+      const ties = t('Trade ties: {friendly} friendly · {wary} wary · {hostile} hostile · {war} at war', {
+        friendly: count(stances.filter(s => s >= 4)), wary: count(stances.filter(s => s === 3)),
+        hostile: count(stances.filter(s => s === 1 || s === 2)), war: count(stances.filter(s => s === 0))});
+      const tally = forms.map(() => 0);
+      life.realm_years.forEach(([founded, ended], r) => {
+        if ((founded == null || founded <= frame.year) && (ended == null || ended > frame.year)) tally[frame.rule.get(r)] += 1;
+      });
+      const rule = t('Forms of rule: {forms}', {forms: tally.map((n, i) => n ? t(forms[i]) + ' ' + n : '').filter(Boolean).join(' · ')});
+      const done = frame.works.filter(w => w.done).length;
+      const lines = [ties, rule, t('Great works {built} · building {building} · ruins {ruins}',
+        {built: done, building: frame.works.length - done, ruins: frame.ruins.length})];
+      box.replaceChildren(...lines.flatMap((line, i) => i ? [doc.createElement('br'), line] : [line]));
+      const series = life.series;
+      if (!series.length) { chart.replaceChildren(); return; }
+      const top = Math.max(...series.map(row => row[1]), 1e-9);
+      const x = year => 200*(year - series[0][0])/Math.max(1, series.at(-1)[0] - series[0][0]);
+      const d = 'M' + series.map(row => x(row[0]).toFixed(1) + ',' + (38 - 36*row[1]/top).toFixed(1)).join('L');
+      chart.innerHTML = `<path d="${d}"/><line x1="${x(frame.year)}" x2="${x(frame.year)}" y1="0" y2="40"/>`;
+    }
     function review(rows) {
       const titles = {road: 'Road', railway: 'Railway', sea_lane: 'Sea lane',
-        river_service: 'River service', settlement: 'Town', upgrade: 'Road upgrades'};
+        river_service: 'River service', settlement: 'Town', upgrade: 'Road upgrades', great_work: 'Great works'};
       const groups = new Map();
       for (const row of rows) {
         const key = row.action === 'keep' ? 'upgrade' : row.kind;
@@ -224,7 +284,8 @@
       region = run.region;
       continent = run.geometry.scope.continent;
       get('key').replaceChildren(...[...Object.values(kinds), ['Roads', routes[1]],
-        ['Sea lanes', routes[2]], ['Railways', routes[3]], ['River services', routes[4]], ['Resource wear', '#bd6226']].map(([name, color]) => {
+        ['Sea lanes', routes[2]], ['Railways', routes[3]], ['River services', routes[4]], ['Resource wear', '#bd6226'],
+        ...(run.empire ? [['Wild ground', marks.wild], ['Raided route', marks.raid], ['Great work', marks.work], ['Ruin', marks.ruin]] : [])].map(([name, color]) => {
         const item = doc.createElement('span');
         item.style.setProperty('--trade-dot', color);
         item.textContent = t(name);
@@ -337,6 +398,16 @@
       else { closeMap(); redraw(); }
     });
     listen(get('year'), 'input', () => setYear(get('year').value));
+    // The year's words are written by script, so a new language rewrites them.
+    if (doc.defaultView) listen(doc.defaultView, 'atlas:interface-language-changed', () => { if (run && frame) setYear(frame.year, false); });
+    // The freight chart is a picture of the slider: a click picks that year.
+    listen(get('trend'), 'click', event => {
+      if (!run?.empire?.series.length) return;
+      const box = get('trend').getBoundingClientRect();
+      const slider = get('year');
+      const share = Math.min(1, Math.max(0, (event.clientX - box.left)/Math.max(1, box.width)));
+      setYear(Math.round(Number(slider.min) + share*(Number(slider.max) - Number(slider.min))));
+    });
     listen(get('map'), 'click', showMap);
     listen(get('run'), 'click', () => start());
     listen(get('apply'), 'click', () => start(true));

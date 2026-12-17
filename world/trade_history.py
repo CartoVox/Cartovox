@@ -12,6 +12,7 @@ from .history_food import regions
 from .history_pins import load_pins
 from .names import installed_tongues
 from .planar_grid import measuring
+from .trade_empire import Life
 from .trade_exchange import GOODS, exchange, renew, role
 from .trade_ground import MODES, geographic, survey
 
@@ -59,6 +60,9 @@ class TradeEngine(Engine):
         self.created = {}
         self.worst_error = 0.
         self.seats = {r["capital"] for r in self.realms if r["capital"] >= 0}
+        self.load = np.zeros(len(self.links.a))
+        self.accounts = None
+        self.life = Life(self)
 
     def bands(self):
         # Five levels per stock. Missing resources have their own sentinel.
@@ -96,9 +100,12 @@ class TradeEngine(Engine):
         tier = np.minimum(tech[links.a], tech[links.b])
         conduct, capacity, paid, maintenance, limit = links.capacity(
             self.owner, stores[3], stores[4], tier, need)
+        # Wild ground, forms of rule, ties, raids and great works (ES-2).
+        factor, open_ = self.life.link_factor(self.year)
+        conduct, capacity = conduct*factor, capacity*open_
         stores[4] = np.maximum(0, stores[4]-maintenance)
         stores[3] = np.maximum(0, stores[3]-paid)
-        ledger, self.flow = exchange(stores, incoming, wants, np.vstack((storage, 2*wants[1:])),
+        ledger, self.flow = exchange(stores, incoming, wants, np.vstack((self.life.storage(storage), 2*wants[1:])),
                                      links.a, links.b, conduct, capacity)
         for i, debit in ((1, self.burn), (3, paid), (4, maintenance)):
             ledger["opening"][i] += debit
@@ -109,6 +116,7 @@ class TradeEngine(Engine):
         before = links.upgraded.copy()
         self.changed, fee = links.reinforce(self.load, limit, tier, closing[4], closing[3], closing[2])
         self.promoted = np.flatnonzero(links.upgraded & ~before).tolist()
+        self.life.after_trade(self.year, self.load, limit, need)
         ledger["closing"][4] = np.maximum(0, ledger["closing"][4]-fee)
         ledger["need"][4] += fee
         ledger["consumed"][4] += fee
@@ -177,11 +185,32 @@ class TradeEngine(Engine):
         self.dirty(*range(len(self.realms)))
 
     def _found_town(self, year, parcel, realm):
-        if not self.g.can_found[parcel] or self.activity[parcel] < 3:
+        # Old roads and wells on a ruin draw settlers a year sooner.
+        if not self.g.can_found[parcel] or self.activity[parcel] < (2 if parcel in self.life.ruins else 3):
             return None
         town = super()._found_town(year, parcel, realm)
         town["lon"], town["lat"] = (float(axis[parcel]) for axis in self.g.seed_lonlat)
+        self.life.resettled(year, town)
         return town
+
+    def _war_factor(self, a, b):
+        return self.life.war_factor(a, b)
+
+    def _learning_contacts(self):
+        self.teachers = self.life.teachers(self._contacts())
+        return self.teachers
+
+    def _era_end(self, year):
+        super()._era_end(year)
+        self.life.taught(year, self.teachers)
+
+    def _stability(self, year, sums):
+        super()._stability(year, sums)
+        self.life.steady()
+
+    def _treasury(self, sums):
+        super()._treasury(sums)
+        self.life.upkeep(sums)
 
     def _towns(self, year, rng):
         links = self.links
@@ -221,8 +250,10 @@ class TradeEngine(Engine):
                         processing=self.burn[p] > 0 and transfers[3, p] < 0,
                         market=degree[p] >= 3 and diverse[p], stage=degree[p] >= 2)
 
+        self.life.decline(year, degree)
         occupied = {t["parcel"] for t in self.towns if t["alive"]}
-        viable = ((self.activity >= 3) & (self.owner >= 0) & (self.pop >= 100)
+        ruins = np.isin(np.arange(self.P), sorted(self.life.ruins))
+        viable = ((self.activity >= np.where(ruins, 2, 3)) & (self.owner >= 0) & (self.pop >= 100)
                   & self.g.can_found & (self.last_food["unmet"] < 1e-6))
         for p in np.flatnonzero(viable).tolist():
             if p in occupied or any(q in occupied for q in self.g.neighbours[p]) or not kind(p):
@@ -244,16 +275,18 @@ class TradeEngine(Engine):
 
     def tick(self, year):
         super().tick(year)
+        self.life.year_end(year)
         bands = self.bands()
         stocks = [[i, p, int(bands[i, p])] for i, p in np.argwhere(bands != self.last_band).tolist()]
         self.last_band = bands
         changes = [[i, int(self.links.mode[i])] for i in self.changed.tolist()]
-        delta = dict(year=year, stocks=stocks, links=changes, upgrades=self.promoted, roles=self.role_changes)
-        if stocks or changes or self.promoted or self.role_changes:
+        delta = dict(year=year, stocks=stocks, links=changes, upgrades=self.promoted, roles=self.role_changes,
+                     **self.life.delta)
+        if stocks or changes or self.promoted or self.role_changes or self.life.delta:
             self.timeline.append(delta)
         state = _digest(self.owner, self.pop, self.stock, self.stores, self.food_store,
                         self.links.strength, self.links.trail, self.links.mode,
-                        self.links.funded, self.links.idle, self.flow, self.activity)
+                        self.links.funded, self.links.idle, self.flow, self.activity, *self.life.digest())
         political = [(r["id"], r["capital"], r["technology"], round(r["stability"], 6),
                       round(r["treasury"], 6)) for r in self.realms]
         self.yearly.append(hashlib.sha256((state+_canonical([delta, political])).encode()).hexdigest())
@@ -276,7 +309,7 @@ class TradeEngine(Engine):
                     courses=g.courses, upgrades=np.flatnonzero(links.upgraded).tolist(),
                     yearly_digests=self.yearly, changes=self.timeline, transfers=self.changes,
                     initial_owner=self.start_owner.tolist(),
-                    max_relative_error=self.worst_error,
+                    max_relative_error=self.worst_error, empire=self.life.result(),
                     final=dict(towns=towns, modes=links.mode.tolist(), owner=self.owner.tolist(),
                                realms=[{k: r[k] for k in ("id", "name", "capital", "parent")} for r in self.realms],
                                stocks=_rounded(self.stock), ceilings=_rounded(self.ceiling),
