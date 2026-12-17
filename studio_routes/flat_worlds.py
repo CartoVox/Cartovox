@@ -39,6 +39,7 @@ from .parsers import JsonResponse, query_flag
 if TYPE_CHECKING:
     from world.jobs import JobHandle, JobLaunch
     from world.planar_grid import Sheet
+    from world.ui_text import Text
 
 #: Search and build both use the selected studio quality tier.
 DETAILS = ("sketch", "quick", "full")
@@ -914,7 +915,7 @@ UNSUPPORTED_ACTION_NAMES: dict[str, str] = {
 }
 
 
-def unsupported_action_message(tail: str):
+def unsupported_action_message(tail: str) -> Text:
     """A plain-word, translated explanation when a route is not supported on
     this kind of world yet."""
     from world.ui_text import Text
