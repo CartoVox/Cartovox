@@ -372,6 +372,7 @@ LOGIC = frozenset({
     "test_atlas_name_refresh_flow.py",
     "test_atlas_refresh_flow.py",
     "test_atlas_vtt_flow.py",
+    "test_uvtt_import_flow.py",
     "test_author_fonts_journey.py",
     "test_author_regions_flow.py",
     "test_authored_deposits_flow.py",

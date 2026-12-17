@@ -374,7 +374,7 @@ let renderStudioDomain;
     const disabled=transferBusy||hierarchyBusy||navigationBusy;
     // trackWork temporarily replaces the import label's children with its
     // progress display. Its restored input is synchronized again on release.
-    for(const id of ['scene-tree-backup','scene-tree-import','scene-image-import','scene-atlas-import','scene-atlas-import-selected','scene-atlas-cancel','scene-import-open']) {
+    for(const id of ['scene-tree-backup','scene-tree-import','scene-image-import','scene-vtt-import','scene-child-vtt-import','scene-atlas-import','scene-atlas-import-selected','scene-atlas-cancel','scene-import-open']) {
       const control=node(id);if(control)control.disabled=disabled;
     }
   }
@@ -1048,7 +1048,7 @@ let renderStudioDomain;
         });
       }
     }
-    for (const id of ['scene-import', 'scene-tree-import', 'scene-image-import', 'scene-atlas-import']) {
+    for (const id of ['scene-import', 'scene-tree-import', 'scene-image-import', 'scene-vtt-import', 'scene-child-vtt-import', 'scene-atlas-import']) {
       const input = node(id);
       input.closest('label')?.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -1426,6 +1426,34 @@ let renderStudioDomain;
       } catch (error) { status(error.message); }
       finally { transferBusy = false; syncSceneTransferControls(); event.target.value = ''; }
     });
+    // A Universal VTT battle map (.dd2vtt/.uvtt) from Dungeondraft, Dungeon
+    // Alchemist and others: its grid, walls, doors, lights and picture become
+    // the new scene's (world/uvtt_import.py), under the open scene when
+    // `parent` is given (a site's level), else in the page's world and place.
+    async function importVtt(event, parent) {
+      const file = event.target.files[0]; if (!file) return;
+      if (transferBusy || hierarchyBusy || navigationBusy) { event.target.value = ''; status('Wait for the current scene operation to finish.'); return; }
+      transferBusy = true; syncSceneTransferControls();
+      try {
+        const result = await trackWork(async () => {
+          if (parent && !await renderStudioDomain.flush()) throw Error(t('Save the current map before creating a child scene.'));
+          if (file.size > 128 * 1024 * 1024) throw Error(t('Universal VTT battle maps can be at most 128 MiB.'));
+          const data = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1] || ''); reader.onerror = () => reject(Error(t('Could not read this battle map.'))); reader.readAsDataURL(file); });
+          const link = parent ? {} : Object.fromEntries(['world_id', 'region_id', 'feature_id', 'article_id'].filter(key => scope.get(key)).map(key => [key, scope.get(key)]));
+          return json('/api/scenes/import-vtt', {data, name: file.name.replace(/\.[^.]+$/, '').slice(0, 80), ...(parent ? {parent_id: parent} : {}), ...(link.world_id ? {link} : {})});
+        }, {control: event.target.closest('label'), working: t('Importing…'),
+          notice: {title: t('Still importing the battle map'), detail: t('Its walls, doors, lights and picture are being checked and placed on the grid. The import is still working.')}});
+        await refresh(); transferBusy = false; await openScene(result.scene);
+        const report = result.report;
+        transferStatus('Battle map imported. Walls: {walls}, low walls: {low}, doors: {doors}, lights: {lights}, grid: {across} × {down} squares.',
+          {walls: report.walls, low: report.low_walls, doors: report.doors, lights: report.lights, across: report.squares[0], down: report.squares[1]});
+        if (report.left_out) status('Walls, doors or lights left out because they lie off the map: {count}.', {count: report.left_out});
+        else if (report.reduced) status('The battle map picture was made smaller to fit a scene. Every wall, door and light keeps its exact place.');
+      } catch (error) { status(error.message); }
+      finally { transferBusy = false; syncSceneTransferControls(); event.target.value = ''; }
+    }
+    node('scene-vtt-import').addEventListener('change', event => importVtt(event, ''));
+    node('scene-child-vtt-import').addEventListener('change', event => importVtt(event, state.activeWorldId));
     node('scene-tree-backup').addEventListener('click',async()=>{
       if(transferBusy||hierarchyBusy||navigationBusy)return;
       transferBusy=true;syncSceneTransferControls();const identifier=state.activeWorldId;

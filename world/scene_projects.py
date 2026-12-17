@@ -168,7 +168,8 @@ def clean_city(value):
 @library_transaction
 @documents.synchronized
 def create(name, canvas='square', parent_id='', *, settlement_source=None, image=None, request_id=None, link=None,
-           atlas_source=None, imported_appearance=None, grid=None, table=None, city=None):
+           atlas_source=None, imported_appearance=None, grid=None, table=None, city=None,
+           imported_map=False):
     """A new scene. ``table`` is a region world's campaign table
     (world/region_table.py): its picture as the reference filling the sheet,
     and its grid as the scene's, in miles or kilometres. ``city`` makes it
@@ -249,7 +250,9 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             item.update(link=chosen_link, link_revision=1)
         if city:
             item['city'] = city
-        if reference and not source:
+        if (reference and not source) or (imported_map and imported_appearance):
+            # imported_map: an imported battle map (world/uvtt_import.py)
+            # brings its own picture in ``imported_appearance``.
             item['imported_map'] = True
         if atlas_source is not None:
             if not imported_appearance or parent_id or settlement_source is not None:

@@ -134,6 +134,7 @@
 <h2 id="scene-import-title" data-i18n="Bring your map">Bring your map</h2><p data-i18n="Make a city, cave or encounter image your canvas, or pick up where a saved scene left off.">Make a city, cave or encounter image your canvas, or pick up where a saved scene left off.</p>
 <div class="scene-starter-actions">
 <label class="btn btn-secondary" role="button" tabindex="0" data-i18n="Add your map image">Add your map image<input id="scene-image-import" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden></label>
+<label class="btn btn-ghost" role="button" tabindex="0" title="Dungeondraft, Dungeon Alchemist and other Universal VTT maps keep their grid, walls, doors and lights" data-i18n-attrs="title" data-i18n="Add a VTT battle map">Add a VTT battle map<input id="scene-vtt-import" type="file" accept=".dd2vtt,.uvtt,.df2vtt,.json,application/json" hidden></label>
 <button type="button" class="btn btn-ghost" id="scene-import-open" aria-haspopup="dialog" aria-controls="scene-import-popup" data-i18n="Import a saved scene">Import a saved scene</button>
 </div></div></article>
 <article class="scene-starter" aria-labelledby="scene-site-title">
@@ -221,6 +222,7 @@
 <form id="scene-child-create" class="scene-create"><label data-i18n="Child scene name">Child scene name<input id="scene-child-name" maxlength="80" placeholder="Tavern interior" required data-i18n-attrs="placeholder"></label>
 <label data-i18n="Child canvas">Child canvas<select id="scene-child-canvas"><option value="square" data-i18n="Square 1:1">Square 1:1</option><option value="wide" data-i18n="Wide 2:1">Wide 2:1</option><option value="landscape" data-i18n="Landscape 3:2">Landscape 3:2</option><option value="portrait" data-i18n="Portrait 2:3">Portrait 2:3</option><option value="tall" data-i18n="Tall 1:2">Tall 1:2</option></select></label>
 <button id="scene-child-submit" class="btn btn-secondary" type="submit" data-i18n="Create child scene">Create child scene</button></form>
+<label class="btn btn-ghost" role="button" tabindex="0" title="A Dungeondraft, Dungeon Alchemist or other Universal VTT map under this scene, with its grid, walls, doors and lights" data-i18n-attrs="title" data-i18n="Import a VTT battle map as a child scene">Import a VTT battle map as a child scene<input id="scene-child-vtt-import" type="file" accept=".dd2vtt,.uvtt,.df2vtt,.json,application/json" hidden></label>
 </details>
 </section>
 <details id="scene-context" open><summary data-i18n="World, region and place">World, region and place</summary>
