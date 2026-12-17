@@ -283,3 +283,27 @@ def test_a_region_lays_a_tepui_where_the_world_found_one(tmp_path, small_levels,
     assert float(np.median(z1[table] - z0[table])) > 150.0
     far = known & (km > 3.0 * lr.REACH_KM["tepui"])
     assert float(np.median(np.abs(z1[far] - z0[far]))) < 30.0
+
+
+def test_a_landform_on_a_ring_world_is_measured_on_its_sheet():
+    """A ring world's latitude and longitude chart a 40,000 x 2,000 km sheet;
+    its saved radius is only a proxy. Measured on the sphere, a round dome
+    came out about 16 times wider east-west than north-south."""
+    import numpy as np
+    from world import landform_relief
+    from world.planar_grid import Sheet, measuring
+
+    site = {"lat": 10.0, "lon": 20.0}
+    lat = np.array([10.0, 10.0, 10.0 + 0.09])
+    lon = np.array([20.0, 20.0 + 0.0045, 20.0])
+    sheet = Sheet(40000.0, 2000.0, wraps=True)
+    with measuring(sheet):
+        east, north, near = landform_relief._local_km(site, lat, lon, 637.7)
+    # 0.0045 degrees of 40,000 km is 0.5 km east; 0.09 degrees of 2,000 km
+    # is 1 km north: the sheet's own kilometres, the same in both directions.
+    assert np.allclose(east, [0.0, 0.5, 0.0])
+    assert np.allclose(north, [0.0, 0.0, 1.0])
+    assert near.all()
+    # A spherical world is measured exactly as before.
+    e_sphere, n_sphere, _ = landform_relief._local_km(site, lat, lon, 6371.0)
+    assert abs(e_sphere[1] - 6371.0 * np.radians(0.0045) * np.cos(np.radians(10.0))) < 1e-3

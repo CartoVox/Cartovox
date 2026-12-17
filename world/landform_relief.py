@@ -277,7 +277,21 @@ def reaching(sites: Sequence[Mapping[str, Any]], frame, row0: int, row1: int, co
 def _local_km(site: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
               radius_km: float):
     """East and north of the site, km, on the plane touching the sphere at
-    it, and the cells on its side of the sphere."""
+    it, and the cells on its side of the sphere.
+
+    A flat, ring or doughnut world is measured on its own sheet: its grid's
+    latitude and longitude are a chart of the sheet, and its saved radius is
+    only a proxy, so the sphere's ``cos(lat) * radius`` stretched a round
+    5 km dome into a long east-west wall wherever width and height differ.
+    """
+    from .planar_grid import current_sheet
+    sheet = current_sheet()
+    if sheet is not None:
+        east, north = sheet.offsets(float(site["lat"]), float(site["lon"]),
+                                    np.asarray(lat, dtype=float), np.asarray(lon, dtype=float))
+        east, north = np.broadcast_arrays(np.asarray(east, dtype=float),
+                                          np.asarray(north, dtype=float))
+        return east, north, np.ones(east.shape, dtype=bool)
     a, b = math.radians(float(site["lat"])), math.radians(float(site["lon"]))
     centre = np.array([math.cos(a) * math.cos(b), math.cos(a) * math.sin(b), math.sin(a)])
     east = np.array([-math.sin(b), math.cos(b), 0.0])
