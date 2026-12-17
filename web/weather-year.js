@@ -1972,7 +1972,14 @@
         if (value === null || value === undefined) return '';
         const spec = (year.index?.layers || []).find(row => row.id === year.layer);
         const label = say(spec?.i18n?.label, spec?.label || year.layer);
-        return `${label} ${layerValue(value, data.unit)}`;
+        let reading = `${label} ${layerValue(value, data.unit)}`;
+        if (Array.isArray(data.anomaly)) {
+          const anomaly = data.anomaly[row * data.cols + col];
+          if (anomaly !== null && anomaly !== undefined) {
+            reading += ` · ${t('anomaly {value}', { value: layerValue(anomaly, data.anomaly_unit || 'C') })}`;
+          }
+        }
+        return reading;
       }
 
       /* With the weather on the World map, the pointer reads it there, as

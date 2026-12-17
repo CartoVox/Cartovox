@@ -23,6 +23,19 @@ What is derived, and how honestly:
   Where such storms would go is phase two's job.
 * **Tidal range** does not change through the year here, because the saved
   field is a typical range, not a tide table.
+* **Humidity** is the saved column moisture over the solver's own saturation
+  at that step's temperature. A world that did not keep its moisture has no
+  humidity layer.
+* **Snowpack** is the saved end-of-year snow-water store. It does not move
+  with the step.
+* **Sea temperature** is the saved seasonal temperature over the sea. The
+  pointer also reads the saved circulation anomaly; that anomaly is already
+  inside the temperature, so it is not added again.
+* **Cloud cover** is a diagnostic: Sundqvist's cover from that humidity when
+  the moisture was saved, otherwise the cover that belongs to the rain rate.
+  It is not a cloud-kind forecast.
+* **The overturning limb** is the climate model's latitude profile, in
+  Sverdrups, from the saved westerlies. It is not a measured deep current.
 
 Everything here is a read-only view of a saved world, like ``dynamic_maps``.
 """
@@ -44,7 +57,7 @@ from .ui_text import Joined, Text, messages, unavailable_note
 from .orbit import PHASE_ZERO_SOLAR_LONGITUDE_DEG, fixed_orbital_state
 
 WEATHER_YEAR_SCHEMA_VERSION = 1
-WEATHER_READING_VERSION = 6
+WEATHER_READING_VERSION = 7
 
 DEFAULT_STEPS = 12
 MAX_STEPS = 48
@@ -141,6 +154,30 @@ LAYERS: Dict[str, Dict[str, Any]] = {
     "itcz": {"label": Text("ITCZ (modelled belt)"), "unit": "index", "covers": "all",
              "moves": True,
              "note": Text("The climate model's tropical convergence belt follows the sun and shifts farther over land. A seasonal model guide, not observed storm tracks.")},
+    "humidity": {"label": Text("Humidity"), "unit": "%", "covers": "all",
+                 "moves": True,
+                 "note": Text("Column relative humidity from the saved moisture and that "
+                              "step's temperature. A diagnostic of the solved season, not a forecast.")},
+    "snowpack": {"label": Text("Snowpack"), "unit": "mm", "covers": "land",
+                 "moves": False,
+                 "note": Text("End-of-year snow-water storage, in millimetres. It does not "
+                              "change with the step.")},
+    "sea_temperature": {"label": Text("Sea temperature"), "unit": "C", "covers": "sea",
+                        "moves": True,
+                        "note": Text("Sea surface temperature for that step, from the saved "
+                                     "seasonal temperature over the sea. The reading also gives "
+                                     "the circulation anomaly, the saved departure from that "
+                                     "latitude's own sea.")},
+    "cloud_cover": {"label": Text("Cloud cover"), "unit": "%", "covers": "all",
+                    "moves": True,
+                    "note": Text("Diagnostic cloud cover. From the saved humidity where the "
+                                 "season kept its moisture, otherwise from the rain rate. "
+                                 "Not a cloud-kind forecast.")},
+    "overturning": {"label": Text("Deep overturning"), "unit": "Sv", "covers": "sea",
+                    "moves": False,
+                    "note": Text("The model's overturning limb, in Sverdrups, from the saved "
+                                 "westerlies between 40 and 60 degrees. A latitude profile of "
+                                 "the upper limb over the sea, not a measured deep current.")},
 }
 
 OVERLAYS: Dict[str, Dict[str, Any]] = {
@@ -187,6 +224,13 @@ RAMPS: Dict[str, Tuple[Tuple[float, str], ...]] = {
     "day_wind": ((0.0, "#1b2432"), (0.3, "#3a86ff"), (0.6, "#8338ec"),
                  (0.85, "#ff006e"), (1.0, "#ffbe0b")),
     "itcz": ((0.0, "#1b2432"), (0.3, "#245d85"), (0.7, "#49a89a"), (1.0, "#ffe5a0")),
+    "humidity": ((0.0, "#c4a574"), (0.35, "#e6e6e6"), (0.7, "#4f7ea8"), (1.0, "#1b3a4b")),
+    "snowpack": ((0.0, "#1b2432"), (0.4, "#4f7ea8"), (0.75, "#b9d7ec"), (1.0, "#f6fbff")),
+    "sea_temperature": ((0.0, "#2c1e6b"), (0.2, "#3b6fd8"), (0.4, "#8fd3f4"),
+                        (0.5, "#f2f2e6"), (0.62, "#7fc48a"), (0.74, "#ffd23f"),
+                        (0.86, "#ff7f11"), (1.0, "#9d0208")),
+    "cloud_cover": ((0.0, "#1b2432"), (0.35, "#6d7a86"), (0.7, "#c5ced6"), (1.0, "#f4f7f8")),
+    "overturning": ((0.0, "#5e3c99"), (0.5, "#e6e6e6"), (1.0, "#e66101")),
     "ice": ((0.0, "#1b2432"), (0.4, "#4f7ea8"), (0.75, "#b9d7ec"), (1.0, "#f6fbff")),
     # Typical convergence is below one percent/day. Preserve those small
     # differences without saturating the occasional faster polar features.
@@ -305,6 +349,11 @@ class YearData:
     #: The solved tide on this grid (world/tide_year.py), on first use.
     tides: Optional[dict] = field(default=None, repr=False)
     observed_months: dict = field(default_factory=dict, repr=False)
+    #: End-of-year snow-water, on the frame grid, or None when it was not saved.
+    snowpack_mm: Optional[np.ndarray] = None
+    #: Upper overturning limb in Sv, one value per cell, nan on land.
+    overturning_limb: Optional[np.ndarray] = None
+    overturning_sv: float = 0.0
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -365,6 +414,11 @@ def _layer_bounds(frames: Dict[str, Dict[str, np.ndarray]],
 
     bounds["storm"] = (0.0, 1.0)
     bounds["itcz"] = (0.0, 1.0)
+    bounds["humidity"] = (0.0, 150.0)
+    bounds["snowpack"] = (0.0, 1.0)
+    bounds["sea_temperature"] = bounds["temperature"]
+    bounds["cloud_cover"] = (0.0, 100.0)
+    bounds["overturning"] = (-1.0, 1.0)
     bounds.update({key: row[3] for key, row in DIAGNOSTICS.items()})
 
     if coastal_tide is not None and np.any(coastal_tide > 0):
@@ -405,6 +459,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     from .climate import ocean_freezing_onset_c
 
     frames: Dict[str, Dict[str, np.ndarray]] = {}
+    snowpack = None
     with np.load(path, allow_pickle=False) as data:
         available = set(data.files)
         from .environment_maps import saved_orbit
@@ -428,6 +483,15 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         validate_seasonal_fields(data, [f"season_{name}_{field}" for name in season_names
                                        for field in SEASON_FIELDS])
         shape = next(iter(frames.values()))["temperature"].shape
+        for name in frames:
+            ocean_name = f"season_{name}_moisture_ocean"
+            recycled_name = f"season_{name}_moisture_recycled"
+            if ocean_name not in available or recycled_name not in available:
+                continue
+            moisture = (np.asarray(data[ocean_name], dtype=np.float32)
+                        + np.asarray(data[recycled_name], dtype=np.float32))
+            if moisture.shape == shape:
+                frames[name]["moisture"] = moisture
         from .seasonal_inputs import frame_version
         from .grid_sampling import box_grid, compact_shape
         storage_version = frame_version(data)
@@ -465,6 +529,10 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
                     'is_river', 'lake'):
             if key in available:
                 diagnostic_inputs[key] = context(data[key], maximum=key in {'is_river', 'lake'})
+        if "snowpack_mm" in available:
+            snowpack = np.maximum(
+                context(np.asarray(data["snowpack_mm"], dtype=np.float32)), 0.0
+            ).astype(np.float32)
 
     seasons_in_order = [name for name in season_names if name in frames]
 
@@ -515,6 +583,22 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     # Heatwave days count the world's own days: a long year has more.
     year_scale = float(getattr(cfg, "year_length_days", 365.25)) / 365.25
     bounds['heatwave_days'] = (0., round(bounds['heatwave_days'][1] * max(year_scale, .05), 1))
+    from .climate import RHO_AIR
+    from .loop_layers import overturning_limb
+    from .orbit import orbital_time_weights
+    season_phases = np.arange(len(seasons_in_order), dtype=np.float64) / len(seasons_in_order)
+    limb, overturning_sv = overturning_limb(
+        [frames[name]["wind_u"] for name in seasons_in_order],
+        [frames[name]["wind_v"] for name in seasons_in_order],
+        latitude, land, RHO_AIR * float(cfg.surface_pressure_bar),
+        orbital_time_weights(orbital_state, season_phases))
+    if snowpack is not None:
+        finite = snowpack[land] if land.any() else snowpack.ravel()
+        finite = finite[np.isfinite(finite)]
+        snow_hi = float(np.percentile(finite, 99.0)) if finite.size else 1.0
+        bounds["snowpack"] = (0.0, max(snow_hi, 1.0))
+    overturning_span = max(abs(overturning_sv), 1.0)
+    bounds["overturning"] = (-overturning_span, overturning_span)
 
     def land_pull():
         from .sphere import Grid
@@ -560,6 +644,9 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         rain_mm_day=_rain_calibration(frames, annual_rain,
                                       float(getattr(cfg, "year_length_days", 365.25))),
         storm_shift_c=storm_warmth_shift_c(world_dir),
+        snowpack_mm=snowpack,
+        overturning_limb=limb,
+        overturning_sv=overturning_sv,
     )
     # The By the day layers' keys, read from the year's own (synoptic_year).
     from .synoptic_year import bounds as day_bounds
@@ -920,6 +1007,9 @@ def scalar_field(year: YearData, layer: str, step: int, steps: int,
         # The saved range already reaches across shelf seas, so it is
         # painted as saved: over sea, wherever a range was found.
         return np.where(year.land, 0.0, year.coastal_tide_m).astype(np.float32)
+    if layer in ("humidity", "snowpack", "sea_temperature", "cloud_cover", "overturning"):
+        from .loop_layers import scalar as loop_scalar
+        return loop_scalar(year, layer, phase)
     raise ValueError(f"Unknown weather layer {layer!r}")
 
 
@@ -1403,11 +1493,23 @@ def layer_values(world_dir: str, layer: str, step: Any = 0,
     shown = _thin_to(shown.astype(np.float32), VALUE_COLUMNS // 2, VALUE_COLUMNS) > 0.5
     rounded = np.where(shown, np.round(values, 2), np.nan)
     assert_year_current(year)
-    return {
+    payload = {
         "layer": layer, "step": index, "steps": count, "unit": unit,
         "rows": int(values.shape[0]), "cols": int(values.shape[1]),
         "values": [None if not np.isfinite(v) else float(v) for v in rounded.ravel()],
     }
+    if layer == "sea_temperature":
+        from .loop_layers import sea_anomaly
+        anomaly = sea_anomaly(year)
+        if anomaly is not None:
+            finite = np.isfinite(anomaly)
+            thin = _thin_to(np.where(finite, anomaly, 0.0), VALUE_COLUMNS // 2, VALUE_COLUMNS)
+            mask = _thin_to(finite.astype(np.float32), VALUE_COLUMNS // 2, VALUE_COLUMNS) > 0.5
+            payload["anomaly"] = [
+                None if not bit else float(value)
+                for bit, value in zip(mask.ravel(), np.round(thin, 2).ravel())]
+            payload["anomaly_unit"] = "C"
+    return payload
 
 
 # ---------------------------------------------------------------------------
@@ -1508,6 +1610,7 @@ def _aurora(world_dir: str) -> Optional[Dict[str, Any]]:
 
 def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
     """Everything the player needs to scrub and play the year."""
+    from .loop_layers import ready as loop_ready
     from .year_diagnostics import available as diagnostic_available
     count = normalise_steps(steps)
     try:
@@ -1566,7 +1669,8 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
             "stops": ramp_stops(key),
             "available": ((key != "tide" or year.coastal_tide_m is not None
                            or solved_tide is not None)
-                and (key not in DIAGNOSTICS or diagnostic_available(year, key))),
+                and (key not in DIAGNOSTICS or diagnostic_available(year, key))
+                and loop_ready(year, key)),
         })
         # The label and note in the reader's language (world/ui_text.py).
         said = messages(spec, ("label", "note"))

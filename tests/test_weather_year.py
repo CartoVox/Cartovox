@@ -414,7 +414,7 @@ class Frames(Fixture):
 
     def test_bad_arguments_are_refused_by_name(self):
         with self.assertRaises(ValueError):
-            wy.frame_png(self.world, "humidity", 0, 12)
+            wy.frame_png(self.world, "not-a-layer", 0, 12)
         with self.assertRaises(ValueError):
             wy.frame_png(self.world, "rain", 12, 12)
         with self.assertRaises(ValueError):

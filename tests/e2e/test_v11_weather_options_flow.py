@@ -47,7 +47,12 @@ def test_all_saved_seasonal_layers_overlays_and_steps(atlas_page, tmp_path):
     available = [row for row in index['layers'] if row['available']]
     assert {'circulation', 'exposure', 'coastal_wind', 'heat', 'strong_wind',
             'ice_albedo', 'bloom', 'hydrography'} <= {row['id'] for row in available}
-    assert select.locator('option').evaluate_all('rows=>rows.map(row=>row.value)') == [row['id'] for row in available]
+    # Headings keep each group's index order: the year, then the day.
+    year_ids = [row['id'] for row in available if row.get('group', 'year') != 'day']
+    day_ids = [row['id'] for row in available if row.get('group') == 'day']
+    assert day_ids
+    assert select.locator('option').evaluate_all(
+        'rows=>rows.map(row=>row.value)') == year_ids + day_ids
     for row in available:
         select.select_option(row['id'])
         expect(page.locator('#weather-year-legend')).to_contain_text(row['note'])

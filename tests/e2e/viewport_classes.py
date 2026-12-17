@@ -513,6 +513,7 @@ LOGIC = frozenset({
     "test_living_history_flow.py",
     "test_living_world_flow.py",
     "test_local_rebuild_flow.py",
+    "test_loop_layers_flow.py",
     "test_lore_desk_flow.py",
     "test_lore_editor_drafts_flow.py",
     "test_lore_import_flow.py",
