@@ -271,7 +271,7 @@
         e.resize.classList.toggle('is-disabled', Boolean(p.locked));
         e.resize.setAttribute('aria-disabled', String(Boolean(p.locked)));
         e.resize.dataset.tip = t(p.locked ? 'Unlock the panel to resize it'
-          : 'Drag to resize this panel');
+          : "Drag to set this panel's width and height, or use the arrow keys");
         e.resize.setAttribute('aria-label', t('Resize this panel'));
       }
     }
@@ -909,7 +909,7 @@
       resize.className = 'icon-btn map-panel-resize';
       resize.tabIndex = -1;
       resize.setAttribute('aria-label', t('Resize this panel'));
-      resize.dataset.tip = t('Drag to resize this panel');
+      resize.dataset.tip = t("Drag to set this panel's width and height, or use the arrow keys");
       resize.dataset.i18nAttrs = 'aria-label data-tip';
       resize.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown');
       panel.append(resize);

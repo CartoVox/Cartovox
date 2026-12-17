@@ -9211,6 +9211,7 @@
     "Drag to reorder, or Alt+Up / Alt+Down": "Arrastra para reordenar, o Alt+Arriba / Alt+Abajo",
     "Drag to resize this panel": "Arrastra para cambiar el tamaño",
     "Drag to rotate. Use the wheel to zoom.": "Arrastra para girar. Usa la rueda para cambiar el zoom.",
+    "Drag to set this panel's width and height, or use the arrow keys": "Arrastra para fijar el ancho y el alto de este panel, o usa las flechas",
     "Drag to transform. Shift snaps rotation to 15°. Escape cancels.": "Arrastra para transformar. Mayús ajusta la rotación a pasos de 15°. Escape cancela.",
     "Drag to turn": "Arrastre para girar",
     "Drag to turn the globe.": "Arrastra para girar el globo.",
