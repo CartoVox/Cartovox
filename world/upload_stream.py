@@ -25,6 +25,7 @@ from .import_limits import CHUNK_BYTES, import_limit, too_large_text
 from .manifest import atomic_write_json
 from .paths import data_root
 from .ui_text import Text, error_body
+from .windows_safe import process_alive, replace_file
 
 SCHEMA_VERSION = 1
 DEFAULT_CHUNK_BYTES = CHUNK_BYTES
@@ -592,7 +593,7 @@ def commit_upload(upload_id: str, *, size: int, sha256: str) -> dict[str, Any]:
             meta = _read_meta(meta_path)
             stored_name = str(meta.get("stored_name") or f"{uid}.bin")
             final_path = _assert_contained(meta_path.parent / stored_name, uploads_root())
-            os.replace(part_path, final_path)
+            replace_file(part_path, final_path)
             meta["status"] = "committed"
             meta["received_bytes"] = actual_size
             meta["sha256"] = actual_hash
@@ -742,7 +743,7 @@ def store_committed_file(
         assert meta_path is not None
         part_path = _assert_contained(meta_path.with_suffix(".part"), uploads_root())
         if move:
-            os.replace(source_path, part_path)
+            replace_file(source_path, part_path)
         else:
             with open(source_path, "rb") as src, open(part_path, "wb") as dst:
                 while True:
@@ -832,11 +833,8 @@ def _pid_alive(pid: Any) -> bool:
         return False
     if pid == os.getpid():
         return True
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
+    # Never os.kill(pid, 0): on Windows that ends the process it asks about.
+    return process_alive(pid)
 
 
 def cleanup_uploads(

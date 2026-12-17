@@ -32,6 +32,7 @@ import numpy as np
 from PIL import Image
 
 from .import_picture import Picture, open_picture
+from .windows_safe import replace_file
 
 TILE = 512
 WORKING_EDGE = 4096
@@ -250,7 +251,7 @@ def describe(source: os.PathLike, key: str, *, root: Optional[Path] = None) -> D
             record = build(picture, staging)
             if folder.exists():
                 shutil.rmtree(folder, ignore_errors=True)
-            os.replace(staging, folder)
+            replace_file(staging, folder)
         except BaseException:
             shutil.rmtree(staging, ignore_errors=True)
             raise

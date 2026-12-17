@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from .jobs import GenerationCancelled, JobHandle
 from .manifest import atomic_write_json, record_revision, save_world_brief, update_manifest
 from world.job_runner_common import _discard_live_fields, _pct
-from .windows_safe import atomic_write_bytes
+from .windows_safe import atomic_write_bytes, replace_file
 from .ui_text import Figure, Text
 
 if TYPE_CHECKING:
@@ -297,7 +297,7 @@ def write_terrain_files(out_dir: str, spec: GenerationSpec) -> None:
             tmp = f"{target}.part.{os.getpid()}"
             try:
                 shutil.copyfile(os.fspath(payload), tmp)
-                os.replace(tmp, target)
+                replace_file(tmp, target)
             except BaseException:
                 try:
                     os.unlink(tmp)

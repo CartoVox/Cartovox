@@ -615,7 +615,7 @@ def _finish(world: Path, txn: str) -> None:
     if (folder / BEFORE).is_dir() and not images.exists():
         (folder / BEFORE / MANIFEST_NAME).unlink(missing_ok=True)
         images.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(folder / BEFORE, images)
+        replace_file(folder / BEFORE, images)
     _fault("mid_finish")
     if folder.exists():
         remove_tree(folder)
