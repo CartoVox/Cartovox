@@ -354,8 +354,8 @@ def test_mac_zip_preserves_safe_links_and_requires_bundle_identity(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Mac bundle permissions")
-def test_mac_zip_accepts_a_two_number_app_for_its_x_y_0_wire_version(tmp_path):
-    """CartoVox 1.3 is signed as 1.3.0 on the update wire; its bundle says 1.3.
+def test_mac_zip_accepts_a_two_number_app_for_an_x_y_0_manifest(tmp_path):
+    """CartoVox 1.3 was first signed as 1.3.0 on the update wire; its bundle says 1.3.
     Exact string equality refused every such update and rolled back to 1.2."""
     archive = tmp_path / "CartoVox.zip"
     facts = {"CFBundleIdentifier": APP_BUNDLE_ID, "CFBundleShortVersionString": "1.3",
@@ -370,6 +370,15 @@ def test_mac_zip_accepts_a_two_number_app_for_its_x_y_0_wire_version(tmp_path):
     assert executable == "CartoVox"
     with pytest.raises(ValueError, match="does not match"):
         _unpack_app(archive, tmp_path / "patch", "1.3.1")
+
+
+def test_two_number_releases_are_published_in_their_own_spelling():
+    from desktop.build.publish_updates import wire_version
+
+    assert wire_version("1.4") == "1.4"
+    assert wire_version("1.3.1") == "1.3.1"
+    with pytest.raises(Exception):
+        wire_version("1.4-beta")
 
 
 def test_launch_receipt_accepts_either_spelling_of_the_release(tmp_path):

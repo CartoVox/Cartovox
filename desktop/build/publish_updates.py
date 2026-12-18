@@ -58,12 +58,15 @@ def sign_release(version, minimum, published, assets, key, source=ReleaseSource(
 
 
 def wire_version(version):
-    """The version the signed manifest and the release tag carry: always three
-    numbers. CartoVox 1.0 and 1.0.1 accept only X.Y.Z in a manifest and build
-    the download and notes URLs from it (``v1.1.0``), so a minor release named
-    with two numbers (CartoVox 1.1) is published as 1.1.0 on the wire; the
-    file names keep the release's own spelling."""
-    return ".".join(str(part) for part in version_tuple(version))
+    """The version the signed manifest and the GitHub release tag carry: the
+    release's own spelling (1.3, 1.3.1). Updaters from 1.1 on accept two
+    numbers, and those up to 1.3 compare the bundle, the portable build record
+    and the launch receipt with this string exactly, so a 1.3 app signed as
+    1.3.0 was refused and rolled back (CartoVox 1.3 was re-published under
+    v1.3 for this). Only 1.0.x insists on three numbers; it is no longer served
+    two-number releases in place."""
+    version_parts(version)
+    return version
 
 
 def _zip_app(app, output, version):
