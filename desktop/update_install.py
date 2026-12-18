@@ -21,7 +21,7 @@ from uuid import uuid4
 import zipfile
 
 from desktop.update_manifest import (
-    MAX_ASSET_BYTES, Release, ReleaseSource, UpdateError, verify_asset, verify_manifest, version_parts,
+    MAX_ASSET_BYTES, Release, ReleaseSource, UpdateError, same_version, verify_asset, verify_manifest, version_parts,
 )
 from desktop.version import APP_BUNDLE_ID, APP_VERSION
 from world.manifest import atomic_write_json
@@ -182,7 +182,7 @@ def _unpack_app(archive, folder, version):
     with (app / "Contents" / "Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
     entry = info["CFBundleExecutable"]
-    if (info["CFBundleIdentifier"] != APP_BUNDLE_ID or info["CFBundleShortVersionString"] != version
+    if (info["CFBundleIdentifier"] != APP_BUNDLE_ID or not same_version(info["CFBundleShortVersionString"], version)
             or Path(entry).name != entry or not os.access(app / "Contents" / "MacOS" / entry, os.X_OK)):
         raise ValueError("The application does not match the verified release")
     return app, entry
@@ -225,7 +225,8 @@ def _await_launch(process, ready, nonce, version):
             entered = json.loads(ready.read_bytes())
         except (OSError, ValueError):
             entered = {}
-        if entered == {"nonce": nonce, "version": version}:
+        if (isinstance(entered, dict) and set(entered) == {"nonce", "version"}
+                and entered["nonce"] == nonce and same_version(entered["version"], version)):
             return True
         if exited or time.monotonic() >= deadline:
             return False

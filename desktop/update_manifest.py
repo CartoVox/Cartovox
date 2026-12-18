@@ -56,6 +56,15 @@ def version_parts(version):
     return major, minor, patch[0] if patch else 0
 
 
+def same_version(left, right):
+    """True when two spellings name one release: an app built as "1.3" is the
+    release the update wire signs as "1.3.0" (publish_updates.wire_version)."""
+    try:
+        return version_parts(left) == version_parts(right)
+    except UpdateError:
+        return False
+
+
 def signed_bytes(payload):
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
                       allow_nan=False).encode("utf-8")

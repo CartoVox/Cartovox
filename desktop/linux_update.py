@@ -26,7 +26,9 @@ from uuid import uuid4
 from desktop.update_install import (
     APPLY_FLAG, READY_ENV, READY_NAME, _await_launch, _environment, _parent_exit,
 )
-from desktop.update_manifest import MAX_ASSET_BYTES, UpdateError, verify_asset, verify_manifest, version_parts
+from desktop.update_manifest import (
+    MAX_ASSET_BYTES, UpdateError, same_version, verify_asset, verify_manifest, version_parts,
+)
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
 from world.manifest import atomic_write_json, read_json
 from world.ui_text import Text
@@ -281,6 +283,12 @@ def start_linux_handoff(plan, executable=sys.executable):
     )
 
 
+def _is_release(application, version):
+    """The build record names CartoVox at this release, in either spelling (1.3 or 1.3.0)."""
+    return (isinstance(application, dict) and set(application) == {"name", "version"}
+            and application["name"] == APP_DISPLAY_NAME and same_version(application["version"], version))
+
+
 def _unpack_portable(archive, folder, version):
     """Extract ordinary files, folders and in-folder links, then check the
     folder is a portable CartoVox of exactly this version."""
@@ -320,7 +328,7 @@ def _unpack_portable(archive, folder, version):
         record = json.loads((top / APP_DISPLAY_NAME / BUILD_RECORD).read_bytes())
     except (OSError, ValueError) as exc:
         raise ValueError("The application does not match the verified release") from exc
-    if (not isinstance(record, dict) or record.get("application") != {"name": APP_DISPLAY_NAME, "version": version}
+    if (not isinstance(record, dict) or not _is_release(record.get("application"), version)
             or entry.is_symlink() or not entry.is_file() or not os.access(entry, os.X_OK)
             or not (top / PORTABLE_LAUNCHER).is_file()):
         raise ValueError("The application does not match the verified release")

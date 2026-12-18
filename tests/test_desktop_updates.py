@@ -351,3 +351,43 @@ def test_mac_zip_preserves_safe_links_and_requires_bundle_identity(tmp_path):
     assert (app / "Contents" / "alias").resolve() == app / "Contents" / "MacOS" / executable
     with pytest.raises(ValueError, match="does not match"):
         _unpack_app(archive, tmp_path / "wrong-version", "1.0.2")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Mac bundle permissions")
+def test_mac_zip_accepts_a_two_number_app_for_its_x_y_0_wire_version(tmp_path):
+    """CartoVox 1.3 is signed as 1.3.0 on the update wire; its bundle says 1.3.
+    Exact string equality refused every such update and rolled back to 1.2."""
+    archive = tmp_path / "CartoVox.zip"
+    facts = {"CFBundleIdentifier": APP_BUNDLE_ID, "CFBundleShortVersionString": "1.3",
+             "CFBundleExecutable": "CartoVox"}
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("CartoVox.app/Contents/Info.plist", plistlib.dumps(facts))
+        entry = zipfile.ZipInfo("CartoVox.app/Contents/MacOS/CartoVox")
+        entry.create_system = 3
+        entry.external_attr = (stat.S_IFREG | 0o755) << 16
+        zipped.writestr(entry, "executable")
+    app, executable = _unpack_app(archive, tmp_path / "release", "1.3.0")
+    assert executable == "CartoVox"
+    with pytest.raises(ValueError, match="does not match"):
+        _unpack_app(archive, tmp_path / "patch", "1.3.1")
+
+
+def test_launch_receipt_accepts_either_spelling_of_the_release(tmp_path):
+    from desktop.update_install import _await_launch
+
+    class Running:
+        def poll(self):
+            return None
+
+    ready = tmp_path / "ready.json"
+    ready.write_text(json.dumps({"nonce": "a" * 32, "version": "1.3"}))
+    assert _await_launch(Running(), ready, "a" * 32, "1.3.0")
+    ready.write_text(json.dumps({"nonce": "b" * 32, "version": "1.3"}))
+
+    class Exited:
+        def poll(self):
+            return 1
+
+    assert not _await_launch(Exited(), ready, "a" * 32, "1.3.0")
+    ready.write_text(json.dumps({"nonce": "a" * 32, "version": "1.2"}))
+    assert not _await_launch(Exited(), ready, "a" * 32, "1.3.0")

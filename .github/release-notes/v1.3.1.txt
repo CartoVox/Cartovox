@@ -7,3 +7,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Fixes from your reports after CartoVox 1.3.
 - Rough edges smoothed across the app.
 - Translations and layouts checked again.
+
+## Fixes
+
+- Updating from inside the app on a Mac or a portable Linux copy no longer stops at the last step and reopens the old version when the new one is a two-number release such as 1.3.

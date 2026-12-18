@@ -330,6 +330,17 @@ def test_portable_unpack_accepts_the_shipped_layout_and_its_links(tmp_path):
     assert (top / "CartoVox" / "_internal" / "libQt.so.6").resolve().is_file()
 
 
+def test_portable_unpack_accepts_a_two_number_build_for_its_x_y_0_wire_version(tmp_path):
+    """A 1.3 build record matches the release the wire signs as 1.3.0."""
+    top_name = "CartoVox-1.3-Linux-x64-glibc2.34-portable"
+    staged = tmp_path / "build" / top_name
+    portable_tree(staged, "1.3")
+    archive = pack(tmp_path / "new.tar.gz", staged)
+    assert _unpack_portable(archive, tmp_path / "out", "1.3.0") == tmp_path / "out" / top_name
+    with pytest.raises(ValueError, match="does not match"):
+        _unpack_portable(archive, tmp_path / "out-patch", "1.3.1")
+
+
 @pytest.mark.parametrize("problem", ["slip", "absolute", "outside-link", "through-link", "missing-exe",
                                      "wrong-version", "two-roots", "device"])
 def test_portable_unpack_refuses_unsafe_or_wrong_archives(tmp_path, problem):
