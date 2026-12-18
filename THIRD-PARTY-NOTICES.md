@@ -126,7 +126,7 @@ govern that component.
 
 This file is incorporated into the End User License Agreement by reference.
 
-**CartoVox version:** CartoVox 1.3
+**CartoVox version:** CartoVox 1.3.1 (in development)
 **Inventory generated:** 29 September 2026
 
 ---
