@@ -25,6 +25,10 @@
       let initialized = false;
       let baseImageWaitCleanup = null;
       let drawingPauses = 0;
+      // When the map first moved since the tiles were last asked for, and
+      // at which zoom (scheduleAuto).
+      let autoSince = 0, autoZoom = null;
+      const PAN_REFRESH_MS = 450;
       const tiles = context.mapTiles?.create?.({
         ...context, selection, originalScale, setStatus, hideStatusSoon,
         updateResolutionBadge, updateDrawingActions,
@@ -660,10 +664,19 @@
         if (state.mapDetailDebounceTimer) {
           clearTimeoutFn(state.mapDetailDebounceTimer);
         }
+        // A zoom waits for the gesture to rest (180 ms) so its passing
+        // levels are not fetched. A pan at one zoom asks at least every
+        // PAN_REFRESH_MS: waiting for the hand to stop left the ground a
+        // steady drag brought on screen as the saved map's blur for as long
+        // as the drag went on.
+        const now = Date.now();
+        if (!autoSince || autoZoom !== state.mapZoom) { autoSince = now; autoZoom = state.mapZoom; }
+        const wait = Math.max(0, Math.min(180, autoSince + PAN_REFRESH_MS - now));
         state.mapDetailDebounceTimer = setTimeoutFn(() => {
           state.mapDetailDebounceTimer = null;
+          autoSince = 0;
           request(view);
-        }, 180);
+        }, wait);
       }
 
       function globeTextureUrl(view) {

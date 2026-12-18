@@ -13,6 +13,8 @@
   // failures in a row, on the next move; after TRIES in a row the view gives
   // up on this revision's tiles for the whole-map drawing.
   const RETRY_MS = 3000;
+  // One tile request that failed is asked for again after this long.
+  const TILE_RETRY_MS = 400;
   const TRIES = 3;
   // A fit view may keep one screen-sized composited raster. On larger
   // backings the usual map picture and visible tile batch still work.
@@ -78,10 +80,20 @@
     const { document: doc, state, elements, mapGeometry: geometry, projection } = context;
     const cache = new Map();
     let cacheBytes = 0, layer = null, group = null, token = 0, activeKey = '',
-      abort = null, groupOffset = 0, groupOffsetY = 0, disposed = false, failedRevision = '',
+      groupOffset = 0, groupOffsetY = 0, disposed = false, failedRevision = '',
       failures = 0, retryAt = 0, failedKey = '', groupKey = '', groupView = '', movedCamera = 0,
       coveringFit = false;
     const node = id => doc.getElementById(id);
+    /* Tile requests on their way, by URL. A batch that replaces another (a
+       pan or a zoom while the tiles come) takes over the requests it still
+       wants: aborting the whole batch on every move threw its work away, and
+       a map moved every second or so while it sharpened stayed blurry, its
+       tiles asked for, dropped and asked for again (1.3 owner report). */
+    const inflight = new Map();
+    /* Each group of tiles on screen, by element: its level and the seam
+       offsets its tiles were laid out at. */
+    const groups = new WeakMap();
+    let partial = null, interim = null, building = null, retryTimer = null;
     const nativeBacking = doc.defaultView?.CSS?.supports?.('font', '-apple-system-body');
     let backingCamera = -1;
     let fitRaster = null, fitRasterKey = '', fitPictures = null;
@@ -174,10 +186,14 @@
     }
 
     function turnSheet(event) {
-      if (!group || groupView !== 'flat_relief') return;
-      const x = (event.detail.centre || 0) / 360 - groupOffset;
-      const y = -(projection?.centreLatitude?.() || 0) / 180 - groupOffsetY;
-      position(group, Number(group.dataset.scale), x, y);
+      if (!layer || groupView !== 'flat_relief') return;
+      for (const target of layer.childNodes || []) {
+        const meta = groups.get(target);
+        if (!meta) continue;
+        const x = (event.detail.centre || 0) / 360 - meta.offset;
+        const y = -(projection?.centreLatitude?.() || 0) / 180 - meta.offsetY;
+        position(target, Number(target.dataset.scale), x, y);
+      }
     }
 
     doc.addEventListener?.('cartovox:map-turned', turnSheet);
@@ -224,7 +240,7 @@
     function paintProgress() {
       if (!progress?.shown) return;
       const box = progressNode();
-      if (!box) return;
+      if (!(box?.children?.length >= 3)) return;
       const [label, count, bar] = box.children;
       const waiting = !progress.loaded;
       const slow = waiting && progress.fresh && Date.now() - progress.started >= SLOW_FIRST_TILE_MS;
@@ -272,13 +288,14 @@
       token++;
       // A detail selection can retire a tile batch while its requests are
       // pending. Its old completion cannot clear the status after an abort.
-      if (abort && state.mapDetailPending && !state.mapDetailPendingUrl) {
+      if (inflight.size && state.mapDetailPending && !state.mapDetailPendingUrl) {
         state.mapDetailPending = false;
         context.setStatus('');
       }
-      abort?.abort(); abort = null;
+      release(new Set());
+      if (retryTimer) { stopLater(retryTimer); retryTimer = null; }
       activeKey = ''; groupKey = '';
-      layer?.remove(); layer = null; group = null;
+      layer?.remove(); layer = null; group = null; partial = null; interim = null; building = null;
       fitRaster?.remove(); fitRaster = null; fitRasterKey = ''; fitPictures = null;
       state.mapViewportDrawing = null;
       state.mapTilesLost = false;
@@ -322,23 +339,45 @@
       return [body.slice(inkEnd, body.size, 'image/png'), geography];
     }
 
-    async function drawing(url, signal, revision, bundled) {
+    /* A tile's drawing: held, on its way (asked for by this batch or one it
+       replaced), or asked for now. */
+    function drawing(url, revision, bundled) {
       if (cache.has(url)) {
         const entry = cache.get(url); cache.delete(url); cache.set(url, entry);
+        return Promise.resolve(entry);
+      }
+      const running = inflight.get(url);
+      if (running) return running.promise;
+      const controller = new context.AbortController();
+      const signal = controller.signal;
+      const job = { controller, promise: null };
+      job.promise = (async () => {
+        const [blob, geography] = await readTile(url, signal, revision, bundled);
+        if (signal.aborted) throw Error('Map request replaced');
+        const entry = { url: context.URL.createObjectURL(blob),
+          // Budget decoded RGBA pixels as well as held compressed data.
+          geography, bytes: 516 * 516 * 4 + blob.size + JSON.stringify(geography).length * 2 };
+        // A batch can contain the same wrapped tile twice. Keep one URL.
+        if (cache.has(url)) {
+          context.URL.revokeObjectURL(entry.url);
+          return cache.get(url);
+        }
+        cache.set(url, entry); cacheBytes += entry.bytes;
         return entry;
+      })();
+      const done = () => { if (inflight.get(url) === job) inflight.delete(url); };
+      job.promise.then(done, done);
+      inflight.set(url, job);
+      return job.promise;
+    }
+
+    /* Requests no batch on screen wants any more are aborted; the rest run on. */
+    function release(keep) {
+      for (const [url, job] of [...inflight]) {
+        if (keep.has(url)) continue;
+        job.controller.abort();
+        inflight.delete(url);
       }
-      const [blob, geography] = await readTile(url, signal, revision, bundled);
-      if (signal.aborted) throw Error('Map request replaced');
-      const entry = { url: context.URL.createObjectURL(blob),
-        // Budget decoded RGBA pixels as well as held compressed data.
-        geography, bytes: 516 * 516 * 4 + blob.size + JSON.stringify(geography).length * 2 };
-      // A batch can contain the same wrapped tile twice. Keep one URL.
-      if (cache.has(url)) {
-        context.URL.revokeObjectURL(entry.url);
-        return cache.get(url);
-      }
-      cache.set(url, entry); cacheBytes += entry.bytes;
-      return entry;
     }
 
     function inkStroke(path, casing = false) {
@@ -555,8 +594,11 @@
       // the deep zoom (town plans) that fraction of a pixel is a street.
       Object.assign(layer.style, { left: '0px', top: '0px', translate: `${rect.left}px ${rect.top}px`,
         width: `${rect.width}px`, height: `${rect.height}px` });
-      if (group) {
-        fit(group, rect, batch.offset - groupOffset, batch.offsetY - groupOffsetY);
+      // Every group on screen follows the plate: the published one, the
+      // coarser stand-in and the tiles of a batch still coming.
+      for (const target of new Set([...(layer.childNodes || []), group, partial, interim].filter(Boolean))) {
+        const meta = groups.get(target);
+        if (meta) fit(target, rect, batch.offset - meta.offset, batch.offsetY - meta.offsetY);
       }
       // Thousands of paths: rewrite them only when the zoom has changed, not
       // on every request a pan settles into.
@@ -575,13 +617,15 @@
         // gradient, and a seasonal view's season (world/map_tile_views.py).
         if (!['include', 'rivers', 'lakes', 'graticule', 'variant', 'palette', 'season', 'ring'].includes(key)) params.delete(key);
       }
-      params.set('view', view.id); params.set('rev', revision); params.set('level', batch.level);
+      params.set('view', view.id); params.set('rev', revision);
       params.set('projection', projectionId);
-      const urls = batch.tiles.map(tile => {
-        const next = new URLSearchParams(params); next.set('x', tile.x); next.set('y', tile.y);
+      const addresses = within => within.tiles.map(tile => {
+        const next = new URLSearchParams(params); next.set('level', within.level);
+        next.set('x', tile.x); next.set('y', tile.y);
         if (cap.bundle) next.set('kind', 'bundle');
         return `${cap.endpoint}?${next}`;
       });
+      const urls = addresses(batch);
       const key = JSON.stringify([urls, batch.tiles[0].left, batch.tiles[0].top, rect.width, rect.height]);
       // The batch that just failed, still in its wait: the tiles on screen
       // stay, and it is asked for again once the wait is over.
@@ -597,6 +641,7 @@
             const fresh = group.cloneNode(false);
             fresh.append(...group.childNodes);
             group.replaceWith(fresh);
+            if (groups.has(group)) groups.set(fresh, groups.get(group));
             group = fresh;
             backingCamera = camera;
           }
@@ -614,29 +659,116 @@
       showOnlyTiles(false);
       activeKey = key;
       const mine = ++token;
-      abort?.abort(); abort = new context.AbortController();
-      const signal = abort.signal;
+      if (retryTimer) { stopLater(retryTimer); retryTimer = null; }
+      // A long zoom in (the whole world to a coast) wants some sixty tiles
+      // at the new level, and nothing sharper showed until the last of them
+      // came: seconds of the coarse ground magnified into blocks. The view
+      // two levels coarser is a sixteenth of the tiles; it is asked for
+      // first and shows within a moment, then the full level over it.
+      const shownLevel = group && groupView === view.id ? groups.get(group)?.level ?? -1 : -1;
+      let coarse = null;
+      if (batch.level >= 4 && batch.level - 2 > shownLevel) {
+        coarse = visibleTiles({ plate: fitted, viewport: viewportBox, zoom: state.mapZoom, dpr: dpr / 4,
+          centre: projection?.centreLongitude?.() || 0, latitude, levelOffsets: view.resolution.tiles.level_offsets,
+          maxLevel: batch.level - 2 });
+        if (!coarse?.tiles.length || coarse.level >= batch.level) coarse = null;
+      }
+      const coarseUrls = coarse ? addresses(coarse) : [];
+      // Requests this view still wants run on; the rest are let go.
+      release(new Set([...urls, ...coarseUrls]));
+      // Tiles are shown as they come, over what is on screen, except for a
+      // curved map's whole fit, which replaces the preview only complete
+      // (two coverings of the limb's edge pixels draw a darker rim).
+      const progressive = !fullFit;
+      const layerUp = () => { if (layer.parentNode !== stage) stage.appendChild(layer); };
+      const groupFor = (within, rank) => {
+        const element = doc.createElement('div'); element.className = 'map-sharp-group';
+        groups.set(element, { level: within.level, offset: within.offset, offsetY: within.offsetY });
+        // Finer ground lies over coarser: a zoom out keeps the sharper
+        // tiles it has over the coarser batch coming in under them.
+        element.style.zIndex = String(2 * within.level + rank);
+        return element;
+      };
+      // The previous batch, if it never finished, stays as ground under
+      // this one with whatever tiles it drew; an older one goes.
+      if (building && building !== group) {
+        if (building.childNodes?.length) {
+          if (partial && partial !== building) partial.remove?.();
+          partial = building;
+        } else {
+          building.remove?.();
+        }
+      }
+      const ready = groupFor(batch, 1);
+      building = ready;
+      let stand = null;
+      if (coarse) {
+        interim?.remove?.();
+        stand = interim = groupFor(coarse, 0);
+      }
+      if (progressive) {
+        for (const target of [stand, ready].filter(Boolean)) {
+          fit(target, rect);
+          layer.appendChild(target);
+        }
+        layerUp();
+      }
       state.mapDetailPending = true;
       context.setStatus(t('Sharpening the visible map…'));
       // Tiles of this view already on screen: a zoom or pan sharpening them.
       startProgress(mine, view, urls.length, !(group && groupKey && groupView === view.id));
-      const ready = doc.createElement('div'); ready.className = 'map-sharp-group';
-      let next = 0;
+      // The middle of the view first: the eye is there, and a pan that
+      // follows keeps most of it.
+      const middleX = (viewportBox.left + viewportBox.width / 2 - fitted.left) / fitted.width;
+      const middleY = (viewportBox.top + viewportBox.height / 2 - fitted.top) / fitted.height;
+      const distance = tile => Math.hypot(tile.left + tile.width / 2 - middleX,
+        (tile.top + tile.height / 2 - middleY) * 0.5);
+      const jobs = [
+        ...(coarse ? coarse.tiles.map((tile, index) => ({ tile, url: coarseUrls[index], target: stand, main: false })) : []),
+        ...batch.tiles.map((tile, index) => ({ tile, url: urls[index], index, target: ready, main: true }))
+          .sort((a, b) => distance(a.tile) - distance(b.tile)),
+      ];
+      let next = 0, stopped = false;
       const nodes = new Array(batch.tiles.length);
+      const live = () => mine === token && !stopped;
+      // One failed request is asked for again once before the batch fails.
+      async function fetchTile(url) {
+        try {
+          return await drawing(url, revision, cap.bundle);
+        } catch (error) {
+          if (error?.revision || !live()) throw error;
+          await new Promise(done => later(done, TILE_RETRY_MS));
+          if (!live()) throw error;
+          return drawing(url, revision, cap.bundle);
+        }
+      }
       async function worker() {
-        while (next < urls.length && mine === token) {
-          const index = next++;
-          const entry = await drawing(urls[index], signal, revision, cap.bundle);
-          nodes[index] = await tileNode(batch.tiles[index], entry);
-          stepProgress(mine);
+        while (next < jobs.length && live()) {
+          const job = jobs[next++];
+          let entry;
+          try {
+            entry = await fetchTile(job.url);
+          } catch (error) {
+            // The coarser stand-in is a courtesy: the view goes without it.
+            if (!job.main) continue;
+            throw error;
+          }
+          if (!live()) return;
+          const made = await tileNode(job.tile, entry);
+          if (!live()) return;
+          if (job.main) { nodes[job.index] = made; stepProgress(mine); }
+          if (progressive && job.target) {
+            job.target.appendChild(made.node);
+            ink(made.node);
+          }
         }
       }
       try {
         // Bundles use a single connection. Keep the browser's six HTTP/1
         // slots busy while the server bounds native drawing independently.
-        const workers = Math.min(cap.bundle ? 6 : 4, urls.length);
+        const workers = Math.min(cap.bundle ? 6 : 4, jobs.length);
         await Promise.all(Array.from({ length: workers }, worker));
-        if (mine !== token || signal.aborted || !eligible(view)) {
+        if (mine !== token || !eligible(view)) {
           endProgress(mine);
           return true;
         }
@@ -646,10 +778,10 @@
         // Drawn while they loaded, perhaps at a zoom that has since moved on.
         fit(ready, rect);
         ink(ready);
-        // Publish only a complete batch. A first failed request leaves the
-        // saved picture visible without an empty tile overlay.
+        // The complete batch is the view: the ground it covered goes.
         layer.replaceChildren(ready);
-        if (!group) stage.appendChild(layer);
+        layerUp();
+        partial = null; interim = null; building = null;
         if (view.id === 'civilization') {
           doc.defaultView?.AtlasMapSharpen?.settlementPlaces(doc, ready, batch.tiles,
             urls.map(url => cache.get(url)?.geography));
@@ -691,10 +823,11 @@
           return render(view);
         }
       } catch (error) {
+        stopped = true;
         endProgress(mine);
-        if (mine !== token || signal.aborted) return true;
+        if (mine !== token) return true;
         showOnlyTiles(false);
-        abort.abort(); activeKey = ''; state.mapDetailPending = false;
+        release(new Set()); activeKey = ''; state.mapDetailPending = false;
         if (error?.revision && error.revision !== revision) {
           // The tiles on screen stay until the new revision's are ready.
           moved.set(view.id, { from: cap.revision, to: error.revision });
@@ -704,8 +837,9 @@
         // plate, and sharper than the saved map under them. Clearing them
         // on one failed batch turned a sharp view blurry at rest, for good
         // (Delta V16 tester: "it almost puts the high res then defaults back
-        // to blurry"). The batch is asked for again after a wait; after
-        // TRIES in a row this revision is given up for the whole-map
+        // to blurry"). The batch is asked for again after a wait, on its own
+        // (it waited for the next move, and a map left alone stayed blurry);
+        // after TRIES in a row this revision is given up for the whole-map
         // drawing, and either way the resolution line says so.
         failures += 1;
         failedKey = key;
@@ -713,6 +847,12 @@
         if (failures >= TRIES) {
           clear();
           failedRevision = `${view.id}:${revision}`;
+        } else {
+          retryTimer = later(() => {
+            retryTimer = null;
+            const now = context.currentMapView?.();
+            if (!disposed && now?.id === view.id && eligible(now)) render(now);
+          }, retryAt - Date.now() + 20);
         }
         if (group) {
           context.setStatus('');
