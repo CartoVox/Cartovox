@@ -7,17 +7,24 @@ pytestmark = pytest.mark.e2e
 # Each card's Show me, and where it lands. A studio that runs in its own page
 # (City builder, Scene Studio) outlines its frame.
 DESTINATIONS = {
-    'rings': '[data-open-planet-ring], #home-start-shapes',
-    'earth': '#btn-create-earth',
-    'growth': '#settlement-frame',
-    'family': '[data-family-chart], #gazetteer-search',
-    'arms': '#btn-open-arms',
-    'stars': '#sky-edit-system, #sky-title',
-    'vault': '#live-vault-panel > summary',
-    'scenes': '#scenes-frame',
-    'chronicle': '#chronicle-player-chronicle, #chronicle-heading',
-    'zoom': '.map-sharpen-control',
-    'projections': '#map-projection-select',
+    'shape': '#btn-candidate-shape, #btn-roll-batch',
+    'rivers': '#editor-river-line-mode',
+    'atlas': '#map-style-select',
+    'weather': '#weather-year-layer',
+    'planet': '#planet-whatif-tilt, #planet-whatif-unavailable',
+    'trade': '#trade-run',
+    'underworld': '#underworld-tool',
+    'towns': '#settlement-frame',
+    'inside': '#settlement-frame',
+    'iso': '#settlement-frame',
+    'vtt': '#scenes-frame',
+}
+# Inside a studio's frame, the control to start with is outlined too.
+FRAME_CONTROLS = {
+    'towns': '#city-quick-sites, #city-quick-return',
+    'inside': '.city-tool[data-tool="select"]',
+    'iso': '#city-view-more',
+    'vtt': 'label:has(#scene-vtt-import)',
 }
 
 
@@ -50,9 +57,8 @@ def test_release_tour_destinations(atlas_page):
         highlighted = page.locator(', '.join(selector.strip() + '.route-highlight:visible'
                                              for selector in targets.split(',')))
         expect(highlighted.first, f'{feature} should point to {targets}').to_be_visible(timeout=12_000)
-        if feature in ('growth', 'scenes'):
-            # Inside the frame, the control to start with is outlined too.
+        if feature in FRAME_CONTROLS:
             frame = page.frame_locator(targets)
-            inner = '#city-growth-play, #city-generate' if feature == 'growth' else '.scene-quick-start-choice, .scene-starters'
+            inner = FRAME_CONTROLS[feature]
             expect(frame.locator(', '.join(s.strip() + '.route-highlight' for s in inner.split(','))).first
                    ).to_be_attached(timeout=12_000)

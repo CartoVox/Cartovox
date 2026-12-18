@@ -115,6 +115,8 @@
           switchTab,
           // The City builder and Scene Studio open in their frames.
           openPage: path => services.embeddedPagesDomain.open(path),
+          // The Underworld card opens the Underworld map.
+          selectMapView: view => services.mapCatalogDomain.selectMapView(view),
           edition: window.CartoVoxFirstRunTour?.WHATS_NEW_EDITION,
           onOwnWorlds: () => switchTab('archive'),
           markSeen: () => window.CartoVoxFirstRunTour?.markWhatsNewSeen(localStorage),

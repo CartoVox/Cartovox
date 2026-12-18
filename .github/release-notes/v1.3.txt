@@ -70,6 +70,7 @@ CartoVox 1.3 follows CartoVox 1.2, released on 13 December 2026.
 
 ## Getting around and speed
 
+- What's New in CartoVox 1.3: eleven new cards, each with a picture taken in CartoVox, and a Show me that opens the control it describes, in the City builder and Scene Studio too. The update card offers it once after updating.
 - The top and bottom map docks split into side-by-side slots that size to their content, so a one-line legend no longer takes a whole band, and ringworld sheets use the space above and below.
 - A panel's grip now opens a menu: dock to a slot or float, size presets and a resize handle, padding, text wrapping, lock, opacity for floating panels and Keep open, remembered per panel and workspace, with Reset all panels in the layout presets.
 - Faster rebuilds after late edits: drawing or editing a river, removing a tributary, accepting a suggested lake, moving a town, editing or removing a realm or adding a story pin now restarts the simulation from the step the edit touches, with exactly the same result. River edits rebuild 30–50% faster, and Review & re-simulate says where the rebuild starts and roughly how long it will take.

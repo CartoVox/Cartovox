@@ -35,64 +35,65 @@
 
     /* --- what this version brings -----------------------------------------
        Each card: its words (catalog messages), its picture (taken from a
-       world built in CartoVox itself, assets/whats-new/1.2/), whether Show
-       me needs an open world, and the Show me itself. */
-    const PICTURES = 'assets/whats-new/1.2/';
+       world built in CartoVox itself, assets/whats-new/1.3/, cut by
+       tools/build_tour_art.py), whether Show me needs an open world, and the
+       Show me itself. */
+    const PICTURES = 'assets/whats-new/1.3/';
     const FEATURES = Object.freeze([
       {
-        id: 'rings', title: 'Planet + ring',
-        text: 'Build a simulated planet with an inhabited ring in the same sky, or a system of two to five rings round one star. Neighbouring rings cast moving eclipse bands, and a 3D view shows them all turning.',
+        id: 'shape', title: 'Shape before you build',
+        text: 'Choose a globe in Create, then Shape it: move, turn, resize, copy or delete its continents and islands, and paint coasts in or out. Every edit can be undone or compared with the original, and the land keeps its relief, shelves and plates.',
         needsWorld: false,
       },
       {
-        id: 'earth', title: 'Real Earth',
-        text: 'Build Earth itself from Create: Quick or Full Earth, or one of eight regions. Observed Earth adds measured climate and Earth’s own names for seas, ranges and rivers. Lakes hold their water, polar seas keep their ice, and no real cities are placed.',
+        id: 'rivers', title: 'Rivers that wander',
+        text: 'Rivers now meander, leave oxbows and braid across flat valleys and floodplains. In Sculpt › River line, reshape any river as a curve, or set a River source and watch its water run downhill live, through lakes and on to the sea.',
+        needsWorld: true,
+      },
+      {
+        id: 'atlas', title: 'Shaded atlas',
+        text: 'A new map look in the Swiss style: a warm north-west sun, cool indigo shadows, valleys carved down from the peaks and an inked shore. Choose it in Map look and the whole planet wears it, down to the closest zoom.',
+        needsWorld: true,
+      },
+      {
+        id: 'weather', title: 'Weather by the hour',
+        text: 'Radar, cloud, pressure and wind play hour by hour on any day of the year, with cold and warm fronts, showers and five kinds of cloud. The Sea level layer raises and lowers the tide that this world’s own moons and sea floor make.',
+        needsWorld: true,
+      },
+      {
+        id: 'planet', title: 'Change the planet',
+        text: 'In Climate, lean the axis, change the day, the star or the orbit, and see this world’s climates, biomes, heat and rain beside the world as it is. The preview saves nothing; Review and rebuild applies it with a restore point.',
+        needsWorld: true,
+      },
+      {
+        id: 'trade', title: 'Trade and empires',
+        text: 'Trade & empire growth, in the Chronicle’s Run history, sends each realm out for the goods it lacks. Busy links harden into roads, sea lanes and railways, towns grow at ports, passes and markets, and realms change how they rule. Scrub the years on the map, then accept: one Undo takes it all back.',
+        needsWorld: true,
+      },
+      {
+        id: 'underworld', title: 'Edit the Underworld',
+        text: 'On the Underworld map, draw caverns, underground seas, tunnels and rivers at each depth, and place, move or rename portals. Your edits reach the gazetteer, search, journeys and exports.',
+        needsWorld: true,
+      },
+      {
+        id: 'towns', title: 'Towns on their ground',
+        text: 'Make a town in three steps: a site, a size and a look. Streets wind up hills and along valleys, harbours sit in sheltered water, and twenty sites run from coast to volcano. Another one lays a new town, and Undo brings back the last.',
         needsWorld: false,
       },
       {
-        id: 'growth', title: 'Cities that grow',
-        text: 'Watch a town grow from a hamlet. In the City builder, How the city grew plays it from where it began, at a river crossing, a harbour or under a castle, through the market town and its walls to faubourgs along the roads out of the gates, then the suburbs. Towns your world’s history dates grow by its dates, and six named city styles set the plan.',
+        id: 'inside', title: 'Step inside',
+        text: 'Every building in a town has a purpose that fits its street and ward: the smithy by the gate, the tannery downstream. Choose one to meet the people who live or work there, then step inside its furnished floors on five-foot squares.',
         needsWorld: true,
       },
       {
-        id: 'family', title: 'Family trees',
-        text: 'Open a character’s family tree from their dossier. Add a parent, partner or child from a card, or drag one person onto another. Adoptive and foster families come in through GEDCOM.',
+        id: 'iso', title: 'Isometric towns',
+        text: 'See any town in true 2:1 isometric, with buildings as tall as their purpose and real cast shadows; turn it a quarter at a time and save a 4K picture. Export › Animation films the town with drifting clouds, rain or snow, and day into lamp-lit night.',
         needsWorld: true,
       },
       {
-        id: 'arms', title: 'Heraldry workshop',
-        text: 'Design arms for realms, houses and places: 15 shields, 30 divisions, 12 line styles and 164 charges, with helm, crest, supporters and motto. Or import a picture of your own.',
-        needsWorld: true,
-      },
-      {
-        id: 'stars', title: 'Edit the star system',
-        text: 'In Sky & planet, change the star, the planets and their moons on the live orrery. Their orbits move as you edit, before anything is saved.',
-        needsWorld: true,
-      },
-      {
-        id: 'vault', title: 'Live vault',
-        text: 'Link a folder, such as your Obsidian vault, and the Compendium keeps it in step both ways. Edits to CartoVox’s pages come back as lore edits, and nothing is lost when both sides change. Your pages reads the notes you keep there.',
-        needsWorld: true,
-      },
-      {
-        id: 'scenes', title: 'Ready-made scenes',
-        text: 'Start a scene as a Tavern, Market, Castle, Harbour or Battlefield, already furnished and lit for its time of day. A hotspot can hold a note only the game master sees.',
-        needsWorld: true,
-      },
-      {
-        id: 'chronicle', title: 'Living history',
-        text: 'Each event in a history run says what led to it and what followed, and each era tells its own story. Drag events along the years, then print a Player chronicle with no secrets in it.',
-        needsWorld: true,
-      },
-      {
-        id: 'zoom', title: 'Deep zoom',
-        text: 'Zoom far into the World map and the ground stays natural: no blocky cells, no grid lines, and valleys run as continuous grooves.',
-        needsWorld: true,
-      },
-      {
-        id: 'projections', title: 'More projections',
-        text: 'Read the World map, atlas and exports in six projections, or unfold the world as a Dymaxion map with a seam editor. Export twelve monthly satellite-look plates and a looping GIF.',
-        needsWorld: true,
+        id: 'vtt', title: 'Bring your battle maps',
+        text: 'Scene Studio imports Universal VTT battle maps (.dd2vtt, .uvtt) from Dungeondraft, Dungeon Alchemist and others. The grid, walls, doors and lights arrive as pieces you can edit over the picture, and export again exactly where they were.',
+        needsWorld: false,
       },
     ].map(feature => Object.freeze({ ...feature, image: `${PICTURES}${feature.id}.webp`,
       art: () => `<img src="${PICTURES}${feature.id}.webp" alt="" decoding="async">` })));
@@ -254,9 +255,12 @@
          opened in its frame, the frame outlined and the control to start
          with outlined inside it (the first showing of `selector`, one or a
          list in order). */
-      async function studioPage(path, frameId, selector, ticket) {
-        const world = appState()?.activeWorldId;
-        const opened = await context.openPage?.(`${path}${path.includes('?') ? '&' : '?'}world_id=${encodeURIComponent(world || '')}`);
+      async function studioPage(path, frameId, selector, ticket, { world = true } = {}) {
+        // On the open world, unless the page starts from blank ground.
+        const address = world
+          ? `${path}${path.includes('?') ? '&' : '?'}world_id=${encodeURIComponent(appState()?.activeWorldId || '')}`
+          : path;
+        const opened = await context.openPage?.(address);
         if (!opened || ticket !== showing) return;
         const frame = await until(() => visible(`#${frameId}`), ticket);
         point(frame);
@@ -272,72 +276,65 @@
         point(inner);
       }
 
-      /* A Compendium section, opened from its contents. */
-      async function compendium(view, ticket) {
-        await go('dossier');
-        const link = await until(() => doc.querySelector?.(`.codex-nav-link[data-view="${view}"]`), ticket);
-        const group = link?.closest?.('details');
-        if (group && !group.open) group.open = true;
-        link?.click();
-        return link;
+      /* A Sculpt tool, chosen in the open Sculpt panel. */
+      async function sculptTool(tool, ticket) {
+        await openTool('btn-open-sculptor', ticket);
+        const button = await until(() => visible(`.editor-tool-btn[data-tool="${tool}"]`), ticket);
+        if (button && button.getAttribute('aria-pressed') !== 'true') button.click();
+        return button;
       }
 
       const RUN = {
-        async rings(ticket) {
-          await go('archive');
-          const opener = await until(() => visible('#home-start-shapes'), ticket);
-          if (opener && node('home-shapes-menu')?.hidden) opener.click();
-          point(await until(() => visible('[data-open-planet-ring]'), ticket) || opener);
-        },
-        async earth(ticket) {
+        async shape(ticket) {
           await go('explorer');
-          point(await until(() => visible('#btn-create-earth'), ticket));
+          // The Candidates step: Shape is there once a globe is chosen,
+          // and the search that finds the globes is there before that.
+          (await until(() => visible('#create-step-candidates'), ticket))?.click();
+          point(await until(() => visible('#btn-candidate-shape') || visible('#btn-roll-batch'), ticket));
         },
-        // On a world's town; a city already planned there shows its growth.
-        growth: ticket => studioPage('/city-builder.html?start=world', 'settlement-frame',
-          ['#city-growth-play', '#city-generate'], ticket),
-        async family(ticket) {
-          await compendium('gazetteer', ticket);
-          // The page redraws when its index arrives: point after that.
-          const ready = () => doc.querySelector?.('[data-gazetteer-action="random"]:not([disabled])');
-          point(await until(() => visible('[data-family-chart]') || (ready() && visible('#gazetteer-search')), ticket)
-            || visible('#gazetteer-search'));
+        async rivers(ticket) {
+          await sculptTool('river-line', ticket);
+          point(await until(() => visible('#editor-river-line-mode'), ticket));
         },
-        async arms(ticket) {
-          await go('dossier');
-          const button = await until(() => node('btn-open-arms'), ticket);
-          const group = button?.closest?.('details');
-          if (group && !group.open) group.open = true;
-          point(await until(() => visible('#btn-open-arms'), ticket));
+        async atlas(ticket) {
+          await viewMenu(ticket);
+          point(await until(() => visible('#map-style-select'), ticket));
         },
-        async stars(ticket) {
-          await openTool('btn-sky-observatory', ticket);
-          // The editor sits in the Orrery fold, shown once the orrery loads.
-          const orrery = await until(() => node('sky-orrery'), ticket);
-          if (orrery && !orrery.open) orrery.open = true;
-          point(await until(() => visible('#sky-edit-system'), ticket) || visible('#sky-title'));
+        async weather(ticket) {
+          await openTool('btn-weather-year', ticket);
+          point(await until(() => visible('#weather-year-layer'), ticket));
         },
-        async vault(ticket) {
-          await go('dossier');
-          const menu = await until(() => node('compendium-transfers'), ticket);
-          if (menu && !menu.open) menu.open = true;
-          const panel = await until(() => node('live-vault-panel'), ticket);
-          if (panel && !panel.open) panel.open = true;
-          point(await until(() => visible('#live-vault-panel > summary'), ticket));
+        async planet(ticket) {
+          await openTool('btn-climate-lab', ticket);
+          // A world the preview cannot read says why in the same section.
+          point(await until(() => visible('#planet-whatif-tilt') || visible('#planet-whatif-unavailable'), ticket));
         },
-        scenes: ticket => studioPage('/scene-studio.html?start=blank', 'scenes-frame', '.scene-quick-start-choice, .scene-starters', ticket),
-        async chronicle(ticket) {
+        async trade(ticket) {
           await go('chronicle');
-          point(await until(() => visible('#chronicle-player-chronicle') || visible('#chronicle-heading'), ticket));
+          (await until(() => visible('#chronicle-context-run'), ticket))?.click();
+          const panel = await until(() => node('trade-panel'), ticket);
+          if (panel && !panel.open) panel.open = true;
+          point(await until(() => visible('#trade-run'), ticket));
         },
-        async zoom(ticket) {
-          await viewMenu(ticket);
-          point(await until(() => visible('.map-sharpen-control'), ticket));
+        async underworld(ticket) {
+          await go('studio');
+          // The Underworld map opens its editor beside it, once the
+          // world's maps are listed. A world with no Underworld keeps its map.
+          const shown = await until(() => appState()?.activeLayer === 'underworld'
+            || context.selectMapView?.('underworld'), ticket);
+          if (shown) point(await until(() => visible('#underworld-tool'), ticket));
         },
-        async projections(ticket) {
-          await viewMenu(ticket);
-          point(await until(() => visible('#map-projection-select'), ticket));
-        },
+        // Town in 3 steps shows on blank ground; Make a town brings it back
+        // once it has been put away.
+        towns: ticket => studioPage('/city-builder.html', 'settlement-frame',
+          ['#city-quick-sites', '#city-quick-return'], ticket, { world: false }),
+        // A building is chosen with the Select tool, on a world's town.
+        inside: ticket => studioPage('/city-builder.html?start=world', 'settlement-frame',
+          '.city-tool[data-tool="select"]', ticket),
+        // The Isometric view is kept in the map's More menu.
+        iso: ticket => studioPage('/city-builder.html?start=world', 'settlement-frame', '#city-view-more', ticket),
+        vtt: ticket => studioPage('/scene-studio.html', 'scenes-frame', 'label:has(#scene-vtt-import)', ticket,
+          { world: false }),
       };
 
       function showMe() {

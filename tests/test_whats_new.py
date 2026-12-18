@@ -79,8 +79,8 @@ def test_an_update_offers_the_tour_on_its_card_and_a_newcomer_gets_the_welcome()
     assert result["newcomer"] == {"offered": True, "tour": True, "updates": 0}
     assert result["returning"] == {"offered": True, "tour": False}
     assert result["again"] is False
-    assert result["shown"] == [["0.9.18", "1.2", True], ["1.0.1", "1.2", True]]
-    assert result["seen"] == "1.2"
+    assert result["shown"] == [["0.9.18", "1.3", True], ["1.0.1", "1.3", True]]
+    assert result["seen"] == "1.3"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
