@@ -3053,25 +3053,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 
 @layer overrides {
 .studio-layout {
-  --dock-left: 0px; --dock-right: 0px; --dock-top: 0px; --dock-bottom: 0px;
-  --dock-desk-left: 0px; --dock-desk-right: 0px; --dock-desk-bottom: 0px;
 }
 [data-panel-dock], .panel-dock-tabs, .panel-dock-guides {
   --panel-x: 0px; --panel-y: 0px; --panel-w: auto; --panel-h: auto;
-}
-/* The camera still belongs to the viewport. Keep the command bar on the desk
-   where it was before a panel opened, so its controls do not get squeezed
-   into a narrow strip beside the workbench. */
-#app #tab-studio .has-panel-docks #map-viewport {
-  position: absolute; inset: var(--dock-top) var(--dock-right) var(--dock-bottom) var(--dock-left);
-  width: auto; height: auto; min-height: 0;
-}
-#app #tab-studio .has-panel-docks #map-container { inset: 0; width: auto; height: auto; min-height: 0; }
-#app #tab-studio .has-panel-docks #map-viewport > .map-dock-layout {
-  position: fixed;
-  left: calc(var(--dock-desk-left) + var(--world-workspace-inset));
-  right: calc(var(--dock-desk-right) + var(--world-workspace-inset));
-  bottom: calc(var(--dock-desk-bottom) + var(--world-workspace-inset));
 }
 :is(#app,body) [data-panel-dock], .panel-dock-tabs, .panel-dock-guides {
   position: fixed; box-sizing: border-box;
@@ -3196,17 +3180,9 @@ body:not(:has(#tab-studio.active)) .world-panel-external .map-panel-control {
 @media (max-height: 480px) {
   /* Keep a scrollable readout, with its key and pointer reading, above the
      command row. A floating toolbar can otherwise reserve most of the desk. */
-  #app #tab-studio .has-panel-docks #map-dock-readout {
-    width: min(28%, 220px); justify-self: end;
-    max-height: 40px; overflow: auto; margin-bottom: 0;
-  }
   #app #tab-studio #editor-toolbar[data-panel-dock] #btn-minimize-sculptor .icon { display: block; }
   #app #tab-studio #editor-toolbar[data-panel-dock] .sculpt-fold-label {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
-  }
-  #app #tab-studio .has-panel-docks #map-viewport > .map-dock-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 32px;
   }
 }
 

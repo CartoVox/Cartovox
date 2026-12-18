@@ -12,3 +12,4 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 
 - Updating from inside the app on a Mac or a portable Linux copy no longer stops at the last step and reopens the old version when the new one is a two-number release such as 1.3.
 - Zooming in on the World map and moving it while it sharpens no longer leaves the whole map blurry until you nudge it again: nearby detail now appears straight away, the sharp picture fills in from the middle of the view as each piece arrives, and keeps arriving while you drag.
+- Clicking a place on the World map, or opening Sculpt terrain or another World panel, no longer pushes the map aside and re-draws it: panels now open over the map, and Sculpt terrain is a window you can drag anywhere over it.

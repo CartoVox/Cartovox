@@ -98,10 +98,11 @@ def controls_in_view(page):
     assert content['height'] >= 60
     assert content['y'] + content['height'] <= actions['y']
     if page.viewport_size['width'] >= 900:
-        # The default desktop workbench reserves its own column beside the brush.
+        # The workbench lies over the map (owner, 17 Dec): the map keeps the
+        # whole stage and its middle stays free to sculpt.
         room = sculpt_map_geometry(page)
         assert room['canvasEdges'] == pytest.approx(room['stage'], abs=1), room
-        assert not room['panelOverMap'] and room['usableMap'], room
+        assert room['panelOverMap'] and room['usableMap'], room
     if page.viewport_size['width'] < 900:
         # All latitudes fit the reserved drawing band, including with enlarged
         # text; checking only its centre misses a plate hidden under the desk.
@@ -382,9 +383,9 @@ def test_side_docked_sculpt_tools_fit_two_per_row(atlas_page):
         atlas_page.set_theme(theme)
         page.evaluate('lang => atlasAppSettings.set({appearance: {language: lang}})', language)
         page.wait_for_function('lang => document.documentElement.lang === lang', arg=language)
-        if dock == 'right':
-            grip.press('Enter')
-            page.locator('.map-panel-menu:visible [data-panel-menu-action="dock:right"]').click()
+        # Sculpt opens floating over the map; dock it to the side under test.
+        grip.press('Enter')
+        page.locator(f'.map-panel-menu:visible [data-panel-menu-action="dock:{dock}"]').click()
         assert page.locator('#editor-toolbar').get_attribute('data-panel-dock') == dock
         for width, height, scale in ((1440, 900, 1), (1280, 800, 1), (960, 640, 1), (960, 640, 1.25)):
             page.set_viewport_size({'width': width, 'height': height})

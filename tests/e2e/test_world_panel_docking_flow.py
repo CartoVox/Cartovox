@@ -34,8 +34,6 @@ def check_panel(page, panel, dock):
     assert box['x'] >= -1 and box['y'] >= -1, box
     assert box['x'] + box['width'] <= page.viewport_size['width'] + 1, box
     assert box['y'] + box['height'] <= page.viewport_size['height'] + 1, box
-    if dock != 'floating':
-        assert not overlaps(box, page.locator('#map-viewport').bounding_box()), box
     for selector in ('#world-task-rail', '#map-dock', '#map-dock-readout', '.map-dock-corner'):
         control = page.locator(selector).first
         if control.is_visible():
@@ -59,6 +57,9 @@ def test_dock_world_workbenches(atlas_page, width, height):
     page = atlas_page.page
     page.set_viewport_size({'width': width, 'height': height})
     atlas_page.open_fixture_world()
+    # Panels lie over the map. Opening, docking or closing one never moves
+    # or resizes the map (owner, 17 Dec: it re-drew the map each time).
+    map_box = page.locator('#map-viewport').bounding_box()
     for opener, panel_id in [
         ('map', 'cell-inspector'), ('btn-open-sculptor', 'editor-toolbar'), ('btn-open-render', 'render-studio'),
         ('btn-climate-lab', 'climate-lab-panel'), ('btn-coast-lab', 'coast-lab-panel'),
@@ -68,6 +69,7 @@ def test_dock_world_workbenches(atlas_page, width, height):
         if opener == 'map':
             atlas_page.wait_for_map_ready()
             page.locator('#active-map-img').click()
+            expect(page.locator('#cell-inspector')).to_be_visible()
         elif opener == 'overview':
             atlas_page.open_world_panel()
         elif opener == 'layers':
@@ -89,8 +91,11 @@ def test_dock_world_workbenches(atlas_page, width, height):
             for option, dock in (('Right', 'right'), (bottom_option, 'bottom'),
                                  ('Float', 'floating'), ('Left', 'left')):
                 check_panel(page, panel, panel.get_attribute('data-panel-dock'))
+                assert page.locator('#map-viewport').bounding_box() == map_box, panel_id
                 visited.add(panel.get_attribute('data-panel-dock'))
                 choose_panel_menu(page, panel, option, key='enter')
+            check_panel(page, panel, panel.get_attribute('data-panel-dock'))
+            visited.add(panel.get_attribute('data-panel-dock'))
             assert visited == {'left', 'right', 'bottom', 'floating'}
         grip.press('Home')
         if panel_id == 'weather-year-panel' and width == 900:
@@ -115,7 +120,8 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page, tmp_path):
     atlas_page.open_world_tool('btn-open-sculptor')
     panel = page.locator('#editor-toolbar')
     grip = panel.locator('.map-panel-grip')
-    home = check_panel(page, panel, 'left')
+    # Sculpt opens floating over the map (owner, 17 Dec), so home is floating.
+    home = check_panel(page, panel, 'floating')
     head = grip.bounding_box()
     page.mouse.move(head['x'] + head['width']/2, head['y'] + head['height']/2)
     page.mouse.down()
@@ -129,7 +135,7 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page, tmp_path):
     page.mouse.up()
     check_panel(page, panel, 'right')
     panel.locator(':scope > summary').dblclick(position={'x': 26, 'y': 18})
-    check_panel(page, panel, 'left')
+    check_panel(page, panel, 'floating')
     choose_panel_menu(page, panel, 'Right', key='enter')
     check_panel(page, panel, 'right')
     atlas_page.reload()
@@ -152,14 +158,14 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page, tmp_path):
     }""")
     zoom.send('Emulation.setPageScaleFactor', {'pageScaleFactor': 1})
     page.evaluate('atlasAppSettings.resetAll()')
-    assert abs(check_panel(page, panel, 'left')['x'] - home['x']) < 8
+    assert abs(check_panel(page, panel, 'floating')['x'] - home['x']) < 8
     pin = panel.locator('[data-pin-panel]')
     pin.click()
     atlas_page.open_world_tool('btn-coast-lab')
     coast = page.locator('#coast-lab-panel')
-    # A tool opened beside a pinned one takes the opposite edge, so the two
-    # are compared side by side rather than stacked as tabs (bbfc415d4).
-    assert not overlaps(check_panel(page, coast, 'right'), check_panel(page, panel, 'left'))
+    # A tool opened beside a pinned one never stacks over it as tabs
+    # (bbfc415d4): the floating Sculptor leaves the left edge to the Coast Lab.
+    assert not overlaps(check_panel(page, coast, 'left'), check_panel(page, panel, 'floating'))
     expect(page.locator('.panel-dock-tabs:visible')).to_have_count(0)
     # Floated, the pinned tool leaves the left edge to the Coast Lab's own dock.
     grip.press('ArrowRight')

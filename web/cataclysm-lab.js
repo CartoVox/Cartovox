@@ -1117,9 +1117,6 @@
         if (!panel) return;
         const was = panel.classList.contains('is-compact');
         panel.classList.toggle('is-compact', Boolean(on));
-        // Folded, the panel lies over the map rather than beside it, so
-        // the map takes the room (map-panel-move.js).
-        panel.classList.toggle('is-dock-overlay', Boolean(on));
         const details = node('btn-cataclysm-details');
         if (details) details.hidden = !on;
         if (Boolean(on) !== was && lab.sceneReady) {

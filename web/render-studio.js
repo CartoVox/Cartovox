@@ -723,16 +723,21 @@
         const panel = doc.getElementById('render-studio')?.getBoundingClientRect?.();
         const map = doc.getElementById('map-viewport')?.getBoundingClientRect?.();
         if (!win || !map?.width) return null;
-        // Docked panels already reflow the map, including right and bottom docks.
+        // Panels lie over the map (map-panel-move.js), docked or floating:
+        // the stage takes the room beside the panel, or above or below a
+        // panel docked to the top or bottom edge.
         const dock = doc.getElementById('render-studio')?.dataset?.panelDock;
-        let left = map.left, right = map.right;
-        if (panel && (!dock || dock === 'floating')) {
-          if (panel.left - left > right - panel.right) right = Math.min(right, panel.left - 8);
+        let left = map.left, right = map.right, top = map.top;
+        const hud = doc.querySelector?.('#map-viewport > .map-dock-layout')?.getBoundingClientRect();
+        let bottom = hud?.height ? Math.min(map.bottom, hud.top - 8) : map.bottom;
+        if (panel?.width) {
+          if (dock === 'top') top = Math.max(top, panel.bottom + 8);
+          else if (dock === 'bottom') bottom = Math.min(bottom, panel.top - 8);
+          else if (panel.left - left > right - panel.right) right = Math.min(right, panel.left - 8);
           else left = Math.max(left, panel.right + 8);
         }
-        const hud = doc.querySelector?.('#map-viewport > .map-dock-layout')?.getBoundingClientRect();
-        const bottom = hud?.height ? Math.min(map.bottom, hud.top - 8) : map.bottom;
-        return {win, map, left, right, bottom, beside: win.innerWidth > 620 && right - left >= 280};
+        return {win, map, left, right, top, bottom,
+          beside: win.innerWidth > 620 && right - left >= 280 && bottom - top >= 200};
       }
 
       /* Keep a wide stage beside the controls. On a compact sheet only an
@@ -746,7 +751,7 @@
         }
         const room = previewStageRoom();
         if (!room) return;
-        const {win, map, left, right, bottom, beside} = room;
+        const {win, map, left, right, top: roomTop, bottom, beside} = room;
         if (!beside && stageOpenedAutomatically) {
           closePreviewStage(false);
           return;
@@ -762,8 +767,9 @@
         // rail's right half (Find places, Chronicle) mid-button.
         const rail = doc.getElementById('world-task-rail')?.getBoundingClientRect?.();
         const stageLeft = beside ? left : map.left;
-        const top = rail?.height && rail.right > stageLeft && rail.bottom > map.top
-          ? rail.bottom + 8 : map.top;
+        const floor = beside ? roomTop : map.top;
+        const top = rail?.height && rail.right > stageLeft && rail.bottom > floor
+          ? rail.bottom + 8 : floor;
         Object.assign(stage.style, {
           left: `${Math.round(stageLeft)}px`, top: `${Math.round(top)}px`,
           right: `${Math.max(0, Math.round(win.innerWidth - (beside ? right : map.right)))}px`,

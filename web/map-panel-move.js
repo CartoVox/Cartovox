@@ -1,6 +1,10 @@
 /* One placement model for World workbenches, inspectors and detail cards.
    Keep panels in their original DOM: map and editor controllers still own their
-   events, close buttons, pending work and focus. Only the map viewport resizes. */
+   events, close buttons, pending work and focus. Panels lie over the map: a
+   docked one sits at its edge, a floating one wherever the author drags it, and
+   the map itself never moves or resizes as they open, close or dock. Shrinking
+   the map to make room re-fitted the view and re-drew every visible tile on
+   each open and close (owner, 17 Dec). */
 (function attachMapPanelMove(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -342,10 +346,6 @@
         }
       }
       const active = Object.values(groups).some(items => items.length);
-      layout.classList.toggle('has-panel-docks', active);
-      // The command bar spans the original desk even when the camera narrows.
-      pixels(layout, '--dock-desk-left', desk.left); pixels(layout, '--dock-desk-right', win.innerWidth - desk.right);
-      pixels(layout, '--dock-desk-bottom', win.innerHeight - desk.bottom);
       const rail = doc.getElementById('world-task-rail');
       const hud = doc.querySelector('#map-viewport > .map-dock-layout');
       let y = Math.max(top + GAP, visible(rail) ? rail.getBoundingClientRect().bottom + GAP : top);
@@ -379,11 +379,6 @@
         return Math.round(Math.min(wanted, area.width * (both ? .34 : .49)));
       }
       const lw = edgeWidth('left', groups.left), rw = edgeWidth('right', groups.right);
-      // A lone panel folded to a strip over the map (is-dock-overlay, as
-      // the Cataclysm Lab's scrubber while it plays) keeps its place in
-      // the dock but leaves the map its room.
-      const overlay = side => groups[side].length === 1 && groups[side][0].panel.classList.contains('is-dock-overlay');
-      const keepLeft = overlay('left') ? 0 : lw, keepRight = overlay('right') ? 0 : rw;
       const slotWidth = Math.max(1, (area.width - GAP * (count - 1)) / count);
       const slotBox = (side, slot) => {
         const index = Math.max(0, slotNames.indexOf(slot));
@@ -456,14 +451,9 @@
           }
         }
       }
-      // Shrink the actual viewport, so picking, zoom, canvas rendering and
-      // the keyboard camera all receive the same dimensions as the author.
-      pixels(layout, '--dock-left', keepLeft ? boxes.left.right - desk.left + GAP : 0);
-      pixels(layout, '--dock-right', keepRight ? desk.right - boxes.right.left + GAP : 0);
-      pixels(layout, '--dock-top', active ? (topBand ? topBand.bottom + GAP : y) - desk.top : 0);
-      pixels(layout, '--dock-bottom', active ? desk.bottom - (bottomBand ? bottomBand.top : area.bottom) : 0);
-      const freeLeft = keepLeft ? boxes.left.right + GAP : area.left;
-      const freeRight = keepRight ? boxes.right.left - GAP : area.right;
+      // Floating panels share the map between the side docks.
+      const freeLeft = lw ? boxes.left.right + GAP : area.left;
+      const freeRight = rw ? boxes.right.left - GAP : area.right;
       const free = rect(freeLeft, sideTop, Math.max(1, freeRight - freeLeft), sideHeight);
       const floats = groups.floating;
       // Multiple floating panels share lanes along the longer axis so each
@@ -476,12 +466,19 @@
         const lane = rect(free.left + (across ? index * (width + GAP) : 0),
           free.top + (across ? 0 : index * (height + GAP)), width, height);
         const p = placeOf(e);
-        const w = Math.min(lane.width, floatWidth(e));
+        // A tool that opens floating (Sculpt terrain) starts in the map's
+        // top-left corner, clear of what it edits, and stops short of the
+        // middle of the map, which stays free to click until it is resized.
+        const start = e.home === 'floating';
+        const unsized = !Number.isFinite(p.size?.w);
+        const w = Math.min(lane.width, floatWidth(e), start && unsized ? Math.floor(free.width / 2 - 2 * GAP) : Infinity);
         let h = Math.min(lane.height, p.size?.h || (e.instrument || e.ambient ? 180 : 450));
         if (p.folded) h = Math.min(h, Math.max(44, e.head.offsetHeight));
         const legacy = !p.dock && e.legacyHome;
-        const wantedX = Number.isFinite(p.x) ? p.x + (legacy ? legacy.left : area.left) : lane.left + (lane.width - w) / 2;
-        const wantedY = Number.isFinite(p.y) ? p.y + (legacy ? legacy.top : area.top) : lane.top + (lane.height - h) / 2;
+        const wantedX = Number.isFinite(p.x) ? p.x + (legacy ? legacy.left : area.left)
+          : start ? lane.left : lane.left + (lane.width - w) / 2;
+        const wantedY = Number.isFinite(p.y) ? p.y + (legacy ? legacy.top : area.top)
+          : start ? lane.top : lane.top + (lane.height - h) / 2;
         const x = clamp(wantedX, lane.left, lane.right - w);
         const dy = clamp(wantedY, lane.top, lane.bottom - h);
         e.panel.dataset.panelDock = 'floating'; delete e.panel.dataset.panelSlot;
@@ -491,7 +488,7 @@
       }
       // A dock may switch edges without changing either element's width.
       // Composers positioning a sheet on the real stage also need that move.
-      const signature = [keepLeft, keepRight, lw, rw, topH, bottomH, area.top, area.bottom, area.width,
+      const signature = [lw, rw, topH, bottomH, area.top, area.bottom, area.width,
         ...[...panels.values()].filter(e => e.shown).map(e => e.key + ':' + e.side + ':' + (e.slot || '') + ':'
           + (placeOf(e).x || 0) + ':' + (placeOf(e).y || 0) + ':' + (placeOf(e).locked ? 1 : 0)
           + ':' + (placeOf(e).size ? `${placeOf(e).size.w}x${placeOf(e).size.h}` : '')
@@ -1124,7 +1121,7 @@
       if (head) shared.attach(panel, {head, home: panel.id === 'underworld-editor' ? 'right' : 'left'});
     }
     const extra = [
-      ['editor-toolbar','summary','left',true], ['render-studio','summary','left'],
+      ['editor-toolbar','summary','floating',true], ['render-studio','summary','left'],
       ['world-context-panel','.world-overview-head','left'], ['generated-map-library','.map-browser-summary','left'],
       ['render-preview-stage','.render-preview-stage-head','right',false,true], ['map-measure-panel','.map-measure-copy','bottom'],
       ['keyboard-map-control','summary','right',true], ['flat-world-card','.panel-head','right'], ['world-planet','.panel-head','right',true,true],

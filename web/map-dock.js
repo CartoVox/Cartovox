@@ -154,7 +154,7 @@
        key grows). The grip stands a little above the bar and stays inside
        the map too. */
     function deskBounds() {
-      return (host.closest('.studio-layout.has-panel-docks') || host).getBoundingClientRect();
+      return host.getBoundingClientRect();
     }
 
     function frame() {

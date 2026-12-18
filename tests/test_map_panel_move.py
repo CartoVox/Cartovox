@@ -228,3 +228,61 @@ def test_a_closed_and_removed_sheet_does_not_reattach_itself_forever(playwright_
     assert result["handles"] == [1, 1]
     # A sheet that is still open keeps one handle and one grip as it grows.
     assert result["live"] == 1 and result["grips"] == 1
+
+
+def test_panels_open_over_the_map_and_never_move_it(playwright_browser):
+    """Owner, 17 Dec: the place inspector and Sculpt terrain pushed the map aside.
+
+    The map lost 416 px and its top and bottom bands, and every open and close
+    re-fetched the visible tiles at the new size. Docked or floating, a panel
+    now lies over the map; Sculpt opens floating in the map's top-left corner.
+    """
+    page = playwright_browser.new_page(viewport={"width": 1440, "height": 900})
+    try:
+        page.route("**/*", lambda route: route.abort())
+        page.set_content("""<style>.hidden{display:none}</style>
+          <main id="app"><section id="tab-studio" class="tab-view active">
+          <div class="studio-layout" style="position:relative;width:1200px;height:800px">
+            <div id="map-viewport" style="width:1200px;height:800px">
+              <aside id="cell-inspector" class="cell-inspector hidden world-tool-drawer">
+                <div class="cell-inspector-head"><strong>Inspecting</strong></div><p>Here</p></aside>
+              <aside id="climate-lab-panel" class="climate-lab-panel hidden world-tool-drawer">
+                <div class="explorer-panel-head"><strong>Climate</strong></div><p>Lab</p></aside>
+            </div>
+            <details id="editor-toolbar" class="hidden"><summary>Sculpt terrain</summary><p>Tools</p></details>
+          </div></section></main>""")
+        page.add_script_tag(content=MODULE.read_text())
+        result = page.evaluate("""async () => {
+          const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+          const layout = document.querySelector('.studio-layout');
+          const move = window.AtlasMapPanelMove.controller();
+          const viewport = document.getElementById('map-viewport');
+          const state = id => {
+            move.sync();
+            const panel = document.getElementById(id), box = viewport.getBoundingClientRect();
+            return {dock: panel.dataset.panelDock || null, docks: layout.classList.contains('has-panel-docks'),
+              map: [box.x, box.y, box.width, box.height],
+              x: parseFloat(panel.style.getPropertyValue('--panel-x')),
+              y: parseFloat(panel.style.getPropertyValue('--panel-y'))};
+          };
+          const open = async id => {
+            const panel = document.getElementById(id);
+            panel.classList.remove('hidden'); if (panel.tagName === 'DETAILS') panel.open = true;
+            await settle(); return state(id);
+          };
+          const shut = async id => { document.getElementById(id).classList.add('hidden'); await settle(); };
+          const closed = state('cell-inspector');
+          const inspector = await open('cell-inspector'); await shut('cell-inspector');
+          const lab = await open('climate-lab-panel'); await shut('climate-lab-panel');
+          const sculpt = await open('editor-toolbar');
+          return {closed, inspector, lab, sculpt};
+        }""")
+    finally:
+        page.close()
+    for name in ("inspector", "lab", "sculpt"):
+        assert result[name]["docks"] is False, (name, result[name])
+        assert result[name]["map"] == result["closed"]["map"], (name, result[name])
+    assert result["inspector"]["dock"] == "left" and result["lab"]["dock"] == "left"
+    assert result["sculpt"]["dock"] == "floating", result["sculpt"]
+    # Floating Sculpt starts near the map's top-left, not centred on it.
+    assert result["sculpt"]["x"] < 100 and result["sculpt"]["y"] < 150, result["sculpt"]

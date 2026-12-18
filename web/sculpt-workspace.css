@@ -311,13 +311,6 @@
   #editor-toolbar.is-minimized .sculpt-tool-group .editor-tool-btn:not(:hover, .active, [aria-pressed="true"]) {
     background: transparent;
   }
-  /* Docking already removes the palette and the bottom controls from
-     the viewport. Use the remaining width before wrapping, and keep the
-     drawing area clear even on a short stage. A moved bar has its own box. */
-  #app #tab-studio .has-panel-docks .sculpt-change-bar:not([data-panel-dock]) {
-    bottom: var(--space-1);
-    width: max-content;
-  }
 }
 @media (max-width: 899px) {
   /* Enlarged/translated headers need room for the scrolling settings pane.
