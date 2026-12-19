@@ -162,6 +162,11 @@ def _pick_weighted(rng, items, weight):
     return items[-1]
 
 
+# A bank longer than this (a tongue holding an author's imported dictionary)
+# picks by bisection (Language._take_large); a built-in bank is a few hundred.
+_LARGE_BANK = 200
+
+
 # ---------------------------------------------------------------------------
 # Morphemes
 # ---------------------------------------------------------------------------
@@ -1919,6 +1924,7 @@ class Language:
         # of every name it gives (world/tongues.py "accent").
         self.accent = bool(spec.get("accent"))
         self._prepared_banks = {}
+        self._large_tiers = {}
 
     # -- sound ---------------------------------------------------------
 
@@ -1964,6 +1970,11 @@ class Language:
                 (m, m['form'].lower(), bool(_overlap(m['tags'], primary)),
                  1 + _overlap(m['tags'], broad) * 6) for m in self._bank(slot)]
         prepared = self._prepared_banks[key]
+        if len(prepared) > _LARGE_BANK:
+            chosen = self._take_large(rng, key, prepared, used, narrow)
+            if chosen:
+                used.add(chosen["form"].lower())
+            return chosen
         bank = [row for row in prepared if row[1] not in used]
         if not bank:
             bank = prepared
@@ -1974,6 +1985,56 @@ class Language:
         if chosen:
             used.add(chosen["form"].lower())
         return chosen
+
+    def _take_large(self, rng, key, prepared, used, narrow):
+        """The pick :meth:`_take` makes, for a bank thousands of roots long
+        (an author's imported dictionary): the same root for the same draw,
+        found by bisecting running weights instead of rebuilding the bank
+        and scanning it for every slot of every candidate name.
+
+        The tiers are the on-topic roots, the broadly fitting ones and the
+        whole bank; a used root weighs nothing, and when every root is used
+        the whole bank is back in play, exactly as in :meth:`_take`.
+        """
+        tiers = self._large_tiers.get(key)
+        if tiers is None:
+            tiers = []
+            for keep in (lambda row: row[2], lambda row: row[3] > 1, lambda row: True):
+                rows = [row for row in prepared if keep(row)]
+                weights = np.array([max(0.15, float(row[3])) for row in rows], dtype=np.float64)
+                at: Dict[str, list] = {}
+                for index, row in enumerate(rows):
+                    at.setdefault(row[1], []).append(index)
+                tiers.append((rows, weights, np.cumsum(weights), at))
+            self._large_tiers[key] = tiers
+        everything = tiers[2]
+        excluded = {index for form in used for index in everything[3].get(form, ())}
+        if len(excluded) >= len(everything[0]):
+            used = ()
+        order = tiers if narrow else tiers[2:]
+        for rows, weights, running, at in order:
+            gone = sorted(index for form in used for index in at.get(form, ()))
+            if len(gone) >= len(rows):
+                continue
+            # The plain sum of whole-number weights, as _pick_weighted adds them.
+            total = float(running[-1]) - float(sum(weights[index] for index in gone))
+            r = float(rng.random()) * total
+            # The first root whose running weight, less the used roots before
+            # it, reaches r; each pass can only move it later.
+            lost, index = 0.0, int(np.searchsorted(running, r, side="left"))
+            while True:
+                now = float(sum(weights[g] for g in gone if g <= index))
+                if now == lost:
+                    break
+                lost = now
+                index = int(np.searchsorted(running, r + lost, side="left"))
+            gone_set = set(gone)
+            while index < len(rows) and index in gone_set:
+                index += 1
+            if index >= len(rows):
+                index = max(i for i in range(len(rows)) if i not in gone_set)
+            return rows[index][0]
+        return None
 
     def _assemble(self, rng, kind):
         """
