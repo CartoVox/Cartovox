@@ -49,7 +49,14 @@ def arguments():
     parser.add_argument('--implementation', choices=('reference', 'buffers', 'cache'), default='buffers')
     parser.add_argument('--portable-reference', action='store_true',
                         help='benchmark the previous portable implementation with identical settings')
+    parser.add_argument('--cold-identity', action='store_true',
+                        help='do not seed the checkpoint source-identity cache (pays the AST walk installed builds skip)')
+    parser.add_argument('--warm-cache', type=Path,
+                        default=Path(os.environ.get('CARTOVOX_BENCHMARK_CACHE')
+                                     or Path.home() / '.cache' / 'cartovox-benchmark'),
+                        help='persistent folder for the source-identity cache and the Matplotlib font cache')
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--warm', action='store_true', help=argparse.SUPPRESS)
     return parser.parse_args()
 
 
@@ -306,18 +313,57 @@ def worker(args):
     return 0 if result['status'] == 'complete' else 1
 
 
+def warm():
+    """Fill the persistent caches an author's second build already has.
+
+    Runs untimed, in its own process, with CARTOVOX_DATA_DIR and MPLCONFIGDIR
+    pointing at the persistent warm-cache folder. The source identity is keyed
+    by the source bytes, so an edited checkout recomputes it here, not in the
+    measured child. Installed builds skip the walk altogether.
+    """
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.font_manager  # noqa: F401  builds the font cache once
+    from world import stage_checkpoint as cp
+    cp._secret(create=True)
+    for stage in ('terrain', 'simulation'):
+        cp._process_stage_identity(stage)
+    return 0
+
+
+def seed_caches(args, data_dir):
+    """Copy the warmed identity cache into a fresh library; return the font cache dir."""
+    import shutil
+    cache = args.warm_cache.expanduser().resolve()
+    (cache / 'data').mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, CARTOVOX_DATA_DIR=str(cache / 'data'),
+               MPLCONFIGDIR=os.environ.get('MPLCONFIGDIR') or str(cache / 'matplotlib'),
+               PYTHONUNBUFFERED='1')
+    subprocess.run([sys.executable, '-m', 'scripts.benchmark_generation', '--output', str(args.output),
+                    '--warm'], cwd=ROOT, env=env, check=True)
+    if not args.cold_identity:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        for path in (cache / 'data').glob('stage-cache.key*'):
+            shutil.copy2(path, data_dir / path.name)
+    return env['MPLCONFIGDIR']
+
+
 def main():
     args = arguments()
     if args.worker:
         return worker(args)
+    if args.warm:
+        return warm()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    # The desktop app keeps Matplotlib's font cache between builds; a fresh
-    # cache costs about ten seconds of font scanning. Pass a warmed
-    # MPLCONFIGDIR to measure what an author sees on the second build.
+    # The desktop app keeps Matplotlib's font cache between builds (a fresh
+    # cache costs about ten seconds of font scanning) and, in a source
+    # checkout, the signed checkpoint source-identity cache beside its key.
+    # Both are warmed untimed in a persistent folder and seeded, so the
+    # measured child pays what an author's second build pays.
+    font_cache = seed_caches(args, output / 'data')
     env = dict(os.environ, CARTOVOX_DATA_DIR=str(output / 'data'),
-               MPLCONFIGDIR=os.environ.get('MPLCONFIGDIR') or str(output / 'matplotlib'),
-               PYTHONUNBUFFERED='1')
+               MPLCONFIGDIR=font_cache, PYTHONUNBUFFERED='1')
     command = [sys.executable, '-m', 'scripts.benchmark_generation',
                '--output', str(output), '--tier', args.tier, '--seed', str(args.seed),
                '--world-plate', args.world_plate, '--experiment', args.experiment,
@@ -341,6 +387,7 @@ def main():
             'machine': {'platform': platform.platform(), 'architecture': platform.machine(),
                         'processor': platform.processor(), 'logical_cpus': os.cpu_count()},
             'measurement': 'fresh child process; OS file caches retained',
+            'identity_cache': 'cold' if args.cold_identity else 'seeded',
             'peak_scope': 'child process lifetime including imports; MiB (1024**2 bytes)',
             'input_hashes': {key: hashlib.sha256(getattr(args, key).read_bytes()).hexdigest()
                              for key in ('brief', 'heightmap') if getattr(args, key)}}
