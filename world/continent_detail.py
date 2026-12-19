@@ -58,6 +58,8 @@ ALGORITHM = "continent-detail-1"
 RECORD_NAME = "detail.json"
 SCHEMA_VERSION = 1
 FINER = ("fine", "finest")
+STEEP_LEVELS = ("steep_2", "steep_4", "steep_8", "steep_16", "steep_32", "steep_64", "steep_128")
+ALL_FINER = FINER + STEEP_LEVELS
 
 #: The disk the finer levels of one continent may take, until the author
 #: chooses: enough for a Sketch world's whole continent at Fine.
@@ -243,13 +245,44 @@ def summary(world_dir: str, number: int, standard: Optional[Mapping[str, Any]] =
                                                                           or 0)
                                           + int(t.get("surface_bytes") or 0)
                                           for t in built.values()))}
+    # Include sparse software slope-detail micro-patch tiers when built.
+    rec_levels = record.get("levels") or {}
+    std_cell_km = float(steps[0].frame.cell_km)
+    for level in STEEP_LEVELS:
+        row = rec_levels.get(level)
+        if not isinstance(row, Mapping):
+            continue
+        built = built_tiles(record, level)
+        per = int(row.get("factor") or level.split("_", 1)[1])
+        patch_count = int(sum(int(t.get("patches") or 1) for t in built.values()))
+        levels[level] = {
+            "cell_km": round(float(row.get("cell_km") or (std_cell_km / per)), 6),
+            "per_standard": per,
+            "tiles": patch_count,
+            "chunks": len(built),
+            "tile_count": patch_count,
+            "kind": "software_steep",
+            "bytes": int(sum(int(t.get("bytes") or 0) + int(t.get("water_bytes") or 0)
+                             + int(t.get("surface_bytes") or 0)
+                             for t in built.values())),
+        }
     used = disk_bytes(record)
     current = bool(stamp) and record.get("stamp") == stamp and record.get("algorithm") == ALGORITHM
     built_any = any(row["tiles"] for row in levels.values())
+    prev = {"exists": False, "disk_bytes": 0, "timestamp": None, "finest_cell_km": None}
+    try:
+        from . import continent_slope_detail as csd
+        if csd.is_supported_world(world_dir):
+            prev = csd.previous_info(world_dir, number)
+    except Exception:
+        pass
     return {"status": ("none" if not built_any else "current" if current else "out_of_date"),
             "levels": levels, "disk_bytes": used,
             "budget_bytes": int(record.get("budget_bytes") or DEFAULT_BUDGET_BYTES),
             "budget_choices_mb": list(BUDGET_CHOICES_MB),
+            "slope_curve": record.get("slope_curve"),
+            "slope_curve_active": bool(record.get("slope_curve_active")),
+            "previous": prev,
             "revision": revision(record, current)}
 
 
@@ -999,7 +1032,7 @@ def _parents_of(task: Mapping[str, Any], digests: Mapping[str, str]) -> Dict[str
 def has_detail(world_dir: str, number: int) -> bool:
     """Whether any finer tile of the continent is built."""
     record = read_record(world_dir, number)
-    return any(((record.get("levels") or {}).get(name) or {}).get("tiles") for name in FINER)
+    return any(((record.get("levels") or {}).get(name) or {}).get("tiles") for name in ALL_FINER)
 
 
 def update(world_dir: str, number: int, **kwargs) -> Optional[Dict[str, Any]]:
@@ -1044,6 +1077,7 @@ def free(world_dir: str, number: int) -> Dict[str, Any]:
     freed = disk_bytes(record)
     for level in FINER:
         shutil.rmtree(level_dir(world_dir, number, level), ignore_errors=True)
+    shutil.rmtree(os.path.join(cg.continent_dir(world_dir, number), "steep"), ignore_errors=True)
     if os.path.isfile(record_path(world_dir, number)):
         _save(world_dir, number, _empty(record.get("budget_bytes") or DEFAULT_BUDGET_BYTES))
     with _LOCK:
@@ -1086,7 +1120,7 @@ def state(world_dir: str, number: int) -> Optional[Dict[str, Any]]:
 
 def _state(world_dir: str, number: int) -> Optional[Dict[str, Any]]:
     record = read_record(world_dir, number)
-    if not any(built_tiles(record, name) for name in FINER):
+    if not any(built_tiles(record, name) for name in ALL_FINER):
         return None
     if record.get("stamp") != standard_stamp(world_dir, number) \
             or record.get("algorithm") != ALGORITHM:
@@ -1110,8 +1144,52 @@ def _state(world_dir: str, number: int) -> Optional[Dict[str, Any]]:
                        "feather": feather((steps[0].frame.h, steps[0].frame.w), cores,
                                           steps[0].frame.cell_km,
                                           seed=_feather_seed(world_dir, number, k))})
+    # Append sparse software slope-detail micro-patch tiers in ascending resolution.
+    std_frame = steps[0].frame
+    rec_levels = record.get("levels") or {}
+    from types import SimpleNamespace
+    from .frames import LAEAFrame
+    steep_base = os.path.join(cg.continent_dir(world_dir, number), "steep")
+    for level in STEEP_LEVELS:
+        built = built_tiles(record, level)
+        if not built:
+            continue
+        per = int((rec_levels.get(level) or {}).get("factor") or level.split("_", 1)[1])
+        tier_dir = os.path.join(steep_base, str(per))
+        listed = []
+        cores = []
+        for tile_id, info in sorted(built.items()):
+            path = os.path.join(tier_dir, f"{tile_id}.npz")
+            if not os.path.isfile(path):
+                continue
+            bounds = info.get("bounds")
+            if not bounds or len(bounds) != 4:
+                continue
+            listed.append({
+                "id": tile_id,
+                "path": path,
+                "water": None,
+                "surface": None,
+                "bounds": [int(v) for v in bounds],
+                "core": [int(v) for v in bounds],
+            })
+            active_cores = info.get("active_cores") or [bounds]
+            for ac in active_cores:
+                cores.append([c / per for c in ac])
+        if not listed:
+            continue
+        tier_frame = LAEAFrame(
+            std_frame.lat0, std_frame.lon0, std_frame.cell_km / per,
+            std_frame.w * per, std_frame.h * per, std_frame.radius_km,
+            x_min_km=std_frame.x_min_km, y_max_km=std_frame.y_max_km,
+        )
+        sf = SimpleNamespace(frame=tier_frame, level=level, factor=2)
+        # Software slope tiers self-taper via continuous blend weight alpha(theta).
+        levels.append({"level": level, "step": sf, "per": per, "tiles": listed,
+                       "cores": cores, "feather": None, "kind": "software_steep"})
     if not levels:
         return None
+    levels.sort(key=lambda row: (int(row["per"]), 1 if row.get("kind") == "software_steep" else 0))
     return {"levels": levels, "revision": revision(record, True)}
 
 
@@ -1318,4 +1396,11 @@ def read(row: Mapping[str, Any], bounds: Sequence[int], names: Sequence[str]):
     """A built level's fields ``names`` over its cells ``bounds``, and which
     cells a built tile stores (region_steps.read_window)."""
     from .region_steps import read_window
-    return read_window(row["tiles"], bounds, names)
+    r0, r1, c0, c1 = (int(v) for v in bounds)
+    touching = [t for t in row["tiles"]
+                if t["bounds"][0] < r1 and t["bounds"][1] > r0
+                and t["bounds"][2] < c1 and t["bounds"][3] > c0]
+    if not touching:
+        shape = (max(0, r1 - r0), max(0, c1 - c0))
+        return {}, np.zeros(shape, dtype=bool)
+    return read_window(touching, bounds, names)

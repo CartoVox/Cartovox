@@ -2017,6 +2017,39 @@ def post_river_service_preview(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def post_continent_slope_curve(
+    world_id: str,
+    world_dir: str,
+    body: Body,
+    _context: Context,
+) -> JsonResponse:
+    """Fast synchronous actions for the Ringworld Slope Detail Curve card:
+    ``estimate``, ``auto_fit``, and instant bidirectional ``swap_previous``."""
+    from world import continent_slope_detail as csd
+    from world.continents import ContinentsUnavailable
+
+    payload = body or {}
+    action = str(payload.get("action") or "estimate").strip().lower()
+    raw_num = payload.get("number")
+    if raw_num is None:
+        return JsonResponse(error_body(Text("A continent number is required.")), 400)
+    try:
+        number = int(raw_num)
+        if number < 1:
+            raise ValueError("A continent number must be positive.")
+        if action in ("estimate", "auto_fit"):
+            return JsonResponse(csd.estimate_curve(world_dir, number, payload))
+        if action == "swap_previous":
+            return JsonResponse(csd.swap_previous_detail(world_dir, number))
+        return JsonResponse(error_body(Text("Unknown slope curve action.")), 400)
+    except ContinentsUnavailable as exc:
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (KeyError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_ACTION_ROUTES = (
     # A city's names in its place's tongue, and its ground read again (world/city_world.py).
     _world_route("/api/worlds/{world_id}/city-names", "city-names", post_city_names),
@@ -2154,6 +2187,8 @@ WORLD_ACTION_ROUTES = (
                  post_sculpt_quick_look),
     _world_route("/api/worlds/{world_id}/continent-sculpt", "continent-sculpt",
                  post_continent_sculpt),
+    _world_route("/api/worlds/{world_id}/continent-slope-curve", "continent-slope-curve",
+                 post_continent_slope_curve),
     _world_route("/api/worlds/{world_id}/region-sculpt", "region-sculpt",
                  post_region_sculpt),
     _world_route("/api/worlds/{world_id}/home-fate", "home-fate", post_home_fate),

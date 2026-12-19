@@ -278,6 +278,14 @@ def get_blocky_shores(world_dir: str, query: Query) -> RouteResponse:
 
 
 @_guarded
+def get_continent_slope_curve(world_dir: str, query: Query) -> RouteResponse:
+    """Hardware profile, slope histogram, shoreline stats and saved curve for a
+    Ringworld / flat-sheet continent."""
+    from world.continent_slope_detail import continent_profile
+    return JsonResponse(continent_profile(world_dir, _number(query)))
+
+
+@_guarded
 def get_continent_weather(world_dir: str, query: Query) -> RouteResponse:
     """The weather year, clouds and night over a continent map."""
     from world.frame_weather import frame_map

@@ -1068,10 +1068,20 @@ def _finer_at(detail: Optional[Mapping[str, Any]], scale: float, rows: np.ndarra
     tile lies under it."""
     from .continent_detail import covers, level_for
     row = level_for(detail, scale)
-    if row is None or not covers(row, float(rows.min()) - 0.5, float(rows.max()) + 0.5,
-                                 float(cols.min()) - 0.5, float(cols.max()) + 0.5):
+    if row is None or not detail:
         return None
-    return row
+    r0, r1 = float(rows.min()) - 0.5, float(rows.max()) + 0.5
+    c0, c1 = float(cols.min()) - 0.5, float(cols.max()) + 0.5
+    if covers(row, r0, r1, c0, c1):
+        return row
+    # Fall back to the finest sparser tier that actually covers this view window.
+    max_per = int(row["per"])
+    for candidate in reversed(detail["levels"]):
+        if int(candidate["per"]) >= max_per:
+            continue
+        if covers(candidate, r0, r1, c0, c1):
+            return candidate
+    return None
 
 
 #: The shore filter, subcell sampling and shading reach beyond each block.

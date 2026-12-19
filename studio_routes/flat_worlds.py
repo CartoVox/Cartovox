@@ -762,6 +762,7 @@ ATLAS_JOBS = frozenset({"atlas/render-deferred", "atlas/render-unlabelled",
 #: (:data:`LARGE_MAP_READS`); the close-up samples a circle on the same sheet.
 CLOSER_MAP_READS = frozenset({
     "continents", "continents/{path}", "continent-map", "continent-tile", "continent-cell",
+    "continent-slope-curve",
     "continent-heightmap", "continent-terrain3d", "continent-engine-pack", "continent-print-tiles", "continent-overlays", "continent-weather",
     "continents/{path}/labels", "continents/{path}/features", "continents/{path}/feature",
     "continents/{path}/focus",
@@ -773,8 +774,9 @@ CLOSER_MAP_READS = frozenset({
     "region-overlays", "region-weather",
 })
 CLOSER_MAP_ACTIONS = frozenset({"region-maps", "region-world/candidates", "continent-sculpt",
-                                "region-sculpt"})
+                                "continent-slope-curve", "region-sculpt"})
 CLOSER_MAP_JOBS = frozenset({"continents/{path}/generate", "continents/{path}/detail",
+                             "continents/{path}/slope-detail",
                              "region-maps/{path}/generate", "region-world"})
 #: Campaigns on a flat world (docs/design/flat-worlds.md section 15): the
 #: table, its clock and weather, the living world's news and markets, the

@@ -557,6 +557,57 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
         started_response={"continent": int(number), "level": level, "plan": planned}))
 
 
+def post_continent_slope_detail(world_id: str, world_dir: str, body: Body,
+                                context: Context) -> JsonResponse:
+    """Build Ringworld software slope-curve & shoreline-ribbon micro-patches in
+    out-of-tree staging and swap atomically with ``detail_prev`` for instant
+    rollback."""
+    from world import continent_slope_detail as csd
+    from world.continents import ContinentsUnavailable
+
+    number = str(_context(context, "_path")())
+    if not (number.isdigit() and len(number) <= 6):
+        return JsonResponse(error_body(Text("A continent is named by its number")), 404)
+    payload = body or {}
+    try:
+        csd.require_supported_world(world_dir)
+        quote = csd.estimate_curve(world_dir, int(number), payload)["estimate"]
+    except ContinentsUnavailable as exc:
+        return JsonResponse({**error_body(exc), "needs_update": True}, 409)
+    except (KeyError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    if not quote["fits_memory"]:
+        return JsonResponse({
+            **error_body(Text("This curve needs more memory than is currently free; raise the curve or pick a coarser floor.")),
+            "estimate": quote,
+        }, 409)
+    if not quote["fits_budget"]:
+        return JsonResponse({
+            **error_body(Text("This curve exceeds the continent's disk budget; raise the budget or prune more flat terrain.")),
+            "estimate": quote,
+        }, 409)
+    config = {
+        "knots": quote["knots"],
+        "max_per": quote["max_per"],
+        "shoreline_enabled": quote["shoreline_enabled"],
+        "shoreline_per": quote["shoreline_per"],
+        "keep_existing_base": quote["keep_existing_base"],
+        "budget_bytes": quote["budget_bytes"],
+    }
+    manifest = load_manifest(world_dir) or {}
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] building slope detail curve for continent {number} of {world_id}",
+        first_step=Text("Measuring terrain slopes and coastlines…"),
+        runner=lambda handle, cfg=config, num=int(number): csd.run_job(
+            handle, world_dir, num, cfg),
+        kind="continent_slope_detail", cancellable=True,
+        world_dir=None,
+        memory_estimate_bytes=quote["peak_ram_bytes"],
+        started_response={"continent": int(number), "estimate": quote}))
+
+
 def post_region_generate(world_id: str, world_dir: str, body: Body,
                          context: Context) -> JsonResponse:
     """Build a region map at a detail level in the background
@@ -3610,6 +3661,10 @@ WORLD_JOB_ROUTES = (
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/continents/"
                         r"(?P<path>[^/]+)/detail$"),
              post_continent_detail),
+    JobRoute("/api/worlds/{world_id}/continents/{path}/slope-detail",
+             re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/continents/"
+                        r"(?P<path>[^/]+)/slope-detail$"),
+             post_continent_slope_detail),
     _world_route("/api/worlds/{world_id}/region-world", "region-world",
                  post_region_world_build),
     _world_route("/api/worlds/{world_id}/region-world/wind", "region-world/wind",

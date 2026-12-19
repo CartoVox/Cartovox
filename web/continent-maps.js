@@ -5058,7 +5058,8 @@
         return km;
       }
       const detail = open.info.detail;
-      const levels = Object.entries(detail?.levels || {});
+      const levels = Object.entries(detail?.levels || {})
+        .sort((a, b) => Number(a[1]?.per_standard || 0) - Number(b[1]?.per_standard || 0));
       if (!levels.length || scale <= 1) return open.info.frame.cell_km;
       const built = levels.filter(([name]) => underView(name));
       if (!built.length) return open.info.frame.cell_km;
@@ -5325,6 +5326,9 @@
       // chain of steps from the world, minutes of the machine.
       if (!open || open.region || open.projection !== 'laea' || !open.info.detail) return;
       if (open.info.detail.status !== 'current') return;
+      // Do not silently re-build flat full-res tiles when the author manages
+      // detail with the sparse Slope Detail Curve.
+      if (open.info.detail.slope_curve_active) return;
       detailTimer = win.setTimeout(() => {
         if (!open || open.region || detailJob || !sharpening()) return;
         const info = open.info;
