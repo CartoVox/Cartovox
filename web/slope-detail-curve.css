@@ -18,7 +18,8 @@
   line-height: 1.4;
 }
 
-#slope-detail-card[hidden] {
+#slope-detail-card[hidden],
+html[data-title-screen="shown"] #slope-detail-card {
   display: none !important;
 }
 

@@ -38,6 +38,12 @@
     return null;
   }
 
+  function isStudioVisible() {
+    if (document.documentElement.getAttribute('data-title-screen') === 'shown') return false;
+    const studio = document.getElementById('tab-studio');
+    return Boolean(studio && !studio.classList.contains('hidden') && !studio.hidden);
+  }
+
   // Fritsch-Carlson monotone PCHIP spline evaluated in log2(std / cell).
   function pchipSlopes(xs, ys) {
     const n = xs.length;
@@ -135,6 +141,7 @@
           <label class="sdc-field">
             <span>Continent</span>
             <select class="sdc-select" id="sdc-continent"></select>
+            <button type="button" class="sdc-btn sdc-btn-sm" id="sdc-open-map" title="Open this continent map">Open map</button>
           </label>
           <label class="sdc-field">
             <span>Floor</span>
@@ -574,7 +581,16 @@
 
     card.querySelector('#sdc-continent').addEventListener('change', e => {
       state.number = Number(e.target.value) || 1;
+      syncOpenMapButton();
       loadProfile();
+    });
+
+    card.querySelector('#sdc-open-map').addEventListener('click', async () => {
+      if (!state.number) return;
+      try {
+        await window.AtlasContinentMaps?.instance?.openContinent?.(state.number);
+      } catch (_e) {}
+      syncOpenMapButton();
     });
 
     card.querySelector('#sdc-floor').addEventListener('change', e => {
@@ -766,6 +782,36 @@
     renderEstimate();
   }
 
+  function syncOpenMapButton() {
+    const btn = card?.querySelector('#sdc-open-map');
+    if (!btn) return;
+    const isOpen = openContinentNumber() === Number(state.number);
+    btn.hidden = isOpen;
+    btn.disabled = isOpen || !state.number;
+  }
+
+  async function reattachActiveJob() {
+    if (!state.worldId || state.jobId) return;
+    try {
+      const res = await fetch(`/api/generate/status?world_id=${encodeURIComponent(state.worldId)}`);
+      if (!res.ok) return;
+      const body = await res.json().catch(() => ({}));
+      if (body.kind === 'continent_slope_detail' && (body.status === 'running' || body.status === 'queued')) {
+        state.jobId = String(body.world_id || state.worldId);
+        const prog = card.querySelector('#sdc-progress');
+        const fill = card.querySelector('#sdc-progress-fill');
+        const runBtn = card.querySelector('#sdc-run');
+        const cancelBtn = card.querySelector('#sdc-cancel');
+        prog.hidden = false;
+        fill.style.width = `${Math.max(2, Math.min(100, Math.round(Number(body.progress ?? 0))))}%`;
+        setStatus(body.current_step || body.message || body.status || 'Building slope detail…');
+        runBtn.disabled = true;
+        cancelBtn.hidden = false;
+        pollJob();
+      }
+    } catch (_err) {}
+  }
+
   async function startRegenerate() {
     if (!state.worldId || !state.profile || state.jobId) return;
     const prog = card.querySelector('#sdc-progress');
@@ -790,13 +836,14 @@
       }),
     });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok || !body.job_id) {
+    if (!res.ok || !(body.world_id || body.status === 'started' || body.status === 'queued')) {
       setStatus(body.error || 'Could not start slope detail job.');
       runBtn.disabled = false;
       cancelBtn.hidden = true;
       return;
     }
-    state.jobId = body.job_id;
+    state.jobId = String(body.world_id || state.worldId);
+    setStatus(body.status === 'queued' ? 'Queued slope detail build…' : 'Building slope detail…');
     pollJob();
   }
 
@@ -804,17 +851,19 @@
     if (!state.jobId) return;
     clearTimeout(state.jobPoll);
     try {
-      const res = await fetch(`/api/jobs/${encodeURIComponent(state.jobId)}`);
+      const res = await fetch(`/api/generate/status?world_id=${encodeURIComponent(state.jobId)}`);
       const body = await res.json().catch(() => ({}));
       const status = body.status || body.state || '';
-      const pct = Math.max(0, Math.min(100, Math.round(Number(body.progress || 0) * 100)));
+      const pct = Math.max(2, Math.min(100, Math.round(Number(body.progress ?? 0))));
       card.querySelector('#sdc-progress-fill').style.width = `${pct}%`;
-      setStatus(body.step || body.message || status || 'Running…');
-      if (status === 'completed' || status === 'done' || status === 'succeeded') {
+      setStatus(body.current_step || body.message || status || 'Building slope detail…');
+      if (status === 'completed' || status === 'done' || status === 'succeeded' || (body.kind && body.kind !== 'continent_slope_detail')) {
         state.jobId = null;
         card.querySelector('#sdc-cancel').hidden = true;
         card.querySelector('#sdc-progress-fill').style.width = '100%';
-        setStatus(body.message || 'Slope detail applied.');
+        setStatus(body.kind === 'continent_slope_detail'
+          ? (body.current_step || body.message || 'Slope detail applied.')
+          : 'Slope detail status updated.');
         await loadProfile();
         window.AtlasContinentMaps?.instance?.refreshDetail?.();
         return;
@@ -823,7 +872,7 @@
         state.jobId = null;
         card.querySelector('#sdc-cancel').hidden = true;
         card.querySelector('#sdc-run').disabled = false;
-        setStatus(body.error || body.message || `Job ${status}.`);
+        setStatus(body.error || body.current_step || body.message || 'Job stopped.');
         return;
       }
     } catch (_err) {
@@ -834,7 +883,11 @@
 
   async function cancelJob() {
     if (!state.jobId) return;
-    await fetch(`/api/jobs/${encodeURIComponent(state.jobId)}/cancel`, { method: 'POST', headers: postHeaders() }).catch(() => {});
+    await fetch('/api/generate/cancel', {
+      method: 'POST',
+      headers: postHeaders(),
+      body: JSON.stringify({ world_id: state.jobId }),
+    }).catch(() => {});
     setStatus('Cancelling… active map stays untouched.');
   }
 
@@ -861,6 +914,7 @@
   }
 
   async function openCard() {
+    if (!isStudioVisible()) return;
     buildCard();
     const wid = activeWorldId();
     if (!wid) return;
@@ -868,8 +922,11 @@
     const curNum = openContinentNumber();
     if (curNum) state.number = curNum;
     card.hidden = false;
+    syncOpenMapButton();
     await loadContinentsList();
+    syncOpenMapButton();
     await loadProfile();
+    await reattachActiveJob();
   }
 
   let ribbonButton = null;
@@ -933,9 +990,8 @@
     const timer = window.setInterval(async () => {
       attempts += 1;
       const wid = activeWorldId();
-      if (!wid) {
-        // If title screen has a Continue button for the saved world, let user click or retry briefly.
-        if (attempts > 55) window.clearInterval(timer);
+      if (!isStudioVisible() || !wid) {
+        if (attempts > 400) window.clearInterval(timer);
         return;
       }
       window.clearInterval(timer);
@@ -960,9 +1016,16 @@
       window.requestAnimationFrame(() => {
         pending = false;
         injectToolButton();
+        if (card && !card.hidden && !isStudioVisible()) card.hidden = true;
+        if (card && !card.hidden) syncOpenMapButton();
       });
     });
-    obs.observe(document.documentElement, { childList: true, subtree: true });
+    obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-title-screen'] });
+    const studio = document.getElementById('tab-studio');
+    if (studio) {
+      obs.observe(studio, { attributes: true, attributeFilter: ['class', 'hidden'] });
+    }
+    document.addEventListener('cartovox:own-map', () => syncOpenMapButton());
     maybeAutoOpenFromHash();
   }
 

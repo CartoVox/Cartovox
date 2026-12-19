@@ -34,6 +34,8 @@
     continent_map: ['Building a continent map', 'Continent map ready', 'Continent map failed', 'Continent map stopped'],
     // A continent's Fine or Finest tiles where the author looked.
     continent_detail: ['Adding finer detail to a continent', 'Finer detail ready', 'Finer detail failed', 'Finer detail stopped'],
+    // A Ringworld continent's slope detail curve & shoreline ribbon.
+    continent_slope_detail: ['Building slope detail curve', 'Slope detail ready', 'Slope detail failed', 'Slope detail stopped'],
     // A region map's build or update after an edit: the world is not simulated again.
     region_map: ['Building the region map', 'Region map ready', 'Region map failed', 'Region map stopped'],
     large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],
@@ -184,7 +186,7 @@
   function describe(job = {}) {
     if (job.kind === 'player_atlas') return describePlayerAtlas(job);
     const atlas = ATLAS_KINDS.has(job.kind);
-    const sheets = atlas || ['city_plans', 'render_studio', 'continent_map', 'continent_detail']
+    const sheets = atlas || ['city_plans', 'render_studio', 'continent_map', 'continent_detail', 'continent_slope_detail']
       .includes(job.kind);
     const labels = atlas ? ATLAS
       : job.kind === 'region_map' && job.subject === 'disc' ? DISC_MAP
