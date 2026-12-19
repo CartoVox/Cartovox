@@ -700,7 +700,7 @@ const cellInspectorDomain = workspaceAssets.defer('world', () => appActions.comp
 
 /* The world sheet is a cylinder: turning it brings any continent to the
    middle. Built before the interaction domain, which drives it. */
-const mapWrapDomain = appActions.composeMapWrapDomain();
+const mapWrapDomain = workspaceAssets.defer('world', () => appActions.composeMapWrapDomain());
 
 const mapInteractionsDomain = workspaceAssets.defer('world', () => appActions.composeMapInteractionsDomain(), {
   currentMapView: () => null, currentGeoFrame: () => null, currentGeoRect: () => null,

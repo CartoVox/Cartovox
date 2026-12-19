@@ -78,7 +78,7 @@ def requested_scripts(page):
 def test_library_does_not_fetch_unopened_workspace_groups(page):
     scripts = requested_scripts(page)
     for name in ('manuscript.js','vendor/atlas-editor.min.js','chronicle.js','render-studio.js',
-                 'world-canvas.js','editor.js','voxels.js','vendor/three.min.js',
+                 'world-canvas.js','editor.js','voxels.js','vendor/three.min.js','map-wrap.js',
                  'travel.js','campaign.js','lore-import.js','geologic-history.js',
                  'import-viewer.js','import-mosaic.js','map-exports.js','map-view-picture.js'):
         assert '/' + name not in scripts
