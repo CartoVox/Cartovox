@@ -7,9 +7,13 @@ WEB = Path(__file__).resolve().parents[1] / 'web'
 # Only short, local structures may inspect their children. Check the subject
 # immediately before :has, not the ancestors scoping a rule to one workspace.
 LOCAL = set("""
-#map-layer-legend #map-projection-select #tabletop-token-list .atlas-pdf-fields .brief-actions .brief-thesis-tools .candidate-card-tools .celestial-field .cell-inspector-actions
+#map-layer-legend #map-projection-select #tabletop-token-list .atlas-pdf-fields .brief-actions
+.brief-thesis-tools .candidate-card-tools .celestial-field .cell-inspector-actions
 .cell-inspector-head .chronicle-event-actions .chronicle-undo-controls .climate-actions
-.codex-nav-group .compendium-era-choice .create-build-foot .create-describe-foot .create-make-art .create-make-option .create-plate .explorer-panel-head .export-item .gallery-card-open .library-continue-media .lore-marker .map-browse-group .map-detail-control .map-dock-resolution .map-filter-chip .map-grid-card .map-layer-entry .map-satellite-controls
+.codex-nav-group .compendium-era-choice .create-build-foot .create-describe-foot
+.create-make-art .create-make-option .create-plate .explorer-panel-head .export-item
+.gallery-card-open .library-continue-media .lore-marker .map-browse-group .map-detail-control
+.map-dock-resolution .map-filter-chip .map-grid-card .map-layer-entry .map-satellite-controls
 .nation-realm-row .object-panel-actions .pin-icon-choice .project-finding .region-choice
 .render-preview-dock .render-row .render-scope .render-showcase-card .scene-search-popover
 .setting-row .settings-option .sky-moon-set .slider .tabletop-status-row .theme-choice

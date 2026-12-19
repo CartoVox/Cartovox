@@ -505,9 +505,7 @@
       }
 
       function panelFromMutationTarget(target) {
-        if (!target?.closest) return null;
-        const panel = target.closest(`#${PRIMARY_PANELS.join(', #')}`);
-        return panel && panelIsOpen(panel.id) ? panel.id : null;
+        return PRIMARY_PANELS.includes(target.id) && panelIsOpen(target.id) ? target.id : null;
       }
 
       function hideCompetingPanel(panelId) {
@@ -1526,11 +1524,12 @@
         if (win.MutationObserver) {
           bindLayoutState();
           observer = new win.MutationObserver(handlePanelMutations);
-          observer.observe(node('tab-studio'), {
-            subtree: true,
-            attributes: true,
-            attributeFilter: ['class', 'open'],
-          });
+          // Only the panel roots decide which task is open. Watching every
+          // overlay class also reselected a panel as its contents changed.
+          const layout = node('tab-studio').querySelector('.studio-layout');
+          for (const source of [layout, ...Object.keys(PANEL_TASK).map(node)]) {
+            if (source) observer.observe(source, { attributes: true, attributeFilter: ['class', 'open'] });
+          }
           observer.observe(doc.body, {
             attributes: true,
             attributeFilter: ['data-world-state'],

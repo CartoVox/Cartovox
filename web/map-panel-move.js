@@ -281,7 +281,7 @@
     }
     function sync() {
       if (drag?.moving) return;
-      if (!visible(layout)) {
+      if ((studio && !studio.classList.contains('active')) || !visible(layout)) {
         for (const e of panels.values()) if (e.external) {
           delete e.panel.dataset.panelDock;
           delete e.panel.dataset.panelSlot;
@@ -334,23 +334,6 @@
         e.shown = shown;
         e.side = side;
       }
-      // Finish all visibility and legacy position reads before changing
-      // any panel attributes, including those of the hidden panels.
-      for (const e of panels.values()) {
-        const { shown, side } = e;
-        if (!shown || side === 'home') {
-          delete e.panel.dataset.panelDock;
-          delete e.panel.dataset.panelSlot;
-          e.panel.classList.toggle('panel-dock-inactive', false);
-          e.slot = null; e.slotKey = null;
-        }
-        e.panel.classList.toggle('is-panel-moved', shown && Boolean(placeOf(e).dock || placeOf(e).x || placeOf(e).y));
-        applyPanelAppearance(e);
-        if (shown && placeOf(e).keepOpen && !e.keepTried && win.pinWorldPanel) {
-          e.keepTried = true;
-          if (win.pinnedWorldPanel?.() !== e.key) win.pinWorldPanel(e.key);
-        }
-      }
       const active = Object.values(groups).some(items => items.length);
       const rail = doc.getElementById('world-task-rail');
       const hud = doc.querySelector('#map-viewport > .map-dock-layout');
@@ -368,6 +351,23 @@
       }
       area = rect(left + GAP, y, Math.max(1, right - left - 2 * GAP), Math.max(1, end - y));
       area.workspaceHeight = bottom - top;
+      // Finish all visibility and legacy position reads before changing
+      // any panel attributes, including those of the hidden panels.
+      for (const e of panels.values()) {
+        const { shown, side } = e;
+        if (!shown || side === 'home') {
+          delete e.panel.dataset.panelDock;
+          delete e.panel.dataset.panelSlot;
+          e.panel.classList.toggle('panel-dock-inactive', false);
+          e.slot = null; e.slotKey = null;
+        }
+        e.panel.classList.toggle('is-panel-moved', shown && Boolean(placeOf(e).dock || placeOf(e).x || placeOf(e).y));
+        applyPanelAppearance(e);
+        if (shown && placeOf(e).keepOpen && !e.keepTried && win.pinWorldPanel) {
+          e.keepTried = true;
+          if (win.pinnedWorldPanel?.() !== e.key) win.pinWorldPanel(e.key);
+        }
+      }
       function current(key) {
         const members = byKey.get(key) || [];
         const e = members.find(i => i.key === selected.get(key)) || members.at(-1);
@@ -1056,7 +1056,7 @@
         }
         save(e, {size: {w: Math.round(w), h: Math.round(h)}});
       });
-      observer?.observe(panel); watch?.observe(panel, {attributes:true, attributeFilter:['hidden','class','open']});
+      observer?.observe(panel); watch?.observe(panel, {attributes:true, attributeOldValue:true, attributeFilter:['hidden','class','open']});
       queue(); return e;
     }
     function foldState(e) {
@@ -1067,9 +1067,13 @@
       e.fold.setAttribute('aria-expanded', String(!folded));
     }
     const observer = new win.ResizeObserver(queue);
-    const watch = new win.MutationObserver(queue);
+    // A number of renderers assert the same class on every refresh.
+    // Ignore no-op writes rather than measuring the whole dock again.
+    const watch = new win.MutationObserver(records => {
+      if (records.some(r => r.target.getAttribute(r.attributeName) !== r.oldValue)) queue();
+    });
     if (layout) observer.observe(layout);
-    if (studio) watch.observe(studio, {attributes:true, attributeFilter:['class','hidden']});
+    if (studio) watch.observe(studio, {attributes:true, attributeOldValue:true, attributeFilter:['class','hidden']});
     win.addEventListener('resize', queue);
     win.addEventListener('atlas:map-chrome-moved', queue);
     win.visualViewport?.addEventListener('resize', queue);
@@ -1107,7 +1111,7 @@
     });
     function watchChrome() {
       const bar = doc.getElementById('map-dock');
-      if (bar) watch.observe(bar, {attributes:true, attributeFilter:['style']});
+      if (bar) watch.observe(bar, {attributes:true, attributeOldValue:true, attributeFilter:['style']});
       for (const n of [bar, doc.getElementById('world-task-rail'), doc.querySelector('#map-viewport > .map-dock-layout')]) {
         if (n) observer.observe(n);
       }

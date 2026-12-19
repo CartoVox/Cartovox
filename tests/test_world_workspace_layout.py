@@ -399,3 +399,26 @@ def test_empty_world_keeps_the_decision_surface_clear(page):
     assert not page.locator("#world-task-rail").is_visible()
     assert not page.locator("#world-context-panel").is_visible()
     assert not page.locator(".map-dock-layout").is_visible()
+
+
+def test_closed_tools_ignore_world_activity_until_opened(page):
+    reads = page.evaluate("""async () => {
+      const original = window.getComputedStyle;
+      let reads = 0;
+      const menu = document.getElementById('map-tools-menu');
+      window.getComputedStyle = function (element, ...args) {
+        if (element.matches('.world-task-action') && menu.contains(element)) reads++;
+        return original.call(this, element, ...args);
+      };
+      try {
+        document.body.classList.add('disc-world-open');
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return reads;
+      } finally {
+        window.getComputedStyle = original;
+      }
+    }""")
+    assert reads == 0
+    page.locator('#map-tools-menu > summary').click()
+    page.wait_for_function("""() => document.getElementById('btn-continents')
+        .closest('.world-tool-section').hidden""")

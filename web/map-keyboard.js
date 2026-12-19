@@ -44,8 +44,14 @@
       const subject = maps?.subjectKey() || 'world';
       const at = point && activeWorld === state.activeWorldId && subject === mapSubject
         && control.open && position(maps, point);
+      // Every pan/zoom tick reaches here, even with no keyboard cursor.
+      // Reading the viewport then would flush the transform just written.
+      if (!at) {
+        if (!marker.hidden) marker.hidden = true;
+        return;
+      }
       const box = viewport.getBoundingClientRect();
-      marker.hidden = !at || at.x < box.left || at.x > box.right || at.y < box.top || at.y > box.bottom;
+      marker.hidden = at.x < box.left || at.x > box.right || at.y < box.top || at.y > box.bottom;
       if (!marker.hidden) {
         marker.style.left = (at.x - box.left) + 'px';
         marker.style.top = (at.y - box.top) + 'px';

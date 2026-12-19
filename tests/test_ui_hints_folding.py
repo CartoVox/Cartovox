@@ -484,3 +484,18 @@ def test_changed_readouts_do_not_rescan_the_document(page):
     page.clock.run_for(250)
     assert page.get_attribute('#added-tool', 'data-tip') == 'Open the map'
     assert page.evaluate('window.scans') == 0
+
+
+def test_removed_and_rewritten_notes_update_their_own_control(page):
+    page.evaluate("""() => {
+      const button = document.createElement('button');
+      button.id = 'test-folded-control';
+      button.innerHTML = 'Edit <small class="side-note">First note</small>';
+      document.body.append(button);
+    }""")
+    selector = '#test-folded-control'
+    page.wait_for_function("document.querySelector('#test-folded-control').dataset.tip === 'First note'")
+    page.eval_on_selector(selector + ' small', "note => note.textContent = 'Second note'")
+    assert page.get_attribute(selector, 'data-tip') == 'Second note'
+    page.eval_on_selector(selector + ' small', 'note => note.remove()')
+    assert not page.get_attribute(selector, 'data-tip')
