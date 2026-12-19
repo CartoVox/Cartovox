@@ -1577,21 +1577,24 @@ def test_a_retina_zoom_is_drawn_for_fewer_pixels_until_the_map_rests():
       (async () => {
         const full = visibleTiles({plate: frame, viewport, zoom: 1, dpr: 2});
         await painter.render(view);
-        const quick = take(), quickRefine = painter.refineWanted();
+        const opened = take(), openedRefine = painter.refineWanted();
+        state.mapZoom = 1.5;
+        frame.width = 2100; frame.height = 1050;
+        await painter.render(view);
+        const zoomed = take(), zoomedRefine = painter.refineWanted();
+        // At rest: the screen's own level.
         painter.settle();
         await painter.render(view);
         const rested = take(), restedRefine = painter.refineWanted();
-        state.mapZoom = 1.5;
-        await painter.render(view);
-        const zoomed = take(), zoomedRefine = painter.refineWanted();
-        console.log(JSON.stringify({full: [full.level, full.tiles.length], quick, quickRefine,
-          rested, restedRefine, zoomed, zoomedRefine, types: [...new Set(types)].sort()}));
+        console.log(JSON.stringify({full: [full.level, full.tiles.length], opened, openedRefine,
+          zoomed, zoomedRefine, rested, restedRefine, types: [...new Set(types)].sort()}));
       })().catch(error => { console.error(error); process.exit(1); });
     """
     result = subprocess.run(["node", "-e", script, str(module)], capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == {
-        "full": [2, 32], "quick": [[1], 8], "quickRefine": True,
-        "rested": [[2], 32], "restedRefine": False,
-        # A new zoom is drawn for QUICK_DPR again: here the first batch's
-        # tiles, held, so nothing is asked for.
-        "zoomed": [[], 0], "zoomedRefine": True, "types": ["image/png", "image/webp"]}
+        # Opened afresh: the screen's level at once.
+        "full": [2, 32], "opened": [[2], 32], "openedRefine": False,
+        # A new zoom: QUICK_DPR's level, here the opening's tiles, held.
+        "zoomed": [[], 0], "zoomedRefine": True,
+        "rested": [[3], 77], "restedRefine": False,
+        "types": ["image/png", "image/webp"]}

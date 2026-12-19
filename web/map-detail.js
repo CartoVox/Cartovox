@@ -36,7 +36,7 @@
       const ZOOM_REST_MS = 80;
       // The screen's own level is asked for once the map has not moved
       // for this long (map-tiles.js refineWanted).
-      const REFINE_REST_MS = 300;
+      const REFINE_REST_MS = 250;
       const tiles = context.mapTiles?.create?.({
         ...context, selection, originalScale, setStatus, hideStatusSoon,
         updateResolutionBadge, updateDrawingActions,

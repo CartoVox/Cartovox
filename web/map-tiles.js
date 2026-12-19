@@ -584,9 +584,13 @@
         maxLevel: view.resolution.tiles.max_level };
       let batch = visibleTiles({ ...choosing, dpr });
       // A zoom not yet rested at is drawn for QUICK_DPR first (a quarter of
-      // the tiles at Retina); refine() asks for the screen's own level.
+      // the tiles at Retina), and web/map-detail.js asks for the screen's
+      // own level once it rests (refineWanted). A view opened afresh, with
+      // nothing of it on screen, is asked for at the screen's level at once:
+      // with the tiles held on disk (the usual open), a QUICK_DPR pass first
+      // made the opening sharp 0.4 s later.
       let levelDpr = dpr;
-      if (batch && dpr > QUICK_DPR
+      if (batch && dpr > QUICK_DPR && group && groupView === view.id
         && !(settledView === view.id && settledZoom === (state.mapZoom || 1))) {
         const lighter = visibleTiles({ ...choosing, dpr: QUICK_DPR });
         if (lighter && lighter.level < batch.level) { batch = lighter; levelDpr = QUICK_DPR; }
@@ -802,6 +806,8 @@
         }
         group = ready; groupOffset = batch.offset; groupOffsetY = batch.offsetY; groupKey = key; groupView = view.id;
         quickKey = levelDpr < dpr ? key : '';
+        // Drawn at the screen's own pixels: pans at this zoom stay so.
+        if (!quickKey) { settledZoom = batch.zoom || 1; settledView = view.id; }
         backingCamera = camera;
         fitPictures = fullFit ? nodes : null;
         fitRasterKey = '';
