@@ -136,7 +136,7 @@ CLASS_EDGE_SALT = 2
 #: them straight. Still nothing at a cell's centre.
 CLASS_EDGE_REACH = 1.6
 DEPENDENCIES = ("world_data.npz", "world_config.json", "world_summary.json",
-                "hydrology_graph.json")
+                "hydrology_graph.json", "world_slope_detail.json")
 #: The coast's sign field (world/coastline.py ``sign_field``).
 SIGN_SMOOTHING_CELLS = _coastline.SIGN_SMOOTHING_CELLS
 SIGN_MARGIN = _coastline.SIGN_MARGIN
@@ -221,7 +221,7 @@ def revision(world_dir: str, view: str | None = None) -> str:
     from .render_cache import app_revision
     if view == "flat_relief":
         records = input_stamp(world_dir, ("world_data.npz", "world_config.json", "flat_world.json",
-                                          "atlas_source.json", "dams.json"))
+                                          "atlas_source.json", "dams.json", "world_slope_detail.json"))
         from .presentation import appearance_revision, load_presentation
         inputs = (VERSION, app_revision(), records, appearance_revision(world_dir))
         if load_presentation(world_dir)["map_style"] == "shaded_atlas":

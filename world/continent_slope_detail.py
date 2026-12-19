@@ -402,57 +402,34 @@ def _compute_sdf(mask: np.ndarray, clamp: float = 8.0) -> np.ndarray:
 
 def _debead_standard_elevation(elev: np.ndarray, land: np.ndarray,
                                is_river: np.ndarray, lake: np.ndarray) -> np.ndarray:
-    """Fill incised 1-cell raster river pits and step shoulders on Standard so
-    tensor-product B-spline upsampling never creates diagonal saddle dams.
-
-    Only raises incised pit cells (never lowers a ridge, peak, or flank).
-    """
-    z = np.asarray(elev, dtype=np.float32)
-    dry = np.asarray(land, dtype=bool) & ~np.asarray(lake, dtype=bool)
-    core_riv = np.asarray(is_river, dtype=bool) & dry
-    if not core_riv.any():
-        return z.copy()
-
+    """Cap strict 1-cell closed non-river upland pits on Standard so terrain keeps
+    its natural macro valleys without creating artificial rim-dammed craters."""
+    z = np.asarray(elev, dtype=np.float32).copy()
     h, w = z.shape
-    good = dry & ~core_riv
-    pad_z = np.pad(np.where(good, z, 0.0), 2, mode="edge")
-    pad_g = np.pad(good.astype(np.float32), 2, mode="constant", constant_values=0.0)
-    sum_z = np.zeros((h, w), dtype=np.float32)
-    sum_g = np.zeros((h, w), dtype=np.float32)
-    for dy in range(5):
-        for dx in range(5):
-            sum_z += pad_z[dy:dy + h, dx:dx + w]
-            sum_g += pad_g[dy:dy + h, dx:dx + w]
-    outer_ref = np.where(sum_g > 0.0, sum_z / np.maximum(sum_g, 1.0), z)
-
-    pad_r = np.pad(core_riv, 1, mode="constant", constant_values=False)
-    pad_re = np.pad(np.where(core_riv, z, np.inf), 1, mode="constant", constant_values=np.inf)
-    touches_riv = np.zeros((h, w), dtype=bool)
-    min_nb_riv = np.full((h, w), np.inf, dtype=np.float32)
-    for dy in range(3):
-        for dx in range(3):
-            touches_riv |= pad_r[dy:dy + h, dx:dx + w]
-            np.minimum(min_nb_riv, pad_re[dy:dy + h, dx:dx + w], out=min_nb_riv)
-    safe_min_riv = np.where(touches_riv, min_nb_riv, z)
-    shoulder = (
-        dry & ~core_riv & touches_riv & (sum_g > 0.0)
-        & ((outer_ref - z) > 40.0)
-        & (z < safe_min_riv + 0.35 * (outer_ref - safe_min_riv))
+    if h < 3 or w < 3:
+        return z
+    eligible = (
+        np.asarray(land, dtype=bool)
+        & ~np.asarray(lake, dtype=bool)
+        & ~np.asarray(is_river, dtype=bool)
+        & (z > 5.0)
+        & (z <= RIM_WALL_M)
     )
-    pit_mask = core_riv | shoulder
-
-    work = np.where(pit_mask, np.maximum(z, outer_ref), z).astype(np.float32)
-    pr, pc = np.nonzero(pit_mask)
-    if pr.size == 0:
-        return z.copy()
-    for _ in range(32):
-        pw = np.pad(work, 1, mode="edge")
-        acc = (
-            2.0 * (pw[:-2, 1:-1] + pw[2:, 1:-1] + pw[1:-1, :-2] + pw[1:-1, 2:])
-            + (pw[:-2, :-2] + pw[:-2, 2:] + pw[2:, :-2] + pw[2:, 2:])
-        ) * (1.0 / 12.0)
-        work[pr, pc] = acc[pr, pc]
-    return np.where(pit_mask, np.maximum(z, work), z).astype(np.float32)
+    if not eligible.any():
+        return z
+    for _ in range(3):
+        pad = np.pad(z, 1, mode="edge")
+        min_nb = np.full((h, w), np.inf, dtype=np.float32)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dy == 0 and dx == 0:
+                    continue
+                np.minimum(min_nb, pad[1 + dy:1 + dy + h, 1 + dx:1 + dx + w], out=min_nb)
+        pits = eligible & (z < min_nb)
+        if not pits.any():
+            break
+        z = np.where(pits, min_nb, z).astype(np.float32)
+    return z
 
 
 def _bilinear_sample(arr: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
@@ -588,8 +565,8 @@ def _build_river_spline_index(world_dir: str, number: int,
         if cnt > 0:
             q_pt[st:st + cnt] = max(float(discharge[k]), 0.05)
     depth_pt = np.maximum(0.0, z_amb_v - z_bed)
-    w_chan_pt = np.clip(0.14 + 0.038 * (q_pt ** 0.42), 0.14, 1.35)
-    w_val_pt = np.clip(w_chan_pt + (depth_pt / 1000.0) / 0.60, 0.40, 0.62 * std_cell_km)
+    w_chan_pt = np.clip(0.16 + 0.052 * (q_pt ** 0.42), 0.16, 1.8)
+    w_val_pt = np.clip(w_chan_pt * 2.0 + 11.5 * (depth_pt / 1000.0) * (0.65 + 0.35 * np.clip(np.log1p(q_pt) / 7.5, 0.0, 1.0)), 0.9, 11.5)
 
     seg_i0: List[int] = []
     seg_i1: List[int] = []
@@ -696,9 +673,10 @@ def _carve_patch_rivers(re_amb: np.ndarray, rl: np.ndarray,
     py_2d = gy_std[:, None].astype(np.float32)
     px_2d = gx_std[None, :].astype(np.float32)
 
-    eta1 = sa._tri_octave(gy_std[:, None], gx_std[None, :], 2.6, seed + 0x91A3 + 17 * level_k)
-    eta2 = sa._tri_octave(gy_std[:, None], gx_std[None, :], 5.8, seed + 0x4C2B + 31 * level_k)
-    wall_mod = np.clip(1.0 + 0.20 * (0.68 * eta1 + 0.32 * eta2), 0.72, 1.32).astype(np.float32)
+    eta1 = sa._tri_octave(gy_std[:, None], gx_std[None, :], 1.15, seed + 0x711 + 17 * level_k)
+    eta2 = sa._tri_octave(gy_std[:, None], gx_std[None, :], 2.45, seed + 0x823 + 31 * level_k)
+    spur_w = sa._tri_octave(gy_std[:, None], gx_std[None, :], 4.2, seed + 0x935 + 13 * level_k)
+    wall_mod = np.clip(1.0 + 0.26 * (0.65 * eta1 + 0.35 * eta2) + 0.14 * spur_w, 0.68, 1.45).astype(np.float32)
 
     u_min = np.full((ph, pw), 1.0, dtype=np.float32)
     d_min_km = np.full((ph, pw), np.inf, dtype=np.float32)
@@ -773,14 +751,17 @@ def _carve_patch_rivers(re_amb: np.ndarray, rl: np.ndarray,
         return re_amb, np.zeros_like(rl), np.ones_like(re_amb, dtype=np.float32)
 
     zb_blend = np.where(zb_den > np.float32(0.0), zb_num / np.maximum(zb_den, np.float32(1e-12)), re_amb)
-    p_exp = np.float32(2.0) - np.float32(0.65) * np.clip(
-        (d_inc_at_min - np.float32(25.0)) / np.float32(125.0), np.float32(0.0), np.float32(1.0)
-    )
     u_safe = np.clip(u_min, np.float32(0.0), np.float32(1.0))
-    phi = np.float32(1.0) - (np.float32(1.0) - np.power(u_safe, p_exp)) ** 2
+    p_wall = np.clip(np.float32(1.05) - np.float32(0.22) * spur_w, np.float32(0.82), np.float32(1.28)).astype(np.float32)
+    u_m = np.power(u_safe, p_wall)
+    canyon_gate = np.clip((d_inc_at_min - np.float32(100.0)) / np.float32(240.0), np.float32(0.0), np.float32(1.0))
+    base_prof = np.float32(3.0) * u_m * u_m - np.float32(2.0) * u_m * u_m * u_m
+    bench_step = np.float32(0.075) * canyon_gate * np.sin(np.float32(2.0 * math.pi) * u_m)
+    phi = np.clip(base_prof + bench_step, np.float32(0.0), np.float32(1.0))
     incised = zb_blend + phi * np.maximum(np.float32(0.0), re_amb - zb_blend)
-    re_carved = np.where(active & (re_amb > zb_blend), incised, re_amb).astype(np.float32)
-    riv_mask = rl & (d_min_km <= np.maximum(np.float32(0.60 * child_cell_km), np.float32(0.30) * wc_at_min))
+    # Purely erosive carve (never raises valley floors or dams side tributaries).
+    re_carved = np.where(active & (re_amb > zb_blend), np.minimum(re_amb, incised), re_amb).astype(np.float32)
+    riv_mask = rl & (d_min_km <= np.maximum(np.float32(0.60 * child_cell_km), np.float32(0.35) * wc_at_min))
     rim_gate = np.where(active, phi * phi, np.float32(1.0)).astype(np.float32)
     return re_carved, riv_mask, rim_gate
 
@@ -1273,7 +1254,11 @@ def _refine_parent_window(p_elev: np.ndarray, p_land: np.ndarray, p_river: np.nd
     base = _eval(t_r, t_c)
     z_rr = _eval(t_rd2, t_c)
     z_cc = _eval(t_r, t_cd2)
-    z_rc = _eval(sa.bspline_taps_d1(sub_r, ph), sa.bspline_taps_d1(sub_c, pw))
+    t_rd1 = sa.bspline_taps_d1(sub_r, ph)
+    t_cd1 = sa.bspline_taps_d1(sub_c, pw)
+    z_rc = _eval(t_rd1, t_cd1)
+    zr = _eval(t_rd1, t_c)
+    zc = _eval(t_r, t_cd1)
 
     # Largest convex eigenvalue of -Hessian(z): sharpens watershed divides smoothly.
     h_tr = -(z_rr + z_cc)
@@ -1317,34 +1302,37 @@ def _refine_parent_window(p_elev: np.ndarray, p_land: np.ndarray, p_river: np.nd
           + np.array([0.0, 1.0])[None, :]).ravel() / max(1.0, float(per))
     gy_2d = gy[:, None]
     gx_2d = gx[None, :]
-    n1 = sa._tri_octave(gy_2d, gx_2d, 1.8 * (per / 2.0), seed + 17 * level_k)
-    n2 = sa._tri_octave(gy_2d, gx_2d, 3.6 * (per / 2.0), seed + 53 * level_k + 13)
-    fbm = (0.68 * n1 + 0.32 * n2).astype(np.float64)
-    # Single unified crest fold (Voronoi-free) for crisp alpine arêtes and spurs.
-    crest = 1.0 - np.abs(fbm)
-    ridge = (0.55 * (crest - 0.72) + 0.45 * fbm).astype(np.float64)
+    inv_g = 1.0 / np.maximum(np.hypot(zr, zc), 25.0)
+    wx = sa._tri_octave(gy_2d, gx_2d, 0.08 * per, seed + 101 * level_k)
+    wy = sa._tri_octave(gy_2d, gx_2d, 0.08 * per, seed + 211 * level_k)
+    sy_w = gy_2d + (0.20 / max(1.0, float(per))) * (wx - 0.45 * (zr * inv_g) * wy)
+    sx_w = gx_2d + (0.20 / max(1.0, float(per))) * (wy - 0.45 * (zc * inv_g) * wx)
+    n1 = sa._tri_octave(sy_w, sx_w, 0.11 * per, seed + 17 * level_k)
+    n2 = sa._tri_octave(sy_w, sx_w, 0.22 * per, seed + 53 * level_k + 13)
+    fbm = (0.72 * n1 + 0.28 * n2).astype(np.float64)
+    # Positive-skewed arête crest fold (sub-Nyquist, zero speckle craters).
+    crest = np.power(np.maximum(0.0, 1.0 - np.abs(fbm)), 1.30)
+    ridge = (0.65 * (crest - 0.56) + 0.35 * fbm).astype(np.float64)
 
-    alpha_2x = np.repeat(np.repeat(alpha_parent, 2, axis=0), 2, axis=1)
+    alpha_smooth = sa._soften(alpha_parent.astype(np.float32), 2).astype(np.float64)
+    alpha_2x = np.repeat(np.repeat(alpha_smooth, 2, axis=0), 2, axis=1)
     relief_2x = np.repeat(np.repeat(local_relief, 2, axis=0), 2, axis=1)
     valid_2x = np.repeat(np.repeat(parent_valid, 2, axis=0), 2, axis=1)
     coast_2x = np.repeat(np.repeat(parent_coast, 2, axis=0), 2, axis=1)
 
-    spine_term = np.clip(spine_curv, 0.0, relief_2x * 0.65) * SPINE_GAIN_FRAC
+    oct_decay = 0.72 ** max(0, level_k - 1)
+    spine_term = np.clip(spine_curv, 0.0, relief_2x * 0.55) * (0.18 * (0.82 ** max(0, level_k - 1)))
     river_2x_parent = np.repeat(np.repeat(parent_river, 2, axis=0), 2, axis=1)
     if river_2x_parent.any():
         spine_term = np.where(river_2x_parent, 0.0, spine_term)
-    detail_term = np.where(valid_2x, relief_2x * RIDGE_DETAIL_FRAC * ridge, 0.0)
+    detail_term = np.where(valid_2x, relief_2x * (0.10 * oct_decay) * ridge, 0.0)
     coast_term = np.where(coast_2x & shore_active,
                           np.maximum(relief_2x, 25.0) * COAST_NOISE_FRAC * n1, 0.0)
     delta = alpha_2x * (spine_term + detail_term + coast_term)
 
-    # Zero-mean delta inside every 2x2 block + exact parent-mean correction.
-    delta_blk = delta.reshape(core_h, 2, core_w, 2)
-    delta_blk -= delta_blk.mean(axis=(1, 3), keepdims=True)
-    elev_2x = base + delta_blk.reshape(core_h * 2, core_w * 2)
-    blk = elev_2x.reshape(core_h, 2, core_w, 2)
-    blk += parent_core[:, None, :, None] - blk.mean(axis=(1, 3), keepdims=True)
-    elev_2x = blk.reshape(core_h * 2, core_w * 2)
+    # Pointwise high-pass conservation without 2x2 block-clamping (prevents square crater artifacts).
+    low_delta = sa._soften(delta.astype(np.float32), 3).astype(np.float64)
+    elev_2x = base + np.where(valid_2x, delta - low_delta, 0.0)
 
     # Pin Ringworld rim walls untouched.
     is_wall = np.repeat(np.repeat((parent_core - sea_level_m) > RIM_WALL_M, 2, axis=0), 2, axis=1)
@@ -1428,6 +1416,29 @@ def _refine_parent_window(p_elev: np.ndarray, p_land: np.ndarray, p_river: np.nd
         min_idx = np.argmin(blocks, axis=1)
         dy_m, dx_m = np.divmod(min_idx, 2)
         river_2x[rr_i * 2 + dy_m, rc_i * 2 + dx_m] = True
+
+    # 2-pass strict 1-cell non-river upland pit guard so sub-cell noise never forms craters.
+    # Preserves dry below-sea-level sunken basins (elev_2x <= sea_level_m + 5.0) intact.
+    pit_elig = land_2x & (~lake_2x) & (~river_2x) & (elev_2x > sea_level_m + 5.0) & ((elev_2x - sea_level_m) <= RIM_WALL_M)
+    if pit_elig.any() and elev_2x.shape[0] >= 3 and elev_2x.shape[1] >= 3:
+        eh, ew = elev_2x.shape
+        for _ in range(2):
+            ep = np.pad(elev_2x, 1, mode="edge")
+            mn = np.full((eh, ew), np.inf, dtype=np.float64)
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if dy == 0 and dx == 0:
+                        continue
+                    np.minimum(mn, ep[1 + dy:1 + dy + eh, 1 + dx:1 + dx + ew], out=mn)
+            elev_2x = np.where(pit_elig & (elev_2x < mn), mn, elev_2x)
+
+    # Dry below-sea-level sunken basin stays negative: preserve exact parent_core mean offset
+    # for dry sub-sea cells (only flipped coastal cells are reconciled to sea level).
+    sunk_parent = parent_land_2x & (np.repeat(np.repeat(parent_core, 2, axis=0), 2, axis=1) < sea_level_m)
+    if sunk_parent.any():
+        p_sunk_val = np.repeat(np.repeat(parent_core, 2, axis=0), 2, axis=1)
+        elev_2x = np.where(sunk_parent & (~(parent_land_2x & (~land_2x))),
+                           np.minimum(elev_2x, p_sunk_val + 0.5), elev_2x)
 
     return elev_2x.astype(np.float32), land_2x, river_2x, lake_2x
 
@@ -1761,12 +1772,14 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
                 ol = np.zeros((bh, bw), dtype=bool)
                 orv = np.zeros((bh, bw), dtype=bool)
                 olk = np.zeros((bh, bw), dtype=bool)
-                # Fill missing halo cells from Standard fallback so boundary patches stay smooth.
+                # Fill missing halo cells smoothly from Standard via bilinear fallback.
                 scale_to_std = 2 ** (k - 1)
-                sr = np.clip((np.arange(br0, br1) + 0.5) / scale_to_std - 0.5, 0, std_frame.h - 1).astype(np.int64)
-                sc = np.clip((np.arange(bc0, bc1) + 0.5) / scale_to_std - 0.5, 0, std_frame.w - 1).astype(np.int64)
+                sr_f = (np.arange(br0, br1, dtype=np.float64) + 0.5) / scale_to_std - 0.5
+                sc_f = (np.arange(bc0, bc1, dtype=np.float64) + 0.5) / scale_to_std - 0.5
+                oe[...] = _bilinear_sample(std_base_elev, sr_f[:, None], sc_f[None, :]).astype(np.float32)
+                sr = np.clip(np.rint(sr_f).astype(np.int64), 0, std_frame.h - 1)
+                sc = np.clip(np.rint(sc_f).astype(np.int64), 0, std_frame.w - 1)
                 s_ix = np.ix_(sr, sc)
-                oe[...] = std_base_elev[s_ix]
                 ol[...] = inp["land"][s_ix]
                 orv[...] = inp["is_river"][s_ix]
                 olk[...] = inp["lake"][s_ix]

@@ -1188,6 +1188,36 @@ def _state(world_dir: str, number: int) -> Optional[Dict[str, Any]]:
         levels.append({"level": level, "step": sf, "per": per, "tiles": listed,
                        "cores": cores, "feather": None, "kind": "software_steep"})
     if not levels:
+        # Auto-feed Ringworld World Map's unified adaptive world_steep mesh when present.
+        try:
+            from . import flat_closer
+            from . import world_slope_detail as wsd
+            sheet = flat_closer.sheet_for(world_dir)
+            ws = wsd.state(world_dir) if sheet is not None else None
+            if ws is not None:
+                std_f = steps[0].frame
+                w_info = ws.get("grid") or {}
+                w_cell_km = float(w_info.get("cell_km") or std_f.cell_km)
+                for wrow in ws["levels"]:
+                    tier_km = float(wrow["cell_km"])
+                    if tier_km >= std_f.cell_km * 0.98:
+                        continue
+                    rel_per = max(2, int(2 ** round(math.log2(std_f.cell_km / max(tier_km, 1e-6)))))
+                    tier_frame = LAEAFrame(
+                        std_f.lat0, std_f.lon0, std_f.cell_km / rel_per,
+                        std_f.w * rel_per, std_f.h * rel_per, std_f.radius_km,
+                        x_min_km=std_f.x_min_km, y_max_km=std_f.y_max_km,
+                    )
+                    sf = SimpleNamespace(frame=tier_frame, level=wrow["level"], factor=2)
+                    levels.append({
+                        "level": wrow["level"], "step": sf, "per": rel_per,
+                        "tiles": [], "cores": [[0.0, float(std_f.h), 0.0, float(std_f.w)]],
+                        "feather": None, "kind": "world_steep_virtual",
+                        "world_per": int(wrow["per"]),
+                    })
+        except Exception:
+            pass
+    if not levels:
         return None
     levels.sort(key=lambda row: (int(row["per"]), 1 if row.get("kind") == "software_steep" else 0))
     return {"levels": levels, "revision": revision(record, True)}
@@ -1346,6 +1376,55 @@ def feathered(world_dir: str, number: int, detail: Mapping[str, Any], row: Mappi
     height, so a coast curves across the seam and a dry hollow below the
     datum stays land; other classes take the side that shows more."""
     from . import continent_views as cv
+    if row.get("kind") == "world_steep_virtual":
+        from . import flat_closer
+        from . import world_slope_detail as wsd
+        sheet = flat_closer.sheet_for(world_dir)
+        ws = wsd.state(world_dir) if sheet is not None else None
+        if ws is not None:
+            r0, r1, c0, c1 = (int(v) for v in bounds)
+            oh, ow = max(0, r1 - r0), max(0, c1 - c0)
+            tf = row["step"].frame
+            w_info = ws.get("grid") or {}
+            ww, wh = int(w_info.get("width") or 1), int(w_info.get("height") or 1)
+            if oh > 0 and ow > 0:
+                x0_km = float(tf.x_min_km) + (c0 + 0.5) * float(tf.cell_km)
+                x1_km = float(tf.x_min_km) + (c1 - 0.5) * float(tf.cell_km)
+                y0_km = float(tf.y_max_km) - (r0 + 0.5) * float(tf.cell_km)
+                y1_km = float(tf.y_max_km) - (r1 - 0.5) * float(tf.cell_km)
+                lon0_c = float(tf.lon0) + (x0_km / float(sheet.width_km)) * 360.0
+                lon1_c = float(tf.lon0) + (x1_km / float(sheet.width_km)) * 360.0
+                lat0_c = float(tf.lat0) + (y0_km / float(sheet.height_km)) * 180.0
+                lat1_c = float(tf.lat0) + (y1_km / float(sheet.height_km)) * 180.0
+                wc0_f = ((lon0_c + 180.0) / 360.0) * ww - 0.5
+                wc1_f = ((lon1_c + 180.0) / 360.0) * ww - 0.5
+                wr0_f = ((90.0 - lat0_c) / 180.0) * wh - 0.5
+                wr1_f = ((90.0 - lat1_c) / 180.0) * wh - 0.5
+                wd_path = os.path.join(world_dir, "world_data.npz")
+                if os.path.isfile(wd_path):
+                    with np.load(wd_path, allow_pickle=False) as wd:
+                        b_elev = np.asarray(wd["elevation"], dtype=np.float32)
+                        b_land = np.asarray(wd["land"], dtype=bool)
+                        b_lake = np.asarray(wd["lake"], dtype=bool) if "lake" in wd.files else None
+                    sampled = wsd.sample_world_box(
+                        world_dir, wr0_f, wr1_f, wc0_f, wc1_f,
+                        oh, ow, float(tf.cell_km), b_elev, b_land, b_lake,
+                    )
+                    if sampled is not None:
+                        se, sl, _ss = sampled
+                        out_v: Dict[str, np.ndarray] = {}
+                        if "elevation" in names:
+                            out_v["elevation"] = se
+                        if "land" in names:
+                            out_v["land"] = sl
+                        rest = [n for n in names if n not in out_v]
+                        if rest:
+                            per_v = int(row["per"])
+                            srows = (np.arange(r0, r1) + 0.5) / per_v - 0.5
+                            scols = (np.arange(c0, c1) + 0.5) / per_v - 0.5
+                            below_v = _level_values(world_dir, number, {"levels": []}, -1, srows, scols, rest, rev)
+                            out_v.update(below_v)
+                        return out_v
     names = list(dict.fromkeys(names))
     want = list(names)
     if "land" in want and "elevation" not in want:

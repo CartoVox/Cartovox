@@ -36,6 +36,7 @@
     continent_detail: ['Adding finer detail to a continent', 'Finer detail ready', 'Finer detail failed', 'Finer detail stopped'],
     // A Ringworld continent's slope detail curve & shoreline ribbon.
     continent_slope_detail: ['Building slope detail curve', 'Slope detail ready', 'Slope detail failed', 'Slope detail stopped'],
+    world_slope_detail: ['Rebuilding world cells by slope curve', 'World slope rebuild ready', 'World slope rebuild failed', 'World slope rebuild stopped'],
     // A region map's build or update after an edit: the world is not simulated again.
     region_map: ['Building the region map', 'Region map ready', 'Region map failed', 'Region map stopped'],
     large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],

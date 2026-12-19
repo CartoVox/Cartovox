@@ -2050,6 +2050,30 @@ def post_continent_slope_curve(
         return JsonResponse(error_body(exc), 400)
 
 
+def post_world_slope_curve(
+    world_id: str,
+    world_dir: str,
+    body: Body,
+    _context: Context,
+) -> JsonResponse:
+    """Fast synchronous actions for the Ringworld World Map Slope Detail Curve:
+    ``estimate``, ``auto_fit``, and instant bidirectional ``swap_previous``."""
+    from world import world_slope_detail as wsd
+
+    payload = body or {}
+    action = str(payload.get("action") or "estimate").strip().lower()
+    try:
+        if action in ("estimate", "auto_fit"):
+            return JsonResponse(wsd.estimate_world_curve(world_dir, payload))
+        if action == "swap_previous":
+            return JsonResponse(wsd.swap_previous_world_detail(world_dir))
+        return JsonResponse(error_body(Text("Unknown world slope curve action.")), 400)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (KeyError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_ACTION_ROUTES = (
     # A city's names in its place's tongue, and its ground read again (world/city_world.py).
     _world_route("/api/worlds/{world_id}/city-names", "city-names", post_city_names),
@@ -2189,6 +2213,8 @@ WORLD_ACTION_ROUTES = (
                  post_continent_sculpt),
     _world_route("/api/worlds/{world_id}/continent-slope-curve", "continent-slope-curve",
                  post_continent_slope_curve),
+    _world_route("/api/worlds/{world_id}/world-slope-curve", "world-slope-curve",
+                 post_world_slope_curve),
     _world_route("/api/worlds/{world_id}/region-sculpt", "region-sculpt",
                  post_region_sculpt),
     _world_route("/api/worlds/{world_id}/home-fate", "home-fate", post_home_fate),

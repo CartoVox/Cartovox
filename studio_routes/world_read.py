@@ -48,6 +48,7 @@ from studio_routes.continent_reads import (
     get_continent_terrain3d,
     get_continent_overlays, get_continent_print_tiles,
     get_continent_tile, get_continent_weather,
+    get_world_slope_curve,
 )
 from studio_routes.map_symbols import get_map_names, get_map_symbols
 from studio_routes.large_maps import (get_large_map_download, get_large_map_latest, get_large_map_oblique,
@@ -547,6 +548,8 @@ WORLD_READ_ROUTES = (
                  get_blocky_shores),
     _world_route("/api/worlds/{world_id}/continent-slope-curve", "continent-slope-curve",
                  get_continent_slope_curve),
+    _world_route("/api/worlds/{world_id}/world-slope-curve", "world-slope-curve",
+                 get_world_slope_curve),
     _world_route("/api/worlds/{world_id}/continent-map", "continent-map", get_continent_map),
     _world_route("/api/worlds/{world_id}/continent-tile", "continent-tile", get_continent_tile),
     _world_route("/api/worlds/{world_id}/continent-cell", "continent-cell", get_continent_cell),

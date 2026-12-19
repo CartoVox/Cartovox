@@ -100,6 +100,7 @@
 
   const state = {
     worldId: null,
+    scope: 'world',
     number: 1,
     profile: null,
     knots: [],
@@ -141,9 +142,9 @@
       <div class="sdc-body">
         <div class="sdc-row sdc-row-between">
           <label class="sdc-field">
-            <span>Continent</span>
+            <span>Scope</span>
             <select class="sdc-select" id="sdc-continent"></select>
-            <button type="button" class="sdc-btn sdc-btn-sm" id="sdc-open-map" title="Open this continent map">Open map</button>
+            <button type="button" class="sdc-btn sdc-btn-sm" id="sdc-open-map" title="Open this map">Open map</button>
           </label>
           <label class="sdc-field">
             <span>Floor</span>
@@ -193,9 +194,9 @@
         </div>
 
         <div class="sdc-row sdc-row-between">
-          <label class="sdc-check" title="De-bead 8.8 km raster river craters and re-erode continuous hydraulic channels along river splines">
+          <label class="sdc-check" title="Route rivers after terrain grain, dynamically promote canyon walls, and carve compound terraced gorges">
             <input type="checkbox" id="sdc-river-enabled" checked>
-            <span>Refine river corridors</span>
+            <span id="sdc-river-label">Post-grain canyon &amp; river erosion</span>
           </label>
           <label class="sdc-field">
             <span>Target</span>
@@ -231,7 +232,7 @@
           <button type="button" class="sdc-btn" id="sdc-swap" disabled title="Instantly swap between the current build and the previous snapshot">Swap Previous</button>
           <div class="sdc-row">
             <button type="button" class="sdc-btn" id="sdc-cancel" hidden>Cancel</button>
-            <button type="button" class="sdc-btn sdc-btn-primary" id="sdc-run">Regenerate Detail</button>
+            <button type="button" class="sdc-btn sdc-btn-primary" id="sdc-run">Rebuild World Map</button>
           </div>
         </div>
         <div class="sdc-note" id="sdc-note">Regeneration builds on an out-of-tree copy and swaps atomically so you can always revert in one click.</div>
@@ -450,20 +451,25 @@
 
   async function fetchEstimate(action = 'estimate') {
     if (!state.worldId || !state.profile) return;
-    const res = await fetch(`/api/worlds/${encodeURIComponent(state.worldId)}/continent-slope-curve`, {
+    const isWorld = state.scope === 'world';
+    const endpoint = isWorld
+      ? `/api/worlds/${encodeURIComponent(state.worldId)}/world-slope-curve`
+      : `/api/worlds/${encodeURIComponent(state.worldId)}/continent-slope-curve`;
+    const payload = {
+      action,
+      knots: state.knots,
+      max_per: state.maxPer,
+      shoreline_enabled: state.shorelineEnabled,
+      shoreline_per: state.shorelinePer,
+      rivers_enabled: state.riversEnabled,
+      rivers_per: state.riversPer,
+      keep_existing_base: isWorld ? false : state.keepExistingBase,
+    };
+    if (!isWorld) payload.number = state.number;
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: postHeaders(),
-      body: JSON.stringify({
-        action,
-        number: state.number,
-        knots: state.knots,
-        max_per: state.maxPer,
-        shoreline_enabled: state.shorelineEnabled,
-        shoreline_per: state.shorelinePer,
-        rivers_enabled: state.riversEnabled,
-        rivers_per: state.riversPer,
-        keep_existing_base: state.keepExistingBase,
-      }),
+      body: JSON.stringify(payload),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -595,16 +601,27 @@
     });
 
     card.querySelector('#sdc-continent').addEventListener('change', e => {
-      state.number = Number(e.target.value) || 1;
-      syncOpenMapButton();
+      const val = String(e.target.value || 'world');
+      if (val === 'world') {
+        state.scope = 'world';
+      } else {
+        state.scope = 'continent';
+        state.number = Number(val) || 1;
+      }
+      syncScopeControls();
       loadProfile();
     });
 
     card.querySelector('#sdc-open-map').addEventListener('click', async () => {
-      if (!state.number) return;
-      try {
-        await window.AtlasContinentMaps?.instance?.openContinent?.(state.number);
-      } catch (_e) {}
+      if (state.scope === 'world') {
+        try {
+          window.AtlasContinentMaps?.instance?.close?.();
+        } catch (_e) {}
+      } else if (state.number) {
+        try {
+          await window.AtlasContinentMaps?.instance?.openContinent?.(state.number);
+        } catch (_e) {}
+      }
       syncOpenMapButton();
     });
 
@@ -726,35 +743,56 @@
   async function loadContinentsList() {
     const sel = card.querySelector('#sdc-continent');
     sel.innerHTML = '';
+    const worldOpt = document.createElement('option');
+    worldOpt.value = 'world';
+    worldOpt.textContent = 'Whole Ringworld (World Map)';
+    sel.appendChild(worldOpt);
     const wid = state.worldId;
     if (!wid) return;
     try {
       const res = await fetch(`/api/worlds/${encodeURIComponent(wid)}/continents`);
       const body = res.ok ? await res.json() : {};
       const rows = (body.continents || []).filter(c => ['generated', 'partial', 'out_of_date'].includes(c.status));
-      if (!rows.length) {
-        sel.innerHTML = '<option value="">No generated continents</option>';
-        return;
-      }
-      if (!rows.some(r => Number(r.number) === state.number)) {
+      if (rows.length && !rows.some(r => Number(r.number) === state.number)) {
         state.number = Number(rows[0].number);
       }
       for (const c of rows) {
         const opt = document.createElement('option');
         opt.value = String(c.number);
         opt.textContent = c.name ? `${c.name} (#${c.number})` : `Continent #${c.number}`;
-        if (Number(c.number) === state.number) opt.selected = true;
         sel.appendChild(opt);
       }
     } catch (_err) {
-      sel.innerHTML = `<option value="${state.number}">Continent #${state.number}</option>`;
+      // World Map option remains available.
     }
+    sel.value = state.scope === 'world' ? 'world' : String(state.number);
+  }
+
+  function syncScopeControls() {
+    if (!card) return;
+    const isWorld = state.scope === 'world';
+    const keepWrap = card.querySelector('#sdc-keep-base')?.closest('.sdc-check');
+    if (keepWrap) keepWrap.hidden = isWorld;
+    const rivLabel = card.querySelector('#sdc-river-label');
+    if (rivLabel) rivLabel.textContent = isWorld ? 'Post-grain canyon & river erosion' : 'Refine river corridors';
+    const runBtn = card.querySelector('#sdc-run');
+    if (runBtn) runBtn.textContent = isWorld ? 'Rebuild World Map' : 'Regenerate Detail';
+    const noteEl = card.querySelector('#sdc-note');
+    if (noteEl) {
+      noteEl.textContent = isWorld
+        ? 'Rebuilds the World Map (terrain grain -> river splines -> canyon erosion -> climate & peoples) into out-of-tree staging and swaps atomically so you can revert in one click.'
+        : 'Regeneration builds on an out-of-tree copy and swaps atomically so you can always revert in one click.';
+    }
+    syncOpenMapButton();
   }
 
   async function loadProfile() {
     if (!state.worldId) return;
-    card.querySelector('#sdc-hw-text').textContent = 'Measuring continent & hardware…';
-    const url = `/api/worlds/${encodeURIComponent(state.worldId)}/continent-slope-curve?number=${encodeURIComponent(state.number)}`;
+    const isWorld = state.scope === 'world';
+    card.querySelector('#sdc-hw-text').textContent = isWorld ? 'Measuring World Map & hardware…' : 'Measuring continent & hardware…';
+    const url = isWorld
+      ? `/api/worlds/${encodeURIComponent(state.worldId)}/world-slope-curve`
+      : `/api/worlds/${encodeURIComponent(state.worldId)}/continent-slope-curve?number=${encodeURIComponent(state.number)}`;
     const res = await fetch(url);
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -825,9 +863,19 @@
   function syncOpenMapButton() {
     const btn = card?.querySelector('#sdc-open-map');
     if (!btn) return;
+    if (state.scope === 'world') {
+      const inSubmap = Boolean(openContinentNumber());
+      btn.hidden = !inSubmap;
+      btn.disabled = !inSubmap;
+      btn.textContent = 'World map';
+      btn.title = 'Return to the World Map overview';
+      return;
+    }
     const isOpen = openContinentNumber() === Number(state.number);
     btn.hidden = isOpen;
     btn.disabled = isOpen || !state.number;
+    btn.textContent = 'Open map';
+    btn.title = 'Open this continent map';
   }
 
   async function reattachActiveJob() {
@@ -836,7 +884,8 @@
       const res = await fetch(`/api/generate/status?world_id=${encodeURIComponent(state.worldId)}`);
       if (!res.ok) return;
       const body = await res.json().catch(() => ({}));
-      if (body.kind === 'continent_slope_detail' && (body.status === 'running' || body.status === 'queued')) {
+      if ((body.kind === 'continent_slope_detail' || body.kind === 'world_slope_detail')
+          && (body.status === 'running' || body.status === 'queued')) {
         state.jobId = String(body.world_id || state.worldId);
         const prog = card.querySelector('#sdc-progress');
         const fill = card.querySelector('#sdc-progress-fill');
@@ -854,17 +903,21 @@
 
   async function startRegenerate() {
     if (!state.worldId || !state.profile || state.jobId) return;
+    const isWorld = state.scope === 'world';
     const prog = card.querySelector('#sdc-progress');
     const fill = card.querySelector('#sdc-progress-fill');
     const runBtn = card.querySelector('#sdc-run');
     const cancelBtn = card.querySelector('#sdc-cancel');
     prog.hidden = false;
     fill.style.width = '4%';
-    setStatus('Starting staged slope detail build…');
+    setStatus(isWorld ? 'Starting staged World Map slope rebuild…' : 'Starting staged slope detail build…');
     runBtn.disabled = true;
     cancelBtn.hidden = false;
 
-    const res = await fetch(`/api/worlds/${encodeURIComponent(state.worldId)}/continents/${encodeURIComponent(state.number)}/slope-detail`, {
+    const url = isWorld
+      ? `/api/worlds/${encodeURIComponent(state.worldId)}/world-slope-detail`
+      : `/api/worlds/${encodeURIComponent(state.worldId)}/continents/${encodeURIComponent(state.number)}/slope-detail`;
+    const res = await fetch(url, {
       method: 'POST',
       headers: postHeaders(),
       body: JSON.stringify({
@@ -874,7 +927,7 @@
         shoreline_per: state.shorelinePer,
         rivers_enabled: state.riversEnabled,
         rivers_per: state.riversPer,
-        keep_existing_base: state.keepExistingBase,
+        keep_existing_base: isWorld ? false : state.keepExistingBase,
       }),
     });
     const body = await res.json().catch(() => ({}));
@@ -885,7 +938,7 @@
       return;
     }
     state.jobId = String(body.world_id || state.worldId);
-    setStatus(body.status === 'queued' ? 'Queued slope detail build…' : 'Building slope detail…');
+    setStatus(body.status === 'queued' ? 'Queued slope rebuild…' : (isWorld ? 'Rebuilding World Map…' : 'Building slope detail…'));
     pollJob();
   }
 
@@ -896,18 +949,26 @@
       const res = await fetch(`/api/generate/status?world_id=${encodeURIComponent(state.jobId)}`);
       const body = await res.json().catch(() => ({}));
       const status = body.status || body.state || '';
+      const isSlopeKind = body.kind === 'continent_slope_detail' || body.kind === 'world_slope_detail';
       const pct = Math.max(2, Math.min(100, Math.round(Number(body.progress ?? 0))));
       card.querySelector('#sdc-progress-fill').style.width = `${pct}%`;
       setStatus(body.current_step || body.message || status || 'Building slope detail…');
-      if (status === 'completed' || status === 'done' || status === 'succeeded' || (body.kind && body.kind !== 'continent_slope_detail')) {
+      if (status === 'completed' || status === 'done' || status === 'succeeded' || (body.kind && !isSlopeKind)) {
+        const wasWorld = body.kind === 'world_slope_detail' || state.scope === 'world';
         state.jobId = null;
         card.querySelector('#sdc-cancel').hidden = true;
         card.querySelector('#sdc-progress-fill').style.width = '100%';
-        setStatus(body.kind === 'continent_slope_detail'
-          ? (body.current_step || body.message || 'Slope detail applied.')
+        setStatus(isSlopeKind
+          ? (body.current_step || body.message || 'Slope rebuild applied.')
           : 'Slope detail status updated.');
         await loadProfile();
-        window.AtlasContinentMaps?.instance?.refreshDetail?.();
+        if (wasWorld && body.kind === 'world_slope_detail') {
+          try {
+            await globalThis.AtlasHelpers?.reloadWorld?.(state.worldId, { rebuilt: true, restoreTab: false });
+          } catch (_e) {}
+        } else {
+          window.AtlasContinentMaps?.instance?.refreshDetail?.();
+        }
         return;
       }
       if (status === 'failed' || status === 'cancelled' || status === 'error') {
@@ -935,12 +996,19 @@
 
   async function swapPrevious() {
     if (!state.worldId || state.jobId) return;
+    const isWorld = state.scope === 'world';
     const btn = card.querySelector('#sdc-swap');
     btn.disabled = true;
-    const res = await fetch(`/api/worlds/${encodeURIComponent(state.worldId)}/continent-slope-curve`, {
+    const endpoint = isWorld
+      ? `/api/worlds/${encodeURIComponent(state.worldId)}/world-slope-curve`
+      : `/api/worlds/${encodeURIComponent(state.worldId)}/continent-slope-curve`;
+    const payload = isWorld
+      ? { action: 'swap_previous' }
+      : { action: 'swap_previous', number: state.number };
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: postHeaders(),
-      body: JSON.stringify({ action: 'swap_previous', number: state.number }),
+      body: JSON.stringify(payload),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -950,9 +1018,15 @@
     }
     card.querySelector('#sdc-progress').hidden = false;
     card.querySelector('#sdc-progress-fill').style.width = '100%';
-    setStatus('Swapped detail snapshot (< 50 ms).');
+    setStatus(isWorld ? 'Swapped World Map snapshot (< 50 ms).' : 'Swapped detail snapshot (< 50 ms).');
     await loadProfile();
-    window.AtlasContinentMaps?.instance?.refreshDetail?.();
+    if (isWorld) {
+      try {
+        await globalThis.AtlasHelpers?.reloadWorld?.(state.worldId, { rebuilt: true, restoreTab: false });
+      } catch (_e) {}
+    } else {
+      window.AtlasContinentMaps?.instance?.refreshDetail?.();
+    }
   }
 
   async function openCard() {
@@ -962,11 +1036,16 @@
     if (!wid) return;
     state.worldId = wid;
     const curNum = openContinentNumber();
-    if (curNum) state.number = curNum;
+    if (curNum) {
+      state.scope = 'continent';
+      state.number = curNum;
+    } else {
+      state.scope = 'world';
+    }
     card.hidden = false;
-    syncOpenMapButton();
+    syncScopeControls();
     await loadContinentsList();
-    syncOpenMapButton();
+    syncScopeControls();
     await loadProfile();
     await reattachActiveJob();
   }

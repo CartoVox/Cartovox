@@ -145,7 +145,13 @@ def source(world_dir):
                             meander_scale=float(config.get('channel_meander_scale') or 1.0),
                             seed=int(config.get('seed') or 0))
     boxes = np.array([(p.min(axis=0), p.max(axis=0)) for p, _ in courses])
+    from . import world_slope_detail as wsd
     drawing = SimpleNamespace(sheet=sheet, rows=rows, cols=cols, edge=config.get('flat_edge'), look=look,
+                              world_dir=world_dir,
+                              base_elev=kept(fields['elevation']),
+                              base_land=kept(land),
+                              base_lake=kept(lake),
+                              world_slope=wsd.state(world_dir),
                               space=saved_airless(world_dir, SimpleNamespace(**config)),
                               bed=kept(bed), low=kept(low), high=kept(high),
                               sea=kept(sea), sea_low=kept(sea_low), sea_high=kept(sea_high),
@@ -275,6 +281,91 @@ def draw(src, bounds):
     # A pixel spans fewer kilometres along the inner equator of a torus.
     latitude = 90 - (y + .5) * 180 / src.rows
     pixel_km_x, _ = src.sheet.offsets(latitude, 0, latitude, 360 / bounds['width'])
+
+    per_cell = float(np.sqrt(scale[0] * scale[1]))
+    ws = getattr(src, "world_slope", None)
+    if ws is not None and per_cell > 1.25:
+        from . import world_slope_detail as wsd
+        needed_per = int(2 ** math.ceil(math.log2(min(64.0, max(2.0, per_cell)))))
+        if wsd.has_built_tiles_in_box(ws, needed_per, float(start[1]), float(end[1]), float(start[0]), float(end[0])):
+            pad_base = max(1.5, min(6.0, 20.0 / max(needed_per, 1)))
+            r0_b, r1_b = float(start[1]) - pad_base, float(end[1]) + pad_base
+            c0_b, c1_b = float(start[0]) - pad_base, float(end[0]) + pad_base
+            win = wsd.read_feathered_world_window(
+                src.world_dir, needed_per, r0_b, r1_b, c0_b, c1_b,
+                src.base_elev, src.base_land, src.base_lake,
+            )
+            if win is not None:
+                from . import continent_views as cv
+                from . import shaded_atlas as sa
+                w_elev = win["elevation"]
+                w_land = win["land"].astype(bool)
+                w_lake = win["lake"].astype(bool)
+                w_per = int(win["per"])
+                w_cell_km = float(win["cell_km"])
+                signed_w = cv.traced_coast_height(w_elev, w_land)
+                rh_w = cv.signed_height(w_elev, w_land)
+                px_r = (y[:, 0] + 0.5) * w_per - 0.5 - win["r0"]
+                px_c = (x[0, :] + 0.5) * w_per - 0.5 - win["c0"]
+                px_r = np.clip(px_r, 0.0, max(0.0, w_elev.shape[0] - 1.0))
+                px_c = np.clip(px_c, 0.0, max(0.0, w_elev.shape[1] - 1.0))
+                hr_scale = max(1.01, float(per_cell / max(w_per, 1)))
+                land_px = cv.sample(w_land.astype(np.float32), px_r, px_c) >= 0.5
+                elev_px = cv.sample(w_elev, px_r, px_c).astype(np.float32)
+                lake_px = (cv.sample(w_lake.astype(np.float32), px_r, px_c) >= 0.5) & land_px
+                ground, sea = flat_appearance.ramps(look["map_style"])
+                if getattr(src, "atlas", None) is not None:
+                    coef_w, packed_w = sa.window_pack(rh_w, signed_w, w_cell_km)
+                    lit_w = sa.pixel_light(coef_w, packed_w, px_r, px_c, hr_scale, w_cell_km)
+                    vals_w = {
+                        "elevation": elev_px,
+                        "_signed": cv.sample(signed_w, px_r, px_c),
+                        "_atlas_aux": np.stack([cv.sample(packed_w[..., k], px_r, px_c) for k in range(packed_w.shape[-1])], axis=-1),
+                        "_atlas_light": lit_w,
+                    }
+                    rgb = sa.colour_relief(vals_w, land_px, shallows=shallows, scale_px=hr_scale)
+                else:
+                    east_w, south_w = relief_light.drawing_gradient(elev_px)
+                    east_w *= 0.04 / pixel_km_x
+                    south_w *= 0.04 * bounds['height'] / src.sheet.height_km
+                    lit_w = np.clip((1.4 + east_w + south_w) / np.sqrt(3.96 * (1.0 + east_w ** 2 + south_w ** 2)), 0.0, 1.0)
+                    rgb = np.empty((*land_px.shape, 3), dtype=np.float32)
+                    rgb[land_px] = (flat_world._ramp(elev_px, ground) * (0.55 + 0.75 * lit_w[..., None]))[land_px]
+                    sea_lit = 0.36 + 0.25 * map_appearance.sea_relief_shading(shallows) * (lit_w - 1.4 / math.sqrt(3.96))
+                    rgb[~land_px] = (flat_world._ramp(flat_appearance.sea_depth(elev_px, shallows), sea) * (0.55 + 0.75 * sea_lit[..., None]))[~land_px]
+                palette = look.get("planet_palette")
+                if palette:
+                    planet_palette.paint_ground(rgb, palette, elev_px, land_px)
+                if src.space is not None:
+                    from .biomes import BIOME_COLORS, BIOME_INDEX
+                    space_px = read(src.space, Image.Resampling.NEAREST) >= 0.5
+                    rgb[space_px & land_px] = BIOME_COLORS[BIOME_INDEX["polar_desert"]]
+                    rgb[space_px & ~land_px] = BIOME_COLORS[BIOME_INDEX["ice_cap"]]
+                rgb[lake_px] = flat_appearance.water_ink(look)
+                inside_px = read(src.inside, Image.Resampling.NEAREST) >= 0.5
+                rgb[~inside_px] = flat_world.VOID_RGB
+                if src.edge == 'walled':
+                    wall = np.minimum(np.minimum(x + 0.5, src.cols - 0.5 - x),
+                                      np.minimum(y + 0.5, src.rows - 0.5 - y)) < 2
+                    rgb[wall] = flat_world.WALL_RGB
+                trim = halo - bleed
+                picture = Image.fromarray(rgb[trim:-trim, trim:-trim].clip(0, 255).astype('uint8'))
+                buffer = io.BytesIO()
+                picture.save(buffer, format='PNG', compress_level=1)
+                paths = _rivers(src, scale, origin) if look["rivers"] else []
+                shore_px = cv.sample(signed_w, px_r, px_c)
+                if lines:
+                    paths.extend(map_tiles.ripple_lines(shore_px, inside_px, halo, lines, map_tiles.ripple_ink(look["map_style"])))
+                if land_px.any() and not land_px.all():
+                    coast_ink = '#364a39'
+                    if getattr(src, "atlas", None) is not None:
+                        from .shaded_atlas import RIM_INK
+                        coast_ink = '#%02x%02x%02x' % tuple(int(v) for v in RIM_INK)
+                    for line in map_tiles._contours(np.ma.array(shore_px, mask=~inside_px), 0):
+                        paths.append(dict(kind='coastline', colour=coast_ink, width=0.7,
+                                          d=map_tiles._path(line + 0.5 - halo)))
+                return buffer.getvalue(), dict(size=side, bleed=bleed, paths=paths,
+                                               simulation_resolution_unchanged=False)
 
     palette = look.get("planet_palette")
     elevation = np.zeros(land.shape, dtype=np.float32) if palette else None

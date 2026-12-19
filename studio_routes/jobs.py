@@ -610,6 +610,52 @@ def post_continent_slope_detail(world_id: str, world_dir: str, body: Body,
         started_response={"continent": int(number), "estimate": quote}))
 
 
+def post_world_slope_detail(world_id: str, world_dir: str, body: Body,
+                            context: Context) -> JsonResponse:
+    """Run full 3-stage Ringworld World Map slope-curve + post-grain canyon
+    rebuild in out-of-tree staging and swap atomically with ``world_slope_prev``."""
+    from world import world_slope_detail as wsd
+
+    payload = body or {}
+    try:
+        wsd.require_supported_world(world_dir)
+        quote = wsd.estimate_world_curve(world_dir, payload)["estimate"]
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (KeyError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    if not quote["fits_memory"]:
+        return JsonResponse({
+            **error_body(Text("This curve needs more memory than is currently free; raise the curve or pick a coarser floor.")),
+            "estimate": quote,
+        }, 409)
+    if not quote["fits_budget"]:
+        return JsonResponse({
+            **error_body(Text("This curve exceeds the World Map's disk budget; raise the curve or pick a coarser floor.")),
+            "estimate": quote,
+        }, 409)
+    config = {
+        "knots": quote["knots"],
+        "max_per": quote["max_per"],
+        "shoreline_enabled": quote["shoreline_enabled"],
+        "shoreline_per": quote["shoreline_per"],
+        "rivers_enabled": quote.get("rivers_enabled", True),
+        "rivers_per": quote.get("rivers_per", 8),
+        "budget_bytes": quote["budget_bytes"],
+    }
+    manifest = load_manifest(world_dir) or {}
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] rebuilding World Map by slope curve for {world_id}",
+        first_step=Text("Preparing clean macro terrain…"),
+        runner=lambda handle, cfg=config: wsd.run_world_job(handle, world_dir, cfg),
+        kind="world_slope_detail", cancellable=True,
+        world_dir=None,
+        memory_estimate_bytes=quote["peak_ram_bytes"],
+        started_response={"scope": "world", "estimate": quote}))
+
+
 def post_region_generate(world_id: str, world_dir: str, body: Body,
                          context: Context) -> JsonResponse:
     """Build a region map at a detail level in the background
@@ -3667,6 +3713,8 @@ WORLD_JOB_ROUTES = (
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/continents/"
                         r"(?P<path>[^/]+)/slope-detail$"),
              post_continent_slope_detail),
+    _world_route("/api/worlds/{world_id}/world-slope-detail", "world-slope-detail",
+                 post_world_slope_detail),
     _world_route("/api/worlds/{world_id}/region-world", "region-world",
                  post_region_world_build),
     _world_route("/api/worlds/{world_id}/region-world/wind", "region-world/wind",
