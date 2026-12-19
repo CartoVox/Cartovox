@@ -19,6 +19,12 @@
   // A fit view may keep one screen-sized composited raster. On larger
   // backings the usual map picture and visible tile batch still work.
   const MAX_FIT_PIXELS = 12 * 1024 * 1024;
+  /* While the zoom moves, tiles are chosen for this many device pixels a
+     CSS pixel, and for the screen's own once the map rests at a zoom
+     (web/map-detail.js asks for that refinement). At a Retina screen's 2 a
+     zoom step wanted four times the tiles: 32 to open and 54 to 70 a step,
+     against 8 and 15 to 24 (perf review P5, Dec 2026). */
+  const QUICK_DPR = 1;
   let weatherClipId = 0;
 
   function fitRasterFrame(plate, viewport, dpr) {
@@ -82,7 +88,7 @@
     let cacheBytes = 0, layer = null, group = null, token = 0, activeKey = '',
       groupOffset = 0, groupOffsetY = 0, disposed = false, failedRevision = '',
       failures = 0, retryAt = 0, failedKey = '', groupKey = '', groupView = '', movedCamera = 0,
-      coveringFit = false;
+      coveringFit = false, settledZoom = null, settledView = '', quickKey = '';
     const node = id => doc.getElementById(id);
     /* Tile requests on their way, by URL. A batch that replaces another (a
        pan or a zoom while the tiles come) takes over the requests it still
@@ -294,7 +300,7 @@
       }
       release(new Set());
       if (retryTimer) { stopLater(retryTimer); retryTimer = null; }
-      activeKey = ''; groupKey = '';
+      activeKey = ''; groupKey = ''; quickKey = '';
       layer?.remove(); layer = null; group = null; partial = null; interim = null; building = null;
       fitRaster?.remove(); fitRaster = null; fitRasterKey = ''; fitPictures = null;
       state.mapViewportDrawing = null;
@@ -336,7 +342,9 @@
       const inkEnd = 4 + new DataView(await body.slice(0, 4).arrayBuffer()).getUint32(0);
       if (inkEnd >= body.size) throw Error('Map detail unavailable');
       const geography = JSON.parse(await body.slice(4, inkEnd).text());
-      return [body.slice(inkEnd, body.size, 'image/png'), geography];
+      // Tiles are WebP (world/map_tiles.py TILE_SUFFIX); a PNG starts 0x89.
+      const first = new Uint8Array(await body.slice(inkEnd, inkEnd + 1).arrayBuffer())[0];
+      return [body.slice(inkEnd, body.size, first === 0x89 ? 'image/png' : 'image/webp'), geography];
     }
 
     /* A tile's drawing: held, on its way (asked for by this batch or one it
@@ -571,10 +579,18 @@
       const viewportBox = viewport.getBoundingClientRect();
       const dpr = context.devicePixelRatio();
       const latitude = view.flat ? projection?.centreLatitude?.() || 0 : 0;
-      const batch = visibleTiles({ plate: fitted, viewport: viewportBox,
-        zoom: state.mapZoom, dpr,
+      const choosing = { plate: fitted, viewport: viewportBox, zoom: state.mapZoom,
         centre: projection?.centreLongitude?.() || 0, latitude, levelOffsets: view.resolution.tiles.level_offsets,
-        maxLevel: view.resolution.tiles.max_level });
+        maxLevel: view.resolution.tiles.max_level };
+      let batch = visibleTiles({ ...choosing, dpr });
+      // A zoom not yet rested at is drawn for QUICK_DPR first (a quarter of
+      // the tiles at Retina); refine() asks for the screen's own level.
+      let levelDpr = dpr;
+      if (batch && dpr > QUICK_DPR
+        && !(settledView === view.id && settledZoom === (state.mapZoom || 1))) {
+        const lighter = visibleTiles({ ...choosing, dpr: QUICK_DPR });
+        if (lighter && lighter.level < batch.level) { batch = lighter; levelDpr = QUICK_DPR; }
+      }
       // A map with no size on screen yet is still being laid out, which is
       // not the same as a map with no tiles to draw: say which.
       if (!batch) return fitted.width > 0 && fitted.height > 0 ? false : 'unplaced';
@@ -668,9 +684,7 @@
       const shownLevel = group && groupView === view.id ? groups.get(group)?.level ?? -1 : -1;
       let coarse = null;
       if (batch.level >= 4 && batch.level - 2 > shownLevel) {
-        coarse = visibleTiles({ plate: fitted, viewport: viewportBox, zoom: state.mapZoom, dpr: dpr / 4,
-          centre: projection?.centreLongitude?.() || 0, latitude, levelOffsets: view.resolution.tiles.level_offsets,
-          maxLevel: batch.level - 2 });
+        coarse = visibleTiles({ ...choosing, dpr: levelDpr / 4, maxLevel: batch.level - 2 });
         if (!coarse?.tiles.length || coarse.level >= batch.level) coarse = null;
       }
       const coarseUrls = coarse ? addresses(coarse) : [];
@@ -787,6 +801,7 @@
             urls.map(url => cache.get(url)?.geography));
         }
         group = ready; groupOffset = batch.offset; groupOffsetY = batch.offsetY; groupKey = key; groupView = view.id;
+        quickKey = levelDpr < dpr ? key : '';
         backingCamera = camera;
         fitPictures = fullFit ? nodes : null;
         fitRasterKey = '';
@@ -865,7 +880,19 @@
       return true;
     }
 
-    return Object.freeze({ eligible, render, clear, dispose });
+    /* Whether the view on screen was drawn for QUICK_DPR and wants the
+       screen's own level once the map rests (web/map-detail.js). */
+    function refineWanted() {
+      return Boolean(quickKey) && quickKey === groupKey && activeKey === groupKey;
+    }
+
+    /* The map rests at its zoom: from now on it is drawn at the screen's
+       own pixels, pans included, until the zoom changes. */
+    function settle() {
+      settledZoom = state.mapZoom || 1; settledView = groupView || '';
+    }
+
+    return Object.freeze({ eligible, render, clear, dispose, refineWanted, settle });
   }
-  return { create, visibleTiles, fullFitCoverage, CACHE_BYTES };
+  return { create, visibleTiles, fullFitCoverage, CACHE_BYTES, QUICK_DPR };
 }));

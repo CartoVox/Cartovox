@@ -27,8 +27,16 @@
       let drawingPauses = 0;
       // When the map first moved since the tiles were last asked for, and
       // at which zoom (scheduleAuto).
-      let autoSince = 0, autoZoom = null;
+      let autoSince = 0, autoZoom = null, movedAt = 0;
       const PAN_REFRESH_MS = 450;
+      // A zoom waits this long for the gesture to rest before its tiles
+      // are asked for (180 ms before Dec 2026: the tiles asked for while
+      // the zoom moves are a quarter of a Retina screen's, map-tiles.js
+      // QUICK_DPR, so a passing level costs little).
+      const ZOOM_REST_MS = 80;
+      // The screen's own level is asked for once the map has not moved
+      // for this long (map-tiles.js refineWanted).
+      const REFINE_REST_MS = 300;
       const tiles = context.mapTiles?.create?.({
         ...context, selection, originalScale, setStatus, hideStatusSoon,
         updateResolutionBadge, updateDrawingActions,
@@ -586,6 +594,19 @@
             && Boolean(context.currentMapView?.()?.key_mode) === Boolean(view.key_mode);
           tiles.render(view).then(handled => {
             if (!stillCurrent()) return;
+            if (handled === true && tiles.refineWanted?.()) {
+              // Drawn for fewer device pixels while it moved: the screen's
+              // own level once it rests. A move first cancels this
+              // (scheduleAuto shares the timer).
+              if (state.mapDetailDebounceTimer) clearTimeoutFn(state.mapDetailDebounceTimer);
+              state.mapDetailDebounceTimer = setTimeoutFn(() => {
+                state.mapDetailDebounceTimer = null;
+                if (!stillCurrent()) return;
+                tiles.settle?.();
+                request(view, options);
+              }, Math.max(0, movedAt + REFINE_REST_MS - Date.now()));
+              return;
+            }
             // Opened while the page was still laying the map out, the tiles
             // found no map to cover and the unsharpened map stayed until the
             // author zoomed or panned. Wait for the layout (up to 5 s) first.
@@ -664,14 +685,15 @@
         if (state.mapDetailDebounceTimer) {
           clearTimeoutFn(state.mapDetailDebounceTimer);
         }
-        // A zoom waits for the gesture to rest (180 ms) so its passing
+        // A zoom waits for the gesture to rest (ZOOM_REST_MS) so its passing
         // levels are not fetched. A pan at one zoom asks at least every
         // PAN_REFRESH_MS: waiting for the hand to stop left the ground a
         // steady drag brought on screen as the saved map's blur for as long
         // as the drag went on.
         const now = Date.now();
+        movedAt = now;
         if (!autoSince || autoZoom !== state.mapZoom) { autoSince = now; autoZoom = state.mapZoom; }
-        const wait = Math.max(0, Math.min(180, autoSince + PAN_REFRESH_MS - now));
+        const wait = Math.max(0, Math.min(ZOOM_REST_MS, autoSince + PAN_REFRESH_MS - now));
         state.mapDetailDebounceTimer = setTimeoutFn(() => {
           state.mapDetailDebounceTimer = null;
           autoSince = 0;
