@@ -3326,8 +3326,10 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     ``sim`` is the simulated world, straight from :func:`_simulate_world`.
     """
     from . import name_continuity as _continuity
+    from . import publication_work
     resumed = bool(sim.resumed)
     out_dir = o = ctx.out_dir
+    early = bool(ctx.cfg.save_json and ctx.cfg.save_npz and publication_work.enabled(o))
     world_id, seed, preset = ctx.world_id, ctx.seed, ctx.preset
     cfg, grid, t_start = ctx.cfg, ctx.grid, ctx.t_start
     step, prog, build_timings = ctx.step, ctx.prog, ctx.build_timings
@@ -3688,7 +3690,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # atlas skips it: it adds about a quarter to a world that may only be a
     # sketch, and its first rebuild writes it.
     request = ctx.atlas_request
-    if not ctx.generation or request["draw"] or request["later"]:
+    if early and request["draw"]:
+        request["later"] = True
+    if early or not ctx.generation or request["draw"] or request["later"]:
         from .deferred_atlas import write_atlas_source
         write_atlas_source(out_dir, hyd, civ, settle, fant)
 
@@ -3928,6 +3932,314 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         _write_simulation_record(ctx, sim)
 
 
+    # The realms' arms are known now; their pictures are drawn on worker
+    # threads while the city plans and data maps are (heraldry.write takes
+    # them, design for design).
+    from .transport_facts import write_transport_source
+    write_transport_source(out_dir, settle, grid, named)
+
+    # 9. Pin the new sources before handing any layer to a reader.
+    if early:
+        from .data_sheets import plan as plan_sheets
+        from .codex import _write_lore
+        step("preparing data maps for first use", phase="maps")
+        stats["data_sheets"] = plan_sheets(ctx, sim, named)
+        stats["city_plans"] = []
+        stats["city_maps_deferred"] = not cfg.generate_city_maps
+        # Political overlays and cell inspection need this immediately.
+        _write_lore(os.path.join(o, "world_lore.json"), lore_data)
+    else:
+        _eager_sheets(ctx, sim, named, stats, lore_data)
+    step("saving political boundaries" if early else
+         "writing the Compendium vault and novel handbooks", phase="handbooks")
+    # The data maps' planes are freed; on macOS they stay resident, counted
+    # against the build, until released (world/allocator.py).
+    release_freed_blocks()
+    # Every realm's arms, drawn from the finished lore (an author's own
+    # design included) before the Compendium that shows them.
+    provinces.write(out_dir, province_geometry, province_raster)
+    # Publish the political hierarchy before its Compendium pages are built.
+    # Use this build's fields even when saving the numerical archive is off.
+    from . import divisions
+    political_settings = author_lore.get("provinces") or {}
+    if divisions.deepest(political_settings) > 1 and province_geometry["provinces"]:
+        saved_divisions = divisions.read(out_dir) if continuing else None
+        division_geometry, division_rasters = divisions.divide(
+            province_raster, province_geometry["provinces"], elev, hyd.drainage_km2, stats,
+            radius_km=float(cfg.radius_km), seed=int(cfg.seed),
+            depth=divisions.depth_of(political_settings),
+            size=provinces.clean_overrides(political_settings)["size"],
+            names=named, specs=installed_specs(),
+            realm_depths=divisions.realm_depths_of(political_settings),
+            # Manors that still seat their divisions keep their names, as
+            # towns keep theirs (world/divisions.divide).
+            saved=saved_divisions,
+            # A local rebuild offers each province and division the seats
+            # its parts had, a moved seat followed to its town, so a
+            # province whose seat moved keeps its counties and baronies.
+            seats_of=(divisions.saved_seats(saved_divisions, seat_now)
+                      if saved_division is not None else None))
+        divisions.write(out_dir, division_geometry, division_rasters)
+    else:
+        divisions.remove(out_dir)
+    if not early:
+        from . import heraldry
+        stats["arms"] = heraldry.summary_rows(
+            heraldry.write(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed)))
+        from . import flags
+        stats["flags"] = flags.write(out_dir, lore_data)
+    # The markets' goods are reckoned from the finished world below, and the
+    # Compendium and handbooks were always drawn again from that reckoning:
+    # they are drawn once, after it (0.7 s at Quick). A world without its
+    # archive or summary reckons nothing and draws them here.
+    goods_reckoned = bool(cfg.save_json and cfg.save_npz)
+    if not goods_reckoned:
+        build_codex_vault(out_dir, lore_data, stats)
+        build_handbooks(out_dir, lore_data, stats)
+
+    plates_meta, deferred_plates, atlas_memory, plate_fingerprints = _render_plates(
+        ctx, sim, named, resumed)
+    request = ctx.atlas_request
+    stats["atlas_plates"] = plates_meta
+    if early and request["draw"] and not ctx.generation:
+        from .data_sheets import retire_plates
+        retire_plates(o)
+    if ctx.generation or request["draw"] or request["later"]:
+        stats["atlas_render"] = {
+            "quality": request["quality"],
+            "requested": bool(request["draw"]),
+            "available_later": bool(request["later"]),
+            "selection": dict(request["selection"],
+                              label_output=request["label_output"] or "mixed"),
+            "requested_count": simulated_plate_count(plates_meta) + len(deferred_plates),
+            "completed_count": simulated_plate_count(plates_meta),
+            "output_count": len(plates_meta),
+            # Already reduced to the record that can rebuild each plate,
+            # including why it was left -- a pause and an out-of-memory plate
+            # are both "deferred", and the author should tell them apart.
+            "deferred": deferred_plates,
+            "complete": not deferred_plates,
+            "memory": atlas_memory,
+            "label_profile": str(getattr(cfg, "atlas_label_profile", "balanced")),
+            "lake_display_profile": str(getattr(
+                cfg, "lake_display_profile", "balanced")),
+        }
+    from .lake_display import select_lakes_for_display
+    stats["lake_display"] = select_lakes_for_display(
+        grid, hyd, names=named,
+        profile=getattr(cfg, "lake_display_profile", "balanced")).provenance
+
+    # Styles share the saved numeric archive. Drawing all eight here delays the
+    # first usable world; the map picker/export route draws only a chosen style.
+    step("preparing visual styles for first use", phase="styles")
+    from .styles import deferred_style_state
+    stats["style_render"] = deferred_style_state(o)
+    step("writing vector exports")
+    try:
+        export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
+                             elevation=elev)
+    except GenerationCancelled:
+        raise
+    except Exception as exc:  # noqa: BLE001 - one export, not the world
+        step(f"  the vector exports were not written: {type(exc).__name__}: {exc}")
+    if not resumed:
+        write_hydrology_graph(o, hyd)
+
+    # The exact configuration this world was built from, next to the world:
+    # without it a saved world cannot be reproduced or diagnosed. A new
+    # world's config points at the copies kept beside it.
+    stats["build_timings"] = build_timings(cfg.width, cfg.height)
+    from .gpu_acceleration import world_provenance
+    acceleration = (dict(previous_summary["acceleration"])
+                    if resumed and isinstance(previous_summary.get("acceleration"), dict)
+                    else world_provenance(grid) if not resumed else None)
+    if acceleration is not None:
+        stats["acceleration"] = acceleration
+    if cfg.save_json:
+        atomic_write_json(f"{o}/world_summary.json", stats)
+    write_world_config(o, cfg, stamp=_kept_stamp(ctx), **(ctx.local_paths or {}))
+    # What each place makes is read from the finished world: the species
+    # ranges from its archive, the worked deposits from its archive, summary,
+    # roads and features. Only now are all of them written, so the markets
+    # are reckoned again here -- the same reading every later lore save makes
+    # -- and the Compendium and the summary follow when the goods changed.
+    if early and os.path.isfile(os.path.join(o, "terrain_import_recipe.json")):
+        from .data_sheets import ensure
+        from .imported_map import write as write_imported_map
+        ensure(o, "01_relief.png")
+        write_imported_map(o)
+    if goods_reckoned and not early:
+        step("reckoning the markets' goods from the finished world")
+        _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
+                      author_lore, float(cfg.radius_km), _held_market_counts(ctx))
+        build_codex_vault(out_dir, lore_data, stats)
+        build_handbooks(out_dir, lore_data, stats)
+        atomic_write_json(f"{o}/world_summary.json", stats)
+    if cfg.save_npz:
+        _report_deposit_edits(ctx)
+    if places_before is not None and follow_pairs is not None:
+        from .rebuild_follow import publish_links
+        publish_links(ctx.out_dir, places_before, follow_pairs, named, log=ctx.step)
+    if follow_pairs is not None:
+        _list_plain_mentions(ctx)
+    _note_lore_changes(ctx, lore_watch_before, follow_pairs)
+
+    actual_name = (named or {}).get("world", f"World {seed}")
+    abs_lat = np.abs(grid.lat2d_deg)
+    usable = float(grid.cell_area_km2[land & (abs_lat >= 8.0) & (abs_lat <= 58.0)].sum())
+    land_total = float(grid.cell_area_km2[land].sum())
+    preview_info = {
+        "continent_count": landmass_counts(
+            lm.get("area_km2", 0) for lm in stats.get("landmasses", []))[0],
+        "total_land_mkm2": round(land_total / 1e6, 2),
+        "usable_land_pct": round(usable / max(land_total, 1.0) * 100.0, 1),
+        "highest_peak_m": round(float(elev.max()))
+    }
+    if register:
+        register_world(world_id, seed=seed, name=actual_name, preset=preset, stats=preview_info)
+
+    if cfg.save_json and plates_meta:
+        from .atlas_freshness import stamp_plates
+        stamp_plates(out_dir, plates_meta)
+
+    # Snapshot for continuity diffing: the next edit can be explained against
+    # this world.
+    from .diff import snapshot_world
+    try:
+        snapshot_world(out_dir, stats=stats,
+                       label="generation" if ctx.generation else "re-simulation")
+    except Exception as e:
+        print(f"Warning: snapshot failed: {e}")
+
+    terrain_kept = getattr(sim, "terrain_kept", None)
+    # Every file the saved world's checks read is final here, and the
+    # checkpoints below are mostly compressing: the checks run beside them
+    # (publication.finish takes their report).
+    checks = None
+    if cfg.save_npz and not early:
+        from .scientific_validation import publication_checks
+        # The checks read the archive back and the deposits and markets from
+        # it: 402 MiB at their height on a Quick world (seed 20260914), about
+        # 1,600 bytes a cell.
+        checks = _drawn_beside(ctx, publication_checks, out_dir,
+                               room=int(cfg.width) * int(cfg.height) * 1600)
+    # The two checkpoints are written side by side (world/stage_checkpoint.py).
+    from . import stage_points
+    stage_points.publish(ctx)
+    if not early:
+        why_not, ground_not = stage_checkpoint.save_both(ctx, sim, simulation_kept, terrain_kept)
+        if simulation_kept is not None:
+            step("  kept the simulated world: a rebuild that changes only story pins, "
+                 "names or lore will start at the names" if not why_not else
+                 f"  the next rebuild will simulate the whole world: {why_not}")
+        else:
+            why_not = "" if resumed else "no simulation was kept"
+        if terrain_kept is not None:
+            step("  kept the ground: a rebuild that changes only the peoples, realms or "
+                 "settlements will start at the peoples" if not ground_not else
+                 f"  a rebuild that changes the peoples will simulate the ground again: {ground_not}")
+    lane_memo = getattr(ctx, "lane_memo", None)
+    if lane_memo is not None:
+        # The sea lanes' searches, for the next rebuild to take the lanes its
+        # edit does not reach from (transport_routing.SolveMemo).
+        from .transport_routing import SEA_LANE_MEMO
+        try:
+            lane_memo.save(os.path.join(stage_checkpoint.cache_dir(out_dir), SEA_LANE_MEMO))
+        except OSError as exc:
+            step(f"  the sea lanes were not kept for the next rebuild: {exc}")
+    drafts = getattr(ctx, "draft_memo", None)
+    forge.choice_memo.save()
+    if drafts is not None:
+        # The names' drafts, for the next rebuild to take back those its
+        # edit does not reach (names.DraftMemo).
+        from .names import DRAFT_MEMO
+        try:
+            drafts.save(os.path.join(stage_checkpoint.cache_dir(out_dir), DRAFT_MEMO))
+        except OSError as exc:
+            step(f"  the names' drafts were not kept for the next rebuild: {exc}")
+    river_courses = getattr(ctx, "course_memo", None)
+    if river_courses is not None and not resumed:
+        # The reaches' courses, for the next rebuild to take back those its
+        # edit does not reach (river_course.CourseMemo).
+        from .river_course import COURSE_MEMO
+        try:
+            river_courses.save(os.path.join(stage_checkpoint.cache_dir(out_dir), COURSE_MEMO))
+        except OSError as exc:
+            step(f"  the river courses were not kept for the next rebuild: {exc}")
+    if not early and plate_fingerprints and not why_not:
+        # The plates on disk and what they were drawn from, for the next
+        # rebuild that resumes from this simulation.
+        try:
+            stage_checkpoint.write_plate_record(out_dir, plate_fingerprints)
+        except OSError as exc:
+            step(f"  the plates were not recorded for the next rebuild: {exc}")
+
+    from . import publication
+    if early:
+        # A local repair needs its existing whole-world fallback before
+        # committing. The ordinary path checks in the continuation.
+        if getattr(ctx, "local_influence", None) is not None:
+            from .scientific_validation import publication_checks
+            checked = publication_checks(out_dir)
+            if not checked.get("integrity_passed", checked["passed"]):
+                raise ValueError(publication._validation_failure_message(
+                    [row for row in checked["checks"] if row["status"] == "error"]))
+
+        def cache_simulation(root):
+            # Create can rename a world after naming it. No writer follows
+            # a stale path, or calls back into the now completed build job.
+            saved = copy.copy(ctx)
+            saved.out_dir = root
+            saved.cfg = dataclasses.replace(ctx.cfg, out_dir=root)
+            stage_checkpoint.save_both(saved, sim, simulation_kept, terrain_kept)
+
+        publication_work.open_map(o, dict(seed=int(cfg.seed), story_seed=int(story_seed),
+            radius=float(cfg.radius_km), cities=bool(cfg.generate_city_maps),
+            held_counts=_held_market_counts(ctx)), cache_simulation)
+    else:
+        step("verifying the saved world and recording its completed outputs")
+        publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json),
+                           validated=checks)
+        if cfg.save_npz and cfg.save_json:
+            # The deposits the markets were reckoned from, beside the finished
+            # world for the next session's first reader (the lore map, the cell
+            # inspector, the first lore save), which otherwise placed them again.
+            from .deposits import keep as keep_deposits
+            try:
+                keep_deposits(out_dir)
+            except (OSError, ValueError, TypeError) as exc:
+                step(f"  the deposits were not kept for the next session: {exc}")
+    prog.finish()
+    # The wall time of this build, sealed with the world it made, for the
+    # Library (world/build_history.record_world).
+    from .build_history import record_world
+    from .generation_quality import tier_for_grid
+    record_world(out_dir, time.time() - t_start, tier=tier_for_grid(cfg.width),
+                 kind=("local_rebuild" if getattr(ctx, "local_influence", None) is not None
+                       else ctx.world_build_kind))
+    workers = getattr(getattr(sim, "clim", None), "execution_workers", 1)
+    if early:
+        step("map ready; writing the library in the background")
+    elif ctx.generation:
+        _finish_generation(ctx, stats, plates_meta, deferred_plates)
+    else:
+        step(f"Re-simulation complete in {time.time() - t_start:.1f}s!")
+    _record_build(ctx, stats, plates_meta, deferred_plates, climate_workers=workers)
+    return stats
+
+
+
+def _eager_sheets(ctx, sim, named, stats, lore_data):
+    """Standalone exports and private staging builds require a complete directory."""
+    from . import stage_checkpoint
+    out_dir = o = ctx.out_dir
+    cfg, grid, step, story_seed = ctx.cfg, ctx.grid, ctx.step, ctx.story_seed
+    resumed = bool(sim.resumed)
+    tec, clim, glacial, hyd = sim.tec, sim.clim, sim.glacial, sim.hyd
+    elev, land, biome_id = sim.elev, sim.land, sim.biome_id
+    canopy, aridity = sim.canopy, sim.aridity
+    surface, resources = sim.surface, sim.resources
+    civ, fant, settle = sim.civ, sim.fant, sim.settle
     from .city_plans import city_sites, fields_from_objects
     from .map_worker import MapWorker
     from .custom_biomes import from_config as biome_specs
@@ -3966,12 +4278,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
 
     # Retain route evidence after canon names are applied, including compact
     # builds without an illustrated atlas or optional JSON summary.
-    from .transport_facts import write_transport_source
-    write_transport_source(out_dir, settle, grid, named)
-
-    # 9. Re-render the WHOLE stack, so every layer the studio shows (relief,
-    # biomes, plates, climate, civilisation, hand-drawn atlas, styles, vectors)
-    # comes from the sculpted world rather than from the run before it.
     step("rendering maps and visualizations", phase="maps")
     o = out_dir
     # The world's own biomes are the table its maps are drawn with (this
@@ -4100,54 +4406,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
               biome_kwargs,
               lambda: biome_sheets(grid, cfg, elev, land, hyd, biome_id, canopy, o,
                                    **biome_kwargs))
-    # The plate sheet counts the plates and reads these fields of them.
-    data_map('tectonics map', ['04_tectonics.png'],
-             lambda: [getattr(tec, key, None) for key in (
-                 'btype', 'plate_id', 'plates', 'primary_ridge_anchors', 'vel_e', 'vel_n')],
-             lambda: ('render_plates', (SimpleNamespace(
-                 plates=[None] * len(tec.plates), btype=tec.btype, plate_id=tec.plate_id,
-                 vel_e=tec.vel_e, vel_n=tec.vel_n,
-                 primary_ridge_anchors=list(getattr(tec, 'primary_ridge_anchors', []))),
-                 land, f"{o}/04_tectonics.png"), {}), beside=True)
-    data_map('biome key', ['05_biome_key.png'], lambda: [biome_id],
-             lambda: render.render_biome_legend(grid, land, biome_id, f"{o}/05_biome_key.png"))
-    data_map('temperature map', ['06_temperature_annual.png'], lambda: [clim.temp_annual],
-             lambda: ('render_scalar', (
-                 land, clim.temp_annual, f"{o}/06_temperature_annual.png",
-                 "Mean annual surface temperature", "RdYlBu_r", "°C"),
-                 {'vmin': -40, 'vmax': 40}), beside=True)
-    data_map('precipitation maps', [render.PRECIPITATION_BANDS_FILENAME,
-                                    render.PRECIPITATION_LEGACY_FILENAME],
-             lambda: [clim.precip_annual],
-             lambda: ('render_precipitation_products', (land, clim.precip_annual, o), {}),
-             beside=True)
-    data_map('seasonal range map', ['08_seasonal_range.png'],
-             lambda: [clim.temp_warmest, clim.temp_coldest],
-             lambda: ('render_scalar', (
-                 land, clim.temp_warmest - clim.temp_coldest, f"{o}/08_seasonal_range.png",
-                 "Seasonal temperature range (continentality)", "magma",
-                 "°C between coldest and warmest season"),
-                 {'vmin': 0, 'vmax': 55}), beside=True)
-    data_map('aridity map', ['09_aridity.png'], lambda: [aridity],
-             lambda: ('render_scalar', (
-                 land, aridity, f"{o}/09_aridity.png",
-                 "Aridity index (precipitation / Koeppen threshold; <1 is dry)",
-                 "BrBG", "index"),
-                 {'vmin': 0, 'vmax': 2, 'mask_ocean': True}), beside=True)
-    data_map('drainage map', ['10_drainage.png'], lambda: [hyd.drainage_km2],
-             lambda: ('render_scalar', (
-                 land, hyd.drainage_km2, f"{o}/10_drainage.png",
-                 "Drainage area (log scale)", "Blues", "log10 km²"),
-                 {'mask_ocean': True, 'log': True, 'vmin': 2, 'vmax': 7}), beside=True)
-    # Only the fields the sheet reads go to the worker, not the climate.
-    # The currents and winds sheets are maps: their land is lit by `elev`.
-    data_map('ocean currents map', ['11_ocean_currents.png'],
-             lambda: [clim.current_u, clim.current_v, clim.sst_anomaly, elev],
-             lambda: ('render_currents', (land, SimpleNamespace(
-                 current_u=clim.current_u, current_v=clim.current_v,
-                 sst_anomaly=clim.sst_anomaly), f"{o}/11_ocean_currents.png"),
-                 {'elev': elev}),
-             beside=True)
+    from .data_sheets import recipes
+    recipes(data_map, grid, o, land, elev, tec, clim, hyd, glacial, biome_id, aridity, resumed)
     # The Settlement and Landmarks sheets are lit and inked as maps
     # (render._sheet_base): these settings change how they look.
     sheet_look = tuple(getattr(cfg, key, None) for key in (
@@ -4167,51 +4427,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                                                  settlement=settle, cfg=cfg, elev=elev))
         sheet_records.append(('civilisation map', civ_key, ['12_civilisation.png']))
 
-    def seasons_of(key):
-        # The panel reads each season's declination and one field of it.
-        return SimpleNamespace(seasons={
-            name: {"declination_deg": season["declination_deg"], key: season[key]}
-            for name, season in clim.seasons.items()})
-    data_map('seasonal temperature map', ['13_seasonal_temperature.png'],
-             lambda: [(name, season["declination_deg"], season["temperature"]) for name, season in clim.seasons.items()],
-             lambda: ('render_season_panel', (
-                 land, seasons_of("temperature"), f"{o}/13_seasonal_temperature.png",
-                 "temperature", "Seasonal surface temperature", "RdYlBu_r", "°C", -50, 40), {}),
-             beside=True)
-    data_map('seasonal precipitation map', ['14_seasonal_precipitation.png'],
-             lambda: [(name, season["declination_deg"], season["precip_mm"]) for name, season in clim.seasons.items()],
-             lambda: ('render_season_panel', (
-                 land, seasons_of("precip_mm"), f"{o}/14_seasonal_precipitation.png",
-                 "precip_mm", "Seasonal precipitation", "YlGnBu", "mm / year rate", 0, 4000), {}),
-             beside=True)
-    for i, (name, data) in enumerate(clim.seasons.items() if not resumed else (), 1):
-        path = f"15_winds_{i}_{name}.png"
-        # The season's rain is stippled where it is heavy.
-        wind_fields = ("pressure", "wind_u", "wind_v", "precip_mm")
-        data_map(f'winds map {name}', [path],
-                 lambda data=data: [data.get(key) for key in wind_fields] + [elev],
-                 lambda name=name, data=data, path=path: ('render_winds', (
-                     land, name, {key: data.get(key) for key in wind_fields}, f"{o}/{path}"),
-                     {'elev': elev}),
-                 beside=True)
-
-    def tidal_map():
-        tidal_values = hyd.tides.coastal_range_m[
-            hyd.tides.coastal_range_m > 0]
-        tidal_vmax = max(4.0, float(np.percentile(
-            tidal_values, 99))) if tidal_values.size else 4.0
-        return ('render_scalar', (
-            land, hyd.tides.coastal_range_m, f"{o}/16_tidal_range.png",
-            "Typical coastal tidal range", "viridis", "metres, low to high tide"),
-            {'vmin': 0, 'vmax': tidal_vmax})
-    data_map('tidal range map', ['16_tidal_range.png'], lambda: [hyd.tides.coastal_range_m],
-             tidal_map, beside=True)
-    data_map('glacial legacy map', ['18_glacial_legacy.png'], lambda: [glacial.intensity],
-             lambda: ('render_scalar', (
-                 land, glacial.intensity, f"{o}/18_glacial_legacy.png",
-                 "Cold-phase glacial legacy", "Blues",
-                 "maximum reconstructed ice influence (0 to 1)"),
-                 {'vmin': 0, 'vmax': 1, 'mask_ocean': True}), beside=True)
     if draw_physical:
         # Shaded relief and rivers under them: an edit always changes these.
         sheet('render_soils', (cfg, elev, land, sent["hydro"],
@@ -4247,159 +4462,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # had no maps and a rebuild's showed the maps of the world it replaced.
     if city_plans is not None:
         stats["city_plans"] = city_plans()
-    step("writing the Compendium vault and novel handbooks", phase="handbooks")
-    # The data maps' planes are freed; on macOS they stay resident, counted
-    # against the build, until released (world/allocator.py).
-    release_freed_blocks()
-    # Every realm's arms, drawn from the finished lore (an author's own
-    # design included) before the Compendium that shows them.
-    provinces.write(out_dir, province_geometry, province_raster)
-    # Publish the political hierarchy before its Compendium pages are built.
-    # Use this build's fields even when saving the numerical archive is off.
-    from . import divisions
-    political_settings = author_lore.get("provinces") or {}
-    if divisions.deepest(political_settings) > 1 and province_geometry["provinces"]:
-        saved_divisions = divisions.read(out_dir) if continuing else None
-        division_geometry, division_rasters = divisions.divide(
-            province_raster, province_geometry["provinces"], elev, hyd.drainage_km2, stats,
-            radius_km=float(cfg.radius_km), seed=int(cfg.seed),
-            depth=divisions.depth_of(political_settings),
-            size=provinces.clean_overrides(political_settings)["size"],
-            names=named, specs=installed_specs(),
-            realm_depths=divisions.realm_depths_of(political_settings),
-            # Manors that still seat their divisions keep their names, as
-            # towns keep theirs (world/divisions.divide).
-            saved=saved_divisions,
-            # A local rebuild offers each province and division the seats
-            # its parts had, a moved seat followed to its town, so a
-            # province whose seat moved keeps its counties and baronies.
-            seats_of=(divisions.saved_seats(saved_divisions, seat_now)
-                      if saved_division is not None else None))
-        divisions.write(out_dir, division_geometry, division_rasters)
-    else:
-        divisions.remove(out_dir)
-    from . import heraldry
-    stats["arms"] = heraldry.summary_rows(
-        heraldry.write(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed)))
-    from . import flags
-    stats["flags"] = flags.write(out_dir, lore_data)
-    # The markets' goods are reckoned from the finished world below, and the
-    # Compendium and handbooks were always drawn again from that reckoning:
-    # they are drawn once, after it (0.7 s at Quick). A world without its
-    # archive or summary reckons nothing and draws them here.
-    goods_reckoned = bool(cfg.save_json and cfg.save_npz)
-    if not goods_reckoned:
-        sheets_on_disk()
-        build_codex_vault(out_dir, lore_data, stats)
-        build_handbooks(out_dir, lore_data, stats)
-
-    plates_meta, deferred_plates, atlas_memory, plate_fingerprints = _render_plates(
-        ctx, sim, named, resumed)
-    request = ctx.atlas_request
-    stats["atlas_plates"] = plates_meta
-    if ctx.generation or request["draw"] or request["later"]:
-        stats["atlas_render"] = {
-            "quality": request["quality"],
-            "requested": bool(request["draw"]),
-            "available_later": bool(request["later"]),
-            "selection": dict(request["selection"],
-                              label_output=request["label_output"] or "mixed"),
-            "requested_count": simulated_plate_count(plates_meta) + len(deferred_plates),
-            "completed_count": simulated_plate_count(plates_meta),
-            "output_count": len(plates_meta),
-            # Already reduced to the record that can rebuild each plate,
-            # including why it was left -- a pause and an out-of-memory plate
-            # are both "deferred", and the author should tell them apart.
-            "deferred": deferred_plates,
-            "complete": not deferred_plates,
-            "memory": atlas_memory,
-            "label_profile": str(getattr(cfg, "atlas_label_profile", "balanced")),
-            "lake_display_profile": str(getattr(
-                cfg, "lake_display_profile", "balanced")),
-        }
-    from .lake_display import select_lakes_for_display
-    stats["lake_display"] = select_lakes_for_display(
-        grid, hyd, names=named,
-        profile=getattr(cfg, "lake_display_profile", "balanced")).provenance
-
-    # Styles share the saved numeric archive. Drawing all eight here delays the
-    # first usable world; the map picker/export route draws only a chosen style.
-    step("preparing visual styles for first use", phase="styles")
-    from .styles import deferred_style_state
-    stats["style_render"] = deferred_style_state(o)
-    step("writing vector exports")
-    try:
-        export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
-                             elevation=elev)
-    except GenerationCancelled:
-        raise
-    except Exception as exc:  # noqa: BLE001 - one export, not the world
-        step(f"  the vector exports were not written: {type(exc).__name__}: {exc}")
-    if not resumed:
-        write_hydrology_graph(o, hyd)
-
-    # The exact configuration this world was built from, next to the world:
-    # without it a saved world cannot be reproduced or diagnosed. A new
-    # world's config points at the copies kept beside it.
-    stats["build_timings"] = build_timings(cfg.width, cfg.height)
-    from .gpu_acceleration import world_provenance
-    acceleration = (dict(previous_summary["acceleration"])
-                    if resumed and isinstance(previous_summary.get("acceleration"), dict)
-                    else world_provenance(grid) if not resumed else None)
-    if acceleration is not None:
-        stats["acceleration"] = acceleration
-    if cfg.save_json:
-        atomic_write_json(f"{o}/world_summary.json", stats)
-    write_world_config(o, cfg, stamp=_kept_stamp(ctx), **(ctx.local_paths or {}))
-    # What each place makes is read from the finished world: the species
-    # ranges from its archive, the worked deposits from its archive, summary,
-    # roads and features. Only now are all of them written, so the markets
-    # are reckoned again here -- the same reading every later lore save makes
-    # -- and the Compendium and the summary follow when the goods changed.
-    if goods_reckoned:
-        step("reckoning the markets' goods from the finished world")
-        _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
-                      author_lore, float(cfg.radius_km), _held_market_counts(ctx))
-        sheets_on_disk()
-        build_codex_vault(out_dir, lore_data, stats)
-        build_handbooks(out_dir, lore_data, stats)
-        atomic_write_json(f"{o}/world_summary.json", stats)
-    if cfg.save_npz:
-        _report_deposit_edits(ctx)
-    if places_before is not None and follow_pairs is not None:
-        from .rebuild_follow import publish_links
-        publish_links(ctx.out_dir, places_before, follow_pairs, named, log=ctx.step)
-    if follow_pairs is not None:
-        _list_plain_mentions(ctx)
-    _note_lore_changes(ctx, lore_watch_before, follow_pairs)
-
-    actual_name = (named or {}).get("world", f"World {seed}")
-    abs_lat = np.abs(grid.lat2d_deg)
-    usable = float(grid.cell_area_km2[land & (abs_lat >= 8.0) & (abs_lat <= 58.0)].sum())
-    land_total = float(grid.cell_area_km2[land].sum())
-    preview_info = {
-        "continent_count": landmass_counts(
-            lm.get("area_km2", 0) for lm in stats.get("landmasses", []))[0],
-        "total_land_mkm2": round(land_total / 1e6, 2),
-        "usable_land_pct": round(usable / max(land_total, 1.0) * 100.0, 1),
-        "highest_peak_m": round(float(elev.max()))
-    }
-    if register:
-        register_world(world_id, seed=seed, name=actual_name, preset=preset, stats=preview_info)
-
-    if cfg.save_json and plates_meta:
-        from .atlas_freshness import stamp_plates
-        stamp_plates(out_dir, plates_meta)
-
-    # Snapshot for continuity diffing: the next edit can be explained against
-    # this world.
-    from .diff import snapshot_world
-    try:
-        snapshot_world(out_dir, stats=stats,
-                       label="generation" if ctx.generation else "re-simulation")
-    except Exception as e:
-        print(f"Warning: snapshot failed: {e}")
-
     # The data maps the worker drew are on disk from here on, for the
     # checks, the checkpoints and the publication record that read them.
     sheets_on_disk()
@@ -4410,96 +4472,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     if not resumed:
         map_reuse.save()
 
-    terrain_kept = getattr(sim, "terrain_kept", None)
-    # Every file the saved world's checks read is final here, and the
-    # checkpoints below are mostly compressing: the checks run beside them
-    # (publication.finish takes their report).
-    checks = None
-    if cfg.save_npz:
-        from .scientific_validation import publication_checks
-        # The checks read the archive back and the deposits and markets from
-        # it: 402 MiB at their height on a Quick world (seed 20260914), about
-        # 1,600 bytes a cell.
-        checks = _drawn_beside(ctx, publication_checks, out_dir,
-                               room=int(cfg.width) * int(cfg.height) * 1600)
-    # The two checkpoints are written side by side (world/stage_checkpoint.py).
-    why_not, ground_not = stage_checkpoint.save_both(ctx, sim, simulation_kept, terrain_kept)
-    from . import stage_points
-    stage_points.publish(ctx)
-    if simulation_kept is not None:
-        step("  kept the simulated world: a rebuild that changes only story pins, "
-             "names or lore will start at the names" if not why_not else
-             f"  the next rebuild will simulate the whole world: {why_not}")
-    else:
-        why_not = "" if resumed else "no simulation was kept"
-    if terrain_kept is not None:
-        step("  kept the ground: a rebuild that changes only the peoples, realms or "
-             "settlements will start at the peoples" if not ground_not else
-             f"  a rebuild that changes the peoples will simulate the ground again: {ground_not}")
-    lane_memo = getattr(ctx, "lane_memo", None)
-    if lane_memo is not None:
-        # The sea lanes' searches, for the next rebuild to take the lanes its
-        # edit does not reach from (transport_routing.SolveMemo).
-        from .transport_routing import SEA_LANE_MEMO
-        try:
-            lane_memo.save(os.path.join(stage_checkpoint.cache_dir(out_dir), SEA_LANE_MEMO))
-        except OSError as exc:
-            step(f"  the sea lanes were not kept for the next rebuild: {exc}")
-    drafts = getattr(ctx, "draft_memo", None)
-    forge.choice_memo.save()
-    if drafts is not None:
-        # The names' drafts, for the next rebuild to take back those its
-        # edit does not reach (names.DraftMemo).
-        from .names import DRAFT_MEMO
-        try:
-            drafts.save(os.path.join(stage_checkpoint.cache_dir(out_dir), DRAFT_MEMO))
-        except OSError as exc:
-            step(f"  the names' drafts were not kept for the next rebuild: {exc}")
-    river_courses = getattr(ctx, "course_memo", None)
-    if river_courses is not None and not resumed:
-        # The reaches' courses, for the next rebuild to take back those its
-        # edit does not reach (river_course.CourseMemo).
-        from .river_course import COURSE_MEMO
-        try:
-            river_courses.save(os.path.join(stage_checkpoint.cache_dir(out_dir), COURSE_MEMO))
-        except OSError as exc:
-            step(f"  the river courses were not kept for the next rebuild: {exc}")
-    if plate_fingerprints and not why_not:
-        # The plates on disk and what they were drawn from, for the next
-        # rebuild that resumes from this simulation.
-        try:
-            stage_checkpoint.write_plate_record(out_dir, plate_fingerprints)
-        except OSError as exc:
-            step(f"  the plates were not recorded for the next rebuild: {exc}")
-
-    from . import publication
-    step("verifying the saved world and recording its completed outputs")
-    publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json),
-                       validated=checks)
-    if cfg.save_npz and cfg.save_json:
-        # The deposits the markets were reckoned from, beside the finished
-        # world for the next session's first reader (the lore map, the cell
-        # inspector, the first lore save), which otherwise placed them again.
-        from .deposits import keep as keep_deposits
-        try:
-            keep_deposits(out_dir)
-        except (OSError, ValueError, TypeError) as exc:
-            step(f"  the deposits were not kept for the next session: {exc}")
-    prog.finish()
-    # The wall time of this build, sealed with the world it made, for the
-    # Library (world/build_history.record_world).
-    from .build_history import record_world
-    from .generation_quality import tier_for_grid
-    record_world(out_dir, time.time() - t_start, tier=tier_for_grid(cfg.width),
-                 kind=("local_rebuild" if getattr(ctx, "local_influence", None) is not None
-                       else ctx.world_build_kind))
-    workers = getattr(getattr(sim, "clim", None), "execution_workers", 1)
-    if ctx.generation:
-        _finish_generation(ctx, stats, plates_meta, deferred_plates)
-    else:
-        step(f"Re-simulation complete in {time.time() - t_start:.1f}s!")
-    _record_build(ctx, stats, plates_meta, deferred_plates, climate_workers=workers)
-    return stats
 
 
 def _chosen_plates(ctx: SimpleNamespace, sim: SimpleNamespace,

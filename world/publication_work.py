@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, field
 from graphlib import TopologicalSorter
+from functools import lru_cache
 import logging
 import os
 from pathlib import Path
@@ -56,3 +57,253 @@ def run_products(products, *, inputs=(), cancelled=lambda: False, completed=lamb
                 graph.done(name)
     if cancelled():
         raise CancelledError()
+
+
+@dataclass
+class _Session:
+    root: str
+    build: str = ''
+    checkpoint: Callable | None = None
+
+
+_session = ContextVar('studio_publication', default=None)
+_lock = threading.RLock()
+# Only one tail can retain a live simulation at a time. Its pool obeys the
+# same worker limit as the build (one on a low-memory machine).
+_queue = ThreadPoolExecutor(max_workers=1, thread_name_prefix='world-library')
+_active = {}
+_reserved = set()
+_log = logging.getLogger(__name__)
+
+
+def enabled(directory):
+    session = _session.get()
+    return session is not None and session.root == os.path.realpath(directory)
+
+
+@contextmanager
+def map_first(directory, relocated=None):
+    """Only split live Studio builds, never a staging copy or a CLI export.
+
+    The runner still owns the folder while it names and registers the world.
+    Launch after this, even if the browser hasn't polled for completion yet.
+    """
+    if not directory:
+        yield
+        return
+    session = _Session(os.path.realpath(directory))
+    token = _session.set(session)
+    try:
+        yield
+    finally:
+        _session.reset(token)
+        if session.build:
+            root = os.path.realpath(relocated() if relocated else directory)
+            with _lock:
+                _reserved.discard(session.build)
+                _start(root, session.checkpoint)
+
+
+def open_map(directory, plan, checkpoint):
+    from . import publication
+    session = _session.get()
+    with _lock:
+        session.build = publication.map_ready(directory, plan)
+        session.checkpoint = checkpoint
+        _reserved.add(session.build)
+
+
+@dataclass
+class _Run:
+    build: str
+    pending: list = field(default_factory=list)
+    stop: threading.Event = field(default_factory=threading.Event)
+    done: threading.Event = field(default_factory=threading.Event)
+    state: str = 'writing'
+
+
+def _record(root):
+    from .publication import FILENAME
+    try:
+        st = os.stat(os.path.join(root, FILENAME), follow_symlinks=False)
+    except OSError:
+        return None
+    return _pending(root, (st.st_ino, st.st_size, st.st_mtime_ns))
+
+
+@lru_cache(maxsize=64)
+def _pending(root, stamp):
+    from .publication import _read
+    row = _read(Path(root))
+    if row and row.get('phase') == 'map_ready' and isinstance(row.get('remaining'), dict):
+        return row
+    return None
+
+
+def _start(root, checkpoint=None, *, retry=False):
+    """Under _lock. An interrupted tail starts from the durable map, not a pickle."""
+    run = _active.get(root)
+    if run and not run.done.is_set():
+        return run
+    record = _record(root)
+    if not record or record['build_id'] in _reserved:
+        return None
+    if run and run.build == record['build_id'] and not retry:
+        return run
+    run = _Run(record['build_id'], ['goods', 'arms', 'cities', 'vault', 'books', 'checks'])
+    _active[root] = run
+    _queue.submit(_publish, root, record, run, checkpoint)
+    return run
+
+
+def status(directory, action=None):
+    root = os.path.realpath(directory)
+    with _lock:
+        run = _start(root, retry=action == 'resume')
+        if not run:
+            return {'state': 'complete'}
+        if action == 'pause' and not run.done.is_set():
+            run.stop.set()
+            run.state = 'stopping'
+        return {'state': run.state, 'pending': list(run.pending)}
+
+
+def needed(path):
+    """Leave the map, its numerical tools and inspection off the library queue."""
+    suffix = path.split('/', 4)[4] if path.count('/') >= 4 else ''
+    section, _, relative = suffix.partition('/')
+    if section == 'file':
+        from urllib.parse import unquote
+        from .data_sheets import managed
+        name = unquote(relative)
+        return not managed(name) and name not in {'world_data.npz', 'world_features.geojson',
+                                                  'hydrology_graph.json', 'world_config.json'}
+    return section in {
+        'export', 'download', 'backup', 'codex', 'vault', 'arms', 'flags', 'plates',
+        'town-plans', 'town-plan', 'town-services', 'manuscript', 'gazetteer',
+        'trade-flows', 'checks', 'handbooks', 'markets', 'goods', 'worldbook',
+        'realm-dashboard', 'atlas', 'author-pages', 'places', 'lore', 'economy',
+    }
+
+
+def wait(directory):
+    """Consumers call before taking a folder lease: sealing needs the writer lease."""
+    root = os.path.realpath(directory)
+    with _lock:
+        run = _start(root, retry=True)
+    if run:
+        run.done.wait()
+        return run.state == 'complete'
+    return True
+
+
+def _publish(root, record, run, checkpoint):
+    from . import publication
+    from .folder_access import reading
+    from .custom_biomes import world_biomes
+    from .markets import world_goods
+    from .low_memory import saved_worker_policy
+    from .names import installed_tongues
+    from .tongues import specs_from_world_dir
+
+    def completed(name):
+        with _lock:
+            if name in run.pending:
+                run.pending.remove(name)
+
+    try:
+        with reading(root):
+            current = _record(root)
+            if not current or current['build_id'] != run.build:
+                raise CancelledError()
+            if run.stop.is_set():
+                raise CancelledError()
+            with world_goods(root), world_biomes(root), saved_worker_policy(root), \
+                    installed_tongues(specs_from_world_dir(root)):
+                checks = _products(root, current['remaining'], checkpoint, run.stop.is_set, completed)
+        # Never promote an old worker's output over a newer revision.
+        publication.finish(root, validated=lambda: checks, continuation=run.build)
+        from .deposits import keep
+        try:
+            keep(root)
+        except (OSError, ValueError, TypeError):
+            _log.warning('Could not retain deposits for %s', root)
+    except CancelledError:
+        run.state = 'paused'
+    except Exception:
+        _log.exception('Could not finish the library for %s', root)
+        run.state = 'failed'
+    else:
+        run.state = 'complete'
+    finally:
+        with _lock:
+            if run.state == 'complete':
+                _active.pop(root, None)
+            run.done.set()
+
+
+def _products(root, plan, checkpoint, cancelled, completed):
+    from . import city_plans, flags, heraldry, provinces
+    from .codex import build_codex_vault
+    from .generation_performance import current_limit
+    from .handbook import build_handbooks
+    from .lore_override import get_lore_overrides
+    from .manifest import atomic_write_json, load_json
+    from .override import _reckon_goods
+    from .scientific_validation import publication_checks
+
+    summary_path = os.path.join(root, 'world_summary.json')
+    stats = load_json(summary_path)
+    lore, names = stats['lore'], stats['names']
+    seed = int(plan['seed'])
+    updates = {}
+    reports = []
+
+    def goods():
+        # Other workers read the initial snapshot. Don't mutate it under them.
+        import copy
+        fresh = copy.deepcopy(lore)
+        _reckon_goods(root, fresh, dict(stats), provinces.read(root)['realms'], names,
+                      get_lore_overrides(root), float(plan['radius']), plan.get('held_counts'))
+        updates['lore'] = fresh
+
+    def arms():
+        updates['arms'] = heraldry.summary_rows(heraldry.write(root, lore=lore, summary=stats, seed=seed))
+        updates['flags'] = flags.write(root, lore)
+
+    def cities():
+        if plan['cities']:
+            updates['city_plans'] = city_plans.build_city_plans(
+                root, names=names, cradles=stats.get('cradles', []),
+                secondary=stats.get('secondary_centres', []), towns=stats.get('towns', []),
+                realms=lore.get('realms', []), fields=city_plans.saved_city_fields(root),
+                seed=int(plan['story_seed']), stop=cancelled)
+
+    def summary():
+        stats.update(updates)
+        atomic_write_json(summary_path, stats)
+
+    def vault():
+        build_codex_vault(root, stats['lore'], stats)
+
+    def books():
+        build_handbooks(root, stats['lore'], stats)
+
+    def checks():
+        reports.append(publication_checks(root))
+
+    products = [
+        Product('cities', ('land', 'elevation', 'water', 'canopy', 'realms', 'names', 'towns'), cities),
+        Product('goods', ('ground', 'resources', 'transport', 'realms', 'names', 'lore'), goods),
+        Product('arms', ('lore', 'realms'), arms),
+        Product('summary', ('goods', 'arms', 'cities'), summary),
+        Product('vault', ('summary', 'names', 'cities', 'arms'), vault),
+        Product('books', ('summary', 'names', 'realms', 'goods'), books),
+        Product('checks', ('summary', 'vault', 'ground', 'water', 'transport'), checks),
+    ]
+    if checkpoint is not None:
+        products.insert(0, Product('checkpoint', ('ground', 'water', 'realms'), lambda: checkpoint(root)))
+    run_products(products, inputs={'land', 'elevation', 'water', 'canopy', 'realms', 'names',
+                                   'towns', 'ground', 'resources', 'transport', 'lore'},
+                 cancelled=cancelled, completed=completed, workers=max(1, min(3, current_limit())))
+    return reports[0]

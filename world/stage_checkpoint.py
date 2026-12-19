@@ -1369,11 +1369,26 @@ def _physiography_digest(path: str) -> Optional[List[Any]]:
 
 def _output_stats(out_dir: str) -> Dict[str, Optional[List[int]]]:
     names = list(SIMULATION_OUTPUTS)
+    from .data_sheets import info
+    if info(out_dir):
+        # A first view must never invalidate the simulation checkpoint.
+        names = [name for name in names if not name.endswith('.png')]
+    else:
+        names.extend(_wind_outputs(out_dir))
+    return _output_stamps(out_dir, names)
+
+
+def _wind_outputs(out_dir):
+    names = []
     try:
         names += sorted(name for name in os.listdir(out_dir)
                         if name.startswith(SIMULATION_OUTPUT_PREFIXES))
     except OSError:
         pass
+    return names
+
+
+def _output_stamps(out_dir, names):
     out: Dict[str, Optional[List[int]]] = {}
     for name in names:
         if name == "physiography.json":

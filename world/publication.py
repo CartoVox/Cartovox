@@ -64,7 +64,7 @@ def _safe_path(root: Path, relative: str) -> Path:
     return current
 
 
-def _inventory(root: Path) -> list[str]:
+def _inventory(root: Path, *, deferred=False) -> list[str]:
     names = {name for name in RECORD_FILES if os.path.lexists(root / name)}
     names.update(entry.name for entry in root.iterdir() if _MAP.fullmatch(entry.name))
     for relative in GENERATED_FOLDERS:
@@ -81,6 +81,11 @@ def _inventory(root: Path) -> list[str]:
             dirs[:] = [name for name in dirs if name != "retired" and not name.startswith(".")]
             names.update((Path(parent) / name).relative_to(root).as_posix()
                          for name in files if not name.startswith("."))
+    if deferred:
+        # Optional regenerated sheets can appear or be evicted without
+        # invalidating the original, signed numerical inputs.
+        from .data_sheets import managed
+        names = {name for name in names if not managed(name)}
     from .storage import classify_path
     return sorted(name for name in names if classify_path(name) != "derived_cache")
 
@@ -122,7 +127,7 @@ def verify(world_dir: str | Path, record: dict | None = None) -> dict:
     if not required.issubset(files):
         return {"verified": False, "reason": "The build record does not cover required outputs"}
     try:
-        current = set(_inventory(root))
+        current = set(_inventory(root, deferred=record.get("deferred_maps") is True))
         changed = [name for name, digest in files.items() if name in current
                    and _fingerprint(_safe_path(root, name)) != digest]
         missing = sorted(set(files) - current)
@@ -140,6 +145,11 @@ def begin(world_dir: str | Path) -> dict:
     """Persist the incomplete state before any generated file can change."""
     root = Path(world_dir)
     previous = prior = _read(root)
+    if prior and prior.get('phase') == 'map_ready':
+        from .publication_work import wait
+        if not wait(root):
+            raise ValueError("Cannot start a rebuild before the previous publication finishes")
+        previous = prior = _read(root)
     # Only one prior completed snapshot is needed, not an ever-growing chain.
     if previous and previous.get("phase") != "complete":
         previous = previous.get("previous")
@@ -298,8 +308,27 @@ def _validation_failure_message(checks: list[dict]) -> str:
     return message[:2400]
 
 
+def map_ready(world_dir, remaining):
+    """Durably hand off an openable map. Never call this a verified build.
+
+    All inputs to the remaining products are already on disk. Retain the
+    rollback copy until the second part has actually passed its checks.
+    """
+    root = Path(world_dir)
+    record = _read(root)
+    if not record or record.get('phase') != 'writing':
+        raise RuntimeError("Map publication was not prepared")
+    for name in ('world_data.npz', 'world_config.json', 'world_summary.json',
+                 'world_lore.json', 'atlas_source.json', 'hydrology_graph.json'):
+        if not _safe_path(root, name).is_file():
+            raise ValueError(f"Map publication lacks {name}")
+    record.update(phase='map_ready', map_at=time.time(), remaining=remaining, deferred_maps=True)
+    atomic_write_json(str(root / FILENAME), record)
+    return record['build_id']
+
+
 def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = True,
-           validated=None) -> dict:
+           validated=None, continuation=None) -> dict:
     """Validate and seal final outputs before the job can report completion.
 
     ``validated``, when given, is a call that returns this world's
@@ -313,7 +342,10 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
     # short verification/recording phase so their outputs cannot race the seal.
     with moving(str(root)):
         record = _read(root)
-        if not record or record.get("phase") not in {"preparing", "writing"}:
+        if continuation is not None:
+            if not record or record.get("phase") != "map_ready" or record.get("build_id") != continuation:
+                raise RuntimeError("This map was superseded by another publication")
+        elif not record or record.get("phase") not in {"preparing", "writing"}:
             raise RuntimeError("The world publication journal was not prepared")
         required = {"world_config.json"}
         if numerical:
@@ -358,7 +390,7 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
                 # with an unrelated exception while attempting to explain it.
                 message += f"; Could not save failure details: {type(error).__name__}"
             raise ValueError(message)
-        files = {name: _fingerprint(_safe_path(root, name)) for name in _inventory(root)}
+        files = {name: _fingerprint(_safe_path(root, name)) for name in _inventory(root, deferred=continuation is not None)}
         completed = {
             "schema_version": SCHEMA_VERSION, "phase": "complete",
             "build_id": record["build_id"], "started_at": record["started_at"],
@@ -374,6 +406,8 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
                                                 and row["evidence"].get("failure_kind") == "physical_contradiction"]}
                            if validation else None),
         }
+        if continuation is not None:
+            completed.update(map_at=record["map_at"], deferred_maps=True)
         if record.get("retired_outputs"):
             completed["retired_outputs"] = dict(record["retired_outputs"])
         atomic_write_json(str(root / FILENAME), completed)
@@ -387,7 +421,7 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
 def last_completed_build_id(world_dir: str | Path) -> str | None:
     """Revision provenance only; this cheap lookup is not an integrity check."""
     record = _read(Path(world_dir))
-    if record and record.get("phase") == "complete":
+    if record and record.get("phase") in {"complete", "map_ready"}:
         return record.get("build_id")
     return None
 
@@ -398,6 +432,13 @@ def recover(world_dir: str | Path) -> dict:
     from . import publication_rollback
     root = Path(world_dir)
     record = _read(root)
+    if record and record.get("phase") == "map_ready" and isinstance(record.get("remaining"), dict):
+        # A quit between the map handoff and the job recording its revision.
+        # The head read restarts the tail. This is not a validation seal.
+        if all(_safe_path(root, name).is_file() for name in
+               ("world_data.npz", "world_config.json", "world_summary.json", "world_lore.json",
+                "atlas_source.json", "hydrology_graph.json")):
+            return {"verified": False, "map_ready": True, "build_id": record["build_id"]}
     result = verify(root, record)
     if result["verified"]:
         publication_rollback.discard(root)
