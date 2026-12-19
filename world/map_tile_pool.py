@@ -13,9 +13,8 @@ The pool:
 * is enabled by the server only (:func:`enable`); scripts and tests that
   call ``render_tile`` draw in their own process as before;
 * is started for a world when it is opened or its build finishes
-  (:func:`target`): one worker keeps the world's drawn parts if they are not
-  kept (world/kept_answers.py), then every worker loads the source, so the
-  first tile of the first zoom finds it loaded;
+  (:func:`target`): one worker prepares the source. Every worker maps the
+  same read-only planes, keeping only drawing state and small arrays private;
 * draws, on workers the author's tiles leave idle, the tiles they are most
   likely to ask for next (:meth:`TilePool.observe`): the opening view's
   levels, then around and under what was last asked for. An author's tile
@@ -25,7 +24,7 @@ The pool:
   worker cannot start or dies (``BrokenProcessPool``), so a tile is never
   refused for the pool's sake.
 
-``CARTOVOX_MAP_WORKERS`` sets the worker count (0: no pool), for measuring.
+``CARTOVOX_MAP_WORKERS`` caps the worker count (0: no pool), for measuring.
 """
 from __future__ import annotations
 
@@ -35,6 +34,7 @@ import json
 import math
 import os
 import pickle
+import tempfile
 import threading
 import time
 import traceback
@@ -159,13 +159,17 @@ def _worker_draw(plan) -> int:
     return os.getpid()
 
 
-def _worker_prepare(world_dir: str, gather: Optional[int]) -> int:
+def _worker_prepare(world_dir: str, gather: Optional[int], shared=None) -> int:
     """Load ``world_dir``'s tile source in this worker; with ``gather``, then
     wait until that many preparations have begun, so each worker of the
     pool takes exactly one."""
     try:
         from . import map_tiles
-        map_tiles.warm_source(world_dir, PRIMED_LEVELS)
+        if shared is not None:
+            from .shared_tile_source import install
+            install(*shared)
+        else:
+            map_tiles.warm_source(world_dir, PRIMED_LEVELS)
     except BaseException as exc:  # noqa: BLE001
         raise _carried(exc) from None
     finally:
@@ -194,13 +198,13 @@ def pool_size(cells: int, *, cpus: int, available: int, total: int,
     :data:`TOTAL_SHARE` of what is installed, and within Settings'
     allowance). 0 for no pool: fewer than two workers would draw no faster
     than the server."""
+    wanted = min(MAX_WORKERS, int(cpus) - SPARE_CORES)
     if setting.strip():
         try:
-            return max(0, min(64, int(setting)))
+            wanted = min(wanted, int(setting))
         except ValueError:
             pass
     from .generation_performance import RESERVE_BYTES
-    wanted = min(MAX_WORKERS, int(cpus) - SPARE_CORES)
     if wanted < 2 or available <= 0:
         return 0
     spare = max(0, int(available) - max(RESERVE_BYTES, int(available) // 5))
@@ -225,8 +229,6 @@ def machine_pool_size(world_dir: str, held: int = 0) -> int:
     """:func:`pool_size` on this machine now; ``held`` is memory the pool's
     current workers hold, which a new pool would replace."""
     setting = os.environ.get(ENV, "")
-    if setting.strip():
-        return pool_size(0, cpus=1, available=0, total=0, setting=setting)
     from .low_memory import PROFILE, saved_profile
     try:
         if saved_profile(world_dir) == PROFILE:
@@ -240,8 +242,10 @@ def machine_pool_size(world_dir: str, held: int = 0) -> int:
     from .performance import allowance_bytes, usable_cpus
     from .plate_memory import machine_memory
     available, total = machine_memory()
-    return pool_size(_cells(world_dir), cpus=usable_cpus(), available=available + held,
-                     total=total, allowance=allowance_bytes())
+    from .generation_performance import physical_cores
+    return pool_size(_cells(world_dir), cpus=min(physical_cores(), usable_cpus()),
+                     available=available + held, total=total, allowance=allowance_bytes(),
+                     setting=setting)
 
 
 # ---------------------------------------------------------------------------
@@ -459,6 +463,21 @@ class TilePool:
         from concurrent.futures.process import BrokenProcessPool
         try:
             with self._preparing:
+                self.stats["shared_bytes"] = 0
+                if size > 1 and self._executor_for is self._spawn_executor and self._gathered is not None:
+                    try:
+                        from .shared_tile_source import write
+                        with tempfile.NamedTemporaryFile(prefix="cartovox-tiles-") as file:
+                            snapshot = executor.submit(write, world, PRIMED_LEVELS, file.name).result()
+                            if snapshot is not None:
+                                self._load_all(executor, world, size, (file.name, snapshot))
+                                self.stats["shared_bytes"] = os.fstat(file.fileno()).st_size
+                                return
+                    except BrokenProcessPool:
+                        raise
+                    except Exception as exc:
+                        # E.g. the temporary volume is full. Keep tiles available.
+                        self._log(f"[map] loading independent tile sources: {exc}")
                 from .kept_answers import arrays_held
                 from .map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION
                 from .flat_library import is_flat_world
@@ -466,15 +485,7 @@ class TilePool:
                     # One worker makes the drawn parts (8 s of a Full world
                     # after an update); the rest read them back.
                     executor.submit(_worker_prepare, world, None).result()
-                gathered = self._gathered
-                if gathered is None:
-                    futures = [executor.submit(_worker_prepare, world, None) for _ in range(size)]
-                else:
-                    target = gathered.value + size
-                    futures = [executor.submit(_worker_prepare, world, target)
-                               for _ in range(size)]
-                for future in futures:
-                    future.result()
+                self._load_all(executor, world, size)
         except BrokenProcessPool as exc:
             self._broke(executor, exc)
         except Exception as exc:  # noqa: BLE001 - each tile loads the source itself
@@ -484,6 +495,14 @@ class TilePool:
                 self._busy -= size
                 ready.set()
                 self._cond.notify_all()
+
+    def _load_all(self, executor, world, size, shared=None):
+        gathered = self._gathered
+        target = gathered.value + size if gathered is not None else None
+        futures = [executor.submit(_worker_prepare, world, target, shared)
+                   for _ in range(size)]
+        for future in futures:
+            future.result()
 
     def _opening_tiles(self, world: str) -> list:
         """The tiles of the relief's opening levels, centre out, in the

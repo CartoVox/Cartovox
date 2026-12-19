@@ -122,6 +122,7 @@ def test_workers_draw_the_same_bytes_as_the_server(world, installed):
     pool = installed(map_tile_pool.TilePool(size_for=lambda _world, _held: 2))
     pool.warm_ahead = False
     assert pool.target(str(world)) and pool.wait_ready(120)
+    assert pool.stats["shared_bytes"] >= 96 * 48 * 4
     for view, level, x, y in tiles:
         png = map_tiles.render_tile(str(world), view, level, x, y)
         assert (png.read_bytes(), png.with_suffix(".json").read_bytes()) == here[(view, level, x, y)]
@@ -389,7 +390,11 @@ def test_pool_size_leaves_cores_and_memory():
     # Settings' memory allowance, and the measuring override.
     assert map_tile_pool.pool_size(cells, cpus=24, available=64 * gb, total=64 * gb,
                                    allowance=3 * each) == 3
-    assert map_tile_pool.pool_size(cells, cpus=1, available=0, total=0, setting="5") == 5
+    assert map_tile_pool.pool_size(cells, cpus=1, available=0, total=0, setting="5") == 0
+    assert map_tile_pool.pool_size(cells, cpus=8, available=16 * gb, total=32 * gb,
+                                   setting="5") == 5
+    assert map_tile_pool.pool_size(cells, cpus=8, available=16 * gb, total=32 * gb,
+                                   allowance=2 * each, setting="8") == 2
     assert map_tile_pool.pool_size(cells, cpus=24, available=64 * gb, total=64 * gb,
                                    setting="0") == 0
 
@@ -414,3 +419,26 @@ def test_a_large_pool_reserves_cpu_for_non_map_work_between_tile_requests():
     for size, speculative in ((1, 1), (2, 1), (3, 2), (12, 2)):
         pool._size = size
         assert pool._warm_slots() == speculative
+
+
+def test_prepared_buffers_remain_read_only_and_live_after_unlink(world, tmp_path):
+    import tempfile
+    from world import shared_tile_source
+    with tempfile.NamedTemporaryFile(dir=tmp_path) as file:
+        snapshot = shared_tile_source.write(str(world), (1,), file.name)
+        shared_tile_source.install(file.name, snapshot)
+        first = map_tiles._SOURCES[snapshot[0]]
+        shared_tile_source.install(file.name, snapshot)
+        second = map_tiles._SOURCES[snapshot[0]]
+    np.testing.assert_array_equal(first.elevation, second.elevation)
+    assert first.level_run_lock is not second.level_run_lock
+    assert first.level_runs is not second.level_runs
+    with pytest.raises(ValueError):
+        first.elevation[0, 0] = 33
+    assert not second.land_side.flags.writeable
+
+
+def test_small_machine_override_cannot_exceed_free_memory(monkeypatch, world):
+    monkeypatch.setenv(map_tile_pool.ENV, "12")
+    monkeypatch.setattr("world.plate_memory.machine_memory", lambda: (2 * 1024**3, 8 * 1024**3))
+    assert map_tile_pool.machine_pool_size(str(world)) == 0
