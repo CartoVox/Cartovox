@@ -85,7 +85,7 @@ def _inventory(root: Path, *, deferred=False) -> list[str]:
         # Optional regenerated sheets can appear or be evicted without
         # invalidating the original, signed numerical inputs.
         from .data_sheets import managed
-        names = {name for name in names if not managed(name)}
+        names = {name for name in names if not managed(name) and not name.startswith('plates/')}
     from .storage import classify_path
     return sorted(name for name in names if classify_path(name) != "derived_cache")
 
@@ -101,6 +101,19 @@ def _fingerprint(path: Path) -> str:
     if signature(before) != signature(after):
         raise OSError(f"Publication output changed while being checked: {path.name}")
     return digest.hexdigest()
+
+
+def _product_digest(root, name, deferred):
+    path = _safe_path(root, name)
+    if deferred and name == "world_summary.json":
+        # The atlas can be drawn, interrupted and resumed after sealing.
+        # Its own source stamps cover those two fields. Still protect all
+        # other summary fields, especially the inputs to lazy products.
+        summary = load_json(path)
+        for key in ("atlas_plates", "atlas_render"):
+            summary.pop(key, None)
+        return hashlib.sha256(json.dumps(summary, sort_keys=True).encode()).hexdigest()
+    return _fingerprint(path)
 
 
 def verify(world_dir: str | Path, record: dict | None = None) -> dict:
@@ -129,7 +142,7 @@ def verify(world_dir: str | Path, record: dict | None = None) -> dict:
     try:
         current = set(_inventory(root, deferred=record.get("deferred_maps") is True))
         changed = [name for name, digest in files.items() if name in current
-                   and _fingerprint(_safe_path(root, name)) != digest]
+                   and _product_digest(root, name, record.get("deferred_maps") is True) != digest]
         missing = sorted(set(files) - current)
         added = sorted(current - set(files))
     except (OSError, ValueError, TypeError) as error:
@@ -390,7 +403,8 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
                 # with an unrelated exception while attempting to explain it.
                 message += f"; Could not save failure details: {type(error).__name__}"
             raise ValueError(message)
-        files = {name: _fingerprint(_safe_path(root, name)) for name in _inventory(root, deferred=continuation is not None)}
+        files = {name: _product_digest(root, name, continuation is not None)
+                 for name in _inventory(root, deferred=continuation is not None)}
         completed = {
             "schema_version": SCHEMA_VERSION, "phase": "complete",
             "build_id": record["build_id"], "started_at": record["started_at"],
@@ -443,7 +457,7 @@ def recover(world_dir: str | Path) -> dict:
     if result["verified"]:
         publication_rollback.discard(root)
         return result
-    if record and record.get("phase") in {"preparing", "writing"}:
+    if record and record.get("phase") in {"preparing", "writing", "map_ready"}:
         # An exit while the build wrote, or while its files were being put
         # back, leaves the kept copy: finish putting the world back as it was.
         if _roll_back(root, record):

@@ -160,3 +160,76 @@ def test_demand_draw_is_single_flight_keyed_and_safe_after_eviction(tmp_path, mo
     assert rendered == [name]*3
     data_sheets.ensure(path, '../other')
     assert not (tmp_path/'other').exists()
+
+
+def test_drawing_the_atlas_keeps_the_seal_but_changing_ground_breaks_it(tmp_path):
+    from world import publication
+    from world.manifest import atomic_write_json
+
+    root = tmp_path/'build'
+    key = map_files(root)
+    publication.map_ready(root, {'seed': 42})
+    publication.finish(root, continuation=key, validated=passed)
+    (root/'plates').mkdir()
+    (root/'plates'/'world.webp').write_bytes(b'map')
+    path = str(root/'world_summary.json')
+    atomic_write_json(path, {'seed': 42, 'atlas_render': {'complete': True}, 'atlas_plates': [{}]})
+    assert publication.verify(root)['verified']
+    atomic_write_json(path, {'seed': 41})
+    assert not publication.verify(root)['verified']
+
+
+def test_first_view_keeps_only_matching_intact_plate_pairs(tmp_path, monkeypatch):
+    from pathlib import Path
+    from world import data_sheets, deferred_atlas
+    from world.publication_reuse import PublicationReuse
+
+    root = tmp_path/'world'
+    (root/'plates').mkdir(parents=True)
+    named, bare = (root/'plates'/f'{name}.webp' for name in ('world', 'bare'))
+    draws = []
+
+    def render(*args, companion_path, expected, **_):
+        draws.append(expected)
+        for path in (Path(args[7]), Path(companion_path)):
+            path.write_bytes(path.name.encode())
+
+    monkeypatch.setattr(deferred_atlas, '_render_published', render)
+
+    def open_atlas(labels):
+        cache = PublicationReuse(root, name='deferred-plates')
+        deferred_atlas._cached_plate(*([None]*7), str(named), cache=cache,
+                                     plate={'width_px': 1000}, quality='draft',
+                                     expected={'labels': labels}, companion_path=str(bare))
+        assert named.read_bytes() == b'world.webp' and bare.read_bytes() == b'bare.webp'
+        data_sheets.retire_plates(root)
+        assert not named.exists() and not bare.exists()
+
+    open_atlas('north')
+    open_atlas('north')
+    assert len(draws) == 1
+    (root/'plates'/'retired'/bare.name).write_bytes(b'damaged')
+    open_atlas('north')
+    open_atlas('south')
+    assert len(draws) == 3
+
+
+def test_first_analytical_view_requests_axes_but_catalogue_draws_nothing(tmp_path, monkeypatch):
+    import json
+    from studio_routes.world_reference_reads import get_maps
+    from world import data_sheets, map_frame
+    from world.map_catalog import _view_row
+
+    root = tmp_path/'world'
+    map_files(root)
+    name = '16_tidal_range.png'
+    (root/'world_summary.json').write_text(json.dumps({'data_sheets': {'keys': {name: 'one'}}}))
+    requests = []
+    monkeypatch.setattr(data_sheets, 'ensure', lambda _, file: requests.append(file))
+    row = _view_row('world', str(root), {'id': 'tides', 'filename': name, 'framed': True})
+    assert row['sheet_on_demand'] and row['frame_on_demand'] == name and not requests
+    monkeypatch.setattr(map_frame, 'plate_frame', lambda *_: {'width': 0.95})
+    response = get_maps('world', str(root), {'part': ['frame'], 'file': [name]}, {})
+    assert response.body == {'geo_frame': {'width': 0.95}}
+    assert requests == [name]
+    assert get_maps('world', str(root), {'part': ['frame'], 'file': ['../other']}, {}).status == 400

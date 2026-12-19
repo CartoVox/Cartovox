@@ -33,7 +33,9 @@
        sheet) have none and show their own colours instead. Shared with the
        command palette (atlas-command.js). */
     function thumbnailUrl(worldId, view) {
-      if (!worldId || !view || view.available === false) return '';
+      // A thumbnail must not commission a full analytical sheet just
+      // because its layer scrolled into the list.
+      if (!worldId || !view || view.available === false || view.sheet_on_demand) return '';
       const url = String(view.url || '');
       const file = /\/file\/([^?/#]+\.(?:png|webp|jpe?g))(?:[?#]|$)/i.exec(url)?.[1] || '';
       const dynamic = /\/dynamic-map\?(?:[^#]*&)?view=([a-z0-9_]+)/.exec(url)?.[1] || '';
@@ -1656,6 +1658,29 @@
         view = KeyView.display(state, view?.source_view || view);
         context.cancelMapDetailRequest?.();
         const worldId = state.activeWorldId;
+        // Framed analytical sheets include a title and a colour bar.
+        // Get the axes before installing the first camera or pointer hit test.
+        if (view.frame_on_demand && !view.key_mode && request) {
+          const path = `/api/worlds/${encodeURIComponent(worldId)}/maps?part=frame&file=${encodeURIComponent(view.frame_on_demand)}`;
+          const image = elements.activeMapImg;
+          if (image) setMapFiltering(image, true);
+          const current = () => displayTicket === displayVersion && state.activeWorldId === worldId;
+          request(path).then(response => {
+            if (!response.ok) throw new Error(response.statusText);
+            return response.json();
+          }).then(({ geo_frame }) => {
+            if (!current()) return;
+            delete view.frame_on_demand;
+            view.geo_frame = geo_frame;
+            displayMapView(view, previous, camera);
+          }).catch(() => {
+            if (!current()) return;
+            if (image) setMapFiltering(image, false);
+            if (elements.activeMapViewDescription) elements.activeMapViewDescription.textContent =
+              t('The map file could not be reached. Restart CartoVox if needed, then select this layer again.');
+          });
+          return;
+        }
         const keepCamera = displayedWorld === worldId && camera
           && node('map-keep-view')?.checked !== false
           && previous?.layout === 'world-map' && view.layout === 'world-map'

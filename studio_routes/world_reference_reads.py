@@ -855,6 +855,14 @@ def get_maps(world_id: str, world_dir: str, query: Query,
         # Kept by the saved files it is drawn from (world/kept_answers.py):
         # the World map waits for it before its first picture.
         part = (query.get("part") or [""])[0]
+        if part == "frame":
+            from world.data_sheets import FILES, ensure
+            from world.map_frame import plate_frame
+            name = (query.get("file") or [""])[0]
+            if name not in FILES:
+                return JsonResponse(error_body(Text("Invalid path")), 400)
+            ensure(world_dir, name)
+            return JsonResponse({"geo_frame": plate_frame(world_dir, name)})
         if part == "warm":
             from world.jobs import MEMORY_GATE, REGISTRY
             from world.kept_answers import held

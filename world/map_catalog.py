@@ -2061,6 +2061,7 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
     row["_framed"] = bool(definition.get("framed"))
     candidates = definition.get("filenames") or (definition["filename"],)
     filename = _first_existing(world_dir, candidates)
+    on_demand = not filename
     if not filename:
         from .data_sheets import available as drawable
         filename = next((name for name in candidates if drawable(world_dir, name)), None)
@@ -2133,7 +2134,11 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
     # that also carries a title, tick labels and a colour bar. Saying where
     # that box is stops the dashboard from spreading longitude across the
     # margins. Absent means "the whole raster", which is what a plate wants.
-    if definition.get("framed") and served_file:
+    if served_file and on_demand:
+        row["sheet_on_demand"] = True
+        if definition.get("framed") and definition.get("layout", "world-map") == "world-map":
+            row["frame_on_demand"] = served_file
+    elif definition.get("framed") and served_file:
         frame = plate_frame(world_dir, served_file)
         if frame:
             row["geo_frame"] = frame

@@ -54,6 +54,47 @@ def _render_published(*args, expected, world_dir, **kwargs):
                     atlas.PLATE_AUDITS[target] = audit
 
 
+def _cached_plate(*args, cache, plate, quality, **kwargs):
+    """A previous revision's plate may still match this frame and lettering.
+
+    Only ever promote our own checked output paths, never paths from the
+    cache. A missing, partial or modified pair is redrawn together.
+    """
+    if cache is None:
+        return _render_published(*args, **kwargs)
+    from .publication import _safe_path
+
+    paths = [path for path in (args[7], kwargs.get('companion_path')) if path]
+    files = [os.path.relpath(path, cache.root).replace(os.sep, '/') for path in paths]
+    retired = ['plates/retired/' + os.path.basename(path) for path in paths]
+    for name in files + retired:
+        _safe_path(cache.root, name)
+    product = files[0]
+    key = cache.key((kwargs['expected'], plate, quality, kwargs.get('subject')))
+    row = cache.old.get(product)
+    if isinstance(row, dict) and isinstance(row.get('files'), dict):
+        # Retirement moves a live pair together; check its *current* bytes.
+        if set(row['files']) == set(files):
+            cache.old[product] = dict(row, files={old: row['files'][new]
+                                                  for old, new in zip(retired, files)})
+        if cache.can_keep(product, key, retired):
+            for old, path in zip(retired, paths):
+                replace_file(str(cache.root / old), path)
+                drop_png_twin(path)
+                if audit := (row.get('audits') or {}).get(os.path.basename(path)):
+                    atlas.PLATE_AUDITS[path] = audit
+        else:
+            _render_published(*args, **kwargs)
+    else:
+        _render_published(*args, **kwargs)
+    cache.record(product, key, files)
+    if product in cache.next:
+        cache.next[product]['audits'] = {
+            os.path.basename(path): _plain(atlas.PLATE_AUDITS[path])
+            for path in paths if path in atlas.PLATE_AUDITS}
+    cache.save()
+
+
 def _plain(value: Any) -> Any:
     if isinstance(value, np.ndarray):
         return value.tolist()
@@ -363,6 +404,11 @@ def render_deferred_atlas(
     fantasy = inputs["fantasy"]
     tectonics = inputs["tectonics"]
     names = inputs["names"]
+    cache = None
+    if summary.get('data_sheets'):
+        from .publication_reuse import PublicationReuse
+        cache = PublicationReuse(world_dir, name='deferred-plates')
+        cache.next.update(cache.old)
     completed = []
     still_deferred = []
     plates_dir = os.path.join(world_dir, "plates")
@@ -413,9 +459,9 @@ def render_deferred_atlas(
         output_path = paths["named"] or paths["unlabelled"]
         companion_path = paths["unlabelled"] if paths["named"] else None
         try:
-            _render_published(
+            _cached_plate(
                 grid, cfg, elevation, land, hydrology, biome_id, canopy,
-                output_path, civ=civilization, fantasy=fantasy,
+                output_path, cache=cache, plate=plate, quality=quality, civ=civilization, fantasy=fantasy,
                 settle=settlement, tec=tectonics, names=names,
                 region=tuple(plate.get("region") or (-90, 90, -180, 180)),
                 width_px=plate["width_px"],

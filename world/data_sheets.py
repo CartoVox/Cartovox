@@ -139,6 +139,7 @@ def plan(ctx, sim, names):
     """Compute keys without drawing. Retire stale legacy sheets at the commit
     boundary so even a consumer which checks existence can't read old pixels.
     """
+    from . import stage_checkpoint
     from .publication_reuse import ground_inputs
     reuse = PublicationReuse(ctx.out_dir, name='data-maps')
     ground = ground_inputs(ctx, sim)
@@ -152,18 +153,27 @@ def plan(ctx, sim, names):
         options = {k: v for k, v in ground.items() if k != 'ground'}
 
         def record(product, files, inputs, draw, beside=False):
-            key = reuse.key({'map': product, 'render': options, 'land': sim.land, 'inputs': inputs()})
+            try:
+                key = reuse.key({'map': product, 'render': options, 'land': sim.land, 'inputs': inputs()})
+            except (TypeError, ValueError):
+                # A new renderer input that cannot be fingerprinted must
+                # force a miss, never fail the build or reuse stale pixels.
+                import uuid
+                key = uuid.uuid4().hex
             keys.update(dict.fromkeys(files, key))
 
         recipes(record, ctx.grid, ctx.out_dir, sim.land, sim.elev, sim.tec, sim.clim, sim.hyd,
                 sim.glacial, sim.biome_id, sim.aridity)
     for name in FILES:
         keys.setdefault(name, ground_key)
-    people = reuse.key((ground_key, names, sim.settle.roads, sim.civ.suitability,
-                        getattr(sim.settle, 'railways', []), getattr(sim.settle, 'sea_lanes', []),
-                        getattr(sim.settle, 'forts', []), getattr(sim.fant, 'regions', [])))
-    for name in ('12_civilisation.png', '20_landmarks_routes.png'):
-        keys[name] = people
+    from .sheet_style import SUITABILITY_STOPS
+    people = reuse.key(dict(
+        ground=ground_key, names=names, palette=SUITABILITY_STOPS,
+        civ={key: getattr(sim.civ, key, None) for key in ('suitability', 'towns', 'secondary', 'cradles')},
+        settlement={key: getattr(sim.settle, key, None) for key in stage_checkpoint.READ['Settlements']}))
+    keys['12_civilisation.png'] = people
+    keys['20_landmarks_routes.png'] = reuse.key((
+        people, {key: getattr(sim.fant, key, None) for key in stage_checkpoint.READ['Fantasy']}))
     keys['01_relief.png'] = keys['03_globes.png'] = reuse.key((ground_key, names.get('lake_sites')))
     for name in sorted(FILES):
         if not reuse.can_keep(name, keys[name], outputs(name)):
