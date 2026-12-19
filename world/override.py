@@ -1441,6 +1441,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
 #: Pipeline phases a local rebuild (world/local_rebuild.py) does not run.
 LOCAL_SKIPPED_PHASES = ("tectonics", "glaciation", "climate_final")
+#: The most moisture steps the first climate takes (epoch 250). It feeds the
+#: ice, the erosion's water and the final solve's warm start only; the
+#: finished ground is always solved again to the tier's own standard.
+FIRST_CLIMATE_MOISTURE_STEPS = 72
 
 
 def rebuild_skips(skip: Sequence[str], atlas_request: Mapping[str, Any],
@@ -2031,10 +2035,18 @@ def _simulate_water(ctx, point):
     from . import transport_kernel
     transport_logged = []
 
-    def solve_climate(height, warm_start=None, land_evaporation=None):
+    def solve_climate(height, warm_start=None, land_evaporation=None, *, first=False):
         transports = transport_kernel.applied()
+        solve_cfg = cfg
+        if first and cfg.moisture_iterations > FIRST_CLIMATE_MOISTURE_STEPS:
+            # The first climate only feeds the ice, the erosion's water and
+            # the final solve's warm start; the finished ground is solved
+            # again in full. Capped, it no longer settles fully, which moves
+            # the final rain by about 1% (land r = 0.9993, 97% of land
+            # biomes alike at Full) for half the first solve's time.
+            solve_cfg = dataclasses.replace(cfg, moisture_iterations=FIRST_CLIMATE_MOISTURE_STEPS)
         clim = Climate(
-            grid, cfg, height, land, orbital_state=selected_orbit).run(
+            grid, solve_cfg, height, land, orbital_state=selected_orbit).run(
                 progress=prog.subfn(), warm_start=warm_start,
                 land_evaporation=land_evaporation)
         if observations is not None:
@@ -2074,7 +2086,7 @@ def _simulate_water(ctx, point):
         if current_limit() > 1:
             from .dune_fields import work_out_ahead
             work_out_ahead()
-        clim, climate_zone_report, sand_air_report = solve_climate(elev)
+        clim, climate_zone_report, sand_air_report = solve_climate(elev, first=True)
         emit_preview("climate", grid=grid, elevation=elev, land=land,
                      temperature=clim.temp_annual, precipitation=clim.precip_annual)
         point.clim = clim
@@ -2341,7 +2353,10 @@ def _simulate_water(ctx, point):
     round_ground(grid, tec, glacial)
     from .climate_coupling import terrain_change, report as coupling_report
     coupling_change = terrain_change(grid, climate_ground, elev, land, cfg.lapse_rate_c_per_km)
-    recalculate_climate = not np.array_equal(climate_ground, elev)
+    # A capped first climate is never the world's: it is solved again even
+    # on unchanged ground.
+    recalculate_climate = (not np.array_equal(climate_ground, elev)
+                           or cfg.moisture_iterations > FIRST_CLIMATE_MOISTURE_STEPS)
     climate_ground = None
     first_climate = None
     if recalculate_climate:

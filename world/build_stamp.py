@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 249
+GENERATOR_EPOCH = 250
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -692,6 +692,8 @@ GENERATOR_CHANGES = (
      "Heated continents and warm tropical oceans draw cross-equatorial monsoon inflow and deep convection; Oman, Arabia and Thar stay dry."),
     (249, "CartoVox 1.3",
      "Deep monsoon convection stays inside the Hadley edge; inland occlusion restores Great Lakes rain without weakening monsoons or deserts."),
+    (250, "CartoVox 1.3.1",
+     "Faster builds: the first rough climate is solved more briefly, so rivers and coasts may shift slightly."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
