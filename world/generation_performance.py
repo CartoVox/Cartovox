@@ -78,13 +78,17 @@ def _windows_cores():
     buf = ctypes.create_string_buffer(size.value)
     if not query(0, buf, ctypes.byref(size)):
         return 0
+    return _performance_processors(buf.raw[:size.value])
+
+
+def _performance_processors(buf):
     classes = []
     pos = 0
-    while pos + 10 <= size.value:
+    while pos + 10 <= len(buf):
         length = int.from_bytes(buf[pos+4:pos+8], "little")
-        if length < 10 or pos + length > size.value:
+        if length < 10 or pos + length > len(buf):
             return 0
-        classes.append(buf[pos+9][0])
+        classes.append(buf[pos+9])
         pos += length
     return classes.count(max(classes)) if classes else 0
 
@@ -132,13 +136,15 @@ _BUILD = None
 _SLOTS = None
 
 
+def machine_budget():
+    from .performance import usable_cpus
+    return CoreBudget.for_machine(min(physical_cores(), usable_cpus()))
+
+
 def install_budget(cores=None):
     """Once per spawned build, before it starts any of its own pools."""
     global _BUILD, _SLOTS
-    from .performance import usable_cpus
-    if cores is None:
-        cores = min(physical_cores(), usable_cpus())
-    _BUILD = CoreBudget.for_machine(cores)
+    _BUILD = machine_budget() if cores is None else CoreBudget.for_machine(cores)
     _SLOTS = threading.BoundedSemaphore(_BUILD.side)
     return _BUILD
 
@@ -302,7 +308,11 @@ def workers_for(cfg, *, memory=None, cpus=None, limit=None):
     spare = max(0, available - baseline - max(RESERVE_BYTES, available // 5))
     per_worker = season_bytes(cfg)
     seasons = len(getattr(cfg, 'seasons', ()) or ()) or MAX_WORKERS
-    return max(1, min(requested, seasons, cpus or foreground_cores(),
+    if cpus is None:
+        # Studio preflights before the child exists. Quote the same number
+        # that the build will have available once it installs the budget.
+        cpus = foreground_cores() if _BUILD is not None else machine_budget().foreground
+    return max(1, min(requested, seasons, cpus,
                       1 + spare // per_worker))
 
 

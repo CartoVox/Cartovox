@@ -34,6 +34,7 @@ def same(left, right):
 def test_parallel_seasons_match_serial_fields_and_diagnostics(monkeypatch, terrain, samples, rotation):
     monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (48 * 1024**3, 64 * 1024**3))
     monkeypatch.setattr('os.cpu_count', lambda: 8)
+    monkeypatch.setattr('world.generation_performance.physical_cores', lambda: 8)
     serial, _ = fixture(terrain, 3.0, iterations=9)
     serial.cfg = replace(serial.cfg, climate_samples_per_year=samples, rotation_direction=rotation)
     # Rotation is established by construction, rather than changing the config afterwards.
@@ -143,6 +144,7 @@ def test_preflight_quotes_the_seasons_this_machine_would_solve_at_once(monkeypat
     from world.generation_preflight import memory_estimate, preflight, make_choices
     monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (48 * 1024**3, 64 * 1024**3))
     monkeypatch.setattr('os.cpu_count', lambda: 8)
+    monkeypatch.setattr('world.generation_performance.physical_cores', lambda: 8)
     report = preflight(cfg=CONFIG, tier='full', atlas=False, storage_path=tmp_path)
     assert report['performance']['workers'] == report['shape']['climate_workers'] == 4
     assert '4 at once' in report['performance']['text']
@@ -175,6 +177,7 @@ def test_worker_errors_are_reported_and_pool_is_closed(monkeypatch):
     import threading
     monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (48 * 1024**3, 64 * 1024**3))
     monkeypatch.setattr('os.cpu_count', lambda: 8)
+    monkeypatch.setattr('world.generation_performance.physical_cores', lambda: 8)
     climate, _ = fixture('mixed', 0, iterations=3)
     def failed(self, *args, **kwargs):
         raise ValueError('season solve failed')
@@ -205,6 +208,7 @@ def test_small_real_world_side_by_side_matches_serial_archive_lore_and_identity(
     monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path))
     monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (48 * 1024**3, 64 * 1024**3))
     monkeypatch.setattr('os.cpu_count', lambda: 8)
+    monkeypatch.setattr('world.generation_performance.physical_cores', lambda: 8)
     cfg = replace(CONFIG, seed=24681357, width=180, height=90,
                   moisture_iterations=20, current_iterations=40, erosion_passes=1,
                   n_cradles=4, n_secondary=6, n_towns=40,

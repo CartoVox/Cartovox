@@ -13,9 +13,10 @@ from world import transport_kernel
 def isolated(monkeypatch):
     monkeypatch.setattr(gp, "_BUILD", None)
     monkeypatch.setattr(gp, "_SLOTS", None)
-    gp.physical_cores.cache_clear()
+    clear = gp.physical_cores.cache_clear
+    clear()
     yield
-    gp.physical_cores.cache_clear()
+    clear()
 
 
 @pytest.mark.parametrize("cores, seasons, kernel, side", [
@@ -70,3 +71,22 @@ def test_linux_hybrid_affinity_and_siblings(monkeypatch):
                         "0-3" if path.name == "cpus" else
                         "0,2" if path.parts[-3] in ("cpu0", "cpu2") else "1,3")
     assert gp._linux_cores() == 2
+
+
+def test_windows_efficiency_classes_count_physical_records():
+    def record(efficiency, size=48):
+        return bytes(4) + size.to_bytes(4, "little") + bytes((1, efficiency)) + bytes(size - 10)
+
+    assert gp._performance_processors(record(0) * 4) == 4
+    assert gp._performance_processors(record(0) * 8 + record(1, 64) * 6) == 6
+    assert gp._performance_processors(record(1)[:-1]) == 0
+
+
+def test_studio_preflight_and_child_agree_on_four_cores(monkeypatch):
+    monkeypatch.setattr(gp, "physical_cores", lambda: 4)
+    monkeypatch.setattr("world.performance.usable_cpus", lambda: 8)
+    cfg = SimpleNamespace(width=1440, height=720)
+    room = {"available_bytes": 8 * 1024**3, "estimate_bytes": 2 * 1024**3}
+    assert gp.workers_for(cfg, memory=room) == 3
+    gp.install_budget()
+    assert gp.workers_for(cfg, memory=room) == 3
