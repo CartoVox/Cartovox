@@ -747,6 +747,46 @@ def ground_epoch(epoch: Optional[int] = None) -> int:
                 if since not in GROUND_KEEPING_EPOCHS), default=0)
 
 
+#: The generation of everything an installed build makes from a simulated
+#: world and keeps between rebuilds: the peoples, towns, names, lore, river
+#: courses, sea lanes and the published maps and plates
+#: (world/stage_checkpoint.py ``_story_code_fingerprint``). Every update
+#: changed the executable whose bytes keyed them, so the first rename after
+#: each update ran civilisation again and every name draft, river course
+#: and sea lane was made afresh. An installed build keys them on this
+#: instead, beside :data:`GENERATOR_EPOCH` and the release line.
+#:
+#: Bump it in a patch release whose change makes the same simulated world
+#: come out with other peoples, names, lore, river or sea-lane drawings or
+#: published products. It does not need a bump when GENERATOR_EPOCH moves
+#: (every generator epoch counts as a story change) or in a new release line
+#: (1.3 -> 1.4: each counts as a story change too). A forgotten bump in a
+#: patch keeps last patch's derived story until the next whole rebuild.
+STORY_EPOCH = 1
+
+
+def release_line(version: Optional[str] = None) -> str:
+    """The app's release line, ``"1.3"`` for 1.3, 1.3.1 and 1.3.12.
+
+    Cache keys of an installed build hold the line, not the version: a patch
+    keeps them unless it bumps the epoch that covers them, a new line never
+    does. A version that is not dotted numbers (a source checkout's) is its
+    own line."""
+    if version is None:
+        import world
+        version = str(world.__version__)
+    parts = str(version).split(".")
+    if len(parts) >= 2 and all(part.isdigit() for part in parts[:2]):
+        return ".".join(parts[:2])
+    return str(version)
+
+
+def story_epoch() -> str:
+    """The story's identity for an installed build's derived caches: this
+    build's generator epoch, its story epoch and its release line."""
+    return f"{GENERATOR_EPOCH}.{STORY_EPOCH}@{release_line()}"
+
+
 def epoch_of(saved_config: Any) -> int:
     """The generator epoch a saved config was made with; 0 when unstamped."""
     stamp = read_stamp(saved_config)

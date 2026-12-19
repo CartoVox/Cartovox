@@ -380,3 +380,39 @@ def test_quiet_open_primes_shared_dossier_readings_without_building_pages(tmp_pa
     monkeypatch.setattr("world.low_memory.saved_profile", lambda _: "low_memory")
     kept_answers.warm_dossiers_when_quiet(str(tmp_path))
     assert not calls
+
+
+def test_an_installed_builds_update_keeps_the_answers_that_name_their_version(tmp_path, monkeypatch):
+    from world import build_stamp
+    world = _world(tmp_path)
+    build, calls = _counting({"maps": []})
+    monkeypatch.setattr(kept_answers.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(build_stamp, "release_line", lambda version=None: "1.3")
+    monkeypatch.setattr(kept_answers, "_code_revision", lambda: "1.3")
+    kept_answers.kept(str(world), "maps", build, parts="w1")
+    kept_answers.kept(str(world), "gazetteer-entry", build, parts="w1")
+    assert len(calls) == 2
+    # A patch: a new code revision, the same release line and versions.
+    monkeypatch.setattr(kept_answers, "_code_revision", lambda: "1.3.1")
+    kept_answers.kept(str(world), "maps", build, parts="w1")
+    assert len(calls) == 2
+    # An answer that names no version follows the code revision.
+    kept_answers.kept(str(world), "gazetteer-entry", build, parts="w1")
+    assert len(calls) == 3
+    # A bumped product version, or a new release line, makes it again.
+    monkeypatch.setitem(kept_answers.PRODUCT_VERSIONS, "maps", (42, 2, 99))
+    kept_answers.kept(str(world), "maps", build, parts="w1")
+    assert len(calls) == 4
+    monkeypatch.setattr(build_stamp, "release_line", lambda version=None: "1.4")
+    kept_answers.kept(str(world), "maps", build, parts="w1")
+    assert len(calls) == 5
+    # A source checkout keeps the code revision for every answer.
+    monkeypatch.setattr(kept_answers.sys, "frozen", False)
+    kept_answers.kept(str(world), "maps", build, parts="w1")
+    assert len(calls) == 6
+
+
+def test_the_kept_catalogue_version_follows_the_catalogue_schema():
+    from world.map_catalog import MAP_CATALOG_SCHEMA_VERSION, MAP_CONTRACT_SCHEMA_VERSION
+    assert kept_answers.PRODUCT_VERSIONS["maps"][:2] == (MAP_CATALOG_SCHEMA_VERSION,
+                                                         MAP_CONTRACT_SCHEMA_VERSION)

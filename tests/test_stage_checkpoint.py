@@ -316,7 +316,7 @@ def test_what_the_simulation_reads_sends_the_rebuild_back_to_tectonics(library, 
     assert answer(world) == (False, "the saved simulation was not written by this installation")
 
     world = library.place(library.first)
-    monkeypatch.setattr(checkpoint, "_code_fingerprint", lambda stage=None: "another build")
+    monkeypatch.setattr(checkpoint, "_code_fingerprint", lambda stage=None, backend=None: "another build")
     assert answer(world) == (False, "CartoVox itself changed")
 
 

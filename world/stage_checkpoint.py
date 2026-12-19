@@ -48,8 +48,9 @@ the terrain or simulation boundary. Opaque imports fall back to the complete
 code snapshot. Publication still binds the complete snapshot, and installed
 builds keep the executable or ground epoch policy below. Runtime versions and native transport
 selection/bytes are bound too; mutable backend changes are checked on each
-use. Experimental Metal cannot qualify reuse because its float32 kernels are
-chosen by local precision/speed checks rather than bitwise CPU equivalence.
+use. Experimental Metal's float32 kernels are chosen by local precision/speed
+checks rather than bitwise CPU equivalence, so the processor is part of every
+key: Metal results are reused by Metal rebuilds, never by CPU ones.
 Old opaque identities are never translated into compatible byte keys.
 
 The saved ground of an installed build is the one exception
@@ -61,7 +62,11 @@ build binds the ground's generator epoch instead (world/build_stamp.py
 settings stop making the same ground, and an epoch counts as the ground's
 unless it is listed as one that left the ground alone, so a forgotten listing
 costs a whole rebuild, never a stale one. A source checkout, where ground code
-changes between commits without an epoch, keeps the byte identity.
+changes between commits without an epoch, keeps the byte identity. Everything
+else an installed build keeps (this checkpoint, name drafts, river courses,
+sea lanes, plates, publication reuse) binds the story epoch the same way
+(world/build_stamp.py ``story_epoch``): a patch keeps it unless it says
+otherwise, a generator epoch or a new release line never does.
 
 **Safety.** The checkpoint is a pickle, so it is signed with a secret kept
 outside every world folder (:func:`_secret`) and refused unless the signature
@@ -587,32 +592,107 @@ def _process_stage_identity(stage: str) -> str:
     return f"stage-source-v1:{stage}:{world.__version__}:{digest}"
 
 
-def _code_fingerprint(stage: Optional[str] = None) -> str:
+def _processor(backend: Optional[str] = None) -> str:
+    """The processor results are computed on, as a stable key part.
+
+    CPU is ``"cpu"``. Experimental Metal is not bitwise CPU-equivalent and
+    qualifies its kernels by local checks, so its results never mix with
+    CPU ones; but it used to make every key a fresh random token, so with
+    Metal selected no checkpoint, name draft or kept product ever qualified
+    and every edit was a whole rebuild. It is its own key instead, named by
+    the device its kernels run on."""
+    from . import gpu_acceleration
+    backend = gpu_acceleration.choice() if backend is None else str(backend)
+    if backend == "cpu":
+        return "cpu"
+    device = None
+    if backend == "metal":
+        try:
+            device = gpu_acceleration.status().get("device")
+        except Exception:  # noqa: BLE001 - an unreadable device is its own key
+            device = None
+    return f"{backend}:{device or 'unavailable'}"
+
+
+def _processor_part(processor: str) -> str:
+    # CPU keys keep the form they always had; another processor is named.
+    return "" if processor == "cpu" else ":processor-v1:" + processor
+
+
+def _epoch_runtime() -> Optional[tuple]:
+    """The runtime an installed build's epoch keys bind: Python, NumPy,
+    SciPy and whether the native transport kernel and allocator are in use,
+    not their bytes, which every build links anew (world/transport_kernel.py
+    reproduces the NumPy reference bit for bit; an allocator moves no
+    number). None when the native files changed under this process."""
+    runtime = _process_execution_identity()
+    native = _native_execution_identity()
+    if native != runtime[-1]:
+        return None
+    transport_enabled, _transport, allocator_wanted, _allocator = native
+    return runtime[:-1] + (bool(transport_enabled), bool(allocator_wanted))
+
+
+def _story_code_fingerprint(processor: str) -> str:
+    """The code part of an installed build's story keys.
+
+    The simulation checkpoint, name drafts and alternatives, river courses,
+    sea lanes, atlas plates and publication reuse all bound the executable's
+    bytes, so each update threw every one away. They bind the story epoch
+    instead (world/build_stamp.py ``story_epoch``): the generator epoch, the
+    story epoch and the release line, so a patch keeps them unless it says
+    it changed what they hold."""
+    from .build_stamp import story_epoch
+    runtime = _epoch_runtime()
+    if runtime is None:
+        return "unqualified-bytes-v2:" + secrets.token_hex(16)
+    return (f"story-epoch-v1:{story_epoch()}:runtime-v1:"
+            + _digest_bytes(_canonical(runtime).encode()) + _processor_part(processor))
+
+
+def _code_fingerprint(stage: Optional[str] = None, backend: Optional[str] = None) -> str:
     """Loaded code by bytes, with execution policy checked on every use.
 
     Touch-only copies retain identity. Real byte changes, even with the same
     size and timestamps, miss in the next process. Source identity remains a
     process snapshot as before; runtime/backend choices are not frozen by it.
-    Experimental Metal is not bitwise CPU-equivalent and qualifies kernels
-    dynamically, so it must not qualify simulation or publication reuse.
+    The processor (``backend``, else the machine's choice) is part of every
+    key (:func:`_processor`). An installed build binds epochs, not bytes:
+    the ground's for the terrain, the story's for everything else.
     """
-    from .gpu_acceleration import choice
-    source = (_process_stage_identity(stage) if stage and not getattr(sys, "frozen", False)
-              else _process_code_identity())
+    processor = _processor(backend)
+    if getattr(sys, "frozen", False):
+        if stage == "terrain":
+            return _ground_identity(processor)
+        return _story_code_fingerprint(processor)
+    source = _process_stage_identity(stage) if stage else _process_code_identity()
     runtime = _process_execution_identity()
     native = _native_execution_identity()
-    if (source == "unavailable-bytes-v2" or choice() != "cpu"
-            or native != runtime[-1]):
+    if source == "unavailable-bytes-v2" or native != runtime[-1]:
         return "unqualified-bytes-v2:" + secrets.token_hex(16)
-    return source + ":runtime-v1:" + _digest_bytes(_canonical(runtime).encode())
+    return (source + ":runtime-v1:" + _digest_bytes(_canonical(runtime).encode())
+            + _processor_part(processor))
+
+
+def _grid_backend(grid: Any) -> Optional[str]:
+    # A running grid keeps the processor chosen at construction: switching
+    # the machine back to CPU must not bless fields computed using Metal.
+    if grid is None or not hasattr(grid, "gpu_backend"):
+        return None
+    return str(getattr(grid, "gpu_backend") or "cpu")
 
 
 def _grid_code_fingerprint(grid: Any = None, stage: Optional[str] = None) -> str:
-    # A running grid keeps the processor chosen at construction. Switching the
-    # machine back to CPU must not bless fields already computed using Metal.
-    if getattr(grid, "gpu_backend", "cpu") != "cpu":
+    return _code_fingerprint(stage, _grid_backend(grid))
+
+
+def _ground_identity(processor: str) -> str:
+    from .build_stamp import ground_epoch
+    runtime = _epoch_runtime()
+    if runtime is None:
         return "unqualified-bytes-v2:" + secrets.token_hex(16)
-    return _code_fingerprint(stage)
+    return (f"ground-epoch-v1:{ground_epoch()}:runtime-v1:"
+            + _digest_bytes(_canonical(runtime).encode()) + _processor_part(processor))
 
 
 def _ground_code_fingerprint(grid: Any = None) -> str:
@@ -620,25 +700,12 @@ def _ground_code_fingerprint(grid: Any = None) -> str:
 
     A source checkout binds the code's bytes (:func:`_grid_code_fingerprint`).
     An installed build binds the ground's generator epoch and the runtime it
-    runs on: Python, NumPy, SciPy and whether the native transport kernel and
-    allocator are in use, but not their bytes, which every build links anew.
-    The kernel reproduces the NumPy reference bit for bit
-    (world/transport_kernel.py) and an allocator moves no number. The
-    processor rules are the source checkout's: Metal never qualifies.
+    runs on (:func:`_epoch_runtime`). The processor rules are the source
+    checkout's: each processor is its own key.
     """
     if not getattr(sys, "frozen", False):
         return _grid_code_fingerprint(grid, "terrain")
-    from .build_stamp import ground_epoch
-    from .gpu_acceleration import choice
-    runtime = _process_execution_identity()
-    native = _native_execution_identity()
-    if (getattr(grid, "gpu_backend", "cpu") != "cpu" or choice() != "cpu"
-            or native != runtime[-1]):
-        return "unqualified-bytes-v2:" + secrets.token_hex(16)
-    transport_enabled, _transport, allocator_wanted, _allocator = native
-    runtime = runtime[:-1] + (bool(transport_enabled), bool(allocator_wanted))
-    return (f"ground-epoch-v1:{ground_epoch()}:runtime-v1:"
-            + _digest_bytes(_canonical(runtime).encode()))
+    return _ground_identity(_processor(_grid_backend(grid)))
 
 
 def _build_identity() -> Dict[str, Any]:

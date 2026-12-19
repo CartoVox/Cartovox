@@ -8,8 +8,9 @@ Kept here, a new session reads it back in a few milliseconds.
 
 The default key is every saved file's name, size and content digest under the world
 folder, less the folders a read itself writes (the hidden caches and the
-projection warps) and ``sky_names.json``, plus the code revision and the
-request's own parts. A save of any file the answer could have read is a new
+projection warps) and ``sky_names.json``, plus the code revision (in an
+installed build, a product's own version where it names one:
+:data:`PRODUCT_VERSIONS`) and the request's own parts. A save of any file the answer could have read is a new
 key, so an answer can be stale only if its reader reads something outside
 the world folder; such a reader names it in ``roots``.
 
@@ -30,6 +31,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 import threading
 import time
 from typing import Any, Callable, Iterable
@@ -236,6 +238,34 @@ def _code_revision() -> str:
     return app_revision()
 
 
+#: Answers that name the version of what makes them. An installed build
+#: keys these on their version and the release line instead of the whole
+#: code revision, which every update changes: the first map after each
+#: update made the catalogue and the tile source again, about 6 s against
+#: 1.6 s (docs/PERFORMANCE.md). A source checkout keeps the code revision,
+#: where code changes between commits without a bump.
+#:
+#: Bump a product's last number in a patch release whose change alters the
+#: answer for the same saved files. A new release line (1.3 -> 1.4) drops
+#: them all. The catalogue's first two numbers are world/map_catalog.py's
+#: schema versions (a test holds them together); the tile source's own
+#: version (world/map_tiles.py ``SOURCE_PARTS_VERSION``) is in its parts.
+PRODUCT_VERSIONS: dict[str, tuple] = {
+    "maps": (42, 2, 1),
+    "map-tile-source": (1,),
+    "map-tile-ground": (1,),
+}
+
+
+def _revision(name: str) -> Any:
+    """What of the running code an answer's key holds (above)."""
+    version = PRODUCT_VERSIONS.get(name)
+    if version is None or not getattr(sys, "frozen", False):
+        return _code_revision()
+    from .build_stamp import release_line
+    return ["product-v1", list(version), release_line()]
+
+
 def _path(world_dir: str, name: str, parts: Any) -> str:
     request = hashlib.sha256(json.dumps([name, parts], sort_keys=True,
                                         default=str).encode("utf-8")).hexdigest()[:16]
@@ -243,7 +273,7 @@ def _path(world_dir: str, name: str, parts: Any) -> str:
 
 
 def _key(stamp: str, name: str, parts: Any) -> str:
-    return hashlib.sha256(json.dumps([VERSION, _code_revision(), name, parts, stamp],
+    return hashlib.sha256(json.dumps([VERSION, _revision(name), name, parts, stamp],
                                      sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 

@@ -81,9 +81,11 @@ def file_hash(path):
 
 
 def renderer_identity():
-    # A conservative closure: any world-code change invalidates publication
-    # reuse. Source bytes are process-cached inside _code_fingerprint, while
-    # mutable backend/native policy must be checked on every product key.
+    # A source checkout: any world-code change invalidates publication reuse.
+    # An installed build: a new generator or story epoch or release line does
+    # (world/build_stamp.py story_epoch). Source bytes are process-cached
+    # inside _code_fingerprint, while mutable backend/native policy must be
+    # checked on every product key.
     from . import stage_checkpoint
     import PIL
     import matplotlib

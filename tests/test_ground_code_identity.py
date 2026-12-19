@@ -63,11 +63,23 @@ def test_the_runtime_and_the_processor_still_qualify_the_ground(installed, monke
     assert fresh_ground_identity() != before
     installed.native[0] = True
     monkeypatch.setattr(gpu_acceleration, "choice", lambda: "metal")
-    assert fresh_ground_identity().startswith("unqualified-bytes-v2:")
+    metal = fresh_ground_identity()
+    assert metal != before and ":processor-v1:metal:" in metal
+    assert fresh_ground_identity() == metal
     monkeypatch.setattr(gpu_acceleration, "choice", lambda: "cpu")
-    assert checkpoint._ground_code_fingerprint(SimpleNamespace(gpu_backend="metal")) \
-        .startswith("unqualified-bytes-v2:")
+    assert checkpoint._ground_code_fingerprint(SimpleNamespace(gpu_backend="metal")) == metal
     assert fresh_ground_identity() == before
+
+
+def test_an_update_keeps_the_story_keys_of_an_installed_build(installed, monkeypatch):
+    monkeypatch.setattr(build_stamp, "release_line", lambda version=None: "1.3")
+    checkpoint._code_fingerprint.cache_clear()
+    story = checkpoint._grid_code_fingerprint(None, "simulation")
+    assert story.startswith("story-epoch-v1:") and story == checkpoint._code_fingerprint()
+    installed.executable.write_bytes(b"release-two, a patch")
+    installed.native[1], installed.native[3] = "kernel-relinked", "allocator-relinked"
+    checkpoint._code_fingerprint.cache_clear()
+    assert checkpoint._grid_code_fingerprint(None, "simulation") == story
 
 
 def test_a_source_checkout_keeps_the_byte_identity(installed, monkeypatch):
