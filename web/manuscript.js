@@ -123,6 +123,10 @@
     const { document, escapeHtml } = deps;
 
     let initialized = false;
+    // A keystroke's counts wait for typing to pause (scheduleCounts).
+    const COUNTS_SETTLE_MS = 200;
+    const COUNTS_MAX_WAIT_MS = 1000;
+    let typing = false, countsTimer = null, countsSince = 0;
     const ownedListeners = [];
 
     /* What the author is looking at. The chapter itself — its text, the
@@ -546,7 +550,9 @@
     // ------------------------------------------------------------------
 
     function renderStatus() {
-      split.renderPaneHeads();
+      // A keystroke's "unsaved" redraws the heads' status, not their counts
+      // and chapter pickers (scheduleCounts does those once typing pauses).
+      split.renderPaneHeads(typing ? { counts: false } : undefined);
       const status = el(ids.status);
       if (!status) return;
       status.textContent = saveStatusLabel(view.status, view.statusDetail, { draftKept: view.draftKept });
@@ -748,6 +754,27 @@
       research?.renderResearch();
     }
 
+    /* The word counts, the day's tally and the binder follow the text once
+       typing pauses, at least every COUNTS_MAX_WAIT_MS while it goes on. On
+       a 40,000-word chapter they cost 5 ms a keystroke (17 ms in all, 85 at
+       a slow laptop's speed; perf review, Dec 2026): a keystroke now does
+       the editor's own work and says "unsaved". */
+    function scheduleCounts() {
+      const now = deps.now();
+      if (!countsSince) countsSince = now;
+      if (countsTimer) deps.cancel(countsTimer);
+      countsTimer = deps.schedule(flushCounts,
+        Math.max(0, Math.min(COUNTS_SETTLE_MS, countsSince + COUNTS_MAX_WAIT_MS - now)));
+    }
+
+    function flushCounts() {
+      if (countsTimer) deps.cancel(countsTimer);
+      countsTimer = null; countsSince = 0;
+      renderWords();
+      tools.trackWords();
+      binder.renderChapters();
+    }
+
     function render() {
       document.getElementById?.('manuscript-source-return')?.classList?.toggle('hidden', !view.returnSource);
       binder.renderBooks();
@@ -791,15 +818,19 @@
       // over a written chapter (world/manuscript/books.py save_chapter).
       slot.authorCleared = !next.trim();
       store.writeDraft(slot);
-      store.setStatus(store.isDirty(slot) ? 'unsaved' : 'saved', '', slot);
+      typing = true;
+      try {
+        store.setStatus(store.isDirty(slot) ? 'unsaved' : 'saved', '', slot);
+      } finally {
+        typing = false;
+      }
       if (pane === activePane) {
-        renderWords();
         if (view.sideOpen && view.sideTab === 'plan') panels.renderPlan();
         insights.scheduleChapterInsights();
-        tools.trackWords();
       }
       if (view.sideOpen && view.sideTab === 'draft') drafting.renderDrafting();
-      binder.renderChapters();
+      // Counts, the day's tally and the binder: once typing pauses.
+      scheduleCounts();
       brew.scheduleBrew();
       if (store.isDirty(slot)) store.scheduleAutosave(slot);
     }
@@ -832,7 +863,7 @@
           && chapters?.getAttribute('aria-expanded') === 'true') chapters.click();
     }
 
-    Object.assign(hub, { render, renderStatus, renderWords, renderSelectionWords, renderEditor, handleTextChange, onInput, makeRoomForBeside });
+    Object.assign(hub, { render, renderStatus, renderWords, renderSelectionWords, renderEditor, handleTextChange, onInput, makeRoomForBeside, flushCounts });
 
     function init() {
       if (initialized) return controller;

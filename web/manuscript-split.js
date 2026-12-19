@@ -207,7 +207,10 @@
        is saved, and the active one is marked. The chapter picker offers
        every chapter but the other pane's, which is how the same chapter
        never opens twice. */
-    function renderPaneHeads() {
+    /* ``counts: false`` (a keystroke's status) leaves the word counts and
+       the chapter pickers as they are: the next full redraw brings them. */
+    function renderPaneHeads(options = {}) {
+      const full = options.counts !== false;
       // A research item open beside the chapter splits the desk too
       // (manuscript-research.js); the beside pane stays for a chapter.
       const split = isSplit() || Boolean(hub.researchOpen?.());
@@ -225,7 +228,7 @@
           head.classList?.toggle?.('is-active', active);
           head.setAttribute?.('aria-current', active ? 'true' : 'false');
         }
-        const pick = el(pane.ids.pick);
+        const pick = full ? el(pane.ids.pick) : null;
         if (pick) {
           const taken = pane === panes.main ? panes.beside.slot.chapter?.chapter : panes.main.slot.chapter?.chapter;
           const rows = (book?.chapters || []).filter(row => row.file !== taken);
@@ -234,7 +237,7 @@
           if (slot.chapter && pick.value !== slot.chapter.chapter) pick.value = slot.chapter.chapter;
           pick.disabled = !slot.chapter;
         }
-        const words = el(pane.ids.words);
+        const words = full ? el(pane.ids.words) : null;
         if (words) words.textContent = slot.chapter ? formatWords(wordCount(slot.text)) : '';
         const status = el(pane.ids.status);
         if (status) {
