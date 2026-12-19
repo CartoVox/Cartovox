@@ -338,6 +338,41 @@ def versioned_page(source: str) -> str:
     return _PAGE_TAG.sub(tag, source)
 
 
+#: Versioned pages of a packed (installed) build, by asset source, page and
+#: validator: its assets never change while it runs, and naming every
+#: script and style by version stats or looks up some 570 of them and runs
+#: a pattern over the 1.6 MB page (about 10 ms a load, and the packed page
+#: is decrypted and inflated first).
+_VERSIONED_PAGES: Dict[tuple, str] = {}
+_VERSIONED_PAGES_LOCK = threading.Lock()
+
+
+def versioned_index(filename: str = "index.html") -> str | None:
+    """``filename`` read and passed through :func:`versioned_page`; kept for
+    the process when the assets are packed. None when there is no such page."""
+    assets = WEB_ASSETS
+    key = None
+    if assets.packed:
+        etag = assets.tag(filename)
+        if etag is None:
+            return None
+        key = (id(assets), filename, etag)
+        with _VERSIONED_PAGES_LOCK:
+            held = _VERSIONED_PAGES.get(key)
+        if held is not None:
+            return held
+    asset = assets.read(filename)
+    if asset is None:
+        return None
+    page = versioned_page(asset[0].decode("utf-8"))
+    if key is not None:
+        with _VERSIONED_PAGES_LOCK:
+            if len(_VERSIONED_PAGES) >= 8:
+                _VERSIONED_PAGES.clear()
+            _VERSIONED_PAGES[key] = page
+    return page
+
+
 def static_content_type(file_path: str) -> str:
     """Return a stable MIME type for executable and text web assets.
 
@@ -459,7 +494,24 @@ def _canon_edit_path(path: str) -> bool:
     return path.endswith(("/lore_overrides", "/lore_overrides/merge"))
 
 
+#: Gzip answers to a client on this machine. Off: on loopback the bytes cost
+#: nothing to move and compressing them cost more than everything else (569
+#: scripts and styles, 320 ms with gzip, about 120 ms without and kept alive).
+#: A client that refuses identity still gets gzip.
+GZIP_ON_LOOPBACK = False
+#: How long a kept-alive connection may wait for its next request.
+KEEP_ALIVE_IDLE_SECONDS = 60.0
+
+
 class StudioHandler(BaseHTTPRequestHandler):
+    # HTTP/1.1 keeps a connection open for the next request: a world's open
+    # made some 600 connections and threads, one per script, read and tile.
+    # Every answer carries Content-Length (_send_bytes, _send_file, the 302
+    # and 304s; send_error closes). A request with a body closes after its
+    # answer (a refusal can leave the body unread on the connection), and so
+    # does one that sent no answer or failed half-way (handle_one_request).
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, format, *args):
         # Suppress noisy standard HTTP access logs
         pass
@@ -468,10 +520,49 @@ class StudioHandler(BaseHTTPRequestHandler):
         # Timed from the request line, not from the connection's wait for it.
         self._request_started = time.monotonic()
         server_activity.request_began()
-        return super().parse_request()
+        ok = super().parse_request()
+        try:
+            self.connection.settimeout(None)
+        except OSError:
+            pass
+        if ok and self._has_body():
+            self.close_connection = True
+        return ok
+
+    def _has_body(self) -> bool:
+        headers = getattr(self, "headers", None)
+        if headers is None:
+            return False
+        if headers.get("Transfer-Encoding"):
+            return True
+        length = str(headers.get("Content-Length", "") or "").strip()
+        return bool(length) and length != "0"
+
+    def send_response(self, *args, **kwargs):
+        self._responded = True
+        return super().send_response(*args, **kwargs)
+
+    def send_header(self, keyword, value):
+        if keyword.lower() == "connection":
+            self._connection_header = True
+        return super().send_header(keyword, value)
+
+    def end_headers(self):
+        # Say so when the connection closes after this answer, so the client
+        # never sends its next request on it.
+        if self.close_connection and not getattr(self, "_connection_header", False):
+            self.send_header("Connection", "close")
+        return super().end_headers()
 
     def handle_one_request(self):
         self._request_started = None
+        self._responded = False
+        self._connection_header = False
+        try:
+            # An idle kept-alive connection is closed after a while.
+            self.connection.settimeout(KEEP_ALIVE_IDLE_SECONDS)
+        except OSError:
+            pass
         try:
             # Each request in a context of its own: what it installs for the
             # world it reads (that world's own biomes, world/custom_biomes.py)
@@ -481,9 +572,24 @@ class StudioHandler(BaseHTTPRequestHandler):
         finally:
             started = self._request_started
             if started is not None:
+                if not self._responded:
+                    # Nothing was sent: a kept-alive client would wait for it.
+                    self.close_connection = True
                 server_activity.request_ended()
                 if IDLE_RELEASE is not None:
-                    IDLE_RELEASE.request_done(time.monotonic() - started)
+                    IDLE_RELEASE.request_done(time.monotonic() - started,
+                                              getattr(self, "path", None))
+
+    def _compress_responses(self) -> bool:
+        """Whether to gzip textual answers to this client: not on loopback."""
+        if GZIP_ON_LOOPBACK:
+            return True
+        host = str((getattr(self, "client_address", None) or ("",))[0])
+        try:
+            import ipaddress
+            return not ipaddress.ip_address(host.split("%", 1)[0]).is_loopback
+        except ValueError:
+            return True
 
     def _send_json(self, data: Any, status: int = 200, *,
                    body_etag: bool = False,
@@ -618,6 +724,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             vary_key = next((key for key in response_headers if key.lower() == "vary"), "Vary")
             response_headers[vary_key] = vary_accept_encoding(response_headers.get(vary_key, ""))
             prefer_gzip, identity_q = encoding_preferences(request_headers.get("Accept-Encoding"))
+            prefer_gzip = prefer_gzip and (identity_q == 0 or self._compress_responses())
             if prefer_gzip and (len(body) >= MIN_GZIP_BYTES or identity_q == 0):
                 encoded = encode_gzip(body, cache=cache_compression)
                 if len(encoded) < len(body) or identity_q == 0:
@@ -833,10 +940,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def _send_index(self, filename="index.html"):
         """Serve the dashboard with this process's unguessable write token."""
-        asset = WEB_ASSETS.read(filename)
-        if asset is None:
+        source = versioned_index(filename)
+        if source is None:
             return self.send_error(404, "Dashboard not found")
-        source = versioned_page(asset[0].decode("utf-8"))
         token = html.escape(
             str(getattr(self.server, "atlas_session_token", "")), quote=True
         )
@@ -929,8 +1035,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             if body is not None:
                 self.wfile.write(body)
             else:
-                while chunk := source.read(65536):
+                sent = 0
+                while sent < file_size and (chunk := source.read(min(65536, file_size - sent))):
                     self.wfile.write(chunk)
+                    sent += len(chunk)
+                if sent < file_size:
+                    # The file shrank while it was sent: the answer is short
+                    # of its Content-Length, so end it by closing.
+                    self.close_connection = True
             return True
         except CLIENT_DISCONNECTS:
             return False
@@ -959,6 +1071,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_json({"error": str(exc)}, 400)
         except Exception as exc:
             traceback.print_exc()
+            # An answer may have been half sent: never keep this connection.
+            self.close_connection = True
             # The reason itself, so a screenshot says what failed: a tester's
             # restore, rebuild and render all answered this sentence alone.
             reason = " ".join(f"{type(exc).__name__}: {exc}".split())[:300]

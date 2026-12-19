@@ -27,6 +27,9 @@ def transport_server(request, monkeypatch, tmp_path):
     assets = WebAssets(str(web), pack)
     monkeypatch.setattr(studio, 'WEB_ASSETS', assets)
     monkeypatch.delenv(studio.WINDOW_KEY_ENV, raising=False)
+    # These checks are of the encoding itself: a loopback client is answered
+    # without it unless asked (test_loopback_answers_are_not_compressed).
+    monkeypatch.setattr(studio, 'GZIP_ON_LOOPBACK', not request.node.name.startswith('test_loopback'))
     original = studio.StudioHandler._dispatch_get
 
     def dispatch(handler):
@@ -175,3 +178,53 @@ def test_body_cache_does_not_reuse_old_asset_bytes():
     assert gzip.decompress(cached_gzip(old)) == old
     assert gzip.decompress(cached_gzip(new)) == new
     assert cached_gzip.cache_info().misses == 2
+
+
+def test_loopback_answers_are_not_compressed_unless_identity_is_refused(transport_server):
+    plain, body = get(transport_server, '/app.js', {'Accept-Encoding': 'gzip'})
+    assert plain.status == 200 and plain.getheader('Content-Encoding') is None
+    assert int(plain.getheader('Content-Length')) == len(body)
+    refused, wire = get(transport_server, '/app.js', {'Accept-Encoding': 'gzip, identity;q=0'})
+    assert refused.getheader('Content-Encoding') == 'gzip'
+    assert gzip.decompress(wire) == body
+
+
+def test_one_connection_carries_many_requests(transport_server):
+    connection = http.client.HTTPConnection('127.0.0.1', transport_server[0], timeout=10)
+    try:
+        for path in ['/app.js', '/styles.css', '/api/compression-fixture', '/image.png',
+                     '/file-fixture', '/small-fixture']:
+            connection.request('GET', path, headers={'Accept-Encoding': 'gzip'})
+            response = connection.getresponse()
+            body = response.read()
+            assert response.status == 200, path
+            assert response.version == 11 and not response.will_close, path
+            assert int(response.getheader('Content-Length')) == len(body), path
+        # A revalidation answers 304 with no body and keeps the connection.
+        connection.request('GET', '/app.js')
+        first = connection.getresponse()
+        first.read()
+        connection.request('GET', '/app.js', headers={'If-None-Match': first.getheader('ETag')})
+        again = connection.getresponse()
+        assert again.status == 304 and again.read() == b'' and not again.will_close
+        # A missing file is a closing error.
+        connection.request('GET', '/missing-file.js')
+        missing = connection.getresponse()
+        missing.read()
+        assert missing.status == 404 and missing.will_close
+    finally:
+        connection.close()
+
+
+def test_a_request_with_a_body_closes_after_its_answer(transport_server):
+    connection = http.client.HTTPConnection('127.0.0.1', transport_server[0], timeout=10)
+    try:
+        # Refused before its body is read: the body must not be read as a request.
+        connection.request('POST', '/api/worlds/none/rename', body=b'{"name": "x"}' * 50,
+                           headers={'Content-Type': 'application/json'})
+        response = connection.getresponse()
+        response.read()
+        assert response.will_close
+        assert response.getheader('Connection', '').lower() == 'close'
+    finally:
+        connection.close()
