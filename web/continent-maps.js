@@ -233,6 +233,14 @@
   // edge of it has come this share of the view in from the view's edge.
   const OVER_SCALE_LIMIT = 1.45;
   const OVER_EDGE = 0.06;
+  /* The held layer reaches this share of the view past each of its edges,
+     so a drag of up to about half a screen never lays it out again (at the
+     view's size it was laid out again some 80 px into a drag, mid-pan). Its
+     backing is at most OVER_MAX_PIXELS device pixels: past that it is laid
+     out at fewer pixels than the screen's while it moves (at rest the map
+     draws it on its own canvas, at the screen's). */
+  const OVER_MARGIN = 0.5;
+  const OVER_MAX_PIXELS = 16 * 1024 * 1024;
   /* Held, the names and marks keep their screen size (each lettered once
      and set down every frame where its place has moved), and the lines are
      laid out again once scaled past LINE_DRIFT, so their widths stay within
@@ -1021,6 +1029,14 @@
     let measurer = null;
     // What the World tools draw on the open map, by tool (setToolLayer).
     const toolLayers = new Map();
+    // A tool point's `shape` parsed once, and a label's width measured
+    // once (paintToolLayers): both were made again for every point on every
+    // frame of a pan.
+    const toolShapes = new Map();
+    const toolLabelWidths = new Map();
+    // While the held layer is laid out (holdOver), how far past the view it
+    // reaches on each side (CSS px), so the tools' points there are drawn.
+    let bakeMargin = null;
     // The finer-detail job in flight, the places Sharpen as I zoom has
     // asked for, and its wait for the map to come to rest.
     let detailJob = null;
@@ -1609,8 +1625,55 @@
       return null;
     }
 
+    /* Where each of a tool layer's points and line vertices sits on the
+       open map's frame (fractions of it) and whether it is on the map:
+       found once per layer and frame, not twice a point every frame of a
+       pan (perf review P7, Dec 2026). */
+    function toolPlaces(layer) {
+      const frame = open.info.frame;
+      const disc = open.info.disc?.globe_radius_km ? open.info.disc : null;
+      const held = layer.places;
+      if (held && held.frame === frame && held.disc === disc && held.points === layer.points
+        && held.lines === layer.lines) return held;
+      const projection = laea();
+      const fraction = (lat, lon) => {
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+        const at = projection?.toFraction(frame, lat, lon);
+        return at && Number.isFinite(at.fx) && Number.isFinite(at.fy) ? at : null;
+      };
+      const inside = (at, lat, lon) => Boolean(at) && (disc ? discPlane.inside(disc, lat, lon)
+        : at.fx >= 0 && at.fx <= 1 && at.fy >= 0 && at.fy <= 1);
+      const rows = [];
+      for (const point of layer.points || []) {
+        const at = fraction(point.lat, point.lon);
+        if (inside(at, point.lat, point.lon)) rows.push({ point, fx: at.fx, fy: at.fy });
+      }
+      const lines = new Map();
+      for (const line of layer.lines || []) {
+        lines.set(line, (line.points || []).map(([lon, lat]) => {
+          const at = fraction(lat, lon);
+          return at ? [at.fx, at.fy, inside(at, lat, lon)] : null;
+        }));
+      }
+      layer.places = { frame, disc, points: layer.points, lines: layer.lines, rows, vertices: lines };
+      return layer.places;
+    }
+
     function paintToolLayers(ctx, view) {
       for (const layer of toolLayers.values()) {
+        // On the map's own plane (not a projection sheet), each point's
+        // place on the frame is held (toolPlaces).
+        const places = view.sheet ? null : toolPlaces(layer);
+        const placed = places ? { points: places.rows } : null;
+        const vertex = (line, index, lon, lat, needInside) => {
+          if (!places) {
+            if (needInside && !onMap(lat, lon)) return null;
+            return view.project(lon, lat);
+          }
+          const at = places.vertices.get(line)?.[index];
+          if (!at || (needInside && !at[2])) return null;
+          return [view.frame.x + at[0] * view.frame.width, view.frame.y + at[1] * view.frame.height];
+        };
         const own = layer.framePicture;
         if (own?.canvas && view.sheet) {
           // On a projection sheet the picture is warped onto it once.
@@ -1655,8 +1718,8 @@
             ctx.clip();
             ctx.beginPath();
             let started = false;
-            for (const [lon, lat] of line.points || []) {
-              const at = view.project(lon, lat);
+            for (const [index, [lon, lat]] of (line.points || []).entries()) {
+              const at = vertex(line, index, lon, lat, false);
               if (!at) continue;
               if (started) ctx.lineTo(at[0], at[1]); else ctx.moveTo(at[0], at[1]);
               started = true;
@@ -1670,8 +1733,8 @@
           ctx.setLineDash(line.dash || []);
           ctx.beginPath();
           let pen = false;
-          for (const [lon, lat] of line.points || []) {
-            const at = line.clipToFrame || onMap(lat, lon) ? view.project(lon, lat) : null;
+          for (const [index, [lon, lat]] of (line.points || []).entries()) {
+            const at = vertex(line, index, lon, lat, !line.clipToFrame);
             if (!at) { pen = false; continue; }
             if (pen) ctx.lineTo(at[0], at[1]); else ctx.moveTo(at[0], at[1]);
             pen = true;
@@ -1679,20 +1742,60 @@
           ctx.stroke();
           ctx.restore();
         }
-        const taken = [];
+        // Taken label boxes in a grid of LABEL_CELL px cells: one look at
+        // the few boxes near a label, not at every label drawn before it.
+        const taken = new Map();
+        const LABEL_CELL = 64;
+        const clash = box => {
+          for (let cx = Math.floor(box[0] / LABEL_CELL); cx <= Math.floor(box[2] / LABEL_CELL); cx += 1) {
+            for (let cy = Math.floor(box[1] / LABEL_CELL); cy <= Math.floor(box[3] / LABEL_CELL); cy += 1) {
+              for (const other of taken.get(`${cx}|${cy}`) || []) {
+                if (box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]) return true;
+              }
+            }
+          }
+          return false;
+        };
+        const take = box => {
+          for (let cx = Math.floor(box[0] / LABEL_CELL); cx <= Math.floor(box[2] / LABEL_CELL); cx += 1) {
+            for (let cy = Math.floor(box[1] / LABEL_CELL); cy <= Math.floor(box[3] / LABEL_CELL); cy += 1) {
+              const key = `${cx}|${cy}`;
+              if (!taken.has(key)) taken.set(key, []);
+              taken.get(key).push(box);
+            }
+          }
+        };
+        const mx = 20 + (bakeMargin?.x || 0);
+        const my = 20 + (bakeMargin?.y || 0);
         layer.drawn = [];
-        for (const point of layer.points || []) {
-          if (!onMap(point.lat, point.lon)) continue;
-          const at = view.project(point.lon, point.lat);
-          if (!at || at[0] < -20 || at[1] < -20 || at[0] > view.width + 20 || at[1] > view.height + 20) continue;
-          const [x, y] = at;
+        for (const row of placed ? placed.points : (layer.points || [])) {
+          let point, x, y;
+          if (placed) {
+            // Camera arithmetic only: where the point sits on the frame was
+            // found once (toolPlaces).
+            point = row.point;
+            x = view.frame.x + row.fx * view.frame.width;
+            y = view.frame.y + row.fy * view.frame.height;
+            if (x < -mx || y < -my || x > view.width + mx || y > view.height + my) continue;
+          } else {
+            point = row;
+            if (!onMap(point.lat, point.lon)) continue;
+            const at = view.project(point.lon, point.lat);
+            if (!at || at[0] < -mx || at[1] < -my || at[0] > view.width + mx || at[1] > view.height + my) continue;
+            [x, y] = at;
+          }
           ctx.save();
           ctx.translate(x, y);
           ctx.fillStyle = point.colour || '#e4b85f';
           ctx.strokeStyle = 'rgba(250, 247, 238, 0.95)';
           ctx.lineWidth = 2;
           if (point.shape && typeof Path2D !== 'undefined') {
-            const path = new Path2D(point.shape);
+            let path = toolShapes.get(point.shape);
+            if (!path) {
+              if (toolShapes.size > 4096) toolShapes.clear();
+              path = new Path2D(point.shape);
+              toolShapes.set(point.shape, path);
+            }
             ctx.stroke(path);
             ctx.fill(path);
           } else {
@@ -1705,10 +1808,17 @@
           layer.drawn.push({ id: point.id, x, y });
           if (!point.label) continue;
           ctx.font = '500 12px Archivo, sans-serif';
-          const textWidth = ctx.measureText(point.label).width;
+          // Measured again once the interface's fonts have loaded.
+          const widthKey = `${doc.fonts?.status === 'loaded' ? 1 : 0}|${point.label}`;
+          let textWidth = toolLabelWidths.get(widthKey);
+          if (textWidth === undefined) {
+            if (toolLabelWidths.size > 20000) toolLabelWidths.clear();
+            textWidth = ctx.measureText(point.label).width;
+            toolLabelWidths.set(widthKey, textWidth);
+          }
           const box = [x + 6, y - 8, x + 10 + textWidth, y + 8];
-          if (taken.some(other => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) continue;
-          taken.push(box);
+          if (clash(box)) continue;
+          take(box);
           ctx.lineWidth = 3;
           ctx.strokeStyle = 'rgba(250, 247, 238, 0.9)';
           ctx.fillStyle = 'rgba(24, 26, 30, 0.95)';
@@ -4322,7 +4432,12 @@
         ahead.push(...tilesFor(info, level + 1, camera.cx - qx, camera.cy - qy, camera.cx + qx, camera.cy + qy));
       }
       byCentre(ahead, camera.cx, camera.cy).slice(0, AHEAD_TILES)
-        .forEach((tile, order) => image(tile, null, AHEAD_PRIORITY + order));
+        .forEach((tile, order) => {
+          image(tile, null, AHEAD_PRIORITY + order);
+          // Its coast too, once its picture is in: the held layer reaches
+          // past the view (OVER_MARGIN) and inks the coasts it holds there.
+          if (tile.level === level && heldImage(tile.level, tile.x, tile.y)) coast(tile);
+        });
     }
 
     /* The frame's edge on screen (CSS px). */
@@ -4639,9 +4754,12 @@
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       const toScreen = (x, y) => [(x - camera.cx) * camera.scale + width / 2,
         (y - camera.cy) * camera.scale + height / 2];
-      // A line's width past the view's edge is margin enough.
-      const reach = 8 / camera.scale;
-      lineView = { left: left - reach, top: top - reach, right: right + reach, bottom: bottom + reach };
+      // A line's width past the view's edge is margin enough; the held
+      // layer reaches past the view by bakeMargin as well (holdOver).
+      const wide = bakeMargin;
+      const reachX = (8 + (wide?.x || 0)) / camera.scale;
+      const reachY = (8 + (wide?.y || 0)) / camera.scale;
+      lineView = { left: left - reachX, top: top - reachY, right: right + reachX, bottom: bottom + reachY };
       paintLines(ctx, toScreen);
       lineView = null;
       // Clouds, night and storms over the ground, under the names.
@@ -4657,9 +4775,16 @@
       grid()?.paintOver(ctx, look());
       let names = null;
       if (stamps !== null) {
+        // Held, the names are laid out over the margin too, on a sheet
+        // that wide (letterStamps), so a drag finds them already there.
+        const named = wide ? {
+          width: width + 2 * wide.x, height: height + 2 * wide.y,
+          toScreen: (x, y) => { const at = toScreen(x, y); return [at[0] + wide.x, at[1] + wide.y]; },
+          rect: { left: left - wide.x / camera.scale, top: top - wide.y / camera.scale,
+            right: right + wide.x / camera.scale, bottom: bottom + wide.y / camera.scale },
+        } : { width, height, toScreen, rect: { left, top, right, bottom } };
         names = layer().paint(ctx, {
-          frame: info.frame, scale: camera.scale, base: info.base_pixels_per_cell, width, height, toScreen,
-          rect: { left, top, right, bottom },
+          frame: info.frame, scale: camera.scale, base: info.base_pixels_per_cell, ...named,
         }, { hidden: !open.overlays.labels, places: open.overlays.places, look: look(), chosen: open.chosen,
           collect: Boolean(stamps), borderNames: submapLook.names === 'border' });
         if (stamps) stamps.push(...layer().stamps());
@@ -4696,9 +4821,12 @@
       overLayer = overLayer || { canvas: layerCanvas, laid: null, names: null };
       const laid = overLayer.laid;
       const k = laid ? camera.scale / laid.scale : 0;
-      // Where the layer's corners fall on screen now (CSS pixels).
+      // Where the view's corner as laid falls on screen now (CSS pixels);
+      // the layer reaches laid.mx, laid.my past it (OVER_MARGIN).
       const dx = laid ? width / 2 * (1 - k) + (laid.cx - camera.cx) * camera.scale : 0;
       const dy = laid ? height / 2 * (1 - k) + (laid.cy - camera.cy) * camera.scale : 0;
+      const lx = laid ? dx - k * laid.mx : 0;
+      const ly = laid ? dy - k * laid.my : 0;
       const edge = OVER_EDGE * Math.max(width, height);
       const exact = laid && laid.cx === camera.cx && laid.cy === camera.cy && laid.scale === camera.scale;
       const coastLevel = tiles[0]?.tile.level;
@@ -4706,7 +4834,8 @@
         && laid.width === width && laid.height === height && laid.ratio === ratio
         && (resting ? exact && !overDirty
           : k < OVER_SCALE_LIMIT && k > 1 / OVER_SCALE_LIMIT
-            && dx < edge && dy < edge && dx + width * k > width - edge && dy + height * k > height - edge);
+            && lx < edge && ly < edge && lx + (width + 2 * laid.mx) * k > width - edge
+            && ly + (height + 2 * laid.my) * k > height - edge);
       // Scaled past LINE_DRIFT with time enough since the last layout.
       const due = holds && !resting && Math.abs(Math.log(k)) > Math.log(LINE_DRIFT)
         && now - laid.at >= laid.cost * LINE_BUDGET;
@@ -4716,24 +4845,55 @@
       let drawn = null;
       if (!holds || due || reletter) {
         const began = clock();
-        const w = Math.round(width * ratio);
-        const h = Math.round(height * ratio);
+        const mx = Math.round(width * OVER_MARGIN);
+        const my = Math.round(height * OVER_MARGIN);
+        const bake = Math.min(ratio, Math.sqrt(OVER_MAX_PIXELS / ((width + 2 * mx) * (height + 2 * my))));
+        const w = Math.round((width + 2 * mx) * bake);
+        const h = Math.round((height + 2 * my) * bake);
         if (layerCanvas.width !== w || layerCanvas.height !== h) {
           layerCanvas.width = w;
           layerCanvas.height = h;
         }
+        layerCanvas.style.width = `${width + 2 * mx}px`;
+        layerCanvas.style.height = `${height + 2 * my}px`;
         const ctx = layerCanvas.getContext('2d');
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, w, h);
         const stamps = reletter ? [] : null;
-        drawn = paintOverGround(ctx, view, tiles, left, top, right, bottom, stamps);
-        if (stamps) letterStamps(stamps, view, zoom);
+        // Everything over the ground is drawn in the view's own CSS pixels
+        // at the screen's ratio; on this layer each transform its painters
+        // set is moved into the margin and scaled to the layer's backing.
+        const shift = bake / ratio;
+        const setTransform = ctx.setTransform;
+        ctx.setTransform = function (a, b, c, d, e, f) {
+          return setTransform.call(this, a * shift, b * shift, c * shift, d * shift,
+            e * shift + mx * bake, f * shift + my * bake);
+        };
+        // The coasts held past the view, at the coasts' level.
+        const wideTiles = tiles.slice();
+        if (tiles.length) {
+          const seen = new Set(tiles.map(({ tile }) => `${tile.x}|${tile.y}`));
+          for (const tile of tilesFor(open.info, coastLevel, left - mx / camera.scale, top - my / camera.scale,
+            right + mx / camera.scale, bottom + my / camera.scale)) {
+            if (seen.has(`${tile.x}|${tile.y}`)) continue;
+            const lines = heldCoast(tile.level, tile.x, tile.y);
+            if (lines) wideTiles.push({ tile, lines });
+          }
+        }
+        bakeMargin = { x: mx, y: my };
+        try {
+          drawn = paintOverGround(ctx, view, wideTiles, left, top, right, bottom, stamps);
+        } finally {
+          delete ctx.setTransform;
+          bakeMargin = null;
+        }
+        if (stamps) letterStamps(stamps, { ...view, width: width + 2 * mx, height: height + 2 * my }, zoom);
         overDirty = false;
         overLayer.laid = { coastLevel, cx: camera.cx, cy: camera.cy, scale: camera.scale, width, height, ratio,
-          at: clock(), cost: clock() - began };
-        layerCanvas.style.transform = '';
+          mx, my, at: clock(), cost: clock() - began };
+        layerCanvas.style.transform = `matrix(1, 0, 0, 1, ${-mx}, ${-my})`;
       } else {
-        layerCanvas.style.transform = `matrix(${k}, 0, 0, ${k}, ${dx}, ${dy})`;
+        layerCanvas.style.transform = `matrix(${k}, 0, 0, ${k}, ${lx}, ${ly})`;
       }
       layerCanvas.hidden = false;
       const namesScale = setDownStamps(namesCanvas, view);
@@ -4817,6 +4977,8 @@
         if (!layerCanvas) continue;
         layerCanvas.hidden = true;
         layerCanvas.style.transform = '';
+        layerCanvas.style.width = '';
+        layerCanvas.style.height = '';
         layerCanvas.width = 0;
         layerCanvas.height = 0;
       }

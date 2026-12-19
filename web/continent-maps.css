@@ -90,7 +90,8 @@
 #app .continent-canvas:active { cursor: grabbing; }
 #app .continent-canvas:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: -2px; }
 /* The map's canvases, warped as one while the World map hands over. */
-#app .continent-sheet { position: absolute; inset: 0; transform-origin: 0 0; }
+/* Clipped: the held layer reaches past the view (continent-maps.js OVER_MARGIN). */
+#app .continent-sheet { position: absolute; inset: 0; transform-origin: 0 0; overflow: hidden; }
 /* While the map moves, its names and lines held on a layer of their own,
    moved with the map (continent-maps.js holdOver). */
 #app .continent-over {
