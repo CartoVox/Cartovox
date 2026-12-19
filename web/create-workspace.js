@@ -1708,14 +1708,16 @@
       /* A framed pane that scrolls marks the edges with more beyond them
          (create-workspace.css fades the content there). It is measured
          again when it scrolls, resizes or its content changes. */
-      function shadePane(pane) {
-        const below = pane.scrollHeight - pane.clientHeight - pane.scrollTop;
-        pane.classList.toggle('can-scroll-up', pane.scrollTop > 2);
-        pane.classList.toggle('can-scroll-down', below > 2);
-      }
       function shadePanes() {
         paneFrame = 0;
-        for (const pane of tab()?.querySelectorAll('.create-frame-pane') || []) shadePane(pane);
+        if (!tab()?.classList.contains('active')) return;
+        const edges = [...tab().querySelectorAll('.create-frame-pane')].map(pane => ({
+          pane, above: pane.scrollTop, below: pane.scrollHeight - pane.clientHeight - pane.scrollTop,
+        }));
+        for (const { pane, above, below } of edges) {
+          pane.classList.toggle('can-scroll-up', above > 2);
+          pane.classList.toggle('can-scroll-down', below > 2);
+        }
       }
       function queuePanes() {
         if (paneFrame) return;
@@ -1724,7 +1726,7 @@
       }
       function paneEdges() {
         const panes = [...(tab()?.querySelectorAll('.create-frame-pane') || [])];
-        for (const pane of panes) listen(pane, 'scroll', () => shadePane(pane), { passive: true });
+        for (const pane of panes) listen(pane, 'scroll', queuePanes, { passive: true });
         if (win.ResizeObserver) {
           paneObserver = new win.ResizeObserver(queuePanes);
           for (const pane of panes) paneObserver.observe(pane);
@@ -1738,7 +1740,7 @@
             });
           }
         }
-        shadePanes();
+        queuePanes();
       }
 
       function init() {

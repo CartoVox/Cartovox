@@ -886,16 +886,20 @@
       function syncToolSections() {
         if (!toolList || !toolColumns) return;
         const sections = [...toolList.querySelectorAll('.world-tool-section')];
+        // Read the whole menu before hiding lines. A write between two
+        // getComputedStyle calls forces a fresh style pass per tool.
+        const columns = toolColumnCount();
+        const visibleTools = new Set([...toolList.querySelectorAll('.world-task-action')].filter(toolShown));
         // A tile is a row, its line half one, a heading a little more.
         const raw = sections.map(section => {
           let weight = 0;
           for (const control of section.querySelectorAll(':scope > .world-task-action')) {
-            const shown = toolShown(control);
+            const shown = visibleTools.has(control);
             const line = toolNotes.get(control);
-            if (line) line.hidden = !shown;
+            if (line && line.hidden === shown) line.hidden = !shown;
             if (shown) weight += line ? 1.5 : 1;
           }
-          section.hidden = weight === 0;
+          if (section.hidden !== (weight === 0)) section.hidden = weight === 0;
           return weight;
         });
         // Under a focus whose tools show, the groups are tucked behind
@@ -908,7 +912,7 @@
           section.classList.toggle('is-focus-tucked', tucked);
           if (tucking && index !== focusAt) {
             tuckedCount += [...section.querySelectorAll(':scope > .world-task-action')]
-              .filter(toolShown).length;
+              .filter(control => visibleTools.has(control)).length;
           }
           return raw[index] && !tucked ? raw[index] + 0.6 + (index === focusAt ? 0.8 : 0) : 0;
         });
@@ -919,7 +923,7 @@
           focusMore.setAttribute('aria-label', words);
           focusMore.setAttribute('aria-expanded', String(othersOpen));
         }
-        const starts = balancedSplits(weights, toolColumnCount());
+        const starts = balancedSplits(weights, columns);
         const column = index => starts.filter(start => start <= index).length;
         const moved = sections.some((section, index) =>
           section.parentElement !== toolColumns[column(index)]);

@@ -713,10 +713,6 @@
        cannot take it back by removing the attribute, because this function
        already removed it: a second removeAttribute changes nothing, raises
        no mutation, and leaves the old words on screen. */
-    function convertTitles(scope) {
-      scope.querySelectorAll('[title]').forEach(convertTitle);
-    }
-
     function convertTitle(node) {
       if (node.namespaceURI && node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
       if (node.matches('option, iframe, img, abbr, [data-keep-title]')) return;
@@ -880,103 +876,78 @@
       else syncMark(mark.hintSources[0]);
     }
 
-    function scan(scope) {
-      const target = scope && scope.nodeType === 1 ? scope : doc.body;
-      if (!target) return;
-      convertTitles(target);
-      target.querySelectorAll(HINT_SELECTOR).forEach(note => {
-        if (isHintSource(note) && shouldFold(note)) foldNote(note);
-        else if (note.hintMark || note.hintControl) unfoldNote(note);
-        if (note.hintControl) syncControl(note);
-        if (note.hintMark) {
-          if (!note.hintMark.isConnected) {
-            note.hintMark = null;
-            note.classList.remove('hint-collapsed');
-            foldNote(note);
-          } else {
-            syncMark(note);
-          }
-        }
-      });
-    }
-
-    /* A scan reads every note and titled element on the page, and the map
-       changes the page many times a second -- a tile, a readout, a cursor's
-       class -- none of it near a note. A batch of mutations is scanned for
-       only when one of them can change what a scan decides (a rewritten
-       title is converted on its own, below):
-         - a note, mark or titled element added or taken away;
-         - anything inside a note (its words, its hidden state, its controls),
-           or a note inside what changed (an ancestor turning `.ui-tip`);
-         - anything inside a sibling of a note or of one of its ancestors:
-           the note's own parent is where "is it the only content?" and
-           "which label does its mark sit beside?" are answered, so a change
-           anywhere below that parent counts;
-       and always while a tip is up, whose owner may just have gone. */
-    const NOTE_SELECTOR = `${HINT_SELECTOR}, .hint-mark, .hint-collapsed`;
-    const CARRIES_HINTS = `${NOTE_SELECTOR}, [title]`;
-
-    function hasNoteChild(element, except = null) {
-      if (!element?.children) return false;
-      for (const child of element.children) {
-        if (child !== except && (child.hintMark || child.hintControl || child.matches(NOTE_SELECTOR))) return true;
-      }
-      return false;
-    }
-
-    function carriesHints(node) {
-      return node.nodeType === 1 && (node.matches(CARRIES_HINTS) || Boolean(node.querySelector(CARRIES_HINTS)));
-    }
-
-    const LIVE_TELEMETRY_SELECTOR = '#generation-clock, #generation-step-text, #generation-log-terminal, #generation-progress-bar, #generation-health, #build-time-left, #generation-stage-list, #job-dock';
-
-    function mayChangeHints(record, seen) {
-      if (record.type === 'childList'
-          && (Array.from(record.addedNodes).some(carriesHints) || Array.from(record.removedNodes).some(carriesHints))) {
-        return true;
-      }
-      const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-      if (!target || !target.isConnected) return true;
-      if (seen.has(target)) return false;
-      seen.add(target);
-      if (target.closest(LIVE_TELEMETRY_SELECTOR)) return false;
-      if (target.closest(NOTE_SELECTOR) || target.querySelector(NOTE_SELECTOR)) return true;
-      if (hasNoteChild(target)) return true;
-      for (let node = target; node && node !== doc.documentElement; node = node.parentElement) {
-        if (hasNoteChild(node.parentElement, node)) return true;
-      }
-      return false;
-    }
-
-    /* A title rewritten on one control -- a reading, a count, a state --
-       is that control's tooltip and nothing else, so unless a scan is due
-       anyway it is converted where it stands rather than by a whole-page
-       scan. */
-    function onMutations(records) {
-      if (scanTimer) return;
-      const titled = [];
-      const rest = [];
-      records.forEach(record => {
-        if (record.type === 'attributes' && record.attributeName === 'title') titled.push(record.target);
-        else rest.push(record);
-      });
-      const seen = new Set();
-      if (tipOwner || pendingTipOwner || rest.some(record => mayChangeHints(record, seen))) {
-        scheduleScan();
+    // A note depends on its own text and on siblings (caption, control,
+    // sole content). Index those dependencies as we discover notes. A tile
+    // or coordinate changing need never search the map, much less the page.
+    const notesByParent = new WeakMap();
+    function updateNote(note) {
+      const parent = note.parentElement;
+      if (!parent || !note.matches(HINT_SELECTOR)) {
+        notesByParent.get(parent)?.delete(note);
+        unfoldNote(note);
         return;
       }
-      titled.forEach(node => {
-        if (node.isConnected && node.hasAttribute('title')) convertTitle(node);
-      });
+      if (!notesByParent.has(parent)) notesByParent.set(parent, new Set());
+      notesByParent.get(parent).add(note);
+      if (note.hintControl?.isConnected === false || note.hintMark?.isConnected === false) {
+        unfoldNote(note);
+      }
+      if (isHintSource(note) && shouldFold(note)) foldNote(note);
+      else unfoldNote(note);
+      if (note.hintControl) syncControl(note);
+      if (note.hintMark) syncMark(note);
     }
 
-    function scheduleScan() {
-      if (scanTimer) return;
-      scanTimer = win.setTimeout(() => {
-        scanTimer = 0;
-        scan();
-        ownerStillVisible();
-      }, 120);
+    function scan(scope) {
+      const target = scope?.nodeType === 1 ? scope : doc.body;
+      if (!target) return;
+      if (target.hasAttribute('title')) convertTitle(target);
+      if (target.matches(HINT_SELECTOR)) updateNote(target);
+      if (!target.childElementCount) return;
+      target.querySelectorAll('[title]').forEach(convertTitle);
+      target.querySelectorAll(HINT_SELECTOR).forEach(updateNote);
+    }
+
+    function onMutations(records) {
+      const roots = new Set();
+      const changed = new Set();
+      const notes = new Set();
+      for (const record of records) {
+        const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+        if (!target) continue;
+        if (record.attributeName === 'title') {
+          if (target.isConnected && target.hasAttribute('title')) convertTitle(target);
+          continue;
+        }
+        if (record.type === 'childList') {
+          for (const child of record.removedNodes) {
+            if (notesByParent.get(target)?.delete(child)) unfoldNote(child);
+          }
+          for (const child of record.addedNodes) {
+            if (child.nodeType === 1 && child.isConnected) roots.add(child);
+          }
+        }
+        if (!target.isConnected || changed.has(target)) continue;
+        if (record.attributeName === 'class' && target.matches(HINT_SELECTOR)) notes.add(target);
+        for (let node = target; node && !changed.has(node); node = node.parentElement) {
+          changed.add(node);
+          notesByParent.get(node)?.forEach(note => notes.add(note));
+        }
+      }
+      // A fragment may have grown again in the same observer delivery.
+      for (const root of roots) {
+        let parent = root.parentElement;
+        while (parent && !roots.has(parent)) parent = parent.parentElement;
+        if (!parent) scan(root);
+      }
+      for (const note of notes) if (note.isConnected) updateNote(note);
+      if (tipOwner && (!tipOwner.isConnected || yieldsToReason(tipOwner))) hideTip();
+      if (tipOwner && !scanTimer) {
+        scanTimer = win.setTimeout(() => {
+          scanTimer = 0;
+          ownerStillVisible();
+        }, 120);
+      }
     }
 
     /* Marks made before the reader's language loaded still say Explain in

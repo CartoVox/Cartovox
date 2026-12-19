@@ -170,7 +170,7 @@
     layout.append(status);
     let lastLayout = '';
     const phone = () => win.matchMedia('(max-width: 620px)').matches;
-    const visible = node => node && node.getClientRects().length && !node.hidden;
+    const visible = node => node && !node.hidden && node.getClientRects().length > 0;
     const store = () => writePlaces(storage, places, workspaceId);
     const placeOf = e => places[e.key] || {};
     const floatWidth = e => Number.isFinite(placeOf(e).size?.w)
@@ -307,8 +307,8 @@
       const pinned = panels.get(layout.dataset?.worldPinned);
       const pinnedSide = pinned && visible(pinned.panel) ? zone(pinned) : null;
       for (const e of panels.values()) {
-        const shown = (!e.enabled || e.enabled()) && visible(e.panel) && !e.panel.classList.contains('is-panel-collapsed')
-          && (e.panel.tagName !== 'DETAILS' || e.panel.open);
+        const shown = (!e.enabled || e.enabled()) && !e.panel.classList.contains('is-panel-collapsed')
+          && (e.panel.tagName !== 'DETAILS' || e.panel.open) && visible(e.panel);
         let side = zone(e);
         if (shown && pinnedSide === side && e !== pinned && !e.instrument && !e.ambient) {
           if (side === 'left') side = 'right';
@@ -330,15 +330,21 @@
           byKey.get(key).push(e);
           if (!e.shown || e.side !== side || e.slotKey !== key) selected.set(key, e.key);
           e.slotKey = key;
-        } else {
+        }
+        e.shown = shown;
+        e.side = side;
+      }
+      // Finish all visibility and legacy position reads before changing
+      // any panel attributes, including those of the hidden panels.
+      for (const e of panels.values()) {
+        const { shown, side } = e;
+        if (!shown || side === 'home') {
           delete e.panel.dataset.panelDock;
           delete e.panel.dataset.panelSlot;
           e.panel.classList.toggle('panel-dock-inactive', false);
           e.slot = null; e.slotKey = null;
         }
         e.panel.classList.toggle('is-panel-moved', shown && Boolean(placeOf(e).dock || placeOf(e).x || placeOf(e).y));
-        e.shown = shown;
-        e.side = side;
         applyPanelAppearance(e);
         if (shown && placeOf(e).keepOpen && !e.keepTried && win.pinWorldPanel) {
           e.keepTried = true;

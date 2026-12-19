@@ -463,3 +463,24 @@ def test_a_summary_holding_several_notes_reads_them_all_and_never_flips(page):
         page.evaluate("() => document.body.appendChild(document.createElement('i'))")
         rescanned(page)
     assert page.evaluate("() => { window.tipObserver.disconnect(); return window.tipWrites; }") == 0
+
+
+def test_changed_readouts_do_not_rescan_the_document(page):
+    page.evaluate("""() => {
+      const readout = document.createElement('div');
+      document.body.append(readout);
+      const original = Element.prototype.querySelectorAll;
+      window.scans = 0;
+      Element.prototype.querySelectorAll = function (...args) {
+        if (this === document.body) window.scans++;
+        return original.apply(this, args);
+      };
+      readout.textContent = '11° N';
+      const tool = document.createElement('button');
+      tool.id = 'added-tool';
+      tool.title = 'Open the map';
+      readout.append(tool);
+    }""")
+    page.clock.run_for(250)
+    assert page.get_attribute('#added-tool', 'data-tip') == 'Open the map'
+    assert page.evaluate('window.scans') == 0

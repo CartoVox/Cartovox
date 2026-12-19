@@ -125,6 +125,26 @@
     return geoRect(box, image.naturalWidth, image.naturalHeight, frame);
   }
 
+  // The map's overlays write to their own absolutely positioned boxes.
+  // Those writes cannot move the plate. Share a measurement while projecting
+  // the current batch, then discard it before the next resize/load/frame.
+  let measuredPlate = null;
+  function layoutBox(image) {
+    if (measuredPlate?.image === image && measuredPlate.src === image.src) return measuredPlate.box;
+    if (!image.offsetParent) return null;
+    const box = {
+      left: image.offsetLeft,
+      top: image.offsetTop,
+      width: image.offsetWidth,
+      height: image.offsetHeight,
+    };
+    if (image.id === 'active-map-img' && typeof queueMicrotask === 'function') {
+      if (!measuredPlate) queueMicrotask(() => { measuredPlate = null; });
+      measuredPlate = { image, src: image.src, box };
+    }
+    return box;
+  }
+
   /**
    * The same rectangle in the untransformed layout space of the image's
    * offset parent. Pan and zoom are a transform on a shared ancestor, so an
@@ -132,13 +152,8 @@
    * without being recomputed on every frame.
    */
   function geoRectInLayout(image, frame) {
-    if (!image || !image.offsetParent) return null;
-    const box = {
-      left: image.offsetLeft,
-      top: image.offsetTop,
-      width: image.offsetWidth,
-      height: image.offsetHeight,
-    };
+    const box = image && layoutBox(image);
+    if (!box) return null;
     return geoRect(box, image.naturalWidth, image.naturalHeight, frame);
   }
 

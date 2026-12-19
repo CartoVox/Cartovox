@@ -483,8 +483,17 @@
     }
 
     /* ------------------------------------------------------------ layout */
+    // Coalesce legend mutations, panel moves and ResizeObserver deliveries.
+    // Writing to the readout inside the observer also causes WebKit resize loops.
+    let resizeFrame = 0;
     function resize() {
-      if (!active) return;
+      if (!active || resizeFrame) return;
+      const later = win.requestAnimationFrame || (fn => win.setTimeout(fn, 16));
+      resizeFrame = later(layoutDock);
+    }
+    function layoutDock() {
+      resizeFrame = 0;
+      if (!active || !el('tab-studio')?.classList.contains('active')) return;
       const strip = host.querySelector('.map-timeline');
       if (strip && strip !== timeline) { timeline = strip; observer?.observe(strip); }
       const compact = host.clientWidth < 800;
@@ -794,18 +803,7 @@
       // Turned to or from a phone's width, the key folds or opens again.
       win.matchMedia?.(PHONE_QUERY)?.addEventListener?.('change', () => { syncLegend(); resize(); });
       if (win.ResizeObserver) {
-        // Laid out at the next frame, never inside the observation: resize()
-        // sets the readout's room, and that changed the readout and the World
-        // card (which the panel mover observes) after their observations had
-        // been delivered. WebKit reported "ResizeObserver loop completed with
-        // undelivered notifications".
-        let resizeFrame = 0;
-        const queueResize = () => {
-          if (resizeFrame) return;
-          const later = win.requestAnimationFrame || (fn => win.setTimeout(fn, 16));
-          resizeFrame = later(() => { resizeFrame = 0; resize(); });
-        };
-        observer = new win.ResizeObserver(queueResize);
+        observer = new win.ResizeObserver(resize);
         observer.observe(host);
         observer.observe(dock);
         observer.observe(readout);
