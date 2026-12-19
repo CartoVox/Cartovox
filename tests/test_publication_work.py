@@ -77,6 +77,8 @@ def test_open_map_follows_create_rename_waits_for_writer_and_seals(tmp_path, mon
         work.open_map(source, {'seed': 42}, lambda _root: entered.set())
         source.rename(target)
         assert not entered.is_set()
+        work.launch(target)
+        assert work.status(target)["state"] == "writing"
         assert publication.last_completed_build_id(target) == key
     assert entered.wait(5)
     assert work.status(target)['state'] == 'writing'

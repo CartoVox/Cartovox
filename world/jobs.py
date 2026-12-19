@@ -783,6 +783,8 @@ class JobHandle:
                  progress: float = 100, eta: int | None = 0,
                  clear_atlas_phase: bool = True) -> None:
         cp_snapshot: dict[str, Any] | None = None
+        from .publication_work import launch
+        launch(self.checkpoint.world_dir)
         state = output_state(self.checkpoint.world_dir)
         with self.lock:
             job = self.job()

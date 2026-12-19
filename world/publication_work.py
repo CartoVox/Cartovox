@@ -105,12 +105,22 @@ def map_first(directory, relocated=None):
     try:
         yield
     finally:
-        _session.reset(token)
-        if session.build:
-            root = os.path.realpath(relocated() if relocated else directory)
-            with _lock:
-                _reserved.discard(session.build)
-                _start(root, session.checkpoint)
+        try:
+            if session.build:
+                launch(relocated() if relocated else directory)
+        finally:
+            _session.reset(token)
+
+
+def launch(directory):
+    """A completed job may be polled before its runner returns."""
+    session = _session.get()
+    if session and session.build:
+        with _lock:
+            _reserved.discard(session.build)
+            _start(os.path.realpath(directory), session.checkpoint)
+            session.build = ''
+            session.checkpoint = None
 
 
 def open_map(directory, plan, checkpoint):
