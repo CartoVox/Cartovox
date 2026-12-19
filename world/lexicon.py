@@ -52,15 +52,15 @@ BANKS = (("prefixes", "prefix"), ("stems", "stem"), ("suffixes", "suffix"))
 ROLES = tuple(role for _bank, role in BANKS)
 ROLE_WORDS = {"prefix": "begins names", "stem": "begins or ends names",
               "suffix": "ends names"}
-MAX_FORM_CHARS = 24
-MAX_MEANING_CHARS = 80
+MAX_FORM_CHARS = 48
+MAX_MEANING_CHARS = 240
 MAX_PART_CHARS = 24
-MAX_NOTES_CHARS = 240
-MAX_ADDED = 2000
-MAX_IMPORT_ROWS = 5000
+MAX_NOTES_CHARS = 320
+MAX_ADDED = 10000
+MAX_IMPORT_ROWS = 10000
 ACTIONS = ("meaning", "restore", "lock", "unlock", "add", "remove", "respell", "forms", "import")
-IMPORT_FORMATS = ("auto", "csv", "tsv", "json")
-DUPLICATE_MODES = ("update", "skip")
+IMPORT_FORMATS = ("auto", "csv", "tsv", "json", "kv")
+DUPLICATE_MODES = ("update", "skip", "merge")
 #: Name buckets a respelling renames through the locked name choice; natural
 #: regions go through the region renames instead.
 REGION_BUCKET = "physiography"
@@ -109,7 +109,11 @@ PART_ALIASES = {
     "phrase": "phrase", "phr": "phrase", "phr.": "phrase", "expr": "phrase", "expression": "phrase",
 }
 
-_FORM = re.compile(r"^[^\W\d_](?:[^\W\d_]|['\-])*[^\W\d_]$|^[^\W\d_]$", re.UNICODE)
+_WORD_TOKEN = re.compile(r"^[^\W\d_](?:[^\W\d_]|['\-])*[^\W\d_]$|^[^\W\d_]$", re.UNICODE)
+
+
+def _is_compoundable_morpheme(form: str) -> bool:
+    return bool(form) and (" " not in form) and (2 <= len(form) <= 24)
 
 
 # ---------------------------------------------------------------------------
@@ -117,10 +121,12 @@ _FORM = re.compile(r"^[^\W\d_](?:[^\W\d_]|['\-])*[^\W\d_]$|^[^\W\d_]$", re.UNICO
 # ---------------------------------------------------------------------------
 
 def clean_form(value: Any) -> str:
-    form = " ".join(str(value or "").split()).lower()
-    if len(form) < 2 or len(form) > MAX_FORM_CHARS or not _FORM.match(form):
-        raise ValueError(f"A root is 2 to {MAX_FORM_CHARS} letters "
-                         "(an apostrophe or hyphen inside it is fine)")
+    raw = str(value or "").replace("’", "'").replace("‘", "'")
+    form = " ".join(raw.split()).lower()
+    if (len(form) < 1 or len(form) > MAX_FORM_CHARS
+            or not all(_WORD_TOKEN.match(tok) for tok in form.split(" "))):
+        raise ValueError(f"A root is 1 to {MAX_FORM_CHARS} letters "
+                         "(spaces, apostrophes or hyphens inside it are fine)")
     return form
 
 
@@ -268,7 +274,10 @@ def overlay_spec(spec: Mapping[str, Any], entries: Mapping[str, Mapping[str, Any
             rows.append(root)
         for key, entry in entries.items():
             if entry.get("added") and entry.get("role", "stem") == role:
-                rows.append({"form": entry.get("form") or key,
+                morpheme_form = entry.get("form") or key
+                if not _is_compoundable_morpheme(morpheme_form):
+                    continue
+                rows.append({"form": morpheme_form,
                              "meaning": entry.get("meaning") or "",
                              "tags": tuple(entry.get("tags") or ("land",)),
                              "added": True, "locked": bool(entry.get("locked"))})
@@ -456,12 +465,14 @@ def _dictionary(spec: Mapping[str, Any], entries: Mapping[str, Mapping[str, Any]
     return roots
 
 
-def part_of_speech(meaning: str, roles: Iterable[str]) -> str:
+def part_of_speech(meaning: str, roles: Iterable[str], form: str = "") -> str:
     """A root's part of speech, read off its gloss and where it goes in a
-    name: an ending, an adjective ("high", "golden", "northern") or a noun."""
+    name: an ending, a phrase, an adjective ("high", "golden", "northern") or a noun."""
     roles = list(roles)
     if roles == ["suffix"]:
         return "ending"
+    if " " in str(form or "").strip():
+        return "phrase"
     sense = re.split(r"[,;(]", str(meaning or "").lower())[0].strip()
     sense = re.sub(r"^(the|a|an)\s+", "", sense)
     first = sense.split(" ")[0] if sense else ""
@@ -472,9 +483,7 @@ def part_of_speech(meaning: str, roles: Iterable[str]) -> str:
     return "noun"
 
 
-def _say(form: str, spec: Mapping[str, Any]) -> Tuple[str, str]:
-    """How a root is said, by its tongue's stress and, for a tongue with its
-    own sounds, its own syllables."""
+def _say_single(form: str, spec: Mapping[str, Any]) -> Tuple[str, str]:
     from .names import pronounce
     stress = spec.get("stress", "penultimate")
     sounds = spec.get("sounds")
@@ -482,6 +491,18 @@ def _say(form: str, spec: Mapping[str, Any]) -> Tuple[str, str]:
         from .tongue_sounds import split_syllables
         return pronounce(form, stress, syllables=split_syllables(form, sounds))
     return pronounce(form, stress)
+
+
+def _say(form: str, spec: Mapping[str, Any]) -> Tuple[str, str]:
+    """How a root is said, by its tongue's stress and, for a tongue with its
+    own sounds, its own syllables."""
+    text = str(form or "").strip()
+    if " " in text:
+        parts = [_say_single(tok, spec) for tok in text.split() if tok]
+        says = [s for s, _ip in parts]
+        ipas = [ip.strip("/") for _s, ip in parts if ip.strip("/")]
+        return " ".join(says), "/" + " ".join(ipas) + "/"
+    return _say_single(text, spec)
 
 
 def naming_rules(world_dir: str) -> Dict[str, Any]:
@@ -536,7 +557,7 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
             for row in roots.values():
                 row["say"], row["ipa"] = _say(row["form"], spec)
                 custom_part = row.pop("custom_part", "")
-                row["part"] = custom_part or part_of_speech(row["meaning"], row["roles"])
+                row["part"] = custom_part or part_of_speech(row["meaning"], row["roles"], row["form"])
             rows = sorted(roots.values(), key=lambda row: (-len(row["uses"]), row["form"]))
             # The forms as the forge gives them, and as the tongue gives
             # them itself, for the endings fields' placeholders.
@@ -834,11 +855,65 @@ _NOTES_COLUMNS = frozenset({
 _ROLE_COLUMNS = frozenset({"role", "roles", "position", "goes", "slot"})
 _TONGUE_COLUMNS = frozenset({"tongue", "family", "language", "lang"})
 _TAGS_COLUMNS = frozenset({"tags", "tag", "topics", "topic"})
+_VARIANT_COLUMNS = frozenset({"variants", "variant", "alternates", "aliases", "spellings"})
 _JSON_LIST_KEYS = ("entries", "words", "roots", "lexicon", "dictionary", "items")
+_KV_LINE = re.compile(r"^([^=\t\r\n]{1,80}?)\s*=\s*(.+)$")
 
 
 def _norm_header(name: Any) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(name or "").strip().lower()).strip("_")
+
+
+def _merge_variants_note(headword: str, variants: Any, notes: Optional[str]) -> Optional[str]:
+    if variants is None:
+        return notes
+    if isinstance(variants, str):
+        raw_items = re.split(r"\s*/\s*|[;,]+", variants)
+    elif isinstance(variants, Iterable) and not isinstance(variants, (bytes, bytearray, Mapping)):
+        raw_items = [str(item) for item in variants]
+    else:
+        return notes
+    hw_cf = str(headword or "").strip().casefold()
+    distinct: List[str] = []
+    seen = {hw_cf} if hw_cf else set()
+    for item in raw_items:
+        cand = " ".join(str(item or "").split())
+        if not cand:
+            continue
+        cf = cand.casefold()
+        if cf not in seen:
+            seen.add(cf)
+            distinct.append(cand)
+    if not distinct:
+        return notes
+    v_note = "Variants: " + ", ".join(distinct)
+    base = str(notes or "").strip()
+    if base:
+        return f"{base}; {v_note}"
+    return v_note
+
+
+def _split_imported_headword(raw_headword: str) -> Tuple[str, str]:
+    cleaned = str(raw_headword or "").strip().strip(",;:")
+    paren = ""
+    match = re.match(r"^([^(]+?)\s*\((.*)$", cleaned)
+    if match:
+        cleaned = match.group(1).strip().rstrip(",;:")
+        paren = match.group(2).strip().rstrip(")").strip()
+    cleaned = re.sub(r"\s*-\s*", "-", cleaned)
+    return cleaned, paren
+
+
+def _merge_text_semi(a: str, b: str, cleaner) -> str:
+    if not b:
+        return a
+    if not a:
+        return cleaner(b)
+    parts_cf = {p.strip().casefold() for p in a.split(";") if p.strip()}
+    b_cf = b.casefold()
+    if b_cf in parts_cf or b_cf in a.casefold():
+        return a
+    return cleaner(f"{a}; {b}")
 
 
 def _clean_role(value: Any) -> str:
@@ -855,7 +930,7 @@ def _clean_role(value: Any) -> str:
 def _detect_format(text: str, fmt: str, filename: str) -> str:
     fmt = str(fmt or "auto").strip().lower()
     if fmt not in IMPORT_FORMATS:
-        raise ValueError("format must be auto, csv, tsv or json")
+        raise ValueError("format must be auto, csv, tsv, json or kv")
     if fmt != "auto":
         return fmt
     lower_name = str(filename or "").strip().lower()
@@ -868,9 +943,13 @@ def _detect_format(text: str, fmt: str, filename: str) -> str:
     stripped = text.lstrip()
     if stripped.startswith(("{", "[")):
         return "json"
-    for line in stripped.splitlines():
-        if line.strip():
-            return "tsv" if "\t" in line else "csv"
+    sample = [line.strip() for line in stripped.splitlines() if line.strip()][:12]
+    if sample and not any("\t" in line for line in sample):
+        kv_hits = sum(1 for line in sample if _KV_LINE.match(line))
+        if kv_hits >= max(1, (len(sample) + 1) // 2):
+            return "kv"
+    for line in sample:
+        return "tsv" if "\t" in line else "csv"
     return "csv"
 
 
@@ -891,12 +970,17 @@ def _row_from_mapping(item: Mapping[str, Any], row_number: int,
     has_role, role = _pick_key(item, _ROLE_COLUMNS)
     has_tags, tags = _pick_key(item, _TAGS_COLUMNS)
     has_tongue, tongue = _pick_key(item, _TONGUE_COLUMNS)
+    has_variants, variants = _pick_key(item, _VARIANT_COLUMNS)
+    hw_str = "" if headword is None else str(headword)
+    notes_val = ("" if notes is None else str(notes)) if has_notes else None
+    if has_variants:
+        notes_val = _merge_variants_note(hw_str, variants, notes_val)
     return {
         "row_number": row_number,
-        "headword": "" if headword is None else str(headword),
+        "headword": hw_str,
         "meaning": "" if meaning is None else str(meaning),
         "part": ("" if part is None else str(part)) if has_part else None,
-        "notes": ("" if notes is None else str(notes)) if has_notes else None,
+        "notes": notes_val,
         "role": role if has_role else None,
         "tags": tags if has_tags else None,
         "tongue": (str(tongue).strip() if tongue is not None else "") if has_tongue else default_tongue,
@@ -992,6 +1076,7 @@ def _parse_delimited_entries(text: str, delimiter: str) -> List[Dict[str, Any]]:
             ("role", _ROLE_COLUMNS),
             ("tags", _TAGS_COLUMNS),
             ("tongue", _TONGUE_COLUMNS),
+            ("variants", _VARIANT_COLUMNS),
         )
         for field, aliases in alias_groups:
             for idx, col in enumerate(first_cells):
@@ -1016,12 +1101,17 @@ def _parse_delimited_entries(text: str, delimiter: str) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for line_no, cells in data_rows:
         tongue = cell_at(cells, "tongue")
+        headword = cell_at(cells, "headword") or ""
+        notes_val = cell_at(cells, "notes")
+        variants_val = cell_at(cells, "variants")
+        if variants_val is not None:
+            notes_val = _merge_variants_note(headword, variants_val, notes_val)
         out.append({
             "row_number": line_no,
-            "headword": cell_at(cells, "headword") or "",
+            "headword": headword,
             "meaning": cell_at(cells, "meaning") or "",
             "part": cell_at(cells, "part"),
-            "notes": cell_at(cells, "notes"),
+            "notes": notes_val,
             "role": cell_at(cells, "role"),
             "tags": cell_at(cells, "tags"),
             "tongue": tongue.strip() if tongue is not None else None,
@@ -1029,9 +1119,45 @@ def _parse_delimited_entries(text: str, delimiter: str) -> List[Dict[str, Any]]:
     return out
 
 
+def _parse_kv_entries(text: str) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line:
+            continue
+        match = _KV_LINE.match(line)
+        if match:
+            left, right = match.group(1).strip(), match.group(2).strip()
+            parts = [p.strip() for p in left.split("/") if p.strip()]
+            headword = parts[0] if parts else left
+            notes_val = _merge_variants_note(headword, left, None) if len(parts) > 1 else None
+            out.append({
+                "row_number": line_no,
+                "headword": headword,
+                "meaning": right,
+                "part": None,
+                "notes": notes_val,
+                "role": None,
+                "tags": None,
+                "tongue": None,
+            })
+        else:
+            out.append({
+                "row_number": line_no,
+                "headword": line,
+                "meaning": "",
+                "part": None,
+                "notes": None,
+                "role": None,
+                "tags": None,
+                "tongue": None,
+            })
+    return out
+
+
 def parse_word_list(text: str, *, fmt: str = "auto",
                     filename: str = "") -> Tuple[str, List[Dict[str, Any]]]:
-    """Parse a CSV, TSV or JSON word list into normalised raw rows."""
+    """Parse a CSV, TSV, JSON or ``word = meaning`` word list into normalised raw rows."""
     if not isinstance(text, str):
         raise ValueError("Word list text is required")
     cleaned = text.lstrip("\ufeff")
@@ -1040,6 +1166,8 @@ def parse_word_list(text: str, *, fmt: str = "auto",
     detected = _detect_format(cleaned, fmt, filename)
     if detected == "json":
         rows = _parse_json_entries(cleaned)
+    elif detected == "kv":
+        rows = _parse_kv_entries(cleaned)
     else:
         rows = _parse_delimited_entries(cleaned, "\t" if detected == "tsv" else ",")
     if not rows:
@@ -1064,11 +1192,11 @@ def _filter_target_tongue(rows: List[Dict[str, Any]], family: str,
 
 def import_plan(world_dir: str, family: str, text: str, *, fmt: str = "auto",
                 filename: str = "", on_duplicate: str = "update") -> Dict[str, Any]:
-    """Preview importing a CSV, TSV or JSON dictionary into one tongue. Writes nothing."""
+    """Preview importing a CSV, TSV, JSON or ``word = meaning`` dictionary into one tongue. Writes nothing."""
     from .names import family_label, installed_tongues
     on_duplicate = str(on_duplicate or "update").strip().lower()
     if on_duplicate not in DUPLICATE_MODES:
-        raise ValueError("on_duplicate must be update or skip")
+        raise ValueError("on_duplicate must be update, skip or merge")
     spec = _family_spec(world_dir, family)
     _base, world_specs = _base_specs(world_dir)
     with installed_tongues(world_specs):
@@ -1087,13 +1215,18 @@ def import_plan(world_dir: str, family: str, text: str, *, fmt: str = "auto",
     seen_index: Dict[str, int] = {}
     for raw in scoped_rows:
         raw_headword = str(raw.get("headword") or "").strip()
+        cleaned_headword, paren_note = _split_imported_headword(raw_headword)
+        raw_notes = raw.get("notes")
+        combined_notes = clean_notes(raw_notes) if raw_notes is not None else ""
+        if paren_note:
+            combined_notes = _merge_text_semi(combined_notes, paren_note, clean_notes)
         row: Dict[str, Any] = {
             "row_number": int(raw["row_number"]),
             "headword": raw_headword,
             "form": "",
             "meaning": clean_meaning(raw.get("meaning")),
             "part": clean_part(raw.get("part")) if raw.get("part") is not None else "",
-            "notes": clean_notes(raw.get("notes")) if raw.get("notes") is not None else "",
+            "notes": combined_notes,
             "role": _clean_role(raw.get("role")) if raw.get("role") is not None else "",
             "tags": clean_tags(raw.get("tags")) if raw.get("tags") is not None else [],
             "action": "pending",
@@ -1102,7 +1235,7 @@ def import_plan(world_dir: str, family: str, text: str, *, fmt: str = "auto",
             "duplicate": False,
         }
         try:
-            form = clean_form(raw_headword.replace("’", "'"))
+            form = clean_form(cleaned_headword)
         except ValueError:
             row["action"] = "skip"
             row["reason"] = "invalid_headword"
@@ -1122,6 +1255,21 @@ def import_plan(world_dir: str, family: str, text: str, *, fmt: str = "auto",
                 row["reason"] = "duplicate_in_file"
                 row["duplicate"] = True
                 row["duplicate_of"] = prepared[prior_idx]["row_number"]
+            elif on_duplicate == "merge":
+                prior = prepared[prior_idx]
+                row["meaning"] = _merge_text_semi(prior["meaning"], row["meaning"], clean_meaning)
+                row["notes"] = _merge_text_semi(prior["notes"], row["notes"], clean_notes)
+                if not row["part"] and prior["part"]:
+                    row["part"] = prior["part"]
+                if not row["role"] and prior["role"]:
+                    row["role"] = prior["role"]
+                if prior["tags"]:
+                    row["tags"] = clean_tags([*prior["tags"], *row["tags"]])
+                prior["action"] = "skip"
+                prior["reason"] = "merged_in_file"
+                prior["duplicate"] = True
+                prior["superseded_by"] = row["row_number"]
+                seen_index[dedupe_key] = len(prepared)
             else:
                 prepared[prior_idx]["action"] = "skip"
                 prepared[prior_idx]["reason"] = "superseded_in_file"
@@ -1140,7 +1288,7 @@ def import_plan(world_dir: str, family: str, text: str, *, fmt: str = "auto",
         if row["in_tongue"]:
             row["duplicate"] = True
             current = dictionary[row["root_key"]]
-            current_part = current.get("custom_part") or part_of_speech(current["meaning"], current["roles"])
+            current_part = current.get("custom_part") or part_of_speech(current["meaning"], current["roles"], current["form"])
             current_notes = current.get("notes") or ""
             if on_duplicate == "skip":
                 row["action"] = "skip"
@@ -1150,9 +1298,13 @@ def import_plan(world_dir: str, family: str, text: str, *, fmt: str = "auto",
                 row["action"] = "skip"
                 row["reason"] = "locked"
                 continue
-            next_meaning = row["meaning"] or current["meaning"]
+            if on_duplicate == "merge":
+                next_meaning = _merge_text_semi(current["meaning"], row["meaning"], clean_meaning)
+                next_notes = _merge_text_semi(current_notes, row["notes"], clean_notes)
+            else:
+                next_meaning = row["meaning"] or current["meaning"]
+                next_notes = row["notes"] if row["notes"] else current_notes
             next_part = row["part"] or current_part
-            next_notes = row["notes"] if row["notes"] else current_notes
             changes: Dict[str, Dict[str, str]] = {}
             if next_meaning != current["meaning"]:
                 changes["meaning"] = {"from": current["meaning"], "to": next_meaning}
@@ -1183,7 +1335,7 @@ def import_plan(world_dir: str, family: str, text: str, *, fmt: str = "auto",
             row["role"] = role
             row["part_explicit"] = bool(row["part"])
             if not row["part"]:
-                row["part"] = part_of_speech(row["meaning"], [role])
+                row["part"] = part_of_speech(row["meaning"], [role], row["form"])
             row["action"] = "add"
 
     counts = {

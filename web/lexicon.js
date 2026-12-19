@@ -48,7 +48,8 @@
     locked: 'locked; unlock it first',
     duplicate_in_file: 'duplicate headword in this file (row {row})',
     superseded_in_file: 'replaced by a later row in this file (row {row})',
-    invalid_headword: 'headword must be 2–24 letters',
+    merged_in_file: 'merged into a later row in this file (row {row})',
+    invalid_headword: 'headword must be 1–48 letters',
     missing_meaning: 'missing meaning',
     limit_reached: 'tongue root limit reached',
   });
@@ -186,6 +187,7 @@
       rules: null, rulesOpen: false, rulesPrice: null, formsOpen: false,
       importing: false, importText: '', importFilename: '',
       importFormat: 'auto', importDuplicates: 'update', importPlan: null,
+      visibleLimit: VISIBLE_LIMIT, importPreviewLimit: IMPORT_PREVIEW_LIMIT,
       // The Compendium's Studios › Tongue studio: open the studio once drawn.
       studioPending: false,
     };
@@ -283,8 +285,8 @@
         return `<aside class="lexicon-detail" aria-label="${escapeHtml(t('Add a root to {tongue}', { tongue: current.label }))}">
             <h3>${escapeHtml(t('A new root for {tongue}', { tongue: current.label }))}</h3>
             <p class="side-note">${escapeHtml(t('Every later name in {tongue} may use it; the names the world has keep theirs.', { tongue: current.label }))}</p>
-            <label data-i18n="Root">Root <input type="text" data-lexicon-new="form" maxlength="${ui.data?.limits?.form || 24}" spellcheck="false" placeholder="e.g. vara" data-i18n-attrs="placeholder"></label>
-            <label data-i18n="Meaning">Meaning <input type="text" data-lexicon-new="meaning" maxlength="${ui.data?.limits?.meaning || 80}" placeholder="e.g. river crossing" data-i18n-attrs="placeholder"></label>
+            <label data-i18n="Root">Root <input type="text" data-lexicon-new="form" maxlength="${ui.data?.limits?.form || 48}" spellcheck="false" placeholder="e.g. vara" data-i18n-attrs="placeholder"></label>
+            <label data-i18n="Meaning">Meaning <input type="text" data-lexicon-new="meaning" maxlength="${ui.data?.limits?.meaning || 240}" placeholder="e.g. river crossing" data-i18n-attrs="placeholder"></label>
             <label data-i18n="Where it goes">Where it goes <select data-lexicon-new="role">
               <option value="stem" data-i18n="Begins or ends a name">Begins or ends a name</option>
               <option value="prefix" data-i18n="Begins a name">Begins a name</option>
@@ -314,13 +316,13 @@
           ${row.notes ? `<p class="lexicon-notes"><strong>${escapeHtml(t('Notes'))}:</strong> ${escapeHtml(row.notes)}</p>` : ''}
           <div class="lexicon-inline">
             <label data-i18n="Meaning">Meaning <input type="text" data-lexicon-field="meaning" value="${escapeHtml(row.meaning)}"
-              maxlength="${ui.data?.limits?.meaning || 80}"${locked ? ' disabled' : ''}></label>
+              maxlength="${ui.data?.limits?.meaning || 240}"${locked ? ' disabled' : ''}></label>
             <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="meaning"${locked || ui.busy ? ' disabled' : ''} data-i18n="Save">Save</button>
           </div>
           ${row.reglossed && !row.added ? `<button type="button" class="text-btn" data-lexicon-action="restore"${locked ? ' disabled' : ''}>${escapeHtml(t('Restore “{meaning}”', { meaning: row.generated_meaning }))}</button>` : ''}
           <div class="lexicon-inline">
             <label data-i18n="Respell as">Respell as <input type="text" data-lexicon-field="form" value="${escapeHtml(plan ? plan.to : row.form)}"
-              maxlength="${ui.data?.limits?.form || 24}" spellcheck="false"${locked ? ' disabled' : ''}></label>
+              maxlength="${ui.data?.limits?.form || 48}" spellcheck="false"${locked ? ' disabled' : ''}></label>
             <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="preview"${locked || ui.busy ? ' disabled' : ''} data-i18n="Preview renames">Preview renames</button>
           </div>
           ${plan ? `<ul class="lexicon-preview" aria-label="Names that would change" data-i18n-attrs="aria-label">${plan.renames.map(item => item.status === 'ok'
@@ -353,7 +355,7 @@
       const plan = ui.importPlan && ui.importPlan.family === current.id ? ui.importPlan : null;
       const counts = plan?.counts || {};
       const applying = (counts.add || 0) + (counts.update || 0);
-      const previewRows = (plan?.rows || []).slice(0, IMPORT_PREVIEW_LIMIT);
+      const previewRows = (plan?.rows || []).slice(0, ui.importPreviewLimit);
       return `<section class="lexicon-import" data-lexicon-import aria-label="${escapeHtml(t('Import dictionary into {tongue}', { tongue: current.label }))}">
           <h3>${escapeHtml(t('Import dictionary into {tongue}', { tongue: current.label }))}</h3>
           <p class="side-note" data-i18n="Import a CSV, TSV or JSON word list (headword, meaning, optional part of speech and notes). Preview changes before applying.">Import a CSV, TSV or JSON word list (headword, meaning, optional part of speech and notes). Preview changes before applying.</p>
@@ -367,10 +369,12 @@
                 <option value="csv"${ui.importFormat === 'csv' ? ' selected' : ''}>CSV</option>
                 <option value="tsv"${ui.importFormat === 'tsv' ? ' selected' : ''}>TSV</option>
                 <option value="json"${ui.importFormat === 'json' ? ' selected' : ''}>JSON</option>
+                <option value="kv"${ui.importFormat === 'kv' ? ' selected' : ''} data-i18n="Word = meaning (.txt)">Word = meaning (.txt)</option>
               </select></label>
             <label><span data-i18n="Duplicate headwords">Duplicate headwords</span>
               <select data-lexicon-import-duplicates aria-label="How to handle duplicate headwords" data-i18n-attrs="aria-label">
                 <option value="update"${ui.importDuplicates === 'update' ? ' selected' : ''} data-i18n="Update existing">Update existing</option>
+                <option value="merge"${ui.importDuplicates === 'merge' ? ' selected' : ''} data-i18n="Merge meanings">Merge meanings</option>
                 <option value="skip"${ui.importDuplicates === 'skip' ? ' selected' : ''} data-i18n="Skip duplicates">Skip duplicates</option>
               </select></label>
           </div>
@@ -398,7 +402,7 @@
                     </tr>`).join('')}</tbody>
                 </table>
               </div>
-              ${(plan.rows || []).length > IMPORT_PREVIEW_LIMIT ? `<p class="side-note" data-keep-note>${escapeHtml(t('Showing {shown} of {count}.', { shown: IMPORT_PREVIEW_LIMIT, count: plan.rows.length }))}</p>` : ''}
+              ${(plan.rows || []).length > ui.importPreviewLimit ? `<p class="side-note" data-keep-note>${escapeHtml(t('Showing {shown} of {count}.', { shown: ui.importPreviewLimit, count: plan.rows.length }))} <button type="button" class="text-btn" data-lexicon-action="import-show-more" data-i18n="Show more">Show more</button></p>` : ''}
               <div class="brief-actions">
                 <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="import-apply"${ui.busy || !applying ? ' disabled' : ''}>${escapeHtml(!applying
                   ? t('Nothing to apply')
@@ -539,10 +543,10 @@
             <div>
               <table class="lexicon-table">
                 <thead><tr><th data-i18n="Root">Root</th><th data-i18n="Said">Said</th><th data-i18n="Part">Part</th><th data-i18n="Meaning">Meaning</th><th data-i18n="Goes">Goes</th><th data-i18n="Names built on it">Names built on it</th></tr></thead>
-                <tbody>${rows.slice(0, VISIBLE_LIMIT).map(rootRow).join('')}</tbody>
+                <tbody>${rows.slice(0, ui.visibleLimit).map(rootRow).join('')}</tbody>
               </table>
               ${rows.length ? '' : '<p class="side-note" data-keep-note data-i18n="Nothing matches that.">Nothing matches that.</p>'}
-              ${rows.length > VISIBLE_LIMIT ? `<p class="side-note" data-keep-note>${escapeHtml(t('Showing {shown} of {count}.', { shown: VISIBLE_LIMIT, count: rows.length }))}</p>` : ''}
+              ${rows.length > ui.visibleLimit ? `<p class="side-note" data-keep-note>${escapeHtml(t('Showing {shown} of {count}.', { shown: ui.visibleLimit, count: rows.length }))} <button type="button" class="text-btn" data-lexicon-action="show-more" data-i18n="Show more">Show more</button></p>` : ''}
             </div>
             ${detail()}
           </div>
@@ -624,6 +628,7 @@
           on_duplicate: ui.importDuplicates,
         });
         ui.importPlan = data.plan;
+        ui.importPreviewLimit = IMPORT_PREVIEW_LIMIT;
         setStatus(importSummaryLine(data.plan));
       } catch (error) {
         ui.importPlan = null;
@@ -781,6 +786,8 @@
       if (action === 'import-cancel') { ui.importPlan = null; setStatus(''); render(); return; }
       if (action === 'import-preview') { previewImport(); return; }
       if (action === 'import-apply') { applyImport(); return; }
+      if (action === 'show-more') { ui.visibleLimit += 500; render(); return; }
+      if (action === 'import-show-more') { ui.importPreviewLimit += 500; render(); return; }
       if (action === 'cancel-add') { ui.adding = false; render(); return; }
       if (action === 'cancel-preview') { ui.plan = null; setStatus(''); render(); return; }
       if (action === 'preview') { preview(); return; }
@@ -852,6 +859,7 @@
       const search = event.target?.closest?.('[data-lexicon-search]');
       if (!search) return;
       ui.query = String(search.value || '');
+      ui.visibleLimit = VISIBLE_LIMIT;
       render();
       const again = host()?.querySelector?.('[data-lexicon-search]');
       if (again) { again.focus(); again.setSelectionRange?.(again.value.length, again.value.length); }
@@ -859,7 +867,7 @@
 
     function onChange(event) {
       const select = event.target?.closest?.('[data-lexicon-family]');
-      if (select) { ui.family = select.value; ui.selected = null; ui.plan = null; ui.importPlan = null; ui.adding = false; setStatus(''); render(); return; }
+      if (select) { ui.family = select.value; ui.selected = null; ui.plan = null; ui.importPlan = null; ui.adding = false; ui.visibleLimit = VISIBLE_LIMIT; setStatus(''); render(); return; }
       const fileInput = event.target?.closest?.('[data-lexicon-import-file]');
       if (fileInput) {
         const file = fileInput.files?.[0];
@@ -898,7 +906,7 @@
         return;
       }
       const used = event.target?.closest?.('[data-lexicon-used]');
-      if (used) { ui.usedOnly = Boolean(used.checked); render(); }
+      if (used) { ui.usedOnly = Boolean(used.checked); ui.visibleLimit = VISIBLE_LIMIT; render(); }
     }
 
     function onToggle(event) {
