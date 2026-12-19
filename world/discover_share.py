@@ -218,6 +218,8 @@ def world_source(folder):
         if raw.get("terrain_import") or raw.get("geologic_history_id"):
             raise ValueError("This world needs a portable generation recipe.")
         kind, recipe = "world", {k: v for k, v in raw.items() if k in WORLD_KEYS}
+        from .data_sheets import ensure
+        ensure(str(folder), "02_biomes.png")
         main = folder / "02_biomes.png"
     from .collection_artwork import render_card
     pictures = views(main.read_bytes())
@@ -230,6 +232,8 @@ def world_source(folder):
             if cached:
                 extras["plate"] = cached[0]
         else:
+            if not any((folder / "plates").glob("*.webp")):
+                ensure(str(folder), "01_relief.png")
             extras["plate"] = next(iter(sorted((folder / "plates").glob("*.webp"))), folder / "01_relief.png")
     for key, path in extras.items():
         if path.is_file():

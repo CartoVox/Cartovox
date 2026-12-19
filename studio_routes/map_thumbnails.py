@@ -48,6 +48,8 @@ def _source(world_dir: str, query: Query) -> tuple[str, str, object] | JsonRespo
     if name:
         if not _FILE_NAME.match(name) or name.startswith("."):
             return JsonResponse(error_body(Text("Invalid path")), 400)
+        from world.data_sheets import ensure
+        ensure(world_dir, name)
         path = os.path.join(world_dir, name)
         if not os.path.isfile(path):
             return JsonResponse(error_body(Text("Map not found")), 404)

@@ -39,6 +39,8 @@ def scene_map(world_dir: str, location: Any, km: Any = DEFAULT_KM, sheet: Any = 
     root = os.path.realpath(world_dir)
     name = str(sheet or "").strip()
     candidates = [name] if re.fullmatch(r"[0-9]{2}_[a-z0-9_]+\.png", name) else list(SHEETS)
+    from ..data_sheets import ensure
+    ensure(root, candidates[0])
     source = next((os.path.join(root, c) for c in candidates if os.path.isfile(os.path.join(root, c))), None)
     if source is None:
         raise ManuscriptError("This world has no relief sheet to crop")

@@ -446,6 +446,8 @@ def draw(world_dir: str, view_id: str, scale: int, path: str) -> None:
         from .presentation import load_presentation
         palette = load_presentation(world_dir).get("planet_palette")
         if scale == 1 and not palette:
+            from .data_sheets import ensure
+            ensure(world_dir, "01_relief.png")
             relief_path = os.path.join(world_dir, "projection_sources",
                                        "01_relief.png")
             if not os.path.isfile(relief_path):

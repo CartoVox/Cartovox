@@ -152,6 +152,8 @@ def editor_data(world_dir, mode="editor", projection="dymaxion"):
         rows = ((np.arange(h) + .5) * height / h).astype(int)
         sample = land[np.ix_(rows, cols)]
         # The actual planet's relief look; older fixtures may have fields only.
+        from .data_sheets import ensure
+        ensure(str(root), "01_relief.png")
         image_path = root / "projection_sources" / "01_relief.png"
         if not image_path.is_file():
             image_path = root / "01_relief.png"

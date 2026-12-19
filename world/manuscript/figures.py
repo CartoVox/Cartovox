@@ -29,7 +29,9 @@ def list_figures(world_dir: str) -> dict[str, Any]:
         shown.add(label)
         return label
 
-    for name in sorted(os.listdir(root)):
+    from ..data_sheets import FILES, info
+    promised = FILES.intersection(info(root).get('keys', {}))
+    for name in sorted(set(os.listdir(root)) | promised):
         if re.fullmatch(r"[0-9]{2}_[a-z0-9_]+\.png", name):
             rows.append({"path": name, "label": label_for(name), "kind": "map"})
     for folder, kind in (("plates", "plate"), ("city_plans", "city plan")):
@@ -100,6 +102,8 @@ def is_figure_path(path: Any) -> bool:
 
 def figure_file(world_dir: str, path: str) -> str:
     """Where a figure's picture is on disk; a plate or city plan under either suffix."""
+    from ..data_sheets import ensure
+    ensure(world_dir, path)
     full = os.path.join(world_dir, path)
     if str(path).split("/", 1)[0] in SHEET_FOLDERS and not os.path.isfile(full):
         return find_sheet(full) or full

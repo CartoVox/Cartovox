@@ -1440,6 +1440,9 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
         if stored:
             return BinaryResponse(png_bytes(stored), "image/png", body_etag=True,
                                   cache_control="private, no-cache")
+    from world.data_sheets import ensure
+    if relative == "05_biome_key.png":
+        ensure(world_dir, relative)
     if relative == "05_biome_key.png" and query_flag(query, "key", False):
         return _keyed(FileResponse(file_path), world_dir, relative, {}, {}, query)
     # Presentation requests use the current saved-field drawing, including
@@ -1472,6 +1475,7 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
                 return _with_satellite_layers(picture, world_dir, query, hero)
         except (OSError, KeyError, ValueError) as exc:
             return JsonResponse(error_body(Text("The map could not be redrawn: {error}", error=str(exc))), 400)
+    ensure(world_dir, relative)
     # Any file in the folder is served, including ones that arrived inside an
     # imported project. Under a sandbox an HTML or SVG page runs with no
     # origin of its own, so it cannot read the dashboard's session token; a

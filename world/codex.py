@@ -478,7 +478,13 @@ def pack_codex_vault(world_dir: str, target: str | None = None) -> str:
     """
     from .vault_sync import MANIFEST_IN_ZIP, VAULT_FOLDER, record_export, vault_files
     codex_dir = os.path.join(world_dir, "codex")
-    if not os.path.isdir(os.path.join(codex_dir, "_generated")):
+    from .data_sheets import ensure, available
+    embedded = os.path.join(codex_dir, '_generated', 'assets')
+    need = [name for name in ('01_relief.png', '02_biomes.png')
+            if not os.path.isfile(os.path.join(embedded, name)) and available(world_dir, name)]
+    for name in need:
+        ensure(world_dir, name)
+    if need or not os.path.isdir(os.path.join(codex_dir, "_generated")):
         _rebuild_generated_pages(world_dir)
     # A category or scope changed in the Compendium rebuilds nothing, so the index
     # of the author's lore is brought up to date as the vault leaves.

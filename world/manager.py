@@ -373,8 +373,9 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         config = read_shared_json(os.path.join(world_dir, "world_config.json")) or {}
         if config.get("real_earth"):
             entry["real_earth"] = config["real_earth"]
-    if ready and not region and not entry["flat_world"] and os.path.isfile(
-            os.path.join(world_dir, "01_relief.png")):
+    from .data_sheets import available as drawable
+    if ready and not region and not entry["flat_world"] and (os.path.isfile(
+            os.path.join(world_dir, "01_relief.png")) or drawable(world_dir, "01_relief.png")):
         from urllib.parse import quote
         encoded = quote(world_id, safe="")
         entry["opening_picture"] = (

@@ -28,7 +28,9 @@ MAPS = ("12_civilisation.png", "styles/realm_territories.png", "01_relief.png")
 
 
 def _map_file(world_dir: str) -> str:
+    from .data_sheets import ensure
     for name in MAPS:
+        ensure(world_dir, name)
         path = os.path.join(world_dir, name)
         if os.path.isfile(path):
             return path

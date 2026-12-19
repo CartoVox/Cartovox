@@ -695,6 +695,8 @@ def export_mercator_bundle(
             os.remove(os.path.join(target_dir, name))
     exported = []
     for relative in products:
+        from .data_sheets import ensure
+        ensure(out_dir, relative)
         clean_source = os.path.join(out_dir, "projection_sources", relative)
         source = clean_source if os.path.isfile(clean_source) else os.path.join(out_dir, relative)
         if not os.path.isfile(source):

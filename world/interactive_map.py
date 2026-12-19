@@ -85,6 +85,8 @@ def _sheet(world_dir: str, source: str,
     """The sharpest clean copy of the sheet this world has saved."""
     if source not in SOURCES:
         raise ValueError(f"Choose a map for the page: {', '.join(SOURCES)}")
+    from .data_sheets import ensure
+    ensure(world_dir, SOURCES[source][1])
     stem, ext = os.path.splitext(SOURCES[source][1])
     folder = os.path.join(world_dir, "projection_sources")
     from .presentation import load_presentation

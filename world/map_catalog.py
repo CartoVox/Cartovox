@@ -2061,6 +2061,9 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
     row["_framed"] = bool(definition.get("framed"))
     candidates = definition.get("filenames") or (definition["filename"],)
     filename = _first_existing(world_dir, candidates)
+    if not filename:
+        from .data_sheets import available as drawable
+        filename = next((name for name in candidates if drawable(world_dir, name)), None)
     available = filename is not None
     # The file the dashboard will actually display, which is what its
     # geographic frame has to be measured from.

@@ -875,6 +875,8 @@ def _seal(spec: Optional[Mapping[str, Any]], diameter_px: int, seed: int):
 def _map_picture(world_dir: str):
     """The world's lettered map, as the Library shows it."""
     from PIL import Image
+    from .data_sheets import ensure
+    ensure(world_dir, "12_civilisation.png")
     for name in ("12_civilisation.png", "20_landmarks_routes.png", "02_biomes.png", "01_relief.png"):
         path = os.path.join(world_dir, name)
         if os.path.isfile(path):

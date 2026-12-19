@@ -420,6 +420,8 @@ def _regional_narrative(stats: Mapping[str, Any], nearby: list[dict]) -> list[Te
 def _source_path(world_dir: str, view: str) -> str:
     if view not in REGION_VIEWS:
         raise ValueError("unsupported regional map view")
+    from .data_sheets import ensure
+    ensure(world_dir, REGION_VIEWS[view][-1])
     for relative in REGION_VIEWS[view][1:]:
         # Catalogue entries use forward slashes so they are stable in saved
         # data. Join each component separately to return a native path on
