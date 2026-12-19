@@ -307,6 +307,17 @@ class Progress:
         self._finished = True
         self._emit(1.0, detail)
 
+    def remote_estimator(self):
+        """Snapshot the live phase clock for Studio, leaving callbacks here.
+
+        monotonic() uses the same clock across processes on all targets.
+        The next progress report replaces this snapshot.
+        """
+        from copy import copy
+        record = copy(self)
+        record._callback = record._cancel_check = None
+        return record.estimate
+
     def estimate(self) -> Optional[Dict[str, Any]]:
         """The time this run has left, read from the phases already behind it.
 

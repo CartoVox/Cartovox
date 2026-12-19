@@ -10,9 +10,12 @@ work; the adapter never touches a thread.
 
 from __future__ import annotations
 
+from world.build_process import BuildTask
+
 import base64
 import binascii
 from collections.abc import Callable, Mapping
+from functools import partial
 from dataclasses import dataclass
 import hashlib
 import io
@@ -443,7 +446,7 @@ def post_continent_generate(world_id: str, world_dir: str, body: Body,
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] building the map of continent {number} of {world_id}",
         first_step=Text("Reading the world for the continent map…"),
-        runner=lambda handle: run_job(handle, world_dir, int(number)),
+        runner=BuildTask(run_job, world_dir, int(number)),
         kind="continent_map", cancellable=True,
         # No checkpoint in the world's folder: a continent map writes only
         # under continents/, and its record says how far it got.
@@ -545,9 +548,8 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] adding {level} detail to continent {number} of {world_id}",
         first_step=Text("Reading the world for the finer detail…"),
-        runner=lambda handle, level=level, window=window, tiles=asked_tiles: cd.run_job(
-            handle, world_dir, int(number), level, window, tile_ids=tiles,
-            mountains=mountains and tiles is None),
+        runner=BuildTask(cd.run_job, world_dir, int(number), level, window,
+                         tile_ids=asked_tiles, mountains=mountains and asked_tiles is None),
         kind="continent_detail", cancellable=True,
         # Writes only under continents/<n>/, and its record says how far it got.
         world_dir=None,
@@ -648,7 +650,7 @@ def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, b
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] adding {level} detail to region map {rid} of {world_id}",
         first_step=Text("Reading the world for the finer detail…"),
-        runner=lambda handle: rg.run_job(handle, world_dir, rid, level, window=window_km),
+        runner=BuildTask(rg.run_job, world_dir, rid, level, window=window_km),
         kind="region_map", cancellable=True,
         subject="disc" if disc_of(world_dir) is not None else "region",
         # Writes only under regions/, and its build record says how far it got.
@@ -703,7 +705,7 @@ def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
         first_line=f"[   0.0s] building {subject} map {rid} of {world_id} at {level}",
         first_step=(Text("Reading the world for the disc map…") if subject == "disc"
                     else Text("Reading the world for the region map…")),
-        runner=lambda handle: run_job(handle, world_dir, rid, level, peoples=settle),
+        runner=BuildTask(run_job, world_dir, rid, level, peoples=settle),
         kind="region_map", cancellable=True, subject=subject,
         # No checkpoint in the world's folder: a region map writes only
         # under regions/, and its build record says how far it got.
@@ -1874,7 +1876,7 @@ def post_generate(body: Body, context: Context,
         from world import import_candidates
         promise = promise_record(candidate, seed=seed,
                                  build_inputs_hash=import_candidates.inputs_hash(inputs, terrain))
-        promise_extra = (lambda: import_candidates.promise_extra(inputs, terrain, candidate)) \
+        promise_extra = partial(import_candidates.promise_extra, inputs, terrain, candidate) \
             if promise is not None else None
     else:
         promise = promise_record(candidate, seed=seed,
@@ -1962,7 +1964,7 @@ def post_generate(body: Body, context: Context,
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset, first_line=opening,
         first_step=Text("Preparing the simulation…"),
-        runner=lambda handle: _run_generation(handle, spec, promise, promise_extra),
+        runner=BuildTask(_run_generation, spec, promise, promise_extra),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
         memory_estimate_bytes=memory_bytes, world_name=world_name or None,
@@ -2104,7 +2106,7 @@ def post_reseed(world_id: str, world_dir: str, body: Body,
     return _launch(context, JobLaunch(
         world_id=new_world_id, seed=plan["seed"], preset=plan["preset"],
         first_line=opening, first_step=Text("Preparing the simulation…"),
-        runner=lambda handle: job_runners.run_generation(handle, spec),
+        runner=BuildTask(job_runners.run_generation, spec),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
         memory_estimate_bytes=memory_bytes,
@@ -2147,7 +2149,7 @@ def post_revision_restore(world_id: str, world_dir: str, _body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] restoring {revision_id} into {world_id}",
         first_step=Text("Checkpointing the current canon…"),
-        runner=lambda handle: world_update_job_runners.run_restore(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_restore, spec),
         kind="restore", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"revision": revision_id}))
@@ -2211,7 +2213,7 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_erosion_accept, spec),
         kind="erosion", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label, "i18n": {"label": label.message()},
@@ -2298,7 +2300,7 @@ def post_region_wind(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_erosion_accept, spec),
         kind="climate", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
@@ -2387,7 +2389,7 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_erosion_accept, spec),
         kind="climate", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
@@ -2477,7 +2479,7 @@ def _start_rules_rebuild(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — rules of the world",
         first_step=label,
-        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_erosion_accept, spec),
         kind="rules", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
@@ -2545,7 +2547,7 @@ def post_coast_lab_apply(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_erosion_accept, spec),
         kind="coast", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
@@ -2623,7 +2625,7 @@ def post_health_repair(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_erosion_accept, spec),
         kind="health_repair", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
@@ -2655,7 +2657,7 @@ def _post_basin_repair(world_id, world_dir, body, context):
                 world_id=world_id, world_dir=world_dir, seed=seed, preset=spec.preset,
                 first_line=f"[   0.0s] restoring {previous} into {world_id}",
                 first_step=Text("Undoing the basin repair…"),
-                runner=lambda handle: world_update_job_runners.run_restore(handle, spec),
+                runner=BuildTask(world_update_job_runners.run_restore, spec),
                 kind="restore", cancellable=False, world_conflict=_project_conflict(world_id),
                 started_response={"revision": previous}))
         if enabled(world_dir):
@@ -2688,7 +2690,7 @@ def _post_basin_repair(world_id, world_dir, body, context):
         world_id=world_id, world_dir=world_dir, seed=seed, preset=spec.preset,
         first_line=f"[   0.0s] applying basin outlet in {world_id}",
         first_step=Text("Applying the basin outlet…"),
-        runner=lambda handle: world_update_job_runners.run_resimulate(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_resimulate, spec),
         kind="resimulate", cancellable=True, world_conflict=_project_conflict(world_id),
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
         started_response={"revision": revision}))
@@ -2742,7 +2744,7 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] rebuilding the story of {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_erosion_accept, spec),
         kind="lore", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label, "mode": mode}))
@@ -2998,7 +3000,7 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] rebuilding the peoples of {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_erosion_accept, spec),
         kind="civilisation", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label, "civilisation": wanted["civilisation"],
@@ -3093,7 +3095,7 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] renaming {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_erosion_accept, spec),
         kind="naming", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label, **wanted, "price": price}))
@@ -3149,7 +3151,7 @@ def post_nation_tongues(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] renaming {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_erosion_accept, spec),
         kind="naming", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label, "pending": pending, "price": price}))
@@ -3194,7 +3196,7 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
         first_line=(f"[   0.0s] rebuilding {source_world_id} at "
                     f"{target_tier} simulation resolution"),
         first_step=Text("Copying the saved world recipe…"),
-        runner=lambda handle: world_update_job_runners.run_resolution_upgrade(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_resolution_upgrade, spec),
         kind="resolution_upgrade", cancellable=True, world_dir=target_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
         memory_estimate_bytes=saved_world_estimate_bytes(source_dir, target_tier),
@@ -3320,7 +3322,7 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} with your edits",
         first_step=Text("Rebuilding saved world…") if recovery else Text("Applying sculpt edits…"),
-        runner=lambda handle: world_update_job_runners.run_resimulate(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_resimulate, spec),
         # Cancellable while it is only simulating; the worker withdraws the
         # offer itself once it starts rewriting the world's files.
         kind="world_recovery" if recovery else "resimulate", cancellable=True, world_dir=world_dir,
@@ -3418,7 +3420,7 @@ def post_terrain_foundation(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f'[   0.0s] keeping current terrain for {world_id}',
         first_step=Text("Keeping saved heights and coastline…"),
-        runner=lambda handle: world_update_job_runners.run_resimulate(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_resimulate, spec),
         kind='resimulate', cancellable=True, world_dir=system_root or world_dir,
         world_conflict=_project_conflict(world_id),
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir)))
@@ -3508,7 +3510,7 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
         first_line=(f"[   0.0s] updating {world_id} from "
                     f"{planned['made_with']} to {planned['running']}"),
         first_step=Text("Keeping a copy as {name}…", name=planned['keep']['name']),
-        runner=lambda handle: world_update_job_runners.run_version_update(handle, spec),
+        runner=BuildTask(world_update_job_runners.run_version_update, spec),
         # Cancellable while it copies and simulates; the worker withdraws
         # the offer once it starts rewriting the world's files.
         kind="version_update", cancellable=True, world_dir=world_dir,

@@ -1,6 +1,8 @@
 """Read, review and apply Create choices on the saved world's own rebuild path."""
 from __future__ import annotations
 
+from world.build_process import BuildTask
+
 import math
 import os
 from dataclasses import fields
@@ -257,10 +259,8 @@ def apply_setup(world_id: str, world_dir: str, body: Mapping[str, Any], context:
     from world.manager import saved_world_seed
     from world.ring_system import (
         is_ring_system, load_system, public_record, resolve_ring,
-        ring_dir as resolve_ring_dir, save_system, sync_primary_root,
+        ring_dir as resolve_ring_dir,
     )
-    from world.world_update_job_runners import ErosionAcceptSpec, run_erosion_accept
-    from .flat_world_edits import rebuild_flat_settings
     from .job_costs import precheck
     from .jobs import NO_SEED_ERROR, _held_world_refusal, _launch, _project_conflict
 
@@ -343,80 +343,88 @@ def apply_setup(world_id: str, world_dir: str, body: Mapping[str, Any], context:
     label = Text("Edit world setup")
     preset = manifest.get("preset") or "balanced"
 
-    def run(handle: Any) -> None:
-        if ((load_manifest(world_dir) or {}).get("active_revision") or "legacy") != revision:
-            handle.fail(ValueError(Text("This world changed after the edit list was loaded. Reload it before applying changes.")))
-        elif ring_sys is not None and sys_changed:
-            import dataclasses
-            import time
-            from world.flat_world import build as build_flat
-            from world.manager import rebuild_index
-            from world.manifest import atomic_write_json, record_revision, update_manifest
-            from world.ring_system_story import unweave_shared_story, weave_shared_story
-            from world.ui_text import Figure
-            started = time.time()
-            updated_sys = sys_plan["system"]
-            # Persist active ring setting updates into ring_system.json too.
-            if changes:
-                for row in updated_sys["rings"]:
-                    if row["id"] == active_ring["id"]:
-                        row["settings"] = {**dict(row.get("settings") or {}), **changes}
-                        break
-            save_system(world_dir, updated_sys)
-            total_steps = max(1, len(rings_to_rebuild) + (1 if (sys_plan["next_shared_story"] or sys_plan["shared_story_changed"]) else 0))
-            done = 0
-            last_cfg = None
-            try:
-                for rid in rings_to_rebuild:
-                    r_dir = resolve_ring_dir(world_dir, rid)
-                    r_saved = read_json(os.path.join(r_dir, "world_config.json"), {}) or {}
-                    if rid == active_ring["id"] and changes:
-                        r_saved = {**r_saved, **changes}
-                    cfg_r, _ = load_saved_config(r_saved)
-                    cfg_r = dataclasses.replace(cfg_r, out_dir=r_dir)
-                    handle.progress(done / total_steps, label)
-                    build_flat(cfg_r, log_callback=handle.log)
-                    from world.ring_system import _stamp_ring_name_in_summary
-                    r_entry = resolve_ring(updated_sys, rid)
-                    _stamp_ring_name_in_summary(r_dir, str(r_entry["name"]))
-                    last_cfg = cfg_r
-                    done += 1
-                if sys_plan["next_shared_story"]:
-                    handle.progress(done / total_steps, Text("Weaving shared story across rings…"))
-                    weave_shared_story(world_dir, updated_sys, log_callback=handle.log)
-                elif sys_plan["shared_story_changed"]:
-                    handle.progress(done / total_steps, Text("Restoring independent ring histories…"))
-                    unweave_shared_story(world_dir, updated_sys, log_callback=handle.log)
-                sync_primary_root(world_dir, updated_sys)
-                if last_cfg is None:
-                    last_cfg, _ = load_saved_config(read_json(os.path.join(sheet_dir, "world_config.json"), {}) or {})
-                record_revision(
-                    world_dir, kind="edit", label=str(label), resolved_config=last_cfg,
-                    extra={"ring_system_edits": {
-                        "shared_story": updated_sys["shared_story"],
-                        "clock": updated_sys["clock"],
-                        "rings_rebuilt": rings_to_rebuild,
-                    }},
-                )
-                update_manifest(world_dir, {"project_status": "completed"})
-                rebuild_index()
-            except Exception as exc:
-                handle.fail(exc, Text("Failed: {error}", error=str(exc)))
-                return
-            handle.complete(Text("Finished in {seconds}s", seconds=Figure(time.time() - started, ".1f")),
-                            outputs={"rings_rebuilt": rings_to_rebuild, "shared_story": updated_sys["shared_story"]})
-        elif source["kind"] in {"flat", "torus", "ringworld"}:
-            rebuild_flat_settings(handle, world_dir, kind="edit", label=label, settings=changes, sheet_dir=sheet_dir)
-        else:
-            target_dir = sheet_dir if ring_sys is not None else world_dir
-            run_erosion_accept(handle, ErosionAcceptSpec(
-                world_id, target_dir, seed, preset, label, changes, {**saved, **changes},
-                revision_kind="edit", subject="world_setup", setup=setup))
-            if ring_sys is not None and ring_sys.get("shared_story"):
-                from world.ring_system_story import weave_shared_story
-                weave_shared_story(world_dir, ring_sys, log_callback=handle.log)
-
+    run = BuildTask(_apply, world_id, world_dir, revision, ring_sys, active_ring, sheet_dir,
+                    sys_changed, sys_plan, rings_to_rebuild, changes, setup, source["kind"],
+                    seed, preset, saved, label)
     mem_bytes = int(forecast["peak_bytes"]) if forecast is not None else saved_world_estimate_bytes(sheet_dir)
     return _launch(context, JobLaunch(world_id=world_id, seed=seed, preset=preset,
         first_line=f"Rebuilding {world_id}", first_step=label, runner=run, kind="edit",
         cancellable=False, exclusive=True, world_dir=world_dir, memory_estimate_bytes=mem_bytes, world_conflict=_project_conflict(world_id)))
+
+
+def _apply(handle, world_id, world_dir, revision, ring_sys, active_ring, sheet_dir,
+           sys_changed, sys_plan, rings_to_rebuild, changes, setup, kind, seed, preset, saved, label):
+    from world.ring_system import resolve_ring, ring_dir as resolve_ring_dir, save_system, sync_primary_root
+    from world.world_update_job_runners import ErosionAcceptSpec, run_erosion_accept
+    from .flat_world_edits import rebuild_flat_settings
+    if ((load_manifest(world_dir) or {}).get("active_revision") or "legacy") != revision:
+        handle.fail(ValueError(Text("This world changed after the edit list was loaded. Reload it before applying changes.")))
+    elif ring_sys is not None and sys_changed:
+        import dataclasses
+        import time
+        from world.flat_world import build as build_flat
+        from world.manager import rebuild_index
+        from world.manifest import atomic_write_json, record_revision, update_manifest
+        from world.ring_system_story import unweave_shared_story, weave_shared_story
+        from world.ui_text import Figure
+        started = time.time()
+        updated_sys = sys_plan["system"]
+        # Persist active ring setting updates into ring_system.json too.
+        if changes:
+            for row in updated_sys["rings"]:
+                if row["id"] == active_ring["id"]:
+                    row["settings"] = {**dict(row.get("settings") or {}), **changes}
+                    break
+        save_system(world_dir, updated_sys)
+        total_steps = max(1, len(rings_to_rebuild) + (1 if (sys_plan["next_shared_story"] or sys_plan["shared_story_changed"]) else 0))
+        done = 0
+        last_cfg = None
+        try:
+            for rid in rings_to_rebuild:
+                r_dir = resolve_ring_dir(world_dir, rid)
+                r_saved = read_json(os.path.join(r_dir, "world_config.json"), {}) or {}
+                if rid == active_ring["id"] and changes:
+                    r_saved = {**r_saved, **changes}
+                cfg_r, _ = load_saved_config(r_saved)
+                cfg_r = dataclasses.replace(cfg_r, out_dir=r_dir)
+                handle.progress(done / total_steps, label)
+                build_flat(cfg_r, log_callback=handle.log)
+                from world.ring_system import _stamp_ring_name_in_summary
+                r_entry = resolve_ring(updated_sys, rid)
+                _stamp_ring_name_in_summary(r_dir, str(r_entry["name"]))
+                last_cfg = cfg_r
+                done += 1
+            if sys_plan["next_shared_story"]:
+                handle.progress(done / total_steps, Text("Weaving shared story across rings…"))
+                weave_shared_story(world_dir, updated_sys, log_callback=handle.log)
+            elif sys_plan["shared_story_changed"]:
+                handle.progress(done / total_steps, Text("Restoring independent ring histories…"))
+                unweave_shared_story(world_dir, updated_sys, log_callback=handle.log)
+            sync_primary_root(world_dir, updated_sys)
+            if last_cfg is None:
+                last_cfg, _ = load_saved_config(read_json(os.path.join(sheet_dir, "world_config.json"), {}) or {})
+            record_revision(
+                world_dir, kind="edit", label=str(label), resolved_config=last_cfg,
+                extra={"ring_system_edits": {
+                    "shared_story": updated_sys["shared_story"],
+                    "clock": updated_sys["clock"],
+                    "rings_rebuilt": rings_to_rebuild,
+                }},
+            )
+            update_manifest(world_dir, {"project_status": "completed"})
+            rebuild_index()
+        except Exception as exc:
+            handle.fail(exc, Text("Failed: {error}", error=str(exc)))
+            return
+        handle.complete(Text("Finished in {seconds}s", seconds=Figure(time.time() - started, ".1f")),
+                        outputs={"rings_rebuilt": rings_to_rebuild, "shared_story": updated_sys["shared_story"]})
+    elif kind in {"flat", "torus", "ringworld"}:
+        rebuild_flat_settings(handle, world_dir, kind="edit", label=label, settings=changes, sheet_dir=sheet_dir)
+    else:
+        target_dir = sheet_dir if ring_sys is not None else world_dir
+        run_erosion_accept(handle, ErosionAcceptSpec(
+            world_id, target_dir, seed, preset, label, changes, {**saved, **changes},
+            revision_kind="edit", subject="world_setup", setup=setup))
+        if ring_sys is not None and ring_sys.get("shared_story"):
+            from world.ring_system_story import weave_shared_story
+            weave_shared_story(world_dir, ring_sys, log_callback=handle.log)

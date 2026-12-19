@@ -24,6 +24,8 @@ names (world/flat_publish.py).
 
 from __future__ import annotations
 
+from world.build_process import BuildTask
+
 import dataclasses
 import math
 import os
@@ -242,7 +244,7 @@ def post_ring_system_build(body: Mapping[str, Any], context: Mapping[str, Callab
         preset="balanced",
         first_line=opening,
         first_step=Text("Building ring system…"),
-        runner=lambda handle: run_ring_system_generation(handle, world_id, out_dir, system, memory_profile, shapes),
+        runner=BuildTask(run_ring_system_generation, world_id, out_dir, system, memory_profile, shapes),
         kind="generation",
         cancellable=True,
         world_dir=out_dir,
@@ -1122,6 +1124,12 @@ class Measured:
             return dispatcher(*args, **kwargs)
 
 
+def _on_sheet(handle, sheet, runner):
+    from world.planar_grid import measuring
+    with measuring(sheet):
+        return runner(handle)
+
+
 def _measured_context(context: Mapping[str, Any], sheet: Sheet | None) -> dict[str, Any]:
     """The job routes' context with a launch whose runner is measured."""
     launch = context["launch"]
@@ -1129,11 +1137,9 @@ def _measured_context(context: Mapping[str, Any], sheet: Sheet | None) -> dict[s
     def measured_launch(spec: JobLaunch) -> tuple[dict[str, Any], int]:
         runner = spec.runner
 
-        def on_sheet(handle: JobHandle) -> None:
-            from world.planar_grid import measuring
-            with measuring(sheet):
-                return runner(handle)
-        return launch(dataclasses.replace(spec, runner=on_sheet))
+        if isinstance(runner, BuildTask):
+            return launch(dataclasses.replace(spec, runner=BuildTask(_on_sheet, sheet, runner)))
+        return launch(dataclasses.replace(spec, runner=lambda handle: _on_sheet(handle, sheet, runner)))
     return {**context, "launch": measured_launch}
 
 
@@ -1199,7 +1205,7 @@ def post_flat_sculpt(world_id: str, world_dir: str, body: Mapping[str, Any],
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] rebuilding the flat world with {len(marks)} sculpt marks",
         first_step=Text("Rebuilding the flat world…"),
-        runner=lambda handle: run_flat_rebuild(handle, world_dir, marks, sheet_dir=sheet_dir),
+        runner=BuildTask(run_flat_rebuild, world_dir, marks, sheet_dir=sheet_dir),
         kind="generation", cancellable=False, world_dir=world_dir, exclusive=True,
         started_response={"marks": len(marks)}))
     return JsonResponse(payload, status)
@@ -1285,7 +1291,7 @@ def post_flat_climate_apply(world_id: str, world_dir: str, body: Mapping[str, An
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] rebuilding the flat world — {label}",
         first_step=label,
-        runner=lambda handle: run_flat_climate(handle, world_dir, planned, sheet_dir=sheet_dir),
+        runner=BuildTask(run_flat_climate, world_dir, planned, sheet_dir=sheet_dir),
         kind="climate", cancellable=False, world_dir=world_dir, exclusive=True,
         started_response={"label": label, "i18n": {"label": label.message()},
                           "settings": dict(planned["fields"])}))

@@ -1,10 +1,8 @@
 """Background job registry, resilience metadata, and memory-aware queueing.
 
-CartoVox runs generation, re-simulation, revision restore, resolution
-upgrades, later atlas plates, and Render Studio sheets on daemon threads that
-live only inside the local server process.  This module owns the shared job
-records those threads report into, so the HTTP layer can authorize, validate,
-and serialize while the job vocabulary stays in one place.
+Studio supervises each build and rebuild in its own spawned interpreter.
+Lighter jobs such as later atlas plates still run on local threads. This
+module owns the records, cancellation decisions and memory gate for both.
 
 Resilience additions (Phase 6.4) are additive to the existing job record:
 
@@ -1400,7 +1398,9 @@ class JobRegistry:
         # The job reads the biome table of the request that launched it,
         # even when it starts later from another thread (world/custom_biomes.py).
         from .custom_biomes import carried
-        spec = replace(spec, runner=carried(spec.runner))
+        from .build_process import BuildTask
+        if not isinstance(spec.runner, BuildTask):
+            spec = replace(spec, runner=carried(spec.runner))
         with self.lock:
             if spec.exclusive:
                 busy = self.generation_in_progress()
@@ -1489,6 +1489,10 @@ class JobRegistry:
                 from .custom_biomes import world_biomes
                 from .markets import world_goods
                 held = spec.world_dir if spec.world_dir and os.path.isdir(spec.world_dir) else None
+                from .build_process import BuildTask, supervise
+                if isinstance(spec.runner, BuildTask):
+                    supervise(handle, spec.runner, held)
+                    return
                 with world_goods(held), world_biomes(held):
                     spec.runner(handle)
             except BaseException as error:  # a runner must never die silently

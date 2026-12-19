@@ -2071,10 +2071,7 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
     # (web/job-presentation.js reads the job's subject), not "region map".
     disc = disc_of(world_dir) is not None
     if disc:
-        with handle.lock:
-            job = handle.job()
-            if job is not None:
-                job["subject"] = "disc"
+        handle.update(subject="disc")
 
     def said(label):
         return "The disc map is ready" if disc and label == "The region map is ready" else label

@@ -1,0 +1,188 @@
+"""One spawned interpreter per build. Studio owns admission and the live job.
+
+Only a named function and its inputs cross the spawn boundary. In particular
+no server, registry, callbacks or locks travel with the request. Acknowledging
+reports in order keeps cancellation and the first irreversible write ordered
+even when several seasons report together.
+"""
+from __future__ import annotations
+
+from importlib import import_module
+import multiprocessing
+import pickle
+import threading
+import traceback
+from types import SimpleNamespace
+
+from .jobs import GenerationCancelled
+
+
+class BuildTask:
+    """A runner that can also be invoked directly by the route tests."""
+
+    def __init__(self, function, *args, **kwargs):
+        from .custom_biomes import current
+        self.biomes = current().specs
+        self.module = function.__module__
+        self.name = function.__name__
+        self.args = args
+        self.kwargs = kwargs
+
+    def __call__(self, handle):
+        return getattr(import_module(self.module), self.name)(handle, *self.args, **self.kwargs)
+
+
+class _Reporter:
+    def __init__(self, pipe, signals, world_id, directory):
+        self.registry = self
+        self.pipe = pipe
+        self.signals = signals
+        self.world_id = world_id
+        self.checkpoint = SimpleNamespace(world_dir=directory)
+        self._lock = threading.Lock()
+
+    def _report(self, action, *args, **kwargs):
+        with self._lock:
+            self.pipe.send((self.checkpoint.world_dir, action, args, kwargs))
+            if self.pipe.recv():
+                raise GenerationCancelled("Cancelled by the author")
+
+    def world_moved(self, key, new_id, directory):
+        self.checkpoint.world_dir = directory
+        self._report("world_moved", key, new_id, directory)
+
+    def log(self, line):
+        self._report("log", line)
+
+    def progress(self, fraction, label, estimate=None):
+        from .allocator import relieve
+        from .jobs import _machine_memory_cached
+        try:
+            progress = getattr(estimate, "__self__", None)
+            if hasattr(progress, "remote_estimator"):
+                reading = progress.remote_estimator()
+            else:
+                reading = estimate() if estimate else None
+        except Exception:
+            reading = None
+        self._report("progress", fraction, label, reading)
+        relieve(*_machine_memory_cached())
+
+    def cancel(self):
+        if self.signals[0]:
+            raise GenerationCancelled("Cancelled by the author")
+
+    def stop_requested(self):
+        return bool(self.signals[0] or self.signals[1])
+
+    def skip_atlas_requested(self):
+        return bool(self.signals[1])
+
+    def protect(self, note):
+        self._report("protect", note)
+
+    def update(self, **fields):
+        self._report("update", **fields)
+
+    def append_logs(self, lines):
+        self._report("append_logs", lines)
+
+    def complete(self, *args, **kwargs):
+        self._report("complete", *args, **kwargs)
+
+    def cancelled(self, error, *args, **kwargs):
+        self._report("cancelled", GenerationCancelled(str(error)), *args, **kwargs)
+
+    def fail(self, error, *args, **kwargs):
+        if kwargs.get("log_traceback", True):
+            self.append_logs(["[ERROR] " + "".join(traceback.format_exception(error))])
+            kwargs["log_traceback"] = False
+        try:
+            pickle.loads(pickle.dumps(error))
+        except Exception:
+            error = RuntimeError(str(error))
+        self._report("fail", error, *args, **kwargs)
+
+
+def _build(pipe, signals, runner, world_id, directory, held, revision):
+    from .map_tile_pool import _leave_with_the_server
+    _leave_with_the_server()
+    handle = _Reporter(pipe, signals, world_id, directory)
+    try:
+        from .allocator import allocation_scope
+        from .custom_biomes import installed, world_biomes
+        from .markets import world_goods
+        from .power_throttling import keep_full_speed
+        from .render_cache import adopt_app_revision
+        adopt_app_revision(revision)
+        keep_full_speed()
+        biomes = installed(runner.biomes) if runner.biomes else world_biomes(held)
+        with allocation_scope(), world_goods(held), biomes:
+            runner(handle)
+    except BaseException as error:
+        from .ui_text import Text
+        handle.fail(error, Text("Failed: {error}", error=str(error or type(error).__name__)))
+    finally:
+        pipe.close()
+
+
+def _refresh(handle, signals):
+    with handle.lock:
+        job = handle.job() or {}
+        signals[0] = bool(job.get("cancellable") and job.get("cancel_requested"))
+        signals[1] = bool(job.get("skip_remaining_atlas"))
+
+
+def supervise(handle, runner, held):
+    from .render_cache import app_revision
+    ctx = multiprocessing.get_context("spawn")
+    # Frequent probes in numerical loops never wait for a pipe round trip.
+    signals = ctx.RawArray("B", 2)
+    _refresh(handle, signals)
+    parent, worker = ctx.Pipe()
+    child = ctx.Process(target=_build, name="cartovox-build",
+                        args=(worker, signals, runner, handle.world_id,
+                              handle.checkpoint.world_dir, held, app_revision()))
+    terminal = None
+    with parent, worker:
+        child.start()
+        worker.close()
+        try:
+            while True:
+                if not parent.poll(0.05):
+                    _refresh(handle, signals)
+                    continue
+                try:
+                    directory, action, args, kwargs = parent.recv()
+                except (EOFError, ConnectionResetError):
+                    break
+                handle.checkpoint.world_dir = directory
+                cancelled = False
+                try:
+                    if action in ("complete", "cancelled", "fail"):
+                        terminal = (action, args, kwargs)
+                    elif action == "progress":
+                        fraction, label, reading = args
+                        estimate = reading if callable(reading) else (lambda r=reading: r)
+                        handle.progress(fraction, label, estimate if reading else None)
+                    elif action == "world_moved":
+                        handle.registry.world_moved(*args)
+                    elif action in ("log", "protect", "update", "append_logs"):
+                        getattr(handle, action)(*args, **kwargs)
+                    else:
+                        raise ValueError(action)
+                except GenerationCancelled:
+                    cancelled = True
+                _refresh(handle, signals)
+                parent.send(cancelled)
+        finally:
+            parent.close()
+            child.join()
+            code = child.exitcode
+            child.close()
+    # A runner can report completion before its final file/context cleanup.
+    # Keep the memory gate until all its processes and files are released.
+    if code or terminal is None:
+        raise RuntimeError(f"Build worker exited without finishing (exit code {code})")
+    action, args, kwargs = terminal
+    getattr(handle, action)(*args, **kwargs)

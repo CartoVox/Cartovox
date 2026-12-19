@@ -15,6 +15,8 @@ The same rebuild replays the Sculptor on the sheet in world/flat_world.py.
 
 from __future__ import annotations
 
+from world.build_process import BuildTask
+
 import dataclasses
 import os
 import time
@@ -90,7 +92,7 @@ def post_flat_resimulate(world_id: str, world_dir: str, body: Mapping[str, Any],
         return context["launch"](dataclasses.replace(
             job, first_line=f"[   0.0s] rebuilding the flat world {world_id} with your edits",
             first_step=label, cancellable=False, exclusive=True,
-            runner=lambda handle: run_flat_edits(handle, world_dir, dict(overrides), strategy)))
+            runner=BuildTask(run_flat_edits, world_dir, dict(overrides), strategy)))
 
     from .jobs import post_resimulate
     return post_resimulate(world_id, world_dir, body, {**context, "launch": launch})
@@ -114,7 +116,7 @@ def post_flat_generated_lore(world_id: str, world_dir: str, body: Mapping[str, A
         settings = {"generated_lore": job.started_response["mode"]}
         return context["launch"](dataclasses.replace(
             job, exclusive=True,
-            runner=lambda handle: rebuild_flat_settings(handle, world_dir, kind="generated_lore", label=job.first_step,
+            runner=BuildTask(rebuild_flat_settings, world_dir, kind="generated_lore", label=job.first_step,
                                            settings=settings, extra={"generated_lore_settings": settings})))
 
     return post_generated_lore(world_id, world_dir, body, {**context, "launch": launch})
@@ -142,7 +144,7 @@ def post_flat_civilisation(world_id: str, world_dir: str, body: Mapping[str, Any
             wanted.update(generated_lore="none", generated_languages=False)
         return context["launch"](dataclasses.replace(
             job, exclusive=True,
-            runner=lambda handle: run_flat_settings(handle, world_dir, wanted, job.first_step)))
+            runner=BuildTask(run_flat_settings, world_dir, wanted, job.first_step)))
 
     return post_civilisation(world_id, world_dir, body, {**context, "launch": launch})
 
@@ -165,7 +167,7 @@ def post_flat_nation_tongues(world_id: str, world_dir: str, body: Mapping[str, A
     def launch(job: JobLaunch) -> tuple[dict[str, Any], int]:
         return context["launch"](dataclasses.replace(
             job, exclusive=True,
-            runner=lambda handle: rebuild_flat_settings(handle, world_dir, kind="naming", label=job.first_step,
+            runner=BuildTask(rebuild_flat_settings, world_dir, kind="naming", label=job.first_step,
                                            extra={"realm_tongues": list(
                                                (job.started_response or {}).get("pending") or [])})))
 
@@ -212,8 +214,7 @@ def post_flat_terrain_foundation(world_id: str, world_dir: str, body: Mapping[st
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] keeping current terrain for {world_id}",
         first_step=Text("Keeping saved heights and coastline…"),
-        runner=lambda handle: run_flat_terrain_foundation(
-            handle, world_dir, target_dir,
+        runner=BuildTask(run_flat_terrain_foundation, world_dir, target_dir,
             guide=guide, preserve_world=preserve_world,
             expected_revision=revision, ring_id=ring_id),
         kind="resimulate", cancellable=False, world_dir=world_dir, exclusive=True,
@@ -356,7 +357,7 @@ def post_flat_revision_restore(world_id: str, world_dir: str, _body: Mapping[str
             world_id=world_id, seed=seed, preset=preset,
             first_line=f"[   0.0s] restoring {revision_id} into {world_id}",
             first_step=Text("Checkpointing the current canon…"),
-            runner=lambda handle: run_restore(handle, spec),
+            runner=BuildTask(run_restore, spec),
             kind="restore", cancellable=False, world_dir=world_dir,
             world_conflict=_project_conflict(world_id),
             started_response={"revision": revision_id}))
@@ -365,8 +366,7 @@ def post_flat_revision_restore(world_id: str, world_dir: str, _body: Mapping[str
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] restoring {revision_id} into {world_id}",
         first_step=Text("Checkpointing the current canon…"),
-        runner=lambda handle: run_flat_revision_restore(
-            handle, world_dir, target_dir, revision_id, sheet_revision, ring_id=ring_id),
+        runner=BuildTask(run_flat_revision_restore, world_dir, target_dir, revision_id, sheet_revision, ring_id=ring_id),
         kind="restore", cancellable=False, world_dir=world_dir, exclusive=True,
         world_conflict=_project_conflict(world_id),
         started_response={"revision": revision_id}))
@@ -482,8 +482,7 @@ def post_flat_version_update(world_id: str, world_dir: str, body: Mapping[str, A
     def launch(job: JobLaunch) -> tuple[dict[str, Any], int]:
         return context["launch"](dataclasses.replace(
             job, cancellable=False, exclusive=True,
-            runner=lambda handle: run_flat_version_update(
-                handle, world_id, world_dir, keep_id, keep_dir, keep_name)))
+            runner=BuildTask(run_flat_version_update, world_id, world_dir, keep_id, keep_dir, keep_name)))
 
     return post_version_update(world_id, world_dir, body, {**context, "launch": launch})
 
