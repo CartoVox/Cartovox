@@ -125,3 +125,26 @@ def test_tiles_meet_without_a_seam():
     left = sa.pixel_light(coefficients, packed, rows, cols[:64], scale, 8.0)
     right = sa.pixel_light(coefficients, packed, rows, cols[64:], scale, 8.0)
     assert np.array_equal(np.hstack([left, right]), both)
+
+
+def test_voronoi_ridge_cells_removed_and_crests_stay_sharp():
+    """Voronoi ridge_cells is gone; alpine peaks keep crisp detail while the
+    flat high plateau stays untouched."""
+    assert not hasattr(sa, "ridge_cells")
+    z = _terrain()
+    coefficients, packed = sa.window_pack(z, z, 2.2)
+    bare_packed = packed.copy()
+    bare_packed[..., 0] = 0.0
+    scale = 6.0
+    peak_rows = 115.0 + (np.arange(180) + 0.5) / scale
+    peak_cols = 155.0 + (np.arange(180) + 0.5) / scale
+    sharp = sa.pixel_light(coefficients, packed, peak_rows, peak_cols, scale, 2.2)
+    bare = sa.pixel_light(coefficients, bare_packed, peak_rows, peak_cols, scale, 2.2)
+    gy_s, gx_s = np.gradient(sharp)
+    gy_b, gx_b = np.gradient(bare)
+    assert np.hypot(gx_s, gy_s).mean() > 1.8 * np.hypot(gx_b, gy_b).mean()
+    plat_rows = 72.0 + (np.arange(156) + 0.5) / scale
+    plat_cols = 242.0 + (np.arange(216) + 0.5) / scale
+    plat_sharp = sa.pixel_light(coefficients, packed, plat_rows, plat_cols, scale, 2.2)
+    plat_bare = sa.pixel_light(coefficients, bare_packed, plat_rows, plat_cols, scale, 2.2)
+    assert np.abs(plat_sharp - plat_bare).max() == 0.0

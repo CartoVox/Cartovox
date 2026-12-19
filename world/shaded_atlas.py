@@ -22,8 +22,9 @@ What it draws, and where each part is worked out:
 
 On continent and region maps the shading also reads a carved surface: the
 saved heights with a short stream-power erosion run over the uplands
-(:func:`carve`) and angular ridge facets laid over them at close zoom
-(:func:`facets`). Summits are pinned (never carved), and ground whose
+(:func:`carve`) and organic alpine ridge spines and sub-cell spurs laid over
+them at close zoom (:func:`facets`), without cellular Voronoi facets.
+Summits are pinned (never carved), and ground whose
 neighbourhood rises less than :data:`FLAT_RELIEF_M` is left exactly as
 saved. Every part of the carving reads only cells within
 :data:`CARVE_REACH` of a point, so a window read with that much margin
@@ -86,12 +87,17 @@ CARVE_REACH = 3 * CARVE_PASSES + 12
 #: the neighbourhood.
 SUMMIT_M = 650.0
 SUMMIT_RELIEF_M = 160.0
-#: Ridge facets: their spacing in cells (coarse on high ground, fine on low)
-#: and the least size on screen a facet is drawn at.
-FACET_COARSE = 3.2
-FACET_FINE = 1.15
-FACET_LEAST_PX = 10.0
+#: Sub-cell alpine ridge/spur fractal octaves (world/relief_detail.py style):
+#: equilateral-triangle gradient noise summed before a single unified crest fold.
+DETAIL_FREQS = (0.45, 0.9, 1.8, 3.6, 7.2, 14.4)
+DETAIL_PERSISTENCE = 0.56
+DETAIL_MIN_PX = 1.25
+DETAIL_FADE_PX = 1.75
+DETAIL_GAIN = 3.6
+_RIDGE_MEAN = 0.75
 SEED = 0x5A7A5
+#: Reference continent cell size used to scale carving/facet thresholds on finer levels.
+_CONTINENT_CELL_KM = 6.65
 
 #: What :func:`aux` packs, channel by channel.
 AUX = ("amp", "pin", "elev", "curv", "rock", "cliff", "deep", "halo", "gpx", "light", "shore")
@@ -220,6 +226,27 @@ def bspline_taps(positions, n: int) -> list:
     return [(_mirror(i + k - 1, n), weights[k]) for k in range(4)]
 
 
+def bspline_taps_d1(positions, n: int) -> list:
+    """First-derivative taps of the cubic B-spline at ``positions``."""
+    p = np.clip(np.asarray(positions, dtype=np.float64), 0, n - 1)
+    i = np.floor(p).astype(np.int64)
+    t = p - i
+    weights = (-0.5 * (1.0 - t) ** 2,
+               0.5 * (3.0 * t ** 2 - 4.0 * t),
+               0.5 * (-3.0 * t ** 2 + 2.0 * t + 1.0),
+               0.5 * t ** 2)
+    return [(_mirror(i + k - 1, n), weights[k]) for k in range(4)]
+
+
+def bspline_taps_d2(positions, n: int) -> list:
+    """Second-derivative taps of the cubic B-spline at ``positions``."""
+    p = np.clip(np.asarray(positions, dtype=np.float64), 0, n - 1)
+    i = np.floor(p).astype(np.int64)
+    t = p - i
+    weights = (1.0 - t, 3.0 * t - 2.0, -3.0 * t + 1.0, t)
+    return [(_mirror(i + k - 1, n), weights[k]) for k in range(4)]
+
+
 def bspline_grid(coefficients: np.ndarray, rows, cols) -> np.ndarray:
     """The surface at the grid ``rows`` x ``cols`` (1-D each)."""
     from .continent_views import _cubic_read
@@ -291,7 +318,7 @@ def _soften(a: np.ndarray, passes: int) -> np.ndarray:
     return out
 
 
-_PIN_PASSES = 4
+_PIN_PASSES = 1
 #: A lone summit's value after the pin's smoothing: dividing by it puts the
 #: summit itself back at 1.
 _PIN_PEAK = float((math.comb(2 * _PIN_PASSES, _PIN_PASSES) / 4 ** _PIN_PASSES) ** 2)
@@ -312,17 +339,22 @@ def carve(height: np.ndarray, cell_km: float, *, strength: float = 1.0,
     and is full at: both 1 on a continent; the World map's coarse cells
     take theirs from :func:`world_carving`."""
     z = np.asarray(height, dtype=np.float32)
+    fine_ratio = min(1.0, max(0.18, float(cell_km) / _CONTINENT_CELL_KM))
+    eff_relief_scale = float(relief_scale) * fine_ratio
     upland = _smooth(z, 75.0, 260.0)
     relief = _square(z, 3, np.maximum) - _square(z, 3, np.minimum)
-    steep = _smooth(relief, FLAT_RELIEF_M * relief_scale, FULL_RELIEF_M * relief_scale)
+    equiv_relief = relief / np.float32(fine_ratio)
+    steep = _smooth(relief, FLAT_RELIEF_M * eff_relief_scale, FULL_RELIEF_M * eff_relief_scale)
     elev = _smooth(z, 240.0, 2300.0)
     gate = (steep * (np.float32(0.25) + np.float32(0.75) * elev) * upland).astype(np.float32)
     summit = ((z >= _square(z, 4, np.maximum)) & (z > SUMMIT_M)
-              & (relief > SUMMIT_RELIEF_M)).astype(np.float32)
+              & (equiv_relief > SUMMIT_RELIEF_M)).astype(np.float32)
     pin = np.clip(_soften(summit, _PIN_PASSES) / np.float32(_PIN_PEAK), 0.0, 1.0)
     free = gate * (np.float32(1.0) - pin)
     work = z.copy()
     step_m = float(cell_km) * 1000.0
+    scale_pow = np.float32(fine_ratio ** 0.5)
+    step_cap = np.float32(CARVE_STEP_M * strength) * scale_pow
     talus = np.float32(min(max(float(cell_km) * 48.0, 90.0), 320.0))
     first_slope = None
     water = np.ones_like(z)
@@ -346,7 +378,7 @@ def carve(height: np.ndarray, cell_km: float, *, strength: float = 1.0,
                 received += _shift(share * weight, -dy, -dx, fill=0.0)
             water = np.minimum(np.float32(1.0) + received, np.float32(64.0))
             work -= np.minimum(np.float32(CARVE_RATE * strength) * np.sqrt(water) * steepest,
-                               np.float32(CARVE_STEP_M * strength)) * free
+                               step_cap) * free
             if n % 2:
                 # Walls steeper than the talus slope ease toward it; crests keep.
                 ease = np.zeros_like(z)
@@ -358,15 +390,17 @@ def carve(height: np.ndarray, cell_km: float, *, strength: float = 1.0,
         first_slope = np.zeros_like(z)
     # Divides the water left alone stand a little proud of the valleys.
     divide = np.clip((np.float32(1.85) - water) / np.float32(0.85), 0.0, 1.0)
-    lift = (np.float32(22.0 * strength) * divide * gate
+    lift = (np.float32(22.0 * strength) * scale_pow * divide * gate
             * np.clip(first_slope / np.float32(140.0), 0.25, 1.0))
     delta = np.clip(work - z + lift, -400.0 * strength, 140.0 * strength)
     carved = np.where(z > 15.0, np.maximum(z + delta, 15.0), z).astype(np.float32)
     del step_m
-    # Facets on the steep, high ground only: on rolling ground their cells
-    # read as a pattern laid over the land, not as its ridges.
-    amp = (np.minimum(relief * np.float32(0.09), np.float32(70.0)) * gate * steep
-           * np.sqrt(elev)).astype(np.float32)
+    # Facets on the steep, high ground only: scaled for finer levels so
+    # 2.2 km alpine spines stay sharp instead of dropping to smooth B-spline blur.
+    cell_m = np.float32(float(cell_km) * 1000.0)
+    slope_amp = np.minimum(equiv_relief * np.float32(0.28), np.float32(280.0)) * np.float32(float(cell_km) / _CONTINENT_CELL_KM)
+    elev_amp = np.clip((z - np.float32(320.0)) / np.float32(1300.0), 0.0, 1.0) * (np.float32(0.068) * cell_m)
+    amp = (np.maximum(slope_amp, elev_amp) * gate * np.sqrt(steep)).astype(np.float32)
     return {"height": carved, "amp": amp, "pin": pin.astype(np.float32),
             "elev": elev.astype(np.float32), "relief": relief}
 
@@ -439,48 +473,91 @@ def _hash_points(iy: np.ndarray, ix: np.ndarray, seed: int) -> np.ndarray:
     return (h >> np.uint64(11)).astype(np.float64) / float(1 << 53)
 
 
-def ridge_cells(rows: np.ndarray, cols: np.ndarray, spacing: float, seed: int) -> np.ndarray:
-    """How far a point is from the edge between its two nearest seeded
-    points (Worley's second distance less the first), 0 on the edge to 1:
-    planar faces meeting in straight valleys and sharp crests."""
-    gy, gx = rows / spacing, cols / spacing
-    iy, ix = np.floor(gy), np.floor(gx)
-    fy, fx = gy - iy, gx - ix
-    first = np.full(gy.shape, 9.0)
-    second = np.full(gy.shape, 9.0)
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            cy, cx = iy + dy, ix + dx
-            py = dy + 0.1 + 0.8 * _hash_points(cy, cx, seed) - fy
-            px = dx + 0.1 + 0.8 * _hash_points(cy, cx, seed + 7919) - fx
-            d = np.hypot(py, px)
-            second = np.where(d < first, first, np.minimum(second, d))
-            first = np.minimum(first, d)
-    return np.clip((second - first) / 0.7, 0.0, 1.0)
+def _tri_octave(y: np.ndarray, x: np.ndarray, frequency: float, seed: int) -> np.ndarray:
+    """Radially weighted gradient noise on an equilateral triangular lattice:
+    isotropic, zero square-axis bias, and zero Worley/Voronoi distance edges."""
+    s3 = math.sqrt(3.0)
+    col_freq = frequency * math.sqrt(s3 * 0.5)
+    row_freq = col_freq * (2.0 / s3)
+    px = 0.5 + 0.5 * float(_hash_points(np.array([0]), np.array([1]), seed)[0])
+    py = 0.5 + 0.5 * float(_hash_points(np.array([1]), np.array([0]), seed + 101)[0])
+    v = y * row_freq + py
+    u = x * col_freq - 0.5 * v + px
+    i = np.floor(u).astype(np.int64)
+    j = np.floor(v).astype(np.int64)
+    du = (u - i).astype(np.float32)
+    dv = (v - j).astype(np.float32)
+    left, top = int(i.min()), int(j.min())
+    width, height = int(i.max()) - left + 2, int(j.max()) - top + 2
+    if width * height <= i.size * 4 + 64:
+        cols = np.arange(left, left + width, dtype=np.int64)[None, :]
+        rows = np.arange(top, top + height, dtype=np.int64)[:, None]
+        ang = (2.0 * math.pi) * _hash_points(rows, cols + (rows >> 1), seed)
+        cosines, sines = np.cos(ang).astype(np.float32), np.sin(ang).astype(np.float32)
+        idx = (j - top) * width + (i - left)
+
+        def contrib(a, b):
+            pos = idx + a + b * width
+            cx, cy = np.take(cosines, pos), np.take(sines, pos)
+            dx = du - a + np.float32(0.5) * (dv - b)
+            dy = np.float32(s3 * 0.5) * (dv - b)
+            w = np.maximum(np.float32(0.75) - dx * dx - dy * dy, np.float32(0.0))
+            return (w * w) * (w * w) * (dx * cx + dy * cy)
+    else:
+        def contrib(a, b):
+            rr, cc = j + b, i + a
+            ang = (2.0 * math.pi) * _hash_points(rr, cc + (rr >> 1), seed)
+            cx, cy = np.cos(ang).astype(np.float32), np.sin(ang).astype(np.float32)
+            dx = du - a + np.float32(0.5) * (dv - b)
+            dy = np.float32(s3 * 0.5) * (dv - b)
+            w = np.maximum(np.float32(0.75) - dx * dx - dy * dy, np.float32(0.0))
+            return (w * w) * (w * w) * (dx * cx + dy * cy)
+    upper = (du + dv > np.float32(1.0)).astype(np.int64)
+    return np.float32(5.8) * (contrib(1, 0) + contrib(0, 1) + contrib(upper, upper))
 
 
 def facets(rows: np.ndarray, cols: np.ndarray, scale: float, elev: np.ndarray,
-           pin: np.ndarray) -> Optional[np.ndarray]:
-    """Ridge facets, -1 to 1, at the pixels on the whole map's cells
-    ``rows`` x ``cols`` (1-D each), ``scale`` pixels a cell: coarse on high
-    ground, fine below, crests pinned onto summits; None until a facet is
-    :data:`FACET_LEAST_PX` pixels on screen."""
-    fades = [float(np.clip((spacing * scale - FACET_LEAST_PX) / 4.5, 0.0, 1.0))
-             for spacing in (FACET_COARSE, FACET_FINE)]
-    if not any(fades):
+           pin: np.ndarray, *, slope_r: Optional[np.ndarray] = None,
+           slope_c: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+    """Voronoi-free sub-cell spurs and ridge detail, -1 to 1, at the pixels
+    on the whole map's cells ``rows`` x ``cols`` (1-D each), ``scale`` pixels
+    a cell: equilateral-triangle gradient noise summed across visible octaves
+    and folded once into a single unified crest, crests pinned onto summits."""
+    if float(scale) / DETAIL_FREQS[0] <= DETAIL_MIN_PX:
         return None
-    from .continent_views import gradient_noise
-    r = np.asarray(rows, dtype=np.float64)
-    c = np.asarray(cols, dtype=np.float64)
-    wr = r[:, None] + 0.22 * gradient_noise(r, c, 3.6, SEED + 1)
-    wc = c[None, :] + 0.22 * gradient_noise(r, c, 3.6, SEED + 2)
-    coarse = ridge_cells(wr + 11.3, wc - 7.1, FACET_COARSE, SEED + 3) if fades[0] else 0.45
-    fine = ridge_cells(wr - 19.7, wc + 13.9, FACET_FINE, SEED + 4) if fades[1] else 0.45
-    coarse = 0.45 + (coarse - 0.45) * fades[0]
-    fine = 0.45 + (fine - 0.45) * fades[1]
-    mixed = fine * (1.0 - elev) + coarse * elev
-    mixed = mixed + (1.0 - mixed) * pin * 0.85
-    return np.clip((mixed - 0.45) * 1.65, -1.0, 1.0).astype(np.float32)
+    r = np.asarray(rows, dtype=np.float64)[:, None]
+    c = np.asarray(cols, dtype=np.float64)[None, :]
+    w_r = _tri_octave(r, c, 0.38, SEED + 5)
+    w_c = _tri_octave(r, c, 0.38, SEED + 19)
+    wr = r + 0.16 * w_r
+    wc = c + 0.16 * w_c
+    if slope_r is not None and slope_c is not None:
+        inv_s = 1.0 / np.maximum(np.hypot(slope_r, slope_c), 75.0)
+        wr = wr - (0.14 * slope_r * inv_s) * w_c
+        wc = wc - (0.14 * slope_c * inv_s) * w_r
+    out = None
+    variance = 0.0
+    total = 0.0
+    for octave, freq in enumerate(DETAIL_FREQS):
+        weight = DETAIL_PERSISTENCE ** octave
+        step_px = float(scale) / freq
+        fade = float(np.clip((step_px - DETAIL_MIN_PX) / DETAIL_FADE_PX, 0.0, 1.0))
+        if fade <= 0.0:
+            continue
+        total += weight * fade
+        noise = _tri_octave(wr, wc, freq, SEED * 31 + octave * 97 + 7)
+        amplitude = weight * fade
+        variance += amplitude * amplitude
+        term = np.float32(amplitude) * noise
+        out = term if out is None else out + term
+    if out is None or total <= 0.0:
+        return None
+    # Single unified crest after summing all octaves (world/relief_detail.py).
+    crest = np.float32((1.0 - _RIDGE_MEAN) * math.sqrt(variance)) - np.abs(out) / np.float32(0.66)
+    raw = (np.float32(0.58) * crest + np.float32(0.42) * (out / np.float32(0.66))) * np.float32(DETAIL_GAIN / max(total, 0.5))
+    pin_f = np.asarray(pin, dtype=np.float32)
+    folded = raw * (np.float32(1.0) - pin_f) + np.abs(raw) * pin_f
+    return np.clip(folded, -1.0, 1.0).astype(np.float32)
 
 
 def pixel_light(coefficients: np.ndarray, packed: np.ndarray, rows: np.ndarray,
@@ -488,9 +565,10 @@ def pixel_light(coefficients: np.ndarray, packed: np.ndarray, rows: np.ndarray,
                 at: Optional[tuple] = None) -> np.ndarray:
     """The light at a tile's pixels (cell positions ``rows`` x ``cols`` on
     the window ``coefficients`` and ``packed`` cover, ``at`` the same on
-    the whole map): the exact B-spline surface of the carved cells with the
-    ridge facets on it, lit at the pixels."""
-    from .continent_views import sample
+    the whole map): the exact B-spline surface of the carved cells with
+    analytic divide sharpening and Voronoi-free sub-cell spurs on it, lit at
+    the pixels."""
+    from .continent_views import _cubic_read, sample
     rows = np.asarray(rows, dtype=np.float64)
     cols = np.asarray(cols, dtype=np.float64)
     step = 1.0 / scale
@@ -500,10 +578,28 @@ def pixel_light(coefficients: np.ndarray, packed: np.ndarray, rows: np.ndarray,
                                               np.asarray(at[1], dtype=np.float64))
     ar = np.concatenate(([ar[0] - step], ar, [ar[-1] + step]))
     ac = np.concatenate(([ac[0] - step], ac, [ac[-1] + step]))
-    z = bspline_grid(coefficients, hr, hc)
+    h, w = coefficients.shape
+    tr0, tc0 = bspline_taps(hr, h), bspline_taps(hc, w)
+    z = _cubic_read(coefficients, tr0, tc0)
     amp = sample(packed[..., 0], hr, hc)
     if np.any(amp > 0):
-        ridge = facets(ar, ac, scale, sample(packed[..., 2], hr, hc), sample(packed[..., 1], hr, hc))
+        tr1, tc1 = bspline_taps_d1(hr, h), bspline_taps_d1(hc, w)
+        zr = _cubic_read(coefficients, tr1, tc0)
+        zc = _cubic_read(coefficients, tr0, tc1)
+        spine_fade = float(np.clip((scale - 1.5) / 2.0, 0.0, 1.0))
+        if spine_fade > 0.0:
+            tr2, tc2 = bspline_taps_d2(hr, h), bspline_taps_d2(hc, w)
+            zrr = _cubic_read(coefficients, tr2, tc0)
+            zcc = _cubic_read(coefficients, tr0, tc2)
+            zrc = _cubic_read(coefficients, tr1, tc1)
+            lam_max = np.maximum(0.0, 0.5 * (-(zrr + zcc) + np.hypot(zrr - zcc, 2.0 * zrc)))
+            c_target = 0.62 * lam_max
+            s_reg = np.sqrt(zr * zr + zc * zc + (0.04 * lam_max + 0.4) ** 2)
+            spine_lift = 1.20 * (np.maximum(c_target - s_reg, 0.0) ** 2) / (c_target + 1.0)
+            amp_gate = np.clip(amp / 14.0, 0.0, 1.0)
+            z = z + spine_fade * amp_gate * np.minimum(spine_lift, 1.45 * amp)
+        ridge = facets(ar, ac, scale, sample(packed[..., 2], hr, hc),
+                       sample(packed[..., 1], hr, hc), slope_r=zr, slope_c=zc)
         if ridge is not None:
             z = z + ridge * amp
     px_m = float(cell_km) * 1000.0 / scale
@@ -571,13 +667,10 @@ def colour_relief(values: Mapping[str, np.ndarray], land: np.ndarray, *, shallow
 #: 1: the World map carved (:func:`world_pack`), lit by the look's own sun
 #: on its tiles as on its sheet, the valleys and the deep floor read from
 #: the World's cells.
-WORLD_VERSION = 1
+WORLD_VERSION = 3
 #: Rows of a World grid carved at once (:func:`world_pack`): a band and its
 #: :data:`CARVE_REACH` margins, so a large World needs no whole-grid copies.
 WORLD_BAND_ROWS = 512
-#: The cell size the look's light and carving were drawn for (a continent's
-#: cells), and the most the World map's light is raised over it.
-_CONTINENT_CELL_KM = 6.65
 _WORLD_LIGHT_MOST = 2.2
 
 

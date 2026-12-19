@@ -54,7 +54,7 @@ import numpy as np
 #: cell, tiles and coast vectors alike (:func:`shore_wander`).
 #: 10: planar traced shores on Standard and finer maps, with the same
 #: ground under the coloured pixels and the vector coast.
-VERSION = 10
+VERSION = 12
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
