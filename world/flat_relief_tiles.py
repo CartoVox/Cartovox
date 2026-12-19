@@ -1,5 +1,4 @@
 """Viewport relief on a sheet's own grid. All coordinates are in saved cells."""
-import io
 import math
 from pathlib import Path
 from types import SimpleNamespace
@@ -324,8 +323,7 @@ def draw(src, bounds):
         rgb[wall] = flat_world.WALL_RGB
     trim = halo - bleed
     picture = Image.fromarray(rgb[trim:-trim, trim:-trim].clip(0, 255).astype('uint8'))
-    buffer = io.BytesIO()
-    picture.save(buffer, format='PNG', compress_level=1)
+    encoded = map_tiles.encode_tile(picture)
     paths = _rivers(src, scale, origin) if look["rivers"] else []
     if lines:
         paths.extend(map_tiles.ripple_lines(shore, inside, halo, lines, map_tiles.ripple_ink(look["map_style"])))
@@ -337,5 +335,5 @@ def draw(src, bounds):
         for line in map_tiles._contours(np.ma.array(shore, mask=~inside), 0):
             paths.append(dict(kind='coastline', colour=coast_ink, width=.7,
                               d=map_tiles._path(line + .5 - halo)))
-    return buffer.getvalue(), dict(size=side, bleed=bleed, paths=paths,
+    return encoded, dict(size=side, bleed=bleed, paths=paths,
                                    simulation_resolution_unchanged=True)

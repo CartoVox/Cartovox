@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import time
 from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
@@ -43,6 +44,14 @@ def _picture(png):
     return image[edge:edge + 512, edge:edge + 512]
 
 
+@pytest.fixture(autouse=True)
+def _exact_tile_pixels(monkeypatch):
+    """The drawing tests compare pixels across seams and runs: tiles kept
+    losslessly here. ``test_tiles_are_kept_as_lossy_webp`` checks the
+    format the app keeps."""
+    monkeypatch.setattr(map_tiles, "WEBP_QUALITY", None)
+
+
 def _options():
     return {"include": None, "rivers": True, "lakes": True, "graticule": False}
 
@@ -53,7 +62,7 @@ def test_tile_samples_saved_fields_without_writing_the_world(world):
     path = map_tiles.render_tile(str(world), "relief", 3, 3, 3, expected_revision=stamp)
     with Image.open(path) as image:
         assert image.size == (512 + 2 * map_tiles.BLEED,) * 2
-        assert "Nothing below one cell was simulated" in image.text["Description"]
+        assert image.format == "WEBP"
     vectors = json.loads(map_tiles.render_tile(str(world), "relief", 3, 3, 3,
                                              geography=True).read_text())
     assert vectors["simulation_resolution_unchanged"]
@@ -158,7 +167,7 @@ def test_edit_during_draw_is_not_published(world, monkeypatch):
     monkeypatch.setattr(map_tiles, "_draw", changing)
     with pytest.raises(OSError, match="changed while"):
         map_tiles.render_tile(str(world), "relief", 1, 0, 0)
-    assert not list((world / ".map-tiles").glob('*.png'))
+    assert not list((world / ".map-tiles").glob('*.webp'))
 
 
 def test_tile_changed_during_draw_redirects_to_the_renamed_world(world, monkeypatch):
@@ -207,7 +216,7 @@ def test_tile_follows_world_renamed_just_before_loading_saved_fields(world, monk
     assert location.path == f"/api/worlds/{live.name}/map-tile"
     expected = {**query, "rev": [map_tiles.revision(str(live), "relief")]}
     assert parse_qs(location.query) == expected
-    assert not list((live / ".map-tiles").glob("*.png"))
+    assert not list((live / ".map-tiles").glob("*.webp"))
 
     monkeypatch.setattr(map_tiles, "_source", source)
     assert get_map_tile(live.name, str(live), expected, {}).status == 200
@@ -227,7 +236,7 @@ def test_relief_refuses_a_changed_source_before_loading_it(world, monkeypatch):
     monkeypatch.setattr(map_tiles, "_source", lambda *_args: pytest.fail("loaded a changed source"))
     with pytest.raises(map_tiles.TileChangedWhileDrawing):
         map_tiles.render_tile(str(world), "relief", 0, 1, 0, expected_revision="asked-for")
-    assert not list((world / ".map-tiles").glob("*.png"))
+    assert not list((world / ".map-tiles").glob("*.webp"))
 
 
 def test_tile_changed_during_draw_retries_when_requested_revision_returns(world, monkeypatch):
@@ -264,7 +273,7 @@ def test_tile_changed_during_draw_retries_when_requested_revision_returns(world,
     def finish_save(directory, *, timeout, shared):
         nonlocal settling
         assert directory == str(world) and timeout is None and shared
-        assert not list((world / ".map-tiles").glob("*.png"))
+        assert not list((world / ".map-tiles").glob("*.webp"))
         settling = True
         summary.write_bytes(original)
         try:
@@ -282,7 +291,7 @@ def test_tile_changed_during_draw_retries_when_requested_revision_returns(world,
     assert answer.status == 200 and answer.cache_control.endswith("immutable")
     assert draws[0] == draws[1] and len(draws) == 2
     assert len(sources) == 2 and sources[0] is not sources[1]
-    png, = (world / ".map-tiles").glob("*.png")
+    png, = (world / ".map-tiles").glob("*.webp")
     assert png.read_bytes() == b"stable tile"
     assert json.loads(png.with_suffix(".json").read_text()) == {"draw": 2}
 
@@ -781,9 +790,7 @@ def test_biome_tiles_say_their_class_edges_are_drawn(world, monkeypatch):
     fine = json.loads(map_tiles.render_tile(str(world), "biomes", 3, 3, 3,
                                             geography=True).read_text())
     assert "every cell keeps its saved class" in fine["class_edges"]
-    with Image.open(map_tiles.render_tile(str(world), "biomes", 3, 3, 3)) as image:
-        assert "class_edges" in image.text["Description"] or any(
-            "class_edges" in value for value in image.text.values())
+
 
 
 def test_tiles_draw_side_by_side_and_each_tile_once(world, monkeypatch):
@@ -831,7 +838,7 @@ def test_tiles_draw_side_by_side_and_each_tile_once(world, monkeypatch):
     assert sorted(calls) == sorted({(x * 512, y * 512) for x, y, _ in jobs})
     assert 1 < peak[0] <= 3
     assert not map_tiles._DRAWING
-    assert len(list((world / ".map-tiles").glob("*-relief-1-*.png"))) == 8
+    assert len(list((world / ".map-tiles").glob("*-relief-1-*.webp"))) == 8
     assert map_tiles.RENDER_WORKERS >= 1
 
 
@@ -1457,3 +1464,134 @@ def test_rectangular_relief_bounds_equal_the_same_points_sampled_individually():
     values = rng.normal(size=x.shape).astype(np.float32)
     expected = map_tiles._within_cells(values, field, x, y)
     np.testing.assert_array_equal(map_tiles._within_cells(values, field, x[:1], y[:, :1]), expected)
+
+
+def test_tiles_are_kept_as_lossy_webp(world, monkeypatch):
+    """A tenth of a PNG's bytes (perf review P4, Dec 2026); an opaque tile
+    drops its alpha plane."""
+    monkeypatch.setattr(map_tiles, "WEBP_QUALITY", 90)
+    path = map_tiles.render_tile(str(world), "relief", 2, 1, 1)
+    assert path.suffix == ".webp" and path.read_bytes()[8:12] == b"WEBP"
+    with Image.open(path) as image:
+        assert image.format == "WEBP" and image.mode == "RGB"
+    picture = Image.new("RGBA", (8, 8), (10, 20, 30, 0))
+    with Image.open(io.BytesIO(map_tiles.encode_tile(picture))) as image:
+        assert image.mode == "RGBA"
+
+
+def test_the_tile_cache_evicts_the_least_recently_used_tile(tmp_path, monkeypatch):
+    """The cache was first-in-first-out by write time: the opening view,
+    drawn first and used at every open, went first. A served tile is touched."""
+    import os
+    cache = tmp_path / ".map-tiles"
+    cache.mkdir()
+    stamp = "0" * 24
+    names = {age: f"{stamp}-relief-2-{age}-0-{'a' * 12}" for age in (1, 2, 3)}
+    old = time.time() - 3600
+    for age, name in names.items():
+        for suffix in (".webp", ".json"):
+            path = cache / f"{name}{suffix}"
+            path.write_bytes(b"x" * 100)
+            os.utime(path, (old + age, old + age))
+    legacy = cache / f"{stamp}-relief-2-9-0-{'b' * 12}.png"
+    legacy.write_bytes(b"x")
+    os.utime(legacy, (old, old))
+    keep = cache / "hd-region.png"
+    keep.write_bytes(b"x")
+    os.utime(keep, (old + 10, old + 10))
+    # The first drawn tile is used again: it is now the most recent.
+    map_tiles.touch_tile(cache / f"{names[1]}.webp", cache / f"{names[1]}.json")
+    monkeypatch.setattr(map_tiles, "cache_budget", lambda _cache: 450)
+    map_tiles._trim(cache)
+    left = sorted(path.name for path in cache.iterdir())
+    assert not legacy.exists() and keep.exists()
+    # Tile 2 (least recently used) went whole, picture and ink together.
+    assert not any(names[2] in name for name in left)
+    assert sum(names[1] in name for name in left) == 2
+    assert sum(names[3] in name for name in left) == 2
+
+
+def test_the_tile_cache_budget_scales_with_the_world_and_the_disk(tmp_path, monkeypatch):
+    import shutil
+    from types import SimpleNamespace
+    cache = tmp_path / ".map-tiles"
+    cache.mkdir()
+    monkeypatch.setattr(shutil, "disk_usage", lambda _path: SimpleNamespace(free=500 * 2**30))
+    assert map_tiles.cache_budget(cache) == map_tiles.CACHE_BYTES
+    with (tmp_path / "world_data.npz").open("wb") as data:
+        data.truncate(600 * 2**20)
+    assert map_tiles.cache_budget(cache) == 600 * 2**20
+    with (tmp_path / "world_data.npz").open("wb") as data:
+        data.truncate(5 * 2**30)
+    assert map_tiles.cache_budget(cache) == map_tiles.CACHE_CEILING
+    monkeypatch.setattr(shutil, "disk_usage", lambda _path: SimpleNamespace(free=2 * 2**30))
+    assert map_tiles.cache_budget(cache) == int(2 * 2**30 * map_tiles.CACHE_FREE_SHARE)
+
+
+def test_a_retina_zoom_is_drawn_for_fewer_pixels_until_the_map_rests():
+    """At devicePixelRatio 2 a zoom step asked for four times the tiles
+    (perf review P5): drawn for QUICK_DPR while it moves, refined to the
+    screen's own pixels once it rests (web/map-detail.js), pans at that zoom
+    included. A bundle's picture keeps its own type (WebP, or PNG)."""
+    module = Path(__file__).parents[1] / "web/map-tiles.js"
+    script = """
+      const {create, visibleTiles} = require(process.argv[1]);
+      function element() {
+        return {style: {}, dataset: {}, childNodes: [], classList: {toggle() {}, contains: () => false},
+          setAttribute() {}, append() {}, appendChild() {}, replaceChildren() {},
+          cloneNode: element, replaceWith() {}, querySelectorAll: () => [], remove() {}};
+      }
+      const frame = {left: 0, top: 0, width: 1400, height: 700};
+      const viewport = {left: 0, top: 0, width: 1400, height: 800};
+      const image = Object.assign(element(), {offsetLeft: 0, offsetTop: 0, offsetWidth: 1400,
+        offsetHeight: 700, complete: true, naturalWidth: 1400, naturalHeight: 700,
+        currentSrc: '/sheet', getBoundingClientRect: () => frame});
+      const stage = Object.assign(element(), {getBoundingClientRect: () => viewport});
+      const port = {...element(), getBoundingClientRect: () => viewport};
+      const state = {mapZoom: 1};
+      const doc = {defaultView: {CSS: {supports: () => false}}, dispatchEvent() {},
+        getElementById: id => id === 'map-viewport' ? port : stage,
+        createElement: () => Object.assign(element(), {decode: async () => {}}),
+        createElementNS: element, addEventListener() {}, removeEventListener() {}};
+      const view = {id: 'relief', layout: 'world-map', resolution: {
+        tiles: {endpoint: '/tile', revision: 'r', max_level: 8, bundle: true},
+        source_dimensions: {width: 720, height: 360}}};
+      const ink = JSON.stringify({paths: [], bleed: 2});
+      const types = [];
+      let levels = [];
+      const noop = () => {};
+      const painter = create({document: doc, state, elements: {activeMapImg: image},
+        mapGeometry: {geoRect: box => box}, projection: {centreLongitude: () => 0, activeId: () => 'equirectangular'},
+        currentMapView: () => view,
+        fetch: async url => {
+          levels.push(Number(new URL(url, 'http://x').searchParams.get('level')));
+          const picture = levels.length % 2 ? [0x52, 0x49, 0x46, 0x46] : [0x89, 0x50, 0x4e, 0x47];
+          const blob = new Blob([new Uint8Array([0, 0, 0, ink.length]), ink, new Uint8Array(picture)]);
+          return {ok: true, status: 200, url: 'http://x' + url, blob: async () => blob};
+        },
+        URL: {createObjectURL: blob => { types.push(blob.type); return 'blob:tile'; }, revokeObjectURL: noop},
+        AbortController, selection: () => 'auto', devicePixelRatio: () => 2, mapViewUrl: () => '/sheet',
+        setStatus: noop, hideStatusSoon: noop, updateResolutionBadge: noop, updateDrawingActions: noop,
+        originalScale: () => 1});
+      const take = () => { const seen = [...new Set(levels)]; const n = levels.length; levels = []; return [seen, n]; };
+      (async () => {
+        const full = visibleTiles({plate: frame, viewport, zoom: 1, dpr: 2});
+        await painter.render(view);
+        const quick = take(), quickRefine = painter.refineWanted();
+        painter.settle();
+        await painter.render(view);
+        const rested = take(), restedRefine = painter.refineWanted();
+        state.mapZoom = 1.5;
+        await painter.render(view);
+        const zoomed = take(), zoomedRefine = painter.refineWanted();
+        console.log(JSON.stringify({full: [full.level, full.tiles.length], quick, quickRefine,
+          rested, restedRefine, zoomed, zoomedRefine, types: [...new Set(types)].sort()}));
+      })().catch(error => { console.error(error); process.exit(1); });
+    """
+    result = subprocess.run(["node", "-e", script, str(module)], capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == {
+        "full": [2, 32], "quick": [[1], 8], "quickRefine": True,
+        "rested": [[2], 32], "restedRefine": False,
+        # A new zoom is drawn for QUICK_DPR again: here the first batch's
+        # tiles, held, so nothing is asked for.
+        "zoomed": [[], 0], "zoomedRefine": True, "types": ["image/png", "image/webp"]}

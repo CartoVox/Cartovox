@@ -1248,7 +1248,8 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
         etag = f'"{path.stem}-{kind}"'
         if kind == "bundle":
             # Four big-endian bytes give the length of the UTF-8 geography
-            # JSON. The already-rendered PNG occupies the rest of the bundle.
+            # JSON. The already-rendered picture (WebP, map_tiles.TILE_SUFFIX)
+            # occupies the rest of the bundle.
             with path.with_suffix(".json").open("rb") as source:
                 ink = source.read(MAP_TILE_BUNDLE_MAX_BYTES + 1)
             spare = MAP_TILE_BUNDLE_MAX_BYTES - len(ink) - 4
@@ -1261,7 +1262,8 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
             # Exceptional tiles still load through the two streaming reads.
             return BinaryResponse(b"", "application/octet-stream", status=204,
                                   cache_control=cache, etag=etag)
-        return FileResponse(str(path), content_type=("application/json" if kind == "geography" else "image/png"),
+        from world.map_tiles import TILE_CONTENT_TYPE
+        return FileResponse(str(path), content_type=("application/json" if kind == "geography" else TILE_CONTENT_TYPE),
                             cache_control=cache, etag=etag)
     except StaleTileRevision as exc:
         # The view moved on since the catalogue named this revision: the

@@ -1,7 +1,7 @@
 """Bounded, revision-keyed drawings for the interactive relief/biome map.
 
 Only a 512-pixel window is sampled, with a halo for lighting and shorelines.
-The PNG contains the saved terrain; JSON carries its coast and river ink for
+The picture (WebP) contains the saved terrain; JSON carries its coast and river ink for
 native SVG drawing in the browser. No simulation or authored files are changed.
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import threading
 import time
 import tempfile
@@ -91,7 +92,26 @@ TILE_PX_PER_SCREEN_PX = 1.5
 #: (world/map_tile_views.py).
 TERRAIN_VIEWS = frozenset(("relief", "biomes"))
 VIEWS = TERRAIN_VIEWS | _tile_views.VIEWS | {"flat_relief"}
-CACHE_BYTES = 128 * 1024 * 1024
+#: The tile cache's budget per world: at least CACHE_BYTES, as much as the
+#: world's own fields (a finer world has more tiles worth keeping), at most
+#: CACHE_CEILING, and never more than CACHE_FREE_SHARE of the free disk. At
+#: 128 MB one session of five zoom steps filled it and the opening view, the
+#: first tiles drawn, was the first evicted (perf review, Dec 2026).
+CACHE_BYTES = 256 * 1024 * 1024
+CACHE_CEILING = 1024 * 1024 * 1024
+CACHE_FREE_SHARE = 0.05
+#: Tiles are kept and served as lossy WebP: a tenth of a PNG's bytes (20 KB
+#: against 205 KB on 62 real tiles, encoded as fast) and decoded in half
+#: the time, in every shell's webview (WKWebView, WebView2, Qt WebEngine).
+#: Coast, river and name ink is vector, drawn over it. Exports read these
+#: pixels and write their own PNG or JPEG.
+TILE_SUFFIX = ".webp"
+TILE_CONTENT_TYPE = "image/webp"
+#: None keeps every pixel exactly (lossless WebP).
+WEBP_QUALITY = 90
+#: A tile served is touched at most this often, so the cache evicts the
+#: tiles least recently used, not the first drawn.
+TOUCH_EVERY_S = 60.0
 #: Tile pixels per simulation cell from which class edges are smoothed. At
 #: the whole world's fit a cell is two or three tile pixels and its
 #: staircase showed on every coast and class edge; below one pixel a cell
@@ -2465,13 +2485,9 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
             image = Image.fromarray(rgba)
         image = image.crop((halo - BLEED, halo - BLEED,
                             halo + TILE_SIZE + BLEED, halo + TILE_SIZE + BLEED))
-        png = io.BytesIO()
-        from .render_studio import honesty, honesty_png_metadata
-        metadata = honesty_png_metadata(
-            honesty(source.columns, source.rows, source.radius_km, bounds["width"]),
-            "Interactive map tile", extra={"bounds": bounds, **drawn})
-        image.save(png, format="PNG", pnginfo=metadata, compress_level=3)
-        kept_png = png.getvalue()
+        # The honesty notes travel in the tile's ink (``drawn``) and in
+        # every export's own file; the WebP picture carries none.
+        kept_png = encode_tile(image)
     if satellite_look:
         # The browser draws a dark bank line under every path of kind
         # "rivers" (web/map-tiles.js); a river seen from orbit has none.
@@ -2490,27 +2506,92 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     return kept_png, geography
 
 
+def encode_tile(image: Image.Image) -> bytes:
+    """A tile picture's bytes as kept and served (TILE_SUFFIX). An opaque
+    picture drops its alpha plane."""
+    if image.mode == "RGBA" and image.getextrema()[3] == (255, 255):
+        image = image.convert("RGB")
+    elif image.mode not in ("RGB", "RGBA"):
+        image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
+    output = io.BytesIO()
+    if WEBP_QUALITY is None:
+        # Lossless, every pixel as drawn (the drawing tests compare pixels).
+        image.save(output, format="WEBP", lossless=True, exact=True, quality=20, method=1)
+    else:
+        image.save(output, format="WEBP", quality=WEBP_QUALITY, method=2)
+    return output.getvalue()
+
+
+def cache_budget(cache_dir: Path) -> int:
+    """How many bytes a world's tile cache may hold (CACHE_BYTES)."""
+    wanted = CACHE_BYTES
+    try:
+        wanted = max(wanted, (cache_dir.parent / "world_data.npz").stat().st_size)
+    except OSError:
+        pass
+    wanted = min(wanted, CACHE_CEILING)
+    try:
+        import shutil
+        free = shutil.disk_usage(cache_dir).free
+    except OSError:
+        return wanted
+    # A nearly full disk keeps a small cache rather than none.
+    return int(max(min(wanted, free * CACHE_FREE_SHARE), min(CACHE_BYTES, 32 * 1024 * 1024)))
+
+
+def touch_tile(*paths: Path) -> None:
+    """Mark a served tile as used now, for ``_trim``'s least-recently-used
+    order. Its modified time is the clock (access times are often not kept);
+    a tile used within TOUCH_EVERY_S is left alone."""
+    now = time.time()
+    for path in paths:
+        try:
+            if path.stat().st_mtime < now - TOUCH_EVERY_S:
+                os.utime(path, (now, now))
+        except OSError:
+            pass
+
+
+_LEGACY_TILE = re.compile(r"[0-9a-f]{24}-[a-z0-9_]+-\d+-\d+-\d+-[0-9a-f]{12}\.png$")
+
+
 def _trim(cache_dir: Path):
     # Tiles are written side by side: a file another drawing is still
     # writing (its .tmp) or has just replaced may be gone by the time it is
     # measured, which is not an error in this drawing.
-    files = []
+    tiles: dict = {}
     for path in cache_dir.glob("*.*"):
         if path.suffix == ".tmp":
             continue
         try:
-            files.append((path.stat(), path))
+            stat = path.stat()
         except FileNotFoundError:
             continue
-    files.sort(key=lambda row: row[0].st_mtime_ns)
-    total = sum(stat.st_size for stat, _path in files)
-    for stat, path in files:
-        if total <= CACHE_BYTES:
+        if path.suffix == ".png" and _LEGACY_TILE.match(path.name) and stat.st_mtime < time.time() - 60:
+            # A tile picture kept as PNG before tiles were WebP: never
+            # served again (HD regions, also PNG, are named "hd-...").
+            path.unlink(missing_ok=True)
+            continue
+        # A tile's picture and ink go together: one without the other is
+        # drawn again whole.
+        key = path.stem if path.suffix in (TILE_SUFFIX, ".json") else path.name
+        row = tiles.setdefault(key, [0, 0, []])
+        row[0] = max(row[0], stat.st_mtime)
+        row[1] += stat.st_size
+        row[2].append(path)
+    # Least recently used first: a served tile is touched (``touch_tile``).
+    order = sorted(tiles.values(), key=lambda row: row[0])
+    total = sum(row[1] for row in order)
+    budget = cache_budget(cache_dir)
+    recent = time.time() - 60
+    for used, size, paths in order:
+        if total <= budget:
             break
         # Never evict a tile still being handed to another request.
-        if stat.st_mtime < time.time() - 60:
-            total -= stat.st_size
-            path.unlink(missing_ok=True)
+        if used < recent:
+            total -= size
+            for path in paths:
+                path.unlink(missing_ok=True)
 
 
 #: When each cache folder was last trimmed, and the one trim allowed at a time.
@@ -2569,6 +2650,8 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
                     draw_planned(plan)
     finally:
         let_go_tile(plan, drawing)
+    if not geography:
+        touch_tile(plan.png_path, plan.json_path)
     return plan.json_path if geography else plan.png_path
 
 
@@ -2641,7 +2724,8 @@ def tile_plan(world_dir: str, view: str, level: int, x: int, y: int,
         cache_dir.mkdir(exist_ok=True)
         choice = hashlib.sha256(json.dumps(options, sort_keys=True).encode()).hexdigest()[:12]
         name = f"{stamp}-{view}-{level}-{x}-{y}-{choice}"
-        png_path, json_path = cache_dir / f"{name}.png", cache_dir / f"{name}.json"
+        # ``png_path`` is the tile's picture, kept as TILE_SUFFIX (WebP).
+        png_path, json_path = cache_dir / f"{name}{TILE_SUFFIX}", cache_dir / f"{name}.json"
         if png_path.is_symlink() or json_path.is_symlink():
             raise OSError('The tile cache must be inside the saved world.')
     return TilePlan(world_dir=world_dir, view=view, level=level, x=x, y=y, stamp=stamp,

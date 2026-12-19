@@ -21,6 +21,14 @@ import pytest
 from world import map_appearance as ma
 
 
+@pytest.fixture(autouse=True)
+def _exact_tile_pixels(monkeypatch):
+    """Tiles compared pixel for pixel are kept losslessly here (the app
+    keeps lossy WebP, world/map_tiles.py WEBP_QUALITY)."""
+    from world import map_tiles as tiles
+    monkeypatch.setattr(tiles, "WEBP_QUALITY", None)
+
+
 def test_land_below_the_datum_has_its_own_band_in_every_style():
     for style in ma.MAP_STYLES:
         land, _sea = ma.ramp_stops(style)

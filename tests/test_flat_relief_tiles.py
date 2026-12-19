@@ -10,6 +10,14 @@ from world import map_tiles
 from world.flat_world import VOID_RGB
 
 
+@pytest.fixture(autouse=True)
+def _exact_tile_pixels(monkeypatch):
+    """Tiles compared pixel for pixel are kept losslessly here (the app
+    keeps lossy WebP, world/map_tiles.py WEBP_QUALITY)."""
+    from world import map_tiles as tiles
+    monkeypatch.setattr(tiles, "WEBP_QUALITY", None)
+
+
 def _sheet(folder, edge):
     rows, cols = 16, 32
     y, x = np.mgrid[:rows, :cols]

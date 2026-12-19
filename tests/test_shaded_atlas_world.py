@@ -17,6 +17,14 @@ from world import shaded_atlas as sa
 from world.presentation import save_presentation
 
 
+@pytest.fixture(autouse=True)
+def _exact_tile_pixels(monkeypatch):
+    """Tiles compared pixel for pixel are kept losslessly here (the app
+    keeps lossy WebP, world/map_tiles.py WEBP_QUALITY)."""
+    from world import map_tiles as tiles
+    monkeypatch.setattr(tiles, "WEBP_QUALITY", None)
+
+
 def _rough(h=72, w=160, seed=5):
     """Ranges, a plateau and sea, rough at the cell as a World's heights are."""
     rng = np.random.default_rng(seed)
