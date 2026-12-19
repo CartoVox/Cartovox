@@ -1485,7 +1485,7 @@ def _stamp(path: str) -> tuple:
 
 def measure(world_dir: str) -> Dict[str, Any]:
     """Every section of the facts, measured now (uncached)."""
-    from concurrent.futures import ThreadPoolExecutor
+    from .generation_performance import SidePool
     from .koppen import classify_saved_world
 
     started = time.perf_counter()
@@ -1493,7 +1493,7 @@ def measure(world_dir: str) -> Dict[str, Any]:
     # The Köppen classes are the slowest read (about half a second on a
     # 1440 x 720 world, mostly NumPy, which lets go of the interpreter):
     # classified beside the rest rather than after it.
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    with SidePool(max_workers=1) as pool:
         koppen = pool.submit(classify_saved_world, world_dir)
         world = _World(world_dir)
         world.koppen = koppen

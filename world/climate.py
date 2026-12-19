@@ -3282,7 +3282,7 @@ class Climate:
                 return self.g.smooth(self._noise_field(offset), passes=6, weight=0.5)
 
             if workers > 1 and self.elev.size >= STORM_WANDER_THREAD_CELLS:
-                from concurrent.futures import ThreadPoolExecutor
+                from .generation_performance import SidePool
                 from .allocator import allocation_scope
 
                 def scoped(offset):
@@ -3290,7 +3290,7 @@ class Climate:
                         return drawn(offset)
 
                 self._noise_source()
-                with ThreadPoolExecutor(max_workers=int(workers),
+                with SidePool(max_workers=int(workers),
                                         thread_name_prefix="storm-wander") as pool:
                     fields = list(pool.map(scoped, offsets))
             else:

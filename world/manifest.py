@@ -353,7 +353,7 @@ def write_deflated(archive, members) -> None:
     """
     import zipfile
     from collections import deque
-    from concurrent.futures import ThreadPoolExecutor
+    from .generation_performance import SidePool
 
     from .generation_performance import current_limit
 
@@ -394,7 +394,7 @@ def write_deflated(archive, members) -> None:
             with open_member() as handle:
                 fill(handle)
         return
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="deflate") as pool:
+    with SidePool(max_workers=workers, thread_name_prefix="deflate") as pool:
         ahead: deque = deque()
         for open_member, fill in members:
             ahead.append((open_member, pool.submit(record, fill)))

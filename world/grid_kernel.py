@@ -126,7 +126,8 @@ def _threads(size: int) -> int:
     if size < 2 * NOISE_CHUNK:
         return 1
     from .generation_performance import current_limit
-    return NOISE_WORKERS if current_limit() > 1 else 1
+    from .transport_kernel import threads
+    return min(NOISE_WORKERS, threads()) if current_limit() > 1 else 1
 
 
 def _run(library, x, y, z, stride, count, perm, octaves, frequency, shift, amplitude,

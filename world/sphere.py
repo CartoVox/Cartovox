@@ -9,7 +9,7 @@ reflect at the poles.
 
 import os
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from .generation_performance import SidePool
 from functools import cached_property
 
 import numpy as np
@@ -58,7 +58,7 @@ def _zonal_pool():
     if _ZONAL_POOL is None:
         with _ZONAL_LOCK:
             if _ZONAL_POOL is None:
-                _ZONAL_POOL = ThreadPoolExecutor(ZONAL_BANDS, thread_name_prefix="zonal-fft")
+                _ZONAL_POOL = SidePool(ZONAL_BANDS, thread_name_prefix="zonal-fft")
     return _ZONAL_POOL
 
 
@@ -506,8 +506,8 @@ def _noise_pool():
     """The threads large noise samples are solved on, one set per process."""
     with _NOISE_POOL_LOCK:
         if not _NOISE_POOL:
-            from concurrent.futures import ThreadPoolExecutor
-            _NOISE_POOL.append(ThreadPoolExecutor(max_workers=NOISE_WORKERS,
+            from .generation_performance import SidePool
+            _NOISE_POOL.append(SidePool(max_workers=NOISE_WORKERS,
                                                   thread_name_prefix="noise"))
         return _NOISE_POOL[0]
 

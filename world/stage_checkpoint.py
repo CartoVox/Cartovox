@@ -1218,8 +1218,8 @@ def _digests(arrays: List[np.ndarray]) -> List[str]:
     arrays = list(arrays)
     if len(arrays) < 2:
         return [_array_digest(array) for array in arrays]
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=DIGEST_WORKERS, thread_name_prefix="checkpoint-digest") as pool:
+    from .generation_performance import SidePool
+    with SidePool(max_workers=DIGEST_WORKERS, thread_name_prefix="checkpoint-digest") as pool:
         return list(pool.map(_array_digest, arrays))
 
 
@@ -2396,7 +2396,7 @@ def save_both(ctx: SimpleNamespace, sim: SimpleNamespace, simulation: Optional[C
                 previous.close()
             reason = f"{type(exc).__name__}: {exc}"
             return reason, reason
-        from concurrent.futures import ThreadPoolExecutor
+        from .generation_performance import SidePool
         from .generation_performance import worker_limit
         limit = current_limit()
 
@@ -2405,7 +2405,7 @@ def save_both(ctx: SimpleNamespace, sim: SimpleNamespace, simulation: Optional[C
             with worker_limit(limit):
                 return guarded(job)
 
-        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="checkpoint-save") as pool:
+        with SidePool(max_workers=2, thread_name_prefix="checkpoint-save") as pool:
             futures = {name: pool.submit(scoped, job) for name, job in jobs.items()}
             done = {name: future.result() for name, future in futures.items()}
     return done.get("simulation"), done.get("terrain")
@@ -2561,10 +2561,10 @@ def _terrain_buffers(archive: zipfile.ZipFile, specs: List[Mapping[str, Any]],
     if workers <= 1 or not isinstance(archive.fp, io.BytesIO):
         parts = [read(specs)]
     else:
-        from concurrent.futures import ThreadPoolExecutor
+        from .generation_performance import SidePool
         size = -(-len(specs) // (2 * workers))
         chunks = [specs[start:start + size] for start in range(0, len(specs), size)]
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="checkpoint-read") as pool:
+        with SidePool(max_workers=workers, thread_name_prefix="checkpoint-read") as pool:
             parts = list(pool.map(read, chunks))
     buffers: List[np.ndarray] = []
     for part in parts:

@@ -790,7 +790,7 @@ def draw_ahead(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
     picture drawn ahead only for the very same design, and draws any other
     itself, so what it publishes is unchanged. Returns how many it started.
     """
-    from concurrent.futures import ThreadPoolExecutor
+    from .generation_performance import SidePool
     from .generation_performance import artwork_workers
     from .heraldry_png import png
     rows = realm_arms(world_dir, lore, summary, seed)
@@ -811,7 +811,7 @@ def draw_ahead(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
     workers = artwork_workers(min(AHEAD_WORKERS, len(designs)))
     if workers <= 1 or not designs:
         return 0
-    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="arms-ahead")
+    pool = SidePool(max_workers=workers, thread_name_prefix="arms-ahead")
     futures = {key: pool.submit(png, spec, PNG_WIDTH) for key, spec in designs.items()}
     pool.shutdown(wait=False)
     with _AHEAD_GUARD:
@@ -858,10 +858,10 @@ def _arm_pictures(drawings, workers, ahead=None):
         yield from map(draw, drawings)
         return
     from collections import deque
-    from concurrent.futures import ThreadPoolExecutor
+    from .generation_performance import SidePool
     from itertools import islice
     iterator = iter(drawings)
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='arms-picture') as pool:
+    with SidePool(max_workers=workers, thread_name_prefix='arms-picture') as pool:
         pending = deque(pool.submit(draw, item) for item in islice(iterator, workers))
         while pending:
             yield pending.popleft().result()

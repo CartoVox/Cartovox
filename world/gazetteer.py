@@ -7861,7 +7861,7 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         from .low_memory import PROFILE, saved_profile
         if (not os.path.exists(os.path.join(world.dir, CACHE_DIR, CACHE_FILE))
                 and saved_profile(world.dir) != PROFILE and 0 < math.prod(world.grid_shape) <= 1_000_000):
-            from concurrent.futures import ThreadPoolExecutor
+            from .generation_performance import SidePool
             from .manifest import shared_reads
 
             def sites():
@@ -7871,7 +7871,7 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
             # Both readers use the same immutable summary. Read it once
             # before starting the worker, and join it inside this snapshot.
             _ = world.summary
-            with ThreadPoolExecutor(max_workers=1, thread_name_prefix="gazetteer-sites") as pool:
+            with SidePool(max_workers=1, thread_name_prefix="gazetteer-sites") as pool:
                 world.pending_sites = pool.submit(sites)
                 return _entry_contents(world, kind, fid)
     return _entry_contents(world, kind, fid)

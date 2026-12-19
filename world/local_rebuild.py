@@ -100,7 +100,8 @@ def _beside(call, *args, room: int, **kwargs):
     when the run is held to one worker or the machine has not ``room`` to
     spare beyond the build's reserve, as a drawing beside the build is
     (world/override._drawn_beside)."""
-    from concurrent.futures import Future, ThreadPoolExecutor
+    from concurrent.futures import Future
+    from .generation_performance import SidePool
     from .allocator import allocation_scope
     from .generation_performance import artwork_workers, current_limit, worker_limit
     from .progress import active_check, cancel_scope
@@ -117,7 +118,7 @@ def _beside(call, *args, room: int, **kwargs):
     def scoped():
         with worker_limit(limit), allocation_scope(), cancel_scope(check):
             return call(*args, **kwargs)
-    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="local-rebuild-beside")
+    pool = SidePool(max_workers=1, thread_name_prefix="local-rebuild-beside")
     job = pool.submit(scoped)
     pool.shutdown(wait=False)
     return job

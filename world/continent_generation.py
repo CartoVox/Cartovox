@@ -721,8 +721,8 @@ def tile_workers(tiles: int, worker_bytes: int, available: int, total: int = 0,
     fifth), and at most :data:`WORKERS_TOTAL_SHARE` of the memory installed
     (``total``; 0 when unknown). One when the memory cannot be read."""
     from .generation_performance import RESERVE_BYTES
-    from .performance import usable_cpus
-    cores = int(cpus if cpus is not None else usable_cpus())
+    from .generation_performance import foreground_cores
+    cores = int(cpus if cpus is not None else foreground_cores())
     requested = min(max(1, int(tiles)), max(1, cores - 1))
     if requested <= 1 or available <= 0:
         return 1
@@ -739,8 +739,8 @@ def worker_count(tiles: int, *, limit: Optional[int] = None,
     from .read_caches import room_for_work
     if limit is not None:
         tiles = min(max(1, int(tiles)), max(1, int(limit)))
-    from .performance import usable_cpus
-    if min(max(1, int(tiles)), max(1, usable_cpus() - 1)) <= 1:
+    from .generation_performance import foreground_cores
+    if min(max(1, int(tiles)), max(1, foreground_cores() - 1)) <= 1:
         return 1
     available, total = room_for_work()
     return tile_workers(tiles, worker_bytes, available, total)
@@ -832,7 +832,7 @@ def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
     import multiprocessing
     from concurrent.futures import ProcessPoolExecutor
     from concurrent.futures.process import BrokenProcessPool
-    from .power_throttling import keep_full_speed
+    from .generation_performance import start_subworker
     context = multiprocessing.get_context("spawn")
     holder = _SHARED_POOL.get()
     try:
@@ -840,7 +840,7 @@ def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
                                    or min(len(tasks), holder["size"]) <= workers):
             if holder["pool"] is None:
                 holder["pool"] = ProcessPoolExecutor(max_workers=workers, mp_context=context,
-                                                     initializer=keep_full_speed)
+                                                     initializer=start_subworker)
                 holder["size"] = workers
             try:
                 _drain(holder["pool"], tasks, runner, deliver, stop)
@@ -850,7 +850,7 @@ def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
                 raise
         else:
             with ProcessPoolExecutor(max_workers=workers, mp_context=context,
-                                     initializer=keep_full_speed) as pool:
+                                     initializer=start_subworker) as pool:
                 _drain(pool, tasks, runner, deliver, stop)
     except BrokenProcessPool as exc:
         log(f"[continent] the tile workers stopped ({exc}); building the rest here")

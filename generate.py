@@ -188,7 +188,8 @@ def main():
         return
 
     from contextlib import nullcontext
-    from world.generation_performance import worker_limit
+    from world.generation_performance import install_budget, worker_limit
+    install_budget()
     with (worker_limit(args.climate_workers) if args.climate_workers
           else nullcontext()):
         build_world(cfg, atlas_enabled=args.atlas, atlas_region=args.atlas_region,

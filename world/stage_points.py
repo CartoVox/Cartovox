@@ -188,7 +188,8 @@ class _Batch:
         self.pending = 0
         self.room = threading.Condition()
         self.writer = ThreadPoolExecutor(1, thread_name_prefix="stage-points")
-        self.packers = ThreadPoolExecutor(PACK_THREADS, thread_name_prefix="stage-pack")
+        from .generation_performance import SidePool
+        self.packers = SidePool(PACK_THREADS, thread_name_prefix="stage-pack")
         self.futures = []
 
     def _file(self, digest, packed, width):

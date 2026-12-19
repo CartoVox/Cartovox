@@ -208,7 +208,7 @@ class SavedSolve:
 
     def __init__(self, grid, cfg, clim, old_elev: np.ndarray, old_land: np.ndarray,
                  footprint: np.ndarray):
-        from concurrent.futures import ThreadPoolExecutor
+        from .generation_performance import SidePool
         from .allocator import allocation_scope
         from .generation_performance import current_limit, worker_limit
         from .progress import active_check, cancel_scope
@@ -220,7 +220,7 @@ class SavedSolve:
         def run():
             with worker_limit(limit), allocation_scope(), cancel_scope(check):
                 return _saved_run(grid, cfg, clim, self.elev, self.land, self.footprint)
-        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="local-climate-saved")
+        pool = SidePool(max_workers=1, thread_name_prefix="local-climate-saved")
         self._job = pool.submit(run)
         pool.shutdown(wait=False)
 
@@ -305,7 +305,7 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     if ahead is not None:
         runs = {"new": run("new", new_elev), "old": ahead.result()}
     elif workers_for(cfg) > 1:
-        from concurrent.futures import ThreadPoolExecutor
+        from .generation_performance import SidePool
         from .allocator import allocation_scope
         from .progress import active_check, cancel_scope
         check = active_check()
@@ -314,7 +314,7 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
             with allocation_scope(), cancel_scope(check):
                 return run(key, elev)
 
-        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="local-climate") as pool:
+        with SidePool(max_workers=2, thread_name_prefix="local-climate") as pool:
             runs = dict(zip(("old", "new"), pool.map(scoped, ("old", "new"),
                                                      (old_elev, new_elev))))
     else:

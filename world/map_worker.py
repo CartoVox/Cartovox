@@ -30,6 +30,8 @@ def _portable(grid):
 
 def _start(grid, biome_specs):
     global _GRID
+    if multiprocessing.parent_process() is not None:
+        generation_performance.install_budget(1)
     from .power_throttling import keep_full_speed
     keep_full_speed()
     from .custom_biomes import install

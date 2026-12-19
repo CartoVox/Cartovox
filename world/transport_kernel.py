@@ -243,7 +243,9 @@ def threads() -> int:
     value = os.environ.get(THREADS_ENV, "").strip()
     if value:
         try:
-            return max(1, min(MAX_THREADS, int(value)))
+            from .generation_performance import _BUILD, kernel_threads
+            limit = MAX_THREADS if _BUILD is None else getattr(_scope, "threads", None) or kernel_threads()
+            return max(1, min(limit, int(value)))
         except ValueError:
             pass
     scoped = getattr(_scope, "threads", None)

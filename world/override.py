@@ -3283,7 +3283,7 @@ def _drawn_beside(ctx: SimpleNamespace, draw: Callable[..., Any], *args, log=Non
         result = draw(*args, **kwargs)
         return lambda quiet=False: result
     import contextvars
-    from concurrent.futures import ThreadPoolExecutor
+    from .generation_performance import SidePool
     lines: List[str] = []
     if log is not None:
         kwargs["log"] = lines.append
@@ -3292,7 +3292,7 @@ def _drawn_beside(ctx: SimpleNamespace, draw: Callable[..., Any], *args, log=Non
         # The run's policy is this thread's; the worker keeps it.
         with worker_limit(limit):
             return draw(*args, **kwargs)
-    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="drawn-beside")
+    pool = SidePool(max_workers=1, thread_name_prefix="drawn-beside")
     job = pool.submit(contextvars.copy_context().run, scoped)
     pool.shutdown(wait=False)
 
@@ -4713,7 +4713,8 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
     a plate is the same file however many were drawn at once.
     """
     import threading
-    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+    from concurrent.futures import FIRST_COMPLETED, wait
+    from .generation_performance import SidePool
     from . import performance, stage_checkpoint
     # Plates drawn side by side read the world's own biomes, as this thread
     # does (world/custom_biomes.py).
@@ -4835,7 +4836,7 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
     queue = list(pending)
     running: Dict[Any, tuple] = {}
     cancelled: List[BaseException] = []
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="atlas-plate") as pool:
+    with SidePool(max_workers=workers, thread_name_prefix="atlas-plate") as pool:
         while queue or running:
             while queue and not cancelled and performance.admits(
                     [peaks[row[0]] for row in running.values()], peaks[queue[0][0]],

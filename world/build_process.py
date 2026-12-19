@@ -109,6 +109,8 @@ def _build(pipe, signals, runner, world_id, directory, held, revision):
     _leave_with_the_server()
     handle = _Reporter(pipe, signals, world_id, directory)
     try:
+        from .generation_performance import install_budget
+        install_budget()
         from .allocator import allocation_scope
         from .custom_biomes import installed, world_biomes
         from .markets import world_goods

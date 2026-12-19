@@ -917,7 +917,7 @@ def climate_evaporation(grid, cfg, climate, land, precip_scale=None, *,
     # whole-land array steps that release the interpreter, so the wetter one
     # runs beside the other: the hand-over sits between a build's two
     # climate solves, where nothing else runs.
-    from concurrent.futures import ThreadPoolExecutor
+    from .generation_performance import SidePool
     from .allocator import allocation_scope
 
     def wetter_year():
@@ -925,7 +925,7 @@ def climate_evaporation(grid, cfg, climate, land, precip_scale=None, *,
             return solve(grid, cfg, wetter_climate, land, interception=interception,
                          forest=forest)
 
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="soil-year") as pool:
+    with SidePool(max_workers=1, thread_name_prefix="soil-year") as pool:
         wetter = pool.submit(wetter_year)
         water = solve(grid, cfg, climate, land, interception=interception, forest=forest)
         wetter = wetter.result()

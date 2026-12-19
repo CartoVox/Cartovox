@@ -1596,8 +1596,9 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
     # next is drawn: both let go of the interpreter. The sheets are put in
     # place, and recorded, in the order they were drawn.
     import tempfile
-    from concurrent.futures import ThreadPoolExecutor, wait
-    writers = ThreadPoolExecutor(max_workers=SHEET_WRITERS, thread_name_prefix="city-plan")
+    from concurrent.futures import wait
+    from .generation_performance import SidePool
+    writers = SidePool(max_workers=SHEET_WRITERS, thread_name_prefix="city-plan")
     pending: List[tuple] = []
 
     def put_in_place(job):

@@ -1,4 +1,8 @@
-"""Solve climate seasons side by side when the machine has room, without changing physics.
+"""One process-wide CPU budget for a build and its nested worker pools.
+
+The foreground runs the solver or publication. A separate, shared set of
+slots covers overlapping work such as checkpoints, previews and compression.
+The slot count is independent of how many queues have work at the moment.
 
 How many seasons run at once is decided by each run, from this machine's
 spare memory and cores at the moment the climate starts. The worker count is
@@ -9,7 +13,14 @@ decide afresh on each machine.
 from __future__ import annotations
 
 import contextlib
+import os
+import subprocess
+import sys
 import threading
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
 MAX_WORKERS = 4
 MAX_PUBLICATION_WORKERS = 8
@@ -34,10 +45,147 @@ RESERVE_BYTES = 2 * 1024**3
 _SCOPE = threading.local()
 
 
-def _cpus() -> int:
-    """The cores Settings › Performance lets a build use (all by default)."""
+def _cpu_set(text):
+    ids = set()
+    for group in text.strip().split(","):
+        start, _, end = group.partition("-")
+        ids.update(range(int(start), int(end or start) + 1))
+    return ids
+
+
+def _linux_cores():
+    root = Path("/sys/devices")
+    allowed = os.sched_getaffinity(0)
+    # On hybrid Intel CPUs the two PMUs enumerate performance and efficiency
+    # siblings separately. Respect containers restricted to efficiency cores.
+    try:
+        allowed = (allowed & _cpu_set((root / "cpu_core/cpus").read_text())) or allowed
+    except (OSError, ValueError):
+        pass
+    return len({(root / f"system/cpu/cpu{i}/topology/thread_siblings_list").read_text().strip()
+                for i in allowed})
+
+
+def _windows_cores():
+    import ctypes
+    # RelationProcessorCore. Each variable-size record starts with relationship,
+    # size, flags, EfficiencyClass. A higher class is faster (zero on older PCs).
+    query = ctypes.windll.kernel32.GetLogicalProcessorInformationEx
+    size = ctypes.c_ulong()
+    query(0, None, ctypes.byref(size))
+    if not size.value:
+        return 0
+    buf = ctypes.create_string_buffer(size.value)
+    if not query(0, buf, ctypes.byref(size)):
+        return 0
+    classes = []
+    pos = 0
+    while pos + 10 <= size.value:
+        length = int.from_bytes(buf[pos+4:pos+8], "little")
+        if length < 10 or pos + length > size.value:
+            return 0
+        classes.append(buf[pos+9][0])
+        pos += length
+    return classes.count(max(classes)) if classes else 0
+
+
+@lru_cache(maxsize=1)
+def physical_cores():
+    """Performance cores when distinguished, physical cores otherwise."""
+    try:
+        if sys.platform == "darwin":
+            for key in ("hw.perflevel0.physicalcpu", "hw.physicalcpu"):
+                answer = subprocess.run(["/usr/sbin/sysctl", "-n", key], capture_output=True,
+                                        text=True, timeout=2)
+                if answer.stdout.strip().isdigit() and int(answer.stdout) > 0:
+                    return int(answer.stdout)
+        elif sys.platform == "win32":
+            cores = _windows_cores()
+            if cores:
+                return cores
+        elif sys.platform.startswith("linux"):
+            return max(1, _linux_cores())
+    except (OSError, AttributeError, ValueError, subprocess.TimeoutExpired):
+        pass
+    # Unknown topology may have two hardware threads per core.
+    return max(1, (os.cpu_count() or 1) // 2)
+
+
+@dataclass(frozen=True)
+class CoreBudget:
+    cores: int
+    foreground: int
+    side: int
+
+    @classmethod
+    def for_machine(cls, cores):
+        # Put remainder cores to work on compression and pictures. Always
+        # leave at least one for those overlapping tasks on multicore hosts.
+        cores = max(1, int(cores))
+        side = int(cores > 1)
+        if cores > MAX_WORKERS:
+            side = (cores - 1) % MAX_WORKERS + 1
+        return cls(cores, cores - side, side)
+
+
+_BUILD = None
+_SLOTS = None
+
+
+def install_budget(cores=None):
+    """Once per spawned build, before it starts any of its own pools."""
+    global _BUILD, _SLOTS
+    from .performance import usable_cpus
+    if cores is None:
+        cores = min(physical_cores(), usable_cpus())
+    _BUILD = CoreBudget.for_machine(cores)
+    _SLOTS = threading.BoundedSemaphore(_BUILD.side)
+    return _BUILD
+
+
+def foreground_cores() -> int:
+    """A subprocess of a build or a nested job owns only its own lane."""
+    if getattr(_SCOPE, "side", False):
+        return 1
+    if _BUILD is not None:
+        return _BUILD.foreground
     from .performance import usable_cpus
     return usable_cpus()
+
+
+def start_subworker():
+    """A worker drawn from a build's process allowance takes one core."""
+    from .power_throttling import keep_full_speed
+    keep_full_speed()
+    install_budget(1)
+
+
+class SidePool(ThreadPoolExecutor):
+    """Independent queue/lifetime per task, one admission limit across them.
+
+    Only CPU work takes a slot. A side task that itself needs a pool runs
+    its sub-tasks inline, so waiting for nested work cannot exhaust slots.
+    Outside a spawned build this is an ordinary executor.
+    """
+    def submit(self, fn, /, *args, **kwargs):
+        if _BUILD is None:
+            return super().submit(fn, *args, **kwargs)
+        if not _BUILD.side or getattr(_SCOPE, "side", False):
+            result = Future()
+            try:
+                result.set_result(fn(*args, **kwargs))
+            except BaseException as error:
+                result.set_exception(error)
+            return result
+
+        def run():
+            with _SLOTS:
+                _SCOPE.side = True
+                try:
+                    return fn(*args, **kwargs)
+                finally:
+                    _SCOPE.side = False
+        return super().submit(run)
 
 
 @contextlib.contextmanager
@@ -72,7 +220,7 @@ def kernel_threads(seasons: int = 1, *, cpus=None) -> int:
     """
     if current_limit() == 1:
         return 1
-    cpus = cpus or _cpus()
+    cpus = cpus or foreground_cores()
     return max(1, min(MAX_KERNEL_THREADS, int(cpus) // max(1, int(seasons))))
 
 
@@ -93,13 +241,13 @@ def publication_workers(bytes_per_worker: int, city_room: int = 0) -> int:
     ceiling = getattr(_SCOPE, 'publication', None) or MAX_PUBLICATION_WORKERS
     if policy is not None:
         ceiling = min(ceiling, policy)
-    requested = min(max(1, _cpus() - 1), ceiling)
+    requested = min(max(1, foreground_cores() - 1), ceiling)
     return _admit_artwork(requested, bytes_per_worker, city_room)
 
 
 def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:
     """Small independent drawings, bounded by spare RAM and the run's policy."""
-    requested = min(current_limit(), max(1, count), _cpus())
+    requested = min(current_limit(), max(1, count), foreground_cores())
     return _admit_artwork(requested, bytes_per_worker)
 
 
@@ -154,7 +302,7 @@ def workers_for(cfg, *, memory=None, cpus=None, limit=None):
     spare = max(0, available - baseline - max(RESERVE_BYTES, available // 5))
     per_worker = season_bytes(cfg)
     seasons = len(getattr(cfg, 'seasons', ()) or ()) or MAX_WORKERS
-    return max(1, min(requested, seasons, cpus or _cpus(),
+    return max(1, min(requested, seasons, cpus or foreground_cores(),
                       1 + spare // per_worker))
 
 

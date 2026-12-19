@@ -687,10 +687,10 @@ class _Emitter:
         self.closed = False
         self.executor = None
         if background:
-            from concurrent.futures import ThreadPoolExecutor
+            from .generation_performance import SidePool
             # One thread, so the stages are drawn and reported in the
             # order the build reached them.
-            self.executor = ThreadPoolExecutor(
+            self.executor = SidePool(
                 max_workers=1, thread_name_prefix="cartovox-build-pictures")
 
     def __call__(self, stage: str, **values: Any) -> None:

@@ -1211,7 +1211,7 @@ def _previews(world_dir: str, fields: Mapping[str, np.ndarray], rows: Sequence[M
     window the refinement cannot frame keeps the host planet's own ground.
     A flat world's candidates show its own ground on the sheet (the
     refinement frames a globe's windows)."""
-    from concurrent.futures import ThreadPoolExecutor
+    from .generation_performance import SidePool
     from .downscale import _saved_fields
     saved = None
     if sheet is None:
@@ -1238,7 +1238,7 @@ def _previews(world_dir: str, fields: Mapping[str, np.ndarray], rows: Sequence[M
     # Each preview's ground in the host world's own biomes (world/custom_biomes.py).
     from .custom_biomes import carried
     from .performance import usable_cpus
-    with ThreadPoolExecutor(max_workers=max(1, min(len(rows), usable_cpus()))) as pool:
+    with SidePool(max_workers=max(1, min(len(rows), usable_cpus()))) as pool:
         return list(pool.map(carried(one), rows))
 
 
