@@ -140,7 +140,7 @@
 /* Over the map's paper, which the view draws on canvases laid after it: a newcomer's
    blank sheet said nothing, its words hidden under the paper. */
 .city-empty { position: absolute; z-index: 1; top: 50%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100% - 2 * var(--space-5)); margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raised); box-shadow: var(--shadow-1); color: var(--ink); text-align: center; pointer-events: none; }
-.city-builder-layout:has(.city-builder-side:not([hidden])) .city-empty {
+.city-builder-layout.settings-open .city-empty {
  left: min(24rem, 75%); right: var(--space-3); width: auto; transform: translateY(-50%);
 }
 .city-empty[hidden] { display: none; }
@@ -211,7 +211,7 @@
 .city-builder-side:not([hidden]) ~ .city-stage .city-quick {
  margin-inline-start: var(--city-settings-width); width: min(42rem, calc(96% - var(--city-settings-width)));
 }
-.city-quick[hidden], .city-stage:has(.city-quick:not([hidden])) .city-zoom { display: none; }
+.city-quick[hidden], .city-stage.quick-open .city-zoom { display: none; }
 .city-quick { container-type: inline-size; }
 #city-name-new::before { content: "⚄"; }
 .city-quick h2 { margin: 0; font-size: var(--heading-panel); }

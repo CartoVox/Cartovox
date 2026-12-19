@@ -48,14 +48,14 @@ html.embedded-page .scene-page main { box-shadow: none; }
 
 /* Once a scene is open, keep its title and canvas ahead of page-level chrome.
    Connections and backups remain in the existing contextual task panels. */
-.scene-page:has(#scene-editor:not([hidden])) main { padding-top: var(--space-3); }
-.scene-page:has(#scene-editor:not([hidden])) > main > .scene-header { margin-bottom: var(--space-2); padding-bottom: var(--space-2); }
-.scene-page:has(#scene-editor:not([hidden])) > main > .scene-header h1 { font-family: var(--sans); font-size: var(--text-sm); font-weight: 600; color: var(--ink-3); }
-.scene-page:has(#scene-editor:not([hidden])) > main > .scene-header p { display: none; }
-.scene-page:has(#scene-editor:not([hidden])) #scene-status { min-height: 1.25em; margin-bottom: 6px; color: var(--ink-3); }
-.scene-page:has(#scene-editor:not([hidden])) #scene-editor > .scene-header { margin-bottom: var(--space-2); }
-.scene-page:has(#scene-editor:not([hidden])) .scene-tool-finder { margin-bottom: 10px; padding: 10px var(--space-3); }
-.scene-page:has(#scene-editor:not([hidden])) .scene-tool-finder > label,
+.scene-page.scene-desk-open main { padding-top: var(--space-3); }
+.scene-page.scene-desk-open > main > .scene-header { margin-bottom: var(--space-2); padding-bottom: var(--space-2); }
+.scene-page.scene-desk-open > main > .scene-header h1 { font-family: var(--sans); font-size: var(--text-sm); font-weight: 600; color: var(--ink-3); }
+.scene-page.scene-desk-open > main > .scene-header p { display: none; }
+.scene-page.scene-desk-open #scene-status { min-height: 1.25em; margin-bottom: 6px; color: var(--ink-3); }
+.scene-page.scene-desk-open #scene-editor > .scene-header { margin-bottom: var(--space-2); }
+.scene-page.scene-desk-open .scene-tool-finder { margin-bottom: 10px; padding: 10px var(--space-3); }
+.scene-page.scene-desk-open .scene-tool-finder > label,
 
 .scene-context-actions { flex-wrap: wrap; }
 .scene-context-actions .btn { white-space: normal; }
@@ -569,10 +569,10 @@ html.embedded-page .scene-page main { box-shadow: none; }
 }
 
 @layer workspaces {
-.scene-page:has(#scene-editor:not([hidden])) #scene-library-tabletop { display: none; }
-.scene-page:has(#scene-editor:not([hidden])) .scene-tool-finder { padding-block: var(--space-1); }
-.scene-page:has(#scene-editor:not([hidden])) #scene-editor-host > #render-studio > summary { display: none; }
-.scene-page:has(#scene-editor:not([hidden])) #scene-editor > .scene-header { padding-block: 0; margin-top: var(--space-1); }
+.scene-page.scene-desk-open #scene-library-tabletop { display: none; }
+.scene-page.scene-desk-open .scene-tool-finder { padding-block: var(--space-1); }
+.scene-page.scene-desk-open #scene-editor-host > #render-studio > summary { display: none; }
+.scene-page.scene-desk-open #scene-editor > .scene-header { padding-block: 0; margin-top: var(--space-1); }
 .scene-canvas-column > .render-row:has(#render-object-mode) {
   grid-template-columns: minmax(0, 1fr);
   padding: var(--space-1) var(--space-2);

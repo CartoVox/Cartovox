@@ -69,17 +69,17 @@
 .tabletop-tool-options > label { min-width: 0; margin: 0; }
 .tabletop-tool-options > label:has(#tabletop-distance) { flex: 0 1 260px; }
 .tabletop-tools #tabletop-distance { max-width: 100%; min-width: 0; }
-.tabletop-tools:not(:has([data-tool="area"][aria-pressed="true"])) label:has(#tabletop-area-shape),
-.tabletop-tools:not(:has([data-tool="area"][aria-pressed="true"])) label:has(#tabletop-area-label),
-.tabletop-tools:not(:has([data-tool="draw"][aria-pressed="true"])) label:has(#tabletop-pen-color),
-.tabletop-tools:not(:has([data-tool="ruler"][aria-pressed="true"])) label:has(#tabletop-distance) { display: none; }
+.tabletop-tools:not([data-current-tool="area"]) label:has(#tabletop-area-shape),
+.tabletop-tools:not([data-current-tool="area"]) label:has(#tabletop-area-label),
+.tabletop-tools:not([data-current-tool="draw"]) label:has(#tabletop-pen-color),
+.tabletop-tools:not([data-current-tool="ruler"]) label:has(#tabletop-distance) { display: none; }
 .tabletop-tools #tabletop-area-label { width: 150px; max-width: 100%; }
 .tabletop-page #tabletop-token-form { display: grid; gap: var(--space-2); }
 .tabletop-page #tabletop-token-form[hidden] { display: none; }
 .tabletop-page #tabletop-token-form > label { margin: 0; }
 .tabletop-page #tabletop-token-form > h3 { margin: var(--space-2) 0; }
-#tabletop-inspector [data-panel="tokens"]:has(#tabletop-token-form:not([hidden])) > .side-note,
-#tabletop-inspector [data-panel="tokens"]:has(#tabletop-token-form:not([hidden])) > #tabletop-token-list:not(:has(button)) { display: none; }
+#tabletop-inspector [data-panel="tokens"].editing-token > .side-note,
+#tabletop-inspector [data-panel="tokens"].editing-token > #tabletop-token-list:not(:has(button)) { display: none; }
 .tabletop-form-section { border-top: 1px solid var(--line); padding-block: var(--space-2); }
 .tabletop-form-section > summary, .tabletop-context-group > summary { cursor: pointer; color: var(--ink-2); font-size: var(--text-base); }
 /* Expandable reads as it does in the rest of the app: a chevron in the
@@ -120,8 +120,8 @@
   .tabletop-tool-options { margin-left: 0; }
   /* The empty-state action must take up layout space, including when the
      wrapped toolbar is taller than the usual map band. */
-  .tabletop-map-area:has(#tabletop-empty:not([hidden])) { height: auto; min-height: 65dvh; }
-  #tabletop-board:has(#tabletop-empty:not([hidden])) { flex: none; touch-action: auto; }
+  .tabletop-map-area.empty-table { height: auto; min-height: 65dvh; }
+  #tabletop-board.empty-table { flex: none; touch-action: auto; }
   #tabletop-empty { position: static; }
 }
 }

@@ -99,7 +99,7 @@
    controls; the result is a column beside it. Before a journey there is no
    result to show, and the map has the desk. */
 #app .travel-desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; }
-#app .travel-desk:has(#travel-overview[hidden]) > .travel-result-column { display: none; }
+#app .travel-desk.overview-hidden > .travel-result-column { display: none; }
 #app #tab-travel #travel-map > .map-view-controls {
   position: static; width: auto; max-width: none;
   border: 0; border-bottom: 1px solid var(--dock-line-strong); border-radius: 0; box-shadow: none;
@@ -153,7 +153,7 @@
     flex: 1 1 auto; min-height: 0; container-type: size;
     grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); grid-template-rows: minmax(0, 1fr);
   }
-  #app .travel-desk:has(#travel-overview[hidden]),
+  #app .travel-desk.overview-hidden,
   #app .travel-layout.is-result-closed .travel-desk { grid-template-columns: minmax(0, 1fr); }
   #app .travel-layout.is-result-closed .travel-result-column { display: none; }
   /* The map is its bar and its drawing, no taller: the drawing keeps its
@@ -162,7 +162,7 @@
      takes the rest of the column down to the desk's foot, so beside the
      result column there is no empty floor under the map. */
   #app .travel-desk-main { --travel-foot-h: 0px; }
-  #app .travel-desk-main:has(> .travel-map-foot:not([hidden])) { --travel-foot-h: calc(9rem + var(--space-3)); }
+  #app .travel-desk-main.profile-shown { --travel-foot-h: calc(9rem + var(--space-3)); }
   #app .travel-desk-main > .travel-map { flex: none; min-height: 0; max-height: 100%; }
   #app .travel-map-frame > .travel-map-canvas {
     width: min(100%, calc((100cqh - var(--travel-bar-h, 44px) - var(--travel-foot-h) - 2px) * 2)); margin-inline: auto;
@@ -174,7 +174,7 @@
   #app .travel-map-foot .travel-elevation-chart { height: 100%; min-height: 4rem; }
   #app .travel-result-column { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-right: var(--space-2); }
   #app #tab-travel .travel-column-toggle { display: inline-flex; }
-  #app #tab-travel .travel-desk:has(#travel-overview[hidden]) #travel-result-toggle { display: none; }
+  #app #tab-travel .travel-desk.overview-hidden #travel-result-toggle { display: none; }
   /* A column, not a page: one action a row, so none is cut short, and the
      reports stack as they do on a narrow screen. */
   #app .travel-result-column .travel-next-actions,
@@ -212,11 +212,11 @@
    hidden, until Travel is back (both are open, not modal, dialogs). A
    Contagion panel opened on the World/continent/region map stays with the
    Map workspace instead. */
-#app:not(:has(#tab-travel.active)) > .society-dialog.travel-sheet-panel:not([data-map-anchored]) { display: none; }
-#app:not(:has(#tab-studio.active)) > .society-dialog.travel-sheet-panel[data-map-anchored] { display: none; }
+body:not([data-active-tab="travel"]) #app > .society-dialog.travel-sheet-panel:not([data-map-anchored]) { display: none; }
+body:not([data-active-tab="studio"]) #app > .society-dialog.travel-sheet-panel[data-map-anchored] { display: none; }
 /* Over the World map it stands above the command bar and the zoom corner
    (map-dock.js measures them), as Trade flows does. */
-#app:has(#tab-studio.active) > .society-dialog.travel-sheet-panel[data-map-anchored] {
+body[data-active-tab="studio"] #app > .society-dialog.travel-sheet-panel[data-map-anchored] {
   bottom: var(--world-dock-window-clearance, var(--space-4));
   max-height: min(72dvh, calc(100dvh - 96px - var(--world-dock-window-clearance, 0px)));
 }

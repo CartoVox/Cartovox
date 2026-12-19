@@ -400,6 +400,7 @@
     function renderEditor(current, author) {
       const editor = node('campaign-board-editor');
       const card = (author ? current.board : playerView(current.board)).cards.find(row => row.id === editing);
+      editor.parentElement?.classList.toggle('editor-open', Boolean(card));
       if (!card) { editing = null; editor.classList.add('hidden'); editor.innerHTML = ''; return; }
       // A save while a field is being typed in would wipe it; the editor
       // catches up when the field is left (its change saves it).

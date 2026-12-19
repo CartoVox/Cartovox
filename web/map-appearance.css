@@ -204,7 +204,7 @@
 /* While editing, the window is as tall as it may be and the chart takes the
    height the tools leave it: sized from the window alone it ran under the
    editor's foot, which then sat over the side column's controls. */
-.sky-observatory:has(.sky-body.is-editing-sky) { height: calc(100dvh - 48px); }
+.sky-observatory.is-editing-sky { height: calc(100dvh - 48px); }
 .sky-cons-body {
   display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr);
   gap: var(--space-5); min-height: 0;
@@ -299,7 +299,7 @@
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-3);
   min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
 }
-.sky-observatory:has(.sky-body.is-mapping-body) { height: calc(100dvh - 48px); }
+.sky-observatory.is-mapping-body { height: calc(100dvh - 48px); }
 .sky-bm-head { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-4); }
 .sky-bm-head h3 { flex: 1 1 12rem; min-width: 0; margin: 0; font-size: var(--text-md); }
 .sky-bm-pick { flex: 0 1 16rem; min-width: 0; }
@@ -523,10 +523,10 @@
 
 @layer components {
 .sky-orrery-details:not([hidden]) { display: grid; gap: var(--space-3); }
-.sky-observatory:has(.is-editing-system) { height: calc(100dvh - 48px); }
+.sky-observatory.is-editing-system { height: calc(100dvh - 48px); }
 .sky-body.is-editing-system { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .is-editing-system > .sky-main, .is-editing-system > .sky-side,
-.sky-observatory:has(.is-editing-system) > .sky-foot,
+.sky-observatory.is-editing-system > .sky-foot,
 #sky-neighbourhood [hidden], #sky-open-neighbours[hidden], #sky-neighbour-toggle[hidden],
 #sky-system-editor [hidden], #sky-edit-system[hidden] { display: none; }
 #sky-neighbourhood:not([hidden]), #sky-system-editor:not([hidden]) {

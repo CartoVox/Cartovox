@@ -1765,6 +1765,9 @@ class MapEditor {
         ? editorText('Softens only inside new polygons: 0% uses the full Size; 100% keeps a thin 5% inner rim. Saved older polygons keep their hard edge.')
         : editorText('0% fades from the centre; 100% is a flat disc with a thin soft rim');
     }
+    for (const area of document.querySelectorAll('#editor-toolbar .sculpt-workarea, #editor-toolbar .sculpt-scroll-content')) {
+      area.classList.toggle('biome-controls', controls.has('biome'));
+    }
     document.querySelectorAll('#sculpt-control-grid [data-sculpt-control]')
       .forEach(control => {
         const names = (control.dataset.sculptControl || '').split(/\s+/);

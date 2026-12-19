@@ -258,7 +258,7 @@
           ? String(route.path || '') : '';
         // Four ways in are four cards; five purposes are a list, which has
         // no orphaned fifth card on a row of its own.
-        elements.start.dataset.createQuestion = question.backVisible
+        elements.tab.dataset.createQuestion = elements.start.dataset.createQuestion = question.backVisible
           ? 'purpose' : 'path';
         // Marked, so a language chosen after they are drawn says them too.
         // The ways in follow the list Create's strip is drawn from.

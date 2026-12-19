@@ -179,7 +179,7 @@
    take only the room left; over the plate's corner it hid what it keyed. */
 @media (min-width: 761px) {
   #app #atlas-viewport { --atlas-key-w: min(20rem, 34%); }
-  #app #atlas-viewport:has(> .atlas-label-panel:not(.atlas-plate-panel):not([hidden])) {
+  #app #atlas-viewport.key-open {
     padding-right: var(--atlas-key-w);
   }
   #app #atlas-viewport > .atlas-label-panel:not(.atlas-plate-panel) {
@@ -188,7 +188,7 @@
     border-width: 0 0 0 1px; box-shadow: none; background: var(--bg-panel);
   }
   /* The zoom bar stays on the plate's side of the key. */
-  #app #atlas-viewport:has(> .atlas-label-panel:not(.atlas-plate-panel):not([hidden])) > .map-view-controls {
+  #app #atlas-viewport.key-open > .map-view-controls {
     right: calc(var(--atlas-key-w) + var(--space-2));
     max-width: calc(100% - var(--atlas-key-w) - var(--space-4));
   }

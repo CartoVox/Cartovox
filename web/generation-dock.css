@@ -54,7 +54,7 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
 /* Create has nothing to do with the open world's atlas: the quiet line
    stays off it, and its foot is not held back for a line it does not show. */
 body[data-active-workspace="create"] .generation-dock.is-quiet { display: none; }
-body.has-generation-dock[data-active-workspace="create"]:has(.generation-dock.is-quiet) .main-content { padding-bottom: 0; }
+body.has-generation-dock[data-active-workspace="create"].quiet-generation .main-content { padding-bottom: 0; }
 
 .dock-collapse .icon { width: 14px; height: 14px; transform: rotate(90deg); transition: transform var(--dur-1) var(--ease); }
 .generation-dock.is-collapsed .dock-collapse .icon { transform: rotate(-90deg); }
@@ -677,7 +677,7 @@ body.has-generation-dock[data-active-workspace="create"]:has(.generation-dock.is
   font-size: var(--text-6xl);
   animation: cv-arrive-up calc(var(--dur-3) * 2) var(--ease) both;
 }
-#generation-modal.is-reveal:not(.is-beside-map):has(.build-next-steps:not(.hidden)) { --reveal-foot: 316px; }
+#generation-modal.is-reveal:not(.is-beside-map).next-steps-open { --reveal-foot: 316px; }
 .build-next-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

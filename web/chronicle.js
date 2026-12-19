@@ -1008,6 +1008,7 @@ function renderChronicleMap() {
     if (groundUrl) {
       if (el.image?.getAttribute('src') !== groundUrl) el.image.src = groundUrl;
     } else el.image?.removeAttribute('src');
+    el.image?.closest?.('.chronicle-map')?.classList.toggle('map-loaded', el.image.hasAttribute('src'));
     document.getElementById('chronicle-map')?.classList?.toggle('is-first-page', Boolean(state.activeWorldId));
     if (el.overlay) el.overlay.innerHTML = trade?.markup(plate.project) || '';
     if (trade?.active() && groundUrl) { el.empty?.classList.add('hidden'); return; }
@@ -1044,6 +1045,7 @@ function renderChronicleMap() {
   const url = presentedSheet(view);
   if (url) {
     if (el.image?.getAttribute('src') !== url) el.image.src = url;
+    el.image?.closest?.('.chronicle-map')?.classList.add('map-loaded');
     el.empty?.classList.add('hidden');
   } else {
     if (el.emptyTitle) el.emptyTitle.textContent = t('No whole-world base map is available');

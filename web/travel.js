@@ -830,6 +830,7 @@
           sheetShown = url;
           el.image.dataset.sheet = url;
           el.image.src = sheetBlob;
+          el.image.closest?.('.travel-map')?.classList.add('map-loaded');
         })
         .catch(() => { /* cancelled, or unreadable: the empty stage stays */ })
         .finally(() => {
@@ -1314,7 +1315,10 @@
       state.travelResult = null;
       pendingFit = null;
       const el = travelElements();
-      if (el.overview) el.overview.hidden = true;
+      if (el.overview) {
+        el.overview.hidden = true;
+        el.overview.closest?.('.travel-desk')?.classList.toggle('overview-hidden', el.overview.hidden);
+      }
       if (el.summary) el.summary.innerHTML = '';
       if (el.report) el.report.innerHTML = '';
       setMapFoot('');
@@ -1738,6 +1742,7 @@
       if (!foot) return;
       foot.innerHTML = markup;
       foot.hidden = !markup;
+      foot.parentElement?.classList.toggle('profile-shown', !foot.hidden);
     }
 
     /* A journey another workspace asks to see -- the Manuscript's "Show the
@@ -1981,7 +1986,10 @@
         <p class="travel-key-facts">${result.road_share === null || result.road_share === undefined ? '' : `${escapeHtml(t('{share}% on roads and tracks', { share: Math.round(Number(result.road_share) * 100) }))} · `}${escapeHtml(crossingWords)}</p>
         ${legs}
         <p class="travel-estimate-note">${escapeHtml(say(result.i18n?.grid_note, result.grid_note || ''))}</p>`;
-      if (el.overview) el.overview.hidden = false;
+      if (el.overview) {
+        el.overview.hidden = false;
+        el.overview.closest?.('.travel-desk')?.classList.toggle('overview-hidden', el.overview.hidden);
+      }
       desk?.shown();
       const kinds = (result.ground_kinds || []).map(row =>
         `<li><strong>${escapeHtml(t(row.label))}</strong><span>${escapeHtml(displayUnit('distance-km', row.distance_km, 1))} · ${Math.round(row.share * 100)}%</span></li>`).join('');
@@ -2081,7 +2089,10 @@
         </div>
         <p class="travel-key-facts">${escapeHtml(itineraryFacts(result))}</p>
         <p class="travel-estimate-note">${escapeHtml(t('Each leg is solved as its own journey and sets out the day the last rest ends. Explore departure weather for conditions along the way.'))}</p>`;
-      if (el.overview) el.overview.hidden = false;
+      if (el.overview) {
+        el.overview.hidden = false;
+        el.overview.closest?.('.travel-desk')?.classList.toggle('overview-hidden', el.overview.hidden);
+      }
       desk?.shown();
       // Two columns, the leg's figures on a line under its stops: six
       // columns in the report's width broke "Leg 1" over three lines
@@ -2235,7 +2246,10 @@
         ${supplies.resupply_warning ? `<p class="travel-summary-warning">${escapeHtml(readingWords(supplies.resupply_warning))}</p>` : ''}
         ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>${escapeHtml(t('Year {year}', { year: calendarYear(result.history.year) }))} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}
         ${yearLegsMarkup(result, dated)}`;
-      if (el.overview) el.overview.hidden = false;
+      if (el.overview) {
+        el.overview.hidden = false;
+        el.overview.closest?.('.travel-desk')?.classList.toggle('overview-hidden', el.overview.hidden);
+      }
       desk?.shown();
       if (el.report) el.report.innerHTML = `
         <section id="travel-route-details" class="travel-report-section" tabindex="-1" aria-label="Route details and options" data-i18n-attrs="aria-label">

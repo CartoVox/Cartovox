@@ -35,7 +35,7 @@
   font: 600 var(--text-sm) var(--sans);
 }
 /* Keep the sharpening message readable while the city loads over new tiles. */
-#app #map-viewport:has(> .map-town-era) > .map-tile-progress {
+#app #map-viewport.town-era-open > .map-tile-progress {
   top: calc(var(--world-drawer-top, 4rem) + 3rem);
 }
 #app .map-town-era span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

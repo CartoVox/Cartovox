@@ -1247,7 +1247,7 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
      that space to writing. Brew, Read and the Outline retain their own
      specialised rows (the Outline owns the page, manuscript-scenes.css). */
   #app #manuscript-layout:not(.has-collapsed-sidebar):not(.ms-brew-open):not(.ms-reading):not(
-    :has(#manuscript-main.ms-outline-open)) {
+    .ms-outline-open) {
     grid-template-rows: clamp(180px, 22vh, 240px) minmax(0, 1fr);
   }
   /* Put the existing fold button beside Book and Manage. The first chapter

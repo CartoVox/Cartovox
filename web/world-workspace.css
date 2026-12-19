@@ -144,7 +144,7 @@ body.world-workspace-ready {
   }
   /* #app outranks the folded Planet pill's display (map-dock.css), which
      would otherwise stand over the key sheet. */
-  :where(body.world-workspace-ready) #app #tab-studio:has(#map-viewport.is-key-view) :is(#world-planet, .map-dock-resolution) {
+  :where(body.world-workspace-ready) #app #tab-studio.key-view-open :is(#world-planet, .map-dock-resolution) {
     display: none;
   }
 }
@@ -990,7 +990,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   overscroll-behavior: contain;
 }
 
-:where(body.world-workspace-ready) #tab-studio #world-planet:has(.globe-viewport.two-disks) {
+:where(body.world-workspace-ready) #tab-studio #world-planet.planet-disks {
   width: min(512px, calc(100% - 24px));
 }
 }
@@ -1006,11 +1006,11 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 @layer workspaces {
 
   :where(body.world-workspace-ready) #tab-studio
-    .studio-layout:has(#world-planet:not(.is-put-away)) #candidate-preview-context {
+    .studio-layout.planet-shown #candidate-preview-context {
     right: calc(var(--world-workspace-inset) * 2 + min(268px, calc(100% - 24px)));
   }
   :where(body.world-workspace-ready) #tab-studio
-    .studio-layout:has(#world-planet:not(.is-put-away) .globe-viewport.two-disks)
+    .studio-layout.planet-shown.planet-disks
     #candidate-preview-context {
     right: calc(var(--world-workspace-inset) * 2 + min(512px, calc(100% - 24px)));
   }
@@ -1545,7 +1545,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 /* The Maps drawer reclaims its floor from the key's measured height.
    Leave enough room below the sticky search to read the chosen result. */
 :where(body.world-workspace-ready) #tab-studio
-  .studio-layout:has(#generated-map-library:not(.is-panel-collapsed))
+  .studio-layout.layer-browser-open
   #map-viewport.is-species-map #map-dock-readout > #map-layer-legend.is-browse {
   max-height: min(34dvh, 320px);
 }
@@ -1558,7 +1558,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
     max-height: min(46vh, 420px);
   }
   :where(body.world-workspace-ready) #tab-studio
-    .studio-layout:has(#generated-map-library:not(.is-panel-collapsed))
+    .studio-layout.layer-browser-open
     #map-viewport.is-species-map #map-dock-readout > #map-layer-legend.is-browse {
     max-height: min(22dvh, 160px);
   }
@@ -1583,7 +1583,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 
 /* The legacy dock narrowed the readout beside a right-edge library. The
    library is a left drawer here and the stack keeps its column. */
-:where(body.world-workspace-ready) #tab-studio #map-viewport #map-dock-readout:has(#map-layer-legend) {
+:where(body.world-workspace-ready) #tab-studio #map-viewport #map-dock-readout.holds-key {
   width: 100%;
   /* Beside a floating bar, the room left of its home (map-dock.js). */
   max-width: var(--map-readout-room, 100%);
@@ -1739,9 +1739,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 
 /* Open menus rise above drawers and the task rail. On narrow windows with
    larger text, the saved-tools row can otherwise cover a menu's heading. */
-:where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-layout:has(
-  .map-dock-menu[open], #export-dropdown-menu:not(.hidden)
-) { z-index: 20; }
+:where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-layout.is-menu-open { z-index: 20; }
 
 :where(body.world-workspace-ready) #tab-studio #map-measure-panel {
   right: var(--world-workspace-inset);
@@ -1878,7 +1876,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
   /* Keep the entire Sculpt plate reachable below the task rail and the
      Keyboard map trigger. */
   :where(body.world-workspace-ready) #tab-studio
-    .studio-layout:has(#editor-toolbar[open]) #map-container {
+    .studio-layout.editor-open #map-container {
     top: var(--world-compact-sheet-top);
     bottom: calc(100% - var(--world-sculpt-stage) + 8px);
   }
@@ -1890,7 +1888,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
      Focus map, and comes back with the stage when the Sculptor closes. The
      resolution line above it steps aside with it. */
   :where(body.world-workspace-ready) #tab-studio
-    .studio-layout:has(#editor-toolbar[open]) :is(#world-planet, .map-dock-resolution) {
+    .studio-layout.editor-open :is(#world-planet, .map-dock-resolution) {
     display: none;
   }
 
@@ -1904,7 +1902,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
   body.world-workspace-ready { --hotspot-outline-sheet: 190px; }
 
   :where(body.world-workspace-ready) #app #tab-studio
-    #map-viewport > #lore-feature-card:has(.hotspot-editor.is-outlining) {
+    #map-viewport > #lore-feature-card.hotspot-outlining {
     top: auto;
     height: auto;
     max-height: var(--hotspot-outline-sheet);
@@ -1912,7 +1910,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
   }
 
   :where(body.world-workspace-ready) #app #tab-studio
-    .studio-layout:has(.hotspot-editor.is-outlining) #map-container {
+    .studio-layout.hotspot-outlining #map-container {
     top: var(--world-drawer-top);
     bottom: calc(var(--world-readout-clearance, var(--world-bar-clearance, 112px))
       + var(--hotspot-outline-sheet) + 8px);
@@ -1921,14 +1919,14 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
   }
 
   :where(body.world-workspace-ready) #app #tab-studio
-    .studio-layout:has(.hotspot-editor.is-outlining) #active-map-img {
+    .studio-layout.hotspot-outlining #active-map-img {
     min-width: 0;
     min-height: 0;
   }
 
   /* #app outranks the folded Planet pill's display (map-dock.css). */
   :where(body.world-workspace-ready) #app #tab-studio
-    .studio-layout:has(.hotspot-editor.is-outlining) :is(#world-planet, .map-dock-resolution) {
+    .studio-layout.hotspot-outlining :is(#world-planet, .map-dock-resolution) {
     display: none;
   }
 
@@ -2016,7 +2014,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
      this layer show them, and a phone has no room for the key, the readout
      line, the measurement sheet and a map to click on all at once. The
      sheet gives every distance and says where to click, so nothing is lost. */
-  :where(body.world-workspace-ready) #app #tab-studio:has(#map-measure-panel:not(.hidden)) #map-dock-readout > :is(#map-layer-legend, .world-readout-line) {
+  :where(body.world-workspace-ready) #app #tab-studio.measure-open #map-dock-readout > :is(#map-layer-legend, .world-readout-line) {
     display: none;
   }
 }
@@ -2031,7 +2029,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
   :where(body.world-workspace-ready) #tab-studio .world-task-rail:not(.is-folded) .world-task-fold span {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
-  :where(body.world-workspace-ready) #tab-studio .studio-layout:has(.world-task-rail.is-folded) {
+  :where(body.world-workspace-ready) #tab-studio .studio-layout.task-rail-folded {
     --world-drawer-top: calc(var(--world-workspace-top) + var(--world-task-rail-height) + var(--space-2));
   }
   :where(body.world-workspace-ready) #tab-studio .world-task-button span {
@@ -2686,7 +2684,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   top: calc(var(--world-drawer-top) + var(--map-resolution-clearance, 0px) + 8px);
   z-index: 17;
 }
-#app #tab-studio .studio-layout:has(:is(.map-split-labels:not([hidden]), .map-hd-card:not([hidden], .is-panel-moved), .map-real-detail:not([hidden]))) #world-planet {
+#app #tab-studio .studio-layout.detail-at-home #world-planet {
   top: var(--map-tool-card-bottom, 150px);
   max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
 }
@@ -2755,13 +2753,13 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 @media (min-width: 900px) {
 @layer workspaces {
   #app #tab-studio :is(.map-hd-card, .map-real-detail) { left: auto; right: var(--world-workspace-inset); }
-  #app #tab-studio .studio-layout:has(.map-split-labels:not([hidden])) :is(
+  #app #tab-studio .studio-layout.split-active :is(
     .map-hd-card, .map-real-detail, #world-context-panel, #generated-map-library, #editor-toolbar, #render-studio,
     #map-viewport > .world-tool-drawer
   ) {
     top: var(--map-compare-bottom, 150px);
   }
-  :where(body.world-workspace-ready) #app #tab-studio .studio-layout:has(.map-split-labels:not([hidden])) #map-viewport > .world-tool-drawer:not(.is-enlarged) {
+  :where(body.world-workspace-ready) #app #tab-studio .studio-layout.split-active #map-viewport > .world-tool-drawer:not(.is-enlarged) {
     max-height: calc(100% - var(--map-compare-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
   }
   #app #tab-studio .map-panel-handle { cursor: grab; touch-action: none; }
@@ -2773,14 +2771,14 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
    the World drawer still starts under it, and nothing is dragged. */
 @media (max-width: 899px) {
 @layer workspaces {
-  #app #tab-studio .studio-layout:has(:is(.map-split-labels, .map-hd-card, .map-real-detail):not([hidden])) #world-context-panel {
+  #app #tab-studio .studio-layout.detail-shown #world-context-panel {
     top: var(--map-tool-card-bottom, 150px);
     max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
   }
   /* A tool's bottom sheet stops under those cards too: the real-detail
      offer, which comes up by itself on a deep zoom, lay over the open
      Landmarks sheet's title. */
-  #app #tab-studio .studio-layout:has(:is(.map-split-labels, .map-hd-card, .map-real-detail):not([hidden])) #map-viewport > .world-tool-drawer:not(.is-enlarged) {
+  #app #tab-studio .studio-layout.detail-shown #map-viewport > .world-tool-drawer:not(.is-enlarged) {
     max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-bar-clearance, 112px)));
   }
   #app #tab-studio .map-panel-grip { display: none; }
@@ -2804,17 +2802,17 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
      where the pointer is stays on screen: the key steps aside and the
      reading line keeps one row, the coordinates (or a tool's instruction).
      map-dock.js measures the smaller stack into --world-readout-clearance. */
-  #app #tab-studio .studio-layout:is(:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)),
-    :has(#render-studio[open])) #map-dock-readout > #map-layer-legend { display: none; }
-  #app #tab-studio .studio-layout:is(:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)),
-    :has(#render-studio[open])) .world-readout-line {
+  #app #tab-studio .studio-layout:is(.sculpt-expanded,
+    .render-open) #map-dock-readout > #map-layer-legend { display: none; }
+  #app #tab-studio .studio-layout:is(.sculpt-expanded,
+    .render-open) .world-readout-line {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: calc(var(--text-xs) * 1.35);
   }
-  #app #tab-studio .studio-layout:is(:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)),
-    :has(#render-studio[open])) .world-readout-line > :is(#map-distance-scale, #map-hover-reading) { display: none; }
-  #app #tab-studio .studio-layout:is(:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)),
-    :has(#render-studio[open])) .world-readout-line > #map-mouse-coords { grid-area: 1 / 1; }
+  #app #tab-studio .studio-layout:is(.sculpt-expanded,
+    .render-open) .world-readout-line > :is(#map-distance-scale, #map-hover-reading) { display: none; }
+  #app #tab-studio .studio-layout:is(.sculpt-expanded,
+    .render-open) .world-readout-line > #map-mouse-coords { grid-area: 1 / 1; }
 }
 }
 
@@ -3087,7 +3085,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   #app #tab-studio #editor-toolbar:is([data-panel-dock="left"], [data-panel-dock="right"]):not(.is-minimized) .sculpt-workarea {
     grid-template-columns: min(14rem, 55%) minmax(0, 1fr);
     /* Leave space for the selected biome's full name in a narrow side dock. */
-    &:has([data-sculpt-control="biome"]:not([hidden])) {
+    &.biome-controls {
       grid-template-columns: min(14rem, max(41%, calc(100% - 15rem))) minmax(0, 1fr);
     }
   }
@@ -3174,7 +3172,7 @@ body:not(.world-map-focused, .continent-map-open) #app #tab-studio #map-viewport
 #app .map-minimap-head .map-panel-grip { margin-inline-start: auto; }
 #app [data-panel-dock].is-panel-dragging { transition: none; }
 
-body:not(:has(#tab-studio.active)) .world-panel-external .map-panel-control {
+body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
   display: none;
 }
 @media (max-height: 480px) {

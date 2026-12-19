@@ -532,6 +532,90 @@
         }
       }
 
+      // Panels can be opened by the rail, a shortcut, or their own
+      // controllers. Reflect only their state attributes. Never observe the
+      // tile/overlay trees or match their descendants to style the workspace.
+      function bindLayoutState() {
+        const tab = node('tab-studio');
+        const layout = tab.querySelector('.studio-layout');
+        const viewport = node('map-viewport');
+        const editor = node('editor-toolbar');
+        const planet = node('world-planet');
+        const card = node('lore-feature-card');
+        const watch = (sources, sync, options = { attributes: true, attributeFilter: ['class', 'open'] }) => {
+          const watcher = new win.MutationObserver(sync);
+          observers.push(watcher);
+          for (const source of sources) if (source) watcher.observe(source, options);
+          sync();
+        };
+        const flag = (name, on) => layout.classList.toggle(name, Boolean(on));
+        watch([editor], () => {
+          const ready = editor?.classList.contains('sculpt-workspace-ready');
+          const small = editor?.classList.contains('is-minimized');
+          flag('editor-open', editor?.open);
+          flag('editor-expanded', editor?.open && !small);
+          flag('sculpt-ready', ready);
+          flag('sculpt-open', ready && editor.open);
+          flag('sculpt-expanded', ready && editor.open && !small);
+          flag('sculpt-minimized', ready && small);
+          flag('sculpt-pinned-minimized', ready && small && editor.open && editor.classList.contains('is-world-pinned'));
+        });
+        const browser = node('generated-map-library');
+        const render = node('render-studio');
+        watch([browser], () => flag('layer-browser-open', browser && !browser.classList.contains('is-panel-collapsed')));
+        watch([render], () => flag('render-open', render?.open));
+        watch([planet], () => flag('planet-shown', planet && !planet.classList.contains('is-put-away')));
+        const labs = ['region-explorer', 'climate-lab-panel', 'weather-year-panel', 'erosion-lab-panel',
+          'coast-lab-panel', 'director-audit-panel'];
+        const showing = id => node(id) && !node(id).classList.contains('hidden');
+        watch([...labs, 'cell-inspector', 'planet-advisor-panel', 'lore-feature-card', 'map-measure-panel'].map(node), () => {
+          const lab = labs.some(showing);
+          const inspection = showing('cell-inspector') || showing('director-audit-panel');
+          flag('inspection-open', inspection);
+          viewport.classList.toggle('inspection-open', inspection);
+          viewport.classList.toggle('minimap-obscured', lab || showing('cell-inspector') || showing('lore-feature-card'));
+          viewport.classList.toggle('advisor-open', showing('planet-advisor-panel'));
+          viewport.classList.toggle('grid-obscured', lab || showing('planet-advisor-panel'));
+          viewport.classList.toggle('measure-open', showing('map-measure-panel'));
+          tab.classList.toggle('measure-open', showing('map-measure-panel'));
+        });
+        watch([card], () => {
+          const drawing = Boolean(node('hotspot-editor')?.classList.contains('is-outlining'));
+          card?.classList.toggle('hotspot-outlining', drawing);
+          flag('hotspot-outlining', drawing);
+        }, { childList: true, subtree: true });
+
+        // The optional instruments mount directly in the viewport. Rebind
+        // when one arrives or leaves, never when tiles change underneath.
+        const instrument = '.map-split-labels, .map-hd-card, .map-real-detail, .map-grid-card, .map-town-era, .continent-stage';
+        let instruments = [];
+        const update = () => {
+          const shown = cls => instruments.find(el => !el.hidden && el.classList.contains(cls));
+          const split = shown('map-split-labels');
+          const hd = shown('map-hd-card');
+          const real = shown('map-real-detail');
+          flag('split-active', split);
+          flag('detail-at-home', split || real || (hd && !hd.classList.contains('is-panel-moved')));
+          flag('detail-shown', split || hd || real);
+          viewport.classList.toggle('world-grid-open', Boolean(shown('map-grid-card')));
+          viewport.classList.toggle('town-era-open', instruments.some(el => el.classList.contains('map-town-era')));
+          viewport.classList.toggle('continent-under', instruments.some(el => el.hasAttribute('data-handoff-under')));
+          flag('continent-panel-open', instruments.some(el => el.classList.contains('continent-panel') && !el.hidden));
+        };
+        const state = new win.MutationObserver(update);
+        observers.push(state);
+        watch([viewport], records => {
+          if (records && !records.some(r => [...r.addedNodes, ...r.removedNodes].some(el => el.matches?.(instrument)))) return;
+          state.disconnect();
+          instruments = [...viewport.children].filter(el => el.matches(instrument));
+          instruments.push(...viewport.querySelectorAll('.continent-panel'));
+          for (const el of instruments) state.observe(el, {
+            attributes: true, attributeFilter: ['class', 'hidden', 'data-handoff-under'],
+          });
+          update();
+        }, { childList: true });
+      }
+
       function handlePanelMutations(records) {
         const worldStateChanged = records.some(record =>
           record.target === doc.body
@@ -931,8 +1015,9 @@
         // A column with nothing shown in it takes no room, and the menu
         // narrows to the columns left (world-workspace.css).
         for (const holder of toolColumns) {
-          holder.hidden = ![...holder.children].some(section => !section.hidden
+          const empty = ![...holder.children].some(section => !section.hidden
             && !section.classList.contains('is-focus-tucked'));
+          if (holder.hidden !== empty) holder.hidden = empty;
         }
         const shownColumns = toolColumns.filter(holder => !holder.hidden).length;
         toolList.style.setProperty('--world-tool-shown', String(Math.max(1, shownColumns)));
@@ -944,11 +1029,13 @@
         if (!win.MutationObserver) return;
         let queued = false;
         const watcher = new win.MutationObserver(() => {
-          if (queued) return;
+          // Opening always measures afresh. Body classes (including map
+          // activity) must not lay out a closed menu on every frame.
+          if (queued || !toolMenu.open) return;
           queued = true;
           const run = () => {
             queued = false;
-            syncToolSections();
+            if (toolMenu.open) syncToolSections();
           };
           if (win.requestAnimationFrame) win.requestAnimationFrame(run);
           else run();
@@ -1340,6 +1427,7 @@
         fold.append(icon('i-more'), foldLabel);
         const setFolded = folded => {
           rail.classList.toggle('is-folded', folded);
+          rail.closest('.studio-layout')?.classList.toggle('task-rail-folded', folded);
           fold.setAttribute('aria-expanded', String(!folded));
         };
         listen(fold, 'click', () => setFolded(!rail.classList.contains('is-folded')));
@@ -1436,6 +1524,7 @@
         setWorldPanel(false);
         setActiveTask(null);
         if (win.MutationObserver) {
+          bindLayoutState();
           observer = new win.MutationObserver(handlePanelMutations);
           observer.observe(node('tab-studio'), {
             subtree: true,

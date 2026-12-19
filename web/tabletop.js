@@ -144,6 +144,7 @@
         for (const el of document.querySelectorAll('[data-tool=sight],[data-tool=reveal],[data-tool=cover]')) el.disabled = true;
         if (['sight', 'reveal', 'cover'].includes(tool)) {tool = 'select'; drag = null; guide();}
       }
+      node('tabletop-tools').dataset.currentTool = tool;
       document.querySelectorAll('[data-tool]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.tool === tool)));
     }
     /* The shared save vocabulary: what is pending, and what is kept where.
@@ -819,7 +820,7 @@
     await image.decode();
     sheet.style.width = image.naturalWidth + 'px'; sheet.style.height = image.naturalHeight + 'px';
     drawFog(); drawTemplates(); drawDrawings(); drawPins(); drawTokens(); // Paint the opaque player fog before showing a map.
-    sheet.hidden = false; node('tabletop-empty').hidden = true;
+    sheet.hidden = false; hideEmptyTable();
     if (reset) fit(); else transform();
     updateTitle();
   }
@@ -862,7 +863,7 @@
     if (character && context.scene.link) node('tabletop-token-lore').href = '/?' + new URLSearchParams({scene_world: context.scene.link.world_id, scene_page: character.path});
     node('tabletop-token-remove').hidden = !selected;
     quickNpc = null; node('tabletop-token-keep').hidden = true;
-    node('tabletop-token-form').hidden = false; tokenDirty = false; tab('tokens'); drawTokens(); drawLists();
+    showTokenForm(true); tokenDirty = false; tab('tokens'); drawTokens(); drawLists();
   }
   function selectToken(id) {
     if (busy || loading) return;
@@ -964,7 +965,7 @@
     if (invite?.open && id !== scene) closeInvite(scene);
     const version = ++epoch; scene = id; map = document; floor = chosenFloor; data = null; context = null;
     loading = true; selected = null; draft = null; tokenDirty = notesDirty = false; renderKey = ''; drag = null;
-    node('tabletop-token-form').hidden = true; sheet.hidden = true; node('tabletop-empty').hidden = true; closePin();
+    showTokenForm(false); sheet.hidden = true; hideEmptyTable(); closePin();
     controls(); status('Opening saved scene and table…');
     try {
       const results = await Promise.all([json(base() + suffix()), json(base() + '/context'), json(`/api/scenes/${scene}/map-documents`)]);
@@ -1165,10 +1166,22 @@
     node('tabletop-hear').setAttribute('aria-pressed', String(hearing));
     hearAmbience(ambiencePlayed);
   });
+  function showTokenForm(show) {
+    const form = node('tabletop-token-form');
+    form.hidden = !show;
+    form.closest('[data-panel="tokens"]')?.classList.toggle('editing-token', show);
+  }
+
+  function hideEmptyTable() {
+    node('tabletop-empty').hidden = true;
+    node('tabletop-board').classList.remove('empty-table');
+    node('tabletop-board').closest('.tabletop-map-area')?.classList.remove('empty-table');
+  }
+
   if (player) {
     document.body.classList.add('tabletop-player');
     ['studio-rail', 'tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector', 'tabletop-controls-toggle', 'tabletop-invite'].forEach(id => {node(id).hidden = true;});
-    node('tabletop-empty').hidden = true; node('tabletop-save-state').hidden = true;
+    hideEmptyTable(); node('tabletop-save-state').hidden = true;
     if (!goodScene(scene)) {status('Open the player window from Tabletop.'); return;}
     poll(); return;
   }
@@ -1190,6 +1203,7 @@
   document.querySelectorAll('[data-tab]').forEach(el => el.addEventListener('click', () => tab(el.dataset.tab)));
   document.querySelectorAll('[data-tool]').forEach(el => el.addEventListener('click', () => {
     tool = el.dataset.tool; drag = null; guide(); node('tabletop-measure').textContent = '';
+    node('tabletop-tools').dataset.currentTool = tool;
     document.querySelectorAll('[data-tool]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tool === tool)));
     status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : ({ruler: 'Drag on the map to measure a distance.', area: 'Drag from the origin to place an area, or drag a placed area to move it; players see it too.', reveal: 'Drag on the map to reveal an area.', cover: 'Drag on the map to cover an area.', draw: 'Drag on the map to draw; players see it where they have explored.', erase: 'Click on a drawing to erase it.', point: 'Click a place to point at it on the player window.', pin: 'Click the map where the note belongs.'})[tool]);
   }));
@@ -1249,8 +1263,8 @@
     return false;
   }
   node('tabletop-token-form').addEventListener('submit', event => {event.preventDefault(); saveToken();});
-  node('tabletop-token-cancel').addEventListener('click', () => {tokenDirty = false; draft = null; selected = null; node('tabletop-token-form').hidden = true; sync(); status('Token edit cancelled.');});
-  node('tabletop-token-remove').addEventListener('click', async () => {if (!selected) return; if (await change({action: 'remove', id: selected}, t('Token removed.'))) {selected = null; draft = null; tokenDirty = false; node('tabletop-token-form').hidden = true; sync();}});
+  node('tabletop-token-cancel').addEventListener('click', () => {tokenDirty = false; draft = null; selected = null; showTokenForm(false); sync(); status('Token edit cancelled.');});
+  node('tabletop-token-remove').addEventListener('click', async () => {if (!selected) return; if (await change({action: 'remove', id: selected}, t('Token removed.'))) {selected = null; draft = null; tokenDirty = false; showTokenForm(false); sync();}});
   node('tabletop-scene').addEventListener('change', () => load(node('tabletop-scene').value));
   node('tabletop-document').addEventListener('change', () => load(scene, node('tabletop-document').value, null));
   node('tabletop-floor').addEventListener('change', () => load(scene, map, Number(node('tabletop-floor').value)));

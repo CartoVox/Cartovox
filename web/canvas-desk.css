@@ -119,7 +119,7 @@
  left: 28px; top: var(--space-5); padding: var(--space-1); max-width: calc(100% - 260px);
  white-space: normal; border-radius: var(--r-sm); color: inherit;
 }
-.canvas-plane:has(.canvas-rulers:not([hidden])) { z-index: 2; }
+.canvas-plane.rulers-on { z-index: 2; }
 }
 
 @layer workspaces {

@@ -138,7 +138,7 @@
    under a card that offers the three ways to begin. */
 #app .chronicle-map.is-first-page > img { opacity: .3; }
 #app .chronicle-map .travel-map-empty { border: 0; border-radius: 0; }
-#app .chronicle-map.is-first-page:has(#chronicle-map-image[src]) .travel-map-empty { background: transparent; }
+#app .chronicle-map.is-first-page.map-loaded .travel-map-empty { background: transparent; }
 #app .chronicle-empty-content {
   display: grid; gap: var(--space-2); width: min(36rem, 100%); padding: var(--space-5);
   border: 1px solid var(--rule); border-top: 3px solid var(--accent);

@@ -912,6 +912,7 @@ function renderCampaignEditor(campaign) {
   const el = campaignElements();
   if (!campaign) {
     el.editor?.classList.add('hidden');
+    el.editor?.parentElement?.classList.remove('editor-open');
     if (el.select) el.select.innerHTML = state.activeWorldId
       ? `<option value="">${escapeHtml(t('No campaign profile yet'))}</option>`
       : `<option value="">${escapeHtml(t('Open a world first'))}</option>`;
@@ -919,6 +920,7 @@ function renderCampaignEditor(campaign) {
     return false;
   }
   el.editor?.classList.remove('hidden');
+  el.editor?.parentElement?.classList.add('editor-open');
   if (el.create) el.create.disabled = false;
   el.select.innerHTML = state.campaignData.campaigns.map(row =>
     `<option value="${escapeHtml(row.id)}" ${row.id === campaign.id ? 'selected' : ''}>${escapeHtml(row.name)}</option>`
@@ -1051,7 +1053,7 @@ function renderCampaignMap(campaign = activeCampaign()) {
     renderCampaignStarters();
     return;
   }
-  document.getElementById('campaign-starters')?.remove();
+  removeStarters(document.getElementById('campaign-starters'));
   const region = campaignRegion();
   if (region) {
     paintCampaignTiles(null);
@@ -2064,6 +2066,13 @@ function starterCard(row, deviceWidth) {
   </article>`;
 }
 
+function removeStarters(box) {
+  box?.closest?.('.campaign-map-canvas')?.classList.remove('has-starters');
+  box?.closest?.('.campaign-map')?.classList.remove('has-starters');
+  box?.parentElement?.classList.remove('has-list');
+  box?.remove();
+}
+
 function renderCampaignStarters() {
   // Opening a world also restores any saved player view, so the hidden
   // Campaign tab can render here. Starter art only needs map tiles when
@@ -2072,7 +2081,9 @@ function renderCampaignStarters() {
   const content = document.querySelector?.('#campaign-empty .campaign-empty-content');
   if (!content) return;
   let box = document.getElementById('campaign-starters');
-  if (!state.activeWorldId || activeCampaign()) { box?.remove(); return; }
+  if (!state.activeWorldId || activeCampaign()) { removeStarters(box); return; }
+  content.closest?.('.campaign-map-canvas')?.classList.add('has-starters');
+  content.closest?.('.campaign-map')?.classList.add('has-starters');
   if (!box) {
     box = document.createElement('section');
     box.id = 'campaign-starters';
@@ -2084,6 +2095,7 @@ function renderCampaignStarters() {
   }
   loadCampaignStarters();
   const rows = campaignStarters.worldId === state.activeWorldId ? campaignStarters.rows : null;
+  content.classList.toggle('has-list', Boolean(rows?.length));
   const heading = `<h3>${escapeHtml(t('Or start from a template'))}</h3>
     <p class="side-note">${escapeHtml(t('Each is seeded from this world’s own towns, lore and calendar, and is yours to change.'))}</p>`;
   if (!rows) {

@@ -862,6 +862,7 @@
 
       function clearMapCatalog(label = 'No world open', options = {}) {
         seasonPreferences.clear();
+        node('tab-studio')?.classList?.remove('key-view-open');
         node('map-viewport')?.classList?.remove('is-key-view', 'is-species-map');
         const stage = node('map-container');
         if (stage) stage.scrollTop = 0;
@@ -1587,6 +1588,7 @@
         const viewName = node('map-view-name');
         if (viewName) viewName.textContent = view.title ? t(view.title) : view.id;
         node('map-viewport')?.setAttribute?.('aria-label', t('{map} map', { map: t(view.title) }));
+        node('tab-studio')?.classList?.toggle('key-view-open', Boolean(view.key_mode));
         node('map-viewport')?.classList?.toggle('is-key-view', Boolean(view.key_mode));
         node('map-viewport')?.classList?.toggle('is-species-map', view.id === 'species_ranges');
         if (elements.activeMapViewDescription) {

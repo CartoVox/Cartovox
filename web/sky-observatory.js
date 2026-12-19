@@ -564,7 +564,7 @@
    orreryEpoch++;openHomeOnLoad=false;
    orreryView?.stop();orreryView=null;
    systemEditor?.close();systemEditor=null;
-   host?.querySelector('.sky-body')?.classList.remove('is-editing-system');
+   host?.querySelector('.sky-body')?.classList.remove('is-editing-system');host?.classList.remove('is-editing-system');
   }
   async function openNeighbours(){
    if(!worldId||systemEditor||worldId!==state.activeWorldId)return;
@@ -583,7 +583,7 @@
     const model=await send();
     if(!current())return;
     status('');
-    host.querySelector('.sky-body').classList.add('is-editing-system');
+    host.querySelector('.sky-body').classList.add('is-editing-system');host?.classList.add('is-editing-system');
     systemEditor=globalThis.AtlasStellarNeighbourhood.open(node('sky-neighbourhood'),model,{
      confirm:context.requestConfirmation,save:send,
      back(keyName){
@@ -618,7 +618,7 @@
     return result;
    }
    pause();orreryView?.stop();
-   host.querySelector('.sky-body').classList.add('is-editing-system');
+   host.querySelector('.sky-body').classList.add('is-editing-system');host?.classList.add('is-editing-system');
    systemEditor=globalThis.AtlasOrreryEditor.open(node('sky-system-editor'),systemData,{
     confirm:context.requestConfirmation,
     back(){
@@ -846,8 +846,8 @@
    if(!Editor||!state.activeWorldId)return;pause();
    editor=editor||Editor.create({document:doc,window:win,fetch:request,worldId:()=>state.activeWorldId,
     onSaved:saved=>{revision=saved;},
-    onClose:()=>{host.querySelector('.sky-body')?.classList.remove('is-editing-sky');refresh();node('sky-edit-constellations')?.focus();}});
-   host.querySelector('.sky-body')?.classList.add('is-editing-sky');
+    onClose:()=>{host.querySelector('.sky-body')?.classList.remove('is-editing-sky');host?.classList.remove('is-editing-sky');refresh();node('sky-edit-constellations')?.focus();}});
+   host.querySelector('.sky-body')?.classList.add('is-editing-sky');host?.classList.add('is-editing-sky');
    editor.open(node('sky-constellations'));
   }
   /* The map of a moon or planet (web/body-maps.js) takes the window's body
@@ -857,8 +857,8 @@
    const Maps=typeof module!=='undefined'&&module.exports?require('./body-maps.js'):globalThis.AtlasBodyMaps;
    if(!Maps||!state.activeWorldId)return;pause();
    bodyMaps=bodyMaps||Maps.create({document:doc,window:win,fetch:request,worldId:()=>state.activeWorldId,
-    onClose:()=>{host.querySelector('.sky-body')?.classList.remove('is-mapping-body');node('sky-body-maps')?.focus();}});
-   host.querySelector('.sky-body')?.classList.add('is-mapping-body');
+    onClose:()=>{host.querySelector('.sky-body')?.classList.remove('is-mapping-body');host?.classList.remove('is-mapping-body');node('sky-body-maps')?.focus();}});
+   host.querySelector('.sky-body')?.classList.add('is-mapping-body');host?.classList.add('is-mapping-body');
    bodyMaps.open(node('sky-body-map'),id||null);
   }
   function init(){if(initialized)return controller;host=node('sky-observatory');if(!host)return controller;initialized=true;

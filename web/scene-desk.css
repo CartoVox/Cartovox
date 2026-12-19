@@ -2,7 +2,7 @@
 
 @layer workspaces {
 /* The scene library keeps its page layout. An open document owns the viewport. */
-html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
+html.scene-desk-open, .scene-desk-open { overflow: clip; }
 .scene-desk-open main {
   display: flex; flex-direction: column;
   width: 100%; max-width: none; height: 100dvh; min-height: 0;
@@ -96,7 +96,7 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   display: flex; flex-direction: row; flex: 1 1 150px; align-items: center;
   gap: var(--space-1); width: auto; font-size: var(--text-sm);
 }
-.scene-canvas-column:has(#render-object-viewport[hidden]) #render-object-view-controls { display: none; }
+.scene-canvas-column.plan-hidden #render-object-view-controls { display: none; }
 .scene-desk-open .scene-canvas-view-bar {
   display: flex;
   align-items: center;
@@ -216,9 +216,9 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 
 @media (max-width: 899px) {
 @layer workspaces {
-  html:has(body.scene-desk-open) { overflow: auto; }
+  html.scene-desk-open { overflow: auto; }
   .scene-desk-open { height: auto; overflow: visible; }
-  html:has(body.scene-desk-open) { scroll-padding-top: calc(var(--scene-document-bar-h, 100px) + var(--space-2)); }
+  html.scene-desk-open { scroll-padding-top: calc(var(--scene-document-bar-h, 100px) + var(--space-2)); }
   .scene-desk-open main { display: block; height: auto; min-height: 100dvh; }
   .scene-desk-open #render-studio > .render-studio-body { position: static; display: block; height: auto; }
   .scene-desk-open .scene-document-bar {
@@ -248,7 +248,7 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   position: fixed; inset: 0; z-index: 1000; width: 100vw; height: 100dvh;
   padding: var(--space-2); background: var(--sheet); overflow: hidden;
 }
-html:has(body.scene-canvas-fullscreen) { overflow: hidden; }
+html.scene-canvas-fullscreen { overflow: hidden; }
 @media (max-width: 899px) {
   .scene-desk-open .scene-authoring-workspace:is(:fullscreen, .is-fullscreen) {
     display: flex; flex-direction: column; overflow: auto;

@@ -1238,7 +1238,7 @@ body.has-map-surface-fallback { overflow: hidden; }
      used the desktop 47px bottom offset and its panel covered Focus map and
      Measure themselves. Give the active measuring surface enough vertical
      room, and anchor its readout at the opposite edge from the HUD. */
-  #tab-studio .map-viewport:has(#map-measure-panel:not(.hidden)) {
+  #tab-studio .map-viewport.measure-open {
     min-height: 340px;
   }
   #tab-studio #map-measure-panel {

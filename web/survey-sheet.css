@@ -43,7 +43,7 @@
    precedence without extra ancestor IDs. The #app scope limits where chrome
    applies. Scene Studio loads this sheet without an #app, and never
    loaded the desk, so the few desk rules that are not #app-scoped are kept
-   off it: tokens are declared on `:where(:root):not(:has(> .scene-page))`
+   off it: tokens are declared on `:where(:root):not(.scene-document)`
    and element rules sit under `:where(body:not(.scene-page))`. Both guards
    leave specificity exactly where `:root` and a bare selector had it.
 
@@ -885,27 +885,22 @@ body {
 @media (max-width: 899px) {
 @layer components {
 
-  #app #tab-studio .studio-layout:has(:is(#cell-inspector, #director-audit-panel):not(.hidden)) .map-panel {
+  #app #tab-studio .studio-layout.inspection-open .map-panel {
     flex: none;
     overflow: visible;
   }
-  #app #tab-studio .studio-layout:has(:is(#cell-inspector, #director-audit-panel):not(.hidden)) :is(
+  #app #tab-studio .studio-layout.inspection-open :is(
     #world-context-panel, #world-planet, #map-layer-legend) { display: none; }
-  #app #tab-studio .studio-layout:has(:is(#cell-inspector, #director-audit-panel):not(.hidden)) .map-head {
+  #app #tab-studio .studio-layout.inspection-open .map-head {
     position: static;
   }
-  #app #map-viewport:has(:is(#cell-inspector, #director-audit-panel):not(.hidden)) {
+  #app #map-viewport.inspection-open {
     height: auto;
     min-height: 0;
     aspect-ratio: auto;
     overflow: visible;
   }
-  /* Everything else in the viewport, before and after the open panel. Not
-     `#map-viewport:has(...) > :not(...)`: :has() before a subject that names
-     nothing makes every :has() anchor restyle its subtree on any change, so
-     at this width each move of the map restyled the page. */
-  #app #map-viewport > :not(#cell-inspector, #director-audit-panel):has(~ :is(#cell-inspector, #director-audit-panel):not(.hidden)),
-  #app #map-viewport > :is(#cell-inspector, #director-audit-panel):not(.hidden) ~ :not(#cell-inspector, #director-audit-panel) { display: none; }
+  #app #map-viewport.inspection-open > :not(#cell-inspector, #director-audit-panel) { display: none; }
   #app #map-viewport :is(#cell-inspector, #director-audit-panel) {
     position: relative;
     inset: auto;
@@ -1134,7 +1129,7 @@ body {
 
 /* =============================================================== library == */
 /* The desk: a quiet chart under the greeting, a compass in the corner. */
-:where(:root):not(:has(> .scene-page)) {
+:where(:root):not(.scene-document) {
   --compass-rose: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' fill='none' stroke='%23dfb45f' stroke-width='1'><circle cx='100' cy='100' r='92' opacity='.35'/><circle cx='100' cy='100' r='70' opacity='.25'/><circle cx='100' cy='100' r='6' opacity='.6'/><path d='M100 8v184M8 100h184' opacity='.25'/><path d='M100 20 108 92 100 100 92 92zM100 180 92 108 100 100 108 108zM20 100 92 92 100 100 92 108zM180 100 108 108 100 100 108 92z' fill='%23dfb45f' opacity='.45'/><path d='M100 20 100 100 92 92zM100 180 100 100 108 108zM20 100 100 100 92 108zM180 100 100 100 108 92z' fill='%23dfb45f' opacity='.75'/><path d='M43 43 96 96M157 43 104 96M43 157 96 104M157 157 104 104' opacity='.35'/></svg>");
 }
 }
@@ -1237,12 +1232,12 @@ body {
 /* ======================================================== theme parity == */
 /* Fields read from one pair of tokens so Parchment Light can lift them to
    paper instead of sinking them into the darkest surface. */
-:where(:root):not(:has(> .scene-page)) { --field-bg: var(--bg-sunken); --field-shadow: inset 0 1px 0 rgba(0,0,0,.2); --tip-shadow: 0 10px 30px -8px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.25); --field-pad-left: 10px; --field-pad-right: 10px; }
+:where(:root):not(.scene-document) { --field-bg: var(--bg-sunken); --field-shadow: inset 0 1px 0 rgba(0,0,0,.2); --tip-shadow: 0 10px 30px -8px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.25); --field-pad-left: 10px; --field-pad-right: 10px; }
 }
 
 @layer theme {
 
-:where(:root):not(:has(> .scene-page))[data-app-theme="parchment-light"] {
+:where(:root):not(.scene-document)[data-app-theme="parchment-light"] {
   --field-bg: var(--bg-panel);
   --field-shadow: inset 0 1px 0 rgba(60,46,24,.04);
   --tip-shadow: 0 10px 30px -8px rgba(60,46,24,.35), 0 0 0 1px rgba(60,46,24,.12);
@@ -1594,7 +1589,7 @@ body {
 }
 #app .travel-zoom button:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }
 #app .travel-map-empty { z-index: 2; }
-#app .travel-map:has(#travel-map-image[src]) .travel-map-empty { display: none; }
+#app .travel-map.map-loaded .travel-map-empty { display: none; }
 #app .travel-map .travel-route-start, #app .travel-map .travel-route-end { r: calc(7px / var(--travel-zoom, 1)); stroke-width: calc(2px / var(--travel-zoom, 1)); }
 #app #tab-studio #generated-map-library .map-category-btn { text-transform: none; letter-spacing: 0; font-size: var(--text-sm); font-weight: 550; }
 /* The route keeps its width on screen as the stage zooms (a non-scaling
@@ -1791,7 +1786,7 @@ body.cmdk-open > .ui-tip { display: none; }
 #app .map-minimap.is-whole .map-minimap-frame { box-shadow: 0 0 0 1px var(--dock-shadow-ink); background: transparent; }
 #app .map-minimap-hint { position: absolute; left: 10px; bottom: 8px; color: var(--dock-ink-3); font-size: var(--text-2xs); opacity: 0; transition: opacity var(--dur-1); pointer-events: none; }
 #app .map-minimap:hover .map-minimap-hint { opacity: 1; }
-#app #map-viewport:has(.cell-inspector:not(.hidden), .region-explorer:not(.hidden), .climate-lab-panel:not(.hidden), .weather-year-panel:not(.hidden), .erosion-lab-panel:not(.hidden), .coast-lab-panel:not(.hidden), .director-audit-panel:not(.hidden), .lore-feature-card:not(.hidden)) .map-minimap { display: none; }
+#app #map-viewport.minimap-obscured .map-minimap { display: none; }
 
 /* --- split view --------------------------------------------------------- */
 #app .map-split-img {
@@ -1831,8 +1826,8 @@ body.cmdk-open > .ui-tip { display: none; }
 #app .map-split-pick { min-height: 24px; height: 24px; padding: 0 22px 0 6px; border: 0; background-color: transparent; box-shadow: none; color: var(--dock-ink); font-weight: 600; font-size: var(--text-sm); background-position: right 4px center; }
 #app .map-split-pick option { background: var(--dock-bg-panel); }
 /* The world card and planet sit where the labels want to be; nudge them. */
-#app #tab-studio .studio-layout:has(.map-split-labels:not([hidden])) #world-context-panel,
-#app #tab-studio .studio-layout:has(.map-split-labels:not([hidden])) #world-planet { top: 100px; }
+#app #tab-studio .studio-layout.split-active #world-context-panel,
+#app #tab-studio .studio-layout.split-active #world-planet { top: 100px; }
 
 /* --- time strip --------------------------------------------------------- */
 #app .map-timeline-frame { position: absolute; z-index: 2; object-fit: fill; pointer-events: none; opacity: .92; mix-blend-mode: normal; }
@@ -2091,7 +2086,7 @@ body.cmdk-open > .ui-tip { display: none; }
   }
   #app #tab-studio #map-resolution-badge span:not(.map-resolution-line):not([hidden]) { top: auto; bottom: calc(100% + 8px); left: 0; transform: none; }
   #app #map-viewport.has-timeline #map-resolution-badge { transform: translateY(-118px); }
-  #app #tab-studio .studio-layout:has(.map-split-labels:not([hidden])) #map-resolution-badge { bottom: 64px; }
+  #app #tab-studio .studio-layout.split-active #map-resolution-badge { bottom: 64px; }
 }
 
 }
@@ -2444,7 +2439,7 @@ body.cmdk-open > .ui-tip { display: none; }
 #app .advisor-rung-link { width: 10px; height: 1px; background: var(--dock-line-strong); }
 #app .advisor-more { display: flex; flex-wrap: wrap; gap: 6px; }
 #app .advisor-empty { margin: 0; font: 450 var(--text-sm)/1.4 var(--sans); color: var(--dock-ink-3); }
-#app #map-viewport:has(.planet-advisor-panel:not(.hidden)) .map-minimap { display: none; }
+#app #map-viewport.advisor-open .map-minimap { display: none; }
 
 /* --- measured shapes ----------------------------------------------------- */
 #app .measure-area-fill { fill: rgba(242, 200, 109, .16); stroke: none; pointer-events: none; }
@@ -2502,7 +2497,7 @@ body.flat-world-open #app .map-grid-overlay { overflow: hidden; }
    max-width: calc(100% - var(--space-2) * 3 - var(--world-planet-pill-width, 0px));
  }
  /* The resolution line shares that row; its tail showed past the card. */
- body:not(.continent-map-open) #app #tab-studio #map-viewport:has(> .map-grid-card:not([hidden], .continent-grid)) > .map-dock-resolution { visibility: hidden; }
+ body:not(.continent-map-open) #app #tab-studio #map-viewport.world-grid-open > .map-dock-resolution { visibility: hidden; }
  /* The Lines popover is a sheet over the map's bottom bars (map-extras.js
     sets its foot at the map's own), not a drop-down over the picture: a
     phone's map is barely taller than the popover, and the tropics' names
@@ -2591,7 +2586,7 @@ body.flat-world-open #app .map-grid-overlay { overflow: hidden; }
   font: 600 var(--text-xs)/1.4 var(--sans); text-decoration: underline;
 }
 #app .map-grid-link:disabled, #app .map-grid-mode:disabled { opacity: .5; cursor: default; }
-#app #map-viewport:has(.planet-advisor-panel:not(.hidden), .region-explorer:not(.hidden), .climate-lab-panel:not(.hidden), .weather-year-panel:not(.hidden), .erosion-lab-panel:not(.hidden), .coast-lab-panel:not(.hidden), .director-audit-panel:not(.hidden)) .map-grid-card { display: none; }
+#app #map-viewport.grid-obscured .map-grid-card { display: none; }
 
 /* --- build timings ------------------------------------------------------- */
 #app .build-timings { margin: 10px 0 var(--space-3); }
@@ -4149,7 +4144,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 #app #tab-studio #map-view-name:empty { display: none; }
 /* The open library already names the active drawing in its own heading and
    selected row. Keep this compact label only for the closed-library state. */
-#app #tab-studio .studio-layout:has(#generated-map-library:not(.is-panel-collapsed)) #map-view-name { display: none; }
+#app #tab-studio .studio-layout.layer-browser-open #map-view-name { display: none; }
 
 /* captions: every instrument's head is a condensed small-cap line on a rule */
 #app #tab-studio #world-planet .panel-head,
@@ -4926,7 +4921,7 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 @media (min-width: 900px) {
 @layer components {
 
-  #app #tab-studio .studio-layout:has(#generated-map-library:not(.is-panel-collapsed)) .map-panel > .map-head,
+  #app #tab-studio .studio-layout.layer-browser-open .map-panel > .map-head,
   #app #tab-studio .map-panel > .map-head { right: 22px; flex-wrap: nowrap; }
 }
 

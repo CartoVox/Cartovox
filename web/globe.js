@@ -1241,6 +1241,9 @@ class PlanetGlobe {
     if (mode === 'disks' && this.options.disks === false) return;
     this.mode = mode === 'disks' ? 'disks' : 'sphere';
     this.container?.classList.toggle('two-disks', this.mode === 'disks');
+    const planet = this.container?.closest?.('#world-planet');
+    planet?.classList.toggle('planet-disks', this.mode === 'disks');
+    planet?.closest('.studio-layout')?.classList.toggle('planet-disks', this.mode === 'disks');
     this._syncModeButton();
     this._syncSpinButton?.();
     this.onResize();

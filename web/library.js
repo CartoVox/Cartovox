@@ -772,6 +772,7 @@
       const facts = continueFacts(world);
       // The last world's picture shape goes with it; this one's is read as it draws.
       section.style?.removeProperty?.('--continue-aspect');
+      section.classList?.toggle?.('book-cover', Boolean(cover.book));
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
                 data-world-shape="${escapeHtml(cover.shape || 'globe')}"

@@ -166,7 +166,11 @@
     host.addEventListener('pointerleave', () => { pointer = null; refresh(); });
     overview.listen(refresh, refresh);
     overlay(host, item)(refresh);
-    return visible => { item.hidden = !visible; refresh(); };
+    return visible => {
+      item.hidden = !visible;
+      item.parentElement?.classList.toggle('rulers-on', visible);
+      refresh();
+    };
   }
   function editing(shell, {rail, layers, overview, target, dismissMenu}) {
     const launcher = document.createElement('button');

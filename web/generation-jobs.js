@@ -291,6 +291,7 @@
       el.root.classList.toggle('is-failed', job.status === 'failed');
       el.root.classList.toggle('is-done', job.status === 'completed');
       body?.classList.add('has-generation-dock');
+      body?.classList.toggle('quiet-generation', quiet);
 
       el.open.textContent = copy.openLabel;
       // A queued job says what it waits behind and how long, not "0%".

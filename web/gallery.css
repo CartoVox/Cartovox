@@ -62,7 +62,7 @@
 
 /* The opening wall: one shelf per world, its best sheet large beside one
    card per kind. The grid gives way to a column of shelves. */
-.gallery-grid:has(> .gallery-shelf) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+.gallery-grid.grouped { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
 .gallery-shelf { display: grid; gap: var(--space-3); min-width: 0; }
 .gallery-shelf-head {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3);
@@ -75,7 +75,7 @@
   display: grid; gap: var(--space-4); align-items: start;
   grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
 }
-.gallery-shelf-body:not(:has(.gallery-shelf-kinds)) { grid-template-columns: minmax(0, 1fr); max-width: 56rem; }
+.gallery-shelf-body:not(.has-kinds) { grid-template-columns: minmax(0, 1fr); max-width: 56rem; }
 .gallery-shelf-kinds {
   display: grid; gap: var(--space-3);
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

@@ -90,6 +90,7 @@
         image.alt = t('Edited');
       } else image.removeAttribute('src');
       node('create-choose').classList.toggle('shape-edited', Boolean(edited));
+      node('tab-explorer')?.classList?.toggle('has-edited-shape', Boolean(edited));
     }
 
     function close(direction) {

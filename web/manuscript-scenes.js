@@ -769,6 +769,7 @@
       if (filters) filters.hidden = view.outlineMode !== 'plotlines';
       hub.renderOutlineFilters?.();
       el(ids.main)?.classList?.toggle?.('ms-outline-open', view.outlineOpen);
+      el('manuscript-layout')?.classList?.toggle?.('ms-outline-open', view.outlineOpen);
       if (toggle) {
         toggle.setAttribute?.('aria-pressed', view.outlineOpen ? 'true' : 'false');
         toggle.classList?.toggle?.('active', view.outlineOpen);

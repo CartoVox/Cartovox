@@ -204,7 +204,7 @@
      to the viewport survive the switch and return with the band's map. A
      band's continent or region map opened over the System view (World
      overview, Find places) is that band's map: it keeps its dock. */
-  body.ring-system-view-open:not(.continent-map-open) #app #tab-studio #map-viewport:has(> #ring-system-view:not([hidden])) > :is(
+  body.ring-system-view-open:not(.continent-map-open) #app #tab-studio #map-viewport > :is(
     .map-hud, .map-tile-progress, .map-dock-resolution, .map-dock-switch, .map-grid-labels,
     .map-grid-card, .map-split-divider, .map-split-labels
   ) {

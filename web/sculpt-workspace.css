@@ -218,14 +218,14 @@
   #tab-studio .studio-layout[data-world-pinned] {
     --sculpt-workbench-width: var(--world-workbench-width);
   }
-  #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready.is-minimized) {
+  #tab-studio .studio-layout.sculpt-minimized {
     --sculpt-dock-width: var(--sculpt-rail-width);
   }
   /* A pinned rail keeps its companion beside it rather than a workbench away. */
-  #tab-studio .studio-layout[data-world-pinned]:has(#editor-toolbar.sculpt-workspace-ready.is-world-pinned.is-minimized[open]) {
+  #tab-studio .studio-layout[data-world-pinned].sculpt-pinned-minimized {
     --world-pinned-slot-width: var(--sculpt-rail-width);
   }
-  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) #map-container {
+  #app #tab-studio .studio-layout.sculpt-open #map-container {
     /* The palette floats over the lit terrain. Opening its controls leaves
        the brush, terrain and projected map on the same full-size stage. */
     left: 0;
@@ -234,7 +234,7 @@
      column the plate is too narrow to share with it, so the card steps
      aside, as it does below 900px; a folded planet's pill keeps its place,
      and the card returns with the rail or when Sculpt closes. */
-  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)) #world-planet:not(.is-folded) {
+  #app #tab-studio .studio-layout.sculpt-expanded #world-planet:not(.is-folded) {
     display: none;
   }
   #editor-toolbar .sculpt-workarea,
@@ -242,10 +242,10 @@
     grid-template-columns: min(14rem, 55%) minmax(0, 1fr);
   }
   /* Biome names need a wider field when the palette shares a narrow dock. */
-  #editor-toolbar .sculpt-workarea:has([data-sculpt-control="biome"]:not([hidden])) {
+  #editor-toolbar .sculpt-workarea.biome-controls {
     grid-template-columns: min(14rem, 45%) minmax(0, 1fr);
   }
-  #editor-toolbar .sculpt-scroll-content:has([data-sculpt-control="biome"]:not([hidden])) {
+  #editor-toolbar .sculpt-scroll-content.biome-controls {
     padding-inline: var(--space-2);
   }
   /* Docked, not floating: the column is part of the stage, so it drops the
@@ -349,23 +349,23 @@
   #editor-toolbar #btn-minimize-sculptor { min-height: 30px; height: auto; }
   /* Reserve usable settings space below the map, including at larger text
      sizes. Both the plate and workbench use this same boundary. */
-  #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready) {
+  #tab-studio .studio-layout.sculpt-ready {
     --world-sculpt-stage: clamp(150px, calc(100% - var(--world-readout-clearance,
       var(--world-bar-clearance, 112px)) - var(--sculpt-controls-reserve, 340px)), 300px);
   }
   /* A grid's automatic minimum otherwise lets the image keep its intrinsic
      height behind the workbench when larger text makes the map band shorter. */
-  #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) #map-container {
+  #tab-studio .studio-layout.sculpt-open #map-container {
     grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
   }
-  #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) #active-map-img {
+  #tab-studio .studio-layout.sculpt-open #active-map-img {
     min-width: 0; min-height: 0;
   }
 }
 @media (max-width: 620px) {
   /* Reserve enough of the shared height for a complete tool below the
      sticky picker and for the preview beside it at enlarged text sizes. */
-  #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready) {
+  #tab-studio .studio-layout.sculpt-ready {
     --sculpt-controls-reserve: 286px;
   }
   #editor-toolbar .sculpt-tool-picker { padding-block: var(--space-2); }

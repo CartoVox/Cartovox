@@ -273,6 +273,7 @@
       mode = value;
       panel.hidden = mode === 'plan';
       viewport.hidden = mode === 'iso';
+      viewport.closest('.scene-canvas-column')?.classList.toggle('plan-hidden', viewport.hidden);
       // The canvas column is a sticky, screen-high box built for the plan
       // alone; with the picture beside it, it becomes an ordinary column.
       viewport.parentElement?.classList.toggle('has-iso', mode !== 'plan');

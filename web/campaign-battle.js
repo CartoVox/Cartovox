@@ -453,6 +453,7 @@
       const battle = author ? battleOnShow() : null;
       const host = node('campaign-battle-result');
       host.classList.toggle('hidden', !battle);
+      host.parentElement?.classList.toggle('result-open', Boolean(battle));
       host.innerHTML = battle ? resultMarkup(battle, !shown?.battle) : '';
     }
 

@@ -187,6 +187,7 @@
           <div id="le-arms-more-list" class="le-arms-more-list"></div>
         </details>`;
       realm.after(group);
+      group.closest?.('.lore-editor-body')?.classList.add('has-arms');
       doc.defaultView?.addEventListener?.('atlas:interface-language-changed', () => {
         if (shownArms) showBlazon(shownArms);
         if (current && data) {

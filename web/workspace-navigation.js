@@ -116,6 +116,7 @@
         btn.classList.add('active');
         const targetView = doc.getElementById(`tab-${tabId}`);
         if (targetView) targetView.classList.add('active');
+        if (doc.body?.dataset) doc.body.dataset.activeTab = tabId;
         onTabShown(tabId);
 
         if (tabId === 'studio') {
@@ -194,6 +195,7 @@
         const target = doc.getElementById(`tab-${tabId}`);
         const held = doc.activeElement;
         if (target) target.classList.add('active');
+        if (doc.body?.dataset) doc.body.dataset.activeTab = tabId;
         onTabShown(tabId);
         keepFocusInView(target, held);
         // Settlement Studio and the GM table both belong to Scenes.

@@ -304,10 +304,10 @@
   /* Like Read, the Outline owns the page below the strip while open; Back
      restores the rail and the panel bar (the panels lie under the Outline
      meanwhile, so their tabs would open nothing). */
-  .manuscript-layout:has(#manuscript-main.ms-outline-open) {
+  .manuscript-layout.ms-outline-open {
     grid-template-rows: minmax(0, 1fr);
   }
-  .manuscript-layout:has(#manuscript-main.ms-outline-open) .manuscript-rail {
+  .manuscript-layout.ms-outline-open .manuscript-rail {
     display: none;
   }
   #app #manuscript-main.ms-outline-open .write-panel-bar { display: none; }

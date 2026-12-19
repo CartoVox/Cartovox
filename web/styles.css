@@ -3963,7 +3963,7 @@ g.plate-mark * { vector-effect: none; }
   line-height: 1.35;
 }
 .map-measure-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 6px; }
-.map-measure-panel:has(.map-measure-saved:not([hidden])) { flex-wrap: wrap; }
+.map-measure-panel.has-saved { flex-wrap: wrap; }
 .map-measure-saved { flex: 1 0 100%; min-width: 0; }
 .map-measure-saved[hidden] { display: none; }
 .map-measure-saved-head {
@@ -10218,7 +10218,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   }
   /* Collapsed means gone, not a stub bar: the toolbar button is its handle. */
   /* While the library is open the head steps aside rather than hiding beneath. */
-  #tab-studio .studio-layout:has(#generated-map-library:not(.is-panel-collapsed))
+  #tab-studio .studio-layout.layer-browser-open
     .map-panel > .map-head { right: min(404px, calc(82vw + 12px)); }
 
   /* The world's own card: who this is, how healthy it is, and the globe.
@@ -10463,7 +10463,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   #tab-studio #world-planet .globe-viewport { min-height: 208px; }
   /* Two disks side by side want twice the width, so the card widens to
      keep each hemisphere the size the sphere was instead of halving it. */
-  #tab-studio #world-planet:has(.globe-viewport.two-disks) { width: min(512px, calc(100% - 24px)); }
+  #tab-studio #world-planet.planet-disks { width: min(512px, calc(100% - 24px)); }
   #tab-studio #world-planet .globe-viewport.two-disks { min-height: 0; }
   #tab-studio #world-planet .measurements { margin-top: 6px; }
   /* Capped, so what stacks beneath it starts at a known offset rather than
@@ -10521,8 +10521,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
     border-bottom: 1px solid var(--line);
   }
   /* While one is open the head steps aside, as it does for the library. */
-  #tab-studio .studio-layout:has(.sculptor[open]:not(.is-minimized)) .map-panel > .map-head,
-  #tab-studio .studio-layout:has(#render-studio[open]) .map-panel > .map-head {
+  #tab-studio .studio-layout.editor-expanded .map-panel > .map-head,
+  #tab-studio .studio-layout.render-open .map-panel > .map-head {
     right: min(404px, calc(82vw + 12px));
   }
   #tab-studio .workbench-toggle[aria-expanded="true"] {
@@ -11098,7 +11098,7 @@ div.manuscript-checks-item p { margin: 0; }
     overscroll-behavior: contain;
     scroll-padding-block-end: 72px;
   }
-  #tab-explorer.active:has(#creation-checklist:not([hidden])) > .create-workspace {
+  #tab-explorer.active.checklist-open > .create-workspace {
     flex: 0 0 auto;
     min-height: 100%;
   }
@@ -11360,8 +11360,8 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 /* Measuring is a mode. The reading key and the hover reading share the
    bottom-left corner with the measurement readout, so they step aside until
    the tool is closed rather than being painted underneath it. */
-#tab-studio:has(#map-measure-panel:not(.hidden)) #map-layer-legend,
-#tab-studio:has(#map-measure-panel:not(.hidden)) .map-reading-chip { display: none; }
+#tab-studio.measure-open #map-layer-legend,
+#tab-studio.measure-open .map-reading-chip { display: none; }
 
 /* ---- blank canvas: raise a world out of an empty ocean ------------------- */
 #world-canvas { z-index: 400; }
@@ -12579,7 +12579,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .campaign-token-option { display: inline-flex; gap: 6px; align-items: center; font-size: var(--text-base); }
 .hotspot-area-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: var(--space-1) 0 var(--space-2); }
 .hotspot-editor.is-outlining > :not(.hotspot-area-tools):not([role="status"]) { display: none; }
-#app #map-viewport .lore-feature-card:has(.hotspot-editor.is-outlining) { height: auto; min-height: 0; bottom: auto; }
+#app #map-viewport .lore-feature-card.hotspot-outlining { height: auto; min-height: 0; bottom: auto; }
 /* A hotspot drawn as an area: its outline, clickable like its pin; while a
    hotspot is being placed, clicks go through it to the map. */
 .regional-hotspot-area { --marker-colour: #f2c14e; }
@@ -12895,14 +12895,14 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 /* With the world's picture above it, the log takes the room left under the
    picture, down to a few lines, instead of running on under the window's
    foot: a finished build's last lines were hidden below "Open the map". */
-.modal-body:has(> .generation-preview:not(.hidden)) {
+.modal-body.showing-preview {
   display: flex; flex-direction: column;
 }
 /* No `:has()` on this one: a `:has(...) > *` rule makes Chromium restyle
    every :has() subtree on each change (tests/test_css_has_invalidation.py).
    flex-shrink does nothing while the body is a plain block. */
 #generation-modal .modal-body > * { flex-shrink: 0; }
-.modal-body:has(> .generation-preview:not(.hidden)) > .log-terminal {
+.modal-body.showing-preview > .log-terminal {
   flex: 1 1 300px; height: auto; min-height: 140px;
 }
 /* A sculpt rebuilt locally (editor.js setBesideMap): the progress is a card

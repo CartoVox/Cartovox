@@ -162,6 +162,7 @@
       let workshopObserver = null;
       let paneObserver = null;
       let paneMutations = null;
+      const layoutObservers = [];
       let paneFrame = 0;
       let pendingPath = null;
       // Which of Import/Draw's two steps the shared stage shows, or null
@@ -648,6 +649,7 @@
         const leaving = stageNamed(before);
         if (leaving && !leaving.hidden) stageScroll[before] = leaving.scrollTop;
         if (host) host.dataset.createView = name;
+        if (doc.body?.dataset) doc.body.dataset.createView = name;
         for (const stage of stages()) stage.hidden = stage.dataset.createStage !== name;
         const arriving = stageNamed(name);
         if (arriving) arriving.scrollTop = stageScroll[name] || 0;
@@ -1724,6 +1726,41 @@
         paneFrame = win.requestAnimationFrame?.(shadePanes) || 0;
         if (!paneFrame) shadePanes();
       }
+      // Watch the owning controls only. In particular, candidate images,
+      // changes in the preview and the generation log are not layout state.
+      function reflectLayout() {
+        if (!win.MutationObserver) return;
+        const watch = (id, change, options = { attributes: true, attributeFilter: ['hidden'] }) => {
+          const source = node(id);
+          if (!source) return;
+          const sync = () => change(source);
+          const watcher = new win.MutationObserver(sync);
+          layoutObservers.push(watcher);
+          watcher.observe(source, options);
+          sync();
+        };
+        const classes = { attributes: true, attributeFilter: ['class', 'hidden'] };
+        watch('creation-checklist', list => tab().classList.toggle('checklist-open', !list.hidden));
+        watch('create-earth-card', earth => {
+          tab().classList.toggle('earth-open', !earth.hidden);
+          node('create-stage-describe')?.classList.toggle('earth-open', !earth.hidden);
+        });
+        watch('history-editor-closed', empty => empty.closest('.history-layout')?.classList.toggle(
+          'history-closed', !empty.hidden && !empty.classList.contains('hidden')), classes);
+        watch('create-choose-neighbours', row => row.closest('.create-choose-main')?.classList.toggle(
+          'neighbours-hidden', row.hidden));
+        watch('candidate-detail', card => card.closest('.candidate-rail')?.classList.toggle(
+          'detail-set', card.dataset.detail === 'set'), { attributes: true, attributeFilter: ['data-detail'] });
+        for (const id of ['seed-grid', 'import-choices-grid']) {
+          watch(id, grid => grid.classList.toggle('candidates-loading',
+            Boolean(grid.querySelector('.candidate-search-loading'))), { childList: true });
+        }
+        watch('build-next-steps', steps => node('generation-modal')?.classList.toggle(
+          'next-steps-open', !steps.classList.contains('hidden')), classes);
+        watch('generation-preview', preview => preview.parentElement.classList.toggle(
+          'showing-preview', !preview.classList.contains('hidden')), classes);
+      }
+
       function paneEdges() {
         const panes = [...(tab()?.querySelectorAll('.create-frame-pane') || [])];
         for (const pane of panes) listen(pane, 'scroll', queuePanes, { passive: true });
@@ -1777,6 +1814,7 @@
           doors?.setAttribute('aria-label', t('Begin from your own geography'));
           queueBrief();
         });
+        reflectLayout();
         paneEdges();
         return controller;
       }
@@ -1802,6 +1840,7 @@
         workshopObserver = null;
         paneObserver?.disconnect?.();
         paneObserver = null;
+        for (const watcher of layoutObservers.splice(0)) watcher.disconnect();
         paneMutations?.disconnect?.();
         paneMutations = null;
         if (paneFrame) win.cancelAnimationFrame?.(paneFrame);

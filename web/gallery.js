@@ -288,7 +288,7 @@
             <span>${escapeHtml(summary)}</span>
             ${every}
           </header>
-          <div class="gallery-shelf-body">${hero}${kinds ? `<div class="gallery-shelf-kinds">${kinds}</div>` : ''}</div>
+          <div class="gallery-shelf-body${kinds ? ' has-kinds' : ''}">${hero}${kinds ? `<div class="gallery-shelf-kinds">${kinds}</div>` : ''}</div>
         </section>`;
       }).join('');
     }
@@ -324,6 +324,7 @@
           : worlds === 1 ? t('{total} sheets across 1 world', { total })
           : t('{total} sheets across {worlds} worlds', { total, worlds });
       }
+      grid.classList.toggle('grouped', Boolean(visible.length && grouped()));
       if (!total) {
         grid.innerHTML = `<div class="empty-state"><p>${escapeHtml(t('No drawn sheets yet. Generate a world with Atlas checked, or draw an atlas for a saved world from its Atlas tab, and it appears here.'))}</p></div>`;
         return;

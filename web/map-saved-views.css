@@ -57,10 +57,10 @@
      and this second row took 44 px of a band that was 94 px tall: the whole
      world drew 104x50 px at 390x844. Saved views and Find places step aside
      with the globe until the Sculptor closes. */
-  :where(body.world-workspace-ready) #tab-studio .studio-layout:has(#editor-toolbar[open]) {
+  :where(body.world-workspace-ready) #tab-studio .studio-layout.editor-open {
     --world-drawer-top: calc(var(--world-workspace-top) + var(--world-task-rail-height) + 8px);
   }
-  :where(body.world-workspace-ready) #tab-studio .studio-layout:has(#editor-toolbar[open]) .world-task-saved-tools {
+  :where(body.world-workspace-ready) #tab-studio .studio-layout.editor-open .world-task-saved-tools {
     display: none;
   }
 }

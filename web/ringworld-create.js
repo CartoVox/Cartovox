@@ -1196,6 +1196,7 @@
       detailNote.hidden = !globe.value;
       detailNote.textContent = detailNote.hidden ? '' : t('Candidates are a quick preview from the globe’s saved cells. Building reads the globe again at the ring’s own detail along the belt, so coasts come out finer.');
       pickerHost.hidden = !globe.value || !picker;
+      pickerHost.parentElement?.classList.toggle('picking', !pickerHost.hidden);
       // A wrapped globe's saved node also shifts its seam.
       const fold = picker?.update({offsets: globe.value && !wrapped ? bends(pathOffsets.value) : [], globe: globe.value, mode: globeMode.value, inclination: inclination.valueAsNumber,
         node: wrapped ? saved.ring_node_deg || 0 : node.valueAsNumber, phase: phase.valueAsNumber,

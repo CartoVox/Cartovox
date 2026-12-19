@@ -81,7 +81,7 @@
    map's own tiles have not come yet (continent-maps.js takeOver). */
 #app .continent-stage[data-handoff-under] { background: transparent; }
 /* ... its ground only: the World map's own resolution line stays behind. */
-#app #map-viewport:has(> .continent-stage[data-handoff-under]) > .map-dock-resolution { visibility: hidden; }
+#app #map-viewport.continent-under > .map-dock-resolution { visibility: hidden; }
 #app .continent-canvas {
   display: block; width: 100%; height: 100%;
   cursor: grab; touch-action: none;
@@ -760,7 +760,7 @@ body.disc-world-open #app .export-disc-note { display: block; }
    over the map, and the folded Planet pill sat on its close button: the
    pill gives way while a panel is open, as it does for the cell inspector. */
 @media (max-width: 899px) {
-  body.continent-map-open #app #tab-studio .studio-layout:has(.continent-panel:not([hidden])) #world-planet {
+  body.continent-map-open #app #tab-studio .studio-layout.continent-panel-open #world-planet {
     display: none;
   }
 }

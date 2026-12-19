@@ -118,6 +118,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
       const on = isFull();
       authoring.classList.toggle('is-fullscreen', on);
       document.body.classList.toggle('scene-canvas-fullscreen', on);
+      document.documentElement.classList.toggle('scene-canvas-fullscreen', on);
       full.setAttribute('aria-pressed', String(on));
       const word = full.querySelector('span'), key = on ? 'Exit fullscreen' : 'Fullscreen';
       word.dataset.i18n = key; word.textContent = t(key);
@@ -308,6 +309,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   function syncPage() {
     const editing = !editor.hidden;
     document.body.classList.toggle('scene-desk-open', editing);
+    document.documentElement.classList.toggle('scene-desk-open', editing);
     if (editing) {
       header.append(globalActions);
       footer.append(node('scene-status'));

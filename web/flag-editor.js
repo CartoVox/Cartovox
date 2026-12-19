@@ -48,7 +48,11 @@
           <div class="realm-design-exports"><span data-i18n="Download flag">Download flag</span><div class="btn-row"><button type="button" id="le-flag-svg" class="btn btn-ghost btn-sm" data-i18n="Export SVG">Export SVG</button><button type="button" id="le-flag-png" class="btn btn-ghost btn-sm" data-i18n="Export PNG">Export PNG</button></div></div>
           <p id="le-flag-status" class="side-note realm-design-status" role="status"></p>
         </div></div>`;
-      host.after(group);group.addEventListener('toggle',()=>{if(group.open)load();});
+      host.after(group);
+      group.addEventListener('toggle', () => {
+        group.closest?.('.lore-editor-body')?.classList.toggle('flag-open', group.open);
+        if (group.open) load();
+      });
       // A field reached by Tab under the footer that stays in view is
       // scrolled clear of it (the desk's scroll-padding, compendium-workspace.css).
       group.addEventListener('focusin',event=>{

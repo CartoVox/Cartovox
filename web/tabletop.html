@@ -103,7 +103,7 @@
   <div class="btn-row"><a id="tabletop-scenes" class="btn btn-ghost" href="/scene-studio.html" data-i18n="All scenes">All scenes</a><button id="tabletop-players" class="btn btn-primary" disabled data-i18n="Open player window">Open player window</button><button id="tabletop-invite-open" class="btn btn-secondary" disabled aria-expanded="false" aria-controls="tabletop-invite" data-i18n="Invite players">Invite players</button><button id="tabletop-reload" class="btn btn-ghost" data-i18n="Reload saved table">Reload saved table</button></div>
 </header>
 <main class="tabletop-layout">
-  <section class="tabletop-map-area" aria-label="Encounter map" data-i18n-attrs="aria-label">
+  <section class="tabletop-map-area empty-table" aria-label="Encounter map" data-i18n-attrs="aria-label">
     <nav class="tabletop-tools" id="tabletop-tools" aria-label="Map tools" data-i18n-attrs="aria-label">
 <!-- Four groups of icon tools; each names itself in a tip on hover and
      focus, with what it does under the name (tabletop.css .tabletop-tip). -->
@@ -137,7 +137,7 @@
       <label data-i18n="Pen">Pen<input id="tabletop-pen-color" type="color" value="#e8473c"></label>
 </div>
     </nav>
-    <div id="tabletop-board" role="application" tabindex="0" aria-label="Tabletop map. Drag tokens to move them. Drag the background to pan; scroll to zoom. Arrow keys move the selected token." data-i18n-attrs="aria-label">
+    <div id="tabletop-board" class="empty-table" role="application" tabindex="0" aria-label="Tabletop map. Drag tokens to move them. Drag the background to pan; scroll to zoom. Arrow keys move the selected token." data-i18n-attrs="aria-label">
       <div id="tabletop-sheet" hidden><img id="tabletop-map" alt="Saved encounter map" data-i18n-attrs="alt" draggable="false"><canvas id="tabletop-templates" aria-hidden="true"></canvas><canvas id="tabletop-drawings" aria-hidden="true"></canvas><canvas id="tabletop-fog" aria-hidden="true"></canvas><div id="tabletop-pins"></div><div id="tabletop-tokens"></div><div id="tabletop-pings" aria-hidden="true"></div><div id="tabletop-door-markers"></div><canvas id="tabletop-guide" aria-hidden="true"></canvas></div>
       <div id="tabletop-empty"><h2 data-i18n="Bring your world to the table">Bring your world to the table</h2><p data-i18n="Choose a saved scene above. Interiors, caves, settlement plans and imported maps are ready to play.">Choose a saved scene above. Interiors, caves, settlement plans and imported maps are ready to play.</p><button type="button" id="tabletop-battle-map" class="btn btn-primary" hidden title="Lays out the ground where the campaign's party stands, in the season on its clock: trees, rock, water and a town's houses" data-i18n="Make a battle map here" data-i18n-attrs="title">Make a battle map here</button><a class="btn btn-secondary" href="/scene-studio.html" data-i18n="Create or import a scene">Create or import a scene</a></div>
     </div>

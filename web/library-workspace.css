@@ -190,7 +190,7 @@
    fitPictureAspect), so no empty margins stand either side of it, and the
    dossier takes the rest of the width. */
 #app .library-continue { container: library-continue / inline-size; --continue-aspect: 2; }
-#app .library-continue:has(.library-continue-media.has-book-cover) { --continue-aspect: .72; }
+#app .library-continue.book-cover { --continue-aspect: .72; }
 @media (min-width: 900px) {
   #app .library-continue {
     --continue-band: clamp(260px, 30vh, 340px);

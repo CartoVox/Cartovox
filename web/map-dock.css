@@ -18,17 +18,17 @@
 /* A class key keeps one stable footprint whether its class list is shown or
    hidden. Collapsing the list must not return the hover reading to the narrow
    default column and clip the place description above it. */
-#app #tab-studio .map-dock-layout:has(#map-layer-legend.is-interactive) {
+#app #tab-studio .map-dock-layout.interactive-key {
   grid-template-columns: minmax(0, 1fr);
 }
-#app #tab-studio .map-dock-readout:has(#map-layer-legend.is-interactive) {
+#app #tab-studio .map-dock-readout.interactive-key {
   width: min(680px, 100%); max-width: min(100%, 34vw);
 }
 /* A class key docks in the map's corner and never reaches its centre: on a
    small screen it opens folded to its title and one line of swatches
    (map-catalog.js mapClassesAreCollapsed), and opened it keeps to the
    corner's third of the width. */
-#app #tab-studio .map-dock-readout:has(#map-layer-legend.is-folded) { width: min(360px, 100%); }
+#app #tab-studio .map-dock-readout.folded-key { width: min(360px, 100%); }
 #app #tab-studio #map-layer-legend.is-folded :is(.map-filter-overlays, .map-reading-note) { display: none; }
 #app #tab-studio #map-layer-legend .map-filter-strip {
   display: flex; flex-wrap: nowrap; gap: 2px; min-width: 0; overflow: hidden;
@@ -38,8 +38,8 @@
 }
 /* An open library owns the right edge. Class controls use the map
    space beside it instead of extending underneath and becoming unclickable. */
-#app #tab-studio .studio-layout:has(#generated-map-library:not(.is-panel-collapsed))
-  .map-dock-readout:has(#map-layer-legend.is-interactive) {
+#app #tab-studio .studio-layout.layer-browser-open
+  .map-dock-readout.interactive-key {
   max-width: min(680px, calc(100% - min(392px, 82vw) - 12px));
 }
 #app #tab-studio .map-dock-readout > #map-layer-legend {
@@ -264,8 +264,8 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
    (styles.css), above the HUD's ambient level of 4; while a dock menu is
    open the HUD rises past them so the popover can be read and clicked, and
    it drops back the moment the menu closes. */
-#app #tab-studio .map-hud:has(.map-dock-menu[open]) { z-index: 13; }
-#app #tab-studio .map-hud:has(#export-dropdown-menu:not(.hidden)) { z-index: 18; }
+#app #tab-studio .map-hud.menu-open { z-index: 13; }
+#app #tab-studio .map-hud.export-open { z-index: 18; }
 
 /* Tool content scrolls beneath a sticky title. The instrument surface is
    deliberately translucent over the map, but the title itself must be an

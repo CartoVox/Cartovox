@@ -37,7 +37,7 @@ export function quickTown(node,t,showSettings){
  }
  node('city-quick-close').onclick=dismiss;
  reopen.onclick=()=>{
-  dismissed=false;card.hidden=false;reopen.hidden=true;
+  dismissed=false;card.hidden=false;card.closest('.city-stage')?.classList.add('quick-open');reopen.hidden=true;
   node('city-empty').hidden=true;
   sites.querySelector('[aria-pressed=true]').focus();
  };
@@ -85,6 +85,7 @@ export function quickTown(node,t,showSettings){
   update(state,busy){
    const blank=!state.doc&&!state.worldId&&node('city-kind').value==='city'&&!node('city-start-world').checked;
    card.hidden=!blank||dismissed||busy;
+   card.closest('.city-stage')?.classList.toggle('quick-open', !card.hidden);
    reopen.hidden=!blank||!dismissed||busy;
    node('city-empty').hidden=!!state.doc||busy||!card.hidden;
    for(const button of card.querySelectorAll('[data-palette]'))button.disabled=!!state.nameBusy;

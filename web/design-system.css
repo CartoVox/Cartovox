@@ -315,7 +315,7 @@
   --icon-line: 1.4px;
 }
 
-:where(:root):not(:has(> .scene-page)) {
+:where(:root):not(.scene-document) {
   /* The studio's headings are the UI sans: one chrome voice. Newsreader
      stays with stories and authored pages; Cinzel keeps the wordmark. */
   --display: var(--sans);
@@ -557,7 +557,7 @@
 }
 
 @layer theme {
-:where(:root):not(:has(> .scene-page))[data-app-theme="parchment-light"] {
+:where(:root):not(.scene-document)[data-app-theme="parchment-light"] {
   --tip-bg: #2a241b;
   --tip-ink: #f7f1e6;
   --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(60,46,24,.09)' stroke-width='1'/></svg>");
@@ -753,16 +753,16 @@
 
 /* The studio's heading voice (--display) and its small furniture. Scene
    Studio keeps its engraved face, as it does in every other theme. */
-:where(:root):not(:has(> .scene-page)):is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) {
+:where(:root):not(.scene-document):is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) {
   --display: var(--serif);
 }
-:where(:root):not(:has(> .scene-page))[data-app-theme="atlas-dark"] {
+:where(:root):not(.scene-document)[data-app-theme="atlas-dark"] {
   --tip-bg: #f3f0e8;
   --tip-ink: #1b1d22;
   --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(255,255,255,.025)' stroke-width='1'/></svg>");
   --map-stage-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'><path d='M0 .5H72M.5 0V72' fill='none' stroke='rgba(214,173,87,.06)' stroke-width='1'/></svg>");
 }
-:where(:root):not(:has(> .scene-page))[data-app-theme="atlas-light"] {
+:where(:root):not(.scene-document)[data-app-theme="atlas-light"] {
   --tip-bg: #161a26;
   --tip-ink: #f6efdf;
   --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(28,40,72,.07)' stroke-width='1'/></svg>");

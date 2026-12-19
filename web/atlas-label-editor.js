@@ -618,6 +618,7 @@
         button.setAttribute('aria-pressed', String(view.editing && hasLabels));
       }
       target.hidden = !(hasKey || (view.editing && hasLabels));
+      target.parentElement?.classList.toggle('key-open', !target.hidden);
       // A control the author is using keeps the focus through the redraw.
       const focused = target.contains(doc.activeElement) ? doc.activeElement.dataset.focus : null;
       target.replaceChildren();

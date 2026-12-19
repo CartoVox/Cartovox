@@ -254,7 +254,10 @@
          phone's map. */
       function syncInstruments(selected) {
         const instruments = doc.getElementById?.('map-measure-instruments');
-        if (instruments) instruments.hidden = false;
+        if (instruments) {
+          instruments.hidden = false;
+          instruments.closest?.('.map-measure-panel')?.classList.add('has-instruments');
+        }
         const armed = Boolean(state.mapMeasureSightArmed);
         doc.querySelectorAll?.('[data-measure-instrument]')?.forEach?.(button => {
           const kind = button.dataset.measureInstrument;
@@ -828,7 +831,10 @@
         const clear = elements.btnMeasureClearAll
           || doc.getElementById?.('btn-measure-clear-all');
         const saved = measurements();
-        if (box) box.hidden = !saved.length;
+        if (box) {
+          box.hidden = !saved.length;
+          box.closest?.('.map-measure-panel')?.classList.toggle('has-saved', !box.hidden);
+        }
         if (clear) clear.disabled = !saved.length || !editable();
         const count = elements.mapMeasureSavedCount
           || doc.getElementById?.('map-measure-saved-count');

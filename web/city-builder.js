@@ -120,6 +120,7 @@ let syncViewClearance=()=>{};
 function showSettings(open){
  if(open&&!state.doc&&compactPanels.matches&&!inspectPanel.hidden)autoInspector(false);
  settingsPanel.hidden=!open;
+ settingsPanel.closest('.city-builder-layout')?.classList.toggle('settings-open', open);
  settingsButton.setAttribute('aria-expanded',String(open));
  if(!open&&settingsPanel.contains(document.activeElement))settingsButton.focus();
 }

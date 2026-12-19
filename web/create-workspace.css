@@ -757,8 +757,8 @@ body.create-workspace-ready {
   border-left: 2px solid var(--brass);
   font-size: var(--text-xs);
 }
-:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"]:not(.create-route-switching):has(#create-start[data-create-question="path"]) .create-stage-intro .create-asking-hint[data-asking="path"],
-:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"]:not(.create-route-switching):has(#create-start[data-create-question="purpose"]) .create-stage-intro .create-asking-hint[data-asking="purpose"] {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"]:not(.create-route-switching)[data-create-question="path"] .create-stage-intro .create-asking-hint[data-asking="path"],
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"]:not(.create-route-switching)[data-create-question="purpose"] .create-stage-intro .create-asking-hint[data-asking="purpose"] {
   display: block;
 }
 /* Change start reopens the questions; while they are open on the right it
@@ -2629,7 +2629,7 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   container-type: size;
 }
 
-:where(body.create-workspace-ready) #tab-explorer .create-choose-main:has(> .create-choose-neighbours[hidden]) {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-main.neighbours-hidden {
   --choose-strip-h: 0px;
 }
 
@@ -3941,8 +3941,8 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 
 /* The sheet holds the run while it is on screen; the dock would say it
    twice, over the bar that holds Generate. */
-body:has(#tab-explorer.active[data-create-view="build"]) #generation-dock { display: none; }
-body.has-generation-dock:has(#tab-explorer.active[data-create-view="build"]) .main-content { padding-bottom: 0; }
+body[data-active-tab="explorer"][data-create-view="build"] #generation-dock { display: none; }
+body.has-generation-dock[data-active-tab="explorer"][data-create-view="build"] .main-content { padding-bottom: 0; }
 
 :where(body.create-workspace-ready) #tab-explorer #btn-create-build-generation {
   flex: 0 0 auto;
@@ -5186,11 +5186,11 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 @media (min-width: 900px) {
 @layer workspaces {
 
-  :where(body.create-workspace-ready) #tab-explorer.active:has(#creation-checklist:not([hidden])) {
+  :where(body.create-workspace-ready) #tab-explorer.active.checklist-open {
     overflow: clip;
   }
 
-  :where(body.create-workspace-ready) #tab-explorer.active:has(#creation-checklist:not([hidden])) > .create-workspace {
+  :where(body.create-workspace-ready) #tab-explorer.active.checklist-open > .create-workspace {
     flex: 1 1 auto;
     height: auto;
     min-height: 0;
@@ -5727,7 +5727,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 @media (min-width: 900px) {
 @layer workspaces {
 
-  :where(body.create-workspace-ready) #tab-explorer .candidate-grid:has(.candidate-search-loading) { display: flex; align-items: center; }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-grid.candidates-loading { display: flex; align-items: center; }
   :where(body.create-workspace-ready) #tab-explorer .candidate-search-loading {
     display: grid; grid-template-columns: minmax(220px, .8fr) minmax(0, 1.6fr);
     align-items: center; gap: clamp(24px, 5vw, 72px); padding: var(--space-5) 40px;
@@ -5806,7 +5806,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 .history-authoring-head h3 { font-size: var(--text-lg); }
 /* The closed editor already shows its starting crust and drawing action. */
-.history-layout:has(#history-editor-closed:not(.hidden):not([hidden])) #btn-open-history-editor {
+.history-layout.history-closed #btn-open-history-editor {
   display: none;
 }
 }
@@ -6735,7 +6735,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 @media (min-width: 1521px) and (min-height: 1000px) {
 @layer workspaces {
   :where(body.create-workspace-ready) #tab-explorer .candidate-board { --create-main-cols: 9; }
-  :where(body.create-workspace-ready) #tab-explorer .candidate-rail:has(.candidate-detail[data-detail="set"])
+  :where(body.create-workspace-ready) #tab-explorer .candidate-rail.detail-set
     .candidate-spread-plot { height: clamp(120px, 15vh, 240px); }
 }
 }
@@ -7003,12 +7003,12 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .ring-steps button.ring-wide { justify-self: start; max-width: 100%; white-space: normal; }
   /* A saved globe as the source: its fields down one side, the globe the
      belt is picked on down the other. */
-  .ring-steps .ring-source:has(> .ring-picker:not([hidden])) {
+  .ring-steps .ring-source.picking {
     grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); align-items: start;
   }
   /* Name the controls. A universal child after :has() invalidates the whole
      document on unrelated SVG edits, including every Chronicle zoom. */
-  .ring-steps .ring-source:has(> .ring-picker:not([hidden])) > :is(legend, label, .field-note) { grid-column: 1; }
+  .ring-steps .ring-source.picking > :is(legend, label, .field-note) { grid-column: 1; }
   .ring-steps .ring-source > .ring-picker { grid-column: 2; grid-row: 1 / span 8; }
   .ring-depth { display: flex; justify-content: flex-end; }
   .ring-steps .ring-depth label:has(.planar-hint),
@@ -7159,7 +7159,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   @media (max-width: 1099px) {
     /* The orbit preview already takes one column. Stack the globe below
        its settings before the two map controls start cutting off names. */
-    .ring-steps .ring-source:has(> .ring-picker:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+    .ring-steps .ring-source.picking { grid-template-columns: minmax(0, 1fr); }
     .ring-steps .ring-source > .ring-picker { grid-column: 1; grid-row: auto; }
     .ring-picker-canvas { max-width: 17rem; justify-self: center; }
   }
@@ -7341,7 +7341,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   @layer workspaces {
     /* Real Earth replaces the brief while its card is open. Give its map,
        edge fields and build buttons the space below the persistent header. */
-    #tab-explorer #create-stage-describe:has(> #create-earth-card:not([hidden])) {
+    #tab-explorer #create-stage-describe.earth-open {
       display: grid;
       grid-template-rows: auto minmax(0, 1fr);
     }
@@ -7358,8 +7358,8 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 @layer overrides {
   /* Start is a sibling of the Describe stage and floats over it on laptops. */
   #create-stage-describe > #create-earth-card:not([hidden]) ~ *,
-  #tab-explorer:has(#create-earth-card:not([hidden])) > #create-start,
-  #create-stage-describe:has(> #create-earth-card:not([hidden])) .create-asking-hint { display: none; }
+  #tab-explorer.earth-open > #create-start,
+  #create-stage-describe.earth-open .create-asking-hint { display: none; }
 }
 
 @layer components {
@@ -7461,7 +7461,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     padding:var(--space-1) var(--space-2);
     font-size:var(--text-sm);
   }
-  #tab-explorer:has(.shape-edited) #btn-choose-preview { display:none; }
+  #tab-explorer.has-edited-shape #btn-choose-preview { display:none; }
 }
 
 @layer workspaces {

@@ -255,7 +255,9 @@
     function goHome() {
       delete pref.x; delete pref.y;
       writePref();
-      resize();
+      // Pointer down can follow Home in the same frame. It needs the
+      // restored bounds, not the position before the reset.
+      layoutDock();
     }
     function setBarShown(shown, save = true) {
       if (shown) delete pref.hidden; else pref.hidden = true;
@@ -267,8 +269,10 @@
         ? t('Hide the map toolbar; the map itself does not change.')
         : t('Show the map toolbar with its map actions.');
       if (!shown) closeMenus();
-      if (save) writePref();
-      resize();
+      if (save) {
+        writePref();
+        layoutDock();
+      } else resize();
     }
 
     /* The whole key folds independently of its existing class-list toggle.
@@ -277,6 +281,11 @@
     const phone = () => Boolean(win.matchMedia?.(PHONE_QUERY)?.matches);
     function syncLegend() {
       const legend = el('map-layer-legend');
+      const interactive = Boolean(legend?.classList.contains('is-interactive'));
+      hud.classList.toggle('interactive-key', interactive);
+      readout.classList.toggle('interactive-key', interactive);
+      readout.classList.toggle('folded-key', Boolean(legend?.classList.contains('is-folded')));
+      readout.classList.toggle('holds-key', Boolean(legend && readout.contains(legend)));
       if (!legend || !legend.childElementCount) return;
       let toggle = legend.querySelector(':scope > .map-legend-toggle');
       if (!toggle) {
@@ -370,7 +379,7 @@
       grip.releasePointerCapture?.(id);
       hud.classList.remove('is-dragging');
       if (moved && now) remember(now, box);
-      resize();
+      layoutDock();
     }
     function onGripKey(event) {
       if (!floating()) return;
@@ -393,7 +402,7 @@
       }, box);
       apply(next);
       remember(next, box, false);
-      resize();
+      layoutDock();
     }
 
     /* ------------------------------------------------------ the popovers */
@@ -489,10 +498,9 @@
     function resize() {
       if (!active || resizeFrame) return;
       const later = win.requestAnimationFrame || (fn => win.setTimeout(fn, 16));
-      resizeFrame = later(layoutDock);
+      resizeFrame = later(() => { resizeFrame = 0; layoutDock(); });
     }
     function layoutDock() {
-      resizeFrame = 0;
       if (!active || !el('tab-studio')?.classList.contains('active')) return;
       const strip = host.querySelector('.map-timeline');
       if (strip && strip !== timeline) { timeline = strip; observer?.observe(strip); }
@@ -780,7 +788,15 @@
       if (win.MutationObserver) {
         // Popovers are placed before they paint: a mutation callback runs
         // before the frame that would show them.
-        const watch = new win.MutationObserver(placePopovers);
+        const reflectMenus = () => {
+          const menu = viewMenu.open || toolMenu.open;
+          const exporting = exportOpen();
+          hud.classList.toggle('menu-open', menu);
+          hud.classList.toggle('export-open', exporting);
+          hud.classList.toggle('is-menu-open', menu || exporting);
+          placePopovers();
+        };
+        const watch = new win.MutationObserver(reflectMenus);
         for (const details of [viewMenu, toolMenu]) watch.observe(details, { attributes: true, attributeFilter: ['open'] });
         const panel = exportMenu();
         if (panel) watch.observe(panel, { attributes: true, attributeFilter: ['class'] });
@@ -806,6 +822,9 @@
         observer = new win.ResizeObserver(resize);
         observer.observe(host);
         observer.observe(dock);
+        // The Tools menu can rebalance after the open mutation has
+        // positioned its narrower, still unbalanced columns.
+        observer.observe(toolList);
         observer.observe(readout);
         observer.observe(corner);
         observer.observe(resolution);

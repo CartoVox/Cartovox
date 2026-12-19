@@ -43,7 +43,7 @@ body.campaign-player-presenting #app .campaign-head { padding-top: var(--space-4
    open or not: written as "the rows beside an open editor", with :has()
    before a subject that names nothing, the rule made every :has() on the
    page restyle its whole subtree on any change (tests/test_css_has_invalidation.py). */
-.campaign-author-tools:has(> .campaign-editor:not(.hidden)) { overflow: hidden; }
+.campaign-author-tools.editor-open { overflow: hidden; }
 .campaign-author-tools > .campaign-editor:not(.hidden) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .campaign-author-tools > :not(.campaign-editor) { flex-shrink: 0; }
 /* The form scrolls up to a rule, and Open tabletop stands clear of it: flush
@@ -173,7 +173,7 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #campaign-board-status:empty { display: none; }
 #campaign-board-status.is-error { color: var(--danger); }
 .campaign-board-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; }
-.campaign-board-body:has(> .campaign-board-editor:not(.hidden)) { grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); }
+.campaign-board-body.editor-open { grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); }
 .campaign-board-lanes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-3); align-items: start; }
 .campaign-board-lane { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
 .campaign-board-lane-head { display: flex; align-items: center; gap: var(--space-2); }
@@ -248,7 +248,7 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-board-editor-moves { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .campaign-board-body-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1099px) {
-  .campaign-board-body:has(> .campaign-board-editor:not(.hidden)) { grid-template-columns: minmax(0, 1fr); }
+  .campaign-board-body.editor-open { grid-template-columns: minmax(0, 1fr); }
 }
 }
 
@@ -266,7 +266,7 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #campaign-battle-status:empty { display: none; }
 #campaign-battle-status.is-error { color: var(--danger); }
 .campaign-battle-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; }
-.campaign-battle-body:has(> .campaign-battle-result:not(.hidden)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.campaign-battle-body.result-open { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .campaign-battle-setup, .campaign-battle-result { display: grid; gap: var(--space-3); min-width: 0; align-content: start; }
 .campaign-battle-setup[hidden] { display: none; }
 .campaign-battle-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-3); }
@@ -321,7 +321,7 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-battle-entry.is-shown { border-color: var(--accent-line); }
 .campaign-battle-entry p { margin: 0; }
 @media (max-width: 1099px) {
-  .campaign-battle-body:has(> .campaign-battle-result:not(.hidden)) { grid-template-columns: minmax(0, 1fr); }
+  .campaign-battle-body.result-open { grid-template-columns: minmax(0, 1fr); }
 }
 }
 
@@ -430,13 +430,13 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
    them whole, rather than a 2:1 window cutting the cards off under the
    map's Fullscreen button, which has nothing to enlarge (fresh-eyes walk,
    Delta V16). */
-#app .campaign-map-canvas:has(#campaign-starters) { aspect-ratio: auto; }
-#app .campaign-map-canvas:has(#campaign-starters) > #campaign-empty { position: relative; inset: auto; overflow: visible; }
-#app .campaign-map:has(#campaign-starters) > .map-view-controls { display: none; }
+#app .campaign-map-canvas.has-starters { aspect-ratio: auto; }
+#app .campaign-map-canvas.has-starters > #campaign-empty { position: relative; inset: auto; overflow: visible; }
+#app .campaign-map.has-starters > .map-view-controls { display: none; }
 #app #campaign-empty .campaign-empty-content { width: min(760px, 100%); }
 /* With templates to show, the empty state is a gallery: as wide as the
    atlas allows, up to three cards a row on a 4K screen. */
-#app #campaign-empty .campaign-empty-content:has(.campaign-starter-list) { width: min(1480px, 100%); }
+#app #campaign-empty .campaign-empty-content.has-list { width: min(1480px, 100%); }
 #app .campaign-starters { margin-top: var(--space-5); text-align: left; }
 #app .campaign-starters h3 { margin: 0 0 var(--space-1); color: var(--ink); font-size: var(--text-md); }
 #app .campaign-starter-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: var(--space-4); margin-top: var(--space-3); }
