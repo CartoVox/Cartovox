@@ -39,6 +39,15 @@ def run_products(products, *, inputs=(), cancelled=lambda: False, completed=lamb
             raise ValueError(f"Undeclared publication inputs: {sorted(missing)}")
         graph.add(product.name, *(name for name in product.reads if name in work))
     graph.prepare()
+    # The climate and artwork worker allowance is thread-local. Inherit
+    # it explicitly as well as the world's context-local biomes and goods.
+    from .generation_performance import current_limit, worker_limit
+    limit = current_limit()
+
+    def invoke(write):
+        with worker_limit(limit):
+            write()
+
     running = {}
     ready = []
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='publish') as pool:
@@ -48,7 +57,7 @@ def run_products(products, *, inputs=(), cancelled=lambda: False, completed=lamb
             ready.extend(graph.get_ready())
             while ready and len(running) < workers:
                 name = ready.pop(0)
-                running[pool.submit(copy_context().run, work[name].write)] = name
+                running[pool.submit(copy_context().run, invoke, work[name].write)] = name
             done, _ = futures_wait(running, return_when=FIRST_COMPLETED)
             for future in done:
                 future.result()
@@ -180,7 +189,9 @@ def needed(path):
                                                   'hydrology_graph.json', 'world_config.json'}
     return section in {
         'export', 'download', 'backup', 'codex', 'vault', 'arms', 'flags', 'plates',
-        'town-plans', 'town-plan', 'town-services', 'manuscript', 'gazetteer',
+        'town-plans', 'town-plan', 'town-services', 'manuscript', 'gazetteer', 'city-plans',
+        'book-map', 'continent-atlas', 'player-atlas', 'region-atlas', 'plate-poster',
+        'plate-preview', 'plate-zoom', 'generated-lore', 'lore-detail',
         'trade-flows', 'checks', 'handbooks', 'markets', 'goods', 'worldbook',
         'realm-dashboard', 'atlas', 'author-pages', 'places', 'lore', 'economy',
     }
@@ -245,7 +256,8 @@ def _publish(root, record, run, checkpoint):
 def _products(root, plan, checkpoint, cancelled, completed):
     from . import city_plans, flags, heraldry, provinces
     from .codex import build_codex_vault
-    from .generation_performance import current_limit
+    from .generation_performance import publication_workers
+    from .species_ranges import REQUIRED_FIELDS
     from .handbook import build_handbooks
     from .lore_override import get_lore_overrides
     from .manifest import atomic_write_json, load_json
@@ -293,9 +305,12 @@ def _products(root, plan, checkpoint, cancelled, completed):
         reports.append(publication_checks(root))
 
     products = [
-        Product('cities', ('land', 'elevation', 'water', 'canopy', 'realms', 'names', 'towns'), cities),
-        Product('goods', ('ground', 'resources', 'transport', 'realms', 'names', 'lore'), goods),
-        Product('arms', ('lore', 'realms'), arms),
+        Product('cities', ('land', 'elevation', 'is_river', 'lake', 'flow_angle_rad', 'canopy', 'realm',
+                           'hydrology_graph', 'radius_km', 'realms', 'names', 'towns', 'cradles',
+                           'secondary_centres', 'story_seed'), cities),
+        Product('goods', (*REQUIRED_FIELDS, 'bedrock_id', 'soil_id', 'resources', 'transport',
+                          'realms', 'names', 'lore', 'provinces', 'radius_km', 'lore_overrides'), goods),
+        Product('arms', ('lore', 'realms', 'seed', 'lore_overrides'), arms),
         Product('summary', ('goods', 'arms', 'cities'), summary),
         Product('vault', ('summary', 'names', 'cities', 'arms'), vault),
         Product('books', ('summary', 'names', 'realms', 'goods'), books),
@@ -303,7 +318,15 @@ def _products(root, plan, checkpoint, cancelled, completed):
     ]
     if checkpoint is not None:
         products.insert(0, Product('checkpoint', ('ground', 'water', 'realms'), lambda: checkpoint(root)))
-    run_products(products, inputs={'land', 'elevation', 'water', 'canopy', 'realms', 'names',
-                                   'towns', 'ground', 'resources', 'transport', 'lore'},
-                 cancelled=cancelled, completed=completed, workers=max(1, min(3, current_limit())))
+    inputs = {*REQUIRED_FIELDS, 'bedrock_id', 'soil_id', 'flow_angle_rad', 'realm', 'provinces',
+              'hydrology_graph', 'radius_km', 'names', 'realms', 'lore', 'lore_overrides', 'towns',
+              'cradles', 'secondary_centres', 'seed', 'story_seed', 'transport', 'resources',
+              'ground', 'water'}
+    # A validation reader can hold ~1600 bytes per cell, a city sheet
+    # around 512 MiB. Use the existing admission policy on small machines.
+    config = load_json(os.path.join(root, 'world_config.json'))
+    cells = int(config.get('width', 0)) * int(config.get('height', 0))
+    workers = publication_workers(max(512 * 1024**2, cells * 1600))
+    run_products(products, inputs=inputs, cancelled=cancelled, completed=completed,
+                 workers=min(3, workers))
     return reports[0]

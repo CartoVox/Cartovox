@@ -233,3 +233,16 @@ def test_first_analytical_view_requests_axes_but_catalogue_draws_nothing(tmp_pat
     assert response.body == {'geo_frame': {'width': 0.95}}
     assert requests == [name]
     assert get_maps('world', str(root), {'part': ['frame'], 'file': ['../other']}, {}).status == 400
+
+
+def test_worker_inherits_thread_limit_and_world_context():
+    from contextvars import ContextVar
+    from world.generation_performance import current_limit, worker_limit
+    from world.publication_work import Product, run_products
+
+    biome = ContextVar("test_biome", default='unknown')
+    biome.set('forest')
+    values = []
+    with worker_limit(1):
+        run_products([Product('city', (), lambda: values.append((current_limit(), biome.get())))])
+    assert values == [(1, 'forest')]
