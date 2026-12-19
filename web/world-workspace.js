@@ -410,8 +410,12 @@
           } else {
             node('btn-toggle-map-library')?.click();
           }
-          return;
         }
+        // These two drawers become visible through an ancestor, before a
+        // ResizeObserver can position them. A click must reveal a placed
+        // drawer, even on WebKit where the next frame can come much later.
+        win.AtlasMapPanelMove?.controller?.()?.sync();
+        if (taskId === 'maps') return;
         win.requestAnimationFrame?.(() => win.dispatchEvent?.(new win.Event('resize')));
       }
 
@@ -536,10 +540,8 @@
       function bindLayoutState() {
         const tab = node('tab-studio');
         const layout = tab.querySelector('.studio-layout');
-        const viewport = node('map-viewport');
         const editor = node('editor-toolbar');
         const planet = node('world-planet');
-        const card = node('lore-feature-card');
         const watch = (sources, sync, options = { attributes: true, attributeFilter: ['class', 'open'] }) => {
           const watcher = new win.MutationObserver(sync);
           observers.push(watcher);
@@ -563,55 +565,6 @@
         watch([browser], () => flag('layer-browser-open', browser && !browser.classList.contains('is-panel-collapsed')));
         watch([render], () => flag('render-open', render?.open));
         watch([planet], () => flag('planet-shown', planet && !planet.classList.contains('is-put-away')));
-        const labs = ['region-explorer', 'climate-lab-panel', 'weather-year-panel', 'erosion-lab-panel',
-          'coast-lab-panel', 'director-audit-panel'];
-        const showing = id => node(id) && !node(id).classList.contains('hidden');
-        watch([...labs, 'cell-inspector', 'planet-advisor-panel', 'lore-feature-card', 'map-measure-panel'].map(node), () => {
-          const lab = labs.some(showing);
-          const inspection = showing('cell-inspector') || showing('director-audit-panel');
-          flag('inspection-open', inspection);
-          viewport.classList.toggle('inspection-open', inspection);
-          viewport.classList.toggle('minimap-obscured', lab || showing('cell-inspector') || showing('lore-feature-card'));
-          viewport.classList.toggle('advisor-open', showing('planet-advisor-panel'));
-          viewport.classList.toggle('grid-obscured', lab || showing('planet-advisor-panel'));
-          viewport.classList.toggle('measure-open', showing('map-measure-panel'));
-          tab.classList.toggle('measure-open', showing('map-measure-panel'));
-        });
-        watch([card], () => {
-          const drawing = Boolean(node('hotspot-editor')?.classList.contains('is-outlining'));
-          card?.classList.toggle('hotspot-outlining', drawing);
-          flag('hotspot-outlining', drawing);
-        }, { childList: true, subtree: true });
-
-        // The optional instruments mount directly in the viewport. Rebind
-        // when one arrives or leaves, never when tiles change underneath.
-        const instrument = '.map-split-labels, .map-hd-card, .map-real-detail, .map-grid-card, .map-town-era, .continent-stage';
-        let instruments = [];
-        const update = () => {
-          const shown = cls => instruments.find(el => !el.hidden && el.classList.contains(cls));
-          const split = shown('map-split-labels');
-          const hd = shown('map-hd-card');
-          const real = shown('map-real-detail');
-          flag('split-active', split);
-          flag('detail-at-home', split || real || (hd && !hd.classList.contains('is-panel-moved')));
-          flag('detail-shown', split || hd || real);
-          viewport.classList.toggle('world-grid-open', Boolean(shown('map-grid-card')));
-          viewport.classList.toggle('town-era-open', instruments.some(el => el.classList.contains('map-town-era')));
-          viewport.classList.toggle('continent-under', instruments.some(el => el.hasAttribute('data-handoff-under')));
-          flag('continent-panel-open', instruments.some(el => el.classList.contains('continent-panel') && !el.hidden));
-        };
-        const state = new win.MutationObserver(update);
-        observers.push(state);
-        watch([viewport], records => {
-          if (records && !records.some(r => [...r.addedNodes, ...r.removedNodes].some(el => el.matches?.(instrument)))) return;
-          state.disconnect();
-          instruments = [...viewport.children].filter(el => el.matches(instrument));
-          instruments.push(...viewport.querySelectorAll('.continent-panel'));
-          for (const el of instruments) state.observe(el, {
-            attributes: true, attributeFilter: ['class', 'hidden', 'data-handoff-under'],
-          });
-          update();
-        }, { childList: true });
       }
 
       function handlePanelMutations(records) {
