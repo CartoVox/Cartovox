@@ -872,34 +872,98 @@
     await loadProfile();
   }
 
+  let ribbonButton = null;
+
+  function findCloserMapsSection() {
+    const menu = document.getElementById('map-tools-menu');
+    if (!menu) return null;
+    const sections = [...menu.querySelectorAll('.world-tool-section')];
+    if (!sections.length) return null;
+    return sections.find(s => s.querySelector('#btn-region-lens, #btn-atlas-rectangle'))
+      || sections[0];
+  }
+
   function injectToolButton() {
-    if (toolButton && toolButton.isConnected) return true;
-    const list = document.querySelector('#map-tools-menu .map-dock-tool-list')
-      || document.querySelector('#map-tools-menu > div');
-    if (!list) return false;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'btn-slope-detail-curve';
-    btn.className = 'world-task-action';
-    btn.textContent = 'Slope Detail Curve…';
-    btn.title = 'Shape cell resolution vs. terrain steepness and shoreline ribbon (Ringworlds)';
-    btn.addEventListener('click', () => {
-      const menu = document.getElementById('map-tools-menu');
-      if (menu) menu.open = false;
-      openCard();
-    });
-    list.appendChild(btn);
-    toolButton = btn;
-    return true;
+    const section = findCloserMapsSection();
+    let seatedInMenu = false;
+    if (section) {
+      if (!toolButton) {
+        toolButton = document.createElement('button');
+        toolButton.type = 'button';
+        toolButton.id = 'btn-slope-detail-curve';
+        toolButton.className = 'world-task-action';
+        toolButton.textContent = 'Slope Detail Curve…';
+        toolButton.title = 'Shape cell resolution vs. terrain steepness and shoreline ribbon (Ringworlds)';
+        toolButton.addEventListener('click', () => {
+          const menu = document.getElementById('map-tools-menu');
+          if (menu) menu.open = false;
+          openCard();
+        });
+      }
+      toolButton.classList.remove('world-view-aid');
+      if (toolButton.parentElement !== section) {
+        section.appendChild(toolButton);
+      }
+      seatedInMenu = true;
+    }
+
+    const toolsPane = document.querySelector('#map-ribbon [data-ribbon-pane="tools"]');
+    const toolsMenu = document.getElementById('map-tools-menu');
+    if (toolsPane) {
+      if (!ribbonButton) {
+        ribbonButton = document.createElement('button');
+        ribbonButton.type = 'button';
+        ribbonButton.id = 'btn-ribbon-slope-curve';
+        ribbonButton.className = 'world-task-action';
+        ribbonButton.textContent = 'Slope curve';
+        ribbonButton.title = 'Open the Slope Detail Curve card (Ringworlds)';
+        ribbonButton.addEventListener('click', () => openCard());
+      }
+      if (ribbonButton.parentElement !== toolsPane) {
+        toolsPane.insertBefore(ribbonButton, (toolsMenu && toolsMenu.parentElement === toolsPane) ? toolsMenu : null);
+      }
+    }
+
+    return seatedInMenu && Boolean(ribbonButton && ribbonButton.isConnected);
+  }
+
+  function maybeAutoOpenFromHash() {
+    if (window.location.hash !== '#slope-detail-curve') return;
+    let attempts = 0;
+    const timer = window.setInterval(async () => {
+      attempts += 1;
+      const wid = activeWorldId();
+      if (!wid) {
+        // If title screen has a Continue button for the saved world, let user click or retry briefly.
+        if (attempts > 55) window.clearInterval(timer);
+        return;
+      }
+      window.clearInterval(timer);
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch (_e) {}
+      if (!openContinentNumber()) {
+        try {
+          await window.AtlasContinentMaps?.instance?.openContinent?.(1);
+        } catch (_e) {}
+      }
+      await openCard();
+    }, 150);
   }
 
   function init() {
-    if (!injectToolButton()) {
-      const obs = new MutationObserver(() => {
-        if (injectToolButton()) obs.disconnect();
+    injectToolButton();
+    let pending = false;
+    const obs = new MutationObserver(() => {
+      if (pending) return;
+      pending = true;
+      window.requestAnimationFrame(() => {
+        pending = false;
+        injectToolButton();
       });
-      obs.observe(document.documentElement, { childList: true, subtree: true });
-    }
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+    maybeAutoOpenFromHash();
   }
 
   window.AtlasSlopeDetailCurve = Object.freeze({ open: openCard });
