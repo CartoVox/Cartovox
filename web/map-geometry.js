@@ -125,24 +125,14 @@
     return geoRect(box, image.naturalWidth, image.naturalHeight, frame);
   }
 
-  // The map's overlays write to their own absolutely positioned boxes.
-  // Those writes cannot move the plate. Share a measurement while projecting
-  // the current batch, then discard it before the next resize/load/frame.
-  let measuredPlate = null;
-  function layoutBox(image) {
-    if (measuredPlate?.image === image && measuredPlate.src === image.src) return measuredPlate.box;
-    if (!image.offsetParent) return null;
-    const box = {
-      left: image.offsetLeft,
-      top: image.offsetTop,
-      width: image.offsetWidth,
-      height: image.offsetHeight,
-    };
-    if (image.id === 'active-map-img' && typeof queueMicrotask === 'function') {
-      if (!measuredPlate) queueMicrotask(() => { measuredPlate = null; });
-      measuredPlate = { image, src: image.src, box };
-    }
-    return box;
+  // Overlays use the same untransformed plate. Limit reuse to one explicit
+  // draw, since a dock can resize the plate twice in the same event turn.
+  let layoutBatch = null;
+  function withLayoutBatch(draw) {
+    if (layoutBatch) return draw();
+    layoutBatch = new WeakMap();
+    try { return draw(); }
+    finally { layoutBatch = null; }
   }
 
   /**
@@ -152,8 +142,15 @@
    * without being recomputed on every frame.
    */
   function geoRectInLayout(image, frame) {
-    const box = image && layoutBox(image);
-    if (!box) return null;
+    let box = layoutBatch?.get(image);
+    if (!box) {
+      if (!image?.offsetParent) return null;
+      box = {
+        left: image.offsetLeft, top: image.offsetTop,
+        width: image.offsetWidth, height: image.offsetHeight,
+      };
+      layoutBatch?.set(image, box);
+    }
     return geoRect(box, image.naturalWidth, image.naturalHeight, frame);
   }
 
@@ -817,6 +814,7 @@
     geoRect,
     geoRectForImage,
     geoRectInLayout,
+    withLayoutBatch,
     boxDuring,
     plateOverlayLayout,
     fitPlateOverlay,

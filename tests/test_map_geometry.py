@@ -269,6 +269,21 @@ def _run_geometry(script):
 class BrowserMapGeometryTests(unittest.TestCase):
     """web/map-geometry.js, at a wide and a compact window shape."""
 
+    def test_overlay_batch_shares_one_read_but_the_next_dock_sees_its_new_size(self):
+        result = _run_geometry("""
+            let reads = 0, width = 800;
+            const image = {id: 'active-map-img', offsetParent: {},
+                offsetTop: 0, offsetLeft: 0, offsetHeight: 400,
+                get offsetWidth() { ++reads; return width; },
+                naturalWidth: 800, naturalHeight: 400};
+            const read = () => geometry.geoRectInLayout(image, null).width;
+            const overlays = geometry.withLayoutBatch(() => [read(), read(), read()]);
+            width = 600;
+            const docked = read();
+            console.log(JSON.stringify({reads, overlays, docked}));
+        """)
+        self.assertEqual(result, {"reads": 2, "overlays": [800] * 3, "docked": 600})
+
     def _probe(self, stage, natural, frame, coordinates):
         return _run_geometry(f"""
             const rect = geometry.geoRect(

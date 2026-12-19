@@ -225,9 +225,11 @@
       }
 
       function syncMapOverlays() {
-        const result = services.worldExplorationDomain.syncAll();
-        services.depositsDomain.sync();
-        return result;
+        return window.AtlasMapGeometry.withLayoutBatch(() => {
+          const result = services.worldExplorationDomain.syncAll();
+          services.depositsDomain.sync();
+          return result;
+        });
       }
 
       function closeLoreFeature() {
