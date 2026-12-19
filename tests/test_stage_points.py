@@ -40,8 +40,30 @@ def test_oversize_field_leaves_room_for_later_boundaries(tmp_path, monkeypatch):
     monkeypatch.setattr(steps, "LIMIT", 48_000)
     data = np.random.default_rng(17).normal(size=100_000)
     steps.capture(ctx, "clim", SimpleNamespace(field=data))
+    ctx.step_batch.wait()
     assert ctx.step_batch.size == 0
     assert not list(ctx.step_batch.folder.iterdir())
     steps.capture(ctx, "hyd", SimpleNamespace(field=data[:4000]))
     steps.publish(ctx)
     assert set(steps._index(ctx)) == {"hyd"}
+
+
+def test_capture_copies_fields_before_the_writer_thread_runs(tmp_path, monkeypatch):
+    # Later stages mutate the captured arrays in place; the background
+    # writer must store the values as they were at capture.
+    ctx = _ctx(tmp_path, monkeypatch)
+    field = np.arange(50_000, dtype=np.float64)
+    steps.capture(ctx, "clim", SimpleNamespace(field=field))
+    field[:] = -1.0
+    steps.publish(ctx)
+    restored = steps._load(ctx, steps._index(ctx)["clim"])
+    assert np.array_equal(restored.field, np.arange(50_000, dtype=np.float64))
+    assert ctx.step_batch is None
+
+
+def test_abandon_discards_pending_stages(tmp_path, monkeypatch):
+    ctx = _ctx(tmp_path, monkeypatch)
+    steps.capture(ctx, "clim", SimpleNamespace(field=np.ones(10_000)))
+    folder = ctx.step_batch.folder
+    steps.abandon(ctx)
+    assert ctx.step_batch is None and not folder.exists()

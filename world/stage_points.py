@@ -11,9 +11,12 @@ import hashlib
 import hmac
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
+import threading
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -68,6 +71,7 @@ FIRST_CHANGED_STAGE = {
     247: "clim",  # RD58/59: subtropical subsidence, continental storm occlusion & summer continentality.
     248: "clim",  # Coupled continent-ocean summer monsoon inflow & moist-inflow shallow-low gate.
     249: "clim",  # Keep monsoon deep-convection inside Hadley edge & storm occlusion deeper inland (Great Lakes/Michigan).
+    250: "clim",  # Q2: the first climate is capped at FIRST_CLIMATE_MOISTURE_STEPS moisture steps.
 }
 
 
@@ -144,8 +148,34 @@ class _Reader(cp._Unpickler):
         return self.links[pid] if pid in self.links else super().persistent_load(pid)
 
 
+#: Bytes of copied fields that may wait for the background writer. A stage
+#: larger than this (a Full hydrology is about 1.1 GB) still goes alone; the
+#: next waits until it is written, so a build never holds two such sets.
+PENDING_BYTES = 1280 * 1024 ** 2
+#: Threads shuffling, hashing and compressing one stage's fields at once.
+PACK_THREADS = max(1, min(3, (os.cpu_count() or 2) - 1))
+
+
+def _pack(raw, width, known):
+    # Put mantissa bytes beside other mantissa bytes, exponent bytes
+    # beside other exponents. Reversible, including NaNs and signed zeros.
+    if width > 1:
+        raw = np.frombuffer(raw, np.uint8).reshape(-1, width).T.tobytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest in known:
+        return digest, None
+    packed = zlib.compress(raw, 1)
+    return digest, (packed, hashlib.sha256(packed).hexdigest())
+
+
 class _Batch:
-    """Transient buffers live outside the project, even for a cancelled build."""
+    """Transient buffers live outside the project, even for a cancelled build.
+
+    The job thread only pickles a stage and copies its arrays. Shuffling,
+    hashing and compressing them run on a small pool (``zlib``, ``hashlib``
+    and NumPy copies release the GIL), and one writer thread files them in
+    capture order. :meth:`finish` joins both before the index is written.
+    """
 
     def __init__(self):
         self.temp = tempfile.TemporaryDirectory(prefix="cartovox-steps-")
@@ -153,23 +183,94 @@ class _Batch:
         self.parts = {}
         self.size = 0
         self.points = {}
+        self.notes = []
+        self.closed = False
+        self.pending = 0
+        self.room = threading.Condition()
+        self.writer = ThreadPoolExecutor(1, thread_name_prefix="stage-points")
+        self.packers = ThreadPoolExecutor(PACK_THREADS, thread_name_prefix="stage-pack")
+        self.futures = []
+
+    def _file(self, digest, packed, width):
+        if digest not in self.parts:
+            if self.size >= LIMIT or packed is None:
+                raise OverflowError("stage storage limit")
+            data, check = packed
+            if self.size + len(data) > LIMIT:
+                raise OverflowError("stage storage limit")
+            (self.folder / digest).write_bytes(data)
+            self.parts[digest] = [digest, len(data), check]
+            self.size += len(data)
+        return [*self.parts[digest], width]
 
     def store(self, raw, width=1):
-        # Put mantissa bytes beside other mantissa bytes, exponent bytes
-        # beside other exponents. Reversible, including NaNs and signed zeros.
-        if width > 1:
-            raw = np.frombuffer(raw, np.uint8).reshape(-1, width).T.tobytes()
-        digest = hashlib.sha256(raw).hexdigest()
-        if digest not in self.parts:
-            if self.size >= LIMIT:
-                raise OverflowError("stage storage limit")
-            packed = zlib.compress(raw, 1)
-            if self.size + len(packed) > LIMIT:
-                raise OverflowError("stage storage limit")
-            (self.folder / digest).write_bytes(packed)
-            self.parts[digest] = [digest, len(packed), hashlib.sha256(packed).hexdigest()]
-            self.size += len(packed)
-        return [*self.parts[digest], width]
+        return self._file(*_pack(raw, width, self.parts), width)
+
+    def reserve(self, nbytes):
+        """Wait until ``nbytes`` more copies fit beside those already waiting."""
+        with self.room:
+            self.room.wait_for(lambda: self.pending == 0 or self.pending + nbytes <= PENDING_BYTES)
+            self.pending += nbytes
+
+    def _release(self, nbytes):
+        with self.room:
+            self.pending -= nbytes
+            self.room.notify_all()
+
+    def submit(self, stage, raws, meta, nbytes):
+        """Hand copied buffers to the writer; the caller reserved ``nbytes``."""
+        try:
+            self.futures.append(self.writer.submit(self._keep, stage, raws, meta, nbytes))
+        except RuntimeError:
+            self._release(nbytes)
+
+    def _keep(self, stage, raws, meta, nbytes):
+        try:
+            if self.closed:
+                return
+            known = self.parts
+            packing = [self.packers.submit(_pack, raw, width, known) for raw, width in raws]
+            widths = [width for _, width in raws]
+            raws.clear()
+            # A partial snapshot must not crowd smaller later stages off disk.
+            start = len(self.parts)
+            try:
+                parts = [self._file(*job.result(), width) for job, width in zip(packing, widths)]
+            except Exception as exc:
+                for job in packing:
+                    job.cancel()
+                while len(self.parts) > start:
+                    name, (_, size, _) = self.parts.popitem()
+                    self.size -= size
+                    (self.folder / name).unlink(missing_ok=True)
+                if not isinstance(exc, OverflowError):
+                    self.notes.append(f"  {stage} checkpoint not kept: {type(exc).__name__}: {exc}")
+                return
+            self.points[stage] = {"parts": parts, **meta}
+        finally:
+            self._release(nbytes)
+
+    def wait(self):
+        """Wait for every stage submitted so far."""
+        for future in self.futures:
+            future.result()
+        self.futures = []
+
+    def finish(self, ctx=None):
+        """Wait for every submitted stage; report what could not be kept."""
+        self.wait()
+        self.writer.shutdown(wait=True)
+        self.packers.shutdown(wait=True)
+        if ctx is not None:
+            for note in self.notes:
+                ctx.step(note)
+        self.notes = []
+
+    def close(self):
+        self.closed = True
+        self.writer.shutdown(wait=True, cancel_futures=True)
+        self.packers.shutdown(wait=True, cancel_futures=True)
+        self.temp.cleanup()
 
 
 # Keep the fields the terrain checkpoint already proves are needed by
@@ -224,19 +325,22 @@ def capture(ctx, stage, point, terrain=None):
             # The replay of site edits supplies the actual towns, not yesterday's.
             writer.links[id(point.fant.civ)] = "none"
         writer.dump(point)
-        # A partial snapshot must not crowd smaller later stages off disk.
-        start = len(batch.parts)
+        meta = {"fields": sorted(vars(point)),
+                "attributes": [sorted(state) for _, state, _ in stages.values()]}
+        # Later stages mutate these arrays: copy them now (a memcpy each);
+        # the background threads do the slow part. At most PENDING_BYTES of
+        # copies wait for them (or one stage, if larger).
+        nbytes = sum(a.nbytes for a in writer.buffers) + stream.tell()
+        batch.reserve(nbytes)
         try:
-            parts = [batch.store(stream.getvalue())]
-            parts.extend(batch.store(a.tobytes(order="A"), a.itemsize) for a in writer.buffers)
-        except OverflowError:
-            while len(batch.parts) > start:
-                name, (_, size, _) = batch.parts.popitem()
-                batch.size -= size
-                (batch.folder / name).unlink()
-            return
-        batch.points[stage] = {"parts": parts, "fields": sorted(vars(point)),
-                               "attributes": [sorted(state) for _, state, _ in stages.values()]}
+            raws = [(stream.getvalue(), 1)]
+            stream = None
+            raws.extend((a.tobytes(order="A"), a.itemsize) for a in writer.buffers)
+        except BaseException:
+            batch._release(nbytes)
+            raise
+        writer = None
+        batch.submit(stage, raws, meta, nbytes)
     except (Exception, cp.CheckpointMiss) as exc:
         ctx.step(f"  {stage} checkpoint not kept: {type(exc).__name__}: {exc}")
 
@@ -245,8 +349,8 @@ def abandon(ctx):
     ctx.step_prefix = {}
     batch = getattr(ctx, "step_batch", None)
     if batch is not None:
-        batch.temp.cleanup()
         ctx.step_batch = None
+        batch.close()
 
 
 def publish(ctx):
@@ -254,6 +358,7 @@ def publish(ctx):
     if batch is None:
         return
     try:
+        batch.finish(ctx)
         folder = _folder(ctx)
         if folder.is_symlink() or folder.parent.is_symlink():
             return
