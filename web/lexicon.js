@@ -358,7 +358,7 @@
       const previewRows = (plan?.rows || []).slice(0, ui.importPreviewLimit);
       return `<section class="lexicon-import" data-lexicon-import aria-label="${escapeHtml(t('Import dictionary into {tongue}', { tongue: current.label }))}">
           <h3>${escapeHtml(t('Import dictionary into {tongue}', { tongue: current.label }))}</h3>
-          <p class="side-note" data-i18n="Import a CSV, TSV or JSON word list (headword, meaning, optional part of speech and notes). Preview changes before applying.">Import a CSV, TSV or JSON word list (headword, meaning, optional part of speech and notes). Preview changes before applying.</p>
+          <p class="side-note" data-i18n="Import a CSV, TSV or JSON word list (headword, meaning, optional part of speech and notes), or a .txt file of word = meaning lines. Preview changes before applying.">Import a CSV, TSV or JSON word list (headword, meaning, optional part of speech and notes), or a .txt file of word = meaning lines. Preview changes before applying.</p>
           <div class="lexicon-import-controls">
             <label><span data-i18n="Word list file">Word list file</span>
               <input type="file" data-lexicon-import-file accept=".csv,.tsv,.tab,.json,.txt,text/csv,text/tab-separated-values,application/json">

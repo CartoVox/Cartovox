@@ -44,6 +44,7 @@ import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from .manifest import atomic_write_json, read_json
+from .ui_text import Text
 
 LEXICON_FILE = "lexicon.json"
 SCHEMA_VERSION = 1
@@ -112,8 +113,16 @@ PART_ALIASES = {
 _WORD_TOKEN = re.compile(r"^[^\W\d_](?:[^\W\d_]|['\-])*[^\W\d_]$|^[^\W\d_]$", re.UNICODE)
 
 
+#: The longest root the name forge glues into a name.
+MAX_MORPHEME_CHARS = 24
+
+
 def _is_compoundable_morpheme(form: str) -> bool:
-    return bool(form) and (" " not in form) and (2 <= len(form) <= 24)
+    """Whether the name forge may glue ``form`` into a name: one word of 2 to
+    24 letters. A phrase, a single letter or a long word is still a word of
+    the tongue (the Lexicon lists it, a name's meaning can read it) but no
+    name is built on it."""
+    return bool(form) and (" " not in form) and (2 <= len(form) <= MAX_MORPHEME_CHARS)
 
 
 # ---------------------------------------------------------------------------
@@ -125,8 +134,8 @@ def clean_form(value: Any) -> str:
     form = " ".join(raw.split()).lower()
     if (len(form) < 1 or len(form) > MAX_FORM_CHARS
             or not all(_WORD_TOKEN.match(tok) for tok in form.split(" "))):
-        raise ValueError(f"A root is 1 to {MAX_FORM_CHARS} letters "
-                         "(spaces, apostrophes or hyphens inside it are fine)")
+        raise ValueError(Text("A root is 1 to {count} letters (spaces, apostrophes or hyphens "
+                              "inside it are fine)", count=MAX_FORM_CHARS))
     return form
 
 
@@ -265,7 +274,7 @@ def overlay_spec(spec: Mapping[str, Any], entries: Mapping[str, Mapping[str, Any
             entry = entries.get(str(root.get("form") or "").lower())
             if entry and not entry.get("added"):
                 root = dict(root)
-                if entry.get("form"):
+                if entry.get("form") and _is_compoundable_morpheme(entry["form"]):
                     root["form"] = entry["form"]
                 if "meaning" in entry:
                     root["meaning"] = entry["meaning"]
@@ -616,7 +625,7 @@ def edit(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         if form in dictionary or form in _aliases(entries):
             raise ValueError(f"{form.title()} is already a root of this tongue")
         if sum(1 for entry in entries.values() if entry.get("added")) >= MAX_ADDED:
-            raise ValueError(f"A tongue takes at most {MAX_ADDED} added roots")
+            raise ValueError(Text("A tongue takes at most {count} added roots", count=MAX_ADDED))
         meaning = clean_meaning(body.get("meaning"))
         if not meaning:
             raise ValueError("Say what the new root means")
@@ -726,6 +735,13 @@ def respell_plan(world_dir: str, family: str, key: str, form: Any) -> Dict[str, 
     new_form = clean_form(form)
     if new_form == root["form"]:
         raise ValueError("That is how the root is spelled already")
+    # Names are built on a generated root, and on an added one unless it is
+    # a phrase; a respelling they would be renamed through must still glue.
+    if not _is_compoundable_morpheme(new_form) and (
+            not root["added"] or _is_compoundable_morpheme(root["form"])):
+        raise ValueError(Text("Names are built on this root, so its spelling must be one word of "
+                              "2 to {count} letters; add a phrase as a root of its own",
+                              count=MAX_MORPHEME_CHARS))
     aliases = _aliases(entries)
     taken = aliases.get(new_form, new_form)
     if taken in dictionary and taken != key:
@@ -911,7 +927,7 @@ def _merge_text_semi(a: str, b: str, cleaner) -> str:
         return cleaner(b)
     parts_cf = {p.strip().casefold() for p in a.split(";") if p.strip()}
     b_cf = b.casefold()
-    if b_cf in parts_cf or b_cf in a.casefold():
+    if b_cf in parts_cf:
         return a
     return cleaner(f"{a}; {b}")
 
@@ -943,9 +959,12 @@ def _detect_format(text: str, fmt: str, filename: str) -> str:
     stripped = text.lstrip()
     if stripped.startswith(("{", "[")):
         return "json"
-    sample = [line.strip() for line in stripped.splitlines() if line.strip()][:12]
+    sample = [line.strip() for line in stripped.splitlines()
+              if line.strip() and not line.lstrip().startswith("#")][:12]
     if sample and not any("\t" in line for line in sample):
-        kv_hits = sum(1 for line in sample if _KV_LINE.match(line))
+        # A comma before the "=" is a CSV row whose meaning holds an "=".
+        kv_hits = sum(1 for line in sample
+                      if (match := _KV_LINE.match(line)) and "," not in match.group(1))
         if kv_hits >= max(1, (len(sample) + 1) // 2):
             return "kv"
     for line in sample:
@@ -1123,7 +1142,7 @@ def _parse_kv_entries(text: str) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for line_no, raw_line in enumerate(text.splitlines(), start=1):
         line = raw_line.strip()
-        if not line:
+        if not line or line.startswith("#"):
             continue
         match = _KV_LINE.match(line)
         if match:
@@ -1173,7 +1192,7 @@ def parse_word_list(text: str, *, fmt: str = "auto",
     if not rows:
         raise ValueError("The word list has no entries")
     if len(rows) > MAX_IMPORT_ROWS:
-        raise ValueError(f"Import at most {MAX_IMPORT_ROWS} rows at a time")
+        raise ValueError(Text("Import at most {count} rows at a time", count=MAX_IMPORT_ROWS))
     return detected, rows
 
 
@@ -1398,7 +1417,7 @@ def apply_import(world_dir: str, family: str, text: str, *, fmt: str = "auto",
             if "part" in changes:
                 new_part = changes["part"]["to"]
                 eff_meaning = entry.get("meaning", current["meaning"])
-                default_part = part_of_speech(eff_meaning, current["roles"])
+                default_part = part_of_speech(eff_meaning, current["roles"], current["form"])
                 if not entry.get("added") and new_part == default_part:
                     entry.pop("part", None)
                 else:

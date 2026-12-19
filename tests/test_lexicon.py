@@ -506,3 +506,164 @@ def test_a_respelled_name_keeps_a_meaning_the_author_typed(world):
         (Path(path) / "name_registry.json").read_text())["records"] if record["id"] == target["id"])
     assert after["gloss"] == "the author's water"
     assert after["meaning_source"] == "author"
+
+
+# ---------------------------------------------------------------------------
+# Real word lists: phrases, single letters, word = meaning files, merging
+# (from gibbothicus's fork, fix/lexicon-dictionary-import)
+# ---------------------------------------------------------------------------
+
+def test_a_root_may_be_one_letter_or_a_phrase_but_names_glue_only_words():
+    assert lexicon.clean_form("A") == "a"
+    assert lexicon.clean_form("  Big   River ") == "big river"
+    assert lexicon.clean_form("o’er") == "o'er"
+    for bad in ("", "12", "river 2", "x" * (lexicon.MAX_FORM_CHARS + 1)):
+        with pytest.raises(ValueError, match="A root is 1 to"):
+            lexicon.clean_form(bad)
+    spec = {"prefixes": [], "suffixes": [],
+            "stems": [{"form": "vara", "meaning": "ford", "tags": ("water",)}]}
+    entries = {"big river": {"added": True, "form": "big river", "meaning": "great water", "role": "stem"},
+               "a": {"added": True, "form": "a", "meaning": "and", "role": "stem"},
+               "kel": {"added": True, "form": "kel", "meaning": "shine", "role": "stem"},
+               # A respelling no name can glue leaves names their generated form.
+               "vara": {"form": "the ford"}}
+    stems = {row["form"] for row in lexicon.overlay_spec(spec, entries)["stems"]}
+    assert stems == {"vara", "kel"}
+    assert lexicon.part_of_speech("great water", ["stem"], "big river") == "phrase"
+    say, ipa = lexicon._say("big river", {"stress": "penultimate"})
+    assert " " in say and ipa.startswith("/") and ipa.endswith("/") and " " in ipa
+
+
+def test_word_equals_meaning_files_are_detected_and_read():
+    text = ("# my conlang\n"
+            "vara / varra = river crossing\n"
+            "big river = the great water\n"
+            "kel = to shine\n"
+            "lonely\n")
+    fmt, rows = lexicon.parse_word_list(text)
+    assert fmt == "kv"
+    assert [row["headword"] for row in rows] == ["vara", "big river", "kel", "lonely"]
+    assert rows[0]["notes"] == "Variants: varra" and rows[1]["meaning"] == "the great water"
+    assert rows[3]["meaning"] == ""
+    # A CSV whose meanings hold an "=" stays a CSV.
+    fmt_csv, _rows = lexicon.parse_word_list("vara,a = b\nkel,c = d\n")
+    assert fmt_csv == "csv"
+    assert lexicon.parse_word_list("vara = ford", fmt="kv")[0] == "kv"
+    with pytest.raises(ValueError, match="format must be"):
+        lexicon.parse_word_list("vara = ford", fmt="xml")
+
+
+def test_variants_columns_and_headword_notes_fold_into_notes():
+    _fmt, rows = lexicon.parse_word_list(
+        "headword,meaning,variants,notes\nvara,ford,varra; Vara,old\n", fmt="csv")
+    assert rows[0]["notes"] == "old; Variants: varra"
+    assert lexicon._split_imported_headword("vara (archaic)") == ("vara", "archaic")
+    assert lexicon._split_imported_headword("ice - wind") == ("ice-wind", "")
+    # Merging keeps a sense that only looks like part of another word.
+    assert lexicon._merge_text_semi("seal", "sea", lexicon.clean_meaning) == "seal; sea"
+    assert lexicon._merge_text_semi("seal; sea", "Sea", lexicon.clean_meaning) == "seal; sea"
+
+
+def test_merge_meanings_joins_rows_in_the_file_and_the_root_already_there(world):
+    path = str(_copy(world, "import_merge"))
+    view = lexicon.lexicon_view(path)
+    family, root = _busiest(view)
+    text = (f"{root['form']} = second sense\n"
+            "vara = river crossing\n"
+            "vara (archaic) = ford\n"
+            "big river = the great water\n"
+            "q = a single letter\n")
+    plan = lexicon.import_plan(path, family, text, on_duplicate="merge")
+    assert plan["format"] == "kv"
+    by_row = {row["row_number"]: row for row in plan["rows"]}
+    assert by_row[1]["action"] == "update"
+    assert by_row[1]["changes"]["meaning"]["to"] == f"{root['meaning']}; second sense"
+    assert by_row[2]["action"] == "skip" and by_row[2]["reason"] == "merged_in_file"
+    assert by_row[2]["superseded_by"] == 3
+    assert by_row[3]["action"] == "add" and by_row[3]["meaning"] == "river crossing; ford"
+    assert by_row[3]["notes"] == "archaic"
+    assert by_row[4]["action"] == "add" and by_row[4]["part"] == "phrase"
+    assert by_row[5]["action"] == "add" and by_row[5]["form"] == "q"
+    lexicon.apply_import(path, family, text, on_duplicate="merge")
+    after = lexicon.lexicon_view(path)
+    assert _root(after, family, "big river")["part"] == "phrase"
+    assert _root(after, family, "vara")["notes"] == "archaic"
+
+
+def test_a_root_names_are_built_on_cannot_be_respelled_as_a_phrase(world):
+    path = str(_copy(world, "respell_phrase"))
+    family, root = _busiest(lexicon.lexicon_view(path))
+    with pytest.raises(ValueError, match="Names are built on this root"):
+        lexicon.respell_plan(path, family, root["key"], "two words")
+    with pytest.raises(ValueError, match="Names are built on this root"):
+        lexicon.respell_plan(path, family, root["key"], "q")
+    # An added phrase may be corrected to another phrase: nothing is named on it.
+    lexicon.edit(path, {"action": "add", "family": family, "form": "big river", "meaning": "great water"})
+    plan = lexicon.respell_plan(path, family, "big river", "great river")
+    assert plan["renames"] == []
+
+
+def test_a_ten_thousand_root_dictionary_imports_saves_and_reads_quickly(world):
+    import time
+    path = str(_copy(world, "import_10k"))
+    family = lexicon.lexicon_view(path)["families"][0]["id"]
+    letters = "bdfgklmnprstvz"
+    vowels = "aeiou"
+    words = []
+    for a in letters:
+        for b in vowels:
+            for c in letters:
+                for d in vowels:
+                    for e in "nlr":
+                        words.append(a + b + c + d + e)
+    words = words[:lexicon.MAX_IMPORT_ROWS]
+    assert len(words) == lexicon.MAX_IMPORT_ROWS
+    text = "\n".join(f"{word} = meaning of {word}" for word in words)
+    started = time.perf_counter()
+    result = lexicon.apply_import(path, family, text)
+    view = lexicon.lexicon_view(path)
+    elapsed = time.perf_counter() - started
+    assert result["applied"]["add"] + result["applied"]["update"] == len(words)
+    assert view["families"][0]["counts"]["roots"] >= len(words)
+    assert elapsed < 10, elapsed
+    with pytest.raises(ValueError, match="Import at most"):
+        lexicon.parse_word_list(text + "\nextra = one too many")
+    # Names are still drawn quickly from a bank this long (names.Language._take_large).
+    import numpy as np
+    from world import names
+    from world.tongues import specs_from_world_dir
+    with names.installed_tongues(specs_from_world_dir(path)):
+        lang = names.Language(family, 7)
+        assert len(lang.stems) > names._LARGE_BANK
+        rng = np.random.default_rng(3)
+        started = time.perf_counter()
+        drawn = [lang.place(rng, kind) for kind in ("city", "river", "range", "lake") * 50]
+        assert time.perf_counter() - started < 10
+    assert all(drawn)
+
+
+def test_the_bisected_pick_from_a_long_bank_is_the_pick_the_scan_makes():
+    import random
+    import numpy as np
+    from world import names
+    tags = ["water", "land", "sky", "fire", "stone", "wood", "sea", "hill"]
+    for trial in range(120):
+        r = random.Random(trial)
+        pool = [{"form": "".join(r.choice("aeiokmt") for _ in range(r.randint(2, 4))),
+                 "meaning": "x", "tags": r.sample(tags, r.randint(0, 3)), "added": True}
+                for _ in range(r.randint(names._LARGE_BANK + 1, 900))]
+        lang = names.Language.__new__(names.Language)
+        lang.prefixes = lang.suffixes = lang.stems = pool
+        lang._prepared_banks, lang._large_tiers = {}, {}
+        forms = sorted({row["form"] for row in pool})
+        used = set(forms) if trial % 17 == 0 else set(r.sample(forms, min(len(forms), r.randint(0, 6))))
+        kind, narrow, seed = r.choice(["river", "city", "range", "lake"]), r.random() < 0.6, r.randint(0, 10 ** 6)
+        fast = lang._take(np.random.default_rng(seed), "stem", kind, set(used), narrow)
+        lang._prepared_banks = {}
+        held = names._LARGE_BANK
+        try:
+            names._LARGE_BANK = 10 ** 9
+            scanned = lang._take(np.random.default_rng(seed), "stem", kind, set(used), narrow)
+        finally:
+            names._LARGE_BANK = held
+        assert fast is scanned
