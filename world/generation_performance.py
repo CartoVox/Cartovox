@@ -166,6 +166,30 @@ def start_subworker():
     install_budget(1)
 
 
+@contextlib.contextmanager
+def season_allocation(seasons, width):
+    """A compiled season can borrow idle side slots until it finishes.
+
+    E.g. eight cores admit four seasons plus four side tasks. Once packing
+    finishes each season can use a second kernel thread instead. Never wait
+    for a slot here, and never queue nested work behind the slots we hold.
+    """
+    from .transport_kernel import available
+    slots = _SLOTS
+    borrowed = 0
+    if _BUILD and seasons > 1 and available():
+        extra = min(MAX_KERNEL_THREADS, _BUILD.cores // seasons) - width
+        while borrowed < extra and slots.acquire(blocking=False):
+            borrowed += 1
+    try:
+        _SCOPE.borrowed = borrowed
+        yield width + borrowed
+    finally:
+        _SCOPE.borrowed = 0
+        for _ in range(borrowed):
+            slots.release()
+
+
 class SidePool(ThreadPoolExecutor):
     """Independent queue/lifetime per task, one admission limit across them.
 
@@ -176,7 +200,8 @@ class SidePool(ThreadPoolExecutor):
     def submit(self, fn, /, *args, **kwargs):
         if _BUILD is None:
             return super().submit(fn, *args, **kwargs)
-        if not _BUILD.side or getattr(_SCOPE, "side", False):
+        if (not _BUILD.side or getattr(_SCOPE, "side", False)
+                or getattr(_SCOPE, "borrowed", 0)):
             result = Future()
             try:
                 result.set_result(fn(*args, **kwargs))

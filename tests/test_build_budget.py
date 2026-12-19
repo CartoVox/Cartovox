@@ -90,3 +90,27 @@ def test_studio_preflight_and_child_agree_on_four_cores(monkeypatch):
     assert gp.workers_for(cfg, memory=room) == 3
     gp.install_budget()
     assert gp.workers_for(cfg, memory=room) == 3
+
+
+def test_seasons_can_only_borrow_idle_slots(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setattr(transport_kernel, "available", lambda: True)
+    gp.install_budget(8)
+    together = threading.Barrier(4)
+
+    def season():
+        with gp.season_allocation(4, 1) as width, transport_kernel.thread_scope(width):
+            together.wait(timeout=5)
+            with gp.SidePool(1) as nested:
+                nested.submit(lambda: None).result(timeout=3)
+            return width
+
+    with ThreadPoolExecutor(4) as pool:
+        assert sum(pool.map(lambda _: season(), range(4))) == 8
+        # An active side task leaves only three slots for borrowing.
+        with gp._SLOTS:
+            def busy(_):
+                with gp.season_allocation(4, 1) as width:
+                    together.wait(timeout=5)
+                    return width
+            assert sum(pool.map(busy, range(4))) == 7

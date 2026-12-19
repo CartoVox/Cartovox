@@ -5179,14 +5179,14 @@ class Climate:
         if workers > 1:
             from concurrent.futures import ThreadPoolExecutor
             from .allocator import allocation_scope
-            from .generation_performance import kernel_threads
+            from .generation_performance import kernel_threads, season_allocation
             from .transport_kernel import thread_scope
             # Worked out here, where this run's limits are visible: the
             # season threads see none of this thread's settings.
             season_threads = kernel_threads(workers)
             def scoped_season(si):
-                with allocation_scope(), cancel_scope(run_check), \
-                        thread_scope(season_threads):
+                with (allocation_scope(), cancel_scope(run_check),
+                      season_allocation(workers, season_threads) as width, thread_scope(width)):
                     return solve_season(si)
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='climate-season') as pool:
                 for si, (season, diagnostic) in enumerate(pool.map(scoped_season, range(len(cfg.seasons)))):
