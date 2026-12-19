@@ -4125,9 +4125,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                                room=int(cfg.width) * int(cfg.height) * 1600)
     # The two checkpoints are written side by side (world/stage_checkpoint.py).
     from . import stage_points
-    stage_points.publish(ctx)
     if not early:
         why_not, ground_not = stage_checkpoint.save_both(ctx, sim, simulation_kept, terrain_kept)
+        stage_points.publish(ctx)
         if simulation_kept is not None:
             step("  kept the simulated world: a rebuild that changes only story pins, "
                  "names or lore will start at the names" if not why_not else
@@ -4185,17 +4185,22 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                 raise ValueError(publication._validation_failure_message(
                     [row for row in checked["checks"] if row["status"] == "error"]))
 
+        import logging
+        saved = copy.copy(ctx)
+        saved.step = logging.getLogger(__name__).info
+
         def cache_simulation(root):
             # Create can rename a world after naming it. No writer follows
             # a stale path, or calls back into the now completed build job.
-            saved = copy.copy(ctx)
             saved.out_dir = root
             saved.cfg = dataclasses.replace(ctx.cfg, out_dir=root)
             stage_checkpoint.save_both(saved, sim, simulation_kept, terrain_kept)
+            # publish consumes saved_head and saved_ground from save_both.
+            stage_points.publish(saved)
 
         publication_work.open_map(o, dict(seed=int(cfg.seed), story_seed=int(story_seed),
             radius=float(cfg.radius_km), cities=bool(cfg.generate_city_maps),
-            held_counts=_held_market_counts(ctx)), cache_simulation)
+            held_counts=_held_market_counts(ctx)), cache_simulation, lambda: stage_points.abandon(saved))
     else:
         step("verifying the saved world and recording its completed outputs")
         publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json),

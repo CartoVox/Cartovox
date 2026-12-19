@@ -73,6 +73,7 @@ class _Session:
     root: str
     build: str = ''
     checkpoint: Callable | None = None
+    cleanup: Callable | None = None
 
 
 _session = ContextVar('studio_publication', default=None)
@@ -118,17 +119,18 @@ def launch(directory):
     if session and session.build:
         with _lock:
             _reserved.discard(session.build)
-            _start(os.path.realpath(directory), session.checkpoint)
+            _start(os.path.realpath(directory), session.checkpoint, session.cleanup)
             session.build = ''
-            session.checkpoint = None
+            session.checkpoint = session.cleanup = None
 
 
-def open_map(directory, plan, checkpoint):
+def open_map(directory, plan, checkpoint, cleanup=None):
     from . import publication
     session = _session.get()
     with _lock:
         session.build = publication.map_ready(directory, plan)
         session.checkpoint = checkpoint
+        session.cleanup = cleanup
         _reserved.add(session.build)
 
 
@@ -159,7 +161,7 @@ def _pending(root, stamp):
     return None
 
 
-def _start(root, checkpoint=None, *, retry=False):
+def _start(root, checkpoint=None, cleanup=None, *, retry=False):
     """Under _lock. An interrupted tail starts from the durable map, not a pickle."""
     run = _active.get(root)
     if run and not run.done.is_set():
@@ -171,7 +173,7 @@ def _start(root, checkpoint=None, *, retry=False):
         return run
     run = _Run(record['build_id'], ['goods', 'arms', 'cities', 'vault', 'books', 'checks'])
     _active[root] = run
-    _queue.submit(_publish, root, record, run, checkpoint)
+    _queue.submit(_publish, root, record, run, checkpoint, cleanup)
     return run
 
 
@@ -218,7 +220,7 @@ def wait(directory):
     return True
 
 
-def _publish(root, record, run, checkpoint):
+def _publish(root, record, run, checkpoint, cleanup=None):
     from . import publication
     from .folder_access import reading
     from .custom_biomes import world_biomes
@@ -257,6 +259,13 @@ def _publish(root, record, run, checkpoint):
     else:
         run.state = 'complete'
     finally:
+        # The stage compressor owns a temporary folder, including when
+        # publication was paused before its first product could start.
+        if cleanup:
+            try:
+                cleanup()
+            except Exception:
+                _log.exception('Could not release the stage checkpoint for %s', root)
         with _lock:
             if run.state == 'complete':
                 _active.pop(root, None)
