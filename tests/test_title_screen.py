@@ -672,8 +672,10 @@ def test_software_drawing_is_told_from_a_graphics_card():
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [True, True, True, False, False, False, False]
     backdrop = (WEB / "title-backdrop.js").read_text(encoding="utf-8")
-    # The caps are for a slow machine or software drawing only.
-    assert "fps: lightweight(win) ? 30 : 60" in backdrop
+    # Decoration rests: thirty frames a second, fewer on a slow machine or
+    # software drawing, and the planet waits out the gaps (1.3.1).
+    assert "fps: titleFps(win)" in backdrop and "const TITLE_FPS = 30;" in backdrop
+    assert "restInBackground: true" in backdrop
     assert "if (softwareRenderer(globe.renderer?.getContext?.())) {" in backdrop
 
 
@@ -767,7 +769,9 @@ def test_a_ring_asks_for_a_texture_twice_its_box_and_never_the_example_globe():
     assert "failIfMajorPerformanceCaveat: true" in drawing
     assert "if (!gl || options.software?.(gl)) { lose(); return null; }" in drawing
     # It draws only while shown, and stops when the title screen goes.
-    assert "if (!visible()) return;" in drawing
+    assert "() => textured && visible()" in drawing and "() => ready() && visible()" in drawing
+    # ...and rests while the window is behind another (1.3.1).
+    assert "win.addEventListener?.('blur', onBlur);" in drawing
     assert "visible: () => title.isShown() && !reduced()" in ring
     put_away = backdrop[backdrop.index("disposing = win.setTimeout(() => {"):]
     put_away = put_away[:put_away.index("}, 400);")]

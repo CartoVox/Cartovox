@@ -250,13 +250,19 @@
       const scrubber = el('rsv-scrubber');
       if (scrubber && doc.activeElement !== scrubber) {
         const norm = ((day % period) + period) % period / period;
-        scrubber.value = String(Math.round(norm * 1000));
+        const value = String(Math.round(norm * 1000));
+        if (scrubber.value !== value) scrubber.value = value;
       }
       const dateEl = el('rsv-date');
       if (dateEl) {
         const fmt = M.formatSystemDate(day, calendarData, period, t);
-        dateEl.textContent = fmt.atSyzygy ? `${fmt.text} · ${t('Syzygy')}` : fmt.text;
-        dateEl.dataset.day = String(Number(day).toFixed(3));
+        const text = fmt.atSyzygy ? `${fmt.text} · ${t('Syzygy')}` : fmt.text;
+        // Written only when it reads differently: playing, this ran every
+        // frame, and each write restyled the page and woke every observer.
+        if (dateEl.textContent !== text) {
+          dateEl.textContent = text;
+          dateEl.dataset.day = String(Number(day).toFixed(3));
+        }
       }
     }
 
@@ -832,7 +838,9 @@
       doc.body?.classList?.add('ring-system-view-open');
       doc.body?.classList?.remove('ring-system-card-over');
       eclipsesEnabled = Boolean(prepared.clock.eclipses_enabled);
-      playing = !reduced();
+      // Opens still, on one drawn frame: Play starts the turning. It opened
+      // playing, which kept a 3D scene drawing for as long as it was open.
+      playing = false;
       syncControlsUI();
       if (!renderer) {
         mountRenderer();

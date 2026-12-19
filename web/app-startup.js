@@ -225,6 +225,10 @@
         // sheet's way in is settled (not left "loading") before anyone opens
         // Create; the Library has already painted.
         await services.workspaceAssets.ensure('create');
+        // Settled: read once by anything that loads after the event
+        // (usage.js), so nothing has to poll for it.
+        window.__cartovoxSettledAt = performance.now();
+        window.__cartovoxSettled = true;
         window.dispatchEvent(new Event('atlas:ready'));
         // A reopened world already warms its catalogue. For a fresh Library
         // launch, prepare just the first available card after startup settles.

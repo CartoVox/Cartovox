@@ -46,9 +46,6 @@
     const atlasView = { zoom: 0, naturalW: 0, naturalH: 0, posterUrl: '' };
     let initialized = false;
     let loadVersion = 0;
-    /* Worlds whose atlas this session has begun drawing on its own: a world
-       with nothing drawn draws its plates as the Atlas opens on it, once. */
-    const drawnOnOpen = new Set();
     let labelRefreshWorld = null;
     let pendingLabelRefresh = null;
     let rectangleWorld = null,rectangleFirst = null;
@@ -828,30 +825,10 @@
           else if (first && (opened || kept || !regionLeads)) showSheet(first);
           else firstSheet = first;
         }
-        // A world with nothing drawn yet (a Quick world, say) draws its
-        // plates now, at draft quality, without a dialog over the Atlas:
-        // the plates arrive here as the job finishes.
-        const drawnSheets = plates.filter(plate => plate.kind !== 'city').length;
-        // Only when the Atlas itself is open: a world opened elsewhere reads
-        // its plates in the background and draws nothing.
-        const atlasShown = Boolean(doc.getElementById?.('tab-atlas')?.classList?.contains('active'));
-        if (drawsOnOpen({ drawnSheets, atlasShown, availableLater: data.atlas_render?.available_later,
-          unavailable, drawnBefore: drawnOnOpen.has(worldId), generating: state.isGenerating,
-          regionHome: home })) {
-          drawnOnOpen.add(worldId);
-          list.innerHTML = `<div class="atlas-deferred-card atlas-drawing-card" role="status" id="atlas-drawing-card">
-            <strong data-i18n="Drawing this world's atlas">Drawing this world's atlas</strong>
-            <p data-i18n="Draft plates from the saved world; each appears here when it is finished. The world itself is not changed.">Draft plates from the saved world; each appears here when it is finished. The world itself is not changed.</p>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-atlas-drawing-progress" data-i18n="Show progress">Show progress</button>
-          </div>` + list.innerHTML;
-          // What is being drawn is no longer a choice to offer beside it.
-          list.querySelectorAll?.('.atlas-deferred-card:not(#atlas-drawing-card)')
-            .forEach(card => card.remove());
-          listenForRender(doc.getElementById('btn-atlas-drawing-progress'), 'click', () => {
-            elements.generationModal?.classList?.remove('hidden');
-          });
-          void resumeDeferredAtlas('draft', { quiet: true });
-        }
+        // A world with nothing drawn yet (a Quick world, say) shows the
+        // "Publication atlas not created yet" card and waits to be asked:
+        // visiting the Atlas used to start drawing its plates (a 16 s job of
+        // eight plates on a ring world), and navigation starts no heavy work.
         for (const choice of deferredChoices) {
           const control = doc.getElementById(choice.id);
           if (!control || control.disabled) continue;
@@ -1716,11 +1693,5 @@
      a region world: its plates are its region's, and the planet's waiting
      plates are the hidden host's -- opening its Atlas drew twelve of them
      behind the region's own (QA116S turn 3). */
-  function drawsOnOpen({ drawnSheets, atlasShown, availableLater, unavailable,
-    drawnBefore, generating, regionHome }) {
-    return !drawnSheets && Boolean(atlasShown) && Boolean(availableLater) && !unavailable
-      && !drawnBefore && !generating && !regionHome?.built;
-  }
-
-  return { create, drawsOnOpen };
+  return { create };
 }));

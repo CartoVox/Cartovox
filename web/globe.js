@@ -1680,6 +1680,12 @@ class PlanetGlobe {
     clearTimeout(this._wakeTimer);
     this._shownObserver?.disconnect();
     if (this._visibilityWake) document.removeEventListener('visibilitychange', this._visibilityWake);
+    clearTimeout(this._frameTimer);
+    if (this._focusWatch) {
+      window.removeEventListener('blur', this._focusWatch.blur);
+      window.removeEventListener('focus', this._focusWatch.focus);
+      this._focusWatch = null;
+    }
     this.renderer?.dispose();
     this.renderer?.forceContextLoss?.();
     this.renderer = null;
@@ -1739,6 +1745,19 @@ class PlanetGlobe {
     this._wakeTimer = setTimeout(this._wake, 250);
   }
 
+  /* A planet asked to rest in the background (the title's) stops drawing
+     while another window is in front, and wakes when this one is focused
+     again: the title used to turn for as long as it was open. */
+  _watchFocus() {
+    if (this._focusWatch || typeof window === 'undefined') return;
+    this._focusWatch = {
+      blur: () => { this._blurred = true; },
+      focus: () => { this._blurred = false; this._wake?.(); },
+    };
+    window.addEventListener('blur', this._focusWatch.blur);
+    window.addEventListener('focus', this._focusWatch.focus);
+  }
+
   animate() {
     if (this.disposed) return;
     /* A hidden globe is not a cheap globe: this spins a sphere and redraws a
@@ -1746,11 +1765,30 @@ class PlanetGlobe {
        When the planet is put away, or covered by the fullscreen build modal,
        stop rendering, and sleep until it may be seen again (_sleep). */
     const genModal = document.getElementById('generation-modal');
-    if (!this.canvas?.offsetParent || document.hidden
+    if (this.options.restInBackground) this._watchFocus();
+    if (!this.canvas?.offsetParent || document.hidden || this._blurred
         || (genModal && !genModal.classList.contains('hidden'))) {
       this._drawnKey = '';
       this._sleep();
       return;
+    }
+    // A planet asked to rest (the title's) waits out the gap to its next
+    // spin frame on a timer, rather than asking for every display frame
+    // only to skip most of them: at 30 frames a second on a 120 Hz screen
+    // that is 30 wake-ups a second, not 120. A drag, a fling or a zoom is
+    // drawn every frame as before.
+    if (this.options.restInBackground && !this.isDragging && !this.fling
+        && this.zoomTarget == null && (this.isRotating || this.placeTarget || this.parallax)
+        && this._turnedAt != null) {
+      const gap = 1000 / (this.options.fps || SPIN_FPS) - 2 - (performance.now() - this._turnedAt);
+      if (gap > 12) {
+        clearTimeout(this._frameTimer);
+        this._frameTimer = setTimeout(() => {
+          this._frameTimer = 0;
+          requestAnimationFrame(() => this.animate());
+        }, gap - 12);
+        return;
+      }
     }
     requestAnimationFrame(() => this.animate());
     // A spinning globe's frames are being drawn (turntable): hold still.

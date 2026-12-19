@@ -20,13 +20,19 @@
   /* Whether the tips were left open: "open", or closed (the default). */
   const TIPS_KEY = 'cartovox.titleTipsOpen.v1';
 
-  /* A computer that should not be asked for sixty frames a second: little
-     memory or few cores, as the browser reports them. */
+  /* A computer that should be asked for fewer frames still: little memory
+     or few cores, as the browser reports them. */
   function lightweight(win) {
     const nav = win.navigator || {};
     if (Number(nav.deviceMemory) && nav.deviceMemory <= 4) return true;
     return Boolean(Number(nav.hardwareConcurrency) && nav.hardwareConcurrency <= 4);
   }
+
+  /* The title's planet and rings are decoration: thirty frames a second
+     reads as smooth for a slow turn, and leaves the processor idle between
+     them (1.3.1; they drew at the display's rate, 120 a second on some). */
+  const TITLE_FPS = 30;
+  const titleFps = win => (lightweight(win) ? 24 : TITLE_FPS);
 
   /* Whether a WebGL context is drawn by the processor rather than a
      graphics card: SwiftShader, llvmpipe or WARP, as Safe graphics or a
@@ -416,7 +422,9 @@
           anisotropy: 16,
           spinEase: true,
           spinSpeed: 0.0011,
-          fps: lightweight(win) ? 30 : 60,
+          fps: titleFps(win),
+          // Resting between spin frames, and while the window is behind another.
+          restInBackground: true,
         });
       } catch (_error) {
         globe = null;
@@ -429,13 +437,13 @@
         if (!liveGlobeVisible && globe === target && target.material.map && title.isShown()
             && !target.renderer.getContext().isContextLost()) showLiveGlobe(true);
       };
-      // Drawn by the processor (Safe graphics, a blocked driver): thirty
+      // Drawn by the processor (Safe graphics, a blocked driver): twenty
       // frames a second at one pixel per CSS pixel, so the menu beside it
       // keeps its share of a busy CPU. A graphics card keeps the full turn.
       screen.classList.remove('is-world-still');
       if (softwareRenderer(globe.renderer?.getContext?.())) {
         softwareGlobe = true;
-        globe.options.fps = 30;
+        globe.options.fps = 20;
         globe.renderer.setPixelRatio?.(1);
         globe.onResize?.();
       }
@@ -583,7 +591,7 @@
         const made = canvas && Ring.createSystem(canvas, {
           ringSystem: world.ringSystem,
           handAngle: () => angle,
-          fps: lightweight(win) ? 30 : 60,
+          fps: titleFps(win),
           software: softwareRenderer,
           visible: () => title.isShown() && !reduced(),
           onFirstFrame: () => {
@@ -629,7 +637,7 @@
       }
       const made = canvas && Ring.create(canvas, {
         aspect: world.ringAspect, torus: world.torus, handAngle: () => angle,
-        fps: lightweight(win) ? 30 : 60,
+        fps: titleFps(win),
         software: softwareRenderer,
         visible: () => title.isShown() && !reduced(),
         onFirstFrame: () => {

@@ -230,6 +230,66 @@
     return fallback;
   }
 
+  /* The loop both drawings share. At most `fps` frames a second: between
+     frames a timer waits out the gap, so a 120 Hz display is not asked for
+     120 frames only to skip most of them. It rests while the window is
+     hidden or in the background (another window in front: blur), and starts
+     again when the window is shown or focused. `shouldRun()` false stops it
+     until resume(); `draw(now)` draws one frame. */
+  function pacer(win, doc, fps, shouldRun, draw, onResume) {
+    const interval = 1000 / Math.max(1, Number(fps) || 30);
+    let frame = 0;
+    let timer = 0;
+    let drawnAt = -Infinity;
+    let blurred = false;
+    let disposed = false;
+    const awake = () => !disposed && !blurred && !doc.hidden && shouldRun();
+    function wait(ms) {
+      if (disposed) return;
+      // Woken a little early by the timer; the display frame lines it up.
+      if (ms <= 12) { frame = win.requestAnimationFrame(tick); return; }
+      timer = win.setTimeout(() => {
+        timer = 0;
+        if (!disposed && !frame) frame = win.requestAnimationFrame(tick);
+      }, ms - 12);
+    }
+    function tick(now) {
+      frame = 0;
+      if (!awake()) return;
+      if (now >= drawnAt + interval - 2) {
+        drawnAt = now;
+        draw(now);
+      }
+      wait(drawnAt + interval - 2 - now);
+    }
+    function resume() {
+      if (disposed || frame || timer || blurred || doc.hidden) return;
+      onResume?.();
+      frame = win.requestAnimationFrame(tick);
+    }
+    const onVisibility = () => { if (!doc.hidden) resume(); };
+    const onBlur = () => { blurred = true; };
+    const onFocus = () => { blurred = false; resume(); };
+    doc.addEventListener('visibilitychange', onVisibility);
+    win.addEventListener?.('blur', onBlur);
+    win.addEventListener?.('focus', onFocus);
+    return {
+      resume,
+      redraw() { drawnAt = -Infinity; },
+      running: () => Boolean(frame || timer),
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        if (frame) win.cancelAnimationFrame(frame);
+        if (timer) win.clearTimeout(timer);
+        frame = timer = 0;
+        doc.removeEventListener('visibilitychange', onVisibility);
+        win.removeEventListener?.('blur', onBlur);
+        win.removeEventListener?.('focus', onFocus);
+      },
+    };
+  }
+
   /* The ring on `canvas`, or null where it should not be drawn: no WebGL2,
      a context the browser marks as slow, or `options.software(gl)` true.
      Options: aspect (belt width / circumference), fps, visible() (whether
@@ -283,13 +343,11 @@
     const texture = gl.createTexture();
     let textured = false;
     let disposed = false;
-    let frame = 0;
-    let drawnAt = -Infinity;
     let startedAt = 0;
     let turned = 0;
     let lastTime = 0;
     let firstFrame = false;
-    const fps = Math.max(1, Number(options.fps) || 60);
+    const fps = Math.max(1, Number(options.fps) || 30);
     const visible = () => !doc.hidden && Boolean(canvas.offsetParent) && (options.visible ? options.visible() : true);
 
     function size() {
@@ -327,25 +385,10 @@
       }
     }
 
-    function tick(now) {
-      frame = 0;
-      if (disposed || !textured) return;
-      // Hidden, or the title screen gone: the loop stops (resume() and
-      // the window being shown again start it).
-      if (!visible()) return;
-      frame = win.requestAnimationFrame(tick);
-      if (now - drawnAt < 1000 / fps - 2) return;
-      drawnAt = now;
-      draw(now);
-    }
-
-    function resume() {
-      if (disposed || frame || !textured) return;
-      lastTime = 0;
-      frame = win.requestAnimationFrame(tick);
-    }
-    const onVisibility = () => { if (!doc.hidden) resume(); };
-    doc.addEventListener('visibilitychange', onVisibility);
+    // Hidden, in the background, or the title screen gone: the loop stops
+    // (resume() and the window being shown or focused again start it).
+    const loop = pacer(win, doc, fps, () => textured && visible(), draw, () => { lastTime = 0; });
+    const resume = () => { if (!disposed && textured) loop.resume(); };
     const onLost = event => {
       event.preventDefault?.();
       api.dispose();
@@ -373,19 +416,17 @@
         }
         if (!textured) startedAt = win.performance.now();
         textured = true;
-        drawnAt = -Infinity;
+        loop.redraw();
         resume();
       },
       resume,
       angle: () => turned + (options.handAngle?.() || 0),
       /* Whether the loop is waiting on the next frame. */
-      running: () => Boolean(frame),
+      running: () => loop.running(),
       dispose() {
         if (disposed) return;
         disposed = true;
-        if (frame) win.cancelAnimationFrame(frame);
-        frame = 0;
-        doc.removeEventListener('visibilitychange', onVisibility);
+        loop.dispose();
         canvas.removeEventListener('webglcontextlost', onLost);
         lose();
       },
@@ -425,8 +466,6 @@
     if (!glView) return null;
 
     let disposed = false;
-    let frame = 0;
-    let drawnAt = -Infinity;
     let startedAt = null;
     let lastTime = 0;
     let turned = 0;
@@ -435,7 +474,7 @@
     let planetReady = !prepared.planet;
     const ready = () => planetReady && textured.size === prepared.rings.length;
     let highlight = { planetHovered: false, hoveredIndex: -1, selectedIndex: -1 };
-    const fps = Math.max(1, Number(options.fps) || 60);
+    const fps = Math.max(1, Number(options.fps) || 30);
     const syz = prepared.clock.syzygy_days || 360;
     // Gentle orbital precession speed on the title screen (~0.45 day/s -> majestic).
     const TITLE_DAYS_PER_SEC = 0.45;
@@ -473,24 +512,11 @@
       });
     }
 
-    function tick(now) {
-      frame = 0;
-      if (disposed || !ready()) return;
-      if (!visible()) return;
-      frame = win.requestAnimationFrame(tick);
-      if (now - drawnAt < 1000 / fps - 2) return;
-      drawnAt = now;
-      draw(now);
-    }
-
-    function resume() {
-      if (disposed || frame || !ready()) return;
+    const loop = pacer(win, doc, fps, () => ready() && visible(), draw, () => {
       if (startedAt === null) startedAt = win.performance.now();
       lastTime = 0;
-      frame = win.requestAnimationFrame(tick);
-    }
-    const onVisibility = () => { if (!doc.hidden) resume(); };
-    doc.addEventListener('visibilitychange', onVisibility);
+    });
+    const resume = () => { if (!disposed && ready()) loop.resume(); };
 
     const api = {
       ringIds: prepared.rings.map(r => r.id),
@@ -503,14 +529,14 @@
         if (idx < 0 || idx >= prepared.rings.length) return;
         glView.setRingTexture(idx, image);
         textured.add(idx);
-        drawnAt = -Infinity;
+        loop.redraw();
         resume();
       },
       setPlanetTexture(image) {
         if (disposed || !image || typeof glView.setPlanetTexture !== 'function') return;
         glView.setPlanetTexture(image);
         planetReady = true;
-        drawnAt = -Infinity;
+        loop.redraw();
         resume();
       },
       setTexture(image) {
@@ -526,14 +552,12 @@
       resume,
       angle: () => turned + (options.handAngle?.() || 0),
       day: () => day,
-      running: () => Boolean(frame),
+      running: () => loop.running(),
       stats: () => glView.stats(),
       dispose() {
         if (disposed) return;
         disposed = true;
-        if (frame) win.cancelAnimationFrame(frame);
-        frame = 0;
-        doc.removeEventListener('visibilitychange', onVisibility);
+        loop.dispose();
         glView.dispose();
       },
     };
