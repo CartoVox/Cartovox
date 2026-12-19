@@ -333,6 +333,17 @@ def kept(world_dir: str, name: str, build: Callable[[], Any], *, parts: Any = No
         return answer
 
 
+def read_kept(world_dir: str, name: str, *, parts: Any = None,
+              roots: Iterable[str] = ()) -> Any:
+    """The answer ``kept`` would read back now, or None when none is kept;
+    never builds one."""
+    roots = tuple(str(root) for root in roots)
+    path = _path(world_dir, name, parts)
+    if not os.path.isfile(path):
+        return None
+    return _read(path, _key(files_stamp(world_dir, roots), name, parts))
+
+
 def held(world_dir: str, name: str, *, parts: Any = None, roots: Iterable[str] = ()) -> bool:
     """Whether the answer ``kept`` would read back now is kept."""
     roots = tuple(str(root) for root in roots)

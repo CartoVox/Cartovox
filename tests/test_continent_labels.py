@@ -231,7 +231,8 @@ def _hashes(world):
         for name in files:
             path = os.path.join(base, name)
             relative = os.path.relpath(path, world)
-            if relative.split(os.sep)[0] == cn.CACHE_DIR:
+            # Continent maps and the world's kept answers (its labels) are caches.
+            if relative.split(os.sep)[0] in (cn.CACHE_DIR, ".kept-answers"):
                 continue
             with open(path, "rb") as handle:
                 out[relative] = hashlib.sha256(handle.read()).hexdigest()
@@ -386,3 +387,36 @@ def test_a_realm_under_its_continents_name_steps_clear_rather_than_waiting_a_zoo
         assert not any(cl.boxes_overlap(x, y) for x in a for y in b)
     # Other kinds keep their five steps.
     assert len(cl._variants(continent)) == 5
+
+
+def test_label_tiles_after_a_quiet_spell_read_the_kept_layout_not_the_catalogue(
+        tmp_path, small_tiles, monkeypatch):
+    from world import continent_gazetteer as cg, read_caches
+    world = _saved_world(tmp_path)
+    path = str(world)
+    gen.generate(path, 1, workers=1)
+    first = cg.labels(path, 1, 2, 0, 0)
+    whole = cg.labels(path, 1, 1)
+    assert first["labels"]
+    # The server lets its read caches go, and this session's held layouts.
+    read_caches.release()
+    cg._LABELS.clear()
+    cn._STATUSES.clear()
+
+    def refused(*_args, **_kwargs):
+        raise AssertionError("a kept layout needs no catalogue or analysis")
+    monkeypatch.setattr(cg, "_build", refused)
+    monkeypatch.setattr(cn, "analyse", refused)
+    assert cg.labels(path, 1, 2, 0, 0) == first
+    assert cg.labels(path, 1, 1) == whole
+    # A changed summary (a rename) is a new layout, built again.
+    monkeypatch.undo()
+    summary = world / "world_summary.json"
+    data = json.loads(summary.read_text())
+    data["kept_layout_probe"] = 1
+    summary.write_text(json.dumps(data))
+    calls = []
+    real = cg._build
+    monkeypatch.setattr(cg, "_build", lambda *a, **k: calls.append(1) or real(*a, **k))
+    cg.labels(path, 1, 2, 0, 0)
+    assert calls == [1]

@@ -1160,16 +1160,119 @@ def _find(analysis, number: int):
     raise KeyError(f"This world has no continent {number}")
 
 
+#: Where a generated continent's status is kept by what decides it, among
+#: the world's kept answers (world/kept_answers.py).
+STATUS_KEPT = "continent-status.json"
+_STATUSES: "OrderedDict[str, str]" = OrderedDict()
+_STATUSES_KEPT = 64
+
+
+def _status_token(world_dir: str, raw: bytes) -> str:
+    """What a stored record's status is a function of: its bytes, the
+    world's saved arrays and the running code."""
+    import hashlib
+    from .kept_answers import _code_revision
+    digest = hashlib.sha256()
+    for part in (_code_revision(), generation_digest(world_dir)):
+        digest.update(str(part).encode("utf-8") + b"\0")
+    digest.update(raw)
+    return digest.hexdigest()
+
+
+def _status_path(world_dir: str) -> str:
+    from .kept_answers import KEPT_DIR
+    return os.path.join(world_dir, KEPT_DIR, STATUS_KEPT)
+
+
+def _kept_status(world_dir: str, token: str) -> Optional[str]:
+    import json
+    with _ANALYSES_LOCK:
+        if token in _STATUSES:
+            return _STATUSES[token]
+    try:
+        with open(_status_path(world_dir), "r", encoding="utf-8") as handle:
+            kept = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    status = kept.get(token) if isinstance(kept, dict) else None
+    if status not in ("generated", "partial", "out_of_date"):
+        return None
+    with _ANALYSES_LOCK:
+        _STATUSES[token] = status
+        while len(_STATUSES) > _STATUSES_KEPT:
+            _STATUSES.popitem(last=False)
+    return status
+
+
+def _keep_status(world_dir: str, token: str, status: str) -> None:
+    import json
+    from .windows_safe import atomic_write_text
+    with _ANALYSES_LOCK:
+        _STATUSES[token] = status
+        while len(_STATUSES) > _STATUSES_KEPT:
+            _STATUSES.popitem(last=False)
+    path = _status_path(world_dir)
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            kept = json.load(handle)
+        if not isinstance(kept, dict):
+            kept = {}
+    except (OSError, ValueError):
+        kept = {}
+    if kept.get(token) == status:
+        return
+    kept[token] = status
+    # A few continents and their last few records are plenty.
+    kept = dict(list(kept.items())[-32:])
+    try:
+        # Never makedirs: a world moved or put in the Trash meanwhile must
+        # not be made again as a folder holding only this.
+        try:
+            os.mkdir(os.path.dirname(path))
+        except FileExistsError:
+            pass
+        atomic_write_text(path, json.dumps(kept, separators=(",", ":")))
+    except OSError:
+        pass
+
+
 def continent_record(world_dir: str, number: int) -> Dict[str, Any]:
     """The continent's record, written to its cache when missing or when the
-    world it was framed from has changed and nothing was generated on it."""
+    world it was framed from has changed and nothing was generated on it.
+
+    A generated continent's status needs the world's whole analysis
+    (:func:`analyse`, 1.5 s on a Full world), and every tile, label and
+    description of the continent asks for it. The status is kept by what
+    decides it (:func:`_status_token`), so a continent read again after the
+    server let its analysis go (world/read_caches.py) does not analyse the
+    world to say it is still generated."""
+    import json
     from .manifest import atomic_write_json, read_json
+    path = record_path(world_dir, number)
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read()
+        held = json.loads(raw)
+    except (OSError, ValueError):
+        raw, held = None, None
+    token = None
+    if isinstance(held, Mapping) and held.get("status") in ("generated", "partial"):
+        try:
+            token = _status_token(world_dir, raw)
+        except OSError:
+            token = None
+        status = _kept_status(world_dir, token) if token is not None else None
+        if status is not None:
+            if status == "generated" and missing_files(world_dir, number, held):
+                status = "partial"
+            return {**held, "status": status}
     analysis = analyse(world_dir)
     continent = _find(analysis, number)
-    path = record_path(world_dir, number)
     stored = read_json(path, None)
     status = status_of(stored, analysis)
     if status != "not_generated":
+        if token is not None and stored == held:
+            _keep_status(world_dir, token, status)
         # Generated work is never written over here: generation updates it
         # (world/continent_generation.py), and Delete moves it to the Trash.
         if status == "generated" and missing_files(world_dir, number, stored):

@@ -1977,7 +1977,18 @@ def continent_heightmap(world_dir: str, number: int, bits: int = 16) -> tuple:
 
 def describe(world_dir: str, number: int) -> Dict[str, Any]:
     """The frame, the tile pyramid, the views on offer and the catalogue
-    views each stands for: what the browser needs to open a continent."""
+    views each stands for: what the browser needs to open a continent.
+
+    Kept on disk among the world's answers (world/kept_answers.py) by its
+    saved files and the running code: worked out afresh after the server
+    let its readers go (world/read_caches.py), it took about 5 s on a Full
+    world, the wait before the World map hands its zoom to a continent."""
+    from .kept_answers import kept
+    return kept(world_dir, "continent-map", lambda: _describe(world_dir, number),
+                parts=int(number))
+
+
+def _describe(world_dir: str, number: int) -> Dict[str, Any]:
     from .continents import analyse, _find, map_frame
     from .flat_closer import with_sheet
     from .continent_detail import summary

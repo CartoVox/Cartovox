@@ -189,3 +189,21 @@ def test_a_quiet_server_releases_once_per_quiet_spell(monkeypatch):
 def test_linux_trims_the_heap():
     from world import allocator
     allocator.trim_heap()
+
+
+def test_a_map_being_read_is_not_a_quiet_server(monkeypatch):
+    now = [0.0]
+    released = []
+    monkeypatch.setattr(read_caches, "release", lambda: released.append(now[0]) or 0)
+    idle = read_caches.IdleRelease(lambda: False, after_s=45, busy_s=0.25, clock=lambda: now[0])
+    # Fast answers from memory or disk: a status poll is not reading, tiles are.
+    for path in ("/api/worlds/w/continent-tile?number=2&view=relief&level=3&x=1&y=2",
+                 "/api/worlds/w/continents/2/labels?z=3&x=1&y=2",
+                 "/api/worlds/w/map-tile?z=2", "/api/worlds/w/region-cell?fx=0.1"):
+        now[0] += 40.0
+        idle.request_done(0.003, path)
+        assert not idle.check()
+    now[0] += 40.0
+    idle.request_done(0.003, "/api/jobs/123")
+    now[0] += 10.0
+    assert idle.check() and released == [now[0]]

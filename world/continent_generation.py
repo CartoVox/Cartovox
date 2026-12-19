@@ -1380,6 +1380,9 @@ def run_job(handle, world_dir: str, number: int) -> None:
         "measured": (record.get("generation") or {}).get("measured"),
         "warnings": list(((record.get("generation") or {}).get("validation") or {})
                          .get("warnings") or [])})
+    # Its first open reads its description and names kept on disk.
+    from .continent_gazetteer import warm_in_background
+    warm_in_background(world_dir, number, log=handle.log)
 
 
 # ---------------------------------------------------------------------------

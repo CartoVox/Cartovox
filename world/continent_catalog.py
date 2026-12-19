@@ -252,18 +252,41 @@ def catalogue_titles() -> Dict[str, Tuple[str, str]]:
     return out
 
 
+def _offered(world_dir: str) -> Dict[str, bool]:
+    """Which catalogue views the world's World map draws from its fields, as
+    its kept catalogue (world/kept_answers.py) says, by view; nothing when
+    none is kept. Listing a map's views used to work out every one of their
+    full specs (species ranges, variant bounds, resampled fields) only to
+    ask whether each exists: 3.7 s of a continent's 5 s description."""
+    from .kept_answers import read_kept
+    world_id = os.path.basename(os.path.realpath(world_dir))
+    try:
+        answer = read_kept(world_dir, "maps", parts=world_id)
+    except (OSError, ValueError):
+        answer = None
+    rows = answer.get("views") if isinstance(answer, dict) else None
+    if not isinstance(rows, list):
+        return {}
+    return {str(row["id"]): bool(row.get("dynamic")) for row in rows
+            if isinstance(row, dict) and "id" in row}
+
+
 def views(world_dir: str, *, region: bool = False) -> List[Dict[str, Any]]:
     """The views this path draws on a map of this world: the catalogue's
     dynamic views the world itself can draw, the figures and the styles,
     each with its title, group and detail."""
     from .dynamic_map_controls import dynamic_map_spec
     titles = catalogue_titles()
+    offered = _offered(world_dir)
     out = []
     for view, detail in DETAIL.items():
-        try:
-            spec = dynamic_map_spec(world_dir, view)
-        except (OSError, ValueError, KeyError):
-            spec = None
+        if view in offered:
+            spec = offered[view]
+        else:
+            try:
+                spec = dynamic_map_spec(world_dir, view)
+            except (OSError, ValueError, KeyError):
+                spec = None
         if not spec:
             continue
         title, group = titles.get(view, (view, "terrain"))

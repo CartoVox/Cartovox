@@ -19,8 +19,13 @@ world's names or its places change. The endpoints read it:
   types that answer questions about it, and its outline, so the viewer can
   frame it and dim the rest.
 
-Nothing is written: a continent's labels are a pure function of its tiles
-and the world's saved files.
+A continent's labels are a pure function of its tiles and the world's saved
+files, so their layout is also kept on disk, among the world's kept answers
+(:func:`labels`): the server drops the catalogue after a quiet spell
+(world/read_caches.py), and building it again to answer one 1 KB label tile
+took 10 to 14 s. A label tile reads the kept layout instead, keyed by
+everything the catalogue's own key, its cities and the author's regions
+follow, and the running code.
 """
 
 from __future__ import annotations
@@ -111,6 +116,146 @@ def catalogue(world_dir: str, number: int, level: str = "standard") -> Dict[str,
             while len(_CACHE) > _KEPT:
                 _CACHE.popitem(last=False)
     return _with_own_regions(world_dir, result)
+
+
+#: The kept label layouts' file name, and their format's version.
+LABELS_KEPT = "continent-labels"
+LABELS_KEPT_VERSION = 1
+#: Label layouts read back this session, by world, continent and level:
+#: small (a few hundred labels), so a handful are held and the idle release
+#: leaves them alone; each is checked against its key on every read.
+_LABELS: "OrderedDict[tuple, tuple]" = OrderedDict()
+_LABELS_HELD = 4
+
+
+def _labels_token(world_dir: str, number: int, level: str) -> Optional[str]:
+    """The kept layout's key: the catalogue's, its cities', the author's
+    regions' and the code's. None for a continent with no catalogue."""
+    import hashlib
+    import json
+    from .city_world import index_stamp
+    from .continents import continent_record
+    from .kept_answers import _code_revision
+    from .own_region_maps import regions_digest
+    record = continent_record(world_dir, number)
+    if record.get("status") not in ("generated", "partial"):
+        return None
+    parts = [LABELS_KEPT_VERSION, _code_revision(), _key(world_dir, number, level, record),
+             index_stamp(world_dir), regions_digest(world_dir)]
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def _labels_path(world_dir: str, number: int, level: str) -> str:
+    from .kept_answers import KEPT_DIR
+    return os.path.join(world_dir, KEPT_DIR, f"{LABELS_KEPT}-{int(number)}-{level}.json")
+
+
+def _label_layout(cat: Mapping[str, Any]) -> Dict[str, Any]:
+    """What a label tile is answered from: the placed labels and the frame."""
+    from .manifest import json_safe
+    return json_safe(_plain({"labels": cat["labels"], "shape": list(cat["shape"]),
+                             "frame": _frame_info(cat),
+                             "water": "continent" if cat["sheet"]["hydrology"] else "world"}))
+
+
+def _plain(value: Any) -> Any:
+    """JSON's own types for a layout: NumPy numbers and arrays as Python's."""
+    if isinstance(value, dict):
+        return {str(key): _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    if isinstance(value, np.ndarray):
+        return _plain(value.tolist())
+    if isinstance(value, np.generic):
+        return value.item()
+    return value
+
+
+def _read_layout(world_dir: str, number: int, level: str, token: str) -> Optional[Dict[str, Any]]:
+    import json
+    held_key = (os.path.realpath(world_dir), int(number), level)
+    with _LOCK:
+        held = _LABELS.get(held_key)
+        if held is not None and held[0] == token:
+            _LABELS.move_to_end(held_key)
+            return held[1]
+    try:
+        with open(_labels_path(world_dir, number, level), "r", encoding="utf-8") as handle:
+            if handle.readline().rstrip("\n") != token:
+                return None
+            layout = json.loads(handle.read())
+    except (OSError, ValueError):
+        return None
+    _hold_layout(held_key, token, layout)
+    return layout
+
+
+def _hold_layout(held_key: tuple, token: str, layout: Dict[str, Any]) -> None:
+    with _LOCK:
+        _LABELS[held_key] = (token, layout)
+        _LABELS.move_to_end(held_key)
+        while len(_LABELS) > _LABELS_HELD:
+            _LABELS.popitem(last=False)
+
+
+def _keep_layout(world_dir: str, number: int, level: str, token: str,
+                 layout: Dict[str, Any]) -> None:
+    import json
+    from .windows_safe import atomic_write_text
+    _hold_layout((os.path.realpath(world_dir), int(number), level), token, layout)
+    path = _labels_path(world_dir, number, level)
+    try:
+        # Never makedirs: a world moved or put in the Trash meanwhile must
+        # not be made again as a folder holding only this.
+        try:
+            os.mkdir(os.path.dirname(path))
+        except FileExistsError:
+            pass
+        atomic_write_text(path, token + "\n" + json.dumps(layout, allow_nan=False,
+                                                          separators=(",", ":")))
+    except (OSError, ValueError):
+        pass
+
+
+def label_layout(world_dir: str, number: int, level: str = "standard") -> Dict[str, Any]:
+    """The continent's placed labels and frame, from the kept layout when its
+    key holds, else from the catalogue (built if it must be), then kept."""
+    token = _labels_token(world_dir, number, level)
+    if token is not None:
+        layout = _read_layout(world_dir, number, level, token)
+        if layout is not None:
+            return layout
+    cat = catalogue(world_dir, number, level)
+    layout = _label_layout(cat)
+    # Kept only under the key it was built for: files that moved meanwhile
+    # are a new key, and the next tile builds again.
+    if token is not None and _labels_token(world_dir, number, level) == token:
+        _keep_layout(world_dir, number, level, token, layout)
+    return layout
+
+
+def warm_when_quiet(world_dir: str, number: int, log=None) -> None:
+    """Keep a freshly generated continent's description and label layout
+    once the server is quiet (world/kept_answers.py ``_idle_open``), so
+    its first open does not build them: about 5 s and 11 s on a Full world."""
+    from .kept_answers import _idle_open
+    try:
+        if not _idle_open(world_dir):
+            return
+        from .continent_views import describe
+        describe(world_dir, number)
+        if _idle_open(world_dir):
+            label_layout(world_dir, number)
+    except Exception as exc:  # noqa: BLE001 - the first open builds them itself
+        if log:
+            log(f"[continent] the map's names were not kept ahead of its first open: {exc}")
+
+
+def warm_in_background(world_dir: str, number: int, log=None) -> threading.Thread:
+    thread = threading.Thread(target=warm_when_quiet, args=(world_dir, int(number), log),
+                              name=f"continent-warm-{int(number)}", daemon=True)
+    thread.start()
+    return thread
 
 
 def _settle_places(world_dir: str, cat: Dict[str, Any], overlay: Mapping[str, Any]) -> None:
@@ -315,8 +460,8 @@ def labels(world_dir: str, number: int, zoom: int, x: Optional[int] = None,
     """The labels one tile shows at one zoom (every label at that zoom with
     no tile), with the frame and the zoom range they are placed for."""
     from .continent_labels import TILE_PX, tile_grid, tile_labels
-    cat = catalogue(world_dir, number, level)
-    shape = cat["shape"]
+    layout = label_layout(world_dir, number, level)
+    shape = tuple(layout["shape"])
     zoom = int(zoom)
     if not 0 <= zoom <= MAX_ZOOM:
         raise ValueError(f"A zoom runs from 0 to {MAX_ZOOM}")
@@ -324,9 +469,9 @@ def labels(world_dir: str, number: int, zoom: int, x: Optional[int] = None,
     return {"continent": int(number), "level": level, "algorithm": ALGORITHM, "zoom": zoom,
             "tile": None if x is None else {"x": int(x), "y": int(y), "size_px": TILE_PX},
             "tiles": {"columns": columns, "rows": rows, "size_px": TILE_PX},
-            "zooms": cat["labels"]["zooms"], "frame": _frame_info(cat),
-            "water": "continent" if cat["sheet"]["hydrology"] else "world",
-            "labels": tile_labels(cat["labels"], shape, zoom, x, y)}
+            "zooms": layout["labels"]["zooms"], "frame": layout["frame"],
+            "water": layout["water"],
+            "labels": tile_labels(layout["labels"], shape, zoom, x, y)}
 
 
 def feature_list(world_dir: str, number: int, *, kind: Optional[str] = None,

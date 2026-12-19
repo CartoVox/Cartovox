@@ -907,3 +907,22 @@ def test_saving_the_same_named_ramp_invalidates_saved_closer_paint(tmp_path):
     old = cc.view_source_stamp(world, "rugosity")
     colour_ramps.save(world, [{**ramp, "stops": [[0, "#cccccc"], [100, "#880000"]]}])
     assert cc.view_source_stamp(world, "rugosity") != old
+
+
+def test_listing_views_reads_the_kept_world_catalogue_not_every_spec(tmp_path, monkeypatch):
+    from world import continent_catalog as cc, dynamic_map_controls, flat_closer, kept_answers
+    world = tmp_path / "w1"
+    world.mkdir()
+    offered = sorted(cc.DETAIL)[:3]
+    rows = [{"id": view, "dynamic": {"mode": "scalar"} if view in offered else None}
+            for view in cc.DETAIL]
+    monkeypatch.setattr(kept_answers, "read_kept",
+                        lambda folder, name, parts=None, roots=(): {"views": rows}
+                        if name == "maps" and parts == "w1" else None)
+    monkeypatch.setattr(flat_closer, "missing_figures", lambda folder: set())
+
+    def refused(*_args, **_kwargs):
+        raise AssertionError("a kept catalogue says which views exist")
+    monkeypatch.setattr(dynamic_map_controls, "dynamic_map_spec", refused)
+    listed = [row["id"] for row in cc.views(str(world)) if row["id"] in cc.DETAIL]
+    assert listed == [view for view in cc.DETAIL if view in offered]

@@ -215,13 +215,29 @@ def room_for_work() -> Tuple[int, int]:
     return int(min(total, available + spare)), int(total)
 
 
+#: What a request path holds when it reads the map an author is looking at:
+#: the World, continent and region maps' tiles, their label tiles and
+#: cell readings (studio_routes/).
+READING_PATHS = ("-tile", "/labels", "-labels", "/cell", "-cell")
+
+
+def reading(path: str) -> bool:
+    """Whether a request reads an open map (:data:`READING_PATHS`)."""
+    route = path.split("?", 1)[0]
+    return route.startswith("/api/worlds/") and any(
+        route.endswith(marker) for marker in READING_PATHS)
+
+
 class IdleRelease:
     """Release the read caches once the server has been quiet a while.
 
     Quiet means no request that did real work (one that took at least
-    ``busy_s``: a status poll or a cached tile does not count) and no job
-    running, for ``after_s``. Released once per quiet spell; the next real
-    request starts a new one.
+    ``busy_s``: a status poll does not count) and no map reading (a tile,
+    a label tile or a cell reading, however fast: :data:`READING_PATHS`),
+    and no job running, for ``after_s``. Released once per quiet spell; the
+    next real request starts a new one. A cached tile used not to count, so
+    an author panning a continent map lost its catalogue and names after
+    45 s and waited 5 to 13 s for them on the next new tile.
     """
 
     def __init__(self, busy: Callable[[], bool], *, after_s: float = 45.0,
@@ -236,9 +252,9 @@ class IdleRelease:
         self.released = False
         self._thread: Optional[threading.Thread] = None
 
-    def request_done(self, seconds: float) -> None:
-        """Called after each request with how long it took."""
-        if seconds >= self.busy_s:
+    def request_done(self, seconds: float, path: Optional[str] = None) -> None:
+        """Called after each request with how long it took (and its path)."""
+        if seconds >= self.busy_s or (path is not None and reading(path)):
             self.work_done()
 
     def work_done(self) -> None:
