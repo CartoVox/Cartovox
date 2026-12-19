@@ -442,3 +442,21 @@ def test_small_machine_override_cannot_exceed_free_memory(monkeypatch, world):
     monkeypatch.setenv(map_tile_pool.ENV, "12")
     monkeypatch.setattr("world.plate_memory.machine_memory", lambda: (2 * 1024**3, 8 * 1024**3))
     assert map_tile_pool.machine_pool_size(str(world)) == 0
+
+
+def test_short_river_segments_are_buffers_too(tmp_path, monkeypatch):
+    """A Full source can have over 25,000 sub-4 KiB arrays. Inlining these
+    made the message too big and silently fell back to private copies."""
+    import tempfile
+    from types import SimpleNamespace
+    from world import shared_tile_source
+    lines = [np.arange(24, dtype=np.float32) + i for i in range(100)]
+    key = (str(tmp_path), "revision")
+    monkeypatch.setattr(map_tiles, "_SOURCES", {key: SimpleNamespace(runs=lines)})
+    monkeypatch.setattr(map_tiles, "warm_source", lambda *_: None)
+    with tempfile.NamedTemporaryFile(dir=tmp_path) as file:
+        snapshot = shared_tile_source.write(str(tmp_path), (), file.name)
+        shared_tile_source.install(file.name, snapshot)
+    shared = map_tiles._SOURCES[key].runs
+    np.testing.assert_equal(shared, lines)
+    assert all(not segment.flags.writeable for segment in shared)

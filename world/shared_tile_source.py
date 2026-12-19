@@ -13,6 +13,7 @@ import mmap
 import os
 import pickle
 import threading
+import zlib
 
 
 def _open(path, flags):
@@ -32,15 +33,17 @@ def write(world_dir, levels, path):
     with open(path, "r+b", opener=_open) as file:
         def place(buffer):
             raw = buffer.raw()
-            if raw.nbytes < 4096:
-                return True  # small individual river lines stay in the message
+            if not raw.nbytes:
+                return True
             offset = (file.tell() + 63) & ~63
             file.seek(offset)
             file.write(raw)
             spans.append((offset, raw.nbytes))
             return False
 
-        description = pickle.dumps(source, protocol=5, buffer_callback=place)
+        # Include short river lines too. Tens of thousands of them in a
+        # Full source otherwise exceed the process channel's message budget.
+        description = zlib.compress(pickle.dumps(source, protocol=5, buffer_callback=place), 1)
     if not spans or len(description) > 16 * 1024**2:
         return None
     return key, has_lock, description, spans
@@ -55,7 +58,7 @@ def install(path, snapshot):
     with open(path, "rb", opener=_open) as file:
         data = memoryview(mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ))
     buffers = (data[offset:offset+size] for offset, size in spans)
-    source = pickle.loads(description, buffers=buffers)
+    source = pickle.loads(zlib.decompress(description), buffers=buffers)
     if has_lock:
         source.level_run_lock = threading.Lock()
     map_tiles._SOURCES.clear()
