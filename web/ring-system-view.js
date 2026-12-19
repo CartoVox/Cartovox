@@ -157,6 +157,7 @@
     let zoomAnim = null;
     let rafId = 0;
     let lastTickMs = 0;
+    let dateShownAt = 0;
     let lastDrawMs = -Infinity;
     let dirty = true;
     let tileInFlightKey = '';
@@ -503,7 +504,14 @@
       if (playing && !zoomAnim) {
         const dt = lastTickMs ? Math.min(0.1, Math.max(0, (now - lastTickMs) / 1000)) : 0;
         day = (day + dt * speedDaysPerSec()) % period;
-        syncDateUI();
+        // The date and the scrubber, four times a second while it plays:
+        // the label reads to the minute, so at a day a second it changed
+        // every frame, and each change restyled the page. Pausing writes
+        // the exact moment (setPlaying -> syncControlsUI).
+        if (!(now - dateShownAt < 250)) {
+          dateShownAt = now;
+          syncDateUI();
+        }
       }
       lastTickMs = now;
 
