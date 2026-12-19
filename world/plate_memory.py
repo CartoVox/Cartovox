@@ -39,6 +39,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 
 # Bytes of memory per supersampled pixel, measured rather than guessed: the
@@ -185,23 +186,88 @@ def _linux_memory() -> tuple[int, int]:
 def _macos_installed() -> int:
     """The installed memory, read once: it does not change while CartoVox runs."""
     try:
+        return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
+    except (ValueError, OSError, AttributeError):
+        pass
+    try:
         return int(subprocess.run(
             ["sysctl", "-n", "hw.memsize"], capture_output=True, text=True,
             timeout=5).stdout.strip())
     except (OSError, ValueError, subprocess.SubprocessError):
-        try:
-            return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-        except (ValueError, OSError, AttributeError):
-            return 0
+        return 0
 
 
-def _macos_memory() -> tuple[int, int]:
-    total = _macos_installed()
+@functools.cache
+def _mach_vm_reader():
+    """A reader of the kernel's VM counters through libSystem, or ``None``.
+
+    ``host_statistics64(HOST_VM_INFO64)`` returns the same counters ``vm_stat``
+    prints, in about a microsecond instead of a fork that takes 5 ms in a small
+    process and far longer inside the server. Built once: ``mach_host_self``
+    hands out a send right per call, so the port is taken once and kept.
+    """
+    import ctypes
+    import ctypes.util
+
+    natural = ctypes.c_uint32
+    u64 = ctypes.c_uint64
+
+    class _VMStatistics64(ctypes.Structure):
+        # mach/vm_statistics.h, struct vm_statistics64 (aligned(8)).
+        _fields_ = [
+            ("free_count", natural), ("active_count", natural),
+            ("inactive_count", natural), ("wire_count", natural),
+            ("zero_fill_count", u64), ("reactivations", u64),
+            ("pageins", u64), ("pageouts", u64), ("faults", u64),
+            ("cow_faults", u64), ("lookups", u64), ("hits", u64),
+            ("purges", u64),
+            ("purgeable_count", natural), ("speculative_count", natural),
+            ("decompressions", u64), ("compressions", u64),
+            ("swapins", u64), ("swapouts", u64),
+            ("compressor_page_count", natural), ("throttled_count", natural),
+            ("external_page_count", natural), ("internal_page_count", natural),
+            ("total_uncompressed_pages_in_compressor", u64),
+        ]
+
+    path = ctypes.util.find_library("System") or "/usr/lib/libSystem.B.dylib"
+    lib = ctypes.CDLL(path, use_errno=True)
+    lib.mach_host_self.restype = ctypes.c_uint32
+    lib.mach_host_self.argtypes = []
+    lib.host_statistics64.restype = ctypes.c_int
+    lib.host_statistics64.argtypes = [ctypes.c_uint32, ctypes.c_int,
+                                      ctypes.c_void_p, ctypes.POINTER(natural)]
+    lib.host_page_size.restype = ctypes.c_int
+    lib.host_page_size.argtypes = [ctypes.c_uint32, ctypes.POINTER(ctypes.c_size_t)]
+    host = lib.mach_host_self()
+    page_size = ctypes.c_size_t(0)
+    if lib.host_page_size(host, ctypes.byref(page_size)) != 0 or not page_size.value:
+        return None
+    page = int(page_size.value)
+    host_vm_info64 = 4
+    count_words = ctypes.sizeof(_VMStatistics64) // ctypes.sizeof(ctypes.c_int32)
+
+    def read() -> int | None:
+        info = _VMStatistics64()
+        count = natural(count_words)
+        if lib.host_statistics64(host, host_vm_info64, ctypes.byref(info),
+                                 ctypes.byref(count)) != 0:
+            return None
+        # vm_stat prints "Pages free" as free_count - speculative_count and
+        # "Pages speculative" separately, so free + inactive + speculative +
+        # purgeable there is free_count + inactive_count + purgeable_count.
+        return page * (int(info.free_count) + int(info.inactive_count)
+                       + int(info.purgeable_count))
+
+    return read
+
+
+def _macos_available_from_vm_stat() -> int | None:
+    """The fallback: parse ``vm_stat`` output, the reading before 1.3.1."""
     try:
         out = subprocess.run(["vm_stat"], capture_output=True, text=True,
                              timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
-        return 0, total
+        return None
     page = 4096
     header = re.search(r"page size of (\d+) bytes", out)
     if header:
@@ -214,9 +280,41 @@ def _macos_memory() -> tuple[int, int]:
             counts[name.strip().lower()] = int(match.group(1))
     # Free, inactive, speculative and purgeable pages are all obtainable by a
     # large new allocation on Darwin; wired and active pages are not.
-    available = page * sum(counts.get(key, 0) for key in (
+    return page * sum(counts.get(key, 0) for key in (
         "pages free", "pages inactive", "pages speculative", "pages purgeable"))
-    return available, total
+
+
+def _macos_available() -> int | None:
+    try:
+        reader = _mach_vm_reader()
+        if reader is not None:
+            available = reader()
+            if available is not None:
+                return available
+    except Exception:  # an odd libSystem: fall back to the command
+        pass
+    return _macos_available_from_vm_stat()
+
+
+# One reading serves every caller for about a second: a creation checklist
+# asks a dozen times in one request, and free memory does not move that fast.
+_MACOS_MEMO_SECONDS = 1.0
+_macos_memo: tuple[float, tuple[int, int]] | None = None
+
+
+def _macos_memory() -> tuple[int, int]:
+    global _macos_memo
+    now = time.monotonic()
+    memo = _macos_memo
+    if memo is not None and now - memo[0] < _MACOS_MEMO_SECONDS:
+        return memo[1]
+    total = _macos_installed()
+    available = _macos_available()
+    if available is None:
+        return 0, total
+    reading = (int(available), int(total))
+    _macos_memo = (now, reading)
+    return reading
 
 
 def machine_memory() -> tuple[int, int]:

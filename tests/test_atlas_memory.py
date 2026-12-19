@@ -89,6 +89,18 @@ class MemoryReadingTests(unittest.TestCase):
         self.assertGreater(budget, 0)
         self.assertLess(budget, available)
 
+    @unittest.skipUnless(sys.platform == "darwin", "macOS reader")
+    def test_the_macos_kernel_reading_matches_vm_stat(self):
+        """host_statistics64 replaced a vm_stat fork per call (1.3.1); it
+        must count the same pages, in the same bytes."""
+        from world import plate_memory
+        direct = plate_memory._mach_vm_reader()()
+        parsed = plate_memory._macos_available_from_vm_stat()
+        self.assertIsNotNone(direct)
+        self.assertIsNotNone(parsed)
+        # The two reads are milliseconds apart; free memory moves a little.
+        self.assertLess(abs(direct - parsed), max(256 * 1024 ** 2, parsed // 20))
+
     def test_an_unreadable_platform_reports_nothing_rather_than_guessing(self):
         with patch("world.plate_memory._linux_memory", side_effect=OSError("no")):
             with patch("sys.platform", "linux"):
