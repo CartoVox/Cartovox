@@ -21,6 +21,7 @@ def test_health_and_browser_identity_are_minimal_and_versioned():
         "version": read.APP_VERSION,
         "release": read.RELEASE_NAME,
         "mode": "browser",
+        "climate_kernel": read.transport_kernel.about_state(),
     })
 
 

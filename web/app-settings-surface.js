@@ -186,7 +186,7 @@
           const data = await response.json();
           if (nativeInfo?.version) return loadAppInfo();
           appInfo = { name: data.name, version: data.version, release: data.release,
-            mode: 'Browser' };
+            mode: 'Browser', climate_kernel: data.climate_kernel };
         } catch (_error) {
           if (nativeInfo?.version) return loadAppInfo();
           appInfo = { name: 'CartoVox', version: 'unknown', mode: 'Browser' };
@@ -194,6 +194,12 @@
       }
       renderAbout();
     }
+
+    const CLIMATE_ENGINE = {
+      compiled: 'Compiled (fast)',
+      missing: 'Not loaded: builds run slower',
+      off: 'Off: builds run slower',
+    };
 
     function aboutRows() {
       if (!appInfo) return [];
@@ -204,6 +210,9 @@
         rows.push(['Platform',
           [appInfo.platform, appInfo.architecture].filter(Boolean).join(' · ')]);
       }
+      // A build silently on the NumPy fallback is several times slower; say so.
+      const engine = CLIMATE_ENGINE[appInfo.climate_kernel];
+      if (engine) rows.push(['Climate engine', engine]);
       return rows;
     }
 
@@ -288,7 +297,7 @@
         const detail = doc.createElement('dd');
         // Text nodes, never innerHTML: this renders values that came from the
         // native bridge.
-        if (label === 'Build') detail.textContent = t(String(value));
+        if (label === 'Build' || label === 'Climate engine') detail.textContent = t(String(value));
         else if (label === 'Version' && (!value || value === 'unknown')) {
           detail.textContent = t('unknown|version');
         } else detail.textContent = String(value);

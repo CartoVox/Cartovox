@@ -13,6 +13,7 @@ from world.tectonic_director import catalog as director_catalog
 from world.tester_report import catalog as report_catalog
 from world.import_limits import import_limit
 from world.paths import worlds_root
+from world import transport_kernel
 
 from studio_routes.parsers import JsonResponse, QueryParams
 from world.ui_text import Text, error_body
@@ -52,6 +53,7 @@ def get_app_info() -> JsonResponse:
         "version": APP_VERSION,
         "release": RELEASE_NAME,
         "mode": "browser",
+        "climate_kernel": transport_kernel.about_state(),
     })
 
 

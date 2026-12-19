@@ -266,6 +266,15 @@ def status() -> dict[str, Any]:
             "path": _path, "reason": _reason}
 
 
+def about_state() -> str:
+    """For Settings > About: ``compiled``, ``off`` (turned off by the
+    environment) or ``missing`` (requested, but the library did not load and
+    every build's moisture runs on the slower NumPy path)."""
+    if not enabled():
+        return "off"
+    return "compiled" if _load() is not None else "missing"
+
+
 def summary() -> str:
     """One plain line for a log: whether this process can use the kernel."""
     state = status()

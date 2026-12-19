@@ -174,6 +174,7 @@ class DesktopApi:
         """Return presentation-safe details for the About/support panel."""
         folders = self._folders
         from world.generation_preflight import disk_space
+        from world import transport_kernel
         storage = disk_space(folders["data"])
         source_limit = import_limit(folders["worlds"])
         return {
@@ -188,6 +189,9 @@ class DesktopApi:
             "worlds_path": str(folders["worlds"]),
             "logs_path": str(folders["logs"]),
             "world_count": self._world_count(folders["worlds"]),
+            # Whether the compiled climate transport loaded: a silent fallback
+            # to the NumPy path makes every build several times slower.
+            "climate_kernel": transport_kernel.about_state(),
             # Capacity only: no filenames or world content cross the native
             # bridge.  The generation preflight can therefore show free disk
             # in the installed shell without broad filesystem access.
