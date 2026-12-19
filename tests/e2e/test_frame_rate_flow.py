@@ -1,4 +1,6 @@
 """The frame-rate meter: F8 anywhere and Settings › Performance agree (11 Dec 2026)."""
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -11,8 +13,10 @@ def test_f8_and_the_setting_show_and_hide_one_frame_rate_meter(atlas_page):
     expect(meter).to_have_count(0)
     page.keyboard.press('F8')
     expect(meter).to_be_visible()
-    # A second has passed: frames counted and the slowest frame named.
-    expect(meter).to_contain_text('slowest', timeout=5000)
+    # A second has passed: frames counted and the work per frame named, to
+    # one decimal (1.3.1; it named the slowest frame interval).
+    expect(meter).to_contain_text('worst', timeout=5000)
+    assert re.search(r'^\d+ fps · work \d+\.\d ms avg · \d+\.\d ms worst$', meter.inner_text()), meter.inner_text()
     assert page.evaluate("atlasAppSettings.get().workspace.frameRate") is True
     # It never takes a click meant for the app beneath it.
     assert page.evaluate("getComputedStyle(document.getElementById('frame-rate-meter')).pointerEvents") == 'none'
@@ -42,7 +46,9 @@ def test_the_frame_rate_meter_sits_below_the_header_not_on_it(atlas_page, size):
     expect(page.locator('.context-nav-row')).to_be_visible()
     page.keyboard.press('F8')
     meter = page.locator('#frame-rate-meter')
-    expect(meter).to_contain_text('slowest', timeout=5000)
+    expect(meter).to_contain_text('worst', timeout=5000)
+    # Nothing in it is cut off.
+    assert page.evaluate("(m => m.scrollWidth <= m.clientWidth + 1)(document.getElementById('frame-rate-meter'))")
     overlap = page.evaluate("""() => {
       const m = document.getElementById('frame-rate-meter').getBoundingClientRect();
       return [...document.querySelectorAll('.app-header, .context-nav-row')]

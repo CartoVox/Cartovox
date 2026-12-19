@@ -243,18 +243,26 @@
     let drawnAt = -Infinity;
     let blurred = false;
     let disposed = false;
+    // The display's refresh, the shortest gap seen between two frames: the
+    // timer wakes a little over half of one early, so the next display
+    // frame is the one the draw is due on (60 Hz and 120 Hz alike).
+    let refresh = 1000 / 60;
+    let lastTick = 0;
     const awake = () => !disposed && !blurred && !doc.hidden && shouldRun();
     function wait(ms) {
       if (disposed) return;
-      // Woken a little early by the timer; the display frame lines it up.
-      if (ms <= 12) { frame = win.requestAnimationFrame(tick); return; }
+      const lead = Math.min(12, refresh * 0.6);
+      if (ms <= lead) { frame = win.requestAnimationFrame(tick); return; }
       timer = win.setTimeout(() => {
         timer = 0;
         if (!disposed && !frame) frame = win.requestAnimationFrame(tick);
-      }, ms - 12);
+      }, ms - lead);
     }
     function tick(now) {
       frame = 0;
+      const gap = now - lastTick;
+      if (lastTick && gap >= 4 && gap < refresh) refresh = gap;
+      lastTick = now;
       if (!awake()) return;
       if (now >= drawnAt + interval - 2) {
         drawnAt = now;
