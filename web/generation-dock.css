@@ -11,6 +11,24 @@
  * toast that has to be hunted for is not the right weight for it, and a corner
  * card would sit over the bottom-right of every map. */
 
+#publication-strip:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 59;
+  padding: var(--space-1) var(--space-3);
+  border-top: 1px solid var(--line-strong);
+  background: var(--bg-panel);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+body:not(.has-generation-dock):has(#publication-strip:not([hidden])) .main-content {
+  padding-bottom: 44px;
+}
+
 .generation-dock {
   position: fixed;
   left: 0;

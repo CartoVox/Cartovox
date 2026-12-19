@@ -438,6 +438,10 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
         return JsonResponse(error_body(Text("World not found")), 404)
     folder = {"name": os.path.basename(world_dir), "path": os.path.realpath(world_dir)}
     if world.get("record_part") == "head":
+        from world.publication_work import status
+        progress = status(world_dir)
+        if progress['state'] != 'complete':
+            world['publication'] = progress
         world["folder"] = folder
         # The terrain editor's preview says which build made the world.
         from world.build_stamp import world_generator_notice

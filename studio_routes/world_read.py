@@ -307,6 +307,11 @@ def _world_route(pattern: str, suffix: str,
     )
 
 
+def get_publication(_world_id, world_dir, _query, _params):
+    from world.publication_work import status
+    return JsonResponse(status(world_dir))
+
+
 def get_multitrack_timeline(_world_id: str, world_dir: str,
                             _params: Mapping[str, str],
                             _query: Mapping[str, str]) -> JsonResponse:
@@ -668,6 +673,7 @@ WORLD_READ_ROUTES = (
                  get_waterworks),
     _world_route("/api/worlds/{world_id}/vector-edits", "vector-edits",
                  get_vector_edits),
+    _world_route("/api/worlds/{world_id}/publication", "publication", get_publication),
     _world_route("/api/worlds/{world_id}/maps", "maps", get_maps),
     _world_route("/api/worlds/{world_id}/dymaxion", "dymaxion", get_dymaxion),
     _world_route("/api/worlds/{world_id}/presentation", "presentation",

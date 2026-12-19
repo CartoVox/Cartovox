@@ -1498,7 +1498,9 @@ class JobRegistry:
                 if isinstance(spec.runner, BuildTask):
                     supervise(handle, spec.runner, held)
                     return
-                with world_goods(held), world_biomes(held):
+                from .publication_work import map_first
+                live = spec.world_dir if spec.kind not in {'version_update', 'rebuild_draft'} else None
+                with world_goods(held), world_biomes(held), map_first(live, lambda: checkpoint.world_dir):
                     spec.runner(handle)
             except BaseException as error:  # a runner must never die silently
                 # Not only Exception: anything that ends this thread (a

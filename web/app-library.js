@@ -295,6 +295,74 @@
         return world;
       }
 
+      let stopWatching;
+      function watchPublication(head, signal) {
+        stopWatching?.();
+        if (!head.publication) return;
+        const strip = document.getElementById('publication-strip');
+        const text = strip.querySelector('span');
+        const button = strip.querySelector('button');
+        const url = `/api/worlds/${encodeURIComponent(head.id)}/publication`;
+        let timer;
+        let serial = 0;
+        const current = () => !signal.aborted && state.activeWorldId === head.id && stopWatching === stop;
+
+        function stop() {
+          clearTimeout(timer);
+          signal.removeEventListener('abort', stop);
+          if (stopWatching !== stop) return;
+          stopWatching = null;
+          button.onclick = null;
+          strip.hidden = true;
+        }
+        function show(progress) {
+          const paused = ['paused', 'failed'].includes(progress.state);
+          const names = { goods: t('Goods'), arms: t('Realm arms'), cities: t('City plans'),
+            vault: t('Compendium'), books: t('Realm handbooks'), checks: t('Checks') };
+          const products = progress.pending?.map(key => names[key]).filter(Boolean) || [];
+          text.textContent = progress.state === 'failed'
+            ? t('The map is saved. Resume to retry writing the remaining files.')
+            : paused ? t('The map is saved. Writing is paused.')
+              : t('Still writing {products}', { products: products.slice(0, 3).join(', ') || names.checks });
+          button.textContent = paused ? t('Resume') : t('Pause');
+          button.dataset.tip = paused ? t('Finish writing the files for this world.')
+            : t('Pause after the current files. Opening a tool that needs them resumes writing.');
+          button.disabled = progress.state === 'stopping';
+          button.onclick = () => update(paused ? 'resume' : 'pause');
+          strip.hidden = false;
+          timer = setTimeout(update, paused ? 3000 : 750);
+        }
+        async function update(action) {
+          clearTimeout(timer);
+          if (!current()) return stop();
+          const ticket = ++serial;
+          if (action) button.disabled = true;
+          try {
+            const res = await fetch(url, { signal, cache: 'no-store', ...(action && {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }),
+            }) });
+            if (!res.ok) throw new Error(res.statusText);
+            const progress = await res.json();
+            if (!current() || ticket !== serial) return;
+            if (progress.state !== 'complete') return show(progress);
+            // The first picture's record could still be missing the freshly
+            // calculated goods, arms and city plans. Don't reload the map.
+            await state.worldMapShown;
+            if (!current()) return;
+            const full = await wholeRecord(head, signal);
+            if (!current()) return;
+            stop();
+            state.activeWorldData = full;
+            actions.renderWorldDashboard(full);
+          } catch {
+            if (current() && ticket === serial) show({ state: 'failed' });
+          }
+        }
+        stopWatching = stop;
+        signal.addEventListener('abort', stop, { once: true });
+        show(head.publication);
+      }
+
       function showOpeningPicture(world, signal) {
         const preview = document.getElementById('home-map-preview');
         const image = preview?.querySelector('img');
@@ -444,6 +512,7 @@
             actions.setWorldUIState('saved');
             state.activeSeed = world.seed;
             state.activeWorldData = world;
+            watchPublication(world, signal);
             services.voxelViewer.syncWorld();
             actions.refreshNationBriefVocabulary(world.id);
             if (changedSheet || fresh) actions.setMapMeasureEnabled(false);

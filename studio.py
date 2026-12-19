@@ -223,7 +223,8 @@ def _reconcile_interrupted_generations(world_id=None):
             except (OSError, ValueError):
                 pass
             publication = recover_publication(candidate_dir)
-            if publication["verified"]:
+            openable = publication["verified"] or publication.get("map_ready")
+            if openable:
                 # A build may finish before its normal job records a revision.
                 # Preserve that completed work as a real recovery point, so the
                 # Library and revision history agree about the world being ready.
@@ -236,13 +237,14 @@ def _reconcile_interrupted_generations(world_id=None):
                             candidate_dir, kind="recovered_generation", label="Recovered completed build",
                             resolved_config=read_json(os.path.join(candidate_dir, "world_config.json"), {}))
                     except (OSError, ValueError, TypeError) as error:
+                        openable = False
                         publication = {**publication, "verified": False,
                                        "reason": f"Completed files were found but their recovery revision could not be saved: {error}"}
-            next_status = ("completed" if publication["verified"] else
+            next_status = ("completed" if openable else
                            "incomplete" if status == "editing" else "interrupted")
             updates = {"project_status": next_status}
             explanation = explain_interrupted_job(candidate_dir)
-            if not publication["verified"]:
+            if not openable:
                 explanation = explanation or {"kind": "publication"}
                 explanation["publication"] = publication
                 explanation["explanation"] = (
@@ -1119,6 +1121,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         except CLIENT_DISCONNECTS:
             return False
 
+    def _unfinished_publication(self):
+        from world.ui_text import Text, error_body
+        return self._send_json(error_body(Text(
+            "The map is saved. Resume writing the remaining files before using this tool.")), 503)
+
     def _with_world_read(self, world_id, callback):
         world_dir = self._resolve_world_dir(world_id, must_exist=False)
         if world_dir is None:
@@ -1131,6 +1138,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             # A publication a quit cut short is finished or put back before
             # anything reads the world (docs/design/es1-publication-journal.md).
             recover(world_dir)
+        from world.publication_work import needed, wait
+        if needed(urllib.parse.urlparse(self.path).path) and not wait(world_dir):
+            return self._unfinished_publication()
         # Hold the lease through rendering and response transmission so
         # Use this version cannot move the files mid-response.
         with reading(world_dir), world_goods(world_dir), world_biomes(world_dir):
@@ -1405,6 +1415,16 @@ class StudioHandler(BaseHTTPRequestHandler):
     def _with_project_edit(self, path, body, callback):
         if not path.startswith('/api/worlds/') or path.endswith('/sync-safety'):
             return callback()
+        if path.endswith('/publication'):
+            return callback()
+        # Wait before any document lock or folder read lease. The worker
+        # takes both to publish the vault and seal the completed build.
+        directory = self._resolve_world_dir(path.split('/', 4)[3], must_exist=False)
+        if directory is None:
+            return
+        from world.publication_work import wait
+        if not wait(directory):
+            return self._unfinished_publication()
         # Starting or discarding private trade output cannot claim the
         # author's project. Restrict this to the two exact preview actions.
         suffix = path.split("/", 4)[-1]

@@ -11250,6 +11250,10 @@
     <!-- Outside <main> on purpose: a build outlives the screen that started
          it, so the one thing that says so has to be visible from every
          workspace rather than parented to Create. -->
+    <div id="publication-strip" hidden>
+      <span role="status" aria-live="polite"></span>
+      <button id="publication-toggle" type="button" class="btn btn-ghost btn-sm"></button>
+    </div>
     <div id="generation-dock" class="generation-dock hidden" role="status"
          aria-live="polite" aria-label="Background generation" data-i18n-attrs="aria-label">
       <div class="dock-bar">

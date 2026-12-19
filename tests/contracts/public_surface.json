@@ -2473,6 +2473,7 @@
     "id:profile-apply": "button",
     "id:profile-file": "input",
     "id:project-backup-file": "input",
+    "id:publication-toggle": "button",
     "id:rail-search": "button",
     "id:rail-start": "button",
     "id:realm-animation-export-download": "a",

@@ -41,6 +41,14 @@ def _world_route(pattern: str, suffix: str, adapter: RouteAdapter) -> WorldActio
         adapter)
 
 
+def post_publication(_world_id, world_dir, body, _context):
+    from world.publication_work import status
+    action = body.get('action')
+    if action not in ('pause', 'resume'):
+        return JsonResponse(error_body(Text("Choose whether to pause or resume writing.")), 400)
+    return JsonResponse(status(world_dir, action))
+
+
 def post_flags_preview(_world_id: str, _world_dir: str, body: Body,
                        _context: Context) -> RouteResponse:
     from world import flags
@@ -2093,6 +2101,7 @@ WORLD_ACTION_ROUTES = (
     _world_route("/api/worlds/{world_id}/lore-import", "lore-import", post_lore_import),
     _world_route("/api/worlds/{world_id}/arms/preview", "arms/preview", post_arms_preview),
     _world_route("/api/worlds/{world_id}/arms/import", "arms/import", post_arms_import),
+    _world_route("/api/worlds/{world_id}/publication", "publication", post_publication),
     _world_route("/api/worlds/{world_id}/flags/preview", "flags/preview", post_flags_preview),
     _world_route("/api/worlds/{world_id}/flags/import", "flags/import", post_flags_import),
     _world_route("/api/worlds/{world_id}/map-documents", "map-documents",
