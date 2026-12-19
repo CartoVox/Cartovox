@@ -399,6 +399,25 @@ class PerPlateDeferralTests(unittest.TestCase):
          "width_px": 600},
     ]
 
+    def test_open_one_plate_leaves_all_other_frames_untouched(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            _write_deferred_world(root, self.DEFERRED)
+            drawn = []
+
+            def draw(*args, **kwargs):
+                drawn.append(Path(args[7]).name)
+                Image.new("RGB", (60, 30)).save(args[7])
+
+            with patch("world.deferred_atlas.atlas.render_atlas", draw):
+                result = render_deferred_atlas(folder, only_plate="11-vale", label_output="named")
+                self.assertEqual(len(drawn), 1)
+                self.assertEqual([row["file"] for row in result["completed"]], ["11-vale"])
+                self.assertEqual([row["file"] for row in result["deferred"]], ["00-world", "01-tall"])
+                with self.assertRaises(ValueError):
+                    render_deferred_atlas(folder, only_plate="../missing")
+                self.assertEqual(len(drawn), 1)
+
     def test_the_failing_plate_alone_stays_deferred(self):
         with tempfile.TemporaryDirectory() as folder:
             world_dir = Path(folder)

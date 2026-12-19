@@ -99,6 +99,9 @@ def test_deferred_and_missing_variant_cards_keep_honest_copy_and_escape_failures
           {source_file:'world.png', variant:'unlabelled'},
           {source_file:'region.png', variant:'named'},
         ]),
+        single: controller.renderDeferredCard({ on_demand:true, available_later:true,
+          deferred:[{file:'00-world', title:'<World & Sea>'}],
+        }),
         deferred: controller.renderDeferredCard({
           deferred: [{title:'<bad>', deferred_reason:'need & memory'}],
           available_later: false,
@@ -107,6 +110,9 @@ def test_deferred_and_missing_variant_cards_keep_honest_copy_and_escape_failures
         }),
       };
     """)
+    assert 'id="btn-open-deferred-plate"' in result["single"]
+    assert 'value="00-world">&lt;World &amp; Sea&gt;' in result["single"]
+    assert 'btn-open-deferred-plate' not in result["deferred"]
     assert "1 plate has no clean lettering base" in result["missing"]
     assert "the world is not re-run" in (
         " ".join(result["missing"].split())

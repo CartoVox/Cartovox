@@ -4006,6 +4006,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         retire_plates(o)
     if ctx.generation or request["draw"] or request["later"]:
         stats["atlas_render"] = {
+            **({"on_demand": True} if early else {}),
             "quality": request["quality"],
             "requested": bool(request["draw"]),
             "available_later": bool(request["later"]),

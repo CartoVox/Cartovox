@@ -357,6 +357,15 @@
               <option value="none" ${regionOutline ? '' : 'selected'} data-i18n="None">None</option>
             </select>
           </label>` : ''}
+          ${render.on_demand ? `
+            <label class="atlas-deferred-lettering" for="deferred-atlas-plate"
+                   data-tip="${escapeHtml(t('Choose one saved frame to draw without waiting for the other plates.'))}">
+              <span>${escapeHtml(t('Atlas plate'))}</span>
+              <select id="deferred-atlas-plate">${deferred.map(plate =>
+                `<option value="${escapeHtml(plate.file)}">${escapeHtml(plate.title || plate.file)}</option>`).join('')}</select>
+            </label>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-open-deferred-plate"
+              data-tip="${escapeHtml(t('Draw this plate at its saved size and open it in the reader.'))}">${escapeHtml(t('Open one plate'))}</button>` : ''}
           <div class="btn-row">${buttons}</div>
         </div>`;
     }
@@ -738,7 +747,7 @@
         // The displayed controls keep working while the read is pending.
         // Capture late user choices immediately before replacing their nodes.
         const deferredChoices = sheetView.worldId === worldId
-          ? ['deferred-atlas-label-output', 'deferred-atlas-follow-regions',
+          ? ['deferred-atlas-plate', 'deferred-atlas-label-output', 'deferred-atlas-follow-regions',
              'deferred-atlas-region-frame', 'deferred-atlas-region-outline'].flatMap(id => {
             const control = doc.getElementById(id);
             return control ? [{ id, value: control.value, checked: control.checked }] : [];
@@ -879,6 +888,11 @@
         });
         listenForRender(doc.getElementById('btn-render-city-plans'),
           'click', () => renderCityPlans());
+        listenForRender(doc.getElementById('btn-open-deferred-plate'), 'click', () => {
+          const plate = doc.getElementById('deferred-atlas-plate')?.value;
+          const quality = data.atlas_render.quality === 'draft' ? 'draft' : '';
+          if (plate) resumeDeferredAtlas(quality, { plate });
+        });
         listenForRender(doc.getElementById('btn-render-deferred-atlas'),
           'click', () => resumeDeferredAtlas());
         listenForRender(doc.getElementById('btn-render-deferred-atlas-draft'),
@@ -995,9 +1009,9 @@
       return !state.isGenerating && Boolean(worldId) && state.activeWorldId === worldId;
     }
 
-    async function resumeDeferredAtlas(quality = '', { quiet = false } = {}) {
+    async function resumeDeferredAtlas(quality = '', { quiet = false, plate = '' } = {}) {
       if (!(await afterCurrentJob(doc.getElementById(
-        quality === 'draft' ? 'btn-render-deferred-atlas-draft' : 'btn-render-deferred-atlas')))) return;
+        plate ? 'btn-open-deferred-plate' : quality === 'draft' ? 'btn-render-deferred-atlas-draft' : 'btn-render-deferred-atlas')))) return;
       const labelOutput = doc.getElementById(
         'deferred-atlas-label-output')?.value || 'both';
       const lettering = t({
@@ -1026,6 +1040,7 @@
           { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               ...(quality ? { quality } : {}), label_output: labelOutput,
+              ...(plate ? { only_plate: plate } : {}),
               ...(follow ? { region_plates: follow.checked ? 'mine' : 'hearths' } : {}),
               ...(regionFrame && !regionFrame.disabled ? { region_frame: regionFrame.value } : {}),
               ...(regionOutline && !regionOutline.disabled ? { region_outline: regionOutline.value !== 'none' } : {}),
@@ -1038,7 +1053,10 @@
         pollGenerationLogs(result.world_id, {
           kind: 'atlas_deferred',
           doneText: 'Deferred atlas rendering finished.',
-          onComplete: () => loadAtlasPlates(),
+          onComplete: () => {
+            if (plate) readerChoice = { worldId: result.world_id, sheet: plate, style: null };
+            return loadAtlasPlates();
+          },
         });
       } catch (error) {
         presentJob({ kind: 'atlas_deferred', status: 'failed' });

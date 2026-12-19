@@ -370,8 +370,11 @@ def post_atlas_render_deferred(world_id: str, world_dir: str, body: Body,
     region_outline = body.get("region_outline")
     if region_outline is not None and not isinstance(region_outline, bool):
         return JsonResponse({"error": "region_outline must be true or false"}, 400)
+    only_plate = body.get("only_plate", "")
+    if not isinstance(only_plate, str) or len(only_plate) > 255:
+        return JsonResponse(error_body(Text("Plate not found")), 400)
     spec = atlas_job_runners.DeferredAtlasSpec(world_dir, retry_quality, label_output,
-                                         region_plates, region_frame, region_outline)
+                                         region_plates, region_frame, region_outline, only_plate)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=(f"[   0.0s] resuming deferred atlas plates for {world_id}"

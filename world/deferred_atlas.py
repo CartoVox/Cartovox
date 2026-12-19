@@ -353,6 +353,7 @@ def render_deferred_atlas(
         region_plates: str = "",
         region_frame: str = "",
         region_outline: bool | None = None,
+        only_plate: str = "",
 ) -> dict:
     """Render deferred plate definitions from authoritative saved fields.
 
@@ -371,7 +372,16 @@ def render_deferred_atlas(
     summary = read_json(summary_path, {}) or {}
     render_state = dict(summary.get("atlas_render") or {})
     deferred = [subject_record(plate) for plate in render_state.get("deferred") or []]
-    if deferred and (region_plates or region_frame or region_outline is not None):
+    waiting = []
+    if only_plate:
+        # Select an existing plan, never a caller-supplied output path.
+        # Reframing the batch would change the other, unopened subjects.
+        selected = [p for p in deferred if p.get("file") == only_plate]
+        if len(selected) != 1:
+            raise ValueError(Text("Plate not found"))
+        waiting = [p for p in deferred if p.get("file") != only_plate]
+        deferred = selected
+    elif deferred and (region_plates or region_frame or region_outline is not None):
         deferred = _replan_regions(world_dir, render_state, deferred,
                                    region_plates, log_callback,
                                    region_frame=region_frame,
@@ -504,6 +514,7 @@ def render_deferred_atlas(
                 for plate in requested_deferred[index + 1:])
             break
 
+    still_deferred.extend(waiting)
     previous = []
     for row in summary.get("atlas_plates") or []:
         current = dict(row)
@@ -527,7 +538,7 @@ def render_deferred_atlas(
         "lake_display_profile": str(getattr(
             cfg, "lake_display_profile", "balanced")),
     })
-    if requested_label_output:
+    if requested_label_output and not only_plate:
         selection = dict(render_state.get("selection") or {})
         selection["label_output"] = requested_label_output
         render_state["selection"] = selection
