@@ -104,20 +104,45 @@ class _Reporter:
         self._report("fail", error, *args, **kwargs)
 
 
-def _build(pipe, signals, runner, world_id, directory, held, revision):
+def _prepare(revision):
+    from .generation_performance import install_budget
     from .map_tile_pool import _leave_with_the_server
+    from .power_throttling import keep_full_speed
+    from .render_cache import adopt_app_revision
     _leave_with_the_server()
+    install_budget()
+    adopt_app_revision(revision)
+    keep_full_speed()
+
+
+def _stage(function, held, args):
+    from .allocator import allocation_scope
+    from .custom_biomes import world_biomes
+    from .markets import world_goods
+    with allocation_scope(), world_goods(held), world_biomes(held):
+        return function(held, *args)
+
+
+def rebuild_copy(function, folder, *args):
+    """For a non-cancellable publication with a private simulation stage.
+
+    Keep the session, revalidation and journal lock in Studio. Only the
+    independent temporary world is built by this one-use worker.
+    """
+    from concurrent.futures import ProcessPoolExecutor
+    from .render_cache import app_revision
+    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn"),
+                             initializer=_prepare, initargs=(app_revision(),)) as pool:
+        return pool.submit(_stage, function, folder, args).result()
+
+
+def _build(pipe, signals, runner, world_id, directory, held, revision):
     handle = _Reporter(pipe, signals, world_id, directory)
     try:
-        from .generation_performance import install_budget
-        install_budget()
+        _prepare(revision)
         from .allocator import allocation_scope
         from .custom_biomes import installed, world_biomes
         from .markets import world_goods
-        from .power_throttling import keep_full_speed
-        from .render_cache import adopt_app_revision
-        adopt_app_revision(revision)
-        keep_full_speed()
         biomes = installed(runner.biomes) if runner.biomes else world_biomes(held)
         with allocation_scope(), world_goods(held), biomes:
             runner(handle)

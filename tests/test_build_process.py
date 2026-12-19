@@ -76,3 +76,15 @@ def test_child_failure_keeps_class_and_traceback():
     job = _wait(registry, "error")
     assert job["failure"]["kind"] == "memory"
     assert any("MemoryError: trouble" in line for line in job["logs"])
+
+
+def _copy(folder, target):
+    target.write_text(folder.name)
+    return os.getpid()
+
+
+def test_temporary_rebuild_returns_to_publication_in_studio(tmp_path):
+    from world.build_process import rebuild_copy
+    result = tmp_path / "result"
+    assert rebuild_copy(_copy, tmp_path, result) != os.getpid()
+    assert result.read_text() == tmp_path.name

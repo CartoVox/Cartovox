@@ -84,7 +84,7 @@ def _rebuild(folder, target, run, ops, pins=()):
     return (trade_sheet.validate_sheet(target) if sheet else validate_saved_world(target)), original
 
 
-def accept(folder, run_id, label):
+def accept(folder, run_id, label, *, worker=False):
     folder = Path(folder).resolve()
     run = pending(folder, run_id)
     ops = feature_operations(run)
@@ -94,7 +94,11 @@ def accept(folder, run_id, label):
         target = Path(scratch)/folder.name
         validation = original = None
         if (ops or pins) and not run.get("local"):
-            validation, original = _rebuild(folder, target, run, ops, pins)
+            if worker:
+                from .build_process import rebuild_copy
+                validation, original = rebuild_copy(_rebuild, folder, target, run, ops, pins)
+            else:
+                validation, original = _rebuild(folder, target, run, ops, pins)
 
         def stage(copy):
             if run != pending(folder, run_id):
@@ -129,7 +133,7 @@ def accept(folder, run_id, label):
 def publish_job(handle, folder, run_id, label):
     try:
         handle.progress(.1, "Growing trade…")
-        result = accept(folder, run_id, label)
+        result = accept(folder, run_id, label, worker=True)
         handle.complete(Text("Filed in Chronicle"), outputs={"trade_run": result["run_id"]})
     except Exception as exc:
         handle.fail(exc, Text("Could not file the run. Check the current world and branch."))

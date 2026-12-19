@@ -3561,7 +3561,7 @@ def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Cont
         response = _launch(context, JobLaunch(
             world_id=state["target_id"], seed=state["seed"], preset=state["preset"],
             first_line="Building an isolated comparison draft", first_step=Text("Copying the saved world…"),
-            runner=lambda handle: drafts.run(handle, world_dir, state["id"]),
+            runner=BuildTask(drafts.run, world_dir, state["id"]),
             kind="rebuild_draft", cancellable=True, world_dir=str(folder),
             exclusive=True, exclusive_conflict=_generation_conflict,
             memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
