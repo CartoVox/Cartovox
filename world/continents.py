@@ -215,7 +215,34 @@ def _unit_vectors(lat, lon):
     return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1)
 
 
+#: Frame centres worked out this session, by the grid and the landmass's
+#: cells: tiny, so the idle release (world/read_caches.py) leaves them, and
+#: the analysis it lets go is framed again in a third of the time (the cap
+#: search was 0.9 s of a Full world's 1.5 s).
+_CENTRES: "OrderedDict[tuple, tuple]" = OrderedDict()
+_CENTRES_KEPT = 256
+
+
 def frame_centre(grid, mask) -> tuple:
+    if getattr(grid, "plane", False):
+        return _frame_centre(grid, mask)
+    import hashlib
+    mask = np.asarray(mask, dtype=bool)
+    key = (type(grid).__name__, int(grid.h), int(grid.w), float(getattr(grid, "radius_km", 0.0)),
+           mask.shape, hashlib.blake2b(np.packbits(mask).tobytes(), digest_size=16).hexdigest())
+    with _ANALYSES_LOCK:
+        held = _CENTRES.get(key)
+    if held is not None:
+        return held
+    centre = _frame_centre(grid, mask)
+    with _ANALYSES_LOCK:
+        _CENTRES[key] = centre
+        while len(_CENTRES) > _CENTRES_KEPT:
+            _CENTRES.popitem(last=False)
+    return centre
+
+
+def _frame_centre(grid, mask) -> tuple:
     """The centre of a landmass's frame: the middle of the smallest cap of
     the sphere holding every corner of its boundary cells, found from its
     area centroid. Equal-area cells stretch with the distance from the

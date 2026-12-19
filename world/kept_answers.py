@@ -7,8 +7,8 @@ that is a pure function of the world's saved files and the running code.
 Kept here, a new session reads it back in a few milliseconds.
 
 The default key is every saved file's name, size and content digest under the world
-folder, less the folders a read itself writes (the hidden caches and the
-projection warps) and ``sky_names.json``, plus the code revision (in an
+folder, less the folders a read itself writes (hidden caches at any depth and
+the projection warps) and ``sky_names.json``, plus the code revision (in an
 installed build, a product's own version where it names one:
 :data:`PRODUCT_VERSIONS`) and the request's own parts. A save of any file the answer could have read is a new
 key, so an answer can be stale only if its reader reads something outside
@@ -173,7 +173,11 @@ def _tree(path: str, top: bool, rows: list) -> None:
     warps = os.path.basename(os.path.dirname(path)) == "projections"
     for entry in entries:
         name = entry.name
-        if top and (name.startswith(".") or name in UNSTAMPED_FILES):
+        # Hidden names are caches and work in progress at any depth: a
+        # continent's drawn tiles (continents/<n>/.tile_cache), its Trash,
+        # a save's temporary file. A tile drawn used to be a new key for
+        # every kept answer of the world, its map catalogue among them.
+        if name.startswith(".") or (top and name in UNSTAMPED_FILES):
             continue
         if warps and name.startswith("presentation"):
             continue

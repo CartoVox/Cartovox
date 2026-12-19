@@ -416,3 +416,19 @@ def test_the_kept_catalogue_version_follows_the_catalogue_schema():
     from world.map_catalog import MAP_CATALOG_SCHEMA_VERSION, MAP_CONTRACT_SCHEMA_VERSION
     assert kept_answers.PRODUCT_VERSIONS["maps"][:2] == (MAP_CATALOG_SCHEMA_VERSION,
                                                          MAP_CONTRACT_SCHEMA_VERSION)
+
+
+def test_a_continents_drawn_tiles_do_not_move_the_worlds_answers(tmp_path):
+    world = _world(tmp_path)
+    (world / "continents" / "2").mkdir(parents=True)
+    (world / "continents" / "2" / "continent.json").write_text("{}")
+    build, calls = _counting({"maps": []})
+    kept_answers.kept(str(world), "maps", build, parts="w1")
+    cache = world / "continents" / "2" / ".tile_cache"
+    cache.mkdir()
+    (cache / "tile").write_bytes(b"png")
+    kept_answers.kept(str(world), "maps", build, parts="w1")
+    assert len(calls) == 1
+    (world / "continents" / "2" / "continent.json").write_text('{"status": "generated"}')
+    kept_answers.kept(str(world), "maps", build, parts="w1")
+    assert len(calls) == 2

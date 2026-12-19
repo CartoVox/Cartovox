@@ -2168,7 +2168,16 @@ def overlays(world_dir: str, number: int) -> Dict[str, Any]:
     borders on the fine crests and rivers, and the roads, railways and sea
     lanes laid on the fine ground, in fractions of the frame, with their
     river crossings), laid on first read for a continent generated before
-    them. The world's realm borders stand in only while they cannot be."""
+    them. The world's realm borders stand in only while they cannot be.
+
+    Kept on disk among the world's answers, as :func:`describe`: 2.35 MB
+    worked out again on every open (0.7 s on a Full world)."""
+    from .kept_answers import kept
+    return kept(world_dir, "continent-overlays", lambda: _overlays(world_dir, number),
+                parts=int(number))
+
+
+def _overlays(world_dir: str, number: int) -> Dict[str, Any]:
     from .continent_generation import reaches_path
     from .continent_peoples import read as read_places
     frame = _frame(world_dir, number)
