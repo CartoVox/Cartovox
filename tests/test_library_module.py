@@ -1229,8 +1229,11 @@ def test_every_world_shows_its_one_card_picture_on_its_card_and_band():
     assert 'Doughnut planet · ' in result['doughnut']['card']
     assert 'Flat world · ' in result['flat']['card']
     globe = result["globe"]
+    # A card's picture loads as the card nears the view (1.3.1); the band's at once.
     assert ('src="/api/worlds/g/card-picture?size=720&amp;v=abc" alt="" data-world-shape="globe"'
+            ' loading="lazy" decoding="async"'
             ' data-thumb-fallback="/api/worlds/g/file/02_biomes.png?caption=0"') in globe["card"]
+    assert 'loading="lazy"' not in globe["band"]
     assert 'src="/api/worlds/g/card-picture?size=1600&amp;v=abc"' in globe["band"]
     # The card's own picture stands in while the band's larger one is drawn.
     assert "background-image: url('/api/worlds/g/card-picture?size=720&amp;v=abc')" in globe["band"]

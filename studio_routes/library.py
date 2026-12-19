@@ -241,9 +241,36 @@ def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
             if config.get("world_shape", "globe") == "globe" and os.path.isfile(os.path.join(folder, "world_data.npz")):
                 rows.append({"id": world["id"], "name": world.get("name") or world["id"]})
         return JsonResponse({"worlds": rows})
-    return JsonResponse({"worlds": [_with_cover(world, root) for world in worlds],
+    return JsonResponse({"worlds": [_with_cover(_listed(world), root) for world in worlds],
                          "folder": os.path.realpath(root),
                          "separator": os.sep})
+
+
+#: What the Library's list keeps of a world's resolved config: its grid and
+#: its shape and size, which the cards and the opening's "large world" note
+#: read. The whole config (13 KB a world) comes with the world record
+#: (GET /api/worlds/<id>) when the world is opened.
+LISTED_CONFIG_KEYS = ("width", "height", "radius_km", "world_shape",
+                      "flat_width_km", "flat_height_km", "ring_radius_km")
+
+
+def _listed(world: dict) -> dict:
+    """A world as the Library list sends it: everything a card, the shelf's
+    search and filters, Continue and the title screen read, without the
+    parts only an opened world or a confirmation needs. A listed world was
+    21 KB, 150 worlds 2.8 MB, parsed at every launch (1.3.1). The update's
+    list of generator changes comes with its plan (POST .../version-update
+    with ``preview``)."""
+    slim = dict(world)
+    manifest = slim.get("manifest")
+    if isinstance(manifest, Mapping) and isinstance(manifest.get("resolved_config"), Mapping):
+        config = manifest["resolved_config"]
+        slim["manifest"] = {**manifest, "resolved_config": {
+            key: config[key] for key in LISTED_CONFIG_KEYS if key in config}}
+    update = slim.get("version_update")
+    if isinstance(update, Mapping) and "changes" in update:
+        slim["version_update"] = {key: value for key, value in update.items() if key != "changes"}
+    return slim
 
 
 def _with_cover(world: dict, root: str) -> dict:

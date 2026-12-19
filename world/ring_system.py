@@ -1170,11 +1170,34 @@ def public_record(world_dir: str, system: Mapping[str, Any] | None = None,
     return out
 
 
+#: A ring's card figures by its summary's (path, mtime, size): every Library
+#: listing asked for them and parsed each ring's multi-MB summary again
+#: (45 ms a ring, 0.14 s a three-ring system per listing; 1.3.1).
+_RING_CARD_STATS: dict[tuple[str, int, int], dict] = {}
+
+
 def _ring_card_stats(folder):
     """Read the published sheet, including the names and peoples added at publication."""
+    path = os.path.join(folder, "world_summary.json")
+    try:
+        stat = os.stat(path)
+        key = (os.path.abspath(path), stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        key = None
+    if key is not None and key in _RING_CARD_STATS:
+        return dict(_RING_CARD_STATS[key])
+    stats = _read_ring_card_stats(path)
+    if key is not None:
+        if len(_RING_CARD_STATS) >= 512:
+            _RING_CARD_STATS.clear()
+        _RING_CARD_STATS[key] = dict(stats)
+    return stats
+
+
+def _read_ring_card_stats(path):
     from .analysis import landmass_counts
     from .manifest import read_shared_json
-    summary = read_shared_json(os.path.join(folder, "world_summary.json"), {}) or {}
+    summary = read_shared_json(path, {}) or {}
     planet = summary.get("planet") or {}
     if "land_area_km2" not in planet or "landmasses" not in summary:
         return {}

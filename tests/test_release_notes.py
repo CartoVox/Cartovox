@@ -46,6 +46,16 @@ def test_offline_archive_is_numeric_complete_and_labels_current_and_upcoming(arc
     assert result["current_version"] == "0.9.0"
 
 
+def test_the_title_asks_for_the_running_release_only(archive):
+    """The title screen reads one label and a few lines: ``current=1`` sends
+    the running release alone, not the whole history (1.3.1)."""
+    result = dispatch_exact_route("GET", "/api/release-notes", query={"current": ["1"]}).body
+    assert [note["version"] for note in result["releases"]] == ["0.9.0"]
+    assert result["current_version"] == "0.9.0" and "current_label" in result
+    full = dispatch_exact_route("GET", "/api/release-notes", query={}).body
+    assert len(full["releases"]) == 4
+
+
 def test_a_note_whose_filename_is_not_a_version_is_skipped_not_guessed_at(archive):
     (archive / "draft-notes.txt").write_text("Scratch\n\nNot a release.")
     (archive / "v1.txt").write_text("One part\n\nNot a release.")

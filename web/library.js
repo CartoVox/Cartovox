@@ -115,6 +115,10 @@
      name is a name. */
   const SHOWN_CHANGES = 8;
 
+  /* Library cards built at a time (buildMoreCards): four or five rows at
+     the widest shelf, the rest as it scrolls near them. */
+  const LIBRARY_CARD_STEP = 24;
+
   /* The confirmation's parts, already in the reader's language. The changes
      come newest first, grouped under their release's name; a world several
      releases behind lacks dozens, so the latest SHOWN_CHANGES are listed and
@@ -222,6 +226,8 @@
     const elements = context.elements || {};
     const request = context.fetch;
     let initialized = false;
+    /* The shelf being built in steps (buildMoreCards). */
+    let shelfBuild = null;
     /* How the shelf is sorted and laid out is remembered on this computer;
        what it is searched for and filtered by is not, so a returning author
        never opens the Library to a shelf that seems to have lost worlds. */
@@ -426,12 +432,12 @@
       return `<span class="card-media-missing">${escapeHtml(t('No picture'))}</span>`;
     }
 
-    function coverImage(cover) {
+    function coverImage(cover, { eager = false } = {}) {
       if (!cover.thumb) return missingCover();
       const shape = cover.shape ? ` data-world-shape="${escapeHtml(cover.shape)}"` : '';
       const placeholder = cover.placeholder && cover.placeholder !== cover.thumb
         ? ` data-placeholder="true" style="background-image: url('${escapeHtml(encodeURI(cover.placeholder))}')"` : '';
-      return `<img src="${escapeHtml(cover.thumb)}" alt=""${shape}${placeholder} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
+      return `<img src="${escapeHtml(cover.thumb)}" alt=""${shape}${placeholder}${eager ? '' : ' loading="lazy" decoding="async"'} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
     }
 
     function fitPictureAspect(img) {
@@ -771,7 +777,7 @@
                 data-world-shape="${escapeHtml(cover.shape || 'globe')}"
                 aria-label="${escapeHtml(t('Resume {name}', { name: world.name || '' }))}" tabindex="-1"
                 data-tip="Open this saved world in the World workspace." data-ui-action="open-world" data-world-id="${worldId}">
-          ${cover.book || coverImage(cover)}
+          ${cover.book || coverImage(cover, { eager: true })}
         </button>
         <div class="library-continue-body">
           <div class="library-continue-lead">
@@ -890,7 +896,7 @@
         .map(w => Number(w.created_at) || 0));
       if (newestCreated < newestSeen()) newestCreated = 0;
       else rememberNewest(newestCreated);
-      elements.archiveGrid.innerHTML = worlds.map((w, index) => {
+      const cardHtml = (w, index) => {
         // A first build has measured nothing yet, whatever a cache holds.
         const stats = w.project_status === 'generating' ? {} : (w.stats || {});
         const isNewest = newestCreated > 0 && Number(w.created_at) === newestCreated;
@@ -1049,7 +1055,15 @@
             </div>
           </article>
         `;
-      }).join('');
+      };
+      // Built in steps: the first cards now, the rest as the shelf scrolls
+      // near them. Every card at once (150 worlds) doubled the launch's
+      // main-thread time and asked for every picture together.
+      shelfBuild?.observer?.disconnect?.();
+      shelfBuild = { worlds, cardHtml, built: 0, observer: null };
+      elements.archiveGrid.innerHTML = '';
+      buildMoreCards(restoreFocus ? Math.max(LIBRARY_CARD_STEP,
+        worlds.findIndex(world => world.id === menuWorldId) + 1) : LIBRARY_CARD_STEP);
       if (restoreFocus) {
         const index = worlds.findIndex(world => world.id === menuWorldId);
         const replacement = index < 0 ? null : doc.getElementById(`card-more-${index}`);
@@ -1057,7 +1071,50 @@
           .find(button => button.dataset.uiAction === focused.dataset.uiAction);
         (item || replacement?.parentElement?.querySelector('[data-card-more]'))?.focus({ preventScroll: true });
       }
-      wireThumbFallbacks(elements.archiveGrid);
+    }
+
+    /* The next `count` cards of the shelf (all of them with Infinity), and
+       a marker after them that builds the next step as it scrolls near.
+       Without IntersectionObserver every card is built at once. */
+    function buildMoreCards(count = LIBRARY_CARD_STEP) {
+      const grid = elements.archiveGrid;
+      const build = shelfBuild;
+      if (!grid || !build) return;
+      const Observer = globalThis.IntersectionObserver;
+      if (typeof Observer !== 'function' || typeof doc?.createElement !== 'function'
+          || typeof grid.append !== 'function') {
+        // Everything at once, as before.
+        grid.innerHTML = build.worlds.map((w, index) => build.cardHtml(w, index)).join('');
+        build.built = build.worlds.length;
+        wireThumbFallbacks(grid);
+        return;
+      }
+      grid.querySelector?.(':scope > .library-more-cards')?.remove?.();
+      const end = Math.min(build.worlds.length, build.built + count);
+      if (end > build.built) {
+        const holder = doc.createElement('div');
+        holder.innerHTML = build.worlds.slice(build.built, end)
+          .map((w, offset) => build.cardHtml(w, build.built + offset)).join('');
+        const added = [...holder.children];
+        grid.append(...added);
+        added.forEach(node => wireThumbFallbacks(node));
+        build.built = end;
+      }
+      if (build.built >= build.worlds.length) {
+        build.observer?.disconnect?.();
+        build.observer = null;
+        return;
+      }
+      const marker = doc.createElement('div');
+      marker.className = 'library-more-cards';
+      marker.setAttribute('aria-hidden', 'true');
+      grid.append?.(marker);
+      if (!build.observer) {
+        build.observer = new Observer(entries => {
+          if (shelfBuild === build && entries.some(entry => entry.isIntersecting)) buildMoreCards();
+        }, { rootMargin: '1200px 0px' });
+      }
+      build.observer.observe(marker);
     }
 
     /* A card's less frequent actions sit behind More, so Open, Update,
@@ -1129,6 +1186,14 @@
       const from = event.target?.closest?.('.card-media-open');
       const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
       if (!from || !keys.includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return false;
+      if (event.key === 'End' || event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+        const shown = elements.archiveGrid.querySelectorAll('.world-card .card-media-open');
+        // The last world is asked for, or the next one has not been built.
+        if (event.key === 'End' || shown[shown.length - 1] === from
+            || (event.key === 'ArrowDown' && shown.length - [...shown].indexOf(from) <= 8)) {
+          buildMoreCards(event.key === 'End' ? Infinity : LIBRARY_CARD_STEP);
+        }
+      }
       const targets = [...elements.archiveGrid.querySelectorAll('.world-card .card-media-open')];
       const at = targets.indexOf(from);
       if (at < 0) return false;

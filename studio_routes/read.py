@@ -72,8 +72,22 @@ def get_import_guide_keys() -> JsonResponse:
     return JsonResponse(guide_keys())
 
 
-def get_release_notes() -> JsonResponse:
-    return JsonResponse(release_history())
+def get_release_notes(query: QueryParams | None = None) -> JsonResponse:
+    """Every release's notes, or with ``current=1`` only the running one's.
+
+    The title screen reads one version label and a few lines of the running
+    release; the whole history is 1.7 MB of JSON (0.6 MB gzipped) and was
+    fetched at every launch for that (1.3.1). The reader and the update card
+    still ask for all of it, when they open."""
+    history = release_history()
+    values = (query or {}).get("current") or ()
+    if values and str(values[0]).strip().lower() in ("1", "true", "yes"):
+        releases = history.get("releases") or []
+        current = next((note for note in releases
+                        if note.get("version") == history.get("current_version")),
+                       releases[0] if releases else None)
+        return JsonResponse({**history, "releases": [current] if current else []})
+    return JsonResponse(history)
 
 
 def get_legal(query: QueryParams) -> JsonResponse:

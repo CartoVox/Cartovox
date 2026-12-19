@@ -841,7 +841,9 @@
     }
     turnTips();
 
-    fetchJson('/api/release-notes').then(notes => {
+    // Only the running release (its label and a few lines for the tips):
+    // the whole history is 1.7 MB, read by the notes reader when it opens.
+    fetchJson('/api/release-notes?current=1').then(notes => {
       if (!notes) return;
       const release = (notes.releases || []).find(note => note.version === notes.current_version)
         || (notes.releases || [])[0];

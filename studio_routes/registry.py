@@ -74,7 +74,7 @@ EXACT_ROUTES = (
     ExactRoute("GET", "/api/app-state", "read:get_app_state",
                "context", "active_jobs"),
     ExactRoute("GET", "/api/app-info", "read:get_app_info"),
-    ExactRoute("GET", "/api/release-notes", "read:get_release_notes"),
+    ExactRoute("GET", "/api/release-notes", "read:get_release_notes", "query"),
     ExactRoute("GET", "/api/legal", "read:get_legal", "query"),
     ExactRoute("GET", "/api/import-workshop/limits", "read:get_import_limits"),
     ExactRoute("GET", "/api/import-workshop/guide-keys", "read:get_import_guide_keys"),
