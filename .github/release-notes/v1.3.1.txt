@@ -12,6 +12,15 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 
 - Worlds build faster: about a fifth quicker at Full size and a tenth at Quick. The first rough climate pass is shorter, so a rebuilt world's rivers and coasts may shift slightly.
 - Settings › About now shows whether the fast climate engine is loaded; if it is not, builds run several times slower.
+- After an update, maps and checkpoints you already built are kept instead of being redrawn, so the first map after updating opens at once.
+- If you chose the Metal setting on a Mac, an edit now rebuilds only from the stage it changed instead of from scratch.
+- Continent maps reopen quickly, with their names straight away, even after the app has been idle.
+- The app starts and opens worlds faster: about half a second quicker on a Mac, and a large Library opens in half the time.
+- The title screen, its globe and the System view rest when you are not watching them, and the title no longer downloads every release note.
+- The frame meter now shows how long each frame takes to draw, not just frames per second.
+- World map pictures are about a third of their old size, so zooming and moving load faster; on a Retina screen a zoom sharpens about twice as fast.
+- Typing in long chapters of the Write tab is smoother.
+- Continent maps with many pins drag smoothly.
 
 ## Fixes
 
