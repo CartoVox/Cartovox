@@ -1278,12 +1278,30 @@ def _level_values(world_dir: str, number: int, detail: Mapping[str, Any], index:
     centres at whole numbers) as the built levels up to ``detail``'s
     ``index`` show them, each fading into the one below
     (:func:`feathered`); Standard itself for ``index`` -1."""
+    from . import continent_slope_detail as csd
     from . import continent_views as cv
+    want = list(dict.fromkeys(names))
     if index < 0:
-        standard = cv.arrays(world_dir, number, names, rev)
-        return {name: cv.sample(standard[name], rows, cols,
-                                nearest=_class_like(name, standard[name]))
-                for name in names if name in standard}
+        standard = cv.arrays(world_dir, number, want, rev)
+        out: Dict[str, np.ndarray] = {}
+        sampled_land = None
+        if "land" in standard:
+            coast_sdf = csd._compute_sdf(standard["land"], clamp=6.0)
+            sampled_land = cv.sample(coast_sdf, rows, cols, nearest=False) > 0.0
+            out["land"] = sampled_land.astype(np.asarray(standard["land"]).dtype)
+        for name in want:
+            if name == "land" or name not in standard:
+                continue
+            if name == "lake" and np.any(standard["lake"]):
+                lk_sdf = csd._compute_sdf(standard["lake"], clamp=6.0)
+                lk_mask = cv.sample(lk_sdf, rows, cols, nearest=False) > 0.0
+                if sampled_land is not None:
+                    lk_mask &= sampled_land
+                out[name] = lk_mask.astype(np.asarray(standard[name]).dtype)
+            else:
+                out[name] = cv.sample(standard[name], rows, cols,
+                                      nearest=_class_like(name, standard[name]))
+        return out
     row = detail["levels"][index]
     per = int(row["per"])
     f = row["step"].frame
@@ -1294,10 +1312,26 @@ def _level_values(world_dir: str, number: int, detail: Mapping[str, Any], index:
     c0 = max(int(math.floor(float(lcols.min()))) - 1, 0)
     c1 = min(int(math.ceil(float(lcols.max()))) + 2, f.w)
     r1, c1 = max(r1, r0 + 1), max(c1, c0 + 1)
-    own = feathered(world_dir, number, detail, row, (r0, r1, c0, c1), names, rev)
+    own = feathered(world_dir, number, detail, row, (r0, r1, c0, c1), want, rev)
     wr, wc = lrows - r0, lcols - c0
-    return {name: cv.sample(value, wr, wc, nearest=_class_like(name, value))
-            for name, value in own.items()}
+    out = {}
+    sampled_land = None
+    if "land" in own:
+        coast_sdf = csd._compute_sdf(own["land"], clamp=6.0)
+        sampled_land = cv.sample(coast_sdf, wr, wc, nearest=False) > 0.0
+        out["land"] = sampled_land.astype(np.asarray(own["land"]).dtype)
+    for name in want:
+        if name == "land" or name not in own:
+            continue
+        if name == "lake" and np.any(own["lake"]):
+            lk_sdf = csd._compute_sdf(own["lake"], clamp=6.0)
+            lk_mask = cv.sample(lk_sdf, wr, wc, nearest=False) > 0.0
+            if sampled_land is not None:
+                lk_mask &= sampled_land
+            out[name] = lk_mask.astype(np.asarray(own[name]).dtype)
+        else:
+            out[name] = cv.sample(own[name], wr, wc, nearest=_class_like(name, own[name]))
+    return out
 
 
 def feathered(world_dir: str, number: int, detail: Mapping[str, Any], row: Mapping[str, Any],
@@ -1357,13 +1391,12 @@ def feathered(world_dir: str, number: int, detail: Mapping[str, Any], row: Mappi
             value = np.where(show >= 1.0, mine32,
                              np.where(show <= 0.0, base32, base32 + show * (mine32 - base32)))
         out[name] = value.astype(np.asarray(base).dtype)
-    if "land" in out and "elevation" in fine and "elevation" in below and weight is not None:
-        # The coast where the signed heights of both sides, blended, cross
-        # the datum.
-        sea = np.float32(0.0)
-        mine = cv.signed_height(fine["elevation"], np.asarray(fine["land"], dtype=bool))
-        base = cv.signed_height(below["elevation"], np.asarray(below["land"], dtype=bool))
-        out["land"] = (base + show * (mine - base) > sea).astype(np.asarray(below["land"]).dtype)
+    if "land" in out and "land" in fine and "land" in below and not bool(np.all(show >= 1.0)) and not bool(np.all(show <= 0.0)):
+        # Symmetric Euclidean SDF blend across sparse tier edges (preserves dry sunken hollows).
+        from . import continent_slope_detail as csd
+        mine = csd._compute_sdf(np.asarray(fine["land"], dtype=bool), clamp=6.0)
+        base = csd._compute_sdf(np.asarray(below["land"], dtype=bool), clamp=6.0)
+        out["land"] = (base + show * (mine - base) > np.float32(0.0)).astype(np.asarray(below["land"]).dtype)
     return {name: out[name] for name in names if name in out}
 
 

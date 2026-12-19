@@ -591,6 +591,8 @@ def post_continent_slope_detail(world_id: str, world_dir: str, body: Body,
         "max_per": quote["max_per"],
         "shoreline_enabled": quote["shoreline_enabled"],
         "shoreline_per": quote["shoreline_per"],
+        "rivers_enabled": quote.get("rivers_enabled", True),
+        "rivers_per": quote.get("rivers_per", 8),
         "keep_existing_base": quote["keep_existing_base"],
         "budget_bytes": quote["budget_bytes"],
     }

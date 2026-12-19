@@ -38,6 +38,8 @@ STEEP_PERS: Tuple[int, ...] = (2, 4, 8, 16, 32, 64, 128)
 STEEP_LEVELS: Tuple[str, ...] = tuple(f"steep_{per}" for per in STEEP_PERS)
 OVERRIDE_CHOICES_PER: Tuple[int, ...] = (4, 8, 16, 32, 64, 128)
 SHORELINE_CHOICES_PER: Tuple[int, ...] = (4, 8, 16, 32)
+RIVER_CHOICES_PER: Tuple[int, ...] = (4, 8, 16, 32)
+RIVER_BUCKET_CELLS = 4
 
 #: Micro-patch size (cells at target tier) and chunk archive span (cells).
 PATCH_CELLS = 64
@@ -384,6 +386,405 @@ def _grid_patch_coverage(mask: np.ndarray, block_cells: int) -> int:
     return int(padded.reshape(ph, bh, pw, bh).any(axis=(1, 3)).sum())
 
 
+def _compute_sdf(mask: np.ndarray, clamp: float = 8.0) -> np.ndarray:
+    """Zero-overshoot Euclidean signed distance field (in cell units):
+    positive inside ``mask``, negative outside, zero halfway across edges."""
+    import cv2 as _cv2
+    m = np.asarray(mask, dtype=np.uint8)
+    if not m.any():
+        return np.full(m.shape, -clamp, dtype=np.float32)
+    if m.all():
+        return np.full(m.shape, clamp, dtype=np.float32)
+    d_in = _cv2.distanceTransform(m, _cv2.DIST_L2, 5)
+    d_out = _cv2.distanceTransform((1 - m).astype(np.uint8), _cv2.DIST_L2, 5)
+    return np.clip(np.where(mask, d_in - 0.5, -(d_out - 0.5)), -clamp, clamp).astype(np.float32)
+
+
+def _debead_standard_elevation(elev: np.ndarray, land: np.ndarray,
+                               is_river: np.ndarray, lake: np.ndarray) -> np.ndarray:
+    """Fill incised 1-cell raster river pits and step shoulders on Standard so
+    tensor-product B-spline upsampling never creates diagonal saddle dams.
+
+    Only raises incised pit cells (never lowers a ridge, peak, or flank).
+    """
+    z = np.asarray(elev, dtype=np.float32)
+    dry = np.asarray(land, dtype=bool) & ~np.asarray(lake, dtype=bool)
+    core_riv = np.asarray(is_river, dtype=bool) & dry
+    if not core_riv.any():
+        return z.copy()
+
+    h, w = z.shape
+    good = dry & ~core_riv
+    pad_z = np.pad(np.where(good, z, 0.0), 2, mode="edge")
+    pad_g = np.pad(good.astype(np.float32), 2, mode="constant", constant_values=0.0)
+    sum_z = np.zeros((h, w), dtype=np.float32)
+    sum_g = np.zeros((h, w), dtype=np.float32)
+    for dy in range(5):
+        for dx in range(5):
+            sum_z += pad_z[dy:dy + h, dx:dx + w]
+            sum_g += pad_g[dy:dy + h, dx:dx + w]
+    outer_ref = np.where(sum_g > 0.0, sum_z / np.maximum(sum_g, 1.0), z)
+
+    pad_r = np.pad(core_riv, 1, mode="constant", constant_values=False)
+    pad_re = np.pad(np.where(core_riv, z, np.inf), 1, mode="constant", constant_values=np.inf)
+    touches_riv = np.zeros((h, w), dtype=bool)
+    min_nb_riv = np.full((h, w), np.inf, dtype=np.float32)
+    for dy in range(3):
+        for dx in range(3):
+            touches_riv |= pad_r[dy:dy + h, dx:dx + w]
+            np.minimum(min_nb_riv, pad_re[dy:dy + h, dx:dx + w], out=min_nb_riv)
+    safe_min_riv = np.where(touches_riv, min_nb_riv, z)
+    shoulder = (
+        dry & ~core_riv & touches_riv & (sum_g > 0.0)
+        & ((outer_ref - z) > 40.0)
+        & (z < safe_min_riv + 0.35 * (outer_ref - safe_min_riv))
+    )
+    pit_mask = core_riv | shoulder
+
+    work = np.where(pit_mask, np.maximum(z, outer_ref), z).astype(np.float32)
+    pr, pc = np.nonzero(pit_mask)
+    if pr.size == 0:
+        return z.copy()
+    for _ in range(32):
+        pw = np.pad(work, 1, mode="edge")
+        acc = (
+            2.0 * (pw[:-2, 1:-1] + pw[2:, 1:-1] + pw[1:-1, :-2] + pw[1:-1, 2:])
+            + (pw[:-2, :-2] + pw[:-2, 2:] + pw[2:, :-2] + pw[2:, 2:])
+        ) * (1.0 / 12.0)
+        work[pr, pc] = acc[pr, pc]
+    return np.where(pit_mask, np.maximum(z, work), z).astype(np.float32)
+
+
+def _bilinear_sample(arr: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    h, w = arr.shape
+    r = np.clip(np.asarray(rows, dtype=np.float64), 0.0, max(0.0, h - 1.0))
+    c = np.clip(np.asarray(cols, dtype=np.float64), 0.0, max(0.0, w - 1.0))
+    r0 = np.minimum(np.floor(r).astype(np.int64), max(0, h - 1))
+    c0 = np.minimum(np.floor(c).astype(np.int64), max(0, w - 1))
+    r1 = np.minimum(r0 + 1, max(0, h - 1))
+    c1 = np.minimum(c0 + 1, max(0, w - 1))
+    fr = r - r0
+    fc = c - c0
+    a = arr[r0, c0] * (1.0 - fc) + arr[r0, c1] * fc
+    b = arr[r1, c0] * (1.0 - fc) + arr[r1, c1] * fc
+    return a * (1.0 - fr) + b * fr
+
+
+def _build_river_spline_index(world_dir: str, number: int,
+                              inp: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """Build a spatially bucketed hydraulic river-spline index from ``reaches.npz``."""
+    from . import continent_views as cv
+
+    raw = inp.get("reaches_data")
+    if raw is None:
+        rpath = cg.reaches_path(world_dir, number)
+        if not rpath or not os.path.isfile(rpath):
+            return None
+        needed = ("points_km", "reach_start", "reach_count",
+                  "reach_discharge_m3s", "reach_downstream")
+        with np.load(rpath, allow_pickle=False) as d:
+            if not all(k in d.files for k in needed):
+                return None
+            raw = {k: np.asarray(d[k]) for k in needed}
+
+    pts_km = np.asarray(raw.get("points_km"), dtype=np.float64)
+    starts = np.asarray(raw.get("reach_start"), dtype=np.int64)
+    counts = np.asarray(raw.get("reach_count"), dtype=np.int64)
+    discharge = np.asarray(raw.get("reach_discharge_m3s"), dtype=np.float64)
+    downstream = np.asarray(raw.get("reach_downstream"), dtype=np.int64)
+    if pts_km.size == 0 or starts.size == 0:
+        return None
+
+    eased = cv._eased(pts_km, starts, counts, downstream)
+    std_frame = inp["frame"]
+    std_cell_km = float(std_frame.cell_km)
+    std_h, std_w = int(std_frame.h), int(std_frame.w)
+    elev = np.asarray(inp["elevation"], dtype=np.float32)
+    z_amb = np.asarray(inp["z_ambient"], dtype=np.float32)
+    is_river = np.asarray(inp["is_river"], dtype=bool)
+    sea_level = float(inp.get("sea_level_m", 0.0))
+
+    col_s = (eased[:, 0] - float(std_frame.x_min_km)) / std_cell_km - 0.5
+    row_s = (float(std_frame.y_max_km) - eased[:, 1]) / std_cell_km - 0.5
+    n_pts = row_s.size
+    z_amb_v = _bilinear_sample(z_amb, row_s, col_s)
+
+    z_raw_v = _bilinear_sample(elev, row_s, col_s)
+    rr_int = np.clip(np.rint(row_s).astype(np.int64), 0, std_h - 1)
+    cc_int = np.clip(np.rint(col_s).astype(np.int64), 0, std_w - 1)
+    for i in range(n_pts):
+        ra = max(0, int(rr_int[i]) - 1)
+        rb = min(std_h, int(rr_int[i]) + 2)
+        ca = max(0, int(cc_int[i]) - 1)
+        cb = min(std_w, int(cc_int[i]) + 2)
+        rm = is_river[ra:rb, ca:cb]
+        if rm.any():
+            z_raw_v[i] = float(elev[ra:rb, ca:cb][rm].min())
+    z_bed = np.minimum(z_raw_v, z_amb_v - 1.5)
+
+    n_reaches = int(starts.size)
+    for k in range(n_reaches):
+        st, cnt = int(starts[k]), int(counts[k])
+        if cnt < 3:
+            continue
+        seg = z_bed[st:st + cnt]
+        for _ in range(2):
+            seg[1:-1] = 0.25 * seg[:-2] + 0.5 * seg[1:-1] + 0.25 * seg[2:]
+
+    indeg = np.zeros(n_reaches, dtype=np.int32)
+    for k in range(n_reaches):
+        ds = int(downstream[k])
+        if 0 <= ds < n_reaches and ds != k:
+            indeg[ds] += 1
+    queue = [int(k) for k in range(n_reaches) if indeg[k] == 0]
+    order: List[int] = []
+    q_idx = 0
+    while q_idx < len(queue):
+        u = queue[q_idx]
+        q_idx += 1
+        order.append(u)
+        ds = int(downstream[u])
+        if 0 <= ds < n_reaches and ds != u:
+            indeg[ds] -= 1
+            if indeg[ds] == 0:
+                queue.append(ds)
+    if len(order) < n_reaches:
+        seen = set(order)
+        order.extend(k for k in range(n_reaches) if k not in seen)
+
+    above_sea = z_amb_v > sea_level
+    z_bed = np.where(above_sea, np.maximum(z_bed, sea_level + 0.25), z_bed)
+    for u in order:
+        st, cnt = int(starts[u]), int(counts[u])
+        if cnt <= 0:
+            continue
+        for i in range(st + 1, st + cnt):
+            if z_bed[i] > z_bed[i - 1]:
+                z_bed[i] = z_bed[i - 1]
+        ds = int(downstream[u])
+        if 0 <= ds < n_reaches and ds != u and counts[ds] > 0:
+            end_pt = eased[st + cnt - 1]
+            dst_st, dst_cnt = int(starts[ds]), int(counts[ds])
+            dst_pts = eased[dst_st:dst_st + dst_cnt]
+            d2 = np.sum((dst_pts - end_pt[None, :]) ** 2, axis=1)
+            hit = int(np.argmin(d2))
+            if z_bed[dst_st + hit] > z_bed[st + cnt - 1]:
+                z_bed[dst_st + hit] = z_bed[st + cnt - 1]
+                for i in range(dst_st + hit + 1, dst_st + dst_cnt):
+                    if z_bed[i] > z_bed[i - 1]:
+                        z_bed[i] = z_bed[i - 1]
+
+    for u in order:
+        st, cnt = int(starts[u]), int(counts[u])
+        if cnt <= 0:
+            continue
+        for i in range(st + 1, st + cnt):
+            if z_bed[i] > z_bed[i - 1]:
+                z_bed[i] = z_bed[i - 1]
+
+    q_pt = np.full(n_pts, 0.05, dtype=np.float64)
+    for k in range(n_reaches):
+        st, cnt = int(starts[k]), int(counts[k])
+        if cnt > 0:
+            q_pt[st:st + cnt] = max(float(discharge[k]), 0.05)
+    depth_pt = np.maximum(0.0, z_amb_v - z_bed)
+    w_chan_pt = np.clip(0.14 + 0.038 * (q_pt ** 0.42), 0.14, 1.35)
+    w_val_pt = np.clip(w_chan_pt + (depth_pt / 1000.0) / 0.60, 0.40, 0.62 * std_cell_km)
+
+    seg_i0: List[int] = []
+    seg_i1: List[int] = []
+    for k in range(n_reaches):
+        st, cnt = int(starts[k]), int(counts[k])
+        if cnt < 2:
+            continue
+        idx = np.arange(st, st + cnt - 1, dtype=np.int64)
+        seg_i0.extend(idx.tolist())
+        seg_i1.extend((idx + 1).tolist())
+    if not seg_i0:
+        return None
+
+    i0 = np.asarray(seg_i0, dtype=np.int64)
+    i1 = np.asarray(seg_i1, dtype=np.int64)
+    r0_a = row_s[i0].astype(np.float32)
+    c0_a = col_s[i0].astype(np.float32)
+    r1_a = row_s[i1].astype(np.float32)
+    c1_a = col_s[i1].astype(np.float32)
+    zb0_a = z_bed[i0].astype(np.float32)
+    zb1_a = z_bed[i1].astype(np.float32)
+    wv0_a = w_val_pt[i0].astype(np.float32)
+    wv1_a = w_val_pt[i1].astype(np.float32)
+    wc0_a = w_chan_pt[i0].astype(np.float32)
+    wc1_a = w_chan_pt[i1].astype(np.float32)
+    d0_a = depth_pt[i0].astype(np.float32)
+    d1_a = depth_pt[i1].astype(np.float32)
+
+    bh = (std_h + RIVER_BUCKET_CELLS - 1) // RIVER_BUCKET_CELLS
+    bw = (std_w + RIVER_BUCKET_CELLS - 1) // RIVER_BUCKET_CELLS
+    buckets: Dict[Tuple[int, int], List[int]] = {}
+    corridor_mask = np.zeros((std_h, std_w), dtype=bool)
+    canyon_slope_std = np.zeros((std_h, std_w), dtype=np.float32)
+
+    for s_idx in range(i0.size):
+        wv_max = float(max(wv0_a[s_idx], wv1_a[s_idx]))
+        wc_avg = float(0.5 * (wc0_a[s_idx] + wc1_a[s_idx]))
+        d_max = float(max(d0_a[s_idx], d1_a[s_idx]))
+        pad_cells = (wv_max * 1.32) / std_cell_km + 0.15
+        ra = max(0, int(math.floor(min(float(r0_a[s_idx]), float(r1_a[s_idx])) - pad_cells)))
+        rb = min(std_h - 1, int(math.ceil(max(float(r0_a[s_idx]), float(r1_a[s_idx])) + pad_cells)))
+        ca = max(0, int(math.floor(min(float(c0_a[s_idx]), float(c1_a[s_idx])) - pad_cells)))
+        cb = min(std_w - 1, int(math.ceil(max(float(c0_a[s_idx]), float(c1_a[s_idx])) + pad_cells)))
+        if ra > rb or ca > cb:
+            continue
+        corridor_mask[ra:rb + 1, ca:cb + 1] = True
+        wall_deg = math.degrees(math.atan2(d_max, max(wv_max - 0.5 * wc_avg, 0.15) * 1000.0))
+        if wall_deg > 0.0:
+            np.maximum(canyon_slope_std[ra:rb + 1, ca:cb + 1], np.float32(wall_deg),
+                       out=canyon_slope_std[ra:rb + 1, ca:cb + 1])
+        by0, by1 = ra // RIVER_BUCKET_CELLS, rb // RIVER_BUCKET_CELLS
+        bx0, bx1 = ca // RIVER_BUCKET_CELLS, cb // RIVER_BUCKET_CELLS
+        for by in range(by0, by1 + 1):
+            for bx in range(bx0, bx1 + 1):
+                buckets.setdefault((by, bx), []).append(s_idx)
+
+    np_buckets = {k: np.asarray(v, dtype=np.int32) for k, v in buckets.items()}
+    return {
+        "r0": r0_a, "c0": c0_a, "r1": r1_a, "c1": c1_a,
+        "zb0": zb0_a, "zb1": zb1_a,
+        "wv0": wv0_a, "wv1": wv1_a,
+        "wc0": wc0_a, "wc1": wc1_a,
+        "d0": d0_a, "d1": d1_a,
+        "buckets": np_buckets,
+        "bucket_h": bh,
+        "bucket_w": bw,
+        "corridor_mask": corridor_mask,
+        "canyon_slope_std": canyon_slope_std,
+        "segment_count": int(i0.size),
+    }
+
+
+def _carve_patch_rivers(re_amb: np.ndarray, rl: np.ndarray,
+                        gy_std: np.ndarray, gx_std: np.ndarray,
+                        child_cell_km: float, std_cell_km: float,
+                        seed: int, spline_idx: Optional[Mapping[str, Any]],
+                        level_k: int = 1
+                        ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Analytically carve hydraulic river channels/gorges from ``re_amb`` along
+    the continuous ``reaches.npz`` spline segments touching this patch."""
+    if spline_idx is None:
+        return re_amb, np.zeros_like(rl), np.ones_like(re_amb, dtype=np.float32)
+
+    by0 = max(0, int(math.floor(float(gy_std.min()))) // RIVER_BUCKET_CELLS)
+    by1 = min(int(spline_idx["bucket_h"]) - 1, max(0, int(math.floor(float(gy_std.max()))) // RIVER_BUCKET_CELLS))
+    bx0 = max(0, int(math.floor(float(gx_std.min()))) // RIVER_BUCKET_CELLS)
+    bx1 = min(int(spline_idx["bucket_w"]) - 1, max(0, int(math.floor(float(gx_std.max()))) // RIVER_BUCKET_CELLS))
+    buckets = spline_idx["buckets"]
+    parts = []
+    for by in range(by0, by1 + 1):
+        for bx in range(bx0, bx1 + 1):
+            arr = buckets.get((by, bx))
+            if arr is not None:
+                parts.append(arr)
+    if not parts:
+        return re_amb, np.zeros_like(rl), np.ones_like(re_amb, dtype=np.float32)
+
+    seg_ids = np.unique(np.concatenate(parts))
+    if seg_ids.size == 0:
+        return re_amb, np.zeros_like(rl), np.ones_like(re_amb, dtype=np.float32)
+
+    from . import shaded_atlas as sa
+    ph, pw = re_amb.shape
+    py_2d = gy_std[:, None].astype(np.float32)
+    px_2d = gx_std[None, :].astype(np.float32)
+
+    eta1 = sa._tri_octave(gy_std[:, None], gx_std[None, :], 2.6, seed + 0x91A3 + 17 * level_k)
+    eta2 = sa._tri_octave(gy_std[:, None], gx_std[None, :], 5.8, seed + 0x4C2B + 31 * level_k)
+    wall_mod = np.clip(1.0 + 0.20 * (0.68 * eta1 + 0.32 * eta2), 0.72, 1.32).astype(np.float32)
+
+    u_min = np.full((ph, pw), 1.0, dtype=np.float32)
+    d_min_km = np.full((ph, pw), np.inf, dtype=np.float32)
+    wc_at_min = np.full((ph, pw), 0.14, dtype=np.float32)
+    d_inc_at_min = np.zeros((ph, pw), dtype=np.float32)
+    zb_num = np.zeros((ph, pw), dtype=np.float32)
+    zb_den = np.zeros((ph, pw), dtype=np.float32)
+
+    sr0 = spline_idx["r0"]
+    sc0 = spline_idx["c0"]
+    sr1 = spline_idx["r1"]
+    sc1 = spline_idx["c1"]
+    szb0 = spline_idx["zb0"]
+    szb1 = spline_idx["zb1"]
+    swv0 = spline_idx["wv0"]
+    swv1 = spline_idx["wv1"]
+    swc0 = spline_idx["wc0"]
+    swc1 = spline_idx["wc1"]
+    sd0 = spline_idx["d0"]
+    sd1 = spline_idx["d1"]
+    cell_km_f = np.float32(std_cell_km)
+
+    rr_idx = np.arange(ph)[:, None]
+    cc_idx = np.arange(pw)[None, :]
+    for start in range(0, seg_ids.size, 32):
+        ids = seg_ids[start:start + 32]
+        a_r = sr0[ids][:, None, None]
+        a_c = sc0[ids][:, None, None]
+        b_r = sr1[ids][:, None, None]
+        b_c = sc1[ids][:, None, None]
+        ab_r = b_r - a_r
+        ab_c = b_c - a_c
+        ab_len2 = ab_r * ab_r + ab_c * ab_c + np.float32(1e-12)
+        ap_r = py_2d[None, :, :] - a_r
+        ap_c = px_2d[None, :, :] - a_c
+        t = np.clip((ap_r * ab_r + ap_c * ab_c) / ab_len2, np.float32(0.0), np.float32(1.0))
+        dr = ap_r - t * ab_r
+        dc = ap_c - t * ab_c
+        dist_km = np.sqrt(dr * dr + dc * dc) * cell_km_f
+
+        wv = swv0[ids][:, None, None] + t * (swv1[ids] - swv0[ids])[:, None, None]
+        wv = np.maximum(wv, np.float32(1.25 * child_cell_km))
+        w_eff = np.maximum(wv * wall_mod[None, :, :], np.float32(0.05))
+        dist_eff = np.maximum(np.float32(0.0), dist_km - np.float32(0.36 * child_cell_km))
+        u_e = np.clip(dist_eff / w_eff, np.float32(0.0), np.float32(1.0))
+        inside = u_e < np.float32(1.0)
+        if not inside.any():
+            continue
+
+        zb = szb0[ids][:, None, None] + t * (szb1[ids] - szb0[ids])[:, None, None]
+        wc = swc0[ids][:, None, None] + t * (swc1[ids] - swc0[ids])[:, None, None]
+        di = sd0[ids][:, None, None] + t * (sd1[ids] - sd0[ids])[:, None, None]
+
+        one_minus_u2 = np.float32(1.0) - u_e * u_e
+        wt = np.where(inside, one_minus_u2 * one_minus_u2, np.float32(0.0))
+        zb_num += np.sum(wt * zb, axis=0)
+        zb_den += np.sum(wt, axis=0)
+
+        u_best = np.min(u_e, axis=0)
+        np.minimum(u_min, u_best, out=u_min)
+        arg_u = np.argmin(u_e, axis=0)
+        d_sel = dist_km[arg_u, rr_idx, cc_idx]
+        wc_sel = wc[arg_u, rr_idx, cc_idx]
+        di_sel = di[arg_u, rr_idx, cc_idx]
+        better = d_sel < d_min_km
+        np.minimum(d_min_km, d_sel, out=d_min_km)
+        wc_at_min = np.where(better, wc_sel, wc_at_min)
+        d_inc_at_min = np.where(better, di_sel, d_inc_at_min)
+
+    active = rl & (u_min < np.float32(1.0)) & (zb_den > np.float32(0.0))
+    if not active.any():
+        return re_amb, np.zeros_like(rl), np.ones_like(re_amb, dtype=np.float32)
+
+    zb_blend = np.where(zb_den > np.float32(0.0), zb_num / np.maximum(zb_den, np.float32(1e-12)), re_amb)
+    p_exp = np.float32(2.0) - np.float32(0.65) * np.clip(
+        (d_inc_at_min - np.float32(25.0)) / np.float32(125.0), np.float32(0.0), np.float32(1.0)
+    )
+    u_safe = np.clip(u_min, np.float32(0.0), np.float32(1.0))
+    phi = np.float32(1.0) - (np.float32(1.0) - np.power(u_safe, p_exp)) ** 2
+    incised = zb_blend + phi * np.maximum(np.float32(0.0), re_amb - zb_blend)
+    re_carved = np.where(active & (re_amb > zb_blend), incised, re_amb).astype(np.float32)
+    riv_mask = rl & (d_min_km <= np.maximum(np.float32(0.60 * child_cell_km), np.float32(0.30) * wc_at_min))
+    rim_gate = np.where(active, phi * phi, np.float32(1.0)).astype(np.float32)
+    return re_carved, riv_mask, rim_gate
+
+
 def _standard_inputs(world_dir: str, number: int) -> Dict[str, Any]:
     from . import continent_views as cv
     analysis = cn.analyse(world_dir)
@@ -402,23 +803,31 @@ def _standard_inputs(world_dir: str, number: int) -> Dict[str, Any]:
     except Exception:
         airless = None
     valid = _land_valid_mask(elev, land, sea_level, airless)
-    slope = steepest_slope_deg(elev, std_frame.cell_km)
-    coast = _coast_mask(land)
+    z_ambient = _debead_standard_elevation(elev, land, river, lake)
+    slope = steepest_slope_deg(z_ambient, std_frame.cell_km)
+    coast = _coast_mask(land) | _coast_mask(lake)
     if airless is not None:
         coast &= ~np.asarray(airless, dtype=bool)
-    return {
+    land_sdf = _compute_sdf(land)
+    lake_sdf = _compute_sdf(lake) if lake.any() else None
+    out: Dict[str, Any] = {
         "frame": std_frame,
         "cf": std_cf,
         "elevation": elev,
+        "z_ambient": z_ambient,
         "land": land,
         "is_river": river,
         "lake": lake,
+        "land_sdf": land_sdf,
+        "lake_sdf": lake_sdf,
         "valid": valid,
         "slope": slope,
         "coast": coast,
         "sea_level_m": sea_level,
         "airless": airless,
     }
+    out["spline_index"] = _build_river_spline_index(world_dir, number, out)
+    return out
 
 
 def _fractal_steep_factor(world_dir: str, number: int, std_slope: np.ndarray,
@@ -574,11 +983,18 @@ def _estimate_from_inputs(world_dir: str, number: int, inp: Mapping[str, Any],
     shoreline_per = int(config.get("shoreline_per") or 8)
     if shoreline_per not in SHORELINE_CHOICES_PER:
         shoreline_per = 8
+    rivers_enabled = bool(config.get("rivers_enabled", True))
+    rivers_per = int(config.get("rivers_per") or 8)
+    if rivers_per not in RIVER_CHOICES_PER:
+        rivers_per = 8
     keep_existing_base = bool(config.get("keep_existing_base", False))
 
     valid = inp["valid"]
     slope = inp["slope"]
     coast = inp["coast"]
+    spline_idx = inp.get("spline_index")
+    river_mask_std = spline_idx["corridor_mask"] if (rivers_enabled and spline_idx is not None) else None
+    eff_slope = slope
     max_oct = int(round(math.log2(max_per)))
     coast_patches = _sample_coast_patches(coast)
 
@@ -589,13 +1005,18 @@ def _estimate_from_inputs(world_dir: str, number: int, inp: Mapping[str, Any],
     for k in range(1, max_oct + 1):
         per = 2 ** k
         cell_km = std_cell_km / per
-        projected_slope = slope * (fractal_factor ** max(0, k - 1))
+        projected_slope = eff_slope * (fractal_factor ** max(0, k - 1))
         ell = eval_pchip_log2(knots, projected_slope, std_cell_km, min_cell_km)
         active = valid & (ell > (k - 1) + 0.05)
         is_shore = shoreline_enabled and per <= shoreline_per
+        is_riv = rivers_enabled and river_mask_std is not None and per <= rivers_per
         if per <= PATCH_CELLS:
             block = PATCH_CELLS // per
-            combined = (active | coast) if is_shore else active
+            combined = active
+            if is_shore:
+                combined = combined | coast
+            if is_riv:
+                combined = combined | river_mask_std
             patches = _grid_patch_coverage(combined, block)
         else:
             # Fine tiers beyond 64x Standard: count Standard cells active and scale by
@@ -605,6 +1026,8 @@ def _estimate_from_inputs(world_dir: str, number: int, inp: Mapping[str, Any],
             patches = int(round(raw_cells * scale_factor * 0.45)) if raw_cells > 0 else 0
             if is_shore:
                 patches += coast_patches.get(str(per), 0)
+            if is_riv:
+                patches += _sample_coast_patches(river_mask_std).get(str(per), 0)
         active_cells = patches * PATCH_CELLS * PATCH_CELLS
         est_bytes = int(active_cells * STEEP_BYTES_PER_CELL)
         tiers.append({
@@ -615,6 +1038,7 @@ def _estimate_from_inputs(world_dir: str, number: int, inp: Mapping[str, Any],
             "active_cells": int(active_cells),
             "bytes": est_bytes,
             "shoreline": is_shore,
+            "rivers": is_riv,
         })
         total_patches += patches
         total_cells += active_cells
@@ -641,6 +1065,8 @@ def _estimate_from_inputs(world_dir: str, number: int, inp: Mapping[str, Any],
         "knots": knots,
         "shoreline_enabled": shoreline_enabled,
         "shoreline_per": shoreline_per,
+        "rivers_enabled": rivers_enabled,
+        "rivers_per": rivers_per,
         "keep_existing_base": keep_existing_base,
         "tiers": tiers,
         "total_patches": int(total_patches),
@@ -717,6 +1143,8 @@ def continent_profile(world_dir: str, number: int) -> Dict[str, Any]:
             "max_per": max_per,
             "shoreline_enabled": True,
             "shoreline_per": 8,
+            "rivers_enabled": True,
+            "rivers_per": 8,
             "keep_existing_base": False,
         }
 
@@ -737,6 +1165,9 @@ def continent_profile(world_dir: str, number: int) -> Dict[str, Any]:
         },
         "shoreline_choices": [
             {"per": int(p), "cell_km": round(std_cell_km / p, 6)} for p in SHORELINE_CHOICES_PER
+        ],
+        "river_choices": [
+            {"per": int(p), "cell_km": round(std_cell_km / p, 6)} for p in RIVER_CHOICES_PER
         ],
         "shoreline_patches": _sample_coast_patches(inp["coast"]),
         "curve": active_config,
@@ -763,6 +1194,10 @@ def estimate_curve(world_dir: str, number: int, config: Mapping[str, Any]) -> Di
             max_per = int(hw["auto_max_per"])
         shoreline_enabled = bool(config.get("shoreline_enabled", True))
         shoreline_per = int(config.get("shoreline_per") or 8)
+        rivers_enabled = bool(config.get("rivers_enabled", True))
+        rivers_per = int(config.get("rivers_per") or 8)
+        if rivers_per not in RIVER_CHOICES_PER:
+            rivers_per = 8
         target_seconds = float(config.get("target_seconds") or DEFAULT_TARGET_SECONDS)
         knots = auto_fit_knots(std_cell_km, max_per, inp["slope"], inp["valid"], inp["coast"],
                                hw, budget, shoreline_enabled=shoreline_enabled,
@@ -773,6 +1208,8 @@ def estimate_curve(world_dir: str, number: int, config: Mapping[str, Any]) -> Di
             "max_per": max_per,
             "shoreline_enabled": shoreline_enabled,
             "shoreline_per": shoreline_per,
+            "rivers_enabled": rivers_enabled,
+            "rivers_per": rivers_per,
             "keep_existing_base": bool(config.get("keep_existing_base", False)),
         }
         return {"curve": cfg, "estimate": _estimate_from_inputs(world_dir, number, inp, cfg, hw, budget, fractal)}
@@ -790,7 +1227,9 @@ def _refine_parent_window(p_elev: np.ndarray, p_land: np.ndarray, p_river: np.nd
                           cell_km: float, level_k: int, knots: Sequence[Sequence[float]],
                           std_cell_km: float, min_cell_km: float,
                           sea_level_m: float, seed: int,
-                          shoreline_enabled: bool, shoreline_per: int
+                          shoreline_enabled: bool, shoreline_per: int,
+                          std_land_sdf: Optional[np.ndarray] = None,
+                          std_lake_sdf: Optional[np.ndarray] = None
                           ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Subdivide parent window ``p_elev`` (including halo) by 2x and crop core.
 
@@ -891,6 +1330,9 @@ def _refine_parent_window(p_elev: np.ndarray, p_land: np.ndarray, p_river: np.nd
     coast_2x = np.repeat(np.repeat(parent_coast, 2, axis=0), 2, axis=1)
 
     spine_term = np.clip(spine_curv, 0.0, relief_2x * 0.65) * SPINE_GAIN_FRAC
+    river_2x_parent = np.repeat(np.repeat(parent_river, 2, axis=0), 2, axis=1)
+    if river_2x_parent.any():
+        spine_term = np.where(river_2x_parent, 0.0, spine_term)
     detail_term = np.where(valid_2x, relief_2x * RIDGE_DETAIL_FRAC * ridge, 0.0)
     coast_term = np.where(coast_2x & shore_active,
                           np.maximum(relief_2x, 25.0) * COAST_NOISE_FRAC * n1, 0.0)
@@ -910,12 +1352,75 @@ def _refine_parent_window(p_elev: np.ndarray, p_land: np.ndarray, p_river: np.nd
         wall_val = np.repeat(np.repeat(parent_core, 2, axis=0), 2, axis=1)
         elev_2x = np.where(is_wall, wall_val, elev_2x)
 
-    # Land mask: preserve interior dry basins / open ocean; refine strictly along coast band.
-    land_2x = np.repeat(np.repeat(parent_land, 2, axis=0), 2, axis=1)
-    if shore_active:
-        land_2x = np.where(coast_2x, elev_2x > sea_level_m, land_2x)
+    # Zero-overshoot Euclidean SDF + domain-warped marine shorelines, lagoons, and lakes.
+    # Evaluated from the Standard SDF directly (when supplied) so 1x1 lagoons/lakes round
+    # smoothly into circles across all octaves with zero corner-locking and zero patch seams.
+    parent_land_2x = np.repeat(np.repeat(parent_land, 2, axis=0), 2, axis=1)
+    land_2x = parent_land_2x.copy()
+    lake_2x = np.repeat(np.repeat(parent_lake, 2, axis=0), 2, axis=1)
 
-    # Carry rivers and lakes onto the lowest sub-cell(s) of each 2x2 parent block.
+    parent_coast_land = _coast_mask(p_land)[sl_r, sl_c]
+    parent_coast_lake = _coast_mask(p_lake)[sl_r, sl_c] if p_lake.any() else np.zeros((core_h, core_w), dtype=bool)
+    need_warp = shore_active and (parent_coast_land.any() or parent_coast_lake.any())
+    if need_warp:
+        # Global continuous Standard-cell coordinates of child cell centers.
+        gy_std_2d = ((r0 + np.arange(core_h, dtype=np.float64))[:, None] * 2.0
+                     + np.array([0.0, 1.0])[None, :]).ravel()[:, None]
+        gx_std_2d = ((c0 + np.arange(core_w, dtype=np.float64))[:, None] * 2.0
+                     + np.array([0.0, 1.0])[None, :]).ravel()[None, :]
+        gy_std_2d = (gy_std_2d + 0.5) / float(per) - 0.5
+        gx_std_2d = (gx_std_2d + 0.5) / float(per) - 0.5
+        # Multi-octave organic domain warp locked to Standard coordinates (in Standard cells).
+        w1y = sa._tri_octave(gy_std_2d, gx_std_2d, 1.4, seed + 911)
+        w1x = sa._tri_octave(gy_std_2d, gx_std_2d, 1.4, seed + 983)
+        w2y = sa._tri_octave(gy_std_2d, gx_std_2d, 3.1, seed + 1423)
+        w2x = sa._tri_octave(gy_std_2d, gx_std_2d, 3.1, seed + 1511)
+        w_amp = 0.24 if std_land_sdf is not None else (0.20 * (0.65 ** (level_k - 1)))
+        dy_w = w_amp * (0.72 * w1y + 0.28 * w2y)
+        dx_w = w_amp * (0.72 * w1x + 0.28 * w2x)
+
+    if shore_active and parent_coast_land.any():
+        if std_land_sdf is not None:
+            phi_2x = _bilinear_sample(std_land_sdf, gy_std_2d + dy_w, gx_std_2d + dx_w)
+            # Also cover any Standard coast boundary cell when evaluating from Standard SDF.
+            sr_c = np.clip(np.rint(gy_std_2d).astype(np.int64), 0, std_land_sdf.shape[0] - 1)
+            sc_c = np.clip(np.rint(gx_std_2d).astype(np.int64), 0, std_land_sdf.shape[1] - 1)
+            coast_land_2x = np.abs(std_land_sdf[sr_c, sc_c]) <= 1.25
+        else:
+            phi_coast = _compute_sdf(p_land, clamp=4.0)
+            phi_2x = _bilinear_sample(phi_coast, sub_r[:, None] + dy_w, sub_c[None, :] + dx_w)
+            coast_land_2x = np.repeat(np.repeat(parent_coast_land, 2, axis=0), 2, axis=1)
+        land_2x = np.where(coast_land_2x, phi_2x > 0.0, land_2x)
+        # Reconcile elevation ONLY on cells whose land/sea class flipped, preserving
+        # dry below-sea-level sunken basins intact.
+        flipped_to_sea = parent_land_2x & (~land_2x)
+        flipped_to_land = (~parent_land_2x) & land_2x
+        if flipped_to_sea.any():
+            sea_cap = sea_level_m - 0.6 - 2.5 * np.clip(-phi_2x, 0.0, 2.0)
+            elev_2x = np.where(flipped_to_sea, np.minimum(elev_2x, sea_cap), elev_2x)
+        if flipped_to_land.any():
+            land_floor = sea_level_m + 0.6 + 2.0 * np.clip(phi_2x, 0.0, 2.0)
+            elev_2x = np.where(flipped_to_land, np.maximum(elev_2x, land_floor), elev_2x)
+
+    if p_lake.any() or std_lake_sdf is not None:
+        if shore_active and (parent_coast_lake.any() or std_lake_sdf is not None):
+            if std_lake_sdf is not None and need_warp:
+                lake_phi_2x = _bilinear_sample(std_lake_sdf, gy_std_2d + dy_w, gx_std_2d + dx_w)
+                sr_k = np.clip(np.rint(gy_std_2d).astype(np.int64), 0, std_lake_sdf.shape[0] - 1)
+                sc_k = np.clip(np.rint(gx_std_2d).astype(np.int64), 0, std_lake_sdf.shape[1] - 1)
+                coast_lake_2x = np.abs(std_lake_sdf[sr_k, sc_k]) <= 1.25
+                lake_2x = np.where(coast_lake_2x, (lake_phi_2x > 0.0) & land_2x, lake_2x & land_2x)
+            elif parent_coast_lake.any():
+                phi_lake = _compute_sdf(p_lake, clamp=4.0)
+                lake_phi_2x = _bilinear_sample(phi_lake, sub_r[:, None] + dy_w, sub_c[None, :] + dx_w)
+                coast_lake_2x = np.repeat(np.repeat(parent_coast_lake, 2, axis=0), 2, axis=1)
+                lake_2x = np.where(coast_lake_2x, (lake_phi_2x > 0.0) & land_2x, lake_2x & land_2x)
+            else:
+                lake_2x &= land_2x
+        else:
+            lake_2x &= land_2x
+
+    # Carry rivers onto the lowest sub-cell(s) of each 2x2 parent block.
     river_2x = np.zeros_like(land_2x)
     if parent_river.any():
         rr_i, rc_i = np.nonzero(parent_river)
@@ -923,7 +1428,6 @@ def _refine_parent_window(p_elev: np.ndarray, p_land: np.ndarray, p_river: np.nd
         min_idx = np.argmin(blocks, axis=1)
         dy_m, dx_m = np.divmod(min_idx, 2)
         river_2x[rr_i * 2 + dy_m, rc_i * 2 + dx_m] = True
-    lake_2x = np.repeat(np.repeat(parent_lake, 2, axis=0), 2, axis=1)
 
     return elev_2x.astype(np.float32), land_2x, river_2x, lake_2x
 
@@ -1121,16 +1625,27 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
     shoreline_per = int(config.get("shoreline_per") or 8)
     if shoreline_per not in SHORELINE_CHOICES_PER:
         shoreline_per = 8
+    rivers_enabled = bool(config.get("rivers_enabled", True))
+    rivers_per = int(config.get("rivers_per") or 8)
+    if rivers_per not in RIVER_CHOICES_PER:
+        rivers_per = 8
     keep_existing_base = bool(config.get("keep_existing_base", False))
     sea_level = float(inp["sea_level_m"])
     seed = _world_seed(world_dir, number)
     max_oct = int(round(math.log2(max_per)))
+    spline_idx = inp.get("spline_index")
+    use_spline_rivers = bool(rivers_enabled and spline_idx is not None)
+    std_base_elev = inp["z_ambient"] if use_spline_rivers else inp["elevation"]
+    river_mask_std = spline_idx["corridor_mask"] if use_spline_rivers else None
+    eff_slope_std = inp["slope"]
 
     clean_cfg = {
         "knots": knots,
         "max_per": max_per,
         "shoreline_enabled": shoreline_enabled,
         "shoreline_per": shoreline_per,
+        "rivers_enabled": rivers_enabled,
+        "rivers_per": rivers_per,
         "keep_existing_base": keep_existing_base,
     }
 
@@ -1168,6 +1683,7 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
             os.makedirs(tier_dir, exist_ok=True)
 
             is_shore_tier = shoreline_enabled and (per <= shoreline_per)
+            is_river_tier = use_spline_rivers and (per <= rivers_per)
             progress(0.05 + 0.88 * ((k - 1) / max_oct),
                      Text("Building {cell} detail tier…",
                           cell=(f"{tier_cell_km:.1f} km" if tier_cell_km >= 1.0 else f"{int(round(tier_cell_km * 1000))} m")))
@@ -1175,11 +1691,14 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
             # Determine active 64x64 micro-patches at tier k.
             active_patch_coords: List[Tuple[int, int]] = []
             if k == 1:
-                std_slope = inp["slope"]
                 std_valid = inp["valid"]
                 std_coast = inp["coast"]
-                ell_std = eval_pchip_log2(knots, std_slope, std_cell_km, min_cell_km)
-                trigger_std = (std_valid & (ell_std > 0.05)) | (std_coast if is_shore_tier else False)
+                ell_std = eval_pchip_log2(knots, eff_slope_std, std_cell_km, min_cell_km)
+                trigger_std = (std_valid & (ell_std > 0.05))
+                if is_shore_tier:
+                    trigger_std = trigger_std | std_coast
+                if is_river_tier and river_mask_std is not None:
+                    trigger_std = trigger_std | river_mask_std
                 n_py = (fh + PATCH_CELLS - 1) // PATCH_CELLS
                 n_px = (fw + PATCH_CELLS - 1) // PATCH_CELLS
                 for py in range(n_py):
@@ -1193,13 +1712,18 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
             else:
                 # Only children of active parent patches can activate (strict 2:1 hierarchy).
                 seen: set = set()
+                p_per = 2 ** (k - 1)
                 for (ppy, ppx) in parent_patches:
-                    pe, pl, _pr, _pk = parent_patches[(ppy, ppx)]
+                    pe, pl, prv, plk = parent_patches[(ppy, ppx)]
                     p_valid = _land_valid_mask(pe, pl, sea_level)
                     p_slope = steepest_slope_deg(pe, parent_cell_km)
-                    p_coast = _coast_mask(pl) if is_shore_tier else np.zeros_like(pl)
+                    p_coast = (_coast_mask(pl) | _coast_mask(plk)) if is_shore_tier else np.zeros_like(pl)
                     ell_p = eval_pchip_log2(knots, p_slope, std_cell_km, min_cell_km)
-                    trig = (p_valid & (ell_p > (k - 1) + 0.05)) | (p_coast if is_shore_tier else False)
+                    trig = (p_valid & (ell_p > (k - 1) + 0.05))
+                    if is_shore_tier:
+                        trig = trig | p_coast
+                    if is_river_tier:
+                        trig = trig | prv
                     if not trig.any():
                         continue
                     # Each 64x64 parent patch splits into up to 4 child 64x64 patches.
@@ -1229,7 +1753,7 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
                     rr = np.clip(np.arange(br0, br1), 0, ph - 1)
                     cc = np.clip(np.arange(bc0, bc1), 0, pw - 1)
                     ix = np.ix_(rr, cc)
-                    return (inp["elevation"][ix], inp["land"][ix],
+                    return (std_base_elev[ix], inp["land"][ix],
                             inp["is_river"][ix], inp["lake"][ix])
                 bh = br1 - br0
                 bw = bc1 - bc0
@@ -1237,12 +1761,12 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
                 ol = np.zeros((bh, bw), dtype=bool)
                 orv = np.zeros((bh, bw), dtype=bool)
                 olk = np.zeros((bh, bw), dtype=bool)
-                # Fill missing halo cells from Standard bilinear fallback so boundary patches stay smooth.
+                # Fill missing halo cells from Standard fallback so boundary patches stay smooth.
                 scale_to_std = 2 ** (k - 1)
                 sr = np.clip((np.arange(br0, br1) + 0.5) / scale_to_std - 0.5, 0, std_frame.h - 1).astype(np.int64)
                 sc = np.clip((np.arange(bc0, bc1) + 0.5) / scale_to_std - 0.5, 0, std_frame.w - 1).astype(np.int64)
                 s_ix = np.ix_(sr, sc)
-                oe[...] = inp["elevation"][s_ix]
+                oe[...] = std_base_elev[s_ix]
                 ol[...] = inp["land"][s_ix]
                 orv[...] = inp["is_river"][s_ix]
                 olk[...] = inp["lake"][s_ix]
@@ -1309,23 +1833,37 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
                         pc0 - PARENT_HALO, pc0 + p_core_w + PARENT_HALO,
                     )
                     pv = _land_valid_mask(pe, pl, sea_level)
-                    pcst = _coast_mask(pl) if is_shore_tier else np.zeros_like(pl)
-                    re, rl, rrv, rlk = _refine_parent_window(
+                    pcst = (_coast_mask(pl) | _coast_mask(plk)) if is_shore_tier else np.zeros_like(pl)
+                    re_amb, rl, rrv, rlk = _refine_parent_window(
                         pe, pl, prv, plk, pv, pcst,
                         pr0, pc0, p_core_h, p_core_w,
                         parent_cell_km, k, knots, std_cell_km, min_cell_km,
                         sea_level, seed, shoreline_enabled, shoreline_per,
+                        std_land_sdf=inp.get("land_sdf"),
+                        std_lake_sdf=inp.get("lake_sdf"),
                     )
-                    ds = (slice(r0 - cr0, r0 - cr0 + re.shape[0]),
-                          slice(c0 - cc0, c0 - cc0 + re.shape[1]))
-                    c_elev[ds] = re
+                    if use_spline_rivers:
+                        gy_std = (np.arange(r0, r0 + re_amb.shape[0], dtype=np.float64) + 0.5) / per - 0.5
+                        gx_std = (np.arange(c0, c0 + re_amb.shape[1], dtype=np.float64) + 0.5) / per - 0.5
+                        re_out, rrv_carved, _rim_gate = _carve_patch_rivers(
+                            re_amb, rl, gy_std, gx_std, tier_cell_km, std_cell_km,
+                            seed, spline_idx, level_k=k,
+                        )
+                        rrv_out = rrv_carved
+                    else:
+                        re_out = re_amb
+                        rrv_out = rrv
+                    ds = (slice(r0 - cr0, r0 - cr0 + re_out.shape[0]),
+                          slice(c0 - cc0, c0 - cc0 + re_out.shape[1]))
+                    c_elev[ds] = re_out
                     c_land[ds] = rl
-                    c_river[ds] = rrv
+                    c_river[ds] = rrv_out
                     c_lake[ds] = rlk
                     c_owned[ds] = True
-                    active_cores.append([r0, r0 + re.shape[0], c0, c0 + re.shape[1]])
+                    active_cores.append([r0, r0 + re_out.shape[0], c0, c0 + re_out.shape[1]])
                     if k < max_oct:
-                        next_parent_patches[(py, px)] = (re, rl, rrv, rlk)
+                        # Pass bead-free ambient elevation to next octave; spline re-carves cleanly per tier.
+                        next_parent_patches[(py, px)] = (re_amb, rl, rrv_out, rlk)
 
                 if not c_owned.any():
                     continue

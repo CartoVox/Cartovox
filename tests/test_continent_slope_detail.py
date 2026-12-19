@@ -165,5 +165,134 @@ class TestStagingAndSwap(unittest.TestCase):
             shutil.rmtree(tmp_root, ignore_errors=True)
 
 
+class TestRiverSplineAndLevelSetShores(unittest.TestCase):
+    def test_diagonal_river_debead_and_spline_recarve_eliminates_saddle_dams(self):
+        # Synthetic 800 m plateau with a diagonal 8-connected 325 m river trench.
+        h, w = 48, 48
+        cell_km = 8.8
+        elev = np.full((h, w), 800.0, dtype=np.float32)
+        land = np.ones((h, w), dtype=bool)
+        river = np.zeros((h, w), dtype=bool)
+        lake = np.zeros((h, w), dtype=bool)
+        pts_km = []
+        for i in range(8, 40):
+            elev[i, i] = 325.0
+            river[i, i] = True
+            pts_km.append([i * cell_km + 0.5 * cell_km, (h - 1 - i) * cell_km + 0.5 * cell_km])
+
+        z_amb = csd._debead_standard_elevation(elev, land, river, lake)
+        # De-beading must fill the 325 m trench back toward ~800 m without lowering plateau.
+        self.assertGreater(float(z_amb[24, 24]), 760.0)
+        self.assertGreaterEqual(float(z_amb.min()), 750.0)
+        self.assertAlmostEqual(float(z_amb[10, 35]), 800.0, places=3)
+
+        frame = SimpleNamespace(w=w, h=h, cell_km=cell_km, x_min_km=0.0, y_max_km=h * cell_km)
+        inp = {
+            "frame": frame,
+            "elevation": elev,
+            "z_ambient": z_amb,
+            "land": land,
+            "is_river": river,
+            "lake": lake,
+            "sea_level_m": 0.0,
+            "reaches_data": {
+                "points_km": np.asarray(pts_km, dtype=np.float32),
+                "reach_start": np.asarray([0], dtype=np.int64),
+                "reach_count": np.asarray([len(pts_km)], dtype=np.int32),
+                "reach_discharge_m3s": np.asarray([850.0], dtype=np.float32),
+                "reach_downstream": np.asarray([-1], dtype=np.int32),
+            },
+        }
+        idx = csd._build_river_spline_index("/tmp", 1, inp)
+        self.assertIsNotNone(idx)
+        # Sample an 8x finer grid across diagonal cells [20..28] x [20..28].
+        per = 8
+        gy_std = (np.arange(20 * per, 28 * per, dtype=np.float64) + 0.5) / per - 0.5
+        gx_std = (np.arange(20 * per, 28 * per, dtype=np.float64) + 0.5) / per - 0.5
+        re_amb = np.full((gy_std.size, gx_std.size), 800.0, dtype=np.float32)
+        rl = np.ones_like(re_amb, dtype=bool)
+        carved, rmask, _ = csd._carve_patch_rivers(
+            re_amb, rl, gy_std, gx_std, cell_km / per, cell_km, 77, idx, level_k=3
+        )
+        # Along the diagonal centerline (including saddle midpoints between Standard cells),
+        # elevation must stay continuous near 325 m (no > 200 m transverse saddle dams).
+        diag_elev = np.diag(carved)
+        self.assertLess(float(diag_elev.max()), 350.0, f"Saddle dam persisted on diagonal: max={diag_elev.max()}")
+        self.assertTrue(bool(np.diag(rmask).all()))
+
+    def test_dry_sunken_basin_preserved_and_lagoon_lake_rounded(self):
+        h, w = 48, 48
+        elev = np.full((h, w), 25.0, dtype=np.float32)
+        land = np.ones((h, w), dtype=bool)
+        river = np.zeros((h, w), dtype=bool)
+        lake = np.zeros((h, w), dtype=bool)
+        valid = np.ones((h, w), dtype=bool)
+
+        # Open sea strip along bottom edge (y >= 42).
+        elev[42:, :] = -30.0
+        land[42:, :] = False
+        # Dry below-sea-level sunken basin well inland at (20, 12).
+        elev[20, 12] = -6.0
+        land[20, 12] = True
+        # 1x1 isolated coastal lagoon (land=False) at (22, 24).
+        elev[22, 24] = -10.0
+        land[22, 24] = False
+        # 1x1 inland lake (land=True, lake=True) at (22, 32).
+        elev[22, 32] = 15.0
+        lake[22, 32] = True
+
+        coast = csd._coast_mask(land) | csd._coast_mask(lake)
+        knots = [[0.0, 8.8], [40.0, 8.8]]
+        halo = csd.PARENT_HALO
+        r0, c0, ch, cw = 12, 8, 24, 32
+        sl = (slice(r0 - halo, r0 + ch + halo), slice(c0 - halo, c0 + cw + halo))
+        pe, pl, prv, plk = elev[sl], land[sl], river[sl], lake[sl]
+        pv, pc = valid[sl], coast[sl]
+
+        land_sdf = csd._compute_sdf(land)
+        lake_sdf = csd._compute_sdf(lake)
+        # Run 3 cascading 2x passes (8x finer) using the Standard SDF directly (same as generate_slope_detail).
+        ce, cl, cr, ck = pe, pl, prv, plk
+        r_lag, c_lag = 22 - (r0 - halo), 24 - (c0 - halo)
+        r_lk, c_lk = 22 - (r0 - halo), 32 - (c0 - halo)
+        r_sink, c_sink = 20 - (r0 - halo), 12 - (c0 - halo)
+        base_r0, base_c0 = r0 - halo, c0 - halo
+        for level_k in (1, 2, 3):
+            ph, pw = ce.shape
+            sc_prev = 2 ** (level_k - 1)
+            ep = np.pad(ce, halo, mode="edge")
+            lp = np.pad(cl, halo, mode="edge")
+            rp = np.pad(cr, halo, mode="edge")
+            kp = np.pad(ck, halo, mode="edge")
+            vp = np.ones_like(lp, dtype=bool)
+            cp = csd._coast_mask(lp) | csd._coast_mask(kp)
+            ce, cl, cr, ck = csd._refine_parent_window(
+                ep, lp, rp, kp, vp, cp,
+                base_r0 * sc_prev, base_c0 * sc_prev, ph, pw,
+                8.8 / sc_prev, level_k, knots, 8.8, 1.1, 0.0, 13, True, 8,
+                std_land_sdf=land_sdf, std_lake_sdf=lake_sdf,
+            )
+
+        # Dry below-sea-level basin remains land with negative elevation.
+        sink_l = cl[r_sink * 8:(r_sink + 1) * 8, c_sink * 8:(c_sink + 1) * 8]
+        sink_e = ce[r_sink * 8:(r_sink + 1) * 8, c_sink * 8:(c_sink + 1) * 8]
+        self.assertTrue(bool(sink_l.all()), "Dry sunken basin must remain land")
+        self.assertLess(float(sink_e.mean()), 0.0, "Dry sunken basin must keep negative elevation")
+
+        # 1x1 lagoon subdivided 8x -> 8x8 block corners are rounded to land while center has water.
+        lag_l = cl[r_lag * 8:(r_lag + 1) * 8, c_lag * 8:(c_lag + 1) * 8]
+        self.assertEqual(lag_l.shape, (8, 8))
+        self.assertFalse(bool(lag_l[2:6, 2:6].all()), f"Lagoon lost all water:\n{lag_l.astype(int)}")
+        self.assertTrue(bool(lag_l[0, 0] and lag_l[0, 7] and lag_l[7, 0] and lag_l[7, 7]),
+                        f"1x1 lagoon corners stayed square:\n{lag_l.astype(int)}")
+
+        # 1x1 lake subdivided 8x -> 8x8 block corners are dry while center has water.
+        lk_k = ck[r_lk * 8:(r_lk + 1) * 8, c_lk * 8:(c_lk + 1) * 8]
+        self.assertEqual(lk_k.shape, (8, 8))
+        self.assertTrue(bool(lk_k[2:6, 2:6].any()), f"Lake lost all water:\n{lk_k.astype(int)}")
+        self.assertFalse(bool(lk_k[0, 0] or lk_k[0, 7] or lk_k[7, 0] or lk_k[7, 7]),
+                         f"1x1 lake corners stayed square:\n{lk_k.astype(int)}")
+
+
 if __name__ == "__main__":
     unittest.main()

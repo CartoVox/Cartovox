@@ -106,6 +106,8 @@
     maxPer: 16,
     shorelineEnabled: true,
     shorelinePer: 8,
+    riversEnabled: true,
+    riversPer: 8,
     keepExistingBase: false,
     estimate: null,
     dragIndex: -1,
@@ -187,6 +189,17 @@
           <label class="sdc-field">
             <span>Target</span>
             <select class="sdc-select" id="sdc-shore-per"></select>
+          </label>
+        </div>
+
+        <div class="sdc-row sdc-row-between">
+          <label class="sdc-check" title="De-bead 8.8 km raster river craters and re-erode continuous hydraulic channels along river splines">
+            <input type="checkbox" id="sdc-river-enabled" checked>
+            <span>Refine river corridors</span>
+          </label>
+          <label class="sdc-field">
+            <span>Target</span>
+            <select class="sdc-select" id="sdc-river-per"></select>
           </label>
         </div>
 
@@ -447,6 +460,8 @@
         max_per: state.maxPer,
         shoreline_enabled: state.shorelineEnabled,
         shoreline_per: state.shorelinePer,
+        rivers_enabled: state.riversEnabled,
+        rivers_per: state.riversPer,
         keep_existing_base: state.keepExistingBase,
       }),
     });
@@ -627,6 +642,17 @@
       scheduleEstimate();
     });
 
+    card.querySelector('#sdc-river-enabled').addEventListener('change', e => {
+      state.riversEnabled = Boolean(e.target.checked);
+      card.querySelector('#sdc-river-per').disabled = !state.riversEnabled;
+      scheduleEstimate();
+    });
+
+    card.querySelector('#sdc-river-per').addEventListener('change', e => {
+      state.riversPer = Number(e.target.value) || 8;
+      scheduleEstimate();
+    });
+
     card.querySelector('#sdc-run').addEventListener('click', startRegenerate);
     card.querySelector('#sdc-cancel').addEventListener('click', cancelJob);
     card.querySelector('#sdc-swap').addEventListener('click', swapPrevious);
@@ -761,6 +787,15 @@
       shoreSel.appendChild(opt);
     }
 
+    const riverSel = card.querySelector('#sdc-river-per');
+    riverSel.innerHTML = '';
+    for (const c of body.river_choices || body.shoreline_choices || []) {
+      const opt = document.createElement('option');
+      opt.value = String(c.per);
+      opt.textContent = fmtCell(c.cell_km);
+      riverSel.appendChild(opt);
+    }
+
     const curve = body.curve || {};
     state.maxPer = Number(curve.max_per) || hw.auto_max_per;
     state.knots = (curve.knots || []).map(([d, km]) => [Number(d), Number(km)]);
@@ -769,12 +804,17 @@
     }
     state.shorelineEnabled = curve.shoreline_enabled !== false;
     state.shorelinePer = Number(curve.shoreline_per) || 8;
+    state.riversEnabled = curve.rivers_enabled !== false;
+    state.riversPer = Number(curve.rivers_per) || 8;
     state.keepExistingBase = Boolean(curve.keep_existing_base);
 
     floorSel.value = String(state.maxPer);
     shoreSel.value = String(state.shorelinePer);
     shoreSel.disabled = !state.shorelineEnabled;
     card.querySelector('#sdc-shore-enabled').checked = state.shorelineEnabled;
+    riverSel.value = String(state.riversPer);
+    riverSel.disabled = !state.riversEnabled;
+    card.querySelector('#sdc-river-enabled').checked = state.riversEnabled;
     card.querySelector('#sdc-keep-base').checked = state.keepExistingBase;
 
     state.estimate = body.estimate;
@@ -832,6 +872,8 @@
         max_per: state.maxPer,
         shoreline_enabled: state.shorelineEnabled,
         shoreline_per: state.shorelinePer,
+        rivers_enabled: state.riversEnabled,
+        rivers_per: state.riversPer,
         keep_existing_base: state.keepExistingBase,
       }),
     });
