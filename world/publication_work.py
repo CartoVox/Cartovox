@@ -274,7 +274,9 @@ def _publish(root, record, run, checkpoint, cleanup=None):
 
 def _products(root, plan, checkpoint, cancelled, completed):
     from . import city_plans, flags, heraldry, provinces
-    from .codex import build_codex_vault
+    from .codex import _write_lore, build_codex_vault
+    from .lore_status import ensure_lore_field_status
+    from .political_presentation import resolve_political_presentation
     from .generation_performance import publication_workers
     from .species_ranges import REQUIRED_FIELDS
     from .handbook import build_handbooks
@@ -312,13 +314,22 @@ def _products(root, plan, checkpoint, cancelled, completed):
 
     def summary():
         stats.update(updates)
+        # Resolve compatibility before either writer changes the old
+        # files it is based on. These two inputs are also what checks read.
+        applied = ensure_lore_field_status(stats['lore'])
+        resolve_political_presentation(root, applied, stats)
+        _write_lore(os.path.join(root, 'world_lore.json'), applied)
         atomic_write_json(summary_path, stats)
 
     def vault():
-        build_codex_vault(root, stats['lore'], stats)
+        # The vault annotates field status in place. The handbook should
+        # see the saved snapshot throughout its run.
+        import copy
+        snapshot = dict(stats, lore=copy.deepcopy(stats['lore']))
+        build_codex_vault(root, snapshot['lore'], snapshot)
 
     def books():
-        build_handbooks(root, stats['lore'], stats)
+        build_handbooks(root, stats['lore'], dict(stats))
 
     def checks():
         reports.append(publication_checks(root))
@@ -333,7 +344,7 @@ def _products(root, plan, checkpoint, cancelled, completed):
         Product('summary', ('goods', 'arms', 'cities'), summary),
         Product('vault', ('summary', 'names', 'cities', 'arms'), vault),
         Product('books', ('summary', 'names', 'realms', 'goods'), books),
-        Product('checks', ('summary', 'vault', 'ground', 'water', 'transport'), checks),
+        Product('checks', ('summary', 'ground', 'water', 'transport'), checks),
     ]
     if checkpoint is not None:
         products.insert(0, Product('checkpoint', ('ground', 'water', 'realms'), lambda: checkpoint(root)))

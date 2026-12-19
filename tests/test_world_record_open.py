@@ -147,6 +147,19 @@ def test_ready_library_cards_and_world_heads_offer_a_saved_opening_picture(libra
     assert "opening_picture" not in _detail(library, {"part": ["head"]})
 
 
+def test_unrendered_sheets_do_not_block_the_opening_picture(library):
+    from world.manifest import update_manifest
+
+    update_manifest(str(library), {"active_revision": "r0001"})
+    (library / "01_relief.png").unlink()
+    cache = library / ".stage-cache"
+    cache.mkdir(exist_ok=True)
+    (cache / "data-maps.json").write_text("{}")
+    picture = _detail(library, {"part": ["head"]})["opening_picture"]
+    assert picture == f"/api/worlds/{library.name}/card-picture?size=720"
+    assert not (library / "01_relief.png").exists()
+
+
 def test_saved_landmass_area_agrees_between_library_planet_and_world_facts(library):
     from world.world_facts import _World, world_facts
 

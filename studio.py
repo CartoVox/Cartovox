@@ -1415,26 +1415,9 @@ class StudioHandler(BaseHTTPRequestHandler):
     def _with_project_edit(self, path, body, callback):
         if not path.startswith('/api/worlds/') or path.endswith('/sync-safety'):
             return callback()
-        if path.endswith('/publication'):
-            return callback()
-        # Wait before any document lock or folder read lease. The worker
-        # takes both to publish the vault and seal the completed build.
-        directory = self._resolve_world_dir(path.split('/', 4)[3], must_exist=False)
-        if directory is None:
-            return
-        from world.publication_work import wait
-        if not wait(directory):
-            return self._unfinished_publication()
-        # Starting or discarding private trade output cannot claim the
-        # author's project. Restrict this to the two exact preview actions.
         suffix = path.split("/", 4)[-1]
-        if ((self.command == "POST" and suffix == "history/run" and body.get("mode") == "trade")
-                or (self.command == "PATCH" and suffix == "history/trade" and body.get("action") == "discard")):
-            return self._with_world_read(path.split("/", 4)[3], callback)
-        # These POST actions inspect existing lore and preserve no author changes.
-        reads = {'preview', 'list', 'aliases', 'catalog', 'read', 'originals', 'report',
-                 'relationship-preview', 'relationship-links-preview', 'merge-suggest',
-                 'merge-all-preview', 'duplicates'}
+        if suffix == 'publication':
+            return callback()
         if self.command == 'POST':
             from world.endpoint_contract import READ_COMPUTE_SUFFIXES, RENDER_PREVIEW_READ_SUFFIXES
             # Reload reads the detail overlay even while a project save
@@ -1444,6 +1427,27 @@ class StudioHandler(BaseHTTPRequestHandler):
             if path.endswith(RENDER_PREVIEW_READ_SUFFIXES):
                 return self._with_world_read(path.split("/", 4)[3], callback)
             if path.endswith(READ_COMPUTE_SUFFIXES): return callback()
+        # Only changes and library reads depend on the background writers.
+        # Wait outside the document lock and folder lease: the worker needs
+        # both to publish the vault and seal the completed build.
+        world_id = path.split('/', 4)[3]
+        canon_edit = self.command == "PATCH" and _canon_edit_path(path)
+        directory = self._resolve_world_dir(world_id, must_exist=canon_edit)
+        if directory is None:
+            return
+        from world.publication_work import wait
+        if not wait(directory):
+            return self._unfinished_publication()
+        # Starting or discarding private trade output cannot claim the
+        # author's project. Restrict this to the two exact preview actions.
+        if ((self.command == "POST" and suffix == "history/run" and body.get("mode") == "trade")
+                or (self.command == "PATCH" and suffix == "history/trade" and body.get("action") == "discard")):
+            return self._with_world_read(path.split("/", 4)[3], callback)
+        # These POST actions inspect existing lore and preserve no author changes.
+        reads = {'preview', 'list', 'aliases', 'catalog', 'read', 'originals', 'report',
+                 'relationship-preview', 'relationship-links-preview', 'merge-suggest',
+                 'merge-all-preview', 'duplicates'}
+        if self.command == 'POST':
             if path.endswith('/home-fate'):
                 applying_to_original = (body.get('action') == 'apply'
                                         and body.get('destination') == 'overwrite')
@@ -1457,10 +1461,6 @@ class StudioHandler(BaseHTTPRequestHandler):
             # the document lock itself. Held from here, the lock kept a
             # reader of the world from finishing while the move waited for it.
             if path.endswith('/version-update') and body.get('action') == 'put-back': return callback()
-        world_id = path.split('/', 4)[3]
-        canon_edit = self.command == "PATCH" and _canon_edit_path(path)
-        directory = self._resolve_world_dir(world_id, must_exist=canon_edit)
-        if directory is None: return
         if not os.path.isdir(directory): return callback()
         if canon_edit:
             world_id = os.path.basename(directory)

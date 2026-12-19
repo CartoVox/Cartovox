@@ -238,9 +238,9 @@ def ensure(world_dir, *, stats=None):
                                                         '02_biomes.png','01_relief.png') if (directory/name).is_file()), None)
             from .ring_system import is_ring_system
             if is_ring_system(directory) or (not source and (directory/'world_data.npz').is_file()):
-                from .card_picture import draw, kind, NotPictured
+                from .card_picture import picture, NotPictured
                 try:
-                    source = io.BytesIO(draw(str(directory), kind(str(directory)), 720))
+                    source = io.BytesIO(picture(str(directory), 720))
                 except (OSError, KeyError, ValueError, NotPictured):
                     pass  # A partial system can still use its saved root picture.
             if source:

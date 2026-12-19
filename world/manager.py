@@ -373,13 +373,16 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         config = read_shared_json(os.path.join(world_dir, "world_config.json")) or {}
         if config.get("real_earth"):
             entry["real_earth"] = config["real_earth"]
-    from .data_sheets import available as drawable
-    if ready and not region and not entry["flat_world"] and (os.path.isfile(
-            os.path.join(world_dir, "01_relief.png")) or drawable(world_dir, "01_relief.png")):
+    if ready and not region and not entry["flat_world"]:
         from urllib.parse import quote
         encoded = quote(world_id, safe="")
-        entry["opening_picture"] = (
-            f"/api/worlds/{encoded}/map-thumbnail?file=01_relief.png&opening=1")
+        if os.path.isfile(os.path.join(world_dir, "01_relief.png")):
+            entry["opening_picture"] = (
+                f"/api/worlds/{encoded}/map-thumbnail?file=01_relief.png&opening=1")
+        elif os.path.isfile(os.path.join(world_dir, ".stage-cache", "data-maps.json")):
+            # Use the same small picture as the Library. Opening the map
+            # must not need a full analytical sheet or even a summary parse.
+            entry["opening_picture"] = f"/api/worlds/{encoded}/card-picture?size=720"
     # What its continent and region maps take on disk, and the world with
     # them; None for a world with neither (world/storage.py).
     if live_job and isinstance(cached.get("disk_use"), dict):
