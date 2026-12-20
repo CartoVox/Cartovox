@@ -614,9 +614,12 @@ def post_world_slope_detail(world_id: str, world_dir: str, body: Body,
                             context: Context) -> JsonResponse:
     """Run full 3-stage Ringworld World Map slope-curve + post-grain canyon
     rebuild in out-of-tree staging and swap atomically with ``world_slope_prev``."""
+    from world import world_reproduction
     from world import world_slope_detail as wsd
 
     payload = body or {}
+    if world_reproduction.enabled(world_dir):
+        return JsonResponse({**error_body(Text(world_reproduction.HELD)), "reason": "held_world"}, 409)
     try:
         wsd.require_supported_world(world_dir)
         quote = wsd.estimate_world_curve(world_dir, payload)["estimate"]
@@ -650,8 +653,9 @@ def post_world_slope_detail(world_id: str, world_dir: str, body: Body,
         first_line=f"[   0.0s] rebuilding World Map by slope curve for {world_id}",
         first_step=Text("Preparing clean macro terrain…"),
         runner=lambda handle, cfg=config: wsd.run_world_job(handle, world_dir, cfg),
+        # A whole flat rebuild: one at a time with every other build.
         kind="world_slope_detail", cancellable=True,
-        world_dir=None,
+        world_dir=None, exclusive=True, exclusive_conflict=_generation_conflict,
         memory_estimate_bytes=quote["peak_ram_bytes"],
         started_response={"scope": "world", "estimate": quote}))
 

@@ -130,10 +130,13 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # framed again from the saved world, byte for byte, when it is missing, and
 # its generated tiles (world/continent_generation.py), built again to the same
 # bytes from the saved world.
+# ``.slope-detail`` holds a Slope Detail Curve rebuild's staging copy and the
+# version it replaced, kept for one-click A/B (world/world_slope_detail.py);
+# without it the world simply has no previous version to swap back.
 CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
                         ".regional-refinements", ".detail-sections", ".deposits-cache",
                         ".geosites-cache", ".render-cache", ".map-tiles", ".kept-answers",
-                        "continents", ".body-maps-cache", ".tides-cache"})
+                        "continents", ".body-maps-cache", ".tides-cache", ".slope-detail"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Region maps (world/region_maps.py): regions/<id>/region.json is the
 # author's extent, everything else under regions/ is built from it.

@@ -75,49 +75,15 @@ BYTES_PER_ACTIVE_PATCH_RAM = 26 * 1024
 DEFAULT_TARGET_SECONDS = 25.0
 WORLD_SEED_SALT = 0x5109E7
 
-WORLD_SWAP_ENTRIES: Tuple[str, ...] = (
-    "world_config.json",
-    "flat_world.npz",
-    "world_data.npz",
-    "flat_world.json",
-    "world_summary.json",
-    "atlas_source.json",
-    "physiography.json",
-    "aquifers.json",
-    "domestication.json",
-    "biogeographic_realms.json",
-    "01_relief.png",
-    "02_biomes.png",
-    "maps",
-    "projection_sources",
-    "plates",
-    "name_registry.json",
-    "name_sites.json",
-    "world_features.geojson",
-    "world_lore.generated.json",
-    "world_lore.json",
-    "world_names.generated.json",
-    "world_naming_baseline.json",
-    "provinces.json",
-    "provinces.npz",
-    "codex",
-    "handbooks",
-    "realm_handbooks.zip",
-    "transport_source.json",
-    RECORD_NAME,
-    STEEP_DIR_NAME,
-    "continents",
-)
-
-STATIC_COPY_ENTRIES: Tuple[str, ...] = (
-    "ring-globe-source.npz",
-    "overrides.json",
-    "presentation.json",
-    "world.json",
-    "lore_overrides.json",
-    "world_recipe.json",
-    "sky_names.json",
-)
+#: Where the rebuild stages its new world and keeps the one it replaced, inside
+#: the world folder: a derived cache (world/storage.py CACHE_DIRS), so a
+#: project backup skips it, Storage can reclaim it, and a rename into the
+#: world never crosses a volume (Windows libraries on another drive).
+WORK_DIR_NAME = ".slope-detail"
+#: Never copied into the staging folder: caches, history, built pictures the
+#: rebuild draws again, and the slope grain itself (written fresh).
+_STAGE_SKIP_DIRS = frozenset({WORK_DIR_NAME, STEEP_DIR_NAME, "plates", "renders", "exports",
+                              "previews", "projections", "continents"})
 
 _LOCK = threading.RLock()
 _STATES: "OrderedDict[str, Tuple[tuple, Optional[Dict[str, Any]]]]" = OrderedDict()
@@ -131,26 +97,28 @@ _CHUNK_CACHE_MAX = 48
 # ---------------------------------------------------------------------------
 
 def is_supported_world(world_dir: str) -> bool:
-    return csd.is_supported_world(world_dir)
+    """A single flat, torus or ring sheet in its own folder. A ring system's
+    sheets live in sub-folders and are rebuilt through the system, as every
+    other flat rebuild refuses them (studio_routes/flat_world_edits.py)."""
+    from .ring_system import is_ring_system
+    return csd.is_supported_world(world_dir) and not is_ring_system(world_dir)
 
 
 def require_supported_world(world_dir: str) -> None:
     if not is_supported_world(world_dir):
-        raise ValueError("World Slope Detail rebuild is scoped to Ringworld and flat-sheet worlds.")
+        raise ValueError("The Slope Detail Curve works on flat worlds, doughnut worlds and single ringworlds.")
 
 
-def _backup_root(world_dir: str) -> str:
-    from .paths import data_root
-    world_id = os.path.basename(os.path.realpath(world_dir))
-    return os.path.join(str(data_root()), ".backups", world_id)
+def work_dir(world_dir: str) -> str:
+    return os.path.join(world_dir, WORK_DIR_NAME)
 
 
 def world_staging_dir(world_dir: str) -> str:
-    return os.path.join(_backup_root(world_dir), "world_slope_staging")
+    return os.path.join(work_dir(world_dir), "staging")
 
 
 def world_previous_dir(world_dir: str) -> str:
-    return os.path.join(_backup_root(world_dir), "world_slope_prev")
+    return os.path.join(work_dir(world_dir), "previous")
 
 
 def record_path(world_dir: str) -> str:
@@ -458,15 +426,31 @@ def _preview_inputs(world_dir: str) -> Dict[str, Any]:
     return payload
 
 
+def _folder_bytes(path: str) -> int:
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.stat(os.path.join(root, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
 def previous_world_info(world_dir: str) -> Dict[str, Any]:
+    """The kept previous version: whether it can still be swapped back (the
+    world has not been rebuilt some other way since) and what it holds."""
     from .manifest import read_json
     prev = world_previous_dir(world_dir)
-    if not os.path.isdir(prev) or not os.path.isfile(os.path.join(prev, "world_data.npz")):
-        return {"exists": False, "disk_bytes": 0, "timestamp": None, "finest_cell_km": None}
     meta = read_json(os.path.join(prev, PREV_META_NAME), {}) or {}
+    if (not os.path.isdir(prev) or not meta.get("entries")
+            or meta.get("live") != _live_stamp(world_dir)):
+        return {"exists": False, "disk_bytes": 0, "timestamp": None, "finest_cell_km": None,
+                "kept_bytes": 0}
     return {
         "exists": True,
         "disk_bytes": int(meta.get("disk_bytes") or 0),
+        "kept_bytes": _folder_bytes(prev),
         "timestamp": meta.get("timestamp"),
         "finest_cell_km": meta.get("finest_cell_km"),
         "slope_curve_active": bool(meta.get("slope_curve_active")),
@@ -638,6 +622,9 @@ def world_profile(world_dir: str) -> Dict[str, Any]:
             "bytes": int(sum(int(t.get("bytes") or 0) for t in tiles.values())),
         }
 
+    active = state(world_dir) is not None
+    previous = previous_world_info(world_dir)
+    status = "current" if active else ("stale" if rec.get("stale") or rec.get("slope_curve_active") else "none")
     return {
         "supported": True,
         "scope": "world",
@@ -663,14 +650,14 @@ def world_profile(world_dir: str) -> Dict[str, Any]:
         "curve": active_config,
         "estimate": estimate,
         "detail": {
-            "status": "current" if rec.get("slope_curve_active") else "none",
-            "levels": levels_summary,
-            "disk_bytes": int(rec.get("disk_bytes") or 0),
+            "status": status,
+            "levels": levels_summary if active else {},
+            "disk_bytes": int(rec.get("disk_bytes") or 0) if active else 0,
             "budget_bytes": budget,
-            "slope_curve_active": bool(rec.get("slope_curve_active")),
-            "previous": previous_world_info(world_dir),
+            "slope_curve_active": active,
+            "previous": previous,
         },
-        "previous": previous_world_info(world_dir),
+        "previous": previous,
     }
 
 
@@ -1311,77 +1298,217 @@ def _clear_all_caches() -> None:
         cv._ARRAYS.clear()
         cv._REFINED.clear()
     rs.clear_field_cache()
+
+
+# ---------------------------------------------------------------------------
+# The saved world the grain was built on, staging and the A/B swap
+# ---------------------------------------------------------------------------
+
+def _file_sha256(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def base_signature(folder: str) -> Optional[Dict[str, Any]]:
+    """The ``world_data.npz`` a grain belongs to: size and mtime for the fast
+    check, SHA-256 so a copied world (new mtimes) still matches."""
+    path = os.path.join(folder, "world_data.npz")
     try:
-        from studio_routes import empire_sim
-        empire_sim._WORLD_NPZ_CACHE.clear()
-    except Exception:
-        pass
+        st = os.stat(path)
+    except OSError:
+        return None
+    return {"bytes": int(st.st_size), "mtime_ns": int(st.st_mtime_ns), "sha256": _file_sha256(path)}
 
 
-def _copy_static_inputs(src_dir: str, dst_dir: str) -> None:
-    os.makedirs(dst_dir, exist_ok=True)
-    for name in STATIC_COPY_ENTRIES:
-        sp = os.path.join(src_dir, name)
-        dp = os.path.join(dst_dir, name)
-        if os.path.isfile(sp) and not os.path.exists(dp):
+def _base_matches(world_dir: str, base: Any) -> bool:
+    """Whether the saved world is still the one the grain was built on. Any
+    other rebuild (an edit, a version update, a restored revision) writes a
+    new ``world_data.npz``, and the grain of the old ground must not be laid
+    over the new one."""
+    if not isinstance(base, Mapping):
+        return False
+    path = os.path.join(world_dir, "world_data.npz")
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    if int(base.get("bytes") or -1) != int(st.st_size):
+        return False
+    if int(base.get("mtime_ns") or -1) == int(st.st_mtime_ns):
+        return True
+    return base.get("sha256") == _file_sha256(path)
+
+
+def _remove(path: str) -> None:
+    from .windows_safe import remove_tree
+    if os.path.isdir(path) and not os.path.islink(path):
+        remove_tree(path)
+    elif os.path.lexists(path):
+        os.remove(path)
+
+
+def _stage_skips(name: str) -> bool:
+    from .storage import BACKUP_FILES, CACHE_DIRS, CACHE_FILES, REVISION_DIRS, TEMP_PREFIXES
+    return (name in _STAGE_SKIP_DIRS or name in CACHE_DIRS or name in CACHE_FILES
+            or name in REVISION_DIRS or name in BACKUP_FILES
+            or name.startswith(TEMP_PREFIXES) or name.startswith(".cartovox-"))
+
+
+def _stamp(path: str) -> Any:
+    """What tells a staged entry the rebuild wrote it: size and mtime of a
+    file, of every file under a folder."""
+    if os.path.isdir(path) and not os.path.islink(path):
+        rows = []
+        for root, dirs, files in os.walk(path):
+            dirs.sort()
+            for name in sorted(files):
+                full = os.path.join(root, name)
+                try:
+                    st = os.stat(full)
+                except OSError:
+                    continue
+                rows.append((os.path.relpath(full, path), st.st_size, st.st_mtime_ns))
+        return ("dir", tuple(rows))
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return ("file", st.st_size, st.st_mtime_ns)
+
+
+def _prepare_stage(world_dir: str, stage: str) -> Dict[str, Any]:
+    """Copy the world into ``stage`` so the flat build reads it exactly as an
+    in-place rebuild would (its places and names, author files, sculpt marks),
+    and return each copied entry's stamp. Caches, history and pictures the
+    build draws again are left out. Copies, never hard links: a writer that
+    opens an existing file truncates every link to it."""
+    _remove(stage)
+    os.makedirs(stage, exist_ok=True)
+    for entry in os.scandir(world_dir):
+        if _stage_skips(entry.name):
+            continue
+        target = os.path.join(stage, entry.name)
+        if entry.is_dir(follow_symlinks=False):
+            shutil.copytree(entry.path, target, symlinks=True)
+        elif entry.is_file(follow_symlinks=False):
+            shutil.copy2(entry.path, target)
+    return {name: _stamp(os.path.join(stage, name)) for name in os.listdir(stage)}
+
+
+def _staged_changes(stage: str, before: Mapping[str, Any]) -> Tuple[List[str], List[str]]:
+    """Top-level entries the build wrote (new or changed) and removed."""
+    now = set(os.listdir(stage))
+    written = sorted(name for name in now
+                     if name not in before or _stamp(os.path.join(stage, name)) != before[name])
+    removed = sorted(name for name in before if name not in now)
+    return written, removed
+
+
+def _exchange(world_dir: str, other: str, entries: Sequence[str], holding: str) -> None:
+    """Move ``entries`` of the live world into ``holding`` and the same names
+    from ``other`` into the world, undoing every move if one fails."""
+    from .windows_safe import rename_path
+    os.makedirs(holding, exist_ok=True)
+    done: List[Tuple[str, str]] = []
+    try:
+        for name in entries:
+            live = os.path.join(world_dir, name)
+            if os.path.lexists(live):
+                rename_path(live, os.path.join(holding, name))
+                done.append((os.path.join(holding, name), live))
+        for name in entries:
+            incoming = os.path.join(other, name)
+            if os.path.lexists(incoming):
+                live = os.path.join(world_dir, name)
+                rename_path(incoming, live)
+                done.append((live, incoming))
+    except BaseException:
+        for moved, origin in reversed(done):
             try:
-                os.link(sp, dp)
+                rename_path(moved, origin)
             except OSError:
-                shutil.copy2(sp, dp)
+                pass
+        raise
 
 
-def _atomic_swap_world(world_dir: str, stage_dir: str, *,
-                       save_prev: bool = True,
-                       prev_meta: Optional[Mapping[str, Any]] = None) -> None:
+def _after_swap(world_dir: str) -> None:
+    for cache_name in (".map-tiles", ".render-cache"):
+        try:
+            _remove(os.path.join(world_dir, cache_name))
+        except OSError:
+            pass
+    _clear_all_caches()
+
+
+def _commit_stage(world_dir: str, stage: str, before: Mapping[str, Any],
+                  prev_meta: Mapping[str, Any]) -> List[str]:
+    """Swap what the build wrote into the world; the entries it replaced go to
+    ``previous`` (one previous only, the older one deleted)."""
     from .manifest import atomic_write_json
-
+    written, removed = _staged_changes(stage, before)
+    entries = sorted(set(written) | set(removed))
     prev = world_previous_dir(world_dir)
-    os.makedirs(os.path.dirname(prev), exist_ok=True)
+    holding = prev + ".incoming"
     with _LOCK:
-        if save_prev:
-            tmp_prev = prev + ".tmp_swap"
-            shutil.rmtree(tmp_prev, ignore_errors=True)
-            os.makedirs(tmp_prev, exist_ok=True)
-            for name in WORLD_SWAP_ENTRIES:
-                cur_p = os.path.join(world_dir, name)
-                if os.path.exists(cur_p):
-                    os.replace(cur_p, os.path.join(tmp_prev, name))
-            if prev_meta is not None:
-                atomic_write_json(os.path.join(tmp_prev, PREV_META_NAME), dict(prev_meta))
-            trash = prev + ".trash"
-            shutil.rmtree(trash, ignore_errors=True)
-            if os.path.exists(prev):
-                os.replace(prev, trash)
-            os.replace(tmp_prev, prev)
-            shutil.rmtree(trash, ignore_errors=True)
-        else:
-            for name in WORLD_SWAP_ENTRIES:
-                cur_p = os.path.join(world_dir, name)
-                if os.path.isdir(cur_p):
-                    shutil.rmtree(cur_p, ignore_errors=True)
-                elif os.path.exists(cur_p):
-                    os.remove(cur_p)
+        _remove(holding)
+        _exchange(world_dir, stage, entries, holding)
+        meta = dict(prev_meta, entries=entries, live=_live_stamp(world_dir))
+        atomic_write_json(os.path.join(holding, PREV_META_NAME), meta)
+        _remove(prev)
+        os.replace(holding, prev)
+        _remove(stage)
+        _after_swap(world_dir)
+    return entries
 
-        for name in WORLD_SWAP_ENTRIES:
-            src_p = os.path.join(stage_dir, name)
-            if os.path.exists(src_p):
-                os.replace(src_p, os.path.join(world_dir, name))
 
-        # Purge stale raster tile & render caches so new meshes draw immediately.
-        for cache_name in (".map-tiles", ".render-cache"):
-            shutil.rmtree(os.path.join(world_dir, cache_name), ignore_errors=True)
-        shutil.rmtree(stage_dir, ignore_errors=True)
-        _clear_all_caches()
+def _live_stamp(world_dir: str) -> Optional[List[int]]:
+    try:
+        st = os.stat(os.path.join(world_dir, "world_data.npz"))
+    except OSError:
+        return None
+    return [int(st.st_size), int(st.st_mtime_ns)]
+
+
+def forget(world_dir: str) -> None:
+    """The world is being built again some other way (an edit, a version
+    update): its grain and the A/B copy belong to the old ground. The curve
+    the author drew is kept, marked not active, so the panel offers it again."""
+    from .manifest import atomic_write_json
+    for path in (work_dir(world_dir), steep_root(world_dir)):
+        try:
+            _remove(path)
+        except OSError:
+            pass
+    record = read_record(world_dir)
+    if record:
+        kept = {key: record[key] for key in ("schema_version", "scope", "slope_curve", "budget_bytes")
+                if key in record}
+        atomic_write_json(record_path(world_dir), dict(kept, slope_curve_active=False, levels={},
+                                                        disk_bytes=0, stale=True))
+    with _LOCK:
+        _STATES.pop(os.path.realpath(world_dir), None)
 
 
 def swap_previous_world_detail(world_dir: str) -> Dict[str, Any]:
-    """Instant (< 50 ms) bidirectional A/B swap between active World build and ``world_slope_prev``."""
+    """Instant A/B swap between the active World build and the previous one."""
     require_supported_world(world_dir)
-    from .manifest import atomic_write_json
+    from .manifest import atomic_write_json, read_json
 
     prev = world_previous_dir(world_dir)
-    if not os.path.isdir(prev) or not os.path.isfile(os.path.join(prev, "world_data.npz")):
-        raise FileNotFoundError("No previous World Map snapshot is available to swap back.")
+    meta = read_json(os.path.join(prev, PREV_META_NAME), {}) or {}
+    entries = [str(name) for name in (meta.get("entries") or []) if isinstance(name, str)]
+    if not os.path.isdir(prev) or not entries:
+        raise FileNotFoundError("No previous World Map is available to swap back.")
+    if meta.get("live") != _live_stamp(world_dir):
+        # Something else rebuilt the world since: swapping half of it back
+        # would mix two worlds. The copy is of no use any more.
+        _remove(prev)
+        raise ValueError("The world has been rebuilt since, so the previous version can no longer be swapped back.")
+    if any(os.sep in name or "/" in name or name in ("", ".", "..") for name in entries):
+        raise ValueError("The previous World Map record is damaged.")
 
     cur_rec = read_record(world_dir)
     cur_levels = cur_rec.get("levels") or {}
@@ -1392,32 +1519,38 @@ def swap_previous_world_detail(world_dir: str) -> Dict[str, Any]:
         "finest_cell_km": round(min(cur_cells), 6) if cur_cells else None,
         "slope_curve_active": bool(cur_rec.get("slope_curve_active")),
     }
-
+    holding = prev + ".incoming"
     with _LOCK:
-        tmp = prev + ".tmp_ab"
-        shutil.rmtree(tmp, ignore_errors=True)
-        os.makedirs(tmp, exist_ok=True)
-        for name in WORLD_SWAP_ENTRIES:
-            cur_p = os.path.join(world_dir, name)
-            if os.path.exists(cur_p):
-                os.replace(cur_p, os.path.join(tmp, name))
-        atomic_write_json(os.path.join(tmp, PREV_META_NAME), cur_meta)
-
-        for name in WORLD_SWAP_ENTRIES:
-            prev_p = os.path.join(prev, name)
-            if os.path.exists(prev_p):
-                os.replace(prev_p, os.path.join(world_dir, name))
-        shutil.rmtree(prev, ignore_errors=True)
-        os.replace(tmp, prev)
-        for cache_name in (".map-tiles", ".render-cache"):
-            shutil.rmtree(os.path.join(world_dir, cache_name), ignore_errors=True)
-        _clear_all_caches()
-
+        _remove(holding)
+        _exchange(world_dir, prev, entries, holding)
+        atomic_write_json(os.path.join(holding, PREV_META_NAME),
+                          dict(cur_meta, entries=entries, live=_live_stamp(world_dir)))
+        _remove(prev)
+        os.replace(holding, prev)
+        _after_swap(world_dir)
+    _record_history(world_dir, "slope_detail_swap", "Slope detail: swapped with the previous version")
     return {
         "status": "swapped",
         "scope": "world",
         "previous": previous_world_info(world_dir),
     }
+
+
+def _record_history(world_dir: str, kind: str, label: str) -> None:
+    """A revision in the world's history and the library's cards brought up
+    to date, as every flat rebuild does (studio_routes/flat_world_edits.py)."""
+    from .manager import invalidate_search_index, rebuild_index
+    from .manifest import record_revision
+    try:
+        cfg, _cfg_dict = _load_cfg_and_dict(world_dir)
+        record_revision(world_dir, kind=kind, label=label, resolved_config=cfg)
+    except (OSError, ValueError):
+        pass
+    try:
+        rebuild_index()
+        invalidate_search_index()
+    except OSError:
+        pass
 
 
 def generate_world_slope_detail(
@@ -1429,27 +1562,15 @@ def generate_world_slope_detail(
     log: Optional[Callable[[str], None]] = None,
 ) -> Dict[str, Any]:
     """Full 3-stage Ringworld World Map rebuild using the XY slope-to-cell-size
-    curve, post-grain vector river routing, dynamic canyon promotion, compound
-    dendritic canyon carving, and full World re-simulation with atomic rollback."""
+    curve, post-grain vector river routing, dynamic canyon promotion and
+    compound dendritic canyon carving. Stage 3 is the flat world's own build
+    (:func:`world.flat_world.build` with this module's terrain), run on a copy
+    of the world in staging and swapped in, so names, places, author data and
+    publish steps are exactly those of any flat rebuild."""
     require_supported_world(world_dir)
-    from . import (
-        flat_atlas,
-        flat_climate,
-        flat_ground,
-        flat_hydrology,
-        flat_peoples,
-        flat_publish,
-        flat_regions,
-        flat_sun,
-        flat_world,
-    )
-    from .config import write_world_config
-    from .manifest import atomic_write_json, read_json
-    from .names import installed_tongues
+    from . import flat_atlas, flat_climate, flat_hydrology, flat_world
+    from .manifest import atomic_write_json
     from .river_course import courses_for_reaches
-    from .terrain_snapshot import baked
-    from .tongues import specs_from_world_dir
-    from .workshop_shape import apply_sheet, read as read_workshop
 
     progress = progress or (lambda _f, _label: None)
     stop = stop or (lambda: False)
@@ -1461,15 +1582,10 @@ def generate_world_slope_detail(
             raise RuntimeError("World slope rebuild cancelled.")
 
     stage = world_staging_dir(world_dir)
-    shutil.rmtree(stage, ignore_errors=True)
-    os.makedirs(steep_root(stage), exist_ok=True)
-    _copy_static_inputs(world_dir, stage)
+    progress(0.01, Text("Copying the world to a staging folder…"))
+    before = _prepare_stage(world_dir, stage)
 
     try:
-        # ------------------------------------------------------------------
-        # Stage 1: Un-eroded macro tectonics + slope-grain & SDF patches
-        # ------------------------------------------------------------------
-        progress(0.05, Text("Preparing clean un-eroded macro terrain…"))
         cfg0, cfg_dict = _load_cfg_and_dict(world_dir)
         hw = _hardware_profile(world_dir)
         cfg, grid = _macro_target_config(cfg0, cfg_dict, hw)
@@ -1504,462 +1620,351 @@ def generate_world_slope_detail(
             "rivers_per": rivers_per,
             "keep_existing_base": False,
         }
+        outcome: Dict[str, Any] = {}
 
-        previous_pub = flat_publish.before(world_dir)
-        previous_summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
-        edits = read_workshop(world_dir, required=bool(previous_summary.get("workshop_shape")))
-        ground_prep = flat_world.prepare_ground(
-            cfg_stage, grid, marks=[] if edits else None, say=log, progress=progress,
-        )
-        tec = ground_prep.tec
-        marks = ground_prep.marks
-        as_supplied = ground_prep.as_supplied
-        family = None
-        if edits:
-            family = apply_sheet(cfg_stage, ground_prep, edits["sheet"]).family
-            marks = flat_world.sculpt_marks(world_dir)
-            later = [m for m in marks if not baked(m)]
-            if later:
-                tec.elevation = flat_world.apply_sculpt(grid, tec.elevation, later)
-                tec.land = (tec.elevation > 0.0) & grid.inside
-            as_supplied = True
-        del ground_prep
+        def terrain(_grid, _cfg, tec, sun, *, step):
+            """Stages 1 and 2 on the ground the flat build prepared (plates,
+            workshop sheet, sculpt and nudges already applied): the grain,
+            the rivers routed over it and the canyons carved; returns the
+            climate the build goes on with."""
+            def progress(fraction: float, label: str) -> None:
+                step(min(1.0, max(0.0, fraction / 0.72)), label)
 
-        nudges = (read_json(os.path.join(world_dir, "overrides.json"), {}) or {}).get("elevation_nudges")
-        active_nudges = [op for op in (nudges or [])
-                         if isinstance(op, dict) and op.get("enabled", True) and not baked(op)]
-        if active_nudges:
-            from .override import apply_elevation_nudges
-            base_s = flat_hydrology.settle_hollows(grid, tec.elevation, tec.land).filled_ground
-            edited = apply_elevation_nudges(grid, base_s, active_nudges, gravity_ms2=cfg.gravity, family=family)
-            tec.elevation = np.where(grid.inside, edited, tec.elevation)
-            tec.land = (tec.elevation > 0.0) & grid.inside
-
-        _check_stop()
-        hollows = flat_hydrology.settle_hollows(grid, tec.elevation, tec.land)
-        z_macro = hollows.filled_ground.astype(np.float32)
-        z_macro = _cap_one_cell_upland_pits(z_macro, tec.land, hollows.kept, sea_level,
-                                            wrap_x=wrap_x, wrap_y=wrap_y, passes=3)
-        z_smooth = 0.50 * z_macro + 0.50 * _soften_wrapped(z_macro, 1, wrap_x=wrap_x, wrap_y=wrap_y)
-        z_macro = np.where(tec.land & ((z_macro - sea_level) <= RIM_WALL_M), z_smooth, z_macro).astype(np.float32)
-        z_macro = _cap_one_cell_upland_pits(z_macro, tec.land, hollows.kept, sea_level,
-                                            wrap_x=wrap_x, wrap_y=wrap_y, passes=2)
-
-        land_sdf = _compute_sdf_wrapped(tec.land, wrap_x=wrap_x, wrap_y=wrap_y, clamp=8.0)
-        lake_sdf = _compute_sdf_wrapped(hollows.kept, wrap_x=wrap_x, wrap_y=wrap_y, clamp=6.0) if hollows.kept.any() else None
-        macro_valid = csd._land_valid_mask(z_macro, tec.land, sea_level)
-        macro_slope = _steepest_slope_wrapped(z_macro, std_cell_km, wrap_x=wrap_x, wrap_y=wrap_y)
-        macro_coast = _coast_mask_wrapped(tec.land, wrap_x=wrap_x, wrap_y=wrap_y)
-
-        # Keep sparse patch elevation/land/lake in RAM across octaves so Stage 2 can
-        # promote missing plateau canyons and carve purely erosive dendritic gorges.
-        tier_patches: Dict[int, Dict[Tuple[int, int], Tuple[np.ndarray, np.ndarray, np.ndarray]]] = {}
-        tier_active: Dict[int, set] = {}
-
-        def _build_patch(k: int, py: int, px: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-            per = 2 ** k
-            fh, fw = grid.h * per, grid.w * per
-            ph, pw = grid.h * (2 ** (k - 1)), grid.w * (2 ** (k - 1))
-            r0, c0 = py * PATCH_CELLS, px * PATCH_CELLS
-            r1, c1 = min(fh, r0 + PATCH_CELLS), min(fw, c0 + PATCH_CELLS)
-            pr0, pc0 = r0 // 2, c0 // 2
-            p_core_h, p_core_w = max(1, (r1 - r0) // 2), max(1, (c1 - c0) // 2)
-            prev_map = tier_patches.get(k - 1) or {}
-            pe, pl, plk = _fetch_patch_parent_box(
-                k,
-                pr0 - PARENT_HALO, pr0 + p_core_h + PARENT_HALO,
-                pc0 - PARENT_HALO, pc0 + p_core_w + PARENT_HALO,
-                prev_map, z_macro, tec.land, hollows.kept,
-                ph, pw, wrap_x, wrap_y,
-            )
-            pv = csd._land_valid_mask(pe, pl, sea_level)
-            is_shore = shoreline_enabled and (per <= shoreline_per)
-            pcst = (_coast_mask_wrapped(pl) | _coast_mask_wrapped(plk)) if is_shore else np.zeros_like(pl)
-            return _refine_world_patch(
-                pe, pl, plk, pv, pcst,
-                pr0, pc0, p_core_h, p_core_w,
-                std_cell_km / (2 ** (k - 1)), k, knots, std_cell_km, min_cell_km,
-                sea_level, seed, shoreline_enabled, shoreline_per,
-                land_sdf, lake_sdf, wrap_x, wrap_y, grid.h, grid.w,
-                base_macro_elev=z_macro if k == 1 else None,
-            )
-
-        for k in range(1, max_oct + 1):
             _check_stop()
-            per = 2 ** k
-            tier_cell_km = std_cell_km / per
-            fh, fw = grid.h * per, grid.w * per
-            ph, pw = grid.h * (2 ** (k - 1)), grid.w * (2 ** (k - 1))
-            is_shore_tier = shoreline_enabled and (per <= shoreline_per)
-            progress(0.10 + 0.28 * ((k - 1) / max_oct),
-                     Text("Refining terrain grain ({cell} tier)…",
-                          cell=(f"{tier_cell_km:.1f} km" if tier_cell_km >= 1.0 else f"{int(round(tier_cell_km * 1000))} m")))
 
-            coords: set = set()
-            if k == 1:
-                ell_std = csd.eval_pchip_log2(knots, macro_slope, std_cell_km, min_cell_km)
-                trig_std = (macro_valid & (ell_std > 0.05)) | (macro_coast if is_shore_tier else False)
-                n_py = (fh + PATCH_CELLS - 1) // PATCH_CELLS
-                n_px = (fw + PATCH_CELLS - 1) // PATCH_CELLS
-                for py in range(n_py):
-                    pr0, pr1 = py * PARENT_PATCH_CELLS, min(ph, (py + 1) * PARENT_PATCH_CELLS)
-                    for px in range(n_px):
-                        pc0, pc1 = px * PARENT_PATCH_CELLS, min(pw, (px + 1) * PARENT_PATCH_CELLS)
-                        if trig_std[pr0:pr1, pc0:pc1].any():
-                            coords.add((py, px))
-            else:
-                prev_map = tier_patches.get(k - 1) or {}
-                parent_cell_km = std_cell_km / (2 ** (k - 1))
-                for (ppy, ppx), (pe, pl, plk) in prev_map.items():
-                    pv = csd._land_valid_mask(pe, pl, sea_level)
-                    ps = _steepest_slope_wrapped(pe, parent_cell_km)
-                    ell_p = csd.eval_pchip_log2(knots, ps, std_cell_km, min_cell_km)
-                    trig = pv & (ell_p > (k - 1) + 0.05)
-                    if is_shore_tier:
-                        trig = trig | _coast_mask_wrapped(pl) | _coast_mask_wrapped(plk)
-                    if not trig.any():
-                        continue
-                    for dy in (0, 1):
-                        for dx in (0, 1):
-                            sub = trig[dy * PARENT_PATCH_CELLS:(dy + 1) * PARENT_PATCH_CELLS,
-                                       dx * PARENT_PATCH_CELLS:(dx + 1) * PARENT_PATCH_CELLS]
-                            if sub.size and sub.any():
-                                cpy, cpx = ppy * 2 + dy, ppx * 2 + dx
-                                if cpy * PATCH_CELLS < fh and cpx * PATCH_CELLS < fw:
-                                    coords.add((cpy, cpx))
+            hollows = flat_hydrology.settle_hollows(grid, tec.elevation, tec.land)
+            z_macro = hollows.filled_ground.astype(np.float32)
+            z_macro = _cap_one_cell_upland_pits(z_macro, tec.land, hollows.kept, sea_level,
+                                                wrap_x=wrap_x, wrap_y=wrap_y, passes=3)
+            z_smooth = 0.50 * z_macro + 0.50 * _soften_wrapped(z_macro, 1, wrap_x=wrap_x, wrap_y=wrap_y)
+            z_macro = np.where(tec.land & ((z_macro - sea_level) <= RIM_WALL_M), z_smooth, z_macro).astype(np.float32)
+            z_macro = _cap_one_cell_upland_pits(z_macro, tec.land, hollows.kept, sea_level,
+                                                wrap_x=wrap_x, wrap_y=wrap_y, passes=2)
 
-            cur_map: Dict[Tuple[int, int], Tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
-            for (py, px) in sorted(coords):
-                cur_map[(py, px)] = _build_patch(k, py, px)
-            tier_patches[k] = cur_map
-            tier_active[k] = set(coords)
-            log(f"[world-slope] Stage 1 steep_{per} ({tier_cell_km:.3f} km): {len(cur_map)} grain patches")
+            land_sdf = _compute_sdf_wrapped(tec.land, wrap_x=wrap_x, wrap_y=wrap_y, clamp=8.0)
+            lake_sdf = _compute_sdf_wrapped(hollows.kept, wrap_x=wrap_x, wrap_y=wrap_y, clamp=6.0) if hollows.kept.any() else None
+            macro_valid = csd._land_valid_mask(z_macro, tec.land, sea_level)
+            macro_slope = _steepest_slope_wrapped(z_macro, std_cell_km, wrap_x=wrap_x, wrap_y=wrap_y)
+            macro_coast = _coast_mask_wrapped(tec.land, wrap_x=wrap_x, wrap_y=wrap_y)
 
-        # ------------------------------------------------------------------
-        # Stage 2: Post-grain river splines, dynamic canyon promotion & carve
-        # ------------------------------------------------------------------
-        _check_stop()
-        progress(0.40, Text("Routing rivers across slope-refined terrain…"))
-        sun = flat_sun.sunlight(grid, cfg_stage)
-        # Apply Stage-1 shoreline elevation reconciliation gently on k=1 macro cells.
-        z_route = z_macro.copy()
-        land_route = tec.land.copy()
-        if 1 in tier_patches and tier_patches[1]:
-            k1_sum = np.zeros((grid.h, grid.w), dtype=np.float64)
-            k1_cnt = np.zeros((grid.h, grid.w), dtype=np.float64)
-            for (py, px), (pe, _pl, _plk) in tier_patches[1].items():
+            # Keep sparse patch elevation/land/lake in RAM across octaves so Stage 2 can
+            # promote missing plateau canyons and carve purely erosive dendritic gorges.
+            tier_patches: Dict[int, Dict[Tuple[int, int], Tuple[np.ndarray, np.ndarray, np.ndarray]]] = {}
+            tier_active: Dict[int, set] = {}
+
+            def _build_patch(k: int, py: int, px: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+                per = 2 ** k
+                fh, fw = grid.h * per, grid.w * per
+                ph, pw = grid.h * (2 ** (k - 1)), grid.w * (2 ** (k - 1))
                 r0, c0 = py * PATCH_CELLS, px * PATCH_CELLS
-                mr0, mc0 = r0 // 2, c0 // 2
-                ch_m = min(pe.shape[0] // 2, grid.h - mr0)
-                cw_m = min(pe.shape[1] // 2, grid.w - mc0)
-                if ch_m > 0 and cw_m > 0:
-                    blk = pe[:ch_m * 2, :cw_m * 2].reshape(ch_m, 2, cw_m, 2).mean(axis=(1, 3))
-                    k1_sum[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += blk
-                    k1_cnt[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += 1.0
-            has_k1 = k1_cnt > 0.0
-            z_route = np.where(has_k1, k1_sum / np.maximum(k1_cnt, 1.0), z_route).astype(np.float32)
-
-        clim_route = flat_climate.simulate(
-            grid, cfg_stage, sun, z_route, land_route,
-            globe_biomes=tec.globe_biomes,
-            authored_ground=False,
-        )
-        reaches = [dict(r) for r in flat_atlas.river_reaches(
-            clim_route.river & land_route & ~clim_route.lake, clim_route.downstream,
-            clim_route.water.drainage_km2, clim_route.water.discharge_mean_m3s,
-            elevation=z_route, land=land_route,
-            discharge_min_m3s=clim_route.water.discharge_min_m3s,
-            discharge_peak_m3s=clim_route.water.discharge_peak_m3s,
-            cell_km=std_cell_km, wraps=(wrap_x, wrap_y),
-        ) if len(r.get("path", ())) >= 2]
-        courses_for_reaches(
-            reaches, grid.w, grid.h, land=land_route, lake=clim_route.lake, elevation=z_route,
-            receiver=clim_route.downstream, dlon_km=np.full((grid.h, grid.w), std_cell_km),
-            dlat_km=std_cell_km, meander_scale=float(cfg.channel_meander_scale or 1.0),
-            seed=int(cfg.seed), planar=(wrap_x, wrap_y),
-        )
-
-        canyon_idx = _build_world_canyon_segments(
-            reaches, z_route, grid, sea_level, downstream=clim_route.downstream,
-        ) if rivers_enabled else {"buckets": {}, "segment_count": 0}
-        log(f"[world-slope] Stage 2 routed {len(reaches)} river reaches -> {canyon_idx['segment_count']} canyon segments")
-
-        # Dynamic canyon promotion: promote flat-plateau river corridors to the curve's target tier.
-        if rivers_enabled and canyon_idx.get("segment_count", 0) > 0:
-            progress(0.48, Text("Promoting plateau canyon corridors…"))
-            wd_a = canyon_idx["wall_deg"]
-            ell_canyon = csd.eval_pchip_log2(knots, wd_a, std_cell_km, min_cell_km)
-            req_oct = np.maximum(math.log2(max(1, rivers_per)), ell_canyon)
-            sr0_a, sc0_a = canyon_idx["r0"], canyon_idx["c0"]
-            sr1_a, sc1_a = canyon_idx["r1"], canyon_idx["c1"]
-            swv0_a, swv1_a = canyon_idx["wv0"], canyon_idx["wv1"]
+                r1, c1 = min(fh, r0 + PATCH_CELLS), min(fw, c0 + PATCH_CELLS)
+                pr0, pc0 = r0 // 2, c0 // 2
+                p_core_h, p_core_w = max(1, (r1 - r0) // 2), max(1, (c1 - c0) // 2)
+                prev_map = tier_patches.get(k - 1) or {}
+                pe, pl, plk = _fetch_patch_parent_box(
+                    k,
+                    pr0 - PARENT_HALO, pr0 + p_core_h + PARENT_HALO,
+                    pc0 - PARENT_HALO, pc0 + p_core_w + PARENT_HALO,
+                    prev_map, z_macro, tec.land, hollows.kept,
+                    ph, pw, wrap_x, wrap_y,
+                )
+                pv = csd._land_valid_mask(pe, pl, sea_level)
+                is_shore = shoreline_enabled and (per <= shoreline_per)
+                pcst = (_coast_mask_wrapped(pl) | _coast_mask_wrapped(plk)) if is_shore else np.zeros_like(pl)
+                return _refine_world_patch(
+                    pe, pl, plk, pv, pcst,
+                    pr0, pc0, p_core_h, p_core_w,
+                    std_cell_km / (2 ** (k - 1)), k, knots, std_cell_km, min_cell_km,
+                    sea_level, seed, shoreline_enabled, shoreline_per,
+                    land_sdf, lake_sdf, wrap_x, wrap_y, grid.h, grid.w,
+                    base_macro_elev=z_macro if k == 1 else None,
+                )
 
             for k in range(1, max_oct + 1):
                 _check_stop()
                 per = 2 ** k
+                tier_cell_km = std_cell_km / per
                 fh, fw = grid.h * per, grid.w * per
-                n_py = (fh + PATCH_CELLS - 1) // PATCH_CELLS
-                n_px = (fw + PATCH_CELLS - 1) // PATCH_CELLS
-                hits = np.flatnonzero(req_oct >= (k - 0.15))
-                if hits.size == 0:
-                    continue
-                need: set = set()
-                for sid in hits.tolist():
-                    wv_max = float(max(swv0_a[sid], swv1_a[sid]))
-                    pad_c = (wv_max * 1.55) / std_cell_km + 0.15
-                    ra = max(0, int(math.floor((min(float(sr0_a[sid]), float(sr1_a[sid])) - pad_c) * per / PATCH_CELLS)))
-                    rb = min(n_py - 1, int(math.floor((max(float(sr0_a[sid]), float(sr1_a[sid])) + pad_c) * per / PATCH_CELLS)))
-                    ca = max(0, int(math.floor((min(float(sc0_a[sid]), float(sc1_a[sid])) - pad_c) * per / PATCH_CELLS)))
-                    cb = min(n_px - 1, int(math.floor((max(float(sc0_a[sid]), float(sc1_a[sid])) + pad_c) * per / PATCH_CELLS)))
-                    for py in range(ra, rb + 1):
-                        for px in range(ca, cb + 1):
-                            need.add((py, px))
+                ph, pw = grid.h * (2 ** (k - 1)), grid.w * (2 ** (k - 1))
+                is_shore_tier = shoreline_enabled and (per <= shoreline_per)
+                progress(0.10 + 0.28 * ((k - 1) / max_oct),
+                         Text("Refining terrain grain ({cell} tier)…",
+                              cell=(f"{tier_cell_km:.1f} km" if tier_cell_km >= 1.0 else f"{int(round(tier_cell_km * 1000))} m")))
 
-                # Ensure ancestor chain exists from k-1 down so zero halo gaps appear.
-                missing = sorted(need - tier_active[k])
-                if not missing:
-                    continue
-                for (py, px) in missing:
-                    # Recursively ensure parent patch exists when k > 1.
-                    if k > 1:
-                        ppy, ppx = py // 2, px // 2
-                        stack = []
-                        ck, cpy, cppx = k - 1, ppy, ppx
-                        while ck >= 1 and (cpy, cppx) not in tier_active[ck]:
-                            stack.append((ck, cpy, cppx))
-                            ck -= 1
-                            cpy //= 2
-                            cppx //= 2
-                        for sk, spy, spx in reversed(stack):
-                            tier_patches[sk][(spy, spx)] = _build_patch(sk, spy, spx)
-                            tier_active[sk].add((spy, spx))
-                    tier_patches[k][(py, px)] = _build_patch(k, py, px)
-                    tier_active[k].add((py, px))
-                log(f"[world-slope] promoted {len(missing)} canyon patches at steep_{per}")
+                coords: set = set()
+                if k == 1:
+                    ell_std = csd.eval_pchip_log2(knots, macro_slope, std_cell_km, min_cell_km)
+                    trig_std = (macro_valid & (ell_std > 0.05)) | (macro_coast if is_shore_tier else False)
+                    n_py = (fh + PATCH_CELLS - 1) // PATCH_CELLS
+                    n_px = (fw + PATCH_CELLS - 1) // PATCH_CELLS
+                    for py in range(n_py):
+                        pr0, pr1 = py * PARENT_PATCH_CELLS, min(ph, (py + 1) * PARENT_PATCH_CELLS)
+                        for px in range(n_px):
+                            pc0, pc1 = px * PARENT_PATCH_CELLS, min(pw, (px + 1) * PARENT_PATCH_CELLS)
+                            if trig_std[pr0:pr1, pc0:pc1].any():
+                                coords.add((py, px))
+                else:
+                    prev_map = tier_patches.get(k - 1) or {}
+                    parent_cell_km = std_cell_km / (2 ** (k - 1))
+                    for (ppy, ppx), (pe, pl, plk) in prev_map.items():
+                        pv = csd._land_valid_mask(pe, pl, sea_level)
+                        ps = _steepest_slope_wrapped(pe, parent_cell_km)
+                        ell_p = csd.eval_pchip_log2(knots, ps, std_cell_km, min_cell_km)
+                        trig = pv & (ell_p > (k - 1) + 0.05)
+                        if is_shore_tier:
+                            trig = trig | _coast_mask_wrapped(pl) | _coast_mask_wrapped(plk)
+                        if not trig.any():
+                            continue
+                        for dy in (0, 1):
+                            for dx in (0, 1):
+                                sub = trig[dy * PARENT_PATCH_CELLS:(dy + 1) * PARENT_PATCH_CELLS,
+                                           dx * PARENT_PATCH_CELLS:(dx + 1) * PARENT_PATCH_CELLS]
+                                if sub.size and sub.any():
+                                    cpy, cpx = ppy * 2 + dy, ppx * 2 + dx
+                                    if cpy * PATCH_CELLS < fh and cpx * PATCH_CELLS < fw:
+                                        coords.add((cpy, cpx))
 
-        # Carve compound dendritic canyons into every active patch & write sparse 512x512 chunks.
-        new_levels: Dict[str, Any] = {}
-        total_patches_built = 0
-        total_bytes_built = 0
-        finest_macro_sum = np.zeros((grid.h, grid.w), dtype=np.float64)
-        finest_macro_cnt = np.zeros((grid.h, grid.w), dtype=np.float64)
-        patches_per_chunk = CHUNK_CELLS // PATCH_CELLS
+                cur_map: Dict[Tuple[int, int], Tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+                for (py, px) in sorted(coords):
+                    cur_map[(py, px)] = _build_patch(k, py, px)
+                tier_patches[k] = cur_map
+                tier_active[k] = set(coords)
+                log(f"[world-slope] Stage 1 steep_{per} ({tier_cell_km:.3f} km): {len(cur_map)} grain patches")
 
-        for k in range(1, max_oct + 1):
+            # ------------------------------------------------------------------
+            # Stage 2: Post-grain river splines, dynamic canyon promotion & carve
+            # ------------------------------------------------------------------
             _check_stop()
-            per = 2 ** k
-            level_name = steep_level_name(per)
-            tier_cell_km = std_cell_km / per
-            fh, fw = grid.h * per, grid.w * per
-            tier_dir = os.path.join(steep_root(stage), str(per))
-            os.makedirs(tier_dir, exist_ok=True)
-            pmap = tier_patches.get(k) or {}
-            if not pmap:
+            progress(0.40, Text("Routing rivers across slope-refined terrain…"))
+            # Apply Stage-1 shoreline elevation reconciliation gently on k=1 macro cells.
+            z_route = z_macro.copy()
+            land_route = tec.land.copy()
+            if 1 in tier_patches and tier_patches[1]:
+                k1_sum = np.zeros((grid.h, grid.w), dtype=np.float64)
+                k1_cnt = np.zeros((grid.h, grid.w), dtype=np.float64)
+                for (py, px), (pe, _pl, _plk) in tier_patches[1].items():
+                    r0, c0 = py * PATCH_CELLS, px * PATCH_CELLS
+                    mr0, mc0 = r0 // 2, c0 // 2
+                    ch_m = min(pe.shape[0] // 2, grid.h - mr0)
+                    cw_m = min(pe.shape[1] // 2, grid.w - mc0)
+                    if ch_m > 0 and cw_m > 0:
+                        blk = pe[:ch_m * 2, :cw_m * 2].reshape(ch_m, 2, cw_m, 2).mean(axis=(1, 3))
+                        k1_sum[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += blk
+                        k1_cnt[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += 1.0
+                has_k1 = k1_cnt > 0.0
+                z_route = np.where(has_k1, k1_sum / np.maximum(k1_cnt, 1.0), z_route).astype(np.float32)
+
+            clim_route = flat_climate.simulate(
+                grid, cfg_stage, sun, z_route, land_route,
+                globe_biomes=tec.globe_biomes,
+                authored_ground=False,
+            )
+            reaches = [dict(r) for r in flat_atlas.river_reaches(
+                clim_route.river & land_route & ~clim_route.lake, clim_route.downstream,
+                clim_route.water.drainage_km2, clim_route.water.discharge_mean_m3s,
+                elevation=z_route, land=land_route,
+                discharge_min_m3s=clim_route.water.discharge_min_m3s,
+                discharge_peak_m3s=clim_route.water.discharge_peak_m3s,
+                cell_km=std_cell_km, wraps=(wrap_x, wrap_y),
+            ) if len(r.get("path", ())) >= 2]
+            courses_for_reaches(
+                reaches, grid.w, grid.h, land=land_route, lake=clim_route.lake, elevation=z_route,
+                receiver=clim_route.downstream, dlon_km=np.full((grid.h, grid.w), std_cell_km),
+                dlat_km=std_cell_km, meander_scale=float(cfg.channel_meander_scale or 1.0),
+                seed=int(cfg.seed), planar=(wrap_x, wrap_y),
+            )
+
+            canyon_idx = _build_world_canyon_segments(
+                reaches, z_route, grid, sea_level, downstream=clim_route.downstream,
+            ) if rivers_enabled else {"buckets": {}, "segment_count": 0}
+            log(f"[world-slope] Stage 2 routed {len(reaches)} river reaches -> {canyon_idx['segment_count']} canyon segments")
+
+            # Dynamic canyon promotion: promote flat-plateau river corridors to the curve's target tier.
+            if rivers_enabled and canyon_idx.get("segment_count", 0) > 0:
+                progress(0.48, Text("Promoting plateau canyon corridors…"))
+                wd_a = canyon_idx["wall_deg"]
+                ell_canyon = csd.eval_pchip_log2(knots, wd_a, std_cell_km, min_cell_km)
+                req_oct = np.maximum(math.log2(max(1, rivers_per)), ell_canyon)
+                sr0_a, sc0_a = canyon_idx["r0"], canyon_idx["c0"]
+                sr1_a, sc1_a = canyon_idx["r1"], canyon_idx["c1"]
+                swv0_a, swv1_a = canyon_idx["wv0"], canyon_idx["wv1"]
+
+                for k in range(1, max_oct + 1):
+                    _check_stop()
+                    per = 2 ** k
+                    fh, fw = grid.h * per, grid.w * per
+                    n_py = (fh + PATCH_CELLS - 1) // PATCH_CELLS
+                    n_px = (fw + PATCH_CELLS - 1) // PATCH_CELLS
+                    hits = np.flatnonzero(req_oct >= (k - 0.15))
+                    if hits.size == 0:
+                        continue
+                    need: set = set()
+                    for sid in hits.tolist():
+                        wv_max = float(max(swv0_a[sid], swv1_a[sid]))
+                        pad_c = (wv_max * 1.55) / std_cell_km + 0.15
+                        ra = max(0, int(math.floor((min(float(sr0_a[sid]), float(sr1_a[sid])) - pad_c) * per / PATCH_CELLS)))
+                        rb = min(n_py - 1, int(math.floor((max(float(sr0_a[sid]), float(sr1_a[sid])) + pad_c) * per / PATCH_CELLS)))
+                        ca = max(0, int(math.floor((min(float(sc0_a[sid]), float(sc1_a[sid])) - pad_c) * per / PATCH_CELLS)))
+                        cb = min(n_px - 1, int(math.floor((max(float(sc0_a[sid]), float(sc1_a[sid])) + pad_c) * per / PATCH_CELLS)))
+                        for py in range(ra, rb + 1):
+                            for px in range(ca, cb + 1):
+                                need.add((py, px))
+
+                    # Ensure ancestor chain exists from k-1 down so zero halo gaps appear.
+                    missing = sorted(need - tier_active[k])
+                    if not missing:
+                        continue
+                    for (py, px) in missing:
+                        # Recursively ensure parent patch exists when k > 1.
+                        if k > 1:
+                            ppy, ppx = py // 2, px // 2
+                            stack = []
+                            ck, cpy, cppx = k - 1, ppy, ppx
+                            while ck >= 1 and (cpy, cppx) not in tier_active[ck]:
+                                stack.append((ck, cpy, cppx))
+                                ck -= 1
+                                cpy //= 2
+                                cppx //= 2
+                            for sk, spy, spx in reversed(stack):
+                                tier_patches[sk][(spy, spx)] = _build_patch(sk, spy, spx)
+                                tier_active[sk].add((spy, spx))
+                        tier_patches[k][(py, px)] = _build_patch(k, py, px)
+                        tier_active[k].add((py, px))
+                    log(f"[world-slope] promoted {len(missing)} canyon patches at steep_{per}")
+
+            # Carve compound dendritic canyons into every active patch & write sparse 512x512 chunks.
+            new_levels: Dict[str, Any] = {}
+            total_patches_built = 0
+            total_bytes_built = 0
+            finest_macro_sum = np.zeros((grid.h, grid.w), dtype=np.float64)
+            finest_macro_cnt = np.zeros((grid.h, grid.w), dtype=np.float64)
+            patches_per_chunk = CHUNK_CELLS // PATCH_CELLS
+
+            for k in range(1, max_oct + 1):
+                _check_stop()
+                per = 2 ** k
+                level_name = steep_level_name(per)
+                tier_cell_km = std_cell_km / per
+                fh, fw = grid.h * per, grid.w * per
+                tier_dir = os.path.join(steep_root(stage), str(per))
+                os.makedirs(tier_dir, exist_ok=True)
+                pmap = tier_patches.get(k) or {}
+                if not pmap:
+                    new_levels[level_name] = {
+                        "factor": int(per),
+                        "cell_km": round(tier_cell_km, 9),
+                        "kind": "world_steep",
+                        "tiles": {},
+                    }
+                    continue
+
+                progress(0.54 + 0.14 * ((k - 1) / max_oct),
+                         Text("Carving canyons & packing {cell} chunks…",
+                              cell=(f"{tier_cell_km:.1f} km" if tier_cell_km >= 1.0 else f"{int(round(tier_cell_km * 1000))} m")))
+
+                chunks: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
+                for (py, px) in pmap:
+                    chunks.setdefault((py // patches_per_chunk, px // patches_per_chunk), []).append((py, px))
+
+                level_tiles: Dict[str, Any] = {}
+                for (cy, cx), plist in sorted(chunks.items()):
+                    _check_stop()
+                    cr0 = min(py * PATCH_CELLS for py, _ in plist)
+                    cr1 = min(fh, max((py + 1) * PATCH_CELLS for py, _ in plist))
+                    cc0 = min(px * PATCH_CELLS for _, px in plist)
+                    cc1 = min(fw, max((px + 1) * PATCH_CELLS for _, px in plist))
+                    ch, cw = cr1 - cr0, cc1 - cc0
+                    c_elev = np.zeros((ch, cw), dtype=np.float32)
+                    c_land = np.zeros((ch, cw), dtype=bool)
+                    c_river = np.zeros((ch, cw), dtype=bool)
+                    c_lake = np.zeros((ch, cw), dtype=bool)
+                    c_owned = np.zeros((ch, cw), dtype=bool)
+                    active_cores: List[List[int]] = []
+
+                    for (py, px) in plist:
+                        r0, c0 = py * PATCH_CELLS, px * PATCH_CELLS
+                        pe, pl, plk = pmap[(py, px)]
+                        if rivers_enabled and canyon_idx.get("segment_count", 0) > 0:
+                            pe_out, prv_out = _carve_compound_canyons_on_patch(
+                                pe, pl, plk, r0, c0, per, std_cell_km, seed, canyon_idx,
+                            )
+                        else:
+                            pe_out, prv_out = pe, np.zeros_like(pl)
+                        # Record finest canyon incision onto macro sheet via lower-envelope blend.
+                        if k == 1 or prv_out.any():
+                            mr0, mc0 = r0 // per, c0 // per
+                            mr1 = min(grid.h, (r0 + pe_out.shape[0] + per - 1) // per)
+                            mc1 = min(grid.w, (c0 + pe_out.shape[1] + per - 1) // per)
+                            if k == 1:
+                                ch_m = min(pe_out.shape[0] // 2, grid.h - mr0)
+                                cw_m = min(pe_out.shape[1] // 2, grid.w - mc0)
+                                if ch_m > 0 and cw_m > 0:
+                                    blk = pe_out[:ch_m * 2, :cw_m * 2].reshape(ch_m, 2, cw_m, 2).mean(axis=(1, 3))
+                                    finest_macro_sum[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += blk
+                                    finest_macro_cnt[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += 1.0
+                        ds = (slice(r0 - cr0, r0 - cr0 + pe_out.shape[0]),
+                              slice(c0 - cc0, c0 - cc0 + pe_out.shape[1]))
+                        c_elev[ds] = pe_out
+                        c_land[ds] = pl
+                        c_river[ds] = prv_out
+                        c_lake[ds] = plk
+                        c_owned[ds] = True
+                        active_cores.append([r0, r0 + pe_out.shape[0], c0, c0 + pe_out.shape[1]])
+
+                    if not c_owned.any():
+                        continue
+                    chunk_id = f"{cy}-{cx}"
+                    chunk_path = os.path.join(tier_dir, f"{chunk_id}.npz")
+                    digest, nbytes = _write_world_chunk(
+                        chunk_path, cr0, cr1, cc0, cc1,
+                        c_elev, c_land, c_river, c_lake, c_owned, active_cores,
+                    )
+                    level_tiles[chunk_id] = {
+                        "digest": digest,
+                        "water_digest": digest,
+                        "surface_digest": digest,
+                        "bytes": nbytes,
+                        "cells": int(c_owned.sum()),
+                        "patches": len(active_cores),
+                        "bounds": [int(cr0), int(cr1), int(cc0), int(cc1)],
+                        "active_cores": active_cores,
+                    }
+                    total_patches_built += len(active_cores)
+                    total_bytes_built += nbytes
+
                 new_levels[level_name] = {
                     "factor": int(per),
                     "cell_km": round(tier_cell_km, 9),
                     "kind": "world_steep",
-                    "tiles": {},
+                    "tiles": level_tiles,
                 }
-                continue
+                # Release RAM for lower tiers now that chunks are flushed cleanly to disk.
+                tier_patches[k] = {}
 
-            progress(0.54 + 0.14 * ((k - 1) / max_oct),
-                     Text("Carving canyons & packing {cell} chunks…",
-                          cell=(f"{tier_cell_km:.1f} km" if tier_cell_km >= 1.0 else f"{int(round(tier_cell_km * 1000))} m")))
-
-            chunks: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
-            for (py, px) in pmap:
-                chunks.setdefault((py // patches_per_chunk, px // patches_per_chunk), []).append((py, px))
-
-            level_tiles: Dict[str, Any] = {}
-            for (cy, cx), plist in sorted(chunks.items()):
-                _check_stop()
-                cr0 = min(py * PATCH_CELLS for py, _ in plist)
-                cr1 = min(fh, max((py + 1) * PATCH_CELLS for py, _ in plist))
-                cc0 = min(px * PATCH_CELLS for _, px in plist)
-                cc1 = min(fw, max((px + 1) * PATCH_CELLS for _, px in plist))
-                ch, cw = cr1 - cr0, cc1 - cc0
-                c_elev = np.zeros((ch, cw), dtype=np.float32)
-                c_land = np.zeros((ch, cw), dtype=bool)
-                c_river = np.zeros((ch, cw), dtype=bool)
-                c_lake = np.zeros((ch, cw), dtype=bool)
-                c_owned = np.zeros((ch, cw), dtype=bool)
-                active_cores: List[List[int]] = []
-
-                for (py, px) in plist:
-                    r0, c0 = py * PATCH_CELLS, px * PATCH_CELLS
-                    pe, pl, plk = pmap[(py, px)]
-                    if rivers_enabled and canyon_idx.get("segment_count", 0) > 0:
-                        pe_out, prv_out = _carve_compound_canyons_on_patch(
-                            pe, pl, plk, r0, c0, per, std_cell_km, seed, canyon_idx,
-                        )
-                    else:
-                        pe_out, prv_out = pe, np.zeros_like(pl)
-                    # Record finest canyon incision onto macro sheet via lower-envelope blend.
-                    if k == 1 or prv_out.any():
-                        mr0, mc0 = r0 // per, c0 // per
-                        mr1 = min(grid.h, (r0 + pe_out.shape[0] + per - 1) // per)
-                        mc1 = min(grid.w, (c0 + pe_out.shape[1] + per - 1) // per)
-                        if k == 1:
-                            ch_m = min(pe_out.shape[0] // 2, grid.h - mr0)
-                            cw_m = min(pe_out.shape[1] // 2, grid.w - mc0)
-                            if ch_m > 0 and cw_m > 0:
-                                blk = pe_out[:ch_m * 2, :cw_m * 2].reshape(ch_m, 2, cw_m, 2).mean(axis=(1, 3))
-                                finest_macro_sum[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += blk
-                                finest_macro_cnt[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += 1.0
-                    ds = (slice(r0 - cr0, r0 - cr0 + pe_out.shape[0]),
-                          slice(c0 - cc0, c0 - cc0 + pe_out.shape[1]))
-                    c_elev[ds] = pe_out
-                    c_land[ds] = pl
-                    c_river[ds] = prv_out
-                    c_lake[ds] = plk
-                    c_owned[ds] = True
-                    active_cores.append([r0, r0 + pe_out.shape[0], c0, c0 + pe_out.shape[1]])
-
-                if not c_owned.any():
-                    continue
-                chunk_id = f"{cy}-{cx}"
-                chunk_path = os.path.join(tier_dir, f"{chunk_id}.npz")
-                digest, nbytes = _write_world_chunk(
-                    chunk_path, cr0, cr1, cc0, cc1,
-                    c_elev, c_land, c_river, c_lake, c_owned, active_cores,
-                )
-                level_tiles[chunk_id] = {
-                    "digest": digest,
-                    "water_digest": digest,
-                    "surface_digest": digest,
-                    "bytes": nbytes,
-                    "cells": int(c_owned.sum()),
-                    "patches": len(active_cores),
-                    "bounds": [int(cr0), int(cr1), int(cc0), int(cc1)],
-                    "active_cores": active_cores,
-                }
-                total_patches_built += len(active_cores)
-                total_bytes_built += nbytes
-
-            new_levels[level_name] = {
-                "factor": int(per),
-                "cell_km": round(tier_cell_km, 9),
-                "kind": "world_steep",
-                "tiles": level_tiles,
-            }
-            # Release RAM for lower tiers now that chunks are flushed cleanly to disk.
-            tier_patches[k] = {}
-
-        # Update macro elevation with incised canyon terrain while keeping zero 1-cell non-river craters.
-        has_macro = finest_macro_cnt > 0.0
-        tec.elevation = np.where(has_macro, finest_macro_sum / np.maximum(finest_macro_cnt, 1.0), z_route).astype(np.float32)
-        tec.elevation = _cap_one_cell_upland_pits(
-            tec.elevation, tec.land, clim_route.lake | clim_route.river, sea_level,
-            wrap_x=wrap_x, wrap_y=wrap_y, passes=3,
-        )
-
-        # ------------------------------------------------------------------
-        # Stage 3: Reuse single authoritative hydrology & lapse-adjust temps
-        # ------------------------------------------------------------------
-        _check_stop()
-        progress(0.72, Text("Synchronizing climate lapse rates & incised canyons…"))
-        dz_km = np.where(tec.land, (z_route - tec.elevation) / 1000.0, 0.0) * flat_climate.LAPSE_C_PER_KM
-        clim_route.temperature_c = np.asarray(clim_route.temperature_c + dz_km, dtype=np.float64)
-        clim_route.monthly_c = np.asarray(clim_route.monthly_c + dz_km[None, :, :], dtype=np.float64)
-        clim_route.ground_m = tec.elevation
-        clim = clim_route
-
-        progress(0.78, Text("Rebuilding soils, resources & natural regions…"))
-        ground = flat_ground.build(grid, cfg_stage, tec, clim)
-        ground_reports = flat_ground.reports(ground)
-        write_world_config(stage, cfg_stage)
-        np.savez_compressed(
-            os.path.join(stage, "flat_world.npz"),
-            elevation=tec.elevation.astype(np.float32), land=tec.land, inside=grid.inside,
-            plate_id=tec.plate_id.astype(np.int16), boundary=tec.btype,
-            continental=tec.continental,
-            insolation_monthly=np.round(sun.monthly, 1).astype(np.float16),
-            temperature_c=clim.temperature_c.astype(np.float32),
-            wind_e=clim.wind_e.astype(np.float32), wind_n=clim.wind_n.astype(np.float32),
-            precipitation_mm=clim.precipitation_mm.astype(np.float32),
-            current_e=clim.current_e.astype(np.float32), current_n=clim.current_n.astype(np.float32),
-            koppen=clim.koppen, aridity=clim.aridity.astype(np.float32),
-            snow_share=clim.snow_share.astype(np.float32), growing_months=clim.growing_months,
-            sea_ice_months=clim.sea_ice_months,
-            discharge_m3s=clim.discharge_m3s.astype(np.float32), river=clim.river,
-            lake=clim.lake, downstream=clim.downstream.astype(np.int32),
-            biome=clim.biome,
-        )
-
-        continent_land = tec.land
-        if grid.edge == "ring":
-            from .ringworld import continent_floor
-            continent_land = continent_floor(grid, cfg_stage, tec.land)
-        landmass_id, landmasses = flat_world.label_landmasses(grid, continent_land)
-        fields = flat_world.world_fields(grid, tec, sun, clim, landmass_id)
-        fields.update(flat_ground.archive_fields(ground))
-        physiography = flat_regions.build(grid, fields)
-
-        _check_stop()
-        progress(0.84, Text("Re-simulating peoples, realms & names…"))
-        with installed_tongues(specs_from_world_dir(world_dir)):
-            peoples = flat_peoples.flat_civilisation(
-                grid, fields, cfg_stage, log=log, before=previous_pub,
-                physiography=physiography, out_dir=stage,
+            # Update macro elevation with incised canyon terrain while keeping zero 1-cell non-river craters.
+            has_macro = finest_macro_cnt > 0.0
+            tec.elevation = np.where(has_macro, finest_macro_sum / np.maximum(finest_macro_cnt, 1.0), z_route).astype(np.float32)
+            tec.elevation = _cap_one_cell_upland_pits(
+                tec.elevation, tec.land, clim_route.lake | clim_route.river, sea_level,
+                wrap_x=wrap_x, wrap_y=wrap_y, passes=3,
             )
-        fields.update(flat_publish.archive_fields(peoples))
-        fields.update(flat_regions.archive_fields(physiography))
-        if family is not None and len(family.names) > 1:
-            members = family.built(tec.land, active_nudges, wrap_x=wrap_x, wrap_y=wrap_y)
-            fields["island_families"] = np.frombuffer(json.dumps(members).encode(), dtype=np.uint8)
-        flat_world._save_world_data(stage, fields)
-        flat_atlas.write_source(stage, fields, peoples, grid=grid, cfg=cfg_stage)
-        flat_regions.write(stage, physiography)
-        atomic_write_json(os.path.join(stage, "aquifers.json"), ground_reports["aquifers"])
-        atomic_write_json(os.path.join(stage, "domestication.json"), ground_reports["domestication"])
-        if ground_reports.get("biogeographic_realms") is not None:
-            from .biogeography import REALM_FILE
-            atomic_write_json(os.path.join(stage, REALM_FILE), ground_reports["biogeographic_realms"])
 
-        progress(0.90, Text("Rendering overview sheets & atlas plan…"))
-        os.makedirs(os.path.join(stage, "maps"), exist_ok=True)
-        os.makedirs(os.path.join(stage, "projection_sources"), exist_ok=True)
-        for name, image in flat_world.draw_maps(grid, tec, sun, clim, peoples=peoples).items():
-            image.save(os.path.join(stage, "maps", f"{name}.png"), optimize=True)
-            if name == "relief" and grid.edge == "ring":
-                from .ringworld import portrait
-                portrait(image, cfg_stage).save(os.path.join(stage, "maps", "ringworld.png"))
-            if name == "relief" and grid.edge == "torus":
-                from .torus_world import portrait as torus_portrait
-                torus_portrait(image, cfg_stage).save(os.path.join(stage, "maps", "torus.png"))
-            if name in flat_world.CARD_SHEETS:
-                image.save(os.path.join(stage, flat_world.CARD_SHEETS[name]), optimize=True)
-                image.save(os.path.join(stage, "projection_sources", flat_world.CARD_SHEETS[name]), optimize=True)
+            # ------------------------------------------------------------------
+            # Stage 3: Reuse single authoritative hydrology & lapse-adjust temps
+            # ------------------------------------------------------------------
+            _check_stop()
+            progress(0.72, Text("Synchronizing climate lapse rates & incised canyons…"))
+            dz_km = np.where(tec.land, (z_route - tec.elevation) / 1000.0, 0.0) * flat_climate.LAPSE_C_PER_KM
+            clim_route.temperature_c = np.asarray(clim_route.temperature_c + dz_km, dtype=np.float64)
+            clim_route.monthly_c = np.asarray(clim_route.monthly_c + dz_km[None, :, :], dtype=np.float64)
+            clim_route.ground_m = tec.elevation
+            outcome.update(levels=new_levels, patches=total_patches_built, bytes=total_bytes_built)
+            return clim_route
 
-        summary = flat_world._summary(cfg_stage, grid, tec, sun, clim)
-        if grid.edge == "ring":
-            from .ringworld import properties
-            summary["ringworld"] = properties(cfg_stage)
-        elif grid.edge == "torus":
-            from .torus_world import properties as torus_properties
-            summary["torus"] = torus_properties(cfg_stage)
-        summary["sculpt_marks"] = len(marks)
-        if edits:
-            summary["workshop_shape"] = edits["sheet"]["digest"]
-        summary["ground"] = flat_ground.measures(ground)
-        summary["peoples"] = {"counts": peoples.summary["counts"], "named": peoples.summary["named"]}
-        summary["slope_curve_active"] = True
-        world_summary = flat_world.library_summary(summary, grid, tec, landmasses)
-        if edits:
-            world_summary["workshop_shape"] = summary["workshop_shape"]
-        if getattr(ground, "biogeography", None) is not None:
-            from .biogeography import published as published_realms
-            world_summary["biogeographic_realms"] = published_realms(ground.biogeography)
 
-        with installed_tongues(specs_from_world_dir(world_dir)):
-            flat_publish.publish(stage, grid, cfg_stage, peoples, world_summary,
-                                 before=previous_pub, log=log)
-        summary["timings_s"] = {"total": round(time.perf_counter() - started, 3)}
-        atomic_write_json(os.path.join(stage, "flat_world.json"), summary)
-        atomic_write_json(os.path.join(stage, "world_summary.json"), world_summary)
-        world_summary.update(flat_atlas.plan(stage, previous_summary))
-        atomic_write_json(os.path.join(stage, "world_summary.json"), world_summary)
+        stage_progress = lambda f, label: progress(min(0.97, f), label)
+        flat_world.build(cfg_stage, log_callback=log, progress_callback=stage_progress, terrain=terrain)
+        _check_stop()
 
         stamp_digest = hashlib.sha256(
             json.dumps([int(grid.w), int(grid.h), round(std_cell_km, 6), clean_cfg]).encode("utf-8")
@@ -1978,8 +1983,9 @@ def generate_world_slope_detail(
                 "wraps_y": wrap_y,
             },
             "slope_curve": clean_cfg,
-            "disk_bytes": int(total_bytes_built),
-            "levels": new_levels,
+            "disk_bytes": int(outcome["bytes"]),
+            "levels": outcome["levels"],
+            "base": base_signature(stage),
         }
         atomic_write_json(os.path.join(stage, RECORD_NAME), staged_rec)
 
@@ -1993,10 +1999,15 @@ def generate_world_slope_detail(
             "slope_curve_active": bool(prev_rec.get("slope_curve_active")),
         }
         _check_stop()
-        _atomic_swap_world(world_dir, stage, save_prev=True, prev_meta=prev_meta)
-    except Exception:
-        shutil.rmtree(stage, ignore_errors=True)
+        progress(0.98, Text("Swapping the rebuilt world in…"))
+        _commit_stage(world_dir, stage, before, prev_meta)
+    except BaseException:
+        try:
+            _remove(stage)
+        except OSError:
+            pass
         raise
+    _record_history(world_dir, "slope_detail", "Slope Detail Curve rebuild")
 
     seconds = round(time.perf_counter() - started, 3)
     progress(1.0, Text("World slope rebuild complete"))
@@ -2005,8 +2016,8 @@ def generate_world_slope_detail(
         "seconds": seconds,
         "macro_grid": [int(grid.w), int(grid.h)],
         "macro_cell_km": round(std_cell_km, 6),
-        "total_patches": int(total_patches_built),
-        "steep_bytes": int(total_bytes_built),
+        "total_patches": int(outcome["patches"]),
+        "steep_bytes": int(outcome["bytes"]),
         "previous": previous_world_info(world_dir),
     }
 
@@ -2058,7 +2069,7 @@ def state(world_dir: str) -> Optional[Dict[str, Any]]:
             _STATES.move_to_end(real_dir)
             return hit[1]
     rec = read_record(real_dir)
-    if not rec.get("slope_curve_active"):
+    if not rec.get("slope_curve_active") or not _base_matches(real_dir, rec.get("base")):
         found = None
     else:
         grid_info = rec.get("grid") or {}

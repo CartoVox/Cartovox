@@ -89,13 +89,19 @@ def is_flat(cfg) -> bool:
 
 def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
           progress_callback: Optional[Callable[[float, str], None]] = None,
-          preview_callback: Optional[Callable[[Dict[str, Any]], None]] = None
+          preview_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
+          terrain: Optional[Callable[..., Any]] = None,
           ) -> Dict[str, Any]:
     """Build a flat world into ``cfg.out_dir`` and return its summary.
 
     ``preview_callback`` receives the pictures of the plane as it is built
     (:func:`live_picture`), as a globe's build hands on its stages
-    (world/live_preview.py); they are settled before this returns."""
+    (world/live_preview.py); they are settled before this returns.
+
+    ``terrain(grid, cfg, tec, sun, step=)`` replaces the climate step: it may
+    work the prepared ground (``tec``) and returns the climate the build goes
+    on with (the Slope Detail Curve, world/world_slope_detail.py). Any other
+    build lays down new ground, so a slope grain of the old one is dropped."""
     from contextlib import nullcontext
     from dataclasses import replace
     from . import live_preview as lp
@@ -104,6 +110,9 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
         from .override import get_world_overrides
         world_reproduction.check_edits(cfg.out_dir, cfg, get_world_overrides(cfg.out_dir))
         return redraw_preserved(cfg, log_callback=log_callback, progress_callback=progress_callback)
+    if terrain is None:
+        from .world_slope_detail import forget as forget_slope_detail
+        forget_slope_detail(cfg.out_dir)
     scope = nullcontext()
     globe_source = None
     if cfg.flat_edge == "ring" and cfg.ring_globe and cfg.ring_globe_land_mode.endswith("_biomes"):
@@ -120,7 +129,8 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     finished = False
     try:
         with scope:
-            summary = _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
+            summary = _build(cfg, log_callback, progress_callback, preview_callback, globe_source,
+                             terrain=terrain)
         finished = True
         return summary
     finally:
@@ -216,7 +226,8 @@ def prepare_ground(cfg, grid, *, marks=None, globe_source=None, say=lambda _: No
                            plate_guide=plate_guide)
 
 
-def _build(cfg, log_callback, progress_callback, preview_callback, globe_source) -> Dict[str, Any]:
+def _build(cfg, log_callback, progress_callback, preview_callback, globe_source,
+           terrain=None) -> Dict[str, Any]:
     from . import flat_climate, flat_sun
     from .terrain_snapshot import baked
     from . import live_preview as lp
@@ -305,9 +316,13 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     t = lap("sunlight", t)
     progress(0.45, "climate")
     climate_timings: Dict[str, float] = {}
-    clim = flat_climate.simulate(grid, cfg, sun, tec.elevation, tec.land,
-                                 timings=climate_timings, globe_biomes=tec.globe_biomes,
-                                 authored_ground=bool(active_nudges) or as_supplied)
+    if terrain is not None:
+        clim = terrain(grid, cfg, tec, sun,
+                       step=lambda share, label: progress(0.45 + 0.27 * share, label))
+    else:
+        clim = flat_climate.simulate(grid, cfg, sun, tec.elevation, tec.land,
+                                     timings=climate_timings, globe_biomes=tec.globe_biomes,
+                                     authored_ground=bool(active_nudges) or as_supplied)
     # The hollows the rivers fill are plains in the saved ground too.
     tec.elevation = clim.ground_m.astype(tec.elevation.dtype)
     t = lap("climate", t)

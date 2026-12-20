@@ -16,7 +16,7 @@ from world import flat_relief_tiles as frt
 from world import flat_world as fw
 from world import world_slope_detail as wsd
 from world.config import CONFIG
-from world.manifest import atomic_write_json
+from world.manifest import atomic_write_json, read_json
 from world.planar_grid import PlanarGrid
 
 
@@ -125,8 +125,12 @@ class TestWorldSlopeDetail(unittest.TestCase):
                 }
             },
         })
-        # Also write dummy world_data.npz so state() mtime key resolves.
+        # The saved world the grain belongs to: state() only lays a grain over
+        # the world_data.npz it was built on.
         np.savez(os.path.join(self.world_dir, "world_data.npz"), elevation=base_elev, land=base_land)
+        record = read_json(wsd.record_path(self.world_dir), {})
+        record["base"] = wsd.base_signature(self.world_dir)
+        atomic_write_json(wsd.record_path(self.world_dir), record)
         wsd._clear_all_caches()
         win = wsd.read_feathered_world_window(self.world_dir, 8, 0.0, 20.0, 0.0, 24.0, base_elev, base_land)
         self.assertIsNotNone(win)
@@ -199,6 +203,60 @@ class TestWorldSlopeDetail(unittest.TestCase):
         swapped_back = wsd.swap_previous_world_detail(self.world_dir)
         self.assertEqual(swapped_back["status"], "swapped")
         self.assertIsNotNone(wsd.state(self.world_dir))
+
+    def test_rebuild_keeps_author_data_and_an_ordinary_build_drops_the_grain(self) -> None:
+        """Stage 3 is the flat world's own build on a staged copy: the world's
+        name, its realms' names and files the build never writes survive; the
+        A/B copy sits in the derived ``.slope-detail`` cache; any later
+        ordinary rebuild drops the grain of the old ground."""
+        from world import storage
+        self._build_tiny_ringworld()
+        before = read_json(os.path.join(self.world_dir, "world_lore.json"), {})
+        author_note = os.path.join(self.world_dir, "author_note.json")
+        atomic_write_json(author_note, {"kept": True})
+        note_mtime = os.stat(author_note).st_mtime_ns
+        std_km = float(wsd.world_profile(self.world_dir)["std_cell_km"])
+        cfg = {"knots": [[0.0, std_km], [8.0, std_km / 2.0], [40.0, std_km / 4.0]], "max_per": 4,
+               "shoreline_enabled": True, "shoreline_per": 4, "rivers_enabled": False, "rivers_per": 4}
+        wsd.generate_world_slope_detail(self.world_dir, cfg)
+
+        after = read_json(os.path.join(self.world_dir, "world_lore.json"), {})
+        self.assertEqual(after.get("world_name"), before.get("world_name"))
+        kept = {r["name"] for r in before.get("realms", [])} & {r["name"] for r in after.get("realms", [])}
+        self.assertGreaterEqual(len(kept), max(1, len(before.get("realms", [])) // 2))
+        self.assertEqual(os.stat(author_note).st_mtime_ns, note_mtime)
+        self.assertFalse(os.path.exists(wsd.world_staging_dir(self.world_dir)))
+        prev = wsd.world_previous_dir(self.world_dir)
+        entries = read_json(os.path.join(prev, wsd.PREV_META_NAME), {})["entries"]
+        self.assertIn("world_data.npz", entries)
+        self.assertNotIn("author_note.json", entries)
+        self.assertEqual(storage.classify_path(".slope-detail/previous/world_data.npz"), "derived_cache")
+        self.assertTrue(storage.backup_excludes(".slope-detail/previous/world_data.npz"))
+        self.assertIsNotNone(wsd.state(self.world_dir))
+
+        # An ordinary rebuild (an edit) lays down new ground.
+        from world.config import load_saved_config
+        saved, _ = load_saved_config(read_json(os.path.join(self.world_dir, "world_config.json"), {}))
+        fw.build(replace(saved, out_dir=self.world_dir))
+        self.assertIsNone(wsd.state(self.world_dir))
+        self.assertFalse(os.path.exists(wsd.steep_root(self.world_dir)))
+        self.assertFalse(os.path.exists(wsd.work_dir(self.world_dir)))
+        record = wsd.read_record(self.world_dir)
+        self.assertFalse(record["slope_curve_active"])
+        self.assertEqual(record["slope_curve"]["max_per"], 4)
+        self.assertFalse(wsd.previous_world_info(self.world_dir)["exists"])
+        self.assertEqual(wsd.world_profile(self.world_dir)["detail"]["status"], "stale")
+
+    def test_grain_is_ignored_over_a_different_saved_world(self) -> None:
+        os.makedirs(self.world_dir, exist_ok=True)
+        np.savez(os.path.join(self.world_dir, "world_data.npz"), elevation=np.zeros((4, 4), np.float32))
+        base = wsd.base_signature(self.world_dir)
+        self.assertTrue(wsd._base_matches(self.world_dir, base))
+        os.utime(os.path.join(self.world_dir, "world_data.npz"), ns=(1, 1))
+        self.assertTrue(wsd._base_matches(self.world_dir, base))  # a copy: same bytes
+        np.savez(os.path.join(self.world_dir, "world_data.npz"), elevation=np.ones((4, 4), np.float32))
+        self.assertFalse(wsd._base_matches(self.world_dir, base))
+        self.assertFalse(wsd._base_matches(self.world_dir, None))
 
 
 if __name__ == "__main__":

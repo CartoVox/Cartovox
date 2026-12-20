@@ -12,8 +12,8 @@ driven by:
 
 All work is scoped strictly to flat-sheet / Ringworld worlds
 (:func:`world.flat_closer.sheet_for` is not None).  Regeneration builds into
-out-of-tree staging under ``<data_root>/.backups/<world_id>/continents/<n>/``
-and swaps atomically with ``detail_prev`` for instant rollback / A-B compare.
+staging under ``continents/<n>/.slope-detail/`` (a derived cache) and swaps
+atomically with the previous detail for instant rollback / A-B compare.
 """
 
 from __future__ import annotations
@@ -99,17 +99,18 @@ def require_supported_world(world_dir: str) -> None:
 
 
 def _world_backup_dir(world_dir: str, number: int) -> str:
-    from .paths import data_root
-    world_id = os.path.basename(os.path.realpath(world_dir))
-    return os.path.join(str(data_root()), ".backups", world_id, "continents", str(int(number)))
+    """Staging and the replaced detail live inside the continent's own folder
+    (``continents/`` is a derived cache, world/storage.py): skipped by project
+    backups, reclaimable, removed with the continent, never across volumes."""
+    return os.path.join(cg.continent_dir(world_dir, number), ".slope-detail")
 
 
 def staging_dir(world_dir: str, number: int) -> str:
-    return os.path.join(_world_backup_dir(world_dir, number), "detail_staging")
+    return os.path.join(_world_backup_dir(world_dir, number), "staging")
 
 
 def previous_dir(world_dir: str, number: int) -> str:
-    return os.path.join(_world_backup_dir(world_dir, number), "detail_prev")
+    return os.path.join(_world_backup_dir(world_dir, number), "previous")
 
 
 def _steep_root(base_dir: str) -> str:
