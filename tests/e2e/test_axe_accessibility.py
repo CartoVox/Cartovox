@@ -10,6 +10,7 @@ import pytest
 
 from axe_probe import audit
 from e2e.selection import rotation_seed
+from e2e.candidate_helpers import candidate_grid  # noqa: F401
 
 pytestmark = pytest.mark.e2e
 SURFACES = ('library', 'create', 'map', 'codex', 'travel', 'campaign',
@@ -579,3 +580,206 @@ def test_the_1_0_2_dialogs_have_no_wcag_aa_axe_violations(atlas_page, surface, t
     directory = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts/e2e'))
     name = re.sub(r'[^a-zA-Z0-9_.-]+', '-', request.node.nodeid)
     audit(page, directory / name / 'axe.json', include=selector)
+
+
+# The desktop review changed both the narrow and wide arrangements. Exercise the
+# actual controls, including dialogs over dialogs and the worker-backed run.
+UX_LAYOUTS = pytest.mark.viewports('desktop', 'minimum', reason='wide and narrow desktop arrangements')
+UX_PANELS = ('library-details', 'review-update', 'export-cards', 'settings',
+             'start-help', 'start-issue', 'start-locate', 'empire-confirm')
+
+
+def _ux_panel(app, surface):
+    """Return the panel and the control that should get focus back on Escape."""
+    from test_title_screen_flow import launch
+
+    page = app.page
+    find = page.locator
+    if surface == 'library-details':
+        opener = find('#library-continue [data-world-details]')
+        opener.press('Enter')
+        panel = find('#library-details')
+    elif surface == 'review-update':
+        card = find('#archive-grid article').first
+        opener = card.locator('[data-card-more]')
+        opener.press('Enter')
+        card.get_by_role('menuitem', name='Review update', exact=True).press('Enter')
+        panel = find('#text-input-modal')
+        panel.locator('.modal-foot .btn-primary').wait_for()
+    elif surface == 'export-cards':
+        app.open_fixture_world()
+        opener = find('#btn-export-dropdown')
+        opener.press('Enter')
+        panel = find('#export-dropdown-menu')
+        panel.locator('.export-intent summary').first.wait_for()
+    elif surface == 'settings':
+        opener = find('#app-settings-launcher')
+        opener.press('Enter')
+        panel = find('#app-settings')
+    elif surface == 'start-locate':
+        page.evaluate("""() => {
+          const id = 'world_moved';
+          localStorage.setItem('fantasymap.activeWorldId', id);
+          localStorage.setItem('cartovox.titleWorld.v1', JSON.stringify({id, name:'South Reach'}));
+        }""")
+        launch(app, reduced=True)
+        opener = find('[data-title-action="continue"]')
+        opener.press('Enter')
+        panel = find('#title-missing')
+    elif surface in ('start-help', 'start-issue'):
+        launch(app, reduced=True)
+        opener = find('[data-title-action="help"]')
+        opener.press('Enter')
+        panel = find('#title-help')
+        if surface == 'start-issue':
+            opener = find('#title-report')
+            opener.press('Enter')
+            panel = find('#title-issue')
+    else:
+        assert surface == 'empire-confirm'
+        from test_standalone_scene_flow import studio_frame
+        app.open_fixture_world()
+        find('#map-viewport').click(button='right')
+        page.get_by_role('menuitem', name='Grow empires here').click()
+        frame = studio_frame(app, 'empire')
+        frame.locator('#status-line').filter(has_text='Ready').wait_for(timeout=60_000)
+        frame.locator('#btn-seed-cradles').press('Enter')
+        frame.get_by_role('button', name='Pause', exact=True).press('Enter')
+        opener = frame.locator('.run-menu summary')
+        opener.press('Enter')
+        frame.locator('#btn-reset').press('Enter')
+        panel = frame.locator('#run-confirm')
+    panel.wait_for()
+    return panel, opener
+
+
+@pytest.fixture
+def review_audit(request, subtests):
+    directory = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts/e2e'))
+    node = re.sub(r'[^a-zA-Z0-9_.-]+', '-', request.node.nodeid)
+    # Keep auditing sibling states if one of them has a violation.
+    def check(page, name):
+        with subtests.test(view=name):
+            # Wait for the colours to settle, without waiting on decorative loops.
+            page.evaluate("""async () => {
+              await document.fonts.ready;
+              await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              await Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition)
+                .map(a => a.finished));
+            }""")
+            audit(page, directory / node / name / 'axe.json', csp_safe=True)
+    return check
+
+
+@UX_LAYOUTS
+@pytest.mark.parametrize('theme', THEMES)
+@pytest.mark.parametrize('surface', UX_PANELS + ('campaign', 'write-choice', 'scene', 'city', 'tabletop'))
+def test_review_surfaces_have_no_wcag_aa_axe_violations(atlas_page, surface, theme, review_audit):
+    from test_standalone_scene_flow import navigating
+
+    app = atlas_page
+    page = app.page
+    app.set_theme(theme)
+    if surface in UX_PANELS:
+        panel, _ = _ux_panel(app, surface)
+        if surface == 'export-cards':
+            review_audit(page, 'export-cards')
+            for mode in ('poster', 'share', 'table', 'engine', 'backup', 'formats'):
+                card = panel.locator(f'summary[aria-labelledby="export-intent-{mode}"]')
+                card.press('Enter')
+                panel.locator('#export-sheet-back').wait_for()
+                review_audit(page, mode)
+                panel.locator('#export-sheet-back').press('Enter')
+            return
+        if surface == 'settings':
+            for tab in ('customise', 'workspace', 'editing'):
+                panel.locator(f'[data-settings-section="{tab}"]').click()
+                panel.locator(f'#settings-panel-{tab}').wait_for()
+                page.mouse.move(1, 1)
+                review_audit(page, tab)
+            return
+        if surface == 'empire-confirm':
+            # axe in the parent cannot inspect a separate browsing context.
+            page = page.locator('#empire-frame').element_handle().content_frame()
+    elif surface == 'campaign':
+        app.open_fixture_world()
+        app.open_tab('campaign')
+        page.locator('#campaign-player-summary').wait_for()
+        for tab in ('prepare', 'play', 'share'):
+            page.locator(f'#campaign-{tab}-tab').click()
+            page.locator(f'#campaign-{tab}').wait_for()
+            page.mouse.move(1, 1)
+            review_audit(page, tab)
+        return
+    elif surface == 'write-choice':
+        page.locator('.workspace-btn[data-workspace=write]').press('Enter')
+        page.locator('.write-choice [data-write-open]').wait_for()
+    elif surface == 'city':
+        with navigating(app):
+            page.goto(app.server.url.rstrip('/') + '/city-builder.html')
+        page.wait_for_function('!!window.CartoVoxCityBuilder')
+        page.locator('.studio-head').wait_for()
+    else:
+        from world import scene_projects
+        from test_tabletop_flow import open_table, player_window
+
+        scene = scene_projects.create('Moonlit arena')['id']
+        if surface == 'scene':
+            with navigating(app):
+                page.goto(app.server.url.rstrip('/') + '/scene-studio.html?scene=' + scene)
+            page.locator('#scene-open-tabletop').wait_for()
+        else:
+            open_table(app, scene)
+            players, errors = player_window(page)
+            try:
+                page.locator('#tabletop-monitor[data-state=blank]').wait_for()
+                review_audit(page, 'tabletop-blank')
+                page.locator('#tabletop-to-vision').click()
+                page.locator('#tabletop-reveal-all').click()
+                page.locator('#tabletop-confirm [value=accept]').click()
+                page.locator('#tabletop-monitor[data-state=ready] canvas').wait_for()
+                page.mouse.move(1, 1)
+                review_audit(page, 'tabletop-live')
+                assert not errors
+            finally:
+                players.close()
+            return
+    review_audit(page, surface)
+
+
+@UX_LAYOUTS
+@pytest.mark.parametrize('theme', THEMES)
+def test_review_candidate_grid_and_shortlist(atlas_page, candidate_grid, theme, review_audit):
+    from e2e.candidate_helpers import choose_fourth
+
+    page, _ = candidate_grid
+    atlas_page.set_theme(theme)
+    review_audit(page, 'candidates')
+    choose_fourth(page)
+    for index in (0, 5):
+        page.locator('#seed-grid .candidate-card').nth(index).locator('.compare-choice').click()
+    page.mouse.move(1, 1)
+    review_audit(page, 'shortlist')
+    page.locator('#btn-open-compare').press('Enter')
+    page.locator('#candidate-compare').wait_for()
+    review_audit(page, 'compare')
+
+
+@UX_LAYOUTS
+@pytest.mark.parametrize('surface', UX_PANELS)
+def test_review_panels_keep_and_return_keyboard_focus(atlas_page, surface):
+    from playwright.sync_api import expect
+
+    panel, opener = _ux_panel(atlas_page, surface)
+    expect(panel.locator(':focus')).to_have_count(1)
+    stops = panel.locator('button:enabled:visible, input:enabled:visible, select:enabled:visible, '
+                          'textarea:enabled:visible, a[href]:visible, summary:visible, [tabindex="0"]:visible'
+                          ).and_(panel.locator(':not([tabindex="-1"])'))
+    # Exercise both boundaries with real key events, even in a long settings panel.
+    for start, key, end in ((stops.last, 'Tab', stops.first), (stops.first, 'Shift+Tab', stops.last)):
+        start.focus()
+        atlas_page.page.keyboard.press(key)
+        expect(end).to_be_focused()
+    atlas_page.page.keyboard.press('Escape')
+    expect(panel).to_be_hidden()
+    expect(opener).to_be_focused()

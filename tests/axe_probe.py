@@ -34,7 +34,7 @@ def audit(page, report_path: Path, *, csp_safe: bool = False, include: str | Non
     }""", [WCAG_TAGS, include, list(rules_off)])
     assert report['version'] == AXE_VERSION
     report['engine_sha256'] = AXE_SHA256
-    report['viewport'] = page.viewport_size
+    report['viewport'] = page.evaluate('() => ({width: innerWidth, height: innerHeight})')
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, indent=2) + '\n')
     problems = [f"{rule['id']} ({rule['impact']}): {node['target']}\n{node['failureSummary']}"
