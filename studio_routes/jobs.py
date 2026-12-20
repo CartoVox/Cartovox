@@ -612,8 +612,11 @@ def post_continent_slope_detail(world_id: str, world_dir: str, body: Body,
 
 def post_world_slope_detail(world_id: str, world_dir: str, body: Body,
                             context: Context) -> JsonResponse:
-    """Run full 3-stage Ringworld World Map slope-curve + post-grain canyon
-    rebuild in out-of-tree staging and swap atomically with ``world_slope_prev``."""
+    """Rebuild a flat world with the Slope Detail Curve: finer ground where
+    it is steep, on the coasts and in carved canyons, built on a staged copy
+    by the flat world's own pipeline and swapped in; the version it replaced
+    is kept in the world's derived cache for Swap with previous
+    (world/world_slope_detail.py)."""
     from world import world_reproduction
     from world import world_slope_detail as wsd
 

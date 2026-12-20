@@ -520,8 +520,8 @@ def _estimate_world_from_preview(world_dir: str, inp: Mapping[str, Any],
             "patches": int(patches),
             "active_cells": int(active_cells),
             "bytes": est_bytes,
-            "shoreline": is_shore,
-            "rivers": is_riv,
+            "shoreline": bool(is_shore),
+            "rivers": bool(is_riv),
         })
         total_patches += patches
         total_cells += active_cells

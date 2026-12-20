@@ -100,6 +100,12 @@ def test_slope_detail_rebuilds_a_ringworld_and_swaps_back(atlas_page):
         assert started.value.ok, started.value.text()
         page.wait_for_function(
             "() => !AtlasSlopeDetailCurve.instance.state().running", timeout=600_000)
+        # The build window ends on its finished state; the author opens the map.
+        view = page.locator('#generation-modal.is-revealed #btn-view-generated-world')
+        view.wait_for(timeout=120_000)
+        view.click()
+        page.locator('#generation-modal').wait_for(state="hidden")
+        atlas_page.wait_for_map_ready()
         record = (world_dir / "world_slope_detail.json")
         assert record.exists()
         assert (world_dir / ".slope-detail" / "previous").is_dir()

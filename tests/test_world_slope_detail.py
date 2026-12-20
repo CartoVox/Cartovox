@@ -143,6 +143,9 @@ class TestWorldSlopeDetail(unittest.TestCase):
         self.assertTrue(prof["supported"])
         self.assertEqual(prof["scope"], "world")
         self.assertGreater(prof["std_cell_km"], 1.0)
+        # The route answers this as JSON: no numpy scalars anywhere in it.
+        json.dumps(prof)
+        json.dumps(wsd.estimate_world_curve(self.world_dir, {**prof["curve"], "action": "auto_fit"}))
 
         std_km = float(prof["std_cell_km"])
         cfg = {
