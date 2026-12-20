@@ -32,6 +32,7 @@ import numpy as np
 from . import continent_generation as cg
 from . import continents as cn
 from .ui_text import Text
+from .windows_safe import replace_file
 
 #: Dyadic subdivision ratios (cells per Standard cell) supported in software.
 STEEP_PERS: Tuple[int, ...] = (2, 4, 8, 16, 32, 64, 128)
@@ -1505,14 +1506,14 @@ def _atomic_swap_detail(world_dir: str, number: int, source_dir: str,
             for name in DETAIL_ENTRIES:
                 cur_path = os.path.join(target_dir, name)
                 if os.path.exists(cur_path):
-                    os.replace(cur_path, os.path.join(old_backup_tmp, name))
+                    replace_file(cur_path, os.path.join(old_backup_tmp, name))
             if prev_meta is not None:
                 atomic_write_json(os.path.join(old_backup_tmp, PREV_META_NAME), dict(prev_meta))
             old_prev_trash = prev + ".trash"
             shutil.rmtree(old_prev_trash, ignore_errors=True)
             if os.path.exists(prev):
-                os.replace(prev, old_prev_trash)
-            os.replace(old_backup_tmp, prev)
+                replace_file(prev, old_prev_trash)
+            replace_file(old_backup_tmp, prev)
             shutil.rmtree(old_prev_trash, ignore_errors=True)
         else:
             for name in DETAIL_ENTRIES:
@@ -1525,7 +1526,7 @@ def _atomic_swap_detail(world_dir: str, number: int, source_dir: str,
         for name in DETAIL_ENTRIES:
             src_path = os.path.join(source_dir, name)
             if os.path.exists(src_path):
-                os.replace(src_path, os.path.join(target_dir, name))
+                replace_file(src_path, os.path.join(target_dir, name))
 
         shutil.rmtree(source_dir, ignore_errors=True)
         _clear_all_caches()
@@ -1569,15 +1570,15 @@ def swap_previous_detail(world_dir: str, number: int) -> Dict[str, Any]:
         for name in DETAIL_ENTRIES:
             cur_path = os.path.join(target_dir, name)
             if os.path.exists(cur_path):
-                os.replace(cur_path, os.path.join(tmp, name))
+                replace_file(cur_path, os.path.join(tmp, name))
         atomic_write_json(os.path.join(tmp, PREV_META_NAME), cur_meta)
 
         for name in DETAIL_ENTRIES:
             prev_path = os.path.join(prev, name)
             if os.path.exists(prev_path):
-                os.replace(prev_path, os.path.join(target_dir, name))
+                replace_file(prev_path, os.path.join(target_dir, name))
         shutil.rmtree(prev, ignore_errors=True)
-        os.replace(tmp, prev)
+        replace_file(tmp, prev)
         _clear_all_caches()
 
     return {

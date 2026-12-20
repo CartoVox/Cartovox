@@ -46,6 +46,7 @@ import numpy as np
 
 from . import continent_slope_detail as csd
 from .ui_text import Text
+from .windows_safe import replace_file
 
 RECORD_NAME = "world_slope_detail.json"
 STEEP_DIR_NAME = "world_steep"
@@ -1458,7 +1459,7 @@ def _commit_stage(world_dir: str, stage: str, before: Mapping[str, Any],
         meta = dict(prev_meta, entries=entries, live=_live_stamp(world_dir))
         atomic_write_json(os.path.join(holding, PREV_META_NAME), meta)
         _remove(prev)
-        os.replace(holding, prev)
+        replace_file(holding, prev)
         _remove(stage)
         _after_swap(world_dir)
     return entries
@@ -1526,7 +1527,7 @@ def swap_previous_world_detail(world_dir: str) -> Dict[str, Any]:
         atomic_write_json(os.path.join(holding, PREV_META_NAME),
                           dict(cur_meta, entries=entries, live=_live_stamp(world_dir)))
         _remove(prev)
-        os.replace(holding, prev)
+        replace_file(holding, prev)
         _after_swap(world_dir)
     _record_history(world_dir, "slope_detail_swap", "Slope detail: swapped with the previous version")
     return {
