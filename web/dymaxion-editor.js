@@ -50,13 +50,14 @@
     const g = globe.getContext('2d'), n = net.getContext('2d');
     const face = el('face'), target = el('target'), cut = el('cut');
     const status = el('status');
-    let pose = identity, camera = identity, mask, shape, contours, directions, arcPoints;
+    let pose = identity, initialPose, camera = identity, mask, shape, contours, directions, arcPoints;
     let pointer, grabbed, hover, frame, busy = true;
     let data, land, rgb;
     const setBusy = value => {
       busy = value;
       el('tools').disabled = value;
       el('save').disabled = value;
+      el('export').disabled = value;
     };
     setBusy(true);
     status.textContent = t('Loading…');
@@ -340,6 +341,11 @@
     on(window,'atlas:interface-language-changed',redraw);
     on(face,'change',updateTargets); on(target,'change',updateCuts);
     on(el('hinge'),'click',moveTriangle);
+    on(el('reset'),'click', () => {
+      camera = identity;
+      pose = initialPose;
+      redraw();
+    });
     on(el('fuller'),'click', () => restore(p.fullerNet));
     on(el('strip'),'click', () => restore(encode(0x01fff754,identity)));
     for (const mode of ['auto','rotate']) on(el(mode),'click',async () => {
@@ -350,11 +356,20 @@
       } catch { if (!signal.aborted) status.textContent=t('Could not read the Dymaxion net or terrain.'); }
       finally { if (!signal.aborted) setBusy(false); }
     });
-    on(el('save'),'click',async () => {
+    async function commit(exportMap) {
       setBusy(true);
-      if (await save(encode(mask,pose))) { if (!signal.aborted) dialog.close(); }
-      else if (!signal.aborted) { status.textContent=t('Could not save the world map.'); setBusy(false); }
-    });
+      const saved = await save(encode(mask,pose));
+      if (signal.aborted) return;
+      if (!saved) {
+        status.textContent=t('Could not save the world map.');
+        setBusy(false);
+        return;
+      }
+      dialog.close();
+      if (exportMap) document.getElementById('btn-dl-polyhedral-map').click();
+    }
+    on(el('save'),'click', () => commit(false));
+    on(el('export'),'click', () => commit(true));
     try {
       data = await read(api);
       if (signal.aborted) return;
@@ -371,7 +386,7 @@
         const f = (i+.5)/256;
         return a.map((v,j) => (v*Math.sin(angle*(1-f))+b[j]*Math.sin(angle*f))/Math.sin(angle));
       }));
-      restore(data.projection); status.textContent=''; setBusy(false);
+      restore(data.projection); initialPose = pose; status.textContent=''; setBusy(false);
     } catch { if (!signal.aborted) status.textContent=t('Could not read the Dymaxion net or terrain.'); }
   }
   window.AtlasDymaxionEditor = {open};

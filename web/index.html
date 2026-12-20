@@ -11882,6 +11882,7 @@
           <button type="button" class="btn btn-ghost" id="dymaxion-fuller" data-i18n="Fuller’s layout">Fuller’s layout</button>
           <button type="button" class="btn btn-ghost" id="dymaxion-strip" data-i18n="Strip">Strip</button>
           <button type="button" class="btn btn-ghost" id="dymaxion-auto" data-i18n="Auto · keep land whole">Auto · keep land whole</button>
+          <button type="button" class="btn btn-ghost" id="dymaxion-reset" data-i18n="Reset orientation">Reset orientation</button>
           <button type="button" class="btn btn-ghost" id="dymaxion-rotate" data-i18n="Improve this rotation">Improve this rotation</button>
           <label><input type="checkbox" id="dymaxion-snap"> <span data-i18n="Gently snap toward water">Gently snap toward water</span></label>
         </div>
@@ -11896,6 +11897,7 @@
       <p role="status" id="dymaxion-status"></p>
       <div class="dymaxion-controls dymaxion-footer">
         <button type="button" class="btn btn-ghost" id="dymaxion-close" data-i18n="Close">Close</button>
+        <button type="button" class="btn btn-ghost" id="dymaxion-export" data-i18n="Save and export">Save and export</button>
         <button type="button" class="btn btn-primary" id="dymaxion-save" data-i18n="Save world map">Save world map</button>
       </div>
     </dialog>
@@ -14135,7 +14137,7 @@
         <p class="side-note" data-keep-note data-i18n="The player edition uses the active campaign’s public maps, revealed places and published news.">The player edition uses the active campaign’s public maps, revealed places and published news.</p>
       <details id="world-bible-contents"><summary data-i18n="Contents">Contents</summary>
         <div role="status"></div>
-        <p class="side-note" id="world-bible-private" hidden></p>
+        <p class="side-note" id="world-bible-private" data-keep-note hidden></p>
       </details>
       <label><span data-i18n="Format">Format</span>
         <select id="world-bible-format"><option value="pdf">PDF</option><option value="epub">EPUB</option></select>
@@ -14554,6 +14556,10 @@
         <label><span data-i18n="Chapter">Chapter</span><select id="beta-docx-chapter"></select></label>
       </div>
       <div class="btn-row">
+        <details id="beta-docx-preview">
+          <summary data-i18n="Preview">Preview</summary>
+          <div aria-live="polite"></div>
+        </details>
         <button type="button" class="btn btn-ghost btn-sm" id="beta-docx-export" data-i18n="Export chapter (.docx)">Export chapter (.docx)</button>
       </div>
       <fieldset class="pub-fieldset">
@@ -14643,6 +14649,7 @@
   <dialog id="vector-editor-dialog" class="vec-dialog" aria-labelledby="vec-title">
     <header class="panel-title-row">
       <h3 id="vec-title" data-i18n="Direct vector editor">Direct vector editor</h3>
+      <small id="vec-revision"></small>
       <button type="button" class="icon-btn" id="vec-close" data-panel-close aria-label="Close direct vector editor" data-i18n-attrs="aria-label">&times;</button>
     </header>
     <div class="vec-toolbar">

@@ -1723,11 +1723,14 @@ def get_beta_docx_export(_world_id: str, world_dir: str, query: Query,
     """Export one manuscript chapter as a beta-reader .docx document."""
     from world.manuscript import docx_roundtrip
     try:
+        preview = query_flag(query, "preview", False)
         res = docx_roundtrip.export_beta_docx(
             world_dir,
             _query_value(query, "book", ""),
-            _query_value(query, "chapter", ""),
+            _query_value(query, "chapter", ""), preview=preview,
         )
+        if preview:
+            return JsonResponse(res)
         return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store",
                               download_name=res["download_name"])
     except (OSError, ValueError, TypeError, KeyError) as error:

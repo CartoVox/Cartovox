@@ -79,6 +79,9 @@ def test_beta_docx_roundtrip_and_full_wrap_cover_builder(atlas_page, tmp_path):
     beta_dialog = page.locator("#beta-docx-dialog")
     expect(beta_dialog).to_be_visible()
     expect(page.locator("#beta-docx-chapter option")).to_have_count(1, timeout=15_000)
+    page.locator("#beta-docx-preview summary").click()
+    expect(page.locator("#beta-docx-preview strong")).to_have_text("Opening")
+    expect(page.locator("#beta-docx-preview p")).to_have_text("Dawn broke over quiet cliffs.")
 
     with page.expect_download(timeout=30_000) as dl_docx:
         page.locator("#beta-docx-export").click()

@@ -241,6 +241,10 @@
     }
 
     function updateReadouts() {
+      const revision = doc.getElementById('vec-revision');
+      if (revision && data.revision != null) {
+        revision.textContent = t('Saved · revision {revision}', { revision: data.revision });
+      }
       const feat = activeFeature();
       if (undoBtn) undoBtn.disabled = !(localUndo.length || data.can_undo);
       if (redoBtn) redoBtn.disabled = !(localRedo.length || data.can_redo);

@@ -41,11 +41,13 @@ def test_direct_vector_editor_edit_node_recalculate_and_undo(atlas_page):
     }""")
 
     expect(svg.locator(".vec-node").first).to_be_visible()
+    expect(page.locator("#vec-revision")).to_have_text("Saved · revision 0")
     before_nodes = svg.locator(".vec-node").count()
 
     # Insert a new Bezier control node and verify it saves & updates metrics and undo state.
     page.locator("#vec-add-node").click()
     expect(page.locator("#vec-status")).to_contain_text("Saved vector edit", timeout=15_000)
+    expect(page.locator("#vec-revision")).to_have_text("Saved · revision 1")
     assert svg.locator(".vec-node").count() == before_nodes + 1
     expect(page.locator("#vec-rebuild-notice")).to_be_visible()
 
@@ -54,5 +56,6 @@ def test_direct_vector_editor_edit_node_recalculate_and_undo(atlas_page):
     expect(page.locator("#vec-status")).to_contain_text("Undid", timeout=15_000)
     assert svg.locator(".vec-node").count() == before_nodes
 
+    expect(page.locator("#vec-revision")).to_have_text("Saved · revision 2")
     page.locator("#vec-close").click()
     expect(dialog).not_to_be_visible()

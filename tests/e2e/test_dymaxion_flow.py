@@ -55,6 +55,8 @@ def test_rotate_glass_globe_and_keep_land_whole(atlas_page):
     turned = preview()
     _drag(page, '#dymaxion-globe', (.45,.5), (.58,.5), shift=True)
     assert preview() != turned
+    page.locator('#dymaxion-reset').click()
+    page.wait_for_function('src => document.querySelector("#dymaxion-net").toDataURL() === src', arg=before)
     for button in ['rotate', 'auto']:
         with page.expect_response(lambda r: f'mode={button}&projection=' in r.url and r.status == 200):
             page.locator('#dymaxion-' + button).click()
@@ -93,9 +95,13 @@ def test_drag_and_choose_hinges(atlas_page):
 def test_export_dymaxion(atlas_page, fmt):
     page = _open(atlas_page)
     page.locator('#dymaxion-globe').press('ArrowRight')
-    _save(page)
-    open_world_export_formats(page)
-    page.locator('#btn-dl-polyhedral-map').click()
+    if fmt == 'svg':
+        page.locator('#dymaxion-export').click()
+        page.locator('#polyhedral-map-modal').wait_for(state='visible')
+    else:
+        _save(page)
+        open_world_export_formats(page)
+        page.locator('#btn-dl-polyhedral-map').click()
     assert page.locator('#polyhedral-map-orientation').input_value() == 'dymaxion'
     page.locator('#polyhedral-map-format').select_option(fmt)
     page.locator('#polyhedral-map-land').select_option('bands')

@@ -68,7 +68,7 @@ def _strip_chapter_markers(markdown: str) -> List[str]:
     clean = re.sub(r"^[ \t]*<!-- atlas:scene id=[A-Za-z0-9_-]+ -->[ \t]*$", "* * *", clean, flags=re.M)
     clean = re.sub(r"<!-- /?atlas:(?:note|layout|break|list)[^>]*-->", "", clean)
     blocks = [b.strip() for b in re.split(r"\n{2,}", clean.replace("\r\n", "\n").replace("\r", "\n")) if b.strip()]
-    return blocks
+    return [re.sub(r"\s*\n\s*", " ", block).strip() for block in blocks]
 
 
 def build_beta_docx_bytes(chapter_title: str, markdown: str, *,
@@ -78,11 +78,7 @@ def build_beta_docx_bytes(chapter_title: str, markdown: str, *,
     paragraphs = _strip_chapter_markers(markdown)
 
     body_parts = [_paragraph_xml(title, style="Heading1")]
-    for block in paragraphs:
-        # Join single soft newlines within a paragraph cleanly for Word editing.
-        line = re.sub(r"\s*\n\s*", " ", block).strip()
-        if line:
-            body_parts.append(_paragraph_xml(line))
+    body_parts.extend(_paragraph_xml(line) for line in paragraphs if line)
 
     doc_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -150,11 +146,13 @@ def build_beta_docx_bytes(chapter_title: str, markdown: str, *,
     return buf.getvalue()
 
 
-def export_beta_docx(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
+def export_beta_docx(world_dir: str, book: Any, chapter: Any, *, preview: bool = False) -> Dict[str, Any]:
     """Export one manuscript chapter as a beta-reader .docx file."""
     data = books.read_chapter(world_dir, book, chapter)
     title = str(data.get("title") or data.get("file") or "Chapter")
     chapter_file = str(data.get("file") or chapter or "chapter")
+    if preview:
+        return {"title": title, "paragraphs": _strip_chapter_markers(data.get("markdown") or "")}
     raw_bytes = build_beta_docx_bytes(title, data.get("markdown") or "",
                                       book_id=str(book or ""), chapter_file=chapter_file)
     return {

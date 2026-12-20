@@ -78,6 +78,41 @@
 
     let booksCache = [];
 
+    const betaPreview = doc.getElementById('beta-docx-preview');
+    let previewRequest = 0;
+    async function previewChapter() {
+      const request = ++previewRequest;
+      if (!betaPreview?.open) return;
+      const body = betaPreview.querySelector('div');
+      const book = betaBookSel.value, chapter = betaChapterSel.value;
+      body.textContent = chapter ? t('Loading…') : t('Create or select a chapter first.');
+      if (!chapter) return;
+      try {
+        const qs = new globalThis.URLSearchParams({ book, chapter, preview: '1' });
+        const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(activeWorldId())}/export/beta-docx?${qs}`);
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || t('Could not export Word document.'));
+        if (request !== previewRequest) return;
+        body.replaceChildren();
+        const heading = doc.createElement('strong');
+        heading.textContent = result.title;
+        body.append(heading);
+        for (const line of result.paragraphs) {
+          const paragraph = doc.createElement('p');
+          paragraph.textContent = line;
+          body.append(paragraph);
+        }
+      } catch (err) {
+        if (request === previewRequest) body.textContent = err.message || t('Could not export Word document.');
+      }
+    }
+    betaPreview?.addEventListener('toggle', previewChapter);
+    betaChapterSel?.addEventListener('change', previewChapter);
+    betaDialog.addEventListener('close', () => {
+      ++previewRequest;
+      if (betaPreview) betaPreview.open = false;
+    });
+
     function populateBetaChapters() {
       if (!betaChapterSel) return;
       const bid = betaBookSel?.value || '';
@@ -94,6 +129,7 @@
       const match = [...betaChapterSel.options].find(opt => opt.value === open
         || opt.value.replace(/\.md$/i, '') === open);
       if (match && bid === (doc.getElementById('manuscript-book-select')?.value || bid)) betaChapterSel.value = match.value;
+      previewChapter();
     }
 
     // Importing waits for a returned file, and says so.

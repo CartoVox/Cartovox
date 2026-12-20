@@ -183,9 +183,10 @@ def snap_point_to_guides(lon: float, lat: float,
 def _load_saved_store(world_dir: str) -> Dict[str, Any]:
     raw = read_json(os.path.join(world_dir, EDITS_FILE), None)
     if not isinstance(raw, Mapping):
-        return {"version": SCHEMA_VERSION, "edits": {}, "history": [], "redo": []}
+        return {"version": SCHEMA_VERSION, "revision": 0, "edits": {}, "history": [], "redo": []}
     return {
         "version": SCHEMA_VERSION,
+        "revision": raw.get("revision") if isinstance(raw.get("revision"), int) else 0,
         "edits": dict(raw.get("edits") or {}) if isinstance(raw.get("edits"), Mapping) else {},
         "history": list(raw.get("history") or [])[-MAX_HISTORY:],
         "redo": list(raw.get("redo") or [])[-MAX_HISTORY:],
@@ -542,6 +543,7 @@ def read_vectors(world_dir: str) -> Dict[str, Any]:
         "needs_rebuild": bool(rebuild_reasons),
         "rebuild_reasons": rebuild_reasons,
         "rebuild_notice": " ".join(rebuild_reasons) if rebuild_reasons else NO_REBUILD_NOTE,
+        "revision": store["revision"],
         "can_undo": bool(store["history"]),
         "can_redo": bool(store["redo"]),
     }
@@ -555,6 +557,7 @@ def update_vectors(world_dir: str, payload: Mapping[str, Any]) -> Dict[str, Any]
     action = str(payload.get("action") or "save").strip().lower()
     store = _load_saved_store(world_dir)
 
+    store["revision"] += 1
     if action == "undo":
         if store["history"]:
             store["redo"].append(dict(store["edits"]))
