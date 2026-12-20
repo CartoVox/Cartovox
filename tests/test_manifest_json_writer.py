@@ -160,3 +160,22 @@ def test_a_large_document_saved_unchanged_is_not_read_back(tmp_path, monkeypatch
     # A changed document is written as before.
     assert manifest.atomic_write_json_if_changed(str(path), other)
     assert json.loads(path.read_text()) == other
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_publication_keeps_unchanged_json_and_archive_stamps(tmp_path, compact):
+    import numpy as np
+    from world.manifest import atomic_savez_compressed
+    summary, fields = tmp_path / "summary.json", tmp_path / "fields.npz"
+
+    def publish(n):
+        atomic_write_json(str(summary), {"résumé": [n, float("nan")]}, compact=compact)
+        atomic_savez_compressed(str(fields), land=np.arange(n))
+        return [(p.stat().st_mtime_ns, p.stat().st_ino) for p in (summary, fields)]
+
+    before = publish(8)
+    assert publish(8) == before
+    assert all(a != b for a, b in zip(before, publish(9)))
+    assert json.loads(summary.read_text()) == {"résumé": [9, None]}
+    with np.load(fields) as saved:
+        assert saved["land"].size == 9

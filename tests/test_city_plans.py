@@ -277,17 +277,16 @@ def test_generation_and_resimulation_draw_the_plans_before_the_codex():
     source = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
     # Drawn on a worker beside the data maps, and taken before the codex.
     assert "city_plans = maps.cities(" in source
-    assert (source.index("city_plans = maps.cities(")
-            < source.index('stats["city_plans"] = city_plans()')
-            < source.rindex("build_codex_vault("))
-    # And the maps the codex embeds are drawn before it, too: written first,
-    # a rebuilt world's codex showed the maps of the world it replaced.
-    publish = source[source.index("sheet('map_worker.relief_sheets'"):].splitlines()
-    vault_calls = [i for i, line in enumerate(publish)
-                   if line.strip().startswith("build_codex_vault(")]
-    assert len(vault_calls) == 2
-    assert all(publish[i - 1].strip() == "sheets_on_disk()"
-               for i in vault_calls)
+    sheets = source.split("def _eager_sheets(", 1)[1]
+    assert (sheets.index("city_plans = maps.cities(")
+            < sheets.index('stats["city_plans"] = city_plans()')
+            < sheets.index("\n    sheets_on_disk()"))
+    assert sheets.index("sheet('map_worker.relief_sheets'") < sheets.index("\n    sheets_on_disk()")
+    # S1 grouped the waits in _eager_sheets. Both eager vault paths
+    # must run after that function has returned.
+    publish = source.split("def _eager_sheets(", 1)[0]
+    assert publish.count("build_codex_vault(") == 2
+    assert publish.index("_eager_sheets(") < publish.index("build_codex_vault(")
     wait = source.split("def sheets_on_disk():", 1)[1].split("sheets_on_disk.done = True", 1)[0]
     assert "maps.wait()" in wait
     codex = (ROOT / "world" / "codex.py").read_text(encoding="utf-8")

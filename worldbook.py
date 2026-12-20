@@ -1279,8 +1279,8 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     # dossier (for example >=, written as a single mathematical glyph).  This
     # writer runs at the very end of generation, so an implicit encoding can
     # otherwise discard an entire long-running world at the finish line.
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("\n".join(s))
+    from world.manifest import atomic_write_text_if_changed
+    atomic_write_text_if_changed(path, "\n".join(s))
     return stats
 
 

@@ -34,7 +34,7 @@ from collections.abc import Mapping
 from typing import Any, Dict, Iterable, Optional
 
 from .ui_text import Joined, Text
-from .windows_safe import WINDOWS, open_shared, replace_file
+from .windows_safe import WINDOWS, open_shared, replace_file, replace_if_changed
 
 
 SCHEMA_VERSION = 1
@@ -267,9 +267,9 @@ def atomic_savez_compressed(path: str, *, wait_for_readers: bool = False, **arra
             # released their handles, including file downloads in progress.
             from .folder_access import moving
             with moving(parent):
-                replace_file(tmp, path)
+                replace_if_changed(tmp, path)
         else:
-            replace_file(tmp, path)
+            replace_if_changed(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -504,16 +504,38 @@ def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:
     vector features -- where whitespace was a third to a half of the file.
     The data is identical either way; only what a text editor sees changes.
     """
+    # Stream new and very large documents. For ordinary updates check the
+    # encoded bytes before creating a temporary file or paying for an fsync.
+    text = None
+    compare_staged = False
+    try:
+        size = os.lstat(path).st_size
+        compare_staged = size > 16 << 20
+        if size <= 16 << 20 and not os.path.islink(path):
+            text = _json_text(data, compact)
+            encoded = text.replace("\n", os.linesep).encode("utf-8")
+            if len(encoded) == size:
+                with open(path, "rb") as current:
+                    if current.read(size + 1) == encoded:
+                        return
+    except OSError:
+        pass
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            write_json(handle, data, compact=compact)
-            handle.write("\n")
+            if text is None:
+                write_json(handle, data, compact=compact)
+                handle.write("\n")
+            else:
+                handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        replace_file(tmp, path)
+        if compare_staged:
+            replace_if_changed(tmp, path)
+        else:
+            replace_file(tmp, path)
     except Exception:
         try:
             os.unlink(tmp)
@@ -534,12 +556,20 @@ def atomic_write_json_if_changed(path: str, data: Any) -> bool:
     it is held whole to be compared anyway, and the compiled encoder lays
     out the indentation itself (a third faster on a world summary).
     """
-    options = dict(indent=2, ensure_ascii=False, default=str, allow_nan=False)
+    return atomic_write_text_if_changed(path, _json_text(data, False))
+
+
+def _json_text(data: Any, compact: bool) -> str:
+    options = dict(ensure_ascii=False, default=str, allow_nan=False)
+    if compact:
+        options["separators"] = (",", ":")
+    else:
+        options["indent"] = 2
     try:
         text = json.dumps(data, **options) + "\n"
     except ValueError:
         text = json.dumps(json_safe(data), **options) + "\n"
-    return atomic_write_text_if_changed(path, text)
+    return text
 
 
 def atomic_write_text_if_changed(path: str, text: str) -> bool:

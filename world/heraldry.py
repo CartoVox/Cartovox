@@ -32,7 +32,7 @@ import weakref
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 from . import arms_images, heraldry_workshop as workshop
 from .blazon_languages import blazons as classic_blazons
-from .windows_safe import replace_file
+from .windows_safe import replace_if_changed
 
 SCHEMA_VERSION = 1
 FOLDER = "arms"
@@ -694,7 +694,7 @@ def _publish_drawing(target: str, contents: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(contents)
-        replace_file(temporary, target)
+        replace_if_changed(temporary, target)
     finally:
         try:
             os.unlink(temporary)

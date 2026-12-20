@@ -1293,6 +1293,22 @@ def _graticule(img, grid, step=30):
 CAPTION_HEIGHT = 40
 
 
+def _publish_image(image, path, **options):
+    from .windows_safe import replacing
+    if not isinstance(path, (str, os.PathLike)) or not os.path.splitext(path)[1]:
+        return image.save(path, **options)
+    with replacing(path, os.path.splitext(path)[1], if_changed=True) as temporary:
+        image.save(temporary, **options)
+
+
+def _publish_figure(figure, path, **options):
+    from .windows_safe import replacing
+    if not isinstance(path, (str, os.PathLike)) or not os.path.splitext(path)[1]:
+        return figure.savefig(path, **options)
+    with replacing(path, os.path.splitext(path)[1], if_changed=True) as temporary:
+        figure.savefig(temporary, **options)
+
+
 def _save_captioned(captioned, out_path, title, pnginfo=None, *, clean):
     """Keep every geographic pixel separately from the printable title.
 
@@ -1309,8 +1325,8 @@ def _save_captioned(captioned, out_path, title, pnginfo=None, *, clean):
         info.add_text("atlas_caption_height", str(CAPTION_HEIGHT))
         source_dir = os.path.join(os.path.dirname(out_path), "projection_sources")
         os.makedirs(source_dir, exist_ok=True)
-        clean.save(os.path.join(source_dir, os.path.basename(out_path)))
-    captioned.save(out_path, pnginfo=info)
+        _publish_image(clean, os.path.join(source_dir, os.path.basename(out_path)))
+    _publish_image(captioned, out_path, pnginfo=info)
 
 
 def _caption(img, text):
@@ -1368,7 +1384,7 @@ def render_globes(grid, base_img, out_path, size=520, views=((0, 20), (90, 20), 
         y = pad + r * (size + pad)
         x = pad + c * (size + pad)
         canvas[y:y + size, x:x + size] = t
-    Image.fromarray(canvas).save(out_path)
+    _publish_image(Image.fromarray(canvas), out_path)
 
 
 # ---------------------------------------------------------------------------
@@ -1422,7 +1438,7 @@ def _finish(fig, ax, title, path, cbar=None, label=""):
         cb.set_label(label, fontsize=9)
         cb.ax.tick_params(labelsize=8)
     fig.tight_layout()
-    fig.savefig(path, facecolor="white")
+    _publish_figure(fig, path, facecolor="white")
     plt.close(fig)
 
 
@@ -1567,7 +1583,7 @@ def render_precipitation(grid, land, field, out_path):
     cb.set_label("total annual precipitation (mm/year)", fontsize=9)
     cb.ax.tick_params(labelsize=7.5)
     fig.tight_layout()
-    fig.savefig(out_path, facecolor="white")
+    _publish_figure(fig, out_path, facecolor="white")
     plt.close(fig)
 
 
@@ -1605,7 +1621,7 @@ def render_biome_legend(grid, land, biome_id, out_path):
               fontsize=7.5, frameon=False)
     ax.set_title("Biomes", fontsize=13, pad=10)
     fig.tight_layout()
-    fig.savefig(out_path, facecolor="white", bbox_inches="tight")
+    _publish_figure(fig, out_path, facecolor="white", bbox_inches="tight")
     plt.close(fig)
 
 
@@ -2155,7 +2171,7 @@ def _letter(placer, ink, labels):
 
 
 def _save_sheet(image, out_path):
-    image.save(out_path, optimize=False, compress_level=6)
+    _publish_image(image, out_path, optimize=False, compress_level=6)
 
 
 def render_civilization(grid, land, civ, hydro, out_path, names=None,
@@ -2756,7 +2772,7 @@ def _save_season_panel(fig, out_path, layout):
     # Layout engines and an overridden export DPI can measure at a different
     # geometry from this canvas. Keep matplotlib's own path in those modes.
     if fig.get_layout_engine() is not None or matplotlib.rcParams['savefig.dpi'] != 'figure':
-        fig.savefig(out_path, facecolor="white", bbox_inches="tight")
+        _publish_figure(fig, out_path, facecolor="white", bbox_inches="tight")
         return
     font_paths = sorted({font_manager.findfont(text.get_fontproperties())
                          for text in fig.findobj(Text)})
@@ -2782,7 +2798,7 @@ def _save_season_panel(fig, out_path, layout):
         fig.canvas.draw()
         bounds = list(fig.get_tightbbox(fig.canvas.get_renderer()).padded(
             matplotlib.rcParams['savefig.pad_inches']).bounds)
-    fig.savefig(out_path, facecolor="white", bbox_inches=Bbox.from_bounds(*bounds))
+    _publish_figure(fig, out_path, facecolor="white", bbox_inches=Bbox.from_bounds(*bounds))
     try:
         stored[key] = {'bounds': bounds, 'digest': fingerprint((key, bounds))}
         # Temperature and rain use two entries. Bound retained layouts after

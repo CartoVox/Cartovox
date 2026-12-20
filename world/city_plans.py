@@ -51,7 +51,7 @@ from . import city_illustration
 from .civilization import settlement_too_cold, settlement_too_dry
 from .manifest import atomic_write_json, read_json
 from .sheet_files import SHEET_SUFFIX, is_sheet, save_sheet, sheet_name
-from .windows_safe import replace_file
+from .windows_safe import replace_if_changed
 from .ui_text import Text
 
 CITY_PLANS_DIR = "city_plans"
@@ -1605,7 +1605,7 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
         finished, temporary, path, product, key, relative = job
         try:
             finished.result()
-            replace_file(temporary, path)
+            replace_if_changed(temporary, path)
         finally:
             if os.path.exists(temporary): os.unlink(temporary)
         reuse.record(product, key, [relative])

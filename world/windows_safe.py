@@ -55,6 +55,29 @@ def replace_file(source: PathLike, target: PathLike) -> None:
     _patiently(os.replace, source, target)
 
 
+def replace_if_changed(source: PathLike, target: PathLike) -> bool:
+    """Consume a finished temporary product. Keep an identical regular file
+    in place, including its timestamps. Never follow a link for comparison."""
+    try:
+        held = os.lstat(target)
+        if stat.S_ISREG(held.st_mode) and held.st_size == os.stat(source).st_size:
+            with open_shared(target) as old, open(source, "rb") as new:
+                equal = False
+                while block := new.read(1024 * 1024):
+                    if block != old.read(len(block)):
+                        break
+                else:
+                    equal = not old.read(1)
+            if equal:
+                discard(source)
+                return False
+    except OSError:
+        # An unreadable target still gets the normal atomic replacement.
+        pass
+    replace_file(source, target)
+    return True
+
+
 def rename_path(source: PathLike, target: PathLike) -> None:
     """``os.rename``, retried briefly where Windows refuses it.
 
@@ -160,7 +183,7 @@ def discard(path: PathLike) -> None:
 
 
 @contextmanager
-def replacing(target: PathLike, suffix: str = "") -> Iterator[str]:
+def replacing(target: PathLike, suffix: str = "", *, if_changed: bool = False) -> Iterator[str]:
     """A temporary path beside ``target`` that replaces it on success.
 
     The body writes the whole new file to the yielded path. If it raises,
@@ -169,7 +192,10 @@ def replacing(target: PathLike, suffix: str = "") -> Iterator[str]:
     temporary = temporary_beside(target, suffix)
     try:
         yield temporary
-        replace_file(temporary, target)
+        if if_changed:
+            replace_if_changed(temporary, target)
+        else:
+            replace_file(temporary, target)
     except BaseException:
         discard(temporary)
         raise
