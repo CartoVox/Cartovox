@@ -26,6 +26,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Worlds build in their own process, so CartoVox stays responsive during a build, and map drawing uses far less memory.
 - The World map draws only the landmarks and hotspots near the view when there are hundreds, so zooming stays smooth.
 - Large worlds calculate rainfall faster and with less memory: rain is carried on a coarser grid but still follows the detailed mountains. Full builds use about 40% less processor time, and rivers and lakes may shift slightly.
+- The climate stops simulating once the seasons have settled: its step takes about a third less time at Full size, Quick worlds build about a fifth faster, and Quick builds use about 260 MB less memory.
 - Lakes and rivers are worked out by compiled code: Full builds finish about an eighth sooner, with the same rivers and lakes as before.
 - Small edits such as a Sculpt stroke rewrite only the files that changed, about a third as many, and take half the time; a local edit no longer turns into a whole-world rebuild by mistake.
 - The World map and closer continent and region maps can draw on your graphics card (Settings › Performance › GPU World map: Auto, On or Off). All 25 World map looks are covered: a zoom sharpens in about a tenth of a second instead of many, and moving the map stays at full frame rate. Settings › Performance shows which renderer is in use and why. Exports still use the pictures, and CartoVox falls back to them on slow or software graphics.
