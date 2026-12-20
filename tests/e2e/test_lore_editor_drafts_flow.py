@@ -64,3 +64,24 @@ def test_saved_world_lore_shortcut_shows_the_failed_job_and_retries(atlas_page):
     toggle.click()
     expect(page.locator("#le-generated-lore-status")).to_have_text(error, timeout=15000)
     assert posts == [{"mode": "none", "retry": False}, {"mode": "none", "retry": True}]
+
+
+@pytest.mark.viewports("minimum", "desktop", reason="Lore opens beside a sidebar that scales with the text")
+def test_suggestion_controls_fit_beside_the_wide_sidebar(atlas_page):
+    page = atlas_page.page
+    page.set_viewport_size(dict(width=960, height=640) if atlas_page.viewport["name"] == "minimum"
+                           else dict(width=1440, height=900))
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de', textScale:1.25}})")
+    launch = page.locator("#btn-open-suggested-lore")
+    if not launch.is_visible():
+        launch.locator("..").locator("summary").click()
+    launch.click()
+    editor = page.locator("#lore-editor-body")
+    expect(editor).to_be_visible()
+    expect(editor.locator("#le-redo")).to_be_in_viewport(ratio=0.99)
+    assert editor.evaluate("""e => {
+        const box = e.closest('.dossier-layout').getBoundingClientRect();
+        return e.getBoundingClientRect().right <= box.right + 1 && e.scrollWidth <= e.clientWidth + 1;
+    }""")

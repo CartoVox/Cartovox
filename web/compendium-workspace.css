@@ -351,10 +351,14 @@
 
   /* The rail grows with the text size, so its finder's hint and its section
      names keep their room at the largest text. */
-  #app #tab-dossier[data-compendium-ready] .dossier-layout { grid-template-columns: calc(260px * var(--text-scale, 1)) minmax(0, 1fr); }
+  #app #tab-dossier[data-compendium-ready] .dossier-layout {
+    --compendium-sidebar: calc(260px * var(--text-scale, 1));
+    container-type: inline-size;
+    grid-template-columns: var(--compendium-sidebar) minmax(0, 1fr);
+  }
   #app #tab-dossier[data-compendium-ready] .dossier-layout > .side-panel { order: 0; max-height: none; border-top: 0; }
   #app #tab-dossier[data-compendium-ready] .compendium-desk { order: 1; }
-  #app #tab-dossier[data-compendium-ready] .dossier-layout.has-collapsed-sidebar { grid-template-columns: var(--collapse-rail-w) minmax(0, 1fr); }
+  #app #tab-dossier[data-compendium-ready] .dossier-layout.has-collapsed-sidebar { --compendium-sidebar: var(--collapse-rail-w); }
   #app #tab-dossier .side-head { margin: 0 0 var(--space-4); }
   #app #tab-dossier .side-head h2 { font-size: var(--text-xl); }
   #app #tab-dossier .compendium-section-finder { flex: 0 0 auto; margin-bottom: var(--space-3); }
@@ -405,13 +409,14 @@
   }
   #app #tab-dossier .compendium-side-actions > details > :not(summary) {
     position: absolute; left: calc(100% + 8px); bottom: var(--space-3); z-index: 45;
-    width: min(440px, calc(100vw - 380px)); max-height: min(calc(100vh - 7rem), 680px);
+    max-width: calc(100cqi - var(--compendium-sidebar) - var(--space-4));
+    width: 440px; max-height: min(calc(100vh - 7rem), 680px);
     margin: 0; padding: var(--space-4); overflow-y: auto; overscroll-behavior: contain;
     background: var(--sheet); border: 1px solid var(--rule-2);
     box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-ink) 30%, transparent);
   }
   #app #tab-dossier #lore-editor > .lore-editor-body {
-    width: min(560px, calc(100vw - 380px));
+    width: 560px;
   }
   #app #tab-dossier .lore-desk-head {
     margin: calc(0px - var(--space-4)) calc(0px - var(--space-4)) 0;
@@ -462,7 +467,7 @@
 
 @media (min-width: 900px) {
 @layer workspaces {
-  #app #tab-dossier #lore-editor > .lore-editor-body { width: min(860px, calc(100vw - 380px)); }
+  #app #tab-dossier #lore-editor > .lore-editor-body { width: 860px; }
   #app #tab-dossier #lore-editor > .lore-editor-body { max-height: min(86vh, 800px); }
   .lore-desk #le-lineages .authoring-tool-body { grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); align-items: start; }
   .lore-desk #le-lineages :is(.lineage-toolbar, .lore-section-footer) { grid-column: 1 / -1; }
