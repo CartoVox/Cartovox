@@ -1796,6 +1796,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     take_moved_ground("the drainage repair, the lake outlets cut again, the deltas built "
                       "again or the valleys drowned again")
 
+    # Local edits bypass the initial terrain preview. Show the worn and
+    # repaired ground now, before the later biome frame replaces it. The
+    # emitter takes its own snapshot and never publishes an editable world.
+    if getattr(ctx, "emit_preview", None):
+        ctx.emit_preview("relief", grid=grid, elevation=elev, land=land)
+
     # 2. The climate, solved again in a window around the edit.
     clim = saved.clim
     record: Dict[str, Any] = {"climate": None}
