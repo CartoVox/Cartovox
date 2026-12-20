@@ -174,6 +174,20 @@ def get_projection(world_id: str, world_dir: str, query: Query,
     output_path = os.path.join(export_dir, output_name)
     try:
         from world.projection import export_projection_image
+        if query_flag(query, 'preview', False):
+            # The menu requests a small rendering, never the full export
+            # and never a write to the author's projections directory.
+            from tempfile import TemporaryDirectory
+            from pathlib import Path
+            with TemporaryDirectory() as directory:
+                preview = Path(directory) / "projection.png"
+                export_projection_image(source_path, str(preview), projection=drawn, width=320)
+                if _query_value(query, "tone") in ("grey", "gray"):
+                    from PIL import Image
+                    with Image.open(preview) as image:
+                        grey = image.convert("LA")
+                    grey.save(preview)
+                return BinaryResponse(preview.read_bytes(), "image/png", cache_control="no-store")
         export_projection_image(
             source_path, output_path, projection=drawn)
         # "Greyscale": the same picture as plain luminance.

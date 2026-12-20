@@ -209,6 +209,7 @@
       const state = context.state || {};
       // Direct aliases keep all routes visible to endpoint governance.
       const request = context.fetch;
+      let guide;
       const openExternal = context.openExternal;
       const urlApi = context.URL || {};
       const formatBytes = context.formatBytes || (bytes => {
@@ -400,9 +401,10 @@
         context.setupMapCatalog?.();
         const menu = node('export-dropdown-menu');
         explainExportChoices(menu);
-        listen(menu, 'click', event => {
-          const action = event.target.closest?.('[data-export-format]');
-          if (action) node(action.dataset.exportFormat)?.click();
+        guide = globalThis.AtlasExportGuide?.mount({
+          doc, state, formatBytes, source:exportSource, tone:toneQuery, close:closeMenu,
+          showHex: plan => showHexSetup(null,{plan}),
+          openLarge: pixels => openWorldLargeMap(null,pixels),
         });
         for (const fold of menu?.querySelectorAll?.('details[name="export-intent"]') || []) {
           listen(fold, 'toggle', () => {
@@ -410,13 +412,14 @@
             if (!menuOpen()) return;
             if (fold.open) {
               const image = fold.querySelector('.export-intent-preview');
-              if (image) {
+              if (image && !fold.querySelector('#export-intent-table')) {
                 const view = state.mapCatalog?.find(row => row.id === (fold.dataset.previewView || state.activeLayer));
                 const src = globalThis.AtlasMapCatalog?.thumbnailUrl?.(state.activeWorldId, view)
                   || node('active-map-img')?.currentSrc;
                 image.hidden = !src;
                 if (src) image.src = src;
               }
+              guide?.show(fold);
             }
             placeMenu(); shadeMenu();
           });
@@ -710,26 +713,7 @@
             note.dataset.i18n = key;
             note.textContent = t(key);
           }
-          // These shortcuts must follow their All formats controls even
-          // while the enclosing details element is closed.
-          for (const fold of menu.querySelectorAll?.('.export-intent') || []) {
-            const missing = [];
-            for (const shortcut of fold.querySelectorAll('[data-export-format]')) {
-              const id = shortcut.dataset.exportFormat;
-              if (!SHEET_EXCLUSIONS.has(id)) continue;
-              const target = node(id);
-              shortcut.hidden = !target || globalThis.getComputedStyle?.(target)?.display === 'none';
-              if (shortcut.hidden) missing.push(shortcut.querySelector('.export-item-title').textContent.trim());
-            }
-            const summary = fold.querySelector('summary');
-            if (missing.length && state.activeWorldData?.flat_world) {
-              summary.dataset.tip = `${t('Not on flat worlds yet')} · ${missing.join(', ')}`;
-              summary.dataset.sheetTip = 'true';
-            } else if (summary?.dataset.sheetTip) {
-              delete summary.dataset.tip;
-              delete summary.dataset.sheetTip;
-            }
-          }
+          guide?.reset();
           markCurrentProjection();
         }
         menu.classList[opening ? 'remove' : 'add']('hidden');
@@ -830,6 +814,7 @@
       }
 
       function onMenuKey(event) {
+        if (node('export-dropdown-menu')?.classList?.contains('is-sheet')) return;
         const items = menuItems();
         if (!items.length) return;
         const index = items.indexOf(doc.activeElement);
@@ -2114,7 +2099,7 @@
         return { ok: response.ok, status: response.status, body };
       }
 
-      async function openWorldLargeMap(event) {
+      async function openWorldLargeMap(event, pixels) {
         event?.preventDefault?.();
         const worldId = requireWorld(t('A large map needs a saved world'),
           t('Open or generate a committed world before exporting a large map.'));
@@ -2173,6 +2158,11 @@
           views: (body.views || []).map(view => ({ ...view, title: t(view.title) })),
           seasons: body.seasons || [], view: 'relief', projections, layers: body.layers,
         });
+        if (pixels) {
+          node('large-map-size').value = 'custom';
+          node('large-map-custom').value = String(pixels);
+          node('large-map-size').dispatchEvent(new Event('change', {bubbles:true}));
+        }
         return largeMap;
       }
 
@@ -2958,6 +2948,15 @@
         if (!modal) return null;
         modal.dataset.worldId = worldId;
         restoreHexChoices();
+        if (options.plan) {
+          const {format, grid, km, players} = options.plan;
+          node('hexcrawl-format').value = format;
+          node('hexcrawl-grid').value = grid;
+          node('hexcrawl-size').value = String(km);
+          node('hexcrawl-players').checked = players;
+          node('hexcrawl-region').selectedIndex = 0;
+          node('hexcrawl-vtt-map').value = 'hex';
+        }
         listChildMaps();
         closerHexBounds = options.bounds || null;
         if (closerHexBounds) {

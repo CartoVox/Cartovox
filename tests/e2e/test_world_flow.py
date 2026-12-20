@@ -229,7 +229,11 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         ("btn-dl-stl", "Terrain surface (STL)"),
         ("btn-dl-obj", "Terrain surface (OBJ)"),
     ):
-        assert menu.get_by_role("menuitem", name=name, exact=True).get_attribute("id") == control
+        if control in ("btn-dl-mercator", "btn-dl-stretched"):
+            assert menu.locator(f'#export-projection option[value="{control}"]').count() == 1
+            assert menu.locator(f"#{control}").get_attribute('aria-label') == name
+        else:
+            assert menu.get_by_role("menuitem", name=name, exact=True).get_attribute("id") == control
     for control, title, badge in (
         ("btn-dl-vector-map", "Vector map", "SVG · PDF"),
         ("btn-dl-svg", "Vector map, quick", "SVG"),
@@ -271,9 +275,11 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # the style pack (7593bb692); 59 in 1.1.5 with the Sea chart poster
     # (e1c2d2250). Four projections, seasonal plates and layer ZIP in 1.2.
     items = menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem")
-    assert items.count() == 65
-    for suffix in ("orthographic", "winkel-tripel", "sinusoidal", "goode-homolosine",
-                   "seasonal-plates", "layer-zip"):
+    projections = menu.locator("#export-projection option")
+    assert items.count() + projections.count() == 65
+    for suffix in ("orthographic", "winkel-tripel", "sinusoidal", "goode-homolosine"):
+        expect(menu.locator(f'#export-projection option[value="btn-dl-{suffix}"]')).to_have_count(1)
+    for suffix in ("seasonal-plates", "layer-zip"):
         expect(menu.locator(f"#btn-dl-{suffix}")).to_be_visible()
     assert menu.locator("#btn-dl-style-pack").count() == 1
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(

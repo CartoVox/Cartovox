@@ -3935,10 +3935,10 @@
               </div>
               <!-- The question shortlist (map-tasks.js): a way in by what the
                    author wants to know, above the full list it never narrows. -->
+              <button type="button" id="map-all-layers" class="btn btn-ghost btn-sm" aria-pressed="true" data-i18n="All layers">All layers</button>
               <details id="map-tasks" class="map-tasks" hidden data-layout-label="Map layers: Maps by question">
                 <summary class="map-tasks-summary">
-                  <span class="map-tasks-kicker" data-i18n="Maps by question">Maps by question</span>
-                  <span class="map-tasks-hint" data-i18n="A short list for each thing you might ask">A short list for each thing you might ask</span>
+                  <span class="map-tasks-kicker" data-i18n="Help me choose">Help me choose</span>
                 </summary>
                 <div id="map-task-row" class="map-task-row" role="group"
                      aria-label="Map questions" data-i18n-attrs="aria-label"></div>
@@ -4037,6 +4037,7 @@
                         data-panel-close aria-label="Close sculpt terrain" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </summary>
               <div class="sculptor-body">
+                <p class="dock-purpose" data-i18n="Sculpt changes geography.">Sculpt changes geography.</p>
                 <details class="terrain-workflow-guide">
                   <summary data-i18n="Terrain adjustments">Terrain adjustments</summary>
                   <p class="side-note" data-i18n="Shape local ground with the brushes, then Preview or run a Quick look before Apply &amp; re-simulate. Process labs preview the saved ground; pending Sculpt strokes stay in Sculpt.">Shape local ground with the brushes, then Preview or run a Quick look before Apply &amp; re-simulate. Process labs preview the saved ground; pending Sculpt strokes stay in Sculpt.</p>
@@ -5123,6 +5124,11 @@
                 <button id="btn-close-render-studio" class="icon-btn workbench-close" type="button"
                         data-panel-close aria-label="Close Render Studio" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               <div class="render-studio-body">
+                <div class="art-scope">
+                  <strong data-i18n="Artwork only">Artwork only</strong>
+                  <button type="button" class="btn btn-ghost btn-sm" id="edit-artwork" data-i18n="Edit artwork">Edit artwork</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="edit-terrain" data-i18n="Edit terrain">Edit terrain</button>
+                </div>
                 <section class="map-document-controls" aria-label="Saved map documents" data-i18n-attrs="aria-label">
                   <label data-i18n="Map document">Map document <select id="map-document-select" aria-label="Map document" data-i18n-attrs="aria-label"></select></label>
                   <label data-i18n="Map name">Map name <input id="map-document-name" maxlength="80" value="My map"></label>
@@ -6572,6 +6578,10 @@
                   <p class="side-note" data-i18n="Preview erosion on the saved ground and watch what it does, then apply it as a rebuild.">Preview erosion on the saved ground and watch what it does, then apply it as a rebuild.</p>
                   <button type="button" class="text-btn" data-terrain-workshop="sculpt" data-i18n="Return to pending Sculpt edits">Return to pending Sculpt edits</button>
                   <p id="erosion-note" class="side-note"></p>
+                  <div id="erosion-pictures" class="erosion-pictures"></div>
+                  <div id="erosion-compare" class="erosion-compare"></div>
+                  <h5 data-i18n="What moved">What moved</h5>
+                  <div id="erosion-moved" class="erosion-moved"></div>
                   <div id="erosion-controls" class="erosion-controls"></div>
                   <div class="erosion-row">
                     <label><span data-i18n="Preview detail">Preview detail</span>
@@ -6580,16 +6590,14 @@
                     <button type="button" id="btn-erosion-run" class="btn btn-ghost btn-sm" data-i18n="Preview erosion" data-i18n-attrs="title" title="Preview erosion on the saved ground and watch what it does, then apply it as a rebuild.">Preview erosion</button>
                   </div>
                   <p id="erosion-resolution" class="erosion-caveat" aria-live="polite"></p>
-                  <div id="erosion-pictures" class="erosion-pictures"></div>
-                  <div id="erosion-compare" class="erosion-compare"></div>
-                  <h5 data-i18n="What moved">What moved</h5>
-                  <div id="erosion-moved" class="erosion-moved"></div>
                   <h5 data-i18n="Overlays">Overlays</h5>
                   <div id="erosion-overlays" class="erosion-overlays"></div>
                   <p id="erosion-overlay-scale" class="side-note"></p>
-                  <h5 data-i18n="What this is not">What this is not</h5>
-                  <p id="erosion-balance" class="erosion-balance" aria-live="polite"></p>
-                  <div id="erosion-approximation" class="erosion-approximation"></div>
+                  <details>
+                    <summary data-i18n="Method">Method</summary>
+                    <p id="erosion-balance" class="erosion-balance" aria-live="polite"></p>
+                    <div id="erosion-approximation" class="erosion-approximation"></div>
+                  </details>
                   <div class="brief-actions">
                     <button type="button" id="btn-erosion-accept" class="btn btn-primary btn-sm" data-i18n="Apply erosion and rebuild">Apply erosion and rebuild</button>
                   </div>
@@ -7490,6 +7498,7 @@
               <section id="map-measure-panel" class="map-measure-panel hidden"
                        aria-label="Map measurement" aria-live="polite" data-i18n-attrs="aria-label">
                 <div class="map-measure-copy">
+                  <span class="measure-live" data-i18n="Still measuring · Esc to pause">Still measuring · Esc to pause</span>
                   <strong id="map-measure-total" data-i18n="Click the map to set the start">Click the map to set the start</strong>
                   <span id="map-measure-detail" data-i18n="Uses this saved world&#x27;s planet radius.">Uses this saved world's planet radius.</span>
                 </div>
@@ -7596,55 +7605,45 @@
                                 data-capability-task="render_studio" data-i18n="Open Render Studio">Open Render Studio</button>.
                       </p>
                       <p class="export-disc-note" data-i18n="A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.">A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.</p>
+                      <div class="export-purpose" data-i18n="Export makes a copy.">Export makes a copy.</div>
+                      <div id="export-sheet-head" hidden>
+                        <button type="button" class="btn btn-ghost btn-sm" id="export-sheet-back" data-i18n="Back">Back</button>
+                        <strong id="export-sheet-title"></strong>
+                        <input type="search" id="export-search" aria-label="Search formats" placeholder="Search formats" data-i18n-attrs="aria-label placeholder" hidden>
+                      </div>
                       <div class="export-menu-scroll">
                         <div class="export-intents">
                           <details class="export-intent" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-poster" aria-describedby="export-intent-poster-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-poster"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-poster" data-i18n="Print a poster">Print a poster</span><span class="export-intent-note" id="export-intent-poster-note" data-i18n="A large, sharp map or a bound atlas, ready to print.">A large, sharp map or a bound atlas, ready to print.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-large-map"><span class="export-item-title" data-i18n="Large map">Large map</span><span class="export-badge">PNG · SVG · PDF</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-sea-chart"><span class="export-item-title" data-i18n="Sea chart poster">Sea chart poster</span><span class="export-badge" data-i18n="PDF">PDF</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-atlas-pdf"><span class="export-item-title" data-i18n="Bound atlas">Bound atlas</span><span class="export-badge">PDF</span></button>
                           </details>
                           <details class="export-intent" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-share" aria-describedby="export-intent-share-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-share"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-share" data-i18n="Share and publish">Share and publish</span><span class="export-intent-note" id="export-intent-share-note" data-i18n="A website, a book or a turning globe to show others.">A website, a book or a turning globe to show others.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-world-website"><span class="export-item-title" data-i18n="World website">World website</span><span class="export-badge">ZIP · HTML</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-world-bible"><span class="export-item-title" data-i18n="World Bible">World Bible</span><span class="export-badge">PDF · EPUB</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-planet-turntable"><span class="export-item-title" data-i18n="Spinning globe">Spinning globe</span><span class="export-badge" data-i18n="MP4 · GIF">MP4 · GIF</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-seasonal-plates"><span class="export-item-title" data-i18n="Seasonal plates">Seasonal plates</span><span class="export-badge">ZIP · GIF</span></button>
                           </details>
                           <details class="export-intent" data-preview-view="realms" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-table" aria-describedby="export-intent-table-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-table"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-table" data-i18n="Play at the table">Play at the table</span><span class="export-intent-note" id="export-intent-table-note" data-i18n="Hex maps and modules for Foundry, Fantasy Grounds, Owlbear Rodeo and Roll20.">Hex maps and modules for Foundry, Fantasy Grounds, Owlbear Rodeo and Roll20.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-hexcrawl"><span class="export-item-title" data-i18n="Hexcrawl or hex map">Hexcrawl or hex map</span><span class="export-badge">ZIP · PNG</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-foundry-module"><span class="export-item-title" data-i18n="Foundry world module">Foundry world module</span><span class="export-badge">ZIP</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-fgu-module"><span class="export-item-title" data-i18n="Fantasy Grounds Unity module">Fantasy Grounds Unity module</span><span class="export-badge">MOD</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-owlbear-pack"><span class="export-item-title" data-i18n="Owlbear Rodeo scene pack">Owlbear Rodeo scene pack</span><span class="export-badge">ZIP</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-roll20-pack"><span class="export-item-title" data-i18n="Roll20 dynamic-lighting pack">Roll20 dynamic-lighting pack</span><span class="export-badge">ZIP</span></button>
                           </details>
                           <details class="export-intent" data-preview-view="relief" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-engine" aria-describedby="export-intent-engine-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-engine"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-engine" data-i18n="Game engines and GIS">Game engines and GIS</span><span class="export-intent-note" id="export-intent-engine-note" data-i18n="Heights and map layers for game engines and GIS tools.">Heights and map layers for game engines and GIS tools.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-layer-zip"><span class="export-item-title" data-i18n="Layer ZIP">Layer ZIP</span><span class="export-badge">ZIP</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-engine-pack"><span class="export-item-title" data-i18n="Game engine pack">Game engine pack</span><span class="export-badge">ZIP</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-gpkg"><span class="export-item-title" data-i18n="Map features in layers">Map features in layers</span><span class="export-badge">GPKG</span></button>
                           </details>
                           <details class="export-intent" data-preview-view="natural_colour" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-backup" aria-describedby="export-intent-backup-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-backup"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-backup" data-i18n="Back up this world">Back up this world</span><span class="export-intent-note" id="export-intent-backup-note" data-i18n="Everything in one file, to keep or to move.">Everything in one file, to keep or to move.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-project-backup"><span class="export-item-title" data-i18n="Complete project backup">Complete project backup</span><span class="export-badge">CARTOVOX</span></button>
-                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-rebuild-map"><span class="export-item-title" data-i18n="Rebuild map">Rebuild map</span><span class="export-badge">NPZ</span></button>
                           </details>
                         </div>
                         <details class="export-formats" name="export-intent" id="export-all-formats">
                           <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-formats" aria-describedby="export-intent-formats-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-formats"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-formats" data-i18n="All formats">All formats</span><span class="export-intent-note" id="export-intent-formats-note" data-i18n="Every picture, vector, data and table export.">Every picture, vector, data and table export.</span></span></summary>
+                            <p id="export-no-results" role="status" hidden data-i18n="No matches">No matches</p>
                         <div class="export-menu-columns">
                           <div class="export-menu-column">
                             <section class="export-group" role="group" aria-labelledby="export-group-pictures">
                               <h3 class="export-group-title" id="export-group-pictures" role="presentation" data-i18n="Pictures">Pictures</h3>
                               <div class="export-item export-chooser" role="none" data-command-fold="projection">
                                 <span class="export-item-text">
-                                  <span class="export-item-title" data-i18n="Current map in a projection">Current map in a projection</span>
+                                  <span class="export-item-title" data-i18n="Current map image">Current map image</span>
                                 </span>
                                 <span class="export-badge">PNG</span>
                                 <span class="export-chips" role="none">
@@ -8162,7 +8161,7 @@
                     <div class="map-appearance-links">
                       <button type="button" id="btn-map-look-defaults" class="text-btn" disabled
                               title="New worlds you build start in this map look, shallows and projection" data-i18n-attrs="title"
-                              data-i18n="Make these my defaults">Make these my defaults</button>
+                              data-i18n="Make default for future maps">Make default for future maps</button>
                     </div>
                     <span id="map-look-defaults-status" class="map-style-note" role="status" aria-live="polite"></span>
                   </div>
@@ -8265,10 +8264,10 @@
                           title="Click a cell to see what shapes its climate" data-i18n="Explain climate" data-i18n-attrs="title">Explain climate</button>
                   <button id="btn-add-hotspot" class="hud-action" type="button"
                           aria-pressed="false"
-                          title="A spot that opens a scene, article or chapter" data-i18n="Hotspot" data-i18n-attrs="title">Hotspot</button>
+                          title="A spot that opens a scene, article or chapter" data-i18n="Link this place" data-i18n-attrs="title">Link this place</button>
                   <button id="btn-region-lens" class="hud-action" type="button"
                           title="Preview an area on the World map, or zoom to a spot on a continent or region map. Press Esc to cancel."
-                          aria-pressed="false" aria-controls="region-explorer" data-i18n="Area preview" data-i18n-attrs="title">Area preview</button>
+                          aria-pressed="false" aria-controls="region-explorer" data-i18n="Preview area" data-i18n-attrs="title">Preview area</button>
                   <button id="btn-atlas-rectangle" class="hud-action" type="button" aria-pressed="false"
                           title="Frames an area as illustrated Atlas plates: click two opposite corners, then name it in Atlas. No new terrain is made. Esc cancels."
                           data-i18n="Atlas plate frame" data-i18n-attrs="title">Atlas plate frame</button>
@@ -8314,24 +8313,24 @@
                           title="Finer cells where the ground is steep, on the coasts and along canyons, on a flat world or ringworld" data-i18n="Slope detail" data-i18n-attrs="title">Slope detail</button>
                   <button id="btn-planet-advisor" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="planet-advisor-panel"
-                          title="Could this world exist? Plates, rivers and climate cross-checked" data-i18n="Advisor" data-i18n-attrs="title">Advisor</button>
+                          title="Could this world exist? Plates, rivers and climate cross-checked" data-i18n="Could this world exist?" data-i18n-attrs="title">Could this world exist?</button>
                   <button id="btn-world-facts" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="world-facts-panel"
                           title="Records and statistics: peaks, rivers, climates, realms, trade" data-i18n="World facts" data-i18n-attrs="title">World facts</button>
                   <button id="btn-regions" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="regions-panel"
-                          title="Draw a region, name it and describe what is there, and edit the natural ones" data-i18n="Edit regions" data-i18n-attrs="title">Edit regions</button>
+                          title="Draw a region, name it and describe what is there, and edit the natural ones" data-i18n="Names and boundaries" data-i18n-attrs="title">Names and boundaries</button>
                   <button id="btn-nations" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="nations-panel"
                           title="Every nation on this world: rename, recolour, add, paint its ground" data-i18n="Nations" data-i18n-attrs="title">Nations</button>
                   <button id="btn-political-hierarchy" class="hud-action" type="button"
-                          title="Divide each realm into states, counties and deeper levels, and name them" data-i18n="Political hierarchy" data-i18n-attrs="title">Political hierarchy</button>
+                          title="Divide each realm into states, counties and deeper levels, and name them" data-i18n="Divisions" data-i18n-attrs="title">Divisions</button>
                   <button id="btn-name-forge" class="hud-action" type="button" aria-haspopup="dialog"
                           title="Names for people, houses, towns, rivers, inns and ships in this world’s tongues, with their meanings" data-i18n="Name forge" data-i18n-attrs="title">Name forge</button>
                   <button id="btn-trade-flows" class="hud-action" type="button" aria-haspopup="dialog"
                           title="Where a good is made, where it is sold and the roads it travels, drawn on the map" data-i18n="Trade flows" data-i18n-attrs="title">Trade flows</button>
                   <button id="btn-report-map" class="hud-action" type="button"
-                          title="Report something wrong with this map" data-i18n="Report" data-i18n-attrs="title">Report</button>
+                          title="Report something wrong with this map" data-i18n="Report a map issue" data-i18n-attrs="title">Report a map issue</button>
                   <button id="btn-turn-world" class="hud-action" type="button"
                           aria-pressed="false"
                           title="Drag sideways to turn your view of the world. Nothing is saved; Map appearance › Central meridian sets where the saved map and its exports are cut." data-i18n="Turn view" data-i18n-attrs="title">Turn view</button>
@@ -8359,10 +8358,12 @@
                   <button id="btn-map-rivers" class="hud-action" type="button" aria-pressed="true"
                           data-tip="Show or hide the rivers on every map of this world. Lakes and the sea stay; the rivers stay in the world."
                           aria-label="Rivers" data-i18n="Rivers" data-i18n-attrs="aria-label data-tip">Rivers</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="map-turn-reset" hidden data-i18n="Reset meridian">Reset meridian</button>
                   <div class="zoom-controls">
-                    <button id="btn-zoom-out" title="Show a wider area around the current view." aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
-                    <button id="btn-zoom-reset" title="Fit the world and restore its original meridian (0)" aria-label="Fit and recentre the world" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
-                    <button id="btn-zoom-in" title="Magnify the map around the current view." aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
+                    <output id="map-zoom-level" aria-label="Zoom" data-i18n-attrs="aria-label">100%</output>
+                    <button id="btn-zoom-out" aria-keyshortcuts="-" title="Show a wider area around the current view." aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
+                    <button id="btn-zoom-reset" aria-keyshortcuts="0" title="Fit the world and restore its original meridian (0)" aria-label="Fit and recentre the world" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
+                    <button id="btn-zoom-in" aria-keyshortcuts="+" title="Magnify the map around the current view." aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
                   </div>
                 </div>
               </div>
@@ -8494,7 +8495,7 @@
               <div id="region-project-empty" class="travel-map-empty">
                 <div class="travel-map-empty-start">
                   <p data-i18n="Create a working map from an open close-up.">Create a working map from an open close-up.</p>
-                  <button type="button" class="btn btn-primary btn-sm" data-region-project-start data-i18n="Create from close-up" data-i18n-attrs="title" title="Open the region lens to frame a working map on the world.">Create from close-up</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-region-project-start data-i18n="Create from area" data-i18n-attrs="title" title="Open the region lens to frame a working map on the world.">Create from area</button>
                 </div>
               </div>
             </div>
@@ -14428,6 +14429,7 @@
     <div class="vec-toolbar">
       <label><span data-i18n="Layer">Layer</span>
         <select id="vec-kind-filter" data-i18n-attrs="title" title="Limit the feature list to the selected type of line.">
+          <option value="choose" data-i18n="Choose a layer">Choose a layer</option>
           <option value="all" data-i18n="All vectors">All vectors</option>
           <option value="realm_border" data-i18n="Realm borders">Realm borders</option>
           <option value="province_border" data-i18n="Province borders">Province borders</option>
@@ -15155,6 +15157,7 @@
   <script src="import-export-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="import-export-page.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="upload-stream.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create world"></script>
+  <script src="map-export-guide.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-exports.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="custom-biomes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="advanced-settings.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
@@ -15341,6 +15344,8 @@
       </label>
       <button class="btn btn-ghost btn-sm" type="button" data-sketch-undo data-i18n="Undo">Undo</button>
       <button class="btn btn-ghost btn-sm" type="button" data-sketch-redo data-i18n="Redo">Redo</button>
+      <label><span data-i18n="Overlay opacity">Overlay opacity</span>
+        <input type="range" data-sketch-opacity value="100" min="5" max="100" step="5"></label>
       <label><input type="checkbox" data-sketch-show checked data-i18n-attrs="title" title="Show or hide the marks you have drawn on this map."> <span data-i18n="Show sketches">Show sketches</span></label>
       <label><input type="checkbox" data-sketch-export data-i18n-attrs="title" title="Include your drawn marks when saving a map picture."> <span data-i18n="Include sketches in picture exports">Include sketches in picture exports</span></label>
       <button class="btn btn-ghost btn-sm" type="button" data-sketch-picture data-i18n="Download picture" data-i18n-attrs="title" title="Save a picture of this map with your chosen sketch settings.">Download picture</button>

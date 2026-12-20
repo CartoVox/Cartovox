@@ -360,10 +360,38 @@
       }
 
       async function openPoliticalDivisions() {
+        const cell = state.mapSelection;
+        let selectedName = cell?.realm;
+        // Single clicks select a point without opening the full inspector.
+        if (!selectedName && Number.isFinite(cell?.lat) && Number.isFinite(cell?.lon)) {
+          const id = state.activeWorldId;
+          const query = new URLSearchParams({lat:cell.lat, lon:cell.lon});
+          try {
+            const reply = await window.fetch('/api/worlds/' + encodeURIComponent(id) + '/cell?' + query);
+            if (reply.ok) selectedName = (await reply.json()).civilization?.realm;
+          } catch { /* Offline: still open the realm list. */ }
+          if (state.activeWorldId !== id || state.mapSelection !== cell) return;
+        }
         await actions.switchTab('dossier');
         await services.loreEditorDomain.load();
         await services.provinceEditorDomain.render();
+        const realm = document.getElementById('le-provinces-realm');
+        const match = realm && [...realm.options].find(option => option.textContent === selectedName);
+        if (match) {
+          realm.value = match.value;
+          realm.dispatchEvent(new Event('change',{bubbles:true}));
+        }
         openLoreEditorAt('le-provinces-realm');
+        if (realm && !document.getElementById('divisions-back')) {
+          const back = document.createElement('button');
+          back.id = 'divisions-back';
+          back.type = 'button';
+          back.className = 'text-btn';
+          back.dataset.i18n = 'Back to map';
+          back.textContent = window.AtlasInterfaceLanguage.t('Back to map');
+          back.addEventListener('click', () => actions.switchTab('studio'));
+          realm.closest('label').before(back);
+        }
       }
 
       /* The Lore editor's realm quick edit, opened on one realm: what the

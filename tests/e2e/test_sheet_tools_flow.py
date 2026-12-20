@@ -197,7 +197,7 @@ def test_sheet_tools(atlas_page, tmp_path, kind):
     page.locator("#btn-export-dropdown").click()
     page.locator("#btn-export-dropdown").click()
     rebuild = page.locator('[data-export-format="btn-dl-rebuild-map"]')
-    rebuild.locator("xpath=ancestor::details[1]/summary").click()
+    page.locator('#export-intent-backup').click()
     expect(rebuild).to_contain_text("terrain only")
     expect(rebuild).to_have_attribute("data-tip", re.compile("only the terrain"))
     with page.expect_download() as result:

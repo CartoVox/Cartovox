@@ -64,6 +64,38 @@
       details.append(summary, panel);
       return [details, panel];
     }
+    // Leave the grid controller, panel placement and open line controls
+    // alone. Only its compact counterpart takes pointer and keyboard input.
+    let foldedGrid;
+    function foldGrid(exporting) {
+      const grid = exporting && [...host.querySelectorAll('.map-grid-card:not(.true-size-card):not([hidden])')]
+        .find(panel => panel.getClientRects().length);
+      if (foldedGrid && foldedGrid.panel !== grid) {
+        foldedGrid.panel.classList.remove('is-export-folded');
+        foldedGrid.button.remove();
+        foldedGrid = null;
+      }
+      if (!grid || foldedGrid || !grid.getClientRects().length) return;
+      const button = make('button', 'map-export-grid');
+      button.type = 'button';
+      const title = make('strong', 'map-export-grid-title');
+      const size = grid.querySelector('#continent-grid-size') || grid.querySelector('select.map-grid-pick');
+      const childHex = el('continent-grid-mode')?.value === 'hex' && grid.id === 'continent-grid';
+      title.textContent = grid.id === 'continent-grid'
+        ? t(childHex ? 'Hex grid' : 'Square grid') : grid.querySelector('strong').textContent;
+      const scale = childHex ? el('continent-hex-width').value + ' ' + grid.querySelector('label[for=continent-hex-width]').textContent
+        : size?.selectedOptions[0]?.textContent || '';
+      button.append(title, ' ' + scale + ' ▾');
+      button.addEventListener('click', () => {
+        if (el('continent-export-items')?.hidden === false) el('btn-export-dropdown').click();
+        closeMenus();
+        foldGrid(false);
+        (childHex ? el('continent-hex-width') : size)?.focus({preventScroll:true});
+      });
+      grid.classList.add('is-export-folded');
+      host.append(button);
+      foldedGrid = {panel:grid, button};
+    }
     function exportMenu() { return el('export-dropdown-menu'); }
     function exportOpen() {
       const panel = exportMenu();
@@ -502,10 +534,23 @@
         const scrollers = [panel, ...(panel.querySelectorAll?.('.export-menu-scroll') || [])];
         const kept = scrollers.map(node => node.scrollTop);
         panel.style.removeProperty('max-height');
-        const above = barBox.top - rise - ceiling - EDGE * 2;
+        const floor = panel === exportMenu() && foldedGrid
+          ? Math.max(ceiling, foldedGrid.button.getBoundingClientRect().bottom) : ceiling;
+        const above = barBox.top - rise - floor - EDGE * 2;
+        if (panel === exportMenu()) panel.style.removeProperty('width');
+        if (panel === exportMenu() && panel.classList.contains('is-sheet')) {
+          panel.style.width = Math.min(960, hostBox.width - EDGE * 2) + 'px';
+        }
         const below = hostBox.bottom - barBox.bottom - EDGE * 2;
         if (panel.classList.contains('map-dock-tool-list')) {
           fitTools(panel, hostBox.width - EDGE * 2, Math.max(above, below));
+        }
+        if (panel === exportMenu()) {
+          panel.removeAttribute('data-short');
+          if (!panel.classList.contains('is-sheet') && panel.scrollHeight > Math.max(above,below)) {
+            panel.style.width = Math.min(960, hostBox.width - EDGE * 2) + 'px';
+            panel.toggleAttribute('data-short', panel.scrollHeight > Math.max(above,below));
+          }
         }
         const natural = parseFloat(win.getComputedStyle(panel).maxHeight) || panel.scrollHeight;
         const wanted = Math.min(panel.scrollHeight, natural);
@@ -513,6 +558,10 @@
         panel.dataset.open = up ? 'up' : 'down';
         panel.style.maxHeight = `${Math.max(120, Math.floor(Math.min(natural, up ? above : below)))}px`;
         scrollers.forEach((node, index) => { if (kept[index]) node.scrollTop = kept[index]; });
+        if (panel === exportMenu()) {
+          const list = panel.querySelector('.export-menu-scroll');
+          panel.classList.toggle('can-scroll-down', list.scrollHeight - list.clientHeight - list.scrollTop > 2);
+        }
         const width = panel.offsetWidth;
         const start = (trigger || dock).getBoundingClientRect().left;
         const left = clamp(start, hostBox.left + EDGE, hostBox.right - EDGE - width);
@@ -827,11 +876,14 @@
           const menu = viewMenu.open || toolMenu.open;
           const exporting = exportOpen();
           hud.classList.toggle('menu-open', menu);
+          foldGrid(exporting || el('continent-export-items')?.hidden === false);
           hud.classList.toggle('export-open', exporting);
           hud.classList.toggle('is-menu-open', menu || exporting);
           placePopovers();
         };
         const watch = new win.MutationObserver(reflectMenus);
+        const trigger = el('btn-export-dropdown');
+        if (trigger) watch.observe(trigger, {attributes:true, attributeFilter:['aria-expanded']});
         for (const details of [viewMenu, toolMenu]) watch.observe(details, { attributes: true, attributeFilter: ['open'] });
         const panel = exportMenu();
         if (panel) watch.observe(panel, { attributes: true, attributeFilter: ['class'] });

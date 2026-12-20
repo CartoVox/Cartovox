@@ -554,6 +554,42 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "label:summary:Maps by question A short list for each thing you might ask": (
+        "label:summary:Help me choose", "The question groups now switch places with All layers."),
+    "data:button:data-export-format=btn-dl-atlas-pdf": (
+        "btn-dl-atlas-pdf", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-engine-pack": (
+        "btn-dl-engine-pack", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-fgu-module": (
+        "btn-dl-fgu-module", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-foundry-module": (
+        "btn-dl-foundry-module", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-gpkg": (
+        "btn-dl-gpkg", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-hexcrawl": (
+        "btn-dl-hexcrawl", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-large-map": (
+        "btn-dl-large-map", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-layer-zip": (
+        "btn-dl-layer-zip", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-owlbear-pack": (
+        "btn-dl-owlbear-pack", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-planet-turntable": (
+        "btn-dl-planet-turntable", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-project-backup": (
+        "btn-dl-project-backup", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-rebuild-map": (
+        "btn-dl-rebuild-map", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-roll20-pack": (
+        "btn-dl-roll20-pack", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-sea-chart": (
+        "btn-dl-sea-chart", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-seasonal-plates": (
+        "btn-dl-seasonal-plates", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-world-bible": (
+        "btn-dl-world-bible", "The export sheet builds this shortcut from the matching format at runtime."),
+    "data:button:data-export-format=btn-dl-world-website": (
+        "btn-dl-world-website", "The export sheet builds this shortcut from the matching format at runtime."),
     "label:summary:Profile": (
         "label:summary:Apply profile", "Distinguish applying a profile from the separate profile management action."),
     "data:button:data-open-app-settings-section=appearance;data-title-action=settings": (

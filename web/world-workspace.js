@@ -452,6 +452,12 @@
           if (command.mode) pickControls.push(control);
         }
         control.classList.add('world-task-action');
+        if (['btn-saved-child-maps','btn-political-hierarchy'].includes(control.id)) {
+          control.classList.add('jumps-workspace');
+        } else if (['btn-day-night','btn-open-voxels','btn-report-map','btn-vector-editor',
+          'btn-contagion-map','btn-name-forge','btn-trade-flows'].includes(control.id)) {
+          control.setAttribute('aria-haspopup','dialog');
+        }
         restoreFocusToTools(control);
       }
 
@@ -664,6 +670,108 @@
       /* The dock's Tools popover becomes the one grid of everything that
          acts on the world. The map aids the dock had gathered there are
          presentation choices, so they join the View popover instead. */
+      function describeView(panel, row) {
+        function note(parent, key, tag = 'p') {
+          const label = element(tag, '', t(key));
+          label.dataset.i18n = key;
+          parent.append(label);
+          return label;
+        }
+        const projection = node('map-projection-select');
+        const api = win.AtlasMapProjection;
+        if (projection && api) {
+          const preview = element('details','view-explain');
+          note(preview, 'Preview distortion', 'summary');
+          const choice = projection.cloneNode(true);
+          choice.id = 'preview-projection';
+          choice.disabled = false;
+          const canvas = element('canvas');
+          canvas.width = 400;
+          canvas.height = 200;
+          preview.append(choice, canvas);
+          note(preview, '30° intervals. The grid and pins follow the projection.');
+          // Sample an angular grid through the same projection as map pins.
+          // Break the line at cuts instead of drawing across the whole map.
+          function draw() {
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            ctx.clearRect(0,0,400,200);
+            ctx.strokeStyle = win.getComputedStyle(choice).color;
+            ctx.beginPath();
+            for (const horizontal of [true,false]) {
+              const end = horizontal ? 180 : 90;
+              for (let a = -(horizontal ? 90 : 180); a <= (horizontal ? 90 : 180); a += 30) {
+                let last;
+                for (let b = -end; b <= end; b += 2) {
+                  const pt = api.toFraction(choice.value, horizontal ? b : a, horizontal ? a : b);
+                  if (pt) {
+                    const x = pt.x * 398 + 1, y = pt.y * 198 + 1;
+                    if (last && Math.hypot(last.x-pt.x,last.y-pt.y) < 0.08) ctx.lineTo(x,y);
+                    else ctx.moveTo(x,y);
+                  }
+                  last = pt;
+                }
+              }
+            }
+            ctx.stroke();
+          }
+          listen(preview, 'toggle', () => {
+            if (preview.open) { choice.value = projection.value; draw(); }
+          });
+          listen(choice, 'change', draw);
+          node('map-projection-control').after(preview);
+        }
+        for (const slider of panel.querySelectorAll('input[type=range]')) {
+          const reset = element('button', 'text-btn view-reset', t('Reset'));
+          reset.type = 'button';
+          reset.dataset.i18n = 'Reset';
+          reset.setAttribute('aria-controls', slider.id);
+          listen(reset, 'click', () => {
+            slider.value = slider.defaultValue;
+            for (const type of ['input','change']) slider.dispatchEvent(new win.Event(type,{bubbles:true}));
+          });
+          slider.after(reset);
+        }
+        const strip = element('div', 'active-aids');
+        row.after(strip);
+        function active() {
+          strip.replaceChildren();
+          for (const aid of row.querySelectorAll('[aria-pressed=true],[aria-expanded=true]')) {
+            const off = element('button', 'btn btn-ghost btn-sm', aid.getAttribute('aria-label') + ' ×');
+            off.type = 'button';
+            off.onclick = () => { aid.click(); aid.focus(); };
+            strip.append(off);
+          }
+        }
+        if (win.MutationObserver) {
+          const observer = new win.MutationObserver(active);
+          observer.observe(row,{subtree:true,attributes:true,attributeFilter:['aria-pressed','aria-expanded','aria-label']});
+          active();
+        }
+        const detail = panel.querySelector('.world-view-detail');
+        if (detail) {
+          const question = element('details','view-explain');
+          note(question,'What changes at this zoom?', 'summary');
+          const status = element('output');
+          question.append(status);
+          note(question,'Sharpening adds visual detail. It does not change the saved simulation.');
+          const image = node('active-map-img');
+          const update = () => {
+            if (question.open) status.textContent = node('map-zoom-level')?.textContent + ' · ' +
+              (node('map-detail-status')?.innerText || t(image?.naturalWidth && image.complete ? 'Loaded' : 'Loading…'));
+          };
+          listen(question,'toggle',update);
+          listen(image,'load',update);
+          if (win.MutationObserver) {
+            const observer = new win.MutationObserver(update);
+            for (const item of [node('map-detail-status'),node('map-zoom-level'),image]) {
+              if (item) observer.observe(item,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
+            }
+          }
+          detail.append(question);
+        }
+      }
+
       function composeDockMenus() {
         toolMenu = node('map-tools-menu');
         toolList = toolMenu?.querySelector('.map-dock-popover') || null;
@@ -671,7 +779,7 @@
         const viewPanel = node('map-view-menu')?.querySelector('.map-dock-popover');
         const tools = new Set(ACTIONS.tools);
         const aids = [...toolList.querySelectorAll(':scope > button')]
-          .filter(button => !tools.has(button.id) && button.id !== 'btn-map-lettering');
+          .filter(button => !tools.has(button.id) && !['btn-map-lettering','map-turn-reset'].includes(button.id));
         // Render Studio's way in was a sentence inside the Export menu, and
         // then a map aid as well. It is a workbench, not an aid: Tools ›
         // Artwork is its one door (UI audit 1.2), and the sentence goes.
@@ -758,6 +866,7 @@
           }
           if (political) side.appendChild(political);
           viewPanel.append(main, side);
+          describeView(viewPanel, row);
         }
         // The View trigger was one word for three things -- appearance,
         // map aids and the planet. Its popover was already titled Map
@@ -778,7 +887,20 @@
         // Three columns where the window is wide (world-workspace.css says
         // how many through --world-tool-columns), two otherwise.
         toolColumns = [0, 1, 2].map(() => element('div', 'world-tool-column'));
+        const purpose = (parent, key) => {
+          if (!parent) return;
+          const help = element('p', 'dock-purpose', t(key));
+          help.dataset.i18n = key;
+          parent.prepend(help);
+        };
+        purpose(viewPanel, 'Appearance changes presentation.');
+        purpose(toolList, 'Pick an instrument.');
         toolList.append(...toolColumns);
+        listen(toolList, 'focusin', event => {
+          if (toolList.scrollHeight > toolList.clientHeight) {
+            event.target.scrollIntoView({block:'nearest', inline:'nearest'});
+          }
+        });
         TOOL_GROUPS.forEach((group, index) => {
           const controls = group.ids.map(node).filter(Boolean);
           if (!controls.length) return;
@@ -1061,10 +1183,16 @@
           exit.type = 'button';
           exit.setAttribute('aria-keyshortcuts', 'Escape');
           exit.setAttribute('aria-describedby', 'map-mouse-coords');
-          line.append(exit);
+          const position = element('span','map-mode-position');
+          position.id = 'map-mode-position';
+          const reset = node('map-turn-reset');
+          line.append(position, exit);
+          if (reset) line.insertBefore(reset,exit);
           const syncPick = () => {
             const current = pickControls.find(button => button.getAttribute('aria-pressed') === 'true');
             exit.hidden = !current;
+            position.textContent = '';
+            if (reset) reset.hidden = current?.id !== 'btn-turn-world';
             line.classList.toggle('has-map-mode', Boolean(current));
             if (!current) return;
             const done = current.id === 'btn-turn-world';
@@ -1535,7 +1663,15 @@
         // The Labs' "Return to pending Sculpt edits" shows only while there
         // are edits waiting: on a world with none it offered a way back to
         // nothing (editor.js updateEditsBadge says how many).
+        listen(node('edit-terrain'), 'click', () => node('btn-open-sculptor')?.click());
+        listen(node('edit-artwork'), 'click', () => {
+          const panel = node('render-art-direction-panel');
+          panel?.scrollIntoView({block:'nearest'});
+          panel?.querySelector('button,select')?.focus();
+        });
         const syncSculptReturn = count => {
+          const review = node('btn-apply-resimulate');
+          if (review) review.dataset.pending = count;
           for (const link of doc.querySelectorAll('[data-terrain-workshop="sculpt"]')) link.hidden = !(count > 0);
         };
         syncSculptReturn(0);

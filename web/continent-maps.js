@@ -7309,6 +7309,11 @@
       // Esc steps back one thing at a time: a line being drawn or the
       // Sculpt panel, the export menu and panels, the focus, the card, the
       // continent.
+      if (el('continent-export-items')?.hidden === false) {
+        closeExportMenu();
+        el('btn-export-dropdown')?.focus({preventScroll:true});
+        return;
+      }
       if (sculptor?.key(event)) return;
       if (gridLayer?.closeLines()) return;
       if (appState().atlasRectangleArmed) bridge().cancelAtlasPlateRectangle?.();
@@ -7318,7 +7323,6 @@
       else if (sculptor?.active()) sculptor.hide();
       else if (!el('continent-find')?.hidden) closeFind(true);
       else if (open.compare) setCompare(false);
-      else if (!el('continent-export-items')?.hidden) closeExportMenu();
       else if (exporter?.isOpen()) exporter.close();
       else if (!el('continent-plates')?.hidden) closePlates();
       else if (open.focus) leaveFocus();

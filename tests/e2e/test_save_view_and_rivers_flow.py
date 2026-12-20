@@ -91,7 +91,8 @@ def _choose_projection(page, projection):
 
 def _download(page, control_id, tmp_path):
     with page.expect_download(timeout=180_000) as caught:
-        page.evaluate("id => document.getElementById(id).click()", control_id)
+        page.select_option('#export-projection', control_id)
+        page.locator('.export-projection button').click()
     download = caught.value
     target = tmp_path / download.suggested_filename
     download.save_as(target)
@@ -293,11 +294,13 @@ def test_mercator_on_screen_saves_the_three_by_two_sheet(atlas_page, tmp_path):
     open_world_export_formats(page)
     shown = page.locator("#btn-dl-mercator-shown")
     square = page.locator("#btn-dl-mercator")
-    assert shown.is_visible() and shown.text_content().strip() == "Mercator (as shown)"
+    assert page.locator('#export-projection').input_value() == 'btn-dl-mercator-shown'
+    assert shown.text_content().strip() == "Mercator (as shown)"
     assert shown.get_attribute("aria-current") == "true"
     assert shown.get_attribute("aria-label") == "Current map as shown: Mercator"
     # The square web sheet stays, and is not the map on screen.
-    assert square.is_visible() and square.get_attribute("aria-current") is None
+    assert page.locator('#export-projection option[value=btn-dl-mercator]').count() == 1
+    assert square.get_attribute("aria-current") is None
     name, mercator = _download(page, "btn-dl-mercator-shown", tmp_path)
     assert name == "Meridian Test World - Physical relief - Mercator.png", name
     # The 3:2 sheet cut at 76 degrees, as the screen shows it.

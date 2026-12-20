@@ -145,6 +145,7 @@
         listen(win, 'resize', syncMobileMapAspect, { passive: true });
         listen(win, 'resize', handleDetailResize, { passive: true });
         listen(image, 'load', handleOverlaySync);
+        listen(node('map-turn-reset'), 'click', () => turnTo(0));
         loopEnabled = Boolean(win.atlasAppSettings?.get?.().appearance.ringworldLoop);
         listen(node('ringworld-loop-toggle'), 'change', event => {
           win.atlasAppSettings?.set({appearance: {ringworldLoop: event.target.checked}});
@@ -1105,6 +1106,12 @@
         if (!elements.mapMouseCoords) return;
         // Hotspot placement and outline drawing each own a different prompt.
         // Keep it, and Turn's current meridian, when the pointer moves.
+        const live = node('map-mode-position');
+        if (live && (state.atlasRectangleArmed || state.climateExplainArmed
+            || state.regionLensArmed || context.hotspotsArmed?.())) {
+          const point = mapPoint(event);
+          live.textContent = point ? coordinateText(point) : '';
+        }
         if (showAtlasRectangleHint() || context.hotspotsArmed?.() || state.mapTurnArmed) return;
         if (state.climateExplainArmed) {
           elements.mapMouseCoords.textContent =
@@ -1161,7 +1168,10 @@
         if (toolTakesClick()) pressNotOpening = event.timeStamp ?? Date.now();
         const point = mapPoint(event);
         if(state.atlasRectangleArmed && (state.mapMeasureEnabled || state.regionLensArmed || state.climateExplainArmed || context.hotspotsArmed?.()))context.cancelAtlasRectangle?.();
-        if(state.atlasRectangleArmed && point){context.atlasRectanglePoint?.(point);return;}
+        if (state.atlasRectangleArmed && point) {
+          context.atlasRectanglePoint?.({...point, screenX:event.clientX, screenY:event.clientY});
+          return;
+        }
         if (state.mapMeasureEnabled) {
           if (context.currentMapCanMeasure?.() && point) {
             context.addMapMeasurePoint?.(point);
@@ -1316,6 +1326,9 @@
           laidOut = currentLayout();
           if (laidOut) laidOut.exactPan = state.mapPan;
         }
+        const zoom = node('map-zoom-level');
+        const level = Math.round(state.mapZoom * 100) + '%';
+        if (zoom && zoom.textContent !== level) zoom.textContent = level;
         const transform = `translate(${state.mapPan.x}px, ${
           state.mapPan.y}px) scale(${state.mapZoom})`;
         const stage = elements.mapContainer || node('map-container');

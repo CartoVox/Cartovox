@@ -242,7 +242,7 @@
       }
       const kindRow = field('label', { text: 'Opens ' }, form);
       const kind = field('select', { id: 'hotspot-kind' }, kindRow);
-      for (const [value, text] of KINDS) kind.append(new Option(text, value));
+      for (const [value, text] of KINDS) kind.append(new Option(t(text), value));
       kind.value = draft.kind;
       kind.addEventListener('change', () => {
         capture(); draft.kind = kind.value; draft.target = null;
@@ -255,6 +255,17 @@
       options.forEach((choice, index) => target.append(new Option(describeTarget(choice), String(index))));
       const current = options.findIndex(choice => sameTarget(choice, draft.target));
       target.value = current >= 0 ? String(current) : (options.length ? '0' : '');
+      const preview = field('output', { id:'hotspot-link-preview', class:'lore-feature-meta' }, form);
+      const update = () => {
+        const destination = options[Number(target.value)];
+        preview.textContent = destination
+          ? (label.value.trim() || place(draft.lat,draft.lon)) + ' → ' + t(kind.selectedOptions[0].textContent)
+            + ' · ' + describeTarget(destination)
+          : t('Nothing of this kind yet');
+      };
+      target.addEventListener('change', update);
+      label.addEventListener('input', update);
+      update();
       const noteRow = field('label', { text: 'Note (optional) ' }, form);
       const noteBox = field('textarea', { id: 'hotspot-note', rows: '2', maxlength: '500' }, noteRow);
       noteBox.value = draft.note || '';

@@ -1462,7 +1462,7 @@
       const closer = Boolean(win.AtlasContinentMaps?.instance?.isOpen?.());
       const button = doc.getElementById('btn-region-lens');
       if (button) {
-        button.textContent = closer ? t('Zoom to a spot') : t('Area preview');
+        button.textContent = closer ? t('Zoom to a spot') : t('Preview area');
         button.setAttribute('aria-controls', closer ? 'continent-stage' : 'region-explorer');
       }
       const canvas = closer && doc.getElementById('continent-canvas');
@@ -1583,6 +1583,9 @@
       const percent = value => value == null
         ? '—' : `${Math.round(Number(value) * 100)}%`;
       const entries = [
+        ['Extent', displayUnit('distance-km', 2 * region.radius_km, 0)],
+        ['Working resolution', region.resolution?.cells_across_lens
+          ? t('{count} cells across', {count:Math.round(region.resolution.cells_across_lens)}) : t('Not recorded')],
         ['Land', percent(stats.land_share)],
         ['Mean elevation', displayUnit(
           'length-m', stats.mean_land_elevation_m, 0)],

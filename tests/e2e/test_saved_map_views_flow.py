@@ -193,7 +193,11 @@ def _check_sheet_exports(page):
     for trigger, unavailable in (("share", ["world-website", "world-bible"]),
                                  ("table", ["fgu-module", "owlbear-pack", "roll20-pack"]),
                                  ("engine", ["gpkg", "engine-pack"])):
+        if page.locator('#export-sheet-back').is_visible():
+            page.locator('#export-sheet-back').click()
         page.locator(f"#export-intent-{trigger}").click()
+        if trigger == "table":
+            page.select_option('#export-table-audience', 'author')
         for key in unavailable:
             expect(page.locator(f'[data-export-format="btn-dl-{key}"]')).to_be_hidden()
     page.locator('[data-export-format="btn-dl-layer-zip"]').click()

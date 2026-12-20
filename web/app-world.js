@@ -17,6 +17,9 @@
 
       function composeVoxelViewer() {
         return window.AtlasVoxels.create({
+          getSelection: () => state.mapSelection && {
+            worldId:state.activeWorldId, latitude:state.mapSelection.lat, longitude:state.mapSelection.lon,
+          },
           getWorld: () => state.activeWorldData,
           fetch: (...args) => window.fetch(...args),
         });

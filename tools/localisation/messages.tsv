@@ -30268,6 +30268,60 @@ Possibilities · {count}	Möglichkeiten · {count}	Possibilités · {count}	Posi
 Optional sheet	Optionales Kartenblatt	Planche facultative	Lámina opcional	Prancha opcional	Opcjonalny arkusz
 This is {biome}. The average temperature is {temperature}, with {rainfall} of precipitation a year.	Hier liegt das Biom {biome}. Die Jahresmitteltemperatur beträgt {temperature}, der Jahresniederschlag {rainfall}.	Le biome de ce lieu est « {biome} ». La température moyenne annuelle est de {temperature} et les précipitations annuelles atteignent {rainfall}.	Aquí se encuentra el bioma «{biome}». La temperatura media anual es de {temperature} y las precipitaciones anuales suman {rainfall}.	O bioma deste local é «{biome}». A temperatura média anual é de {temperature} e a precipitação anual é de {rainfall}.	Występuje tu biom „{biome}”. Średnia roczna temperatura wynosi {temperature}, a suma rocznych opadów to {rainfall}.
 The local biome is {biome}.	Hier liegt das Biom {biome}.	Le biome de ce lieu est « {biome} ».	El bioma de este lugar es «{biome}».	O bioma deste local é «{biome}».	Występuje tu biom „{biome}”.
+All layers	Alle Ebenen	Toutes les couches	Todas las capas	Todas as camadas	Wszystkie warstwy
+Help me choose	Auswahlhilfe	Aidez-moi à choisir	Ayúdame a elegir	Ajudar a escolher	Pomóż mi wybrać
+Appearance changes presentation.	Darstellung ändert die Ansicht.	L’apparence change la présentation.	La apariencia cambia la presentación.	O aspeto muda a apresentação.	Wygląd zmienia sposób wyświetlania.
+Pick an instrument.	Hier wählst du ein Werkzeug.	Choisissez un outil.	Elige una herramienta.	Escolhe uma ferramenta.	Wybierz narzędzie.
+Sculpt changes geography.	Formen ändert die Geografie.	Le modelage modifie la géographie.	El modelado cambia la geografía.	A modelação altera a geografia.	Rzeźbienie zmienia geografię.
+Export makes a copy.	Der Export erstellt eine Kopie.	L’export crée une copie.	La exportación crea una copia.	A exportação cria uma cópia.	Eksport tworzy kopię.
+Search formats	Formate suchen	Rechercher un format	Buscar formatos	Pesquisar formatos	Szukaj formatów
+Current map image	Aktuelles Kartenbild	Image de la carte actuelle	Imagen del mapa actual	Imagem do mapa atual	Obraz bieżącej mapy
+Audience	Zielgruppe	Public	Público	Público	Odbiorcy
+Local file	Lokale Datei	Fichier local	Archivo local	Ficheiro local	Plik lokalny
+Website folder · host it to publish	Website-Ordner · zum Veröffentlichen auf einen Webserver laden	Dossier du site · hébergez-le pour le publier	Carpeta del sitio · alójala para publicar	Pasta do site · aloja-a para publicar	Folder strony · umieść go na serwerze, aby opublikować
+Use the player edition to leave private notes out of the copy.	Die Spielerausgabe lässt private Notizen weg.	L’édition joueur exclut les notes privées.	La edición para jugadores excluye las notas privadas.	A edição para jogadores exclui as notas privadas.	Wersja dla graczy pomija prywatne notatki.
+No walls	Keine Wände	Sans murs	Sin muros	Sem paredes	Bez ścian
+Draw walls in a scene. A world map has no walls or lights.	Zeichne Wände in einer Szene. Die Weltkarte enthält keine Wände oder Lichter.	Dessinez les murs dans une scène. Une carte du monde ne contient ni murs ni lumières.	Dibuja los muros en una escena. El mapa mundial no tiene muros ni luces.	Desenha paredes numa cena. O mapa do mundo não tem paredes nem luzes.	Narysuj ściany w scenie. Mapa świata nie zawiera ścian ani świateł.
+Game engines	Spiel-Engines	Moteurs de jeu	Motores de juego	Motores de jogo	Silniki gier
+Geodata	Geodaten	Données géographiques	Geodatos	Dados geográficos	Geodane
+Coordinates in degrees · Web Mercator tiles	Koordinaten in Grad · Web-Mercator-Kacheln	Coordonnées en degrés · tuiles Web Mercator	Coordenadas en grados · teselas Web Mercator	Coordenadas em graus · mosaicos Web Mercator	Współrzędne w stopniach · kafelki Web Mercator
+Height in metres · 8 or 16 bit · stretched sheet	Höhe in Metern · 8 oder 16 Bit · gestreckte Karte	Altitude en mètres · 8 ou 16 bits · carte étirée	Altitud en metros · 8 o 16 bits · mapa estirado	Altitude em metros · 8 ou 16 bits · mapa esticado	Wysokość w metrach · 8 lub 16 bitów · rozciągnięta mapa
+Terrain in metres · model scale in print setup	Gelände in Metern · Modellmaßstab in den Druckeinstellungen	Relief en mètres · échelle du modèle dans les réglages d’impression	Terreno en metros · escala del modelo en ajustes de impresión	Terreno em metros · escala do modelo nas opções de impressão	Teren w metrach · skala modelu w ustawieniach wydruku
+World data, maps, writing and saved edits	Weltdaten, Karten, Texte und gespeicherte Änderungen	Données du monde, cartes, textes et modifications enregistrées	Datos del mundo, mapas, textos y cambios guardados	Dados do mundo, mapas, textos e alterações guardadas	Dane świata, mapy, teksty i zapisane zmiany
+Restore the file from Library → Import project backup.	Wiederherstellen über Bibliothek → Projektsicherung importieren.	Restaurez le fichier via Bibliothèque → Importer une sauvegarde de projet.	Restaura el archivo desde Biblioteca → Importar copia de seguridad del proyecto.	Restaura o ficheiro em Biblioteca → Importar cópia de segurança do projeto.	Przywróć plik przez Biblioteka → Importuj kopię zapasową projektu.
+{width} × {height} mm · {x} × {y} px · about {size} before compression	{width} × {height} mm · {x} × {y} px · ca. {size} vor der Komprimierung	{width} × {height} mm · {x} × {y} px · environ {size} avant compression	{width} × {height} mm · {x} × {y} px · unos {size} antes de comprimir	{width} × {height} mm · {x} × {y} px · cerca de {size} antes da compressão	{width} × {height} mm · {x} × {y} px · około {size} przed kompresją
+No matches	Keine Treffer	Aucun résultat	Sin resultados	Sem resultados	Brak wyników
+Back to map	Zurück zur Karte	Retour à la carte	Volver al mapa	Voltar ao mapa	Wróć do mapy
+Create from area	Aus Gebiet erstellen	Créer à partir d’une zone	Crear desde un área	Criar a partir de uma área	Utwórz z obszaru
+Integrity issues	Integritätsprobleme	Problèmes d’intégrité	Problemas de integridad	Problemas de integridade	Problemy ze spójnością
+Patterns to review	Zu prüfende Muster	Tendances à vérifier	Patrones por revisar	Padrões a rever	Wzorce do sprawdzenia
+Link this place	Ort verknüpfen	Lier ce lieu	Vincular este lugar	Associar este local	Powiąż to miejsce
+Names and boundaries	Namen und Grenzen	Noms et frontières	Nombres y límites	Nomes e limites	Nazwy i granice
+Open Climate Lab	Klimalabor öffnen	Ouvrir le labo climatique	Abrir el laboratorio climático	Abrir o laboratório climático	Otwórz laboratorium klimatu
+Preview area	Gebiet ansehen	Aperçu de la zone	Vista previa del área	Pré-visualizar área	Podgląd obszaru
+Report a map issue	Kartenfehler melden	Signaler un problème de carte	Informar de un error del mapa	Comunicar um erro do mapa	Zgłoś błąd mapy
+Still measuring · Esc to pause	Messung läuft · Esc pausiert	Mesure en cours · Échap pour suspendre	Midiendo · Esc para pausar	A medir · Esc para pausar	Pomiar trwa · Esc wstrzymuje
+{count} cells across	{count} Zellen breit	{count} cellules de large	{count} celdas de ancho	{count} células de largura	Szerokość w komórkach · {count}
+Reset meridian	Meridian zurücksetzen	Réinitialiser le méridien	Restablecer meridiano	Repor meridiano	Przywróć południk
+Preview plate	Kartenblatt prüfen	Aperçu de la planche	Vista previa de la lámina	Pré-visualizar prancha	Podgląd planszy
+Artwork only	Nur Gestaltung	Illustration uniquement	Solo ilustración	Apenas ilustração	Tylko grafika
+Edit artwork	Gestaltung bearbeiten	Modifier l’illustration	Editar ilustración	Editar ilustração	Edytuj grafikę
+Edit terrain	Gelände bearbeiten	Modifier le relief	Editar terreno	Editar terreno	Edytuj teren
+What changes at this zoom?	Was ändert sich bei diesem Zoom?	Que change ce niveau de zoom ?	¿Qué cambia con este zoom?	O que muda com este zoom?	Co zmienia to powiększenie?
+Distribution	Verteilung	Répartition	Distribución	Distribuição	Rozkład
+Confidence	Verlässlichkeit	Fiabilité	Confianza	Confiança	Wiarygodność
+Make default for future maps	Als Standard für künftige Karten festlegen	Par défaut pour les prochaines cartes	Usar por defecto en mapas futuros	Usar por predefinição nos próximos mapas	Ustaw jako domyślne dla przyszłych map
+Preview distortion	Verzerrungsvorschau	Aperçu des déformations	Vista previa de distorsión	Pré-visualizar distorção	Podgląd zniekształceń
+30° intervals. The grid and pins follow the projection.	Abstand 30°. Raster und Markierungen folgen der Projektion.	Pas de 30°. La grille et les repères suivent la projection.	Intervalos de 30°. La cuadrícula y los marcadores siguen la proyección.	Intervalos de 30°. A grelha e os marcadores acompanham a projeção.	Odstępy 30°. Siatka i pinezki podążają za odwzorowaniem.
+Sharpening adds visual detail. It does not change the saved simulation.	Schärfen fügt sichtbare Details hinzu. Die gespeicherte Simulation bleibt unverändert.	La netteté ajoute des détails visuels. La simulation enregistrée reste intacte.	El enfoque añade detalle visual. No cambia la simulación guardada.	A nitidez acrescenta detalhe visual. A simulação guardada mantém-se intacta.	Wyostrzanie dodaje szczegóły wizualne. Nie zmienia zapisanej symulacji.
+Loaded	Geladen	Chargé	Cargado	Carregado	Wczytano
+Undo last point	Letzten Punkt rückgängig machen	Annuler le dernier point	Deshacer el último punto	Anular o último ponto	Cofnij ostatni punkt
+Preview time leaves the calendar unchanged.	Die Vorschauzeit ändert den Kalender nicht.	L’heure de l’aperçu ne modifie pas le calendrier.	La hora de la vista previa no modifica el calendario.	A hora da pré-visualização não altera o calendário.	Czas podglądu nie zmienia kalendarza.
+Estimated from geology. Grade describes richness, not certainty.	Geologisch geschätzt. Der Gehalt gibt den Reichtum der Lagerstätte an, nicht die Sicherheit der Schätzung.	Estimation géologique. La teneur indique la richesse du gisement et non la certitude de l’estimation.	Estimación geológica. La ley indica la riqueza del yacimiento, no la certeza de la estimación.	Estimativa geológica. O teor indica a riqueza do depósito e não o grau de certeza.	Szacunek geologiczny. Klasa określa zasobność złoża, a nie pewność oceny.
+Method	Methode	Méthode	Método	Método	Metoda
+Choose a layer	Ebene wählen	Choisir une couche	Elegir una capa	Escolher uma camada	Wybierz warstwę
+Drawn lines change here. Terrain changes only after a rebuild.	Hier änderst du gezeichnete Linien. Das Gelände ändert sich erst nach einer Neuberechnung.	Modifiez ici les lignes tracées. Le terrain ne change qu’après un nouveau calcul.	Aquí se cambian las líneas dibujadas. El terreno solo cambia al reconstruir.	Altera aqui as linhas desenhadas. O terreno só muda após a reconstrução.	Tutaj zmienisz narysowane linie. Teren zmieni się dopiero po przebudowie.
+Overlay opacity	Deckkraft der Überlagerung	Opacité de la superposition	Opacidad de la superposición	Opacidade da sobreposição	Krycie nakładki
 Print a poster	Ein Poster drucken	Imprimer une affiche	Imprimir un póster	Imprimir um cartaz	Wydrukuj plakat
 Play at the table	Am Spieltisch spielen	Jouer sur table	Jugar en mesa	Jogar à mesa	Graj przy stole
 Game engines and GIS	Spiel-Engines und GIS	Moteurs de jeu et SIG	Motores de juegos y SIG	Motores de jogos e SIG	Silniki gier i GIS

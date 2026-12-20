@@ -135,7 +135,7 @@
     let dragging = null;
 
     function activeFeature() {
-      return (data.features || []).find(f => f.id === selectedId) || (data.features || [])[0] || null;
+      return (data.features || []).find(f => f.id === selectedId) || null;
     }
 
     function currentNodes() {
@@ -162,6 +162,9 @@
         featureSel.value = selectedId;
         draftNodes = null;
         selectedNodeIdx = 0;
+      } else {
+        selectedId = null;
+        draftNodes = null;
       }
     }
 
@@ -179,7 +182,8 @@
       }
       if (!metricsEl) return;
       if (!feat) {
-        metricsEl.textContent = t('No editable vectors found in this world.');
+        metricsEl.textContent = kindFilter?.value === 'choose'
+          ? t('Choose a layer') : t('No editable vectors found in this world.');
         return;
       }
       if (feat.closed) {
@@ -274,7 +278,7 @@
         syncFeatureSelect();
         render();
         if (statusEl) {
-          statusEl.textContent = t('{count} editable vector features loaded.', { count: (data.features || []).length });
+          statusEl.textContent = t('Drawn lines change here. Terrain changes only after a rebuild.');
         }
       } catch (err) {
         if (statusEl) statusEl.textContent = err.message || t('Could not load vector layers.');
@@ -391,6 +395,10 @@
     trigger.addEventListener('click', () => {
       if (!activeWorldId()) return;
       if (!dialog.open) dialog.showModal();
+      if (kindFilter) {
+        kindFilter.value = 'choose';
+        kindFilter.focus();
+      }
       load();
     });
     closeBtn?.addEventListener('click', () => dialog.close());

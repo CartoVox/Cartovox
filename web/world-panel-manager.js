@@ -470,7 +470,7 @@
          popover, a dialog, a field -- is not also an exit. */
       function exitFocusOnEscape(event) {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
-        if (!focusedWorldWorkspace) return;
+        if (!focusedWorldWorkspace || node('btn-export-dropdown')?.getAttribute('aria-expanded') === 'true') return;
         if (event.target?.closest?.('input, textarea, select, dialog, [contenteditable="true"], details[open]')) return;
         restoreFocusedWorldWorkspace();
       }
@@ -506,11 +506,14 @@
         if (focusedWorldWorkspace) {
           return restoreFocusedWorldWorkspace(options);
         }
-        focusedWorldWorkspace = captureWorldWorkspacePanels();
+        // Collapsing a drawer synchronously dispatches resize. Publish
+        // the snapshot after that resize, or it looks like a fullscreen exit.
+        const snapshot = captureWorldWorkspacePanels();
         context.setWorldPanelCollapsed?.(true, { persist: false });
         WORLD_PANEL_ZONES.left.forEach(
           id => hideWorldPanel(id, { persist: false }));
         clearRightEdge({ persist: false });
+        focusedWorldWorkspace = snapshot;
         updateMapFocusAction();
         if (options.surface !== false) setMapSurfaceFullscreen(true);
         return true;

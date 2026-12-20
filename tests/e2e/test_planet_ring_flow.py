@@ -280,6 +280,7 @@ def test_planet_foundry_recovers_from_a_conflict_and_downloads(atlas_page, atlas
         def export_module():
             page.locator("#btn-export-dropdown").click()
             page.locator("#export-intent-table").click()
+            page.select_option('#export-table-audience', 'author')
             page.locator('[data-export-format="btn-dl-foundry-module"]').click()
 
         message = "The saved world changed during export. Try again."

@@ -116,10 +116,17 @@ def test_climate_question_lists_its_views_and_opens_one(atlas_page):
               missing: shortlisted.filter(id => !listed.has(id))};
     }""")
     assert reach == {"orphans": [], "missing": []}
+    expect(page.locator('[data-map-group="climate"]')).to_be_hidden()
+    page.locator('#map-all-layers').click()
+    assert page.evaluate("state.activeLayer") == "precipitation"
+    page.locator("#map-tasks > summary").click()
+    expect(page.locator('#map-task-views [data-map-task-view="precipitation"]')).to_have_attribute("aria-pressed", "true")
+    page.locator('#map-all-layers').click()
     page.locator('[data-map-group="climate"]').click()
     expect(page.locator('#layer-bar [data-layer="precipitation"]')).to_have_count(1)
 
     # Asking the same question again puts the list away.
+    page.locator("#map-tasks > summary").click()
     climate.click()
     expect(page.locator("#map-task-views")).to_be_hidden()
 

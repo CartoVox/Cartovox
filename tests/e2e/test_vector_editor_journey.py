@@ -17,6 +17,8 @@ def test_direct_vector_editor_edit_node_recalculate_and_undo(atlas_page):
 
     dialog = page.locator("#vector-editor-dialog")
     expect(dialog).to_be_visible()
+    expect(page.locator("#vec-kind-filter")).to_have_value("choose")
+    page.select_option("#vec-kind-filter", "all")
     expect(page.locator("#vec-feature-select option")).not_to_have_count(0, timeout=15_000)
 
     svg = page.locator("#vec-svg")

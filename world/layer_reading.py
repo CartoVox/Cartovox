@@ -70,7 +70,16 @@ def histogram(directory, view, parameters=None, bins=HISTOGRAM_BINS):
     shares beyond either end, which the ramp paints in its end colours.
     None for a view without a continuous scale.
     """
-    loaded = _loaded(directory, view, parameters)
+    if view == "relief":
+        from .map_catalog import _relief_scale
+        scale = _relief_scale(directory)
+        if not scale:
+            return None
+        with np.load(os.path.join(directory, "world_data.npz"), allow_pickle=False) as data:
+            values = data["elevation"]
+        loaded = values, {"mode": "scalar"}, scale
+    else:
+        loaded = _loaded(directory, view, parameters)
     if not loaded:
         return None
     values, spec, scale = loaded

@@ -12,6 +12,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import expect
 from test_continent_map_flow import _nothing_clipped
 from tests.e2e.map_shell import GRID
 
@@ -139,6 +140,13 @@ def _journey(atlas_page, world_dir, number, latitude):
     saved = json.loads((world_dir / "presentation.json").read_text())
     assert saved["graticule"]["parallels"] is True
     assert [line["name"] for line in saved["graticule"]["lines"]] == ["Home parallel"]
+    page.locator("#btn-export-dropdown").click()
+    expect(page.locator("#continent-export-items")).to_be_visible()
+    expect(page.locator(".map-export-grid")).to_contain_text("1°")
+    expect(card).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(panel).to_be_visible()
+    expect(page.locator("#continent-grid-size")).to_have_value("1")
     _nothing_clipped(page, "#continent-grid")
     for card in (page.locator("#continent-grid"), panel):
         assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
@@ -188,7 +196,6 @@ def test_playable_hex_grids_and_exports_follow_each_closer_map(continent_grid_wo
     import zipfile
 
     from PIL import Image
-    from playwright.sync_api import expect
     from world.continent_views import _frame
     from world.region_generation import generate
     from world.region_maps import create_region
@@ -228,6 +235,13 @@ def test_playable_hex_grids_and_exports_follow_each_closer_map(continent_grid_wo
     assert preset.locator("option").all_text_contents() == ["1 mi", "3 mi", "6 mi", "12 mi", "24 mi", "Custom"]
     expect(stage).to_have_attribute("data-grid-step", "2")
     preset.select_option("24")
+    expect(stage).to_have_attribute("data-grid-step", "38.624256")
+    page.locator("#btn-export-dropdown").click()
+    folded = page.locator(".map-export-grid")
+    expect(folded).to_contain_text("24 mi")
+    folded.click()
+    expect(page.locator("#continent-export-items")).to_be_hidden()
+    expect(size).to_be_focused()
     expect(stage).to_have_attribute("data-grid-step", "38.624256")
 
     page.evaluate("id => AtlasContinentMaps.instance.openRegion(id, 'standard')", region)

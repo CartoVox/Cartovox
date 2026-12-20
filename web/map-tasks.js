@@ -235,6 +235,31 @@
     function init() {
       if (initialized) return;
       initialized = true;
+      const tasks = node('map-tasks');
+      const all = node('map-all-layers');
+      const library = node('generated-map-library');
+      const scroll = [0, 0];
+      let questions = false;
+      function syncMode() {
+        const next = tasks.open && !tasks.hidden;
+        all.hidden = tasks.hidden;
+        all.setAttribute('aria-pressed', String(!next));
+        if (next === questions) return;
+        scroll[Number(questions)] = library.scrollTop;
+        questions = next;
+        library.classList.toggle('choosing-layer', next);
+        library.scrollTop = scroll[Number(next)];
+      }
+      if (all?.setAttribute && library && tasks) {
+        listen(all, 'click', () => { tasks.open = false; syncMode(); });
+        listen(tasks, 'toggle', syncMode);
+        if (globalThis.MutationObserver) {
+          const observer = new MutationObserver(syncMode);
+          observer.observe(tasks, {attributes:true, attributeFilter:['hidden']});
+          listeners.push(() => observer.disconnect());
+        }
+        syncMode();
+      }
       listen(node('map-tasks'), 'click', handleClick);
       listen(doc, 'click', handleWorkClick, true);
       listen(doc, 'toggle', handleWorkbenchToggle, true);

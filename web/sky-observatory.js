@@ -879,8 +879,10 @@
       </section>
       <div class="sky-stage" id="sky-stage" aria-busy="false"><img id="sky-map" alt="${escape(t('Planetary sky map'))}"><canvas id="sky-stars" width="720" height="400" hidden aria-label="${escape(t('Local night sky'))}"></canvas><span id="sky-marker" class="sky-marker" aria-hidden="true"></span></div>
       <div id="sky-legend" class="sky-key"></div><p id="sky-disc-note" class="side-note" data-keep-note hidden></p>
+      <span class="side-note" data-i18n="Preview time leaves the calendar unchanged.">${escape(t('Preview time leaves the calendar unchanged.'))}</span>
       <div class="sky-time">
-       <button data-tip="Start or pause the passage of time in the sky preview." id="sky-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">${escape(t('Play'))}</button>
+       <div><button id="sky-time-reset" type="button" class="btn btn-ghost btn-sm" data-i18n="Reset">${escape(t('Reset'))}</button>
+       <button data-tip="Start or pause the passage of time in the sky preview." id="sky-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">${escape(t('Play'))}</button></div>
        <div class="sky-slider"><label for="sky-day"><span id="sky-day-caption">${escape(t('Date'))}</span><output id="sky-day-label" for="sky-day"></output></label><input data-tip="See how the sky and daylight change on another day of the year." id="sky-day" type="range" min="0" max="364" step="1" value="0"></div>
        <div class="sky-slider"><label for="sky-hour"><span id="sky-hour-caption">${escape(t('Local solar time'))}</span><output id="sky-hour-label" for="sky-hour"></output></label><input data-tip="Set the local solar time for the sky above this place." id="sky-hour" type="range" min="0" max="24" step="0.25" value="0"></div>
       </div>
@@ -943,6 +945,12 @@
    listen(node('sky-earth'),'toggle',()=>{if(node('sky-earth').open)loadEarth();});
    // The system from above (web/sky-orrery.js), read when it opens.
    listen(node('sky-orrery'),'toggle',()=>{if(node('sky-orrery').open)loadOrrery();else orreryView?.stop();});
+   listen(node('sky-time-reset'),'click',()=>{
+     pause();
+     node('sky-day').value=String(Math.round(context.getDay?.()??0));
+     node('sky-hour').value='0';
+     refresh();
+   });
    listen(node('sky-play'),'click',togglePlay);listen(node('sky-refresh'),'click',()=>{pause();refresh();});listen(node('sky-layer'),'change',()=>{pause();key();refresh();if(node('sky-layer').value==='eclipse')loadEclipses();else renderEclipses();});
    listen(node('sky-eclipses'),'click',event=>{const button=event.target.closest?.('[data-sky-eclipse]');if(button)showEclipse(Number(button.dataset.skyEclipse));});listen(node('sky-save'),'click',save);
    listen(node('sky-setup'),'input',event=>{if(!draft)return;draftEpoch++;const e=event.target;

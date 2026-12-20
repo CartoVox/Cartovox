@@ -77,7 +77,8 @@ def test_natural_colour_seasons_and_picture_exports(atlas_page, tmp_path):
         for selector, projection in (("#btn-dl-stretched", "equirectangular"),
                                      ("#btn-dl-equal-earth", "equal-earth")):
             open_world_export_formats(page)
-            link = page.locator(selector)
+            page.select_option('#export-projection', selector[1:])
+            link = page.locator('.export-projection button')
             link.wait_for(state="visible")
             requested = []
             record = lambda request: requested.append(request.url)

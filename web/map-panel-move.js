@@ -699,9 +699,12 @@
       if (openMenu._outside) doc.removeEventListener('pointerdown', openMenu._outside, true);
       try { if (openMenu.matches(':popover-open')) openMenu.hidePopover?.(); } catch (_) { /* older engines */ }
       openMenu.hidden = true;
-      if (entry) entry.grip.setAttribute('aria-expanded', 'false');
+      if (entry) {
+        entry.grip.setAttribute('aria-expanded', 'false');
+        entry.more?.setAttribute('aria-expanded', 'false');
+      }
       openMenu = null; openMenuEntry = null;
-      if (restoreFocus && entry) entry.grip.focus({preventScroll:true});
+      if (restoreFocus && entry) (entry.anchor || entry.grip).focus({preventScroll:true});
     }
     function menuItem(labelText, action, options = {}) {
       const item = doc.createElement('button');
@@ -916,11 +919,12 @@
       const menu = e.menu;
       renderPanelMenu(e);
       openMenu = menu; openMenuEntry = e;
-      e.grip.setAttribute('aria-expanded', 'true');
+      e.anchor = e.more && doc.activeElement === e.more ? e.more : e.grip;
+      e.anchor.setAttribute('aria-expanded', 'true');
       menu.hidden = false;
       try { if (menu.showPopover && !menu.matches(':popover-open')) menu.showPopover(); } catch (_) { /* older engines */ }
       menu.style.visibility = 'hidden';
-      const grip = e.grip.getBoundingClientRect();
+      const grip = e.anchor.getBoundingClientRect();
       const width = menu.offsetWidth || 320, height = menu.offsetHeight || 320;
       const left = clamp(grip.left, 8, Math.max(8, win.innerWidth - width - 8));
       const top = grip.bottom + 6 + height <= win.innerHeight - 8
@@ -931,7 +935,7 @@
       menu.scrollTop = 0;
       if (focusMenu) menu.querySelector('[role^="menuitem"]')?.focus({preventScroll:true});
       const outside = ev => {
-        if (!menu.contains(ev.target) && !e.grip.contains(ev.target)) {
+        if (!menu.contains(ev.target) && !e.grip.contains(ev.target) && !e.more?.contains(ev.target)) {
           doc.removeEventListener('pointerdown', outside, true);
           if (openMenu === menu) closePanelMenu();
         }
@@ -1010,6 +1014,22 @@
           const folded = !placeOf(e).folded; save(e, {folded}); foldState(e); queue();
         });
         foldState(e);
+      }
+      // Placement and density are discoverable without guessing that the
+      // drag handle doubles as a menu. Keep Enter on that handle working.
+      if (!options.instrument && !options.nativeFold && head.contains(grip)) {
+        const more = button('map-panel-more', 'More', 'Panel options');
+        more.setAttribute('aria-haspopup', 'menu');
+        more.setAttribute('aria-expanded','false');
+        more.textContent = '•••';
+        grip.after(more);
+        e.more = more;
+        grip.parentElement.prepend(grip);
+        more.addEventListener('click', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          togglePanelMenu(e);
+        });
       }
       // A control in the heading keeps its own press. A menu's <summary>
       // there (Map layers' Download) is one; a heading that is itself a

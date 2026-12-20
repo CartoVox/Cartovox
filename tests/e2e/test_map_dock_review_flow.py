@@ -1,0 +1,159 @@
+"""World dock and floating controls share the same small map."""
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = [pytest.mark.e2e, pytest.mark.viewports(
+    "minimum", "desktop", reason="Check map controls at both ends of the desktop layout")]
+
+
+def _open(app, theme):
+    page = app.page
+    page.set_viewport_size(dict(width=960, height=640) if app.viewport["name"] == "minimum"
+                           else dict(width=1440, height=900))
+    app.set_theme(theme)
+    app.open_fixture_world()
+    return page
+
+
+def _aid(page, button):
+    menu = page.locator("#map-view-menu")
+    menu.locator("summary").first.click()
+    expect(menu.locator(".dock-purpose")).to_be_visible()
+    page.locator(button).click()
+    if menu.get_attribute("open") is not None:
+        menu.locator("summary").first.click()
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_export_preserves_floating_grid_and_drawer(atlas_page, theme):
+    page = _open(atlas_page, theme)
+    page.locator("#btn-zoom-in").click()
+    expect(page.locator("#map-zoom-level")).not_to_have_text("100%")
+    _aid(page, "#btn-map-grid")
+    grid = page.locator("#map-viewport > .map-grid-card:not(.continent-grid)")
+    grid.locator(".map-grid-lines-toggle").click()
+    lines = grid.locator("#map-grid-lines-panel")
+    lines.locator(".map-grid-degrees").fill("23")
+    grid.locator(".map-panel-grip").press("ArrowLeft")
+    export = page.locator("#btn-export-dropdown")
+    badge = page.locator(".map-export-grid")
+    for mode in ["Square grid", "Hex grid"]:
+        if mode == "Hex grid":
+            grid.locator("button.map-grid-mode").first.click()
+            grid.locator("select.map-grid-pick").first.select_option("1000")
+        snapshot = """() => [state.mapZoom,state.mapPan,state.mapPresentation.graticule,
+            document.querySelector('#map-viewport > .map-grid-card:not(.continent-grid)').getBoundingClientRect().toJSON()]"""
+        before = page.evaluate(snapshot)
+        export.click()
+        expect(grid).to_be_hidden()
+        expect(badge).to_contain_text(mode)
+        if mode == "Hex grid":
+            expect(badge).to_contain_text("1,000 km")
+        page.keyboard.press("Escape")
+        expect(export).to_be_focused()
+        expect(lines).to_be_visible()
+        expect(lines.locator(".map-grid-degrees")).to_have_value("23")
+        assert before == page.evaluate(snapshot)
+        export.click()
+        badge.click()
+        expect(page.locator("#export-dropdown-menu")).to_be_hidden()
+        expect(grid.locator("select.map-grid-pick").first).to_be_focused()
+    page.locator("button[data-world-task=maps]").click()
+    drawer = page.locator("#generated-map-library")
+    expect(drawer).to_be_visible()
+    focus = page.locator("#btn-focus-map")
+    focus.click()
+    expect(focus).to_have_attribute("aria-pressed", "true")
+    export.click()
+    expect(badge).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(badge).to_have_count(0)
+    expect(focus).to_have_attribute("aria-pressed", "true")
+    focus.click()
+    expect(drawer).to_be_visible()
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de',textScale:1.25}})")
+    export.click()
+    menu = page.locator("#export-dropdown-menu")
+    expect(menu).to_be_visible()
+    assert menu.locator("[data-export-fold]").evaluate_all("""items => items.length === 6 && items.every(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2,r.y + r.height / 2));
+    })""")
+    page.keyboard.press("Escape")
+    page.locator("#map-tools-menu > summary").click()
+    last = page.locator("#btn-ruin-home")
+    last.focus()
+    expect(last).to_be_in_viewport()
+    expect(last).to_be_focused()
+
+
+def test_map_controls_and_layer_evidence(atlas_page):
+    page = _open(atlas_page, "dark")
+    _aid(page, "#btn-map-minimap")
+    planet = page.locator("#btn-toggle-planet")
+    mini = page.locator("#btn-map-minimap")
+    expect(planet).to_have_attribute("aria-pressed", "false")
+    expect(mini).to_have_attribute("aria-pressed", "true")
+    _aid(page, "#btn-toggle-planet")
+    expect(mini).to_have_attribute("aria-pressed", "false")
+    expect(planet).to_have_attribute("aria-pressed", "true")
+    page.locator("#map-view-menu > summary").click()
+    page.locator(".world-view-main .view-explain summary").click()
+    page.select_option("#preview-projection", "mercator")
+    expect(page.locator("#map-projection-select")).not_to_have_value("mercator")
+    page.locator(".world-view-detail .view-explain summary").click()
+    expect(page.locator(".world-view-detail output")).to_contain_text("%")
+    page.locator("#map-view-menu > summary").click()
+    page.locator(".map-property-scale").click()
+    facts = page.locator(".scale-facts")
+    for word in ("Source", "Confidence", "Distribution", "52%"):
+        expect(facts).to_contain_text(word)
+    page.keyboard.press("Escape")
+    atlas_page.open_world_tool("btn-map-measure")
+    panel = page.locator("#map-measure-panel")
+    panel.locator(".map-panel-more").click()
+    expect(page.locator(".map-panel-menu")).to_be_visible()
+    page.keyboard.press("Escape")
+    panel.locator(".map-panel-fold").click()
+    expect(panel.locator(".measure-live")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(panel).to_be_hidden()
+    atlas_page.open_world_tool("btn-turn-world")
+    page.locator("#map-turn-reset").click()
+    page.locator(".map-mode-exit").click()
+    expect(page.locator("#map-turn-reset")).to_be_hidden()
+    atlas_page.open_world_tool("btn-add-hotspot")
+    page.locator("#active-map-img").hover()
+    expect(page.locator("#map-mode-position")).to_contain_text(re.compile("[°]"))
+    page.locator("#active-map-img").click()
+    expect(page.locator("#hotspot-link-preview")).not_to_be_empty()
+
+
+def test_cell_handoffs_and_sky_preview(atlas_page):
+    page = _open(atlas_page, "light")
+    atlas_page.open_world_tool("btn-climate-explain")
+    image = page.locator("#active-map-img")
+    box = image.bounding_box()
+    image.click(position={"x": 0.64 * box["width"], "y": 0.33 * box["height"]})
+    expect(page.locator("[data-cell-chronicle]")).to_contain_text("Year 1")
+    expect(page.locator("#cell-inspector").get_by_role("button", name="Open Climate Lab")).to_be_visible()
+    selected = page.evaluate("state.mapSelection.realm")
+    assert selected
+    atlas_page.open_world_tool("btn-political-hierarchy")
+    expect(page.locator("#le-provinces-realm option:checked")).to_have_text(selected)
+    page.locator("#divisions-back").click()
+    expect(page.locator("#tab-studio")).to_be_visible()
+    atlas_page.open_world_tool("btn-planet-advisor")
+    advisor = page.locator("#planet-advisor-panel")
+    expect(advisor).to_contain_text("Patterns to review")
+    advisor.locator("summary").filter(has_text="Check score").click()
+    expect(advisor).to_contain_text("18 per integrity issue")
+    atlas_page.open_world_tool("btn-day-night")
+    preview = page.locator("#sky-observatory")
+    expect(preview).to_contain_text("Preview time leaves the calendar unchanged.")
+    hour = page.locator("#sky-hour")
+    hour.press("End")
+    page.locator("#sky-time-reset").click()
+    expect(hour).to_have_value("0")

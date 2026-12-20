@@ -189,6 +189,68 @@
         }).join('');
         return `<svg class="map-property-histogram" viewBox="0 0 ${bins.length} 1" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>`;
       }
+      // A continuous key is useful even on a static relief sheet. Read
+      // its distribution on demand, from the same field as the ramp.
+      function explainScale(view) {
+        const scale = target?.querySelector?.('.map-property-scale');
+        const doc = target?.ownerDocument;
+        if (!doc || !scale) return;
+        scale.tabIndex = 0;
+        scale.setAttribute('role','button');
+        scale.setAttribute('aria-haspopup','dialog');
+        const more = () => {
+          const read = id => doc.getElementById(id)?.textContent.trim();
+          const card = doc.createElement('div');
+          card.popover = 'auto';
+          card.className = 'scale-facts';
+          card.setAttribute('role','dialog');
+          card.setAttribute('aria-label', t('Map layer legend'));
+          const source = read('active-map-evidence-class') || view.title;
+          const confidence = read('active-map-evidence-limitation') || t('Not recorded');
+          const range = [...scale.querySelectorAll('span')].map(n => n.textContent).join(' – ');
+          card.innerHTML = `<strong>${escape(view.title)} · ${escape(range)}</strong>
+            <p>${escape(t('Source'))} · ${escape(source)}</p>
+            <p>${escape(t('Confidence'))} · ${escape(confidence)}</p>
+            <strong>${escape(t('Distribution'))}</strong><div class="scale-bars"></div>
+            <p class="scale-share"></p>`;
+          const plot = card.querySelector('.scale-bars');
+          const share = card.querySelector('.scale-share');
+          const bar = scale.querySelector('i');
+          const show = () => {
+            if (bar?.firstElementChild) plot.replaceChildren(bar.firstElementChild.cloneNode(true));
+            share.textContent = bar?.getAttribute('aria-label') || t('Not recorded');
+          };
+          show();
+          const observer = new MutationObserver(show);
+          if (bar) observer.observe(bar, {childList:true, attributes:true, attributeFilter:['aria-label']});
+          if (view.id === 'relief' && context.worldId?.() && !bar?.dataset.histogram) {
+            attachHistogram({id:view.id, dynamic:{endpoint:'/api/worlds/' +
+              encodeURIComponent(context.worldId()) + '/dynamic-map'}}, {});
+          }
+          const close = doc.createElement('button');
+          close.type = 'button';
+          close.className = 'btn btn-ghost btn-sm';
+          close.textContent = t('Close');
+          close.onclick = () => card.hidePopover();
+          card.append(close);
+          card.addEventListener('toggle', () => {
+            if (card.matches(':popover-open')) return;
+            observer.disconnect();
+            card.remove();
+          });
+          target.append(card);
+          card.showPopover();
+          close.focus({preventScroll:true});
+        };
+        scale.onclick = more;
+        scale.onkeydown = event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            more();
+          }
+        };
+      }
       function attachHistogram(view, filter) {
         const endpoint = String(view?.dynamic?.endpoint || '').split('?')[0];
         if (!/\/dynamic-map$/.test(endpoint) || !globalThis.fetch) return;
@@ -780,6 +842,7 @@
           target.classList.add('is-interactive', 'is-variant');
           target.classList.remove('hidden');
           if (!active.classes?.length) attachHistogram(view, filter);
+          explainScale(view);
           return;
         }
 
@@ -828,6 +891,7 @@
           target.classList.add('is-interactive', 'is-variant');
           target.classList.remove('hidden');
           if (view.dynamic?.mode === 'scalar') attachHistogram(view, filter);
+          explainScale(view);
           return;
         }
 

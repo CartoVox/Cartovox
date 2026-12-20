@@ -53,6 +53,7 @@
       function composeMapLegendDomain() {
         return window.AtlasMapLegend.create({
           element: elements.mapLayerLegend,
+          worldId: () => state.activeWorldId,
           units: window.AtlasUnits,
           displayUnitNumber: actions.displayUnitNumber,
           escapeHtml: actions.escapeHtml,

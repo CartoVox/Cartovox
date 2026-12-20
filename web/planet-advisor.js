@@ -217,13 +217,20 @@
         </li>`;
       };
 
+      const findings = groups.flatMap(group => group.findings);
+      const consequences = [
+        ['Integrity issues', findings.filter(row => row.status === 'error')],
+        ['Patterns to review', findings.filter(row => row.status !== 'error')],
+      ].filter(([,items]) => items.length).map(([title,items]) =>
+        `<section class="advisor-section"><h4>${escapeHtml(t(title))}</h4>
+          <ul class="advisor-findings">${items.map(checkRow).join('')}</ul></section>`).join('');
       const systems = groups.map(group => `<div class="advisor-system ${group.findings.length ? 'has-findings' : 'is-clear'}">
           <div class="advisor-system-head" data-tip="${escapeHtml(t(group.question))}">
             <strong>${escapeHtml(t(SYSTEM_MESSAGES[group.label] || group.label))}</strong>
             <span>${escapeHtml(group.findings.length ? t('{count} to review', { count: group.findings.length })
               : group.passed.length === 1 ? t('1 check agrees') : t('{count} checks agree', { count: group.passed.length }))}</span>
           </div>
-          ${group.findings.length ? `<ul class="advisor-findings">${group.findings.map(checkRow).join('')}</ul>` : ''}
+
           ${group.limits.length ? `<small class="advisor-limits" data-tip="${escapeHtml(group.limits.map(row => row.message || row.title).join(' '))}">${escapeHtml(group.limits.length === 1 ? t('1 model limit noted') : t('{count} model limits noted', { count: group.limits.length }))}</small>` : ''}
         </div>`).join('');
 
@@ -247,6 +254,9 @@
           <p>${escapeHtml(verdict.text)}</p>
         </div>
         <section class="advisor-section">
+          ${score != null ? `<details><summary>${escapeHtml(t('Check score: {score} out of 100',{score}))}</summary>
+            <p>${escapeHtml(t('A summary of the available checks: 100 less 18 per integrity issue and 5 per pattern to review. Physical accuracy requires independent calibration.'))}</p></details>` : ''}
+          ${consequences}
           <h4 data-i18n="What the ground says">What the ground says</h4>
           ${systems || '<p class="advisor-empty" data-i18n="No health report is saved for this world yet.">No health report is saved for this world yet.</p>'}
         </section>

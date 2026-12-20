@@ -994,6 +994,8 @@
     function setMinimap(on) {
       ensureMinimap();
       if (!mini.card) return;
+      const planet = el('btn-toggle-planet');
+      if (on && planet?.getAttribute('aria-pressed') === 'true') planet.click();
       mini.on = on;
       mini.card.hidden = !on;
       el('btn-map-minimap')?.setAttribute('aria-pressed', String(on));
@@ -2490,7 +2492,8 @@
         if (flat) grid.lines.setOpen(false);
       }
       grid.nodes.size.value = flat ? String(spacing.size) : grid.size[grid.mode];
-      grid.nodes.title.textContent = grid.mode === 'hex' ? t('Hex grid') : t('Square grid');
+      grid.nodes.title.dataset.i18n = grid.mode === 'hex' ? 'Hex grid' : 'Square grid';
+      grid.nodes.title.textContent = t(grid.nodes.title.dataset.i18n);
       grid.nodes.mode.textContent = grid.mode === 'hex' ? t('Squares') : t('Hexes');
       scheduleGridLabels();
       grid.lines?.sync();
@@ -2870,6 +2873,9 @@
       if (!host || !st) return;
       active = true;
       // The resolution line's place is map-dock.js's: the map's top right.
+      el('btn-toggle-planet')?.addEventListener('click', () => {
+        if (mini.on) setMinimap(false);
+      }, true);
       hudButton('btn-map-minimap', 'Minimap', 'The whole world with your view on it')
         ?.addEventListener('click', () => setMinimap(!mini.on));
       hudButton('btn-map-split', 'Split view', 'A second map view, divided where you drag')

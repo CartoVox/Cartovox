@@ -389,6 +389,12 @@
       panel.classList.toggle('is-empty', !good);
       if (!good) {
         node('trade-flows-summary').textContent = `${t('No market in this world trades anything yet.')} ${t('Trade flows show where each good is made and where it sells once the world has towns with markets.')}`;
+        const routes = doc.createElement('button');
+        routes.className = 'btn btn-ghost btn-sm';
+        routes.type = 'button';
+        routes.textContent = t('Trade routes');
+        routes.onclick = () => node('trade-tab-routes')?.click();
+        node('trade-flows-summary').append(' ', routes);
         node('trade-flows-detail').innerHTML = '';
         status('');
         hideOverlay();

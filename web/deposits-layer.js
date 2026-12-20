@@ -415,6 +415,9 @@
             <strong id="deposit-card-name">${escapeHtml(row.label)}</strong></div>
           <button type="button" class="icon-btn" data-deposit-action="close" data-panel-close aria-label="Close deposit card" data-i18n-attrs="aria-label">×</button>
         </div>
+        <p class="deposit-card-reason">${escapeHtml(row.reason.charAt(0).toUpperCase() + row.reason.slice(1))}.</p>
+        <p>${escapeHtml(t('Confidence'))} · ${escapeHtml(row.origin === 'authored'
+          ? t('Author placed') : t('Estimated from geology. Grade describes richness, not certainty.'))}</p>
         ${meaning}
         <div class="deposit-card-chips">
           ${row.origin === 'authored' ? '<span class="deposit-chip" data-i18n="Author placed">Author placed</span>' : ''}
@@ -424,7 +427,6 @@
           <span class="deposit-chip status-${escapeHtml(row.status)}">${escapeHtml(row.worked ? t('worked') : row.status === 'known' ? t('known') : t('undiscovered'))}</span>
         </div>
         ${editor?.cardNotes(row) || ''}
-        <p class="deposit-card-reason">${escapeHtml(row.reason.charAt(0).toUpperCase() + row.reason.slice(1))}.</p>
         <dl class="deposit-card-facts">
           <dt data-i18n="Nearest town">Nearest town</dt><dd>${reach}</dd>
           <dt data-i18n="Where">Where</dt><dd>${escapeHtml(coordinates(row))}${row.offshore ? ` · ${escapeHtml(t('offshore, {depth} m of water', { depth: String(row.depth_m) }))}` : ''}</dd>

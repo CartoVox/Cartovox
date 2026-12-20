@@ -107,7 +107,59 @@
         button.textContent = t(label);
       }
     }
+    let draftFrame, frameControls, opposite;
+    function paintRectangle(event) {
+      if (!draftFrame || !rectangleFirst || opposite) return;
+      const box = draftFrame.parentElement.getBoundingClientRect();
+      const {screenX:x, screenY:y} = rectangleFirst;
+      const {clientX:x2, clientY:y2} = event;
+      Object.assign(draftFrame.style,{
+        left: Math.min(x,x2) - box.left + 'px', top:Math.min(y,y2) - box.top + 'px',
+        width:Math.abs(x2-x) + 'px', height:Math.abs(y2-y) + 'px',
+      });
+    }
+    function clearFrame() {
+      if (draftFrame) draftFrame.parentElement?.removeEventListener('pointermove', paintRectangle);
+      draftFrame?.remove();
+      frameControls?.remove();
+      draftFrame = frameControls = opposite = null;
+    }
+    function beginFrame(point) {
+      const host = doc.getElementById('map-viewport');
+      if (!host?.append || !Number.isFinite(point.screenX)) return;
+      draftFrame = doc.createElement('div');
+      draftFrame.className = 'atlas-frame-outline';
+      frameControls = doc.createElement('div');
+      frameControls.className = 'atlas-frame-actions';
+      const count = doc.createElement('span');
+      count.textContent = '1 / 2';
+      const undo = doc.createElement('button');
+      undo.type = 'button';
+      undo.textContent = t('Undo last point');
+      const finish = doc.createElement('button');
+      finish.type = 'button';
+      finish.textContent = t('Finish');
+      finish.disabled = true;
+      undo.onclick = () => {
+        if (opposite) {
+          opposite = null;
+          finish.disabled = true;
+          count.textContent = '1 / 2';
+          rectangleHint('Atlas: choose opposite corner · Esc cancels');
+        } else {
+          rectangleFirst = null;
+          clearFrame();
+          rectangleButton('Choose first atlas corner');
+          rectangleHint('Atlas: choose first corner · Esc cancels');
+        }
+      };
+      finish.onclick = () => { if (opposite) rectanglePoint(opposite,true); };
+      frameControls.append(count,undo,finish);
+      host.append(draftFrame,frameControls);
+      host.addEventListener('pointermove', paintRectangle);
+    }
     function cancelRectangle(){
+      clearFrame();
       const active = state.atlasRectangleArmed;
       state.atlasRectangleArmed=false;rectangleFirst=null;rectangleWorld=null;rectangleTarget='form';
       if (active) {
@@ -137,10 +189,11 @@
       rectangleHint('Atlas: choose first corner · Esc cancels');
     }
 
-    function rectanglePoint(point) {
+    function rectanglePoint(point, confirmed = false) {
       if (!state.atlasRectangleArmed || rectangleWorld!==state.activeWorldId) {cancelRectangle();return;}
       if(!rectangleFirst){
         rectangleFirst=point;
+        beginFrame(point);
         rectangleButton('Choose opposite atlas corner');
         rectangleHint('Atlas: choose opposite corner · Esc cancels');
         return;
@@ -150,6 +203,17 @@
       if(east-west>180)[west,east]=[east,west];
       if (north.toFixed(4) === south.toFixed(4) || east.toFixed(4) === west.toFixed(4)) {
         rectangleHint('The region needs width and height.');
+        return;
+      }
+      if (frameControls && !confirmed) {
+        opposite = null;
+        paintRectangle({clientX:point.screenX, clientY:point.screenY});
+        opposite = point;
+        rectangleHint('Preview plate');
+        frameControls.firstElementChild.textContent = '2 / 2 · ' +
+          [south,west,north,east].map(n => n.toFixed(1) + '°').join(' ');
+        frameControls.lastElementChild.disabled = false;
+        frameControls.lastElementChild.focus({preventScroll:true});
         return;
       }
       if (rectangleTarget === 'plate') {

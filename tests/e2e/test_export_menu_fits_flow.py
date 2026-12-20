@@ -98,13 +98,28 @@ def test_the_export_menu_fits_without_scrolling(atlas_page):
     }""")
     page.wait_for_function("state.mapPresentation?.projection === 'mercator'", timeout=60_000)
     open_world_export_formats(page)
-    expect(page.locator('#btn-dl-mercator-shown')).to_be_visible()
+    picker = page.locator('#export-projection')
+    expect(picker).to_have_value('btn-dl-mercator-shown')
+    expect(picker).to_contain_text('Mercator (as shown)')
     sizes = page.evaluate("""() => {
       const scroll = document.querySelector('#export-dropdown-menu .export-menu-scroll');
       return {scrollHeight: scroll.scrollHeight, clientHeight: scroll.clientHeight};
     }""")
     assert sizes['clientHeight'] > 0
-    expect(page.locator('#btn-dl-mercator-shown')).to_be_in_viewport()
+    expect(picker).to_be_in_viewport()
+    picker.select_option('btn-dl-robinson')
+    preview = page.locator('.export-projection img')
+    preview.evaluate('img => img.decode()')
+    assert preview.evaluate('img => img.naturalWidth') == 320
+    search = page.locator('#export-search')
+    search.fill('geojson')
+    expect(page.locator('#geojson-features')).to_be_visible()
+    expect(picker).to_be_hidden()
+    search.fill('zzznomatch')
+    expect(page.locator('#export-no-results')).to_be_visible()
+    page.locator('#export-sheet-back').click()
+    open_world_export_formats(page)
+    expect(picker).to_have_value('btn-dl-robinson')
 
 
 @pytest.mark.viewports('desktop', 'compact', reason='intent selection and scrolling use the dock at both widths')
@@ -115,21 +130,55 @@ def test_export_intents_preview_the_world_and_open_the_selected_format(atlas_pag
     menu = page.locator('#export-dropdown-menu')
     intents = menu.locator('.export-intent')
     expect(intents).to_have_count(5)
-    # Two picks per intent, except Play at the table, which since 1.0.2 also
-    # offers the Fantasy Grounds Unity, Owlbear Rodeo and Roll20 packs,
-    # Share and publish (UI audit 2.1): World website, World Bible and the
-    # Spinning globe, and Print a poster, which since 1.1.5 offers the Sea
-    # chart poster between the Large map and the Bound atlas (e1c2d2250).
-    # Game engines and GIS also offers the Layer ZIP.
-    for intent, picks in zip(intents.all(), (3, 4, 5, 3, 2)):
+    for intent, mode in zip(intents.all(), ('poster', 'share', 'table', 'engine', 'backup')):
         intent.locator('summary').click()
-        expect(intent.locator('[data-export-format]:visible')).to_have_count(picks)
         expect(menu.locator('.export-intent[open]')).to_have_count(1)
+        expect(menu.locator('details[name=export-intent] > summary:visible')).to_have_count(0)
+        plan = intent.locator('.export-plan')
+        expect(plan).to_be_visible()
+        if mode == 'table':
+            expect(intent.locator('img')).to_be_visible()
         intent.locator('img').evaluate('image => image.decode()')
+        if mode == 'poster':
+            page.select_option('#export-paper', 'a3')
+            page.select_option('#export-orientation', 'portrait')
+            page.select_option('#export-dpi', '150')
+            expect(plan).to_contain_text('297 × 420 mm · 1754 × 2480 px')
+            expect(plan).to_contain_text('before compression')
+            expect(plan.locator('[data-export-format="btn-dl-atlas-pdf-quick"]')).to_be_visible()
+        elif mode == 'share':
+            expect(plan).to_contain_text('host it')
+            page.select_option('#export-share-audience', 'players')
+            expect(plan.locator('[data-export-format="btn-dl-player-web-map"]')).to_be_visible()
+            expect(plan.locator('[data-export-format="btn-dl-world-website"]')).to_be_hidden()
+        elif mode == 'table':
+            expect(page.locator('#export-table-audience')).to_have_value('players')
+            expect(plan).to_contain_text('GM only')
+            assert 'players=1' in intent.locator('img').get_attribute('src')
+            page.select_option('#export-walls', 'scene')
+            expect(plan).to_contain_text('no walls')
+        elif mode == 'engine':
+            page.select_option('#export-destination', 'mesh')
+            expect(plan.locator('[data-export-format="btn-dl-obj"]')).to_be_visible()
+            page.select_option('#export-destination', 'gis')
+            expect(plan).to_contain_text('degrees')
+        else:
+            expect(plan).to_contain_text('Import project backup')
+            expect(plan).to_contain_text('on disk')
+        menu.locator('.export-menu-scroll').evaluate('s => s.scrollTop = s.scrollHeight')
+        expect(menu.locator('#export-sheet-back')).to_be_in_viewport()
+        menu.locator('#export-sheet-back').click()
+        expect(intent.locator('summary')).to_be_focused()
     play = menu.get_by_role('menuitem', name='Play at the table', exact=True)
     play.click()
+    page.select_option('#export-grid', 'square')
+    page.select_option('#export-units', 'mi')
+    page.locator('#export-intent-table').locator('xpath=ancestor::details[1]').locator('input').fill('100')
     menu.locator('[data-export-format="btn-dl-hexcrawl"]').click()
     expect(page.locator('#hexcrawl-modal')).to_be_visible()
+    expect(page.locator('#hexcrawl-players')).to_be_checked()
+    expect(page.locator('#hexcrawl-grid')).to_have_value('square')
+    expect(page.locator('#hexcrawl-size')).to_have_value('160.934')
     expect(menu).to_be_hidden()
 
 
@@ -142,8 +191,15 @@ def test_globe_shortcuts_download_real_geopackage_and_tabletop_files(atlas_page)
         if not page.locator("#export-dropdown-menu").is_visible():
             page.locator("#btn-export-dropdown").click()
         shortcut = page.locator(f'[data-export-format="btn-dl-{key}"]')
-        if not shortcut.is_visible():
-            shortcut.locator("xpath=ancestor::details[1]/summary").click()
+        if page.locator('#export-sheet-back').is_visible():
+            page.locator('#export-sheet-back').click()
+        if key == "gpkg":
+            page.locator('#export-intent-engine').click()
+            page.select_option('#export-destination', 'gis')
+        else:
+            page.locator('#export-intent-table').click()
+            page.select_option('#export-table-audience', 'author')
+            page.select_option('#export-platform', key.split('-')[0])
         with page.expect_download(timeout=60000) as download:
             shortcut.click()
         assert download.value.suggested_filename.endswith(suffix)

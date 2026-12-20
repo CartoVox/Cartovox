@@ -112,6 +112,8 @@
     const tool = control('kind');
     const note = control('note');
     const show = control('show');
+    const opacity = control('opacity');
+    opacity?.addEventListener('input', () => { canvas.style.opacity = String(opacity.value / 100); });
     const include = control('export');
     const undo = control('undo');
     const redo = control('redo');

@@ -688,6 +688,7 @@
                   && doc.activeElement === section) revealSection(section);
             });
           }
+          void showChronicleDate(worldId);
           if (options.explainClimate) {
             await explainClimate(lat, lon);
             // The explanation grows the panel above whatever was revealed,
@@ -831,6 +832,24 @@
           : '';
       }
 
+      async function showChronicleDate(worldId) {
+        const link = elements.cellInspectorBody?.querySelector?.('[data-cell-chronicle]');
+        if (!link) return;
+        let history = state.historicalMapData;
+        if (history?.worldId !== worldId) {
+          try {
+            const reply = await fetchRequest('/api/worlds/' + encodeURIComponent(worldId) + '/historical-map');
+            if (!reply.ok) return;
+            history = await reply.json();
+          } catch { return; } // Keep the timeline link available.
+        }
+        if (!link.isConnected || state.activeWorldId !== worldId) return;
+        const era = history.eras?.find(row => row.id === history.active_era_id) || history.eras?.[0];
+        const year = state.chronicleYear ?? era?.start_year;
+        const date = Number.isFinite(year) ? t('Year {year}', {year}) : era?.year_label;
+        if (date) link.textContent = t('Chronicle') + ' · ' + date + ' ↗';
+      }
+
       function renderCell(data, options = {}) {
         // Drawn in the reader's language; the caller keeps the answer as sent.
         data = sayAll(data);
@@ -845,6 +864,10 @@
         const hazards = hazardRows(data.hazards || {});
         const civ = data.civilization || {};
         if (activeCoordinates) activeCoordinates.name = civ.settlement?.name || '';
+        if (activeCoordinates) {
+          state.mapSelection = {lat:activeCoordinates.latitude, lon:activeCoordinates.longitude,
+            mark:state.mapSelection?.mark || null, realm:civ.realm};
+        }
         const d = data.domestication || null;
         const f = data.fantasy || {};
         const isWater = s.kind === 'water';
@@ -963,6 +986,10 @@
           ${placeRow ? `<section class="cell-place" id="cell-section-place" tabindex="-1">
             <h4>${escapeHtml(t(civ.settlement.tier || 'Settlement'))} · ${escapeHtml(civ.settlement.name || '')}</h4>
             ${placeRow}</section>` : ''}
+          <button type="button" class="text-btn" data-open-tab="chronicle" data-cell-chronicle>
+            ${escapeHtml(t('Chronicle'))} · ${escapeHtml(Number.isFinite(state.chronicleYear)
+              ? t('Year {year}', {year:state.chronicleYear}) : t('Timeline'))} ↗
+          </button>
           ${summaryHtml}
           ${options.explainClimate ? climateExplanation : ''}
           ${cellGroup('why', 'Why here?', 'The evidence for what is here', renderWhyHere(data), groups)}
@@ -1311,6 +1338,14 @@
           + renderLevers(data.levers)
           + '<div id="cell-why-extra"></div>'
           + `<p class="cell-grid-note">${escapeHtml(data.method || '')}</p>`;
+        const lab = doc.createElement?.('button');
+        if (lab) {
+          lab.type = 'button';
+          lab.className = 'text-btn';
+          lab.textContent = t('Open Climate Lab');
+          lab.addEventListener('click', () => doc.getElementById('btn-climate-lab')?.click());
+          target.append(lab);
+        }
         wireLevers(target, data.levers);
       }
 

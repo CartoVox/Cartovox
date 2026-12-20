@@ -20,7 +20,7 @@
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
-  function create({getWorld, fetch = root.fetch.bind(root)}) {
+  function create({getWorld, getSelection, fetch = root.fetch.bind(root)}) {
     const $ = id => document.getElementById(`voxel-${id}`);
     const dialog = $('dialog'), stage = $('stage');
     let canvas = $('canvas');
@@ -775,6 +775,11 @@
       // not a globe's degrees.
       region = !world.flat_world && point && Number.isFinite(degrees)
         ? { lat: point.lat, lon: point.lon, span: Math.min(180, Math.max(5, degrees)) } : null;
+      const selected = getSelection?.();
+      if (!world.flat_world && !point && selected?.worldId === world.id
+          && Number.isFinite(selected.latitude) && Number.isFinite(selected.longitude)) {
+        region = {lat:selected.latitude, lon:selected.longitude, span:Number($('span').value)};
+      }
       if ($('surface').value === 'planet' && (world.flat_world || region)) $('surface').value = 'smooth';
       $('world-name').textContent = region && reading?.name ? reading.name : world.name || t('Saved world');
       $('rotate').checked = false;

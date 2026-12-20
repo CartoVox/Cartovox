@@ -374,8 +374,19 @@
           return true;
         } catch (error) {
           working?.remove?.();
-          announceInteraction('failed', t('Could not export {name}', { name: filename }),
+          const notice = announceInteraction('failed', t('Could not export {name}', { name: filename }),
             error?.message || String(error), 'Try again; if it keeps failing, report it from Help.');
+          if (notice?.firstElementChild && address.includes('/export/')) {
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn btn-ghost btn-sm';
+            retry.textContent = t('Retry');
+            retry.addEventListener('click', () => {
+              notice.remove();
+              openAppFile(address, target);
+            }, {once:true});
+            notice.firstElementChild.append(retry);
+          }
           return false;
         }
       }
