@@ -1439,20 +1439,20 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         crop_reached = _dilate(masks["water"] | changed, 2)
         crop_readings = None if crop is None else fresh_readings()
 
-        def settle_cropped(ground):
+        def settle_cropped(ground, trial_land, trial_climate, fans):
             from .hydrology import shield_scale
             water = Hydrology(
-                crop.grid, cfg, crop.cut(ground), crop.cut(read_land),
-                crop.cut(first_clim.precip_annual), crop.cut(first_clim.temp_annual),
-                climate=crop.view(first_clim), glaciation=crop.view(glacial),
+                crop.grid, cfg, crop.cut(ground), crop.cut(trial_land),
+                crop.cut(trial_climate.precip_annual), crop.cut(trial_climate.temp_annual),
+                climate=crop.view(trial_climate), glaciation=crop.view(glacial),
                 tectonics=crop.view(saved.tec),
                 sealed=None if sealed is None else crop.cut(sealed),
                 terrain_protection=crop.view(wear_protection))
             if getattr(saved.tec, "craton_field", None) is not None:
-                water.shield_scale = shield_scale(saved.tec, read_land)
+                water.shield_scale = shield_scale(saved.tec, trial_land)
             water.delta_requests = [{**row, "mask": crop.cut(row["mask"])}
                                     for row in requested_deltas]
-            water.built_deltas = []
+            water.built_deltas = fans
             water.estuary_mouths = []
             (water.local_soil_readings, water.local_lake_readings, water.local_annual_routing,
              water.local_seasonal_routing, water.local_drainage_routing) = crop_readings
@@ -1468,7 +1468,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             # last ground is handed back. Its readers only read it.
             if settled_last and np.array_equal(settled_last[0], ground):
                 return settled_last[1]
-            settled = None if crop is None else settle_cropped(ground)
+            settled = None if crop is None else settle_cropped(
+                ground, read_land, first_clim, [])
             if settled is None:
                 settled = hydrology(ground, read_land, first_clim, []).settle_lakes()
             settled_last[:] = [np.array(ground, copy=True), settled]
@@ -1843,8 +1844,15 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
              f"the edit's sand, coast and air reach ({deposits_record['cells_built_again']} "
              "built again); every other stands as the sea built it")
         laid = deposit_edited = deposit_saved = None
+
+    # On a whole-grid trial the late cuts change slopes, but leave the
+    # source climate, ice and land alone, as in override._simulate_water.
+    from .hydrology import SourceMemo
+    final_sources = SourceMemo()
+
     def final_water(height):
         water = hydrology(height, land, clim, built_deltas)
+        water.source_memo = final_sources
         if saved_drainage is not None:
             water.local_drainage_routing = saved_drainage
         return water
@@ -1856,6 +1864,17 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
 
     def settle_final(height):
         nonlocal settled
+        # A reopened late channel usually cuts again. In that case none
+        # of a world solve here would survive to the river pass. Try the
+        # edited basins on the final rain first, including their deltas.
+        # Otherwise keep the usual single solve for both outlets and rivers.
+        if (crop is not None and (within & late_incised & ~late_held).any()
+                and not (within & ~crop_reached).any()):
+            fans = crop.deltas(built_deltas)
+            if fans is not None:
+                trial = settle_cropped(height, land, clim, fans)
+                if trial is not None:
+                    return trial
         settled = final_water(height)
         settled.fill_depressions()
         return settled.settle_lakes()
@@ -1904,6 +1923,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         del hyd.local_descent
     # Reuse belongs to the outlet passes, not the published hydrology or
     # its checkpoint. Release it before the remaining ground stages peak.
+    del hyd.source_memo, final_sources
     del hyd.local_soil_readings, hyd.local_lake_readings
     del hyd.local_annual_routing, hyd.local_seasonal_routing, hyd.local_drainage_routing
     soil_readings.clear()

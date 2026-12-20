@@ -186,3 +186,16 @@ def test_erosion_replays_both_halves_when_the_crop_exposes_an_enclosed_basin(mon
     with worker_limit(1), pytest.raises(RuntimeError, match="unrelated erosion failure"):
         wear(grid, cfg, height, delta, height, land, footprint, crop=crop)
     assert grids == [crop.grid, crop.grid]
+
+
+def test_final_outlet_trial_keeps_whole_distributaries_across_the_date_line():
+    grid = _grid()
+    crop = Crop(grid, 15, 45, np.r_[100:120, 0:20])
+    apex = 30 * grid.w + 119
+    mouth = 30 * grid.w
+    fan = dict(apex=apex, mouth=mouth, cells=[mouth, mouth + 1],
+               approach=[apex - 2, apex - 1], form="river")
+    assert crop.deltas([dict(apex=10, mouth=11, cells=[11]), fan]) == [
+        dict(apex=619, mouth=620, cells=[620, 621], approach=[617, 618], form="river")]
+    assert crop.deltas([dict(fan, approach=[apex - 19])]) is None
+    assert crop.deltas([dict(fan, cells=[mouth, mouth + 20])]) is None

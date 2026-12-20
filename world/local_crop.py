@@ -232,6 +232,31 @@ class Crop:
 
     # -- the lakes it settles, on the world's cells ------------------------
 
+    def deltas(self, fans):
+        """Distributaries for an outlet trial, with indices local to this grid.
+
+        Include the upstream approach as well as the fan itself. Splitting
+        either at the crop boundary can redirect the inflow, so in that
+        case hand the trial back to the whole grid.
+        """
+        if not fans:
+            return []
+        index = np.full(self.edge.size, -1, dtype=np.int64)
+        index[self.flat] = np.arange(self.flat.size)
+        result = []
+        for fan in fans:
+            cells = [int(fan["apex"]), int(fan["mouth"]), *fan["cells"]]
+            count = len(cells)
+            cells.extend(fan.get("approach") or [])
+            local = index[cells]
+            if (local < 0).all():
+                continue
+            if (local < 0).any() or self.edge[cells].any():
+                return None
+            result.append(dict(fan, apex=int(local[0]), mouth=int(local[1]),
+                               cells=local[2:count].tolist(), approach=local[count:].tolist()))
+        return result
+
     def settled(self, water, reached: np.ndarray):
         """The settled lakes of ``water`` (a Hydrology settled on the crop)
         on the world's cells: ``lake_nodes`` and ``lake_routing``, as
