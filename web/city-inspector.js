@@ -14,6 +14,7 @@ import {ui} from './city-tools-overlay.js';
 import {STAMP_KINDS,STAMP_SHAPES,stampFootprint} from './cartovox-city-plots.js';
 import {STAMP_KIND_LABELS,STAMP_SHAPE_LABELS} from './city-tools-plot.js';
 import {wealthAt} from './cartovox-city-wealth.js';
+import {layoutsFor,layoutIcon} from './cartovox-city-compounds.js';
 import {LABEL_FACES,roleCapMm} from './cartovox-city-art-styles.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
@@ -169,17 +170,50 @@ export function createInspector(container,ctx){
   heading(nameOf(item.id)||t(kind?.label||'Landmark'),kind?t(kind.label):null);
   nameField(item.id,t('Landmark name'));
   container.append(ui.field(t('Landmark'),ui.select(LANDMARK_KINDS.map(k=>({id:k.id,label:t(k.label)})),item.kind,v=>set('landmarks',item.id,{kind:v},t('Change a landmark')))));
+  layoutRow(item);
   actions(ui.button(t('Delete'),()=>remove('landmarks',item.id,t('Delete a landmark')),{kind:'btn-ghost city-danger'}));
  }
 
+ /* A great house's or a temple's layout (cartovox-city-compounds.js): a row of icons,
+    each drawn from the layout's own buildings, its name in its tooltip. */
+ function layoutRow(item){
+  const layouts=layoutsFor(item.kind);
+  if(!layouts.length)return;
+  const current=layouts.some(l=>l.id===item.layout)?item.layout:layouts[0].id;
+  const row=document.createElement('div');
+  row.className='city-layouts';row.setAttribute('role','group');row.setAttribute('aria-label',t('Layout'));
+  for(const layout of layouts){
+   const button=document.createElement('button');
+   button.type='button';button.className='btn btn-ghost';button.dataset.layout=layout.id;
+   button.title=t(layout.label);button.setAttribute('aria-label',t(layout.label));
+   button.setAttribute('aria-pressed',String(layout.id===current));
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+   for(const ring of layoutIcon(item.kind,layout.id)){
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d','M'+ring.map(p=>p.join(' ')).join('L')+'Z');
+    svg.append(path);
+   }
+   button.append(svg);
+   button.addEventListener('click',()=>{
+    if(layout.id!==current)set('landmarks',item.id,{layout:layout.id},t('Change the layout'));
+   });
+   row.append(button);
+  }
+  const wrap=document.createElement('div');wrap.className='city-field';
+  wrap.append(Object.assign(document.createElement('span'),{textContent:t('Layout')}),row);
+  container.append(wrap);
+ }
+
  /* What a terrain edit is called: drawn or filled water by its kind, else its tool. */
- const waterKind=item=>t(WATER_KINDS.find(k=>k.id===item.kind)?.label||'Lake');
+ const LIQUID_LAKES={lava:'Lava lake',acid:'Acid lake',magic:'Magic lake'};
+ const waterKind=item=>t(LIQUID_LAKES[item.liquid]||WATER_KINDS.find(k=>k.id===item.kind)?.label||'Lake');
  const isStanding=item=>item.op==='water'||item.op==='fill';
  const editName=item=>nameOf(item.id)||(isStanding(item)?waterKind(item):t(TERRAIN_OP[item.op]?.label||'Terrain'));
 
  function terrain(item){
   const op=TERRAIN_OP[item.op];
-  heading(editName(item),isStanding(item)?t(op.label):t('A change to the ground'));
+  heading(editName(item),item.op==='fill'?t(op.label):item.op==='water'?null:t('A change to the ground'));
   const rows=[];
   if(item.polygon)rows.push([t('Area'),km2(ringArea(item.polygon))]);
   if(item.line)rows.push([t('Length'),metres(lineLength(item.line))]);
@@ -222,7 +256,7 @@ export function createInspector(container,ctx){
    button.setAttribute('aria-pressed',String(sel?.kind==='terrainEdits'&&sel.id===edit.id));
    const name=document.createElement('span');name.textContent=t('{number}. {edit}',{number:index+1,edit:editName(edit)});
    const meta=document.createElement('small');
-   meta.textContent=isStanding(edit)?t(TERRAIN_OP[edit.op].label):edit.polygon?km2(ringArea(edit.polygon)):edit.line?metres(lineLength(edit.line)):edit.radius?metres(edit.radius):'';
+   meta.textContent=edit.op==='fill'?t(TERRAIN_OP[edit.op].label):edit.polygon?km2(ringArea(edit.polygon)):edit.line?metres(lineLength(edit.line)):edit.radius?metres(edit.radius):'';
    button.append(name,meta);
    button.addEventListener('click',()=>{
     editor.select({kind:'terrainEdits',id:edit.id});

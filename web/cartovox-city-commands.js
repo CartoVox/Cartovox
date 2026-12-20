@@ -36,13 +36,15 @@
 import {divideTown,inlineRunner,moveShortfall,finishHeader,districtEntry,assembleCity,recipeKey} from './cartovox-city.js';
 import {editUse,followPremises} from './cartovox-city-premises.js';
 import {buildingPlace,selectChunk,featureId,ringOf,decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
-import {convexHull,segmentIntersect,area,bbox,pointInRing,centroid,ringsOverlap,dist} from './cartovox-settlement-geom.js';
+import {convexHull,segmentIntersect,area,bbox,pointInRing,centroid,ringsOverlap,dist,distToSegment} from './cartovox-settlement-geom.js';
 import {streetClearance} from './cartovox-settlement-locked-streets.js';
+import * as Det from './cartovox-settlement-math.js';
 import {isObjectMark} from './cartovox-city-layout.js';
 import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
 import {fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
 import {cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
-import {PLOT_COMMANDS,stampFootprint,editPlot,ensurePeople,chunkPeople} from './cartovox-city-plots.js';
+import {PLOT_COMMANDS,editPlot,ensurePeople,chunkPeople} from './cartovox-city-plots.js';
+import {compoundParts} from './cartovox-city-compounds.js';
 const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** The commands apply() takes, by `type`. */
@@ -224,7 +226,7 @@ function refreshTotals(header){
  * serials, or null when the district has none.
  */
 export function lockedFeatures(doc,district){
- const pinned=new Set([...(doc.header.author?.locks||[]),...Object.values(doc.header.plan.placements||{})]);
+ const pinned=new Set([...(doc.header.author?.locks||[]),...Object.values(doc.header.plan.placements||{}).flatMap(placedIds)]);
  const locks=[...pinned].map(parseFeatureId).filter(ref=>ref&&ref.district===district&&(ref.cls==='streets'||ref.cls==='buildings'));
  const bytes=doc.chunks.get(district);
  if(!locks.length||!bytes)return null;
@@ -298,10 +300,15 @@ function insideRing(x,y,ring){
 function relocateLocks(doc,specs,refilled,fixed=()=>false){
  const explicit=new Set(doc.header.author?.locks||[]);
  const sites=Object.entries(doc.header.plan.placements||{}),placements={};
- const locks=new Set([...explicit,...sites.map(([,feature])=>feature)]),out=new Map(),ids=[],receive=new Set();
+ const locks=new Set([...explicit,...sites.flatMap(([,feature])=>placedIds(feature))]),out=new Map(),ids=[],receive=new Set();
  const bind=(from,to)=>{
   if(explicit.has(from))ids.push(to);
-  for(const [site,id] of sites)if(id===from)placements[site]=to;
+  for(const [site,id] of sites){
+   if(!placedIds(id).includes(from))continue;
+   // A compound keeps its list: each of its buildings follows to its new id.
+   if(Array.isArray(id))placements[site]=(placements[site]||id).map(x=>x===from?to:x);
+   else placements[site]=to;
+  }
  };
  // A district the author locked is kept as it is: it takes in no features.
  const bounded=specs.filter(s=>Array.isArray(s.boundary)&&s.boundary.length>=3&&!fixed(s.district));
@@ -401,12 +408,33 @@ function changes(before,after){
  return changed;
 }
 
+/* The buildings a placed landmark stands as: its one footprint, or the parts of the
+   layout the author chose for a great house or a temple (cartovox-city-compounds.js). */
 function markShape(mark){
- const church=['church','cathedral','temple','chapel','abbey','monastery','mosque','shrine'].includes(mark.kind);
- const shape=church?'cross':mark.kind==='mansion'?'ell':'rectangle';
- return {shape,kind:church?'church':mark.kind==='market'?'inn':'hall',
-  ring:stampFootprint(shape,mark.point,mark.size||({mansion:36,barracks:44}[mark.kind]||24),mark.angle||0)};
+ const parts=compoundParts(mark,mark.size||({mansion:36,barracks:44}[mark.kind]||24));
+ return {parts,rings:parts.map(p=>p.ring)};
 }
+/* The water a district is filled round: standing water as drawn, and a river or canal
+   drawn as a line as the strip of its own width, so a district planned again keeps its
+   blocks and squares off it. */
+export function waterRings(water){
+ const out=[];
+ for(const b of water||[]){
+  if(b.polygon){out.push(b.polygon);continue;}
+  const line=b.centreline;
+  if(!Array.isArray(line)||line.length<2||!(b.width_m>0))continue;
+  const half=b.width_m/2,left=[],right=[];
+  for(let i=0;i<line.length;i++){
+   const a=line[Math.max(0,i-1)],c=line[Math.min(line.length-1,i+1)],dx=c[0]-a[0],dy=c[1]-a[1],l=Det.hypot(dx,dy)||1;
+   left.push([line[i][0]-dy/l*half,line[i][1]+dx/l*half]);
+   right.push([line[i][0]+dy/l*half,line[i][1]-dx/l*half]);
+  }
+  out.push([...left,...right.reverse()]);
+ }
+ return out;
+}
+/* A site's placed buildings: one feature id, or a compound's list of them. */
+const placedIds=value=>Array.isArray(value)?value:value?[value]:[];
 function touches(box,ring,pad=0){
  const {x0,y0,x1,y1}=bbox(ring);
  return meets(box,[x0-pad,y0-pad,x1+pad,y1+pad]);
@@ -438,7 +466,7 @@ async function fillWard(doc,d,chunk,settings,runner){
  const spec={district:d.id,boundary,seed:settings.seed??d.seed,recipe:doc.header.recipe,
   edges:boundary.map(()=>1),ports:[],centre:centroid(boundary),density:settings.density??d.density??1,
   type:settings.type||d.type,pattern:settings.pattern||d.pattern,people:d.people_asked??d.people,
-  water:doc.terrain.water.map(b=>b.polygon).filter(Boolean),plazas:doc.header.intent.plazas.filter(p=>pointInRing(p.point,boundary)),
+  water:waterRings(doc.terrain.water),plazas:doc.header.intent.plazas.filter(p=>pointInRing(p.point,boundary)),
   landmarks:doc.header.intent.landmarks.filter(m=>!isObjectMark(m)&&pointInRing(m.point,boundary))};
  const held=heldPlan(doc,d,chunk);
  const fill=await refill(runner,spec,doc,held);
@@ -527,11 +555,11 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
   wards.reduce((a,b)=>dist(point,centroid(a.boundary))<=dist(point,centroid(b.boundary))?a:b);
  const placements=plan.placements||{};
  const sites=delta.landmarks.map(({id,now})=>{
-  const gone=parseFeatureId(placements[id]);
+  const gone=placedIds(placements[id]).map(parseFeatureId).filter(Boolean);
   delete placements[id];
-  return {id,gone,...(now&&!isObjectMark(now)?{...markShape(now),owner:owner(now.point).id}:{})};
+  return {id,gone,...(now&&!isObjectMark(now)?{...markShape(now),owner:owner(now.point).id}:{rings:[]})};
  });
- for(const id of Object.values(placements))locks.add(id);
+ for(const id of Object.values(placements).flatMap(placedIds))locks.add(id);
  const squares=intent.plazas.map(p=>({...p,ring:intentSquareRing(p)}));
  if(delta.plazas.length||squares.length&&sites.length)plan.squares=squares.map(p=>({...p,
   furniture:squareFurniture(p,{landmarks:intent.landmarks,population:header.population.target})}));
@@ -541,9 +569,13 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
  if(delta.arterials.length||delta.plazas.length)await townRoads(next,runner);
  const changed=wards.filter(d=>force.has(d.id)||delta.districts.some(q=>q.id===d.id)||
   delta.ground.some(box=>meets(box,d.bbox))||patches.some(p=>touches(d.bbox,p.polygon))||
-  sites.some(m=>m.owner===d.id||m.gone?.district===d.id||m.ring&&touches(d.bbox,m.ring))||
+  sites.some(m=>m.owner===d.id||m.gone.some(g=>g.district===d.id)||m.rings.some(ring=>touches(d.bbox,ring)))||
   changedSquares.some(s=>touches(d.bbox,s.ring))||
   streets.some(r=>touches(d.bbox,r.points,8)));
+ // A drawn river's grid cells are coarser than its banks: a building is measured
+ // against its line, so none keeps a corner in the water.
+ const drawnRivers=next.terrain.water.filter(w=>w.source==='authored'&&w.centreline?.length>=2&&w.width_m>0);
+ const inDrawnRiver=p=>drawnRivers.some(w=>{for(let k=1;k<w.centreline.length;k++)if(distToSegment(p,w.centreline[k-1],w.centreline[k])<w.width_m/2)return true;return false;});
  let done=0;
  for(const d of changed){
   const settings=intent.districts.find(x=>x.id===d.id)||{};
@@ -564,15 +596,16 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
   // painted sites open. A small edit need only clear its own site.
   const roads=redraw?intent.arterials:streets;
   const outlines=redraw?intent.districts.filter(p=>p.polygon&&p.id!==d.id):patches;
-  c=clearSite(c,locks,d.people,(i,ring)=>sites.some(m=>m.gone?.district===d.id&&m.gone.serial===c.buildings.serial[i]||
-    m.ring&&intersected(ring,m.ring))||(redraw?squares:changedSquares).some(s=>intersected(ring,s.ring))||
+  c=clearSite(c,locks,d.people,(i,ring)=>sites.some(m=>m.gone.some(g=>g.district===d.id&&g.serial===c.buildings.serial[i])||
+    m.rings.some(r=>intersected(ring,r)))||(redraw?squares:changedSquares).some(s=>intersected(ring,s.ring))||
    outlines.some(p=>intersected(ring,p.polygon))||
    roads.some(r=>streetClearance(ring,{properties:{width:r.width||12},geometry:{coordinates:r.points}})<0)||
-   delta.ground.length&&next.terrain.isWet(centroid(ring)));
+   delta.ground.length&&(next.terrain.isWet(centroid(ring))||ring.some(inDrawnRiver)));
   for(const m of sites)if(m.owner===d.id){
    ensurePeople(c,d.people);
-   const added=editPlot(c,{type:'stamp-building',...m},{locks});
-   placements[m.id]=added.created[0];
+   const ids=[];
+   for(const part of m.parts)ids.push(...editPlot(c,{type:'stamp-building',...part},{locks}).created);
+   placements[m.id]=ids.length===1?ids[0]:ids;
   }
   const bytes=encodeChunk(c);
   if(!sameBytes(b,bytes)){
@@ -597,7 +630,7 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
    seed:p.seed??header.seed,recipe:header.recipe,type:p.type||'residential',density:p.density??1,
    pattern:p.pattern||'grid',people:Math.round(area(boundary)*header.population.target/
     Math.max(1,wards.reduce((n,d)=>n+area(d.boundary),0))),
-   water:next.terrain.water.map(b=>b.polygon).filter(Boolean)};
+   water:waterRings(next.terrain.water)};
   const fill=await runner.fill(spec);
   const prior=doc.header.plan.districts.find(d=>d.id===p.id);
   plan.districts.push(districtEntry(spec,fill,{revision:(prior?.revision??-1)+1}));
