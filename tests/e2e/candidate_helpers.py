@@ -400,17 +400,11 @@ def build_chosen(atlas_page, page, data, searched, structural, seed):
     world_id = page.evaluate("id => window.AtlasWorldFolder.current(id)", world_id)
     page.wait_for_function("id => state.activeWorldId === id", arg=world_id,
                            timeout=60_000)
-    # The first map can now be the published Sketch. Read the promise
-    # from the settled Quick world and let its writer finish before the
-    # journey releases the Library to the next test.
-    if payload.get("progressive"):
-        page.wait_for_function("""async id => {
-            const reply = await fetch(`/api/worlds/${encodeURIComponent(id)}/publication`,
-                                      {cache: 'no-store'});
-            if (!reply.ok) return false;
-            const progress = await reply.json();
-            return !progress.refining && progress.state === 'complete';
-        }""", arg=world_id, timeout=BUILD_TIMEOUT, polling=1000)
+    # Opening the Sketch and publishing Quick are separate events. The
+    # fixture's short cleanup drain is for stray writes, not a second
+    # simulation. Give this journey's own writer the normal build budget.
+    from e2e.library_state import drain_library_writers
+    drain_library_writers(timeout=BUILD_TIMEOUT / 1000)
     # The saved world kept the card's promise and says which of it held.
     promise = page.evaluate(
         "id => fetch(`/api/worlds/${id}`).then(response => response.json())"
