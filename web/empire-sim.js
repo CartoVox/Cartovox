@@ -4123,22 +4123,30 @@ function bindUI() {
   });
   const expDrag = $("chronicle-exp-drag");
   if (expDrag) {
+    const modal = $("chronicle-explorer");
     let dragState = null;
+    // Keep the close and export buttons reachable after a move, a resize
+    // or a change to the size of the host workspace.
+    function placeExplorer(left, top) {
+      modal.style.left = `${Math.max(8, Math.min(innerWidth - modal.offsetWidth - 8, left))}px`;
+      modal.style.top = `${Math.max(8, Math.min(innerHeight - modal.offsetHeight - 8, top))}px`;
+    }
+    function fitExplorer() {
+      const rect = modal.getBoundingClientRect();
+      if (rect.width && (rect.right > innerWidth || rect.bottom > innerHeight)) {
+        placeExplorer(rect.left, rect.top);
+      }
+    }
+    new ResizeObserver(fitExplorer).observe(modal);
+    window.addEventListener("resize", fitExplorer);
     expDrag.addEventListener("pointerdown", (e) => {
       if (e.target.closest("button")) return;
-      const modal = $("chronicle-explorer");
       const rect = modal.getBoundingClientRect();
-      modal.style.transform = "none";
-      modal.style.left = `${rect.left}px`;
-      modal.style.top = `${rect.top}px`;
       dragState = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
       expDrag.setPointerCapture(e.pointerId);
     });
     expDrag.addEventListener("pointermove", (e) => {
-      if (!dragState) return;
-      const modal = $("chronicle-explorer");
-      modal.style.left = `${Math.max(8, Math.min(window.innerWidth - 120, e.clientX - dragState.dx))}px`;
-      modal.style.top = `${Math.max(8, Math.min(window.innerHeight - 80, e.clientY - dragState.dy))}px`;
+      if (dragState) placeExplorer(e.clientX - dragState.dx, e.clientY - dragState.dy);
     });
     expDrag.addEventListener("pointerup", (e) => {
       if (!dragState) return;

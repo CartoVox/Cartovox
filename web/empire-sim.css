@@ -263,8 +263,10 @@ body.empire-sim-page {
 .empire-sim-page #chronicle-explorer {
   position: fixed;
   top: 64px;
-  left: min(310px, 10vw);
+  left: clamp(20px, 50vw - 430px, 310px);
   width: min(860px, calc(100vw - 40px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   height: min(640px, calc(100vh - 90px));
   min-width: min(520px, calc(100vw - 20px));
   min-height: 360px;

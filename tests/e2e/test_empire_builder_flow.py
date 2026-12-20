@@ -23,6 +23,7 @@ def _year(frame):
 
 def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     page = atlas_page.page
+    assert page.evaluate("typeof window.AtlasEmbeddedPages") == "undefined"
     atlas_page.open_fixture_world()
     world = atlas_page.server.data_root / "worlds" / FIXTURE_ID
     before = _hashes(world)
@@ -84,8 +85,9 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
         frame.locator("#btn-exp-csv").click()
     with download.value.path().open(encoding="utf-8-sig") as stream:
         header, row = list(csv.reader(stream))[:2]
-    assert header[:3] == ["Jahr", "Art", "Titel"]
+    assert header == ["Jahr", "Art", "Titel", "X-Koordinate", "Y-Koordinate", "Reichs-IDs"]
     assert row[1] == "Krieg"
+    expect(frame.locator("#btn-exp-close")).to_be_in_viewport(ratio=0.99)
     frame.locator("#btn-exp-close").click()
     page.evaluate("l => window.atlasAppSettings.set({appearance:{language:l}})", "en")
     frame.wait_for_function("document.documentElement.lang === 'en'")

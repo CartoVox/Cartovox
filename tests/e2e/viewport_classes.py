@@ -110,6 +110,7 @@ LAYOUT = frozenset({
     "test_lexicon_import_flow.py",
     "test_map_location_flow.py",
     "test_edit_world_setup_flow.py",
+    "test_empire_builder_flow.py",
     "test_workspace_profiles_flow.py",
     "test_vector_map_flow.py",
     "test_body_maps_flow.py",
