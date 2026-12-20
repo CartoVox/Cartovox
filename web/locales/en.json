@@ -20984,6 +20984,8 @@
     "Picture {width} × {height} px; set a VTT's hex grid to {hex} px (pointy-top, odd rows shifted east).": "Picture {width} × {height} px; set a VTT's hex grid to {hex} px (pointy-top, odd rows shifted east).",
     "Picture {width} × {height} px; set a VTT's square grid to {hex} px (squares).": "Picture {width} × {height} px; set a VTT's square grid to {hex} px (squares).",
     "Picture · GPU map is off": "Picture · GPU map is off",
+    "Picture · Large GPU view too slow.": "Picture · Large GPU view too slow.",
+    "Picture · Large GPU view too slow. One retry pending.": "Picture · Large GPU view too slow. One retry pending.",
     "Picture · Software graphics in Auto": "Picture · Software graphics in Auto",
     "Picture · This view needs picture tiles": "Picture · This view needs picture tiles",
     "Picture · WebGL or map data unavailable": "Picture · WebGL or map data unavailable",

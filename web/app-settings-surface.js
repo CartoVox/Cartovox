@@ -672,6 +672,8 @@
         case 'gpu': line.textContent = t('GPU · WebGL 2'); break;
         case 'software': line.textContent = t('Picture · Software graphics in Auto'); break;
         case 'off': line.textContent = t('Picture · GPU map is off'); break;
+        case 'retry-view': line.textContent = t('Picture · Large GPU view too slow. One retry pending.'); break;
+        case 'slow-view': line.textContent = t('Picture · Large GPU view too slow.'); break;
         case 'slow': line.textContent = t('Picture · WebGL was too slow'); break;
         case 'unavailable': line.textContent = t('Picture · WebGL or map data unavailable'); break;
         case 'view': line.textContent = t('Picture · This view needs picture tiles'); break;

@@ -506,13 +506,28 @@
 
   const preference = () => root.atlasAppSettings?.get()?.workspace?.gpuMap || 'auto';
 
+  // Roughly the original 80 ms allowance at five megapixels. Measure the
+  // actual backing, which varies with zoom, DPR and the visible tile bounds.
+  const VIEW_MS_PER_MEGAPIXEL = 16;
+  const VIEW_RETRY_MS = 60_000;
+
   function create(context, refresh) {
     const doc = context.document;
     let mode = preference(), gl, canvas, program, failure, software, measured = false;
+    let retryAt = 0, retried = false;
     let pending, failed = false, loaded = '', last, textures = [], locations = {};
     const location = key => locations[key] || (locations[key] = gl.getUniformLocation(program, key));
 
     function enabled(view, projection, key, params) {
+      // Reconsider on the next map request, never while the author is
+      // reading a stationary map or while publishing the fallback batch.
+      if (retryAt && performance.now() >= retryAt) {
+        retryAt = 0;
+        retried = true;
+        failed = false;
+        rejected = '';
+        failure = null;
+      }
       const look = context.state.mapPresentation;
       // The key sends an explicit list even when every biome is present.
       const selected = new Set(params.get('include')?.split(','));
@@ -606,7 +621,7 @@
       // WebKit can mask a software renderer as "Apple GPU". If the
       // tile cost could add up to a slow full view, fence the first
       // large batch as well. Fast devices never pay that extra readback.
-      checkView = ms >= 3;
+      checkView = retried || ms >= 3;
       if (ms > (software ? 20 : 40)) throw Error('Slow WebGL drawing');
     }
 
@@ -687,13 +702,19 @@
         scale:batch.width/columns, curved:projection === 'equal-earth' };
       if (checkView && w*h >= 1024*1024) {
         checkView = false;
+        // Resize, first-use compilation and the first readback can stall
+        // Metal. Drain that work before timing the same backing a second time.
+        const pixel = new Uint8Array(4);
+        const fencedPaint = () => {
+          paint(last);
+          gl.readPixels(w >> 1, h >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        };
+        fencedPaint();
         const start = performance.now();
-        paint(last);
-        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-        if (performance.now() - start > 80) {
-          failed = true;
-          throw Error('Slow full view');
-        }
+        fencedPaint();
+        const cost = (performance.now() - start) * 1e6 / (w * h);
+        canvas.dataset.viewMsPerMegapixel = cost.toFixed(2);
+        if (cost > VIEW_MS_PER_MEGAPIXEL) throw Error('Slow full view');
       } else {
         paint(last);
       }
@@ -722,6 +743,14 @@
     function reject(key, error) {
       failure = reason(error);
       if (gl?.isContextLost()) failed = true;
+      else if (error?.message === 'Slow full view') {
+        failed = true;
+        failure = 'slow-view';
+        if (!software && !retried) {
+          retryAt = performance.now() + VIEW_RETRY_MS;
+          failure = 'retry-view';
+        }
+      }
       rejected = key;
       reset();
     }
@@ -739,6 +768,7 @@
       // drawing underneath it can occupy all HTTP slots on the first zoom.
       if (preference() === mode || root.AtlasContinentMaps?.instance?.isOpen()) return;
       mode = preference();
+      retryAt = 0; retried = false;
       failed = false; rejected = ''; failure = null;
       reset();
       refresh();

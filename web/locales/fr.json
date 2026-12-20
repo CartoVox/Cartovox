@@ -20984,6 +20984,8 @@
     "Picture {width} × {height} px; set a VTT's hex grid to {hex} px (pointy-top, odd rows shifted east).": "Image {width} × {height} px ; réglez la grille hexagonale d’un VTT sur {hex} px (pointe en haut, rangées impaires décalées vers l’est).",
     "Picture {width} × {height} px; set a VTT's square grid to {hex} px (squares).": "Image {width} × {height} px ; réglez la grille carrée d’un VTT sur {hex} px (carrés).",
     "Picture · GPU map is off": "Image · Carte GPU désactivée",
+    "Picture · Large GPU view too slow.": "Image · Affichage GPU trop lent en grand format.",
+    "Picture · Large GPU view too slow. One retry pending.": "Image · Affichage GPU trop lent en grand format. Un nouvel essai est prévu.",
     "Picture · Software graphics in Auto": "Image · Rendu logiciel détecté en mode Auto",
     "Picture · This view needs picture tiles": "Image · Cette vue nécessite des tuiles d’image",
     "Picture · WebGL or map data unavailable": "Image · WebGL ou données de carte indisponibles",

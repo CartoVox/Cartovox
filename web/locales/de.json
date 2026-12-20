@@ -20984,6 +20984,8 @@
     "Picture {width} × {height} px; set a VTT's hex grid to {hex} px (pointy-top, odd rows shifted east).": "Bild {width} × {height} px; stelle das Hexraster eines VTT auf {hex} px (Spitze oben, ungerade Reihen nach Osten versetzt).",
     "Picture {width} × {height} px; set a VTT's square grid to {hex} px (squares).": "Bild {width} × {height} px; stelle das Quadratraster eines VTT auf {hex} px (Quadrate).",
     "Picture · GPU map is off": "Bild · GPU-Karte ist aus",
+    "Picture · Large GPU view too slow.": "Bild · Große GPU-Ansicht zu langsam.",
+    "Picture · Large GPU view too slow. One retry pending.": "Bild · Große GPU-Ansicht zu langsam. Ein weiterer Versuch folgt.",
     "Picture · Software graphics in Auto": "Bild · Auto hat Softwaregrafik erkannt",
     "Picture · This view needs picture tiles": "Bild · Diese Ansicht benötigt Bildkacheln",
     "Picture · WebGL or map data unavailable": "Bild · WebGL oder Kartendaten nicht verfügbar",

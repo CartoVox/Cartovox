@@ -20984,6 +20984,8 @@
     "Picture {width} × {height} px; set a VTT's hex grid to {hex} px (pointy-top, odd rows shifted east).": "Obraz {width} × {height} px; ustaw heksagonalną siatkę VTT na {hex} px (wierzchołek u góry, nieparzyste rzędy przesunięte na wschód).",
     "Picture {width} × {height} px; set a VTT's square grid to {hex} px (squares).": "Obraz {width} × {height} px; ustaw kwadratową siatkę VTT na {hex} px (kwadraty).",
     "Picture · GPU map is off": "Obraz · Mapa GPU wyłączona",
+    "Picture · Large GPU view too slow.": "Obraz · GPU zbyt wolno rysuje duży widok.",
+    "Picture · Large GPU view too slow. One retry pending.": "Obraz · GPU zbyt wolno rysuje duży widok. Zaplanowano jeszcze jedną próbę.",
     "Picture · Software graphics in Auto": "Obraz · Tryb Auto wykrył grafikę programową",
     "Picture · This view needs picture tiles": "Obraz · Ten widok wymaga kafelków obrazu",
     "Picture · WebGL or map data unavailable": "Obraz · Brak WebGL lub danych mapy",
