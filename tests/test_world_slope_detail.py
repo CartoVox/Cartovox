@@ -207,6 +207,31 @@ class TestWorldSlopeDetail(unittest.TestCase):
         self.assertEqual(swapped_back["status"], "swapped")
         self.assertIsNotNone(wsd.state(self.world_dir))
 
+    def test_a_stopped_rebuild_leaves_the_world_as_it_was(self) -> None:
+        """Cancel mid-build: the live world is untouched, the staging copy
+        is removed and no grain is recorded."""
+        import hashlib
+        self._build_tiny_ringworld()
+        data = os.path.join(self.world_dir, "world_data.npz")
+        with open(data, "rb") as handle:
+            before = hashlib.sha256(handle.read()).hexdigest()
+        std_km = float(wsd.world_profile(self.world_dir)["std_cell_km"])
+        cfg = {"knots": [[0.0, std_km], [8.0, std_km / 2.0], [40.0, std_km / 4.0]], "max_per": 4,
+               "shoreline_enabled": False, "shoreline_per": 4, "rivers_enabled": False, "rivers_per": 4}
+        calls = []
+
+        def stop() -> bool:
+            calls.append(1)
+            return len(calls) > 2
+
+        with self.assertRaises(RuntimeError):
+            wsd.generate_world_slope_detail(self.world_dir, cfg, stop=stop)
+        with open(data, "rb") as handle:
+            self.assertEqual(hashlib.sha256(handle.read()).hexdigest(), before)
+        self.assertFalse(os.path.exists(wsd.world_staging_dir(self.world_dir)))
+        self.assertIsNone(wsd.state(self.world_dir))
+        self.assertFalse(wsd.previous_world_info(self.world_dir).get("exists"))
+
     def test_a_coarse_world_keeps_its_own_grid(self) -> None:
         """Plates are seeded per grid: a finer macro grid drew other
         continents (a 19 km ring went to 8.8 km cells and new coasts). The
