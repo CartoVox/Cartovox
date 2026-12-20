@@ -35,7 +35,7 @@
       const entry = view === 'lands' ? state.activeLandRegionId
         : view === 'gazetteer' ? context.activeEntry?.()
         : view === 'world' ? state.codexWorldSection : '';
-      return JSON.stringify([view, entry || '', state.codexSearchQuery || '']);
+      return JSON.stringify([view, entry || '', Boolean(state.codexSearchQuery)]);
     };
     // Key the passage by stable section id or heading and a paragraph index.
     // Keep a numeric fingerprint instead of persisting any of the author's prose.
@@ -55,7 +55,7 @@
     }
     let route, frame, settled, saved, anchors, persist;
     function remember() {
-      if (!route || settled || page.clientHeight === 0 || point() !== route.key || state.activeWorldId !== route.world) return;
+      if (state.codexSearchQuery || !route || settled || page.clientHeight === 0 || point() !== route.key || state.activeWorldId !== route.world) return;
       const top = page.getBoundingClientRect().top;
       let passage;
       anchors ||= marks();
@@ -98,6 +98,14 @@
     const mutations = new MutationObserver(() => {
       anchors = null;
       if (route?.key !== point() || route?.world !== state.activeWorldId) restore();
+      if (state.activeCodexView === 'overview') {
+        // The index can finish after the first render. Keep titles in
+        // memory only and look them up again after a rename.
+        for (const button of page.querySelectorAll('.compendium-edited [data-entry]')) {
+          const name = context.entryName?.(button.dataset.entry);
+          if (name && button.textContent !== name) button.textContent = name;
+        }
+      }
     });
     mutations.observe(page, {childList:true, subtree:true});
     page.addEventListener('scroll', remember);
@@ -118,9 +126,14 @@
         const button = doc.createElement('button');
         button.type = 'button';
         button.className = 'btn btn-ghost btn-sm';
+        if (entry) button.dataset.entry = entry;
         button.textContent = entry && context.entryName?.(entry) || link.textContent.trim();
         button.title = t('Open this edited page.');
-        button.onclick = () => entry ? context.openGazetteer(entry) : openView(view);
+        button.onclick = () => {
+          if (entry && view === 'lore') context.openLore({entry});
+          else if (entry) context.openGazetteer(entry);
+          else openView(view);
+        };
         group.append(button);
       }
       title.after(group);

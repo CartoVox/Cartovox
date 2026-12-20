@@ -107,7 +107,9 @@
         if (section) section.classList?.toggle?.('hidden', view.sideTab !== tab);
       }
       renderPlan();
-      renderSearch();
+      if (view.sideTab === 'search' && view.bookSearch && el('manuscript-find-scope')?.value === 'chapter')
+        searchBook();
+      else renderSearch();
       renderTrash();
       renderStyleForm();
       renderChecks();
@@ -356,6 +358,7 @@
         return null;
       }
       view.searchBusy = true;
+      view.searchResults = null;
       renderSearch();
       const revision = ++searchRevision;
       const world = view.worldId;
@@ -478,6 +481,8 @@
       heading.textContent = view.chapter?.title || currentBook()?.title || t('Chapter');
       Object.assign(heading.style, {fontFamily:css.headingFont, textAlign:style.heading_align});
       const para = sample.querySelector('p');
+      sample.style.maxWidth = css.measure;
+      para.style.marginBlockStart = css.gap ? '1em' : '0';
       para.style.textIndent = css.indent ? '1em' : '';
       para.textContent = String(view.text || '').trim().slice(0, 190)
         || t('The ferry had stopped running the year the river moved.');
@@ -1229,9 +1234,7 @@
         view.checksShowLow = Boolean(event.target.checked);
         renderChecks();
       });
-      for (const id of ['manuscript-find-scope', ids.findCase, ids.findWhole, ids.findRegex]) {
-        listen(el(id), 'change', () => scheduleBookSearch(view.bookSearch));
-      }
+      listen(el('manuscript-find-scope'), 'change', () => scheduleBookSearch(view.bookSearch));
       listen(el(ids.bookSearch), 'input', event => {
         scheduleBookSearch(event?.target?.value);
       });
@@ -1254,6 +1257,7 @@
     }
 
     function dispose() {
+      ++searchRevision;
       if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
       if (searchTimer) { cancel(searchTimer); searchTimer = null; }
       if (checksTimer) { cancel(checksTimer); checksTimer = null; }

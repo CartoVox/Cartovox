@@ -514,7 +514,12 @@
         const around = doc.textBetween(Math.max(0, mention.from - 2), Math.min(doc.content.size, mention.to + 2));
         const actions = [
           ['open', 'Open its dossier', () => openLinkTarget(mention.name, { reveal: true })],
-          ['find', 'Find every mention in the book', () => { hub.setSideTab('search'); hub.searchBook(mention.name); }],
+          ['find', 'Find every mention in the book', () => {
+            const scope = document.getElementById('manuscript-find-scope');
+            if (scope) scope.value = 'book';
+            hub.setSideTab('search');
+            hub.searchBook(mention.name);
+          }],
         ];
         // Already written as [[Name]]: there is nothing to turn into a link.
         if (!around.includes(`[[${mention.name}]]`)) actions.push(['link', 'Make it a link', () => {

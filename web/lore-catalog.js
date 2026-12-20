@@ -492,6 +492,7 @@
         filingHeld.delete(row.id);
         editing = '';
         highlight = row.id;
+        globalThis.CartovoxReading?.edited(state.activeWorldId, 'lore', highlight);
         reveal = true;
       }, control, t('Saving…'), t('{title} is filed as {category}.', { title: row.title, category: CATEGORY_LABELS[category] ? t(CATEGORY_LABELS[category]) : t('a note') }));
     }
@@ -508,6 +509,7 @@
           await context.refreshWorldData?.();
         }
         highlight = row.id;
+        globalThis.CartovoxReading?.edited(state.activeWorldId, 'lore', highlight);
         reveal = true;
       }, control, t('Saving…'), players ? t('{title} is shared with players, without its secrets.', { title: row.title })
         : t('{title} is kept from players.', { title: row.title }));
@@ -528,6 +530,7 @@
         });
         composing = null;
         highlight = `lore:note:${slug}`;
+        globalThis.CartovoxReading?.edited(world, 'lore', highlight);
         reveal = true;
         await context.refreshWorldData?.();
       }, control, t('Saving…'), t('{title} is written.', { title }));
@@ -604,6 +607,7 @@
         });
         structuredDraft = null;
         highlight = `lore:note:${slug}`;
+        globalThis.CartovoxReading?.edited(world, 'lore', highlight);
         reveal = true;
         await context.refreshWorldData?.();
       }, control, t('Saving…'), t('{title} is saved.', { title }));

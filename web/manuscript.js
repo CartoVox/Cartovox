@@ -846,6 +846,8 @@
       }
       if (pane === activePane) {
         if (view.sideOpen && view.sideTab === 'plan') panels.renderPlan();
+        if (view.sideOpen && view.sideTab === 'search' && view.bookSearch
+            && el('manuscript-find-scope')?.value === 'chapter') panels.scheduleBookSearch(view.bookSearch);
         insights.scheduleChapterInsights();
       }
       if (view.sideOpen && view.sideTab === 'draft') drafting.renderDrafting();

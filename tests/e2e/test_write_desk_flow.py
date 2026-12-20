@@ -146,3 +146,34 @@ def test_a_world_that_is_not_ready_can_be_retried_from_write(atlas_page):
     page.unroute(pattern)
     page.locator('[data-write-retry]').click()
     expect(page.locator('#tab-manuscript.active #manuscript-new-book')).to_be_visible(timeout=30000)
+    # The intentionally unfinished head is reported once by the shared
+    # loader. Keep collecting any other console message, including on retry.
+    errors = atlas_page.failures.console_errors
+    expected = [s for s in errors if s.startswith(
+        'Failed to load world into studio: Error: This world has no completed save and cannot be opened safely.')]
+    assert len(expected) == 1
+    errors.remove(expected[0])
+
+
+def test_story_hook_anchor_survives_a_larger_reading_size(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    page.locator('.codex-nav-link[data-view=story_hooks]').click()
+    page.add_style_tag(content='#app #tab-dossier #dossier-content {max-height:120px}')
+    pane = page.locator('#dossier-content')
+    expect(pane.locator('p').first).to_be_visible()
+    pane.evaluate('el => {el.scrollTop = 75}')
+    page.wait_for_function("document.getElementById('dossier-content').scrollTop === 75")
+    fraction = '''el => {
+        const heading = el.querySelector('h1').getBoundingClientRect();
+        return (el.getBoundingClientRect().top - heading.top) / heading.height;
+    }'''
+    offset = pane.evaluate(fraction)
+    page.locator('.codex-nav-link[data-view=overview]').click()
+    page.evaluate("atlasAppSettings.set({appearance:{textScale:1.25}})")
+    page.keyboard.press('Alt+ArrowLeft')
+    expect(page.locator('.codex-nav-link[data-view=story_hooks].active')).to_be_visible()
+    # Check the fraction of the heading above the viewport after reflow.
+    page.wait_for_function("document.getElementById('dossier-content').scrollTop > 75")
+    assert abs(pane.evaluate(fraction) - offset) < 0.03

@@ -650,6 +650,17 @@ function syncGeneratedLore() {
       : t('Removes suggested histories, faiths and hooks; names and your edits stay.');
     note.textContent = scope + ' · ' + note.textContent + ' ' + t('You can restore suggestions here after the story rebuild.');
     note.removeAttribute?.('data-i18n');
+    const preview = document.getElementById('le-suggestions-preview');
+    if (preview) {
+      // Mirror world/lore.py without_suggestions for whole collections.
+      const lore = leLore() || {};
+      const counts = [['religions', 'Religions'], ['timeline', 'History'],
+        ['story_hooks', 'Story hooks'], ['author_questions', 'Author questions']].map(([key, title]) =>
+        [t(title), Array.isArray(lore[key]) ? lore[key].length : 0]).filter(([, count]) => count);
+      preview.hidden = off || !counts.length;
+      preview.textContent = t('Collections rebuilt from your edits') + ' · ' +
+        counts.map(([title, count]) => title + ' (' + count + ')').join(' · ');
+    }
   }
 }
 

@@ -29,7 +29,7 @@ def test_removed_place_prose_finding_is_advisory_and_preserves_text(atlas_page, 
     text = "At dusk they reached Lostford. The lantern swung."
     editor.fill(text)
     page.locator("#manuscript-save").click()
-    expect(page.locator("#manuscript-status")).to_have_text("Saved with this book")
+    expect(page.locator("#manuscript-status")).to_have_text(f"Saved in {book}")
     chapter_url = f"{atlas_page.server.url}{BASE}/manuscript/chapter?book={quote(book)}&chapter={quote(chapter)}"
     saved = page.request.get(chapter_url).json()
     page.locator('#manuscript-side-tabs [data-side-tab="insights"]').click()
@@ -107,7 +107,7 @@ def test_accepted_natural_region_report_journey(atlas_page, tmp_path, monkeypatc
     text = 'They crossed Amberplain. Stillvale slept.'
     editor.fill(text)
     page.locator('#manuscript-save').click()
-    expect(page.locator('#manuscript-status')).to_have_text('Saved with this book')
+    expect(page.locator('#manuscript-status')).to_have_text(f'Saved in {book}')
     chapter_url = f"{atlas_page.server.url}{BASE}/manuscript/chapter?book={quote(book)}&chapter={quote(chapter)}"
     saved = page.request.get(chapter_url).json()
     protected = {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
