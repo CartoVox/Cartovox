@@ -41,7 +41,9 @@ def get_seasonal_plates_plan(_world_id: str, world_dir: str, query: Query,
     from world.seasonal_plates import SeasonalPlatesError, plan
 
     try:
-        planned = plan(world_dir, _options_from_query(query))
+        month = query_value(query, "preview_month")
+        planned = plan(world_dir, _options_from_query(query),
+                       preview_month=int(month) if month else None)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 409)
     except (SeasonalPlatesError, ValueError, TypeError) as exc:

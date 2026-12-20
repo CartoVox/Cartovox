@@ -56,13 +56,16 @@ def test_plan_route_reports_dimensions_derivations_and_cost(tmp_path):
 
     response = dispatch_world_read_route(
         "/api/worlds/world_alpha/seasonal-plates/plan",
-        query={"width": ["720"], "projection": ["equal-earth"], "fps": ["3"], "captions": ["true"]},
+        query={"preview_month": ["9"], "width": ["720"], "projection": ["equal-earth"], "fps": ["3"], "captions": ["true"]},
         worlds_root=str(root),
     )
     assert isinstance(response, JsonResponse)
     assert response.status == 200
     body = response.body
     assert body["world_shape"] == "planet"
+    assert [frame["month"] for frame in body["preview"]] == [9, 3]
+    assert all(frame["png"].startswith("iVBOR") for frame in body["preview"])
+    assert body["preview"][0]["png"] != body["preview"][1]["png"]
     assert body["width"] == 720
     assert body["months"] == 12
     assert body["cost"]["peak_bytes"] > 0

@@ -24,6 +24,9 @@ def test_world_bible_pdf_contents_and_epub_index_share_the_player_boundary(tmp_p
     monkeypatch.setattr(world_bible, "_atlas", lambda *_: [("Physical relief", raw.getvalue())])
     (tmp_path / "world_lore.json").write_text('{"timeline":[{"event":"GM Fortress"}]}')
 
+    preview = world_bible.contents(str(tmp_path), players=True)
+    assert "Revealed Point" in str(preview)
+    assert "GM Fortress" not in str(preview)
     for format in ("pdf", "epub"):
         path = Path(world_bible.build(str(tmp_path), format=format, players=True))
         try:

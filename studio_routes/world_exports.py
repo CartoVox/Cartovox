@@ -496,6 +496,15 @@ def get_vector_map_plan(world_id: str, world_dir: str, query: Query,
     PDF written with the same choices measured, while it is still that file."""
     try:
         from world.vector_map import vector_map_plan
+        if query_flag(query, "preview", False):
+            from world.vector_map import build_vector_map, to_svg
+            # An image-only preview. Do not write an export or serve authored
+            # SVG as an active same-origin document.
+            options = _vector_map_options(query)
+            options.update(colour="srgb")
+            drawing = build_vector_map(world_dir, fmt="svg", **options)
+            return BinaryResponse(to_svg(drawing).encode("utf-8"), "application/octet-stream",
+                                  cache_control="no-store")
         fmt = "pdf" if _query_value(query, "format") == "pdf" else "svg"
         return JsonResponse(vector_map_plan(world_dir, fmt=fmt, **_vector_map_options(query)))
     except FileNotFoundError as exc:
@@ -998,10 +1007,17 @@ def get_dynasty_poster(_world_id: str, world_dir: str, query: Query,
 
 def get_world_bible(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> RouteResponse:
-    from world.world_bible import build
+    from world.world_bible import build, contents
 
     try:
         players = query_flag(query, "players")
+        if query_flag(query, "preview"):
+            try:
+                return JsonResponse(contents(world_dir, players=players,
+                                             campaign_id=_query_value(query, "campaign", "") or None,
+                                             language=_query_value(query, "language", "en")))
+            except KeyError:
+                return JsonResponse(error_body(Text("Choose a campaign before exporting a player World Bible.")))
         format = _query_value(query, "format", "pdf")
         path = build(world_dir, format=format, players=players,
                      campaign_id=_query_value(query, "campaign", "") or None,

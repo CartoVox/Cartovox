@@ -114,6 +114,16 @@ def test_layers_are_inkscape_layers_with_plain_attributes_and_svg11_links(world)
     assert sublayers[:2] == ["Capitals", "Cities"]
 
 
+def test_vector_preview_reads_the_sheet_without_writing_a_file(world):
+    from studio_routes.world_exports import get_vector_map_plan
+    folder = Path(world) / "exports"
+    before = set(folder.glob("*"))
+    preview = get_vector_map_plan("w", str(world), {"preview": ["1"]}, {})
+    assert preview.status == 200 and b"<svg" in preview.body
+    assert preview.content_type == "application/octet-stream"
+    assert set(folder.glob("*")) == before
+
+
 def test_names_are_escaped_text(world):
     _document, text, root = _svg(world)
     words = {"".join(node.itertext()) for node in root.iter(f"{{{SVG_NS}}}text")}

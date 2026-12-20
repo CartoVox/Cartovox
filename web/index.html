@@ -11684,6 +11684,7 @@
         <button type="button" id="terrain-foundation-close" class="icon-btn" data-panel-close aria-label="Close plate map" data-i18n-attrs="aria-label">×</button></div>
       <p data-i18n="Choose a map covering the whole world in the same 2:1 frame. Saved heights, coastline and sculpting become the ground for future rebuilds. Plate regions follow your map; motion and boundary types are simulated. A restore point is kept first.">Choose a map covering the whole world in the same 2:1 frame. Saved heights, coastline and sculpting become the ground for future rebuilds. Plate regions follow your map; motion and boundary types are simulated. A restore point is kept first.</p>
       <p data-i18n="Apply any pending Sculpt edits before using this control.">Apply any pending Sculpt edits before using this control.</p>
+      <p data-i18n="The plate map changes the plate boundaries used for mountains, rivers, climate and settlements. You can return to the restore point in World history.">The plate map changes the plate boundaries used for mountains, rivers, climate and settlements. You can return to the restore point in World history.</p>
       <label><span data-i18n="Plate map">Plate map</span> <input id="terrain-foundation-file" type="file" accept=".png,.jpg,.jpeg"></label>
       <label><span data-i18n="Read as">Read as</span> <select id="terrain-foundation-format"><option value="boundary-lines" data-i18n="Boundary lines">Boundary lines</option><option value="plate-colors" data-i18n="Plate colours">Plate colours</option><option value="painted-lines" data-i18n="Painted lines">Painted lines</option></select></label>
       <p id="terrain-foundation-status" role="status" data-i18n="Choose a PNG or JPEG and review its plate regions.">Choose a PNG or JPEG and review its plate regions.</p>
@@ -11706,6 +11707,10 @@
                   aria-label="Close vector map setup" data-i18n-attrs="aria-label">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
+          <div data-vector-only>
+            <button type="button" class="btn btn-sm btn-secondary" id="vector-preview-button" data-i18n="Preview">Preview</button>
+            <img hidden id="vector-sheet-preview" alt="Vector map" data-i18n-attrs="alt">
+          </div>
           <div class="atlas-pdf-fields">
             <label data-vector-only><span data-i18n="Sheet look">Sheet look</span>
               <select id="vector-map-style">
@@ -11908,6 +11913,14 @@
                   aria-label="Close polyhedral map setup" data-i18n-attrs="aria-label">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
+          <div class="sheet-comparison">
+            <figure><svg viewBox="0 0 110 54" aria-hidden="true">
+              <path d="M55 2 76 14 76 39 55 52 34 39 34 14Z M55 2 43 20 67 20Z M43 20 55 40 67 20 M34 14 43 20 34 39 55 40 55 52 M55 40 76 39 67 20 76 14"/>
+            </svg><figcaption data-i18n="Assembled">Assembled</figcaption></figure>
+            <figure><svg viewBox="-1 -1 112 55" aria-hidden="true">
+              <path d="M0 35 10 17 20 0 30 17 40 0 50 17 60 0 70 17 80 0 90 17 100 0 110 17 100 35 90 52 80 35 70 52 60 35 50 52 40 35 30 52 20 35 10 52Z M0 35H100 M10 17H110 M10 17 20 35 30 17 40 35 50 17 60 35 70 17 80 35 90 17 100 35"/>
+            </svg><figcaption data-i18n="Unfolded sheet">Unfolded sheet</figcaption></figure>
+          </div>
           <div class="atlas-pdf-fields">
             <label><span data-i18n="Format">Format</span>
               <select id="polyhedral-map-format">
@@ -12061,6 +12074,10 @@
                   aria-label="Close schematic map setup" data-i18n-attrs="aria-label">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
+          <div id="network-comparison" class="sheet-comparison" hidden>
+            <figure><canvas width="480" height="192"></canvas><figcaption data-i18n="Source">Source</figcaption></figure>
+            <figure><canvas width="480" height="192"></canvas><figcaption data-i18n="Schematic network map">Schematic network map</figcaption></figure>
+          </div>
           <p class="side-note" data-i18n="Every route redrawn as a transit diagram: lines straightened to 0, 45 and 90 degrees, stations kept near where their places stand.">Every route redrawn as a transit diagram: lines straightened to 0, 45 and 90 degrees, stations kept near where their places stand.</p>
           <div class="atlas-pdf-fields">
             <label><span data-i18n="Network">Network</span>
@@ -14116,6 +14133,10 @@
     <form id="world-bible-form" class="flat-world-form">
       <label class="world-bible-check"><input id="world-bible-players" type="checkbox"><span data-i18n="Player edition">Player edition</span></label>
         <p class="side-note" data-keep-note data-i18n="The player edition uses the active campaign’s public maps, revealed places and published news.">The player edition uses the active campaign’s public maps, revealed places and published news.</p>
+      <details id="world-bible-contents"><summary data-i18n="Contents">Contents</summary>
+        <div role="status"></div>
+        <p class="side-note" id="world-bible-private" hidden></p>
+      </details>
       <label><span data-i18n="Format">Format</span>
         <select id="world-bible-format"><option value="pdf">PDF</option><option value="epub">EPUB</option></select>
       </label>
@@ -14309,6 +14330,15 @@
         <span data-i18n="Label each plate with its month">Label each plate with its month</span>
       </label>
       <p id="seasonal-plates-summary" class="side-note" data-keep-note></p>
+      <details id="seasonal-compare" class="seasonal-plates-sources">
+        <summary data-i18n="Compare months">Compare months</summary>
+        <label><span data-i18n="Month">Month</span>
+          <input type="range" min="1" max="12" value="1" id="seasonal-compare-month" data-i18n-attrs="title"
+                 title="Compare this month with the same ground six months later.">
+        </label>
+        <div class="sheet-comparison" id="seasonal-pair" aria-live="polite"></div>
+        <p data-i18n="White shows snow and ice. Greener land has more vegetation.">White shows snow and ice. Greener land has more vegetation.</p>
+      </details>
       <details id="seasonal-plates-sources" class="seasonal-plates-sources">
         <summary data-i18n="Climate sources">Climate sources</summary>
         <ul id="seasonal-plates-sources-list"></ul>
@@ -14398,6 +14428,7 @@
       </label>
       <label><span data-i18n="Player-safe edition">Player-safe edition</span><input id="world-website-players" type="checkbox"></label>
       <p class="side-note" data-keep-note data-i18n="Player-safe mode leaves out GM-only notes, unshared lore, secrets, fogged areas and private timeline spoilers.">Player-safe mode leaves out GM-only notes, unshared lore, secrets, fogged areas and private timeline spoilers.</p>
+      <details hidden id="world-website-pages"><summary data-i18n="Pages">Pages</summary><ul></ul></details>
       <p id="world-website-estimate" class="side-note" role="status" aria-live="polite"></p>
       <progress id="world-website-progress" hidden></progress>
       <p id="world-website-status" class="side-note" role="status" aria-live="polite"></p>

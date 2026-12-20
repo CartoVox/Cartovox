@@ -1056,11 +1056,8 @@ class _Sheet:
         return True
 
 
-def build_document(world_dir: str, **options: Any) -> Tuple[VectorMap, Dict[str, Any]]:
-    """The schematic sheet as a vector document, and what it holds."""
-    chosen = _clean(options)
-    network = build_network(world_dir, network=chosen["network"], scope=chosen["scope"],
-                            stations=chosen["stations"], pace=chosen["pace"])
+def _station_layout(network):
+    """Use the same station order and positions on the preview and sheet."""
     roles = sorted(network["stations"], key=lambda role: (role[:1] != "C", role[:1] != "s", role))
     places = [network["stations"][role] for role in roles]
     index = {role: number for number, role in enumerate(roles)}
@@ -1068,6 +1065,28 @@ def build_document(world_dir: str, **options: Any) -> Tuple[VectorMap, Dict[str,
     pairs = sorted({tuple(sorted((index[line["a"]], index[line["b"]]))) for line in lines})
     geo = _geographic_positions(places, network["plane"])
     lattice = network_layout(geo, pairs)
+    return places, index, pairs, geo, lattice
+
+
+def _comparison(network):
+    # Keep opening and changing the selector cheap on a dense world.
+    if not network["lines"] or len(network["stations"]) > 256:
+        return None
+    _, _, pairs, geo, lattice = _station_layout(network)
+    occupied = {tuple(point) for point in lattice.tolist()}
+    return {"source": [geo[[a, b]].round(4).tolist() for a, b in pairs],
+            "diagram": [np.asarray(octilinear_course(lattice[a], lattice[b], occupied)).tolist()
+                        for a, b in pairs]}
+
+
+def build_document(world_dir: str, **options: Any) -> Tuple[VectorMap, Dict[str, Any]]:
+    """The schematic sheet as a vector document, and what it holds."""
+    chosen = _clean(options)
+    network = build_network(world_dir, network=chosen["network"], scope=chosen["scope"],
+                            stations=chosen["stations"], pace=chosen["pace"])
+    places, index, pairs, geo, lattice = _station_layout(network)
+    roles = list(index)
+    lines = network["lines"]
     sheet = _Sheet(lattice, chosen["size"])
     occupied = {tuple(point) for point in lattice.tolist()}
     unit, width = sheet.unit, sheet.line_width
@@ -1305,7 +1324,7 @@ def _furniture(sheet: _Sheet, title: str, subtitle: str, keyed: Mapping[str, str
 
 def plan(world_dir: str, **options: Any) -> Dict[str, Any]:
     """What a sheet with these choices holds, and the areas it could show,
-    before anything is laid out."""
+    including station positions for a small network."""
     chosen = _clean(options)
     cities = city_scopes(world_dir)
     if chosen["scope"].startswith("city:") or chosen["network"] == "city_streets":
@@ -1317,14 +1336,21 @@ def plan(world_dir: str, **options: Any) -> Dict[str, Any]:
         network = build_network(world_dir, network=chosen["network"], scope=chosen["scope"],
                                 stations=chosen["stations"], pace=chosen["pace"])
         places = network["stations"].values()
-        return {"stations": len(network["stations"]), "interchanges": sum(1 for p in places if p["hub"]),
+        return {"preview": _comparison(network), "stations": len(network["stations"]),
+                "interchanges": sum(1 for p in places if p["hub"]),
                 "lines": len(network["lines"]), "network": network["network"], "scope": network["scope"],
                 "scope_name": network["scope_name"], "scopes": landmasses, "cities": cities}
-    world = _World(world_dir)
+    try:
+        world = _World(world_dir)
+    except FileNotFoundError:
+        # A saved map can predate transport data and still offer city sheets.
+        return {"stations": 0, "interchanges": 0, "lines": 0, "cities": cities,
+                "scope": chosen["scope"], "scope_name": "", "scopes": [], "network": chosen["network"]}
     network = build_network(world_dir, network=chosen["network"], scope=chosen["scope"],
                             stations=chosen["stations"], pace=chosen["pace"], world=world)
     places = network["stations"].values()
-    return {"stations": len(network["stations"]), "interchanges": sum(1 for p in places if p["hub"]),
+    return {"preview": _comparison(network), "stations": len(network["stations"]),
+            "interchanges": sum(1 for p in places if p["hub"]),
             "lines": len(network["lines"]), "network": chosen["network"], "scope": chosen["scope"],
             "scope_name": network["scope_name"], "scopes": scopes(world_dir, world), "cities": cities}
 

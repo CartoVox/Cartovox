@@ -116,6 +116,8 @@ def test_world_website_player_safe_strips_gm_entries_secrets_and_spoilers(tmp_pa
     est_resp = get_world_website("w1", str(world_dir), {"estimate": ["1"], "players": ["1"], "max_level": ["1"]}, {})
     assert est_resp.status == 200
     assert est_resp.body["campaign"] == "camp1"
+    assert "Known Port" in est_resp.body["page_sample"]
+    assert "Hidden Citadel" not in est_resp.body["page_sample"]
 
     resp = get_world_website("w1", str(world_dir), {"players": ["1"], "max_level": ["1"], "theme": ["midnight"]}, {})
     assert resp.download_name == "player-world-website.zip"

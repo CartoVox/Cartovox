@@ -110,6 +110,20 @@
 
   function renderPlan(planned) {
     latestPlan = planned;
+    const pair = byId('seasonal-pair');
+    if (pair && planned.preview) {
+      pair.replaceChildren();
+      for (const frame of planned.preview) {
+        const figure = doc().createElement('figure');
+        const caption = doc().createElement('figcaption');
+        caption.textContent = t('Month {number}', {number: frame.month});
+        const image = doc().createElement('img');
+        image.alt = '';
+        image.src = 'data:image/png;base64,' + frame.png;
+        figure.append(image, caption);
+        pair.append(figure);
+      }
+    }
     const projField = byId('seasonal-plates-projection-field');
     const projSelect = byId('seasonal-plates-projection');
     const faceField = byId('seasonal-plates-face-field');
@@ -192,6 +206,11 @@
       projection: opts.projection,
       face: opts.face,
     });
+    const pair = byId('seasonal-pair');
+    if (pair && byId('seasonal-compare')?.open) {
+      params.set('preview_month', byId('seasonal-compare-month').value);
+      pair.textContent = t('Drawing…');
+    }
     const estimate = byId('seasonal-plates-estimate');
     if (estimate && !latestPlan) {
       estimate.textContent = t('Estimating memory and time…');
@@ -202,6 +221,7 @@
       `/api/worlds/${encodeURIComponent(activeWorldId)}/seasonal-plates/plan?${params.toString()}`
     );
     if (token !== planToken) return;
+    if (pair && !body.preview) pair.replaceChildren();
     if (!ok) {
       latestPlan = null;
       if (estimate) {
@@ -358,6 +378,10 @@
     const dialog = byId('seasonal-plates-dialog');
     if (!dialog) return;
     bound = true;
+    byId('seasonal-compare')?.addEventListener('toggle', event => {
+      if (event.target.open && dialog.open) refreshPlan();
+    });
+    byId('seasonal-compare-month')?.addEventListener('change', refreshPlan);
     byId('seasonal-plates-close')?.addEventListener('click', () => dialog.close());
     byId('seasonal-plates-form')?.addEventListener('submit', startExport);
     byId('seasonal-plates-stop')?.addEventListener('click', stopExport);
@@ -370,6 +394,10 @@
       });
     }
     dialog.addEventListener('close', () => {
+      planToken++;
+      const preview = byId('seasonal-compare');
+      if (preview) preview.open = false;
+      byId('seasonal-pair')?.replaceChildren();
       clearTimer();
       pollToken += 1;
       activeJob = null;

@@ -1223,7 +1223,7 @@ def render_month_image(painter: SeasonalPainter, month_index: int, *,
 
 
 def plan(world_dir: str, options: Optional[Mapping[str, Any]] = None, *,
-         room: Optional[Tuple[int, int]] = None) -> Dict[str, Any]:
+         room: Optional[Tuple[int, int]] = None, preview_month: Optional[int] = None) -> Dict[str, Any]:
     """Validate options, inspect saved seasonal evidence and quote machine cost."""
     from .job_costs import seasonal_plates_cost
     from .presentation import PROJECTIONS as PRESENTATION_PROJECTIONS
@@ -1253,7 +1253,23 @@ def plan(world_dir: str, options: Optional[Mapping[str, Any]] = None, *,
         "sea_ice": "derived",
         "vegetation": "lagged",
     }
+    preview = []
+    if preview_month is not None and cost["fits"] is not False:
+        import base64
+        import io
+        if not 1 <= preview_month <= MONTHS:
+            raise SeasonalPlatesError("Invalid preview month")
+        painter = SeasonalPainter(climate, world_dir)
+        w, h = plate_dimensions(climate.world_shape, climate.shape, 320, projection)
+        # One painter, one projection and the same ground on both sides.
+        for m in (preview_month - 1, (preview_month + 5) % MONTHS):
+            frame = render_month_image(painter, m, world_dir=world_dir, width=w, height=h,
+                                       projection=projection, face=face, captions=False)
+            out = io.BytesIO()
+            frame.save(out, format="PNG")
+            preview.append({"month": m + 1, "png": base64.b64encode(out.getvalue()).decode("ascii")})
     return sidecars({
+        **({"preview": preview} if preview else {}),
         "schema_version": SCHEMA_VERSION,
         "world_shape": climate.world_shape,
         "edge": climate.edge,

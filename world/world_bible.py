@@ -464,6 +464,21 @@ def _epub(path, title, atlas, sections, lang, say):
         archive.writestr("OEBPS/content.opf", _opf({"title": title}, {}, lang, book_id, book, False, bool(atlas)))
 
 
+def contents(world_dir, *, players=False, campaign_id=None, language="en"):
+    """Use the edition's own sections, never an author index filtered in the browser."""
+    lang = language if language in {"de", "fr", "es", "pt", "pl"} else "en"
+    campaign = _campaign(world_dir, campaign_id) if players else None
+    if players:
+        if not campaign:
+            raise KeyError("campaign")
+        sections, _ = _player_sections(world_dir, campaign, lang)
+    else:
+        sections = _author_sections(world_dir, lang)
+    return {"sections": [{"name": name, "count": len(rows),
+                          "sample": [str(title) for title, _ in rows[:4] if title]}
+                         for name, rows in sections if rows]}
+
+
 def build(world_dir, *, format="pdf", players=False, campaign_id=None, language="en"):
     from .map_furniture import world_title
     from types import SimpleNamespace

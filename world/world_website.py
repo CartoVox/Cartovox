@@ -269,6 +269,7 @@ def estimate(world_dir: str, *, players: bool = False, campaign_id: Optional[str
     return {
         **tile_est,
         "pages": len(pages),
+        "page_sample": [page["name"] for page in pages[:12]],
         "timeline": len(timeline),
         "graphs": len(graphs),
         "low_mib": round(tile_est["low_mib"] + extra_mib, 1),

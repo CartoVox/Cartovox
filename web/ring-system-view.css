@@ -221,3 +221,9 @@
   }
   body:is(.ring-system-view-open, .continent-map-open) #app #ring-reading { display: none; }
 }
+
+@layer overrides {
+  #flat-world-card :is(#ringworld-new-from-settings, #torus-new-from-settings, [data-ui-action="edit-world-setup"]) {
+    white-space: normal; overflow-wrap: anywhere; height: auto; min-height: var(--control-h); line-height: 1.4; padding-block: var(--space-1);
+  }
+}

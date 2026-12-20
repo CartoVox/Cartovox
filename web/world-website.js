@@ -64,6 +64,11 @@
       if (!worldId || !estimateEl) return;
       const ticket = ++estimateSeq;
       campaignId = '';
+      const preview = doc.getElementById('world-website-pages');
+      if (preview) {
+        preview.hidden = true;
+        preview.querySelector('ul').replaceChildren();
+      }
       estimateEl.textContent = t('Estimating website size…');
       try {
         const res = await globalThis.fetch(
@@ -76,6 +81,15 @@
           return;
         }
         if (data.campaign) campaignId = data.campaign;
+        if (preview && data.page_sample?.length) {
+          preview.hidden = false;
+          const list = preview.querySelector('ul');
+          for (const name of data.page_sample) {
+            const item = doc.createElement('li');
+            item.textContent = name;
+            list.append(item);
+          }
+        }
         estimateEl.textContent = t('Estimated ZIP size: {low}–{high} MB ({tiles} map tiles across {layers} layers, {pages} wiki pages, {graphs} trees and charts).', {
           low: data.low_mib, high: data.high_mib, tiles: data.tiles, layers: data.layers,
           pages: data.pages, graphs: data.graphs,

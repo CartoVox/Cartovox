@@ -198,6 +198,11 @@ def test_the_export_routes_answer_the_plan_and_the_file(tmp_path):
     world = _world(tmp_path / "w")
     plan = get_schematic_map_plan("w", str(world), {"network": ["all"], "stations": ["all"]}, {})
     assert plan.status == 200 and plan.body["stations"] == len(PLACES)
+    preview = plan.body["preview"]
+    assert len(preview["source"]) == len(preview["diagram"]) > 0
+    assert preview["source"] != preview["diagram"]
+    empty = get_schematic_map_plan("w", str(tmp_path), {}, {})
+    assert empty.status == 200 and empty.body["lines"] == 0
     response = get_schematic_map("w", str(world), {"format": ["pdf"]}, {})
     assert response.download_name.endswith("_schematic_map.pdf")
     refused = get_schematic_map("w", str(world), {"network": ["nothing"]}, {})

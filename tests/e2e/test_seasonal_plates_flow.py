@@ -40,6 +40,12 @@ def test_seasonal_plates_export_and_localized_layout(atlas_page):
     expect(estimate).to_be_visible()
     assert estimate.inner_text().strip()
 
+    dialog.locator("#seasonal-compare summary").click()
+    captions = dialog.locator("#seasonal-pair figcaption")
+    expect(captions).to_have_text(["Month 1", "Month 7"], timeout=30000)
+    dialog.locator("#seasonal-compare-month").press("ArrowRight")
+    expect(captions).to_have_text(["Month 2", "Month 8"], timeout=30000)
+    dialog.locator("#seasonal-compare summary").click()
     sources = dialog.locator("#seasonal-plates-sources")
     sources.locator("summary").click()
     expect(dialog.locator("#seasonal-plates-sources-list li")).to_have_count(4)

@@ -475,6 +475,7 @@
         for (const id of ['vector-map-page-width', 'vector-map-page-height']) {
           listen(node(id), 'input', renderVectorSetup);
         }
+        listen(node('vector-preview-button'), 'click', previewVector);
         listen(node('btn-vector-map-export'), 'click', startVectorDownload);
         listen(node('btn-vector-map-defaults'), 'click', saveVectorDefaults);
         listen(node('btn-vector-map-close'), 'click', closeVectorSetup);
@@ -584,6 +585,8 @@
         listen(node('btn-dl-world-bible'), 'click', openWorldBible);
         listen(node('world-bible-close'), 'click', () => node('world-bible-dialog')?.close());
         listen(node('world-bible-form'), 'submit', exportWorldBible);
+        listen(node('world-bible-contents'), 'toggle', previewBible);
+        listen(node('world-bible-players'), 'change', previewBible);
         listen(node('btn-dl-offline-web-map'), 'click', event => exportOfflineMap(event, false));
         listen(node('btn-dl-player-web-map'), 'click', event => exportOfflineMap(event, true));
         listen(node('btn-dl-foundry-module'), 'click', exportFoundryModule);
@@ -653,6 +656,7 @@
       }
 
       function dispose() {
+        clearVectorPreview();
         if (!initialized) return;
         initialized = false;
         operationVersion += 1;
@@ -1558,7 +1562,47 @@
         return renderVectorSetup();
       }
 
+      let vectorImageUrl, vectorImageVersion = 0;
+      function clearVectorPreview() {
+        vectorImageVersion++;
+        if (vectorImageUrl) urlApi.revokeObjectURL(vectorImageUrl);
+        vectorImageUrl = null;
+        const image = node('vector-sheet-preview');
+        if (image) image.hidden = true;
+        const button = node('vector-preview-button');
+        if (button) button.disabled = false;
+      }
+
+      async function previewVector() {
+        const choices = renderVectorSetup();
+        const button = node('vector-preview-button');
+        const image = node('vector-sheet-preview');
+        const world = node('vector-map-modal').dataset.worldId;
+        if (!world || choices.starPoster || node('btn-vector-map-export').disabled) return;
+        const version = vectorImageVersion;
+        button.disabled = true;
+        setVectorStatus(t('Drawing…'));
+        try {
+          const response = await request(`/api/worlds/${encodeURIComponent(world)}/export/vector-map/plan?preview=1&${vectorQuery(choices)}`);
+          if (!response.ok) throw new Error((await response.json()).error);
+          const blob = await response.blob();
+          if (version !== vectorImageVersion) return;
+          // Decode only as an image. Never insert user-authored SVG as markup.
+          vectorImageUrl = urlApi.createObjectURL(blob.slice(0, blob.size, 'image/svg+xml'));
+          image.src = vectorImageUrl;
+          await image.decode();
+          if (version !== vectorImageVersion) return;
+          image.hidden = false;
+          setVectorStatus('');
+        } catch (error) {
+          if (version === vectorImageVersion) setVectorStatus(error.message, true);
+        } finally {
+          if (version === vectorImageVersion) button.disabled = false;
+        }
+      }
+
       function renderVectorSetup() {
+        clearVectorPreview();
         const choices = vectorChoices();
         const nameplate = node('vector-map-name');
         if (nameplate) {
@@ -1827,6 +1871,7 @@
       }
 
       function closeVectorSetup() {
+        clearVectorPreview();
         const modal = node('vector-map-modal');
         if (starPoster && vectorExporting) return;
         modal?.classList?.add('hidden');
@@ -2477,6 +2522,34 @@
         if (select.dataset) select.dataset.worldId = worldId;
       }
 
+      function compareNetwork(preview) {
+        const pair = node('network-comparison');
+        if (!pair) return;
+        pair.hidden = !preview;
+        if (!preview) return;
+        pair.querySelectorAll('canvas').forEach((canvas, i) => {
+          const paths = i ? preview.diagram : preview.source;
+          const points = paths.flat();
+          const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+          const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+          const scale = Math.min((canvas.width - 20) / (w || 1), (canvas.height - 20) / (h || 1));
+          const x = (canvas.width - w * scale) / 2 - Math.min(...xs) * scale;
+          const y = (canvas.height - h * scale) / 2 - Math.min(...ys) * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.strokeStyle = ctx.fillStyle = getComputedStyle(canvas).color;
+          ctx.lineWidth = 3;
+          for (const path of paths) {
+            ctx.beginPath();
+            for (const [a, b] of path) ctx.lineTo(x + a * scale, y + b * scale);
+            ctx.stroke();
+            for (const [a, b] of [path[0], path.at(-1)]) {
+              ctx.beginPath(); ctx.arc(x + a * scale, y + b * scale, 5, 0, 2 * Math.PI); ctx.fill();
+            }
+          }
+        });
+      }
+
       async function renderSchematicSetup() {
         const choices = schematicChoices();
         const button = node('btn-schematic-map-export');
@@ -2489,17 +2562,22 @@
         const worldId = node('schematic-map-modal')?.dataset?.worldId || state.activeWorldId;
         if (!worldId || typeof request !== 'function') return choices;
         const asked = ++schematicPlanAsked;
+        compareNetwork(null);
+        if (button) button.disabled = true;
         try {
           const response = await request(
             `/api/worlds/${encodeURIComponent(worldId)}/export/schematic-map/plan?${schematicQuery(choices)}`);
           const plan = response.ok ? await response.json() : null;
           // A later change asked again; its answer is the one to show.
           if (asked !== schematicPlanAsked) return choices;
-          if (plan) fillSchematicScopes(plan.scopes, worldId, plan.cities);
+          if (!plan) throw new Error();
+          compareNetwork(plan.preview);
+          fillSchematicScopes(plan.scopes, worldId, plan.cities);
           if (note) note.textContent = schematicNote(plan);
           if (button) button.disabled = Boolean(plan) && !plan.lines;
           return { ...choices, plan };
         } catch (_error) {
+          if (asked === schematicPlanAsked && note) note.textContent = t('The preview could not be drawn.');
           return choices;
         }
       }
@@ -3482,11 +3560,42 @@
         });
       }
 
+      let bibleRequest = 0;
+      async function previewBible() {
+        const requestId = ++bibleRequest;
+        const details = node('world-bible-contents');
+        if (!details?.open) return;
+        const host = details.querySelector('[role="status"]');
+        const world = state.activeWorldId;
+        const players = node('world-bible-players').checked;
+        const exclusions = node('world-bible-private');
+        exclusions.hidden = !players;
+        exclusions.textContent = t('Private notes, unrevealed places and unpublished events are excluded.');
+        host.textContent = t('Loading…');
+        const query = new URLSearchParams({preview: '1', players: players ? '1' : '0',
+          language: doc.documentElement.lang || 'en'});
+        try {
+          const response = await request(`/api/worlds/${encodeURIComponent(world)}/export/world-bible?${query}`);
+          const data = await response.json();
+          if (requestId !== bibleRequest || world !== state.activeWorldId) return;
+          host.textContent = data.error ? globalThis.AtlasInterfaceLanguage?.say?.(data.i18n?.error, data.error) || data.error : t('Atlas');
+          for (const section of data.sections || []) {
+            const line = doc.createElement('p');
+            line.textContent = [t(section.name) + ' (' + localeNumber(section.count) + ')', ...section.sample].join(' · ');
+            host.append(line);
+          }
+        } catch (error) {
+          if (requestId === bibleRequest) host.textContent = error.message;
+        }
+      }
+
       function openWorldBible(event) {
         event?.preventDefault?.();
         if (!requireWorld(t('The bound atlas needs a saved world'),
           t('Open or generate a committed world before exporting it.'))) return;
         const dialog = node('world-bible-dialog');
+        const details = node('world-bible-contents');
+        if (details) details.open = false;
         if (!dialog.open) dialog.showModal();
       }
 
