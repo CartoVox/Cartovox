@@ -293,3 +293,25 @@ body[data-active-tab="studio"] #app > .society-dialog.travel-sheet-panel[data-ma
 }
 #app #travel-note button { margin-block: var(--space-2); }
 }
+
+@layer overrides {
+  /* Keep both ends of the route beside Edit at large text sizes. Turning
+     the setup column back on must still leave room to pick on the map. */
+  #app .travel-route-head #travel-title {
+    font-size: var(--text-2xl);
+    line-height: 1.4;
+    padding-inline: var(--space-1);
+  }
+  #app .travel-endpoint select {
+    padding-inline: var(--space-2) var(--space-5);
+    font-size: var(--text-xs);
+  }
+  @media (min-width: 900px) {
+    #app .travel-desk-main.profile-shown {
+      --travel-foot-h: min(calc(9rem + var(--space-3)), 34cqh);
+    }
+    #app .travel-map-foot > .travel-elevation-panel {
+      padding-block: var(--space-2);
+    }
+  }
+}
