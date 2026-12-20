@@ -1837,3 +1837,32 @@ def test_stroke_updates_match_whole_field_solvers_on_both_sides_of_the_brush(
         assert set(a.files) == set(b.files)
         for key in a.files:
             np.testing.assert_array_equal(a[key], b[key], err_msg=key)
+
+
+def test_a_broad_barrier_chooses_global_before_either_warm_solve(worlds, monkeypatch):
+    from world import edit_influence, local_climate
+    from world.climate import Climate
+
+    # Isolate the barrier rule even on this small fixture where the
+    # separate share-of-land guard could disqualify the same ridge.
+    monkeypatch.setattr(edit_influence, "LOCAL_LAND_SHARE", 1.)
+    ridge = dict(worlds.edits["elevation_nudges"][0], radius_km=300., delta_m=3000.)
+    edits = {"elevation_nudges": [ridge]}
+    check = edit_influence.analyse(str(worlds.built), {}, edits)
+    assert [row["code"] for row in check.report["blockers"]] == ["climate_barrier"]
+
+    class GlobalSelected(Exception):
+        pass
+
+    def global_solve(self, *args, **kwargs):
+        raise GlobalSelected
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("the rebuild started a local job before taking the global path")
+
+    # A global solve can start from tectonic save points or from scratch.
+    monkeypatch.setattr(Climate, "run", global_solve)
+    monkeypatch.setattr(local_climate, "solve_saved_ahead", unexpected)
+    monkeypatch.setattr(local_climate, "solve", unexpected)
+    with pytest.raises(GlobalSelected):
+        _rebuild(worlds.built, worlds.root / "barrier", edits, True)
