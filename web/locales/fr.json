@@ -40805,6 +40805,7 @@
     "{count} city plan is ready": "{count} plan de ville est prêt",
     "{count} city plans are ready": "{count} plans de ville sont prêts",
     "{count} clickable pins": "{count} repères cliquables",
+    "{count} climate checks examined. {flagged} need a look.": "{count} contrôles climatiques examinés. {flagged} à examiner.",
     "{count} closed basins end in a lake or salt pan, all broad sinks.": "{count} bassins fermés se terminent dans un lac ou une cuvette salée, tous des dépressions larges.",
     "{count} closed basins end in a lake or salt pan: 1 broad sink and 1 pit of one to {span} cells, {depth} m deep at the median.": "{count} bassins fermés se terminent dans un lac ou une cuvette salée : 1 dépression large et 1 trou d’une à {span} cellules, profond de {depth} m en médiane.",
     "{count} closed basins end in a lake or salt pan: 1 broad sink and {pits} pits of one to {span} cells, {depth} m deep at the median.": "{count} bassins fermés se terminent dans un lac ou une cuvette salée : 1 dépression large et {pits} trous d’une à {span} cellules, profonds de {depth} m en médiane.",

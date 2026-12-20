@@ -111,7 +111,7 @@
       });
     }
     const flagged = items.filter(row => !row.optional).length;
-    return {items, note: `${checks.length} climate checks examined. ${flagged} need a look.`};
+    return {items, note: t('{count} climate checks examined. {flagged} need a look.', {count: checks.length, flagged})};
   }
   return {atlas, naming, questions, continuity, plausibility};
 }));

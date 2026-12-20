@@ -86,5 +86,6 @@ def test_plausibility_keeps_notes_optional_and_errors_as_blockers():
       assert.equal(report.items[0].blocker,true);
       assert.equal(report.items[0].optional,false);
       assert.equal(report.items[1].optional,true);
+      assert.equal(report.note,'3 climate checks examined. 1 need a look.');
       assert.throws(()=>model.plausibility({}),/unavailable/);
     ''')
