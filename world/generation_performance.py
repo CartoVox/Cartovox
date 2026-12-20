@@ -266,14 +266,24 @@ def publication_limit(limit: int):
         _SCOPE.publication = previous
 
 
-def publication_workers(bytes_per_worker: int, city_room: int = 0) -> int:
+def publication_workers(bytes_per_worker: int, city_room: int = 0, *,
+                        reservations: contextlib.ExitStack | None = None) -> int:
     """Admit pool processes together, reserving the city sheets and the parent."""
     policy = getattr(_SCOPE, 'limit', None)
     ceiling = getattr(_SCOPE, 'publication', None) or MAX_PUBLICATION_WORKERS
     if policy is not None:
         ceiling = min(ceiling, policy)
-    requested = min(max(1, foreground_cores() - 1), ceiling)
-    return _admit_artwork(requested, bytes_per_worker, city_room)
+    ordinary = max(1, foreground_cores() - 1)
+    extra = 0
+    if reservations is not None and _BUILD and not getattr(_SCOPE, "side", False):
+        # Publication follows the solver. Lend spare capacity to its map
+        # processes but leave at least one slot for packing and previews.
+        extra = max(0, _BUILD.side - 1)
+    count = _admit_artwork(min(ordinary + extra, ceiling), bytes_per_worker, city_room)
+    while ordinary < count and _SLOTS.acquire(blocking=False):
+        reservations.callback(_SLOTS.release)
+        ordinary += 1
+    return min(count, ordinary)
 
 
 def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:

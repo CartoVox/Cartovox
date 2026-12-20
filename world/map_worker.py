@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
+from contextlib import ExitStack
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 import multiprocessing
@@ -189,7 +190,9 @@ class MapWorker:
         # Extra figure pixels, including the Agg buffer and encoder copies.
         room = (WORKER_BYTES + 32 * 1024**2 * (density*density - 1)
                 + WORKER_BYTES_PER_CELL * int(grid.w) * int(grid.h))
-        self.workers = generation_performance.publication_workers(room, city_room)
+        self._reservations = ExitStack()
+        self.workers = generation_performance.publication_workers(
+            room, city_room, reservations=self._reservations)
         if self.workers > 1:
             from .custom_biomes import active
             specs = active() if biome_specs is None else biome_specs
@@ -198,6 +201,7 @@ class MapWorker:
                     max_workers=self.workers, mp_context=multiprocessing.get_context("spawn"),
                     initializer=_start, initargs=(_portable(grid), specs))
             except (OSError, RuntimeError, ValueError) as exc:
+                self._reservations.close()
                 self.log(f"  publication runs in place: no workers could start ({exc})")
 
     def cities(self, world_dir, **kwargs):
@@ -273,9 +277,10 @@ class MapWorker:
             while self.jobs:
                 self._finish_one()
         finally:
-            if self.pool is not None:
-                self.pool.shutdown(wait=True)
-                self.pool = None
+            with self._reservations:
+                if self.pool is not None:
+                    self.pool.shutdown(wait=True)
+                    self.pool = None
         error, self.error = self.error, None
         if error is not None:
             raise error

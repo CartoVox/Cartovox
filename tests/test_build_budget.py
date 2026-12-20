@@ -114,3 +114,15 @@ def test_seasons_can_only_borrow_idle_slots(monkeypatch):
                     together.wait(timeout=5)
                     return width
             assert sum(pool.map(busy, range(4))) == 7
+
+
+def test_publication_can_use_idle_capacity_and_returns_it(monkeypatch):
+    from contextlib import ExitStack
+    gp.install_budget(8)
+    monkeypatch.setattr(gp, "_admit_artwork", lambda count, *_: count)
+    with ExitStack() as reservations:
+        assert gp.publication_workers(1000, reservations=reservations) == 6
+        with gp._SLOTS:
+            assert not gp._SLOTS.acquire(blocking=False)
+    with ExitStack() as reservations:
+        assert gp.publication_workers(1000, reservations=reservations) == 6

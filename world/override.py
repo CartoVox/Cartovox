@@ -3928,14 +3928,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         _write_simulation_record(ctx, sim)
 
 
-    # The realms' arms are known now; their pictures are drawn on worker
-    # threads while the city plans and data maps are (heraldry.write takes
-    # them, design for design).
-    from . import heraldry
-    try:
-        heraldry.draw_ahead(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed))
-    except Exception as exc:  # noqa: BLE001 - heraldry.write draws them itself
-        step(f"  the arms were not drawn ahead: {type(exc).__name__}: {exc}")
     from .city_plans import city_sites, fields_from_objects
     from .map_worker import MapWorker
     from .custom_biomes import from_config as biome_specs
@@ -3945,6 +3937,15 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         maps = MapWorker(grid, log=step, biome_specs=biome_specs(cfg),
                          city_room=DRAWN_BESIDE_BYTES if cfg.generate_city_maps else 0)
         ctx.drawn_beside.append(lambda quiet=False: _waited(maps.wait, quiet))
+    # Admit the map processes before dispatching overlapping artwork.
+    # The realms' arms are known now; their pictures are drawn on worker
+    # threads while the city plans and data maps are (heraldry.write takes
+    # them, design for design).
+    from . import heraldry
+    try:
+        heraldry.draw_ahead(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed))
+    except Exception as exc:  # noqa: BLE001 - heraldry.write draws them itself
+        step(f"  the arms were not drawn ahead: {type(exc).__name__}: {exc}")
     if cfg.generate_city_maps:
         step("drawing city plans")
         # Freeze the sites before the rest of publication updates names and lore.
