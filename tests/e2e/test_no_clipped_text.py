@@ -1148,6 +1148,11 @@ def test_ux_write_choice_and_library(atlas_page, language):
     sweep.check("library-grid", f".world-card:has([data-world-id={FIXTURE_ID}]) .card-title",
                 ".card-activity")
     assert name in page.locator("#library-continue-name").inner_text()
+    # The Studios menu is the one way into the studios (owner, 20 Dec).
+    page.locator("#library-show-studios").click()
+    sweep.check("library-studios", "#library-studios .library-studio-open",
+                "#library-studios h4, #library-studios .btn, .library-studio-empty")
+    page.keyboard.press("Escape")
     card.locator("[data-card-more]").click()
     card.locator(".card-more-menu [data-world-details]").click()
     sweep.check("library-details", "#library-detail-name", "#library-details dd")

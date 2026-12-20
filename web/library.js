@@ -873,7 +873,12 @@
       const version = menu && reason
         ? `<small>${escapeHtml(t('Made with {version}', {version: t(world.version_update.made_with)}))} · ${escapeHtml(reason)}</small>`
         : '';
-      return `<button ${menu ? 'role="menuitem" tabindex="-1" ' : ''}type="button" class="btn btn-ghost" data-tip="${escapeHtml(t('Review the update plan before rebuilding this world with the current version.'))}" data-ui-action="update-world-version" data-world-id="${escapeHtml(world.id)}"${reason ? ' disabled' : ''}>${escapeHtml(t('Review update'))}${version}</button>`;
+      // In a card's More menu it wears an icon like its neighbours (the
+      // one the shelf's Update all uses); on a button row it is words.
+      const label = menu
+        ? `<svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span>${escapeHtml(t('Review update'))}${version}</span>`
+        : escapeHtml(t('Review update'));
+      return `<button ${menu ? 'role="menuitem" tabindex="-1" ' : ''}type="button" class="btn btn-ghost" data-tip="${escapeHtml(t('Review the update plan before rebuilding this world with the current version.'))}" data-ui-action="update-world-version" data-world-id="${escapeHtml(world.id)}"${reason ? ' disabled' : ''}>${label}</button>`;
     }
 
     const drawer = () => doc?.getElementById?.('library-details');
@@ -964,13 +969,16 @@
     }
 
     function studios(panel) {
+      // Each studio's name opens it as its own button on the bar did: the
+      // tabletop through its scene chooser (tabletop-launch.js).
       const kinds = [
-        ['scene', 'Scene Studio', '/scene-studio.html'],
-        ['city', 'City builder', '/city-builder.html'],
-        ['table', 'Tabletop', '/tabletop.html'],
+        ['scene', 'Scene Studio', '/scene-studio.html', 'i-wc-territory', 'Set up a blank scene in feet or metres, or bring a map image of your own.'],
+        ['city', 'City builder', '/city-builder.html', 'i-sc-settlement', 'The city builder grows streets, plots and buildings on the town’s own ground, rivers and roads. Open the town from the map, or start a blank one.'],
+        ['table', 'Tabletop', '/tabletop.html', 'i-dice', 'Choose a saved scene to start or resume a table.'],
       ];
-      panel.innerHTML = kinds.map(([key, title, path]) => `<section>
-        <h3>${escapeHtml(t(title))}</h3>
+      panel.innerHTML = kinds.map(([key, title, path, icon, tip]) => `<section>
+        <h3><button type="button" class="library-studio-open"${key === 'table' ? ' id="library-open-tabletop" data-open-tabletop=""' : ` data-studio-href="${path}"`}
+                data-tip="${escapeHtml(t(tip))}"><svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg><span>${escapeHtml(t(title))}</span></button></h3>
         <button type="button" class="btn btn-ghost" data-studio-href="${path}?start=new">${escapeHtml(t('New'))} · ${escapeHtml(t('Standalone'))}</button>
         <h4>${escapeHtml(t('Recent'))}</h4>
         <div data-recent="${key}">…</div>
@@ -994,12 +1002,14 @@
               <strong>${escapeHtml(row.name)}</strong>
               <small>${escapeHtml(name ? t('Linked to {name}', {name}) : t('Standalone'))}</small>
             </button>`;
-          }).join('') || escapeHtml(t('No recent work'));
+          }).join('') || `<p class="library-studio-empty">${escapeHtml(t('No recent work'))}</p>`;
         } catch { node.textContent = t('Unavailable'); }
       });
     }
 
     function onShelfToggle(event) {
+      libraryActions()?.querySelector(`[popovertarget="${event.target.id}"]`)
+        ?.setAttribute('aria-expanded', String(event.newState === 'open'));
       if (event.newState !== 'open') return;
       showShelfMenu(event.target);
     }
@@ -1275,7 +1285,7 @@
         const unfinishedMessage = recovery?.reason || (w.project_status === 'failed' && w.last_failure?.error
           ? failureSentence(w.last_failure) : t('The saved outputs could not be verified as a finished world.'));
         const inMenu = shelfView.layout === 'cards';
-        const secondary = `${(w.submaps || []).slice(0, 3).map(map => `<button ${inMenu ? 'role="menuitem" tabindex="-1" ' : ''}class="btn btn-ghost" data-tip="Open this saved world on this closer map." data-ui-action="open-submap" data-world-id="${worldId}" data-submap-kind="${escapeHtml(map.kind)}" data-submap-id="${escapeHtml(map.id)}" data-submap-level="${escapeHtml(map.level || '')}" aria-label="${escapeHtml(t('Open the closer map {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}">${escapeHtml(t('Open {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}</button>`).join('')}
+        const secondary = `${(w.submaps || []).slice(0, 3).map(map => `<button ${inMenu ? 'role="menuitem" tabindex="-1" ' : ''}class="btn btn-ghost" data-tip="Open this saved world on this closer map." data-ui-action="open-submap" data-world-id="${worldId}" data-submap-kind="${escapeHtml(map.kind)}" data-submap-id="${escapeHtml(map.id)}" data-submap-level="${escapeHtml(map.level || '')}" aria-label="${escapeHtml(t('Open the closer map {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}">${inMenu ? '<svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>' : ''}<span>${escapeHtml(t('Open {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}</span></button>`).join('')}
                 ${pending ? '' : updateButton(w, inMenu)}`;
         const heading = banded && (index === 0 || bands[index - 1] !== bands[index])
           ? `<h3 class="library-when">${escapeHtml(t(bands[index]))}</h3>` : '';

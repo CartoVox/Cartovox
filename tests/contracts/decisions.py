@@ -871,6 +871,9 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "id:library-open-tabletop": "The Library bar had the studios twice (owner, 20 Dec); the Studios menu now opens each studio, starts new work and lists recent work. The tabletop's own entry is built inside that menu (library.js studios()).",
+    "label:a:City builder": "The Library bar had the studios twice (owner, 20 Dec); the Studios menu now opens each studio, starts new work and lists recent work.",
+    "label:a:Scene Studio": "The Library bar had the studios twice (owner, 20 Dec); the Studios menu now opens each studio, starts new work and lists recent work.",
     "id:tour-focus": "Four interest boxes replace the list of eleven combinations. Clearing all shows everything.",
     **{f"name:input:tour-tools-shown|occurrence:{n}":
        "Essentials and Everything now live under How many tools in Workspace settings."

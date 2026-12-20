@@ -11,7 +11,9 @@ def check_row(atlas_page):
     page = atlas_page.page
     row = page.locator('#library-actions')
     buttons = row.locator(':scope > .btn')
-    labels = ['Studios ▾', 'Scene Studio', 'City builder', 'Tabletop', 'Saved work ▾']
+    # The studios have one way in, the Studios menu (owner, 20 Dec: the bar
+    # had them twice), and every action wears the bar's one face: no accent.
+    labels = ['Studios ▾', 'Saved work ▾']
     if page.locator('#library-continue').is_visible():
         labels.append('Import project backup')
     expect(buttons).to_have_count(len(labels))
@@ -40,7 +42,8 @@ def check_row(atlas_page):
     assert geometry['scrollWidth'] <= geometry['width'] + 1
     assert max(box['height'] for box in boxes) - min(box['height'] for box in boxes) < 1
     assert all(box['icon'] for box in boxes)
-    assert page.locator('#library-open-tabletop use').get_attribute('href') == '#i-dice'
+    colours = buttons.evaluate_all('els => els.map(el => getComputedStyle(el).color)')
+    assert len(set(colours)) == 1, colours
     assert geometry['pageWidth'] <= geometry['viewport']
 
     # Keyboard focus scrolls the same row to reveal each full action.
@@ -65,6 +68,11 @@ def test_library_actions_have_icons_and_one_row_in_saved_and_empty_libraries(atl
     page.locator('#library-actions').evaluate('el => el.scrollLeft = 0')
     page.screenshot(path=str(tmp_path / 'saved-library-actions.png'), full_page=True)
     window_count = len(page.context.pages)
+    page.locator('#library-show-studios').click()
+    expect(page.locator('#library-show-studios')).to_have_attribute('aria-expanded', 'true')
+    for href in ('/scene-studio.html', '/city-builder.html'):
+        expect(page.locator(f'#library-studios [data-studio-href="{href}"]')).to_be_visible()
+    assert page.locator('#library-open-tabletop use').get_attribute('href') == '#i-dice'
     page.locator('#library-open-tabletop').click()
     gm = studio_frame(atlas_page, 'tabletop')
     expect(gm.locator('#tabletop-empty')).to_be_visible()
@@ -90,6 +98,7 @@ def test_library_actions_have_icons_and_one_row_in_saved_and_empty_libraries(atl
     with page.expect_file_chooser():
         welcome.locator('#btn-import-project').click()
     page.screenshot(path=str(tmp_path / 'empty-library-actions.png'), full_page=True)
+    page.locator('#library-show-studios').click()
     page.locator('#library-open-tabletop').click()
     gm = studio_frame(atlas_page, 'tabletop')
     expect(gm.locator('#tabletop-empty')).to_be_visible()
@@ -202,3 +211,47 @@ def test_studios_and_saved_work_identify_their_contents(atlas_page):
         expect(frame.locator(selector)).to_be_attached()
         if kind == 'tabletop':
             expect(frame.locator(selector)).to_have_value('')
+
+
+@pytest.mark.viewports('desktop', reason='Sweeps the window widths itself')
+def test_the_shelf_holds_small_cards_three_to_five_across(atlas_page):
+    """The map-filled cards were "way big" (owner, 20 Dec): three across at
+    every width, each a third of the shelf. The shelf now holds three cards
+    at the 960 px minimum, four at laptop widths and five on wide windows,
+    every card the same 3:2 plate, its name and save time on the shade and
+    no title larger than a card title."""
+    page = atlas_page.page
+    expect(page.locator('#archive-grid .world-card').first).to_be_visible()
+    for (width, height), columns in (((960, 640), 3), ((1280, 800), 4), ((1440, 900), 4), ((1920, 1080), 5)):
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_function('n => getComputedStyle(document.getElementById("archive-grid"))'
+                               '.gridTemplateColumns.split(" ").length === n', arg=columns)
+        cards = page.evaluate("""() => [...document.querySelectorAll('#archive-grid .world-card:not(.world-card-pending)')]
+          .map(card => {
+            const box = card.getBoundingClientRect();
+            const title = card.querySelector('.card-title');
+            const time = card.querySelector('.card-activity');
+            return {ratio: box.width / box.height, size: parseFloat(getComputedStyle(title).fontSize),
+                    cut: title.scrollWidth > title.clientWidth + 1 || time.scrollWidth > time.clientWidth + 1,
+                    inside: time.getBoundingClientRect().bottom <= box.bottom + 1};
+          })""")
+        assert cards, width
+        for card in cards:
+            assert abs(card['ratio'] - 1.5) < 0.12, (width, card)
+            assert card['size'] <= 18 and not card['cut'] and card['inside'], (width, card)
+        band = page.locator('#library-continue')
+        if band.is_visible():
+            assert band.bounding_box()['height'] <= height * 0.4, width
+
+
+def test_every_item_in_a_cards_more_menu_has_an_icon(atlas_page):
+    page = atlas_page.page
+    card = page.locator('#archive-grid .world-card').first
+    card.locator('[data-card-more]').click()
+    items = card.locator('.card-more-menu [role="menuitem"]')
+    expect(items.first).to_be_visible()
+    lefts = items.evaluate_all("""els => els.map(el => {
+      const icon = el.querySelector(':scope > svg.icon');
+      return icon ? Math.round(icon.getBoundingClientRect().left) : null;
+    })""")
+    assert None not in lefts and len(set(lefts)) == 1, lefts

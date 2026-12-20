@@ -50,8 +50,9 @@
 #app #tab-archive .card-media img[data-placeholder="true"] { background: center / cover no-repeat; }
 #app .card-media-open { display: grid; place-items: center; container-type: size; }
 #app .library-continue-body {
-  min-height: clamp(184px, 30vh, 340px); display: grid; grid-template-columns: minmax(0, 1fr); align-content: center;
-  gap: var(--space-4); padding: 20px 4%; pointer-events: none;
+  /* A band over the shelf, not a poster: about a fifth of the window. */
+  min-height: clamp(150px, 22vh, 230px); display: grid; grid-template-columns: minmax(0, 1fr); align-content: center;
+  gap: var(--space-3); padding: var(--space-4) 4%; pointer-events: none;
   background: linear-gradient(90deg, var(--dock-bg), var(--map-scrim-strong) 26%, transparent 65%);
 }
 #app .library-continue-body::after {
@@ -65,14 +66,14 @@
 #app .library-continue-lead .eyebrow { color: var(--dock-accent-hi); letter-spacing: .16em; }
 #app .library-continue-body h2 {
   margin: 0; min-width: 0; padding-inline: .08em; white-space: normal;
-  font: 530 clamp(var(--text-4xl), 6.6cqi, var(--text-6xl))/1.4 var(--serif);
+  font: 530 clamp(var(--text-2xl), 5cqi, var(--text-5xl))/1.3 var(--serif);
   color: var(--dock-ink); overflow-wrap: anywhere; text-wrap: balance;
 }
 #app .library-continue-when { margin: 0; color: var(--dock-ink); font-size: var(--text-base); }
 #app .library-continue-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-#app .library-continue-actions .btn { pointer-events: auto; min-height: 38px; padding-inline: 18px; }
+#app .library-continue-actions .btn { pointer-events: auto; min-height: var(--control-h); padding-inline: var(--space-4); }
 #app .library-continue-actions .btn-primary {
-  min-width: 150px; justify-content: space-between; background: var(--dock-accent-hi); color: var(--dock-bg);
+  min-width: 128px; justify-content: space-between; background: var(--dock-accent-hi); color: var(--dock-bg);
 }
 #app .library-continue-actions .btn-primary::after { content: '↗'; font-size: var(--text-lg); }
 #app .library-continue-actions .btn-ghost { background: var(--map-scrim-strong); color: var(--dock-ink); border: 1px solid var(--dock-ink-3); }
@@ -392,9 +393,9 @@
 }
 #app .world-card .card-more-menu:not([hidden]) { display: flex; flex-direction: column; }
 #app .world-card .card-more-menu [role="menuitem"] {
-  display: flex; align-items: center; gap: var(--space-2);
-  padding: var(--space-2) 10px; border: 0; background: none; text-align: start;
-  color: var(--ink-2); font-size: var(--text-sm); white-space: normal;
+  display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2);
+  height: auto; padding: var(--space-2) 10px; border: 0; background: none; text-align: start;
+  color: var(--ink-2); font-size: var(--text-sm); font-weight: 400; white-space: normal;
 }
 #app .world-card .card-more-menu [role="menuitem"]:hover,
 #app .world-card .card-more-menu [role="menuitem"]:focus-visible { background: var(--bg-hover); color: var(--ink); }
@@ -727,19 +728,31 @@
 #app #library-chooser .home-shapes-menu { top: auto; bottom: 0; max-height: 60vh; overflow: auto; }
 #app #library-welcome-actions { margin-top: var(--space-4); flex-wrap: wrap; }
 #app #library-welcome-actions #library-new-world { color: var(--ink-inverse); background: var(--accent); }
-#app #tab-archive > .page { overflow-anchor: none; }
+#app #tab-archive > .page { overflow-anchor: none; container: library-page / inline-size; }
+/* The shelf: small map-filled cards, as many across as the old shelf had
+   (owner, 20 Dec: "way big", four or five a row). The columns follow the
+   shelf's own width, so the rail or a wider text size never leaves a row
+   with a sliver card: two, three from about a 960 px window, four from
+   1280, five from about 1520. */
 #app #archive-grid:not(.is-list) {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(240px, 26%)), 1fr));
-  gap: var(--space-4); align-items: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3); align-items: stretch;
 }
+@container library-page (min-width: 640px) { #app #archive-grid:not(.is-list) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container library-page (min-width: 1000px) { #app #archive-grid:not(.is-list) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container library-page (min-width: 1340px) { #app #archive-grid:not(.is-list) { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 #app #archive-grid .world-card { position: relative; transform: none; border: 1px solid var(--rule-2); }
 #app #archive-grid .world-card:hover { transform: none; box-shadow: none; }
+#app #archive-grid:not(.is-list) .world-card:hover { border-color: var(--dock-accent-hi); }
 #app #archive-grid .card-media-open:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: -4px; }
 #app #archive-grid:not(.is-list) .world-card:not(.world-card-pending) {
   display: grid; grid-template-columns: minmax(0, 1fr); background: var(--dock-bg);
 }
+/* One shape for every card, whatever its picture: a disc, a ring or a
+   book cover fills the same 3:2 plate. A long name grows the plate rather
+   than being cut. */
 #app #archive-grid:not(.is-list) .world-card:not(.world-card-pending)::before {
-  content: ''; grid-area: 1 / 1; width: 100%; aspect-ratio: 16 / 9; pointer-events: none;
+  content: ''; grid-area: 1 / 1; width: 100%; aspect-ratio: 3 / 2; pointer-events: none;
 }
 #app #archive-grid:not(.is-list) .world-card:not(.world-card-pending) .card-media {
   grid-area: 1 / 1; aspect-ratio: auto; background: var(--dock-bg); position: static;
@@ -747,34 +760,37 @@
 #app #archive-grid:not(.is-list) .card-media-open { position: absolute; inset: 0; }
 #app #archive-grid:not(.is-list) .world-card:not(.world-card-pending) .card-body {
   position: relative;
-  grid-area: 1 / 1; justify-content: end; gap: 10px; padding: 50px 18px var(--space-4);
-  pointer-events: none; background: linear-gradient(transparent 16%, var(--map-scrim-strong) 62%, var(--dock-bg));
+  grid-area: 1 / 1; justify-content: end; gap: var(--space-1); padding: var(--space-5) var(--space-3) 10px;
+  pointer-events: none; background: linear-gradient(transparent 45%, var(--map-scrim-strong) 78%, var(--dock-bg));
   align-self: stretch; min-width: 0;
 }
 #app #archive-grid:not(.is-list) .world-card:not(.world-card-pending) .card-title {
-  color: var(--dock-ink); font: 500 var(--text-2xl)/1.15 var(--serif);
+  color: var(--dock-ink); font: 500 var(--text-lg)/1.2 var(--serif);
   overflow-wrap: anywhere; white-space: normal; margin: 0;
 }
 #app #archive-grid:not(.is-list) .world-card:not(.world-card-pending) .card-activity,
-#app #archive-grid:not(.is-list) .card-activity time { color: var(--dock-ink); font: var(--text-sm)/1.4 var(--sans); }
+#app #archive-grid:not(.is-list) .card-activity time { color: var(--dock-ink-2); font: var(--text-xs)/1.4 var(--sans); }
 #app #archive-grid:not(.is-list) .world-card:not(.world-card-pending) :is(.card-body > .card-details, .card-record, .card-new, .card-actions > :not(.card-more)) { display: none; }
 #app #archive-grid:not(.is-list) .world-card:not(.world-card-pending) .card-actions { margin: 0; display: contents; }
+/* More and the star sit together in the top corner, one size, one gap. */
 #app #archive-grid:not(.is-list) .world-card:not(.world-card-pending) .card-more {
-  position: absolute; right: 46px; top: 10px; pointer-events: auto;
+  position: absolute; right: calc(var(--space-2) + 28px + var(--space-1)); top: var(--space-2); pointer-events: auto;
 }
 #app #archive-grid:not(.is-list) :is(.card-fav, [data-card-more]) {
-  width: 30px; height: 30px; background: var(--map-scrim-strong);
+  width: 28px; height: 28px; background: var(--map-scrim-strong);
   color: var(--dock-ink); border: 1px solid var(--dock-ink-3); z-index: 1;
 }
-#app #archive-grid:not(.is-list) .card-fav { top: 10px; right: 10px; }
+#app #archive-grid:not(.is-list) :is(.card-fav, [data-card-more]) .icon { width: 14px; height: 14px; }
+#app #archive-grid:not(.is-list) .card-fav { top: var(--space-2); right: var(--space-2); }
 #app #archive-grid:not(.is-list) .card-fav.starred { color: var(--dock-accent-hi); }
 #app #archive-grid .card-more-menu {
   position: fixed; inset: auto; z-index: 50; max-height: calc(100vh - 20px); overflow-y: auto;
   background: var(--sheet-2); border: 1px solid var(--rule); box-shadow: var(--shadow-3);
 }
 #app #archive-grid .card-more-menu [role="menuitem"] { flex: none; }
-#app #archive-grid .card-more-menu [role="menuitem"]:disabled { flex-direction: column; align-items: start; }
-#app #archive-grid .card-more-menu small { color: var(--ink-2); overflow-wrap: anywhere; }
+#app #archive-grid .card-more-menu [role="menuitem"]:disabled { align-items: start; }
+#app #archive-grid .card-more-menu [role="menuitem"] .icon { flex: none; }
+#app #archive-grid .card-more-menu small { display: block; color: var(--ink-2); overflow-wrap: anywhere; }
 #app #archive-grid .card-more-menu hr { margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--rule); }
 #app #archive-grid .card-more-menu [data-ui-action="delete-world"] { color: var(--danger); }
 #app #archive-grid.is-list .card-actions .btn { flex: none; white-space: normal; height: auto; overflow-wrap: anywhere; max-width: 100%; }
@@ -789,7 +805,10 @@
 @layer workspaces {
 #app #library-actions { gap: var(--space-1); }
 #app #library-actions > .btn { padding-inline: 10px; }
-#app #library-actions [popovertarget] { color: var(--accent); font-weight: 600; }
+/* Every action on the bar wears the same face; a menu's button stays lit
+   while its menu is open. */
+#app #library-actions [aria-expanded="true"] { background: var(--bg-hover); }
+#app #library-actions [aria-expanded="true"] .icon { color: var(--accent); }
 #app .library-popover {
   position: fixed; inset: auto; margin: 0; padding: var(--space-4);
   border: 1px solid var(--rule-2); background: var(--sheet-2); color: var(--ink);
@@ -799,7 +818,22 @@
 #app .library-popover :is(h2, h3) { font: 550 var(--text-xl)/1.25 var(--serif); margin: 0 0 var(--space-2); }
 #app .library-popover h4 { margin-block: var(--space-3) var(--space-1); color: var(--ink-3); }
 #app .library-popover .btn { width: 100%; white-space: normal; overflow-wrap: anywhere; }
+/* A studio's column reads down one left edge: its name, New, Recent and
+   each recent piece. */
+#app #library-studios .btn { justify-content: start; justify-items: start; height: auto; min-height: var(--control-h-sm); padding: var(--space-1) var(--space-2); text-align: start; }
+#app #library-studios h4 { padding-inline: var(--space-2); font: 600 var(--text-xs)/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
+#app .library-studio-empty { margin: 0; padding-inline: var(--space-2); color: var(--ink-3); font-size: var(--text-sm); }
 #app #library-studios .btn { display: grid; gap: 2px; }
+#app #library-studios h3 { margin: 0 0 var(--space-1); }
+#app .library-studio-open {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%;
+  padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--r);
+  background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#app .library-studio-open .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
+#app .library-studio-open:is(:hover, :focus-visible) { background: var(--bg-hover); }
+#app .library-studio-open::after { content: '↗'; margin-inline-start: auto; color: var(--ink-3); font-size: var(--text-md); }
 #app #library-saved { width: 340px; }
 #app #library-saved .btn span:last-child { margin-left: auto; }
 #app #library-saved p { margin-top: var(--space-3); color: var(--ink-2); font-size: var(--text-sm); }

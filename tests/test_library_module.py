@@ -458,7 +458,9 @@ def test_a_world_an_older_build_made_offers_update_and_a_kept_copy_does_not():
     """)
     html = result["one"]["html"]
     assert html.count('data-ui-action="update-world-version"') == 1
-    assert 'data-world-id="world_old">Review update</button>' in html
+    # In the card's More menu it wears an icon like every other item.
+    assert ('data-world-id="world_old"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg>'
+            '<span>Review update</span></button>') in html
     assert "Made with Delta V4" in html and "Previous version" in html
     assert result["one"]["hidden"] is True
     assert result["one"]["batchHidden"] is True

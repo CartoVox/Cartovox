@@ -37,7 +37,9 @@ def test_tabletop_and_blank_canvas_open_inside_the_app_and_resume(atlas_page, tm
     shutil.rmtree(atlas_page.server.data_root / 'scenes', ignore_errors=True)
     page = atlas_page.page
     count = len(page.context.pages)
-    page.locator('#tab-archive a[href="/scene-studio.html"]').click()
+    # One way into the studios: the Library's Studios menu (owner, 20 Dec).
+    page.locator('#library-show-studios').click()
+    page.locator('#library-studios [data-studio-href="/scene-studio.html"]').click()
     scene = studio_frame(atlas_page)
     expect(scene.locator('#scene-library-tabletop')).to_be_visible()
     scene.locator('#scene-library-tabletop').click()
@@ -76,6 +78,7 @@ def test_tabletop_and_blank_canvas_open_inside_the_app_and_resume(atlas_page, tm
     gm.locator('#tabletop-token-cancel').click()
     page.locator('.workspace-btn[data-workspace="home"]').click()
     expect(page.locator('#tab-archive.active')).to_be_visible()
+    page.locator('#library-show-studios').click()
     page.locator('#library-open-tabletop').click()
     gm = studio_frame(atlas_page, 'tabletop'); ready(gm)
     expect(gm.locator('#tabletop-token-list')).to_contain_text('HP 13')
