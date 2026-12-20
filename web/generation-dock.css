@@ -25,7 +25,7 @@
   font-size: var(--text-sm);
   color: var(--ink-2);
 }
-body:not(.has-generation-dock):has(#publication-strip:not([hidden])) .main-content {
+body.has-publication-strip:not(.has-generation-dock) .main-content {
   padding-bottom: 44px;
 }
 

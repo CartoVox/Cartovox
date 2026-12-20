@@ -54,6 +54,7 @@
         stopWatching = null;
         button.onclick = null;
         strip.hidden = true;
+        document.body.classList.remove('has-publication-strip');
       }
       function show(progress) {
         const paused = ['paused', 'failed'].includes(progress.state);
@@ -70,6 +71,7 @@
         button.disabled = progress.state === 'stopping';
         button.onclick = () => update(paused ? 'resume' : 'pause');
         strip.hidden = false;
+        document.body.classList.add('has-publication-strip');
         timer = setTimeout(update, paused ? 3000 : 750);
       }
       async function update(action) {

@@ -561,6 +561,7 @@
             : t('Double-click to open');
           elements.mapMouseCoords.textContent = coordinateText({ lat, lon }, hint);
           elements.mapMouseCoords.setAttribute?.('data-selection-hint', '');
+          elements.mapMouseCoords.parentElement?.classList?.add('has-selection-hint');
         }
         marker.focus?.({ preventScroll: true });
       }
@@ -1125,7 +1126,10 @@
         // Written only when it changes: the same words rewritten restyle the
         // page, and the next move's reading of the map's box pays for it.
         if (elements.mapMouseCoords.textContent !== text) elements.mapMouseCoords.textContent = text;
-        if (elements.mapMouseCoords.hasAttribute?.('data-selection-hint')) elements.mapMouseCoords.removeAttribute('data-selection-hint');
+        if (elements.mapMouseCoords.hasAttribute?.('data-selection-hint')) {
+          elements.mapMouseCoords.removeAttribute('data-selection-hint');
+          elements.mapMouseCoords.parentElement?.classList?.remove('has-selection-hint');
+        }
       }
 
       function handleImageMouseLeave() {
@@ -1223,6 +1227,7 @@
             name ? t('{name} · Double-click to open', { name })
               : t('Double-click to open'));
           elements.mapMouseCoords.setAttribute?.('data-selection-hint', '');
+          elements.mapMouseCoords.parentElement?.classList?.add('has-selection-hint');
         }
         const surface = viewport();
         if (surface && doc.activeElement !== surface
@@ -1235,6 +1240,7 @@
         state.mapSelection = null;
         showSelectionRing(null);
         elements.mapMouseCoords?.removeAttribute?.('data-selection-hint');
+        elements.mapMouseCoords?.parentElement?.classList?.remove('has-selection-hint');
       }
 
       function showSelectionRing(selection) {

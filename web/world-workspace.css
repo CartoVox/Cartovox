@@ -1665,7 +1665,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 /* A place a click selected says how to open it on the coordinates' row
    (map-interactions.js); the reading then has a row of its own, so neither
    is cut. The next hover move puts the rows back. */
-:where(body.world-workspace-ready) #tab-studio .world-readout-line:has(> #map-mouse-coords[data-selection-hint]) > #map-hover-reading {
+:where(body.world-workspace-ready) #tab-studio .world-readout-line.has-selection-hint > #map-hover-reading {
   grid-area: 3 / 1 / 4 / 3;
 }
 
@@ -3271,13 +3271,13 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
 @layer workspaces {
   /* Leave the folded planet room beside the movable strip. Keep every
      caption at the minimum desktop width, dropping only decorative icons. */
-  @media (min-width: 621px) and (max-width: 1199px) {
+  @media (min-width: 621px) and (max-width: 1200px) {
     #app #tab-studio #world-task-rail .world-task-button {
       padding-inline: 6px;
       gap: var(--space-1);
     }
   }
-  @media (min-width: 621px) and (max-width: 1080px) {
+  @media (min-width: 621px) and (max-width: 1099px) {
     #app #tab-studio #world-task-rail .world-task-button .icon:first-child { display: none; }
   }
   #app #world-map-sheet {
@@ -3322,7 +3322,7 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
     gap: var(--space-2);
   }
   #world-map-sheet button, #world-map-sheet .map-sheet-row {
-    padding: 5px var(--space-2);
+    padding: var(--space-1) var(--space-2);
     background: transparent;
     border: 0;
     border-radius: var(--r-sm);
@@ -3357,6 +3357,6 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
   #world-map-sheet button.map-sheet-row strong { color: var(--brass-hi); }
   @media (max-height: 760px) {
     #app #world-map-sheet { font-size: var(--text-xs); }
-    #world-map-sheet button { padding-block: 3px; }
+    #world-map-sheet button { padding-block: var(--space-1); }
   }
 }
