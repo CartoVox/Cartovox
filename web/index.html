@@ -2853,7 +2853,7 @@
                       <span class="create-make-art"><img src="assets/create/make-sketch.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-sketch-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong data-i18n="Sketch world">Sketch world</strong>
                       <span data-i18n="Quarter resolution">Quarter resolution</span>
-                      <span class="create-make-cost" data-make-cost="sketch" data-i18n="about 15 s">about 15 s</span>
+                      <span class="create-make-cost" data-make-cost="sketch" data-i18n="about 15–45 s">about 15–45 s</span>
                       <span class="create-make-memory" data-make-memory="sketch"></span>
                     </label>
                     <label class="create-make-option">
@@ -2861,7 +2861,7 @@
                       <span class="create-make-art"><img src="assets/create/make-quick.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-quick-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong data-i18n="Quick world">Quick world</strong>
                       <span data-i18n="Half resolution">Half resolution</span>
-                      <span class="create-make-cost" data-make-cost="quick" data-i18n="about 30 s">about 30 s</span>
+                      <span class="create-make-cost" data-make-cost="quick" data-i18n="about 45 s–3 min">about 45 s–3 min</span>
                       <span class="create-make-memory" data-make-memory="quick"></span>
                     </label>
                     <label class="create-make-option">
@@ -2869,7 +2869,7 @@
                       <span class="create-make-art"><img src="assets/create/make-full.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-full-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong data-i18n="Full world">Full world</strong>
                       <span data-i18n="Full resolution">Full resolution</span>
-                      <span class="create-make-cost" data-make-cost="full" data-i18n="about 80 s">about 80 s</span>
+                      <span class="create-make-cost" data-make-cost="full" data-i18n="about 2–6 min">about 2–6 min</span>
                       <span class="create-make-memory" data-make-memory="full"></span>
                     </label>
                     <label class="create-make-option create-make-fit" data-create-fit-option data-i18n-attrs="title" title="The finest globe grid whose measured peak fits the memory you give it.">
@@ -2885,7 +2885,7 @@
                       <span class="create-make-art"><img src="assets/create/make-atlas.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong data-i18n="Publication atlas">Publication atlas</strong>
                       <span data-i18n="World + illustrated plates">World + illustrated plates</span>
-                      <span class="create-make-cost" data-make-cost="atlas" data-i18n="about 14 min">about 14 min</span>
+                      <span class="create-make-cost" data-make-cost="atlas" data-i18n="about 12–25 min">about 12–25 min</span>
                       <span class="create-make-memory" data-make-memory="atlas"></span>
                     </label>
                   </fieldset>
@@ -13541,16 +13541,22 @@
                  lore, and exportable data from the same seed and settings. Enable
                  <strong data-i18n="Quick">Quick</strong> for coarser testing; publication atlas plates can account
                  for much of the total runtime.</p>
-              <div class="manual-callout" data-i18n="Measured from the starter brief on 22 November 2026 with CPython 3.14.8 from source on an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, macOS 27.0.1). Without illustrated plates, the median waits until the world was ready were about 15 seconds for Sketch, 30 seconds for Quick and 80 seconds for Full. One Full build with the complete publication set took about 14 minutes, including 12 plates with both lettering versions (24 sheets). Eleven plates drew at 3× and one at 2×. Studio peaked at 12.45 GiB of physical memory footprint and 12.61 GiB of resident memory (RSS) in that run. CartoVox adjusts plate resolution to the memory available. Draft finish or a single world sheet cuts the wait. Keep the progress window open. The elapsed clock continues during long phases.">
-                Measured from the starter brief on 22 November 2026 with CPython 3.14.8 from source
-                on an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, macOS 27.0.1). Without
-                illustrated plates, the median waits until the world was ready were about 15 seconds
-                for Sketch, 30 seconds for Quick and 80 seconds for Full. One Full build with the
-                complete publication set took about 14 minutes, including 12 plates with both
-                lettering versions (24 sheets). Eleven plates drew at 3× and one at 2×. Studio peaked
-                at 12.45 GiB of physical memory footprint and 12.61 GiB of resident memory (RSS) in
-                that run. CartoVox adjusts plate resolution to the memory available. Draft finish or
-                a single world sheet cuts the wait. Keep the progress window open. The elapsed clock
+              <div class="manual-callout" data-i18n="Measured from the starter brief on 20 December 2026 with CPython 3.14.8 from source on an Intel Core Ultra 9 275HX laptop (24 cores, 30 GB memory, Ubuntu 26.04), with other work sharing the machine. Without illustrated plates, a Sketch world was ready after about 20–25 seconds. Quick and Full show a first map after about 20–25 seconds and finish refining after about 2¼ and 4¼ minutes. Built in one go, they took about 1¼ and 3–3½ minutes. On 22 November 2026 an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, macOS 27.0.1) built Sketch in about 15 seconds, Quick in 30 and Full in 80. On that Mac, one Full build with the complete publication set took about 14 minutes, including 12 plates with both lettering versions (24 sheets). Eleven plates drew at 3× and one at 2×. Studio peaked at 12.45 GiB of physical memory footprint and 12.61 GiB of resident memory (RSS) in that run. CartoVox adjusts plate resolution to the memory available. Draft finish or a single world sheet cuts the wait. Keep the progress window open. The elapsed clock continues during long phases.">
+                Measured from the starter brief on 20 December 2026 with CPython 3.14.8
+                from source on an Intel Core Ultra 9 275HX laptop (24 cores, 30 GB
+                memory, Ubuntu 26.04), with other work sharing the machine. Without
+                illustrated plates, a Sketch world was ready after about 20–25 seconds.
+                Quick and Full show a first map after about 20–25 seconds and finish
+                refining after about 2¼ and 4¼ minutes. Built in one go, they took about
+                1¼ and 3–3½ minutes. On 22 November 2026 an Apple M5 Pro MacBook Pro
+                (18-core CPU, 48 GB memory, macOS 27.0.1) built Sketch in about 15
+                seconds, Quick in 30 and Full in 80. On that Mac, one Full build with
+                the complete publication set took about 14 minutes, including 12 plates
+                with both lettering versions (24 sheets). Eleven plates drew at 3× and
+                one at 2×. Studio peaked at 12.45 GiB of physical memory footprint and
+                12.61 GiB of resident memory (RSS) in that run. CartoVox adjusts plate
+                resolution to the memory available. Draft finish or a single world sheet
+                cuts the wait. Keep the progress window open. The elapsed clock
                 continues during long phases.</div>
               <p data-i18n-html="Before you select {c1}, the preflight reports time, output, and free disk for the exact grid, atlas finish, and selected sheets. It learns from completed builds of the same shape on this machine. Until then, its current reference bands are 120–240 MiB for Quick, 310–590 MiB for Full without illustrated plates, and 428–982 MiB for Full with every publication plate selected. CartoVox warns when the upper estimate reaches half the free space, or 500 MiB if free space is unavailable. It also warns when the upper estimate plus a 1 GiB safety reserve will not fit.">Before you select <strong data-i18n="Generate this world">Generate this world</strong>, the preflight reports
                  time, output, and free disk for the exact grid, atlas finish, and selected

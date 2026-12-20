@@ -110,7 +110,7 @@
         const [referenceSeconds, slowerSeconds] = cost?.seconds || [];
         if (![referenceSeconds, slowerSeconds, cost?.estimated_mb].every(Number.isFinite)) return '';
         const number = globalThis.AtlasFormatting?.number || String;
-        return t('Takes about {seconds} seconds on an M5 Pro Mac, up to {minutes} minutes on slower machines, and about {disk} MB of disk.', {
+        return t('Takes about {seconds} seconds on a 24-core Intel laptop, up to {minutes} minutes on slower machines, and about {disk} MB of disk.', {
           seconds: number(referenceSeconds), minutes: number(slowerSeconds / 60), disk: number(cost.estimated_mb),
         });
       }

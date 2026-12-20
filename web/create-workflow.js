@@ -183,7 +183,7 @@
         id: 'sketch-world',
         label: t('Create Sketch world'),
         consequence: t('Saved quarter-resolution world · add illustrated plates later'),
-        note: t('360 × 180 grid · about 15 seconds on an M5 Pro Mac · rebuild finer later.'),
+        note: t('360 × 180 grid · about 20–30 seconds on a 24-core Intel laptop · rebuild finer later.'),
       };
     }
     if (tier === 'quick') {
@@ -191,14 +191,14 @@
         id: 'quick-world',
         label: t('Create Quick world'),
         consequence: t('Saved half-resolution world · add illustrated plates later'),
-        note: t('720 × 360 grid or finer · about 30 seconds on an M5 Pro Mac · plates later.'),
+        note: t('720 × 360 grid or finer · a first map in about 20–30 seconds, finished in about 2–2½ minutes on a 24-core Intel laptop · plates later.'),
       };
     }
     return {
       id: 'full-world',
       label: t('Create full-resolution world'),
       consequence: t('Saved full-resolution world · add illustrated plates later'),
-      note: t('1440 × 720 grid or finer · about 80 seconds on an M5 Pro Mac · plates later.'),
+      note: t('1440 × 720 grid or finer · a first map in about 20–30 seconds, finished in about 4–4½ minutes on a 24-core Intel laptop · plates later.'),
     };
   }
 

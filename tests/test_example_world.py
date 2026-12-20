@@ -69,7 +69,7 @@ def test_an_empty_library_offers_the_example_with_its_cost_stated(tmp_path):
     assert state["name"] == NAME
     # The cost is part of the offer, not a surprise after the click.
     assert state["cost"]["text"] == COST["text"]
-    assert state["cost"]["seconds"] == [80, 300]
+    assert state["cost"]["seconds"] == [70, 300]
     assert state["cost"]["estimated_mb"] == 310
     assert state["recipe"]["tier"] == RECIPE["tier"] == "quick"
 

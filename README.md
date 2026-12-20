@@ -160,13 +160,18 @@ workflow.
 ## What to expect
 
 - **Fast previews, deliberate full builds.** Candidate previews are lightweight.
-  Measured on 22 November 2026 on an Apple M5 Pro MacBook Pro (18-core CPU,
-  48 GB memory, macOS 27.0.1) from the starter brief, running from source with
-  Python 3.14.8. Without plates, a Sketch world took about 15 seconds, Quick
-  about 30 seconds and Full about 80 seconds. Full with all 12 publication
-  plates and both lettering versions took about 14 minutes. The fallback climate
-  solver took about 5 minutes 20 seconds at Full, and Create shows the timing
-  for the solver the app uses.
+  Measured on 20 December 2026 on an Intel Core Ultra 9 275HX laptop (24 cores,
+  30 GB memory, Ubuntu 26.04) from the starter brief, running from source with
+  Python 3.14.8 while other work shared the machine. Without plates, a Sketch
+  world took about 20–25 seconds. Quick and Full open a first map after about
+  20–25 seconds and finish refining in the background after about 2¼ and
+  4¼ minutes; built in one go, they took about 1¼ and 3–3½ minutes. On
+  22 November 2026 an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory,
+  macOS 27.0.1) took about 15 seconds for Sketch, 30 for Quick and 80 for Full,
+  and about 14 minutes for Full with all 12 publication plates and both
+  lettering versions. The fallback climate solver took about 5 minutes
+  20 seconds at Full on that Mac, and Create shows the timing for the solver
+  the app uses.
   Windows has not been re-measured; earlier beta runs of the full plate set took
   50–55 minutes on a high-end Windows test machine against 20–25 on a Mac.
   Hardware, settings, thermals, and the selected plate count matter; these are

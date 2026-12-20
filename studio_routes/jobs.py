@@ -2105,7 +2105,7 @@ def post_example_world(body: Body, context: Context) -> JsonResponse:
     """Build the example world, or point at the one that already exists.
 
     It is built on this computer when the author asks: the reference Studio
-    needed about 80 seconds and 310 MB for the saved example and its Draft
+    needed about 70 seconds and 310 MB for the saved example and its Draft
     plates (``COST`` in world/example_world.py).
     """
     # A second window can arrive before the accepted job has its marker.

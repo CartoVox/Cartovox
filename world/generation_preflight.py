@@ -47,42 +47,66 @@ STORAGE_WARNING_FREE_SHARE = 0.5
 # no better than one that always does.
 STORAGE_WARNING_BYTES = 500 * MIB
 
-# The machine every reference figure below was measured on. The app names it
-# beside the figures, because a time without its hardware is not a reference.
-REFERENCE_MACHINE = Text("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
-                         "macOS 27.0.1)")
-REFERENCE_MEASURED = Text("22 November 2026")
-# The CartoVox 1.0 source reference uses clean main 1f22cc0d6 (epoch 212).
-# Each tier ran three fresh processes with a warm Matplotlib font cache,
-# Studio's starter brief and seed 20260914. The compiled medians were
-# 14.87 s for Sketch, 27.45 s for Quick and 81.55 s for Full. See
-# docs/PERFORMANCE.md for the fallback, scope and complete publication run.
+# The machine the compiled tier figures below were measured on. The app names
+# it beside the figures, because a time without its hardware is not a
+# reference.
+REFERENCE_MACHINE = Text("Intel Core Ultra 9 275HX laptop (24 cores, 30 GB memory, "
+                         "Ubuntu 26.04)")
+REFERENCE_MEASURED = Text("20 December 2026")
+# The 1.3.1 reference (BUILD-TIME QUOTES, 20 December 2026) is main 62996fcbb
+# with PERF-S7c merged (epoch 252), timed on the Linux reference laptop through an in-process
+# Studio exactly as Create sends a build: the starter brief, the balanced
+# preset, no plates, a warm Matplotlib font cache, seeds 20260914 and
+# 822666382, one build at a time while other agents' work kept the load
+# average at 5-12. From the request to the map:
+#   Sketch                      21.6 / 24.3 s
+#   Quick, one build            69.8 / 76.2 s
+#   Quick, progressive (B4)     first map 21.6 / 23.7 s, refined 128.9 / 136.0 s
+#   Full, one build             182.3 / 202.7 s
+#   Full, progressive (B4)      first map 21.8 / 24.6 s, refined 253.5 / 257.8 s
+# See docs/PERFORMANCE.md "CartoVox 1.3.1 build references".
 REFERENCE_RUNTIME = Text("running from source with Python 3.14; the packaged app "
                          "has not been timed itself")
+# The fallback solver and the publication plates were not timed again: their
+# figures are the CartoVox 1.0 reference, clean main 1f22cc0d6 (epoch 212),
+# three fresh processes a tier with a warm font cache, Studio's starter brief
+# and seed 20260914 (compiled medians 14.87 s Sketch, 27.45 s Quick, 81.55 s
+# Full; fallback 17.23 / 52.70 / 320.34 s; the complete Full publication job
+# 814.3 s, 731.9 s of it plates).
+EARLIER_REFERENCE_MACHINE = Text("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
+                                 "macOS 27.0.1)")
+EARLIER_REFERENCE_MEASURED = Text("22 November 2026")
 REFERENCE_NOTE = Text(
-    "Measured {measured} on an {machine}, {runtime}, "
-    "from the starter brief. Without plates, Sketch took about 15 seconds, Quick about "
-    "30 seconds and Full about 80 seconds. Full with the complete publication "
-    "set took about 14 minutes. Other machines, land shapes and settings take "
-    "their own time.",
-    measured=REFERENCE_MEASURED, machine=REFERENCE_MACHINE, runtime=REFERENCE_RUNTIME)
-#: The same machine without the compiled transport kernel, which is what a
-#: build without it (or with ATLAS_TRANSPORT=0) runs like.
+    "Measured {measured} on an {machine}, {runtime}, from the starter brief, "
+    "with other work sharing the machine. Without plates, a Sketch world was ready "
+    "in about 20–25 seconds, Quick in about 1¼ minutes and Full in about "
+    "3–3½ minutes. Quick and Full show a first map after about 20–25 seconds and "
+    "finish refining after about 2¼ minutes (Quick) or 4¼ minutes (Full). "
+    "On {earlier} an {earlier_machine} took about 15 seconds for Sketch, "
+    "30 seconds for Quick and 80 seconds for Full, and about 14 minutes for Full "
+    "with the complete publication set. Other machines, land shapes and settings "
+    "take their own time.",
+    measured=REFERENCE_MEASURED, machine=REFERENCE_MACHINE, runtime=REFERENCE_RUNTIME,
+    earlier=EARLIER_REFERENCE_MEASURED, earlier_machine=EARLIER_REFERENCE_MACHINE)
+#: The earlier machine without the compiled transport kernel, which is what a
+#: build without it (or with ATLAS_TRANSPORT=0) runs like. Not timed again
+#: for 1.3.1.
 REFERENCE_NOTE_WITHOUT_KERNEL = Text(
     "Measured {measured} on an {machine}, {runtime}, "
     "from the starter brief with the fallback climate solver. Without plates, "
     "Sketch took about 17 seconds, Quick about 55 seconds and Full about "
     "5 minutes 20 seconds. Other machines, land shapes and settings take "
     "their own time.",
-    measured=REFERENCE_MEASURED, machine=REFERENCE_MACHINE, runtime=REFERENCE_RUNTIME)
+    measured=EARLIER_REFERENCE_MEASURED, machine=EARLIER_REFERENCE_MACHINE,
+    runtime=REFERENCE_RUNTIME)
 
 def reference_note() -> str:
     """The reference this installation's estimates come from.
 
-    The figures were measured with the compiled transport kernel; without it
-    (a build that could not compile it, or ATLAS_TRANSPORT=0) a Full world
-    takes about four times as long on the reference machine. The note quotes
-    the corresponding measurement.
+    The tier figures were measured with the compiled transport kernel; without
+    it (a build that could not compile it, or ATLAS_TRANSPORT=0) a Full world
+    took about four times as long on the earlier reference machine. The note
+    quotes the corresponding measurement.
     """
     from .transport_kernel import available
     return REFERENCE_NOTE if available() else REFERENCE_NOTE_WITHOUT_KERNEL
@@ -115,25 +139,28 @@ FLAT_OUTPUT_BYTES = {
     "quick": (45 * MIB, 90 * MIB),
 }
 
-# World-ready wall time, with plate rendering deferred. Each band surrounds
-# the measured median by about 0.8x to 1.5x, rounded to 15-second steps.
-# A lower edge under one step is rounded on 5-second steps.
+# Wall time from the request to the finished world, plates deferred, on the
+# reference machine. Each band runs from 0.8x the quickest one-build run to
+# 1.25x the slowest finish, progressive (B4) refining included, which is when
+# Create's default Quick and Full builds are done, on 15-second steps.
 BASE_DURATION_SECONDS = {
-    "sketch": (10, 30),
-    "quick": (15, 45),
-    "full": (60, 120),
+    "sketch": (15, 45),
+    "quick": (45, 180),
+    "full": (135, 330),
 }
-# The same bands around the builds on the reference machine with the NumPy
-# transport solver.
+# The earlier reference machine with the NumPy transport solver (22 November
+# 2026; not timed again).
 BASE_DURATION_SECONDS_WITHOUT_KERNEL = {
     "sketch": (15, 30),
     "quick": (30, 90),
     "full": (255, 495),
 }
 
-# The Full starter with all publication plates finished in 814.3 s on 22 November.
-# Fewer sheets or a Draft finish scale only the plate stage above the Full band.
-PUBLICATION_REFERENCE_SECONDS = (660, 1260)
+# The plate stage of the Full starter with all publication plates: 814.3 s in
+# all on the earlier reference machine on 22 November, of which the plates
+# took 731.9 s. The band is that machine's whole-job band less its Full band
+# then (660-1260 s less 60-120 s). Fewer sheets or a Draft finish scale it.
+PUBLICATION_PLATE_SECONDS = (600, 1140)
 
 
 # The 20 November reference builds of seed 20260914 used one explicit
@@ -705,17 +732,17 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
             else BASE_DURATION_SECONDS_WITHOUT_KERNEL)[shape["tier"]]
     if shape["atlas"]:
         work = _reference_plate_work(cfg, shape)
-        # Subtract the full-world base from the standard publication reference
-        # (both measured with the kernel) to get the plate stage, then scale
-        # only that stage by selected delivered pixels and supersampling.
-        full = BASE_DURATION_SECONDS["full"]
+        # The standard publication set's plate stage, scaled by the selected
+        # delivered pixels and supersampling, on top of the simulation.
         duration_range = _rounded_duration_range(
-            base[0] + (PUBLICATION_REFERENCE_SECONDS[0] - full[0]) * work,
-            base[1] + (PUBLICATION_REFERENCE_SECONDS[1] - full[1]) * work,
+            base[0] + PUBLICATION_PLATE_SECONDS[0] * work,
+            base[1] + PUBLICATION_PLATE_SECONDS[1] * work,
         )
     else:
         duration_range = _rounded_duration_range(*base)
     text = _range_text(duration_range, _duration)
+    machine, measured = ((REFERENCE_MACHINE, REFERENCE_MEASURED) if kernel
+                         else (EARLIER_REFERENCE_MACHINE, EARLIER_REFERENCE_MEASURED))
     return {
         "known": False,
         "source": "reference",
@@ -735,9 +762,12 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
                     "timings.")] if not shape['workload']['eligible'] else []),
             Text("Reference {time}, from builds on an {machine} on {measured}; this is not a "
                  "prediction for this recipe or machine.", time=text,
-                 machine=REFERENCE_MACHINE, measured=REFERENCE_MEASURED)]),
+                 machine=machine, measured=measured),
+            *([Text("Its plate stage was timed on an {machine} on {measured}.",
+                    machine=EARLIER_REFERENCE_MACHINE, measured=EARLIER_REFERENCE_MEASURED)]
+              if shape["atlas"] and kernel else [])]),
         "samples": 0,
-        "reference_machine": REFERENCE_MACHINE,
+        "reference_machine": machine,
         "same_sampling": False,
     }
 

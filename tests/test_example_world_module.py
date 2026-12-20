@@ -122,7 +122,7 @@ def test_every_mount_shows_the_same_answer_and_states_the_cost_first():
     assert result["labels"] == ["Build the example world"] * 2
     # The cost belongs in front of the click, on both cards.
     for note in result["notes"]:
-        assert note == ("Takes about 80 seconds on an M5 Pro Mac, up to 5 minutes "
+        assert note == ("Takes about 80 seconds on a 24-core Intel laptop, up to 5 minutes "
                         "on slower machines, and about 275 MB of disk.")
 
 
@@ -143,7 +143,7 @@ def test_a_language_switch_rephrases_the_loaded_example_cost_in_each_mount():
       process.stdout.write(JSON.stringify({inFrench, afterDispose: notes(), requests: requests.length}));
     """)
     assert result["inFrench"] == [
-        "Prend environ 80 secondes sur un Mac équipé d’une puce M5 Pro, jusqu’à "
+        "Prend environ 80 secondes sur un portable Intel 24 cœurs, jusqu’à "
         "5 minutes sur les machines plus lentes, et occupe environ 275\u00a0Mo sur le disque."
     ] * 2
     assert result["afterDispose"] == result["inFrench"]

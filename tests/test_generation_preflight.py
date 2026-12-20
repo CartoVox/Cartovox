@@ -93,9 +93,11 @@ def test_publication_preflight_resolves_every_cost_lever(tmp_path, roomy_machine
 
     timing = result["time"]
     assert timing['known'] is False and timing['range_text'] == 'Not measured'
-    assert timing["reference_range_seconds"] == [11 * 60, 21 * 60]
+    assert timing["reference_range_seconds"] == [12 * 60, 25 * 60]
     assert timing["reference_machine"] == (
-        "Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, macOS 27.0.1)")
+        "Intel Core Ultra 9 275HX laptop (24 cores, 30 GB memory, Ubuntu 26.04)")
+    # The plate stage was not timed again: the note names the machine it was.
+    assert "Apple M5 Pro MacBook Pro" in timing["note"]
     assert timing["reference_range_seconds"][1] > LONG_PUBLICATION_SECONDS
     # No storage warning: the run is large in bytes but tiny against a
     # development disk, and "large" is a question about this disk. See
@@ -475,9 +477,13 @@ def test_an_installation_without_the_transport_kernel_quotes_the_run_without_it(
     assert without["time"]["reference_range_seconds"] == list(BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"])
     assert without["reference_note"] == REFERENCE_NOTE_WITHOUT_KERNEL
     assert REFERENCE_NOTE_WITHOUT_KERNEL in without["time"]["text"]
-    # The 320.3 s fallback trial is inside its own band and past the other.
+    # The 320.3 s fallback trial is inside its own band. It was timed on the
+    # earlier reference machine, which the fallback note names; the compiled
+    # bands come from a different machine, so the two are not compared.
     low, high = BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"]
-    assert low < 320.3 < high and 320.3 > BASE_DURATION_SECONDS["full"][1]
+    assert low < 320.3 < high
+    assert "Apple M5 Pro MacBook Pro" in REFERENCE_NOTE_WITHOUT_KERNEL
+    assert "Apple M5 Pro MacBook Pro" in without["time"]["note"]
     # Only the simulation part of a publication quote moves. The two large
     # total ranges are independently rounded to minute boundaries.
     shift = [b - a for a, b in zip(BASE_DURATION_SECONDS["full"], BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"])]
@@ -492,8 +498,9 @@ def test_durations_round_half_up(monkeypatch):
     from world.generation_preflight import _duration
     assert [_duration(s) for s in (44.5, 89.4, 150, 210, 270, 5670)] == [
         "45 sec", "89 sec", "3 min", "4 min", "5 min", "1.6 hr"]
-    assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "60 sec–2 min"
-    assert preflight(cfg=CONFIG, tier="quick")["time"]["reference_range_text"] == "15 sec–45 sec"
+    assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "2 min–6 min"
+    assert preflight(cfg=CONFIG, tier="quick")["time"]["reference_range_text"] == "45 sec–3 min"
+    assert preflight(cfg=CONFIG, tier="sketch")["time"]["reference_range_text"] == "15 sec–45 sec"
     monkeypatch.setattr(transport_kernel, "available", lambda: False)
     assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "4 min–8 min"
 
