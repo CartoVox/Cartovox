@@ -64,7 +64,7 @@ def test_review_to_sheet_name_answer_and_exact_manuscript_reference(atlas_page, 
     expect(page.locator('#review-return')).to_be_visible()
     strip = page.locator('#review-return').bounding_box()
     assert strip['width'] > 200 and strip['x'] >= 60
-    expect(page.locator('#atlas-sheet-status')).to_contain_text('Unverified')
+    expect(page.locator('#atlas-sheet-status')).to_contain_text('Needs redraw')
     expect(page.locator('#atlas-sheet-status')).to_be_focused()
     page.locator('#review-return-back').click()
     expect(page.locator('#project-review')).to_be_visible()
