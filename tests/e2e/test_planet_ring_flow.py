@@ -257,7 +257,6 @@ def test_planet_and_ring_round_trip(atlas_page, atlas_server, mode, radius, tilt
 
 @pytest.mark.viewports("desktop", "minimum", reason="the planet's export menu and failure message at both sizes")
 def test_planet_foundry_recovers_from_a_conflict_and_downloads(atlas_page, atlas_server):
-    import shutil
     from zipfile import ZipFile
 
     from test_ring_system_view_flow import _build_fast_world
@@ -267,37 +266,34 @@ def test_planet_foundry_recovers_from_a_conflict_and_downloads(atlas_page, atlas
     key = _build_fast_world(page, request(civilisation="none", generated_languages="no",
                                           settings={"generated_lore": "none"}))
     folder = atlas_server.world_dir.parent / key
-    try:
-        atlas_page.reload()
-        page.locator(f'#archive-grid button.card-media-open[data-world-id="{key}"]').click(timeout=30000)
-        picker = page.locator('#ring-system-picker [data-ring-id="planet"]')
-        picker.click(timeout=30000)
-        expect(picker).to_have_attribute("aria-pressed", "true", timeout=60000)
-        expect(page.locator("#ring-system-view")).to_be_hidden()
-        expect(picker).to_be_enabled(timeout=60000)
-        atlas_page.wait_for_map_ready()
+    # isolated_library drains handlers after the browser context closes.
+    # Draining here would wait on the browser's own keep-alive connection.
+    atlas_page.reload()
+    page.locator(f'#archive-grid button.card-media-open[data-world-id="{key}"]').click(timeout=30000)
+    picker = page.locator('#ring-system-picker [data-ring-id="planet"]')
+    picker.click(timeout=30000)
+    expect(picker).to_have_attribute("aria-pressed", "true", timeout=60000)
+    expect(page.locator("#ring-system-view")).to_be_hidden()
+    expect(picker).to_be_enabled(timeout=60000)
+    atlas_page.wait_for_map_ready()
 
-        def export_module():
-            page.locator("#btn-export-dropdown").click()
-            page.locator("#export-intent-table").click()
-            page.select_option('#export-table-audience', 'author')
-            page.locator('[data-export-format="btn-dl-foundry-module"]').click()
+    def export_module():
+        page.locator("#btn-export-dropdown").click()
+        page.locator("#export-intent-table").click()
+        page.select_option('#export-table-audience', 'author')
+        page.locator('[data-export-format="btn-dl-foundry-module"]').click()
 
-        message = "The saved world changed during export. Try again."
-        page.route("**/export/foundry-module?ring=planet",
-                   lambda route: route.fulfill(status=409, json={"error": message}), times=1)
+    message = "The saved world changed during export. Try again."
+    page.route("**/export/foundry-module?ring=planet",
+               lambda route: route.fulfill(status=409, json={"error": message}), times=1)
+    export_module()
+    expect(page.get_by_text(message, exact=True).first).to_be_visible(timeout=15000)
+    atlas_page.failures.console_errors.remove(
+        "Failed to load resource: the server responded with a status of 409 (Conflict)")
+
+    with page.expect_download(timeout=180000) as download:
         export_module()
-        expect(page.get_by_text(message, exact=True).first).to_be_visible(timeout=15000)
-        atlas_page.failures.console_errors.remove(
-            "Failed to load resource: the server responded with a status of 409 (Conflict)")
-
-        with page.expect_download(timeout=180000) as download:
-            export_module()
-        with ZipFile(download.value.path()) as archive:
-            content = json.loads(archive.read(next(n for n in archive.namelist() if n.endswith("/content.json"))))
-            assert content["name"] == "Meridian" and content["scenes"] and content["journals"]
-            assert content["source_revision"] == json.loads((folder / "world.json").read_text())["active_revision"]
-    finally:
-        atlas_page.leave()
-        with atlas_server.request_lifecycle.quiesce():
-            shutil.rmtree(folder)
+    with ZipFile(download.value.path()) as archive:
+        content = json.loads(archive.read(next(n for n in archive.namelist() if n.endswith("/content.json"))))
+        assert content["name"] == "Meridian" and content["scenes"] and content["journals"]
+        assert content["source_revision"] == json.loads((folder / "world.json").read_text())["active_revision"]

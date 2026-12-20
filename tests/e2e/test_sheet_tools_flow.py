@@ -57,7 +57,9 @@ def _check_world_ink(page, card):
     from io import BytesIO
     from PIL import Image, ImageChops
 
-    hide = "#map-viewport * { visibility: hidden !important }"
+    # The previous terrain download's status can expire between frames.
+    # Keep that fixed notification out of both images of the grid.
+    hide = "#interaction-notices, #map-viewport * { visibility: hidden !important }"
     ink = "#map-viewport :is(.map-grid-overlay, .map-grid-overlay *, .map-grid-label) { visibility: visible !important }"
     plain = "#map-viewport { background-image: none !important }"
 

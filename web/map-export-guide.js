@@ -147,17 +147,21 @@
         // Decode away from the live image so changing the plan doesn't
         // interrupt an in-flight render or show a previous audience's map.
         preview.hidden = false;
+        // The menu can close for a download while its details stays open.
+        // In that case a queued preview must not start a second map render.
+        const active = () => revision === pass && body.isConnected
+          && body.closest('details')?.open && !menu.classList.contains('hidden');
         timer = setTimeout(() => {
-          if (!body.isConnected || !body.closest('details')?.open) return;
+          if (!active()) return;
           const next = new Image();
           next.className = preview.className;
           next.alt = t('Preview');
           next.onload = () => {
-            if (revision !== pass || !body.isConnected) return;
+            if (!active()) return;
             preview.replaceWith(next);
             preview = next;
           };
-          next.onerror = () => { if (revision === pass) preview.hidden = true; };
+          next.onerror = () => { if (active()) preview.hidden = true; };
           next.src = '/api/worlds/' + encodeURIComponent(state.activeWorldId) + '/export/hexcrawl?' + query;
         }, 250);
         const native = ['png','dd2vtt','foundry'].includes(platform.value);
@@ -207,8 +211,9 @@
       add(body, 'p', t('World data, maps, writing and saved edits') + ' · ' +
         (world?.disk_bytes ? t('{size} on disk',{size:formatBytes(world.disk_bytes)}) : t('Not recorded')));
       shortcut(body, "project-backup");
-      shortcut(body, "rebuild-map");
       add(body, 'p', t('Restore the file from Library → Import project backup.'));
+      const terrain = shortcut(body, 'rebuild-map');
+      if (terrain) add(body, 'p', terrain.dataset.tip);
     }
 
     function filter() {
