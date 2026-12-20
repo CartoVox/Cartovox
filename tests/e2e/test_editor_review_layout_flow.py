@@ -113,3 +113,73 @@ def test_returning_to_search_results_restores_the_view(atlas_page):
     expect(page.locator('#map-focus-status')).to_be_hidden()
     page.keyboard.press('Escape')
     assert page.evaluate('mapInteractionsDomain.captureCamera()') == pytest.approx(before, abs=.02)
+
+
+def test_german_chronicle_tempo_and_link_controls_fit(atlas_page):
+    page = atlas_page.page
+    large_text(page)
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "chronicle")
+    atlas_page.open_chronicle_context("run")
+    page.locator("#chronicle-history-tempo").scroll_into_view_if_needed()
+    page.evaluate("document.fonts.ready")
+    rows = [r for r in scan(page) if r["selector"] == "#chronicle-history-tempo"]
+    assert not rows, format_rows(rows)
+    atlas_page.open_chronicle_context("read")
+    page.locator("#btn-open-multitrack-timeline").click()
+    page.locator("input[data-mt-lane-toggle]").first.wait_for()
+    page.locator("#mt-add-link").scroll_into_view_if_needed()
+    rows = [r for r in scan(page) if r["selector"].startswith("#mt-")]
+    assert not rows, format_rows(rows)
+
+
+def test_arms_editor_fits_beside_both_enlarged_rails(atlas_page):
+    from compendium_helpers import open_compendium_section
+
+    page = atlas_page.page
+    large_text(page)
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    open_compendium_section(page, "gazetteer")
+    page.locator('[data-gazetteer-id="realms:C2"]').first.click()
+    bar = page.locator('[data-record-id="realms:C2"]')
+    bar.locator("[data-record-studio=arms]").click()
+    page.locator("#le-arms-variation").wait_for()
+    page.evaluate("document.fonts.ready")
+    assert page.locator("#lore-editor-body").evaluate(
+        "el => el.getBoundingClientRect().right <= innerWidth && el.scrollWidth <= el.clientWidth + 1")
+    assert not scan(page), format_rows(scan(page))
+    page.locator("#le-arms-variation").click()
+    page.locator("#le-arms-keep").click()
+    expect(page.locator("#le-arms-keep")).to_be_hidden(timeout=20000)
+    expect(bar).to_be_visible()
+    page.wait_for_function("""() => {
+      const area = document.getElementById('dossier-content');
+      const title = area.querySelector('.gazetteer-article header h3');
+      return title && title.getBoundingClientRect().top >= area.getBoundingClientRect().top - 1;
+    }""")
+
+
+def test_book_style_undo_keeps_its_scope_inside_the_panel(atlas_page):
+    from test_manuscript_split_flow import _book, _open_split
+
+    page = atlas_page.page
+    large_text(page)
+    _, chapter = _book(atlas_page, "Salt Road")
+    _open_split(atlas_page, "Salt Road", chapter)
+    page.evaluate("document.fonts.ready")
+    more = page.locator("#write-more > summary")
+    expect(more).to_be_visible()
+    assert more.evaluate("el => el.getBoundingClientRect().right <= innerWidth")
+    more.click()
+    page.keyboard.press("Escape")
+    page.locator('[data-side-tab="style"]').click()
+    undo = page.locator("#manuscript-style-undo")
+    expect(undo).to_be_visible()
+    page.evaluate("document.fonts.ready")
+    form = page.locator("#manuscript-side-style")
+    assert form.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    rows = [r for r in scan(page) if "manuscript-style" in r["selector"]]
+    assert not rows, format_rows(rows)
+    page.locator('[data-style-key="measure"]').select_option(index=0)
+    undo.click()

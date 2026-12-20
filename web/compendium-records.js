@@ -72,6 +72,13 @@
       if (bar?.dataset.recordId === entry) {
         const control = bar.querySelector('[data-record-studio="' + key + '"]');
         control?.focus();
+        // At large type the studio buttons wrap onto another row. Returning
+        // focus can leave just the top of the record name above the page.
+        const page = bar.closest('#dossier-content');
+        const header = bar.closest('header');
+        if (page && header && header.offsetHeight <= page.clientHeight) {
+          header.scrollIntoView({block: 'nearest'});
+        }
       }
     };
     const closed = () => { if (!panel.open) finish(); };

@@ -89,7 +89,9 @@ body.write-workspace-ready {
 :where(body.write-workspace-ready) #tab-manuscript .write-strip-marks {
   display: inline-flex;
   flex: none;
-  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0;
   margin: 0;
@@ -1298,7 +1300,17 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
     max-width: 100%;
   }
   #app #manuscript-retry[hidden] { display: none; }
+  #manuscript-side-style, .write-style-example, .manuscript-style-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .write-style-example { display: grid; gap: var(--space-2); }
+  #app #manuscript-side-style .btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+    min-height: var(--control-h-sm);
+    max-width: 100%;
+  }
   #manuscript-style-example {
     background: var(--bg-panel);
     color: var(--ink);
