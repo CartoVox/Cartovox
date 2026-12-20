@@ -1193,12 +1193,10 @@ RETIRED: dict[str, str] = {
     "id:btn-close-climate-adjust": (
         "UF21 (2026-12-09): the merged Climate place has one close button, "
         "#btn-close-climate-lab; the old panel's close went with its panel."),
-<<<<<<< HEAD
     "id:btn-tool-sheet": (
         "Owner (2026-12-20): the World strip's Tool sheet copied the dock's "
         "Tools menu, which already lists every map tool by task; the strip "
         "keeps Submaps and the Tools menu is the one list."),
-=======
     "map-list-all": (
         "Map layers window (owner, 20 Dec): the All, Favourites and Recent buttons crowded the maps"
         " out of view. Favourites became a category tab beside the others (map-catalog.js favouritesTab); the maps opened lately stay under Help me choose."),
@@ -1223,7 +1221,6 @@ RETIRED: dict[str, str] = {
     "id:map-all-layers": (
         "Map layers window (owner, 20 Dec): Help me choose is a folded section below the list, so t"
         "he All layers switch that left it has nothing to leave."),
->>>>>>> ae1c6bdb7 (feat(map layers): categories lead, search behind a button, compare tiles sharpen, Compare back in Tools)
 }
 
 

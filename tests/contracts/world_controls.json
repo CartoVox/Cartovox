@@ -414,13 +414,9 @@
     "btn-toggle-planet": "MODE:view",
     "btn-toggle-spin": "NESTED:globe-panel",
     "btn-toggle-world-panel": "PERSISTENT",
-<<<<<<< HEAD
-=======
     "btn-tool-compare": "MODE:tools",
     "btn-tool-detail-preview": "MODE:tools",
-    "btn-tool-sheet": "PERSISTENT",
     "btn-tool-time-strip": "MODE:tools",
->>>>>>> ae1c6bdb7 (feat(map layers): categories lead, search behind a button, compare tiles sharpen, Compare back in Tools)
     "btn-trade-flows": "MODE:tools",
     "btn-tree-group-add": "MODE:render",
     "btn-tree-group-remove": "MODE:render",

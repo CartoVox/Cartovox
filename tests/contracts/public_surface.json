@@ -1283,13 +1283,9 @@
     "id:btn-toggle-planet": "button",
     "id:btn-toggle-spin": "button",
     "id:btn-toggle-world-panel": "button",
-<<<<<<< HEAD
-=======
     "id:btn-tool-compare": "button",
     "id:btn-tool-detail-preview": "button",
-    "id:btn-tool-sheet": "button",
     "id:btn-tool-time-strip": "button",
->>>>>>> ae1c6bdb7 (feat(map layers): categories lead, search behind a button, compare tiles sharpen, Compare back in Tools)
     "id:btn-trade-flows": "button",
     "id:btn-trash-empty": "button",
     "id:btn-trash-refresh": "button",
