@@ -364,6 +364,9 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
     min-height: var(--control-h-sm);
     font-size: var(--type-command);
   }
+  /* Include the whole translated prompt next to the shortcut in fitSlot's
+     measurement. A flexing prompt can otherwise run under the keys. */
+  #app .context-nav-slot:not(.is-tighter) > .ask-bar { min-width: max-content; }
   #app .context-nav-slot > .ask-bar { flex-shrink: 0; min-width: var(--control-h-sm); }
   @media (min-width: 900px) and (max-width: 1200px) {
     :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .context-nav-row .tab-btn .icon {

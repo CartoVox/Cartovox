@@ -131,6 +131,11 @@ def test_launch_hints_help_and_setup(atlas_page, theme):
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_long_featured_name_and_active_write(atlas_page, theme):
     page = _size(atlas_page, theme)
+    page.evaluate("atlasAppSettings.set({appearance:{textScale:1.25}})")
+    page.wait_for_function("""() => {
+        const prompt = document.querySelector('.ask-bar-text');
+        return prompt && prompt.scrollWidth <= prompt.clientWidth + 1;
+    }""")
     heading = page.locator("#library-continue-name")
     expect(heading).to_be_visible()
     long_name = "The Drowned Principalities of the Long Southern Reach"
