@@ -220,6 +220,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     # air the climate is solved under.
     "runaway_greenhouse": "climate",
     "climate": "climate",
+    # A strip or ring world's own climate solve.
+    "climate_strip": "climate",
     # A tidally locked world's standing circulation, read by the climate.
     "locked_climate": "climate",
     "climate_zones": "climate",
@@ -281,6 +283,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "author_species": "biomes",
     "surface": "surface",
     "resources": "resources",
+    # Places, reaches and names the mineral deposits from the saved geology.
+    "deposits": "resources",
     "domestication": "domestication",
     "civilization": "civilization",
     # The world's shape as the trade engine's graph (ES-1).
@@ -910,8 +914,10 @@ GATES: Dict[str, Tuple[str, ...]] = {
         "glacial_max_deposition_m", "glacial_lake_density",
         "glacial_fjord_depth_m",
     ),
+    # resource_abundance and resource_mountain_bias also place the mineral
+    # deposits, which read them with the model off (see READ_EITHER_WAY).
     "resource_model_enabled": (
-        "resource_abundance", "resource_mountain_bias", "banded_iron_peak_age_myr",
+        "banded_iron_peak_age_myr",
         "banded_iron_window_myr", "resource_min_prospectivity",
     ),
     # magic_source and magic_cost are deliberately *not* here. They look like
@@ -969,6 +975,12 @@ READ_EITHER_WAY: Dict[str, Tuple[str, str, str]] = {
     "road_coarsen": ("build_roads", "nation_preview",
                      "Also sets the grid realm borders and the Nations "
                      "preview are grown on, with roads on or off."),
+    "resource_abundance": ("resource_model_enabled", "deposits",
+                           "Also sets how many mineral deposits are placed, "
+                           "with the resource model on or off."),
+    "resource_mountain_bias": ("resource_model_enabled", "deposits",
+                               "Also leans the mineral deposits towards the "
+                               "mountains, with the resource model on or off."),
 }
 
 
