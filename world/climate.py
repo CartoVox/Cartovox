@@ -3523,6 +3523,7 @@ class Climate:
                 moist_gate = warm * smoothstep(*MONSOON_MARINE_INFLOW_GATE, marine)
                 shallow = shallow * (1.0 - moist_gate)
                 monsoon_deep = moist_gate * self._monsoon_deep_window()
+                del marine, sol_sum, warm, moist_gate
             dry = pressure - heat_low
             dry_u, dry_v = self.winds(dry, carrier=True, _barrier=barrier)
             dry_div = g.smooth_km(g.divergence(dry_u * MOISTURE_CARRIER_GAIN,
@@ -3543,6 +3544,7 @@ class Climate:
             conv_keep = 1.0 - extratrop_conv * (
                 1.0 - (CONTINENTAL_CONV_FLOOR + (1.0 - CONTINENTAL_CONV_FLOOR) * occlusion))
             conv_n = conv_n * conv_keep
+            del extratrop_conv, conv_keep
 
         # Descending air does not rain, full stop. This -- not heavy rainout --
         # is what makes the subtropical deserts: the Hadley cell's sinking limb
@@ -3601,6 +3603,7 @@ class Climate:
                 edge - STORM_EXTRATROP_EDGE_DEG[1],
                 np.abs(self.belt_lat_deg))
             storm = storm * baroclinic
+            del baroclinic
         trail = self._storm_drift(storm, FRONT_TRAIL_KM, equatorward=True)
         eastern = self._basin_tilt()["eastern"]
         trail = trail + eastern * (self._storm_drift(
@@ -3743,8 +3746,8 @@ class Climate:
         climb = slope_suppress = None
         front_capacity = np.maximum(
             STORM_TRACK_SATURATION * qsat_column, 1e-6)
-        recycle = cfg.land_recycle * np.clip(
-            self._evaporative_demand(temp, sunlight), 0.0, 1.0)
+        demand = self._evaporative_demand(temp, sunlight)
+        recycle = cfg.land_recycle * np.clip(demand, 0.0, 1.0)
         iterations = max(1, int(cfg.moisture_iterations))
         average_steps = (moisture_average_steps(iterations) if self.counted_steps is None
                          else max(1, min(int(self.counted_steps), iterations)))
@@ -3766,6 +3769,16 @@ class Climate:
         ice_uptake = sea_uptake * sea_ice
         sea_uptake = sea_uptake * (1.0 - sea_ice)
         eddy_weight = 1.0 + EDDY_MIXING_STORM_GAIN * eddies
+        # Release the full-grid forcing before the peak: four seasons
+        # otherwise hold these planes while building the transport links
+        # and scratch buffers (and while reducing a Full grid to Quick).
+        alat = conv = conv_n = convective = dhe = dhn = div = eddies = None
+        exchange = front_keep = mixing = None
+        qsat_air = qsat_column = recycle = sea_ice = sea_wind = None
+        share = storm = subs = subs_n = suppress = unstable = upslope = None
+        waves = westerly = sunlight = temp = column = sst = sst_anomaly = pressure = None
+        surface_u = barrier = None
+        deep_conv = deep_div = occlusion = westerly_u = None
         domain = g
         crop = None if _window is None else _window["crop"]
         if crop is not None:
@@ -3798,7 +3811,8 @@ class Climate:
         ground_demand = (WET_GROUND_DEMAND_MM
                          * (getattr(self, "_insol_ref", None) or EARTH_EQUATOR_SUNLIGHT_WM2)
                          / EARTH_EQUATOR_SUNLIGHT_WM2
-                         * self._evaporative_demand(temp, sunlight))
+                         * demand)
+        demand = None
         if crop is not None:
             ground, ground_demand = crop.take(ground), crop.take(ground_demand)
         from .moisture_scale import transport_scale
@@ -3851,6 +3865,8 @@ class Climate:
         iced = np.flatnonzero(ice_uptake > 0.0)
         ice_qsat, ice_rate = (qsat_ice.reshape(-1)[iced],
                               cfg.evaporation_rate * ice_uptake.reshape(-1)[iced])
+        del qsat_ice, ice_uptake
+
         # The storms' moisture mixing, its planes built once for every step.
         # It also spreads the grid smoothing's east-west share (GR3), which
         # follows it every step: one row transform a tracer, not two.
@@ -3938,20 +3954,10 @@ class Climate:
         extrapolate = _initial is not None
         reference_tracers = None
         last_drift = None
-        # The forcing's intermediates are done with: the steps read only the
-        # planes the fused step and the transports were prepared from. Held to
-        # the end of the solve they were some thirty planes a season, about
-        # 0.9 GiB over a Full world's four seasons at once.
-        alat = conv = conv_n = convective = dhe = dhn = div = eddies = None
-        exchange = front_keep = ice_uptake = mixing = None
         if native is not None:
             # The kernel now owns the mixing links. Keep only their single
             # weight plane in case the general path has to reconstruct them.
             eddy_mix = None
-        qsat_air = qsat_column = qsat_ice = recycle = sea_ice = sea_wind = None
-        share = storm = subs = subs_n = suppress = unstable = upslope = None
-        waves = westerly = sunlight = temp = column = sst = sst_anomaly = pressure = None
-        surface_u = barrier = None
         for it in range(max(0, int(cfg.moisture_iterations))):
             if counting_from is None and (settled_at is not None
                                           or it >= settle_by):
