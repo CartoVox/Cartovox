@@ -1102,8 +1102,9 @@ UPWELLING_STABLE_C = 5.0
 #: ``moisture_iterations`` is the most steps a solve may take: one that has
 #: not settled by then counts its last ``MOISTURE_AVERAGE_STEPS``.
 MOISTURE_SETTLE_TOLERANCE = 1.0e-3
-#: Dry starts, windows and explicit sampling budgets use the original
-#: stricter test. A soil-fed solve starts from the first solve's air.
+#: Dry starts and explicit sampling budgets use the original stricter test.
+#: A soil-fed solve starts from the first solve's air; a soil-fed window
+#: settles the same way, so a whole-planet window is the planet's solve.
 MOISTURE_INITIAL_TOLERANCE = 3.0e-4
 MOISTURE_AVERAGE_STEPS = 36
 #: A warm-started solve (a build's final pass, a quick look's second, a local
@@ -3937,9 +3938,12 @@ class Climate:
         # The final soil-fed solve approaches a periodic orbit. Once the
         # column changes by less than one part in a thousand over a whole
         # unaltered cycle, measure the following cycle once. Still measure
-        # the entire requested interval if convergence never arrives.
+        # the entire requested interval if convergence never arrives. A
+        # window settles by the same rule as the planet it is cut from: on
+        # the strict test alone, a whole-planet window's rain drifted up to
+        # 0.6% from the planet solve's in every cell (B3 left it out).
         periodic = (_initial is not None and _land_evaporation is not None
-                    and crop is None and self.counted_steps is None
+                    and self.counted_steps is None
                     and average_steps == MOISTURE_AVERAGE_STEPS
                     and average_steps % cycle == 0)
         tolerance = MOISTURE_SETTLE_TOLERANCE if periodic else MOISTURE_INITIAL_TOLERANCE
