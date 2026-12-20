@@ -141,3 +141,21 @@ def test_a_regional_maps_hotspots_stay_on_that_map_and_go_with_it(world):
     update_regional_projects(str(world), {"action": "delete", "project_id": region})
     left = wh.read(str(world))
     assert [pin["label"] for pin in left["pins"]] == ["World spot"] and left["revision"] == 2
+
+
+def test_thousands_of_hotspots_save_and_read_in_linear_time(world):
+    """The cap is 25,000 (the fork's culled pins); each destination is
+    looked up in a set, not by a scan of every article for every pin."""
+    import time
+    assert wh.MAX_PINS == 25000
+    for n in range(300):
+        (world / "codex" / f"Entry {n}.md").write_text(f"# Entry {n}\n")
+    pins = [{"id": f"h{i}", "label": f"Spot {i}", "lat": (i % 170) - 85.0, "lon": (i % 350) - 175.0,
+             "target": _article(f"Entry {i % 300}")} for i in range(5000)]
+    started = time.perf_counter()
+    saved = wh.save(str(world), {"revision": 0, "pins": pins})
+    read = wh.read(str(world))
+    assert all(pin["available"] for pin in read["pins"]) and len(saved["pins"]) == 5000
+    assert time.perf_counter() - started < 10.0
+    with pytest.raises(ValueError, match="up to 25000"):
+        wh.clean({"version": 1, "revision": 0, "pins": [pins[0]] * (wh.MAX_PINS + 1)})

@@ -31,8 +31,11 @@ from typing import Any, Dict, List, Mapping
 from .manifest import atomic_write_json
 
 FILE = "world_hotspots.json"
-MAX_PINS = 200
-MAX_BYTES = 512 * 1024
+#: An author can pin a whole gazetteer (the fork's 25k culled pins): the
+#: World map draws only the pins in view (web/world-exploration.js) and a
+#: continent map holds each pin's place on its frame (continent-maps.js).
+MAX_PINS = 25000
+MAX_BYTES = 32 * 1024 * 1024
 #: An outline needs a triangle and is kept to what a hand draws.
 MIN_AREA_POINTS = 3
 MAX_AREA_POINTS = 120
@@ -170,7 +173,7 @@ def read_file(world_dir: str) -> Dict[str, Any]:
     if not os.path.exists(path):
         return {"version": 1, "revision": 0, "pins": []}
     if os.path.getsize(path) > MAX_BYTES:
-        raise ValueError("Hotspots exceed 128 KiB")
+        raise ValueError("Hotspots exceed 32 MiB")
     with open(path, encoding="utf-8") as handle:
         return clean(json.load(handle))
 
@@ -260,19 +263,29 @@ def _views(scenes) -> List[Dict[str, Any]]:
 
 
 def available(target: Mapping[str, Any], scenes, articles, chapters, files=(), views=()) -> bool:
+    return _available(target, scenes, _keys(articles, chapters, files, views))
+
+
+def _keys(articles, chapters, files=(), views=()) -> Dict[str, set]:
+    """The destinations as sets: with thousands of pins, a scan of every
+    article for every pin was quadratic."""
+    return {"article": {row["path"] for row in articles},
+            "attachment": {row["path"] for row in files},
+            "chapter": {(row["book"], row["chapter"]) for row in chapters},
+            "view": {(row["scene"]["id"], row["view"]) for row in views}}
+
+
+def _available(target: Mapping[str, Any], scenes, keys: Mapping[str, set]) -> bool:
     if target["kind"] == "scene":
         live = scenes.get(target["id"])
         return bool(live and live.get("created_at") == target["created_at"])
-    if target["kind"] == "article":
-        return any(row["path"] == target["path"] for row in articles)
-    if target["kind"] == "attachment":
-        return any(row["path"] == target["path"] for row in files)
+    if target["kind"] in ("article", "attachment"):
+        return target["path"] in keys[target["kind"]]
     if target["kind"] == "view":
         live = scenes.get(target["scene"]["id"])
         return bool(live and live.get("created_at") == target["scene"]["created_at"]
-                    and any(row["scene"]["id"] == target["scene"]["id"] and row["view"] == target["view"]
-                            for row in views))
-    return any(row["book"] == target["book"] and row["chapter"] == target["chapter"] for row in chapters)
+                    and (target["scene"]["id"], target["view"]) in keys["view"])
+    return (target["book"], target["chapter"]) in keys["chapter"]
 
 
 def _sources(world_dir: str, value: Mapping[str, Any], choices: bool):
@@ -288,7 +301,8 @@ def _sources(world_dir: str, value: Mapping[str, Any], choices: bool):
 def describe(world_dir: str, value: Mapping[str, Any], *, choices: bool = True) -> Dict[str, Any]:
     """The hotspots, each saying whether its destination is still there."""
     scenes, articles, chapters, files, views = _sources(world_dir, value, choices)
-    pins = [{**pin, "available": available(pin["target"], scenes, articles, chapters, files, views)}
+    keys = _keys(articles, chapters, files, views)
+    pins = [{**pin, "available": _available(pin["target"], scenes, keys)}
             for pin in value["pins"]]
     out: Dict[str, Any] = {**value, "pins": pins}
     if choices:
@@ -320,14 +334,15 @@ def save(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
     old = {pin["id"]: pin for pin in before["pins"]}
     scenes, articles, chapters, files, views = _sources(world_dir, value, False)
     maps = regional_maps(world_dir)
+    keys = _keys(articles, chapters, files, views)
     for pin in value["pins"]:
         if pin.get("map") and old.get(pin["id"], {}).get("map") != pin["map"] and pin["map"] not in maps:
             raise ValueError("That regional map is not in this world. Reload hotspots and try again.")
         # A destination that has gone may stay where it was; a new one must exist.
         if old.get(pin["id"], {}).get("target") != pin["target"] \
-                and not available(pin["target"], scenes, articles, chapters, files, views):
+                and not _available(pin["target"], scenes, keys):
             raise ValueError("That destination is not available. Reload hotspots and choose again.")
     if len((json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8")) > MAX_BYTES:
-        raise ValueError("Hotspots exceed 128 KiB")
+        raise ValueError("Hotspots exceed 32 MiB")
     atomic_write_json(os.path.join(world_dir, FILE), value)
     return describe(world_dir, value)

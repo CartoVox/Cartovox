@@ -455,3 +455,62 @@ def test_lens_summary_supplies_messages_for_its_fallback_title_and_notes(tmp_pat
     assert english(messages["model_note"]) == region["model_note"]
     assert english(messages["resolution_note"]) == region["resolution"]["note"]
     assert messages["resolution_note"]["values"]["count"] == region["resolution"]["cells_across_lens"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_hundreds_of_marks_are_culled_to_the_view_and_drawn_again_when_it_leaves():
+    """The fork's 25k culled pins: past 250 marks only those within half a
+    view of the screen are put in the overlay; a pan out of them draws it
+    again, and a few marks are always drawn whole."""
+    result = _run("""
+      const rect = (left, top, width, height) => ({left, top, width, height,
+        right: left + width, bottom: top + height});
+      let markup = '', timer = null, view = rect(0, 0, 100, 100);
+      const listeners = new Map();
+      const classList = {contains: () => false, toggle() {}, add() {}, remove() {}};
+      const svg = {dataset: {}, classList, style: {getPropertyValue: () => '', setProperty() {}},
+        setAttribute() {}, querySelectorAll: () => [], querySelector: () => null,
+        set innerHTML(value) { markup = value; }, get innerHTML() { return markup; }};
+      const doc = {getElementById: id => id === 'map-viewport' ? {getBoundingClientRect: () => view} : null,
+        addEventListener: (type, handler) => listeners.set(type, handler), removeEventListener() {}};
+      // 30 x 30 hotspots evenly over a 1000 px plate, two views of 100 px.
+      const features = [];
+      for (let i = 0; i < 30; i += 1) for (let j = 0; j < 30; j += 1) {
+        features.push({id: `h${i}_${j}`, name: `H${i} ${j}`, category: 'hotspots',
+          lon: -180 + (i + 0.5) * 12, lat: 90 - (j + 0.5) * 6});
+      }
+      features.push({id: 'far', name: 'Far', category: 'hotspots', lon: 179, lat: -89,
+        area: [[178, -88], [179, -89], [179.5, -88]]});
+      const state = {activeWorldId: 'w', loreMapData: {categories: [
+        {id: 'hotspots', label: 'Hotspots', colour: '#f2c14e', always: true, count: features.length}],
+        features, routes: []}};
+      const controller = exploration.create({
+        document: doc, state,
+        window: {setTimeout: callback => { timer = callback; return 1; }, clearTimeout() {},
+          addEventListener() {}, removeEventListener() {}},
+        elements: {loreMapOverlay: svg, loreOverlayCategories: {innerHTML: ''},
+          activeMapImg: {}},
+        currentMapView: () => ({id: 'relief', layout: 'world-map'}),
+        mapGeometry: {geoRectForImage: () => rect(0, 0, 1000, 1000),
+          latLonToFraction: (lat, lon) => ({x: (lon + 180) / 360, y: (90 - lat) / 180})},
+      });
+      const count = () => (markup.match(/data-lore-feature="h/g) || []).length;
+      const has = id => markup.includes(`data-lore-feature="${id}"`);
+      controller.init();
+      controller.render();
+      const first = count(), far = has('far'), corner = has('h0_0'), away = has('h20_20');
+      view = rect(600, 600, 100, 100);
+      listeners.get('cartovox:map-moved')(); timer?.();
+      const panned = {count: count(), corner: has('h0_0'), there: has('h19_19')};
+      view = rect(-100, -100, 1200, 1200);
+      listeners.get('cartovox:map-moved')(); timer?.();
+      const whole = count();
+      controller.dispose();
+      return {first, far, corner, away, panned, whole};
+    """)
+    # A 100 px view and half a view each side: 0..150 px, the 5 x 5 marks
+    # there; panned to 600..700 px, 550..750 px and its 7 x 7.
+    assert result["first"] == 25 and result["corner"] and not result["away"]
+    assert result["far"]
+    assert result["panned"]["count"] == 49 and result["panned"]["there"] and not result["panned"]["corner"]
+    assert result["whole"] == 900

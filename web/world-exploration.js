@@ -856,8 +856,10 @@
       // Landmarks overlay; everything else follows it and its filters.
       const drawn = overlayEnabled() || sculpting();
       const activePower = activePowerId();
-      const visible = (data.features || []).filter(feature => always.has(feature.category)
+      const allVisible = (data.features || []).filter(feature => always.has(feature.category)
         || feature.id === activePower || (drawn && selected.has(feature.category)));
+      // Hundreds of marks: only those near the view are put in the overlay.
+      const visible = cullToView(allVisible, activePower);
       const visibleRoutes = drawn ? (data.routes || []).filter(route =>
         selected.has(route.category)) : [];
       renderRelationsChoice();
@@ -900,7 +902,7 @@
                fill-rule="evenodd" style="--tint:${escapeHtml(area.colour || colour.get(area.category) || '#b69ae0')}"><title>${escapeHtml(area.name)}</title></path>`).join('') : '';
       // Realms' names sized by their area, the largest a third larger than
       // the smallest, on a log scale (the one type hierarchy).
-      const realmAreas = visible.filter(feature => feature.label_kind === 'realm')
+      const realmAreas = allVisible.filter(feature => feature.label_kind === 'realm')
         .map(feature => Math.log(Math.max(1, Number(feature.area_km2) || 1)));
       const areaLow = realmAreas.length ? Math.min(...realmAreas) : 0;
       const areaSpan = realmAreas.length ? Math.max(...realmAreas) - areaLow : 0;
@@ -973,7 +975,7 @@
       svg.innerHTML = tintMarkup + areaFills + routeMarkup + areaMarkup + markerMarkup + draftMarkup;
       // Placed by refreshLoreOverlayVisibility below, once it is shown;
       // placed here as well, it was laid out twice for every drawing.
-      syncOwnMap(visible, visibleRoutes, colour);
+      syncOwnMap(allVisible, visibleRoutes, colour);
       // The server's note explains the overlay; the panel keeps the line
       // for the one state worth saying (a map it cannot place on).
       const note = doc.getElementById('lore-overlay-note');
@@ -1203,6 +1205,67 @@
 
     function fitLoreOverlay(plate) {
       mapGeometry.fitPlateOverlay?.(elements.loreMapOverlay, plate, state.mapZoom || 1);
+    }
+
+    /* The World map's marks near the view (the fork's 25k culled pins,
+       Dec 2026). Past CULL_FROM marks, those on the plate more than half a
+       view beyond the screen's edges are left out of the overlay; every
+       mark was an SVG group laid out, scaled on each zoom and decluttered.
+       When a zoom, a pan's end or a turn of the sheet brings the screen
+       out of what was drawn (or a zoom in leaves it a small part of it),
+       the overlay is drawn again (recullLater). A map of its own draws
+       every mark through its plane (continent-maps.js holds their places). */
+    const CULL_FROM = 250;
+    let culledTo = null;
+    let cullTimer = null;
+
+    function viewOnPlate(pad) {
+      const plate = mapGeometry.geoRectForImage?.(elements.activeMapImg, currentGeoFrame());
+      const view = doc.getElementById?.('map-viewport')?.getBoundingClientRect?.();
+      if (!plate || !view || !(plate.width > 0) || !(plate.height > 0)
+          || !(view.width > 0) || !(view.height > 0)) return null;
+      const x0 = (view.left - plate.left) / plate.width;
+      const x1 = (view.right - plate.left) / plate.width;
+      const y0 = (view.top - plate.top) / plate.height;
+      const y1 = (view.bottom - plate.top) / plate.height;
+      const px = (x1 - x0) * pad;
+      const py = (y1 - y0) * pad;
+      return { x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py };
+    }
+
+    function cullToView(features, activePower) {
+      culledTo = null;
+      if (features.length <= CULL_FROM || ownMap()) return features;
+      const rect = viewOnPlate(0.5);
+      // Nothing of the plate is shown (all of it, or none, is in view).
+      if (!rect || (rect.x0 <= 0 && rect.y0 <= 0 && rect.x1 >= 1 && rect.y1 >= 1)) return features;
+      culledTo = rect;
+      return features.filter(feature => {
+        if (feature.id === activePower || feature.id === state.activeLoreFeatureId
+          || Array.isArray(feature.area)) return true;
+        const centre = Array.isArray(feature.city?.centre) ? feature.city.centre : null;
+        const at = mapGeometry.latLonToFraction?.(
+          Number(centre ? centre[1] : feature.lat), Number(centre ? centre[0] : feature.lon));
+        return Boolean(at) && at.x >= rect.x0 && at.x <= rect.x1 && at.y >= rect.y0 && at.y <= rect.y1;
+      });
+    }
+
+    function recullLater() {
+      if (!culledTo) return;
+      win.clearTimeout?.(cullTimer);
+      cullTimer = win.setTimeout?.(() => {
+        cullTimer = null;
+        if (!culledTo || elements.loreMapOverlay?.classList?.contains('hidden')) return;
+        const now = viewOnPlate(0);
+        if (!now) return;
+        const inside = now.x0 >= culledTo.x0 && now.x1 <= culledTo.x1
+          && now.y0 >= culledTo.y0 && now.y1 <= culledTo.y1;
+        // Zoomed well in, what was drawn is mostly off screen: drawn again
+        // for the closer view.
+        const small = (now.x1 - now.x0) * (now.y1 - now.y0)
+          < 0.11 * (culledTo.x1 - culledTo.x0) * (culledTo.y1 - culledTo.y0);
+        if (!inside || small) renderLoreOverlay();
+      }, 140) ?? null;
     }
 
     function syncLetteringZoom() {
@@ -1691,6 +1754,9 @@
       // placed clear of them in the one collision space (web/map-names.js).
       listen(doc, 'cartovox:map-names-drawn', declutterLater);
       listen(doc, 'cartovox:map-sharpened', declutterLater);
+      // The marks near the view follow a zoom, a pan's end and a turn.
+      listen(doc, 'cartovox:map-moved', recullLater);
+      listen(doc, 'cartovox:map-turned', recullLater);
       listen(elements.activeMapImg, 'load', declutterLater);
       // A city saved in the city builder: its town's name and the size its
       // people make it are read again, with no rebuild of the world.
