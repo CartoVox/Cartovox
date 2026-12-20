@@ -58,6 +58,30 @@
       const node = id => doc.getElementById(id);
       let rolled = [];
       let rolling = false;
+      let previous = null;
+
+      function remember(value) {
+        previous = value;
+        const undo = node('btn-create-undo-surprise');
+        if (undo) undo.hidden = !value;
+      }
+
+      async function undoVariation() {
+        if (rolling || !previous) return;
+        rolling = true;
+        const button = node('btn-create-surprise');
+        button.disabled = true;
+        try {
+          await previous.restore();
+          rolled = previous.rolled;
+          remember(null);
+          say('');
+        } finally {
+          rolling = false;
+          button.disabled = false;
+          button.focus();
+        }
+      }
       let initialized = false;
 
       function touched() {
@@ -130,6 +154,8 @@
         rolling = true;
         const button = node('btn-create-surprise');
         if (button) button.disabled = true;
+        const before = { rolled };
+        if (win.CustomEvent) doc.dispatchEvent(new win.CustomEvent('atlas:before-variation', { detail: before }));
         const done = [];
         try {
           // The menus first: once set they hold through the land shape's
@@ -150,6 +176,7 @@
           rolling = false;
           if (button) button.disabled = false;
         }
+        if (done.length && before.restore) remember(before);
         rolled = done;
         say(t('Rolled {list}. Anything you set yourself is kept; Surprise me again rolls these.', {
           list: done.map(shown).filter(Boolean).join(' · '),
@@ -162,6 +189,11 @@
         if (rolling || !event.isTrusted) return;
         const pill = event.target?.closest?.('#preset-pills .pill-btn, #planet-pills .pill-btn');
         const name = pill ? (pill.closest('#preset-pills') ? 'shape' : 'planet') : event.target?.id;
+        if (previous && (pill || event.type !== 'click' || event.target?.closest?.(
+          '#btn-reset-create-defaults, [data-planet], [data-thesis-apply], [data-route-choice], [data-brief-genre]'))) {
+          remember(null);
+          say('');
+        }
         if (!name || !rolled.includes(name)) return;
         rolled = rolled.filter(item => item !== name);
         say('');
@@ -173,6 +205,8 @@
         if (!button) return;
         initialized = true;
         button.addEventListener('click', () => { surprise(); });
+        node('btn-create-undo-surprise')?.addEventListener('click', undoVariation);
+        doc.addEventListener('input', onAuthorChange, true);
         doc.addEventListener('change', onAuthorChange, true);
         doc.addEventListener('click', onAuthorChange, true);
       }

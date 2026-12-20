@@ -66,7 +66,7 @@
       let compactPanels = null;
 
       function syncResponsivePanels() {
-        const compact = Boolean(win.matchMedia?.('(max-width: 620px)')?.matches);
+        const compact = Boolean(win.matchMedia?.('(max-height: 800px)')?.matches);
         if (compact === compactPanels) return;
         compactPanels = compact;
         for (const id of ['candidate-view-options', 'candidate-history-panel']) {
@@ -383,7 +383,7 @@
         const button = continueButton();
         const blocked = !world ? NOT_CHOSEN : stale() ? STALE : '';
         if (button) {
-          button.textContent = world ? t('Next: Build with {name} →', { name }) : t('Next: Build →');
+          button.textContent = world ? t('Select for build · {name} →', { name }) : t('Select for build');
           setDisabled(button, Boolean(blocked), blocked || STALE);
         }
         // The bar says what the way on is waiting for, and nothing once it

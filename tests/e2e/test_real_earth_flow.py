@@ -1,4 +1,4 @@
-"""Create launches a costed Earth build from the Real Earth card beside Surprise me (owner 9 Dec: not in Discover)."""
+"""Create launches a costed Earth build from the Real Earth card with Change start (owner 9 Dec: not in Discover)."""
 import json
 
 import pytest
@@ -30,21 +30,17 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
     monkeypatch.setattr(jobs, '_launch', launch)
     monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
     page.route('**/api/generate/status?world_id=earth-journey*', lambda route: route.fulfill(
-        json={'world_id': 'earth-journey', 'status': 'running', 'kind': 'generation', 'progress': 3}))
+        json={'world_id': 'earth-journey', 'status': 'running', 'kind': 'generation', 'progress': 3,
+              'subject': started[-1].subject}))
     page.locator('#discover-open').click()
-    # Discover no longer offers Real Earth; Create does, beside Surprise me.
+    # Discover no longer offers Real Earth; Create does, with Change start.
     expect(page.locator('#tab-discover [data-earth-card], [data-earth-card="discover"]')).to_have_count(0)
     atlas_page.open_workspace('create', 'explorer')
-    opener = page.locator('#btn-create-earth')
+    opener = page.locator('#create-start-earth')
     card = page.locator('#create-earth-card')
     expect(card).to_be_hidden()
-    surprise = page.locator('#btn-create-surprise').bounding_box()
-    beside = opener.bounding_box()
-    # Beside it on a wide screen; on a phone's width, on the line just above at the same right edge.
-    same_row = abs(beside['y'] - surprise['y']) < 4
-    stacked = (0 <= surprise['y'] - (beside['y'] + beside['height']) <= 24
-               and abs((beside['x'] + beside['width']) - (surprise['x'] + surprise['width'])) < 4)
-    assert same_row or stacked, (beside, surprise)
+    expect(page.locator('#create-start #create-start-earth')).to_be_visible()
+    expect(page.locator('.create-describe-actions #btn-create-earth')).to_have_count(0)
     # ui-hints.js moves the title into the app's own tip.
     assert opener.get_attribute('data-tip') or opener.get_attribute('title')
     opener.click()
@@ -98,6 +94,8 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
     assert reply.value.ok and len(started) == 1
     payload = json.loads(reply.value.request.post_data)
     assert payload['earth_mode'] == mode
+    expect(page.locator('#build-source-note')).to_contain_text(
+        'Fantasy features are off' if mode == 'observed' else 'Elevation is measured')
     assert payload['tier'] == tier and payload['physical_names'] == real_names
     expect(page.locator('#generation-modal')).to_be_visible()
     assert not any('/api/import-workshop/' in url for url in requests)
@@ -163,7 +161,7 @@ def test_real_earth_fit_previews_its_grid_and_says_when_it_resamples(atlas_page,
     monkeypatch.setattr(read_caches, 'room_for_work', lambda: (64 * gib, 64 * gib))
     page = atlas_page.page
     atlas_page.open_workspace('create', 'explorer')
-    page.locator('#btn-create-earth').click()
+    page.locator('#create-start-earth').click()
     card = page.locator('#create-earth-card')
     expect(card).to_be_visible()
     fit = card.locator('[data-earth-tier="fit"]')

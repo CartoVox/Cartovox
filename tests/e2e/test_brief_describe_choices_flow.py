@@ -100,7 +100,65 @@ def test_planet_selection_applies_only_unset_starters_and_rebases_advanced(atlas
     # A fresh reset must compose its starter after the planet returns to Earth.
     page.locator('#brief-tab-planet').click()
     page.locator('#planet-pills [data-profile="glaciated"]').click()
+    page.locator('#brief-actions').click()
     page.locator('#btn-reset-create-defaults').click()
     page.locator('#text-input-modal').get_by_role('button', name='Start a new brief', exact=True).click()
     page.wait_for_function("planetClassificationDomain.currentProfile() === 'earthlike' && state.activeBrief.geology.coasts === 'auto'")
     page.wait_for_function("state.settingsBaseline.equator_sst_c === 29.5")
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="Check the full and short Create layouts")
+def test_source_draft_variation_and_returning_to_advanced(atlas_page):
+    from playwright.sync_api import expect
+
+    page = _describe(atlas_page)
+    page.locator("#create-route-change").click()
+    expect(page.locator('[data-route-choice="generate"]')).to_be_focused()
+    page.get_by_role("button", name="Use current brief").click()
+    page.locator("#btn-brief-write").click()
+    words = "Three continents with an inland sea, cold mountains and two moons."
+    page.locator("#brief-thesis").fill(words)
+    reading = page.locator("#brief-thesis-reading")
+    expect(reading.locator(".thesis-unsupported")).to_contain_text("dominant moon")
+    reading.locator('[data-brief-control="brief-temperature"]').first.click()
+    expect(page.locator("#brief-temperature")).to_be_focused()
+    page.locator("#brief-temperature").select_option(index=1)
+    expect(page.locator("#brief-thesis")).to_have_value(words)
+    page.locator("#brief-tab-land").click()
+    lock = page.locator("#land-required")
+    expect(lock).to_contain_text("3 major continents")
+    page.locator("#brief-coasts").select_option(index=2)
+    page.locator("#reset-brief-land").click()
+    expect(lock).to_contain_text("3 major continents")
+
+    page.locator("#brief-tab-planet").click()
+    expect(page.locator("#planet-pills button:visible")).to_have_count(5)
+    page.locator("#planet-show-all").click()
+    page.locator('[data-planet="dim_star"]').click()
+    expect(page.locator("#planet-pills button:visible").first).to_have_attribute("data-profile", "dim_star")
+    capture = """() => [JSON.parse(localStorage.getItem('fantasymap.worldBrief')),
+        AtlasEditorBridge.briefTouched(), document.querySelector('#preset-pills .active').dataset.preset,
+        document.querySelector('#planet-pills .active').dataset.profile]"""
+    before = page.evaluate(capture)
+    page.locator("#btn-create-surprise").click()
+    page.locator("#btn-create-undo-surprise").click()
+    expect(page.locator("#btn-create-undo-surprise")).to_be_hidden()
+    assert page.evaluate(capture) == before
+
+    page.locator("#brief-tab-peoples").click()
+    page.locator("#brief-density").select_option("dense")
+    expect(page.locator("#brief-section-peoples .brief-town-dots i")).to_have_count(14)
+    page.locator("#brief-tab-tongues").click()
+    page.locator('[data-family-rule="motu"][data-rule="allowed"]').click()
+    expect(page.locator("#brief-section-tongues [data-town-examples]")).to_contain_text("Motu ·")
+    page.locator("#brief-tab-advanced").click()
+    radius = page.locator('#settings-body [data-setting="radius_km"]')
+    radius.press("ArrowUp")
+    radius.press("Tab")
+    page.locator("#brief-tab-land").click()
+    page.locator("#brief-tab-advanced").click()
+    expect(page.locator("#settings-changed-only")).to_be_checked()
+    expect(radius).to_be_visible()
+    expect(page.locator('#settings-body [data-setting-row]:not(.dirty):visible')).to_have_count(0)
+    page.locator("#settings-changed-only").uncheck()
+    expect(page.locator('#settings-body [data-setting-row]:not(.dirty):visible').first).to_be_visible()

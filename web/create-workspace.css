@@ -7489,3 +7489,123 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     #tab-explorer #create-make .create-make-option > .create-make-memory { grid-row: 2; }
   }
 }
+
+@layer overrides {
+  @media (max-height: 800px) {
+    #app #create-start[data-create-question="purpose"] .create-choice {
+      grid-template-rows: 44px auto auto 1fr;
+    }
+  }
+  #app #create-start[data-create-question="purpose"] .create-choice > span { padding-bottom: 0; }
+  #app #create-start[data-create-question="purpose"] .create-choice > .purpose-output {
+    display: block;
+    padding: 0 14px var(--space-3);
+    font: 500 var(--text-sm)/1.3 var(--sans);
+    color: var(--ink-2);
+    text-transform: none;
+  }
+  #create-start[data-create-question="purpose"] #create-start-earth { display: none; }
+  #tab-explorer:not([data-create-path="generate"], [data-create-route-state="manual"]) #btn-create-earth,
+  #tab-explorer:not([data-create-view="describe"]) #btn-create-earth { display: none; }
+  #create-document-menu {
+    background: var(--sheet-2);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: var(--space-2);
+  }
+  @supports (position-area: bottom) {
+    [popovertarget="create-document-menu"].btn-ghost { anchor-name: --brief-actions; }
+    #create-document-menu {
+      position-anchor: --brief-actions;
+      inset: auto;
+      margin: var(--space-1) 0;
+      position-area: bottom span-left;
+    }
+  }
+  #tab-explorer #planet-pills > [hidden], #btn-create-undo-surprise[hidden] { display: none; }
+  #tab-explorer #create-tuning > .archetypes:first-child > :is(.side-note, .field-label) { grid-column: 1 / -1; order: -2; margin: 0; }
+  #tab-explorer #planet-show-all { align-self: stretch; min-height: 48px; }
+  #disc-illumination {
+    display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3);
+    font-size: var(--text-sm); color: var(--ink-2);
+  }
+  #disc-illumination svg { flex: none; }
+  #planet-sheet { width: min(780px, 90vw); max-height: 80vh; padding: 20px; }
+  #planet-sheet form { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-4); }
+  #planet-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  #planet-options button {
+    display: grid;
+    text-align: left;
+    gap: 6px;
+    padding: var(--space-3);
+    background: var(--sheet-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    color: inherit;
+    font: inherit;
+    white-space: normal;
+  }
+  #planet-options button:is(:hover, [aria-pressed="true"]) { border-color: var(--accent); }
+}
+@layer overrides {
+  .land-requirements, .brief-settlements, .brief-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: var(--text-sm);
+  }
+  #tab-explorer .land-requirements { grid-column: 1 / -1; margin-block: var(--space-2); }
+  #tab-explorer #land-required { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  .brief-settlements {
+    background: var(--sheet-2);
+    border-left: 2px solid var(--accent);
+    padding: 10px;
+    margin-bottom: var(--space-3);
+    color: var(--ink-2);
+  }
+  .brief-settlements > div:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .brief-settlements p { margin: var(--space-1) 0; color: var(--ink); }
+  .brief-town-dots:not([hidden]) { display: grid; grid-template-columns: repeat(5, 8px); gap: var(--space-1); }
+  .brief-town-dots i { background: var(--accent); width: 6px; height: 6px; border-radius: 50%; }
+  .brief-town-dots i:nth-child(3n) { transform: translateY(4px); }
+  #settings-body .dirty .setting-source { color: var(--accent); font-weight: 600; }
+  #settings-body .setting-warnings { grid-column: 1 / -1; }
+  #settings-body .setting-warnings:empty { display: none; }
+  #create-make .atlas-output { grid-column: 1 / -1; margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+  #tab-explorer #create-make .create-make-figures { grid-column: 2 / -1; color: var(--ink-2); font-size: var(--text-sm); }
+}
+@layer overrides {
+  #region-footprint:not([hidden]) {
+    display: flex; align-items: center; margin: 0; gap: var(--space-3);
+    color: var(--ink-2); font-size: var(--text-sm);
+  }
+  #region-footprint svg { color: var(--accent); flex-shrink: 0; }
+  #history-epoch-cost { flex: 1 1 240px; color: var(--ink-2); font-size: var(--text-sm); }
+  #compare-spread { color: var(--ink-2); padding: var(--space-2) 0; }
+  #tab-explorer #seed-grid.candidate-grid:not(.candidates-loading) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2);
+  }
+  #tab-explorer #seed-grid .candidate-name {
+    white-space: normal; text-overflow: clip; overflow-wrap: anywhere;
+  }
+  @media (max-height: 800px) {
+    #tab-explorer .candidate-stage-head :is(.candidate-view-options, .candidate-history-panel) > summary {
+      display: list-item;
+    }
+    #tab-explorer .candidate-stage-head :is(.candidate-view-options, .candidate-history-panel) {
+      flex: 0 1 auto;
+    }
+    #tab-explorer #seed-grid .candidate-pick { gap: 2px; padding-bottom: var(--space-1); }
+    #tab-explorer #seed-grid :is(.candidate-signature, .candidate-numbers) { display: none; }
+  }
+}
+@layer overrides {
+  .surface-light, .flat-light-key { display: none; }
+  form:is([data-step="light"], [data-step="sun"]) :is(.surface-light, .flat-light-key) {
+    display: block; order: -1; flex: none; margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--ink-2);
+  }
+  .surface-light svg { display: block; width: 100%; max-height: 112px; }
+  .surface-light .shape-preview-light { fill: var(--warning); }
+}

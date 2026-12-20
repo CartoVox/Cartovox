@@ -111,6 +111,7 @@ def test_start_a_new_brief_empties_every_create_input_and_undo_brings_it_back(at
     page.locator('#nation-brief-realms [data-realm-field="name"]').fill("Corvane")
     page.wait_for_function("nationBriefDomain.payload()?.realms?.length === 1")
 
+    page.locator('#brief-actions').click()
     page.locator("#btn-reset-create-defaults").click()
     dialog = page.locator("#text-input-modal")
     expect(dialog).to_contain_text("Start a new brief?")

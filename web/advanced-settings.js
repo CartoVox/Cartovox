@@ -258,14 +258,28 @@
         button.addEventListener('click', handler);
         historyListeners.push([button, handler]);
       }
+      const changedOnly = doc.getElementById?.('settings-changed-only');
+      const pane = doc.getElementById?.('brief-section-advanced');
+      if (changedOnly?.addEventListener && pane) {
+        const onReturn = () => {
+          changedOnly.checked = changes().length > 0;
+          if (searchInput) searchInput.value = '';
+          applySettingsSearch();
+        };
+        changedOnly.addEventListener('change', applySettingsSearch);
+        pane.addEventListener('atlas:advanced-open', onReturn);
+        historyListeners.push([changedOnly, applySettingsSearch, 'change'], [pane, onReturn, 'atlas:advanced-open']);
+      }
       const searchInput = doc.getElementById?.('settings-search');
       if (searchInput?.addEventListener) {
-        const onSearch = () => applySettingsSearch();
+        const onSearch = () => {
+          if (changedOnly) changedOnly.checked = false;
+          applySettingsSearch();
+        };
         const onSearchKey = event => {
-          if (event.key === 'Escape' && searchInput.value) {
+          if (event.key === 'Escape' && isSearching()) {
             event.preventDefault?.();
-            searchInput.value = '';
-            applySettingsSearch();
+            clearSearch();
           } else if (event.key === 'Enter') {
             // Enter takes you to the first match, in its own group.
             const first = doc.querySelector?.('#settings-body [data-setting-row]:not([hidden])');
@@ -624,12 +638,13 @@
       }
 
       function isSearching() {
-        return Boolean(String(doc.getElementById?.('settings-search')?.value || '').trim());
+        return Boolean(changedOnly?.checked || String(doc.getElementById?.('settings-search')?.value || '').trim());
       }
 
       function clearSearch() {
         const search = doc.getElementById?.('settings-search');
-        if (search && search.value) {
+        if (search && isSearching()) {
+          if (changedOnly) changedOnly.checked = false;
           search.value = '';
           applySettingsSearch();
         }
@@ -1065,10 +1080,11 @@
           .split(/\s+/).filter(Boolean);
         const starts = words.map(word => new RegExp(`(^|[^\\p{L}\\p{N}])${
           String(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u'));
+        const active = isSearching();
         let shown = 0;
         body.querySelectorAll('[data-setting-row]').forEach(row => {
           const text = row.dataset.search || '';
-          const match = asked ? asked.has(row.dataset.settingRow)
+          const match = changedOnly?.checked ? row.classList.contains('dirty') : asked ? asked.has(row.dataset.settingRow)
             : starts.every(start => start.test(text));
           row.hidden = !match;
           if (match) shown += 1;
@@ -1077,14 +1093,14 @@
         // under its heading. Clearing it returns to the group that was open.
         body.querySelectorAll('[data-settings-group]').forEach(group => {
           const any = group.querySelector('[data-setting-row]:not([hidden])');
-          if (words.length) group.hidden = !any;
+          if (active) group.hidden = !any;
         });
-        body.classList.toggle('is-searching', Boolean(words.length));
+        body.classList.toggle('is-searching', active);
         doc.getElementById?.('settings-layout')?.classList?.toggle(
-          'is-searching', Boolean(words.length));
+          'is-searching', active);
         showGroup(currentGroup(), { remember: false, keepScroll: true });
         if (count) {
-          count.textContent = words.length
+          count.textContent = active
             ? (shown === 1 ? t('1 setting match') : t('{count} settings match', { count: shown })) : '';
         }
       }
@@ -1184,6 +1200,8 @@
                 escapeHtml(field.name)}"${source ? '' : ' hidden'}>${escapeHtml(source)}</span>
             </label>
             ${control}
+              <div class="setting-warnings" data-warnings="${field.name}">${
+                renderSettingWarnings(help)}</div>
             ${renderSettingHelp(field, help)}
           </div>`;
       }
@@ -1283,8 +1301,6 @@
                   + '<span class="affect-chip chip-off" data-i18n="nothing">nothing</span></div>'}
               ${negative}
               ${renderSettingRelated(help)}
-              <div class="setting-warnings" data-warnings="${field.name}">${
-                renderSettingWarnings(help)}</div>
               ${renderSettingProvenance(help)}
               <p class="help-prov help-id">${marked('Setting ID: {id}', { id: `<code>${escapeHtml(field.name)}</code>` })}</p>
               ${renderSettingDemoSlot(field)}

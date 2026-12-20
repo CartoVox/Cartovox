@@ -1002,7 +1002,7 @@ def test_the_two_ways_in_sit_on_the_sheet_inset(browser, width):
         write = _rect(page, "#btn-brief-write")
         write_set = _rect(page, "#btn-brief-set")
         title = _rect(page, "#create-describe-title")
-        new_brief = _rect(page, "#btn-reset-create-defaults")
+        new_brief = _rect(page, '#brief-actions')
         assert abs(write["x"] - title["x"]) <= 1, (write, title)
         assert 0 < write_set["x"] - write["x"] - write["width"] <= 32
         assert write_set["x"] + write_set["width"] <= new_brief["x"] + new_brief["width"]
@@ -1156,6 +1156,8 @@ def test_the_spread_places_the_set_by_what_differs_and_a_dot_chooses(browser):
     try:
         _cards(page)
         spread = page.locator("#candidate-spread")
+        assert not spread.is_visible()
+        page.locator("#compare-spread summary").click()
         assert spread.is_visible()
         dots = page.locator("#candidate-spread-plot .candidate-spread-dot")
         assert dots.count() == 12
@@ -1177,7 +1179,7 @@ def test_the_spread_places_the_set_by_what_differs_and_a_dot_chooses(browser):
         dot.click()
         assert page.locator('#seed-grid .candidate-pick[data-seed="1004"]').get_attribute(
             "aria-checked") == "true"
-        assert page.locator("#btn-create-to-choose").inner_text() == "Next: Build with World E →"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Select for build · World E →"
         chosen = page.locator('#candidate-spread-plot .candidate-spread-dot[aria-checked="true"]')
         assert chosen.get_attribute("data-seed") == "1004"
         # Hovering a card lights its dot.
@@ -1211,6 +1213,7 @@ def test_worlds_a_whisker_apart_on_the_spread_can_each_be_clicked(browser):
           worlds[3].metrics.island_count = 60;
           window.results.render();
         }""")
+        page.locator("#compare-spread summary").click()
         dots = page.locator("#candidate-spread-plot .candidate-spread-dot")
         assert dots.count() == 12
         assert page.evaluate("""() => [...document.querySelectorAll(
@@ -1335,7 +1338,7 @@ def test_a_card_is_one_radio_of_the_choice_and_the_way_on_names_it(browser):
     try:
         _cards(page)
         onward = page.locator("#btn-create-to-choose")
-        assert onward.inner_text() == "Next: Build →"
+        assert onward.inner_text() == "Select for build"
         assert onward.is_disabled()
         assert page.locator("#seed-grid").get_attribute("role") == "radiogroup"
         picks = page.locator("#seed-grid .candidate-pick")
@@ -1356,7 +1359,7 @@ def test_a_card_is_one_radio_of_the_choice_and_the_way_on_names_it(browser):
             assert card.locator(kept).count() == 1, kept
         picks.nth(2).click()
         assert picks.nth(2).get_attribute("aria-checked") == "true"
-        assert onward.inner_text() == "Next: Build with World C →"
+        assert onward.inner_text() == "Select for build · World C →"
         assert not onward.is_disabled()
         assert page.locator("#header-seed-input").input_value() == "1002"
         outline = card.evaluate("el => getComputedStyle(el).outlineStyle")
@@ -1404,7 +1407,7 @@ def test_compare_opens_over_the_grid_and_returns_to_it(browser):
         # chooses.
         assert table.locator(".compare-pick.is-selected").count() == 1
         table.locator(".compare-pick").nth(2).click()
-        assert page.locator("#btn-create-to-choose").inner_text() == "Next: Build with World E →"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Select for build · World E →"
         back = page.locator("#btn-candidates-back")
         assert back.inner_text() == "← Back to the grid"
         back.click()
@@ -1462,16 +1465,16 @@ def test_the_24_more_fill_the_same_grid_with_a_way_back_to_the_twelve(browser):
         assert back.inner_text() == "← Back to the 12"
         # The chosen world is still the one on the way on, though it is not
         # one of the 24.
-        assert page.locator("#btn-create-to-choose").inner_text() == "Next: Build with World B →"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Select for build · World B →"
         page.locator("#seed-grid .candidate-pick", has_text="World Q").click()
-        assert page.locator("#btn-create-to-choose").inner_text() == "Next: Build with World Q →"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Select for build · World Q →"
         back.click()
         _frames(page)
         assert page.locator("#seed-grid .candidate-card").count() == 12
         assert page.locator("#create-candidates-title").inner_text() == "12 matches"
         assert not back.is_visible()
         # The one chosen from the 24 stays chosen behind the twelve.
-        assert page.locator("#btn-create-to-choose").inner_text() == "Next: Build with World Q →"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Select for build · World Q →"
         assert page.script_errors == []
     finally:
         page.close()

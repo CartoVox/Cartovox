@@ -774,7 +774,30 @@
       }
     }
 
+    function footprint() {
+      const figure = el('region-footprint');
+      if (!figure) return;
+      const { size, width, height, unit } = sizeBody();
+      const side = size === 'continent' ? 3000 : parseFloat(size) * KM_PER_MI;
+      const w = size ? side : width * (unit === 'mi' ? KM_PER_MI : 1);
+      const h = size ? side : height * (unit === 'mi' ? KM_PER_MI : 1);
+      figure.hidden = shape() === 'disc' || !(w > 0 && h > 0);
+      if (figure.hidden) return;
+      // Fit the outline, then draw a ruler in the author's distance units.
+      const scale = Math.min(164 / w, 60 / h);
+      const rect = figure.querySelector('rect');
+      rect.setAttribute('x', (176 - w * scale) / 2);
+      rect.setAttribute('y', (64 - h * scale) / 2);
+      rect.setAttribute('width', w * scale);
+      rect.setAttribute('height', h * scale);
+      const bar = w / 2;
+      figure.querySelector('path').setAttribute('d', `M${88 - bar * scale / 2} 74v6h${bar * scale}v-6`);
+      figure.querySelector('figcaption').textContent = dimensionsText(w, h) + ' · ' +
+        t('Scale bar') + ' ' + distanceText(bar, 1);
+    }
+
     function renderSizeLabels() {
+      footprint();
       for (const label of section()?.querySelectorAll('[data-region-preset-mi]') || []) {
         const km = Number(label.dataset.regionPresetMi) * KM_PER_MI;
         label.textContent = dimensionsText(km, km);

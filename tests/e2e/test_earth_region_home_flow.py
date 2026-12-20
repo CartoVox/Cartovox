@@ -26,7 +26,7 @@ def _build_region(atlas_page, monkeypatch, region, *, observed=False):
     monkeypatch.setattr(job_costs, 'machine_room', lambda: (24 << 30, 32 << 30))
     page = atlas_page.page
     atlas_page.open_workspace('create', 'explorer')
-    page.locator('#btn-create-earth').click()
+    page.locator('#create-start-earth').click()
     card = page.locator('#create-earth-card')
     if observed:
         card.locator('[data-earth-mode][value="observed"]').check()

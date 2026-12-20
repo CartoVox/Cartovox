@@ -76,7 +76,10 @@ def get_tongue_flavours() -> JsonResponse:
 
 def post_tongue_preview(body: Mapping[str, Any]) -> JsonResponse:
     """Names in a tongue as the author is defining it; nothing is saved."""
-    from world.tongues import preview
+    from world.tongues import preview, settlement_examples
+    if isinstance(body.get("family"), str):
+        return JsonResponse({"names": settlement_examples(
+            body["family"], body.get("max_syllables"), body.get("apostrophes"))})
     tongue = body.get("tongue")
     if not isinstance(tongue, dict):
         return JsonResponse({"error": "tongue must be an object"}, 400)

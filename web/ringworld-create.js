@@ -1302,6 +1302,10 @@
       const daylight = form.elements.ring_daylight.value === 'custom' ? fraction.valueAsNumber
         : Number(form.elements.ring_daylight.value);
       const lamp = light.value === 'central' ? {offset_deg: lampOffset.valueAsNumber || 0, swing_deg: lampSwing.valueAsNumber || 0} : null;
+      const eclipse = paired() && radius > planetR ? Math.asin(planetR / radius) / Math.PI : 0;
+      globalThis.AtlasShapePreviews?.ringLight?.(stageHost, tau * radius, width.valueAsNumber,
+        natural ? (mode.value === 'outside' ? .5 : .5 - eclipse) : (Number.isFinite(daylight) ? daylight : .5),
+        natural || light.value === 'distributed' ? 1 : screens.valueAsNumber, natural);
       const floorLight = paired()
         ? pairedFloorSunlight({
           mode: mode.value, flux: flux.valueAsNumber, radius_km: radius,

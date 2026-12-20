@@ -1216,6 +1216,29 @@ PREVIEW_KINDS = ("city", "city", "city", "river", "range", "realm", "forest",
                  "lake", "sea", "continent", "city", "bay")
 
 
+def settlement_examples(family: str, max_syllables=None, apostrophes=None):
+    """Short, repeatable city examples from the installed family the brief allows."""
+    from .names import FAMILIES, Language
+    if family not in FAMILIES:
+        return []
+    language = Language(family, 11)
+    rng = np.random.default_rng(7)
+    limit = _syllable_limit(max_syllables)
+    names = []
+    for _ in range(36):
+        made = language.compose(rng, "city")
+        stem = made.get("stem")
+        if not stem or len(language.syllables(stem)) > limit:
+            continue
+        if apostrophes == "forbid" and ("'" in stem or "’" in stem):
+            continue
+        if {"name": stem} not in names:
+            names.append({"name": stem})
+        if len(names) == 3:
+            break
+    return names
+
+
 def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12,
             kin: Optional[Iterable[Mapping[str, Any]]] = None,
             max_syllables: Optional[int] = None) -> Dict[str, Any]:

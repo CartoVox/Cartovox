@@ -62,6 +62,8 @@ def test_build_footer_returns_to_the_same_generation_without_library(
     return_button.click()
     expect(modal).to_be_visible()
     expect(modal).to_have_attribute("data-job-world-id", job["world_id"])
+    expect(page.locator('#modal-title')).to_contain_text('Queued')
+    expect(page.locator('#build-source-note')).to_contain_text('keeps your brief')
     assert len(starts) == 1
 
     # Later polls keep the same route back; enlarging text must leave the
@@ -93,6 +95,9 @@ def test_build_footer_returns_to_the_same_generation_without_library(
     # the footer action. Navigation never starts a second generation request.
     atlas_page.open_workspace("home", "archive")
     expect(page.locator("#btn-dock-details")).to_be_visible()
+    expect(page.locator('#dock-title')).to_have_text('The Glass Sea · Calculating')
+    job.update(progress=88, current_step="Drawing data maps")
+    expect(page.locator('#dock-title')).to_have_text('The Glass Sea · Drawing')
     assert page.title() == "CartoVox"
     page.locator("#btn-dock-details").click()
     expect(modal).to_be_visible()
@@ -114,8 +119,10 @@ def test_build_footer_returns_to_the_same_generation_without_library(
     assert len(starts) == 1
     if foundation == "import":
         assert starts[0]["terrain_import"]["interpretation"]["confirmed"] is True
-    page.locator("#btn-close-modal").click()
-    atlas_page.open_workspace("home", "archive")
+    expect(page.locator('#modal-title')).to_have_text('The Glass Sea · Complete')
+    page.locator('#btn-generation-library').click()
+    expect(page.locator('#tab-archive.active')).to_be_visible()
+    expect(page.locator('#btn-dock-library')).to_be_visible()
     page.locator("#btn-dock-dismiss").click()
     atlas_page.open_workspace("create", "explorer")
     expect(return_button).to_be_hidden()

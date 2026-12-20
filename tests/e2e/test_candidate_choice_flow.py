@@ -20,7 +20,12 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
 
 
 def test_compare_and_neighbours_keep_the_choice(atlas_page, candidate_grid):
+    from playwright.sync_api import expect
+
     page, _ = candidate_grid
+    pictures = page.locator("#seed-grid .candidate-pick img")
+    for i in range(6):
+        expect(pictures.nth(i)).to_be_in_viewport(ratio=0.99)
     seed, name, names = choose_fourth(page)
     compare_neighbours(atlas_page, page, seed, name, names, whole=answered_whole)
 

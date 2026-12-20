@@ -521,7 +521,14 @@
         const copy = presentation.describe(job);
         if (job.kind && job.kind !== 'generation') context.setGenerationRecipeNote?.(null);
         const title = node('modal-title');
-        if (title) title.textContent = copy.title;
+        if (title) title.textContent = copy.identity || copy.title;
+        const note = node('build-source-note');
+        if (note) {
+          note.textContent = copy.identity ? presentation.buildNotice(job) : '';
+          note.hidden = !note.textContent;
+        }
+        const library = node('btn-generation-library');
+        if (library) library.hidden = !copy.identity || job.status !== 'completed';
         // A world's build is the full-screen reveal; anything else the
         // compact window (job-presentation.js says which).
         elements.generationModal?.classList?.toggle('is-reveal', Boolean(copy.reveal));
@@ -1333,6 +1340,8 @@
               outputs: data.outputs,
               world_id: reportedId,
               world_name: data.world_name,
+              cancellable: data.cancellable,
+              atlas_phase: data.atlas_phase,
               status: data.status,
               progress: percent,
               current_step: data.current_step,

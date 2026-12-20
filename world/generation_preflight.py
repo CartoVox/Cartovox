@@ -1094,6 +1094,8 @@ def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
         memory = report["memory"]
         rows[choice] = {
             "tier": tier,
+            "width": int(grid.width),
+            "height": int(grid.height),
             "atlas": atlas,
             "time": report["time"]["range_text"],
             "time_known": report["time"]["known"],

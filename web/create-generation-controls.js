@@ -646,7 +646,13 @@
         });
         (doc.querySelectorAll?.('[data-make-memory]') || []).forEach(memory => {
           const row = choices?.[memory.dataset?.makeMemory];
-          if (!row) return;
+          const figures = memory.parentElement?.querySelector('.create-make-figures');
+          if (figures) {
+            const grid = row?.width && row?.height ? `${row.width} × ${row.height}` : '';
+            figures.textContent = [grid, row?.output && t('{amount} on disk', { amount: row.output })]
+              .filter(Boolean).join(' · ');
+          }
+          if (!row) { memory.textContent = ''; return; }
           // "about 1.2 GiB" in any interface language: the figure alone.
           const peak = String(row.memory || '').replace(/^\D+(?=\d)/, '');
           memory.textContent = peak ? t('{amount} memory', { amount: peak }) : '';

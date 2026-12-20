@@ -611,7 +611,7 @@ def test_background_atlas_drawing_is_one_quiet_line_with_details_on_demand():
         "quiet": True, "reassured": False,
         "tip": "Drawing the atlas plates · 7 of 24 — Aopara — stamping mountains, forests and towns",
     }
-    assert result["build"]["title"] == "Building your world"
+    assert result["build"]["title"] == "w · Calculating"
     assert result["build"]["quiet"] is False and result["build"]["reassured"] is True
     assert result["build"]["tip"] == ""
 
@@ -765,3 +765,16 @@ def test_the_dock_open_button_is_keyed_by_the_label_it_shows():
     presentation = (root / "web" / "job-presentation.js").read_text(encoding="utf-8")
     assert "'Open the map'" in presentation
     assert "Open generated world" not in (root / "web" / "guided-tutorial.js").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(not NODE, reason="requires Node")
+def test_modal_and_dock_share_the_generation_phase_and_identity():
+    result = _run_module("""
+        const presentation = require('./web/job-presentation.js');
+        const job = {kind: 'generation', world_id: 'world-3', world_name: 'Salt Road'};
+        return ['queued', 'running', 'running', 'completed', 'cancelled', 'failed'].map(
+          (status, index) => presentation.describe({...job, status,
+            current_step: index === 2 ? 'Drawing data maps' : 'Climate'}).identity);
+    """)
+    assert result == [f"Salt Road · {name}" for name in
+                      ("Queued", "Calculating", "Drawing", "Complete", "Interrupted", "Interrupted")]

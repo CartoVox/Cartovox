@@ -144,6 +144,8 @@
         bar: doc?.getElementById('dock-progress-bar'),
         spinner: doc?.getElementById('dock-spinner'),
         open: doc?.getElementById('btn-dock-open'),
+        library: doc?.getElementById('btn-dock-library'),
+        result: doc?.getElementById('btn-generation-library'),
         details: doc?.getElementById('btn-dock-details'),
         dismiss: doc?.getElementById('btn-dock-dismiss'),
         collapse: doc?.getElementById('btn-dock-collapse'),
@@ -316,9 +318,11 @@
       // The quiet line is the step's own head ("Drawing the atlas plates ·
       // 7 of 24"), before the plate's name and stage that follow a dash.
       const head = String(step).split(' — ')[0].trim();
-      el.title.textContent = quiet && running && !waiting && head ? head
+      const identity = copy.identity;
+      if (el.library) el.library.hidden = !identity || job.status !== 'completed';
+      el.title.textContent = identity || (quiet && running && !waiting && head ? head
         : quiet && job.status === 'completed' && copy.title === t('Atlas ready')
-          ? t('Atlas plates ready') : copy.title;
+          ? t('Atlas plates ready') : copy.title);
       el.step.textContent = waiting ? waiting.step : running
         ? (step || t('Working…'))
         : (job.status === 'failed'
@@ -463,6 +467,29 @@
         forget();
         hide();
       },
+      library: async () => {
+        const id = dock.worldId;
+        context.generationModal?.classList.add('hidden');
+        await context.switchTab('archive');
+        // The Library may still be fetching the newly saved card.
+        const grid = doc.getElementById('archive-grid');
+        if (!grid) return;
+        const focus = () => {
+          const card = Array.from(grid.querySelectorAll('.card-media-open')).find(item => item.dataset.worldId === id);
+          if (!card) return false;
+          card.focus();
+          card.scrollIntoView({ block: 'nearest' });
+          return true;
+        };
+        if (focus()) return;
+        doc.getElementById('btn-library-reset-view')?.click();
+        if (focus()) return;
+        const watch = new MutationObserver(() => {
+          if (!grid.getClientRects().length || focus()) watch.disconnect();
+        });
+        watch.observe(grid, { childList: true });
+        setTimer(() => watch.disconnect(), 4000);
+      },
       dismiss: () => {
         dock.dismissed = true;
         forget();
@@ -506,6 +533,8 @@
       el.details?.addEventListener('click', handlers.details);
       el.open?.addEventListener('click', handlers.open);
       el.dismiss?.addEventListener('click', handlers.dismiss);
+      el.library?.addEventListener('click', handlers.library);
+      el.result?.addEventListener('click', handlers.library);
       el.workElsewhere?.addEventListener('click', handlers.workElsewhere);
       el.queueShow?.addEventListener('click', handlers.queueShow);
       el.collapse?.addEventListener('click', handlers.collapse);
@@ -531,6 +560,8 @@
       el.details?.removeEventListener('click', handlers.details);
       el.open?.removeEventListener('click', handlers.open);
       el.dismiss?.removeEventListener('click', handlers.dismiss);
+      el.library?.removeEventListener('click', handlers.library);
+      el.result?.removeEventListener('click', handlers.library);
       el.workElsewhere?.removeEventListener('click', handlers.workElsewhere);
       el.queueShow?.removeEventListener('click', handlers.queueShow);
       el.collapse?.removeEventListener('click', handlers.collapse);

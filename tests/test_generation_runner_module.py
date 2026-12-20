@@ -549,7 +549,7 @@ def test_new_simulation_resets_an_old_atlas_title_and_destination():
         destination:elements.generationModal.dataset.jobDestination,
         button:elements.btnViewGeneratedWorld.textContent})));
     """)
-    assert result == {'title': 'Building your world', 'destination': 'studio', 'button': 'Open the map'}
+    assert result == {'title': 'new-world · Calculating', 'destination': 'studio', 'button': 'Open the map'}
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize('new_world,edition,look,expected', [

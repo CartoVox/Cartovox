@@ -582,7 +582,47 @@
         return text.split(/\s+[—·(]/)[0].trim();
       }
 
+      // Only query while a relevant tab is open. A late reply must never
+      // put yesterday's tongue over the one being edited.
+      let lastExample = '';
+      let exampleRevision = 0;
+      function previewSettlements() {
+        const host = doc.querySelector?.('.brief-section:not([hidden]) .brief-settlements');
+        if (!host || !request) return;
+        const density = doc.getElementById('brief-density');
+        const dots = host.querySelector('.brief-town-dots');
+        const count = { sparse: 3, balanced: 7, dense: 14, 'balanced:authored': 7 }[density.value] || 0;
+        dots.hidden = !count;
+        dots.innerHTML = '<i></i>'.repeat(count);
+        host.querySelector('[data-town-density]').textContent = chosenLabel('brief-density');
+        const line = host.querySelector('[data-town-examples]');
+        const choices = doc.getElementById('brief-family-allowed');
+        const exclude = new Set(Array.from(doc.getElementById('brief-family-forbidden').selectedOptions, o => o.value));
+        const usable = Array.from(choices.options).filter(o => o.value && !exclude.has(o.value));
+        const family = usable.find(o => o.selected) || usable[0];
+        const tongues = state.activeBrief?.naming?.tongues || [];
+        const tongue = tongues.find(row => 'tongue:' + row.id === family?.value);
+        const body = JSON.stringify({
+          ...(tongue ? { tongue, tongues } : { family: family?.value }),
+          count: 3, max_syllables: Number(doc.getElementById('brief-name-length').value),
+          apostrophes: doc.getElementById('brief-apostrophes').value,
+        });
+        const key = host.closest('section').id + count + body;
+        if (key === lastExample) return;
+        lastExample = key;
+        const revision = ++exampleRevision;
+        line.textContent = '';
+        if (!family || !count) return;
+        request('/api/tongues/preview', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+        }).then(response => response.json()).then(data => {
+          if (revision !== exampleRevision || !data.names?.length) return;
+          line.textContent = family.textContent + ' · ' + data.names.map(row => row.name).join(', ');
+        }).catch(() => { if (revision === exampleRevision) lastExample = ''; });
+      }
+
       function renderGroupSummaries() {
+        previewSettlements();
         Object.entries(BRIEF_SUMMARIES).forEach(([group, ids]) => {
           const host = doc.querySelector?.(`[data-brief-summary="${group}"]`);
           if (!host) return;
@@ -1220,7 +1260,38 @@
           .split(',').map(rule => rule.trim()).filter(Boolean);
       }
 
+      function resetLand(shape) {
+        const starter = starterFor(state.activePreset);
+        if (shape) {
+          const choices = new Set(Object.values(SHAPE_CHECKS).flat());
+          doc.getElementById('brief-prefer').value = preferRules()
+            .filter(rule => !choices.has(squash(rule).toLowerCase())).join(', ');
+          collect('brief-prefer');
+        } else if (starter?.brief) {
+          for (const field of doc.querySelectorAll('#brief-group-land select')) {
+            for (const path of CONTROL_FIELDS[field.id] || []) {
+              setPath(state.activeBrief, path, getPath(starter.brief, path));
+            }
+            touched.delete(field.id);
+          }
+          saveTouched();
+          fillForm(state.activeBrief);
+          collect();
+        }
+        updateOverrideCount();
+        loadCreationChecklist();
+        scheduleReading();
+      }
+
       function renderShapeChecks() {
+        const kept = doc.getElementById?.('land-required');
+        if (kept) {
+          const must = doc.getElementById('brief-must-have')?.value.trim();
+          const avoid = doc.getElementById('brief-avoid')?.value.trim();
+          kept.hidden = !(must || avoid);
+          kept.textContent = [must && t('Must have') + ' · ' + must,
+            avoid && t('Avoid') + ' · ' + avoid].filter(Boolean).join(' / ');
+        }
         const held = new Set(preferRules().map(rule => squash(rule).toLowerCase()));
         let chosen = 0;
         for (const [id, phrases] of Object.entries(SHAPE_CHECKS)) {
@@ -2762,6 +2833,7 @@
         if (initialized) return controller;
         if (!doc.getElementById?.('brief-thesis')) return controller;
         initialized = true;
+        listen(doc, 'atlas:preview-settlements', previewSettlements);
         listen(doc.defaultView, 'beforeunload', abortStarterLoad);
         listen(doc.defaultView, 'pagehide', abortStarterLoad);
         positioning.init();
@@ -2840,6 +2912,8 @@
           listen(doc.getElementById?.(id), 'change', onShapeCheck));
         // Typing in Prefer moves the selects that read it.
         listen(doc.getElementById?.('brief-prefer'), 'input', renderShapeChecks);
+        listen(doc.getElementById?.('reset-brief-land'), 'click', () => resetLand(false));
+        listen(doc.getElementById?.('reset-brief-shape'), 'click', () => resetLand(true));
         renderLandCoverage();
         renderShapeChecks();
         return controller;
@@ -2902,6 +2976,13 @@
         load,
         applyStarter,
         applyPlanetStarter,
+        restoreVariation(before) {
+          fillForm(before.activeBrief);
+          setTouched(new Set(before.touched));
+          clearSwitchNote();
+          collect();
+          scheduleReading();
+        },
         fill,
         releaseLandCoverage,
         syncFamilyRange,

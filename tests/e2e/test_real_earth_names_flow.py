@@ -19,7 +19,7 @@ def test_the_switch_and_the_open_say_what_is_real(atlas_page, atlas_server):
         status=200, content_type='application/json', body=catalogue))
     atlas_page.reload()
     atlas_page.open_workspace('create', 'explorer')
-    page.locator('#btn-create-earth').click()
+    page.locator('#create-start-earth').click()
     card = page.locator('#create-earth-card')
     expect(card).to_be_visible()
     expect(card.locator('[data-i18n="Real names for natural features"]')).to_be_visible()

@@ -98,11 +98,21 @@
         const host = doc.getElementById('planet-pills');
         const catalog = taxonomy.catalog;
         if (!host || !catalog) return;
-        host.innerHTML = catalog.planet_profiles.map(said).map(profile =>
+        const profiles = catalog.planet_profiles.map(said);
+        const picks = profiles.filter(profile => profile.profile_id !== taxonomy.profile).slice(0, 4);
+        const active = profiles.find(profile => profile.profile_id === taxonomy.profile);
+        const order = active ? [active, ...profiles.filter(profile => profile !== active)] : profiles;
+        host.innerHTML = order.map(profile =>
           `<button class="pill-btn ${profile.profile_id === taxonomy.profile ? 'active' : ''}"`
+          + (profile.profile_id === taxonomy.profile || picks.includes(profile) ? '' : ' hidden')
           + ` data-profile="${escapeHtml(profile.profile_id)}" title="${
             escapeHtml(profile.tip || profile.summary)}">`
           + `${escapeHtml(profile.name)}</button>`).join('');
+        const options = doc.getElementById('planet-options');
+        if (options) options.innerHTML = profiles.map(profile =>
+          `<button type="button" data-planet="${escapeHtml(profile.profile_id)}" aria-pressed="${profile.profile_id === taxonomy.profile}">
+             <strong>${escapeHtml(profile.name)}</strong><span>${escapeHtml(profile.summary || profile.tip)}</span>
+           </button>`).join('');
       }
 
       /* The geography half of the pair, as the resolver will accept it.
@@ -272,6 +282,18 @@
         if (initialized) return controller;
         initialized = true;
         const host = doc.getElementById('planet-pills');
+        const sheet = doc.getElementById('planet-sheet');
+        listen(doc.getElementById('planet-show-all'), 'click', () => {
+          sheet.showModal();
+          sheet.querySelector('[aria-pressed="true"]')?.focus();
+        });
+        listen(doc.getElementById('planet-options'), 'click', event => {
+          const pick = event.target.closest('[data-planet]');
+          if (!pick) return;
+          sheet.close();
+          Array.from(host.children).find(pill => pill.dataset.profile === pick.dataset.planet)?.click();
+          host.querySelector('.active')?.focus();
+        });
         listen(host, 'click', event => {
           const pill = event.target.closest?.('.pill-btn');
           if (!pill || !host.contains(pill)) return;

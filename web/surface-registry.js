@@ -263,6 +263,9 @@
       add('create', `brief-group-${key}`, 'create:brief', label, { element: `brief-group-${key}` });
     }
     for (const [key, parent, label] of [
+      ['planet-sheet', 'create:brief-tab-planet', 'All planets'],
+      ['create-document-menu', 'create:brief', 'Brief actions'],
+      ['compare-spread', 'create:candidates', 'Compare maps'],
       ['celestial-designer', 'create:brief-tab-planet', 'Sky designer'],
       ['composer-options', 'create:brief', 'Composer options'],
       ['director-panel', 'create:brief-tab-tectonics', 'Plate director'],

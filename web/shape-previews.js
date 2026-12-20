@@ -170,7 +170,18 @@
     for (const [x, y] of suns) {
       svg.append(svgNode('circle', {cx: cx + x * px, cy: cy + y * px, r: 5, class: 'shape-preview-sun'}));
     }
-    if (!bare) scaleBar(svg, pad, h + 2 * pad + 12, px, g.width_km);
+    if (!bare) {
+      scaleBar(svg, pad, h + 2 * pad + 12, px, g.width_km);
+      let key = host.querySelector('.flat-light-key');
+      if (!key) {
+        key = document.createElement('p');
+        key.className = 'flat-light-key';
+        svg.after(key);
+      }
+      key.textContent = g.edge === 'wrap'
+        ? t('Gold shows daylight. Opposite edges join at the marks.')
+        : t('Gold shows daylight. The map stops at the rim.');
+    }
     return g;
   }
 
@@ -178,7 +189,65 @@
      side on (the spin axis and the tube's section either side), to one
      scale. `bare` leaves out the words and the scale bar, for a preset's
      small picture. */
+  // Unroll the surface. The torus shows which way a round tube faces
+  // at solstice, before self-shadowing. A ring shows one lighting cycle.
+  function lightKey(host, width, height, wraps, label) {
+    let key = host.querySelector('.surface-light');
+    if (!key) {
+      key = document.createElement('figure');
+      key.className = 'surface-light';
+      host.prepend(key);
+    }
+    key.replaceChildren();
+    const caption = document.createElement('figcaption');
+    caption.textContent = label + ' · ' + km(width) + ' × ' + km(height);
+    const svg = svgNode('svg', {viewBox: '0 0 320 96', 'aria-hidden': 'true'});
+    key.append(svg, caption);
+    const h = Math.max(12, Math.min(76, 300 * height / width));
+    const group = svgNode('g', {transform: `translate(10 ${48 - h / 2}) scale(1 ${h / 76})`});
+    group.append(svgNode('rect', {width: 300, height: 76, class: 'shape-preview-night'}));
+    svg.append(group);
+    for (const x of [6, 314]) svg.append(svgNode('path', {
+      d: `M${x} ${47 - h / 2}v${h + 2}`, class: 'shape-preview-wrap', 'stroke-dasharray': '4 3',
+    }));
+    if (wraps) for (const y of [6, 90]) svg.append(svgNode('path', {
+      d: `M10 ${y}h300`, class: 'shape-preview-wrap', 'stroke-dasharray': '4 3',
+    }));
+    return group;
+  }
+
+  function ringLight(host, width, height, daylight, count, orbital) {
+    if (!host?.prepend || !(width > 0 && height > 0)) return;
+    const group = lightKey(host, width, height, false, orbital
+      ? t('Equinox light and shadow. The ends join, the rims stay apart.')
+      : t('Gold shows daylight. The ends join, the rims stay apart.'));
+    const bands = Math.min(128, Math.max(1, Math.round(count) || 1));
+    const span = 300 / bands;
+    const lit = span * Math.min(1, Math.max(0, daylight));
+    for (let i = 0; i < bands; ++i) group.append(svgNode('rect', {
+      x: i * span + (span - lit) / 2, width: lit, height: 76, class: 'shape-preview-light',
+    }));
+  }
+
+  function torusLight(host, facts) {
+    const group = lightKey(host, facts.outer_km, facts.tube_km, true,
+      t('Gold faces the sun at solstice, before shadows. Both pairs of edges join.'));
+    const tilt = facts.tilt * Math.PI / 180;
+    // A row spans the long way round. Sunrise and sunset depend on
+    // which way the local surface faces, reversing on the inner wall.
+    const rows = [];
+    for (let y = 0; y < 152; y++) {
+      const angle = ((y + .5) / 152 - .5) * 2 * Math.PI;
+      const threshold = -Math.sin(angle) * Math.tan(tilt) / Math.abs(Math.cos(angle));
+      const lit = 300 * Math.acos(Math.max(-1, Math.min(1, threshold))) / Math.PI;
+      const spans = Math.cos(angle) > 0 ? [[(300 - lit) / 2, lit]] : [[0, lit / 2], [300 - lit / 2, lit / 2]];
+      for (const [x, width] of spans) rows.push(`M${x} ${y / 2}h${width}v.5H${x}z`);
+    }
+    group.append(svgNode('path', {d: rows.join(''), class: 'shape-preview-light'}));
+  }
+
   function drawTorus(host, facts, {bare = false} = {}) {
+    if (!bare && facts.tube_km && facts.outer_km) torusLight(host, facts);
     const g = torusGeometry(facts);
     if (![g.outer_radius_km, g.hole_radius_km, g.tall_km].every(Number.isFinite) || !(g.outer_radius_km > 0)) return g;
     const size = 320;
@@ -239,6 +308,22 @@
     }
     svg.append(svgNode('text', {x: c, y: size + 16, class: 'shape-preview-label', 'text-anchor': 'middle'},
       t('{size} across', {size: km(2 * rim)})));
+    const light = host.querySelector('#disc-illumination');
+    if (light) {
+      const circles = light.querySelector('svg');
+      const face = (x, fill) => svgNode('circle', {cx: x, cy: 24, r: 20, class: fill, stroke: 'currentColor'});
+      const day = 'shape-preview-sun';
+      const night = 'shape-preview-night';
+      if (two) circles.replaceChildren(face(24, day), face(76, night));
+      else if (disc.sun === 'hub') circles.replaceChildren(face(50, day));
+      else circles.replaceChildren(face(50, night), svgNode('path', {
+        d: 'M50 4 A20 20 0 0 1 50 44Z', class: day,
+      }));
+      light.querySelector('span').textContent = two
+        ? t('Day on one face means night on the other. The faces meet at the rim.')
+        : disc.sun === 'hub' ? t('Daylight reaches the rim. There is no night or wrap.')
+          : t('Day and night move around the hub. The map ends at the rim.');
+    }
     return zones;
   }
 
@@ -298,5 +383,5 @@
   }
 
   return Object.freeze({flatGeometry, torusGeometry, discClimateLat, discZones, discLegend,
-    drawFlat, drawTorus, drawDisc, presetPictures, ZONES, PATH_SHARE});
+    ringLight, drawFlat, drawTorus, drawDisc, presetPictures, ZONES, PATH_SHARE});
 }));

@@ -282,7 +282,7 @@
         lines.push(t('Faster than its own spin the outer equator grows lighter, and too fast flings it off.'));
       }
       warning.textContent = lines.join(' · ');
-      globalThis.AtlasShapePreviews?.drawTorus(stageHost, {major_km: major.valueAsNumber,
+      globalThis.AtlasShapePreviews?.drawTorus(stageHost, {major_km: major.valueAsNumber, tube_km: facts.tube_km, tilt: tilt.valueAsNumber || 0,
         aspect: aspect.valueAsNumber, outer_km: facts.outer_km, inner_km: facts.inner_km, wide_by: facts.wide_by});
       // A fieldset whose every field is put away goes with them.
       for (const set of brief.querySelectorAll('fieldset')) {

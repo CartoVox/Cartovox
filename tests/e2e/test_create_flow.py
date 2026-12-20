@@ -79,7 +79,7 @@ def test_forward_actions_take_both_create_routes_to_build(atlas_page):
     search.click()
     pick = page.locator("#seed-grid .candidate-card .candidate-pick").first
     pick.click(timeout=90_000)
-    forward("#btn-create-to-choose", re.compile(r"Next: Build with .+ →")).click()
+    forward("#btn-create-to-choose", re.compile(r"Select for build · .+ →")).click()
     expect(page.locator("#create-stage-build")).to_be_visible()
     forward("#btn-generate-full", re.compile(r"(Build|Create|Generate) .+"))
 

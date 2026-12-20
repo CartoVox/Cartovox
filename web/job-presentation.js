@@ -185,6 +185,31 @@
     return said === label ? label.toLowerCase() : said;
   }
 
+  // Both surfaces use the job's own identity, including after reattachment.
+  function buildIdentity(job) {
+    if (job.kind !== 'generation' || (!job.world_id && !job.world_name)) return '';
+    const phase = job.status === 'queued' ? t('Queued')
+      : job.status === 'completed' ? t('Complete')
+      : ['failed', 'cancelled', 'interrupted'].includes(job.status) ? t('Interrupted')
+      : job.atlas_phase || ['maps', 'atlas', 'finish'].includes(buildStage(job).key) ? t('Drawing') : t('Calculating');
+    return [job.world_name || job.world_id, phase].filter(Boolean).join(' · ');
+  }
+
+  function buildNotice(job) {
+    const cancel = job.cancellable && !job.atlas_phase && ['queued', 'running'].includes(job.status)
+      ? t('Cancel keeps your brief and earlier worlds. The unfinished world goes to the Trash.') : '';
+    return [earthResult(job.subject), cancel].filter(Boolean).join(' ');
+  }
+
+  function earthResult(subject) {
+    if (subject === 'observed') return t('Observed Earth') + ' · ' +
+      t('Terrain, climate, rivers, lakes and land cover come from Earth data. Peoples, settlements and history are generated.') +
+      ' ' + t('Fantasy features are off. Physical features keep their real names.');
+    if (subject === 'generated' || subject === 'named') return t('Simulated Earth') + ' · ' +
+      t('Elevation is measured. Climate, rivers, peoples and history are simulated. Observed layers are off.');
+    return '';
+  }
+
   function describe(job = {}) {
     if (job.kind === 'player_atlas') return describePlayerAtlas(job);
     const atlas = ATLAS_KINDS.has(job.kind);
@@ -219,6 +244,7 @@
     const kind = job.kind || 'generation';
     return {
       title, atlas, sheets, closer, file,
+      ...(kind === 'generation' && job.kind ? { identity: buildIdentity(job) } : {}),
       reveal: REVEALS.has(kind),
       nextSteps: NEXT_STEPS.has(kind),
       completed: atlas
@@ -388,6 +414,6 @@
     };
   }
 
-  return { describe, workerWarning, durationRange, timeLeft, plainTimeLeft, buildStage, queueText, stepText,
+  return { describe, buildNotice, workerWarning, durationRange, timeLeft, plainTimeLeft, buildStage, queueText, stepText,
     livePicture, yieldsToAuthor, WORKER_IDLE_WARNING_SECONDS };
 }));

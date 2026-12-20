@@ -29,7 +29,8 @@ def test_selected_grade_recovery_card_preview_and_saved_config_agree(
     page = open_create(atlas_page)
     story_box(page).fill('')
     page.locator('#brief-tab-planet').click()
-    page.locator(f'#planet-pills [data-profile="{profile}"]').click()
+    page.locator('#planet-show-all').click()
+    page.locator(f'#planet-options [data-planet="{profile}"]').click()
     if control == 'brief-mountains':
         page.locator('#brief-tab-land').click()
     page.locator('#' + control).select_option(grade)
@@ -103,7 +104,8 @@ def test_visible_grade_notes_and_custom_numbers_recover(
     page = open_create(atlas_page)
     story_box(page).fill('')
     page.locator('#brief-tab-planet').click()
-    page.locator(f'#planet-pills [data-profile="{profile}"]').click()
+    page.locator('#planet-show-all').click()
+    page.locator(f'#planet-options [data-planet="{profile}"]').click()
     if control == 'brief-mountains':
         page.locator('#brief-tab-land').click()
     page.locator('#' + control).select_option(grade)

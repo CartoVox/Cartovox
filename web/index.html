@@ -1088,7 +1088,7 @@
           <div id="create-start-choices" class="create-start-choices"></div>
           <div class="create-start-foot">
             <button type="button" id="create-start-title" class="btn btn-ghost btn-sm" data-open-start-screen data-i18n="Start menu" title="Return to the title screen" data-i18n-attrs="title">Start menu</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="create-start-resume" hidden data-i18n="Resume brief" title="Return to your current creation settings." data-i18n-attrs="title">Resume brief</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="create-start-resume" hidden data-i18n="Use current brief" title="Return to your current creation settings." data-i18n-attrs="title">Use current brief</button>
             <button type="button" id="create-start-back"
                     class="btn btn-ghost btn-sm hidden" data-i18n="← Back" data-i18n-attrs="title" title="Return to the list of ways to start a world.">← Back</button>
             <button type="button" id="create-start-skip"
@@ -1119,6 +1119,10 @@
           <div id="create-route-steps" class="create-route-steps"></div>
           <!-- "Change" alone did not say what it changes: it reopens how the
                world starts and what it is for. -->
+          <button type="button" id="btn-create-earth" class="btn btn-ghost btn-sm"
+                      aria-expanded="false" aria-controls="create-earth-card"
+                      title="Build a world on Earth’s real terrain: choose Quick or Full, and whether natural features keep their real names"
+                      data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n="Real Earth">Real Earth</span></button>
           <button type="button" id="create-route-change"
                   class="btn btn-ghost btn-sm"
                   aria-label="Change how this world starts and what it is for"
@@ -1252,6 +1256,13 @@
                   </div>
                 </fieldset>
 
+                <figure id="region-footprint" class="region-only" hidden>
+                  <svg viewBox="0 0 176 88" width="176" height="88" aria-hidden="true">
+                    <rect fill="currentColor" fill-opacity=".12" stroke="currentColor"/>
+                    <path stroke="currentColor" fill="none"/>
+                  </svg>
+                  <figcaption></figcaption>
+                </figure>
                 <fieldset class="region-field region-levels">
                   <legend data-i18n="How much detail?">How much detail?</legend>
                   <div class="region-level-options" id="region-level-options">
@@ -1356,7 +1367,13 @@
                   <!-- The disc from above, its climate rings hub to rim as
                        the plan places them (shape-previews.js drawDisc). -->
                   <div class="disc-preview" id="disc-preview" role="group" aria-label="The disc from above" data-i18n-attrs="aria-label">
-                    <ul class="disc-preview-key" id="disc-preview-key"></ul>
+                    <div>
+                      <ul class="disc-preview-key" id="disc-preview-key"></ul>
+                      <div id="disc-illumination">
+                        <svg viewBox="0 0 100 48" width="100" height="48" aria-hidden="true"></svg>
+                        <span></span>
+                      </div>
+                    </div>
                   </div>
                   <p class="region-level-note" id="disc-climate-note" aria-live="polite"></p>
                   <p class="region-level-note" id="disc-model-note" data-i18n="How it works: CartoVox simulates the disc on a hidden globe and lays the globe's cap flat round its pole, area for area. The globe's belts of sun, wind and rain become rings round the hub, and its winds circle the hub. Past the rim is the Edge: always sea, then nothing.">How it works: CartoVox simulates the disc on a hidden globe and lays the globe's cap flat round its pole, area for area. The globe's belts of sun, wind and rain become rings round the hub, and its winds circle the hub. Past the rim is the Edge: always sea, then nothing.</p>
@@ -1543,22 +1560,20 @@
               <!-- What Surprise me rolled (create-surprise.js). -->
               <p id="create-surprise-note" class="create-surprise-note" role="status" aria-live="polite"></p>
             </div>
-            <div class="create-stage-tools create-earth-tools">
-              <button type="button" id="btn-create-earth" class="btn btn-ghost btn-sm"
-                      aria-expanded="false" aria-controls="create-earth-card"
-                      title="Build a world on Earth’s real terrain: choose Quick or Full, and whether natural features keep their real names"
-                      data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n="Real Earth">Real Earth</span></button>
-            </div>
             <div class="create-stage-tools create-describe-actions">
               <!-- Surprise me fills the brief; New brief clears it. -->
               <button type="button" id="btn-create-surprise" class="btn btn-ghost btn-sm"
                       title="Rolls a land shape, a planet and a climate. Anything you set yourself is kept."
                       data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg><span data-i18n="Surprise me">Surprise me</span></button>
-              <button type="button" id="btn-reset-create-defaults"
+              <button type="button" id="btn-create-undo-surprise" class="btn btn-sm" hidden data-i18n="Undo variation">Undo variation</button>
+              <button type="button" id="brief-actions" class="btn btn-ghost btn-sm" popovertarget="create-document-menu" data-i18n="Brief actions">Brief actions</button>
+              <div id="create-document-menu" popover>
+              <button type="button" id="btn-reset-create-defaults" popovertarget="create-document-menu" popovertargetaction="hide"
                       class="btn btn-ghost btn-sm"
                       title="Clear every Create input, including what Create remembers from earlier sessions"
                       aria-label="Start a new brief"
                data-i18n-attrs="title aria-label"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="New brief">New brief</span></button>
+              </div>
             </div>
           </header>
           <section id="create-earth-card" class="real-earth-card create-earth-card" data-earth-card="create"
@@ -1704,7 +1719,14 @@
                 <div class="create-tuning" id="create-tuning">
                   <div class="archetypes">
                     <span class="field-label" data-i18n="Planet type">Planet type</span>
+                    <p class="side-note" data-keep-note data-i18n="Changes climate and daylight.">Changes climate and daylight.</p>
                     <div id="planet-pills" class="pill-group"></div>
+                    <button type="button" id="planet-show-all" class="btn btn-sm" aria-haspopup="dialog" data-i18n="All planets">All planets</button>
+                    <dialog id="planet-sheet" aria-labelledby="planet-sheet-title">
+                      <form method="dialog"><h2 id="planet-sheet-title" data-i18n="All planets">All planets</h2>
+                        <button id="planet-sheet-close" class="btn btn-sm" data-i18n="Close">Close</button></form>
+                      <div id="planet-options"></div>
+                    </dialog>
                   </div>
                   <div class="archetypes home-fate-row">
                     <span class="field-label" data-i18n="After a fall">After a fall</span>
@@ -1803,6 +1825,10 @@
                   <div id="preset-pills" class="pill-group" role="group" aria-label="Shape of the land" data-i18n-attrs="aria-label"></div>
                 </div>
                 <div class="brief-section-column">
+                <div class="land-requirements">
+                  <button type="button" class="text-btn" data-brief-go="limits" id="land-required" hidden></button>
+                  <button type="button" class="btn btn-sm" id="reset-brief-land" data-i18n="Reset land">Reset land</button>
+                </div>
                 <details class="brief-group" id="brief-group-land" open>
                   <summary><strong data-i18n="Land &amp; sea">Land &amp; sea</strong>
                     <span class="side-note" data-brief-summary="land"></span>
@@ -1860,6 +1886,7 @@
                   <summary><strong data-i18n="Shape checks">Shape checks</strong>
                     <span class="side-note" data-brief-summary="shape-checks"></span>
                   </summary>
+                  <button type="button" class="text-btn" id="reset-brief-shape" data-i18n="Reset">Reset</button>
                   <p class="side-note" data-i18n="Measured on every candidate and preferred by the search; nothing here moves the land itself.">Measured on every candidate and preferred by the search; nothing here moves the land itself.</p>
                   <div class="brief-grid">
                     <label class="brief-field"><span data-i18n="Continent sizes">Continent sizes</span>
@@ -1888,6 +1915,12 @@
             <section id="brief-section-peoples" data-field-tip="Set {field} in the brief used to find and build worlds." class="brief-section" role="tabpanel"
                      data-brief-section="peoples" aria-labelledby="brief-tab-peoples" hidden>
               <header class="brief-section-head"><h2 data-i18n="Peoples &amp; realms">Peoples &amp; realms</h2></header>
+              <div class="brief-settlements">
+                <div class="brief-town-dots" aria-hidden="true"></div>
+                <div><strong data-town-density></strong>
+                  <p data-town-examples data-i18n-ignore></p>
+                  <span data-i18n="Generated towns and names vary with the seed. Names you enter in the roster stay.">Generated towns and names vary with the seed. Names you enter in the roster stay.</span></div>
+              </div>
               <div class="brief-section-split">
                 <details class="nation-brief-panel" id="nation-brief-panel" open>
                   <summary><strong data-i18n="Realm roster">Realm roster</strong>
@@ -1955,6 +1988,12 @@
             <section id="brief-section-tongues" data-field-tip="Set {field} in the brief used to find and build worlds." class="brief-section" role="tabpanel"
                      data-brief-section="tongues" aria-labelledby="brief-tab-tongues" hidden>
               <header class="brief-section-head"><h2 data-i18n="Languages &amp; tongues">Languages &amp; tongues</h2></header>
+              <div class="brief-settlements">
+                <div class="brief-town-dots" aria-hidden="true"></div>
+                <div><strong data-town-density></strong>
+                  <p data-town-examples data-i18n-ignore></p>
+                  <span data-i18n="Generated towns and names vary with the seed. Names you enter in the roster stay.">Generated towns and names vary with the seed. Names you enter in the roster stay.</span></div>
+              </div>
               <details class="brief-group" id="brief-group-languages" open>
                 <summary><strong data-i18n="Language families">Language families</strong>
                   <span class="side-note" data-brief-summary="languages"></span>
@@ -2157,6 +2196,7 @@
               <div class="settings-search advanced-search" role="search">
                 <input type="search" id="settings-search" placeholder="Search settings — rain, orbit, realm"
                        aria-label="Search the advanced settings" autocomplete="off" spellcheck="false" data-i18n-attrs="placeholder aria-label">
+                <label class="brief-filter"><input type="checkbox" id="settings-changed-only"> <span data-i18n="Changed only">Changed only</span></label>
                 <span id="settings-search-count" class="advanced-search-count" aria-live="polite"></span>
                 <span id="settings-draft-status" class="advanced-draft-status" role="status" aria-live="polite"></span>
               </div>
@@ -2565,7 +2605,7 @@
                 </label>
                 <label class="candidate-head-field"><span data-i18n="Sort">Sort</span>
                   <select id="candidate-sort" data-i18n-attrs="title" title="Reorder the current candidates by brief match, variety, land area or seed.">
-                    <option value="score" data-i18n="Best brief match">Best brief match</option>
+                    <option value="score" data-i18n="Best matches">Best matches</option>
                     <option value="diversity" data-i18n="Most distinctive">Most distinctive</option>
                     <option value="land" data-i18n="Most land">Most land</option>
                     <option value="seed" data-i18n="Seed number">Seed number</option>
@@ -2727,6 +2767,8 @@
                 </section>
                 <!-- The spread: every card placed by the two figures that
                      differ most across the set; a dot chooses its card. -->
+                <details id="compare-spread" hidden>
+                  <summary data-i18n="Compare maps">Compare maps</summary>
                 <figure id="candidate-spread" class="candidate-spread" hidden>
                   <div id="candidate-spread-plot" class="candidate-spread-plot"
                        role="radiogroup" aria-labelledby="candidate-spread-y candidate-spread-x"></div>
@@ -2735,6 +2777,7 @@
                     <span id="candidate-spread-x" class="candidate-spread-x"></span>
                   </figcaption>
                 </figure>
+                </details>
               </aside>
             </div>
             <div class="create-stage-foot">
@@ -2742,7 +2785,7 @@
                       data-create-back data-i18n="← Back">← Back</button>
               <button type="button" id="btn-candidate-shape" class="btn btn-ghost btn-sm" data-i18n="Shape" title="Move landmasses or paint coasts before building." data-i18n-attrs="title" hidden>Shape</button>
               <button type="button" id="btn-create-to-choose" class="btn btn-primary candidate-continue"
-                      data-create-go="build" data-i18n="Next: Build →">Next: Build →</button>
+                      data-create-go="build" data-i18n="Select for build">Select for build</button>
             </div>
           </div>
           <!-- Build. Choose detail beside the map and its figures. The same
@@ -2880,6 +2923,7 @@
                       <span data-i18n="Quarter resolution">Quarter resolution</span>
                       <span class="create-make-cost" data-make-cost="sketch" data-i18n="about 15–45 s">about 15–45 s</span>
                       <span class="create-make-memory" data-make-memory="sketch"></span>
+                      <span class="create-make-figures"></span>
                     </label>
                     <label class="create-make-option">
                       <input type="radio" name="create-make" id="create-make-quick" value="quick" data-i18n-attrs="title" title="Build at half resolution for a faster first version of the world.">
@@ -2888,6 +2932,7 @@
                       <span data-i18n="Half resolution">Half resolution</span>
                       <span class="create-make-cost" data-make-cost="quick" data-i18n="about 45 s–3 min">about 45 s–3 min</span>
                       <span class="create-make-memory" data-make-memory="quick"></span>
+                      <span class="create-make-figures"></span>
                     </label>
                     <label class="create-make-option">
                       <input type="radio" name="create-make" id="create-make-full" value="full" data-i18n-attrs="title" title="Build the world at full resolution to keep finer terrain and coastlines.">
@@ -2896,6 +2941,7 @@
                       <span data-i18n="Full resolution">Full resolution</span>
                       <span class="create-make-cost" data-make-cost="full" data-i18n="about 2–6 min">about 2–6 min</span>
                       <span class="create-make-memory" data-make-memory="full"></span>
+                      <span class="create-make-figures"></span>
                     </label>
                     <label class="create-make-option create-make-fit" data-create-fit-option data-i18n-attrs="title" title="The finest globe grid whose measured peak fits the memory you give it.">
                       <input type="radio" name="create-make" id="create-make-fit" value="fit" data-i18n-attrs="title" title="The finest globe grid whose measured peak fits the memory you give it.">
@@ -2904,7 +2950,9 @@
                       <span data-i18n="As fine as this computer allows">As fine as this computer allows</span>
                       <span class="create-make-cost" data-make-cost="fit"></span>
                       <span class="create-make-memory" data-make-memory="fit"></span>
+                      <span class="create-make-figures"></span>
                     </label>
+                    <h3 class="atlas-output" data-i18n="Illustrated plates">Illustrated plates</h3>
                     <label class="create-make-option" data-tip="Stop after any plate and finish later" data-i18n-attrs="data-tip">
                       <input type="radio" name="create-make" id="create-make-atlas" value="atlas">
                       <span class="create-make-art"><img src="assets/create/make-atlas.webp" alt="" width="400" height="200" loading="lazy"></span>
@@ -2912,6 +2960,7 @@
                       <span data-i18n="World + illustrated plates">World + illustrated plates</span>
                       <span class="create-make-cost" data-make-cost="atlas" data-i18n="about 12–25 min">about 12–25 min</span>
                       <span class="create-make-memory" data-make-memory="atlas"></span>
+                      <span class="create-make-figures"></span>
                     </label>
                   </fieldset>
                   <div id="create-fit-memory" class="create-fit-memory" hidden>
@@ -3571,10 +3620,6 @@
                     <p id="history-event-empty" hidden role="status" data-i18n="No events of this kind in the saved eras.">No events of this kind in the saved eras.</p>
                   </details>
                 </div>
-                <div class="history-actions history-era-actions">
-                  <button id="btn-select-era" data-tip="Keep the displayed era as the foundation for a finished world." class="btn btn-ghost" type="button" data-i18n="Keep this era as foundation" data-i18n-attrs="data-tip">Keep this era as foundation</button>
-                  <button id="btn-promote-era" data-tip="Build a finished world from the era you kept." class="btn btn-primary" type="button" disabled data-i18n="Generate a finished world from it" data-i18n-attrs="data-tip">Generate a finished world from it</button>
-                </div>
                 <div class="history-continuation-actions" role="group" aria-label="Simulate ahead" data-i18n-attrs="aria-label">
                   <span data-i18n="Simulate ahead">Simulate ahead</span>
                   <button type="button" id="btn-continue-history" data-tip="Continue this history for another 100 million years and record the new eras." class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+100 million years" data-i18n-attrs="data-tip">+100 million years</button>
@@ -3646,6 +3691,11 @@
                   </div>
                 </div>
               </div>
+                <div class="history-actions history-era-actions">
+                  <span id="history-epoch-cost"></span>
+                  <button id="btn-select-era" data-tip="Keep the displayed era as the foundation for a finished world." class="btn btn-ghost" type="button" data-i18n="Use this epoch" data-i18n-attrs="data-tip">Use this epoch</button>
+                  <button id="btn-promote-era" data-tip="Build a finished world from the era you kept." class="btn btn-primary" type="button" disabled data-i18n="Generate a finished world from it" data-i18n-attrs="data-tip">Generate a finished world from it</button>
+                </div>
               <div class="history-frame-tools">
                 <div class="history-view-switch pill-group" role="radiogroup" aria-label="Draw the era as" data-i18n-attrs="aria-label">
                   <button type="button" class="pill-btn" role="radio" data-history-view="climate" aria-checked="true" data-i18n="Climate">Climate</button>
@@ -11410,6 +11460,7 @@
         <span id="dock-clock" class="dock-clock"></span>
         <div class="dock-actions">
           <button type="button" id="btn-dock-open" class="btn btn-primary btn-sm hidden" data-i18n="Open the map">Open the map</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-dock-library" data-i18n="Show in Library" hidden>Show in Library</button>
           <button type="button" id="btn-dock-details" class="btn btn-ghost btn-sm" data-i18n="Details">Details</button>
           <button type="button" id="btn-dock-collapse" class="icon-btn dock-collapse"
                   aria-expanded="true" aria-controls="generation-dock"
@@ -12316,6 +12367,7 @@
           <div id="build-reveal" class="build-reveal">
             <p id="build-stage-line" class="build-stage-line" role="status" aria-live="polite"></p>
             <ol id="build-stage-ladder" class="build-stage-ladder" aria-label="How far the world has come" data-i18n-attrs="aria-label"></ol>
+            <p id="build-source-note" hidden></p>
             <p id="build-time-left" class="build-time-left"></p>
             <!-- A queued run names what it waits behind and links to it
                  (job-presentation.js queueText); hidden once the run starts. -->
@@ -12384,6 +12436,7 @@
             Apply your staged edits</button>
           <button id="btn-work-elsewhere" data-i18n-attrs="title" title="Return to the workspace while this job continues in the background." class="btn btn-ghost hidden" type="button" data-i18n="Work elsewhere while this runs">
             Work elsewhere while this runs</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-generation-library" data-i18n="Show in Library" hidden>Show in Library</button>
           <button id="btn-view-generated-world" data-i18n-attrs="title" title="Open the finished world in the map workspace." class="btn btn-primary hidden" data-i18n="Open the map">Open the map</button>
         </div>
         <!-- The way back. A tester generated from Advanced Settings, did not
@@ -15474,7 +15527,9 @@
   <!-- Rearrange the workspace (F9): the World map's own pieces. -->
   <script src="ui-layout-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-workspace.js" defer></script>
-  <script src="create-workspace.js" defer></script>
+  <!-- Install the Create strip with its brief, before either Create or
+       a world reads the sheet. Deep Time can also open directly. -->
+  <script src="create-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief history"></script>
   <!-- The Write and Compendium shells rehome their tabs' controls when
        those tabs' workspaces load, before either tab is first shown. -->
   <script src="write-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>

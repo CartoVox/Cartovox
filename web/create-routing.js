@@ -288,7 +288,7 @@
           ${heading}<button type="button" class="create-choice" ${other ? 'data-other-start' : ''} data-tip="${escapeHtml(t(row.summary))}" ${door}>
             <strong data-i18n="${escapeHtml(name)}">${escapeHtml(t(name))}</strong>
             <span data-i18n="${escapeHtml(row.summary)}">${escapeHtml(t(row.summary))}</span>
-            ${row.detail ? `<em data-i18n="${escapeHtml(row.detail)}">${escapeHtml(t(row.detail))}</em>` : ''}
+            ${question.backVisible && row.detail ? `<small class="purpose-output" data-i18n="${escapeHtml(row.detail)}">${escapeHtml(t(row.detail))}</small>` : ''}
           </button>`;
         });
         elements.choices.innerHTML = cards.join('');
@@ -301,7 +301,10 @@
         elements.start.scrollTop = 0;
         if (elements.tab.classList?.contains('active')) {
           elements.tab.scrollTop = 0;
-          elements.question.focus?.({ preventScroll: true });
+          const last = !question.backVisible && draft
+            ? elements.choices.querySelector?.(`[data-route-choice="${draft.path || 'generate'}"]`) : null;
+          (last || elements.question).focus?.({ preventScroll: true });
+          last?.scrollIntoView?.({ block: 'nearest' });
         }
       }
 

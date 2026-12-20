@@ -329,3 +329,14 @@ class DiscoverabilityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_settlement_examples_follow_the_chosen_family_and_name_rules():
+    first = tg.settlement_examples('motu', 3, 'forbid')
+    assert first == tg.settlement_examples('motu', 3, 'forbid')
+    assert len(first) == 3 and first != tg.settlement_examples('vahlen', 3, 'forbid')
+    language = names.Language('motu', 11)
+    for row in first:
+        assert len(language.syllables(row['name'])) <= 3
+        assert "'" not in row['name']
+    assert tg.settlement_examples('unknown') == []

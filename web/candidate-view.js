@@ -160,6 +160,8 @@
         const worlds = results.visibleWorlds?.() || [];
         const axes = worlds.length >= 3 ? spreadAxes(worlds) : null;
         figure.hidden = !axes;
+        const disclosure = node('compare-spread');
+        if (disclosure) disclosure.hidden = !axes;
         if (!axes) {
           plot.innerHTML = '';
           return false;

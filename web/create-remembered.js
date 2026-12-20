@@ -453,6 +453,26 @@
       function init() {
         if (initialized) return controller;
         initialized = true;
+        // A variation changes the land preset, its settings and the brief.
+        // Leave unrelated work (the roster, seed, imports and candidates) alone.
+        listen(doc, 'atlas:before-variation', event => {
+          const { actions, services } = context;
+          const brief = services.worldBriefDomain;
+          brief.collect();
+          const held = snapshot(['cartovox.settingsDraft.v1']);
+          const before = brief.state();
+          event.detail.restore = async () => {
+            actions.syncPresetUI(held.preset);
+            if (held.planet) await services.planetClassificationDomain.select(held.planet, { applyStarter: false });
+            await actions.loadSettingsSchema({ reset: true });
+            const key = 'cartovox.settingsDraft.v1';
+            if (held.saved[key] !== null) {
+              storage()?.setItem(key, held.saved[key]);
+              await actions.restoreSettingsDraft();
+            }
+            brief.restoreVariation(before);
+          };
+        });
         listen(doc.getElementById?.('create-remembered'), 'click', onClick);
         listen(doc.getElementById?.('create-build-nations'), 'click', onClick);
         listen(doc.getElementById?.('btn-create-new-brief-undo'), 'click', () => { undo(); });

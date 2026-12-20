@@ -762,3 +762,13 @@ body.has-generation-dock[data-active-workspace="create"].quiet-generation .main-
   #generation-modal .generation-details { animation: none; transition: none; }
 }
 }
+@layer overrides {
+  #generation-modal #build-source-note { font-size: var(--text-sm); color: var(--ink-2); margin: 0; }
+  #generation-dock[data-job-kind="generation"] .dock-text :is(strong,span),
+  #generation-modal[data-job-kind="generation"] #modal-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+  #btn-dock-library[hidden], #btn-generation-library[hidden] { display: none; }
+}

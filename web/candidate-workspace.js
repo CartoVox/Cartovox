@@ -72,7 +72,7 @@
 
       function closeCompactPanel(id) {
         if (id === 'candidate-history-panel' && state.candidateStorageFailed) return;
-        if (!doc.defaultView?.matchMedia?.('(max-width: 620px)')?.matches) return;
+        if (!doc.defaultView?.matchMedia?.('(max-height: 800px)')?.matches) return;
         const panel = doc.getElementById?.(id);
         if (panel) panel.open = false;
       }

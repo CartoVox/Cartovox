@@ -524,7 +524,7 @@
         if (stepBar) strip.appendChild(stepBar);
 
         const routeCell = element('div', 'create-strip-route');
-        for (const id of ['create-route-title', 'create-route-change']) {
+        for (const id of ['create-route-title', 'btn-create-earth', 'create-route-change']) {
           const item = node(id);
           if (item) routeCell.appendChild(item);
         }
@@ -1379,6 +1379,12 @@
         }
         const host = tab();
         if (host) host.dataset.briefSection = name;
+        if (['peoples', 'tongues'].includes(name) && doc.defaultView?.Event) {
+          doc.dispatchEvent?.(new doc.defaultView.Event('atlas:preview-settlements'));
+        }
+        if (changed && name === 'advanced' && doc.defaultView?.Event) {
+          briefSectionNamed(name).dispatchEvent?.(new doc.defaultView.Event('atlas:advanced-open'));
+        }
         if (changed) {
           const pane = doc.querySelector?.('#tab-explorer .brief-panel');
           if (pane) pane.scrollTop = 0;

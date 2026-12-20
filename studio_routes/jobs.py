@@ -2095,6 +2095,7 @@ def post_generate(body: Body, context: Context,
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
         memory_estimate_bytes=memory_bytes, world_name=world_name or None,
+        subject=(terrain or {}).get("preparation", {}).get("report", {}).get("real_earth"),
         started_response={"seed": seed}))
 
 

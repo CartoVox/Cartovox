@@ -309,6 +309,9 @@
           snapshot.phase ? say(PHASE_WORDS[snapshot.phase] || snapshot.phase) : say('Geological era');
         const age = say('{age} million years', { age: Math.round(snapshot.age_myr) });
         doc.getElementById('history-timeline-age').textContent = age;
+        const cost = doc.getElementById('history-epoch-cost');
+        if (cost) cost.textContent = [age, say('Seed {seed}', { seed: history.config?.seed ?? '?' }),
+          say('Uses the saved frame. Building a world runs a new simulation.')].join(' · ');
         elements.historyTimeline.setAttribute?.('aria-valuetext', say('{era}, {age}', {
           era: say('Era {index} of {count}', { index: state.activeGeologicSnapshot + 1, count: history.snapshots.length }),
           age,
@@ -399,7 +402,7 @@
         doc.getElementById('history-selected-badge').classList.toggle(
           'hidden', !isSelected);
         elements.btnSelectEra.textContent = isSelected
-          ? say('This era is the foundation') : say('Keep this era as foundation');
+          ? say('This era is the foundation') : say('Use this epoch');
         elements.btnPromoteEra.disabled = !isSelected;
       }
 

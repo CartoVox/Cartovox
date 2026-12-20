@@ -123,7 +123,7 @@ def search_and_choose(atlas_page):
 
 def review_grid(atlas_page, page, data):
     page.locator("#seed-grid .candidate-card").nth(11).wait_for()
-    assert _current(page) == "Candidates"
+    assert _current(page) == "Choose a map"
     assert page.locator("#create-candidates-title").inner_text() == "12 matches"
     assert page.locator("#candidate-search-summary").inner_text().startswith(
         f"{data['pass_count']} of 24 passed")
@@ -133,7 +133,7 @@ def review_grid(atlas_page, page, data):
         assert str(row["seed"]) not in grid_text
     assert page.locator("#seed-grid .candidate-generate").count() == 0
     onward = page.locator("#btn-create-to-choose")
-    assert onward.inner_text() == "Next: Build →" and onward.is_disabled()
+    assert onward.inner_text() == "Select for build" and onward.is_disabled()
     # Build is open before a world is chosen (93f0c4e4): it is also where a
     # seed is entered without searching.
     assert page.locator("#create-step-build").get_attribute("aria-disabled") != "true"
@@ -155,6 +155,8 @@ def review_grid(atlas_page, page, data):
     assert page.locator("#candidate-detail-name").inner_text() == "Across the 12"
     # The spread: a dot for every card, placed by two figures, and a dot
     # chooses its card.
+    assert not page.locator("#candidate-spread").is_visible()
+    page.locator("#compare-spread summary").click()
     dots = page.locator("#candidate-spread-plot .candidate-spread-dot")
     assert dots.count() == 12
     spread = page.locator("#candidate-spread")
@@ -183,7 +185,7 @@ def review_grid(atlas_page, page, data):
     third.click()
     name = third.locator(".candidate-name").inner_text()
     assert name == names[2]
-    assert onward.inner_text() == f"Next: Build with {name} →"
+    assert onward.inner_text() == f"Select for build · {name} →"
     assert status.inner_text() == ""
     # The side panel is the chosen world, whole.
     assert page.locator("#candidate-detail").get_attribute("data-detail") == "chosen"
@@ -196,7 +198,7 @@ def review_grid(atlas_page, page, data):
     name = chosen.locator(".candidate-name").inner_text()
     seed = chosen.get_attribute("data-seed")
     assert page.evaluate("document.activeElement.dataset.seed") == seed
-    assert onward.inner_text() == f"Next: Build with {name} →"
+    assert onward.inner_text() == f"Select for build · {name} →"
 
     return seed, name, names
 
@@ -284,7 +286,7 @@ def compare_neighbours(atlas_page, page, seed, name, names, whole=whole_search):
     # Returning changes the visible set, not the chosen world. The selected
     # variation remains available to Build until an original match is chosen.
     assert page.evaluate('state.candidateSelected') == int(first_choice)
-    assert onward.inner_text() == f'Next: Build with {first_name} →'
+    assert onward.inner_text() == f'Select for build · {first_name} →'
     page.locator(f'#seed-grid .candidate-pick[data-seed="{seed}"]').click()
     assert _chosen(page).get_attribute("data-seed") == seed
 
@@ -341,9 +343,9 @@ def review_build(atlas_page, page, seed, name):
     atlas_page.reload()
     atlas_page.open_workspace("create", "explorer")
     page.locator("#seed-grid .candidate-card").nth(11).wait_for()
-    assert _current(page) == "Candidates"
+    assert _current(page) == "Choose a map"
     assert _chosen(page).get_attribute("data-seed") == seed
-    assert onward.inner_text() == f"Next: Build with {name} →"
+    assert onward.inner_text() == f"Select for build · {name} →"
     onward.click()
     page.locator("#create-stage-build").wait_for(state="visible")
     assert page.locator("#create-chosen-seed").inner_text() == seed
@@ -398,6 +400,17 @@ def build_chosen(atlas_page, page, data, searched, structural, seed):
     world_id = page.evaluate("id => window.AtlasWorldFolder.current(id)", world_id)
     page.wait_for_function("id => state.activeWorldId === id", arg=world_id,
                            timeout=60_000)
+    # The first map can now be the published Sketch. Read the promise
+    # from the settled Quick world and let its writer finish before the
+    # journey releases the Library to the next test.
+    if payload.get("progressive"):
+        page.wait_for_function("""async id => {
+            const reply = await fetch(`/api/worlds/${encodeURIComponent(id)}/publication`,
+                                      {cache: 'no-store'});
+            if (!reply.ok) return false;
+            const progress = await reply.json();
+            return !progress.refining && progress.state === 'complete';
+        }""", arg=world_id, timeout=BUILD_TIMEOUT, polling=1000)
     # The saved world kept the card's promise and says which of it held.
     promise = page.evaluate(
         "id => fetch(`/api/worlds/${id}`).then(response => response.json())"
