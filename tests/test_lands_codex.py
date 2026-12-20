@@ -85,7 +85,9 @@ def test_missing_land_measurements_are_not_rendered_as_zero():
 
 def test_lands_is_available_without_lore_and_resets_on_world_switch():
     renderer = _between(CODEX, 'function renderActiveCodexView', 'function openCodexArticle')
-    assert renderer.index("view === 'lands'") < renderer.index('!lore && !dossier')
+    # The no-writing guard comes after Lands. (The opening wait above both
+    # also reads `!lore && !dossier`, 239b2c3a4, but only while a world opens.)
+    assert renderer.index("view === 'lands'") < renderer.index('if (!lore && !dossier')
     result = run_world_open_probe("""
       state.landGazetteer={report:{regions:[{id:'old'}]}};state.activeLandRegionId='old';
       state.landGazetteerLoadingWorldId='previous';
