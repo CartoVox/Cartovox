@@ -103,6 +103,11 @@ def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
             str(sum(row["kind"] == kind for row in CATALOGUE["entries"])))
     # Kind and Rarity say what each group of filters below the shelves picks.
     expect(page.locator("#discover .discover-filter-label")).to_have_text("Kind")
+    assert page.locator(".discover-filters").evaluate('''row => {
+        const reset = row.querySelector('#discover-reset').getBoundingClientRect();
+        const more = row.querySelector('#discover-more-filters').getBoundingClientRect();
+        return reset.top < more.bottom && more.top < reset.bottom;
+    }''')
     # The arrow keys move along the shelves and show each one.
     shelves.get_by_role("tab", selected=True).focus()
     page.keyboard.press("ArrowRight")
@@ -114,6 +119,13 @@ def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
         choose(kind)
         expect(page.locator("#discover-grid .discover-card")).to_have_count(
             sum(row["kind"] == kind for row in CATALOGUE["entries"]))
+        outcome = page.locator("#discover-grid .discover-card-outcome").first
+        if kind in {"region", "disc", "flat"}:
+            expect(outcome).to_contain_text("about" if kind != "flat" else "About")
+        if kind == "city":
+            expect(outcome).to_contain_text("Builds a local draft")
+        if kind in {"scene", "tabletop"}:
+            expect(outcome).to_contain_text("Adds a scene")
     choose("scene")
     page.get_by_role("button", name="Open the Library").first.click()
     atlas_page.open_fixture_world()

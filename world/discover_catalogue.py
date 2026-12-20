@@ -254,6 +254,7 @@ def public(catalogue: Mapping[str, Any], *, current_epoch: Optional[int] = None)
                       | {"seed": recipe.get("seed"), "tier": recipe.get("tier"),
                          "planet_profile": recipe.get("planet_profile"),
                          "preset": recipe.get("preset")})
+    from .discover_shelves import with_build_time
     return {"generator_epoch": catalogue.get("generator_epoch"),
             "current": catalogue.get("generator_epoch") == epoch,
-            "worlds": worlds, "entries": catalogue.get("entries", [])}
+            "worlds": worlds, "entries": [with_build_time(row) for row in catalogue.get("entries", [])]}

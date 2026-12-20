@@ -47,6 +47,25 @@ def check_recipe(kind, recipe):
         raise ValueError(f"Invalid {kind} recipe")
 
 
+def with_build_time(row):
+    """Quote the first build, just as Create does. The region cut is chosen later."""
+    kind = row.get("kind")
+    if kind not in SHAPES:
+        return row
+    recipe = row["recipe"]
+    if kind == "flat":
+        from .build_estimate import reference_seconds
+        seconds = sum(reference_seconds("generation", recipe["detail"]).values())
+    else:
+        from . import disc_worlds, region_worlds
+        if kind == "disc":
+            tier = disc_worlds.host_tier(disc_worlds.clean_disc(recipe))
+        else:
+            tier = region_worlds.host_tier(region_worlds.clean_size(recipe))
+        seconds = region_worlds.host_seconds(tier)
+    return {**row, "build_seconds": round(seconds)}
+
+
 def read_scene(path):
     from .web_assets import WebAssets
     if not SCENE_FILE.fullmatch(path):

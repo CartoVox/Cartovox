@@ -140,7 +140,7 @@
         <span class="make-step-number" aria-hidden="true">0${index + 1}</span>
         <div><h3>${esc(t(step.title))}</h3><p>${esc(t(step.text))}</p>
         ${step.cost ? `<p class="make-step-cost">${esc(t(step.cost))}</p>` : ''}
-        ${done.has(step.action) ? `<p class="make-step-done">${esc(t('Done'))}</p>` : ''}
+        ${done.has(step.action) ? `<p class="make-step-done">${esc(t('Step opened'))}</p>` : ''}
         <div class="make-step-actions">
         <button type="button" class="btn btn-ghost btn-sm" data-tip="${esc(t(step.text))}" data-make-action="${step.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(step.label))} <span aria-hidden="true">↗</span></button>
         ${(step.secondary || []).map(link => `<button type="button" class="text-btn" data-make-action="${link.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(link.label))}</button>`).join('')}

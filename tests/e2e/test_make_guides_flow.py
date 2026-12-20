@@ -42,7 +42,7 @@ def test_region_guide_creates_a_child_and_exports_its_selected_ground(atlas_page
     expect(page.locator('#btn-region-lens')).to_have_attribute('aria-pressed','true')
     page.locator('#make-guide-return-back').click()
     expect(page.locator('#tab-make')).to_be_visible()
-    expect(page.locator('#make-steps .make-step-done')).to_have_count(1)
+    expect(page.locator('#make-steps .make-step-done')).to_have_text(['Step opened'])
     guide(page, 'region', 'region-pick')
     expect(page.locator('#btn-region-lens')).to_have_attribute('aria-pressed','true')
     relief = page.locator('#active-map-img'); box = relief.bounding_box()

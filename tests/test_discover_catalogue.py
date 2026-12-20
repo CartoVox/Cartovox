@@ -245,6 +245,9 @@ def test_every_shelf_supplies_real_pictures_and_valid_editor_recipes():
         assert len({json.dumps(entry["recipe"], sort_keys=True) for entry in rows}) == len(rows), kind
     public = discover.public(CATALOGUE)
     for entry in public["entries"]:
+        if entry["kind"] in {"flat", "region", "disc"}:
+            assert entry["build_seconds"] > 0
+            assert "build_seconds" not in discover.entry(CATALOGUE, entry["id"])
         assert (ROOT / "web" / entry["picture"]).is_file()
         check_recipe(entry["kind"], entry["recipe"])
         with pytest.raises((ValueError, KeyError)):

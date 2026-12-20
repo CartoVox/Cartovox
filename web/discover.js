@@ -198,6 +198,7 @@
     function renderFilters() {
       const tags = [...new Set((catalogue?.worlds || []).flatMap(world => world.tags || []))]
         .sort((a, b) => tagLabel(a).localeCompare(tagLabel(b)));
+      node('discover-tags').classList.toggle('is-folded', !moreFilters);
       const shown = tags.filter(tag => moreFilters || PRIMARY_TAGS.includes(tag) || filters.tags.has(tag));
       node('discover-tags').innerHTML = shown.map(tag => `<button type="button" class="discover-tag"
         data-tip="${esc(t('Filter the world list by {name}.', {name: tagLabel(tag)}))}"
@@ -216,13 +217,18 @@
     }
 
     function outcomeLines(row) {
-      if (!row.kind || row.kind === 'world' || row.kind === 'region' || row.kind === 'disc'
-          || row.kind === 'flat' || row.kind === 'ship' || row.kind === 'dungeon') {
-        return [t('Builds locally'), t('Creates a new project')];
-      }
-      if (row.kind === 'city') return [t('Opens immediately'), t('Does not create a new project')];
+      if (['ship', 'dungeon'].includes(row.kind)) return [t('Builds locally'), t('Creates a scene without building a world')];
+      if (row.kind === 'city') return [t('City builder'), row.recipe?.city
+        ? t('Saves a new city') : t('Builds a local draft without saving it')];
       if (row.kind === 'style') return [t('Opens immediately'), t('Uses the open world')];
-      return [t('Opens immediately'), t('Needs a saved world')];
+      if (row.kind === 'scene') return [t('Opens immediately'), t('Adds a scene to the saved world')];
+      if (row.kind === 'tabletop') return [t('Opens immediately'), t('Adds a scene and campaign to the saved world')];
+      const lines = [t('Builds locally'), t('Creates a new project')];
+      if (row.build_seconds) {
+        const time = t('{count} s', {count: row.build_seconds});
+        lines.push(row.kind === 'flat' ? t('About {time}', {time}) : t('Host planet in about {time}', {time}));
+      }
+      return lines;
     }
 
     function picksActive() {

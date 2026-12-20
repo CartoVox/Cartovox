@@ -41,6 +41,13 @@
   #discover .discover-filter-label { flex: none; color: var(--ink-2); font-size: var(--text-xs); line-height: var(--control-h-sm); }
   #discover .discover-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
   #discover .discover-tag { min-height: var(--control-h-sm); padding: var(--space-1) var(--space-3); border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--sheet-2); color: var(--ink-2); font: 550 var(--text-xs)/1.2 var(--sans); cursor: pointer; }
+  /* Leave the reset beside the collapsed filters. Never fold a selected tag away. */
+  @media (max-width: 1099px) {
+    #discover .discover-filters { column-gap: var(--space-2); }
+    #discover .is-folded .discover-tag[aria-pressed="false"]:not([data-discover-tag="ice"], [data-discover-tag="islands"]) {
+      display: none;
+    }
+  }
   #discover .discover-tag:hover { background: var(--sheet-3); color: var(--ink); }
   #discover .discover-tag[aria-pressed="true"] { border-color: var(--state-selected-line); background: var(--state-selected-tint); color: var(--state-selected-ink); }
   #discover .discover-rarity-filter { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-2); font-size: var(--text-xs); }
