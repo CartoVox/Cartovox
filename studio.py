@@ -1285,15 +1285,20 @@ class StudioHandler(BaseHTTPRequestHandler):
         os.makedirs(worlds_dir(), exist_ok=True)
         fd, upload_path = tempfile.mkstemp(
             prefix=".upload-", suffix=".cartovox", dir=worlds_dir())
+        locate = self.headers.get("X-CartoVox-Locate")
         try:
-            remaining = content_len
-            with os.fdopen(fd, "wb") as output:
-                while remaining:
-                    chunk = self.rfile.read(min(1024 * 1024, remaining))
-                    if not chunk:
-                        raise ValueError("Project backup upload ended early")
-                    output.write(chunk)
-                    remaining -= len(chunk)
+            with os.fdopen(fd, "w+b") as output:
+                if locate is not None:
+                    from world.project_backup import pack_located_folder
+                    pack_located_folder(self.rfile, content_len, output, locate)
+                else:
+                    remaining = content_len
+                    while remaining:
+                        chunk = self.rfile.read(min(1024 * 1024, remaining))
+                        if not chunk:
+                            raise ValueError("Project backup upload ended early")
+                        output.write(chunk)
+                        remaining -= len(chunk)
         except (OSError, ValueError) as exc:
             try:
                 os.unlink(upload_path)
@@ -1303,7 +1308,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         from studio_routes.actions import import_project_backup_upload
         try:
             return self._send_registered_response(
-                import_project_backup_upload(upload_path, worlds_dir()))
+                import_project_backup_upload(upload_path, worlds_dir(), restore_id=locate))
         finally:
             try:
                 os.unlink(upload_path)

@@ -204,6 +204,55 @@ def _safe_member(info: zipfile.ZipInfo) -> str | None:
     return relative
 
 
+def pack_located_folder(stream, length: int, target, world_id: str) -> None:
+    """Turn a picked directory into a backup without trusting a local path.
+
+    The browser sends a one-line inventory followed by File blobs in that
+    order. Bound both the inventory and each read. The regular backup reader
+    handles extraction, scene locks, validation and atomic publication.
+    """
+    from .world_ids import is_world_id
+    if not is_world_id(world_id):
+        raise ValueError("Invalid world ID")
+    line = stream.readline(min(length, 16 * 1024 * 1024))
+    if not line.endswith(b"\n"):
+        raise ValueError("Invalid folder inventory")
+    files = json.loads(line)
+    if not isinstance(files, list) or len(files) > MAX_FILES:
+        raise ValueError("Invalid folder inventory")
+    remaining = length - len(line)
+    seen = set()
+    with zipfile.ZipFile(target, "w") as archive:
+        archive.writestr("atlas-project.json", json.dumps({
+            "format": "cartovox-project-backup", "source_world_id": world_id,
+        }))
+        for entry in files:
+            if not isinstance(entry, list) or len(entry) != 2:
+                raise ValueError("Invalid folder entry")
+            name, size = entry
+            if (not isinstance(name, str) or any(c in name for c in "\0\\:")
+                    or any(part in ("", ".", "..") for part in name.split("/"))
+                    or name.casefold() in seen or type(size) is not int or not 0 <= size <= remaining):
+                raise ValueError("Invalid folder entry")
+            seen.add(name.casefold())
+            remaining -= size
+            member = zipfile.ZipInfo("project/" + name)
+            member.file_size = size
+            with archive.open(member, "w") as out:
+                while size:
+                    chunk = stream.read(min(size, 1024 * 1024))
+                    if not chunk:
+                        raise ValueError("Incomplete folder upload")
+                    out.write(chunk)
+                    size -= len(chunk)
+        if remaining or not REQUIRED.issubset(seen):
+            raise ValueError("Incomplete world folder")
+        with archive.open("project/world.json") as source:
+            manifest = json.load(source)
+            if not isinstance(manifest, dict) or manifest.get("id") != world_id:
+                raise ValueError("This is a different world")
+
+
 @document_snapshot
 def import_project_backup(archive_path: str, worlds_dir: str, *,
                           manifest_updates: Dict[str, Any] | None = None,

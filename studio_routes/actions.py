@@ -1279,7 +1279,7 @@ def post_generate_cancel(body: Body, _params: Mapping[str, str],
 
 
 def import_project_backup_upload(upload_path: str,
-                                 worlds_root: str) -> JsonResponse:
+                                 worlds_root: str, *, restore_id: str | None = None) -> JsonResponse:
     """Finish a streamed ``.atlas`` upload once the bytes are on disk."""
 
     from world.manager import get_world, invalidate_search_index, rebuild_index
@@ -1287,7 +1287,7 @@ def import_project_backup_upload(upload_path: str,
     from world.document_lock import DocumentBusy
 
     try:
-        imported = import_project_backup(upload_path, worlds_root)
+        imported = import_project_backup(upload_path, worlds_root, restore_id=restore_id)
         try:
             # An imported project brings its card's receipt; it is issued
             # here, as a build's is when it finishes.
