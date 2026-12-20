@@ -5624,7 +5624,7 @@ static int cvx_surface_work(cvx_team *team, int id) {
             const double *sea = s->p[6], *restore = s->p[7], *normal = s->p[8];
             for (int i = top*w; i < bottom*w; ++i) {
                 double t = sea[i] > .6 ? a[i]/sea[i] : state[i];
-                a[i] = wet[i] ? (t + (source[i]-t)*restore[i]) - source[i] : 0;
+                a[i] = wet[i] != 0.0 ? (t + (source[i]-t)*restore[i]) - source[i] : 0;
             }
             cvx_finish_pass(team, 0);
             /* Reapply the coast between sweeps, so a one-cell isthmus
@@ -5633,7 +5633,7 @@ static int cvx_surface_work(cvx_team *team, int id) {
                 cvx_smooth_args pass = {a,b,h,w,w/2,.70,.30};
                 cvx_smooth_band(&pass, top, bottom);
                 for (int i = top*w; i < bottom*w; ++i)
-                    b[i] = wet[i] ? b[i]/normal[i] : 0;
+                    b[i] = wet[i] != 0.0 ? b[i]/normal[i] : 0;
                 cvx_finish_pass(team, 0);
                 double *tmp = a; a = b; b = tmp;
             }
@@ -5641,8 +5641,8 @@ static int cvx_surface_work(cvx_team *team, int id) {
         for (int r = top; r < bottom; ++r) {
             double largest = 0;
             for (int i = r*w; i < (r+1)*w; ++i) {
-                const double next = s->offsets ? (wet[i] ? source[i] : a[i]*s->decay)
-                                               : (wet[i] ? source[i]+a[i] : 0);
+                const double next = s->offsets ? (wet[i] != 0.0 ? source[i] : a[i]*s->decay)
+                                               : (wet[i] != 0.0 ? source[i]+a[i] : 0);
                 if (step == s->steps-1) {
                     const double change = fabs(next-state[i]);
                     if (change > largest) largest = change;
