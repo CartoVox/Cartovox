@@ -120,8 +120,7 @@
       // Tab stops only: a menu item or a roving toolbar button is focusable
       // but out of the Tab order, and wrapping on it let Tab slip past.
       return [...modal.querySelectorAll(FOCUSABLE)].filter(element =>
-        element.tabIndex >= 0 && !element.closest('[inert]')
-        && !element.closest('[hidden], .hidden') && element.getClientRects().length > 0);
+        element.tabIndex >= 0 && !element.closest('[hidden], .hidden') && canTakeFocus(element));
     }
 
     /* The dialog the rest of the app is inert behind: the newest managed

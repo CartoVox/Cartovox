@@ -749,8 +749,11 @@
       }
 
       function menuItems(menu = node('export-dropdown-menu')) {
+        // The collapsed All formats sheet can keep layout boxes for every
+        // download. Its nested menus have their own arrow-key traversal.
         return [...(menu?.querySelectorAll?.('[role="menuitem"]') || [])]
-          .filter(item => !item.hidden && item.getClientRects?.().length !== 0);
+          .filter(item => item.closest('[role="menu"]') === menu
+            && !item.hidden && item.getClientRects().length && item.checkVisibility?.() !== false);
       }
 
       /* The menu says when it holds more than it shows: a fade and a line
