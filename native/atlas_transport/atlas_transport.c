@@ -5351,6 +5351,11 @@ typedef struct {
     const float *const *mix;
     const int32_t *offsets;
     const double *spread;
+} cvx_weather_passes;
+
+typedef struct cvx_team {
+    int (*run)(struct cvx_team *, int);
+    const void *data;
     int size, waiting, phase, failure;
     fenv_t env;
 #if defined(_WIN32)
@@ -5394,7 +5399,8 @@ static int cvx_finish_pass(cvx_team *t, int status) {
 }
 
 static int cvx_weather_work(cvx_team *t, int i) {
-    cvx_weather s = t->initial;
+    const cvx_weather_passes *job = t->data;
+    cvx_weather s = job->initial;
     int first = (int)((int64_t)s.n*i/t->size), last = (int)((int64_t)s.n*(i+1)/t->size);
     int top = s.h*i/t->size, bottom = s.h*(i+1)/t->size;
     cvx_collect_air(&s, first, last);
@@ -5404,15 +5410,15 @@ static int cvx_weather_work(cvx_team *t, int i) {
     cvx_condense_air(&s, top, bottom);
     cvx_finish_pass(t, 0);
     for (int j = 0; j < 8; ++j) {
-        s.offset = t->offsets[j];
-        s.links = t->mix[j];
+        s.offset = job->offsets[j];
+        s.links = job->mix[j];
         cvx_mix_air(&s, top, bottom);
         cvx_air *tmp = s.a; s.a = s.b; s.b = tmp;
         if (j == 2 || j == 6) {
             /* Spread reuses the previous input, so neighbours must be done
              * reading it. The following two passes touch local rows only. */
             cvx_finish_pass(t, 0);
-            s.spread = t->spread + (j == 2 ? 0 : s.h*CVX_HEAT);
+            s.spread = job->spread + (j == 2 ? 0 : s.h*CVX_HEAT);
             cvx_spread_air(&s, top, bottom);
             tmp = s.a; s.a = s.b; s.b = tmp;
             s.offset = j == 2 ? -1 : -2;
@@ -5424,37 +5430,27 @@ static int cvx_weather_work(cvx_team *t, int i) {
 }
 
 #if defined(_WIN32)
-static DWORD WINAPI cvx_weather_main(LPVOID data) {
+static DWORD WINAPI cvx_team_main(LPVOID data) {
 #else
-static void *cvx_weather_main(void *data) {
+static void *cvx_team_main(void *data) {
 #endif
     cvx_member *m = (cvx_member *)data;
     cvx_team *t = m->team;
     CVX_ENTER(t);
     CVX_LEAVE(t);
     fesetenv(&t->env);
-    cvx_weather_work(t, m->index);
+    t->run(t, m->index);
     return 0;
 }
 
-CVX_EXPORT int cvx_weather_step_v1(
-        int h, int w, int threads, int n, int steps, int reach,
-        const int32_t *starts, const int32_t *donor, const int32_t *cells, const int32_t *members,
-        const float *fraction, const float *keep, double *const *planes,
-        cvx_air *scratch, const float *const *mix, const int32_t *offsets,
-        const double *spread, double *totals) {
-    if (w < 32 || h < 2 || n < 1 || steps < 1 || reach < 0) return 1;
-    cvx_weather s = {h,w,n,steps,reach,starts,donor,cells,members,fraction,keep,
-                     planes,scratch,scratch+h*w,scratch+2*h*w,NULL,NULL,0,totals};
+static int cvx_run_team(int threads, int n, int (*run)(cvx_team *, int), const void *data) {
     cvx_team t = {0};
-    t.initial = s;
-    t.mix = mix;
-    t.spread = spread;
-    t.offsets = offsets;
+    t.run = run;
+    t.data = data;
     t.size = 1;
     if (threads > CVX_MAX_THREADS) threads = CVX_MAX_THREADS;
     if (threads > n/CVX_MIN_BAND_CELLS) threads = n/CVX_MIN_BAND_CELLS;
-    if (threads <= 1) return cvx_weather_work(&t, 0);
+    if (threads <= 1) return run(&t, 0);
     cvx_member crew[CVX_MAX_THREADS];
 #if defined(_WIN32)
     HANDLE handles[CVX_MAX_THREADS];
@@ -5462,10 +5458,10 @@ CVX_EXPORT int cvx_weather_step_v1(
     InitializeConditionVariable(&t.ready);
 #else
     pthread_t handles[CVX_MAX_THREADS];
-    if (pthread_mutex_init(&t.lock, NULL)) return cvx_weather_work(&t, 0);
+    if (pthread_mutex_init(&t.lock, NULL)) return run(&t, 0);
     if (pthread_cond_init(&t.ready, NULL)) {
         pthread_mutex_destroy(&t.lock);
-        return cvx_weather_work(&t, 0);
+        return run(&t, 0);
     }
 #endif
     fegetenv(&t.env);
@@ -5475,15 +5471,15 @@ CVX_EXPORT int cvx_weather_step_v1(
         crew[i].team = &t;
         crew[i].index = i;
 #if defined(_WIN32)
-        handles[i] = CreateThread(NULL, 0, cvx_weather_main, &crew[i], 0, NULL);
+        handles[i] = CreateThread(NULL, 0, cvx_team_main, &crew[i], 0, NULL);
         if (!handles[i]) break;
 #else
-        if (pthread_create(&handles[i], NULL, cvx_weather_main, &crew[i])) break;
+        if (pthread_create(&handles[i], NULL, cvx_team_main, &crew[i])) break;
 #endif
         ++t.size;
     }
     CVX_LEAVE(&t);
-    int status = cvx_weather_work(&t, 0);
+    int status = run(&t, 0);
     for (int i = 1; i < t.size; ++i) {
 #if defined(_WIN32)
         WaitForSingleObject(handles[i], INFINITE);
@@ -5498,6 +5494,19 @@ CVX_EXPORT int cvx_weather_step_v1(
 #endif
     return status;
 
+}
+
+CVX_EXPORT int cvx_weather_step_v1(
+        int h, int w, int threads, int n, int steps, int reach,
+        const int32_t *starts, const int32_t *donor, const int32_t *cells, const int32_t *members,
+        const float *fraction, const float *keep, double *const *planes,
+        cvx_air *scratch, const float *const *mix, const int32_t *offsets,
+        const double *spread, double *totals) {
+    if (w < 32 || h < 2 || n < 1 || steps < 1 || reach < 0) return 1;
+    cvx_weather s = {h,w,n,steps,reach,starts,donor,cells,members,fraction,keep,
+                     planes,scratch,scratch+h*w,scratch+2*h*w,NULL,NULL,0,totals};
+    const cvx_weather_passes job = {s, mix, offsets, spread};
+    return cvx_run_team(threads, n, cvx_weather_work, &job);
 }
 
 /* Keep the look-ahead samples in registers. Flat or descending terrain
@@ -5534,4 +5543,90 @@ CVX_EXPORT int cvx_blocking_v1(int h, int w, int threads, const double *const *p
         {p[0],p[1],p[2],p[3],p[4],p[5],0,.5*pi,pi,2*pi,h,w,out},
         p[6],p[7],km,count,radius,buoyancy,vapour};
     return cvx_run_bands(cvx_blocking_band, &args, (int64_t)h*w, threads, CVX_MIN_BAND_CELLS);
+}
+
+/* Semi-Lagrangian surface transport. Winds/currents and boundary conditions
+ * are fixed for a whole solve. Batch its iterations with the same workers
+ * and buffers, returning the last step's worst residual in each row. */
+typedef struct {
+    int h, w, steps;
+    cvx_bilinear_args advect;
+    double *const *p;
+    const int32_t *offsets; /* four dispersal distances for marine air, NULL for SST */
+    double mixing, decay;
+} cvx_surface;
+
+static int cvx_surface_work(cvx_team *team, int id) {
+    const cvx_surface *s = team->data;
+    int h = s->h, w = s->w, top = h*id/team->size, bottom = h*(id+1)/team->size;
+    double *state = s->p[0], *a = s->p[1], *b = s->p[2], *residual = s->p[3];
+    const double *source = s->p[4], *wet = s->p[5];
+    for (int step = 0; step < s->steps; ++step) {
+        cvx_bilinear_band(&s->advect, top*w, bottom*w);
+        if (s->offsets) {
+            cvx_finish_pass(team, 0);
+            for (int k = 0; k < 4; ++k) {
+                const int d = s->offsets[k];
+                for (int r = top; r < bottom; ++r) {
+                    const int north = r < d ? d-1-r : r-d;
+                    const int south = r+d >= h ? 2*h-r-d-1 : r+d;
+                    const int dn = r < d ? (w+1)/2 : 0;
+                    const int ds = r+d >= h ? (w+1)/2 : 0;
+                    for (int x = 0; x < w; ++x) {
+                        int i = r*w+x;
+                        double sum = a[i+(x<d ? w-d : -d)] + a[i+(x+d>=w ? d-w : d)];
+                        sum += a[north*w+(x+dn>=w ? x+dn-w : x+dn)];
+                        sum += a[south*w+(x+ds>=w ? x+ds-w : x+ds)];
+                        b[i] = a[i]*(1-s->mixing) + (sum*.25)*s->mixing;
+                    }
+                }
+                cvx_finish_pass(team, 0);
+                double *tmp = a; a = b; b = tmp;
+            }
+        } else {
+            const double *sea = s->p[6], *restore = s->p[7], *normal = s->p[8];
+            for (int i = top*w; i < bottom*w; ++i) {
+                double t = sea[i] > .6 ? a[i]/sea[i] : state[i];
+                a[i] = wet[i] ? (t + (source[i]-t)*restore[i]) - source[i] : 0;
+            }
+            cvx_finish_pass(team, 0);
+            /* Reapply the coast between sweeps, so a one-cell isthmus
+             * cannot transmit heat between two seas. */
+            for (int k = 0; k < 2; ++k) {
+                cvx_smooth_args pass = {a,b,h,w,w/2,.70,.30};
+                cvx_smooth_band(&pass, top, bottom);
+                for (int i = top*w; i < bottom*w; ++i)
+                    b[i] = wet[i] ? b[i]/normal[i] : 0;
+                cvx_finish_pass(team, 0);
+                double *tmp = a; a = b; b = tmp;
+            }
+        }
+        for (int r = top; r < bottom; ++r) {
+            double largest = 0;
+            for (int i = r*w; i < (r+1)*w; ++i) {
+                const double next = s->offsets ? (wet[i] ? source[i] : a[i]*s->decay)
+                                               : (wet[i] ? source[i]+a[i] : 0);
+                if (step == s->steps-1) {
+                    const double change = fabs(next-state[i]);
+                    if (change > largest) largest = change;
+                }
+                state[i] = next;
+            }
+            if (step == s->steps-1) residual[r] = largest;
+        }
+        cvx_finish_pass(team, 0);
+    }
+    return 0;
+}
+
+CVX_EXPORT int cvx_surface_v1(int h, int w, int threads, int steps, const int64_t *const *c,
+        const double *const *weights, double *const *p, const int32_t *offsets,
+        double mixing, double decay) {
+    if (h < 2 || w < 2 || (int64_t)h*w > INT32_MAX || steps < 1) return 1;
+    if (offsets) for (int j = 0; j < 4; ++j)
+        if (offsets[j] < 1 || offsets[j] >= h || offsets[j] >= w) return 1;
+    const cvx_bilinear_args trace = {p[0],c[0],c[1],c[2],c[3],
+                                    weights[0],weights[1],weights[2],weights[3],p[1]};
+    const cvx_surface job = {h,w,steps,trace,p,offsets,mixing,decay};
+    return cvx_run_team(threads, h*w, cvx_surface_work, &job);
 }

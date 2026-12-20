@@ -1391,7 +1391,13 @@ class Climate:
                 q = q * self.locked.ring_transmission(self.ring_shadow.spec)
             return q
         flux = float(stellar_flux_wm2(self.orbit, phase))
-        q = daily_mean_insolation(self.sun_lat2d, decl, flux)
+        # Diurnal insolation is constant along a parallel. Apply any
+        # longitude-dependent shadows afterwards, on the complete grid.
+        lat = self.sun_lat2d
+        if type(self.g) is Grid and np.all(lat == lat[:, :1]):
+            q = np.broadcast_to(daily_mean_insolation(lat[:, :1], decl, flux), lat.shape).copy()
+        else:
+            q = daily_mean_insolation(lat, decl, flux)
         if self.ring_shadow is not None:
             q = self.ring_shadow.apply(q, float(decl), float(phase))
         if self.habitat_light is not None:
@@ -1413,7 +1419,17 @@ class Climate:
         heat transport that keeps real poles far warmer than radiative
         equilibrium. The exponent sets how flat the mid-latitudes come out.
         """
-        qn = np.clip(q / max(self._shape_sun, 1e-9), 0.0, 2.5)
+        # The stencil preserves zonal symmetry. A single column has the
+        # same north/south neighbours, and longitude diffusion is the
+        # identity. Test the actual forcing: fixed suns and shadows can
+        # have structure in longitude even on a round planet.
+        zonal = type(self.g) is Grid and np.all(q == q[:, :1])
+        forcing = q[:, :1] if zonal else q
+        qn = np.clip(forcing / max(self._shape_sun, 1e-9), 0.0, 2.5)
+        if zonal:
+            column = self.g._stencil_cpu(qn ** self.cfg.temp_profile_exponent,
+                                         self.cfg.heat_transport_passes, .55)
+            return np.broadcast_to(column, q.shape)
         return self.g.smooth(qn ** self.cfg.temp_profile_exponent,
                              passes=self.cfg.heat_transport_passes, weight=0.55)
 
@@ -2835,7 +2851,7 @@ class Climate:
         # latitude's warm currents.
         sea_floor = ocean_freezing_onset_c(cfg.ocean_salinity_ppt) - 1.8
         t_sea = np.where(wet, np.maximum(t_ref, sea_floor), t_ref)
-        t = t_sea.copy()
+        solved = None
         # The normalised currents back in m/s, each pass ``SST_STEP_DAYS``
         # of travel, restored toward the reference over ``SST_RESTORE_DAYS``.
         if reference_ms is None:
@@ -2860,7 +2876,13 @@ class Climate:
             advect = self._advection_sampler(cu * reference_ms, cv * reference_ms, dt)
             sea_weight = advect(wet_f)
             from_sea = wet & (sea_weight > 0.6)
-        for _ in range(cfg.sst_advect_iterations):
+            if type(g) is Grid:
+                solved = grid_kernel.surface_equilibrium(
+                    advect, t_sea, wet, cfg.sst_advect_iterations,
+                    sea=(sea_weight, restore, mix_weight))
+        t = solved if solved is not None else t_sea.copy()
+        remaining = cfg.sst_advect_iterations if solved is None else 0
+        for _ in range(remaining):
             active_check()
             adv = advect(np.where(wet, t, 0.0)) / np.maximum(sea_weight, 1e-12)
             # Land is a no-flux boundary. Letting a coastal cell trace back onto
@@ -3273,6 +3295,7 @@ class Climate:
                 np.add(acc, tmp, out=acc)
             return acc
 
+        sample.plan = plan
         return sample
 
     # ------------------------------------------------------------------
@@ -4465,6 +4488,13 @@ class Climate:
         warm_sea = smoothstep(18.0, 25.0, sst) * unstable
         source = np.where(self.ocean, smoothstep(0.30, 0.65, open_share) * warm_sea, 0.0)
         sample = self._advection_sampler(u, v, 30000.0)
+        if type(self.g) is Grid:
+            marine = grid_kernel.surface_equilibrium(
+                sample, source, self.ocean, MONSOON_MARINE_TRACER_STEPS,
+                offsets=eddy_offsets(self.g, MONSOON_MARINE_TRACER_EDDY_KM),
+                strength=MONSOON_MARINE_TRACER_EDDY, decay=MONSOON_MARINE_TRACER_DECAY)
+            if marine is not None:
+                return self.g.smooth_km(marine * front_keep, 150.0)
         marine = source.copy()
         for _ in range(MONSOON_MARINE_TRACER_STEPS):
             adv = sample(marine)
@@ -5464,12 +5494,11 @@ class Climate:
         # cheap to evaluate, so there is no reason to accept the bias.
         stack = []
         temp_phases = np.linspace(0.0, 1.0, 12, endpoint=False)
-        phase_sst = self._circulation_sst(self.sst_anomaly)
         solved_u = [self.seasons[name]["wind_u"] for name in cfg.seasons]
         solved_v = [self.seasons[name]["wind_v"] for name in cfg.seasons]
         for ph in temp_phases:
-            t = self.base_temperature(self.declination(ph), ph)
-            t = physical_temperature_c(t + phase_sst)
+            t = self.base_temperature(self.declination(ph), ph, _damping=damping)
+            t = physical_temperature_c(t + circulation_sst)
             mu, mv = wind_at_phase(ph, solved_u, solved_v)
             stack.append(self._smooth_air_temperature(self._warm_maritime_air(t, mu, mv)))
         temps = np.stack(stack)

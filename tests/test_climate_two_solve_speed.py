@@ -181,3 +181,53 @@ def test_settled_soil_solve_counts_one_whole_cycle_at_full_season_weight(first):
         assert abs(raw.sum() / previous.sum() - 1) < .01
     assert np.corrcoef(fast.precip_annual[land], full.precip_annual[land])[0, 1] > .999
     assert fast.moisture_provenance["closure_relative"] < 1e-8
+
+
+@pytest.mark.parametrize("width", [181, 384])
+def test_batched_surface_transport_matches_the_reference_at_coasts_and_poles(width, monkeypatch):
+    from world import grid_kernel, transport_kernel
+
+    if not hasattr(transport_kernel._load(), "cvx_surface_v1"):
+        pytest.skip("batched surface transport is not built")
+    grid, cfg, elevation, land = _world(width, width // 2)
+    model = Climate(grid, cfg, elevation, land)
+    rng = np.random.default_rng(42)
+    u, v = rng.normal(size=(2, *land.shape))
+    sst = rng.uniform(-2, 32, size=land.shape)
+    model.current_gyre_share = rng.random(land.shape)
+    model._open_ocean_geometry = lambda: (np.ones(land.shape), None, True)
+
+    def run():
+        return (model.current_sst_anomaly(u, v, sst),
+                model._marine_inflow_tracer(u * 10, v * 10, sst, None, 1.))
+
+    native = grid_kernel.surface_equilibrium
+    steps = []
+
+    def checked(*args, **kwargs):
+        value = native(*args, **kwargs)
+        assert value is not None
+        steps.append(args[3])
+        return value
+
+    monkeypatch.setattr(grid_kernel, "surface_equilibrium", checked)
+    got = run()
+    assert len(steps) == 2
+    monkeypatch.setattr(grid_kernel, "surface_equilibrium", lambda *a, **kw: None)
+    for actual, expected in zip(got, run()):
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-9)
+
+
+def test_calm_surface_stops_at_the_first_batch(monkeypatch):
+    from world import grid_kernel, progress, transport_kernel
+
+    if not hasattr(transport_kernel._load(), "cvx_surface_v1"):
+        pytest.skip("batched surface transport is not built")
+    grid, cfg, elevation, land = _world()
+    calm = np.zeros_like(elevation)
+    sample = Climate(grid, cfg, elevation, land)._advection_sampler(calm, calm, 30000.)
+    batches = []
+    monkeypatch.setattr(progress, "active_check", lambda: batches.append(1))
+    state = grid_kernel.surface_equilibrium(sample, calm, ~land, 90, sea=(~land, .1, .9))
+    np.testing.assert_array_equal(state, calm)
+    assert len(batches) == 1

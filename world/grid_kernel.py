@@ -265,6 +265,8 @@ def bilinear_plan(size: int, corners, weights) -> Optional[BilinearPlan]:
     cells; None when the kernel will not take them."""
     if _load() is None:
         return None
+    if len(corners) != 4 or len(weights) != 4:
+        return None
     corners = [np.ascontiguousarray(part, dtype=np.int64).reshape(-1) for part in corners]
     weights = [np.ascontiguousarray(part).reshape(-1) for part in weights]
     count = corners[0].size
@@ -426,3 +428,52 @@ def blocking(grid, envelope, across, east, north, climb, rotation, distances, bu
     fn(*shape, threads(), _addresses(planes), km.ctypes.data, km.size,
        grid.radius_km, buoyancy, vapour, np.pi, out.ctypes.data)
     return out
+
+
+def surface_equilibrium(sample, source, ocean, steps, *, sea=None, offsets=None,
+                        strength=0., decay=0.):
+    """Batch the fixed semi-Lagrangian map for surface heat or marine air.
+
+    Check cancellation and convergence after each eight applications. The
+    tracer and the temperature both contract: bilinear interpolation and
+    wet-only mixing average neighbours, then restoration damps the error.
+    A batch ends early only if even the largest cell change is negligible.
+    The reference loop remains available for other samplers and grids.
+    """
+    from .transport_kernel import threads, _addresses
+    from .progress import active_check
+
+    fn = getattr(_load(), "cvx_surface_v1", None)
+    plan = getattr(sample, "plan", None)
+    if (fn is None or not isinstance(plan, BilinearPlan) or steps < 1
+            or (sea is None) == (offsets is None) or (sea is not None and len(sea) != 3)
+            or ocean.dtype != bool or ocean.shape != source.shape or plan.count != plan.size
+            or source.ndim != 2 or source.size != plan.size or min(source.shape) < 2):
+        return None
+    if sea is not None:
+        fixed = [source, ocean, *sea]
+        distance = None
+    else:
+        fixed = [source, ocean]
+        distance = np.ascontiguousarray(offsets, dtype=np.int32)
+        if distance.shape != (4,):
+            return None
+    shape = source.shape
+    fixed = [np.ascontiguousarray(np.broadcast_to(x, shape), dtype=np.float64) for x in fixed]
+    state = fixed[0].copy()
+    if sea is not None:
+        state[~ocean] = 0.
+    delta = np.empty(shape[0])
+    planes = [state, np.empty(shape), np.empty(shape), delta, *fixed]
+    fn.argtypes = [ctypes.c_int]*4 + [ctypes.c_void_p]*4 + [ctypes.c_double]*2
+    fn.restype = ctypes.c_int
+    for i in range(0, steps, 8):
+        active_check()
+        if fn(*shape, threads(), min(8, steps-i), _addresses(plan.corners),
+              _addresses(plan.weights), _addresses(planes),
+              None if distance is None else distance.ctypes.data,
+              1 - (1-strength)**.25, decay):
+            return None
+        if delta.max() < 1e-10:
+            break
+    return state
