@@ -301,11 +301,11 @@
   function saveStatusLabel(status, detail = '', options = {}) {
     const copy = {
       idle: '',
-      saved: t('Saved with this book'),
+      saved: options.book ? t('Saved in {book}', {book: options.book}) : t('Saved with this book'),
       unsaved: options.draftKept ? t('Changes not saved yet · recovery draft kept') : t('Changes not saved yet'),
-      saving: t('Saving…'),
+      saving: t('Saving'),
       conflict: t('Saved copy differs'),
-      error: detail ? t('Not saved · {detail}', { detail }) : t('Not saved'),
+      error: options.retry ? t('Save failed') : detail ? t('Not saved · {detail}', { detail }) : t('Not saved'),
     };
     return copy[status] ?? '';
   }

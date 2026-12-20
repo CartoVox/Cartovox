@@ -10178,6 +10178,7 @@
               <!-- A chapter out to beta readers and their tracked changes back: a book's exchange, beside its imports. -->
               <button type="button" id="btn-beta-docx-roundtrip" class="btn btn-ghost btn-sm" title="Send a chapter to beta readers as Word, then bring back their tracked changes and comments" data-i18n="Beta-reader DOCX" data-i18n-attrs="title">Beta-reader DOCX</button>
               <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm" data-i18n="Rename" data-i18n-attrs="data-tip" data-tip="Change the title of the current book.">Rename</button>
+              <button type="button" id="manuscript-trash-open" class="btn btn-ghost btn-sm" data-tip="Manuscript trash" data-i18n-attrs="data-tip"><span data-i18n="Trash">Trash</span> <span id="manuscript-trash-count"></span></button>
               <button type="button" id="manuscript-delete-book" class="btn btn-danger btn-sm" data-i18n="Trash book" data-i18n-attrs="data-tip" data-tip="Move this book and its chapters to the trash.">Trash book</button>
             </div>
             <p id="manuscript-import-status" class="manuscript-import-status" role="status" aria-live="polite"></p>
@@ -10250,6 +10251,7 @@
                   <span class="manuscript-scene-position" id="manuscript-scene-position" aria-live="polite"></span>
                   <span class="manuscript-sprint-status" id="manuscript-sprint-status" aria-live="polite"></span>
                   <span class="manuscript-save-state save-state" id="manuscript-status" data-i18n-attrs="data-tip" data-tip="CartoVox saves as you write. If a save fails, keep this window open and try again." role="status" aria-live="polite"></span>
+                  <button type="button" hidden class="btn btn-ghost btn-sm" id="manuscript-retry" data-tip="Save the pending chapter again." data-i18n-attrs="data-tip" data-i18n="Retry">Retry</button>
                 </div>
                 <div class="manuscript-tools">
                   <button type="button" id="manuscript-source-return" class="btn btn-ghost btn-sm hidden" data-i18n-ignore>Return to source view</button>
@@ -10395,7 +10397,6 @@
                     <button type="button" role="tab" data-side-tab="search" aria-selected="false" data-i18n="Find">Find</button>
                     <button type="button" role="tab" data-side-tab="style" aria-selected="false" data-i18n="Style">Style</button>
                     <button type="button" role="tab" data-side-tab="insights" aria-selected="false" data-i18n="Insights">Insights</button>
-                    <button type="button" role="tab" id="manuscript-trash-open" data-side-tab="trash" aria-selected="false"><span data-i18n="Trash">Trash</span> <span id="manuscript-trash-count"></span></button>
                   </div>
                   <div id="manuscript-side-draft" class="hidden ms-drafting">
                     <section aria-labelledby="manuscript-ideas-title">
@@ -10566,8 +10567,15 @@
                     <div class="manuscript-side-body dossier-content" id="manuscript-side-body"></div>
                   </article>
                   </div>
-                  <section id="manuscript-side-find" class="manuscript-side-search hidden" aria-label="Find in book" data-i18n-attrs="aria-label">
-                    <label><span data-i18n="Find in book">Find in book</span><input id="manuscript-book-search" type="search" autocomplete="off" placeholder="A name, phrase, place…" data-i18n-attrs="placeholder"></label>
+                  <section id="manuscript-side-find" class="manuscript-side-search hidden" aria-label="Find" data-i18n-attrs="aria-label">
+                    <label><span data-i18n="Search in">Search in</span>
+                      <select id="manuscript-find-scope" data-tip="Choose which chapters to search." data-i18n-attrs="data-tip">
+                        <option value="chapter" data-i18n="This chapter">This chapter</option>
+                        <option value="book" data-i18n="Book">Book</option>
+                        <option value="series" data-i18n="Series">Series</option>
+                      </select>
+                    </label>
+                    <label><span data-i18n="Find">Find</span><input id="manuscript-book-search" type="search" autocomplete="off" placeholder="A name, phrase, place…" data-i18n-attrs="placeholder"></label>
                     <div class="manuscript-find-options" role="group" aria-label="Find options" data-i18n-attrs="aria-label">
                       <label data-i18n="Match case"><input type="checkbox" id="manuscript-find-case" data-i18n-attrs="data-tip" data-tip="Distinguish uppercase and lowercase letters when searching.">Match case</label>
                       <label data-i18n="Whole words"><input type="checkbox" id="manuscript-find-whole" data-i18n-attrs="data-tip" data-tip="Only match complete words in the chapter.">Whole words</label>
@@ -10597,6 +10605,12 @@
                     </div>
                   </section>
                   <form id="manuscript-side-style" class="manuscript-side-style hidden" aria-label="Book style" onsubmit="return false" data-i18n-attrs="aria-label">
+                    <section class="write-style-example">
+                      <div class="eyebrow" data-i18n="Sample page">Sample page</div>
+                      <article id="manuscript-style-example"><h3></h3><p></p></article>
+                      <p data-i18n="Style changes apply to the whole book.">Style changes apply to the whole book.</p>
+                      <button type="button" id="manuscript-style-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo last book style change" data-tip="Restore the previous style for every chapter in this book." data-i18n-attrs="data-tip">Undo last book style change</button>
+                    </section>
                     <fieldset class="manuscript-style-group">
                       <legend data-i18n="Writing view">Writing view</legend>
                       <div class="manuscript-zoom-row">

@@ -555,12 +555,19 @@
       split.renderPaneHeads(typing ? { counts: false } : undefined);
       const status = el(ids.status);
       if (!status) return;
-      status.textContent = saveStatusLabel(view.status, view.statusDetail, { draftKept: view.draftKept });
-      status.dataset.state = view.status;
       const book = store.currentBook();
+      const retry = view.status === 'error' && store.isDirty() && !view.conflict;
+      const retryButton = el('manuscript-retry');
+      if (retryButton) retryButton.hidden = !retry;
+      const saved = saveStatusLabel(view.status, view.statusDetail, {
+        draftKept: view.draftKept, book: book?.title || book?.id, retry,
+      });
+      const active = panes.beside.slot.chapter && (view.chapter?.title || view.chapter?.chapter);
+      status.textContent = [active, saved].filter(Boolean).join(' · ');
+      status.dataset.state = view.status;
       if (book && view.chapter) {
         const scope = [book.title || book.id, view.chapter.title || view.chapter.chapter].filter(Boolean).join(' · ');
-        status.setAttribute?.('data-tip', [scope, status.textContent].filter(Boolean).join(' · '));
+        status.setAttribute?.('data-tip', [scope, saved, view.statusDetail].filter(Boolean).join(' · '));
         status.setAttribute?.('aria-label', [scope, status.textContent].filter(Boolean).join(' · '));
       }
       const save_ = el(ids.save);
@@ -887,6 +894,7 @@
       view.zoom = store.recallZoom();
       view.screenFont = store.recallScreenFont();
       surface.bindSurface();
+      listen(el('manuscript-retry'), 'click', () => { store.flush(); });
       listen(el(ids.save), 'click', () => { store.flush(); });
       listen(el(ids.empty), 'click', onEmptyAction);
       binder.bindBinder();

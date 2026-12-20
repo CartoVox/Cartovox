@@ -47,3 +47,33 @@ def test_chronicle_opens_the_named_world_without_switching_desks(atlas_page):
     page.locator('[data-write-open]').click()
     expect(page.locator('#tab-chronicle.active #chronicle-context-run')).to_be_visible(timeout=30000)
     expect(page.locator('.write-welcome')).to_have_count(0)
+
+
+def test_find_scope_and_book_style_follow_the_writing_desk(atlas_page):
+    from test_manuscript_split_flow import _book, _open_split
+
+    page = atlas_page.page
+    book = 'Salt Road'
+    _, second = _book(atlas_page, book)
+    _open_split(atlas_page, book, second)
+    page.locator('#manuscript-beside-pane .manuscript-prose').click()
+    expect(page.locator('#manuscript-status')).to_contain_text('The Harbour')
+    page.locator('[data-side-tab="search"]').click()
+    scope = page.locator('#manuscript-find-scope')
+    expect(scope).to_have_value('chapter')
+    page.locator('#manuscript-book-search').fill('lantern')
+    results = page.locator('#manuscript-search-results')
+    for area in ('book', 'series'):
+        scope.select_option(area)
+        expect(results).to_contain_text('The Lantern')
+        scope.select_option('chapter')
+        expect(results).not_to_contain_text('The Lantern')
+    page.locator('[data-side-tab="style"]').click()
+    expect(page.locator('#manuscript-style-example')).to_contain_text('The harbour slept.')
+    measure = page.locator('[data-style-key="measure"]')
+    old = measure.input_value()
+    measure.select_option(index=0)
+    page.locator('#manuscript-style-undo').click()
+    expect(measure).to_have_value(old)
+    page.locator('#manuscript-side-close').click()
+    expect(page.locator('#manuscript-beside-pane .manuscript-prose')).to_be_focused()

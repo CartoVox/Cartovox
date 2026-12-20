@@ -26,7 +26,7 @@ def test_optional_panels_are_direct_and_preserve_editing(atlas_page, tmp_path, a
     if page.locator('#manuscript-side').is_visible():
         page.locator('#manuscript-side-close').click()
     tabs = page.locator('#manuscript-side-tabs [data-side-tab]')
-    assert tabs.count() == 7
+    assert tabs.count() == 6
     for button in tabs.all():
         expect(button).to_be_visible()
         box = button.bounding_box()
@@ -55,7 +55,11 @@ def test_optional_panels_are_direct_and_preserve_editing(atlas_page, tmp_path, a
     if atlas_page.viewport['name'] != 'compact':
         page.locator('#write-chapters-toggle').click()
     for target in ('plan', 'draft', 'world', 'search', 'style', 'insights', 'trash'):
-        page.locator(f'#manuscript-side-tabs [data-side-tab="{target}"]').click()
+        if target == 'trash':
+            page.locator('#write-rail-book-menu > summary').click()
+            page.locator('#manuscript-trash-open').click()
+        else:
+            page.locator(f'#manuscript-side-tabs [data-side-tab="{target}"]').click()
         panel_id = 'manuscript-side-find' if target == 'search' else f'manuscript-side-{target}'
         expect(page.locator(f'#{panel_id}')).to_be_visible()
         expect(page.locator('#write-panel-toggle')).to_have_attribute('aria-expanded', 'true')
@@ -107,7 +111,7 @@ def test_optional_panels_are_direct_and_preserve_editing(atlas_page, tmp_path, a
     page.locator('#manuscript-side-close').click()
     editor.fill('A revised arrival at the lantern gate.\n\nThe harbour answered.')
     page.locator('#manuscript-save').click()
-    expect(page.locator('#manuscript-status')).to_have_text('Saved with this book')
+    expect(page.locator('#manuscript-status')).to_have_text(f'Saved in {book}')
     url = f'{atlas_page.server.url}/api/worlds/world_professionalization/manuscript/chapter?book={quote(book)}&chapter={quote(chapter)}'
     assert 'A revised arrival' in page.request.get(url).json()['markdown']
     atlas_page.reload()

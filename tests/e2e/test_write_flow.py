@@ -329,6 +329,7 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         modal.wait_for(state="visible")
         modal.get_by_role("button", name="Move to trash", exact=True).click()
         modal.wait_for(state="hidden")
+        page.locator("#write-rail-book-menu > summary").click()
         page.locator("#manuscript-trash-open").click()
         restore = page.locator("#manuscript-trash-list").get_by_role(
             "button", name="Restore", exact=True)

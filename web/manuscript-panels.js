@@ -48,6 +48,8 @@
     let detailsRevision = 0;
     let detailsSavedRevision = 0;
     let searchTimer = null;
+    let searchRevision = 0;
+    let previousStyle = null;
     let checksTimer = null;
     let checksFreshnessBusy = false;
     let checksRevision = 0;
@@ -57,6 +59,7 @@
     // ------------------------------------------------------------------
 
     function setSideOpen(open, { remember = true } = {}) {
+      const returnCaret = !open && view.sideOpen && view.sideTab === 'style' && view.chapter;
       view.sideOpen = Boolean(open);
       if (remember) rememberSide();
       // Trash must remain reachable after the last chapter (or whole book)
@@ -64,6 +67,7 @@
       // so rendering only the panel would leave its hidden parent unchanged.
       if (!view.chapter) render();
       else renderSide();
+      if (returnCaret) ctx.editor.surface?.focus?.();
     }
 
     function setSideTab(tab) {
@@ -84,7 +88,7 @@
       if (!view.sideOpen) return;
       const sideHeading = el(ids.sideHeading);
       if (sideHeading) sideHeading.textContent = ({
-        plan: t('Chapter plan'), world: t('World reference'), search: t('Find in book'),
+        plan: t('Chapter plan'), world: t('World reference'), search: t('Find'),
         style: t('Book style'), insights: t('Insights'), trash: t('Manuscript trash'), draft: t('Drafting desk'),
       })[view.sideTab] || t('Manuscript');
       const tabs = el(ids.sideTabs);
@@ -338,7 +342,7 @@
       }
       if (!list) return;
       list.innerHTML = (result?.chapters || []).map(row =>
-        `<li><button type="button" class="manuscript-search-result" data-search-chapter="${escapeHtml(row.file)}"><strong>${escapeHtml(row.title)} · ${row.matches}</strong><span>${escapeHtml(row.excerpt)}</span></button></li>`).join('');
+        `<li><button type="button" class="manuscript-search-result" data-search-book="${escapeHtml(row.book || view.bookId)}" data-search-chapter="${escapeHtml(row.file)}"><strong>${escapeHtml(row.title)} · ${row.matches}</strong><span>${escapeHtml(row.excerpt)}</span></button></li>`).join('');
     }
 
     async function searchBook(query) {
@@ -353,23 +357,55 @@
       }
       view.searchBusy = true;
       renderSearch();
-      let result;
+      const revision = ++searchRevision;
+      const world = view.worldId;
+      const scope = el('manuscript-find-scope')?.value || 'book';
+      const current = () => revision === searchRevision && world === view.worldId && book.id === view.bookId;
       try {
-        result = await api(manuscriptUrl(view.worldId, '/search', { book: book.id, q: needle }));
+        const chapters = [];
+        let truncated = false;
+        if (scope === 'chapter') {
+          // Read the active pane directly, including the last unsaved word.
+          const pattern = hub.findPattern(needle);
+          const text = String(view.text || '');
+          const matches = pattern && text.match(pattern);
+          if (matches?.length && view.chapter) {
+            const start = Math.max(0, text.search(pattern) - 48);
+            chapters.push({ file: view.chapter.chapter, title: view.chapter.title,
+              matches: matches.length, excerpt: text.slice(start, start + 160) });
+          }
+        } else {
+          const books = scope === 'series' ? view.manuscript.books : [book];
+          const flags = {case: ids.findCase, whole: ids.findWhole, regex: ids.findRegex};
+          const options = {};
+          for (const [key, id] of Object.entries(flags)) if (el(id)?.checked) options[key] = '1';
+          // Bound the request count in flight, and abandon superseded searches.
+          for (const row of books) {
+            if (!current()) return null;
+            const result = await api(manuscriptUrl(world, '/search', { book: row.id, q: needle, ...options }));
+            if (!result.ok) throw new Error(result.body?.error || t('Search failed'));
+            truncated ||= result.body.truncated;
+            for (const hit of result.body.chapters || []) {
+              chapters.push({...hit, book: row.id, title: scope === 'series'
+                ? [row.title || row.id, hit.title].join(' · ') : hit.title});
+            }
+          }
+        }
+        if (!current()) return null;
+        view.searchResults = {query: needle, chapters, truncated,
+          matches: chapters.reduce((count, row) => count + row.matches, 0)};
       } catch (error) {
-        result = { ok: false, body: { error: error.message } };
+        if (!current()) return null;
+        view.searchResults = {query: needle, matches: 0, chapters: [], error: error.message};
       }
       view.searchBusy = false;
-      if (!result.ok) {
-        view.searchResults = { query: needle, matches: 0, chapters: [], error: result.body?.error || t('Search failed') };
-      } else {
-        view.searchResults = result.body;
-      }
       renderSearch();
       return view.searchResults;
     }
 
     function scheduleBookSearch(query) {
+      ++searchRevision;
+      view.searchBusy = false;
       view.bookSearch = String(query || '');
       if (searchTimer) cancel(searchTimer);
       if (!view.bookSearch.trim()) {
@@ -426,12 +462,36 @@
       main.style.setProperty('--ms-heading-align', currentStyle().heading_align);
       main.classList?.toggle?.('ms-indent', css.indent);
       main.classList?.toggle?.('ms-gap', css.gap);
+      renderSample(currentStyle());
     }
 
-    async function setBookStyle(updates) {
+    function renderSample(style) {
+      const sample = el('manuscript-style-example');
+      const undo = el('manuscript-style-undo');
+      if (undo) undo.disabled = !previousStyle || previousStyle.book !== view.bookId
+        || previousStyle.world !== view.worldId;
+      const heading = sample?.querySelector?.('h3');
+      if (!heading) return;
+      const css = styleToCss(style);
+      Object.assign(sample.style, {fontFamily: css.font, fontSize: css.size, lineHeight: css.lineHeight,
+        textAlign: style.text_align});
+      heading.textContent = view.chapter?.title || currentBook()?.title || t('Chapter');
+      Object.assign(heading.style, {fontFamily:css.headingFont, textAlign:style.heading_align});
+      const para = sample.querySelector('p');
+      para.style.textIndent = css.indent ? '1em' : '';
+      para.textContent = String(view.text || '').trim().slice(0, 190)
+        || t('The ferry had stopped running the year the river moved.');
+    }
+
+    async function setBookStyle(updates, undo = false) {
       const book = currentBook();
       if (!book) return null;
+      const style = currentStyle();
+      const before = Object.fromEntries(Object.keys(updates).map(key => [key, style[key]]));
+      const world = view.worldId;
       const result = await runCommand({ action: 'set_style', book: book.id, style: updates });
+      if (world !== view.worldId || book.id !== view.bookId) return result;
+      if (result) previousStyle = undo ? null : {world, book: book.id, before};
       applyStyle();
       renderStyleForm();
       // A book layout can change the source surface and live Brew preview.
@@ -1141,9 +1201,14 @@
           : control.type === 'range' || control.type === 'number' ? Number(control.value) : control.value;
         setBookStyle({ [key]: value });
       });
+      listen(el('manuscript-style-undo'), 'click', () => {
+        if (previousStyle?.world === view.worldId && previousStyle.book === view.bookId)
+          setBookStyle(previousStyle.before, true);
+      });
       listen(el(ids.sideStyle), 'input', event => {
         const control = event?.target;
         if (control?.dataset?.styleKey !== 'font_size') return;
+        renderSample({...currentStyle(), font_size: Number(control.value)});
         const sizeValue = el(ids.styleSizeValue);
         if (sizeValue) sizeValue.textContent = `${control.value}px`;
       });
@@ -1164,13 +1229,19 @@
         view.checksShowLow = Boolean(event.target.checked);
         renderChecks();
       });
+      for (const id of ['manuscript-find-scope', ids.findCase, ids.findWhole, ids.findRegex]) {
+        listen(el(id), 'change', () => scheduleBookSearch(view.bookSearch));
+      }
       listen(el(ids.bookSearch), 'input', event => {
         scheduleBookSearch(event?.target?.value);
       });
       listen(el(ids.searchResults), 'click', event => {
         const button = event?.target?.closest?.('[data-search-chapter]');
         if (!button || !view.bookId) return;
-        openChapter(view.bookId, button.dataset.searchChapter);
+        if (button.dataset.searchBook === view.bookId && button.dataset.searchChapter === view.chapter?.chapter) {
+          const pattern = hub.findPattern(view.bookSearch);
+          if (pattern) ctx.editor.surface?.findNext?.(pattern);
+        } else openChapter(button.dataset.searchBook || view.bookId, button.dataset.searchChapter);
       });
       if (globalThis.window?.addEventListener) {
         listen(globalThis.window, 'atlas:fonts-changed', () => {

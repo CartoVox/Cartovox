@@ -223,6 +223,7 @@
       for (const pane of Object.values(panes)) {
         const slot = pane.slot;
         const active = pane === activePane() && Boolean(slot.chapter);
+        el(pane.ids.pane)?.classList?.toggle?.('write-focused-pane', active);
         const head = el(pane.ids.head);
         if (head) {
           head.classList?.toggle?.('is-active', active);

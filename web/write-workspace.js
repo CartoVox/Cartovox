@@ -422,6 +422,8 @@
         if (saveState) {
           saveState.classList.add('write-save-state');
           counts.appendChild(saveState);
+          const retry = node('manuscript-retry');
+          if (retry) counts.appendChild(retry);
         }
         status.appendChild(counts);
         const views = element('div', 'write-status-views');
@@ -488,7 +490,7 @@
         const proxy = empty?.querySelector('[data-manuscript-empty-action]');
         const copy = empty?.querySelector('.manuscript-empty-copy');
         if (!proxy || !copy) return;
-        for (const id of ['manuscript-new-book', 'manuscript-new-chapter']) {
+        for (const id of ['manuscript-new-book', 'manuscript-import-book', 'manuscript-import-scrivener', 'manuscript-new-chapter']) {
           const control = node(id);
           if (!control || startingActions.has(id)) continue;
           const anchor = doc.createComment(`Home of ${id}`);
@@ -505,11 +507,11 @@
           copy.appendChild(host);
         }
         for (const [name, home] of startingActions) {
-          const here = name === id;
+          const here = name === id || (id === 'manuscript-new-book' && name.startsWith('manuscript-import-'));
           if (here) {
             if (home.control.parentElement !== host) {
               host.appendChild(home.control);
-              home.control.className = 'btn btn-primary';
+              home.control.className = name === id ? 'btn btn-primary' : 'btn btn-ghost';
             }
           } else if (home.control.parentElement !== home.anchor.parentElement) {
             home.anchor.after(home.control);
