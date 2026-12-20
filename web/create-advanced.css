@@ -837,7 +837,13 @@
   :where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"] .create-stage-intro > p:first-of-type {
     display: none;
   }
+  /* Leave room to edit a setting even when search and history wrap.
+     The pane can scroll past those rows on a short desk. */
+  :where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"] .create-describe-grid > .brief-panel {
+    overflow-y: auto;
+  }
   :where(body.create-workspace-ready) #tab-explorer .brief-advanced {
+    min-height: 18rem;
     position: relative;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

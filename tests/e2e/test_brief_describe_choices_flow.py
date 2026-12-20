@@ -162,3 +162,31 @@ def test_source_draft_variation_and_returning_to_advanced(atlas_page):
     expect(page.locator('#settings-body [data-setting-row]:not(.dirty):visible')).to_have_count(0)
     page.locator("#settings-changed-only").uncheck()
     expect(page.locator('#settings-body [data-setting-row]:not(.dirty):visible').first).to_be_visible()
+
+
+@pytest.mark.viewports("minimum", "desktop", reason="Translated Create strip and short Advanced pane")
+def test_route_and_land_constraints_leave_room_to_edit(atlas_page):
+    from playwright.sync_api import expect
+
+    page = _describe(atlas_page)
+    page.set_viewport_size(dict(width=960, height=640) if atlas_page.viewport["name"] == "minimum"
+                           else dict(width=1440, height=900))
+    page.locator("#btn-brief-write").click()
+    page.locator("#brief-thesis").fill("Three continents, an inland sea, cold mountains and two moons.")
+    lock = page.locator("#land-required")
+    expect(lock).to_contain_text("3 major continents")
+    page.locator("#brief-tab-land").click()
+    lock.scroll_into_view_if_needed()
+    expect(lock).to_be_in_viewport(ratio=0.99)
+    assert lock.evaluate("e => e.closest('.brief-panel').scrollWidth <= e.closest('.brief-panel').clientWidth + 1")
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de', textScale:1.25}})")
+    title = page.locator("#create-route-title")
+    expect(title).to_contain_text("Welt")
+    assert title.evaluate("e => e.clientWidth > 0 && e.offsetHeight < 4 * parseFloat(getComputedStyle(e).lineHeight)")
+    page.locator("#brief-tab-advanced").click()
+    radius = page.locator('#settings-body [data-setting="radius_km"]')
+    radius.click()
+    expect(radius).to_be_in_viewport()
+    radius.press("ArrowUp")
+    radius.press("Tab")
+    expect(page.locator("#btn-settings-undo")).to_be_enabled()
