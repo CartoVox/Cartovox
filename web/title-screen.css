@@ -546,6 +546,11 @@
 #title-write-label.has-world { font-size: clamp(var(--text-lg), 1.45vw, var(--text-4xl)); }
 /* Continue is the one with a world in it: its name, and when it was saved. */
 .title-continue .title-item-label { font-size: clamp(var(--text-5xl), 2vw, var(--text-6xl)); }
+/* Cinzel's ascent and descent span 1.348 em. Give the enlarged Continue
+   label its full line even when the remembered world appears directly below. */
+:root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) .title-continue .title-item-label {
+  line-height: 1.35;
+}
 .title-item[aria-busy="true"] { cursor: progress; }
 .title-item[aria-busy="true"] .title-item-note { display: block; color: var(--ink-2); }
 .title-continue-world {
