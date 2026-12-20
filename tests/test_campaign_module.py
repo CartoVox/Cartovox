@@ -152,7 +152,8 @@ def test_campaign_lifecycle_registers_once_and_disposes_every_owned_listener():
     # Both player menus re-align as they open, so a wrapped one stays whole.
     # Player exports opens the Props Studio.
     # Includes Prepare / Play / Share navigation and the Scene and Tabletop handoffs.
-    assert len(result["added"]) == 48
+    # Also inspect the player handout before starting an invitation.
+    assert len(result["added"]) == 49
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]

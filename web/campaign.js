@@ -1404,13 +1404,17 @@ function showCampaignAudience(campaign) {
   const entries = [
     ['Player title', [playerTitle(campaign)]],
     ['Player introduction', [campaign.player_summary]],
+    ['Campaign clock', [say(campaign.i18n?.clock_label, campaign.clock_label)]],
+    ['Weather', campaign.clock?.weather_shown ? [t('Shown to players')] : []],
+    ['News the party has heard', [...(campaign.living?.revealed || [])].sort((a, b) => b.day - a.day)
+      .slice(0, 12).map(row => row.text)],
     ['Map layers', Array.from(campaignElements().playerMap?.options || [], option => option.textContent)],
     ['Places', visible.map(place => place.name)],
     ['Known journeys', shown(campaign.tracks).map(row => row.title)],
     ['Known regions', shown(campaign.regions).map(row => row.title)],
-    ['Tokens', shown(campaign.tokens).map(row => row.name)],
-    ['Campaign board', shown(campaign.board?.cards).map(row => row.title)],
-    ['Battles', shown(campaign.battles).map(row => row.title)],
+    ['Tokens', (campaign.tokens || []).filter(row => row.player_visible !== false).map(row => row.name)],
+    ['Campaign board', shown(campaign.board?.cards).map(row => [row.title, row.body].filter(Boolean).join(' · '))],
+    ['Battles', shown(campaign.battles).map(row => [row.title, row.player_summary].filter(Boolean).join(' · '))],
     ['Territory', shown(campaign.territory).filter(row => row.from_day <= campaign.clock?.day
       && (row.until_day === null || campaign.clock.day < row.until_day)).map(row => row.title)],
     ['Quests', shown(campaign.quests).map(row => [row.title, row.player_text].filter(Boolean).join(' · '))],
@@ -1428,6 +1432,10 @@ function showCampaignAudience(campaign) {
     const bases = ['relief', 'biomes'];
     const base = [campaign.base_map_view, ...bases].find(view =>
       bases.includes(view) && campaign.visible_map_views?.includes(view));
+    if (live) {
+      const handout = document.getElementById('campaign-invite-handout');
+      if (handout) handout.disabled = !base;
+    }
     for (let [key, values] of entries) {
       if (live && key === 'Map layers') {
         key = 'Map layer';
@@ -1599,7 +1607,7 @@ function setCampaignPlayerUnavailable(reason) {
 
 /* One campaign's player view as a page players keep: built by the server from
    the same rules as player mode, so nothing hidden leaves the machine. */
-async function downloadPlayerHandout() {
+async function downloadPlayerHandout(event) {
   const campaign = activeCampaign();
   const worldId = state.activeWorldId;
   if (!campaign || !worldId) return;
@@ -1613,7 +1621,7 @@ async function downloadPlayerHandout() {
       }
       return response.blob();
     }, {
-      control: campaignElements().handout, working: t('Building…'),
+      control: event.currentTarget, working: t('Building…'),
       notice: { title: t('Still building the player handout'),
         detail: t('The page is written from every layer the players can see. It is still being built.') },
     });
@@ -2496,7 +2504,13 @@ function setupCampaignStudio() {
   }
   listen(document.defaultView, 'resize', () => exportMenus.forEach(fitExportMenu));
   listen(document, 'click', event => {
-    for (const menu of exportMenus) if (menu.open && !menu.contains(event.target)) menu.open = false;
+    for (const menu of exportMenus) {
+      if (!menu.open || menu.contains(event.target)) continue;
+      // saveBlob clicks a temporary download link on the body. Inspecting the
+      // handout should leave the invitation choices open for the GM.
+      if (menu.id === 'campaign-invitation' && !event.isTrusted && event.target.matches?.('a[download]')) continue;
+      menu.open = false;
+    }
   });
   listen(el.select, 'change', async () => {
     try {
@@ -2609,6 +2623,7 @@ function setupCampaignStudio() {
   }
   listen(document.defaultView, 'pagehide', () => endInvitation(true));
   listen(el.handout, 'click', downloadPlayerHandout);
+  listen(document.getElementById('campaign-invite-handout'), 'click', downloadPlayerHandout);
   listen(el.vault, 'click', downloadPlayerVault);
   listen(el.atlas, 'click', downloadPlayerAtlas);
   listen(el.tokenSheet, 'click', downloadTokenSheet);

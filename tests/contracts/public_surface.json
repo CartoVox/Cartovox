@@ -1346,6 +1346,7 @@
     "id:campaign-invite-address": "input",
     "id:campaign-invite-connection": "select",
     "id:campaign-invite-copy": "button",
+    "id:campaign-invite-handout": "button",
     "id:campaign-invite-link": "input",
     "id:campaign-invite-origin": "input",
     "id:campaign-invite-revoke": "button",

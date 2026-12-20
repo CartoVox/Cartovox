@@ -210,6 +210,11 @@ def test_campaign_tasks_and_player_scope_survive_reopening(atlas_page):
     expect(scope).to_contain_text('The known world')
     expect(scope).to_contain_text('A public introduction')
     expect(scope).not_to_contain_text('GM PRIVATE')
+    with page.expect_download() as preview:
+        scope.locator('#campaign-invite-handout').click()
+    preview_text = preview.value.path().read_text()
+    assert 'GM PRIVATE' not in preview_text and 'A public introduction' in preview_text
+    expect(page.locator('#campaign-invite-start')).to_be_visible()
     page.keyboard.press('Escape')
     page.locator('#campaign-player-exports > summary').click()
     with page.expect_download() as download:
