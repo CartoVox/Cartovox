@@ -167,6 +167,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   // away with the inspector. The saved-map selector also stays in plain sight.
   const history = documents.querySelector('.render-command-history');
   const commands = make('div', 'scene-document-commands btn-row');
+  commands.setAttribute('role', 'group');
   commands.setAttribute('aria-label', t('Save and edit history'));
   commands.append(node('btn-object-undo'), node('btn-object-redo'),
     node('btn-map-document-save'), previewButton);
