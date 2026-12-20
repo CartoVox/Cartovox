@@ -220,13 +220,18 @@ def test_advanced_settings_live_in_describe_not_a_workspace_of_their_own():
     from app_composition_probe import run_app_section
     result=run_app_section('create-settings', """
       const calls=[];state.settingsSchema=['loaded'];
-      actions.switchTab=tab=>calls.push(['tab',tab]);
-      window.AtlasCreateWorkspaceController={openAdvanced:options=>calls.push(['advanced',options])};
+      actions.switchTab=async tab=>{
+        calls.push(['tab',tab]);
+        await Promise.resolve();
+        services.createRoute={surfaceMode:'asking'};
+        services.createRoutingDomain={resumeDraft:()=>false,skipCreateRoute:()=>calls.push(['manual'])};
+        window.AtlasCreateWorkspaceController={openAdvanced:options=>calls.push(['advanced',options])};
+      };
       services.advancedSettingsDomain={revealSetting:(name,options)=>calls.push(['setting',name,options])};
       const opened=await section.openAdvancedSettings({setting:'sea_level_offset'});
       return {opened,calls};
     """)
-    assert result == {'opened':True,'calls':[['tab','explorer'],['advanced',{'focus':False}],
+    assert result == {'opened':True,'calls':[['tab','explorer'],['manual'],['advanced',{'focus':False}],
                                             ['setting','sea_level_offset',{'clearSearch':True}]]}
 
 

@@ -754,14 +754,14 @@
         if (peak) peak.textContent = memory ? t('{amount} at peak', { amount: memory }) : '';
         if (!runActive) {
           writeStatus(seed === null ? t('Enter a whole-number seed to build')
-            : [MAKE_NAMES[makeValue()], time, memory].filter(Boolean).join(' · '));
+            : [t(MAKE_NAMES[makeValue()]), time, memory].filter(Boolean).join(' · '));
         }
         return building;
       }
 
       const MAKE_NAMES = Object.freeze({
         sketch: 'Sketch world', quick: 'Quick world',
-        full: 'Full world', atlas: 'Publication atlas',
+        full: 'Full world', fit: 'Fit to my memory', atlas: 'Publication atlas',
       });
       // Whether a run is on the sheet; while one is, the action bar says so.
       let runActive = false;

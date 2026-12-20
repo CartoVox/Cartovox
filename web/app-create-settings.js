@@ -84,7 +84,13 @@
       }
 
       async function openAdvancedSettings(options = {}) {
-        actions.switchTab('explorer');
+        // The brief and its route controller arrive with Create. A direct
+        // link to Advanced can be the first visit, before a source is set.
+        await actions.switchTab('explorer');
+        if (services.createRoute?.surfaceMode === 'asking') {
+          const routing = services.createRoutingDomain;
+          if (!routing.resumeDraft()) routing.skipCreateRoute();
+        }
         const shell = window.AtlasCreateWorkspaceController;
         const named = Boolean(options.group || options.setting);
         shell?.openAdvanced?.({ focus: !named });
