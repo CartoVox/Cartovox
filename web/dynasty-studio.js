@@ -399,6 +399,7 @@
         data = body;
         heirStale = false;
         syncAll();
+        globalThis.CartovoxRecords?.kept(dialog, worldId);
         if (statusEl) statusEl.textContent = t('Dynasty and succession saved. Manuscript continuity checks now read this heir.');
       } catch (err) {
         if (statusEl) statusEl.textContent = err.message || t('Could not save dynasty.');

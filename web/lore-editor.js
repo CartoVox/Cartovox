@@ -919,10 +919,15 @@ async function persist(control, saved = () => {}) {
 /* Every canon edit saves the whole document through here, with the label
    its Undo will name. */
 async function saveLoreOverrides(label = '', { record = true, control = null } = {}) {
-  return Boolean(await persist(control, result => {
+  const world = state.activeWorldId;
+  const saved = Boolean(await persist(control, result => {
     if (record) remember(label || t('the last canon edit'), result.overrides || state.loreOverrides, result.replaced);
     else history.saved = clone(result.overrides || state.loreOverrides);
   }));
+  if (saved && state.activeWorldId === world) {
+    globalThis.CartovoxRecords?.kept(document.getElementById('lore-editor'), world);
+  }
+  return saved;
 }
 
 /* A note is a durable operation, not a click on another editor's button.

@@ -103,10 +103,14 @@
     }
 
     async function change(body) {
-      return answer(await request(`${base()}/studio`, {
+      const visit = state;
+      const result = await answer(await request(`${base()}/studio`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tongue: state.tongue, lang: language(), noun: state.noun, verb: state.verb, ...body }),
       }));
+      if (visit === state && ['glyph', 'grammar', 'daughters'].includes(body.action))
+        globalThis.CartovoxRecords?.kept(dialog, visit.worldId);
+      return result;
     }
 
     function say(text, where = '#tongue-studio-status') {

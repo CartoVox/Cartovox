@@ -8,7 +8,9 @@ pytestmark = [pytest.mark.e2e, pytest.mark.viewports(
 
 def _write(page, tab):
     page.locator('.workspace-btn[data-workspace=write]').click()
+    expect(page.locator('[data-write-open], [data-write-new]').first).to_be_visible(timeout=20000)
     page.locator(f'.tab-btn[data-tab={tab}]').click()
+    expect(page.locator(f"#tab-{tab}.active .write-welcome")).to_be_visible(timeout=20000)
 
 
 def test_manuscript_resumes_after_a_choice_in_the_library(atlas_page):
@@ -22,7 +24,7 @@ def test_manuscript_resumes_after_a_choice_in_the_library(atlas_page):
         expect(page.locator(f'#manuscript-empty #manuscript-{button}')).to_be_visible()
 
 
-def test_first_book_paths_return_to_the_calling_desk(atlas_page):
+def test_first_book_paths_return_to_the_calling_desk(atlas_page, tmp_path):
     page = atlas_page.page
     page.route('**/api/worlds', lambda route: route.fulfill(json={'worlds': []}))
     atlas_page.newcomer = True
@@ -38,6 +40,15 @@ def test_first_book_paths_return_to_the_calling_desk(atlas_page):
         page.locator('[data-write-backup]').click()
     chooser.value.set_files([])
     expect(page.locator('#tab-chronicle.active [data-write-new]')).to_be_visible()
+
+    from world.project_backup import export_project_backup
+    archive = export_project_backup(str(atlas_page.server.world_dir), output_path=str(tmp_path / 'writer.cartovox'))
+    page.unroute('**/api/worlds')
+    with page.expect_file_chooser() as restore:
+        page.locator('[data-write-backup]').click()
+    restore.value.set_files(archive)
+    expect(page.locator('#tab-chronicle.active #chronicle-context-run')).to_be_visible(timeout=30000)
+    expect(page.locator('#active-world-title')).to_contain_text('(Imported)')
 
 
 def test_chronicle_opens_the_named_world_without_switching_desks(atlas_page):
@@ -99,3 +110,39 @@ def test_overview_questions_and_local_review_history(atlas_page):
     expect(page.locator('#review-all')).to_have_attribute('aria-pressed', 'true')
     page.locator('#review-close').click()
     expect(question).to_be_visible()
+
+
+def test_rename_preview_and_studio_return_keep_the_realm(atlas_page):
+    from e2e.compendium_helpers import open_compendium_section
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    open_compendium_section(page, 'gazetteer')
+    page.locator('[data-gazetteer-id="realms:C2"]').first.click()
+    bar = page.locator('[data-record-id="realms:C2"]')
+    expect(bar.get_by_text('Copy link', exact=True)).to_be_visible()
+    bar.locator('[data-record-studio=arms]').click()
+    expect(page.locator('#le-arms-realm')).to_have_text('Eastmark')
+    page.locator('#le-arms-variation').click()
+    page.locator('#le-arms-keep').click()
+    expect(page.locator('#le-arms-keep')).to_be_hidden(timeout=20000)
+    expect(bar).to_be_visible()
+    page.locator('[data-codex-rename]').first.click()
+    page.locator('.codex-rename-form input').first.fill('Eastern Freehold')
+    expect(page.locator('.record-preview')).to_contain_text('Westreach')
+    page.locator('[data-codex-rename-save]').click()
+    page.get_by_text('Undo rename', exact=True).click()
+    expect(page.locator('.gazetteer-article header h3').first).to_contain_text('Eastmark', timeout=15000)
+
+
+def test_a_world_that_is_not_ready_can_be_retried_from_write(atlas_page):
+    page = atlas_page.page
+    _write(page, 'manuscript')
+    pattern = '**/api/worlds/*?part=head*'
+    page.route(pattern, lambda route: route.fulfill(json={'ready': False}))
+    page.locator('[data-write-open]').click()
+    expect(page.locator('.write-welcome')).to_contain_text('Could not open Meridian Test World')
+    expect(page.locator('[data-write-library]')).to_have_text('Choose another world')
+    page.unroute(pattern)
+    page.locator('[data-write-retry]').click()
+    expect(page.locator('#tab-manuscript.active #manuscript-new-book')).to_be_visible(timeout=30000)

@@ -2019,6 +2019,7 @@
       parts.push('</div>');
       target.innerHTML = parts.join('');
       addSectionEdits(target, dossier);
+      if (dossier) globalThis.CartovoxRecords?.dossier(target, dossier, state);
       if (dossier?.kind === 'realms' && typeof decorateRenames === 'function') decorateRenames(target);
       // A world without a relief sheet (an import still reading) shows its
       // infobox without the locator rather than a broken picture.
@@ -2268,6 +2269,7 @@
               subjectKey: (isRealm && dossier.edit?.id) || id.slice(id.indexOf(':') + 1),
               subjectName: dossier.name || '', contentKind: isRealm ? 'realm_arms' : 'monogram',
             });
+            globalThis.CartovoxRecords?.visit(doc.getElementById('token-composer-dialog'), state, dossier.id, 'token');
           });
         } else if (kind === 'make-capital') {
           makeCapital(action);

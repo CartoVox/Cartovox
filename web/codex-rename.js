@@ -136,6 +136,7 @@
       status.className = 'land-rename-status';
       status.setAttribute('role', 'status');
       form.append(input, save, cancel, status);
+      globalThis.CartovoxRecords?.preview(form, state, input);
       const id = context.suggestionEntity?.({bucket: chip.getAttribute('data-codex-rename'),
         target: chip.getAttribute('data-codex-target'), name: input.value});
       if (id && context.suggestNames) {
@@ -187,7 +188,10 @@
       } catch (_error) {
         saved = false;
       }
-      if (saved) return; // the world refresh re-renders the page
+      if (saved) {
+        globalThis.CartovoxRecords?.renamed(state, chip.getAttribute('data-codex-name'), name);
+        return;
+      }
       form.dataset.saving = 'false';
       form.querySelectorAll('input, button').forEach(node => { node.disabled = false; });
       if (status) status.textContent = t('The name could not be saved. The world is unchanged.');

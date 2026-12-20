@@ -969,3 +969,13 @@
   }
   .record-preview ul { max-height: 10em; overflow: auto; }
 }
+@layer workspaces {
+  .record-preview .btn { margin-inline-end: var(--space-2); }
+  .record-rename-result {
+    margin-inline: var(--space-3);
+    max-height: 25%;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    font-size: var(--text-sm);
+  }
+}

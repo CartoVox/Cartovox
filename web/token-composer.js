@@ -308,6 +308,7 @@
       if (body.saved) applySpecToForm(body.saved);
       renderSavedList();
       setStatus(t('Token saved.'));
+      globalThis.CartovoxRecords?.kept(el('token-composer-dialog'), wid);
     } catch (err) {
       if (ticket === openRequest) setStatus(err.message || t('Could not save token.'));
     }

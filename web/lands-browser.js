@@ -166,6 +166,8 @@
       const status = createLandElement('span', 'land-rename-status', '');
       status.setAttribute('role', 'status');
       form.append(input, save, cancel, status);
+      input.defaultValue = input.value;
+      globalThis.CartovoxRecords?.preview(form, state, input, true);
       if (context.suggestNames) {
         const suggest = createLandElement('button', 'btn btn-ghost btn-sm', t('Suggest names'));
         suggest.type = 'button';
@@ -210,7 +212,10 @@
       } catch (_error) {
         saved = false;
       }
-      if (saved) return; // the world refresh re-renders this page
+      if (saved) {
+        globalThis.CartovoxRecords?.renamed(state, input.defaultValue, name);
+        return;
+      }
       form.dataset.saving = 'false';
       form.querySelectorAll('input, button').forEach(node => { node.disabled = false; });
       if (status) status.textContent = t('The name could not be saved. The world is unchanged.');
@@ -398,6 +403,7 @@
       }
       neighbours.append(neighbourList);
       root.append(neighbours);
+      globalThis.CartovoxRecords?.land(header, detail, neighbours);
 
       const record = createLandElement('section', 'land-detail-section land-record');
       record.append(createLandElement('h2', '', t('Record')));

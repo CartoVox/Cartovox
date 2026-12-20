@@ -500,7 +500,7 @@
     }
     doc.addEventListener('click', event => {
       // Authoring links open one of these tools from the reference list.
-      if (event.target.closest('.codex-authoring-link')) return;
+      if (event.target.closest('.codex-authoring-link, [data-record-studio]')) return;
       // Other app dialogs can be part of an editor operation.
       // A row handler can replace its button before the click reaches this
       // listener. The original event path still identifies the open tool.

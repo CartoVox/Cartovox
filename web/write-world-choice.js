@@ -109,8 +109,9 @@
       if (!tab || !selected()) return;
       request = null;
       failed = null;
-      if (current() !== tab) switchTab(tab);
-      else loadDesk(tab);
+      // A backup starts on the requesting tab itself. Retake that tab so
+      // its navigation revision wins over the map loader’s default landing.
+      switchTab(tab);
     }
     function changed() {
       const tab = current();
