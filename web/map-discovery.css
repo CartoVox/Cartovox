@@ -374,6 +374,7 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
     min-height: var(--control-h-sm);
     font-size: var(--type-command);
   }
+  #app .context-nav-slot.is-icon-only .world-chip-button { min-width: 0; max-width: 100%; }
   /* Include the whole translated prompt next to the shortcut in fitSlot's
      measurement. A flexing prompt can otherwise run under the keys. */
   #app .context-nav-slot:not(.is-tighter) > .ask-bar { min-width: max-content; }
@@ -383,7 +384,5 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
       display: none;
     }
     #app .context-nav-row .tab-btn { padding-inline: 6px; }
-    #app .context-nav-slot.is-icon-only > .world-chip { min-width: 0; }
-    #app .context-nav-slot.is-icon-only .world-chip-button { min-width: 0; max-width: min(260px, 100%); }
   }
 }

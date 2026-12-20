@@ -153,3 +153,34 @@ def test_library_review_previews_the_update_and_enter_cancels(atlas_page):
     page.keyboard.press('Enter')
     expect(modal).to_be_hidden()
     expect(page.locator('#library-version-updates')).to_be_hidden()
+
+
+def test_imported_world_name_and_switcher_actions_wrap_at_large_type(atlas_page):
+    page = atlas_page.page
+    page.set_viewport_size(dict(width=960, height=640) if atlas_page.viewport["name"] == "minimum"
+                           else dict(width=1440, height=900))
+    data = page.request.get(atlas_page.server.url + '/api/worlds').json()
+    name = "The Drowned Principalities of the Long Southern Reach (Imported)"
+    next(w for w in data['worlds'] if w['id'] == FIXTURE_ID)['name'] = name
+    page.route('**/api/worlds', lambda route: route.fulfill(json=data))
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de', textScale:1.25}})")
+    title = page.locator(".world-chip-name")
+    expect(title).to_have_text(name)
+    page.evaluate("document.fonts.ready")
+    assert title.evaluate("""e => {
+        const rect = el => el.getBoundingClientRect();
+        const row = e.closest('.context-nav-row');
+        return e.scrollWidth <= e.clientWidth + 1 && rect(e).bottom <= rect(row).bottom
+          && rect(row).bottom <= rect(document.querySelector('#main-content')).top + 1
+          && rect(row.querySelector('.nav-tabs')).right <= rect(row.querySelector('.ask-bar')).left + 1;
+    }""")
+    page.locator(".world-chip-button").click()
+    menu = page.locator(".world-chip-menu")
+    expect(menu).to_contain_text(name)
+    assert menu.evaluate("""e => e.scrollWidth <= e.clientWidth + 1 &&
+        [...e.querySelectorAll('strong, small, .btn')].every(el =>
+          el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)""")
+    page.keyboard.press("Escape")
+    expect(page.locator(".world-chip-button")).to_be_focused()

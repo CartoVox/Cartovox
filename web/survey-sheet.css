@@ -126,7 +126,7 @@ body {
   #app {
     display: grid;
     grid-template-columns: var(--rail-w) minmax(0, 1fr);
-    grid-template-rows: var(--context-nav-h) minmax(0, 1fr);
+    grid-template-rows: minmax(var(--context-nav-h), auto) minmax(0, 1fr);
   }
   body[data-active-workspace="home"] #app,
   body.layout-hide-submenu #app,
@@ -137,7 +137,7 @@ body {
   body.layout-hide-topbar:not(.layout-hide-submenu) #app,
   body.layout-hide-submenu:not(.layout-hide-topbar) #app {
     grid-template-columns: var(--rail-w) minmax(0, 1fr);
-    grid-template-rows: var(--context-nav-h) minmax(0, 1fr);
+    grid-template-rows: minmax(var(--context-nav-h), auto) minmax(0, 1fr);
   }
   body[data-active-workspace="home"] #app,
   body.layout-hide-submenu #app { grid-template-rows: minmax(0, 1fr); }
@@ -1714,7 +1714,9 @@ body.cmdk-open > .ui-tip { display: none; }
 #app .world-chip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); flex: none; }
 #app .world-chip.is-empty .world-chip-dot { background: var(--ink-3); box-shadow: none; }
 #app .world-chip.is-empty .world-chip-button { color: var(--ink-3); }
-#app .world-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app .world-chip-name, #app .world-chip-row :is(strong, small) {
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.2;
+}
 #app .world-chip-caret { width: 12px; height: 12px; background: currentColor; opacity: .6; flex: none;
   -webkit-mask: var(--icn-caret) center / contain no-repeat;
           mask: var(--icn-caret) center / contain no-repeat; }
@@ -1736,16 +1738,16 @@ body.cmdk-open > .ui-tip { display: none; }
 #app .world-chip-row.is-current { background: var(--accent-dim); }
 #app .world-chip-row img { width: 52px; height: 26px; object-fit: cover; border-radius: 0; background: var(--bg-sunken); }
 #app .world-chip-row span { display: grid; min-width: 0; }
-#app .world-chip-row strong { font-size: var(--text-base); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#app .world-chip-row small { color: var(--ink-3); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app .world-chip-row strong { font-size: var(--text-base); font-weight: 550; }
+#app .world-chip-row small { color: var(--ink-3); font-size: var(--text-xs); }
 #app .world-chip-row.is-pending { cursor: not-allowed; opacity: .62; }
 #app .world-chip-row.is-pending:hover { background: transparent; }
 #app .world-chip-thumb-pending { width: 52px; height: 26px; background: repeating-linear-gradient(135deg, var(--bg-sunken) 0 5px, transparent 5px 10px); outline: 1px dashed var(--line-strong); outline-offset: -1px; }
 /* The way out stays in reach however many worlds the menu lists: it is pinned
    to the bottom of the scrolling list rather than below its last row. */
-#app .world-chip-foot { display: flex; gap: 6px; padding: var(--space-2) 10px; border-top: 1px solid var(--line); margin: 6px -6px -6px;
+#app .world-chip-foot { display: flex; flex-wrap: wrap; gap: 6px; padding: var(--space-2) 10px; border-top: 1px solid var(--line); margin: 6px -6px -6px;
   position: sticky; bottom: -6px; z-index: 1; background: var(--bg-panel); }
-#app .world-chip-foot .btn { flex: 1; }
+#app .world-chip-foot .btn { flex: 1 1 auto; min-height: var(--control-h-sm); height: auto; white-space: normal; }
 }
 
 /* ============================================================ map extras == */
@@ -3543,7 +3545,7 @@ body {
   }
   body:not(.layout-hide-submenu) .context-nav-row { display: flex; }
   body[data-active-workspace="home"]:not(.layout-hide-submenu) #app,
-  body.layout-hide-topbar:not(.layout-hide-submenu) #app { grid-template-rows: var(--context-nav-h) minmax(0, 1fr); }
+  body.layout-hide-topbar:not(.layout-hide-submenu) #app { grid-template-rows: minmax(var(--context-nav-h), auto) minmax(0, 1fr); }
   body[data-active-workspace="home"]:not(.layout-hide-submenu) .main-content { grid-row: 2; }
   /* A workspace with one section (Library, Discover, Make) shows its name
      and no one-tab bar repeating it. */
@@ -3625,11 +3627,15 @@ body {
   #app .context-nav-slot > *:first-child { border-left: 0; }
 
   /* the world chip: square, a status square and the name */
-  #app .world-chip { position: relative; }
+  /* Measure the name before shortening the search bar. Once only the
+     search icon remains, the title shares the space left by the tabs. */
+  #app .context-nav-slot > .world-chip { height: auto; flex-shrink: 0; }
+  #app .context-nav-slot.is-icon-only > .world-chip { flex-shrink: 1; min-width: 0; }
   #app .world-chip-button {
     display: inline-flex; align-items: center; gap: var(--space-2);
-    height: 28px;
-    padding: 0 var(--space-2) 0 var(--space-2);
+    height: auto;
+    max-width: min(36vw, 32rem);
+    padding: var(--space-1) var(--space-2);
     border: 1px solid var(--rule-2);
     border-radius: 0;
     background: transparent;
