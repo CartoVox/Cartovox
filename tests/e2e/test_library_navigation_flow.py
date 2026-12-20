@@ -117,6 +117,9 @@ def test_tools_and_place_results_leave_the_world_in_view(shelf):
     if page.viewport_size['width'] == 960:
         expect(page.locator('.ask-bar-text')).to_be_hidden()
     for rail in [False, True]:
+        if rail:
+            # Exercise a wider set of font metrics on Linux too.
+            page.add_style_tag(content='#map-tools-menu .world-task-action { letter-spacing: .075em }')
         page.locator('#map-tools-menu > summary').click()
         menu = page.locator('.map-dock-tool-list')
         expect(menu).to_be_visible()

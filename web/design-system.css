@@ -796,8 +796,10 @@
      them spill out of their own heading. */
   line-height: 1.25;
 }
-/* The engraved capitals need space above the ascenders at 125% text. */
-:root[data-text-scale="1.25"] #app :is(#library-continue-name, #chronicle-heading) {
+/* Cinzel’s text bounds extend beyond the em square on macOS even at
+   normal size. Reserve the ascenders and descenders on every title line. */
+:root #app #library-continue-name,
+:root[data-text-scale="1.25"] #app #chronicle-heading {
   line-height: 1.4;
   padding-block: .08em;
 }

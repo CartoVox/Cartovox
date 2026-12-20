@@ -493,8 +493,11 @@
       panel.style.width = Math.floor(Math.min(wanted, width)) + 'px';
       // An inspector beside the map can leave too little width for three
       // runs. Let complete groups flow across fewer columns in that case.
-      if (columns > 1 && width < wanted) {
-        panel.dataset.stacked = width < widest * 1.6 ? 'one' : 'two';
+      // Allow a long translation to wrap before dropping a whole column.
+      // Budget the icon, keyboard mark and scrollbar as well as the words.
+      const readable = Math.min(widest + 24, 222);
+      if (columns > 1 && width < columns * readable) {
+        panel.dataset.stacked = width < readable * 2 ? 'one' : 'two';
       }
       panel.toggleAttribute('data-compact', panel.scrollHeight > height);
     }
