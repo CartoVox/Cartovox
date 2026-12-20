@@ -2053,6 +2053,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             key: outlets_record[key]
             for key in ("lakes_reached", "cut_again", "reopened_cells", "held_cells")}),
     })
+    from .dune_fields import remember_winds
+    remember_winds(getattr(saved, "dunes", None))
     terrain = _finish_ground(ctx, SimpleNamespace(
         tec=saved.tec, clim=clim, glacial=glacial, hyd=hyd, elev=elev, land=land,
         region_briefs=region_briefs, nudges=nudges, terrain_import=None,

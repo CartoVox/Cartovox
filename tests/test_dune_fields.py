@@ -615,3 +615,44 @@ def test_the_drift_table_worked_out_ahead_is_the_table(monkeypatch):
     assert ahead is df._TABLE
     for first, second in zip(direct, ahead):
         assert first.dtype == second.dtype and np.array_equal(first, second)
+
+
+def test_terrain_checkpoint_reuses_only_unmoved_wind_bands(monkeypatch):
+    from world.read_cache import ReadCache
+    grid = Grid(360, 180, 6371.0)
+    shape = (180, 360)
+    land = np.ones(shape, dtype=bool)
+    winds = [(np.full(shape, 8.), np.zeros(shape))]
+    heat = [np.full(shape, 20.)]
+    cells = np.array([0, 359, 90 * 360, 179 * 360])
+    monkeypatch.setattr(df, "_WANDER_READINGS", ReadCache(1 << 20))
+    keep = {}
+    cold = df.wandered_regime(grid, winds, land, cells, season_temperatures=heat,
+                               rose=True, readings=df._WANDER_READINGS, keep=keep)
+    assert all(not arr.flags.writeable for block in keep.values() for arr in block.values())
+    df._WANDER_READINGS.clear()
+    df.remember_winds({"_wander": keep})
+    calls = []
+    original = df._wandered_block
+
+    def count(*args):
+        calls.extend(args[3])
+        return original(*args)
+
+    monkeypatch.setattr(df, "_wandered_block", count)
+    def read():
+        return df.wandered_regime(grid, winds, land, cells, season_temperatures=heat,
+                                  rose=True, readings=df._WANDER_READINGS)
+
+    same = read()
+    assert not calls
+    for key in cold:
+        np.testing.assert_array_equal(cold[key], same[key])
+    for field, x, value in ((winds[0][0], -1, -16.), (land, -1, False), (heat[0], 0, -30.)):
+        calls.clear()
+        field[90, x] = value
+        result = read()
+        assert calls == [90 * 360]
+        expected = df.wandered_regime(grid, winds, land, cells, season_temperatures=heat, rose=True)
+        for key in expected:
+            np.testing.assert_array_equal(result[key], expected[key])

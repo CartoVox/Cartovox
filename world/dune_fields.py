@@ -98,7 +98,7 @@ import numpy as np
 from .read_cache import ReadCache
 
 
-# Exact sampled winds/weights key these block readings. Keep no world or
+# Each block reads a bounded band of seasonal fields. Keep no world or
 # climate arrays between builds, and return independent results to callers.
 _WANDER_READINGS = ReadCache(32 * 1024 * 1024, max_entries=4096)
 
@@ -483,9 +483,55 @@ def _wander_samples(grid, cells: np.ndarray, land: np.ndarray):
     return [(rows, cols, weight / total) for rows, cols, weight in samples]
 
 
+def _sample_keys(grid, land, winds, weights, temperatures, rose):
+    """Fingerprint all possible sources *before* interpolating 19 winds.
+
+    A complete band of rows covers every longitude, even a sample wrapping
+    at a pole. One extra row takes in the far corner of a bilinear stencil.
+    Each input plane is hashed only once across all the blocks of this read.
+    """
+    from hashlib import blake2b
+    height, width = land.shape
+    step = float(grid.dlat_km)
+    halo = int(math.ceil(max(r for r, _, _ in WANDER_RINGS) * WANDER_KM / step)) + 1
+    digest = blake2b(digest_size=24)
+    digest.update(repr((MODEL_VERSION, land.shape, step, bool(rose), WANDER_KM,
+                        WANDER_RINGS, len(winds), temperatures is not None)).encode())
+    digest.update(_season_shares(len(winds), weights).tobytes())
+    dx = np.broadcast_to(grid.dlon_km, land.shape)
+    planes = [land, *(field for pair in winds for field in pair)]
+    if temperatures is not None:
+        planes.extend(temperatures)
+    # Summarise in strips so neighbouring reads share the expensive part.
+    strips = []
+    for i in range(0, height, 8):
+        h = blake2b(digest_size=24)
+        for field in planes:
+            rows = np.ascontiguousarray(np.asarray(field)[i:i + 8])
+            h.update(rows.dtype.str.encode())
+            h.update(rows)
+        strips.append(h.digest())
+
+    def key(cells):
+        start = max(0, int(cells.min()) // width - halo)
+        stop = min(height - 1, int(cells.max()) // width + halo)
+        h = digest.copy()
+        h.update(cells.tobytes())
+        h.update(dx[np.divmod(cells, width)].astype(float).tobytes())
+        h.update(b''.join(strips[start // 8:stop // 8 + 1]))
+        return h.hexdigest()
+    return key
+
+
+def remember_winds(dunes):
+    """Warm the new build process from the last terrain checkpoint."""
+    for key, values in (dunes or {}).get("_wander", {}).items():
+        _WANDER_READINGS.put(key, values)
+
+
 def wandered_regime(grid, season_winds, land, cells, weights=None,
                     season_temperatures=None, rose: bool = False,
-                    readings=None) -> Dict[str, np.ndarray]:
+                    readings=None, keep=None) -> Dict[str, np.ndarray]:
     """The sand-moving winds ``cells`` (flat indices) feel as the weather
     wanders (``WANDER_KM``): drift potential, resultant drift (east, north)
     and its direction, RDP/DP and, with ``rose``, the sand rose by sector.
@@ -496,34 +542,49 @@ def wandered_regime(grid, season_winds, land, cells, weights=None,
     """
     cells = np.asarray(cells, dtype=np.int64)
     if cells.size:
-        # Fixed native blocks keep a changed field edge from shifting every
-        # later block. A block's key reads its actual wandering samples,
-        # including land weights across the seam and clamped polar rows.
-        blocks = cells // 4096
+        # Stable native bands contain sparse desert cells. Split dense
+        # ones again to bound the seasonal rose working set.
+        blocks = cells // 16384
         breaks = np.flatnonzero(np.diff(blocks)) + 1
         out = {}
         on_land = np.asarray(land, dtype=float)
-        for start, stop in zip(np.r_[0, breaks], np.r_[breaks, cells.size]):
-            part = _wandered_block(grid, season_winds, on_land, cells[start:stop],
-                                   weights, season_temperatures, rose, readings)
+        if readings is not None:
+            key_for = _sample_keys(grid, land, season_winds, weights, season_temperatures, rose)
+        bounds = np.r_[0, breaks, cells.size]
+        chunks = ((start, min(start + 4096, end))
+                  for left, end in zip(bounds, bounds[1:]) for start in range(left, end, 4096))
+        for start, stop in chunks:
+            block = cells[start:stop]
+            key = key_for(block) if readings is not None else None
+            part = readings.get(key) if readings is not None else None
+            if part is None:
+                part = _wandered_block(grid, season_winds, on_land, block,
+                                       weights, season_temperatures, rose)
+                if readings is not None:
+                    readings.put(key, part)
+            if keep is not None and key is not None:
+                # Ground checkpoints round writable fields in place. These
+                # are intermediate sums (including direction bins), not
+                # display fields: retain their exact bits on every reopen.
+                for value in part.values():
+                    value.flags.writeable = False
+                keep[key] = part
             for key, values in part.items():
                 if key not in out:
                     out[key] = np.empty((cells.size, *values.shape[1:]), dtype=values.dtype)
                 out[key][start:stop] = values
         return out
     return _wandered_block(grid, season_winds, land, cells, weights,
-                           season_temperatures, rose, None)
+                           season_temperatures, rose)
 
 
 def _wandered_block(grid, season_winds, land, cells, weights,
-                    season_temperatures, rose, readings):
-    import hashlib
+                    season_temperatures, rose):
     shares = _season_shares(len(season_winds), weights)
     temperatures = (list(season_temperatures) if season_temperatures is not None
                     else [None] * len(season_winds))
     samples = _wander_samples(grid, cells, land)
     prepared = []
-    digest = hashlib.sha256()
     for share, (u, v), temperature in zip(shares, season_winds, temperatures):
         # Bilinear weights promote float32 to float64. Avoid widening an
         # entire saved wind plane just to read this block's sampled cells.
@@ -540,14 +601,6 @@ def _wandered_block(grid, season_winds, land, cells, weights,
             vs = _bilinear(v, rows, cols)
             part = season * weight
             prepared.append((part, us, vs))
-            if readings is not None:
-                for value in (part, us, vs):
-                    digest.update(np.ascontiguousarray(value, dtype=float).tobytes())
-    key = (bool(rose), cells.size, len(prepared), digest.digest())
-    if readings is not None:
-        held = readings.get(key)
-        if held is not None:
-            return held
     dp = np.zeros(cells.size)
     east = np.zeros(cells.size)
     north = np.zeros(cells.size)
@@ -566,8 +619,6 @@ def _wandered_block(grid, season_winds, land, cells, weights,
            "bearing_deg": np.degrees(np.arctan2(east, north)) % 360.0}
     if rose:
         out["rose"] = sectors
-    if readings is not None:
-        readings.put(key, out)
     return out
 
 
@@ -1031,8 +1082,11 @@ def build_dune_fields(grid, *, land, elevation, aridity, canopy, biome_id,
     # Which way the sand goes over dry ground is read from the winds it
     # feels as the weather wanders; how much moves stays its own.
     cells = np.flatnonzero(dry)
+    # The ground checkpoint carries sparse readings between spawned jobs.
+    # Bound extra data to 50k × (5 drift + 5 rose + 16 sectors) doubles.
+    keep = {} if cells.size <= 50_000 else None
     wander = wandered_regime(grid, season_winds, land, cells, season_weights,
-                             season_temperatures, readings=_WANDER_READINGS)
+                             season_temperatures, readings=_WANDER_READINGS, keep=keep)
     for key in ("east", "north", "ratio", "bearing_deg"):
         regime[key] = np.asarray(regime[key], dtype=float).copy()
         regime[key].flat[cells] = wander[key]
@@ -1059,7 +1113,7 @@ def build_dune_fields(grid, *, land, elevation, aridity, canopy, biome_id,
     angle = np.zeros(shape)
     if inside.size:
         rose = wandered_regime(grid, season_winds, land, inside, season_weights,
-                               season_temperatures, rose=True, readings=_WANDER_READINGS)["rose"]
+                               season_temperatures, rose=True, readings=_WANDER_READINGS, keep=keep)["rose"]
         count, between = rose_modes(rose)
         modes.flat[inside] = np.minimum(count, 127)
         angle.flat[inside] = between
@@ -1088,7 +1142,7 @@ def build_dune_fields(grid, *, land, elevation, aridity, canopy, biome_id,
                                               COASTAL_THIN_SAND_M, COASTAL_DEEP_SAND_M),
                          thickness).astype(np.float32)
     height = dune_height(types, thickness).astype(np.float32)
-    return {"dune_type_id": types, "dune_drift_deg": drift,
+    return {"_wander": keep or {}, "dune_type_id": types, "dune_drift_deg": drift,
             "dune_sand_thickness_m": thickness, "dune_height_m": height,
             "drift_potential_vu": regime["dp"].astype(np.float32),
             "drift_ratio": regime["ratio"].astype(np.float32),
