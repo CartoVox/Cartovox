@@ -2191,9 +2191,9 @@ renderHistory();
 inspector.render();
 depthCount();
 controls();
-// A fresh town starts with the three choices, not two competing forms.
-// Linked places and incoming plans keep their own setup.
-if(!node('city-quick').hidden&&![...params.keys()].some(key=>key!=='start')&&params.get('start')!=='world')showSettings(false);
+// Only fold a blank form. Linked places and incoming plans keep their setup.
+const blankStart = [...params.keys()].every(key => key === 'start') && params.get('start') !== 'world';
+if (blankStart && !node('city-quick').hidden) showSettings(false);
 // A direct link can load its document or site while the list is reading.
 const savedList=refreshSaved(params.get('city')||state.placeId);
 // The Library's Studios menu opens the Showcase (?showcase, or ?showcase=<id> at one city).
