@@ -25,6 +25,10 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The World map does about half the work when you move, pan and zoom it, most of all on Windows and Linux and slower machines.
 - Worlds build in their own process, so CartoVox stays responsive during a build, and map drawing uses far less memory.
 - The World map draws only the landmarks and hotspots near the view when there are hundreds, so zooming stays smooth.
+- Large worlds calculate rainfall faster and with less memory: rain is carried on a coarser grid but still follows the detailed mountains. Full builds use about 40% less processor time, and rivers and lakes may shift slightly.
+- Lakes and rivers are worked out by compiled code: Full builds finish about an eighth sooner, with the same rivers and lakes as before.
+- Small edits such as a Sculpt stroke rewrite only the files that changed, about a third as many, and take half the time; a local edit no longer turns into a whole-world rebuild by mistake.
+- The World map can draw its Natural relief on your graphics card (Settings › Performance › GPU World map: Auto, On or Off). A zoom sharpens in under a second instead of many, and moving the map stays at full frame rate. Exports still use the pictures, and CartoVox falls back to them on slow or software graphics.
 
 ## New
 
@@ -43,6 +47,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 
 - A click on the map now selects a place; double-click it or press Enter to open its card. Dragging the map never opens anything. This applies to the World map, its pins, and continent, region and disc maps.
 - Fine detail on continent maps builds reliably under the view again and reuses prepared terrain between requests.
+- Empire Builder: positions on the map and calendar years now agree everywhere, including the years saved to Compendium pages and pins.
 
 - On continent and region maps, a card's or Render Studio's close button is no longer hidden under the World task rail, and the resolution line no longer covers a card docked on the right in small windows.
 
