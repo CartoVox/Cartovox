@@ -22,7 +22,9 @@
     let initialized = false, generation = 0, world = null, filter = 'all', query = '', page = 0, sources = {}, opening = false;
     let checkedAt = 0, restore = null;
     const current = token => token === generation && world === state.activeWorldId && dialog().open;
-    const key = row => JSON.stringify([row.source, row.target]);
+    // Several name conflicts may open the same record. Return to the exact pair.
+    const key = row => JSON.stringify(row.conflictWith
+      ? [row.source, row.target, row.conflictWith] : [row.source, row.target]);
     const rows = () => SOURCES.flatMap(([id]) => sources[id]?.items || []);
     function render() {
       const all = rows();
@@ -32,7 +34,7 @@
       const possibilities = all.filter(row => row.optional);
       const pool = filter === 'all' ? pending : filter === 'possibilities' ? possibilities
         : [...pending, ...possibilities].filter(row => row.source === filter);
-      const visible = pool.filter(row => `${row.title} ${row.detail} ${row.label}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+      const visible = pool.filter(row => `${row.title} ${row.detail} ${t(row.label)}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
       const changed = world !== state.activeWorldId;
       const busy = !changed && Object.values(sources).some(row => row.loading);
       const failed = Object.values(sources).filter(row => row.error || row.partial).length;
@@ -66,7 +68,7 @@
       const resultsHtml = visible.slice(page * 25, (page + 1) * 25).map(row => `<article class="review-item" data-source="${row.source}" data-review-key="${esc(key(row))}">
         <div class="review-item-copy"><span class="eyebrow">${row.blocker ? esc(t('Blocker')) + ' · ' : ''}${esc(t(row.label))}</span><h3>${esc(row.title)}</h3><p>${esc(row.detail)}</p></div>
         <div class="review-item-actions">
-        <button type="button" class="btn btn-ghost btn-sm" data-review-item="${esc(key(row))}" ${changed || opening || sources[row.source]?.loading ? 'disabled' : ''} title="${esc(t('Go to this finding in its original tool.'))}">${esc(row.action)} <span aria-hidden="true">↗</span></button>
+        <button type="button" class="btn btn-ghost btn-sm" data-review-item="${esc(key(row))}" ${changed || opening || sources[row.source]?.loading ? 'disabled' : ''} title="${esc(t('Go to this finding in its original tool.'))}">${esc(t(row.action))} <span aria-hidden="true">↗</span></button>
         <button type="button" class="btn btn-ghost btn-sm" data-review-recheck="${esc(row.source)}" ${changed || opening || sources[row.source]?.loading ? 'disabled' : ''} title="${esc(t('Read this source again.'))}">${esc(t('Recheck'))}</button>
         </div></article>`).join('')
         || `<p class="review-empty">${esc(busy ? t('Opening the field notes…') : !world ? t('Your world’s unfinished threads will gather here.') : query ? t('No matching items. Try a different name or phrase.') : failed ? t('No items from the reports read so far. Check source coverage below.') : filter === 'all' && possibilities.length ? t('Nothing needs your decision. Explore Possibilities for writing prompts and optional ideas.') : t('No open items in these reports. There is always more to invent.'))}</p>`;
@@ -81,91 +83,79 @@
       if (!result.ok) throw new Error(data.error || t('This report could not be read. Try Refresh reports.'));
       return data;
     }
+    function focusFinding(itemKey, selector) {
+      const item = Array.from(node('results').querySelectorAll('.review-item'))
+        .find(row => row.dataset.reviewKey === itemKey);
+      // When a decision cleared the finding, leave the author in the same filter.
+      (item?.querySelector(selector) || node('search')).focus();
+    }
+    async function readSource(id, token, incremental = false) {
+      const base = `/api/worlds/${encodeURIComponent(world)}`;
+      if (id === 'atlas') return model.atlas(await read(`${base}/plates`));
+      if (id === 'naming') return model.naming(await read(`${base}/names`));
+      if (id === 'questions') return model.questions(await read(base));
+      if (id === 'plausibility') return model.plausibility(await read(`${base}/climate-plausibility`));
+      if (!await flush()) throw new Error(t('Save or resolve the open manuscript draft before checking continuity.'));
+      if (!current(token)) return {items: []};
+      const listing = await read(`${base}/manuscript`);
+      if (!Array.isArray(listing.books)) throw new Error(t('The book listing could not be read.'));
+      const queue = [...listing.books], results = new Map();
+      const worker = async () => {
+        while (queue.length && current(token)) {
+          const book = queue.shift();
+          try { results.set(book.id, model.continuity(await read(`${base}/manuscript/continuity?book=${encodeURIComponent(book.id)}`))); }
+          catch (error) { results.set(book.id, {items: [], partial: true, note: `${book.title}: ${error.message}`}); }
+          if (incremental && current(token)) {
+            sources.continuity = {loading: true, items: listing.books.flatMap(row => results.get(row.id)?.items || [])}; render();
+          }
+        }
+      };
+      await Promise.allSettled([worker(), worker()]);
+      const reports = listing.books.map(book => results.get(book.id)).filter(Boolean);
+      return {items: reports.flatMap(row => row.items), partial: reports.some(row => row.partial) || Boolean(listing.unavailable_books?.length),
+        note: reports.map(row => row.note).concat((listing.unavailable_books || []).map(row => `${row.id}: ${row.reason}`)).join(' ') || t('No listed books to check.')};
+    }
     async function reload() {
-      if (world !== state.activeWorldId) { filter = 'all'; query = ''; node('search').value = ''; page = 0; }
+      if (world !== state.activeWorldId) { restore = null; filter = 'all'; query = ''; node('search').value = ''; page = 0; }
       world = state.activeWorldId;
       node('world').textContent = state.activeWorldData?.name || t('Your world');
       const token = ++generation, worldId = world;
       if (!worldId) { sources = {}; checkedAt = 0; render(); return; }
       sources = Object.fromEntries(SOURCES.map(([id]) => [id, {loading: true, items: []}]));
       node('notice').textContent = ''; render();
-      const base = `/api/worlds/${encodeURIComponent(worldId)}`;
-      const load = async (id, task) => {
-        try { const result = await task(); if (current(token)) sources[id] = result; }
+      await Promise.allSettled(SOURCES.map(async ([id]) => {
+        try { const result = await readSource(id, token, true); if (current(token)) sources[id] = result; }
         catch (error) { if (current(token)) sources[id] = {items: [], error: error.message}; }
         if (current(token)) render();
-      };
-      await Promise.allSettled([
-        load('atlas', async () => model.atlas(await read(`${base}/plates`))),
-        load('naming', async () => model.naming(await read(`${base}/names`))),
-        load('questions', async () => model.questions(await read(base))),
-        load('plausibility', async () => model.plausibility(await read(`${base}/climate-plausibility`))),
-        load('continuity', async () => {
-          if (!await flush()) throw new Error(t('Save or resolve the open manuscript draft before checking continuity.'));
-          if (!current(token)) return {items: []};
-          const listing = await read(`${base}/manuscript`);
-          if (!Array.isArray(listing.books)) throw new Error(t('The book listing could not be read.'));
-          const queue = [...listing.books], results = new Map();
-          const worker = async () => {
-            while (queue.length && current(token)) {
-              const book = queue.shift();
-              try { results.set(book.id, model.continuity(await read(`${base}/manuscript/continuity?book=${encodeURIComponent(book.id)}`))); }
-              catch (error) { results.set(book.id, {items: [], partial: true, note: `${book.title}: ${error.message}`}); }
-              if (current(token)) {
-                sources.continuity = {loading: true, items: listing.books.flatMap(row => results.get(row.id)?.items || [])}; render();
-              }
-            }
-          };
-          await Promise.allSettled([worker(), worker()]);
-          const reports = listing.books.map(book => results.get(book.id)).filter(Boolean);
-          return {items: reports.flatMap(row => row.items), partial: reports.some(row => row.partial) || Boolean(listing.unavailable_books?.length),
-            note: reports.map(row => row.note).concat((listing.unavailable_books || []).map(row => `${row.id}: ${row.reason}`)).join(' ') || 'No listed books to check.'};
-        }),
-      ]);
+      }));
       if (token === generation && dialog().open && world !== state.activeWorldId) render();
       if (token === generation && worldId && current(token)) {
         checkedAt = Date.now() / 1000;
         render();
         if (restore?.itemKey) {
-          const escaped = globalThis.CSS?.escape ? CSS.escape(restore.itemKey) : restore.itemKey.replace(/"/g, '\\"');
-          const item = node('results').querySelector?.(`[data-review-key="${escaped}"]`);
-          item?.scrollIntoView?.({block: 'nearest'});
-          item?.querySelector?.('[data-review-item]')?.focus?.();
+          focusFinding(restore.itemKey, '[data-review-item]');
           restore = null;
         }
       }
     }
-    async function recheck(sourceId) {
-      if (!world || world !== state.activeWorldId || opening) return;
-      const token = generation, worldId = world;
-      const base = `/api/worlds/${encodeURIComponent(worldId)}`;
+    async function recheck(button) {
+      const sourceId = button.dataset.reviewRecheck;
+      if (!world || world !== state.activeWorldId || opening || sources[sourceId]?.loading) return;
+      const token = generation, itemKey = button.closest('.review-item').dataset.reviewKey;
       sources[sourceId] = {loading: true, items: sources[sourceId]?.items || []};
       render();
+      const focus = doc.activeElement;
       try {
-        let result;
-        if (sourceId === 'atlas') result = model.atlas(await read(`${base}/plates`));
-        else if (sourceId === 'naming') result = model.naming(await read(`${base}/names`));
-        else if (sourceId === 'questions') result = model.questions(await read(base));
-        else if (sourceId === 'plausibility') result = model.plausibility(await read(`${base}/climate-plausibility`));
-        else {
-          if (!await flush()) throw new Error(t('Save or resolve the open manuscript draft before checking continuity.'));
-          const listing = await read(`${base}/manuscript`);
-          const reports = [];
-          for (const book of listing.books || []) {
-            try { reports.push(model.continuity(await read(`${base}/manuscript/continuity?book=${encodeURIComponent(book.id)}`))); }
-            catch (error) { reports.push({items: [], partial: true, note: `${book.title}: ${error.message}`}); }
-          }
-          result = {items: reports.flatMap(row => row.items), partial: reports.some(row => row.partial) || Boolean(listing.unavailable_books?.length),
-            note: reports.map(row => row.note).concat((listing.unavailable_books || []).map(row => `${row.id}: ${row.reason}`)).join(' ') || 'No listed books to check.'};
-        }
-        if (token === generation && world === state.activeWorldId) {
-          sources[sourceId] = result;
-          checkedAt = Date.now() / 1000;
-        }
+        const result = await readSource(sourceId, token);
+        if (!current(token)) return;
+        sources[sourceId] = result;
+        checkedAt = Date.now() / 1000;
       } catch (error) {
-        if (token === generation && world === state.activeWorldId) sources[sourceId] = {items: [], error: error.message};
+        if (!current(token)) return;
+        sources[sourceId] = {items: [], error: error.message};
       }
-      if (dialog().open) render();
+      render();
+      if (focus === doc.activeElement) focusFinding(itemKey, '[data-review-recheck]');
     }
     function hideReturn() {
       const strip = doc.getElementById('review-return');
@@ -202,7 +192,7 @@
     async function open() {
       trail.length = 0;
       hideReturn();
-      if (world !== state.activeWorldId) { filter = 'all'; query = ''; node('search').value = ''; page = 0; }
+      if (world !== state.activeWorldId) { restore = null; filter = 'all'; query = ''; node('search').value = ''; page = 0; }
       world = state.activeWorldId;
       node('world').textContent = state.activeWorldData?.name || t('Your world');
       if (restore) {
@@ -231,6 +221,7 @@
         showReturn();
       } catch (error) {
         if (worldId === state.activeWorldId) {
+          restore = null;
           if (!dialog().open) dialog().showModal();
           node('notice').textContent = error.message;
         }
@@ -261,7 +252,7 @@
       on(node('sources'), 'click', event => { const id = event.target.closest('[data-review-source]')?.dataset.reviewSource; if (id) choose(id); });
       on(node('results'), 'click', event => {
         const recheckButton = event.target.closest('[data-review-recheck]');
-        if (recheckButton?.dataset?.reviewRecheck) return recheck(recheckButton.dataset.reviewRecheck);
+        if (recheckButton?.dataset?.reviewRecheck) return recheck(recheckButton);
         const button = event.target.closest('[data-review-item]');
         if (button?.dataset?.reviewItem) return follow(button.dataset.reviewItem);
       });

@@ -183,3 +183,31 @@ def test_book_style_undo_keeps_its_scope_inside_the_panel(atlas_page):
     assert not rows, format_rows(rows)
     page.locator('[data-style-key="measure"]').select_option(index=0)
     undo.click()
+
+
+def test_review_actions_and_the_returned_atlas_sheet_in_german(atlas_page):
+    from test_project_review_flow import open_review, seed_review
+
+    page = atlas_page.page
+    seed_review(atlas_page.server.world_dir)
+    large_text(page)
+    atlas_page.open_fixture_world()
+    open_review(page)
+    expect(page.locator('[data-source="naming"] [data-review-item]').first).to_contain_text("Behalten oder umbenennen")
+    expect(page.locator('[data-source="continuity"] [data-review-item]').first).to_contain_text("Prüfungen öffnen")
+    page.locator('[data-review-source="naming"]').click()
+    expect(page.locator('#review-results')).to_contain_text('Städte')
+    page.locator('[data-review-source="atlas"]').click()
+    page.locator("#review-search").fill("unverified")
+    item = page.locator("[data-review-item]").first
+    expect(item).to_contain_text("Tafel prüfen")
+    recheck = page.locator("[data-review-recheck]").first
+    recheck.click()
+    expect(recheck).to_be_focused()
+    item.click()
+    expect(page.locator("#review-return")).to_be_visible()
+    expect(page.locator("#atlas-sheet-status")).to_be_focused()
+    assert not scan(page), format_rows(scan(page))
+    page.locator("#review-return-back").click()
+    expect(item).to_be_focused(timeout=30000)
+    expect(page.locator("#review-search")).to_have_value("unverified")

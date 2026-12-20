@@ -45,6 +45,7 @@
 #app .atlas-sheet-status[data-freshness="older"],
 #app .atlas-sheet-status[data-freshness="unknown"] { border-left: 3px solid var(--warning); }
 #app .atlas-sheet-status[hidden], #app #atlas-sheet-review[hidden],
+#app #btn-refresh-atlas-labels { height: auto; min-height: var(--control-h-sm); }
 #app #atlas-sheet-redraw[hidden], #app #atlas-sheet-refresh[hidden] { display: none; }
 
 /* One lettering switch, beside the plate it changes. Disabled, not hidden,

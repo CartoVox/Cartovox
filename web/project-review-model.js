@@ -30,7 +30,12 @@
           target: {file: plate.file, variant, missing: plate.status === 'not_drawn'}});
       }
     }
-    return {items, note: `${examined} sheet variants examined. City plans are outside these freshness checks.`};
+    return {items, note: t('Sheet variants checked: {count}. City plans are excluded.', {count: examined})};
+  }
+  function nameKind(type) {
+    const label = {cities: 'Cities & towns', waters: 'Seas & straits', ranges: 'Mountain ranges',
+      powers: 'Places of power', peaks: 'Summits'}[type];
+    return type && t(label || type[0].toUpperCase() + type.slice(1));
   }
   function naming(data) {
     const records = array(data.registry?.records, t('Name registry')), items = [], seen = new Set();
@@ -43,14 +48,17 @@
         items.push({source: 'naming', title: `${record.canonical} / ${conflict.name}`,
           optional: !chosen.has(record.id) && !chosen.has(conflict.with),
           label: conflict.severity === 'high' ? 'High similarity' : 'Similar names',
-          detail: `${record.type} · ${record.scope}. ${record.status === 'locked' ? 'This name is author-locked. ' : ''}Review whether these names could confuse a reader.`,
+          detail: [nameKind(record.type), record.scope === 'major' ? t('Major name') : record.scope === 'local' && t('Local name'),
+            record.status === 'locked' && t('This name is author-locked.'),
+            t('Could a reader confuse these names?')].filter(Boolean).join(' · '),
+          conflictWith: conflict.with || conflict.name,
           action: 'Review name', target: {id: record.id}});
       }
       if (record.review_warnings?.length) items.push({source: 'naming', title: record.canonical,
-        blocker: true, label: 'Author decision', detail: record.review_warnings.map(row => row.message || 'Famous-name match requires review.').join(' '),
+        blocker: true, label: 'Author decision', detail: record.review_warnings.map(row => row.message || t('Famous-name match requires review.')).join(' '),
         action: 'Keep or rename', target: {id: record.id}});
     }
-    return {items, note: `${records.length} names examined. Similarity is a prompt for your judgment.`};
+    return {items, note: t('Names checked: {count}. You decide whether they are too similar.', {count: records.length})};
   }
   function questions(world) {
     const rows = array(world.lore?.author_questions, t('Author questions'));
@@ -62,9 +70,9 @@
       return !text;
     });
     return {items: unanswered.map(row => ({source: 'questions', optional: true, title: row.question,
-      label: row.realm_name || 'Open question', detail: row.why_now || 'A decision for the author; no saved answer yet.',
+      label: row.realm_name || 'Open question', detail: row.why_now || t('No answer saved yet.'),
       action: 'Write answer', target: {id: row.id}})),
-    note: `${rows.length - unanswered.length} answered · ${unanswered.length} without a saved answer.`};
+    note: t('{answered} answered · {open} without a saved answer.', {answered: rows.length - unanswered.length, open: unanswered.length})};
   }
   function continuity(report) {
     const chapters = array(report.chapters, t('Continuity chapters')), items = [];
@@ -73,9 +81,9 @@
     const incomplete = !report.coverage || report.coverage.complete !== true;
     if (report.fresh === false || incomplete) items.push({...base,
       title: report.title || report.book, label: report.fresh === false ? 'Out of date' : 'Incomplete checks',
-      detail: report.fresh === false ? 'Saved inputs changed while this report ran. Run checks again.'
+      detail: report.fresh === false ? t('Saved inputs changed while this report ran. Run checks again.')
         : (report.coverage?.checks || []).filter(row => ['failed', 'unavailable'].includes(row.status))
-          .map(row => `${row.label}: ${row.reason || row.status}`).join(' · ') || 'Check coverage was not fully reported.',
+          .map(row => `${row.label}: ${row.reason || row.status}`).join(' · ') || t('Check coverage was not fully reported.'),
       target: target(chapters[0])});
     for (const chapter of chapters) {
       const context = `${report.title || report.book} · ${chapter.title || chapter.file}`;
@@ -88,7 +96,8 @@
         target: {...target(chapter), reference: link.target}});
     }
     return {items, partial: incomplete || report.fresh === false,
-      note: `${report.title || report.book}: ${incomplete ? 'incomplete' : 'checked'}${report.fresh === false ? ', out of date' : ''}.`};
+      note: [report.title || report.book, incomplete ? t('Incomplete checks') : t('Checked'),
+        report.fresh === false && t('Out of date')].filter(Boolean).join(' · ')};
   }
   function plausibility(data) {
     const checks = array(data.checks, t('Plausibility checks'));
@@ -111,7 +120,7 @@
       });
     }
     const flagged = items.filter(row => !row.optional).length;
-    return {items, note: t('{count} climate checks examined. {flagged} need a look.', {count: checks.length, flagged})};
+    return {items, note: t('Climate checks: {count} · Flagged: {flagged}', {count: checks.length, flagged})};
   }
   return {atlas, naming, questions, continuity, plausibility};
 }));

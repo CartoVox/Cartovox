@@ -43365,3 +43365,27 @@ Host planet in about {time}	Basisplanet in etwa {time}	Planète de base en envir
 Step opened	Schritt geöffnet	Étape ouverte	Paso abierto	Passo aberto	Otwarto krok
 Saves a new city	Speichert eine neue Stadt	Enregistre une nouvelle ville	Guarda una ciudad nueva	Guarda uma nova cidade	Zapisuje nowe miasto
 Builds a local draft without saving it	Erstellt lokal einen ungespeicherten Entwurf	Crée un brouillon local sans l’enregistrer	Crea un borrador local sin guardarlo	Cria um rascunho local sem o guardar	Tworzy lokalny szkic bez zapisywania
+Review sheet	Tafel prüfen	Vérifier la planche	Revisar lámina	Rever prancha	Sprawdź planszę
+Drawing options	Zeichenoptionen	Options de dessin	Opciones de dibujo	Opções de desenho	Opcje rysowania
+Review name	Namen prüfen	Vérifier le nom	Revisar nombre	Rever nome	Sprawdź nazwę
+Keep or rename	Behalten oder umbenennen	Garder ou renommer	Conservar o cambiar el nombre	Manter ou mudar o nome	Zachowaj lub zmień nazwę
+Open checks	Prüfungen öffnen	Ouvrir les vérifications	Abrir comprobaciones	Abrir verificações	Otwórz wyniki kontroli
+Unresolved link	Verweis ohne Ziel	Lien non résolu	Enlace sin resolver	Ligação por resolver	Odnośnik bez celu
+Missing map	Fehlende Karte	Carte manquante	Falta un mapa	Mapa em falta	Brak mapy
+High similarity	Hohe Ähnlichkeit	Forte ressemblance	Gran parecido	Grande semelhança	Duże podobieństwo
+Similar names	Ähnliche Namen	Noms semblables	Nombres similares	Nomes semelhantes	Podobne nazwy
+Open question	Offene Frage	Question ouverte	Pregunta abierta	Pergunta em aberto	Otwarte pytanie
+Low confidence	Geringe Sicherheit	Faible fiabilité	Poca fiabilidad	Fiabilidade baixa	Niska wiarygodność
+Incomplete checks	Unvollständige Prüfungen	Vérifications incomplètes	Comprobaciones incompletas	Verificações incompletas	Niepełna kontrola
+Sheet variants checked: {count}. City plans are excluded.	Geprüfte Tafelvarianten: {count}. Stadtpläne sind ausgenommen.	Variantes de planches vérifiées : {count}. Les plans de ville sont exclus.	Variantes de láminas revisadas: {count}. Se excluyen los planos urbanos.	Variantes de pranchas verificadas: {count}. Excluem-se as plantas urbanas.	Sprawdzone warianty plansz: {count}. Pominięto plany miast.
+Names checked: {count}. You decide whether they are too similar.	Geprüfte Namen: {count}. Du entscheidest, ob sie zu ähnlich sind.	Noms vérifiés : {count}. À vous de juger s’ils se ressemblent trop.	Nombres revisados: {count}. Tú decides si se parecen demasiado.	Nomes verificados: {count}. Decida se são demasiado semelhantes.	Sprawdzone nazwy: {count}. Ty decydujesz, czy są zbyt podobne.
+Could a reader confuse these names?	Könnten Leser diese Namen verwechseln?	Le lecteur risque-t-il de confondre ces noms ?	¿Podrían confundirse estos nombres al leerlos?	Será que o leitor pode confundir estes nomes?	Czy czytelnik może pomylić te nazwy?
+This name is author-locked.	Dieser Name ist vom Autor gesperrt.	Ce nom est verrouillé par l’auteur.	El autor ha bloqueado este nombre.	O autor bloqueou este nome.	Autor zablokował tę nazwę.
+{answered} answered · {open} without a saved answer.	Beantwortet: {answered} · Ohne gespeicherte Antwort: {open}.	Avec réponse : {answered} · Sans réponse enregistrée : {open}.	Con respuesta: {answered} · Sin respuesta guardada: {open}.	Com resposta: {answered} · Sem resposta guardada: {open}.	Z odpowiedzią: {answered} · Bez zapisanej odpowiedzi: {open}.
+No listed books to check.	Keine Bücher zum Prüfen vorhanden.	Aucun livre à vérifier.	No hay libros que revisar.	Não há livros para verificar.	Brak książek do sprawdzenia.
+Famous-name match requires review.	Übereinstimmung mit einem bekannten Namen prüfen.	Vérifiez la ressemblance avec un nom célèbre.	Revisa la coincidencia con un nombre famoso.	Verifique a correspondência com um nome conhecido.	Sprawdź zgodność ze znaną nazwą.
+No answer saved yet.	Noch keine Antwort gespeichert.	Aucune réponse enregistrée pour le moment.	Aún no se ha guardado una respuesta.	Ainda não há uma resposta guardada.	Nie zapisano jeszcze odpowiedzi.
+Saved inputs changed while this report ran. Run checks again.	Die Daten haben sich während der Prüfung geändert. Prüfe erneut.	Les données ont changé pendant la vérification. Relancez-la.	Los datos cambiaron durante la revisión. Vuelve a comprobarlos.	Os dados mudaram durante a verificação. Repita a verificação.	Dane zmieniły się w trakcie kontroli. Sprawdź ponownie.
+Check coverage was not fully reported.	Der Prüfumfang wurde nicht vollständig erfasst.	Le rapport ne précise pas toutes les vérifications effectuées.	El informe no detalla todas las comprobaciones realizadas.	O relatório não indica todas as verificações efetuadas.	Raport nie opisuje pełnego zakresu kontroli.
+Climate checks: {count} · Flagged: {flagged}	Klimaprüfungen: {count} · Auffällig: {flagged}	Vérifications climatiques : {count} · Signalements : {flagged}	Comprobaciones climáticas: {count} · Avisos: {flagged}	Verificações climáticas: {count} · Alertas: {flagged}	Kontrole klimatu: {count} · Do sprawdzenia: {flagged}
+Major name	Wichtiger Name	Nom majeur	Nombre destacado	Nome de destaque	Ważna nazwa
