@@ -1465,6 +1465,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 }
 #app #tab-studio .map-property-swatch i[data-map-symbol="line"],
 #app #tab-studio .map-property-swatch i[data-map-symbol="dashed"] {
+  width: 24px;
+  min-width: 24px;
   background: none;
   height: 0;
   border: 0;
@@ -3610,6 +3612,7 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
       overflow-wrap: anywhere;
       padding: var(--space-1) var(--space-2);
     }
+    #app #tab-studio #world-planet.is-folded { min-height: calc(var(--control-h-sm) + var(--space-2)); }
     #app #tab-studio .untried-tools-dismiss { flex: none; min-width: var(--control-h-sm); }
     #app #tab-studio .untried-tools-list { left: auto; right: 0; }
   }

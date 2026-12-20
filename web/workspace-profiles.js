@@ -18,8 +18,6 @@
     ['lightweight', 'Lightweight laptop'], ['novelist', 'Novelist'], ['gm', 'Game master'],
     ['cartographer', 'Cartographer'], ['everything', 'Everything'],
   ];
-  const SECTION_LABELS = { appearance: 'Appearance', workspace: 'Workspace & layout',
-    creation: 'Creation defaults', defaults: 'Your defaults' };
   const FIELD_LABELS = {
     theme: 'Theme', language: 'Interface language', density: 'Interface density', textScale: 'Text size',
     motion: 'Motion', units: 'Units', explanations: 'Explanations', ringworldLoop: 'Seamless loop',
@@ -223,15 +221,26 @@
           for (const row of rowsChanged) rows.push(comparison(row.label,
             before.find(old => old.group === row.group && old.label === row.label)?.value ?? null, row.value));
         } else if (keys.length && section === 'creation') {
-          rows.push(t('{section} · {count} choices', { section: t(SECTION_LABELS[section]), count: keys.length }));
+          const { GENERATION_BINDINGS, GENERATION_DEFAULTS, boundSource } = settings.surfaceParts;
+          for (const key of keys) {
+            const source = boundSource(doc, GENERATION_BINDINGS[key]);
+            const names = doc.querySelector(`#app-settings select[name="${key}"]`) || source;
+            const label = value => {
+              const option = [...(names?.options || [])].find(item => item.value === value);
+              return option?.textContent.trim() || (key === 'gen-tier' && typeof value === 'string'
+                ? t(value[0].toUpperCase() + value.slice(1)) : value);
+            };
+            rows.push(comparison(GENERATION_DEFAULTS[key][1], label(current.creation[key]), label(fields[key])));
+          }
         } else {
           for (const key of keys.filter(key => key !== 'customise')) rows.push(comparison(FIELD_LABELS[key], current[section]?.[key], fields[key]));
         }
         if (keys.includes('customise')) {
-          const {visibility, pins, firstViews} = fields.customise;
-          rows.push(t('Customise · {visibility} visibility choices, {pins} pins, {views} first views', {
-            visibility: Object.keys(visibility).length, pins: pins.length, views: Object.keys(firstViews).length,
-          }));
+          const counts = (choices = {}) => t('Customise · {visibility} visibility choices, {pins} pins, {views} first views', {
+            visibility: Object.keys(choices.visibility || {}).length, pins: choices.pins?.length || 0,
+            views: Object.keys(choices.firstViews || {}).length,
+          });
+          rows.push(`${counts(current[section].customise)} → ${counts(fields.customise)}`);
         }
       }
       rows.push(...Object.entries(performancePatch).map(([key, value]) => comparison(FIELD_LABELS[key], machine[key], value)));

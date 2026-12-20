@@ -96,7 +96,10 @@
         current = item;
         emit('move', item);
       }
-      if (focus && doc.activeElement !== item) item.focus({ preventScroll: true });
+      if (focus && doc.activeElement !== item) {
+        item.focus({ preventScroll: true });
+        if (screen.scrollHeight > screen.clientHeight) item.scrollIntoView({block:'nearest'});
+      }
     }
 
     function move(step) {
@@ -283,7 +286,7 @@
       if (!world?.id || world.id !== context.activeWorldId?.()) return;
       const last = remembered();
       // Already known, with its measured proportions.
-      if (last?.id === world.id && last.shape === world.shape
+      if (last?.id === world.id && last.name === world.name && last.shape === world.shape
         && Boolean(last.sheet) === Boolean(world.sheet)) return;
       remember(world.shape !== 'globe' && world.sheet
         ? { id: world.id, shape: world.shape, sheet: world.sheet }
@@ -320,7 +323,7 @@
       const status = byId('title-locate-status');
       const dialog = byId('title-missing');
       button.disabled = true;
-      status.textContent = t('Checking the world folder…');
+      status.textContent = t('Checking the world folder.');
       try {
         const inventory = files.map(file => [file.webkitRelativePath.split('/').slice(1).join('/'), file.size]);
         const manifest = files[inventory.findIndex(([name]) => name === 'world.json')];

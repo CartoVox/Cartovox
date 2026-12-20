@@ -28,6 +28,12 @@ def test_recovery_requires_the_matching_world_and_all_bytes():
             pack_located_folder(io.BytesIO(raw), len(raw), io.BytesIO(), key)
 
 
+def test_wrong_case_or_oversize_zip_name_rejected_before_import():
+    for data in (_folder([]).replace(b'world.json', b'WORLD.JSON'), _folder([('x' * 65536, b'')])):
+        with pytest.raises(ValueError):
+            pack_located_folder(io.BytesIO(data), len(data), io.BytesIO(), 'original')
+
+
 def test_preserves_world_id_and_leaves_occupied_destination_alone(tmp_path):
     worlds = tmp_path / 'worlds'
     worlds.mkdir()

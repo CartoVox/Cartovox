@@ -597,7 +597,7 @@ RENAMED: dict[str, tuple[str, str]] = {
     "data:button:data-export-format=btn-dl-world-website": (
         "btn-dl-world-website", "The export sheet builds this shortcut from the matching format at runtime."),
     "label:summary:Profile": (
-        "label:summary:Apply profile", "Distinguish applying a profile from the separate profile management action."),
+        "label:summary:Apply setup", "Distinguish applying a profile from the separate profile management action."),
     "data:button:data-open-app-settings-section=appearance;data-title-action=settings": (
         "data:button:data-title-action=settings", "Start now groups App settings with startup, sounds and profiles."),
     "data:button:data-open-manual=;data-title-action=help": (

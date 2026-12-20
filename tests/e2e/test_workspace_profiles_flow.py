@@ -53,6 +53,9 @@ def test_import_confirms_before_applying_and_remembers_only_allowed_settings(atl
     expect(review).to_be_visible()
     expect(review).to_contain_text("Undo steps")
     expect(review).to_contain_text("Your defaults")
+    tier = review.locator("li").filter(has_text="Simulation detail")
+    expect(tier).to_contain_text("Full")
+    expect(tier).to_contain_text("→ Quick")
     expect(review).to_contain_text("Waterman butterfly")
     expect(review).to_contain_text("Cores a build may use")
     assert not writes

@@ -234,6 +234,9 @@ def pack_located_folder(stream, length: int, target, world_id: str) -> None:
                     or any(part in ("", ".", "..") for part in name.split("/"))
                     or name.casefold() in seen or type(size) is not int or not 0 <= size <= remaining):
                 raise ValueError("Invalid folder entry")
+            # ZIP member names have a 16-bit byte length, including the prefix.
+            if len(("project/" + name).encode("utf-8")) > 65535:
+                raise ValueError("Invalid folder entry")
             seen.add(name.casefold())
             remaining -= size
             member = zipfile.ZipInfo("project/" + name)
@@ -245,7 +248,7 @@ def pack_located_folder(stream, length: int, target, world_id: str) -> None:
                         raise ValueError("Incomplete folder upload")
                     out.write(chunk)
                     size -= len(chunk)
-        if remaining or not REQUIRED.issubset(seen):
+        if remaining or not {"project/" + name for name in REQUIRED}.issubset(archive.namelist()):
             raise ValueError("Incomplete world folder")
         with archive.open("project/world.json") as source:
             manifest = json.load(source)

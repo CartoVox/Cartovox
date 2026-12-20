@@ -960,6 +960,16 @@
   .title-continue .title-item-label { font-size: var(--text-4xl); }
   .title-continue-world { font-size: var(--text-xl); }
 }
+@media (min-width: 900px) and (max-height: 760px) {
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) .title-head { padding-block-start: var(--space-2); }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) .title-tagline { margin-inline-start: 0; letter-spacing: .1em; }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) .title-column { padding-block-end: var(--space-1); padding-inline: 4vw 0; }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) .title-menu { margin-top: var(--space-3); }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) .title-item { padding-block: 2px; grid-template-columns: 2em minmax(0, 1fr); }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) .title-item-label { letter-spacing: .04em; }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) .title-explanations { margin-inline: calc(2em + var(--space-5)) 0; }
+  :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) .title-foot { padding-block: var(--space-2); }
+}
 @media (max-width: 760px) {
   :root:is([data-title-screen="shown"], [data-title-screen="leaving"]) #title-screen {
     grid-template-columns: minmax(0, 1fr);

@@ -357,3 +357,20 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
 #app #finder-return { color: var(--dock-accent-hi); }
 #finder-results .finder-place[aria-current] { border-color: var(--accent); background: var(--accent-dim); }
 }
+
+@layer overrides {
+  #app .context-nav-slot > .ask-bar,
+  #app .world-chip-button {
+    min-height: var(--control-h-sm);
+    font-size: var(--type-command);
+  }
+  #app .context-nav-slot > .ask-bar { flex-shrink: 0; min-width: var(--control-h-sm); }
+  @media (min-width: 900px) and (max-width: 1200px) {
+    :root:is([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .context-nav-row .tab-btn .icon {
+      display: none;
+    }
+    #app .context-nav-row .tab-btn { padding-inline: 6px; }
+    #app .context-nav-slot.is-icon-only > .world-chip { min-width: 0; }
+    #app .context-nav-slot.is-icon-only .world-chip-button { min-width: 0; max-width: min(260px, 100%); }
+  }
+}
