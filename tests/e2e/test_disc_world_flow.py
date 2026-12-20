@@ -258,9 +258,14 @@ def _journey(atlas_page, monkeypatch):
     # The Library card says it is a disc world.
     world_id = page.evaluate("() => state.activeWorldId")
     atlas_page.open_workspace("home", "archive")
+    # Grid cards show only the map, title and save time since the Library
+    # redesign (1d0ddfe0f); the list view keeps each world's details.
+    page.locator('[data-library-layout=list]').click()
+    page.locator('#archive-grid.is-list').wait_for()
     library_card = page.locator(".world-card").filter(
         has=page.locator(f'[data-world-id="{world_id}"]')).first
     library_card.locator(".card-region").filter(has_text="Disc world · 2,000 km across").wait_for()
+    page.locator('[data-library-layout=cards]').click()
 
     # Even the smallest display-cache budget must leave the saved disc ready
     # when the Library next starts. Watch the actual job requests on each open.
