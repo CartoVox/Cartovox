@@ -265,6 +265,10 @@ html.scene-canvas-fullscreen { overflow: hidden; }
 @media (min-width: 1281px) {
   .scene-library-choices.btn-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
+.scene-library-choices.btn-row .btn {
+  display: flex; flex-direction: column; min-width: 0; padding: var(--space-2);
+}
+.scene-library-choices canvas { width: 100%; height: auto; max-height: 5rem; object-fit: cover; }
 .scene-library-choices.btn-row[hidden] { display: none; }
 #scene-save-state { font-size: var(--text-sm); }
 #scene-pin-tab { font-size: var(--text-sm); padding: var(--space-1); }

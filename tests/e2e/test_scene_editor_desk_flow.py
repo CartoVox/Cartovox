@@ -264,6 +264,9 @@ def test_starters_before_blank_and_a_pinned_inspector_survives_tool_changes(atla
     page = open_empty_scene_library(atlas_page)
     starter = page.locator('[data-starter=tavern]')
     expect(starter).to_be_visible()
+    previews = page.locator('#scene-starter-choices button canvas')
+    expect(previews).to_have_count(6)
+    assert previews.evaluate_all('items => new Set(items.map(c => c.toDataURL())).size') == 6
     assert starter.bounding_box()['y'] < page.locator('#scene-blank-setup').bounding_box()['y']
     page.locator('#scene-choose-blank').click()
     expect(page.locator('#scene-name')).to_be_focused()

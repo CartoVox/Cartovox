@@ -288,13 +288,52 @@ window.AtlasSceneWorkspace = {init() {
   named(quickStart, 'aria-label', 'Start with');
   const quickTitle = marked(document.createElement('strong'), 'Start with');
   const quickRow = document.createElement('div'); quickRow.className = 'btn-row';
+  // The same wide layout the default canvas will open. Draw its ground and
+  // silhouettes without loading textures or mutating the active document.
+  function thumbnail(value) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 320; canvas.height = 160;
+    canvas.setAttribute('aria-hidden', 'true');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return canvas;
+    ctx.scale(.32, .32);
+    if (value === 'blank') {
+      ctx.strokeStyle = getComputedStyle(document.body).color;
+      ctx.globalAlpha = .3; ctx.lineWidth = 2;
+      for (let x = 0; x < 1000; x += 50) ctx.strokeRect(x, 0, 50, 500);
+      for (let y = 0; y < 500; y += 50) ctx.strokeRect(0, y, 1000, 50);
+      return canvas;
+    }
+    for (const item of AtlasRenderScenes.layout(value, {angle: 0, aspect: 1})) {
+      ctx.save();
+      ctx.translate(item.x * 10, item.y * 5);
+      ctx.rotate(item.angle * Math.PI / 180);
+      const w = item.size * item.aspect * 5, h = item.size * 5;
+      ctx.fillStyle = item.fill || item.stroke;
+      ctx.strokeStyle = item.stroke || item.fill;
+      ctx.lineWidth = Math.max(2, item.width || 0);
+      ctx.beginPath();
+      if (item.points?.length) {
+        for (const [x, y] of item.points) ctx.lineTo(x * w, y * h);
+        if (item.kind === 'polygon') ctx.closePath();
+      } else if (/canopy|ellipse|barrel|well|round/.test(item.kind)) {
+        ctx.ellipse(0, 0, w, h, 0, 0, Math.PI * 2);
+      } else ctx.rect(-w, -h, 2 * w, 2 * h);
+      if (item.kind !== 'path' && item.kind !== 'line') ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    return canvas;
+  }
+  node('scene-choose-blank').prepend(thumbnail('blank'));
   for (const [value, label] of [['tavern', 'Tavern street'], ['market', 'Market'], ['gate', 'Castle'], ['harbour', 'Harbour'], ['battlefield', 'Battlefield']]) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost scene-quick-start-choice';
     button.dataset.sceneQuick = value; button.textContent = label; button.dataset.i18n = label;
     button.addEventListener('click', () => quickChoice(value));
     quickRow.append(button);
     // Use the same canvas, name, grid validation and world link as a blank scene.
-    const start = marked(document.createElement('button'), label);
+    const start = document.createElement('button');
+    start.append(thumbnail(value), marked(document.createElement('span'), label));
     start.type = 'submit'; start.setAttribute('form', 'scene-create');
     start.className = 'btn btn-secondary'; start.dataset.starter = value;
     node('scene-starter-choices').append(start);

@@ -232,13 +232,13 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   const savedMaps = make('details', 'scene-task');
   savedMaps.id = 'scene-saved-maps';
   const savedTitle = document.createElement('summary');
-  savedTitle.textContent = t('Saved maps and versions');
+  savedTitle.textContent = t(savedTitle.dataset.i18n = 'Saved maps and versions');
   savedMaps.append(savedTitle, documents);
   composition.append(savedMaps);
   const savedButton = make('button', 'btn btn-ghost');
   savedButton.type = 'button';
   savedButton.setAttribute('aria-controls', savedMaps.id);
-  savedButton.textContent = t('Saved maps');
+  savedButton.textContent = t(savedButton.dataset.i18n = 'Saved maps');
   savedButton.addEventListener('click', () => reveal(savedMaps));
   finder.querySelector('nav').append(savedButton);
   searchResults.addEventListener('click', event => {
