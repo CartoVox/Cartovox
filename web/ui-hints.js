@@ -517,9 +517,12 @@
       let top = box.bottom + 8;
       if (top + height > viewportH - 8) top = box.top - height - 8;
       if (top < 8) top = 8;
-      // Leave neighbouring tools legible while a row is hovered or focused.
+      // Leave neighbouring tools legible while a row is hovered or focused:
+      // a tip under a tool in a column covers the next tool down. The studio
+      // pages' tool rails (City Builder, Scene Studio) are such columns.
       // A narrow window can still use the usual above/below placement.
-      const tools = element.closest?.('#map-tools-menu .map-dock-tool-list');
+      const tools = element.closest?.('#map-tools-menu .map-dock-tool-list, '
+        + '.canvas-tool-column, [role="toolbar"][aria-orientation="vertical"]');
       if (tools) {
         const menu = tools.getBoundingClientRect();
         const before = menu.left - width - 8;
@@ -663,7 +666,10 @@
     let pointerLocation = null;
     function onPointerMove(event) {
       pointerLocation = { x: event.clientX, y: event.clientY };
-      if (pressedAt && Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) > 3) {
+      // A drag is not a hover: a token or a stroke carried under a held button
+      // earns no tip until the button is let go (the studio canvases).
+      if (pressedAt && !event.buttons
+          && Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) > 3) {
         pressedAt = null;
         const target = tipTarget(event.target);
         if (target && target !== tipOwner) showTip(target, target.classList.contains('hint-mark'));

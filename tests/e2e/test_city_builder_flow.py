@@ -229,7 +229,7 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     more.click()
     wheel = page.get_by_role('combobox', name='Scroll wheel')
     assert wheel.input_value() == 'auto'
-    assert wheel.get_attribute('title')
+    assert wheel.get_attribute('data-tip')  # the title, as the page's tooltip holds it
     wheel.select_option('pan')
     more.click()
     saved_sha = page.evaluate(f'Object.fromEntries({BUILDER}.state.doc.header.plan.districts.map(d=>[d.id,d.sha256]))')
@@ -359,8 +359,9 @@ def test_city_builder_inspector_panel_hides_reopens_and_persists(atlas_page):
     page.wait_for_function(f'!!{BUILDER}')
 
     # No redundant "City builder" tooltip over top-left title or current rail link.
-    assert not page.locator('.studio-head h1').get_attribute('title')
-    assert not page.locator('.city-rail-hierarchy').get_attribute('title')
+    for selector in ('.studio-head h1', '.city-rail-hierarchy'):
+        assert not page.locator(selector).get_attribute('title'), selector
+        assert not page.locator(selector).get_attribute('data-tip'), selector
 
     panel = page.locator('#city-inspection-panel')
     reopen = page.locator('#city-inspection-reopen')

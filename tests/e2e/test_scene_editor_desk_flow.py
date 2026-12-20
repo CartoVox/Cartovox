@@ -41,7 +41,7 @@ def test_the_wheel_zooms_the_canvas_about_the_pointer_and_never_scrolls_the_page
     assert any(o['name'] == 'Ground' for o in original)
     scene_inspector(page)
     wheel = page.get_by_role('combobox', name='Scroll wheel')
-    assert wheel.get_attribute('title')
+    assert wheel.get_attribute('data-tip')  # its title, held by the page's tooltip (ui-hints.js)
     page.locator('#btn-object-zoom-fit').click()
     wheel.select_option('pan')
     page.locator('#render-object-canvas').focus()
@@ -149,7 +149,7 @@ def test_scroll_wheel_choice_follows_the_author_between_editors(atlas_page, tmp_
         page.evaluate("""() => __atlasInterfaceLanguage.set('de')""")
         page.wait_for_function("document.documentElement.lang==='de'")
         page.get_by_role('combobox', name='Mausrad').wait_for()
-        page.wait_for_function("document.querySelector('.canvas-wheel-control select').title.includes('Leertaste')")
+        page.wait_for_function("(document.querySelector('.canvas-wheel-control select').dataset.tip || '').includes('Leertaste')")
         wheel.scroll_into_view_if_needed()
         assert wheel.evaluate("""s => {
           const r=s.getBoundingClientRect();
@@ -290,4 +290,4 @@ def test_starters_before_blank_and_a_pinned_inspector_survives_tool_changes(atla
     assert page.evaluate('CartoVoxSceneStudio.payload().appearance.objects.length') == before
     expect(page.locator('#scene-editor')).to_be_visible()
     expect(page.locator('#scene-time-of-day')).to_have_attribute(
-        'title', 'Changes the light in this scene. The campaign clock stays where it is.')
+        'data-tip', 'Changes the light in this scene. The campaign clock stays where it is.')

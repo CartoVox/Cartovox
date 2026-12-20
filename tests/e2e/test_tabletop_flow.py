@@ -46,7 +46,7 @@ def test_tabletop_and_blank_canvas_open_inside_the_app_and_resume(atlas_page, tm
     gm = studio_frame(atlas_page, 'tabletop')
     expect(gm.locator('#tabletop-empty')).to_be_visible()
     # With no map open the greyed tools say why on hover.
-    expect(gm.locator('#tabletop-new-token')).to_have_attribute('title', 'Choose a saved scene above.')
+    expect(gm.locator('#tabletop-new-token')).to_have_attribute('data-tip', 'Choose a saved scene above.')
     gm.get_by_role('link', name='Create or import a scene', exact=True).click()
     scene = studio_frame(atlas_page)
     scene.locator('#scene-name').focus()
@@ -57,7 +57,7 @@ def test_tabletop_and_blank_canvas_open_inside_the_app_and_resume(atlas_page, tm
     scene.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     scene.locator('#scene-open-tabletop').click()
     gm = studio_frame(atlas_page, 'tabletop'); ready(gm)
-    expect(gm.locator('#tabletop-new-token')).not_to_have_attribute('title', 'Choose a saved scene above.')
+    expect(gm.locator('#tabletop-new-token')).not_to_have_attribute('data-tip', 'Choose a saved scene above.')
     sheet = gm.locator('#tabletop-sheet')
     fitted = sheet.evaluate('el => el.style.transform')
     gm.get_by_role('group', name='Map view', exact=True).get_by_role('button', name='Zoom in', exact=True).click()

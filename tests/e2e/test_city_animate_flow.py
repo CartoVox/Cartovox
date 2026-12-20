@@ -136,11 +136,12 @@ def test_the_animation_controls_fit_and_explain_themselves(atlas_page):
         assert scan(page) == [], (width, height, format_rows(scan(page)))
         if os.environ.get('CVX_TT7_KEEP'):
             page.screenshot(path=os.path.join(os.environ['CVX_TT7_KEEP'], f'dialog-de-{width}x{height}.png'))
-        # Every control says what it does on hover.
+        # Every control says what it does on hover (ui-hints.js moves a title
+        # into data-tip for the page's own tooltip).
         for key in ('format', 'size', 'fps', 'seconds', 'weather', 'seed'):
-            assert page.locator(f'#city-animate-{key}').get_attribute('title'), key
+            assert page.locator(f'#city-animate-{key}').get_attribute('data-tip'), key
         for key in ('clouds', 'shimmer', 'waves', 'smoke', 'night', 'loop'):
-            assert page.locator(f'#city-animate-{key}').locator('xpath=..').get_attribute('title'), key
+            assert page.locator(f'#city-animate-{key}').locator('xpath=..').get_attribute('data-tip'), key
         # The export button stays reachable at the smallest window.
         page.locator('#city-export-go').scroll_into_view_if_needed()
         expect(page.locator('#city-export-go')).to_be_in_viewport()

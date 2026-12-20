@@ -113,7 +113,7 @@ def test_city_styles_choose_each_plan_and_show_its_signature(atlas_page):
     for _id, label, _note in STYLES:
         assert label in labels, (label, labels)
     # The control explains itself, and the note says what the chosen plan does.
-    assert page.locator('#city-plan-style-row').get_attribute('title')
+    assert page.locator('#city-plan-style-row').get_attribute('data-tip')
     expect(page.locator('#city-plan-style-note')).to_contain_text('Der heutige Plan')
     assert scan(page) == [], format_rows(scan(page))
 

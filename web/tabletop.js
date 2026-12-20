@@ -120,8 +120,30 @@
     const said = t('Choose a saved scene above.');
     document.querySelectorAll('#tabletop-inspector button,#tabletop-inspector input,#tabletop-inspector select,#tabletop-inspector textarea,#tabletop-tools [data-tool],#tabletop-players,#tabletop-snap').forEach(el => {
       el.disabled = disabled;
-      if (waiting) el.title = waiting;
-      else if (el.title === said) el.removeAttribute('title');
+      // A tool with a tip of its own says why there, under what it does: a
+      // title as well drew a second tip over the first.
+      const own = el.querySelector(':scope > .tabletop-tip');
+      if (own) {
+        let reason = own.querySelector('.tabletop-tip-wait');
+        if (waiting && !reason) {
+          reason = document.createElement('small');
+          reason.className = 'tabletop-tip-wait';
+          own.append(reason);
+        }
+        if (reason && waiting) reason.textContent = waiting;
+        else reason?.remove();
+        return;
+      }
+      // The page's tooltip layer (ui-hints.js) moves a title into data-tip, so
+      // the control's own words are kept here and handed back through title.
+      if (waiting) {
+        if (el.ownTip === undefined) el.ownTip = el.getAttribute('title') ?? el.dataset.tip ?? '';
+        if (el.ownTip === said) el.ownTip = '';
+        el.title = waiting;
+      } else if (el.ownTip !== undefined) {
+        el.title = el.ownTip;
+        delete el.ownTip;
+      }
     });
     node('tabletop-players').disabled = disabled;
     node('tabletop-invite-open').disabled = disabled && !invite?.open;

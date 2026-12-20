@@ -1,5 +1,13 @@
 @layer reset, tokens, base, components, workspaces, theme, overrides;
 
+/* The app's tooltip (ui-hints.js, drawn by survey-sheet.css) reads --tip-bg
+   and --tip-ink, which the studio's own document does not define: the tip
+   was transparent here. It is the page's ink with its paper for words, as in
+   the main window, so it inverts with light and dark. */
+@layer tokens {
+:root.scene-document { --tip-bg: var(--ink); --tip-ink: var(--bg-panel); }
+}
+
 @layer workspaces {
 .scene-page { overflow: auto; background: var(--desk) var(--desk-tile); }
 /* Headings, fields, disclosures and control tiers come from studio-page.css,

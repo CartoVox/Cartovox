@@ -1,0 +1,43 @@
+/* The app's one tooltip (web/ui-hints.js) on the studio pages that open on
+   their own: City Builder, Tabletop, the Empire Builder and the players'
+   table. The main window draws it from survey-sheet.css; these pages do not
+   load that sheet, so this is the same tip in one rule, read from the
+   page's theme tokens (design-system.css) so it follows light and dark.
+
+   A desktop webview does not show native titles reliably, so on these pages
+   an icon-only tool said nothing on hover (owner, 20 Dec). The pages load
+   ui-hints.js with `data-no-hints` on the body: their notes stay standing
+   where they were designed, and only the tooltip is shared. */
+@layer components {
+  .ui-tip {
+    position: fixed;
+    inset: auto;
+    z-index: 1000;
+    max-width: 300px;
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-left: 2px solid var(--brass);
+    border-radius: 0;
+    background: var(--tip-bg);
+    color: var(--tip-ink);
+    font: 400 var(--text-sm)/1.45 var(--sans);
+    letter-spacing: 0;
+    text-align: left;
+    text-transform: none;
+    white-space: pre-line;
+    box-shadow: var(--shadow-instrument), 0 0 0 1px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(2px);
+    transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+  }
+  .ui-tip.is-visible { opacity: 1; transform: none; }
+  .ui-tip strong { display: block; margin-bottom: 2px; font-weight: 650; }
+  .ui-tip kbd {
+    font: 500 var(--text-xs)/1 var(--mono);
+    padding: 1px var(--space-1);
+    border-radius: 0;
+    background: color-mix(in srgb, var(--shadow-ink) 12%, transparent);
+  }
+}
