@@ -391,6 +391,9 @@ def test_a_base_exception_ends_the_job_failed_and_frees_the_queue(tmp_path):
     assert _wait(lambda: registry.jobs["world_miss"]["status"] == "failed")
     job = registry.jobs["world_miss"]
     assert "precip_raw" in job["error"] and job["current_step"].startswith("Failed")
+    # fail() publishes the status before writing the final checkpoint.
+    # Confirm it releases the gate before testing immediate admission.
+    assert _wait(lambda: registry.gate.occupant() is None)
     payload, status = _launch(registry, "world_next",
                               lambda handle: handle.complete("ok"))
     assert status == 200 and payload["status"] != "queued", payload
