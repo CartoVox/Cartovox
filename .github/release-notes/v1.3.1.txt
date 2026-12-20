@@ -33,9 +33,13 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Shaded Atlas: close-up mountains no longer show a faint polygon pattern, and crests and spurs are sharper.
 - The frame meter (F8) shows times under a millisecond to two decimals.
 - Empire Builder (thanks gibbothicus): grow slime-mold empires on any part of your world from the map's right-click menu, then save the run as Compendium pages and map pins.
-- Slope Detail Curve (thanks gibbothicus): on flat worlds and ringworlds, Tools › Closer maps › Slope detail rebuilds the map with finer ground where it is steep and canyons carved along rivers, and keeps the previous version for a one-click swap back.
+- Slope Detail Curve (thanks gibbothicus): on flat worlds and ringworlds, Tools › Closer maps › Slope detail rebuilds the map with finer ground where it is steep, keeps the usual fine terrain texture, carves tapering valleys along the winding rivers, and keeps the previous version for a one-click swap back.
+- Rearrange the workspace (thanks gibbothicus): move the World map's task strip, key, view controls and toolbar along the top or bottom of the map with F9, from Settings › Customise or the command palette. Your layout is kept across worlds and restarts, and Reset to default layout puts everything back.
 
 ## Fixes
+
+- A click on the map now selects a place; double-click it or press Enter to open its card. Dragging the map never opens anything. This applies to the World map, its pins, and continent, region and disc maps.
+- Fine detail on continent maps builds reliably under the view again and reuses prepared terrain between requests.
 
 - On continent and region maps, a card's or Render Studio's close button is no longer hidden under the World task rail, and the resolution line no longer covers a card docked on the right in small windows.
 
