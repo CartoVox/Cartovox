@@ -5601,8 +5601,10 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   }
   :where(body.create-workspace-ready) #tab-explorer .brief-index-group + .brief-index-group {
     margin-top: 0;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    flex-basis: 400px;
+    /* Share space by label width. The longer Limits and Advanced
+       translations need more than one fifth of this row at 125%. */
+    grid-template-columns: repeat(5, auto);
+    flex-basis: auto;
   }
   :where(body.create-workspace-ready) #tab-explorer .brief-index-heading { grid-column: 1 / -1; }
   :where(body.create-workspace-ready) #tab-explorer .brief-index-tab {
