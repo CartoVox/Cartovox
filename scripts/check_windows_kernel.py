@@ -40,11 +40,13 @@ EXACT_CASES = (
     "exchange1",
     "hydro_valley",
     "hydro_soil_years",
+    "hydro_descent",
 )
 CLOSE_CASES = {
     "weather": (1e-12, 1e-12),
     "hydro_waves": (1e-12, 0.0),
     "hydro_headings": (1e-12, 0.0),
+    "hydro_snow_reflection": (1e-12, 0.0),
     "hydro_soil_aet": (1e-9, 1e-9),
     "hydro_soil_sur": (1e-9, 1e-9),
     "hydro_soil_held": (1e-9, 1e-9),

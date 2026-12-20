@@ -75,6 +75,10 @@ typedef int (*fn_hydro_soil)(const double *, const double *, const double *, con
                              int64_t *, int);
 typedef int (*fn_hydro_headings)(const double *, const double *, const double *, const double *,
                                  int64_t, double *, int);
+typedef int (*fn_hydro_reflect)(const double *, const double *, const double *, int64_t,
+                                int64_t, double *, int);
+typedef int (*fn_hydro_descent)(const int64_t *, int64_t, int64_t, const double *,
+                                const double *, const uint8_t *, int64_t *, int);
 
 static void test_substeps(fn_substeps fn) {
     printf("-- substeps\n");
@@ -388,11 +392,12 @@ static void test_weather(fn_weather fn) {
 }
 
 static void test_hydro(fn_hydro_version vfn, fn_hydro_waves wfn, fn_hydro_valley vwfn,
-                       fn_hydro_soil sbfn, fn_hydro_headings hdfn) {
+                       fn_hydro_soil sbfn, fn_hydro_headings hdfn, fn_hydro_reflect rfn,
+                       fn_hydro_descent dfn) {
     printf("-- hydro\n");
     int version = vfn();
     printf("hydro version %d\n", version);
-    CHECK("hydro version 2", version == 2);
+    CHECK("hydro version 3", version == 3);
     const int counts[] = {2, 4, 8};
 
     {
@@ -565,6 +570,77 @@ static void test_hydro(fn_hydro_version vfn, fn_hydro_waves wfn, fn_hydro_valley
         free(ref);
         free(got);
     }
+
+    {
+        /* PERF-S7c: the snow year's mean reflection, seasons x cells. */
+        enum { SEASONS = 4, N = 32768 };
+        double *snow = calloc((size_t)SEASONS * N, sizeof(double));
+        double *capacity = calloc((size_t)SEASONS * N, sizeof(double));
+        double *initial = calloc(N, sizeof(double));
+        double *ref = calloc((size_t)SEASONS * N, sizeof(double));
+        double *got = calloc((size_t)SEASONS * N, sizeof(double));
+        seed_rng(8181);
+        for (int cell = 0; cell < N; cell++) {
+            initial[cell] = urand() < 0.3 ? 0.0 : 400.0 * urand();
+            for (int season = 0; season < SEASONS; season++) {
+                snow[season * N + cell] = urand() < 0.2 ? 0.0 : 300.0 * urand();
+                capacity[season * N + cell] = urand() < 0.2 ? 0.0 : 350.0 * urand();
+            }
+        }
+        int ok = rfn(snow, capacity, initial, SEASONS, N, ref, 1) == 0;
+        for (int index = 0; index < 3; index++) {
+            memset(got, 0, (size_t)SEASONS * N * sizeof *got);
+            int status = rfn(snow, capacity, initial, SEASONS, N, got, counts[index]);
+            if (status != 0 || memcmp(ref, got, (size_t)SEASONS * N * sizeof *ref) != 0) {
+                printf("snow reflection threads %d mismatch status %d\n", counts[index], status);
+                ok = 0;
+            }
+        }
+        CHECK("hydro snow reflection threads 1/2/4/8 identical", ok);
+        dump_bytes("hydro_snow_reflection", ref, (size_t)SEASONS * N * sizeof *ref);
+        free(snow);
+        free(capacity);
+        free(initial);
+        free(ref);
+        free(got);
+    }
+
+    {
+        /* PERF-S7c: each land cell's steepest-descent receiver, or -1. */
+        enum { DEGREE = 6, N = 65536 };
+        int64_t *neighbours = calloc((size_t)DEGREE * N, sizeof(int64_t));
+        double *distance = calloc((size_t)DEGREE * N, sizeof(double));
+        double *height = calloc(N, sizeof(double));
+        uint8_t *land = calloc(N, sizeof(uint8_t));
+        int64_t *ref = calloc(N, sizeof(int64_t));
+        int64_t *got = calloc(N, sizeof(int64_t));
+        seed_rng(9191);
+        for (int cell = 0; cell < N; cell++) {
+            height[cell] = 3000.0 * urand() - 500.0;
+            land[cell] = height[cell] > 0.0;
+            for (int k = 0; k < DEGREE; k++) {
+                neighbours[k * N + cell] = (int64_t)(urand() * N) % N;
+                distance[k * N + cell] = 5.0 + 60.0 * urand();
+            }
+        }
+        int ok = dfn(neighbours, DEGREE, N, height, distance, land, ref, 1) == 0;
+        for (int index = 0; index < 3; index++) {
+            memset(got, 0, N * sizeof *got);
+            int status = dfn(neighbours, DEGREE, N, height, distance, land, got, counts[index]);
+            if (status != 0 || memcmp(ref, got, N * sizeof *ref) != 0) {
+                printf("descent threads %d mismatch status %d\n", counts[index], status);
+                ok = 0;
+            }
+        }
+        CHECK("hydro descent threads 1/2/4/8 identical", ok);
+        dump_bytes("hydro_descent", ref, N * sizeof *ref);
+        free(neighbours);
+        free(distance);
+        free(height);
+        free(land);
+        free(ref);
+        free(got);
+    }
 }
 
 int main(int argc, char **argv) {
@@ -589,9 +665,11 @@ int main(int argc, char **argv) {
     fn_hydro_valley hvalley = (fn_hydro_valley)sym(lib, "cvx_hydro_valley_width");
     fn_hydro_soil hsoil = (fn_hydro_soil)sym(lib, "cvx_hydro_soil_bucket");
     fn_hydro_headings hhead = (fn_hydro_headings)sym(lib, "cvx_hydro_headings");
+    fn_hydro_reflect hreflect = (fn_hydro_reflect)sym(lib, "cvx_hydro_snow_reflection");
+    fn_hydro_descent hdescent = (fn_hydro_descent)sym(lib, "cvx_hydro_descent");
     if (substeps == NULL || gather == NULL || scatter == NULL || exchange == NULL ||
         weather == NULL || hver == NULL || hwaves == NULL || hvalley == NULL ||
-        hsoil == NULL || hhead == NULL) {
+        hsoil == NULL || hhead == NULL || hreflect == NULL || hdescent == NULL) {
         fprintf(stderr, "missing exported symbol\n");
         return 2;
     }
@@ -599,7 +677,7 @@ int main(int argc, char **argv) {
     test_gather_scatter(gather, scatter);
     test_exchange(exchange);
     test_weather(weather);
-    test_hydro(hver, hwaves, hvalley, hsoil, hhead);
+    test_hydro(hver, hwaves, hvalley, hsoil, hhead, hreflect, hdescent);
     printf("FAILURES %d\n", failures);
     return failures ? 1 : 0;
 }
