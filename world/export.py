@@ -13,6 +13,7 @@ import numpy as np
 
 from .settlement_site import site_cell, site_lonlat
 from .sphere import Grid
+from .windows_safe import replacing
 from .glyph_fallback import needs_fallback, svg_fallback_css
 
 
@@ -304,7 +305,7 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     }
 
     out_path = os.path.join(out_dir, "world_features.geojson")
-    with open(out_path, "w", encoding="utf-8") as f:
+    with replacing(out_path, if_changed=True) as temp, open(temp, "w", encoding="utf-8") as f:
         # Compact: this file is read by machines and ran to twenty megabytes
         # with indentation. The features are unchanged.
         from .manifest import dump_json
@@ -889,7 +890,7 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     svg.append('</svg>')
 
     out_path = os.path.join(vectors_dir, "world_map.svg")
-    with open(out_path, "w", encoding="utf-8") as f:
+    with replacing(out_path, if_changed=True) as temp, open(temp, "w", encoding="utf-8") as f:
         f.write("\n".join(svg))
 
     memo.save()
@@ -904,9 +905,23 @@ def export_vector_bundle(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                           elevation=elevation)
     geojson_path = export_geojson(out_dir, grid, land, hydro, civ, fantasy, settle, names)
 
-    zip_path = os.path.join(out_dir, "vectors_bundle.zip")
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
-        zipf.write(svg_path, os.path.basename(svg_path))
-        zipf.write(geojson_path, os.path.basename(geojson_path))
+    return _package_vectors(out_dir, svg_path, geojson_path)
+
+
+def _package_vectors(out_dir, svg_path, geojson_path):
+    """A changed archive need not change the lines or their lettering."""
+    from .publication_reuse import PublicationReuse, file_hash
+    reuse = PublicationReuse(out_dir, name='vector-bundle')
+    name = "vectors_bundle.zip"
+    zip_path = os.path.join(out_dir, name)
+    members = [(os.path.basename(path), file_hash(path)) for path in (svg_path, geojson_path)]
+    key = reuse.key(members)
+    if all(digest for _, digest in members) and reuse.can_keep(name, key, [name]):
+        return zip_path
+    with replacing(zip_path) as temp, zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED) as zipf:
+        zipf.write(svg_path, members[0][0])
+        zipf.write(geojson_path, members[1][0])
+    reuse.record(name, key, [name])
+    reuse.save()
 
     return zip_path

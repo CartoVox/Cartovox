@@ -69,6 +69,54 @@ def run_products(products, *, inputs=(), cancelled=lambda: False, completed=lamb
         raise CancelledError()
 
 
+def _check_inputs(root):
+    """Inputs to saved-world checks, within one local publication only.
+
+    The Library adds illustration indexes and a display policy. No
+    scientific, market or military check reads those. Include everything
+    else in that document, plus the actual files (including overrides and
+    the separate lore) on either side of the handoff. A replacement, a
+    missing input or a racing read must send us back through validation.
+    """
+    from .freshness import stat_stamp
+    from .manifest import load_json
+    from .publication import FILENAME
+    from .publication_cache import json_digest
+
+    root = Path(root)
+    try:
+        path = root / 'world_summary.json'
+        before = stat_stamp(path)
+        summary = load_json(path)
+        if before != stat_stamp(path) or not isinstance(summary, dict):
+            return None
+        illustrations = ('arms', 'flags', 'city_plans', 'lore_presentation')
+        inputs = {k: v for k, v in summary.items() if k not in illustrations}
+        files = {p.name: stat_stamp(p) for p in root.iterdir()
+                 if p.suffix in ('.json', '.npz', '.geojson')
+                 and p.name not in (FILENAME, 'world.json', 'world_summary.json')}
+        if any(len(stamp) != 4 for stamp in files.values()):
+            return None
+        return root.resolve(), files, json_digest(inputs)
+    except (OSError, ValueError):
+        return None
+
+
+@dataclass
+class LocalChecks:
+    """Never serialized. A restart or a different world always checks afresh."""
+    inputs: tuple | None
+    report: dict
+
+    @classmethod
+    def run(cls, root):
+        from .scientific_validation import publication_checks
+        return cls(_check_inputs(root), publication_checks(root))
+
+    def reusable(self, root):
+        return self.inputs is not None and self.inputs == _check_inputs(root)
+
+
 @dataclass
 class _Session:
     root: str
@@ -76,6 +124,7 @@ class _Session:
     build: str = ''
     checkpoint: Callable | None = None
     cleanup: Callable | None = None
+    checked: LocalChecks | None = None
 
 
 _session = ContextVar('studio_publication', default=None)
@@ -118,7 +167,7 @@ def map_first(directory, relocated=None, *, reporter=None):
                     # cleanup callbacks. Nothing holding arrays is pickled.
                     try:
                         if reporter.completed:
-                            run = _Run(session.build)
+                            run = _Run(session.build, checked=session.checked)
                             reporter.publication("ready", run.build, bool(session.checkpoint))
                             _publish(root, run, session.checkpoint, reporter=reporter)
                             reporter.publication("result", run.state)
@@ -135,12 +184,12 @@ def launch(directory):
     if session and session.build:
         with _lock:
             _reserved.discard(session.build)
-            _start(os.path.realpath(directory), session.checkpoint, session.cleanup)
+            _start(os.path.realpath(directory), session.checkpoint, session.cleanup, checked=session.checked)
             session.build = ''
-            session.checkpoint = session.cleanup = None
+            session.checkpoint = session.cleanup = session.checked = None
 
 
-def open_map(directory, plan, checkpoint, cleanup=None):
+def open_map(directory, plan, checkpoint, cleanup=None, *, checked=None):
     from . import publication
     session = _session.get()
     with _lock:
@@ -148,6 +197,7 @@ def open_map(directory, plan, checkpoint, cleanup=None):
         session.build = publication.map_ready(directory, plan, reserve=reserve)
         session.checkpoint = checkpoint
         session.cleanup = cleanup
+        session.checked = checked
         _reserved.add(session.build)
 
 
@@ -158,6 +208,7 @@ class _Run:
     stop: threading.Event = field(default_factory=threading.Event)
     done: threading.Event = field(default_factory=threading.Event)
     state: str = 'writing'
+    checked: LocalChecks | None = None
 
 
 def _record(root):
@@ -176,7 +227,7 @@ def _pending(root, stamp):
     return row if is_handoff(row) else None
 
 
-def _start(root, checkpoint=None, cleanup=None, *, retry=False):
+def _start(root, checkpoint=None, cleanup=None, *, retry=False, checked=None):
     """Under _lock. An interrupted tail starts from the durable map, not a pickle."""
     run = _active.get(root)
     if run and not run.done.is_set():
@@ -187,6 +238,7 @@ def _start(root, checkpoint=None, cleanup=None, *, retry=False):
     if run and run.build == record['build_id'] and not retry:
         return run
     run = _register(root, record, checkpoint)
+    run.checked = checked
     _queue.submit(_publish, root, run, checkpoint, cleanup)
     return run
 
@@ -336,7 +388,8 @@ def _publish(root, run, checkpoint, cleanup=None, *, reporter=None):
                 raise CancelledError()
             with world_goods(root), world_biomes(root), saved_worker_policy(root), \
                     installed_tongues(specs_from_world_dir(root)):
-                checks = _products(root, current['remaining'], checkpoint, cancelled, completed)
+                options = dict(checked=run.checked) if run.checked else {}
+                checks = _products(root, current['remaining'], checkpoint, cancelled, completed, **options)
         # Never promote an old worker's output over a newer revision.
         if reporter:
             reporter.publication("sealing")
@@ -366,7 +419,7 @@ def _publish(root, run, checkpoint, cleanup=None, *, reporter=None):
         _ended(root, run)
 
 
-def _products(root, plan, checkpoint, cancelled, completed):
+def _products(root, plan, checkpoint, cancelled, completed, *, checked=None):
     from . import city_plans, flags, heraldry, provinces
     from .codex import _write_lore, build_codex_vault
     from .lore_status import ensure_lore_field_status
@@ -404,11 +457,18 @@ def _products(root, plan, checkpoint, cancelled, completed):
 
     def cities():
         if plan['cities']:
+            inputs = dict(names=names, cradles=stats.get('cradles', []),
+                          secondary=stats.get('secondary_centres', []), towns=stats.get('towns', []),
+                          realms=lore.get('realms', []))
+            fields = city_plans.saved_city_fields(root, rivers=False)
+            sites = city_plans.city_sites(**inputs, realm_grid=fields['realm'])
+            # Use the town planner's own window and tributary halo instead
+            # of reconstructing every river on the planet for a few seats.
+            if sites:
+                near = [(site['row'], site['col']) for site in sites]
+                fields['river_reaches'] = city_plans.saved_drawn_rivers(root, fields, near=near)
             updates['city_plans'] = city_plans.build_city_plans(
-                root, names=names, cradles=stats.get('cradles', []),
-                secondary=stats.get('secondary_centres', []), towns=stats.get('towns', []),
-                realms=lore.get('realms', []), fields=city_plans.saved_city_fields(root),
-                seed=int(plan['story_seed']), stop=cancelled)
+                root, **inputs, fields=fields, sites=sites, seed=int(plan['story_seed']), stop=cancelled)
 
     def summary():
         stats.update(updates)
@@ -430,7 +490,7 @@ def _products(root, plan, checkpoint, cancelled, completed):
         build_handbooks(root, stats['lore'], dict(stats))
 
     def checks():
-        reports.append(publication_checks(root))
+        reports.append(checked.report if checked and checked.reusable(root) else publication_checks(root))
 
     products = [
         Product('cities', ('land', 'elevation', 'is_river', 'lake', 'flow_angle_rad', 'canopy', 'realm',

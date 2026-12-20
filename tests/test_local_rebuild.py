@@ -44,7 +44,7 @@ def _ridge_site(world: Path):
     return 90.0 - (row + 0.5) * 180.0 / h, -180.0 + (col + 0.5) * 360.0 / w
 
 
-def _rebuild(built: Path, target: Path, edits, local, *, courses=None, log=None, stats=None):
+def _rebuild(built: Path, target: Path, edits, local, *, courses=None, log=None, stats=None, preview=None):
     """``built`` copied to ``target`` and rebuilt with ``edits``: (world, log,
     the cells the local rebuild widened its footprint by: captured courses and
     the deltas it built).
@@ -70,7 +70,7 @@ def _rebuild(built: Path, target: Path, edits, local, *, courses=None, log=None,
                           lambda *args, **kwargs: courses(find(*args, **kwargs)))
         result = resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
                                            register=False, name_continuity=True,
-                                           log_callback=log.append, local=local)
+                                           log_callback=log.append, local=local, preview_callback=preview)
     if stats is not None:
         stats.update(result or {})
     return target, "\n".join(log), (np.logical_or.reduce(recorded) if recorded else None)
@@ -1758,22 +1758,31 @@ def test_a_second_edit_elsewhere_leaves_the_first_edits_area_as_it_saved_it(worl
 
 def test_live_local_rebuild_prices_goods_once_before_validation(worlds, monkeypatch):
     """Studio must validate a real market reading before it can release the map."""
-    from world import override, publication_work
+    from world import override, publication_work, scientific_validation
 
     target = worlds.root / "live-local"
     reckon = override._reckon_goods
-    calls = []
+    calls, frames, checks = [], [], []
+    validate = scientific_validation.publication_checks
+
+    def recorded_checks(root):
+        checks.append(str(root))
+        return validate(root)
+
+    monkeypatch.setattr(scientific_validation, "publication_checks", recorded_checks)
 
     def recorded(*args, **kwargs):
+        assert frames and frames[0]["stage"] == "relief" and frames[0]["provisional"]
         calls.append(str(args[0]))
         return reckon(*args, **kwargs)
 
     monkeypatch.setattr(override, "_reckon_goods", recorded)
     stats = {}
     with publication_work.map_first(str(target)):
-        _rebuild(worlds.built, target, worlds.edits, True, stats=stats)
+        _rebuild(worlds.built, target, worlds.edits, True, stats=stats, preview=frames.append)
         assert calls == [str(target)]
     assert publication_work.wait(str(target))
+    assert checks == [str(target)]
     assert calls == [str(target)]
     assert stats["rebuilt"] == "local"
 

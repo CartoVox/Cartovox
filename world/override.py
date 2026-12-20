@@ -3941,6 +3941,20 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         if getattr(ctx, "local_influence", None) is not None:
             ctx.local_plate_record = stage_checkpoint.plate_record(out_dir)
         stage_checkpoint.discard(out_dir, keep_terrain=bool(getattr(sim, "terrain_resumed", False)))
+    # A live local edit already has every vector input. Draw alongside
+    # the archive and sheet keys, before pricing the goods
+    # (the deposits read world_features.geojson).
+    def draw_vectors():
+        try:
+            export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
+                                 elevation=elev)
+        except GenerationCancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 - one export, not the world
+            return f"  the vector exports were not written: {type(exc).__name__}: {exc}"
+
+    vectors = _drawn_beside(ctx, draw_vectors) if local_map else draw_vectors
+
     # The numerical archive goes first, before a single map is drawn from it.
     # Every archive-backed request the studio makes while the rest of this
     # rebuild runs -- the relief it redraws at any scale, the dynamic maps,
@@ -3951,7 +3965,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # of existence" as they panned.
     if not resumed:
         _write_simulation_record(ctx, sim)
-
 
     from .transport_facts import write_transport_source
     write_transport_source(out_dir, settle, grid, named)
@@ -4055,13 +4068,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     from .styles import deferred_style_state
     stats["style_render"] = deferred_style_state(o)
     step("writing vector exports")
-    try:
-        export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
-                             elevation=elev)
-    except GenerationCancelled:
-        raise
-    except Exception as exc:  # noqa: BLE001 - one export, not the world
-        step(f"  the vector exports were not written: {type(exc).__name__}: {exc}")
+    warning = vectors()
+    if warning:
+        step(warning)
     if not resumed:
         write_hydrology_graph(o, hyd)
 
@@ -4205,9 +4214,10 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     if early:
         # A local repair needs its existing whole-world fallback before
         # committing. The ordinary path checks in the continuation.
+        verification = None
         if local_map:
-            from .scientific_validation import publication_checks
-            checked = publication_checks(out_dir)
+            verification = publication_work.LocalChecks.run(out_dir)
+            checked = verification.report
             if not checked.get("integrity_passed", checked["passed"]):
                 raise ValueError(publication._validation_failure_message(
                     [row for row in checked["checks"] if row["status"] == "error"]))
@@ -4228,7 +4238,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         publication_work.open_map(o, dict(seed=int(cfg.seed), story_seed=int(story_seed),
             radius=float(cfg.radius_km), cities=bool(cfg.generate_city_maps),
             goods_ready=local_map, held_counts=_held_market_counts(ctx)),
-            cache_simulation, lambda: stage_points.abandon(saved))
+            cache_simulation, lambda: stage_points.abandon(saved), checked=verification)
     else:
         step("verifying the saved world and recording its completed outputs")
         publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json),

@@ -268,3 +268,47 @@ def test_journal_updates_preserve_on_demand_sheet_policy(tmp_path):
     for path in (summary, sheet, journal):
         path.replace(world/path.name)
     assert publication.verify(world)['verified']
+
+
+def test_only_a_live_handoff_with_unchanged_evidence_reuses_checks(tmp_path, monkeypatch):
+    from world import publication_work as work, scientific_validation
+    from world.manifest import atomic_write_json
+
+    root = tmp_path / 'map'
+    map_files(root)
+    monkeypatch.setattr(scientific_validation, 'publication_checks', lambda _: passed())
+    checked = work.LocalChecks.run(root)
+    atomic_write_json(root / 'world_summary.json',
+                      dict(seed=42, arms=[{}], flags=[], city_plans=[{}], lore_presentation={}))
+    assert checked.reusable(root)
+    atomic_write_json(root / 'world_summary.json', dict(seed=42, cradles=[{}]))
+    assert not checked.reusable(root)
+    atomic_write_json(root / 'world_summary.json', dict(seed=42))
+    assert checked.reusable(root)
+    (root / 'hydrology_graph.json').write_text('{}')
+    assert not checked.reusable(root)
+    checked = work.LocalChecks.run(root)
+    (root / 'world_data.npz').unlink()
+    assert not checked.reusable(root)
+
+
+def test_a_vector_bundle_is_only_packed_for_changed_inputs_or_damage(tmp_path, monkeypatch):
+    import zipfile
+    from world.export import _package_vectors
+
+    svg, features = tmp_path / 'map.svg', tmp_path / 'features.geojson'
+    svg.write_bytes(b'<svg/>')
+    features.write_bytes(b'{}')
+    bundle = tmp_path / 'vectors_bundle.zip'
+    _package_vectors(tmp_path, svg, features)
+    with monkeypatch.context() as patch:
+        patch.setattr(zipfile, 'ZipFile', lambda *a, **kw: pytest.fail('repacked an unchanged bundle'))
+        _package_vectors(tmp_path, svg, features)
+    features.write_bytes(b'{"new":true}')
+    _package_vectors(tmp_path, svg, features)
+    with zipfile.ZipFile(bundle) as archive:
+        assert archive.read(features.name) == features.read_bytes()
+    bundle.write_bytes(b'damaged')
+    _package_vectors(tmp_path, svg, features)
+    with zipfile.ZipFile(bundle) as archive:
+        assert archive.read(svg.name) == svg.read_bytes()
