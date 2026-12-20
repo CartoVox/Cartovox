@@ -10,6 +10,7 @@
   #discover .discover-filters[hidden] { display: none; }
   #discover .discover-card details img { max-width: 100%; }
   #discover .discover-picks { margin-block: var(--space-3); }
+  #discover .discover-picks[hidden] { display: none; }
   #discover .discover-picks h2, #discover-selection-title { margin: 0 0 var(--space-2); font: 500 var(--text-lg)/1.2 var(--serif); }
   #discover .discover-pick-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
   #discover .discover-pick { display: flex; align-items: center; gap: var(--space-2); text-align: start; padding: var(--space-1); min-width: 0; background: var(--sheet-2); border: 1px solid var(--rule); border-radius: var(--r-sm); color: var(--ink); cursor: pointer; }
@@ -74,7 +75,9 @@
   #discover .discover-card-pitch { color: var(--ink-2); font-size: var(--text-xs); line-height: 1.45; }
   .discover-card-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); }
   .discover-card-tags span { padding: 1px var(--space-2); border: 1px solid var(--rule); border-radius: var(--r-pill); color: var(--ink-3); font-size: var(--text-2xs); }
+  #discover .discover-card-outcome { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); color: var(--ink-2); font-size: var(--text-xs); }
   #discover .discover-card-time { margin-top: auto; color: var(--ink-3); font: var(--text-2xs)/1.3 var(--mono); }
+  #discover .discover-reset:disabled { opacity: .55; cursor: default; }
   .discover-rarity { --rarity-ink: var(--ink-3); display: inline-block; padding: 1px var(--space-2); border: 1px solid var(--rarity-ink); border-radius: var(--r-pill); color: var(--rarity-ink); font: 600 var(--text-2xs)/1.4 var(--sans); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
   :is(.discover-card, .discover-rarity)[data-rarity="uncommon"] { --rarity-ink: var(--ok); }
   :is(.discover-card, .discover-rarity)[data-rarity="rare"] { --rarity-ink: var(--info); }

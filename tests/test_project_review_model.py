@@ -74,3 +74,17 @@ def test_partial_and_stale_continuity_never_become_clear_and_accepted_stays_sett
       assert.equal(report.items[1].target.scene,2);assert.equal(report.items[2].label,'Missing map');
       assert.ok(!JSON.stringify(report).includes('f2'));
     ''')
+
+
+def test_plausibility_keeps_notes_optional_and_errors_as_blockers():
+    run('''
+      const report=model.plausibility({checks:[
+        {id:'climate.ice', title:'Ice where it is warm', status:'error', summary:'Warm ice'},
+        {id:'climate.note', title:'Rain without a source', status:'note', summary:'Check the coast'},
+        {id:'climate.ok', title:'Seasons in order', status:'pass', summary:'Fine'}]});
+      assert.equal(report.items.length,2);
+      assert.equal(report.items[0].blocker,true);
+      assert.equal(report.items[0].optional,false);
+      assert.equal(report.items[1].optional,true);
+      assert.throws(()=>model.plausibility({}),/unavailable/);
+    ''')

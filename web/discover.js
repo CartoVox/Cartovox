@@ -21,6 +21,9 @@
 
   const ASSETS = '/assets/discover/';
   const RARITIES = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
+  /* The kinds that stay on the first filter row. The rest wait under More
+     filters, and a chosen extra kind stays in sight so it can be cleared. */
+  const PRIMARY_TAGS = ['continents', 'islands', 'ice', 'desert', 'mountains', 'ocean'];
 
   /* Each collection's picture is its most telling member, never a world
      another collection's picture could share. */
@@ -148,6 +151,7 @@
     const filters = { tags: new Set(), rarity: '' };
     let shelf = 'world';
     let collection = null;
+    let moreFilters = false;
     let detailOpener = null;
     const shelves = {world: 'Worlds', region: 'Regions', disc: 'Disc worlds', flat: 'Flat, ring and doughnut worlds',
       city: 'Cities', dungeon: 'Dungeons', ship: 'Ships', scene: 'Scenes', tabletop: 'Tabletop',
@@ -194,13 +198,41 @@
     function renderFilters() {
       const tags = [...new Set((catalogue?.worlds || []).flatMap(world => world.tags || []))]
         .sort((a, b) => tagLabel(a).localeCompare(tagLabel(b)));
-      node('discover-tags').innerHTML = tags.map(tag => `<button type="button" class="discover-tag"
+      const shown = tags.filter(tag => moreFilters || PRIMARY_TAGS.includes(tag) || filters.tags.has(tag));
+      node('discover-tags').innerHTML = shown.map(tag => `<button type="button" class="discover-tag"
         data-tip="${esc(t('Filter the world list by {name}.', {name: tagLabel(tag)}))}"
         data-discover-tag="${esc(tag)}" aria-pressed="${filters.tags.has(tag)}">${esc(tagLabel(tag))}</button>`).join('');
+      const more = node('discover-more-filters');
+      if (more) {
+        const extra = tags.filter(tag => !PRIMARY_TAGS.includes(tag)).length;
+        more.hidden = extra === 0;
+        more.setAttribute('aria-expanded', String(moreFilters));
+        more.textContent = moreFilters ? t('Fewer filters') : t('More filters');
+      }
       const rarity = node('discover-rarity');
       rarity.innerHTML = [`<option value="">${esc(t('Any rarity'))}</option>`]
         .concat(RARITIES.map(value => `<option value="${value}" ${filters.rarity === value ? 'selected' : ''}>${
           esc(rarityLabel(value))}</option>`)).join('');
+    }
+
+    function outcomeLines(row) {
+      if (!row.kind || row.kind === 'world' || row.kind === 'region' || row.kind === 'disc'
+          || row.kind === 'flat' || row.kind === 'ship' || row.kind === 'dungeon') {
+        return [t('Builds locally'), t('Creates a new project')];
+      }
+      if (row.kind === 'city') return [t('Opens immediately'), t('Does not create a new project')];
+      if (row.kind === 'style') return [t('Opens immediately'), t('Uses the open world')];
+      return [t('Opens immediately'), t('Needs a saved world')];
+    }
+
+    function picksActive() {
+      const query = node('discover-search')?.value.trim();
+      return Boolean(query || collection || filters.tags.size || filters.rarity);
+    }
+
+    function syncPicks() {
+      const hide = picksActive();
+      for (const section of doc.querySelectorAll('#discover .discover-picks')) section.hidden = hide;
     }
 
     function cardHtml(world) {
@@ -213,6 +245,7 @@
           ${world.credit ? `<span>${esc(t('Shared by {name}', {name:world.credit}))}</span>` : ''}
           <span class="discover-card-pitch" data-i18n-ignore>${esc(t(world.pitch))}</span>
           <span class="discover-card-tags">${(world.tags || []).map(tag => `<span>${esc(tagLabel(tag))}</span>`).join('')}</span>
+          <span class="discover-card-outcome">${outcomeLines(world).map(line => `<span>${esc(line)}</span>`).join('')}</span>
           <span class="discover-card-time">${esc(timeText(world.estimate))}</span>
         </span>
       </button></li>`;
@@ -233,6 +266,7 @@
         <div class="discover-card-body"><strong>${esc(t(row.name))}</strong><p>${esc(t(row.pitch))}</p>
           ${row.credit ? `<span>${esc(t('Shared by {name}', {name:row.credit}))}</span>` : ''}
           ${row.special ? `<p>${esc(t(row.special))}</p>` : ''}
+          <span class="discover-card-outcome">${outcomeLines(row).map(line => `<span>${esc(line)}</span>`).join('')}</span>
           ${previews ? `<details><summary>${esc(t('Pictures'))}</summary>${previews}</details>` : ''}
           <div class="discover-card-actions">
             ${needsWorld ? `<p>${esc(t('Open a saved world first.'))}</p>` : ''}
@@ -464,6 +498,7 @@
         node('discover-selection-title').textContent = collection ? t(collection.title) : t('Search results');
         node('discover-empty').hidden = true;
         setStatus(query ? t('Matches ({count})', {count: rows.length}) : '');
+        syncPicks();
         return;
       }
       setStatus('');
@@ -478,7 +513,8 @@
       // A narrowed shelf says how to see every world again beside its count,
       // not only once nothing at all is left.
       const reset = node('discover-reset');
-      if (reset) reset.hidden = !filters.tags.size && !filters.rarity;
+      if (reset) reset.disabled = !filters.tags.size && !filters.rarity;
+      syncPicks();
     }
 
     function render() {
@@ -508,6 +544,9 @@
 
     function facts(world) {
       const rows = [
+        [t('Opens'), t('A new world in your Library')],
+        [t('Builds'), t('On this computer')],
+        [t('Project'), t('Creates a new project')],
         [t('Build time'), timeText(world.estimate)],
         [t('Disk'), diskText(world.estimate)],
         [t('Detail'), world.tier === 'sketch' ? t('Sketch') : world.tier === 'full' ? t('Full') : t('Quick')],
@@ -698,7 +737,7 @@
         const value = tag.dataset.discoverTag;
         if (filters.tags.has(value)) filters.tags.delete(value); else filters.tags.add(value);
         tag.setAttribute('aria-pressed', String(filters.tags.has(value)));
-        renderGrid();
+        render();
         return;
       }
       const card = event.target.closest?.('[data-discover-open]');
@@ -721,12 +760,16 @@
       listen(doc, 'cartovox:style-pack-changed', refreshStyle);
       listen(node('tab-discover'), 'click', onClick);
       listen(node('discover-search'), 'input', () => {
-        if (collection) { collection = null; renderPicks(); }
-        if (catalogue) { renderShelves(); renderGrid(); }
+        if (collection) collection = null;
+        if (catalogue) render();
+      });
+      listen(node('discover-more-filters'), 'click', () => {
+        moreFilters = !moreFilters;
+        renderFilters();
       });
       listen(node('discover-rarity'), 'change', event => {
         filters.rarity = event.target.value;
-        renderGrid();
+        render();
       });
       listen(node('discover-build'), 'click', () => build());
       listen(node('discover-detail-close'), 'click', closeDetail);

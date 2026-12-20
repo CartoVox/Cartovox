@@ -8,9 +8,9 @@
   'use strict';
   const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values) ?? key;
   const REGION_STEPS = [
-    {title:'Find your patch of ground', text:'Pick a centre on the world map. Set the lens radius, then choose Open as working map.', action:'region-pick', label:'Choose on the map'},
-    {title:'Give the adventure a shape', text:'Keep local pins, routes and notes in a working map. Refine or sculpt its ground, then save.', action:'region-edit', label:'Open working maps'},
-    {title:'Bring it to the table', text:'Make an illustrated hex map, or choose a saved working-map reference for a VTT bundle. Review the region and scale before downloading.', action:'region-export', label:'Prepare a play map'},
+    {title:'Find your patch of ground', text:'Pick a centre on the world map. Set the lens radius, then choose Open as working map.', action:'region-pick', label:'Choose on the map', cost:'Opens the map. Uses this world’s saved maps.'},
+    {title:'Give the adventure a shape', text:'Keep local pins, routes and notes in a working map. Refine or sculpt its ground, then save.', action:'region-edit', label:'Open working maps', cost:'Opens working maps. Uses this world’s saved maps.'},
+    {title:'Bring it to the table', text:'Make an illustrated hex map, or choose a saved working-map reference for a VTT bundle. Review the region and scale before downloading.', action:'region-export', label:'Prepare a play map', cost:'Opens export. Uses this world’s saved maps.'},
   ];
   /* For the table was one route, a playable region, so a town, a furnished
      room or tonight's session had no way in from Make (hands-on report,
@@ -20,18 +20,18 @@
   const TABLE_ROUTES = [
     {id:'region', title:'A playable region', note:'Take one corner of the world from a place to explore to a map you can play.', steps:REGION_STEPS},
     {id:'town', title:'Make a town', note:'Grow a town from its own ground, then play it as a scene.', steps:[
-      {title:'Plan the town', text:'The city builder grows streets, plots and buildings on the town’s own ground, rivers and roads. Open the town from the map, or start a blank one.', action:'town-plan', label:'Open the city builder'},
-      {title:'Make it a scene', text:'Save the plan as a scene to add labels, interiors and hotspots in Scene Studio.', action:'scene-library', label:'Open Scene Studio'},
-      {title:'Play it', text:'Choose the saved scene at the table for tokens, dice and fog.', action:'table-open', label:'Open tabletop'},
+      {title:'Plan the town', text:'The city builder grows streets, plots and buildings on the town’s own ground, rivers and roads. Open the town from the map, or start a blank one.', action:'town-plan', label:'Open the city builder', cost:'Opens the city builder. Uses this world’s saved maps.'},
+      {title:'Make it a scene', text:'Save the plan as a scene to add labels, interiors and hotspots in Scene Studio.', action:'scene-library', label:'Open Scene Studio', cost:'Opens Scene Studio. Uses this world’s saved maps.'},
+      {title:'Play it', text:'Choose the saved scene at the table for tokens, dice and fog.', action:'table-open', label:'Open tabletop', cost:'Opens tabletop. Uses this world’s saved maps.'},
     ]},
     {id:'room', title:'Furnish a room or draw an encounter', note:'Draw one room, cave or battlefield at the scale you play it.', steps:[
-      {title:'Start the scene', text:'Set up a blank scene in feet or metres, or bring a map image of your own.', action:'scene-new', label:'Set up a blank scene'},
-      {title:'Furnish it', text:'Add walls, doors and named furniture. The isometric view raises them.', action:'scene-library', label:'Open Scene Studio'},
-      {title:'Play it', text:'Choose the scene at the table for tokens, dice and fog.', action:'table-open', label:'Open tabletop'},
+      {title:'Start the scene', text:'Set up a blank scene in feet or metres, or bring a map image of your own.', action:'scene-new', label:'Set up a blank scene', cost:'Opens Scene Studio. Uses this world’s saved maps.'},
+      {title:'Furnish it', text:'Add walls, doors and named furniture. The isometric view raises them.', action:'scene-library', label:'Open Scene Studio', cost:'Opens Scene Studio. Uses this world’s saved maps.'},
+      {title:'Play it', text:'Choose the scene at the table for tokens, dice and fog.', action:'table-open', label:'Open tabletop', cost:'Opens tabletop. Uses this world’s saved maps.'},
     ]},
     {id:'session', title:'Run tonight’s session', note:'Keep the party’s journey in Campaign and run each scene at the table.', steps:[
-      {title:'Plan the session', text:'Campaign keeps the party, journeys, hooks and the player-safe map.', action:'campaign-open', label:'Open Campaign'},
-      {title:'Set the table', text:'Choose a saved scene, place tokens and reveal only what the players should see.', action:'table-open', label:'Open tabletop'},
+      {title:'Plan the session', text:'Campaign keeps the party, journeys, hooks and the player-safe map.', action:'campaign-open', label:'Open Campaign', cost:'Opens Campaign. Uses this world’s saved maps.'},
+      {title:'Set the table', text:'Choose a saved scene, place tokens and reveal only what the players should see.', action:'table-open', label:'Open tabletop', cost:'Opens tabletop. Uses this world’s saved maps.'},
     ]},
   ];
   const GUIDES = [
@@ -40,15 +40,15 @@
       routes:TABLE_ROUTES},
     {id:'chapter', title:'For the book', subtitle:'Maps inside a chapter', icon:'i-book',
       note:'Let a map sit beside the words, with its own caption and a place on the page.', steps:[
-        {title:'Open the chapter', text:'Choose or create a book and chapter in the writing desk. Your existing draft stays with its chapter.', action:'chapter-open', label:'Open writing desk'},
-        {title:'Put a map on the page', text:'Place the cursor and choose a saved map or city plan. Set its caption and placement in the dialog, or edit the inserted map reference in a Markdown chapter.', action:'chapter-map', label:'Choose a chapter map'},
-        {title:'Read it as a book', text:'Review the pages, then choose Print / PDF or another book format from Export.', action:'chapter-read', label:'Read the book', secondary:[{action:'chapter-export',label:'Book export formats'}]},
+        {title:'Open the chapter', text:'Choose or create a book and chapter in the writing desk. Your existing draft stays with its chapter.', action:'chapter-open', label:'Open writing desk', cost:'Opens the writing desk. Uses this world’s saved books.'},
+        {title:'Put a map on the page', text:'Place the cursor and choose a saved map or city plan. Set its caption and placement in the dialog, or edit the inserted map reference in a Markdown chapter.', action:'chapter-map', label:'Choose a chapter map', cost:'Opens the writing desk. Uses this world’s saved maps.'},
+        {title:'Read it as a book', text:'Review the pages, then choose Print / PDF or another book format from Export.', action:'chapter-read', label:'Read the book', cost:'Opens the book preview. Uses this world’s saved books.', secondary:[{action:'chapter-export',label:'Book export formats'}]},
       ]},
     {id:'artwork', title:'For sharing', subtitle:'A finished map', icon:'i-export',
       note:'Compose a map with a point of view, then take the finished artwork with you.', steps:[
-        {title:'Find the map’s character', text:'Compare illustrated art directions and adjust terrain, water and ink in Render Studio.', action:'artwork-look', label:'Choose the look'},
-        {title:'Make it yours', text:'Add titles, captions, symbols and other artwork. Existing custom details stay editable.', action:'artwork-edit', label:'Arrange the artwork'},
-        {title:'Preview, then export', text:'Check the composition and output sizes. Create a render bundle, then download its finished files.', action:'artwork-export', label:'Preview & export', secondary:[{action:'atlas-export',label:'Or bind an atlas PDF'}, {action:'sea-chart',label:'Sea chart poster'}]},
+        {title:'Find the map’s character', text:'Compare illustrated art directions and adjust terrain, water and ink in Render Studio.', action:'artwork-look', label:'Choose the look', cost:'Opens Render Studio. Uses this world’s saved maps.'},
+        {title:'Make it yours', text:'Add titles, captions, symbols and other artwork. Existing custom details stay editable.', action:'artwork-edit', label:'Arrange the artwork', cost:'Opens Render Studio. Uses this world’s saved maps.'},
+        {title:'Preview, then export', text:'Check the composition and output sizes. Create a render bundle, then download its finished files.', action:'artwork-export', label:'Preview & export', cost:'Opens export. Uses this world’s saved maps.', secondary:[{action:'atlas-export',label:'Or bind an atlas PDF'}, {action:'sea-chart',label:'Sea chart poster'}]},
       ]},
   ];
   const stepsOf = guide => [guide.steps, ...(guide.routes || []).map(route => route.steps)].flat();
@@ -68,7 +68,47 @@
     const surface = () => doc.getElementById('make-guides');
     const visible = () => doc.getElementById('tab-make').classList.contains('active');
     let selected = 'region', route = 'region', world = null, generation = 0, busy = false, initialized = false;
+    let followed = null;
     const listeners = [];
+    const PROGRESS_KEY = 'cartovox.makeGuideProgress.v1';
+    function readProgress() {
+      try { return JSON.parse(doc.defaultView?.localStorage?.getItem(PROGRESS_KEY) || '{}') || {}; }
+      catch { return {}; }
+    }
+    function writeProgress(value) {
+      try { doc.defaultView?.localStorage?.setItem(PROGRESS_KEY, JSON.stringify(value)); }
+      catch { /* A private window may refuse storage; the guide still opens. */ }
+    }
+    function worldProgress(worldId) {
+      const all = readProgress();
+      return all[worldId] || {guide: selected, route, done: []};
+    }
+    function saveWorldProgress(worldId, patch) {
+      if (!worldId) return;
+      const all = readProgress();
+      all[worldId] = {...worldProgress(worldId), ...patch};
+      writeProgress(all);
+    }
+    function hideReturn() {
+      const strip = doc.getElementById('make-guide-return');
+      if (strip) strip.hidden = true;
+      doc.body?.classList?.remove('has-make-guide-return');
+    }
+    function showReturn(action) {
+      const strip = doc.getElementById('make-guide-return');
+      const text = doc.getElementById('make-guide-return-text');
+      if (!strip || !text) return;
+      const guide = GUIDES.find(row => row.id === selected);
+      const chosen = guide?.routes?.find(row => row.id === route) || guide?.routes?.[0] || null;
+      const steps = chosen ? chosen.steps : guide?.steps || [];
+      const index = Math.max(0, steps.findIndex(step => step.action === action || (step.secondary || []).some(link => link.action === action)));
+      text.textContent = t('Step {step} of {total}', {step: index + 1, total: steps.length || 1});
+      strip.hidden = false;
+      doc.body?.classList?.add('has-make-guide-return');
+      if (doc.body?.style && strip.getBoundingClientRect) {
+        doc.body.style.setProperty('--guide-return-h', `${Math.ceil(strip.getBoundingClientRect().height)}px`);
+      }
+    }
     function listen(target, type, handler) { target?.addEventListener(type, handler); if (target) listeners.push([target,type,handler]); }
     /* The world the author chose. The app's quiet reopen of the last one
        at launch is not a choice (app-library.js quietWorldId): the world
@@ -83,7 +123,9 @@
       const chosen = guide.routes?.find(row => row.id === route) || guide.routes?.[0] || null;
       node('world').textContent = (world && state.activeWorldData?.name) || t('Start with a saved world');
       node('prerequisite').hidden = Boolean(world);
-      node('intro').textContent = [t('Guides for a book, a game or a finished map.'), t(chosen ? chosen.note : guide.note)].join(' ');
+      node('intro').textContent = t(chosen ? chosen.note : guide.note);
+      const purpose = doc.getElementById('make-purpose');
+      if (purpose) purpose.textContent = t('Guides for a book, a game or a finished map.');
       for (const button of node('choices').querySelectorAll('[data-make-guide]')) {
         button.setAttribute('aria-pressed', String(button.dataset.makeGuide === selected));
       }
@@ -93,9 +135,13 @@
         routes.innerHTML = (guide.routes || []).map(row => `<button type="button" class="make-route" data-tip="${esc(t(row.note))}" data-make-route="${row.id}"
           aria-pressed="${row.id === chosen.id}">${esc(t(row.title))}</button>`).join('');
       }
+      const done = new Set(world ? worldProgress(world).done || [] : []);
       node('steps').innerHTML = (chosen ? chosen.steps : guide.steps).map((step, index) => `<li>
         <span class="make-step-number" aria-hidden="true">0${index + 1}</span>
-        <div><h3>${esc(t(step.title))}</h3><p>${esc(t(step.text))}</p><div class="make-step-actions">
+        <div><h3>${esc(t(step.title))}</h3><p>${esc(t(step.text))}</p>
+        ${step.cost ? `<p class="make-step-cost">${esc(t(step.cost))}</p>` : ''}
+        ${done.has(step.action) ? `<p class="make-step-done">${esc(t('Done'))}</p>` : ''}
+        <div class="make-step-actions">
         <button type="button" class="btn btn-ghost btn-sm" data-tip="${esc(t(step.text))}" data-make-action="${step.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(step.label))} <span aria-hidden="true">↗</span></button>
         ${(step.secondary || []).map(link => `<button type="button" class="text-btn" data-make-action="${link.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(link.label))}</button>`).join('')}
         </div></div></li>`).join('');
@@ -119,6 +165,12 @@
       if (tabId !== 'make') return;
       followFocus();
       generation += 1; busy = false; world = chosenWorld();
+      if (world) {
+        const saved = worldProgress(world);
+        if (GUIDES.some(row => row.id === saved.guide)) { selected = saved.guide; picked = true; }
+        if (saved.route) route = saved.route;
+      }
+      hideReturn();
       node('notice').textContent = ''; render();
     }
     async function follow(action) {
@@ -139,6 +191,13 @@
         if (requiresWorld && worldId !== state.activeWorldId) throw Error(t('The active world changed. Reopen Make.'));
         handingOff = true;
         await openTarget(action, worldId, () => token === generation);
+        if (token === generation) {
+          const done = new Set(worldProgress(worldId).done || []);
+          done.add(action);
+          saveWorldProgress(worldId, {guide: selected, route, done: [...done]});
+          followed = {action, worldId};
+          showReturn(action);
+        }
       } catch (error) {
         if (token === generation && error.name !== 'AbortError') {
           // A failed handoff returns to its guide. An unrelated navigation
@@ -158,14 +217,19 @@
         ${illustration(guide.id)}<span>${esc(t(guide.title))}</span><small>${esc(t(guide.subtitle))}</small></button>`).join('');
       listen(surface(), 'click', event => {
         const choice = event.target.closest('[data-make-guide]');
-        if (choice && !busy) { selected = choice.dataset.makeGuide; picked = true; node('notice').textContent = ''; render(); }
+        if (choice && !busy) { selected = choice.dataset.makeGuide; picked = true; if (world) saveWorldProgress(world, {guide: selected, route}); node('notice').textContent = ''; render(); }
         const chosen = event.target.closest('[data-make-route]');
-        if (chosen && !busy) { route = chosen.dataset.makeRoute; node('notice').textContent = ''; render(); }
+        if (chosen && !busy) { route = chosen.dataset.makeRoute; if (world) saveWorldProgress(world, {guide: selected, route}); node('notice').textContent = ''; render(); }
         const action = event.target.closest('[data-make-action]');
         if (action) return follow(action.dataset.makeAction);
       });
       // The choices are drawn once, often before the reader's language has
       // loaded, so they say their words again when it arrives or changes.
+      listen(doc.getElementById('make-guide-return-back'), 'click', async () => {
+        hideReturn();
+        followed = null;
+        await openWorkspace();
+      });
       listen(doc.defaultView, 'atlas:interface-language-changed', () => {
         for (const button of node('choices').querySelectorAll('[data-make-guide]')) {
           const guide = GUIDES.find(row => row.id === button.dataset.makeGuide);

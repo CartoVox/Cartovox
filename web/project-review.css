@@ -14,7 +14,8 @@
 #project-review h2 { font: 500 var(--text-2xl)/1.15 var(--serif); margin: var(--space-1) 0; }
 #project-review .eyebrow { font-size: var(--text-xs); color: var(--ink-3); }
 #project-review .review-intro { color: var(--ink-2); font: italic var(--text-sm)/1.4 var(--serif); margin: var(--space-1) 0 var(--space-4); }
-#review-sources { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+#project-review .review-checked { margin: var(--space-1) 0 0; color: var(--ink-3); font-size: var(--text-xs); }
+#review-sources { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); }
 #project-review .review-source {
   --thread-color: var(--info);
   display: flex; align-items: center; gap: var(--space-2); text-align: left; min-width: 0;
@@ -23,7 +24,8 @@
 }
 #project-review .review-source:nth-child(2) { --thread-color: var(--accent); }
 #project-review .review-source:nth-child(3) { --thread-color: var(--success); }
-#project-review .review-source:nth-child(4) { --thread-color: var(--ink-2); }
+#project-review .review-source:nth-child(4) { --thread-color: var(--warning); }
+#project-review .review-source:nth-child(5) { --thread-color: var(--ink-2); }
 #project-review .review-source[aria-pressed="true"] { background: color-mix(in srgb, var(--thread-color) 12%, var(--sheet)); border-bottom-color: var(--thread-color); }
 #project-review .review-source .icon { width: 25px; height: 25px; flex-shrink: 0; color: var(--thread-color); transform: rotate(-6deg); }
 #project-review .review-source small { display: block; font: var(--text-xs)/1.4 var(--sans); color: var(--ink-3); }
@@ -35,6 +37,7 @@
 #project-review .review-scroll { min-height: 0; overflow: auto; border-top: 1px solid var(--rule); }
 #project-review .review-item { display: flex; gap: var(--space-4); align-items: center; padding: var(--space-3) 0; border-bottom: 1px solid var(--rule); }
 #project-review .review-item-copy { flex: 1; min-width: 0; }
+#project-review .review-item-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); flex-shrink: 0; }
 #project-review .review-item h3 { font: 550 var(--text-base)/1.35 var(--sans); margin: var(--space-1) 0; overflow-wrap: anywhere; }
 #project-review .review-item p { margin: 0; color: var(--ink-2); font-size: var(--text-xs); overflow-wrap: anywhere; }
 #project-review .review-item .btn { flex-shrink: 0; }
@@ -44,6 +47,9 @@
 #review-pagination { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-2); }
 #project-review [hidden] { display: none; }
 .name-review-selection { border-left: 2px solid var(--info); padding-left: var(--space-3); margin-bottom: var(--space-4); }
+@media (max-width: 1099px) {
+  #review-sources { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 620px) {
   #project-review { width: calc(100vw - var(--space-3)); max-height: calc(100dvh - var(--space-3)); padding: var(--space-3); }
   #review-sources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -53,5 +59,6 @@
   #review-reload { margin-left: auto; }
   #project-review .review-item { display: block; }
   #project-review .review-item .btn { margin-top: var(--space-2); }
+  #project-review .review-item-actions { margin-top: var(--space-2); }
 }
 }

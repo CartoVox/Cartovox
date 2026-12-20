@@ -28,6 +28,7 @@ def run(body):
       const ok=value=>({ok:true,json:async()=>value});
       const fixture=url=>url.endsWith('/plates') ? {atlas_freshness_by_lettering:{named:{plates:[]},unlabelled:{plates:[]}}}
         : url.endsWith('/names') ? {registry:{records:[]}} : url.endsWith('/manuscript') ? {books:[]}
+        : url.endsWith('/climate-plausibility') ? {checks:[]}
         : {lore:{author_questions:[{id:'q1',question:'Who rules?'}]}};
       const controller=create({document:{getElementById:node},state,model,fetch:(...args)=>request(...args),
         escapeHtml:String,flush:()=>flush(),openTarget:async(...args)=>targets.push(args)});

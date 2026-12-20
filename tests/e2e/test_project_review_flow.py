@@ -49,7 +49,10 @@ def test_review_to_sheet_name_answer_and_exact_manuscript_reference(atlas_page, 
     labels = page.locator('#review-results .eyebrow').all_text_contents()
     assert [label.split(' · ')[0] for label in labels[:2]] == ['Blocker', 'Blocker']
     assert 'Blocker' not in labels[2]
+    expect(page.locator('#review-checked')).to_contain_text('Last checked')
+    expect(page.locator('[data-review-source="plausibility"]')).to_be_visible()
     expect(page.locator('[data-review-source="questions"]')).to_contain_text('1 item')
+    expect(page.locator('#review-results .review-item').first.locator('[data-review-recheck]')).to_be_visible()
     assert page.locator('#project-review').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     assert page.locator('#project-review').bounding_box()['height'] <= atlas_page.viewport['height']
     page.keyboard.press('Escape'); expect(opener).to_be_focused()
@@ -58,8 +61,15 @@ def test_review_to_sheet_name_answer_and_exact_manuscript_reference(atlas_page, 
     page.locator('#review-search').fill('unverified')
     page.locator('[data-review-item]').first.click()
     expect(page.locator('#project-review')).not_to_be_visible()
+    expect(page.locator('#review-return')).to_be_visible()
+    strip = page.locator('#review-return').bounding_box()
+    assert strip['width'] > 200 and strip['x'] >= 60
     expect(page.locator('#atlas-sheet-status')).to_contain_text('Unverified')
     expect(page.locator('#atlas-sheet-status')).to_be_focused()
+    page.locator('#review-return-back').click()
+    expect(page.locator('#project-review')).to_be_visible()
+    expect(page.locator('#review-search')).to_have_value('unverified')
+    page.keyboard.press('Escape')
     open_review(page)
     page.locator('[data-review-source="naming"]').click()
     page.locator('#review-search').fill('A name to review')

@@ -812,7 +812,7 @@
           <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Search">Search</span>
         </button>
         <button type="button" id="review-open" class="app-settings-launcher" aria-haspopup="dialog"
-                aria-controls="project-review" title="Review this world’s sheets, names, continuity and open questions" data-i18n-attrs="title">
+                aria-controls="project-review" title="Review this world’s sheets, names, continuity, plausibility and open questions" data-i18n-attrs="title">
           <svg class="icon" aria-hidden="true"><use href="#i-review"/></svg><span data-i18n="Review world">Review world</span>
         </button>
         <button type="button" id="app-settings-launcher" class="app-settings-launcher"
@@ -1070,6 +1070,14 @@
 
     <!-- ====================================================== Main ==== -->
     <main class="main-content" id="main-content" tabindex="-1">
+  <div id="make-guide-return" class="guide-return-strip" hidden>
+    <p id="make-guide-return-text"></p>
+    <button type="button" id="make-guide-return-back" class="btn btn-ghost btn-sm" data-i18n="Return to guide" data-i18n-attrs="title" title="Go back to the Make guide for the next step.">Return to guide</button>
+  </div>
+  <div id="review-return" class="guide-return-strip" hidden>
+    <p id="review-return-text" data-i18n="You left Project review to follow this finding.">You left Project review to follow this finding.</p>
+    <button type="button" id="review-return-back" class="btn btn-ghost btn-sm" data-i18n="Return to review" data-i18n-attrs="title" title="Reopen Project review on the same finding.">Return to review</button>
+  </div>
 
       <!-- -------------------------------------------------- Create ---- -->
       <section id="tab-explorer" class="tab-view"
@@ -11376,7 +11384,7 @@
       </dialog>
       <section id="tab-make" class="tab-view" aria-labelledby="make-heading">
         <div id="make-guides">
-          <header class="make-head"><div><h1 id="make-heading" data-i18n="Make something of your world">Make something of your world</h1><p id="make-world"></p></div></header>
+          <header class="make-head"><div><h1 id="make-heading" data-i18n="Make something of your world">Make something of your world</h1><p id="make-purpose" data-i18n="Guides for a book, a game or a finished map.">Guides for a book, a game or a finished map.</p><p id="make-world"></p></div></header>
           <div id="make-choices" role="group" aria-label="Choose what to make" data-i18n-attrs="aria-label"></div>
           <div class="make-body">
             <div class="make-context">
@@ -11422,14 +11430,6 @@
             <p id="discover-world-intro" data-i18n="Hand-picked worlds, cities, dungeons, ships, scenes, tabletops and style packs that show what CartoVox can make. Each one is a recipe that makes the same thing on this computer, ready to explore and change.">Hand-picked worlds, cities, dungeons, ships, scenes, tabletops and style packs that show what CartoVox can make. Each one is a recipe that makes the same thing on this computer, ready to explore and change.</p>
             <p id="discover-stale" class="discover-stale" hidden data-i18n="These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.">These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.</p>
           </header>
-          <section class="discover-picks" aria-labelledby="discover-featured-title">
-            <h2 id="discover-featured-title" data-i18n="Featured today">Featured today</h2>
-            <div id="discover-featured" class="discover-pick-row"></div>
-          </section>
-          <section class="discover-picks" aria-labelledby="discover-collections-title">
-            <h2 id="discover-collections-title" data-i18n="Curated collections">Curated collections</h2>
-            <div id="discover-collections" class="discover-pick-row"></div>
-          </section>
           <!-- Every shelf is a tab in sight (arrow keys move between them,
                modal-focus.js); the search at the top reaches all shelves. -->
           <div class="discover-shelf-bar">
@@ -11437,10 +11437,11 @@
           </div>
           <div class="discover-filters">
             <div class="discover-filter-group"><span class="discover-filter-label" aria-hidden="true" data-i18n="Kind">Kind</span>
-              <div id="discover-tags" class="discover-tags" role="group" aria-label="Show worlds with" data-i18n-attrs="aria-label"></div></div>
+              <div id="discover-tags" class="discover-tags" role="group" aria-label="Show worlds with" data-i18n-attrs="aria-label"></div>
+              <button type="button" id="discover-more-filters" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="discover-tags" data-i18n="More filters" data-i18n-attrs="title" title="Show the rest of the kind filters.">More filters</button></div>
             <label class="discover-rarity-filter"><span data-i18n="Rarity">Rarity</span> <select id="discover-rarity" aria-controls="discover-grid" data-i18n-attrs="title" title="Show Discover worlds matching the selected rarity."></select></label>
             <span id="discover-count" class="discover-count" role="status" aria-live="polite"></span>
-            <button type="button" id="discover-reset" class="text-btn discover-reset" hidden data-i18n="Clear filters">Clear filters</button>
+            <button type="button" id="discover-reset" class="text-btn discover-reset" data-i18n="Clear filters" data-i18n-attrs="title" title="Clear the kind and rarity filters.">Clear filters</button>
           </div>
           <p id="discover-status" role="status" aria-live="polite"></p>
           <div id="discover-selection" hidden>
@@ -11452,6 +11453,14 @@
             <p data-i18n="No world matches every filter.">No world matches every filter.</p>
             <button type="button" id="discover-clear" class="btn btn-ghost btn-sm" data-i18n="Clear filters">Clear filters</button>
           </div>
+          <section class="discover-picks" aria-labelledby="discover-featured-title">
+            <h2 id="discover-featured-title" data-i18n="Featured today">Featured today</h2>
+            <div id="discover-featured" class="discover-pick-row"></div>
+          </section>
+          <section class="discover-picks" aria-labelledby="discover-collections-title">
+            <h2 id="discover-collections-title" data-i18n="Curated collections">Curated collections</h2>
+            <div id="discover-collections" class="discover-pick-row"></div>
+          </section>
         </div>
         <dialog id="discover-detail" class="discover-detail" aria-labelledby="discover-detail-title">
           <header class="discover-detail-head">
@@ -14777,11 +14786,11 @@
     </footer>
   </dialog>
   <dialog id="project-review" aria-labelledby="review-title">
-    <header class="review-head"><div><span class="eyebrow" id="review-world" data-i18n="Your world">Your world</span><h2 id="review-title" data-i18n="The unfinished threads">The unfinished threads</h2></div>
+    <header class="review-head"><div><span class="eyebrow" id="review-world" data-i18n="Your world">Your world</span><h2 id="review-title" data-i18n="The unfinished threads">The unfinished threads</h2><p id="review-checked" class="review-checked" data-i18n="Not checked yet">Not checked yet</p></div>
       <button type="button" id="review-close" class="btn btn-sm btn-ghost" data-i18n="Close" data-panel-close aria-label="Close project review" data-i18n-attrs="aria-label">Close</button></header>
-    <p class="review-intro" data-i18n="A reading desk for your atlas, names, and stories. Follow a thread to make it yours.">A reading desk for your atlas, names, and stories. Follow a thread to make it yours.</p>
+    <p class="review-intro" data-i18n="A reading desk for your atlas, names, stories and climate. Follow a thread to make it yours.">A reading desk for your atlas, names, stories and climate. Follow a thread to make it yours.</p>
     <div id="review-sources" role="group" aria-label="Review sources" data-i18n-attrs="aria-label">
-      <button type="button" id="review-source-atlas" data-review-source="atlas" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Atlas sheets">Atlas sheets<small id="review-source-atlas-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-naming" data-review-source="naming" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-compendium"/></svg><span data-i18n="Names">Names<small id="review-source-naming-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-continuity" data-review-source="continuity" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-chronicle"/></svg><span data-i18n="Continuity">Continuity<small id="review-source-continuity-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-questions" data-review-source="questions" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Author questions">Author questions<small id="review-source-questions-count" data-i18n="Not read">Not read</small></span></button>
+      <button type="button" id="review-source-atlas" data-review-source="atlas" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Atlas sheets">Atlas sheets<small id="review-source-atlas-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-naming" data-review-source="naming" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-compendium"/></svg><span data-i18n="Names">Names<small id="review-source-naming-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-continuity" data-review-source="continuity" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-chronicle"/></svg><span data-i18n="Continuity">Continuity<small id="review-source-continuity-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-plausibility" data-review-source="plausibility" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-review"/></svg><span data-i18n="Plausibility">Plausibility<small id="review-source-plausibility-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-questions" data-review-source="questions" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Author questions">Author questions<small id="review-source-questions-count" data-i18n="Not read">Not read</small></span></button>
     </div>
     <div class="review-toolbar"><button type="button" id="review-all" class="btn btn-ghost btn-sm" aria-pressed="true" data-i18n="All">All</button>
       <button type="button" id="review-possibilities" class="btn btn-ghost btn-sm" aria-pressed="false"></button>

@@ -90,5 +90,28 @@
     return {items, partial: incomplete || report.fresh === false,
       note: `${report.title || report.book}: ${incomplete ? 'incomplete' : 'checked'}${report.fresh === false ? ', out of date' : ''}.`};
   }
-  return {atlas, naming, questions, continuity};
+  function plausibility(data) {
+    const checks = array(data.checks, t('Plausibility checks'));
+    const items = [];
+    for (const check of checks) {
+      const status = check.status;
+      if (!['error', 'warning', 'note'].includes(status) && check.severity !== 'question') continue;
+      const optional = !['error', 'warning'].includes(status);
+      items.push({
+        source: 'plausibility',
+        title: check.title || check.id,
+        label: status === 'error' ? t('Needs attention')
+          : status === 'warning' ? t('Plausibility warning')
+            : t('Question to inspect'),
+        optional,
+        blocker: status === 'error',
+        detail: check.summary || check.message || check.note || t('Open the world map to inspect this climate finding.'),
+        action: t('Review finding'),
+        target: {id: check.id},
+      });
+    }
+    const flagged = items.filter(row => !row.optional).length;
+    return {items, note: `${checks.length} climate checks examined. ${flagged} need a look.`};
+  }
+  return {atlas, naming, questions, continuity, plausibility};
 }));

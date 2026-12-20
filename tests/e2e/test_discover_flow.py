@@ -21,8 +21,16 @@ def test_discover_filters_opens_a_world_and_starts_its_build(atlas_page, tmp_pat
     page.locator("#discover-open").click()
     expect(page.locator("#tab-discover")).to_be_visible()
     expect(page.locator("#discover-open")).to_have_attribute("aria-current", "page")
+    # Search and shelves come first; featured picks sit after the results.
+    order = page.evaluate("""() => ['discover-search','discover-shelf','discover-tags','discover-grid','discover-featured']
+      .map(id => document.getElementById(id).getBoundingClientRect().top)""")
+    assert order == sorted(order)
+    expect(page.locator("#discover-more-filters")).to_be_visible()
+    expect(page.locator("#discover-reset")).to_be_visible()
     cards = page.locator("#discover-grid .discover-card")
     expect(cards).to_have_count(len(worlds))
+    expect(cards.first).to_contain_text("Builds locally")
+    expect(cards.first).to_contain_text("Creates a new project")
     assert fits(page, "#tab-discover")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     page.wait_for_function("[...document.querySelectorAll('#discover-grid img')].slice(0, 4)"
@@ -46,6 +54,8 @@ def test_discover_filters_opens_a_world_and_starts_its_build(atlas_page, tmp_pat
     dialog = page.locator("#discover-detail")
     expect(dialog).to_be_visible()
     expect(page.locator("#discover-detail-title")).to_have_text(chosen[0]["name"])
+    expect(page.locator("#discover-detail-facts")).to_contain_text("Creates a new project")
+    expect(page.locator("#discover-detail-facts")).to_contain_text("On this computer")
     page.wait_for_function("document.querySelector('#discover-detail-plate').complete"
                            " && document.querySelector('#discover-detail-plate').naturalWidth > 0")
     assert fits(page, "#discover-detail")
@@ -155,6 +165,8 @@ def test_featured_collections_and_search_work_across_shelves(atlas_page):
     expect(pirate).to_be_focused()
     search = page.get_by_role("searchbox", name="Search all shelves")
     search.fill("doughnut")
+    expect(page.locator("#discover-featured")).to_be_hidden()
+    expect(page.locator("#discover-collections")).to_be_hidden()
     expect(page.locator('#discover-grid [data-discover-use="inward-sea"]')).to_be_visible()
     expect(page.locator('#discover-grid [data-discover-use="the-hollow-crown"]')).to_be_visible()
     search.fill("BRASS dowry")
@@ -163,6 +175,7 @@ def test_featured_collections_and_search_work_across_shelves(atlas_page):
     search.fill("no such recipe xyz")
     expect(page.locator("#discover-status")).to_have_text("Matches (0)")
     search.fill("")
+    expect(page.locator("#discover-featured")).to_be_visible()
     expect(page.locator("#discover-grid .discover-card")).to_have_count(len(CATALOGUE["worlds"]))
     shelves = page.get_by_role("tablist", name="Discover shelves")
     search.fill("brass")

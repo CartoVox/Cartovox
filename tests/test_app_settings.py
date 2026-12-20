@@ -91,7 +91,6 @@ STATE_OWNERSHIP = {
     "cartovox.cityLight.v1": ("city-view.js", CLEAR, ""),
     "cartovox.empire_sim.prefs.v1": ("empire-sim.js", CLEAR, ""),
     "cartovox.polyhedralMapChoices.v1": ("map-exports.js", CLEAR, ""),
-    "cartovox.exportChoices.v1": ("map-export-guide.js", CLEAR, ""),
     "cartovox.hexcrawlChoices.v1": ("map-exports.js", CLEAR, ""),
     "cartovox.advancedGroup.v1": ("advanced-settings.js", CLEAR, ""),
     "cartovox.generationOptions": (
@@ -139,6 +138,10 @@ STATE_OWNERSHIP = {
         "which guided tutorial is unfinished and the step it was closed on, "
         "for Help's Resume the tutorial. A preference reset is a request to be "
         "treated as a newcomer again, so the tutorials start from the top"),
+    "cartovox.makeGuideProgress.v1": (
+        "make-guides.js", RETAIN,
+        "which Make guide steps were followed for each saved world; resetting "
+        "preferences must not forget that work"),
     "cartovox.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
     "cartovox.libraryView.v1": ("library.js", CLEAR, ""),
     "cartovox.compendium.v1:": (

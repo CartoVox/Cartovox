@@ -32,6 +32,16 @@
           return;
         }
         await services.workspaceAssets.ensure('world'); sameWorld(worldId);
+        if (row.source === 'plausibility') {
+          await actions.switchTab('studio'); sameWorld(worldId);
+          const response = await window.fetch(`/api/worlds/${encodeURIComponent(worldId)}/climate-plausibility`);
+          const report = await response.json(); sameWorld(worldId);
+          if (!response.ok) throw new Error(report.error || t('These climate checks could not be read.'));
+          state.climatePlausibility = report;
+          const finding = document.querySelector('.simulation-health, #world-dashboard');
+          finding?.scrollIntoView?.({block: 'nearest'});
+          return;
+        }
         if (row.source === 'atlas') {
           await actions.switchTab('atlas'); sameWorld(worldId);
           await services.atlasPlateBrowserDomain.openReview(row.target, worldId);
