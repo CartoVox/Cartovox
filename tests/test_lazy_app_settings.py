@@ -41,7 +41,7 @@ def test_settings_scripts_load_with_the_dialog_and_the_library_stays_in_budget()
     inventory = source_inventory(ROOT / 'web/index.html')
     deferred = {row.src for row in inventory if row.deferred_workspace}
     for script in ('app-settings-surface.js', 'system-profile.js', 'memory-allowance.js',
-                   'build-resources.js', 'release-notes.js'):
+                   'build-resources.js', 'release-notes.js', 'embedded-pages.js'):
         assert script in deferred, script
     # First paint reads these: the preferences, Tools shown and Customise,
     # the title screen's profile list and the editors' undo depth.

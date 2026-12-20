@@ -18,6 +18,7 @@
           tabGroups: {manuscript: 'manuscript', chronicle: 'chronicle',
             explorer: 'create', settings: 'create', studio: 'world',
             atlas: 'world', travel: 'world', campaign: 'world', dossier: 'world',
+            scenes: 'embedded', settlement: 'embedded', tabletop: 'embedded', empire: 'embedded',
             history: 'history', 'region-project': 'world', discover: 'discover'},
           // Create's sheet (`brief`) comes before Create and before a world:
           // opening one reads and resets the sheet the next world starts from.
@@ -93,7 +94,7 @@
       }
 
       function composeEmbeddedPagesDomain() {
-        return window.AtlasEmbeddedPages.create({
+        const pages = services.workspaceAssets.defer('embedded', () => window.AtlasEmbeddedPages.create({
           document,
           window,
           origin: window.location.origin,
@@ -101,7 +102,10 @@
           activeWorldId: () => state.activeWorldId,
           followWorldLink: params => actions.followSceneLink(params),
           notify: notice => InteractionState?.notify?.(document, notice),
-        }).init();
+        }), { tabShown() {}, tabFor: () => null, loadedAddress: () => null, flush: () => true }).init();
+        // The tabletop launcher can be the first caller, before any frame exists.
+        window.CartoVoxHost = Object.freeze({ navigate: href => pages.navigate(href) });
+        return pages;
       }
 
       /* What's new (whats-new.js): loaded the first time it is asked for. */
