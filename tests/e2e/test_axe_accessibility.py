@@ -585,11 +585,11 @@ def test_the_1_0_2_dialogs_have_no_wcag_aa_axe_violations(atlas_page, surface, t
 # The desktop review changed both the narrow and wide arrangements. Exercise the
 # actual controls, including dialogs over dialogs and the worker-backed run.
 UX_LAYOUTS = pytest.mark.viewports('desktop', 'minimum', reason='wide and narrow desktop arrangements')
-UX_PANELS = ('library-details', 'review-update', 'export-cards', 'settings',
+UX_PANELS = ('library-details', 'review-update', 'export-cards', 'settings', 'all-planets',
              'start-help', 'start-issue', 'start-locate', 'empire-confirm')
 
 
-def _ux_panel(app, surface):
+def _ux_panel(app, surface, review_audit=None):
     """Return the panel and the control that should get focus back on Escape."""
     from test_title_screen_flow import launch
 
@@ -608,6 +608,16 @@ def _ux_panel(app, surface):
         panel.locator('.modal-foot .btn-primary').wait_for()
     elif surface == 'export-cards':
         app.open_fixture_world()
+        if review_audit:
+            # Export folds the map grid into its own status line.
+            toggle = find('#map-view-menu > summary')
+            toggle.click()
+            find('#btn-map-grid').click()
+            if find('#map-view-menu[open]').count():
+                toggle.click()
+            grid = find('#map-viewport > .map-grid-card:not(.continent-grid)')
+            grid.locator('button.map-grid-mode').first.click()
+            grid.locator('select.map-grid-pick').first.select_option('1000')
         opener = find('#btn-export-dropdown')
         opener.press('Enter')
         panel = find('#export-dropdown-menu')
@@ -616,6 +626,25 @@ def _ux_panel(app, surface):
         opener = find('#app-settings-launcher')
         opener.press('Enter')
         panel = find('#app-settings')
+    elif surface == 'all-planets':
+        from test_brief_describe_choices_flow import _describe
+        _describe(app)
+        find('#brief-tab-planet').press('Enter')
+        opener = find('#planet-show-all')
+        opener.wait_for()
+        if review_audit:
+            review_audit(page, 'planet-shortlist')
+        opener.press('Enter')
+        panel = find('#planet-sheet')
+    elif surface == 'tabletop-confirm':
+        from test_tabletop_flow import open_table
+        from world import scene_projects
+
+        open_table(app, scene_projects.create('Hidden arena')['id'])
+        find('#tabletop-to-vision').press('Enter')
+        opener = find('#tabletop-reveal-all')
+        opener.press('Enter')
+        panel = find('#tabletop-confirm')
     elif surface == 'start-locate':
         page.evaluate("""() => {
           const id = 'world_moved';
@@ -661,12 +690,8 @@ def review_audit(request, subtests):
     def check(page, name):
         with subtests.test(view=name):
             # Wait for the colours to settle, without waiting on decorative loops.
-            page.evaluate("""async () => {
-              await document.fonts.ready;
-              await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-              await Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition)
-                .map(a => a.finished));
-            }""")
+            page.wait_for_function("""() => document.fonts.status === 'loaded' &&
+              !document.getAnimations().some(a => a instanceof CSSTransition && a.playState === 'running')""")
             audit(page, directory / node / name / 'axe.json', csp_safe=True)
     return check
 
@@ -681,14 +706,34 @@ def test_review_surfaces_have_no_wcag_aa_axe_violations(atlas_page, surface, the
     page = app.page
     app.set_theme(theme)
     if surface in UX_PANELS:
-        panel, _ = _ux_panel(app, surface)
+        panel, _ = _ux_panel(app, surface, review_audit)
+        if surface == 'review-update':
+            panel.locator('#version-update-notes summary').press('Enter')
+            panel.locator('.version-update-release').first.wait_for()
+        if surface == 'all-planets':
+            review_audit(page, surface)
+            page.keyboard.press('Escape')
+            page.locator('#brief-tab-advanced').click()
+            radius = page.locator('#settings-body [data-setting="radius_km"]')
+            radius.press('ArrowUp')
+            radius.press('Tab')
+            page.locator('#brief-tab-land').click()
+            page.locator('#brief-tab-advanced').click()
+            page.locator('#settings-changed-only:checked').wait_for()
+            review_audit(page, 'advanced-changed-only')
+            return
         if surface == 'export-cards':
+            page.locator('.map-export-grid').wait_for()
             review_audit(page, 'export-cards')
             for mode in ('poster', 'share', 'table', 'engine', 'backup', 'formats'):
                 card = panel.locator(f'summary[aria-labelledby="export-intent-{mode}"]')
                 card.press('Enter')
                 panel.locator('#export-sheet-back').wait_for()
                 review_audit(page, mode)
+                if mode == 'formats':
+                    panel.locator('#export-search').fill('geojson')
+                    panel.locator('#geojson-features').wait_for()
+                    review_audit(page, 'export-search')
                 panel.locator('#export-sheet-back').press('Enter')
             return
         if surface == 'settings':
@@ -697,6 +742,10 @@ def test_review_surfaces_have_no_wcag_aa_axe_violations(atlas_page, surface, the
                 panel.locator(f'#settings-panel-{tab}').wait_for()
                 page.mouse.move(1, 1)
                 review_audit(page, tab)
+                if tab == 'customise':
+                    panel.locator('#customise-search').fill('planet')
+                    panel.locator('[data-customise-show="panel:world-planet"]').wait_for()
+                    review_audit(page, 'customise-search')
             return
         if surface == 'empire-confirm':
             # axe in the parent cannot inspect a separate browsing context.
@@ -705,20 +754,36 @@ def test_review_surfaces_have_no_wcag_aa_axe_violations(atlas_page, surface, the
         app.open_fixture_world()
         app.open_tab('campaign')
         page.locator('#campaign-player-summary').wait_for()
+        page.locator('#campaign-prepare-tab').press('Home')
         for tab in ('prepare', 'play', 'share'):
-            page.locator(f'#campaign-{tab}-tab').click()
+            if tab != 'prepare':
+                page.keyboard.press('ArrowRight')
+            page.locator(f'#campaign-{tab}-tab:focus[aria-selected=true]').wait_for()
             page.locator(f'#campaign-{tab}').wait_for()
             page.mouse.move(1, 1)
             review_audit(page, tab)
         return
     elif surface == 'write-choice':
         page.locator('.workspace-btn[data-workspace=write]').press('Enter')
-        page.locator('.write-choice [data-write-open]').wait_for()
+        for tab in ('dossier', 'manuscript', 'chronicle'):
+            page.locator(f'.tab-btn[data-tab="{tab}"]').press('Enter')
+            page.locator(f'#tab-{tab}.active .write-choice [data-write-open]').wait_for()
+            review_audit(page, tab)
+        return
     elif surface == 'city':
         with navigating(app):
             page.goto(app.server.url.rstrip('/') + '/city-builder.html')
         page.wait_for_function('!!window.CartoVoxCityBuilder')
         page.locator('.studio-head').wait_for()
+        review_audit(page, 'city-new')
+        page.locator('#city-quick-close').click()
+        page.locator('#city-expert summary').first.click()
+        page.locator('#city-farming').wait_for()
+        review_audit(page, 'city-fine-tune')
+        page.locator('#city-population').fill('3000')
+        page.locator('#city-generate').press('Enter')
+        page.locator('#city-status').filter(has_text='Planned ').wait_for(timeout=120_000)
+        page.locator('#city-save').wait_for()
     else:
         from world import scene_projects
         from test_tabletop_flow import open_table, player_window
@@ -732,10 +797,13 @@ def test_review_surfaces_have_no_wcag_aa_axe_violations(atlas_page, surface, the
             open_table(app, scene)
             players, errors = player_window(page)
             try:
+                page.bring_to_front()
                 page.locator('#tabletop-monitor[data-state=blank]').wait_for()
                 review_audit(page, 'tabletop-blank')
                 page.locator('#tabletop-to-vision').click()
                 page.locator('#tabletop-reveal-all').click()
+                page.locator('#tabletop-confirm').wait_for()
+                review_audit(page, 'tabletop-confirm')
                 page.locator('#tabletop-confirm [value=accept]').click()
                 page.locator('#tabletop-monitor[data-state=ready] canvas').wait_for()
                 page.mouse.move(1, 1)
@@ -765,21 +833,41 @@ def test_review_candidate_grid_and_shortlist(atlas_page, candidate_grid, theme, 
     review_audit(page, 'compare')
 
 
-@UX_LAYOUTS
-@pytest.mark.parametrize('surface', UX_PANELS)
-def test_review_panels_keep_and_return_keyboard_focus(atlas_page, surface):
+def _assert_tab_loop(page, panel):
     from playwright.sync_api import expect
 
-    panel, opener = _ux_panel(atlas_page, surface)
     expect(panel.locator(':focus')).to_have_count(1)
-    stops = panel.locator('button:enabled:visible, input:enabled:visible, select:enabled:visible, '
-                          'textarea:enabled:visible, a[href]:visible, summary:visible, [tabindex="0"]:visible'
-                          ).and_(panel.locator(':not([tabindex="-1"])'))
+    stops = panel.locator(
+        'button:enabled:visible, input:enabled:visible, select:enabled:visible, '
+        'textarea:enabled:visible, a[href]:visible, summary:visible, [tabindex="0"]:visible'
+    ).and_(panel.locator(':not([tabindex="-1"])'))
     # Exercise both boundaries with real key events, even in a long settings panel.
     for start, key, end in ((stops.last, 'Tab', stops.first), (stops.first, 'Shift+Tab', stops.last)):
         start.focus()
-        atlas_page.page.keyboard.press(key)
+        page.keyboard.press(key)
         expect(end).to_be_focused()
-    atlas_page.page.keyboard.press('Escape')
+
+
+@UX_LAYOUTS
+@pytest.mark.parametrize('surface', UX_PANELS + ('tabletop-confirm',))
+def test_review_panels_keep_and_return_keyboard_focus(atlas_page, surface):
+    from playwright.sync_api import expect
+
+    page = atlas_page.page
+    panel, opener = _ux_panel(atlas_page, surface)
+    _assert_tab_loop(page, panel)
+    if surface == 'settings':
+        for tab in ('customise', 'workspace', 'editing'):
+            panel.locator(f'[data-settings-section="{tab}"]').press('Enter')
+            panel.locator(f'#settings-panel-{tab}').wait_for()
+            _assert_tab_loop(page, panel)
+    elif surface == 'export-cards':
+        for card in panel.locator('summary[data-export-fold]').all():
+            card.press('Enter')
+            panel.locator('#export-sheet-back').wait_for()
+            _assert_tab_loop(page, panel)
+            page.keyboard.press('Escape')
+            expect(card).to_be_focused()
+    page.keyboard.press('Escape')
     expect(panel).to_be_hidden()
     expect(opener).to_be_focused()
