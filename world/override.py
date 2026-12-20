@@ -3346,6 +3346,10 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     resumed = bool(sim.resumed)
     out_dir = o = ctx.out_dir
     early = _opens_on_map(ctx)
+    # Local publication is checked while it can still fall back to the
+    # whole world. Its markets must already describe the finished ground.
+    local_map = early and getattr(ctx, "local_influence", None) is not None
+    defer_goods = early and not local_map
     world_id, seed, preset = ctx.world_id, ctx.seed, ctx.preset
     cfg, grid, t_start = ctx.cfg, ctx.grid, ctx.t_start
     step, prog, build_timings = ctx.step, ctx.prog, ctx.build_timings
@@ -3960,8 +3964,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         stats["data_sheets"] = plan_sheets(ctx, sim, named)
         stats["city_plans"] = []
         stats["city_maps_deferred"] = not cfg.generate_city_maps
-        # Political overlays and cell inspection need this immediately.
-        _write_lore(os.path.join(o, "world_lore.json"), lore_data)
+        if defer_goods:
+            # Political overlays and cell inspection need this immediately.
+            _write_lore(os.path.join(o, "world_lore.json"), lore_data)
     else:
         _eager_sheets(ctx, sim, named, stats, lore_data)
     step("saving political boundaries" if early else
@@ -4070,7 +4075,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                     else world_provenance(grid) if not resumed else None)
     if acceleration is not None:
         stats["acceleration"] = acceleration
-    if cfg.save_json and (early or not goods_reckoned):
+    if cfg.save_json and (defer_goods or not goods_reckoned):
         atomic_write_json(f"{o}/world_summary.json", stats)
     write_world_config(o, cfg, stamp=_kept_stamp(ctx), **(ctx.local_paths or {}))
     # What each place makes is read from the finished world: the species
@@ -4078,12 +4083,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # roads and features. Only now are all of them written, so the markets
     # are reckoned again here -- the same reading every later lore save makes
     # -- and the Compendium and the summary follow when the goods changed.
-    if early and os.path.isfile(os.path.join(o, "terrain_import_recipe.json")):
-        from .data_sheets import ensure
-        from .imported_map import write as write_imported_map
-        ensure(o, "01_relief.png")
-        write_imported_map(o)
-    if goods_reckoned and not early:
+    if goods_reckoned and not defer_goods:
         step("reckoning the markets' goods from the finished world")
         # No half-priced summary on disk. Deferred builds above still need
         # their first readable summary before they release the map.
@@ -4092,8 +4092,16 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
                           author_lore, float(cfg.radius_km), _held_market_counts(ctx))
         atomic_write_json(f"{o}/world_summary.json", stats)
-        build_codex_vault(out_dir, lore_data, stats)
-        build_handbooks(out_dir, lore_data, stats)
+        if local_map:
+            _write_lore(os.path.join(o, "world_lore.json"), lore_data)
+        else:
+            build_codex_vault(out_dir, lore_data, stats)
+            build_handbooks(out_dir, lore_data, stats)
+    if early and os.path.isfile(os.path.join(o, "terrain_import_recipe.json")):
+        from .data_sheets import ensure
+        from .imported_map import write as write_imported_map
+        ensure(o, "01_relief.png")
+        write_imported_map(o)
     if cfg.save_npz:
         _report_deposit_edits(ctx)
     if places_before is not None and follow_pairs is not None:
@@ -4197,7 +4205,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     if early:
         # A local repair needs its existing whole-world fallback before
         # committing. The ordinary path checks in the continuation.
-        if getattr(ctx, "local_influence", None) is not None:
+        if local_map:
             from .scientific_validation import publication_checks
             checked = publication_checks(out_dir)
             if not checked.get("integrity_passed", checked["passed"]):
@@ -4219,7 +4227,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
 
         publication_work.open_map(o, dict(seed=int(cfg.seed), story_seed=int(story_seed),
             radius=float(cfg.radius_km), cities=bool(cfg.generate_city_maps),
-            held_counts=_held_market_counts(ctx)), cache_simulation, lambda: stage_points.abandon(saved))
+            goods_ready=local_map, held_counts=_held_market_counts(ctx)),
+            cache_simulation, lambda: stage_points.abandon(saved))
     else:
         step("verifying the saved world and recording its completed outputs")
         publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json),

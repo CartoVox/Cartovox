@@ -382,6 +382,10 @@ def _products(root, plan, checkpoint, cancelled, completed):
     reports = []
 
     def goods():
+        # A local solve has already priced and validated these markets.
+        # Journals from earlier releases still need the original pass.
+        if plan.get('goods_ready'):
+            return
         # Other workers read the initial snapshot. Don't mutate it under them.
         import copy
         fresh = copy.deepcopy(lore)

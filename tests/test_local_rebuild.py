@@ -1754,3 +1754,25 @@ def test_a_second_edit_elsewhere_leaves_the_first_edits_area_as_it_saved_it(worl
             if not np.array_equal(x[..., area], y[..., area], equal_nan=x.dtype.kind == "f"):
                 differ.append(name)
     assert differ == []
+
+
+def test_live_local_rebuild_prices_goods_once_before_validation(worlds, monkeypatch):
+    """Studio must validate a real market reading before it can release the map."""
+    from world import override, publication_work
+
+    target = worlds.root / "live-local"
+    reckon = override._reckon_goods
+    calls = []
+
+    def recorded(*args, **kwargs):
+        calls.append(str(args[0]))
+        return reckon(*args, **kwargs)
+
+    monkeypatch.setattr(override, "_reckon_goods", recorded)
+    stats = {}
+    with publication_work.map_first(str(target)):
+        _rebuild(worlds.built, target, worlds.edits, True, stats=stats)
+        assert calls == [str(target)]
+    assert publication_work.wait(str(target))
+    assert calls == [str(target)]
+    assert stats["rebuilt"] == "local"
