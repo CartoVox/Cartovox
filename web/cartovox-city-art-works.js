@@ -11,6 +11,9 @@
  * them, so the docks are furnished before the harbour planner lands.
  */
 import {isObjectMark} from './cartovox-city-layout.js';
+import {query} from './cartovox-city-index.js';
+import {ringOf} from './cartovox-city-doc.js';
+import {segmentIntersect} from './cartovox-settlement-geom.js';
 import {LAYERS,hash32,darker,mix,lightOf} from './cartovox-city-art-styles.js';
 import {treeOps} from './cartovox-city-art-ground.js';
 import {avenueTrees} from './cartovox-city-art-vegetation.js';
@@ -82,6 +85,42 @@ function glacisBand(w){
 }
 
 /** Bridges in the plan: [{id, a, b, width}]. */
+/**
+ * Bridges where the streets cross a river or canal the author drew (a site's own river
+ * has its bridges in the plan): one deck along each street that crosses it, from bank to
+ * bank and a little over. doc: {header, chunks (indexed views), field}. Kept in `cache`
+ * per header, so the tiles of one plan ask once.
+ */
+export function riverCrossings(doc,cache={}){
+ if(cache.riverCrossings?.header===doc.header)return cache.riverCrossings.list;
+ const list=[],rivers=(doc.field?.water||[]).filter(b=>b.source==='authored'&&(b.kind==='river'||b.kind==='canal')&&b.centreline?.length>=2);
+ for(const river of rivers){
+  const line=river.centreline,box=boxOf(line,river.width_m);
+  for(const [district,view] of doc.chunks||[]){
+   const chunk=view?.chunk;
+   if(!chunk?.streets?.count||!view.classes)continue;
+   const roles=chunk.enums?.['streets.role']||[];
+   for(const i of query(view,'streets',box[0],box[1],box[2],box[3])){
+    if(roles[chunk.streets.role[i]]==='bridge')continue;
+    const street=ringOf(chunk,'streets',i),width=Math.max(3,chunk.streets.width[i]||5);
+    for(let j=1;j<street.length;j++)for(let k=1;k<line.length;k++){
+     const hit=segmentIntersect(street[j-1],street[j],line[k-1],line[k]);
+     if(hit.kind!=='point')continue;
+     const dx=street[j][0]-street[j-1][0],dy=street[j][1]-street[j-1][1],l=Math.hypot(dx,dy);
+     if(!l)continue;
+     // As long as the water is wide where the street crosses it, slanting or square.
+     const rx=line[k][0]-line[k-1][0],ry=line[k][1]-line[k-1][1],rl=Math.hypot(rx,ry)||1;
+     const sin=Math.abs((dx*ry-dy*rx)/(l*rl)),half=Math.min(river.width_m*2,river.width_m/2/Math.max(.35,sin))+2;
+     const u=[dx/l,dy/l],p=hit.point;
+     list.push({id:`river:${river.id}:${district}:${i}:${j}`,a:[p[0]-u[0]*half,p[1]-u[1]*half],b:[p[0]+u[0]*half,p[1]+u[1]*half],width});
+    }
+   }
+  }
+ }
+ cache.riverCrossings={header:doc.header,list};
+ return list;
+}
+
 export function bridgeList(header){
  return (header.plan?.bridges||[]).map((b,i)=>({id:b.id||`bridge:${i}`,a:asPoint(b.a),b:asPoint(b.b),width:Number(b.width)||6})).filter(b=>finite(b.a)&&finite(b.b));
 }
@@ -557,7 +596,7 @@ export function paintWorks(doc,style,lod,box,cache={}){
  }
 
  // Bridges: a deck on piers, cutwaters upstream and down, parapets close up.
- const bridges=bridgeList(header).filter(b=>meets(boxOf([b.a,b.b],b.width+10),box));
+ const bridges=[...bridgeList(header),...riverCrossings(doc,cache)].filter(b=>meets(boxOf([b.a,b.b],b.width+10),box));
  if(bridges.length){
   const decks=[],cut=[],parapets=[];
   for(const b of bridges){

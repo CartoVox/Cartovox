@@ -1372,6 +1372,14 @@ export function fillDistrict(spec){
  const basin=!village&&sea>=0&&townBasin(town.shore,{polygon:town.site.bodies[sea].ring,id:`site-${sea+1}`},streets,options.field);
  const bbox=boxOf([...fabric,...streets.map(s=>s.points),...heart.map(p=>[p.at])]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
+ // Nothing stands in water the author drew: a river or a lake drawn over the town's
+ // middle takes the church or the hall that stood where it now runs.
+ // (A river's own grid is coarser than its banks: a drawn river is measured from its line.)
+ if(options.field?.water?.some(w=>w.source==='authored')){
+  const rivers=options.field.water.filter(w=>w.source==='authored'&&w.centreline?.length>=2&&w.width_m>0);
+  const inRiver=p=>rivers.some(w=>{for(let k=1;k<w.centreline.length;k++)if(distToSegment(p,w.centreline[k-1],w.centreline[k])<w.width_m/2)return true;return false;});
+  town.buildings=town.buildings.filter(b=>!wet(centroid(b.ring))&&!b.ring.some(inRiver));
+ }
  if(recipe.settlement?.buildingForms)for(const [i,b] of town.buildings.entries())b.material=roofMaterialFor(b,recipe,i,recipe.seed>>>0);
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings,props:heart},
   {kind:b=>worldly(b.kind,recipe)||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle||b.abbey?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1,roof:roofFor(recipe),
@@ -2139,6 +2147,10 @@ function fillBounded(spec){
    streets=kept;
   }
  }
+ // Nothing stands in the water: a river or a lake the author drew over a town's middle
+ // takes the church or the hall that stood where it now runs (they are planned again
+ // round it as the houses are).
+ if(wet.length)buildings=buildings.filter(b=>{const c=centroid(b.ring);return !wet.some(ring=>pointInRing(c,ring));});
  // The district's share of the city's wells (waterSystem.wellCount), by its people, in
  // its open places and yards as a town's are.
  const cityPeople=Number(spec.recipe?.settlement?.population)||0;

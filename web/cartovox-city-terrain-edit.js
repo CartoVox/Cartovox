@@ -9,7 +9,11 @@
  *
  * Ops (every coordinate in frame metres, x east, y south):
  *  - land     {polygon}: make dry ground (cuts standing water; lifts sunken ground)
- *  - water    {polygon, kind: sea|lake|pond, name?, level_m?}: add standing water
+ *  - water    {polygon, kind: sea|lake|pond, name?, level_m?, liquid?, depth_m?, spread?,
+ *             sand?, docks?}: add standing water. A lake the Lake tool paints may hold
+ *             lava, acid or magic (`liquid`), sink to `depth_m` at its deepest, with
+ *             `spread` (0-1) saying how far from its shore that depth reaches, and keep
+ *             sand banks or docks on its shore (cartovox-city-art-ground.js draws them)
  *  - river    {line, width_m, depth_m?, name?, reverse?}: a river, carved, downstream
  *             along `line` (or against it with `reverse`)
  *  - canal    {line, width_m, depth_m?, name?}: a canal in level pounds (locks where
@@ -32,6 +36,8 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
 
 export const EDIT_OPS=['land','water','river','canal','raise','lower','ridge','valley','flatten','contour','cliff','heightmap','fill','stroke'];
 const STANDING=['sea','lake','pond','salt'];
+/** What a painted lake holds. Water is the default and is never written down. */
+export const LIQUIDS=['water','lava','acid','magic'];
 const DM=10;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 
@@ -66,6 +72,14 @@ export function cleanTerrainEdit(edit){
    out.kind=edit.kind??'lake';if(!STANDING.includes(out.kind))throw Error(t('Drawn standing water is sea, lake, pond or salt flat.'));
    if(out.kind==='sea'&&['ice','lava'].includes(edit.sea))out.sea=edit.sea;
    if(edit.level_m!==undefined)out.level_m=finite(edit.level_m,-1000,3000,t('A water level'));
+   if(edit.liquid!==undefined&&edit.liquid!=='water'){
+    if(!LIQUIDS.includes(edit.liquid))throw Error(t('A lake holds water, lava, acid or magic.'));
+    out.liquid=edit.liquid;
+   }
+   if(edit.depth_m!==undefined)out.depth_m=finite(edit.depth_m,.2,200,t('A depth'));
+   if(edit.spread!==undefined)out.spread=finite(edit.spread,0,1,t('A depth spread'));
+   if(edit.sand)out.sand=true;
+   if(edit.docks)out.docks=true;
    break;
   case 'river':case 'canal':
    out.line=pointList(edit.line,2,edit.op==='river'?t('A river'):t('A canal'));
@@ -539,6 +553,36 @@ function paintStroke(ctx,edit,id,water){
 }
 
 /**
+ * How far under its level each cell of a painted lake's bed lies, metres (0 outside):
+ * `under` at the shore, `depth` where the depth has spread to. The distance to the shore
+ * is a chamfer pass over the lake's own box; `spread` 0 keeps the depth to the middle,
+ * 1 brings it to within a cell or two of the shore.
+ */
+export function lakeBed(inside,{cols,rows,cellM},depth,spread,under=1){
+ let c0=cols,c1=-1,r0=rows,r1=-1;
+ for(let i=0;i<inside.length;i++)if(inside[i]){const c=i%cols,r=(i-c)/cols;if(c<c0)c0=c;if(c>c1)c1=c;if(r<r0)r0=r;if(r>r1)r1=r;}
+ const out=new Float32Array(inside.length);
+ if(c1<0)return out;
+ const w=c1-c0+3,hgt=r1-r0+3,d=new Float32Array(w*hgt).fill(0),D=Math.SQRT2;
+ for(let r=0;r<hgt;r++)for(let c=0;c<w;c++){
+  const gc=c0+c-1,gr=r0+r-1;
+  d[r*w+c]=gc>=0&&gr>=0&&gc<cols&&gr<rows&&inside[gr*cols+gc]?1e9:0;
+ }
+ for(let r=1;r<hgt-1;r++)for(let c=1;c<w-1;c++){const i=r*w+c;if(d[i])d[i]=Math.min(d[i],d[i-1]+1,d[i-w]+1,d[i-w-1]+D,d[i-w+1]+D);}
+ for(let r=hgt-2;r>0;r--)for(let c=w-2;c>0;c--){const i=r*w+c;if(d[i])d[i]=Math.min(d[i],d[i+1]+1,d[i+w]+1,d[i+w+1]+D,d[i+w-1]+D);}
+ let far=0;for(const v of d)if(v>far&&v<1e9)far=v;
+ const reach=Math.max(1,far*(1-.9*clamp(spread,0,1)));
+ const deep=Math.max(under,depth);
+ for(let r=1;r<hgt-1;r++)for(let c=1;c<w-1;c++){
+  const v=d[r*w+c];
+  if(!v)continue;
+  const s=clamp((v-.5)/reach,0,1),k=s*s*(3-2*s);
+  out[(r0+r-1)*cols+(c0+c-1)]=under+(deep-under)*k;
+ }
+ return out;
+}
+
+/**
  * The field with `edits` applied in order: a new TerrainField (the given one is not
  * changed). Its provenance gains one row per edit. Water a `land` edit cuts is traced
  * again at the field's cells; everything else keeps its drawn shape exactly.
@@ -567,8 +611,13 @@ export function applyTerrainEdits(field,edits){
     // A salt flat is the dry floor of its basin, dead level at its lowest ground; water
     // stands a metre or two under its shore.
     const under=edit.kind==='salt'?0:edit.kind==='sea'?2:1;
-    for(let i=0;i<inside.length;i++)if(inside[i])h[i]=edit.kind==='salt'?level:Math.min(h[i],level-under);
-    water.push({id,kind:edit.kind,source:'authored',polygon:edit.polygon,...(edit.sea?{sea:edit.sea}:{}),...(edit.kind==='sea'?{}:{level_m:level}),...(edit.name?{name:edit.name}:{})});
+    // A painted lake's bed falls from its shore to its depth: a bowl when the depth
+    // spreads little, flat-bottomed under steep banks when it spreads far.
+    const bed=edit.depth_m!==undefined&&edit.kind!=='salt'?lakeBed(inside,ctx,edit.depth_m,edit.spread??.5,under):null;
+    for(let i=0;i<inside.length;i++)if(inside[i])h[i]=edit.kind==='salt'?level:Math.min(h[i],level-(bed?bed[i]:under));
+    water.push({id,kind:edit.kind,source:'authored',polygon:edit.polygon,...(edit.sea?{sea:edit.sea}:{}),...(edit.kind==='sea'?{}:{level_m:level}),...(edit.name?{name:edit.name}:{}),
+     ...(edit.liquid?{liquid:edit.liquid}:{}),...(edit.depth_m!==undefined?{depth_m:edit.depth_m}:{}),...(edit.spread!==undefined?{spread:edit.spread}:{}),
+     ...(edit.sand?{sand:true}:{}),...(edit.docks?{docks:true}:{})});
     break;
    }
    case 'fill':{

@@ -507,45 +507,65 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   ops.push({layer:LAYERS.water,kind:'polygons',fill:style.ice,legend:'water',source});
   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.iceEdge,width:1,minPx:.75,source});
  }
- const polygons=field.water.filter(body=>body.polygon&&!body.sea&&!iced(body)&&meets(boxOf(body.polygon),box)).flatMap(body=>openKeyholes(body.polygon));
- const lines=field.water.filter(body=>body.centreline&&meets(boxOf(body.centreline),box));
- // Rivers drawn as lines go under the sea and the lakes, so a river's mouth closes on
- // the shore and the round end of its line is hidden under the open water. Before, a
- // river drawn past the shore was painted out over the sea to a rounded end.
- for(const body of lines){
-  const source={rings:[body.centreline]};
-  ops.push({layer:LAYERS.banks,kind:'lines',stroke:style.bank,width:body.width_m+8,minPx:2,cap:'round',source});
-  ops.push({layer:LAYERS.water,kind:'lines',stroke:style.waterEdge,width:body.width_m+1.4,minPx:1.6,cap:'round',source});
-  ops.push({layer:LAYERS.water,kind:'lines',stroke:style.water,width:body.width_m,minPx:1,cap:'round',legend:'water',source});
-  // Its deep middle stops short of a mouth, which is drawn over the open water.
-  if(body.width_m>8)ops.push({layer:LAYERS.waterDetail,kind:'lines',stroke:style.waterDeep,width:body.width_m*.45,minPx:.5,cap:'round',alpha:.6,source:{rings:[shortOfMouths(body,field)]}});
- }
  groundMaterials(ops,field,style,box,lod,extra);
- if(polygons.length){
-  const source={rings:polygons};
-  ops.push({layer:LAYERS.banks,kind:'polygons',stroke:style.bank,width:7,minPx:1.2,source});
-  // The water covers the inner half of the damp strand.
-  if(close)ops.push({layer:LAYERS.banks,kind:'polygons',stroke:mix(style.bank,style.waterDeep,.38),width:3.6,alpha:.8,source});
-  ops.push({layer:LAYERS.water,kind:'polygons',fill:style.waterDeep,legend:'water',source});
-  // A round stroke clipped to the body is the sublevel set of the
-  // distance to its shore. Sample those distances in vector space so
-  // print, tile edges and islands get the same gradient without a bitmap.
-  for(const {width,alpha} of SHALLOWS)ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterLight,width,alpha,clip:true,source});
-  if(!overview&&style.textures.water!=='none')ops.push({layer:LAYERS.waterDetail,kind:'polygons',texture:style.textures.water==='lines'?'waterlines':'ripples',alpha:close?1:.6,source});
-  ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:mix(style.waterLight,style.night?style.waterLight:'#ffffff',.55),width:FOAM_M*2,minPx:.75,alpha:.5,clip:true,source});
-  ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.75,source});
-  // A braided river's threads part round its bars, bare gravel, and its islands, grown over.
-  const bars=field.water.flatMap(body=>body.polygon&&body.bars&&meets(boxOf(body.polygon),box)?body.bars:[]);
-  const islands=field.water.flatMap(body=>body.polygon&&body.islands&&meets(boxOf(body.polygon),box)?body.islands:[]);
-  if(bars.length){
-   ops.push({layer:LAYERS.waterDetail,kind:'polygons',fill:mix(style.bank,style.land,.35),source:{rings:bars}});
-   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.6,alpha:.7,source:{rings:bars}});
+ // The water the author drew in the city lies over the town's ground and blocks (a
+ // river drawn through a planned town is not lost under its squares), under its streets
+ // and bridges; the water the site gave the town lies under everything, as before.
+ const drawn=body=>body.source==='authored'&&body.kind!=='sea';
+ const waterOps=(ops,open,lines,deep=()=>true)=>{
+  const polygons=open.flatMap(body=>openKeyholes(body.polygon));
+  // Rivers drawn as lines go under the sea and the lakes, so a river's mouth closes on
+  // the shore and the round end of its line is hidden under the open water. Before, a
+  // river drawn past the shore was painted out over the sea to a rounded end.
+  for(const body of lines){
+   const source={rings:[body.centreline]};
+   ops.push({layer:LAYERS.banks,kind:'lines',stroke:style.bank,width:body.width_m+8,minPx:2,cap:'round',source});
+   ops.push({layer:LAYERS.water,kind:'lines',stroke:style.waterEdge,width:body.width_m+1.4,minPx:1.6,cap:'round',source});
+   ops.push({layer:LAYERS.water,kind:'lines',stroke:style.water,width:body.width_m,minPx:1,cap:'round',legend:'water',source});
+   // Its deep middle stops short of a mouth, which is drawn over the open water.
+   if(deep(body)&&body.width_m>8)ops.push({layer:LAYERS.waterDetail,kind:'lines',stroke:style.waterDeep,width:body.width_m*.45,minPx:.5,cap:'round',alpha:.6,source:{rings:[shortOfMouths(body,field)]}});
   }
-  if(islands.length){
-   ops.push({layer:LAYERS.waterDetail,kind:'polygons',fill:mix(style.land,style.tree,.25),source:{rings:islands}});
-   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.75,source:{rings:islands}});
+  if(polygons.length){
+   const source={rings:polygons};
+   ops.push({layer:LAYERS.banks,kind:'polygons',stroke:style.bank,width:7,minPx:1.2,source});
+   // The water covers the inner half of the damp strand.
+   if(close)ops.push({layer:LAYERS.banks,kind:'polygons',stroke:mix(style.bank,style.waterDeep,.38),width:3.6,alpha:.8,source});
+   ops.push({layer:LAYERS.water,kind:'polygons',fill:style.waterDeep,legend:'water',source});
+   // A round stroke clipped to the body is the sublevel set of the
+   // distance to its shore. Sample those distances in vector space so
+   // print, tile edges and islands get the same gradient without a bitmap.
+   // A painted lake's shallows reach as far as its depth does not (its `spread`), and a
+   // shallow one is light all over; the rest keep the sea's.
+   for(const [scale,rings] of shallowGroups(open))for(const {width,alpha} of SHALLOWS)
+    ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterLight,width:width*scale,alpha,clip:true,source:{rings}});
+   const shallow=open.filter(b=>Number.isFinite(b.depth_m)&&b.depth_m<3);
+   if(shallow.length)ops.push({layer:LAYERS.waterDetail,kind:'polygons',fill:style.waterLight,alpha:.35,source:{rings:shallow.flatMap(b=>openKeyholes(b.polygon))}});
+   if(!overview&&style.textures.water!=='none')ops.push({layer:LAYERS.waterDetail,kind:'polygons',texture:style.textures.water==='lines'?'waterlines':'ripples',alpha:close?1:.6,source});
+   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:mix(style.waterLight,style.night?style.waterLight:'#ffffff',.55),width:FOAM_M*2,minPx:.75,alpha:.5,clip:true,source});
+   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.75,source});
+   // A braided river's threads part round its bars, bare gravel, and its islands, grown over.
+   const bars=open.flatMap(body=>body.polygon&&body.bars&&meets(boxOf(body.polygon),box)?body.bars:[]);
+   const islands=open.flatMap(body=>body.polygon&&body.islands&&meets(boxOf(body.polygon),box)?body.islands:[]);
+   if(bars.length){
+    ops.push({layer:LAYERS.waterDetail,kind:'polygons',fill:mix(style.bank,style.land,.35),source:{rings:bars}});
+    ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.6,alpha:.7,source:{rings:bars}});
+   }
+   if(islands.length){
+    ops.push({layer:LAYERS.waterDetail,kind:'polygons',fill:mix(style.land,style.tree,.25),source:{rings:islands}});
+    ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.75,source:{rings:islands}});
+   }
   }
- }
+ };
+ const open=field.water.filter(body=>body.polygon&&!body.sea&&!body.liquid&&!iced(body)&&meets(boxOf(body.polygon),box));
+ const lines=field.water.filter(body=>body.centreline&&meets(boxOf(body.centreline),box));
+ // A drawn river is drawn twice: under the sea as every river is, so its mouth closes
+ // on the shore, and over the town's ground stopping at that shore.
+ waterOps(ops,open.filter(b=>!drawn(b)),lines,b=>!drawn(b));
+ const own=[];
+ waterOps(own,open.filter(drawn),lines.filter(drawn).map(b=>({...b,centreline:shortOfMouths(b,field)})));
+ lakeShores(own,field,style,box,lod,extra);
+ const lifted={[LAYERS.banks]:LAYERS.drawnBanks,[LAYERS.water]:LAYERS.drawnWater,[LAYERS.waterDetail]:LAYERS.drawnWaterDetail};
+ for(const op of own)ops.push({...op,layer:lifted[op.layer]??op.layer});
  // Fields are cut to the glacis's smooth outer edge, not the field lattice's stairs.
  const glacis=(extra.header?.plan?.walls||[]).map(w=>w.glacis?.outer).filter(Array.isArray);
  if(glacis.length){
@@ -554,6 +574,106 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   for(const op of ops)if(op.layer===LAYERS.fields)op.mask=mask;
  }
  return ops;
+}
+
+/* Painted lakes grouped by how far their shallows reach (1 is the sea's). */
+function shallowGroups(bodies){
+ const groups=new Map();
+ for(const b of bodies){
+  const scale=Number.isFinite(b.spread)?Math.round((1.5-b.spread)*20)/20:1;
+  (groups.get(scale)||groups.set(scale,[]).get(scale)).push(...openKeyholes(b.polygon));
+ }
+ return groups;
+}
+
+/** What each liquid a painted lake may hold is drawn in: its deep body, the light it
+    gives off at the shore, its edge and the glow it casts on the ground round it. Map
+    content, not app chrome. */
+export const LIQUID_INKS={
+ lava:{deep:'#a3300a',light:'#ffb23f',edge:'#ffd27a',glow:'#ff6a1a',texture:'water.lava'},
+ acid:{deep:'#3f8f1a',light:'#d6ff52',edge:'#f0ffb0',glow:'#9dff3a'},
+ magic:{deep:'#4b2c9e',light:'#d3adff',edge:'#f4e8ff',glow:'#b36dff'},
+};
+
+/* A lake's sand banks, the glowing liquids, and the docks an author allowed on its
+   shore: all from the water bodies themselves, so the plan, a print and the tilted view
+   draw the same thing. */
+function lakeShores(ops,field,style,box,lod,extra){
+ const close=lod==='buildings'||lod==='full';
+ const near=field.water.filter(b=>b.polygon&&meets(boxOf(b.polygon),[box[0]-40,box[1]-40,box[2]+40,box[3]+40]));
+ const sand=near.filter(b=>b.sand).flatMap(b=>openKeyholes(b.polygon));
+ if(sand.length){
+  const beach=mix(style.bank,'#ecd9a0',.6);
+  ops.push({layer:LAYERS.banks,kind:'polygons',stroke:beach,width:20,minPx:1.5,source:{rings:sand}});
+  if(close)ops.push({layer:LAYERS.banks,kind:'polygons',stroke:mix(beach,'#ffffff',.35),width:9,minPx:.8,alpha:.7,source:{rings:sand}});
+ }
+ for(const [liquid,ink] of Object.entries(LIQUID_INKS)){
+  const rings=near.filter(b=>b.liquid===liquid).flatMap(b=>openKeyholes(b.polygon));
+  if(!rings.length)continue;
+  const source={rings},glow=style.night?1.6:1;
+  for(const [width,alpha] of [[48,.08],[30,.12],[16,.2]])ops.push({layer:LAYERS.banks,kind:'polygons',stroke:ink.glow,width,alpha:Math.min(1,alpha*glow),minPx:1,source});
+  ops.push({layer:LAYERS.water,kind:'polygons',fill:ink.deep,legend:'water',source});
+  for(const {width,alpha} of SHALLOWS)ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:ink.light,width:width*.6,alpha,clip:true,source});
+  if(ink.texture&&close)ops.push({layer:LAYERS.waterDetail,kind:'polygons',texture:ink.texture,alpha:.6,source});
+  ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:ink.edge,width:1.4,minPx:.8,source});
+ }
+ const docks=near.filter(b=>b.docks&&!b.liquid);
+ if(docks.length){
+  const centre=townCentre(extra.header,field),boards=[];
+  for(const body of docks)boards.push(...lakeDocks(body.polygon,centre));
+  if(boards.length){
+   const wood=mix(style.bank,style.ink,.45);
+   ops.push({layer:LAYERS.waterDetail,kind:'polygons',fill:wood,stroke:mix(wood,style.ink,.4),width:.6,minPx:.4,source:{rings:boards}});
+  }
+ }
+}
+
+/* The middle of the town: its planned districts' box, else the sheet's middle. */
+function townCentre(header,field){
+ const ds=(header?.plan?.districts||[]).filter(d=>Array.isArray(d.bbox)&&d.type!=='network');
+ if(ds.length){
+  let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
+  for(const x of ds){a=Math.min(a,x.bbox[0]);b=Math.min(b,x.bbox[1]);c=Math.max(c,x.bbox[2]);d=Math.max(d,x.bbox[3]);}
+  return [(a+c)/2,(b+d)/2];
+ }
+ const [x,y,w,h]=field.extent;
+ return [x+w/2,y+h/2];
+}
+
+/**
+ * Jetties on a lake's shore, frame metres: up to eight, every 45 m or so along the side
+ * nearest the town, each 3 m wide and running 10-18 m out into the water with a head
+ * across its end. A jetty whose end would come ashore again is left out.
+ */
+export function lakeDocks(ring,centre){
+ if(!Array.isArray(ring)||ring.length<3)return [];
+ let signed=0;
+ for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];signed+=a[0]*b[1]-b[0]*a[1];}
+ const turn=signed>0?1:-1,spots=[];
+ let walked=0,next=22;
+ for(let i=0;i<ring.length&&spots.length<4000;i++){
+  const a=ring[i],b=ring[(i+1)%ring.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(len<1e-6)continue;
+  const ux=(b[0]-a[0])/len,uy=(b[1]-a[1])/len;
+  for(;next<=walked+len;next+=45){
+   const s=next-walked,p=[a[0]+ux*s,a[1]+uy*s];
+   // The inward side: to the left of travel round a ring of positive area (y down).
+   spots.push({p,n:[-uy*turn,ux*turn],u:[ux,uy],d:Math.hypot(p[0]-centre[0],p[1]-centre[1])});
+  }
+  walked+=len;
+ }
+ spots.sort((p,q)=>p.d-q.d);
+ const out=[];
+ for(const spot of spots.slice(0,8)){
+  const {p,u}=spot,n=pointIn(p[0]+spot.n[0]*2,p[1]+spot.n[1]*2,ring)?spot.n:[-spot.n[0],-spot.n[1]];
+  const length=10+(Math.abs(Math.round(p[0]*7+p[1]*13))%9),half=1.5;
+  const end=[p[0]+n[0]*length,p[1]+n[1]*length];
+  if(!pointIn(end[0],end[1],ring)||!pointIn(p[0]+n[0]*2,p[1]+n[1]*2,ring))continue;
+  const r=(along,out_,w)=>[p[0]+u[0]*w+n[0]*out_+u[0]*along,p[1]+u[1]*w+n[1]*out_+u[1]*along];
+  out.push([r(0,-2,-half),r(0,-2,half),r(0,length,half),r(0,length,-half)]);
+  out.push([r(0,length-2.5,-4),r(0,length-2.5,4),r(0,length,4),r(0,length,-4)]);
+ }
+ return out;
 }
 
 /** A town's fair field, as its ground draws it: the view's cache (`cache`) filled with its

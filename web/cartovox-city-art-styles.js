@@ -379,7 +379,7 @@ export function seeded(seed){let a=(seed^0x9e3779b9)>>>0;return()=>{a=(Math.imul
 /** Layers, back to front. Relief sits over the town at a low alpha, so the ground's
     shape reads through the roofs; contours run in the streets and under the houses. */
 export const LAYERS={
- ground:0,fields:1,banks:2,water:3,waterDetail:4,harbour:5,blocks:6,blockDetail:7,bridges:8,lots:9,
+ ground:0,fields:1,banks:2,water:3,waterDetail:4,harbour:5,blocks:6,blockDetail:7,drawnBanks:7.2,drawnWater:7.4,drawnWaterDetail:7.6,bridges:8,lots:9,
  streetCasing:10,streets:11,streetDetail:12,contours:13,shadows:14,buildings:15,roofs:16,roofDetail:17,
  trees:18,walls:19,relief:20,symbols:21,grid:22,paper:23,labels:24,
 };
