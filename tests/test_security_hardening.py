@@ -337,7 +337,11 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             "create-checkpoint", "open-world",
             "favorite-world", "delete-world",
         ):
-            self.assertIn(f'data-ui-action="{action}"', generated)
+            # The Library's card menu writes data-ui-action="${action}"
+            # through its item() helper (1d0ddfe0f).
+            self.assertTrue(f'data-ui-action="{action}"' in generated
+                            or f"item('{action}'," in self.library, action)
+        self.assertIn('data-ui-action="${action}" data-world-id="${worldId}"', self.library)
         # Codex actions cross the untrusted Markdown boundary out of band and
         # are promoted to these delegated attributes only after sanitization.
         self.assertIn("uiAction: 'lock-name'", self.codex_content)
