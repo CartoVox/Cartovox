@@ -58,6 +58,7 @@ def test_the_history_reads_in_the_world_calendar_and_clearing_it_restores_every_
     world = history_page.server.data_root / "worlds" / WORLD_ID
     page.locator("#chronicle-history-span").fill("100")
     page.locator("#chronicle-history-run").click()
+    page.get_by_role("dialog").get_by_role("button", name="Run history", exact=True).click()
     _wait_for_the_run(page)
 
     def saved():

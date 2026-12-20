@@ -123,6 +123,7 @@ def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, t
 
     page.on('request', record_run_requests)
     page.locator('#chronicle-history-run').click()
+    page.get_by_role("dialog").get_by_role("button", name="Run history", exact=True).click()
     _wait_for_the_run(page)
     expect(page.locator('#chronicle-map-overlay .history-political')).to_have_count(1)
     image.evaluate('(image) => image.decode()')
@@ -180,6 +181,7 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
     page.locator("#chronicle-history-span").fill("100")
     page.locator("#chronicle-history-tempo").select_option("turbulent")
     page.locator("#chronicle-history-run").click()
+    page.get_by_role("dialog").get_by_role("button", name="Run history", exact=True).click()
     _wait_for_the_run(page)
 
     # The Chronicle now reads by year across the run, over the run's own map.

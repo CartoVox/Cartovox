@@ -9512,8 +9512,26 @@
                   <label class="travel-field"><span data-i18n="Tempo">Tempo</span><select id="chronicle-history-tempo" aria-label="How eventful the years are" data-i18n-attrs="aria-label"><option value="calm" data-i18n="Calm">Calm</option><option value="steady" selected data-i18n="Steady">Steady</option><option value="turbulent" data-i18n="Turbulent">Turbulent</option></select></label>
                   <label class="travel-field"><span data-i18n="From year">From year</span><input id="chronicle-history-start" type="number" step="1" value="0" inputmode="numeric"></label>
                 </div>
+                <details class="chronicle-history-pins">
+                  <summary data-i18n="Pins · facts every run must keep">Pins · facts every run must keep</summary>
+                  <div id="chronicle-history-pins" class="chronicle-pin-list"></div>
+                  <div id="chronicle-pin-form" class="chronicle-pin-form">
+                    <label class="travel-field"><span data-i18n="Pin|history">Pin</span><select id="chronicle-pin-kind"></select></label>
+                    <label class="travel-field" data-pin-field="realm"><span data-i18n="Realm">Realm</span><select id="chronicle-pin-realm"></select></label>
+                    <label class="travel-field" data-pin-field="other"><span data-i18n="Other realm">Other realm</span><select id="chronicle-pin-other"></select></label>
+                    <label class="travel-field" data-pin-field="settlement"><span data-i18n="Settlement">Settlement</span><select id="chronicle-pin-settlement"></select></label>
+                    <label class="travel-field" data-pin-field="name"><span data-i18n="New realm’s name">New realm’s name</span><input id="chronicle-pin-name" maxlength="120"></label>
+                    <label class="travel-field" data-pin-field="year"><span data-i18n="Year">Year</span><input id="chronicle-pin-year" type="number" step="1" inputmode="numeric"></label>
+                    <div class="chronicle-years">
+                      <label class="travel-field" data-pin-field="from_year"><span data-i18n="From year">From year</span><input id="chronicle-pin-from" type="number" step="1" inputmode="numeric" placeholder="the start" data-i18n-attrs="placeholder"></label>
+                      <label class="travel-field" data-pin-field="to_year"><span data-i18n="To year">To year</span><input id="chronicle-pin-to" type="number" step="1" inputmode="numeric" placeholder="the end" data-i18n-attrs="placeholder"></label>
+                    </div>
+                    <button type="button" id="chronicle-pin-add" class="btn btn-ghost btn-sm" data-i18n="Add pin">Add pin</button>
+                  </div>
+                </details>
+                <p class="side-note" id="chronicle-history-preview" data-keep-note aria-live="polite"></p>
                 <div class="chronicle-history-actions">
-                  <button type="button" id="chronicle-history-run" aria-describedby="chronicle-history-consequences" class="btn btn-primary btn-sm" data-i18n="Run history">Run history</button>
+                  <button type="button" id="chronicle-history-run" aria-describedby="chronicle-history-consequences chronicle-history-preview" class="btn btn-primary btn-sm" data-i18n="Review run">Review run</button>
                   <button type="button" id="chronicle-history-another" class="btn btn-ghost btn-sm" disabled data-i18n="Try another history">Try another history</button>
                   <button type="button" id="chronicle-history-cancel" class="btn btn-ghost btn-sm hidden" data-i18n="Stop">Stop</button>
                 </div>
@@ -9552,23 +9570,7 @@
                     </div>
                   </div>
                 </details>
-                <details class="chronicle-history-pins">
-                  <summary data-i18n="Pins · facts every run must keep">Pins · facts every run must keep</summary>
-                  <div id="chronicle-history-pins" class="chronicle-pin-list"></div>
-                  <div id="chronicle-pin-form" class="chronicle-pin-form">
-                    <label class="travel-field"><span data-i18n="Pin|history">Pin</span><select id="chronicle-pin-kind"></select></label>
-                    <label class="travel-field" data-pin-field="realm"><span data-i18n="Realm">Realm</span><select id="chronicle-pin-realm"></select></label>
-                    <label class="travel-field" data-pin-field="other"><span data-i18n="Other realm">Other realm</span><select id="chronicle-pin-other"></select></label>
-                    <label class="travel-field" data-pin-field="settlement"><span data-i18n="Settlement">Settlement</span><select id="chronicle-pin-settlement"></select></label>
-                    <label class="travel-field" data-pin-field="name"><span data-i18n="New realm’s name">New realm’s name</span><input id="chronicle-pin-name" maxlength="120"></label>
-                    <label class="travel-field" data-pin-field="year"><span data-i18n="Year">Year</span><input id="chronicle-pin-year" type="number" step="1" inputmode="numeric"></label>
-                    <div class="chronicle-years">
-                      <label class="travel-field" data-pin-field="from_year"><span data-i18n="From year">From year</span><input id="chronicle-pin-from" type="number" step="1" inputmode="numeric" placeholder="the start" data-i18n-attrs="placeholder"></label>
-                      <label class="travel-field" data-pin-field="to_year"><span data-i18n="To year">To year</span><input id="chronicle-pin-to" type="number" step="1" inputmode="numeric" placeholder="the end" data-i18n-attrs="placeholder"></label>
-                    </div>
-                    <button type="button" id="chronicle-pin-add" class="btn btn-ghost btn-sm" data-i18n="Add pin">Add pin</button>
-                  </div>
-                </details>
+
                 <!-- The world's calendar for the history's years (web/world-calendar.js, FK-12). -->
                 <details id="chronicle-calendar" class="chronicle-calendar">
                   <summary data-i18n="World calendar · how years are written">World calendar · how years are written</summary>
@@ -9798,10 +9800,10 @@
             </div>
             <div class="search-field">
               <svg class="icon"><use href="#i-search"/></svg>
-              <input type="text" id="codex-search" aria-label="Search the Compendium and lands" placeholder="Search the Compendium and lands" data-i18n-attrs="title placeholder aria-label" title="Search the Compendium for matching entries and lands.">
+              <input type="text" id="codex-search" aria-label="Search text in the current Compendium view" placeholder="Find in page" data-i18n-attrs="title placeholder aria-label" title="Search the Compendium for matching entries and lands.">
             </div>
 
-            <button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-suggested-lore" data-i18n="Remove suggested lore" data-i18n-attrs="title" title="Review generated lore before choosing which suggestions to remove.">Remove suggested lore</button>
+
 
             <!-- Six groups in a fixed order; a section never moves because
                  of what it holds. The search above reads across all of
@@ -9870,6 +9872,10 @@
                   <li><a href="#" class="codex-nav-link" data-view="renames" data-i18n="Names and descriptions" title="Rename everything. Describe everything." data-i18n-attrs="title">Names and descriptions</a></li>
                 </ul>
               </div>
+              <details class="compendium-suggestions">
+                <summary data-i18n="Manage suggestions" data-tip="Preview what changes when you remove or restore suggested lore." data-i18n-attrs="data-tip">Manage suggestions</summary>
+                <button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-suggested-lore" data-i18n="Remove suggested lore" data-i18n-attrs="title" title="Review generated lore before choosing which suggestions to remove.">Remove suggested lore</button>
+              </details>
             </nav>
 
             <!-- Lore editor: author edits that survive regeneration -->
@@ -14757,7 +14763,7 @@
   </dialog>
   <dialog id="project-review" aria-labelledby="review-title">
     <header class="review-head"><div><span class="eyebrow" id="review-world" data-i18n="Your world">Your world</span><h2 id="review-title" data-i18n="The unfinished threads">The unfinished threads</h2></div>
-      <button type="button" id="review-close" class="icon-btn" data-panel-close aria-label="Close project review" data-i18n-attrs="aria-label">×</button></header>
+      <button type="button" id="review-close" class="btn btn-sm btn-ghost" data-i18n="Close" data-panel-close aria-label="Close project review" data-i18n-attrs="aria-label">Close</button></header>
     <p class="review-intro" data-i18n="A reading desk for your atlas, names, and stories. Follow a thread to make it yours.">A reading desk for your atlas, names, and stories. Follow a thread to make it yours.</p>
     <div id="review-sources" role="group" aria-label="Review sources" data-i18n-attrs="aria-label">
       <button type="button" id="review-source-atlas" data-review-source="atlas" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Atlas sheets">Atlas sheets<small id="review-source-atlas-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-naming" data-review-source="naming" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-compendium"/></svg><span data-i18n="Names">Names<small id="review-source-naming-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-continuity" data-review-source="continuity" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-chronicle"/></svg><span data-i18n="Continuity">Continuity<small id="review-source-continuity-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-questions" data-review-source="questions" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Author questions">Author questions<small id="review-source-questions-count" data-i18n="Not read">Not read</small></span></button>
@@ -15242,6 +15248,7 @@
   <script src="live-vault.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sync-safety.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="vault-sync.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="compendium-reading.js" defer></script>
   <script src="write-world-choice.js" defer></script>
   <script src="codex-browser.js" defer></script>
   <script src="world-exploration.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

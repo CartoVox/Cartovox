@@ -58,6 +58,7 @@ def test_lean_war_annual_receipt_and_model_rule_are_reachable(history_page, monk
     page = _open_chronicle(history_page)
     page.locator('#chronicle-history-span').fill('100')
     page.locator('#chronicle-history-run').click()
+    page.get_by_role("dialog").get_by_role("button", name="Run history", exact=True).click()
     _wait_for_the_run(page)
     world = history_page.server.data_root / 'worlds' / WORLD_ID
     run = json.loads((world/'history_run.json').read_text())

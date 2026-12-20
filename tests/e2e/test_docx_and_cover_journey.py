@@ -62,6 +62,7 @@ def test_beta_docx_roundtrip_and_full_wrap_cover_builder(atlas_page, tmp_path):
     # compact layout the binder drawer holds that group.
     atlas_page.reload()
     atlas_page.open_workspace("write", "manuscript")
+    page.locator("[data-write-open]").click()
     page.wait_for_function("document.getElementById('tab-manuscript').dataset.writeState"
                            " && !['no-world', 'no-book'].includes(document.getElementById('tab-manuscript').dataset.writeState)")
     beta_btn = page.locator("#btn-beta-docx-roundtrip")

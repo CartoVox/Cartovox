@@ -77,3 +77,25 @@ def test_find_scope_and_book_style_follow_the_writing_desk(atlas_page):
     expect(measure).to_have_value(old)
     page.locator('#manuscript-side-close').click()
     expect(page.locator('#manuscript-beside-pane .manuscript-prose')).to_be_focused()
+
+
+def test_overview_questions_and_local_review_history(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    question = page.locator('.author-question-card').first
+    expect(question).to_contain_text('Show on map')
+    question.get_by_text('Dismiss', exact=True).click()
+    expect(question).to_be_hidden()
+    page.locator('.codex-nav-link[data-view=questions]').click()
+    question.get_by_text('Restore', exact=True).click()
+    expect(question).to_contain_text('Dismiss')
+    page.locator('#review-open').click()
+    page.locator('#review-source-naming').click()
+    page.locator('#review-source-questions').click()
+    page.locator('#app-back').click()
+    expect(page.locator('#review-source-naming')).to_have_attribute('aria-pressed', 'true')
+    page.keyboard.press('Alt+ArrowLeft')
+    expect(page.locator('#review-all')).to_have_attribute('aria-pressed', 'true')
+    page.locator('#review-close').click()
+    expect(question).to_be_visible()

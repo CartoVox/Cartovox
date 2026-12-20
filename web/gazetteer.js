@@ -2632,7 +2632,7 @@
       home.className = 'compendium-home';
       home.setAttribute('aria-label', t('Start reading'));
       home.innerHTML = homeHtml();
-      const anchor = target.querySelector?.('[data-codex-page-actions]') || target.querySelector?.('h1');
+      const anchor = (globalThis.CartovoxReading?.hasVisited(worldId) && target.querySelector?.('a[href="#atlas-view-questions"]')?.closest('p')) || target.querySelector?.('[data-codex-page-actions]') || target.querySelector?.('h1');
       if (anchor) anchor.after(home); else target.prepend(home);
       home.querySelector('.compendium-home-map img')?.addEventListener('error', () => {
         home.querySelector('.compendium-home-map')?.remove();
@@ -2764,6 +2764,7 @@
       const qualifiedId = ringId ? `ring:${ringId}:${id}` : id;
       preview.dossiers.delete(id);
       preview.dossiers.delete(qualifiedId);
+      globalThis.CartovoxReading?.edited(worldId, 'gazetteer', qualifiedId);
       if (family) preview.dossiers.clear();
       const entry = view.entryId;
       const turn = sequence;

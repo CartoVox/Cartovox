@@ -164,6 +164,7 @@ def test_fjord_search_insert_save_reload_open_and_check(atlas_page):
     assert f"[[{fjord['name']}]]" in chapter.read_text()
     atlas_page.reload()
     atlas_page.open_workspace('write', 'manuscript')
+    page.locator("[data-write-open]").click()
     page.locator('#manuscript-title').filter(has_text='Arrival').wait_for()
     editor.locator('.manuscript-wikilink').click()
     expect(page.locator('#manuscript-side-title')).to_have_text(fjord['name'])

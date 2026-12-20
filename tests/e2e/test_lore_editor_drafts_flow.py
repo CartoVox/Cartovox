@@ -41,6 +41,7 @@ def test_saved_world_lore_shortcut_shows_the_failed_job_and_retries(atlas_page):
     expect(dialog).to_contain_text("Remove generated settlements, realms, languages and suggested lore.")
     dialog.locator("button[data-cancel-text-input]").filter(has_text="Cancel").click()
     atlas_page.open_workspace("write", "dossier")
+    page.locator(".compendium-suggestions > summary").click()
     page.locator("#btn-open-suggested-lore").click()
     toggle = page.locator("#le-generated-lore-toggle")
     expect(toggle).to_be_focused()

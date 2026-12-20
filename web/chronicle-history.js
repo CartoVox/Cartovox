@@ -387,6 +387,7 @@
         if (e.start) e.start.value = String(data.status.params.start_year);
         if (e.span.dataset) e.span.dataset.world = data.worldId;
       }
+      preview();
       renderSummary();
       renderHealth();
       renderPins();
@@ -574,23 +575,39 @@
 
     function clearWhy() { data.why = null; renderWhy(); redraw(); }
 
+    function preview() {
+      const {span, start_year: start} = params(0);
+      const branch = document.getElementById('chronicle-branch')?.selectedOptions?.[0]?.textContent || t('Canon');
+      const point = document.getElementById('chronicle-year')?.textContent || t('Undated');
+      const text = t('Viewing {branch} · Return point {point}. Generate canon from {start} to {end} · Pins {pins}.', {
+        branch, point, start: calendarYear(start), end: calendarYear(start + span - 1),
+        pins: data.status?.pins?.length || 0,
+      });
+      const output = document.getElementById('chronicle-history-preview');
+      if (output) output.textContent = text;
+      return text;
+    }
+
+    async function reviewRun(another) {
+      const world = state.activeWorldId;
+      const variant = Number(data.status?.params?.variant || 0) + Number(another);
+      const consequence = document.getElementById('chronicle-history-consequences')?.textContent;
+      const ok = await requestConfirmation({
+        eyebrow: t('Living history'),
+        title: another ? t('Try another history?') : data.status?.has_run ? t('Run the history again?') : t('Review run'),
+        description: [preview(), consequence].filter(Boolean).join(' '),
+        confirmLabel: another ? t('Run another history') : t('Run history'),
+      });
+      if (ok && world === state.activeWorldId) run(variant);
+    }
+
     function init() {
       const e = el();
-      listen(e.run, 'click', () => {
-        if (!data.status?.has_run) { run(0); return; }
-        Promise.resolve(requestConfirmation({
-          eyebrow: t('Living history'), title: t('Run the history again?'),
-          description: t('The last run’s events are replaced. Your edits, deletions and pins stay.'),
-          confirmLabel: t('Run history'),
-        })).then(ok => { if (ok) run(Number(data.status?.params?.variant || 0)); });
-      });
-      listen(e.another, 'click', () => {
-        Promise.resolve(requestConfirmation({
-          eyebrow: t('Living history'), title: t('Try another history?'),
-          description: t('Another roll of the years. Your edits stay.'),
-          confirmLabel: t('Run another history'),
-        })).then(ok => { if (ok) run(Number(data.status?.params?.variant || 0) + 1); });
-      });
+      listen(e.span, 'input', preview);
+      listen(e.start, 'input', preview);
+      listen(document.getElementById('chronicle-context-run'), 'click', preview);
+      listen(e.run, 'click', () => reviewRun(false));
+      listen(e.another, 'click', () => reviewRun(true));
       listen(e.cancel, 'click', cancel);
       listen(e.pinKind, 'change', renderPinForm);
       listen(e.pinAdd, 'click', addPin);

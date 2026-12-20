@@ -316,6 +316,8 @@
           },
           resolveGazetteer: title => services.gazetteerDomain.resolveName(title),
           openGazetteer: id => services.gazetteerDomain.show(id),
+          activeEntry: () => services.gazetteerDomain?.view?.entryId,
+          entryName: id => services.gazetteerDomain?.view?.index?.entries?.find(entry => entry.id === id)?.name,
           openGazetteerName: title => services.gazetteerDomain.showName(title),
           browseGazetteerKind: kind => services.gazetteerDomain.browseKind(kind),
           openImportedPage: (batch, page) => services.loreImportDomain.openMappedNote(batch, page),

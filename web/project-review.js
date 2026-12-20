@@ -108,7 +108,27 @@
       ]);
       if (token === generation && dialog().open && world !== state.activeWorldId) render();
     }
+    // Source filters belong to this visit. Back should leave Review only
+    // after the reader has stepped back through the filters they chose.
+    const trail = [];
+    function choose(id) {
+      if (filter === id) return;
+      trail.push({filter, query, page});
+      filter = id;
+      page = 0;
+      render();
+    }
+    function back(event) {
+      if (!dialog().open || !trail.length || world !== state.activeWorldId) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
+      ({filter, query, page} = trail.pop());
+      node('search').value = query;
+      render();
+    }
     async function open() {
+      trail.length = 0;
       if (world !== state.activeWorldId) { filter = 'all'; query = ''; node('search').value = ''; page = 0; }
       world = state.activeWorldId;
       node('world').textContent = state.activeWorldData?.name || t('Your world');
@@ -140,18 +160,31 @@
       if (initialized) return controller;
       initialized = true;
       const on = (target, type, callback) => { target.addEventListener(type, callback); listeners.push([target, type, callback]); };
+      const win = doc.defaultView;
+      if (win?.addEventListener) {
+        const capture = (type, handler) => {
+          win.addEventListener(type, handler, true);
+          listeners.push([win, type, handler, true]);
+        };
+        capture('click', event => { if (event.target.closest?.('#app-back')) back(event); });
+        capture('keydown', event => {
+          if (event.altKey && event.key === 'ArrowLeft' && !event.shiftKey && !event.ctrlKey && !event.metaKey)
+            back(event);
+        });
+        capture('mouseup', event => { if (event.button === 3) back(event); });
+      }
       on(node('open'), 'click', open); on(node('close'), 'click', close); on(node('reload'), 'click', reload);
       on(dialog(), 'cancel', event => { event.preventDefault(); close(); });
       on(node('search'), 'input', event => { query = event.target.value.trim(); page = 0; render(); });
-      on(node('all'), 'click', () => { filter = 'all'; page = 0; render(); });
-      on(node('possibilities'), 'click', () => { filter = 'possibilities'; page = 0; render(); });
-      on(node('sources'), 'click', event => { const id = event.target.closest('[data-review-source]')?.dataset.reviewSource; if (id) { filter = id; page = 0; render(); } });
+      on(node('all'), 'click', () => choose('all'));
+      on(node('possibilities'), 'click', () => choose('possibilities'));
+      on(node('sources'), 'click', event => { const id = event.target.closest('[data-review-source]')?.dataset.reviewSource; if (id) choose(id); });
       on(node('results'), 'click', event => { const button = event.target.closest('[data-review-item]'); if (button) return follow(button.dataset.reviewItem); });
       on(node('previous'), 'click', () => { page -= 1; render(); node('results').scrollTop = 0; });
       on(node('next'), 'click', () => { page += 1; render(); node('results').scrollTop = 0; });
       return controller;
     }
-    function dispose() { generation += 1; for (const [target, type, callback] of listeners.splice(0)) target.removeEventListener(type, callback); initialized = false; }
+    function dispose() { generation += 1; for (const [target, type, callback, capture] of listeners.splice(0)) target.removeEventListener(type, callback, capture); initialized = false; }
     const controller = Object.freeze({init, dispose, open, reload});
     return controller;
   }

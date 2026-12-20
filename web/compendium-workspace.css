@@ -937,3 +937,35 @@
     .arms-proof figcaption { max-height: 13vh; overflow: auto; }
   }
 }
+
+@layer workspaces {
+  .compendium-suggestions {
+    color: var(--ink-2);
+    margin: var(--space-2) 0;
+    font-size: var(--text-sm);
+  }
+  .compendium-suggestions summary { cursor: pointer; padding: var(--space-2); }
+  .compendium-edited, .record-actions, .record-studios, .record-rename-result {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block: var(--space-2);
+  }
+  .compendium-edited h2, .record-studios { flex-basis: 100%; }
+  .record-actions .btn, .compendium-edited .btn, .record-rename-result .btn {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+  }
+  .record-preview {
+    flex-basis: 100%;
+    min-width: 0;
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .record-preview ul { max-height: 10em; overflow: auto; }
+}

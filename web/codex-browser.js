@@ -429,11 +429,13 @@
        rename, an edit, the markets read late), often while the author is on
        one of its buttons; the keyboard keeps its place through it
        (shared-helpers.js keepFocus). */
+    let reading;
     function renderActiveCodexView() {
       const keep = globalThis.AtlasHelpers?.keepFocus;
       const page = elements.dossierContent;
       if (keep && page) keep(page, drawActiveCodexView);
       else drawActiveCodexView();
+      reading?.rendered();
     }
 
     let desks;
@@ -770,6 +772,9 @@
     function setupCodexBrowser() {
       if (initialized) return controller;
       initialized = true;
+      if (elements.dossierContent?.ownerDocument) {
+        reading = globalThis.CartovoxReading?.mount(elements.dossierContent, state, context, openCodexView);
+      }
       codexNavLinks().forEach(link => {
         listen(link, 'click', event => {
           event.preventDefault();
@@ -835,6 +840,16 @@
               context.openLore?.({ entry: decodeURIComponent(href.slice('#atlas-lore-'.length)) });
               return;
             }
+            const visibility = href.match(/^#atlas-question-(dismiss|restore)-(.+)$/);
+            if (visibility) {
+              const link = event.target.closest('a');
+              const form = link.closest('.author-question-card')?.querySelector('.author-answer');
+              if (form) { form.querySelector('textarea')?.focus(); return; }
+              globalThis.CartovoxReading?.dismiss(state.activeWorldId,
+                decodeURIComponent(visibility[2]), visibility[1] === 'dismiss');
+              renderActiveCodexView();
+              return;
+            }
             if (href.startsWith('#atlas-question-map-')) {
               showAuthorQuestionOnMap(decodeURIComponent(
                 href.slice('#atlas-question-map-'.length)));
@@ -885,6 +900,8 @@
     }
 
     function dispose() {
+      reading?.dispose();
+      reading = null;
       desks?.dispose();
       desks = null;
       while (ownedListeners.length) {

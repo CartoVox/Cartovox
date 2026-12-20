@@ -257,7 +257,9 @@ function politicalPresentation(lore) {
 }
 
 function authorQuestionActionLink(action, questionId, label) {
-  const tip = action === 'map' ? uiText('Show the place behind this question on the world map.') : uiText('Write or revise the answer to this question.');
+  const tip = action === 'dismiss' ? uiText('Hide this prompt from the overview on this device.')
+    : action === 'restore' ? uiText('Show this question on the overview again.')
+    : action === 'map' ? uiText('Show the place behind this question on the world map.') : uiText('Write or revise the answer to this question.');
   return `<a title="${escapeHtml(tip)}" class="author-question-action" href="#atlas-question-${action}-${encodeURIComponent(questionId)}">${escapeHtml(label)}</a>`;
 }
 
@@ -326,16 +328,24 @@ function answerActionLabel(stateName) {
   return stateName === 'answered' ? uiText('Edit answer') : uiText('Write answer');
 }
 
+function questionPoint(question) {
+  const lat = question?.map_focus?.lat ?? question?.latitude;
+  const lon = question?.map_focus?.lon ?? question?.longitude;
+  return lat != null && lon != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
+    ? {...question.map_focus, lat, lon} : null;
+}
+
 function authorQuestionCard(question, options = {}) {
   const evidence = (question.measured_evidence || []).filter(item =>
     item && typeof item === 'object' && item.value);
   const context = (question.modelled_context || []).filter(item => item && item.value);
-  const canMap = Number.isFinite(Number(question.map_focus?.lat))
-    && Number.isFinite(Number(question.map_focus?.lon));
+  const canMap = questionPoint(question);
+  const hidden = globalThis.CartovoxReading?.dismissed(state.activeWorldId).has(String(question.id));
   const answer = answerState(question);
   const actions = [
     canMap ? authorQuestionActionLink('map', question.id, uiText('Show on map')) : '',
     authorQuestionActionLink('edit', question.id, answerActionLabel(answer)),
+    authorQuestionActionLink(hidden ? 'restore' : 'dismiss', question.id, hidden ? uiText('Restore') : uiText('Dismiss')),
   ].filter(Boolean).join('');
   return `<div class="author-question-card${options.compact ? ' is-compact' : ''}${answer === 'answered' ? ' is-answered' : ''}">
 <h3>${escapeHtml(question.question || uiText('What remains undecided?'))}</h3>
@@ -379,7 +389,7 @@ function authorQuestionById(questionId) {
 
 async function showAuthorQuestionOnMap(questionId) {
   const question = authorQuestionById(questionId);
-  const focus = question?.map_focus || {};
+  const focus = questionPoint(question) || {};
   if (!question || !Number.isFinite(Number(focus.lat))
       || !Number.isFinite(Number(focus.lon))) return;
   await loadWorldExploration();
@@ -530,6 +540,7 @@ async function handleInlineAnswer(action, questionId) {
     ? uiText('Saved with the world; it survives regeneration.')
     : uiText('Not saved. {reason} Your draft is still here.', {reason: result.error || uiText('Please try again.')});
   if (result.ok) {
+    globalThis.CartovoxReading?.edited(state.activeWorldId, 'questions');
     // The next save from this form replaces what this one saved.
     form.dataset.answerBase = input.value;
     input.defaultValue = input.value;
@@ -578,7 +589,9 @@ function generateOverviewMarkdown(lore) {
   const detailedNames = new Set(presentation.detailed.map(realm => realm.name));
   const interpretations = (lore.interpretation_alternatives || [])
     .filter(item => detailedNames.has(item.subject));
-  const questionPreview = previewQuestions(questions, lore);
+  const hidden = globalThis.CartovoxReading?.dismissed(state.activeWorldId);
+  const questionPreview = previewQuestions(questions.filter(row =>
+    !hidden?.has(String(row.id)) && answerState(row) !== 'answered'), lore);
   return `
 # ${lore.world_name}
 

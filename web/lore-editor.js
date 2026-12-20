@@ -644,9 +644,12 @@ function syncGeneratedLore() {
     control.textContent = t(label);
   }
   if (note) {
+    const scope = state.activeWorldData?.name || t('Your world');
     note.textContent = off
       ? t('No suggested lore; histories, faiths and hooks are yours to add.')
       : t('Removes suggested histories, faiths and hooks; names and your edits stay.');
+    note.textContent = scope + ' · ' + note.textContent + ' ' + t('You can restore suggestions here after the story rebuild.');
+    note.removeAttribute?.('data-i18n');
   }
 }
 

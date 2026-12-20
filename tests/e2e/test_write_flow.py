@@ -340,6 +340,7 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
 
         atlas_page.reload()
         atlas_page.open_workspace("write", "manuscript")
+        page.locator("[data-write-open]").click()
         page.locator("#manuscript-book-select").select_option(book)
         page.locator('[data-chapter="The Salt Gate"]').click()
         editor.wait_for(state="visible")

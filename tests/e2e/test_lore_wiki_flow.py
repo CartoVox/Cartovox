@@ -37,6 +37,7 @@ def test_the_lore_wiki_downloads_linked_pages_in_the_readers_language(history_pa
     world = history_page.server.data_root / "worlds" / WORLD_ID
     page.locator("#chronicle-history-span").fill("100")
     page.locator("#chronicle-history-run").click()
+    page.get_by_role("dialog").get_by_role("button", name="Run history", exact=True).click()
     _wait_for_the_run(page)
 
     def hashes():

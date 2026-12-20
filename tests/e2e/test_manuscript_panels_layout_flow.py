@@ -82,6 +82,9 @@ def test_optional_panels_are_direct_and_preserve_editing(atlas_page, tmp_path, a
             page.locator('#manuscript-side').screenshot(path=str(tmp_path / 'manuscript-find.png'))
         page.locator('#write-panel-toggle').click()
         expect(page.locator('#manuscript-side')).to_be_hidden()
+        if target == 'trash':
+            expect(page.locator('#write-rail-book-menu > summary')).to_be_visible()
+            continue
         expect(page.locator(f'#manuscript-side-tabs [data-side-tab="{target}"]')).to_be_visible()
     # Arrow keys use the same tabs and move focus with selection.
     page.locator('#manuscript-side-tabs [data-side-tab="plan"]').focus()
