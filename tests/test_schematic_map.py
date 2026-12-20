@@ -289,3 +289,11 @@ def test_city_arterial_streets_render_as_octilinear_svg_and_pdf(tmp_path):
     pdf_res = sm.export_schematic_map(str(world), network="city_streets", fmt="pdf", stations="hubs", pace="foot")
     payload = Path(pdf_res["path"]).read_bytes()
     assert payload.startswith(b"%PDF") and b"/Font" in payload
+
+
+def test_dense_sheet_samples_the_same_routes_on_both_sides_without_cutting_the_export():
+    stations = {f"C{n}": {"cell": [n // 20, n % 20]} for n in range(300)}
+    lines = [{"a": f"C{n}", "b": f"C{n+1}"} for n in range(299)]
+    preview = sm._comparison({"stations": stations, "lines": lines, "plane": True})
+    assert preview["sample"] and len(preview["source"]) == len(preview["diagram"]) == 255
+    assert len(lines) == 299 and len(stations) == 300

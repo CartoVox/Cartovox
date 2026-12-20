@@ -2526,6 +2526,7 @@
         const pair = node('network-comparison');
         if (!pair) return;
         pair.hidden = !preview;
+        node('network-sample').hidden = !preview?.sample;
         if (!preview) return;
         pair.querySelectorAll('canvas').forEach((canvas, i) => {
           const paths = i ? preview.diagram : preview.source;

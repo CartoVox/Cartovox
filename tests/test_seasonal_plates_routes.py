@@ -72,6 +72,11 @@ def test_plan_route_reports_dimensions_derivations_and_cost(tmp_path):
     assert "_source_inputs" not in body
     assert "snow_cover" in body["derivations"]
     assert "vegetation" in body["derivations"]
+    invalid = dispatch_world_read_route(
+        "/api/worlds/world_alpha/seasonal-plates/plan",
+        query={"preview_month": ["spring"]}, worlds_root=str(root),
+    )
+    assert invalid.status == 400 and "i18n" in invalid.body
 
 
 def test_plan_route_returns_409_when_world_has_no_saved_terrain(tmp_path):

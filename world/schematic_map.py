@@ -1069,12 +1069,26 @@ def _station_layout(network):
 
 
 def _comparison(network):
-    # Keep opening and changing the selector cheap on a dense world.
-    if not network["lines"] or len(network["stations"]) > 256:
+    # A dense network can take seconds to lay out. Limit both sides to
+    # the same routes and label the sample. The export keeps every route.
+    if not network["lines"]:
         return None
+    sample = len(network["stations"]) > 256 or len(network["lines"]) > 512
+    if sample:
+        stations, lines = {}, []
+        for line in network["lines"]:
+            a, b = line["a"], line["b"]
+            if len(stations) + (a not in stations) + (b not in stations) > 256:
+                break
+            stations[a] = network["stations"][a]
+            stations[b] = network["stations"][b]
+            lines.append(line)
+            if len(lines) == 512:
+                break
+        network = {**network, "stations": stations, "lines": lines}
     _, _, pairs, geo, lattice = _station_layout(network)
     occupied = {tuple(point) for point in lattice.tolist()}
-    return {"source": [geo[[a, b]].round(4).tolist() for a, b in pairs],
+    return {"sample": sample, "source": [geo[[a, b]].round(4).tolist() for a, b in pairs],
             "diagram": [np.asarray(octilinear_course(lattice[a], lattice[b], occupied)).tolist()
                         for a, b in pairs]}
 

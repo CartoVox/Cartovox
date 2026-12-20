@@ -42,6 +42,8 @@ def get_seasonal_plates_plan(_world_id: str, world_dir: str, query: Query,
 
     try:
         month = query_value(query, "preview_month")
+        if month and month not in {str(m) for m in range(1, 13)}:
+            raise SeasonalPlatesError(Text("Choose a month from 1 to 12."))
         planned = plan(world_dir, _options_from_query(query),
                        preview_month=int(month) if month else None)
     except FileNotFoundError as exc:

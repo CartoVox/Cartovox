@@ -1258,7 +1258,7 @@ def plan(world_dir: str, options: Optional[Mapping[str, Any]] = None, *,
         import base64
         import io
         if not 1 <= preview_month <= MONTHS:
-            raise SeasonalPlatesError("Invalid preview month")
+            raise SeasonalPlatesError(Text("Choose a month from 1 to 12."))
         painter = SeasonalPainter(climate, world_dir)
         w, h = plate_dimensions(climate.world_shape, climate.shape, 320, projection)
         # One painter, one projection and the same ground on both sides.
