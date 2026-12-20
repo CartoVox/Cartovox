@@ -740,7 +740,7 @@
           for (const aid of row.querySelectorAll('[aria-pressed=true],[aria-expanded=true]')) {
             const off = element('button', 'btn btn-ghost btn-sm', aid.getAttribute('aria-label') + ' ×');
             off.type = 'button';
-            off.dataset.tip = t('Hide {name}', {name:aid.getAttribute('aria-label')});
+            off.dataset.tip = t('Hide {name} on this map.', {name:aid.getAttribute('aria-label')});
             off.onclick = () => { aid.click(); aid.focus(); };
             strip.append(off);
           }

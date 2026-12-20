@@ -1321,7 +1321,8 @@
          viewport, which are the only two things map detail is chosen from,
          so re-requesting a denser sheet on every move of a turn is a
          download bought for nothing. */
-      function updateTransform({ detail = true, exactCentre = false } = {}) {
+      function updateTransform({ detail = true, exactCentre = false, clearMarker = false } = {}) {
+        if (clearMarker) clearFocusMarker();
         if (exactCentre) {
           laidOut = currentLayout();
           if (laidOut) laidOut.exactPan = state.mapPan;

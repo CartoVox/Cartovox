@@ -1090,12 +1090,13 @@
         host.innerHTML = `<p class="continents-note">${escapeHtml(listing.error)}</p>`;
         return;
       }
-      const rows = listing?.continents || [];
+      const built = row => ['generated', 'out_of_date', 'partial'].includes(row.status);
+      const rows = [...(listing?.continents || [])].sort((a, b) => built(b) - built(a));
       if (!rows.length) {
         host.innerHTML = `<p class="continents-note">${escapeHtml(t('This world has no landmass large enough to be a continent.'))}</p>`;
         return;
       }
-      host.innerHTML = `<p class="continents-intro">${escapeHtml(t('Each continent can be built at several times the world’s detail and opened as its own map.'))}</p>
+      host.innerHTML = `<p class="continents-intro">${escapeHtml(t('Each continent can be built at several times the world’s detail and opened as its own map.'))} ${escapeHtml(t('Apply terrain edits to the world. The detailed map is rebuilt with it.'))}</p>
         <ul class="continent-list">${rows.map(row => {
           const card = cardModel(row, building.has(`${listingWorld}|${row?.number}`));
           return `<li class="continent-card" data-continent="${card.number}"${card.status === 'building' ? ' aria-busy="true"' : ''}>

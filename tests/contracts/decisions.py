@@ -554,6 +554,9 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "data:input:data-sketch-opacity=": (
+        "data:input:data-sketch-opacity=;data-tip=Fade the sketch without changing the map underneath.",
+        "Explain that the opacity control affects the sketch layer alone."),
     "label:summary:Maps by question A short list for each thing you might ask": (
         "label:summary:Help me choose", "The question groups now switch places with All layers."),
     "data:button:data-export-format=btn-dl-atlas-pdf": (

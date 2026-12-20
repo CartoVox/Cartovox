@@ -775,7 +775,7 @@
           </div>
           <div class="library-continue-actions">
             <button type="button" class="btn btn-primary" data-tip="Open this saved world in the World workspace." data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Resume'))}</button>
-            <button type="button" class="btn btn-ghost" data-world-details="${worldId}" aria-controls="library-details">${escapeHtml(t('Details'))}</button>
+            <button type="button" class="btn btn-ghost" data-tip="Check dates, versions and stored copies of this world." data-world-details="${worldId}" aria-controls="library-details">${escapeHtml(t('Details'))}</button>
           </div>
         </div>`;
       section.hidden = false;
@@ -818,7 +818,7 @@
       if (!panel || !world) return closeDetails(false);
       if (source) detailSource = source;
       const facts = continueFacts(world);
-      const link = row => `<button class="text-btn" type="button" data-world-details="${escapeHtml(row.id)}">${escapeHtml(row.name || row.id)} ↗</button>`;
+      const link = row => `<button class="text-btn" type="button" data-tip="Check dates, versions and stored copies of this world." data-world-details="${escapeHtml(row.id)}">${escapeHtml(row.name || row.id)} ↗</button>`;
       const copies = state.savedWorlds.filter(row => row.kept_version?.world_id === id);
       const parent = state.savedWorlds.find(row => row.id === world.kept_version?.world_id);
       const storage = [world.disk_bytes ? escapeHtml(t('{size} on disk', {size: formatBytes(world.disk_bytes)})) : '', ...mapDisk(world)].filter(Boolean);
@@ -834,7 +834,7 @@
       panel.hidden = false;
       panel.innerHTML = `
         <header><span class="eyebrow">${escapeHtml(t('Library'))} / ${escapeHtml(t('World details'))}</span>
-          <button type="button" class="icon-btn" aria-label="${escapeHtml(t('Close'))}" data-close-details>×</button></header>
+          <button type="button" class="icon-btn" aria-label="${escapeHtml(t('Close'))}" data-tip="Return to the list of worlds." data-close-details>×</button></header>
         <h2 id="library-detail-name">${escapeHtml(world.name || id)}</h2>
         ${coverImage(art, {eager: true})}
         ${facts.figures ? `<dl class="library-continue-figures">${facts.figures}</dl>` : ''}
@@ -846,12 +846,12 @@
           <summary>${escapeHtml(t('Build history and storage'))}</summary>
           <dl class="library-build-facts">${facts.builds}</dl>
           <p>${storage.join(' · ')}</p>
-          <button type="button" class="text-btn" data-ui-action="show-world-folder" data-world-id="${worldId}">${escapeHtml(t('Show folder'))}</button>
+          <button type="button" class="text-btn" data-ui-action="show-world-folder" data-tip="Open the folder containing this world’s files." data-world-id="${worldId}">${escapeHtml(t('Show folder'))}</button>
         </details>
         <div class="btn-row">
-          <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Open world'))}</button>
+          <button type="button" class="btn btn-primary" data-ui-action="open-world" data-tip="Open this saved world in the World workspace." data-world-id="${worldId}">${escapeHtml(t('Open world'))}</button>
           ${updateButton(world)}
-          <button type="button" class="btn btn-ghost" data-ui-action="rename-world" data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>
+          <button type="button" class="btn btn-ghost" data-ui-action="rename-world" data-tip="Change the name shown in the Library and on the map." data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>
         </div>`;
       wireThumbFallbacks(panel);
       if (!prior) panel.scrollTop = 0;
@@ -1221,7 +1221,7 @@
               </div>
               <p class="card-activity"><span class="card-status">${escapeHtml(statusLabel)}</span>${saved && !pending ? ` · <time>${escapeHtml(saved)}</time>` : ''}</p>
               ${details.length ? `<p class="card-details">${details.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
-              ${pending ? '' : `<button type="button" class="text-btn card-record" data-world-details="${worldId}">${escapeHtml(t('Details'))}</button>`}
+              ${pending ? '' : `<button type="button" class="text-btn card-record" data-tip="Check dates, versions and stored copies of this world." data-world-details="${worldId}">${escapeHtml(t('Details'))}</button>`}
               <div class="card-actions">
                 ${building ? `<button class="btn btn-ghost" disabled>${escapeHtml(t('Open'))}</button>`
                   : pending ? recovery?.available
@@ -1321,7 +1321,7 @@
             </button>
             <div class="dropdown-menu card-more-menu" id="${menu}" role="menu"
                  aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}"${open ? '' : ' hidden'}>
-              ${pending ? '' : `<button type="button" role="menuitem" tabindex="-1" data-world-details="${worldId}" data-tip="${escapeHtml(t('World details'))}"><svg class="icon"><use href="#i-library"/></svg>${escapeHtml(t('Details'))}</button>
+              ${pending ? '' : `<button type="button" role="menuitem" tabindex="-1" data-world-details="${worldId}" data-tip="Check dates, versions and stored copies of this world."><svg class="icon"><use href="#i-library"/></svg>${escapeHtml(t('Details'))}</button>
               ${secondary}
               ${item('rename-world', 'i-rename', t('Rename'), t('Rename the world'))}
               ${item('duplicate-world', 'i-copy', t('Duplicate'), t('Keep a separate copy of this saved world.'))}

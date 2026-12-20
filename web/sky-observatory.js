@@ -881,7 +881,7 @@
       <div id="sky-legend" class="sky-key"></div><p id="sky-disc-note" class="side-note" data-keep-note hidden></p>
       <span class="side-note" data-i18n="Preview time leaves the calendar unchanged.">${escape(t('Preview time leaves the calendar unchanged.'))}</span>
       <div class="sky-time">
-       <div><button id="sky-time-reset" type="button" class="btn btn-ghost btn-sm" data-i18n="Reset">${escape(t('Reset'))}</button>
+       <div><button id="sky-time-reset" data-tip="Restore the starting time of the sky preview." type="button" class="btn btn-ghost btn-sm" data-i18n="Reset">${escape(t('Reset'))}</button>
        <button data-tip="Start or pause the passage of time in the sky preview." id="sky-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">${escape(t('Play'))}</button></div>
        <div class="sky-slider"><label for="sky-day"><span id="sky-day-caption">${escape(t('Date'))}</span><output id="sky-day-label" for="sky-day"></output></label><input data-tip="See how the sky and daylight change on another day of the year." id="sky-day" type="range" min="0" max="364" step="1" value="0"></div>
        <div class="sky-slider"><label for="sky-hour"><span id="sky-hour-caption">${escape(t('Local solar time'))}</span><output id="sky-hour-label" for="sky-hour"></output></label><input data-tip="Set the local solar time for the sky above this place." id="sky-hour" type="range" min="0" max="24" step="0.25" value="0"></div>

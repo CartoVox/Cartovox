@@ -1803,15 +1803,6 @@
               ${scope.relief_basis ? `<p>${escapeHtml(scope.relief_basis)}</p>` : ''}
             </details>
           </details>` : ''}
-          <dl class="director-world-facts">
-            ${plates.length ? `<div><dt>${escapeHtml(t('Plates|tectonic'))}</dt><dd>${plates.length}</dd></div>` : ''}
-            ${[['seed', 'Seed'], ['n_plates', 'Plates asked for'],
-              ['n_cratons', 'Old continental cores asked for'], ['n_hotspots', 'Hotspots asked for']]
-              .filter(([key]) => finite(settings[key])).map(([key, label]) =>
-                // A seed is a name for the world, typed back as it reads:
-                // never grouped ("4,242" is not the seed 4242).
-                `<div><dt>${escapeHtml(t(label))}</dt><dd>${key === 'seed' ? escapeHtml(String(settings[key])) : number(settings[key])}</dd></div>`).join('')}
-          </dl>
           ${boundaries.length ? `<h4>${escapeHtml(t('Where the plates meet'))}</h4>
             <p class="director-boundary-lead">${escapeHtml(t('Each kind of meeting shapes the ground its own way. Earth’s plates move 2 to 10 centimetres a year, about as fast as fingernails grow.'))}</p>
             <ul class="director-boundaries">${boundaries.map(row => boundaryRow(row, number)).join('')}</ul>` : ''}
@@ -1822,7 +1813,35 @@
                 ? ` · ${escapeHtml(t('{share}% continental crust', { share: number(Math.round(plate.continental_crust_share * 100)) }))}` : ''}${
               finite(plate.angular_speed_deg_per_myr)
                 ? ` · ${number(plate.angular_speed_deg_per_myr)}°/Myr` : ''}${
-              plate.euler_pole ? ` · ${pole(plate.euler_pole)}` : ''}</li>`).join('')}</ul></details>` : ''}`;
+              plate.euler_pole ? ` · ${pole(plate.euler_pole)}` : ''}</li>`).join('')}</ul></details>` : ''}
+          <dl class="director-world-facts">
+            ${plates.length ? `<div><dt>${escapeHtml(t('Plates|tectonic'))}</dt><dd>${plates.length}</dd></div>` : ''}
+            ${[['seed', 'Seed'], ['n_plates', 'Plates asked for'],
+              ['n_cratons', 'Old continental cores asked for'], ['n_hotspots', 'Hotspots asked for']]
+              .filter(([key]) => finite(settings[key])).map(([key, label]) =>
+                // A seed is a name for the world, typed back as it reads:
+                // never grouped ("4,242" is not the seed 4242).
+                `<div><dt>${escapeHtml(t(label))}</dt><dd>${key === 'seed' ? escapeHtml(String(settings[key])) : number(settings[key])}</dd></div>`).join('')}
+          </dl>`;
+        if (String(scope.kind || '').includes('deep-time')) {
+          // Only a saved history can be replayed. Reuse the build record's
+          // door, which opens at the era chosen as the world's foundation.
+          const version = auditVersion;
+          request(`/api/worlds/${encodeURIComponent(worldId)}/build-record`).then(async response => {
+            if (!response.ok) return;
+            const record = await response.json();
+            if (version !== auditVersion || worldId !== state.activeWorldId || !record.geologic_history_id) return;
+            const link = doc.createElement('button');
+            link.type = 'button';
+            link.className = 'btn btn-ghost btn-sm';
+            link.dataset.uiAction = 'open-geologic-history';
+            link.dataset.historyId = record.geologic_history_id;
+            link.dataset.tip = 'Replays the plates that made this world, era by era; the Time strip on the map scrubs the same frames over it.';
+            link.textContent = t('Open its Deep Time history');
+            link.addEventListener('click', closeAudit);
+            host.querySelector('.director-plate-motions')?.before(link);
+          }).catch(() => { /* The audit can still be read without its history. */ });
+        }
         const picture = host.querySelector?.('.director-world-map');
         if (picture && disc?.globe_radius_km && maps.discPicture) {
           picture.hidden = true;

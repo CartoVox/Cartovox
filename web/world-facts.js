@@ -189,6 +189,7 @@
     let version = 0;
     let facts = null;
     let factsWorld = null;
+    let previousView = null;
     // The read as the reader's language says it, kept until either changes.
     let said = { facts: null, language: '', view: null };
     let section = 'land';
@@ -338,6 +339,8 @@
       const highlights = (current?.highlights || []).map(highlightHtml).join('');
       const notes = (current?.notes || []).map(note => `<p class="world-facts-note">${escapeHtml(prose(note, unitSystem()))}</p>`).join('');
       host.innerHTML = `
+        ${inline ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-facts="return" ${previousView ? '' : 'hidden'}
+          data-tip="Return to the previous view in this session.">${escapeHtml(t('Previous map view'))}</button>`}
         <div class="world-facts-bar">
           <div class="world-facts-tabs" role="tablist" aria-label="World facts sections" data-i18n-attrs="aria-label">${tabs}</div>
           <button type="button" class="world-facts-download" data-facts="json" data-tip="Download every World facts table as JSON"
@@ -368,6 +371,7 @@
 
     async function load() {
       const id = appState().activeWorldId;
+      if (id !== previousView?.world) previousView = null;
       if (!id) {
         facts = null;
         factsWorld = null;
@@ -512,10 +516,30 @@
         render();
       } else if (kind === 'csv' || kind === 'json') {
         download(kind, control.dataset.table);
+      } else if (kind === 'return' && previousView?.world === appState().activeWorldId) {
+        const { zoom, pan, source } = previousView;
+        previousView = null;
+        control.hidden = true;
+        appState().mapZoom = zoom;
+        appState().mapPan = pan;
+        g('clampPan')?.();
+        g('updateMapTransform')?.({ clearMarker: true });
+        if (source.isConnected) source.focus();
+        else panel()?.querySelector('[aria-selected="true"]')?.focus();
       } else if (kind === 'focus') {
         const latitude = Number(control.dataset.latitude);
         const longitude = Number(control.dataset.longitude);
         if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+        if (!inline && !win.AtlasContinentMaps?.instance?.isOpen?.()) {
+          const state = appState();
+          previousView ??= { world: state.activeWorldId, zoom: state.mapZoom, pan: { ...state.mapPan } };
+          previousView.source = control;
+          const back = panel()?.querySelector('[data-facts="return"]');
+          if (back) {
+            back.hidden = false;
+            control.after(back);
+          }
+        }
         g('focusWorldMapCoordinate')?.(latitude, longitude, appState().activeLayer || 'relief', false,
           { label: control.dataset.label || 'World facts', glyph: '◆' });
       }

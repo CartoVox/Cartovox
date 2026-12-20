@@ -1631,13 +1631,13 @@
         </button>
         ${selected ? `<div class="nations-row-actions">
           <div class="nations-row-buttons">
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Centre the map on this nation’s capital." data-nations-action="show" data-nation="${row.value}" data-i18n="Show on the map">Show on the map</button>
+            ${globalThis.AtlasRealmDashboard ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Open the realm dashboard to read this nation’s figures and relationships." data-nations-action="dashboard" data-nation="${row.value}" data-i18n="Dashboard">Dashboard</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-tip="Choose the name this nation will use on the map and in its records." data-nations-action="rename" data-nation="${row.value}" data-i18n="Rename">Rename</button>
             <button type="button" class="btn btn-ghost btn-sm" data-tip="Choose a new name for this nation’s capital city." data-nations-action="rename-capital" data-nation="${row.value}"${row.capital?.id ? '' : ' disabled'} data-i18n="Rename the capital">Rename the capital</button>
             <label class="nations-colour-field" data-i18n="Colour">Colour <input type="color" value="${escape(row.colour)}" data-tip="Choose the colour used to draw this nation on the map." data-nations-field="colour" data-nation="${row.value}" aria-label="${escape(t('Colour of {name}', { name: row.name }))}"></label>
             ${row.author_colour ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Restore this nation’s original map colour." data-nations-action="reset-colour" data-nation="${row.value}" data-i18n="Map colour">Map colour</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-tip="Edit the lore entry for this nation." data-nations-action="describe" data-nation="${row.value}" data-i18n="Describe">Describe</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-tip="Centre the map on this nation’s capital." data-nations-action="show" data-nation="${row.value}" data-i18n="Show on the map">Show on the map</button>
-            ${globalThis.AtlasRealmDashboard ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Open the realm dashboard to read this nation’s figures and relationships." data-nations-action="dashboard" data-nation="${row.value}" data-i18n="Dashboard">Dashboard</button>` : ''}
           </div>
           <p class="nations-row-group" data-i18n="Waits for the rebuild">Waits for the rebuild</p>
           <div class="nations-row-buttons">
@@ -1761,14 +1761,14 @@
         return;
       }
       host.innerHTML = `${explainer()}
+        ${modeMarkup()}
+        ${waitingMarkup()}
+        <section class="nations-section" aria-label="Nations" data-i18n-attrs="aria-label">${listMarkup()}</section>
         <div class="nations-tools">
           <button type="button" class="btn btn-primary btn-sm" data-tip="Choose a name, colour and territory for a new nation." data-nations-action="add"${ui.busy ? ' disabled' : ''} data-i18n="Add a nation">Add a nation</button>
           <button type="button" class="btn btn-ghost btn-sm" data-tip="Mark the land this nation should control when the edits are applied." data-nations-action="paint"${nations().length ? '' : ' disabled'} data-i18n="Paint ground">Paint ground</button>
           ${ui.undo.length ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo-colour" data-i18n="Undo colour">Undo colour</button>' : ''}
-        </div>
-        ${modeMarkup()}
-        ${waitingMarkup()}
-        <section class="nations-section" aria-label="Nations" data-i18n-attrs="aria-label">${listMarkup()}</section>`;
+        </div>`;
       syncButtons();
       scheduleOverlay();
     }

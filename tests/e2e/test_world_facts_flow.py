@@ -89,9 +89,17 @@ def test_world_facts_read_sort_locate_and_download(atlas_page):
     expect(realms.locator('tbody tr').first.locator('td').first).to_have_text('Westreach')
     # What the model does not compute is said, not shown as a number.
     expect(page.locator('#world-facts-section')).to_contain_text('Settlement populations are not modelled')
+    view = '() => [state.mapZoom, state.mapPan.x, state.mapPan.y]'
+    start = page.evaluate(view)
     realms.get_by_role('button', name='Show Westreach on the map').click()
     expect(page.locator('.map-focus-marker')).to_have_count(1)
     expect(panel).to_be_visible()
+
+    assert start != page.evaluate(view)
+    panel.get_by_role('button', name='Previous map view', exact=True).click()
+    expect(page.locator('.map-focus-marker')).to_have_count(0)
+    assert start == page.evaluate(view)
+    expect(realms.get_by_role('button', name='Show Westreach on the map')).to_be_focused()
 
     # A table as CSV, in the author's units; the read as JSON, metric.
     with page.expect_download() as event:

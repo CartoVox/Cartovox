@@ -385,6 +385,7 @@
         if (realm && !document.getElementById('divisions-back')) {
           const back = document.createElement('button');
           back.id = 'divisions-back';
+          back.dataset.tip = 'Return to the world map.';
           back.type = 'button';
           back.className = 'text-btn';
           back.dataset.i18n = 'Back to map';

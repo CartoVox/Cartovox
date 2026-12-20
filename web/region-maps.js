@@ -164,16 +164,13 @@
     function render() {
       const host = body();
       if (!host) return;
-      const rows = listing?.regions || [];
+      const built = row => LEVELS.some(level =>
+        ['generated', 'out_of_date', 'partial'].includes(row.levels?.[level]?.status));
+      const rows = [...(listing?.regions || [])].sort((a, b) => built(b) - built(a));
       const unit = unitSystem() === 'imperial' ? 'mi' : 'km';
       const sizes = HERE_SIZES[unitSystem()].map(size => `<option value="${size}">${escapeHtml(
         unit === 'mi' ? t('{size} × {size} mi', { size }) : t('{size} × {size} km', { size }))}</option>`).join('');
       host.innerHTML = `<p class="region-maps-note">${escapeHtml(t('Any part of the world as its own map, from a few miles across to a continent, at up to 16K detail.'))}</p>
-        <div class="region-maps-actions">
-          <button type="button" class="btn btn-primary btn-sm" data-tip="Draw the bounds of a new regional map on the world." data-region-action="draw">${escapeHtml(t('Draw a region'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-tip="Frame a regional map around a place on the world map." data-region-action="here">${escapeHtml(t('Region map here'))}</button>
-          <select data-tip="Set the width of the regional map around the chosen place." id="region-here-size" aria-label="${escapeHtml(t('Size of a region made here'))}">${sizes}</select>
-        </div>
         ${listing?.error ? `<p class="region-maps-note">${escapeHtml(listing.error)}</p>` : ''}
         ${rows.length ? `<ul class="continent-list">${rows.map((row, index) => {
           const card = cardModel(row, index, new Set(LEVELS.filter(level => building.has(`${listingWorld}|${row?.id}|${level}`))));
@@ -195,6 +192,11 @@
             <div class="continent-card-actions"><button type="button" class="btn btn-ghost btn-sm" data-tip="Move this saved regional map to the Trash." data-region-action="delete" data-region="${escapeHtml(card.id)}">${escapeHtml(t('Delete'))}</button></div>
           </li>`;
         }).join('')}</ul>` : ''}
+        <div class="region-maps-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-tip="Draw the bounds of a new regional map on the world." data-region-action="draw">${escapeHtml(t('Draw a region'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Frame a regional map around a place on the world map." data-region-action="here">${escapeHtml(t('Region map here'))}</button>
+          <select data-tip="Set the width of the regional map around the chosen place." id="region-here-size" aria-label="${escapeHtml(t('Size of a region made here'))}">${sizes}</select>
+        </div>
         <p class="side-note continents-status" id="region-maps-status" role="status" aria-live="polite">${escapeHtml(message)}</p>`;
     }
 

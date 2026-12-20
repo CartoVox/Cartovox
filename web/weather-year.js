@@ -1853,6 +1853,10 @@
         const host = node('weather-year-date');
         const date = year.index?.dates?.[year.step];
         if (!host || !date) return;
+        if (year.index.stale) {
+          host.textContent = t('The climate has changed. Reopen Weather year to update playback.');
+          return;
+        }
         const civil = year.civil?.dates?.[year.step];
         // In a culture's calendar its date leads, with its festivals and
         // the world's own day after it.
@@ -1862,6 +1866,8 @@
             ...(civil.festivals || []).map(name => escapeHtml(name)),
             escapeHtml(say(date.i18n?.label, date.label))]
           : [`<strong>${escapeHtml(say(date.i18n?.label, date.label))}</strong>`];
+        if (!civil) parts.unshift(escapeHtml(t('Model climate year')));
+        else if (year.civil.year != null) parts.push(escapeHtml(t('Year {year}', {year: year.civil.year})));
         if (year.civil?.error) parts.push(escapeHtml(year.civil.error));
         if (date.southern_season) parts.push(escapeHtml(southernSeasonWord(date.southern_season)));
         const moon = moonPhaseName(date.moon_phase);
@@ -2126,8 +2132,25 @@
         renderLog();
       }
 
+      async function checkPlaybackSource() {
+        // Cached frames never revisit the server, even after a rebuild.
+        const index = year.index;
+        if (!index?.source_revision) return;
+        try {
+          const response = await request(worldPath(`?steps=${year.steps}`));
+          if (!response.ok) return;
+          const current = await response.json();
+          if (!isOpen() || index !== year.index || current.source_revision === index.source_revision) return;
+          pause();
+          index.stale = true;
+          renderDate();
+        } catch (_) { /* A failed check alone does not establish staleness. */ }
+      }
+
       function play() {
         if (!year.index || year.playing) return;
+        if (year.index.stale) return;
+        checkPlaybackSource();
         year.playing = true;
         node('btn-weather-year-play')?.setAttribute('aria-pressed', 'true');
         const button = node('btn-weather-year-play');

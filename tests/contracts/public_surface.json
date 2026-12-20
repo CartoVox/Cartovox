@@ -455,7 +455,7 @@
     "data:input:data-export-url=/api/worlds/{id}/export/lexicon?format=csv;data-kind=lexicon": "input",
     "data:input:data-sketch-export=": "input",
     "data:input:data-sketch-note=": "input",
-    "data:input:data-sketch-opacity=": "input",
+    "data:input:data-sketch-opacity=;data-tip=Fade the sketch without changing the map underneath.": "input",
     "data:input:data-sketch-show=": "input",
     "data:input:data-style-key=author": "input",
     "data:input:data-style-key=chapter_numbers": "input",

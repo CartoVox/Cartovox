@@ -3513,6 +3513,7 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
 }
 
 @layer workspaces {
+#app #map-measure-panel .map-measure-actions { min-width: 0; max-width: 100%; }
 #app #map-measure-panel .map-measure-copy {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-1);
 }

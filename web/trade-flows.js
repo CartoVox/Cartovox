@@ -392,6 +392,7 @@
         const routes = doc.createElement('button');
         routes.className = 'btn btn-ghost btn-sm';
         routes.type = 'button';
+        routes.dataset.tip = t('See the roads between markets.');
         routes.textContent = t('Trade routes');
         routes.onclick = () => node('trade-tab-routes')?.click();
         node('trade-flows-summary').append(' ', routes);
