@@ -762,6 +762,9 @@
     }
 
     function syncTitleAccessibility(node, title) {
+      // A paragraph awaiting its text (such as the shortlist seed) is
+      // still a paragraph. Its tooltip must never become an aria-label.
+      if (node.matches('p:not([role])')) return;
       // An icon-only control named itself by its title. Keep that name
       // where assistive technology reads it, up to the first colon, and
       // keep the rest as its description rather than dropping it: the

@@ -827,6 +827,10 @@ def test_review_candidate_grid_and_shortlist(atlas_page, candidate_grid, theme, 
 
     page, _ = candidate_grid
     atlas_page.set_theme(theme)
+    # axe reports a prohibited label on a paragraph as a manual check.
+    seed = page.locator('#candidate-search-seed')
+    seed.wait_for()
+    assert seed.get_attribute('aria-label') is None
     review_audit(page, 'candidates')
     choose_fourth(page)
     for index in (0, 5):
