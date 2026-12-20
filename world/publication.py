@@ -64,6 +64,12 @@ def _safe_path(root: Path, relative: str) -> Path:
     return current
 
 
+def on_demand_output(name):
+    """Sources are sealed. These drawings can be created or evicted later."""
+    from .data_sheets import managed
+    return name.startswith('plates/') or managed(name)
+
+
 def _inventory(root: Path, *, deferred=False) -> list[str]:
     names = {name for name in RECORD_FILES if os.path.lexists(root / name)}
     names.update(entry.name for entry in root.iterdir() if _MAP.fullmatch(entry.name))
@@ -84,8 +90,7 @@ def _inventory(root: Path, *, deferred=False) -> list[str]:
     if deferred:
         # Optional regenerated sheets can appear or be evicted without
         # invalidating the original, signed numerical inputs.
-        from .data_sheets import managed
-        names = {name for name in names if not managed(name) and not name.startswith('plates/')}
+        names = {name for name in names if not on_demand_output(name)}
     from .storage import classify_path
     return sorted(name for name in names if classify_path(name) != "derived_cache")
 
@@ -103,13 +108,14 @@ def _fingerprint(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _product_digest(root, name, deferred):
-    path = _safe_path(root, name)
+def product_digest(path, name, deferred):
     if deferred and name == "world_summary.json":
         # The atlas can be drawn, interrupted and resumed after sealing.
         # Its own source stamps cover those two fields. Still protect all
         # other summary fields, especially the inputs to lazy products.
         summary = load_json(path)
+        if not isinstance(summary, dict):
+            raise ValueError("Invalid saved summary")
         for key in ("atlas_plates", "atlas_render"):
             summary.pop(key, None)
         return hashlib.sha256(json.dumps(summary, sort_keys=True).encode()).hexdigest()
@@ -142,7 +148,7 @@ def verify(world_dir: str | Path, record: dict | None = None) -> dict:
     try:
         current = set(_inventory(root, deferred=record.get("deferred_maps") is True))
         changed = [name for name, digest in files.items() if name in current
-                   and _product_digest(root, name, record.get("deferred_maps") is True) != digest]
+                   and product_digest(_safe_path(root, name), name, record.get("deferred_maps") is True) != digest]
         missing = sorted(set(files) - current)
         added = sorted(current - set(files))
     except (OSError, ValueError, TypeError) as error:
@@ -403,7 +409,7 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
                 # with an unrelated exception while attempting to explain it.
                 message += f"; Could not save failure details: {type(error).__name__}"
             raise ValueError(message)
-        files = {name: _product_digest(root, name, continuation is not None)
+        files = {name: product_digest(_safe_path(root, name), name, continuation is not None)
                  for name in _inventory(root, deferred=continuation is not None)}
         completed = {
             "schema_version": SCHEMA_VERSION, "phase": "complete",

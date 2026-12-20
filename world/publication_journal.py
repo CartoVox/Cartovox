@@ -463,10 +463,11 @@ def _reseal(world: Path, copy: Path, changes: Mapping[str, Optional[Path]],
     for name, path in changes.items():
         if covered(name) != "output":
             continue
-        if path is None:
+        deferred = record.get("deferred_maps") is True
+        if path is None or (deferred and publication.on_demand_output(name)):
             files.pop(name, None)
         else:
-            files[name] = _sha(path)
+            files[name] = publication.product_digest(path, name, deferred)
     if numerical_validation is not None:
         if not numerical_validation.get("integrity_passed", numerical_validation.get("passed")):
             raise PublicationRefused(Text("The published world data failed its saved-world checks."))

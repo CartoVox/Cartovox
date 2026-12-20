@@ -248,3 +248,23 @@ def test_worker_inherits_thread_limit_and_world_context():
     with worker_limit(1):
         run_products([Product('city', (), lambda: values.append((current_limit(), biome.get())))])
     assert values == [(1, 'forest')]
+
+
+def test_journal_updates_preserve_on_demand_sheet_policy(tmp_path):
+    from world import publication, publication_journal
+    from world.manifest import atomic_write_json
+
+    world, staged = tmp_path/'world', tmp_path/'copy'
+    key = map_files(world)
+    publication.map_ready(world, {'seed': 42})
+    publication.finish(world, continuation=key, validated=passed)
+    staged.mkdir()
+    summary = staged/'world_summary.json'
+    sheet = staged/'12_civilisation.png'
+    atomic_write_json(str(summary), {'seed': 42, 'lore': {'goods': []}, 'atlas_plates': []})
+    sheet.write_bytes(b'sheet')
+    journal = publication_journal._reseal(
+        world, staged, {summary.name: summary, sheet.name: sheet}, None, 'trade')
+    for path in (summary, sheet, journal):
+        path.replace(world/path.name)
+    assert publication.verify(world)['verified']
