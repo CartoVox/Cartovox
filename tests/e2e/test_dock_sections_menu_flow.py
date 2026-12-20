@@ -104,7 +104,10 @@ def test_dock_slots_drag_keyboard_and_content_band(atlas_page):
     assert not _overlaps(eb, cb), (eb, cb)
     assert abs(eb['y'] - cb['y']) <= 1
     assert eb['x'] + eb['width'] <= cb['x'] + 1
-    assert eb['y'] + eb['height'] <= mb['y'] + 1 and cb['y'] + cb['height'] <= mb['y'] + 1
+    # Panels lie over the map; a top dock sits on the map's top edge.
+    assert _overlaps(eb, mb) and _overlaps(cb, mb), (eb, cb, mb)
+    assert eb['y'] >= mb['y'] - 1 and cb['y'] >= mb['y'] - 1
+    assert eb['y'] < mb['y'] + mb['height'] / 2 and cb['y'] < mb['y'] + mb['height'] / 2
     top_band = eb['height']
 
     # Both can move to the bottom band: one by keyboard, one by drag.
@@ -128,7 +131,9 @@ def test_dock_slots_drag_keyboard_and_content_band(atlas_page):
     assert not _overlaps(eb, cb), (eb, cb)
     assert abs(eb['y'] - cb['y']) <= 1
     assert eb['x'] + eb['width'] <= cb['x'] + 1
-    assert eb['y'] >= mb['y'] + mb['height'] - 1
+    assert _overlaps(eb, mb) and _overlaps(cb, mb), (eb, cb, mb)
+    assert eb['y'] + eb['height'] <= mb['y'] + mb['height'] + 1
+    assert eb['y'] + eb['height'] > mb['y'] + mb['height'] / 2
     assert eb['height'] > 0 and top_band > 0
 
 
@@ -146,7 +151,10 @@ def test_a_one_line_legend_band_is_thin_and_grows_with_content(atlas_page):
     thin = bar.bounding_box()['height']
     assert 24 <= thin <= 120, thin
     mb = _box(page, '#map-viewport')
-    assert bar.bounding_box()['y'] >= mb['y'] + mb['height'] - 1
+    bb = bar.bounding_box()
+    assert _overlaps(bb, mb), (bb, mb)
+    assert bb['y'] + bb['height'] <= mb['y'] + mb['height'] + 1
+    assert bb['y'] + bb['height'] > mb['y'] + mb['height'] / 2
     editor = page.locator('#editor-toolbar')
     _choose(page, editor, 'Bottom right', how='enter')
     expect(editor).to_have_attribute('data-panel-dock', 'bottom')
@@ -292,7 +300,7 @@ def test_panel_menu_open_keys_every_action_persistence_and_reset(atlas_page):
     drawer.wait_for(state='visible')
     drawer.locator('[data-layout-reset-panels]').click()
     page.wait_for_timeout(200)
-    expect(panel).to_have_attribute('data-panel-dock', 'left')
+    expect(panel).to_have_attribute('data-panel-dock', 'floating')
     expect(panel).to_have_attribute('data-panel-padding', 'comfortable')
     expect(panel).to_have_attribute('data-panel-text', 'wrap')
     expect(panel).to_have_attribute('data-panel-locked', 'false')
@@ -321,7 +329,7 @@ def _ring_world():
     return world_dir
 
 
-@pytest.mark.viewports('desktop', 'minimum', reason='the wide ring sheet and freed bands at two desktop sizes')
+@pytest.mark.viewports('desktop', 'minimum', reason='the wide ring sheet stays put while panels dock over it')
 def test_a_ringworld_sheet_fits_to_width_and_panels_use_the_freed_band(atlas_page):
     page = atlas_page.page
     _ring_world()
@@ -351,10 +359,13 @@ def test_a_ringworld_sheet_fits_to_width_and_panels_use_the_freed_band(atlas_pag
     after_map = _box(page, '#map-viewport')
     after_sheet = sheet_rect()
     pb = panel.bounding_box()
-    assert after_map['height'] < before_map['height'] - 30, (before_map, after_map)
+    # Panels lie over the map; docking one never moves or resizes the map.
+    assert after_map == before_map, (before_map, after_map)
     assert after_sheet and abs(after_sheet['width'] - before_sheet['width']) <= 2.5, (before_sheet, after_sheet)
-    assert not _overlaps(pb, after_sheet), (pb, after_sheet)
-    assert pb['y'] >= after_map['y'] + after_map['height'] - 1, (pb, after_map)
+    assert abs(after_sheet['y'] - before_sheet['y']) <= 2.5, (before_sheet, after_sheet)
+    assert _overlaps(pb, after_map), (pb, after_map)
+    assert pb['y'] + pb['height'] <= after_map['y'] + after_map['height'] + 1, (pb, after_map)
+    assert pb['y'] + pb['height'] > after_map['y'] + after_map['height'] / 2, (pb, after_map)
 
     _choose(page, panel, 'Top right', how='enter')
     expect(panel).to_have_attribute('data-panel-dock', 'top')
@@ -362,9 +373,12 @@ def test_a_ringworld_sheet_fits_to_width_and_panels_use_the_freed_band(atlas_pag
     top_map = _box(page, '#map-viewport')
     top_sheet = sheet_rect()
     tb = panel.bounding_box()
-    assert top_map['y'] > before_map['y'] + 20, (before_map, top_map)
+    assert top_map == before_map, (before_map, top_map)
     assert top_sheet and abs(top_sheet['width'] - before_sheet['width']) <= 2.5
-    assert not _overlaps(tb, top_sheet), (tb, top_sheet)
+    assert abs(top_sheet['y'] - before_sheet['y']) <= 2.5, (before_sheet, top_sheet)
+    assert _overlaps(tb, top_map), (tb, top_map)
+    assert tb['y'] >= top_map['y'] - 1
+    assert tb['y'] < top_map['y'] + top_map['height'] / 2
 
 
 @pytest.mark.viewports('desktop', reason='two instruments share one dock slot as tabs')
