@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from playwright.sync_api import expect
 
 
 pytestmark = pytest.mark.e2e
@@ -12,7 +13,7 @@ def _confirm(page, label: str) -> None:
     modal = page.locator("#text-input-modal")
     modal.wait_for(state="visible")
     submit = modal.get_by_role("button", name=label, exact=True)
-    assert submit.evaluate("element => document.activeElement === element")
+    expect(modal.locator(".modal-foot [data-cancel-text-input]")).to_be_focused()
     submit.click()
     modal.wait_for(state="hidden")
 
@@ -63,6 +64,11 @@ def test_trash_restore_and_permanent_delete_are_honest(recovery_page):
         "button", name="Delete permanently", exact=True).click()
     assert page.locator("#text-input-title").inner_text().startswith(
         "Permanently delete")
+    # Enter on the initial selection must leave the recoverable copy intact.
+    page.keyboard.press("Enter")
+    expect(page.locator("#text-input-modal")).to_be_hidden()
+    expect(trash_row).to_be_visible()
+    trash_row.get_by_role("button", name="Delete permanently", exact=True).click()
     _confirm(page, "Delete permanently")
     trash_row.wait_for(state="detached")
     # Other journeys may have left their own disposable projects in Trash.
