@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Callable
 from unittest.mock import patch
 
+from e2e.candidate_helpers import candidate_packet  # noqa: F401
 from e2e.map_shell import show_tasks
 import pytest
 
@@ -104,11 +105,12 @@ class Sweep:
         self.allowed: list[dict] = []
         self.unreached: list[str] = []
 
-    def scan(self, surface: str, also: str = "") -> None:
+    def scan(self, surface: str, also: str = "", *, frame=None) -> None:
         """`also`: selectors beyond the controls to measure here too (a
         3D view's help line, which is a paragraph over its picture)."""
-        _wait_for_rendered_controls(self.page)
-        for row in scan(self.page, also):
+        doc = frame or self.page
+        _wait_for_rendered_controls(doc)
+        for row in scan(doc, also):
             row.update(viewport=self.atlas.viewport["name"], theme=self.theme,
                        surface=surface)
             (self.allowed if row["userText"] else self.rows).append(row)
@@ -1054,3 +1056,226 @@ def test_delta_v16_surfaces_keep_their_words_at_the_largest_text(atlas_page):
     if sweep.unreached:
         problems.append("Surfaces this journey could not reach:\n  " + "\n  ".join(sweep.unreached))
     assert not problems, "\n\n".join(problems)
+
+
+class ReviewSweep(Sweep):
+    """Read the translated desktop UI at 125%, including embedded tools."""
+
+    def __init__(self, atlas_page, language):
+        width, height = SIZES[atlas_page.viewport["name"]]
+        page = atlas_page.page
+        page.set_viewport_size({"width": width, "height": height})
+        theme = "dark" if language == "de" else "light"
+        super().__init__(atlas_page, f"{theme}-{language}")
+        self.language = language
+        atlas_page.set_theme(theme)
+        page.evaluate("""language => atlasAppSettings.set({
+            appearance: {language, textScale: 1.25, motion: 'reduced'}
+        })""", language)
+
+    def check(self, surface, ready, also="", *, frame=None):
+        # The scanner intentionally skips controls outside the window.
+        # Bring the named stop into view, including in scrollable drawers.
+        doc = frame or self.page
+        doc.locator(f'html[lang="{self.language}"][data-text-scale="1.25"]').wait_for(state="attached")
+        target = doc.locator(ready).first
+        target.wait_for(state="visible")
+        target.scroll_into_view_if_needed()
+        self.scan(surface, also, frame=frame)
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="Help, issue reporting and moved-world recovery")
+@pytest.mark.parametrize("language", ("de", "pl"))
+def test_ux_start_actions_and_locate(atlas_page, language):
+    sweep = ReviewSweep(atlas_page, language)
+    from tests.e2e.test_title_screen_flow import launch
+
+    page = atlas_page.page
+
+    page.evaluate("""() => {
+        const id = 'world_relocated';
+        localStorage.setItem('fantasymap.activeWorldId', id);
+        localStorage.setItem('cartovox.titleWorld.v1', JSON.stringify({id, name:'South Reach'}));
+    }""")
+    launch(atlas_page, reduced=True)
+    sweep.check("start", "[data-title-action=help]", ".title-item-label, .title-item-note")
+    page.locator("[data-title-action=help]").click()
+    sweep.check("start-help-discord", "[data-title-action=discord]", "#title-help p")
+    page.locator("#title-report").click()
+    sweep.check("start-issue", "#title-send", "#title-issue p")
+    page.locator("#title-issue-close").click()
+    page.locator("#title-help-close").click()
+    page.locator("[data-title-action=continue]").click()
+    sweep.check("start-locate", "#title-browse", "#title-missing p, #title-missing-name")
+    assert not sweep.rows, format_rows(sweep.rows)
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="Write choosers, Library titles, details and release notes")
+@pytest.mark.parametrize("language", ("de", "pl"))
+def test_ux_write_choice_and_library(atlas_page, language):
+    sweep = ReviewSweep(atlas_page, language)
+    page = atlas_page.page
+    page.locator(".workspace-btn[data-workspace=write]").click()
+    page.locator(".write-welcome").wait_for()
+    for tab in ("dossier", "manuscript", "chronicle"):
+        page.locator(f'.tab-btn[data-tab="{tab}"]').click()
+        sweep.check(f"write-{tab}", f"#tab-{tab}.active [data-write-open]",
+                    ".write-recent strong, .write-welcome p")
+    page.locator("[data-write-library]").click()
+    page.locator("#tab-archive.active").wait_for()
+
+    url = atlas_page.server.url.rstrip("/") + "/api/worlds"
+    name = "The Drowned Principalities of the Long Southern Reach and the Hundred Harbours"
+
+    # Three cards exercise the narrow columns. Keep the real world first so
+    # Details and the release preview still go through the actual server.
+    base = next(row for row in page.request.get(url).json()["worlds"]
+                if row["id"] == FIXTURE_ID)
+    worlds = [dict(base, name=name)]
+    for i, title in enumerate(("Meridian", "North Reach")):
+        worlds.append(dict(base, id=f"clip-{i}", name=title, updated_at=0, created_at=0))
+
+    def fixture_assets(route):
+        path = route.request.url.split("/api/worlds/", 1)[1].split("/", 1)[1]
+        response = route.fetch(url=f"{atlas_page.server.url.rstrip('/')}/api/worlds/{FIXTURE_ID}/{path}")
+        route.fulfill(response=response)
+
+    page.route("**/api/worlds/clip-*/**", fixture_assets)
+    page.route(url, lambda route: route.fulfill(json={"worlds": worlds}))
+    atlas_page.reload()
+    card = page.locator("#archive-grid article").filter(has_text=name).first
+    page.locator("#archive-grid article").nth(2).wait_for()
+    sweep.check("library-featured", "#library-continue-name", ".library-continue-when")
+    sweep.check("library-grid", f".world-card:has([data-world-id={FIXTURE_ID}]) .card-title",
+                ".card-activity")
+    assert name in page.locator("#library-continue-name").inner_text()
+    card.locator("[data-card-more]").click()
+    card.locator(".card-more-menu [data-world-details]").click()
+    sweep.check("library-details", "#library-detail-name", "#library-details dd")
+    assert name in page.locator("#library-detail-name").inner_text()
+    sweep.check("library-detail-facts", "#library-details .library-continue-facts", "#library-details dd")
+    page.locator("#library-details [data-close-details]").click()
+    card.locator("[data-card-more]").click()
+    card.locator(".card-more-menu [data-ui-action=update-world-version]").click()
+    page.locator("#version-update-notes summary").click()
+    sweep.check("review-update", ".version-update-release", "#version-update-notes p, #version-update-notes li")
+    page.keyboard.press("Escape")
+    assert not sweep.rows, format_rows(sweep.rows)
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="Follow the open world into Settings, Export, Campaign and Empire")
+@pytest.mark.parametrize("language", ("de", "pl"))
+def test_ux_settings_map_campaign_and_empire(atlas_page, language):
+    sweep = ReviewSweep(atlas_page, language)
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator("[data-app-settings-launcher]:visible").first.click()
+    page.locator('[data-settings-section="customise"]').click()
+    page.locator("#customise-search").fill("planet")
+    sweep.check("settings-customise-search", '[data-customise-show="panel:world-planet"]',
+                "#settings-panel-customise strong")
+    page.locator('[data-settings-section="editing"]').click()
+    sweep.check("settings-editing", "#settings-writing-save", "#settings-panel-editing small")
+    page.locator('[data-settings-section="workspace"]').click()
+    page.locator('input[name=startup][value=start]').check()
+    sweep.check("settings-startup", "#startup-remembered", "#settings-panel-workspace small")
+    page.keyboard.press("Escape")
+    page.locator("#app-settings").wait_for(state="hidden")
+
+    menu = page.locator("#map-view-menu")
+    menu.locator("summary").first.click()
+    page.locator("#btn-map-grid").click()
+    if menu.get_attribute("open") is not None:
+        menu.locator("summary").first.click()
+    grid = page.locator("#map-viewport > .map-grid-card:not(.continent-grid)")
+    grid.locator("button.map-grid-mode").first.click()
+    grid.locator("select.map-grid-pick").first.select_option("1000")
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#export-dropdown-menu .export-intent > summary").nth(4).wait_for()
+    grid.wait_for(state="hidden")
+    sweep.check("export-five-cards-and-grid", ".map-export-grid", ".export-intent summary span")
+    sweep.check("export-last-card", "#export-intent-backup", ".export-intent summary span")
+    open_world_export_formats(page)
+    page.locator("#export-search").fill("geojson")
+    sweep.check("export-search", "#geojson-features")
+    page.keyboard.press("Escape")
+
+    atlas_page.open_tab("campaign")
+    page.locator("#campaign-player-summary").wait_for()
+    if not page.locator("#campaign-tasks").is_visible():
+        page.locator("#campaign-desk-toggle").click()
+    for tab in ("prepare", "play", "share"):
+        page.locator(f"#campaign-{tab}-tab").click()
+        sweep.check(f"campaign-{tab}", f"#campaign-{tab}", "#campaign-player-summary")
+    atlas_page.open_tab("studio")
+
+    page.locator("#map-viewport").click(button="right")
+    page.locator('[role=menuitem][data-i18n="Grow empires here"]').click()
+    host = page.locator("#empire-frame")
+    host.wait_for()
+    frame = host.element_handle().content_frame()
+    # The preceding region-loading message already contains the size in km.
+    frame.locator("#status-line").filter(has_text=re.compile(r"^(Bereit|Gotowe):")).wait_for(timeout=60000)
+    frame.locator("#btn-seed-cradles").click()
+    frame.locator(".has-run .run-menu summary").click()
+    frame.locator("#btn-reset").click()
+    sweep.check("empire-confirmation", "#run-proceed", "#run-confirm p", frame=frame)
+    frame.locator("#run-confirm [value=cancel]").click()
+    assert not sweep.rows, format_rows(sweep.rows)
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="Compare and advanced brief layouts")
+@pytest.mark.parametrize("language", ("de", "pl"))
+def test_ux_planets_advanced_and_comparison(atlas_page, language, candidate_packet):
+    sweep = ReviewSweep(atlas_page, language)
+    page = atlas_page.page
+    sweep.create()
+    page.locator("#brief-tab-planet").click()
+    sweep.check("planet-shortlist", "#planet-show-all", "#planet-pills strong")
+    assert page.locator("#planet-pills button:visible").count() == 5
+    page.locator("#brief-tab-advanced").click()
+    radius = page.locator('#settings-body [data-setting="radius_km"]')
+    radius.press("ArrowUp")
+    radius.press("Tab")
+    page.locator("#brief-tab-land").click()
+    page.locator("#brief-tab-advanced").click()
+    sweep.check("advanced-changed-only", "#settings-changed-only:checked", "#settings-body .dirty small")
+    assert radius.is_visible()
+    page.route("**/api/search", lambda route: route.fulfill(json=candidate_packet))
+    page.locator("#create-step-candidates").click()
+    page.locator("#btn-roll-batch").click()
+    cards = page.locator("#seed-grid .candidate-card")
+    cards.nth(11).wait_for()
+    for index in (0, 5):
+        cards.nth(index).locator(".compare-choice").click()
+    page.locator("#btn-open-compare").click()
+    sweep.check("candidate-comparison", "#compare-grid thead th[scope=col]", "#compare-grid td")
+    assert not sweep.rows, format_rows(sweep.rows)
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="Standalone headers, advanced city options and GM projection")
+@pytest.mark.parametrize("language", ("de", "pl"))
+def test_ux_city_scene_and_tabletop(atlas_page, language):
+    sweep = ReviewSweep(atlas_page, language)
+    from test_standalone_scene_flow import navigating
+    from world import scene_projects
+
+    page = atlas_page.page
+
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip("/") + "/city-builder.html")
+    sweep.check("city-header", "#city-quick-close")
+    page.locator("#city-quick-close").click()
+    page.locator("#city-expert summary").click()
+    sweep.check("city-fine-tune", "#city-farming", "#city-expert small")
+
+    scene = scene_projects.create("Moonlit arena")["id"]
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip("/") + "/scene-studio.html?scene=" + scene)
+    sweep.check("scene-header", "#scene-open-tabletop", "#scene-editor header strong")
+    with navigating(atlas_page):
+        page.locator("#scene-open-tabletop").click()
+    sweep.check("tabletop-gm-thumbnail", '#tabletop-monitor[data-state=blank] canvas',
+                "#tabletop-name, #tabletop-save-state, #tabletop-monitor-state")
+    assert page.locator("#tabletop-to-vision").is_visible()
+    assert not sweep.rows, format_rows(sweep.rows)
