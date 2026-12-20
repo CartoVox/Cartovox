@@ -64,11 +64,13 @@ PARENT_HALO = 6
 
 RIM_WALL_M = 9000.0
 DEFAULT_WORLD_BUDGET_BYTES = 1536 * 1024 ** 2
-STEEP_BYTES_PER_CELL = 2.0
-BYTES_PER_PATCH = int(PATCH_CELLS * PATCH_CELLS * STEEP_BYTES_PER_CELL)
-SECONDS_PER_PATCH_ONE_CORE = 0.0022
-BASE_WORKER_RAM_BYTES = 260 * 1024 ** 2
-BYTES_PER_ACTIVE_PATCH_RAM = 26 * 1024
+# Measured on 64² patches at 2..32x on a 624x104 ring (seed 4242).
+# Includes the first routing octave, shoreline work, incision and packing.
+# The world loop is serial, irrespective of the continent worker setting.
+PATCH_SECONDS = {2: .0105, 4: .0036, 8: .0029, 16: .0020, 32: .0019, 64: .0019}
+WORLD_SLOPE_GROWTH = 1.10
+STEEP_BYTES_PER_CELL = 1.90  # quantised heights + masks, deflated
+BYTES_PER_ACTIVE_PATCH_RAM = 26 * 1024  # float32 bed, two masks, array/index overhead
 DEFAULT_TARGET_SECONDS = 25.0
 WORLD_SEED_SALT = 0x5109E7
 
@@ -402,7 +404,6 @@ def _preview_inputs(world_dir: str) -> Dict[str, Any]:
         "slope": slope,
         "coast": coast,
         "river": river,
-        "disk_bytes_current": int(os.path.getsize(wd_path)),
     }
     with _LOCK:
         _PREVIEW_CACHE[real_dir] = (stamps, payload)
@@ -443,6 +444,23 @@ def previous_world_info(world_dir: str) -> Dict[str, Any]:
     }
 
 
+def _world_cost(cells, tiers, resident):
+    """Flat simulation + publishing and the serial patch passes.
+
+    The 255×64 and 624×104 builds spent 5.6 and 10.5 s outside the
+    patches. Peak RSS includes Studio's already resident code and maps.
+    Only the extra working set has to fit in currently available RAM.
+    """
+    seconds = 4.0 + cells * .000100
+    patch_ram = 0
+    for tier in tiers:
+        seconds += tier["patches"] * PATCH_SECONDS[tier["per"]]
+        patch_ram += tier["patches"] * BYTES_PER_ACTIVE_PATCH_RAM
+    working = 80_000_000 + cells * 3800 + patch_ram
+    peak = max(150_000_000, resident) + working
+    return round(seconds, 2), peak, peak - resident
+
+
 def _estimate_world_from_preview(world_dir: str, inp: Mapping[str, Any],
                                  config: Mapping[str, Any], hw: Mapping[str, Any],
                                  budget_bytes: int) -> Dict[str, Any]:
@@ -466,10 +484,8 @@ def _estimate_world_from_preview(world_dir: str, inp: Mapping[str, Any],
     slope = inp["slope"]
     coast = inp["coast"]
     river = inp["river"]
-    fractal = csd.DEFAULT_FRACTAL_STEEP_FACTOR
     max_oct = int(round(math.log2(max_per)))
-    coast_patches = csd._sample_coast_patches(coast)
-    river_patches = csd._sample_coast_patches(river) if river.any() else {}
+    has_river = bool(rivers_enabled and river.any())
 
     tiers = []
     total_patches = 0
@@ -477,26 +493,16 @@ def _estimate_world_from_preview(world_dir: str, inp: Mapping[str, Any],
     for k in range(1, max_oct + 1):
         per = 2 ** k
         cell_km = std_cell_km / per
-        projected_slope = slope * (fractal ** max(0, k - 1))
+        projected_slope = slope * (WORLD_SLOPE_GROWTH ** (k - 1))
         ell = csd.eval_pchip_log2(knots, projected_slope, std_cell_km, min_cell_km)
         active = valid & (ell > (k - 1) + 0.05)
         is_shore = shoreline_enabled and per <= shoreline_per
-        is_riv = rivers_enabled and river.any() and per <= rivers_per
-        if per <= PATCH_CELLS:
-            block = PATCH_CELLS // per
-            combined = active
-            if is_shore:
-                combined = combined | coast
-            if is_riv:
-                combined = combined | river
-            patches = csd._grid_patch_coverage(combined, block)
-        else:
-            raw_cells = float(active.sum())
-            patches = int(round(raw_cells * (per / PATCH_CELLS) * 0.45)) if raw_cells > 0 else 0
-            if is_shore:
-                patches += coast_patches.get(str(per), 0)
-            if is_riv:
-                patches += river_patches.get(str(per), 0)
+        is_riv = has_river and per <= rivers_per
+        if is_shore:
+            active |= coast
+        if is_riv:
+            active |= river
+        patches = csd._grid_patch_coverage(active, PATCH_CELLS // per)
         active_cells = patches * PATCH_CELLS * PATCH_CELLS
         est_bytes = int(active_cells * STEEP_BYTES_PER_CELL)
         tiers.append({
@@ -513,14 +519,15 @@ def _estimate_world_from_preview(world_dir: str, inp: Mapping[str, Any],
         total_cells += active_cells
 
     steep_disk_bytes = int(sum(t["bytes"] for t in tiers))
-    macro_sim_bytes = int(grid.w * grid.h * 26)
+    from .process_memory import current_rss_bytes
+    cells = grid.w * grid.h
+    # The staged publication holds the world archives, lore, names and
+    # maps as well as the grain. Compare like with like on subsequent runs.
+    macro_sim_bytes = cells * 430
     est_disk = steep_disk_bytes + macro_sim_bytes
     cur_rec = read_record(world_dir)
-    current_disk = int(cur_rec.get("disk_bytes") or inp.get("disk_bytes_current") or 0)
-    workers = max(1, int(hw.get("workers", 4)))
-    est_ram = int(BASE_WORKER_RAM_BYTES + total_patches * BYTES_PER_ACTIVE_PATCH_RAM + grid.w * grid.h * 180)
-    macro_secs = 4.0 + 13.0 * (grid.w * grid.h / 1_000_000.0)
-    est_seconds = round(macro_secs + total_patches * SECONDS_PER_PATCH_ONE_CORE / max(1.0, min(workers, 4.0) * 0.72), 2)
+    current_disk = macro_sim_bytes + int(cur_rec.get("disk_bytes") or 0)
+    est_seconds, est_ram, additional = _world_cost(cells, tiers, current_rss_bytes())
     avail_ram = int(hw.get("avail_ram_bytes") or 0)
     return {
         "scope": "world",
@@ -545,7 +552,7 @@ def _estimate_world_from_preview(world_dir: str, inp: Mapping[str, Any],
         "budget_bytes": int(budget_bytes),
         "peak_ram_bytes": est_ram,
         "estimated_seconds": est_seconds,
-        "fits_memory": True if avail_ram <= 0 else (est_ram <= int(avail_ram * 0.85)),
+        "fits_memory": True if avail_ram <= 0 else (additional <= int(avail_ram * 0.85)),
         "fits_budget": est_disk <= int(budget_bytes),
         "previous": previous_world_info(world_dir),
     }

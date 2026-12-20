@@ -393,5 +393,24 @@ def test_cached_patch_operators_match_the_cubic_surface_and_derivatives():
                                    _cubic_read(coeff, taps[i], taps[j]), atol=1e-12)
 
 
+def test_world_estimate_prices_the_serial_tiers_and_only_reserves_extra_memory():
+    # Measured fresh processes on the 12,000 x 2,000 km and 1,600 x 400 km
+    # rings. A standing Studio also carries maps and other loaded surfaces.
+    for cells, counts, seconds, rss in (
+        (624 * 104, [64, 198, 647, 1236, 3591], 22.76, 556_000_000),
+        (624 * 104, [63, 193, 631, 631, 1541], 18.87, 664_000_000),
+        (255 * 64, [16, 58, 182, 547], 7.54, 313_000_000),
+    ):
+        tiers = [dict(per=p, patches=n) for p, n in zip(wsd.STEEP_PERS, counts)]
+        duration, peak, extra = wsd._world_cost(cells, tiers, 50_000_000)
+        assert .75 < duration / seconds < 1.25
+        assert .75 < peak / rss < 1.25
+        assert extra == peak - 50_000_000
+        warm, studio, reserve = wsd._world_cost(cells, tiers, 550_000_000)
+        assert warm == duration
+        assert studio > peak
+        assert reserve == studio - 550_000_000
+
+
 if __name__ == "__main__":
     unittest.main()
