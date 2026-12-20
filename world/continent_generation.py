@@ -957,6 +957,11 @@ def neighbours(cf) -> Dict[str, List[str]]:
 def _save(world_dir: str, number: int, record: Mapping[str, Any]) -> None:
     from .manifest import atomic_write_json
     atomic_write_json(cn.record_path(world_dir, number), record)
+    if record.get("status") == "generated":
+        # Validation read the partial record. Cache the final status while
+        # the analysis is warm, so the first Fine request is a pure reader
+        # of Standard, even after Studio releases the analysis.
+        cn.continent_record(world_dir, number)
 
 
 def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float, str], None]] = None,
