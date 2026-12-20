@@ -665,6 +665,7 @@ def _save_canon_paused(world_id: str, world_dir: str, overrides: dict) -> JsonRe
 
     name_before = (load_manifest(world_dir) or {}).get("name")
     try:
+        previous = get_lore_overrides(world_dir)
         save_lore_overrides(world_dir, overrides)
     except ValueError as exc:
         return JsonResponse(error_body(exc), 400)
@@ -674,7 +675,11 @@ def _save_canon_paused(world_id: str, world_dir: str, overrides: dict) -> JsonRe
     revision = lore_overrides_revision(world_dir)
     incomplete: list[str] = []
     before = _lore_on_disk(world_dir)
-    changes = lore_changes(before, reapply_to_world(world_dir, incomplete=incomplete))
+    released = {}
+    if previous.get("renames") and previous["renames"] != saved.get("renames"):
+        released["previous_overrides"] = previous
+    changes = lore_changes(before, reapply_to_world(
+        world_dir, incomplete=incomplete, **released))
     record_revision(
         world_dir, kind="canon_edit", label="Lore and canon edit",
         resolved_config=read_json(

@@ -1456,8 +1456,42 @@ def _write_summary(world_dir: str, summary: Dict[str, Any]) -> None:
     document_written(path, summary)
 
 
+def _restore_removed_names(names, pristine, lore, previous, current):
+    """Undo a Compendium rename in the parallel registry read by the Gazetteer.
+
+    Replaying the remaining overrides on the current registry cannot undo
+    a removed key. Resolve both documents against the same immutable inputs
+    (including aliases), and release only labels still owned by the old edit.
+    Independent name choices and names added since generation must survive.
+    """
+    if not previous or previous.get("renames") == current.get("renames"):
+        return {}
+    old = _canonical_renames(lore, previous)
+    new = _canonical_renames(lore, current)
+    if not any(isinstance(rows, dict) and rows.keys() - (new.get(kind) or {}).keys()
+               for kind, rows in old.items() if kind != 'world'):
+        return {}
+    applied, remaining = _renamable(pristine), _renamable(pristine)
+    before = _apply_renames(lore, applied, old)
+    after = _apply_renames(lore, remaining, new)
+    for kind, rows in applied.items():
+        if not isinstance(rows, dict) or not isinstance(names.get(kind), dict):
+            continue
+        for key, label in rows.items():
+            source = pristine[kind].get(key)
+            if label == source or remaining[kind].get(key) != source:
+                continue
+            if names[kind].get(key) == label:
+                if source is None:
+                    names[kind].pop(key, None)
+                else:
+                    names[kind][key] = source
+    return {label: original for original, label in before.items() if original not in after}
+
+
 def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans: bool = False,
-                     incomplete: list[str] | None = None) -> Dict[str, Any]:
+                     incomplete: list[str] | None = None,
+                     previous_overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     Fast path: re-apply overrides to the world's EXISTING lore json and rebuild
     the Obsidian vault. No simulation needed — text edits only.
@@ -1473,11 +1507,11 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     from .allocator import collection_paused
     with collection_paused():
         return _reapply_to_world(world_dir, strict=strict, refresh_city_plans=refresh_city_plans,
-                                 incomplete=incomplete)
+                                 incomplete=incomplete, previous_overrides=previous_overrides)
 
 
 def _reapply_to_world(world_dir: str, *, strict: bool, refresh_city_plans: bool,
-                      incomplete: list[str] | None) -> Dict[str, Any]:
+                      incomplete: list[str] | None, previous_overrides=None) -> Dict[str, Any]:
     def _missed(message: str, error: Exception) -> None:
         print(f"Warning: {message}: {error}")
         if incomplete is not None:
@@ -1522,6 +1556,8 @@ def _reapply_to_world(world_dir: str, *, strict: bool, refresh_city_plans: bool,
         lore, pristine_names = reconcile_names(world_dir, lore, baseline)
     else:
         pristine_names = copy.deepcopy(load_generated_names(world_dir, summary))
+
+    restored = _restore_removed_names(names, pristine_names, lore, previous_overrides, ov)
 
     # The provinces are the world's division as written beside it (divided
     # again here if the author asked for another size); the armies stand at
@@ -1580,6 +1616,9 @@ def _reapply_to_world(world_dir: str, *, strict: bool, refresh_city_plans: bool,
                 if subs.get(old) == new:
                     subs.pop(old)
         subs.update(current_subs)
+    # A label still referenced by the exports may have been released by
+    # Undo. Current edits take precedence if the author swapped two names.
+    subs = {**restored, **subs}
     # This lore was read for this save and nothing reads it after: the
     # overrides go on it as it stands rather than on a copy.
     lore = apply_lore_overrides(

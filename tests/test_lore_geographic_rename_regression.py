@@ -377,3 +377,25 @@ def test_incomplete_s15_label_requires_a_matching_saved_settlement(geographic_wo
     else:
         with pytest.raises(ValueError, match="unsaved settlement: 's15'"):
             read_transport_source(root)
+
+
+def test_compendium_undo_restores_the_dossier_and_exported_names(geographic_world):
+    from studio_routes.world_mutations import _save_canon_paused
+    from world.manifest import update_manifest
+
+    root, forge, lore, summary = geographic_world
+    world = str(root)
+    update_manifest(world, {"name": "Connections"})
+    original = summary['names']
+    renamed = {'renames': {'realms': {'C2': 'Eastern Freehold'}, 'cities': {'C1': 'West Bay'}}}
+    _save_canon_paused(root.name, world, renamed)
+    edit = json.loads((root / 'world_summary.json').read_text())
+    assert edit['names']['realms']['C2'] == 'Eastern Freehold'
+    assert edit['names']['cities']['C1'] == 'West Bay'
+    _save_canon_paused(root.name, world, {'renames': {'cities': {'C1': 'West Bay'}}})
+    restored = json.loads((root / 'world_summary.json').read_text())
+    assert restored['lore']['realms'][1]['name'] == original['realms']['C2']
+    assert restored['names']['realms'] == original['realms']
+    assert restored['names']['cities']['C1'] == 'West Bay'
+    _save_canon_paused(root.name, world, {'renames': {}})
+    assert json.loads((root / 'world_summary.json').read_text())['names']['cities'] == original['cities']
