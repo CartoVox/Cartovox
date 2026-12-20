@@ -1197,6 +1197,44 @@ def test_an_archived_card_offers_restore_beside_open():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_shelf_card_pictures_wait_until_the_card_is_near_the_view():
+    """1.3.1 Library scale: with 60 worlds every built card fetched its
+    picture (and a not-yet-drawn card its stand-in sheet) on open, off
+    screen too. With IntersectionObserver a card's picture waits in
+    data-src, and its stand-in in data-placeholder-src, until the card is
+    near the shelf's visible edge; the Continue band's loads at once."""
+    result = _run_library("""
+        globalThis.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+        const node = () => ({innerHTML: '', hidden: true, classList: {add() {}, remove() {}, toggle() {}},
+                             style: {setProperty() {}, removeProperty() {}}, querySelectorAll() { return []; },
+                             setAttribute() {}});
+        const shown = world => {
+          const band = node();
+          const grid = node();
+          library.create({
+            document: {getElementById: id => id === 'library-continue' ? band : null},
+            state: {}, elements: {archiveGrid: grid}, value: String, displayUnit: () => '',
+          }).render([world]);
+          return {band: band.innerHTML, card: grid.innerHTML};
+        };
+        try {
+          return {
+            globe: shown({id: 'g', name: 'G', ready: true, stats: {}, card: {v: 'abc', ready: true}}),
+            flat: shown({id: 'f', name: 'F', ready: true, stats: {}, card: {v: 'f1', ready: false},
+                         flat_world: {sheet_km: [6000, 4000]}}),
+          };
+        } finally {
+          delete globalThis.IntersectionObserver;
+        }
+    """)
+    globe, flat = result["globe"], result["flat"]
+    assert 'data-src="/api/worlds/g/card-picture?size=720&amp;v=abc"' in globe["card"]
+    assert ' src="' not in globe["card"] and "<img src=" not in globe["card"]
+    assert 'src="/api/worlds/g/card-picture?size=1600&amp;v=abc"' in globe["band"]
+    assert 'data-placeholder-src="/api/worlds/f/file/02_biomes.png?caption=0"' in flat["card"]
+    assert "background-image" not in flat["card"]
+
+
 def test_every_world_shows_its_one_card_picture_on_its_card_and_band():
     """Owner (27 Nov 2026): the cards changed with the map look, and every
     kind of world wore its own style. Every world now shows its one picture

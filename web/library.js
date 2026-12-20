@@ -119,6 +119,13 @@
      the widest shelf, the rest as it scrolls near them. */
   const LIBRARY_CARD_STEP = 24;
 
+  /* The widths a world's card picture is drawn at (world/card_picture.py
+     SIZES), and how far ahead of the shelf's visible edge a card's picture
+     is fetched. A shelf of 60 worlds fetched every built card's picture on
+     open, off screen too; now only the cards in view and the next row. */
+  const CARD_PICTURE_SIZES = [360, 720, 1600, 2560];
+  const CARD_PICTURE_AHEAD = '320px 0px';
+
   /* The confirmation's parts, already in the reader's language. The changes
      come newest first, grouped under their release's name; a world several
      releases behind lacks dozens, so the latest SHOWN_CHANGES are listed and
@@ -432,12 +439,73 @@
       return `<span class="card-media-missing">${escapeHtml(t('No picture'))}</span>`;
     }
 
-    function coverImage(cover, { eager = false } = {}) {
+    /* The card picture at the smallest drawn width that still fills `width`
+       CSS pixels at this screen's density, never larger than asked for:
+       a 255 px card on a 1x screen takes the 360 picture, not the 720. Any
+       other picture is returned as it is. */
+    function fittedPicture(url, width) {
+      const match = /\/card-picture\?size=(\d+)/.exec(url || '');
+      if (!match || !(width > 0)) return url;
+      const asked = Number(match[1]);
+      const needed = width * (globalThis.devicePixelRatio || 1);
+      const size = CARD_PICTURE_SIZES.find(each => each >= needed && each <= asked) || asked;
+      return size === asked ? url : url.replace(`/card-picture?size=${asked}`, `/card-picture?size=${size}`);
+    }
+
+    function placeholderStyle(url) {
+      return `url('${encodeURI(url)}')`;
+    }
+
+    /* A shelf card's picture waits in data-src until the card is near the
+       shelf's visible edge (watchPicture), then is asked for at the card's
+       size. Without IntersectionObserver it loads as before. */
+    function coverImage(cover, { eager = false, width = 0 } = {}) {
       if (!cover.thumb) return missingCover();
+      const deferred = !eager && typeof globalThis.IntersectionObserver === 'function';
       const shape = cover.shape ? ` data-world-shape="${escapeHtml(cover.shape)}"` : '';
-      const placeholder = cover.placeholder && cover.placeholder !== cover.thumb
-        ? ` data-placeholder="true" style="background-image: url('${escapeHtml(encodeURI(cover.placeholder))}')"` : '';
-      return `<img src="${escapeHtml(cover.thumb)}" alt=""${shape}${placeholder}${eager ? '' : ' loading="lazy" decoding="async"'} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
+      const behind = cover.placeholder && cover.placeholder !== cover.thumb;
+      const placeholder = !behind ? ''
+        : deferred ? ` data-placeholder="true" data-placeholder-src="${escapeHtml(cover.placeholder)}"`
+          : ` data-placeholder="true" style="background-image: url('${escapeHtml(encodeURI(cover.placeholder))}')"`;
+      const source = deferred ? `data-src="${escapeHtml(cover.thumb)}"`
+        : `src="${escapeHtml(eager ? fittedPicture(cover.thumb, width) : cover.thumb)}"`;
+      return `<img ${source} alt=""${shape}${placeholder}${eager ? '' : ' loading="lazy" decoding="async"'} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
+    }
+
+    function revealPicture(img) {
+      const source = img.getAttribute('data-src');
+      if (!source) return;
+      img.removeAttribute('data-src');
+      const behind = img.getAttribute('data-placeholder-src');
+      if (behind) {
+        img.removeAttribute('data-placeholder-src');
+        img.style?.setProperty?.('background-image', placeholderStyle(behind));
+      }
+      const box = img.closest?.('.card-media')?.getBoundingClientRect?.() || img.getBoundingClientRect?.();
+      img.src = fittedPicture(source, box?.width || 0);
+    }
+
+    /* The shelf scrolls in its tab's .page pane (overflow: auto): the
+       observer watches that pane, so its margin reaches the next row below
+       the pane's edge (with the window as root, the pane's own clip would
+       hide that row until it scrolled into view). */
+    let pictureWatch = null;
+    function watchPicture(img) {
+      const Observer = globalThis.IntersectionObserver;
+      if (typeof Observer !== 'function') return revealPicture(img);
+      const root = img.closest?.('.page') || null;
+      if (!pictureWatch || pictureWatch.root !== root) {
+        pictureWatch?.observer.disconnect();
+        pictureWatch = {
+          root,
+          observer: new Observer(entries => entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            pictureWatch?.observer.unobserve(entry.target);
+            revealPicture(entry.target);
+          }), { root, rootMargin: CARD_PICTURE_AHEAD }),
+        };
+      }
+      pictureWatch.observer.observe(img);
     }
 
     function fitPictureAspect(img) {
@@ -454,6 +522,7 @@
     function wireThumbFallbacks(rootNode) {
       // Size whole-map pictures to their exact natural aspect ratio inside
       // their container, and stop after one fallback on missing thumbnails.
+      rootNode?.querySelectorAll?.('img[data-src]').forEach(watchPicture);
       rootNode?.querySelectorAll?.('img[data-thumb-fallback]')
         .forEach(img => {
           // Drawn: the placeholder behind it goes (a disc's transparent
@@ -841,11 +910,14 @@
       const prior = panel.dataset.worldId === id && panel.querySelector('details');
       panel.dataset.worldId = id;
       panel.hidden = false;
+      // The panel's picture at the panel's width: on a 1x screen that is
+      // the card's own, already fetched, not the Continue band's 1600.
+      const artWidth = panel.clientWidth || 0;
       panel.innerHTML = `
         <header><span class="eyebrow">${escapeHtml(t('Library'))} / ${escapeHtml(t('World details'))}</span>
           <button type="button" class="icon-btn" aria-label="${escapeHtml(t('Close'))}" data-tip="${escapeHtml(t('Return to the list of worlds.'))}" data-close-details>×</button></header>
         <h2 id="library-detail-name">${escapeHtml(world.name || id)}</h2>
-        ${coverImage(art, {eager: true})}
+        ${coverImage(art, {eager: true, width: artWidth})}
         ${facts.figures ? `<dl class="library-continue-figures">${facts.figures}</dl>` : ''}
         ${ringFacts}<dl class="library-continue-facts">${facts.record}
           ${copies.map(copy => `<dt>${escapeHtml(t('Previous copy'))}</dt><dd>${link(copy)}</dd>`).join('')}

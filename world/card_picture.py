@@ -33,8 +33,14 @@ from typing import Tuple
 
 import numpy as np
 
-#: Pixels across: a Library card, the Continue band, the band at 4K.
-SIZES = (720, 1600, 2560)
+#: Pixels across: a small Library card on a 1x screen, a Library card,
+#: the Continue band, the band at 4K.
+SIZES = (360, 720, 1600, 2560)
+#: The card's own size: the one the listing reports as drawn or not.
+CARD_SIZE = 720
+#: Sizes made by shrinking the card's picture rather than drawn afresh, so
+#: they cost a resize, never a second drawing, and look the same.
+SHRUNK_FROM_CARD = (360,)
 #: Width over height, the card's own (web/styles.css ``.card-media``).
 ASPECT = 2.0
 #: Bumped when the drawing changes, so kept pictures are drawn again.
@@ -131,7 +137,7 @@ def listing(world_dir: str) -> dict | None:
     its old picture while this one is drawn). None when there is none."""
     from . import render_cache
     try:
-        shape, version, cache_key = _key(world_dir, SIZES[0])
+        shape, version, cache_key = _key(world_dir, CARD_SIZE)
         ready = render_cache.kept(world_dir, cache_key)
         if not ready and shape in ("region", "disc"):
             from .region_generation import shown_record
@@ -161,8 +167,24 @@ def picture(world_dir: str, size: int) -> bytes:
         except (NotPictured, FileNotFoundError, KeyError, OSError, ValueError):
             return False
 
+    if size in SHRUNK_FROM_CARD:
+        return render_cache.cached(world_dir, cache_key,
+                                   lambda: shrink(picture(world_dir, CARD_SIZE), size),
+                                   keep=unchanged)
     return render_cache.cached(world_dir, cache_key, lambda: draw(world_dir, shape, size),
                                keep=unchanged)
+
+
+def shrink(body: bytes, size: int) -> bytes:
+    """The card's picture ``size`` pixels across, resampled from its WebP."""
+    from PIL import Image
+    with Image.open(io.BytesIO(body)) as image:
+        image.load()
+        width, height = int(size), max(1, round(int(size) * image.height / image.width))
+        small = image.resize((width, height), Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    small.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=4)
+    return buffer.getvalue()
 
 
 def draw(world_dir: str, shape: str, size: int) -> bytes:

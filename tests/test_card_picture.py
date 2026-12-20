@@ -102,6 +102,21 @@ def test_every_kind_of_world_fills_the_same_frame(tmp_path):
         cp.picture(str(worlds["globe"]), 999)
 
 
+def test_the_small_card_picture_is_the_card_picture_shrunk_not_drawn_again(tmp_path, monkeypatch):
+    """1.3.1: a small card on a 1x screen asks for 360 px. It is the 720
+    card picture resampled, so it looks the same and costs no second
+    drawing; the listing still reports the 720 as the card's."""
+    folder = str(_globe(tmp_path / "g"))
+    card = _image(cp.picture(folder, cp.CARD_SIZE))
+    drawn = []
+    monkeypatch.setattr(cp, "draw", lambda *args: drawn.append(args) or b"")
+    small = _image(cp.picture(folder, 360))
+    assert small.size == (360, 180) and not drawn
+    expected = card.resize((360, 180))
+    assert _near(small.getpixel((180, 90)), expected.getpixel((180, 90)), 20)
+    assert cp.listing(folder)["ready"] is True
+
+
 def test_a_disc_is_whole_and_round_on_a_darkened_backdrop_of_itself(tmp_path):
     image = _image(cp.picture(str(_region(tmp_path / "d", disc=True)), 720))
     centre = image.getpixel((360, 180))

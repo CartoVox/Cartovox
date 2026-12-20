@@ -288,8 +288,8 @@ def get_card_picture(_world_id: str | None, world_dir: str | None, query: Query,
                      _params: Mapping[str, str], _context_map: Context) -> RouteResponse:
     """GET /api/worlds/<id>/card-picture?size=S: the world's one picture,
     drawn the same way for every kind of world and never from its map look,
-    for its Library card (720), the Continue band (1600, 2560) and the world
-    menus, WebP."""
+    for its Library card (720, or 360 for a small card on a 1x screen), the
+    Continue band (1600, 2560) and the world menus, WebP."""
     from world.card_picture import CONTENT_TYPE, NotPictured, picture
     assert world_dir is not None
     try:
