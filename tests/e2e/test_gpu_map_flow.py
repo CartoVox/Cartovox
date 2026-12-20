@@ -59,6 +59,13 @@ def test_natural_relief_switch_keeps_ground_and_ink(atlas_page):
     page.evaluate("performance.clearResourceTimings()")
     page.evaluate('state.mapZoom = 4; state.mapPan.x += 150; updateMapTransform()')
     page.wait_for_function(READY, timeout=90_000)
+    if using_gpu and not gpu.count():
+        # A renderer whose first sample was borderline (>= 3 ms) is timed
+        # again on its first large view and may hand back to pictures for the
+        # session (headless Chromium on Apple silicon: 6 ms sample, > 80 ms
+        # full view). That hand-back must leave a complete picture.
+        assert page.locator('[data-map-tile-picture]').count()
+        using_gpu = False
     assert bool(gpu.count()) == using_gpu
     if using_gpu:
         assert page.evaluate("""() => !performance.getEntriesByType('resource')
