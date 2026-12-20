@@ -153,7 +153,8 @@ def test_the_measure_holds_to_a_street_and_clears(atlas_page):
     page = open_builder(atlas_page)
     generate(page, 3000)
     toggle = page.locator('#city-measure-toggle')
-    assert toggle.get_attribute('title') == 'Measure distances in the city (M)'
+    # The title, as the page's tooltip holds it (ui-hints.js).
+    assert (toggle.get_attribute('data-tip') or toggle.get_attribute('title')) == 'Measure distances in the city (M)'
     toggle.click()
     page.wait_for_function(f"{BUILDER}.editor.tool==='measure'")
     panel = page.locator('#city-measure')
@@ -234,7 +235,8 @@ def test_a_great_house_and_a_temple_switch_layouts(atlas_page, tmp_path):
     inspector = page.locator('#city-inspector')
     row = inspector.locator('.city-layouts')
     assert row.locator('button').count() == 6
-    assert row.get_by_role('button', name='Courtyard house').get_attribute('title') == 'Courtyard house'
+    courtyard = row.get_by_role('button', name='Courtyard house')
+    assert 'Courtyard house' in (courtyard.get_attribute('data-tip') or courtyard.get_attribute('title') or courtyard.get_attribute('aria-label'))
     row.get_by_role('button', name='Courtyard house').click()
     page.wait_for_function(f"{INTENT}.landmarks.find(l=>l.id==='m1').layout==='courtyard'")
     page.wait_for_function(f"Array.isArray({BUILDER}.state.doc.header.plan.placements.m1)")
