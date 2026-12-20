@@ -1,6 +1,7 @@
 """The Empire Builder (FK-13): opened from the World map's location menu, a
 few simulated years in its worker, nothing clipped in German, back to the map.
 Opening and running it writes nothing to the world."""
+import csv
 import hashlib
 
 import pytest
@@ -45,6 +46,21 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     frame.wait_for_function(f"Number((document.getElementById('year-readout').textContent.match(/\\d+/) || [0])[0]) >= {start + 8}")
     assert frame.evaluate("document.querySelectorAll('#empire-telemetry .emp-card').length") >= 1
 
+    # Let the last worker frame settle, then count actual canvas clears
+    # across animation ticks. A paused map must stop painting.
+    clears = frame.evaluate("""async () => {
+      const tick = () => new Promise(requestAnimationFrame);
+      await tick(); await tick();
+      const ctx = document.getElementById('sim-canvas').getContext('2d');
+      const clear = ctx.clearRect;
+      let count = 0;
+      ctx.clearRect = function(...args) { count++; return clear.apply(this, args); };
+      try { for (let i = 0; i < 10; i++) await tick(); }
+      finally { ctx.clearRect = clear; }
+      return count;
+    }""")
+    assert clears == 0
+
     # German is the longest of the six: nothing in the builder's chrome is clipped.
     page.evaluate("l => window.atlasAppSettings.set({appearance:{language:l}})", "de")
     frame.wait_for_function("document.documentElement.lang === 'de'")
@@ -52,6 +68,25 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     rows = scan(frame, ".empire-sim-page header .btn, .empire-sim-page aside .btn, .empire-sim-page h3")
     assert rows == [], format_rows(rows)
     assert frame.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), viewport
+    # The already-running worker changes language without a new region.
+    # With no second empire, asking for a rival war actually starts raids.
+    frame.locator("#btn-reset").click()
+    frame.locator("#btn-tinker").click()
+    frame.locator("#tinker-tab-disasters").click()
+    frame.locator("#tinker-disaster-kind").select_option("rival")
+    frame.locator("#sim-canvas").click()
+    expect(frame.locator("#status-line")).to_have_text("Banditenüberfälle ausgelöst.")
+    frame.locator("#btn-chronicle-popout").click()
+    frame.locator("#exp-search").fill("Krieg")
+    expect(frame.locator("#exp-log-list .pill").first).to_have_text("Krieg")
+    expect(frame.locator("#exp-log-list")).to_contain_text("Eine Plündererbande")
+    with page.expect_download() as download:
+        frame.locator("#btn-exp-csv").click()
+    with download.value.path().open(encoding="utf-8-sig") as stream:
+        header, row = list(csv.reader(stream))[:2]
+    assert header[:3] == ["Jahr", "Art", "Titel"]
+    assert row[1] == "Krieg"
+    frame.locator("#btn-exp-close").click()
     page.evaluate("l => window.atlasAppSettings.set({appearance:{language:l}})", "en")
     frame.wait_for_function("document.documentElement.lang === 'en'")
 

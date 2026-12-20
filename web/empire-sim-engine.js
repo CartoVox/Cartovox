@@ -1650,6 +1650,7 @@ export class EmpireSlimeSim {
       } else {
         this._addWar({ kind: "bandit", x, y, r: 32, untilYear: this.year + 6, frictionMult: 2.4, popDrain: 0.045, gi });
         this.logEvent("war", uiText("Raider warband invades the frontier"), x, y);
+        kind = "bandit";
       }
     } else {
       const wv = this.water[y * this.W + x];
@@ -1660,6 +1661,7 @@ export class EmpireSlimeSim {
         : subKind === "Wildfire" ? uiText("Wildfire hits the local corridor") : uiText("Earthquake hits the local corridor"), x, y);
     }
     this.classifySettlements();
+    return kind;
   }
 
   getTownMobilized(gi) {

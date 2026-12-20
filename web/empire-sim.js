@@ -196,6 +196,7 @@ function resizeCanvas() {
   if (mainCanvas.width !== w || mainCanvas.height !== h) {
     mainCanvas.width = w;
     mainCanvas.height = h;
+    requestDraw();
     if (state.sim) clampPan();
   }
 }
@@ -490,9 +491,21 @@ async function init() {
   resizeCanvas();
   window.addEventListener("resize", resizeCanvas);
   bindUI();
+  // Coalesce changes made by the controls and map gestures into one paint.
+  for (const event of ["click", "change", "input", "keydown"]) {
+    window.addEventListener(event, requestDraw, true);
+  }
+  for (const event of ["wheel", "pointerdown", "pointerup"]) {
+    mainCanvas.addEventListener(event, requestDraw, { capture: true, passive: true });
+  }
+  mainCanvas.addEventListener("pointermove", event => {
+    if (event.buttons) requestDraw();
+  });
   setStatus(uiText("Starting…"));
   syncStaticLabels();
   window.addEventListener("atlas:interface-language-changed", () => {
+    state.worker?.postMessage({ type: "language", language: interfaceLanguage() });
+    requestDraw();
     syncStaticLabels();
     updatePressureSliderLabels();
     if (!state.sim) return;
@@ -602,7 +615,7 @@ async function init() {
   } catch (err) {
     setStatus(uiText("Could not load the worlds: {message}", { message: err.message }));
   }
-  requestAnimationFrame(loop);
+  requestDraw();
 }
 
 async function selectWorld(worldId, overrideCenter = null, regionParam = "") {
@@ -852,6 +865,7 @@ function handleWorkerMessage(e) {
     return;
   }
   if (msg.type !== "stateFrame" || !state.sim) return;
+  requestDraw();
   const f = msg.payload;
   const sim = state.sim;
   if (f.W !== sim.W || f.H !== sim.H) return; // stale region frame
@@ -1051,6 +1065,7 @@ async function refreshMapStyleOnly() {
     await Promise.all(loads);
     if (styleSeq !== state.mapStyleSeq || regionSeq !== state.loadSeq) return;
     state.mapImageCache.set(style, entry);
+    requestDraw();
     state.mapImage = entry.mapImage;
     state.backdropImage = entry.backdropImage;
     setStatus(uiText("The base map is now {style}. The empires and the chronicle are kept.", { style: mapStyleLabel(style) }));
@@ -1110,6 +1125,7 @@ async function loadRegion(lat, lon, rx = null, ry = null) {
     const img = new Image();
     img.onload = () => {
       if (seq === state.loadSeq) {
+        requestDraw();
         initCacheEntry.mapImage = img;
         if (initStyle !== "none") state.mapImageCache.set(initStyle, initCacheEntry);
         if (state.mapStyle === initStyle) state.mapImage = img;
@@ -1121,6 +1137,7 @@ async function loadRegion(lat, lon, rx = null, ry = null) {
     const bimg = new Image();
     bimg.onload = () => {
       if (seq === state.loadSeq) {
+        requestDraw();
         initCacheEntry.backdropImage = bimg;
         if (initStyle !== "none") state.mapImageCache.set(initStyle, initCacheEntry);
         if (state.mapStyle === initStyle) state.backdropImage = bimg;
@@ -2486,7 +2503,8 @@ function getFilteredChronicle() {
     if (yrMin != null && ev.year < yrMin) return false;
     if (yrMax != null && ev.year > yrMax) return false;
     if (q) {
-      const hay = `${ev.year} ${ev.kind} ${ev.title}`.toLowerCase();
+      const year = uiText("Year {year}", { year: formatWorldYear(ev.year) });
+      const hay = `${year} ${kindLabel(ev.kind)} ${ev.title}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -3719,9 +3737,16 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
+let drawPending = false;
+function requestDraw() {
+  if (drawPending || frameIsHidden) return;
+  drawPending = true;
+  requestAnimationFrame(loop);
+}
+
 function loop() {
-  // A hidden frame draws nothing (see frameHidden at the end of this file).
-  if (frameIsHidden) { requestAnimationFrame(loop); return; }
+  drawPending = false;
+  if (frameIsHidden || document.hidden) return;
   const t0 = performance.now();
   stepCameraAnim();
   render();
@@ -3739,7 +3764,9 @@ function loop() {
     _fpsSince = t0;
     _fpsFrames = 0;
   }
-  requestAnimationFrame(loop);
+  // Worker snapshots drive the simulation. Only the camera interpolates
+  // between changes, including when the author is inspecting a paused run.
+  if (state.cameraAnim && state.sim) requestDraw();
 }
 
 function findRiverSnap(px, py, excludeReaches) {
@@ -4076,10 +4103,12 @@ function bindUI() {
   $("btn-exp-commit")?.addEventListener("click", () => openCommitLoreModal());
   $("btn-exp-csv")?.addEventListener("click", () => {
     const rows = getFilteredChronicle();
-    const lines = ["year,kind,title,x,y,empires"];
+    const quote = value => `"${String(value).replace(/"/g, '""')}"`;
+    const lines = [[uiText("Year"), uiText("Kind"), uiText("Title"), uiText("Map X"),
+      uiText("Map Y"), uiText("Empire IDs")].map(quote).join(",")];
     for (const ev of rows) {
-      const safe = `"${String(ev.title || "").replace(/"/g, '""')}"`;
-      lines.push(`${ev.year},${ev.kind},${safe},${Math.round(ev.x || 0)},${Math.round(ev.y || 0)},"${(ev.empireIds || []).join(";")}"`);
+      lines.push([ev.year, quote(kindLabel(ev.kind)), quote(ev.title || ""), Math.round(ev.x || 0),
+        Math.round(ev.y || 0), quote((ev.empireIds || []).join(";"))].join(","));
     }
     downloadTextFile(`cartovox-chronicle-yr${state.sim?.year || 0}.csv`, lines.join("\n"), "text/csv;charset=utf-8");
   });
@@ -5095,7 +5124,9 @@ function frameHidden() {
 }
 setInterval(() => {
   const hidden = frameHidden();
+  const resumed = frameIsHidden && !hidden;
   frameIsHidden = hidden;
+  if (resumed) requestDraw();
   if (hidden && state.running && !pausedWhileHidden && state.worker) {
     pausedWhileHidden = true;
     postWorker({ type: "setRunning", running: false });

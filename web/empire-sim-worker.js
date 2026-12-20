@@ -84,19 +84,33 @@ function emitFrame(extra = null, extraTransfer = null, fullSync = false) {
 
 // Messages are handled one after another, so an init that waits for its
 // language still comes before the commands sent after it.
+let clock = null;
+function syncClock() {
+  const active = running && sim?.empires.length;
+  if (active && clock === null) clock = setInterval(tick, 16);
+  if (!active && clock !== null) {
+    clearInterval(clock);
+    clock = null;
+  }
+}
+
 let queue = Promise.resolve();
 self.onmessage = (e) => {
   const msg = e.data || {};
   queue = queue.then(() => handle(msg)).catch((err) => {
     self.postMessage({ type: "workerError", message: String(err?.message || err) });
-  });
+  }).finally(syncClock);
 };
 
 async function handle(msg) {
   const cmd = msg.type;
 
-  if (cmd === "init") {
+  if (cmd === "init" || cmd === "language") {
+    // Don't advance the simulation in the previous language during a fetch.
+    clearInterval(clock);
+    clock = null;
     await loadLanguage(msg.language);
+    if (cmd === "language") return;
     sim = new EmpireSlimeSim(msg.regionPayload);
     rivers = Array.isArray(msg.rivers) ? msg.rivers : [];
     if (rivers.length > 0) sim.rasterizeVectorRivers(rivers);
@@ -261,11 +275,12 @@ async function handle(msg) {
       sim.paintTerrainPenalty(msg.px, msg.py, msg.radiusPx, msg.mult);
       if (msg.emit) emitFrame();
       break;
-    case "triggerDisaster":
+    case "triggerDisaster": {
       pushUndo();
-      sim.triggerDisaster(msg.kind, msg.px, msg.py);
-      emitFrame({ statusMsg: crisisStarted(msg.kind) });
+      const started = sim.triggerDisaster(msg.kind, msg.px, msg.py);
+      emitFrame({ statusMsg: crisisStarted(started) });
       break;
+    }
     case "secedeTown": {
       pushUndo();
       const emp = sim.secedeTown(msg.townId, msg.opts || {});
@@ -319,8 +334,8 @@ async function handle(msg) {
   }
 }
 
-setInterval(() => {
-  if (!sim || !running || sim.empires.length === 0) return;
+function tick() {
+  if (!sim || !running || sim.empires.length === 0) return syncClock();
   stepCarry += speed;
   let stepped = false;
   const tStart = performance.now();
@@ -336,4 +351,4 @@ setInterval(() => {
   if (stepped && performance.now() - lastEmitMs >= 50.0) {
     emitFrame();
   }
-}, 16);
+}
