@@ -213,3 +213,32 @@ def test_world_tool_actions_keep_artwork_separate(atlas_page):
     page.locator("#edit-terrain").click()
     expect(page.locator("#editor-toolbar")).to_be_visible()
     expect(page.locator("#btn-open-sculptor")).to_have_attribute("aria-expanded", "true")
+
+
+def test_pinned_inspectors_do_not_intercept_dock_choices(atlas_page):
+    page = _open(atlas_page, "light")
+    _aid(page, "#btn-map-grid")
+    atlas_page.open_world_tool("btn-world-facts")
+    facts = page.locator("#world-facts-panel")
+    facts.locator(".world-tool-pin").click()
+    atlas_page.open_world_tool("btn-continents")
+    continents = page.locator("#continents-panel")
+    expect(continents).to_be_visible()
+    expect(facts).to_be_visible()
+    export = page.locator("#btn-export-dropdown")
+    export.click()
+    expect(page.locator(".map-export-grid")).to_be_visible()
+    choices = page.locator("#export-dropdown-menu [data-export-fold]")
+    expect(choices).to_have_count(6)
+    for item in choices.all():
+        item.click(trial=True)
+    page.keyboard.press("Escape")
+    expect(export).to_be_focused()
+    expect(continents).to_be_visible()
+    expect(facts).to_be_visible()
+    for menu, action in (("map-view-menu", "btn-map-grid"), ("map-tools-menu", "btn-map-measure")):
+        trigger = page.locator(f"#{menu} > summary")
+        trigger.click()
+        page.locator(f"#{action}").click(trial=True)
+        page.keyboard.press("Escape")
+        expect(trigger).to_be_focused()
