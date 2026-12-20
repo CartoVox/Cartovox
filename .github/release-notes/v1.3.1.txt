@@ -56,6 +56,14 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Start screen: "Write in" your last world, separate Discord and bug report buttons, and Locate for a last world that was moved.
 
 ## Fixes
+- Map layers: the groups and their maps lead the window; search sits behind a button (Cmd/Ctrl+F or /); Favourites is a group of its own; Help me choose is folded at the foot.
+- Split view: the compared map now sharpens as you zoom, like the main map.
+- Tools: Compare maps, Detail preview and Time strip are back in Tools, and still in Map appearance.
+- The Direct vector editor no longer draws stray dashed lines; crest guides follow real ridges and lines crossing the map edge are split.
+- The World map top bar no longer has a Tool sheet; the Tools menu is the one list of map tools.
+- 3D terrain no longer shows a floating controls hint over the view.
+- Submaps lets you generate a continent map straight from its row, and "Continents & regions" is a proper button.
+- The Measure window closes with × like every other tool window.
 - Discover's catalogue pictures and build times are refreshed for this version, and build times now count only what a build writes up front.
 
 - A click on the map now selects a place; double-click it or press Enter to open its card. Dragging the map never opens anything. This applies to the World map, its pins, and continent, region and disc maps.

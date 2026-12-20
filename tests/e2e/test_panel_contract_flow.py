@@ -13,6 +13,7 @@ from __future__ import annotations
 from e2e.map_shell import show_tasks
 import pytest
 from playwright.sync_api import expect
+from e2e.browser_helpers import map_layer_search
 
 pytestmark = pytest.mark.e2e
 
@@ -143,14 +144,19 @@ def test_map_overview_layers_and_planet_have_reachable_close_controls(atlas_page
         expect(panel).to_be_hidden()
         expect(opener).to_be_focused()
 
-    # Search Escape still clears the query before it closes the library.
+    # Search Escape clears the query, then folds the field back to its
+    # button, before it closes the library.
     atlas_page.open_map_library()
-    field = page.locator('#map-layer-search')
+    field = map_layer_search(page)
     field.fill('river')
     field.press('Escape')
     expect(field).to_have_value('')
     expect(page.locator('#generated-map-library')).to_be_visible()
     field.press('Escape')
+    expect(field).to_be_hidden()
+    expect(page.locator('#btn-map-search')).to_be_focused()
+    expect(page.locator('#generated-map-library')).to_be_visible()
+    page.keyboard.press('Escape')
     expect(page.locator('#generated-map-library')).to_be_hidden()
 
     planet = page.locator('#world-planet')

@@ -221,8 +221,13 @@ def test_every_tool_says_what_it_operates_on():
     # 1.2 adds Ruined home to Simulation.
     assert "btn-ruin-home" in result["grouped"]
     assert "btn-slope-detail" in result["grouped"]
-    assert len(set(result["grouped"])) == result["tools"] == 34
+    # Compare and the aids that study the map are back in Tools (owner,
+    # 20 Dec), each tile pressing its aid in Map appearance.
+    # One to a column, so the three columns stay even.
+    for tile in ("btn-tool-compare", "btn-tool-time-strip", "btn-tool-detail-preview"):
+        assert tile in result["grouped"]
+    assert len(set(result["grouped"])) == result["tools"] == 37
     # Closer maps after Inspect and Artwork after Viewing, so the three
-    # columns hold ten tiles each (owner, 27 Nov).
+    # columns hold the same number of tiles (owner, 27 Nov).
     assert result["groups"] == ["Inspect", "Closer maps", "Viewing", "Artwork",
                                 "Geography", "Peoples", "Simulation"]

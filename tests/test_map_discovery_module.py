@@ -27,7 +27,8 @@ def run(script):
           {id:'atlas',title:'Étoile atlas',group:'terrain',available:false}]};
       const context = {state,storage,document,window};
       const app = discovery.create(context); app.init(); app.syncWorld();
-      function list(value){node('map-discovery').click({target:{closest:()=>({dataset:{mapList:value}})}});}
+      // Favourites are a category tab now (map-catalog.js favouritesTab).
+      function list(value){app.showList(value);}
       function search(value){node('map-layer-search').input({target:{value}});}
     """
     result = subprocess.run(['node', '-e',
@@ -52,10 +53,10 @@ def test_favourites_survive_recreation_and_are_world_specific():
       app.toggleFavourite(); list('favourites');
       const first=app.filter(state.mapCatalog).map(row=>row.id);
       app.dispose(); const restored=discovery.create(context); restored.init(); restored.syncWorld();
-      list('favourites'); const after=restored.filter(state.mapCatalog).map(row=>row.id);
-      state.activeWorldId='b'; restored.syncWorld(); list('favourites');
+      restored.showList('favourites'); const after=restored.filter(state.mapCatalog).map(row=>row.id);
+      state.activeWorldId='b'; restored.syncWorld(); restored.showList('favourites');
       const other=restored.filter(state.mapCatalog).length;
-      state.activeWorldId='a'; restored.syncWorld(); restored.toggleFavourite(); list('favourites');
+      state.activeWorldId='a'; restored.syncWorld(); restored.toggleFavourite(); restored.showList('favourites');
       process.stdout.write(JSON.stringify({first,after,other,removed:restored.filter(state.mapCatalog).length}));
     """)
     assert result == {'first': ['relief'], 'after': ['relief'], 'other': 0, 'removed': 0}
@@ -65,8 +66,8 @@ def test_recent_order_is_bounded_deduplicated_and_does_not_mutate_catalogue():
     result = run("""
       for(let index=0;index<15;index++) app.record({id:'v'+index,available:true});
       app.record(state.mapCatalog[0]); app.record(state.mapCatalog[1]); app.record(state.mapCatalog[0]);
-      list('recent'); const selected=app.filter(state.mapCatalog);
-      const ordered=app.orderEntries(selected.map(view=>({views:[view]}))).map(entry=>entry.views[0].id);
+      // Opened lately is listed under Help me choose (map-tasks.js), newest first.
+      const ordered=app.recent().filter(id=>state.mapCatalog.some(view=>view.id===id));
       const record=JSON.parse(saved.get('cartovox.mapDiscovery.v1')).a;
       process.stdout.write(JSON.stringify({ordered,recent:record.recent.length,catalog:state.mapCatalog.map(row=>row.id)}));
     """)
@@ -93,8 +94,9 @@ def test_resetting_filters_keeps_favourites_and_current_view():
     result = run("""
       app.toggleFavourite(); list('favourites'); search('no match'); state.mapEvidenceFilter='interpreted';
       node('map-discovery-reset').click();
-      const clean=[app.filtering(),state.mapEvidenceFilter,state.activeLayer];
-      list('favourites'); process.stdout.write(JSON.stringify({clean,kept:app.filter(state.mapCatalog).map(row=>row.id)}));
+      // Reset clears the words and the method filter; the Favourites tab stays chosen.
+      const clean=[app.querying(),state.mapEvidenceFilter,state.activeLayer];
+      process.stdout.write(JSON.stringify({clean,kept:app.filter(state.mapCatalog).map(row=>row.id)}));
     """)
     assert result == {'clean': [False, 'all', 'relief'], 'kept': ['relief']}
 
@@ -113,6 +115,26 @@ def test_search_reads_keywords_and_synonyms_from_the_start_of_words():
     """)
     # "rain" finds the rainfall map, not every view whose group says Terrain.
     assert result == [['rain'], ['rain'], ['vents'], ['vents'], ['relief', 'atlas', 'vents']]
+
+
+def test_search_button_opens_the_field_and_escape_folds_it_back():
+    result = run("""
+      state.mapCatalog.length && app.render(3);
+      node('map-discovery').hidden=true;
+      node('btn-map-search').click();
+      const opened=[node('map-discovery').hidden, node('btn-map-search').attrs['aria-expanded']];
+      search('snow');
+      const esc=key=>node('map-discovery').keydown({key, target:node('map-layer-search'),
+        preventDefault(){}, stopPropagation(){}});
+      esc('Escape'); const emptied=[app.querying(), node('map-discovery').hidden];
+      esc('Escape'); const folded=[node('map-discovery').hidden, node('btn-map-search').attrs['aria-expanded']];
+      let prevented=false;
+      node('generated-map-library').keydown({key:'f', ctrlKey:true, target:{closest:()=>null},
+        preventDefault(){prevented=true;}, stopPropagation(){}});
+      process.stdout.write(JSON.stringify({opened,emptied,folded,reopened:[node('map-discovery').hidden, prevented]}));
+    """)
+    assert result == {'opened': [False, 'true'], 'emptied': [False, False],
+                      'folded': [True, 'false'], 'reopened': [False, True]}
 
 
 def test_a_search_lists_the_maps_its_words_name_before_description_matches():

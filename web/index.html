@@ -3971,6 +3971,12 @@
                 </div>
                 <div class="map-browser-actions">
                   <span id="map-view-count" class="badge" data-i18n="No world open">No world open</span>
+                  <!-- Search is a button that opens its field (owner, 20 Dec):
+                       the maps themselves lead the window. -->
+                  <button id="btn-map-search" type="button" class="icon-btn"
+                          aria-label="Search map layers" aria-expanded="false" aria-controls="map-discovery"
+                          aria-keyshortcuts="Control+F Meta+F /" disabled
+                          title="Search all map layers (Cmd/Ctrl+F or /)" data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
                   <button id="btn-favourite-map" type="button" class="icon-btn"
                           aria-label="Favourite this map layer" aria-pressed="false" disabled data-i18n-attrs="aria-label">☆</button>
                   <a id="btn-open-current-map" class="btn btn-ghost btn-sm disabled"
@@ -4001,29 +4007,34 @@
                   </details>
                 </div>
               </div>
-              <div id="map-discovery" class="map-discovery" role="search" aria-label="Find map layers" data-i18n-attrs="aria-label">
+              <div id="map-discovery" class="map-discovery" role="search" aria-label="Find map layers" data-i18n-attrs="aria-label" hidden>
                 <input id="map-layer-search" type="search" aria-label="Search map layers"
                        placeholder="Search all map layers" autocomplete="off" data-i18n-attrs="aria-label placeholder">
-                <div class="map-discovery-actions" role="group" aria-label="Map layer lists" data-i18n-attrs="aria-label">
-                  <button id="map-list-all" type="button" class="btn btn-ghost btn-sm" data-map-list="all" aria-pressed="true" data-i18n="All" data-i18n-attrs="title" title="Browse every available map of this world.">All</button>
-                  <button id="map-list-favourites" type="button" class="btn btn-ghost btn-sm" data-map-list="favourites" aria-pressed="false" data-i18n="Favourites" data-i18n-attrs="title" title="Show the maps you marked as favourites.">Favourites</button>
-                  <button id="map-list-recent" type="button" class="btn btn-ghost btn-sm" data-map-list="recent" aria-pressed="false" data-i18n="Recent" data-i18n-attrs="title" title="Return to maps you have opened recently.">Recent</button>
-                  <button id="map-discovery-reset" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Reset filters">Reset filters</button>
-                </div>
-                <p id="map-discovery-status" role="status" hidden></p>
+                <button id="map-discovery-reset" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Reset filters">Reset filters</button>
               </div>
-              <!-- The question shortlist (map-tasks.js): a way in by what the
-                   author wants to know, above the full list it never narrows. -->
-              <button type="button" id="map-all-layers" data-i18n-attrs="title" title="Choose which generated map is shown" class="btn btn-ghost btn-sm" aria-pressed="true" data-i18n="All layers">All layers</button>
-              <details id="map-tasks" class="map-tasks" hidden data-layout-label="Map layers: Maps by question">
-                <summary class="map-tasks-summary">
-                  <span class="map-tasks-kicker" data-i18n="Help me choose">Help me choose</span>
-                </summary>
-                <div id="map-task-row" class="map-task-row" role="group"
-                     aria-label="Map questions" data-i18n-attrs="aria-label"></div>
-                <div id="map-task-views" class="map-task-views" hidden></div>
-                <div id="map-task-recent" class="map-task-recent" hidden></div>
-              </details>
+              <p id="map-discovery-status" class="map-discovery-status" role="status" hidden></p>
+              <div id="map-category-bar" class="map-category-bar" role="tablist"
+                   aria-label="Map categories" data-i18n-attrs="aria-label"></div>
+              <div role="group" class="layer-strip" aria-label="Map view selector" data-i18n-attrs="aria-label">
+                <button type="button" id="layer-scroll-prev" class="layer-scroll-btn layer-scroll-prev"
+                        aria-label="Show previous map views" title="Previous map views" disabled data-i18n-attrs="aria-label title">
+                  <svg class="icon"><use href="#i-chevron"/></svg>
+                </button>
+                <!-- A toolbar, not a tablist: each map row also holds its
+                     Key and lettering buttons, which a tablist may not own.
+                     The bar itself is not a tab stop: the shown map carries
+                     tabindex="0" and the arrows move between the maps. -->
+                <div class="layer-bar" id="layer-bar" role="toolbar"
+                     aria-label="Map views" data-i18n-attrs="aria-label">
+                  <button class="layer-btn active" data-layer="relief"
+                          aria-pressed="true" tabindex="0"
+                          aria-controls="map-viewport" data-i18n="Physical relief">Physical relief</button>
+                </div>
+                <button type="button" id="layer-scroll-next" class="layer-scroll-btn"
+                        aria-label="Show more map views" title="More map views" disabled data-i18n-attrs="aria-label title">
+                  <svg class="icon"><use href="#i-chevron"/></svg>
+                </button>
+              </div>
               <div class="map-evidence-toolbar">
                 <details id="active-map-evidence" class="active-map-evidence">
                   <summary>
@@ -4065,7 +4076,8 @@
                   </div>
                 </details>
               </div>
-              <!-- The maps that answer the next question about the one shown
+              <!-- Below the list, so they never push it down (owner, 20 Dec).
+                   The maps that answer the next question about the one shown
                    (the catalogue's `related`, map-catalog.js). -->
               <nav id="active-map-related" class="map-related" aria-label="Related maps" data-i18n-attrs="aria-label" hidden>
                 <span class="map-related-kicker" data-i18n="Related maps">Related maps</span>
@@ -4077,28 +4089,17 @@
                   <select id="map-compare-select" aria-label="Compare with another map" data-i18n-attrs="title aria-label" title="Choose a second map to compare with the current view."></select>
                 </label>
               </div>
-              <div id="map-category-bar" class="map-category-bar" role="tablist"
-                   aria-label="Map categories" data-i18n-attrs="aria-label"></div>
-              <div role="group" class="layer-strip" aria-label="Map view selector" data-i18n-attrs="aria-label">
-                <button type="button" id="layer-scroll-prev" class="layer-scroll-btn layer-scroll-prev"
-                        aria-label="Show previous map views" title="Previous map views" disabled data-i18n-attrs="aria-label title">
-                  <svg class="icon"><use href="#i-chevron"/></svg>
-                </button>
-                <!-- A toolbar, not a tablist: each map row also holds its
-                     Key and lettering buttons, which a tablist may not own.
-                     The bar itself is not a tab stop: the shown map carries
-                     tabindex="0" and the arrows move between the maps. -->
-                <div class="layer-bar" id="layer-bar" role="toolbar"
-                     aria-label="Map views" data-i18n-attrs="aria-label">
-                  <button class="layer-btn active" data-layer="relief"
-                          aria-pressed="true" tabindex="0"
-                          aria-controls="map-viewport" data-i18n="Physical relief">Physical relief</button>
-                </div>
-                <button type="button" id="layer-scroll-next" class="layer-scroll-btn"
-                        aria-label="Show more map views" title="More map views" disabled data-i18n-attrs="aria-label title">
-                  <svg class="icon"><use href="#i-chevron"/></svg>
-                </button>
-              </div>
+              <!-- The question shortlist (map-tasks.js): a folded way in by
+                   what the author wants to know, below the full list. -->
+              <details id="map-tasks" class="map-tasks" hidden data-layout-label="Map layers: Maps by question">
+                <summary class="map-tasks-summary">
+                  <span class="map-tasks-kicker" data-i18n="Help me choose">Help me choose</span>
+                </summary>
+                <div id="map-task-row" class="map-task-row" role="group"
+                     aria-label="Map questions" data-i18n-attrs="aria-label"></div>
+                <div id="map-task-views" class="map-task-views" hidden></div>
+                <div id="map-task-recent" class="map-task-recent" hidden></div>
+              </details>
             </section>
             <div role="group" id="map-layer-legend" class="map-layer-legend hidden"
                  aria-label="Map layer legend" data-i18n-attrs="aria-label"></div>
@@ -8447,6 +8448,15 @@
                   <button id="btn-turn-world" class="hud-action" type="button"
                           aria-pressed="false"
                           title="Drag sideways to turn your view of the world. Nothing is saved; Map appearance › Central meridian sets where the saved map and its exports are cut." data-i18n="Turn view" data-i18n-attrs="title">Turn view</button>
+                  <!-- Compare maps, Time strip and Detail preview are Tools as
+                       well as Map appearance's aids (owner, 20 Dec): each
+                       tile presses its aid (world-workspace.js TOOL_AIDS). -->
+                  <button id="btn-tool-compare" class="hud-action" type="button" aria-pressed="false"
+                          title="A second map view, divided where you drag" data-i18n="Compare maps" data-i18n-attrs="title">Compare maps</button>
+                  <button id="btn-tool-time-strip" class="hud-action" type="button" aria-pressed="false"
+                          title="Scrub Chronicle eras and Deep Time frames" data-i18n="Time strip" data-i18n-attrs="title">Time strip</button>
+                  <button id="btn-tool-detail-preview" class="hud-action" type="button" aria-pressed="false"
+                          title="Finer ground re-simulated for a rectangle you draw, up to 8×, while you look; nothing is kept" data-i18n="Detail preview" data-i18n-attrs="title">Detail preview</button>
                   <!-- The map aids. map-extras.js loads with the World
                        workspace and binds them; they stand here so the dock
                        and the View menu gather them at startup. -->

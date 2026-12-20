@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from playwright.sync_api import expect
+from e2e.browser_helpers import map_layer_search
 
 pytestmark = pytest.mark.e2e
 
@@ -43,7 +44,7 @@ def test_native_decision_maps_preserve_sources_and_disclose_proxy_costs(atlas_pa
     for view,query,unit in [('border_trade','Border friction','equivalent caravan days'),
                              ('maritime_accessibility','Maritime','equivalent sailing days')]:
         atlas_page.open_map_library()
-        page.locator('#map-layer-search').fill(query)
+        map_layer_search(page).fill(query)
         button=page.locator(f'#layer-bar [data-layer="{view}"]')
         expect(button).to_be_enabled()
         button.click();settled(view)

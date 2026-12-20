@@ -4,15 +4,15 @@
    map is made of. An author arrives with a question instead -- where can I
    farm, where are the dangers, what does the climate do -- and had to read
    every title to find the five that answer it. This is a row of those
-   questions above the full list: pick one and its four to eight views are
+   questions, folded below the full list as Help me choose (the list leads
+   the window, owner 20 Dec): pick one and its four to eight views are
    listed with a line each on what the view shows.
 
    The questions and their views come from the catalogue (world/map_catalog.py
    MAP_TASKS, and the `tasks` each view's own definition carries), so the
    shortlist names only views the full list below also holds, and of those
    only the ones this world has. It is a way in, not a filter: the full list
-   is never narrowed by it. Like search it crosses the Essentials depth, and
-   Essentials opens it first.
+   is never narrowed by it. Like search it crosses the Essentials depth.
 
    What the author was doing last picks the question it opens on: Sculpt or
    a terrain lab opens Terrain & water, a climate tool Climate & seasons,
@@ -172,8 +172,10 @@
       section.hidden = searching || !list.length;
       if (!list.length) return;
       const depth = surfaceDepth()?.isEssentials?.() ? 'essentials' : 'everything';
+      // Folded below the list until asked for, at every depth (owner,
+      // 20 Dec: the maps themselves lead the window).
       if (depth !== foldedFor) {
-        section.open = depth === 'essentials';
+        section.open = false;
         foldedFor = depth;
       }
       const row = node('map-task-row');
@@ -222,6 +224,13 @@
       if (where && event.target.open) enterPlace(where);
     }
 
+    function handleOpened(event) {
+      const section = event?.currentTarget || node('map-tasks');
+      if (!section?.open) return;
+      const reduced = win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      section.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+    }
+
     function handlePreferences(event) {
       choices = event?.detail?.resetAll ? {} : readChoices();
     }
@@ -235,49 +244,10 @@
     function init() {
       if (initialized) return;
       initialized = true;
-      const tasks = node('map-tasks');
-      const all = node('map-all-layers');
-      const library = node('generated-map-library');
-      const scroll = [0, null];
-      let questions = false;
-      function syncMode() {
-        const next = tasks.open && !tasks.hidden;
-        all.hidden = tasks.hidden;
-        all.setAttribute('aria-pressed', String(!next));
-        if (next === questions) return;
-        // Closing a native details can shorten the scroll range before its
-        // toggle event fires. The scroll handler already kept that position.
-        if (!questions) scroll[0] = library.scrollTop;
-        questions = next;
-        library.classList.toggle('choosing-layer', next);
-        // Enter the questions at the first choice. On a short desk the
-        // title and file actions alone can fill the entire scrollport.
-        const header = library.querySelector?.('.map-browser-summary');
-        library.scrollTop = scroll[Number(next)] ?? header?.offsetHeight ?? 0;
-      }
-      if (all?.setAttribute && library && tasks) {
-        const search = node('map-discovery');
-        if (win.ResizeObserver && search) {
-          const observer = new win.ResizeObserver(() => {
-            const height = win.getComputedStyle(search).position === 'sticky' ? search.offsetHeight : 0;
-            library.style.setProperty('--discovery-height', height + 'px');
-          });
-          observer.observe(search);
-          listeners.push(() => observer.disconnect());
-        }
-        listen(library, 'scroll', () => {
-          if (questions && tasks.open) scroll[1] = library.scrollTop;
-        });
-        listen(all, 'click', () => { tasks.open = false; syncMode(); });
-        listen(tasks, 'toggle', syncMode);
-        if (globalThis.MutationObserver) {
-          const observer = new MutationObserver(syncMode);
-          observer.observe(tasks, {attributes:true, attributeFilter:['hidden']});
-          listeners.push(() => observer.disconnect());
-        }
-        syncMode();
-      }
       listen(node('map-tasks'), 'click', handleClick);
+      // Folded at the foot of the list, it opens below the fold: bring
+      // the questions into view as they open (owner, 20 Dec).
+      listen(node('map-tasks'), 'toggle', handleOpened);
       listen(doc, 'click', handleWorkClick, true);
       listen(doc, 'toggle', handleWorkbenchToggle, true);
       listen(win, 'atlas:preferences-changed', handlePreferences);

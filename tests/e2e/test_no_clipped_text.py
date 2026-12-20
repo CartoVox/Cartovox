@@ -349,6 +349,10 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
                     page.locator("#map-tasks > summary").click()
                 page.locator('[data-map-task="climate"]').click()
                 sweep.scan("world-maps-by-question")
+                # The search, opened from its button in the header.
+                page.locator("#btn-map-search").click()
+                sweep.scan("world-maps-search")
+                page.keyboard.press("Escape")
             button.click()
         _scan_map_sheets(sweep)
 

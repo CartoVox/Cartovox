@@ -1755,8 +1755,10 @@ body.cmdk-open > .ui-tip { display: none; }
 @layer components {
 
 #app #btn-map-minimap { --icn: var(--icn-minimap); }
-#app #btn-map-split { --icn: var(--icn-split); }
-#app #btn-map-timeline { --icn: var(--icn-time); }
+#app :is(#btn-map-split, #btn-tool-compare) { --icn: var(--icn-split); }
+#app :is(#btn-map-timeline, #btn-tool-time-strip) { --icn: var(--icn-time); }
+/* Their Tools tiles (world-workspace.js TOOL_AIDS). */
+#app #btn-tool-detail-preview { --icn: var(--icn-detail-preview); }
 
 /* --- minimap ------------------------------------------------------------ */
 #app .map-minimap {
@@ -1795,6 +1797,9 @@ body.cmdk-open > .ui-tip { display: none; }
   position: absolute; z-index: 2; object-fit: fill; pointer-events: none;
   filter: drop-shadow(0 8px 24px rgba(0,0,0,.55));
 }
+/* The compared view's own tiles over its picture (map-extras.js). */
+#app .map-split-sharp { position: absolute; z-index: 2; overflow: hidden; pointer-events: none; }
+#app .map-split-sharp[hidden] { display: none; }
 #app .map-split-divider {
   position: absolute; top: 0; bottom: 0; z-index: 6; width: 0;
   border-left: 2px solid var(--dock-accent-hi);

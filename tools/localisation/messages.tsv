@@ -5003,6 +5003,9 @@ Sources, scale and limits of this map	Quellen, Maßstab und Grenzen dieser Karte
 Find map layers	Kartenebenen finden	Trouver des calques	Buscar capas del mapa	Procurar camadas do mapa	Znajdź warstwy mapy
 Search map layers	Kartenebenen durchsuchen	Rechercher des calques	Buscar capas del mapa	Pesquisar camadas do mapa	Szukaj warstw mapy
 Search all map layers	Alle Kartenebenen durchsuchen	Rechercher dans tous les calques	Buscar en todas las capas	Pesquisar todas as camadas	Szukaj we wszystkich warstwach
+Search all map layers (Cmd/Ctrl+F or /)	Alle Kartenebenen durchsuchen (Cmd/Strg+F oder /)	Rechercher dans tous les calques (Cmd/Ctrl+F ou /)	Buscar en todas las capas (Cmd/Ctrl+F o /)	Pesquisar todas as camadas (Cmd/Ctrl+F ou /)	Szukaj we wszystkich warstwach (Cmd/Ctrl+F lub /)
+Favourites, 1 map	Favoriten, 1 Karte	Favoris, 1 carte	Favoritos, 1 mapa	Favoritos, 1 mapa	Ulubione, 1 mapa
+Favourites, {count} maps	Favoriten, {count} Karten	Favoris, {count} cartes	Favoritos, {count} mapas	Favoritos, {count} mapas	Ulubione, map: {count}
 Map layer lists	Listen der Kartenebenen	Listes de calques	Listas de capas del mapa	Listas de camadas do mapa	Listy warstw mapy
 Filter maps by how they were made	Karten nach Entstehungsweise filtern	Filtrer les cartes selon leur fabrication	Filtrar mapas por cómo se hicieron	Filtrar mapas pelo modo como foram feitos	Filtruj mapy według sposobu powstania
 Map categories	Kartenkategorien	Catégories de cartes	Categorías de mapas	Categorias de mapas	Kategorie map

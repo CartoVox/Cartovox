@@ -73,27 +73,16 @@ def test_climate_question_lists_its_views_and_opens_one(atlas_page):
     atlas_page.open_map_library()
     tasks = page.locator("#map-tasks")
     expect(tasks).to_be_visible()
-    # Everything is the default depth: the shortlist waits folded, one line.
+    # The shortlist waits folded, one line, below the full list (owner,
+    # 20 Dec: the categories and their maps lead the window).
     assert tasks.evaluate("el => el.open") is False
-    drawer = page.locator("#generated-map-library")
-    # Wait for the current layer's initial reveal before scrolling away from it.
+    assert tasks.evaluate("""el => Boolean(el.compareDocumentPosition(
+      document.querySelector('#generated-map-library .layer-strip')) & Node.DOCUMENT_POSITION_PRECEDING)""")
     atlas_page.wait_for_map_ready()
-    drawer.evaluate("""el => new Promise(resolve => {
-      let previous = -1, stable = 0;
-      function step() {
-        stable = previous === el.scrollTop ? stable + 1 : 0;
-        previous = el.scrollTop;
-        if (stable >= 5) resolve(); else requestAnimationFrame(step);
-      }
-      step();
-    })""")
-    saved = drawer.evaluate("el => {el.scrollTo({top:480,behavior:'instant'}); return el.scrollTop}")
-    assert saved > 0
     page.locator("#map-tasks > summary").click()
-    expect(drawer).to_have_class(re.compile(r"choosing-layer"))
-    page.locator("#map-all-layers").click()
-    assert drawer.evaluate("el => el.scrollTop") == saved
-    page.locator("#map-tasks > summary").click()
+    # Opening it adds the questions under the list; nothing is swapped out.
+    expect(page.locator("#map-category-bar")).to_be_visible()
+    expect(page.locator("#generated-map-library")).not_to_have_class(re.compile(r"choosing-layer"))
     questions = page.locator("#map-task-row [data-map-task]")
     # Only questions this world answers with a view it has are offered (the
     # small fixture has no roads or drawn sheets to travel or print by).
@@ -135,17 +124,13 @@ def test_climate_question_lists_its_views_and_opens_one(atlas_page):
               missing: shortlisted.filter(id => !listed.has(id))};
     }""")
     assert reach == {"orphans": [], "missing": []}
-    expect(page.locator('[data-map-group="climate"]')).to_be_hidden()
-    page.locator('#map-all-layers').click()
+    expect(page.locator('[data-map-group="climate"]')).to_be_visible()
     assert page.evaluate("state.activeLayer") == "precipitation"
-    page.locator("#map-tasks > summary").click()
     expect(page.locator('#map-task-views [data-map-task-view="precipitation"]')).to_have_attribute("aria-pressed", "true")
-    page.locator('#map-all-layers').click()
     page.locator('[data-map-group="climate"]').click()
     expect(page.locator('#layer-bar [data-layer="precipitation"]')).to_have_count(1)
 
     # Asking the same question again puts the list away.
-    page.locator("#map-tasks > summary").click()
     climate.click()
     expect(page.locator("#map-task-views")).to_be_hidden()
 
@@ -214,17 +199,18 @@ def test_the_work_in_hand_picks_the_question_and_the_choice_is_kept(atlas_page):
     expect(page.locator('[data-map-task="life_land"]')).to_have_attribute("aria-pressed", "true")
 
 
-def test_essentials_opens_on_the_questions(atlas_page):
+def test_essentials_keeps_the_questions_folded_below_the_list(atlas_page):
     page = atlas_page.page
     page.evaluate("atlasAppSettings.set({workspace: {surface: 'essentials'}})")
     atlas_page.open_fixture_world()
     atlas_page.open_map_library()
     tasks = page.locator("#map-tasks")
     expect(tasks).to_be_visible()
-    assert tasks.evaluate("el => el.open") is True
-    # It comes before the full list.
+    # Folded at every depth, after the full list (owner, 20 Dec).
+    assert tasks.evaluate("el => el.open") is False
     assert tasks.evaluate("""el => Boolean(el.compareDocumentPosition(
-      document.getElementById('map-category-bar')) & Node.DOCUMENT_POSITION_FOLLOWING)""")
+      document.getElementById('map-category-bar')) & Node.DOCUMENT_POSITION_PRECEDING)""")
+    page.locator("#map-tasks > summary").click()
     # A question crosses the depth, as search does: Seasonal range is not
     # one of the views Essentials keeps, and it opens here all the same.
     page.locator('[data-map-task="climate"]').click()
@@ -278,11 +264,16 @@ def test_scaled_layer_questions_start_in_view_and_return_to_the_list(atlas_page)
     assert drawer.locator(".map-view-copy .map-panel-control").evaluate_all(
         "nodes => nodes.length && nodes.every(n => n.offsetWidth >= 32 && n.offsetHeight >= 32)")
     layer = page.evaluate("state.activeLayer")
-    saved = drawer.evaluate("e => { e.scrollTop = 600; return e.scrollTop }")
+    # The categories lead the window, in view under its header.
+    _wait_until_in_view(page, "#map-category-bar .map-category-btn")
+    _not_clipped(page, "#map-category-bar")
+    page.locator("#btn-map-search").click()
+    _wait_until_in_view(page, "#map-layer-search")
     _not_clipped(page, "#map-discovery")
+    page.keyboard.press("Escape")
+    expect(page.locator("#map-discovery")).to_be_hidden()
     page.locator("#map-tasks > summary").click()
     _wait_until_in_view(page, "#map-task-row [data-map-task]")
     page.locator('[data-map-task="climate"]').click()
-    page.locator("#map-all-layers").click()
-    assert drawer.evaluate("e => e.scrollTop") == saved
+    # A question picks no map by itself.
     assert page.evaluate("state.activeLayer") == layer

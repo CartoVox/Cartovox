@@ -44,17 +44,56 @@
       world = state.activeWorldId; query = ''; list = 'all';
       const search = node('map-layer-search');
       if (search) search.value = '';
+      showSearch(false);
+    }
+    /* The search field waits behind its button in the window's header
+       (owner, 20 Dec): the categories and their maps lead the window. */
+    function searchShown() { return node('map-discovery')?.hidden === false; }
+    function showSearch(open) {
+      const box = node('map-discovery');
+      if (box) box.hidden = !open;
+      node('btn-map-search')?.setAttribute?.('aria-expanded', String(Boolean(open)));
+    }
+    function openSearch() {
+      const search = node('map-layer-search');
+      if (!search || search.disabled) return false;
+      showSearch(true);
+      search.focus?.({preventScroll: true});
+      search.select?.();
+      const drawer = node('generated-map-library');
+      if (drawer) drawer.scrollTop = 0;
+      return true;
+    }
+    function closeSearch(focusButton = true) {
+      const had = Boolean(query);
+      query = '';
+      const search = node('map-layer-search');
+      if (search) search.value = '';
+      showSearch(false);
+      if (had) onChange();
+      if (focusButton) node('btn-map-search')?.focus?.({preventScroll: true});
+    }
+    /* Favourites are one of the categories: their tab lists the starred maps. */
+    function showList(next) {
+      const mode = next === 'favourites' ? 'favourites' : 'all';
+      if (mode === list) return false;
+      list = mode;
+      onChange();
+      return true;
     }
     function preferences() {
       syncWorld();
       return saved.get(world) || {favourites: [], recent: []};
     }
     function filtering() { syncWorld(); return Boolean(query.trim()) || list !== 'all'; }
+    function querying() { syncWorld(); return Boolean(query.trim()); }
+    function listing() { syncWorld(); return list; }
     function filter(views) {
       const preferencesForWorld = preferences();
       const terms = words(query);
       const result = views.filter(view => {
-        if (list !== 'all' && !preferencesForWorld[list].includes(view.id)) return false;
+        // A search looks through every map, whichever category is open.
+        if (list !== 'all' && !terms.length && !preferencesForWorld[list].includes(view.id)) return false;
         const group = state.mapCatalogGroups?.find(row => row.id === view.group);
         // The view's own keywords and the catalogue's synonyms ("rain" finds
         // Annual rainfall), and the title as the reader sees it translated.
@@ -64,7 +103,7 @@
         // find every terrain map and "vol" still finds Volcanoes.
         return terms.every(term => tokens.some(token => token.startsWith(term)));
       });
-      if (list === 'recent') result.sort((a, b) => preferencesForWorld.recent.indexOf(a.id) - preferencesForWorld.recent.indexOf(b.id));
+      if (list === 'recent' && !terms.length) result.sort((a, b) => preferencesForWorld.recent.indexOf(a.id) - preferencesForWorld.recent.indexOf(b.id));
       return result;
     }
     function orderEntries(entries) {
@@ -99,7 +138,7 @@
       saved.set(world, {...current, favourites}); write(); onChange();
     }
     function reset() {
-      query = ''; list = 'all'; state.mapEvidenceFilter = 'all';
+      query = ''; state.mapEvidenceFilter = 'all';
       const search = node('map-layer-search');
       if (search) search.value = '';
       onChange(); search?.focus?.({preventScroll: true});
@@ -126,20 +165,24 @@
       const enabled = Boolean(world && state.mapCatalog.length);
       const search = node('map-layer-search');
       if (search) search.disabled = !enabled;
-      for (const mode of ['all', 'favourites', 'recent']) {
-        const button = node(`map-list-${mode}`);
-        if (button) { button.disabled = !enabled; button.setAttribute('aria-pressed', String(mode === list)); }
-      }
+      const opener = node('btn-map-search');
+      if (opener) opener.disabled = !enabled;
+      if (!enabled && searchShown()) showSearch(false);
       const clear = node('map-discovery-reset');
-      if (clear) clear.hidden = !filtering() && state.mapEvidenceFilter === 'all';
+      // The field clears itself (its ×, or Escape); Reset also clears the
+      // method filter set under How this map was made.
+      if (clear) clear.hidden = state.mapEvidenceFilter === 'all';
       const status = node('map-discovery-status');
       if (status) {
-        status.hidden = !filtering() && !temporary;
+        // A search says how many it found; the Favourites category speaks
+        // only when it is empty.
+        const empty = list === 'favourites' && !count;
+        status.hidden = !querying() && !empty && !temporary;
         const none = list === 'favourites' && !query.trim()
           ? t('No favourite layers match. Open a layer and use the star below its title.')
           : list === 'recent' && !query.trim() ? t('No recently opened layers match.')
             : t('No matching layers. Try another search or reset the filters.');
-        status.textContent = `${filtering() ? count ? (count === 1 ? t('1 matching map.') : t('{count} matching maps.', { count })) : none : ''}${temporary
+        status.textContent = `${querying() || empty ? count ? (count === 1 ? t('1 matching map.') : t('{count} matching maps.', { count })) : none : ''}${temporary
           ? ` ${t('Favourites and recent layers are kept for this session only; local storage is unavailable.')}` : ''}`.trim();
       }
     }
@@ -158,12 +201,24 @@
         const drawer = node('generated-map-library');
         if (drawer) drawer.scrollTop = 0;
       });
-      listen(node('map-discovery'), 'click', event => {
-        const mode = event.target.closest?.('[data-map-list]')?.dataset.mapList;
-        if (['all', 'favourites', 'recent'].includes(mode)) { list = mode; onChange(); }
+      listen(node('btn-map-search'), 'click', () => {
+        if (searchShown()) closeSearch(); else openSearch();
+      });
+      // Ctrl+F (Cmd+F on a Mac) or / within the window opens its search.
+      listen(node('generated-map-library'), 'keydown', event => {
+        const typing = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
+        const find = (event.key === 'f' || event.key === 'F') && (event.ctrlKey || event.metaKey) && !event.altKey;
+        const slash = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !typing;
+        if ((find || slash) && openSearch()) { event.preventDefault(); event.stopPropagation(); }
       });
       listen(node('map-discovery'), 'keydown', event => {
-        if (event.key === 'Escape' && filtering()) { event.preventDefault(); event.stopPropagation(); reset(); }
+        // Escape empties the search first, then folds it back to its button.
+        if (event.key === 'Escape') {
+          event.preventDefault(); event.stopPropagation();
+          if (query.trim() || state.mapEvidenceFilter !== 'all') reset();
+          else closeSearch();
+          return;
+        }
         if (event.key === 'Enter' && event.target === node('map-layer-search')) {
           event.preventDefault(); node('layer-bar')?.querySelector('.layer-btn:not(:disabled)')?.click();
         }
@@ -179,7 +234,9 @@
     }
     function dispose() { for (const remove of listeners.splice(0)) remove(); initialized = false; }
     function recent() { return [...preferences().recent]; }
-    return {init, dispose, syncWorld, filtering, filter, orderEntries, record, recent, render, toggleFavourite};
+    function favourites() { return [...preferences().favourites]; }
+    return {init, dispose, syncWorld, filtering, querying, listing, showList, openSearch, closeSearch,
+      searchShown, filter, orderEntries, record, recent, favourites, render, toggleFavourite};
   }
   return {create};
 }));

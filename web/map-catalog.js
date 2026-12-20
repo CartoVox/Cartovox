@@ -610,7 +610,17 @@
           return;
         }
         const button = event.target?.closest?.('.map-category-btn');
-        if (button) selectMapGroup(button.dataset.mapGroup);
+        if (!button) return;
+        // Favourites are a category of their own (map-discovery.js); any
+        // other category leaves them.
+        if (button.dataset.mapList === 'favourites') {
+          discovery?.showList('favourites');
+          return;
+        }
+        const leaving = discovery?.listing?.() === 'favourites';
+        if (leaving) discovery.showList('all');
+        if (leaving && button.dataset.mapGroup === state.activeMapGroup) return;
+        selectMapGroup(button.dataset.mapGroup);
       }
 
       function mapEvidence(view) {
@@ -1365,11 +1375,12 @@
         if (groups.length && !groups.some(group => group.id === state.activeMapGroup)) {
           state.activeMapGroup = groups[0].id;
         }
+        const favouritesShown = discovery?.listing?.() === 'favourites';
         if (elements.mapCategoryBar) {
           elements.mapCategoryBar.innerHTML = groups.map(group => {
             const entries = mapLibraryEntriesForGroup(group.id);
             const available = entries.filter(entry => entry.available).length;
-            const selected = group.id === state.activeMapGroup;
+            const selected = !favouritesShown && group.id === state.activeMapGroup;
             // Keep every category's available/total count visible, including
             // complete groups. The tab also names it for assistive technology.
             const label = t('{group}, {available} available of {total} maps', {
@@ -1380,10 +1391,10 @@
                             aria-selected="${selected}" tabindex="${selected ? '0' : '-1'}"
                             aria-controls="layer-bar"
                             title="${escapeHtml(group.description || group.title)}">
-                      ${escapeHtml(t(group.title))}
+                      <span class="map-category-name">${escapeHtml(t(group.title))}</span>
                       ${count}
                     </button>`;
-          }).join('');
+          }).join('') + favouritesTab(favouritesShown);
         }
         const searching = Boolean(discovery?.filtering());
         // Searching and saved shortcuts cross category and depth boundaries;
@@ -1394,14 +1405,21 @@
           group => mapLibraryEntriesForGroup(group.id, matches)))
           : mapLibraryEntriesForGroup(state.activeMapGroup);
         if (!searching && leading.length) groupEntries.sort((a, b) => rank(a.views) - rank(b.views));
-        if (elements.mapCategoryBar) elements.mapCategoryBar.hidden = searching;
+        // Typing replaces the categories with what it finds; the
+        // Favourites category keeps them in view.
+        if (elements.mapCategoryBar) elements.mapCategoryBar.hidden = Boolean(discovery?.querying?.());
         // A search is already a narrower way in; the shortlist waits for it.
         mapTasks()?.render({hidden: searching});
         // Put results immediately after their search controls. Context and
         // related maps can still be read below the results in a short drawer.
         const strip = elements.layerBar?.closest?.('.layer-strip');
-        const after = searching ? node('map-discovery') : elements.mapCategoryBar;
-        if (strip && after && after.nextElementSibling !== strip) after.after(strip);
+        // The count of what a search found, or an empty Favourites' note,
+        // stands just above the list it is about.
+        const after = discovery?.querying?.() ? node('map-discovery') : elements.mapCategoryBar;
+        const status = node('map-discovery-status');
+        if (after && status && after.nextElementSibling !== status) after.after(status);
+        const anchor = status || after;
+        if (strip && anchor && anchor.nextElementSibling !== strip) anchor.after(strip);
         if (elements.layerBar) {
           elements.layerBar.innerHTML = groupEntries.map(
             entry => renderMapLibraryEntry(entry)).join('');
@@ -1438,6 +1456,23 @@
         discovery?.render(groupEntries.length);
         thumbnails.watch(elements.layerBar);
         if (reveal) requestFrame(revealActiveLayerButton);
+      }
+
+      /* The Favourites category: shown once a map of this world is starred,
+         and while it is the category being read, so emptying it does not
+         take the tab from under the reader. */
+      function favouritesTab(selected) {
+        const ids = new Set(discovery?.favourites?.() || []);
+        const count = state.mapCatalog.filter(view => ids.has(view.id) && view.available).length;
+        if (!count && !selected) return '';
+        const label = count === 1 ? t('Favourites, 1 map') : t('Favourites, {count} maps', { count });
+        return `<button type="button" class="map-category-btn map-category-favourites ${selected ? 'active' : ''}"
+                        data-map-list="favourites" role="tab" aria-label="${escapeHtml(label)}"
+                        aria-selected="${selected}" tabindex="${selected ? '0' : '-1'}" aria-controls="layer-bar"
+                        title="${escapeHtml(t('Show the maps you marked as favourites.'))}">
+                  <span class="map-category-name"><span aria-hidden="true">★</span> ${escapeHtml(t('Favourites'))}</span>
+                  <span class="map-category-count" aria-hidden="true">${count}</span>
+                </button>`;
       }
 
       function selectMapGroup(groupId) {

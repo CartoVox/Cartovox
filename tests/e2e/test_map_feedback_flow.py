@@ -7,7 +7,7 @@ from e2e.map_shell import show_tasks
 import pytest
 from playwright.sync_api import expect
 
-from e2e.browser_helpers import select_tiled_choice, wait_for_tiled_choice
+from e2e.browser_helpers import select_tiled_choice, wait_for_tiled_choice, map_layer_search
 
 pytestmark=pytest.mark.e2e
 
@@ -16,7 +16,7 @@ def select_layer(app,layer):
     page=app.page
     app.open_map_library()
     title=page.evaluate('id=>state.mapCatalog.find(row=>row.id===id).title',layer)
-    page.locator('#map-layer-search').fill(title)
+    map_layer_search(page).fill(title)
     page.locator(f'#layer-bar [data-layer="{layer}"]').click()
     app.wait_for_map_ready()
     if 'is-panel-collapsed' not in page.locator('#generated-map-library').get_attribute('class'):

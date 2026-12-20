@@ -278,17 +278,19 @@ def test_maps_opened_lately_are_offered_when_this_world_has_them():
     assert result["empty"] is True
 
 
-def test_essentials_opens_the_shortlist_first_and_the_author_choice_stands():
+def test_the_shortlist_stays_folded_below_the_list_until_asked_for():
+    # Help me choose is folded under the maps at every depth (owner, 20 Dec:
+    # the maps lead the window); an author who opens it keeps it open.
     result = _run("""
       const seen = [];
       tasks.render(); seen.push(node('map-tasks').open);
       essentials = true; tasks.render(); seen.push(node('map-tasks').open);
-      node('map-tasks').open = false; tasks.render(); seen.push(node('map-tasks').open);
+      node('map-tasks').open = true; tasks.render(); seen.push(node('map-tasks').open);
       essentials = false; tasks.render(); seen.push(node('map-tasks').open);
       tasks.render({hidden: true}); const searching = node('map-tasks').hidden;
       state.mapCatalogTasks = []; tasks.render(); const empty = node('map-tasks').hidden;
       process.stdout.write(JSON.stringify({seen, searching, empty}));
     """)
-    assert result["seen"] == [False, True, False, False]
+    assert result["seen"] == [False, False, True, False]
     assert result["searching"] is True
     assert result["empty"] is True

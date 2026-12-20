@@ -19,13 +19,13 @@
 #app #tab-studio #generated-map-library #map-key-toggle {
   order: 1; margin-left: 0; min-height: var(--control-h-sm);
 }
-#app #tab-studio #btn-favourite-map {
+#app #tab-studio :is(#btn-favourite-map, #btn-map-search) {
   flex: none; width: var(--control-h-sm); height: var(--control-h-sm); min-height: var(--control-h-sm); padding: 0;
   font-size: 18px;
 }
 #app #tab-studio #generated-map-library .map-browser-actions { flex-wrap: wrap; }
 #generated-map-library .map-discovery {
-  flex: none; display: grid; gap: var(--space-2);
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2);
   padding: var(--space-2) var(--space-3); background: var(--dock-bg);
   position: sticky; top: 0; z-index: 2;
 }
@@ -40,16 +40,16 @@
   color: var(--dock-ink); background: var(--dock-bg-sunken);
   border: 1px solid var(--dock-line-strong); color-scheme: dark;
 }
+#generated-map-library .map-discovery[hidden] { display: none; }
 #map-layer-search::placeholder { color: var(--dock-ink-2); opacity: 1; }
 #map-layer-search:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: 1px; }
-.map-discovery-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-#app #tab-studio #generated-map-library .map-discovery-actions [data-map-list] {
-  flex: 1 1 auto; height: auto; min-height: var(--control-h-sm); padding-inline: var(--space-1);
-}
-#map-discovery [aria-pressed="true"], #btn-favourite-map[aria-pressed="true"] {
+#btn-favourite-map[aria-pressed="true"], #btn-map-search[aria-expanded="true"] {
   color: var(--dock-accent-hi); background: var(--dock-accent-dim);
 }
-#map-discovery-status { margin: 0; font-size: var(--text-sm); color: var(--dock-ink-2); line-height: 1.4; }
+#map-discovery-status {
+  margin: 0; padding: 0 var(--space-3) var(--space-2); font-size: var(--text-sm); color: var(--dock-ink-2); line-height: 1.4;
+}
+#map-discovery-status[hidden] { display: none; }
 
 /* Maps by question (map-tasks.js): a small-cap caption on a rule, the
    questions as stamps like the categories below, and a chosen question's

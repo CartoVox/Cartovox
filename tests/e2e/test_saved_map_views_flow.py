@@ -4,6 +4,7 @@ import json
 from e2e.map_shell import show_tasks
 import pytest
 from playwright.sync_api import expect
+from e2e.browser_helpers import map_layer_search
 
 pytestmark = pytest.mark.e2e
 
@@ -82,7 +83,7 @@ def test_view_restores_projection_dynamic_filters_and_borders(atlas_page):
     atlas_page.open_fixture_world()
     show_tasks(page)
     atlas_page.open_map_library()
-    page.locator('#map-layer-search').fill('biomes')
+    map_layer_search(page).fill('biomes')
     page.locator('#map-layer-search').press('Enter')
     page.wait_for_function("state.activeLayer === 'biomes' && document.querySelector('#active-map-img').complete && !state.mapDetailPending")
     toggle = page.locator('[data-map-filter-action="collapse"]')
@@ -105,7 +106,7 @@ def test_view_restores_projection_dynamic_filters_and_borders(atlas_page):
     assert saved['landmarks']['enabled'] and 'realm_borders' in saved['landmarks']['categories']
     page.keyboard.press('Escape')
     atlas_page.open_map_library()
-    page.locator('#map-layer-search').fill('physical relief')
+    map_layer_search(page).fill('physical relief')
     page.locator('#map-layer-search').press('Enter')
     page.locator('#world-task-rail [data-world-task="maps"]').click()
     page.locator('#map-view-menu > summary').click()

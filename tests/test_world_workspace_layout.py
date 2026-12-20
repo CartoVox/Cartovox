@@ -161,11 +161,16 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     columns = page.evaluate("""() => [...document.querySelectorAll(
         '#map-tools-menu .world-tool-group')].map(group => [
           group.textContent.trim(), Math.round(group.getBoundingClientRect().x)])""")
+    # Compare maps, Detail preview and Time strip came back one to a
+    # column (owner, 20 Dec), so the columns stay even.
     assert [name for name, _ in columns] == [
         "Inspect", "Closer maps", "Viewing", "Artwork", "Geography", "Peoples", "Simulation"]
     assert columns[0][1] == columns[1][1]
     assert columns[1][1] < columns[2][1] == columns[3][1] == columns[4][1]
     assert columns[4][1] < columns[5][1] == columns[6][1]
+    for tile, group in (("btn-tool-compare", "Viewing"), ("btn-tool-detail-preview", "Inspect"),
+                        ("btn-tool-time-strip", "Simulation")):
+        assert page.locator(f"#map-tools-menu .world-tool-section:has(#{tile}) .world-tool-group").text_content().strip() == group
     # No column stands short beside the others: the menu hugs them.
     heights = page.evaluate("""() => [...document.querySelectorAll('#map-tools-menu .world-tool-column')]
       .filter(column => !column.hidden).map(column => column.getBoundingClientRect().height)""")

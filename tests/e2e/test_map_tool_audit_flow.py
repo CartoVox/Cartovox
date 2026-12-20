@@ -79,6 +79,45 @@ def test_minimap_split_stack_planet_and_grid_controls_change_the_map(atlas_page)
     expect(page.locator('.map-grid-overlay')).to_be_hidden()
 
 
+def test_compare_from_tools_sharpens_with_the_map(atlas_page, tmp_path):
+    """Compare maps is a Tools tile again (owner, 20 Dec), pressing Split
+    view, and the compared map sharpens as the map shown does: its own
+    tiles over its picture, cut at the divider, rather than the picture
+    magnified into blocks (1.3.1 owner report)."""
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    tiles = []
+    page.on('request', lambda request: tiles.append(request.url) if '/map-tile?' in request.url else None)
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool('#btn-tool-compare')
+    expect(page.locator('#btn-map-split')).to_have_attribute('aria-pressed', 'true')
+    page.locator('#map-tools-menu > summary').click()
+    expect(page.locator('#btn-tool-compare')).to_have_attribute('aria-pressed', 'true')
+    page.locator('#map-tools-menu > summary').click()
+    page.get_by_label('Second map view', exact=True).select_option('biomes')
+    page.wait_for_function("document.querySelector('.map-split-img').complete && document.querySelector('.map-split-img').naturalWidth")
+    # At the fit the compared picture is as fine as the screen.
+    assert page.locator('.map-split-sharp .map-sharp-tile').count() == 0
+    page.evaluate('state.mapZoom = 6; updateMapTransform()')
+    page.wait_for_function("document.querySelectorAll('.map-split-sharp .map-sharp-tile').length > 0", timeout=90_000)
+    page.wait_for_function("!document.querySelector('.map-split-sharp').hidden")
+    placed = page.evaluate("""() => {
+      // Laid where the map's own sharp layer lies: the same world, cut.
+      const layer = document.querySelector('.map-split-sharp').getBoundingClientRect();
+      const picture = document.querySelector('.map-sharp-layer').getBoundingClientRect();
+      return {clip: document.querySelector('.map-split-sharp').style.clipPath,
+              off: Math.max(...['left', 'top', 'width', 'height'].map(k => Math.abs(layer[k] - picture[k])))};
+    }""")
+    assert placed['clip'].startswith('inset(') and placed['off'] < 1.5, placed
+    assert any('view=biomes' in url for url in tiles)
+    # The map's own drawing is untouched: still its layer, its tiles.
+    assert page.evaluate("state.mapViewportDrawing?.view") == page.evaluate("state.activeLayer")
+    page.locator('#map-viewport').screenshot(path=str(tmp_path / 'compare-zoom6.png'))
+    page.get_by_role('button', name='Close split view', exact=True).click()
+    expect(page.locator('.map-split-sharp')).to_have_count(0)
+    expect(page.locator('#btn-tool-compare')).to_have_attribute('aria-pressed', 'false')
+
+
 def test_climate_comparison_review_and_erosion_preview_preserve_saved_ground(atlas_page, tmp_path):
     page = atlas_page.page
     _environment_fields(atlas_page.server.world_dir)

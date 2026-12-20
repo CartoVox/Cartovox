@@ -1005,7 +1005,122 @@
 
     /* ========================================================== split view */
     const split = { on: false, img: null, divider: null, pick: null, labels: null, fraction: 0.5, view: null, drag: false,
-      mode: 'split', opacity: 0.55, multiply: false, modeButtons: null, stackControls: null };
+      mode: 'split', opacity: 0.55, multiply: false, modeButtons: null, stackControls: null,
+      tiles: undefined, sharpTimer: null, sharpRun: 0 };
+
+    /* The compared map sharpens as the map shown does. Its picture is the
+       view's whole-world drawing, magnified by the zoom into blocks; past
+       the zoom where that drawing is as fine as the screen, the view's own
+       tiles are drawn over it (map-tiles.js, as a second pane: its own
+       layer, quiet, pictures rather than GPU fields) for the part of the
+       map the divider leaves it (1.3.1 owner report: Compare with stayed
+       blurred). */
+    function splitTiles() {
+      if (split.tiles !== undefined) return split.tiles;
+      const Tiles = win.AtlasMapTiles;
+      if (!Tiles?.create || !win.AtlasMapGeometry) { split.tiles = null; return null; }
+      // What the pane writes of the map's state stays its own; the zoom
+      // and the pan are read from the map's.
+      const own = {};
+      const paneState = new Proxy(own, {
+        get: (target, key) => (key in own ? own[key] : appState()[key]),
+        set: (target, key, value) => { own[key] = value; return true; },
+      });
+      const quiet = () => {};
+      split.tiles = Tiles.create({
+        pane: 'compare', layerClass: 'map-split-sharp',
+        document: doc, state: paneState,
+        elements: { get activeMapImg() { return split.img; } },
+        mapGeometry: win.AtlasMapGeometry, projection: win.AtlasMapProjection,
+        currentMapView: splitViewRow,
+        mapViewUrl: view => g('mapViewUrl')?.(view) || view.url,
+        selection: () => 'auto',
+        fetch: (...args) => win.fetch(...args), URL: win.URL, AbortController: win.AbortController,
+        devicePixelRatio: () => win.devicePixelRatio || 1,
+        viewportBox: splitScreenBox,
+        setStatus: quiet, hideStatusSoon: quiet, updateResolutionBadge: quiet,
+        updateDrawingActions: quiet, originalScale: () => 1,
+      });
+      return split.tiles;
+    }
+
+    function splitViewRow() {
+      return catalogViews().find(view => view.id === split.view) || null;
+    }
+
+    /* The part of the map the compared view shows: right of the divider,
+       or all of it when stacked. */
+    function splitScreenBox() {
+      const box = viewport()?.getBoundingClientRect();
+      if (!box) return null;
+      if (split.mode === 'stack') return box;
+      const x = box.width * split.fraction;
+      return { left: box.left + x, top: box.top, width: Math.max(1, box.width - x), height: box.height,
+        right: box.right, bottom: box.bottom };
+    }
+
+    /* The tiles take the picture's cut and look: clipped at the divider in
+       their own box, see-through and multiplied when stacked. */
+    function clipSplitTiles() {
+      const layer = split.tiles?.layer?.();
+      if (!layer) return;
+      layer.hidden = !split.on || Boolean(split.img?.hidden);
+      const stacked = split.mode === 'stack';
+      layer.style.opacity = stacked ? String(split.opacity) : '';
+      layer.style.mixBlendMode = stacked && split.multiply ? 'multiply' : '';
+      if (stacked) { layer.style.clipPath = 'none'; return; }
+      const host = viewport()?.getBoundingClientRect();
+      const plate = layer.getBoundingClientRect();
+      if (!host || !plate.width) return;
+      const local = Math.min(1, Math.max(0, (host.left + host.width * split.fraction - plate.left) / plate.width));
+      layer.style.clipPath = `inset(0 0 0 ${(local * 100).toFixed(3)}%)`;
+    }
+
+    function clearSplitTiles() {
+      if (split.sharpTimer) win.clearTimeout(split.sharpTimer);
+      split.sharpTimer = null;
+      split.sharpRun += 1;
+      split.tiles?.clear?.();
+    }
+
+    function sharpenSplitSoon(delay = 160) {
+      if (!split.on) return;
+      if (split.sharpTimer) win.clearTimeout(split.sharpTimer);
+      split.sharpTimer = win.setTimeout(() => { split.sharpTimer = null; sharpenSplit(); }, delay);
+    }
+
+    async function sharpenSplit() {
+      const tiles = splitTiles();
+      if (!tiles || !split.on || !split.img) return;
+      const s = appState();
+      if (s.isPanning || s.zoomDrag) { sharpenSplitSoon(); return; }
+      const view = splitViewRow();
+      const box = split.img.getBoundingClientRect();
+      const dpr = win.devicePixelRatio || 1;
+      // Until the drawing is magnified past the screen's pixels it is as
+      // sharp as tiles would be.
+      if (!view || split.img.hidden || !split.img.naturalWidth || !tiles.eligible(view)
+          || box.width * dpr <= split.img.naturalWidth * 1.05) {
+        clearSplitTiles();
+        return;
+      }
+      const mine = ++split.sharpRun;
+      const drawing = tiles.render(view);
+      clipSplitTiles();
+      let handled;
+      try { handled = await drawing; } catch (_error) { handled = false; }
+      if (mine !== split.sharpRun || !split.on) return;
+      clipSplitTiles();
+      if (handled === 'unplaced') sharpenSplitSoon(100);
+      else if (handled === true && tiles.refineWanted?.()) {
+        // Drawn for fewer pixels while the map moved: the screen's own once it rests.
+        split.sharpTimer = win.setTimeout(() => {
+          split.sharpTimer = null;
+          tiles.settle?.();
+          sharpenSplit();
+        }, 250);
+      }
+    }
 
     function catalogViews() {
       const views = Array.isArray(appState().mapCatalog) ? appState().mapCatalog : [];
@@ -1133,6 +1248,7 @@
         const source = `${address.pathname}${address.search}`;
         if (split.img.getAttribute('src') !== source) {
           split.img.hidden = true;
+          clearSplitTiles();
           split.img.src = source;
         } else if (split.img.complete && split.img.naturalWidth) split.img.hidden = !split.on;
       }
@@ -1157,6 +1273,8 @@
       queueCardClearance();
       split.img.style.opacity = stacked ? String(split.opacity) : '';
       split.img.style.mixBlendMode = stacked && split.multiply ? 'multiply' : '';
+      clipSplitTiles();
+      sharpenSplitSoon();
       if (stacked) {
         split.img.style.clipPath = 'none';
         const leftLabel = split.labels.querySelector('.map-split-label-left');
@@ -1190,6 +1308,7 @@
       split.divider.hidden = !on || split.mode === 'stack';
       split.labels.hidden = !on;
       split.img.hidden = !on;
+      if (!on) clearSplitTiles();
       el('btn-map-split')?.setAttribute('aria-pressed', String(on));
       if (on) {
         fillSplitPicker();
@@ -2830,7 +2949,7 @@
     function onMapTurned() {
       win.AtlasMapSharpen?.instance?.sync?.();
       if (grid.mode !== 'off') renderGrid();
-      if (split.on && split.img) split.img.hidden = true;
+      if (split.on && split.img) { split.img.hidden = true; clearSplitTiles(); }
       if ((hd.on || hd.arming) && !hdUsesFlatMap()) hdProjectionPrompt();
     }
 
@@ -2925,6 +3044,7 @@
       win.removeEventListener?.('atlas:map-chrome-moved', onChromeMoved);
       setPlaying(false);
       setHd(false);
+      clearSplitTiles();
     }
 
     /* What Sharpen as I zoom (web/map-sharpen.js, loaded with the world

@@ -84,6 +84,12 @@
 
   function create(context) {
     const { document: doc, state, elements, mapGeometry: geometry, projection } = context;
+    /* A second pane (Split view's compared map, web/map-extras.js) draws
+       its own view's tiles over its own picture: it says nothing on the
+       map (no progress, no reports, no events the World map's drawing
+       listens for), draws pictures rather than GPU fields, and lays its
+       tiles in a layer of its own class. */
+    const pane = Boolean(context.pane);
     const cache = new Map();
     let cacheBytes = 0, layer = null, group = null, token = 0, activeKey = '',
       groupOffset = 0, groupOffsetY = 0, disposed = false, failedRevision = '',
@@ -180,6 +186,7 @@
     }
 
     function announceNativeDrawing(view, zoom) {
+      if (pane) return;
       const Event = doc.defaultView?.CustomEvent;
       if (Event) {
         doc.dispatchEvent(new Event('cartovox:map-native-tiles-drawn', { detail: { view, zoom } }));
@@ -249,14 +256,14 @@
     const later = (callback, ms) => (win?.setTimeout || setTimeout)(callback, ms);
     const stopLater = id => (win?.clearTimeout || clearTimeout)(id);
     let progress = null;
-    const gpu = win?.AtlasMapGpu?.create(context, () => {
+    const gpu = pane ? null : win?.AtlasMapGpu?.create(context, () => {
       if (!disposed && layer && context.currentMapView()) {
         activeKey = '';
         render();
       }
     });
 
-    const report = why => win?.AtlasMapGpu?.report('world', why);
+    const report = why => { if (!pane) win?.AtlasMapGpu?.report('world', why); };
     const resident = () => Boolean(group?.querySelector?.('.map-gpu-ground'));
     function progressNode() {
       const existing = node('map-tile-progress');
@@ -281,7 +288,7 @@
     }
 
     function paintProgress() {
-      if (!progress?.shown) return;
+      if (pane || !progress?.shown) return;
       const box = progressNode();
       if (!(box?.children?.length >= 3)) return;
       const [label, count, bar] = box.children;
@@ -321,7 +328,7 @@
       if (!progress || (run !== undefined && progress.run !== run)) return;
       progress.timers.forEach(stopLater);
       progress = null;
-      const box = node('map-tile-progress');
+      const box = pane ? null : node('map-tile-progress');
       if (box) box.hidden = true;
     }
 
@@ -349,7 +356,7 @@
 
     function dispose() {
       disposed = true; clear(); gpu?.dispose();
-      node('map-tile-progress')?.remove?.();
+      if (!pane) node('map-tile-progress')?.remove?.();
       doc.removeEventListener?.('cartovox:map-moved', restoreFitPreview);
       doc.removeEventListener?.('cartovox:map-turned', turnSheet);
       for (const entry of cache.values()) if (entry.url) context.URL.revokeObjectURL(entry.url);
@@ -599,8 +606,13 @@
       const source = view?.resolution?.source_dimensions;
       if (!image || !source) return null;
       const frame = view.geo_frame;
-      const box = { left: image.offsetLeft, top: image.offsetTop,
-        width: image.offsetWidth, height: image.offsetHeight };
+      // The compared picture is fitted to the plate in fractions of a pixel
+      // (map-extras.js fitToPlate), which the offsets round away: half a
+      // pixel the zoom made three at 6x, beside the map's own tiles.
+      const exact = side => (pane ? Number.parseFloat(image.style?.[side]) : NaN);
+      const box = { left: exact('left'), top: exact('top'), width: exact('width'), height: exact('height') };
+      if (!Object.values(box).every(Number.isFinite)) Object.assign(box, {
+        left: image.offsetLeft, top: image.offsetTop, width: image.offsetWidth, height: image.offsetHeight });
       const dimensions = image.complete && image.naturalWidth
         ? { width: image.naturalWidth, height: image.naturalHeight }
         : view.flat ? source : { width: source.width, height: source.width / (projection?.describe?.(projection?.activeId?.()).aspect || 2) };
@@ -622,7 +634,7 @@
         ? { width: image.naturalWidth, height: image.naturalHeight }
         : view.flat ? source : { width: source.width, height: source.width / (projection?.describe?.(projection?.activeId?.()).aspect || 2) };
       const fitted = geometry.geoRect(imageBox, dimensions.width, dimensions.height, view.geo_frame);
-      const viewportBox = viewport.getBoundingClientRect();
+      const viewportBox = context.viewportBox?.() || viewport.getBoundingClientRect();
       const dpr = context.devicePixelRatio();
       const latitude = view.flat ? projection?.centreLatitude?.() || 0 : 0;
       const choosing = { plate: fitted, viewport: viewportBox, zoom: state.mapZoom,
@@ -648,14 +660,14 @@
       if (!batch) return fitted.width > 0 && fitted.height > 0 ? false : 'unplaced';
       const stage = node('map-container');
       const projectionId = view.flat ? 'equirectangular' : projection?.activeId?.() || 'equirectangular';
-      const fullFit = fullFitCoverage(batch, fitted, viewportBox, projectionId);
+      const fullFit = !pane && fullFitCoverage(batch, fitted, viewportBox, projectionId);
       if (fullFit) {
         const stageBox = stage.getBoundingClientRect();
         rect = {left: fitted.left - stageBox.left, top: fitted.top - stageBox.top,
           width: fitted.width, height: fitted.height};
       }
       if (!layer) {
-        layer = doc.createElement('div'); layer.className = 'map-sharp-layer';
+        layer = doc.createElement('div'); layer.className = context.layerClass || 'map-sharp-layer';
         layer.setAttribute('aria-hidden', 'true');
       }
       // A translation, not left and top: a layout offset is rounded, and past
@@ -871,7 +883,7 @@
         report(useGpu ? 'gpu' : gpu?.outcome(fieldKey) || 'view');
         layerUp();
         partial = null; interim = null; building = null;
-        if (view.id === 'civilization') {
+        if (view.id === 'civilization' && !pane) {
           doc.defaultView?.AtlasMapSharpen?.settlementPlaces(doc, ready, batch.tiles,
             urls.map(url => cache.get(url)?.geography));
         }
@@ -985,7 +997,8 @@
       settledZoom = state.mapZoom || 1; settledView = groupView || '';
     }
 
-    return Object.freeze({ eligible, render, clear, dispose, refineWanted, settle, resident });
+    return Object.freeze({ eligible, render, clear, dispose, refineWanted, settle, resident,
+      layer: () => layer });
   }
   return { create, visibleTiles, fullFitCoverage, CACHE_BYTES, QUICK_DPR };
 }));

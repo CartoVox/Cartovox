@@ -320,3 +320,13 @@ def search_entry(page):
     if ask.count() and ask.is_visible():
         return ask
     return page.locator('#rail-search')
+
+
+def map_layer_search(page):
+    """The Map layers window's search field. It waits behind the search
+    button in the window's header (owner, 20 Dec), which opens it."""
+    field = page.locator('#map-layer-search')
+    if not field.is_visible():
+        page.locator('#btn-map-search').click()
+        field.wait_for(state='visible')
+    return field

@@ -46,22 +46,34 @@
     const TOOL_GROUPS = Object.freeze([
       { title: 'Inspect', ids: [
         'btn-map-measure', 'btn-lore-overlay', 'btn-add-hotspot', 'btn-deposits',
-        'btn-climate-explain', 'btn-world-facts',
+        'btn-climate-explain', 'btn-world-facts', 'btn-tool-detail-preview',
       ] },
+      // Compare maps, Detail preview and Time strip are back in Tools as
+      // well as among Map appearance's aids (owner, 20 Dec), one to a
+      // column so the three stay even: TOOL_AIDS.
       { title: 'Closer maps', ids: ['btn-continents', 'btn-region-lens', 'btn-atlas-rectangle',
         'btn-saved-child-maps', 'btn-slope-detail'] },
-      { title: 'Viewing', ids: ['btn-day-night', 'btn-turn-world', 'btn-open-voxels',
+      { title: 'Viewing', ids: ['btn-tool-compare', 'btn-day-night', 'btn-turn-world', 'btn-open-voxels',
         'btn-flat-explore3d', 'btn-ringworld-arch'] },
       { title: 'Artwork', ids: ['btn-open-render', 'world-sketch-toggle'] },
       { title: 'Geography', ids: ['btn-regions', 'btn-vector-editor', 'btn-director-audit',
         'btn-erosion-lab', 'btn-coast-lab'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
       { title: 'Simulation', ids: ['btn-climate-lab', 'btn-weather-year',
-        'btn-planet-advisor', 'btn-cataclysm-lab', 'btn-ruin-home', 'btn-contagion-map'] },
+        'btn-planet-advisor', 'btn-cataclysm-lab', 'btn-ruin-home', 'btn-contagion-map',
+        'btn-tool-time-strip'] },
     ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
     /* Reporting a fault with the map is help, not a way of inspecting it:
        it stands in the menu's foot, under every group. */
     const TOOL_FOOTER = Object.freeze(['btn-report-map']);
+    /* Tools tiles that stand for a map aid: a press presses the aid, and
+       the tile says the aid's state. The aid stays the one control (and
+       the one owner of its state) in Map appearance. */
+    const TOOL_AIDS = Object.freeze({
+      'btn-tool-compare': 'btn-map-split',
+      'btn-tool-time-strip': 'btn-map-timeline',
+      'btn-tool-detail-preview': 'btn-map-hd',
+    });
     /* No tool carries a line of explanation under its tile: every tool
        explains itself on hover, the same way across the menu (owner,
        27 Nov). The table stays so a later exception has one home. */
@@ -445,7 +457,27 @@
         return activePick() !== button;
       }
 
+      /* A tile for a map aid says what the aid says (pressed, hidden,
+         unavailable) and passes a press on to it. */
+      function mirrorAid(control) {
+        const aid = node(TOOL_AIDS[control.id]);
+        if (!aid) { control.hidden = true; return; }
+        const sync = () => {
+          control.setAttribute('aria-pressed', aid.getAttribute('aria-pressed') === 'true' ? 'true' : 'false');
+          if (control.hidden !== aid.hidden) control.hidden = aid.hidden;
+          if (control.disabled !== Boolean(aid.disabled)) control.disabled = Boolean(aid.disabled);
+        };
+        sync();
+        if (win.MutationObserver) {
+          const watcher = new win.MutationObserver(sync);
+          watcher.observe(aid, { attributes: true, attributeFilter: ['aria-pressed', 'hidden', 'disabled'] });
+          observers.push(watcher);
+        }
+        listen(control, 'click', () => aid.click());
+      }
+
       function bindTool(control) {
+        if (TOOL_AIDS[control.id]) mirrorAid(control);
         const command = win.AtlasCommand?.mapCommand?.(control.id, control);
         if (command) {
           control.dataset.mapCommand = command.commandId;
@@ -1743,7 +1775,7 @@
     }
 
     return {
-      create, TASKS, ACTIONS, PANEL_TASK, PRIMARY_PANELS, TOOL_GROUPS, TOOL_FOOTER, TOOL_NOTES,
+      create, TASKS, ACTIONS, PANEL_TASK, PRIMARY_PANELS, TOOL_GROUPS, TOOL_FOOTER, TOOL_NOTES, TOOL_AIDS,
       TOOL_SCOPES, SCOPE_NAMES, scopeState, sculptScopeState, drawingScopeState,
     };
   }));

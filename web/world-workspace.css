@@ -1293,6 +1293,12 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   white-space: nowrap;
   flex: none;
 }
+/* A name breaks between words, never inside one ("Cartograph y"): when it
+   and its count do not fit one line, the count goes under it. */
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-btn { flex-wrap: wrap; }
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-name {
+  flex: 1 1 0; overflow-wrap: break-word; word-break: normal;
+}
 :where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-btn:hover {
   background: var(--dock-bg-hover);
   color: var(--dock-ink);
@@ -3537,28 +3543,6 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
 #app #map-zoom-level { font: 500 var(--text-xs)/1 var(--mono); padding-inline: 6px; align-self: center; color: var(--dock-ink); }
 #app #tab-studio .zoom-controls button { min-width: 32px; min-height: 32px; }
 #app #btn-zoom-reset::after { content: ' 0'; color: var(--dock-ink-3); font-size: var(--text-2xs); }
-#app #generated-map-library.choosing-layer > :is(.map-evidence-toolbar,.map-related,.map-category-bar,.layer-strip) { display: none; }
-/* Let each mode restore its own position without the browser anchoring to
-   the first visible layer as the question list changes height. */
-#app #generated-map-library { overflow-anchor: none; }
-#app #generated-map-library #map-tasks:not([open]),
-#app #generated-map-library #map-tasks[open] > summary,
-#app #generated-map-library #map-all-layers:not([hidden]) {
-  position: sticky; top: var(--discovery-height, 0); z-index: 3; background-color: var(--dock-bg);
-}
-#app #generated-map-library #map-all-layers:not([hidden]) {
-  z-index: 4; align-self: start; color: var(--dock-ink); width: calc(50% - 16px); margin: 0 0 0 var(--space-3); min-height: 32px;
-}
-#app #generated-map-library #map-tasks:not([hidden]) { margin-top: -32px; padding-top: 0; }
-#app #generated-map-library #map-tasks > summary {
-  display: flex; justify-content: center; width: calc(50% - 16px); margin: 0 var(--space-3) 0 auto;
-  padding: var(--space-1); min-height: 32px; box-sizing: border-box;
-}
-#app #map-tasks > summary::before { display: none; }
-#app #map-tasks .map-tasks-kicker { text-transform: none; letter-spacing: 0; }
-#app #generated-map-library :is(#map-all-layers[aria-pressed=true], #map-tasks[open] > summary) {
-  background: var(--dock-bg-hover); box-shadow: inset 0 -2px var(--dock-accent);
-}
 }
 
 @layer workspaces {

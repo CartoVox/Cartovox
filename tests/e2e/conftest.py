@@ -281,6 +281,8 @@ class AtlasBrowserPage:
         "btn-world-facts", "btn-coast-lab", "btn-cataclysm-lab", "btn-ruin-home", "btn-contagion-map", "btn-day-night", "btn-continents", "btn-regions",
         "btn-name-forge", "btn-trade-flows", "world-sketch-toggle", "btn-vector-editor",
         "btn-flat-explore3d", "btn-ringworld-arch", "btn-slope-detail",
+        # Map aids' Tools tiles (owner, 20 Dec; world-workspace.js TOOL_AIDS).
+        "btn-tool-compare", "btn-tool-time-strip", "btn-tool-detail-preview",
     )
 
     def open_world_tool(self, selector: str):
