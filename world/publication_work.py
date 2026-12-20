@@ -82,6 +82,7 @@ def _check_inputs(root):
     from .manifest import load_json
     from .publication import FILENAME
     from .publication_cache import json_digest
+    from .edit_session import FILENAME as lease
 
     root = Path(root)
     try:
@@ -94,7 +95,9 @@ def _check_inputs(root):
         inputs = {k: v for k, v in summary.items() if k not in illustrations}
         files = {p.name: stat_stamp(p) for p in root.iterdir()
                  if p.suffix in ('.json', '.npz', '.geojson')
-                 and p.name not in (FILENAME, 'world.json', 'world_summary.json')}
+                 # The writer heartbeat rotates every 30 seconds,
+                 # even when no publication evidence has changed.
+                 and p.name not in (FILENAME, lease, 'world.json', 'world_summary.json')}
         if any(len(stamp) != 4 for stamp in files.values()):
             return None
         return root.resolve(), files, json_digest(inputs)

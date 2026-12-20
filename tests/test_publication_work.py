@@ -277,7 +277,13 @@ def test_only_a_live_handoff_with_unchanged_evidence_reuses_checks(tmp_path, mon
     root = tmp_path / 'map'
     map_files(root)
     monkeypatch.setattr(scientific_validation, 'publication_checks', lambda _: passed())
+    from world.edit_session import FILENAME as lease
+    atomic_write_json(root / lease, dict(updated=0))
     checked = work.LocalChecks.run(root)
+    atomic_write_json(root / lease, dict(updated=30))
+    assert checked.reusable(root)
+    (root / lease).unlink()
+    assert checked.reusable(root)
     atomic_write_json(root / 'world_summary.json',
                       dict(seed=42, arms=[{}], flags=[], city_plans=[{}], lore_presentation={}))
     assert checked.reusable(root)
