@@ -56,6 +56,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Start screen: "Write in" your last world, separate Discord and bug report buttons, and Locate for a last world that was moved.
 
 ## Fixes
+- Hovering a tool in the City Builder, Scene Studio, Tabletop or Empire Builder now shows what it does and its shortcut, in the same tooltip as the rest of the app.
 - Make now looks like the rest of CartoVox: the Library's page width and ruled headings, the app's type sizes, and its one selected style.
 - Library cards are smaller and tidier: four to a row on laptops, five on wide screens, three at the minimum window size.
 - The Library bar has one way into the studios: the Studios menu opens Scene Studio, the City builder or Tabletop, starts new work, or reopens recent work.
