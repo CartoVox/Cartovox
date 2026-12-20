@@ -465,6 +465,17 @@
         // keep the map just chosen in view above it.
         win.addEventListener?.('atlas:workspace-focus-changed', refreshFocusOrder);
         win.addEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
+        // The drawer's floor can also move a moment after that event (its
+        // placement settles on the new legend), which left the shortlist
+        // row just pressed half under the legend at 1280 x 720. For a short
+        // while after a choice, a drawer that changes size reveals it again.
+        const library = node('generated-map-library');
+        if (library && win.ResizeObserver) {
+          libraryResize = new win.ResizeObserver(() => {
+            if (Date.now() < revealUntil) revealActiveLayerButton();
+          });
+          libraryResize.observe(library);
+        }
         elements.layerBar?.addEventListener?.(
           'scroll', updateLayerScrollControls, { passive: true });
         elements.layerBar?.addEventListener?.('keydown', handleLayerKey);
@@ -514,6 +525,8 @@
         doc.removeEventListener?.('click', handleRiversClick);
         win.removeEventListener?.('atlas:workspace-focus-changed', refreshFocusOrder);
         win.removeEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
+        libraryResize?.disconnect?.();
+        libraryResize = null;
         win.removeEventListener?.('atlas:interface-language-changed', sayActiveMapNames);
         elements.layerBar?.removeEventListener?.('click', handleLayerClick);
         node('map-key-toggle')?.removeEventListener?.('click', handleKeyViewClick);
@@ -1073,6 +1086,9 @@
          shortlist stays in view there, where the author is reading, rather
          than the library scrolling away to the same map in the full list. */
       let revealIn = 'list';
+      // Until when a drawer resize reveals the map just chosen again.
+      let revealUntil = 0;
+      let libraryResize = null;
 
       function revealActiveLayerButton() {
         const active = (revealIn === 'shortlist'
@@ -1882,6 +1898,7 @@
         rememberView(state.activeWorldId, view.id);
         discovery?.record(view);
         revealIn = options.revealIn === 'shortlist' ? 'shortlist' : 'list';
+        revealUntil = Date.now() + 2000;
         renderMapCatalog();
         const viewName = node('map-view-name');
         if (viewName) viewName.textContent = view.title ? t(view.title) : view.id;

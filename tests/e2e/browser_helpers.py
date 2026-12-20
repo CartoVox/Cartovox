@@ -20,7 +20,21 @@ def open_world_shape(page, shape):
     torus or flat), the one segment every world that is not a globe shares."""
     menu = page.locator('#create-shapes-menu')
     if not menu.is_visible():
-        page.locator('.create-route-segment[data-create-segment="shapes"]:visible').click()
+        segment = page.locator('.create-route-segment[data-create-segment="shapes"]:visible')
+        # A workshop opened from the Library closes back to the Library
+        # (Back stays inside the workshop's origin), so go to Create first.
+        if not segment.count():
+            page.locator('.workspace-btn[data-workspace="create"]').click()
+        # Before a start is chosen Create asks for one (af7b564d1): its
+        # cards hold the same shapes, and its segment strip waits hidden.
+        card = page.locator(
+            '#create-start [data-route-choice="disc"]:visible' if shape == 'disc'
+            else f'#create-start [data-route-door="{shape}"]:visible')
+        card.or_(segment).first.wait_for(state="visible")
+        if not segment.count():
+            card.click()
+            return
+        segment.click()
     menu.locator(f'[data-create-shape="{shape}"]').click()
 
 

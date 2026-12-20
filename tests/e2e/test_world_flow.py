@@ -162,6 +162,11 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     assert "Westhaven" in page.locator("#travel-title").inner_text()
     assert "Eastmere" in page.locator("#travel-title").inner_text()
     # The journal travels as a spreadsheet, one row per entry, in degrees.
+    # The files wait folded under Export journey (239b2c3a4).
+    export = page.locator("#travel-export")
+    export.locator("summary").scroll_into_view_if_needed()
+    export.locator("summary").click()
+    expect(export).to_have_attribute("open", "")
     csv_button = page.get_by_role("button", name="Download the journey (CSV)", exact=True)
     csv_button.scroll_into_view_if_needed()
     with page.expect_download() as pending:

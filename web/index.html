@@ -753,7 +753,7 @@
           <span><kbd data-i18n-ignore>Enter</kbd> <span data-i18n="Open">Open</span></span>
           <span><kbd data-i18n-ignore>Esc</kbd> <span data-i18n="Library">Library</span></span>
         </p>
-        <button type="button" class="title-chip" id="title-startup" aria-haspopup="dialog" aria-controls="title-settings" data-i18n="Startup">Startup</button>
+        <button type="button" class="title-chip" id="title-startup" aria-haspopup="dialog" aria-controls="title-settings" data-i18n="Startup" data-i18n-attrs="title" title="Choose what CartoVox shows when it starts.">Startup</button>
       </div>
     </footer>
   </section>
@@ -1566,7 +1566,7 @@
                       title="Rolls a land shape, a planet and a climate. Anything you set yourself is kept."
                       data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg><span data-i18n="Surprise me">Surprise me</span></button>
               <button type="button" id="btn-create-undo-surprise" class="btn btn-sm" hidden data-i18n="Undo variation">Undo variation</button>
-              <button type="button" id="brief-actions" class="btn btn-ghost btn-sm" popovertarget="create-document-menu" data-i18n="Brief actions">Brief actions</button>
+              <button type="button" id="brief-actions" class="btn btn-ghost btn-sm" popovertarget="create-document-menu" data-i18n="Brief actions" data-i18n-attrs="title" title="More things to do with this brief, such as starting a new one.">Brief actions</button>
               <div id="create-document-menu" popover>
               <button type="button" id="btn-reset-create-defaults" popovertarget="create-document-menu" popovertargetaction="hide"
                       class="btn btn-ghost btn-sm"
@@ -1721,7 +1721,7 @@
                     <span class="field-label" data-i18n="Planet type">Planet type</span>
                     <p class="side-note" data-keep-note data-i18n="Changes climate and daylight.">Changes climate and daylight.</p>
                     <div id="planet-pills" class="pill-group"></div>
-                    <button type="button" id="planet-show-all" class="btn btn-sm" aria-haspopup="dialog" data-i18n="All planets">All planets</button>
+                    <button type="button" id="planet-show-all" class="btn btn-sm" aria-haspopup="dialog" data-i18n="All planets" data-i18n-attrs="title" title="See every planet type and what it does to climate and daylight.">All planets</button>
                     <dialog id="planet-sheet" aria-labelledby="planet-sheet-title">
                       <form method="dialog"><h2 id="planet-sheet-title" data-i18n="All planets">All planets</h2>
                         <button id="planet-sheet-close" class="btn btn-sm" data-i18n="Close">Close</button></form>
@@ -1827,7 +1827,7 @@
                 <div class="brief-section-column">
                 <div class="land-requirements">
                   <button type="button" class="text-btn" data-brief-go="limits" id="land-required" hidden></button>
-                  <button type="button" class="btn btn-sm" id="reset-brief-land" data-i18n="Reset land">Reset land</button>
+                  <button type="button" class="btn btn-sm" id="reset-brief-land" data-i18n="Reset land" data-i18n-attrs="title" title="Return the land choices to those of the preset.">Reset land</button>
                 </div>
                 <details class="brief-group" id="brief-group-land" open>
                   <summary><strong data-i18n="Land &amp; sea">Land &amp; sea</strong>
@@ -10199,7 +10199,7 @@
               <!-- A chapter out to beta readers and their tracked changes back: a book's exchange, beside its imports. -->
               <button type="button" id="btn-beta-docx-roundtrip" class="btn btn-ghost btn-sm" title="Send a chapter to beta readers as Word, then bring back their tracked changes and comments" data-i18n="Beta-reader DOCX" data-i18n-attrs="title">Beta-reader DOCX</button>
               <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm" data-i18n="Rename" data-i18n-attrs="data-tip" data-tip="Change the title of the current book.">Rename</button>
-              <button type="button" id="manuscript-trash-open" class="btn btn-ghost btn-sm" data-tip="Manuscript trash" data-i18n-attrs="data-tip"><span data-i18n="Trash">Trash</span> <span id="manuscript-trash-count"></span></button>
+              <button type="button" id="manuscript-trash-open" class="btn btn-ghost btn-sm" data-tip="See deleted books and chapters, to restore them or delete them for good." data-i18n-attrs="data-tip"><span data-i18n="Trash">Trash</span> <span id="manuscript-trash-count"></span></button>
               <button type="button" id="manuscript-delete-book" class="btn btn-danger btn-sm" data-i18n="Trash book" data-i18n-attrs="data-tip" data-tip="Move this book and its chapters to the trash.">Trash book</button>
             </div>
             <p id="manuscript-import-status" class="manuscript-import-status" role="status" aria-live="polite"></p>
@@ -11504,7 +11504,7 @@
         <span id="dock-clock" class="dock-clock"></span>
         <div class="dock-actions">
           <button type="button" id="btn-dock-open" class="btn btn-primary btn-sm hidden" data-i18n="Open the map">Open the map</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-dock-library" data-i18n="Show in Library" hidden>Show in Library</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-dock-library" data-i18n="Show in Library" data-i18n-attrs="title" title="Find the new world on its Library shelf." hidden>Show in Library</button>
           <button type="button" id="btn-dock-details" class="btn btn-ghost btn-sm" data-i18n="Details">Details</button>
           <button type="button" id="btn-dock-collapse" class="icon-btn dock-collapse"
                   aria-expanded="true" aria-controls="generation-dock"
@@ -12480,7 +12480,7 @@
             Apply your staged edits</button>
           <button id="btn-work-elsewhere" data-i18n-attrs="title" title="Return to the workspace while this job continues in the background." class="btn btn-ghost hidden" type="button" data-i18n="Work elsewhere while this runs">
             Work elsewhere while this runs</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-generation-library" data-i18n="Show in Library" hidden>Show in Library</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-generation-library" data-i18n="Show in Library" data-i18n-attrs="title" title="Find the new world on its Library shelf." hidden>Show in Library</button>
           <button id="btn-view-generated-world" data-i18n-attrs="title" title="Open the finished world in the map workspace." class="btn btn-primary hidden" data-i18n="Open the map">Open the map</button>
         </div>
         <!-- The way back. A tester generated from Advanced Settings, did not

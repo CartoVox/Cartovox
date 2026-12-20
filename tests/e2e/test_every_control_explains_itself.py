@@ -145,6 +145,15 @@ SCAN = r"""
   const shortcut = /\s*(?:·\s*(?:key \S+|[⌘⌥⇧⌃]+\S+)|\((?:[A-Z]|Esc|Enter|Delete|[⌘⌥⇧⌃][^)]*|(?:Ctrl|Cmd|Alt|Shift)[+/][^)]*)\))\.?$/i;
   const tipBody = tip => tip.replace(shortcut, '');
   const issue = el => {
+    // Start's menu writes its own caption for the highlighted item (its
+    // aria-describedby note, or Continue's note inside it) and ui-hints
+    // stands aside there (fe84d7506), so that caption is the explanation.
+    if (el.closest('.title-menu') && el.matches('.title-item')) {
+      const caption = (el.getAttribute('aria-describedby') || '').split(/\s+/)
+        .map(id => document.getElementById(id)?.textContent.trim() || '').join(' ').trim()
+        || el.querySelector('.title-item-note')?.textContent.trim();
+      return caption ? '' : 'missing explanation';
+    }
     const tip = window.AtlasUiHints.instance.explanationFor(el).trim();
     if (!tip) return 'missing explanation';
     const caption = words(el.innerText);

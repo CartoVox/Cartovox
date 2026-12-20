@@ -235,6 +235,10 @@ def test_planet_and_ring_round_trip(atlas_page, atlas_server, mode, radius, tilt
         page.locator('[data-open-workspace="home"], .workspace-btn[data-workspace="home"]').first.click()
         card = page.locator(f'.world-card:has([data-world-id="{world_id}"])').first
         expect(card).to_be_visible(timeout=20_000)
+        # Picture cards show only the name and saved state (1d0ddfe0f); the
+        # list layout carries the details line with the kind and bodies.
+        page.locator('[data-library-layout=list]').click()
+        expect(card.locator('.card-details')).to_be_visible()
         card_text = card.inner_text()
         assert "Planet + ring" in card_text
         assert "Meridian" in card_text and "Halo outside" in card_text

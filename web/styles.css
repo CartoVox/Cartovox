@@ -4283,7 +4283,10 @@ g.plate-mark * { vector-effect: none; }
    never shortened now; a name too long for the panel wraps. */
 .cell-inspector-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  /* The eyebrow's column never narrows past its longest word: at 0 a narrow
+     ringworld inspector squeezed "PLACE ON THE MAP" to one letter a line,
+     7px wide (no-clipped sweep, minimum). The actions wrap instead. */
+  grid-template-columns: minmax(min-content, 1fr) auto auto;
   /* Keep open stands at the end of the name's row: beside Report this place
      it squeezed the eyebrow to "MAP / CELL" over two lines (fresh-eyes walk,
      Delta V16). */
@@ -4301,10 +4304,10 @@ g.plate-mark * { vector-effect: none; }
    "Report this place" over the ×, 107px in from the panel's right edge and
    43px down, instead of in the corner where a close control is looked for. */
 .cell-inspector-head > div:not(.cell-inspector-actions) { display: contents; }
-.cell-inspector-head .eyebrow { grid-area: eyebrow; min-width: 0; }
+.cell-inspector-head .eyebrow { grid-area: eyebrow; overflow-wrap: normal; }
 .cell-inspector-head strong { grid-area: title; min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
 .cell-inspector-head > .world-tool-ledge { grid-area: pin; }
-.cell-inspector-actions { grid-area: actions; display: flex; align-items: center; gap: 6px; }
+.cell-inspector-actions { grid-area: actions; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; }
 .cell-inspector-head .icon-btn { font-size: var(--text-xl); line-height: 1; }
 /* A flat world's or a ring's cell opens in 3D from here (flat-world-3d.js). */
 .cell-inspector-3d {
