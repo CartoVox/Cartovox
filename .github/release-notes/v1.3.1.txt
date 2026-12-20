@@ -21,6 +21,9 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - World map pictures are about a third of their old size, so zooming and moving load faster; on a Retina screen a zoom sharpens about twice as fast.
 - Typing in long chapters of the Write tab is smoother.
 - Continent maps with many pins drag smoothly.
+- You can open a new world while CartoVox finishes writing its Library in the background; data maps and atlas plates are drawn the first time you look at them or export them.
+- The World map does about half the work when you move, pan and zoom it, most of all on Windows and Linux and slower machines.
+- Worlds build in their own process, so CartoVox stays responsive during a build, and map drawing uses far less memory.
 - The World map draws only the landmarks and hotspots near the view when there are hundreds, so zooming stays smooth.
 
 ## New
@@ -29,8 +32,12 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - A world can now hold up to 25,000 hotspots instead of 200.
 - Shaded Atlas: close-up mountains no longer show a faint polygon pattern, and crests and spurs are sharper.
 - The frame meter (F8) shows times under a millisecond to two decimals.
+- Empire Builder (thanks gibbothicus): grow slime-mold empires on any part of your world from the map's right-click menu, then save the run as Compendium pages and map pins.
+- Slope Detail Curve (thanks gibbothicus): on flat worlds and ringworlds, Tools › Closer maps › Slope detail rebuilds the map with finer ground where it is steep and canyons carved along rivers, and keeps the previous version for a one-click swap back.
 
 ## Fixes
+
+- On continent and region maps, a card's or Render Studio's close button is no longer hidden under the World task rail, and the resolution line no longer covers a card docked on the right in small windows.
 
 - Updating from inside the app on a Mac or a portable Linux copy no longer stops at the last step and reopens the old version when the new one is a two-number release such as 1.3.
 - Zooming in on the World map and moving it while it sharpens no longer leaves the whole map blurry until you nudge it again: nearby detail now appears straight away, the sharp picture fills in from the middle of the view as each piece arrives, and keeps arriving while you drag.
