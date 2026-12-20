@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 from studio_routes import empire_sim
+from world import world_hotspots
 from studio_routes.empire_sim import (
     REGISTRY_FILE, get_empire_lore, get_empire_overview, get_empire_region, post_empire_lore,
 )
@@ -88,7 +89,7 @@ def test_saving_a_run_writes_pages_pins_and_the_registry(world):
     assert [pin["target"]["path"] for pin in pins] == [
         "codex/Empire Chronicles/empires-of-the-vale/Locations/Ashford.md"]
     lore = get_empire_lore("w", str(world), {}, {}).body
-    assert lore["existing_pins"] == 1 and lore["max_pins"] == 200
+    assert lore["existing_pins"] == 1 and lore["max_pins"] == world_hotspots.MAX_PINS
     assert not (world / "empire_vaults").exists()
 
 

@@ -79,7 +79,8 @@ def test_registries_are_unique_governed_and_match_examples():
     # The planet what-if preview (planet-whatif, PW-1, 0ec377bbf) 77.
     # 78 adds pause/resume for the second part of a world build.
     # Saving an Empire Builder run (empire-lore, FK-13) 79.
-    assert len(world_patterns) == len(set(world_patterns)) == 79
+    # The Slope Detail Curve on the World map and its curve preview (FK-15) 81.
+    assert len(world_patterns) == len(set(world_patterns)) == 81
     assert "/api/worlds/{world_id}/river-pick" in world_patterns
     assert "/api/worlds/{world_id}/river-source-trace" in world_patterns
     assert "/api/worlds/{world_id}/river-services/preview" in world_patterns
