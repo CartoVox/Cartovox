@@ -186,7 +186,7 @@
       const cornerBox = corner?.getBoundingClientRect?.();
       const keepCorner = cornerBox && cornerBox.width > 0 ? {
         left: cornerBox.left - hudBox.left, right: cornerBox.right - hudBox.left,
-        top: hudBox.bottom - cornerBox.top,
+        top: hudBox.bottom - cornerBox.top, bottom: hudBox.bottom - cornerBox.bottom,
       } : null;
       // Keep the command bar on its bottom row when both corners leave
       // too little room between them. The readings can sit just above it.
@@ -215,7 +215,10 @@
       const corner = box.keepCorner;
       if (corner) {
         const across = next.left < corner.right + GAP && next.left + box.width > corner.left - GAP;
-        if (across && next.bottom < corner.top + GAP) {
+        // Level with it: a corner the author moved to the top of the map
+        // (ui-layout-editor.js) is no reason to lift a bar at the bottom.
+        const level = next.bottom + box.height + box.rise > corner.bottom - GAP;
+        if (across && level && next.bottom < corner.top + GAP) {
           next = { left: clamp(corner.left - GAP - box.width, box.minLeft, box.maxLeft), bottom: next.bottom };
           if (next.left + box.width > corner.left - GAP) {
             next.bottom = Math.min(box.maxBottom, corner.top + GAP);
@@ -348,16 +351,21 @@
     }
 
     /* ------------------------------------------------------------ drag */
+    function beginDrag(x, y, id = null) {
+      if (!floating() || dock.hidden) return false;
+      closeMenus();
+      const box = frame();
+      const spot = position(box);
+      drag = { x, y, spot, box, moved: false, id };
+      hud.classList.add('is-dragging');
+      return true;
+    }
     function onGripDown(event) {
       if (event.button !== 0 || !floating()) return;
       event.preventDefault();
       event.stopPropagation();
-      closeMenus();
-      const box = frame();
-      const spot = position(box);
-      drag = { x: event.clientX, y: event.clientY, spot, box, moved: false, id: event.pointerId };
+      if (!beginDrag(event.clientX, event.clientY, event.pointerId)) return;
       grip.setPointerCapture?.(event.pointerId);
-      hud.classList.add('is-dragging');
     }
     function onGripMove(event) {
       if (!drag) return;
@@ -376,7 +384,7 @@
       if (!drag) return;
       const { moved, now, box, id } = drag;
       drag = null;
-      grip.releasePointerCapture?.(id);
+      if (id !== null) grip.releasePointerCapture?.(id);
       hud.classList.remove('is-dragging');
       if (moved && now) remember(now, box);
       layoutDock();
@@ -835,7 +843,16 @@
       syncLegend();
       resize();
     }
-    return { init, resize, goHome, setBarShown };
+    /* Rearrange the workspace (ui-layout-editor.js) moves the bar by the
+       same rules as its grip: the drag, the arrow keys and home. */
+    const arrange = Object.freeze({
+      begin: (x, y) => beginDrag(x, y),
+      move: (x, y) => onGripMove({ clientX: x, clientY: y }),
+      end: () => onGripUp(),
+      nudge: (key, shiftKey = false) => onGripKey({ key, shiftKey,
+        preventDefault() {}, stopPropagation() {} }),
+    });
+    return { init, resize, goHome, setBarShown, arrange };
   }
   root.AtlasMapDock = { create, STORE };
   if (typeof document !== 'undefined') {

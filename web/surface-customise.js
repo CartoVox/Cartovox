@@ -207,7 +207,27 @@
       } else return;
       save(profile);
     });
-    panel.addEventListener('click', event => {
+    panel.addEventListener('click', async event => {
+      // The map's own layout (ui-layout-editor.js): rearranged on the map
+      // itself, so Settings closes first.
+      const arrange = event.target.closest('[data-customise-arrange], [data-customise-arrange-reset]');
+      if (arrange) {
+        const layout = globalThis.AtlasWorkspaceLayout;
+        const said = doc.getElementById('arrange-status');
+        if (arrange.hasAttribute('data-customise-arrange-reset')) {
+          layout?.reset();
+          if (said) said.textContent = t('Default layout restored.');
+          return;
+        }
+        if (!layout?.ready()) {
+          if (said) said.textContent = t('Open a world to rearrange its map workspace.');
+          return;
+        }
+        if (said) said.textContent = '';
+        doc.querySelector('#app-settings [data-app-settings-close]')?.click();
+        await layout.start();
+        return;
+      }
       const button = event.target.closest('[data-customise-preset], [data-customise-reset]');
       if (!button) return;
       const value = button.hasAttribute('data-customise-reset') ? 'everything' : preset.value;

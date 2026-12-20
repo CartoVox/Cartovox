@@ -52,6 +52,8 @@
     "data:button:data-create-choice=disc;data-open-tab=explorer": "button",
     "data:button:data-create-choice=generate;data-open-tab=explorer": "button",
     "data:button:data-create-choice=region;data-open-tab=explorer": "button",
+    "data:button:data-customise-arrange-reset=": "button",
+    "data:button:data-customise-arrange=": "button",
     "data:button:data-customise-preset=": "button",
     "data:button:data-customise-reset=": "button",
     "data:button:data-default-tab=archive;data-workspace=home": "button",

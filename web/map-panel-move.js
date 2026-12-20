@@ -358,6 +358,20 @@
         const box = line.getBoundingClientRect();
         if (box.width > 0 && box.bottom > y && box.top < (y + end) / 2) y = box.bottom + GAP;
       }
+      // Pieces the author rearranged (ui-layout-editor.js) stand along the
+      // top or bottom edge, moved by a translation the HUD's own box does not
+      // follow: panels keep clear of where each one now stands.
+      if (doc.body?.classList.contains('has-arranged-workspace')) {
+        const middle = (top + bottom) / 2;
+        end = bottom - GAP;
+        for (const piece of [rail, doc.getElementById('map-dock-readout'),
+          doc.querySelector('#map-viewport .map-dock-corner')]) {
+          if (!visible(piece)) continue;
+          const box = piece.getBoundingClientRect();
+          if (box.top + box.height / 2 < middle) y = Math.max(y, box.bottom + GAP);
+          else end = Math.min(end, box.top - GAP);
+        }
+      }
       const bar = doc.getElementById('map-dock');
       if (active && visible(bar)) {
         const box = bar.getBoundingClientRect();
