@@ -256,3 +256,31 @@ def test_a_great_house_and_a_temple_switch_layouts(atlas_page, tmp_path):
     assert row.get_by_role('button', name='Church and cloister').get_attribute('aria-pressed') == 'true'
     assert scan(page) == [], format_rows(scan(page))
     page.screenshot(path=str(tmp_path / 'layouts.png'))
+
+
+def overlap(a, b):
+    return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='the lake panel beside a lake in a corner of the map')
+def test_a_lake_dropped_top_left_keeps_its_panel_clear_and_its_docks_reach_the_town(atlas_page, tmp_path):
+    page = open_builder(atlas_page)
+    generate(page, 3000)
+    box = page.locator('#city-view').bounding_box()
+    page.locator('body').press('k')
+    page.wait_for_function(f"{BUILDER}.editor.tool==='lake'")
+    # Dropped in the map's top-left corner, where the panel used to open over it.
+    page.mouse.click(box['x'] + 90, max(box['y'], 0) + 90)
+    page.wait_for_function(f'{INTENT}.terrainEdits.length===1')
+    panel = page.locator('#city-object-panel')
+    panel.wait_for()
+    idle(page)
+    rects = page.evaluate(f"""()=>{{const b={BUILDER},it=b.editor.selected(),h=b.view.host.getBoundingClientRect();
+      const s=it.polygon.map(p=>b.view.toScreen(p)),r=document.getElementById('city-object-panel').getBoundingClientRect();
+      return {{lake:[Math.min(...s.map(p=>p[0]))+h.left,Math.min(...s.map(p=>p[1]))+h.top,Math.max(...s.map(p=>p[0]))+h.left,Math.max(...s.map(p=>p[1]))+h.top],
+        panel:[r.left,r.top,r.right,r.bottom],map:[Math.max(h.left,0),Math.max(h.top,0),Math.min(h.right,innerWidth),Math.min(h.bottom,innerHeight)]}};}}""")
+    assert overlap(rects['lake'], rects['panel']) == 0, rects
+    p, m = rects['panel'], rects['map']
+    assert p[0] >= m[0] - 1 and p[1] >= m[1] - 1 and p[2] <= m[2] + 1 and p[3] <= m[3] + 1, rects
+    assert scan(page) == [], format_rows(scan(page))
+    page.screenshot(path=str(tmp_path / 'lake-panel.png'))

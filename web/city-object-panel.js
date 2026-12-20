@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city builder: the small panel over the map for selected water (1.3.1). Click
- * a lake and its panel opens beside the tools: what it holds (water, lava, acid or
+ * a lake and its panel opens over the map, in the corner away from it: what it holds (water, lava, acid or
  * magic), how deep it is and how far that depth spreads, sand banks, docks; a river's
  * panel holds its width. Its icons duplicate, paste and delete; × closes it (the
  * selection is put down). Every change is one command, so Undo takes it back.
@@ -78,9 +78,42 @@ export function createObjectPanel(host,ctx){
   const focused=panel.contains(document.activeElement)?[...panel.querySelectorAll('button,input')].indexOf(document.activeElement):-1;
   panel.replaceChildren(head,body);
   if(focused>=0)panel.querySelectorAll('button,input')[focused]?.focus();
+  place();
  }
+ /* The panel stands in the corner of the map it covers least of: away from the selected
+    lake or river (one dropped by the tools, top left, was hidden under it), off the map's
+    own controls, and wholly inside the part of the map on screen. Placed again as the
+    map is panned or zoomed and as the shape is moved. */
+ const CORNERS=['start start','start end','end start','end end'];
+ function place(){
+  if(panel.hidden)return;
+  const item=editor.selected(),points=item?.polygon||item?.line;
+  const view=ctx.view,host=view?.host?.getBoundingClientRect?.();
+  if(!points?.length||!host)return;
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const p of points){const [x,y]=view.toScreen(p);x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
+  const shape={left:host.left+x0,top:host.top+y0,right:host.left+x1,bottom:host.top+y1};
+  const shown={left:Math.max(host.left,0),top:Math.max(host.top,0),right:Math.min(host.right,innerWidth),bottom:Math.min(host.bottom,innerHeight)};
+  const cover=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+  const chrome=[...document.querySelectorAll('.city-stage .city-zoom, .city-stage .city-tools, #city-inspection-panel, #city-measure')]
+   .filter(el=>!el.hidden&&el.offsetParent!==null).map(el=>el.getBoundingClientRect());
+  let best=null;
+  for(const corner of CORNERS){
+   panel.dataset.corner=corner;
+   const r=panel.getBoundingClientRect(),area=r.width*r.height||1;
+   const outside=area-cover(r,shown);
+   const score=(outside>1?1e6:0)+4*cover(r,shape)/area+chrome.reduce((s,c)=>s+cover(r,c),0)/area;
+   if(!best||score<best.score-1e-6)best={corner,score};
+  }
+  panel.dataset.corner=best.corner;
+ }
+ let queued=false;
+ const later=()=>{if(queued||panel.hidden)return;queued=true;requestAnimationFrame(()=>{queued=false;place();});};
  editor.addEventListener('select',render);
  editor.addEventListener('change',render);
  editor.addEventListener('tool',render);
- return {render,panel};
+ editor.addEventListener('preview',later);
+ ctx.view?.addEventListener?.('viewport',later);
+ addEventListener('resize',later);
+ return {render,panel,place};
 }

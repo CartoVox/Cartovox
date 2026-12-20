@@ -369,6 +369,10 @@
  border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow-2);
 }
 .city-object-panel { place-self: start start; }
+/* The corner away from the selected water (city-object-panel.js place). */
+.city-object-panel[data-corner="start end"] { place-self: start end; }
+.city-object-panel[data-corner="end start"] { place-self: end start; }
+.city-object-panel[data-corner="end end"] { place-self: end end; }
 .city-measure { place-self: start end; width: 14rem; }
 .city-object-panel[hidden], .city-measure[hidden] { display: none; }
 .city-object-head { display: flex; align-items: center; gap: var(--space-1); }
