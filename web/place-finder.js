@@ -306,7 +306,7 @@
         <small id="finder-${key}-coverage"></small></fieldset>`).join('');
       listen(doc.getElementById('btn-place-finder'), 'click', open);
       listen(node('return'), 'click', returnToResults);
-      listen(doc.defaultView, 'cartovox:world-opened', () => {
+      if (doc.defaultView) listen(doc.defaultView, 'cartovox:world-opened', () => {
         if (world !== state.activeWorldId) showReturn(false);
       });
       listen(node('close'), 'click', close);

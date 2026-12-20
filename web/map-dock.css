@@ -145,8 +145,12 @@
   background: linear-gradient(to bottom, transparent, var(--dock-bg) 80%);
   pointer-events: none;
 }
-/* The Tools footer is an action and stays legible right to its edge. */
-#app #tab-studio #map-tools-menu > .map-dock-popover.can-scroll-down::after { content: none; }
+/* Keep the affordance clear of the Report action at the foot of Tools. */
+#app #tab-studio #map-tools-menu > .map-dock-popover.can-scroll-down::after {
+  content: '⌄'; bottom: 0; justify-self: end; align-self: end;
+  background: var(--dock-surface); color: var(--dock-accent-hi);
+  padding: var(--space-1) var(--space-2); height: 24px; margin-top: -24px;
+}
 #app #tab-studio #map-view-menu > .map-dock-popover {
   left: 0; right: auto;
   width: min(max(300px, calc(var(--text-sm) * 22)), calc(100vw - 32px));

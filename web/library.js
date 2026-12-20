@@ -1005,7 +1005,7 @@
     function focusCard(id) {
       if (!id) return;
       const index = shelfBuild?.worlds.findIndex(row => row.id === id);
-      if (index >= shelfBuild?.built) buildMoreCards(index + 1 - shelfBuild.built);
+      if (index >= shelfBuild?.built) buildMoreCards(index + LIBRARY_CARD_STEP - shelfBuild.built);
       cardControl('open-world', id)?.focus({preventScroll:true});
     }
 

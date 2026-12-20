@@ -46,6 +46,9 @@ def test_review_to_sheet_name_answer_and_exact_manuscript_reference(atlas_page, 
     assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= atlas_page.viewport['width'] + 1
     assert bounds['y'] >= 0 and bounds['y'] + bounds['height'] <= atlas_page.viewport['height'] + 1
     open_review(page)
+    labels = page.locator('#review-results .eyebrow').all_text_contents()
+    assert [label.split(' · ')[0] for label in labels[:2]] == ['Blocker', 'Blocker']
+    assert 'Blocker' not in labels[2]
     expect(page.locator('[data-review-source="questions"]')).to_contain_text('1 item')
     assert page.locator('#project-review').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     assert page.locator('#project-review').bounding_box()['height'] <= atlas_page.viewport['height']

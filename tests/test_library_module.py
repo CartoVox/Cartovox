@@ -353,31 +353,30 @@ def test_continue_leads_with_the_world_last_open_or_last_saved():
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_continue_shows_figures_and_record_but_not_the_design_brief():
-    """The whole brief made the band tall (owner, 2026-10-24); the world
-    overview says it whole. The band keeps the measured geography as figures
-    under the name and the record in World details; search still reads the
-    brief."""
+    """The drawer keeps figures and facts together. Search still reads the brief."""
     result = _run_library("""
+        const panel = {dataset:{},querySelectorAll:()=>[],querySelector:()=>null};
         const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
         const world = { id: 'w', name: 'W', ready: true, updated_at: 5, seed: 7,
           brief: { thesis: 'Rival sea ports guard the strait' },
           stats: { total_land_mkm2: 148.3, land_fraction_pct: 29.4, continent_count: 3, highest_peak_m: 6120 } };
         const controller = library.create({
-          document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
+          document: { getElementById: id => (id === 'library-continue' ? hero : id === 'library-details' ? panel : null), dispatchEvent() {} },
           state: {}, elements: {}, value: String, displayUnit: (kind, value) => `${value} ${kind}`,
         });
         controller.render([world]);
-        return { html: hero.innerHTML,
+        controller.showDetails('w');
+        return { html: panel.innerHTML,
                  found: library.selectWorlds([world], { query: 'rival sea' }).map(row => row.id) };
     """)
     html = result["html"]
     assert "Rival sea ports" not in html and "Design brief" not in html
-    figures = html[html.index('class="library-continue-figures"'):html.index('class="library-continue-actions"')]
+    figures = html[html.index('class="library-continue-figures"'):html.index('class="library-continue-facts"')]
     assert ("<dt>Land</dt><dd>148.3 million-area-km2<small class=\"library-continue-figure-note\">"
             "29% of the surface</small></dd>") in figures
     assert "<dt>Continents</dt><dd>3</dd>" in figures
     assert "<dt>Highest peak</dt><dd>6120 length-m</dd>" in figures
-    record = html[html.index('id="library-continue-details"'):]
+    record = html[html.index('class="library-continue-facts"'):]
     assert "<dt>Seed</dt><dd>#7</dd>" in record and "<dt>Folder</dt><dd>w</dd>" in record
     assert "Land" not in record
     assert result["found"] == ["w"]
@@ -459,7 +458,7 @@ def test_a_world_an_older_build_made_offers_update_and_a_kept_copy_does_not():
     """)
     html = result["one"]["html"]
     assert html.count('data-ui-action="update-world-version"') == 1
-    assert 'data-world-id="world_old">Update</button>' in html
+    assert 'data-world-id="world_old">Review update…</button>' in html
     assert "Made with Delta V4" in html and "Previous version" in html
     assert result["one"]["hidden"] is True
     assert result["one"]["batchHidden"] is True
@@ -491,7 +490,7 @@ def test_the_update_list_names_each_release_once_and_counts_what_it_does_not_sho
     """)
     # Newest first, the release once over its own changes, nothing counted.
     assert result["few"][1:8] == [
-        "Continents and coasts may come out differently:",
+        "Continents, coasts, rivers and lakes may move.",
         "Delta V4", "· Change 4.3", "· Change 4.2", "· Change 4.1",
         "Delta V3", "· Change 3.2"]
     assert result["few"][8] == "· Change 3.1"
@@ -533,18 +532,23 @@ def test_the_update_dialog_shows_releases_as_headings_over_real_lists():
     assert result["wide"] is True and result["id"] == "version-update-notes"
     tag, cls, _text, children = result["block"]
     assert (tag, cls) == ("div", "version-update-notes")
-    assert children[0][:3] == ["p", "version-update-intro",
-                               "Continents and coasts may come out differently:"]
-    sections = [child for child in children if child[0] == "section"]
+    assert children[0][2] == "What may change"
+    assert children[1][:3] == ["p", "version-update-intro",
+                               "Continents, coasts, rivers and lakes may move."]
+    assert children[2][2] == "What stays safe"
+    assert children[-1][0] == "details"
+    notes = children[-1][3]
+    assert notes[0][2] == "Technical changes"
+    sections = [child for child in notes if child[0] == "section"]
     assert [section[3][0][2] for section in sections] == ["Delta V3", "Delta V2"]
     assert [section[3][0][0] for section in sections] == ["h3", "h3"]
     lists = [section[3][1] for section in sections]
     assert [item[0] for item in lists] == ["ul", "ul"]
     assert [[li[2] for li in item[3]] for item in lists] == [
         [f"Change 3.{n}" for n in range(7, 0, -1)], ["Change 2.2"]]
-    assert children[3][:3] == ["p", "version-update-more",
+    assert notes[3][:3] == ["p", "version-update-more",
                                "…and 1 more change (see Settings › Release notes)"]
-    assert [child[2] for child in children[4:]] == [
+    assert [child[2] for child in children[3:-1]] == [
         "Your edits are replayed, and names and notes follow their places; any whose place is gone wait for your review.",
         "The world as it is now stays in your Library as “Old (Delta V1)”."]
     # No document: the whole plain text, typed bullets and all.
@@ -999,9 +1003,10 @@ def test_a_card_and_its_details_say_how_long_the_last_builds_took():
     history. A world from before the record says nothing, not a guess."""
     result = _run_library("""
         const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
+        const panel = {dataset:{},querySelectorAll:()=>[],querySelector:()=>null};
         const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
         const controller = library.create({
-          document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
+          document: { getElementById: id => (id === 'library-continue' ? hero : id === 'library-details' ? panel : null), dispatchEvent() {} },
           state: {}, elements: { archiveGrid: grid },
           value: String, figure: String, displayUnit: (unit, value) => String(value),
         });
@@ -1014,15 +1019,14 @@ def test_a_card_and_its_details_say_how_long_the_last_builds_took():
           { id: 'older', name: 'Older', ready: true, updated_at: 100, stats: {} },
         ]);
         const cards = grid.innerHTML.split('<article').slice(1);
+        controller.showDetails('timed');
         return { timed: cards.find(card => card.includes('Timed')),
-                 older: cards.find(card => card.includes('Older')), details: hero.innerHTML };
+                 older: cards.find(card => card.includes('Older')), details: panel.innerHTML };
     """)
-    record = result["timed"].split('<details class="card-record">', 1)[1].split('</details>', 1)[0]
-    assert '<summary>Details</summary>' in record
-    assert 'class="card-details card-build"' in record
-    assert '<details class="library-build-history"><summary>Build history</summary>' in result["details"]
-    assert "Rebuilt locally in 3m 10s</span>" in result["timed"] and "<span>Full</span>" in result["timed"]
-    assert "card-build" not in result["older"]
+    assert 'data-world-details="timed"' in result["timed"]
+    assert 'data-world-details="older"' in result["older"]
+    assert "<dt>Created with</dt><dd>Not recorded</dd>" in result["details"]
+    assert "<summary>Build history and storage</summary>" in result["details"]
     assert "<dt>Last build</dt><dd>Rebuilt locally in 3m 10s · Full</dd>" in result["details"]
     assert "<dt>Earlier builds</dt><dd>Rebuilt in 12m 04s\nBuilt in 1m 15s</dd>" in result["details"]
     assert "a guess" not in result["details"]
@@ -1107,7 +1111,7 @@ def test_a_world_is_renamed_from_its_card_as_canon(active):
     assert 'aria-label="More actions for Djetuhotep"' in result["card"]
     # A copy can be kept from the card, without opening the world first.
     assert 'data-ui-action="backup-world" data-world-id="djetuhotep-9a48"' in result["card"]
-    assert 'data-ui-action="rename-world"' in result["continueHtml"]
+    assert 'data-world-details="djetuhotep-9a48"' in result["continueHtml"]
     assert result["renamed"] is True and result["asked"][0]["initial"] == "Djetuhotep"
     patches = [row for row in result["requests"] if row["method"] == "PATCH"]
     if active:
@@ -1356,9 +1360,10 @@ def test_continue_tells_the_title_screen_a_ring_from_a_flat_sheet():
 def test_a_fit_build_history_entry_names_the_grid_and_peak():
     result = _run_library("""
         const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
+        const panel = {dataset:{},querySelectorAll:()=>[],querySelector:()=>null};
         const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
         const controller = library.create({
-          document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
+          document: { getElementById: id => (id === 'library-continue' ? hero : id === 'library-details' ? panel : null), dispatchEvent() {} },
           state: {}, elements: { archiveGrid: grid },
           value: String, figure: String, displayUnit: (unit, value) => String(value),
         });
@@ -1369,9 +1374,10 @@ def test_a_fit_build_history_entry_names_the_grid_and_peak():
               too_small: false, resampled: false, tier: 'full' },
             builds: [{ kind: 'new', tier: 'full', seconds: 75, finished_at: 300 }] },
         ]);
-        return hero.innerHTML;
+        controller.showDetails('fit');
+        return panel.innerHTML;
     """)
-    assert '<details class="library-build-history"><summary>Build history</summary>' in result
+    assert '<summary>Build history and storage</summary>' in result
     assert '<dt>Fit to my memory</dt><dd>Fit to my memory: 1440 × 720' in result
     assert '1\u00a0036\u00a0800 cells' in result
     assert '26.6 km at the equator' in result

@@ -1280,10 +1280,11 @@
       }, 0);
       const style = win.getComputedStyle(slot);
       const room = slot.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-      slot.classList.remove('is-tight', 'is-tighter');
+      slot.classList.remove('is-tight', 'is-tighter', 'is-icon-only');
       if (needed() <= room + 0.5) return;
       slot.classList.add('is-tight');
       if (needed() > room + 0.5) slot.classList.add('is-tighter');
+      if (needed() > room + 0.5) slot.classList.add('is-icon-only');
     }
     function watchSlot() {
       const slot = askBar?.parentElement;

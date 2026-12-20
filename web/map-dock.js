@@ -443,6 +443,24 @@
       placePopoversNow();
       for (const [panel] of popovers()) shadePopover(panel);
     }
+    // Measure the translated labels at the current font size, including icons
+    // and padding. Constrain the sheet to the desk before testing its height.
+    function fitTools(panel, width, height) {
+      const columns = Number(win.getComputedStyle(panel).getPropertyValue('--world-tool-shown'));
+      if (!columns) return;
+      panel.style.removeProperty('width');
+      panel.removeAttribute('data-compact');
+      panel.setAttribute('data-measuring', '');
+      const labels = [...panel.querySelectorAll('.world-task-action, .world-tool-group')];
+      const widest = Math.max(0, ...labels.map(label => label.offsetWidth));
+      const column = panel.querySelector('.world-tool-column:not([hidden])');
+      const extra = Math.max(0, widest - (column?.clientWidth || 0));
+      const wanted = panel.offsetWidth + columns * extra;
+      panel.removeAttribute('data-measuring');
+      panel.style.width = Math.floor(Math.min(wanted, width)) + 'px';
+      panel.toggleAttribute('data-compact', panel.scrollHeight > height);
+    }
+
     function placePopoversNow() {
       for (const panel of [viewMenu?.querySelector('.map-dock-popover'), toolList, exportMenu()]) {
         if (panel && !popovers().some(([open]) => open === panel)) clearPlacement(panel);
@@ -478,10 +496,13 @@
         const scrollers = [panel, ...(panel.querySelectorAll?.('.export-menu-scroll') || [])];
         const kept = scrollers.map(node => node.scrollTop);
         panel.style.removeProperty('max-height');
-        const natural = parseFloat(win.getComputedStyle(panel).maxHeight) || panel.scrollHeight;
-        const wanted = Math.min(panel.scrollHeight, natural);
         const above = barBox.top - rise - ceiling - EDGE * 2;
         const below = hostBox.bottom - barBox.bottom - EDGE * 2;
+        if (panel.classList.contains('map-dock-tool-list')) {
+          fitTools(panel, hostBox.width - EDGE * 2, Math.max(above, below));
+        }
+        const natural = parseFloat(win.getComputedStyle(panel).maxHeight) || panel.scrollHeight;
+        const wanted = Math.min(panel.scrollHeight, natural);
         const up = above >= wanted || above >= below;
         panel.dataset.open = up ? 'up' : 'down';
         panel.style.maxHeight = `${Math.max(120, Math.floor(Math.min(natural, up ? above : below)))}px`;
