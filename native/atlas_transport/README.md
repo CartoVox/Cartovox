@@ -600,3 +600,25 @@ All four split their rows or cells over `generation_performance.kernel_threads`
 (the S3 core budget); every band writes only its own cells, so the thread count
 never changes a number. Each lake settle reads all three, and a build settles
 the lakes several times.
+
+### Checking the Windows kernel on a Linux host
+
+With `mingw-w64` and `wine` installed (`sudo apt install mingw-w64 wine64`),
+run from the checkout root:
+
+```sh
+python3 scripts/check_windows_kernel.py
+```
+
+It builds the Linux `.so` with the ordinary build flags and cross-compiles
+`cartovox_transport.dll` with `x86_64-w64-mingw32-gcc` (`-O3 -shared
+-ffp-contract=off -static-libgcc`, mirroring MSVC's `/fp:precise`), compiles
+`native/atlas_transport/tests/windows_kernel_harness.c` for both hosts, and
+runs it under Wine at 1, 2, 4 and 8 threads. Every thread count must match one
+thread bit for bit. The Linux and Windows outputs are compared on the same
+inputs: pure-arithmetic transport, gather, scatter, exchange, valley widths
+and soil years exactly, `weather` within 1e-12, `hydro_waves` and
+`hydro_headings` within 1e-12, and the soil bucket planes within 1e-9
+(absolute and relative). The script exits non-zero on any failure and removes
+its temporary workspace. `tests/test_windows_kernel_check.py` runs the same
+script when both tools are on `PATH` and skips otherwise.
