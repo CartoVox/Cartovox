@@ -103,7 +103,10 @@ def test_the_freezing_fringe_carries_the_ocean_current_signal():
     # The anomaly is applied inside the twelve-phase loop, before the min.
     loop = body[body.index("temp_phases = np.linspace"):]
     loop = loop[:loop.index("self.temp_coldest")]
-    assert "self.sst_anomaly" in loop, (
+    # Since RD54 (685ad089b) each phase adds circulation_sst: the anomaly
+    # with the subpolar boundary currents carried into it.
+    assert "circulation_sst = self._circulation_sst(self.sst_anomaly)" in body
+    assert "+ circulation_sst" in loop, (
         "the coldest-phase temperature no longer carries the current signal, "
         "so the sea-ice fringe has stopped bending and the description of "
         "this view is now wrong")
