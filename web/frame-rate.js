@@ -52,14 +52,17 @@
     meter.style.top = `${Math.round(bottom) + 8}px`;
   }
 
-  // Milliseconds with one decimal, in the interface language's way.
+  // Milliseconds with one decimal, two below a millisecond (a light frame's
+  // work on a fast computer, 0.43 ms, read 0.4 like 0.36), in the interface
+  // language's way. (Sub-millisecond figures: an idea from the same fork.)
   function ms(value) {
     const lang = root.document?.documentElement?.lang || undefined;
+    const digits = value < 0.995 ? 2 : 1;
     try {
-      return new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+      return new Intl.NumberFormat(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits })
         .format(value);
     } catch (_error) {
-      return (Math.round(value * 10) / 10).toFixed(1);
+      return value.toFixed(digits);
     }
   }
 
