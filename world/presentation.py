@@ -1249,7 +1249,14 @@ def project_png_file(world_dir: str, source_path: str, projection: str, *,
     descriptor, temporary = tempfile.mkstemp(dir=os.path.dirname(target), suffix=".png")
     os.close(descriptor)
     try:
-        warped.save(temporary, format="PNG", optimize=True)
+        # The interactive 1x ground is the quick stand-in under sharp tiles.
+        # PNG's exhaustive filter search can outlast the whole GPU drawing.
+        # Keep the same pixels and alpha, and leave export sheets alone.
+        if relative in (os.path.join("projection_sources", "01_relief@1x.png"),
+                        os.path.join("projection_sources", "02_biomes@1x.png")):
+            warped.save(temporary, format="PNG", compress_level=2)
+        else:
+            warped.save(temporary, format="PNG", optimize=True)
         replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
