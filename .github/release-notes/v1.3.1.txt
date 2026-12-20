@@ -15,6 +15,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - After an update, maps and checkpoints you already built are kept instead of being redrawn, so the first map after updating opens at once.
 - If you chose the Metal setting on a Mac, an edit now rebuilds only from the stage it changed instead of from scratch.
 - Continent maps reopen quickly, with their names straight away, even after the app has been idle.
+- The Library opens faster with many worlds: card maps load as you scroll to them, and at the card's size.
 - The app starts and opens worlds faster: about half a second quicker on a Mac, and a large Library opens in half the time.
 - The title screen, its globe and the System view rest when you are not watching them, and the title no longer downloads every release note.
 - The frame meter now shows how long each frame takes to draw, not just frames per second.
