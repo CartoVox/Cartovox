@@ -142,3 +142,32 @@ def test_single_core_stage_writer_cannot_pack_in_parallel(monkeypatch):
         assert callers == [threading.get_ident()]
     finally:
         batch.close()
+
+
+@pytest.mark.parametrize("cores", [1, 2, 4, 8])
+def test_map_publication_products_share_the_foreground_and_bound_nested_pools(cores):
+    from world.publication_work import Product, run_products
+
+    budget = gp.install_budget(cores)
+    lock = threading.Lock()
+    running = peak = 0
+
+    def work():
+        nonlocal running, peak
+        assert gp.foreground_cores() == 1
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        try:
+            # Stage compression can still occupy a side slot when a
+            # checkpoint product joins its writers.
+            with gp.SidePool(2) as extra:
+                assert extra.submit(gp.kernel_threads).result(timeout=3) == 1
+            time.sleep(.01)
+        finally:
+            with lock:
+                running -= 1
+
+    run_products([Product(str(i), (), work) for i in range(6)], workers=6)
+    assert 1 <= peak <= budget.foreground
+    assert gp.foreground_cores() == budget.foreground

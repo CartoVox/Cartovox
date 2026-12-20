@@ -102,3 +102,114 @@ def test_stop_withdraws_preview_even_if_the_child_reports_another_frame():
     snapshot = registry.status_snapshot("preview", "", 0)
     assert snapshot["status"] == "running" and snapshot["cancel_requested"]
     assert "live_preview" not in snapshot
+
+
+def _publish_map(handle, action):
+    """A deliberately slow continuation in a real spawned interpreter."""
+    from concurrent.futures import CancelledError
+    from pathlib import Path
+
+    from tests.test_publication_work import map_files, passed
+    from world import publication_work as work
+
+    source = Path(handle.checkpoint.world_dir)
+    target = source.with_name('renamed')
+    map_files(source)
+    # A closure over a local object cannot cross the spawn boundary.
+    marker = object()
+
+    def save_checkpoint(root):
+        assert marker is not None and Path(root) == target
+        (target.parent / 'writer').write_text(str(os.getpid()))
+
+    def products(root, plan, checkpoint, cancelled, completed):
+        checkpoint(root)
+        completed('arms')
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            if cancelled():
+                raise CancelledError()
+            if (target.parent / 'release').exists():
+                if action == 'crash':
+                    os._exit(37)
+                return passed()
+            time.sleep(.01)
+        raise AssertionError('Studio never received the map')
+
+    work._products = products
+    assert work.enabled(source)
+    work.open_map(source, {'seed': 42}, save_checkpoint,
+                  lambda: (target.parent / 'drained').touch())
+    source.rename(target)
+    handle.registry.world_moved(handle.world_id, 'renamed', str(target))
+    handle.complete('Map ready', outputs={'map': True})
+
+
+def _until(predicate):
+    deadline = time.monotonic() + 30
+    while not predicate():
+        assert time.monotonic() < deadline
+        time.sleep(.01)
+
+
+def _handoff(tmp_path, action):
+    from world import publication, publication_work
+
+    registry = JobRegistry(gate=MemoryGate())
+    target = tmp_path / 'renamed'
+    registry.launch(JobLaunch('build', 42, 'balanced', 'starting', 'working',
+                              BuildTask(_publish_map, action), world_dir=str(tmp_path / 'build')))
+    job = _wait(registry, 'build')
+    assert job['status'] == 'completed' and job['outputs']['map'], job['logs']
+    assert registry.status_snapshot('renamed', '', 0)['world_id'] == 'renamed'
+    assert registry.gate.occupant() == 'build'
+    assert publication.recover(target)['map_ready']
+    _until(lambda: 'arms' not in publication_work.status(target)['pending'])
+    assert publication_work.status(target)['state'] == 'writing'
+    assert int((tmp_path / 'writer').read_text()) != os.getpid()
+    return registry, target
+
+
+def test_spawn_opens_renamed_map_before_the_writers_and_keeps_memory_reserved(tmp_path):
+    from world import publication, publication_work
+
+    registry, target = _handoff(tmp_path, 'finish')
+    _start(registry, 'another')
+    assert registry.jobs['another']['status'] == 'queued'
+    (tmp_path / 'release').touch()
+    assert publication_work.wait(target)
+    assert (tmp_path / 'drained').exists()
+    assert publication.verify(target)['verified']
+    assert _wait(registry, 'another')['status'] == 'completed'
+
+
+def _check_interrupted_publication(tmp_path, monkeypatch, action):
+    from tests.test_publication_work import passed
+    from world import publication, publication_work
+
+    registry, target = _handoff(tmp_path, action)
+    if action == 'pause':
+        assert publication_work.status(target, 'pause')['state'] == 'stopping'
+    else:
+        (tmp_path / 'release').touch()
+    _until(lambda: registry.gate.occupant() is None)
+    assert publication_work.status(target)['state'] == ('paused' if action == 'pause' else 'failed')
+    assert (tmp_path / 'drained').exists() == (action == 'pause')
+    assert registry.jobs['build']['status'] == 'completed'
+    assert publication.recover(target)['map_ready']
+
+    def recover(root, plan, checkpoint, cancelled, completed):
+        assert plan['seed'] == 42 and checkpoint is None
+        return passed()
+
+    monkeypatch.setattr(publication_work, '_products', recover)
+    assert publication_work.wait(target)
+    assert publication.verify(target)['verified']
+
+
+def test_pause_reaches_spawned_writer_and_drains_before_retry(tmp_path, monkeypatch):
+    _check_interrupted_publication(tmp_path, monkeypatch, 'pause')
+
+
+def test_child_exit_after_map_handoff_leaves_map_open_and_retryable(tmp_path, monkeypatch):
+    _check_interrupted_publication(tmp_path, monkeypatch, 'crash')
