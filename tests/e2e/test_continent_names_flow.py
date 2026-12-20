@@ -13,7 +13,7 @@ opens its summary; Esc leaves the focus, then the continent.
 from pathlib import Path
 
 import pytest
-from tests.e2e.map_shell import tick, FIND
+from tests.e2e.map_shell import close_on_top, tick, FIND
 
 pytestmark = pytest.mark.e2e
 
@@ -221,7 +221,7 @@ def test_a_continents_names_are_drawn_opened_found_and_focused(atlas_page):
     assert card.get_attribute("data-kind") == "peak" and label["text"] in text
     assert "Height" in text and "Prominence" in text and "Temperature" in text
     _nothing_clipped(page, "#continent-dossier")
-    page.locator("#continent-dossier [data-continent-close]").click()
+    close_on_top(page, "#continent-dossier [data-continent-close]")
     page.wait_for_function("() => document.getElementById('continent-dossier').hidden")
 
     # A town's card offers the city builder and Scene Studio.
@@ -604,7 +604,7 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
     expect(readout).to_contain_text(road['name'])
     page.mouse.click(at['x'], at['y'])
     expect(inspector).to_contain_text(road['name'])
-    page.locator('#btn-close-cell-inspector').click()
+    close_on_top(page, '#btn-close-cell-inspector')
     key_contains('line')
 
     capital = page.evaluate("state.loreMapData.features.find(place => place.sheet_mark === 'capital')")
@@ -649,7 +649,7 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
         expect(readout).to_contain_text(place['text'])
         _click_label(page, place)
         expect(page.locator('#continent-dossier')).to_have_attribute('data-feature', place['place'])
-        page.locator('#continent-dossier [data-continent-close]').click()
+        close_on_top(page, '#continent-dossier [data-continent-close]')
 
         page.evaluate("([x, y]) => AtlasContinentMaps.instance.flyTo(x, y, 1e6)",
                       route['path'][len(route['path']) // 2])
@@ -660,7 +660,7 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
         expect(readout).to_contain_text(name)
         page.mouse.click(x, y)
         expect(inspector).to_contain_text(name)
-        page.locator('#btn-close-cell-inspector').click()
+        close_on_top(page, '#btn-close-cell-inspector')
         key_contains('line')
 
         if scope == 'continent':
@@ -691,7 +691,7 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
             expect(readout).to_contain_text(projected['name'])
             page.mouse.click(x, y)
             expect(page.locator('#continent-dossier')).to_have_attribute('data-feature', projected['id'])
-            page.locator('#continent-dossier [data-continent-close]').click()
+            close_on_top(page, '#continent-dossier [data-continent-close]')
 
 
 @pytest.mark.viewports("desktop", "minimum", reason="label tile coverage changes with the map window")

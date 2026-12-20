@@ -16,6 +16,8 @@
   const STORE_VERSION = 2;
   const ZONES = ['left', 'right', 'top', 'bottom', 'floating'];
   const SLOTS = ['left', 'center', 'right'];
+  // Inline properties a placed panel's fixed box replaces (position()).
+  const OWN_OFFSETS = ['top', 'right', 'bottom', 'left', 'inset', 'max-height'];
   const HEIGHTS = ['peek', 'half', 'full'];
   const PADDINGS = ['compact', 'comfortable'];
   const TEXT_MODES = ['wrap', 'scroll'];
@@ -150,6 +152,13 @@
   }
   function position(node, box) {
     if (node.id === 'editor-toolbar') node.classList.toggle('sculpt-short-sheet', box.height < 250);
+    // The fixed box is the whole placement. An offset a controller wrote
+    // while the panel stood at home (the continent map's cards take a top
+    // under the task rail) would beat the box's inset and lift a docked
+    // panel's head, close button included, under the rail. Nothing re-ran
+    // those controllers once the map stopped resizing (17 Dec).
+    for (const name of OWN_OFFSETS) if (node.style?.getPropertyValue?.(name)) node.style.removeProperty(name);
+    pixels(node, '--panel-x', box.left); pixels(node, '--panel-y', box.top);
     pixels(node, '--panel-x', box.left); pixels(node, '--panel-y', box.top);
     pixels(node, '--panel-w', box.width); pixels(node, '--panel-h', box.height);
   }
@@ -339,6 +348,16 @@
       const hud = doc.querySelector('#map-viewport > .map-dock-layout');
       let y = Math.max(top + GAP, visible(rail) ? rail.getBoundingClientRect().bottom + GAP : top);
       let end = Math.min(bottom - GAP, visible(hud) ? hud.getBoundingClientRect().top - GAP : bottom);
+      // On a continent or region map the resolution line ("13 km cells,
+      // Finer detail here") stands over the map's stage, and so over every
+      // card docked inside that stage. Where a narrow window puts it under
+      // the rail, the panels start under it too, or it covers their heads.
+      const line = doc.body?.classList.contains('continent-map-open')
+        && doc.querySelector('#map-viewport > .map-dock-resolution');
+      if (visible(line) && win.getComputedStyle(line).visibility !== 'hidden') {
+        const box = line.getBoundingClientRect();
+        if (box.width > 0 && box.bottom > y && box.top < (y + end) / 2) y = box.bottom + GAP;
+      }
       const bar = doc.getElementById('map-dock');
       if (active && visible(bar)) {
         const box = bar.getBoundingClientRect();
@@ -1112,7 +1131,8 @@
     function watchChrome() {
       const bar = doc.getElementById('map-dock');
       if (bar) watch.observe(bar, {attributes:true, attributeOldValue:true, attributeFilter:['style']});
-      for (const n of [bar, doc.getElementById('world-task-rail'), doc.querySelector('#map-viewport > .map-dock-layout')]) {
+      for (const n of [bar, doc.getElementById('world-task-rail'), doc.querySelector('#map-viewport > .map-dock-layout'),
+        doc.querySelector('#map-viewport > .map-dock-resolution')]) {
         if (n) observer.observe(n);
       }
     }
@@ -1339,5 +1359,5 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => install(), {once:true});
     else install();
   }
-  return {STORE, STORE_VERSION, SIZE_PRESETS, clampAxis, clampOffset, readPlaces, writePlaces, dropZone, dropTarget, sheetHeights, create, install, controller: () => shared};
+  return {STORE, STORE_VERSION, SIZE_PRESETS, clampAxis, clampOffset, readPlaces, writePlaces, dropZone, dropTarget, sheetHeights, position, create, install, controller: () => shared};
 }));

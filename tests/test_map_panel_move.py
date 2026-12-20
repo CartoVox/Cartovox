@@ -286,3 +286,24 @@ def test_panels_open_over_the_map_and_never_move_it(playwright_browser):
     assert result["sculpt"]["dock"] == "floating", result["sculpt"]
     # Floating Sculpt starts near the map's top-left, not centred on it.
     assert result["sculpt"]["x"] < 100 and result["sculpt"]["y"] < 150, result["sculpt"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_a_placed_panel_drops_the_offsets_its_controller_left_inline():
+    """A continent card took an inline top under the task rail while it stood
+    at home; docked, that top beat the dock's inset and the rail covered the
+    card's close button (1.3.1). Placing a panel clears those offsets and
+    keeps everything else the controller wrote."""
+    result = _run("""
+      const props = new Map([['top', '56px'], ['max-height', '739px'], ['left', '8px'], ['color', 'red']]);
+      const node = {id: 'continent-dossier', style: {
+        getPropertyValue: name => props.get(name) || '',
+        setProperty: (name, value) => props.set(name, value),
+        removeProperty: name => props.delete(name),
+      }};
+      move.position(node, {left: 94, top: 118, width: 400, height: 739});
+      process.stdout.write(JSON.stringify(Object.fromEntries(props)));
+    """)
+    assert "top" not in result and "max-height" not in result and "left" not in result
+    assert result["color"] == "red"
+    assert result["--panel-x"] == "94px" and result["--panel-y"] == "118px"

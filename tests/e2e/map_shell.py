@@ -43,6 +43,23 @@ def press(page, selector):
     page.locator(selector).first.evaluate("node => node.click()")
 
 
+def close_on_top(page, selector):
+    """Click a panel's close button after asserting nothing covers it: the
+    element at its centre is the button itself. The World task rail lay over
+    the continent cards' close buttons once panels stopped resizing the map
+    (1.3.1); Playwright then timed out without saying what covered what."""
+    close = page.locator(selector).first
+    close.wait_for(state='visible')
+    hit = close.evaluate("""node => {
+      const box = node.getBoundingClientRect();
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return top && (top === node || node.contains(top)) ? null
+        : (top ? `${top.tagName.toLowerCase()}#${top.id}.${top.className}` : 'nothing');
+    }""")
+    assert hit is None, f'{selector} is covered by {hit}'
+    close.click()
+
+
 #: The shell's controls a closer map acts through.
 SCULPT = "[data-world-edit-map]"
 EXPORT = "#btn-export-dropdown"

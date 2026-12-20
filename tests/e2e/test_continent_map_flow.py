@@ -13,7 +13,7 @@ from pathlib import Path
 
 import re
 import pytest
-from tests.e2e.map_shell import choose, choose_view
+from tests.e2e.map_shell import choose, choose_view, close_on_top
 
 pytestmark = pytest.mark.e2e
 
@@ -465,7 +465,7 @@ def test_tools_use_the_open_continent_and_region(atlas_page):
             atlas_page.open_world_tool(f"#{trigger}")
             expect(page.locator(f"#{panel}")).to_be_visible(timeout=60_000)
             stayed()
-            page.locator(close).click()
+            close_on_top(page, close)
         atlas_page.open_world_tool('#btn-map-measure')
         expect(page.locator('#btn-map-measure')).to_have_attribute('aria-pressed', 'true')
         page.keyboard.press('Escape')
