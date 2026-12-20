@@ -1601,11 +1601,17 @@
         // start below however tall it is (map-saved-views.css).
         if (typeof win.ResizeObserver === 'function') {
           const measure = new win.ResizeObserver(() => {
+            const railHeight = Math.ceil(rail.getBoundingClientRect().height);
+            if (railHeight) layout.style.setProperty('--world-rail-measured', `${railHeight}px`);
+            const hint = node('untried-tools')?.getBoundingClientRect?.().width || 0;
+            layout.style.setProperty('--world-hint-width', `${Math.ceil(hint)}px`);
             const height = savedTools.getBoundingClientRect().height;
             if (height > 0) layout.style.setProperty('--world-saved-tools-height', `${Math.ceil(height)}px`);
             else layout.style.removeProperty('--world-saved-tools-height');
           });
           measure.observe(savedTools);
+          measure.observe(rail);
+          if (node('untried-tools')) measure.observe(node('untried-tools'));
         }
         const children = element('button', 'hud-action');
         children.id = 'btn-saved-child-maps';

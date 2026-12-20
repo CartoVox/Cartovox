@@ -153,11 +153,40 @@
       }
     }
 
+    // Remember the reading position only behind a blocking layer. A
+    // floating tool leaves the underlying page free to scroll and edit.
+    function remember(opener) {
+      const scroll = [];
+      for (let node = opener; node; node = node.parentElement) {
+        if (node.scrollHeight > node.clientHeight || node.scrollWidth > node.clientWidth) {
+          scroll.push([node, node.scrollLeft, node.scrollTop]);
+        }
+      }
+      const selection = typeof opener.selectionStart === 'number'
+        ? [opener.selectionStart, opener.selectionEnd, opener.selectionDirection] : null;
+      return { opener, scroll, selection, value: selection && opener.value };
+    }
+
+    function restore(saved, lost) {
+      if (!saved) return;
+      const { opener, scroll, selection, value } = saved;
+      if (!canTakeFocus(opener) || (!lost && doc.activeElement !== opener)) return;
+      if (lost) opener.focus({ preventScroll: true });
+      if (selection && value === opener.value && typeof opener.selectionStart === 'number') {
+        opener.setSelectionRange(...selection);
+      }
+      for (const [node, left, top] of scroll) {
+        if (!node.isConnected) continue;
+        if (node.scrollTop !== top) node.scrollTop = top;
+        if (node.scrollLeft !== left) node.scrollLeft = left;
+      }
+    }
+
     function opening(modal) {
       const focused = doc.activeElement;
       const opener = focused && !modal.contains(focused) && focused !== doc.body
-        ? focused : lastOutside;
-      if (opener && !modal.contains(opener)) openers.set(modal, opener);
+        ? focused : openerFor(modal) || lastOutside;
+      if (opener && !modal.contains(opener)) openers.set(modal, remember(opener));
       opened.push(modal);
       applyInert();
       // A module that focuses its own first field does so as it opens; only
@@ -177,13 +206,11 @@
       const index = opened.indexOf(modal);
       if (index >= 0) opened.splice(index, 1);
       applyInert();
-      const opener = openers.get(modal);
+      const saved = openers.get(modal);
       openers.delete(modal);
       const lost = !doc.activeElement || doc.activeElement === doc.body
         || modal.contains(doc.activeElement);
-      if (lost && opener?.isConnected && !opener.closest('[inert]')) {
-        opener.focus({ preventScroll: true });
-      }
+      restore(saved, lost);
     }
 
     /* Where focus goes when a floating panel closes with focus inside it:
@@ -251,16 +278,21 @@
           const focused = doc.activeElement;
           const opener = focused && focused !== doc.body && !panel.contains(focused)
             ? focused : openerFor(panel);
-          if (opener && !panel.contains(opener)) panelOpeners.set(panel, opener);
+          if (opener && !panel.contains(opener)) panelOpeners.set(panel,
+            isNativeModal(panel) ? remember(opener) : { opener });
           // A modal dialog is focused by the browser as it opens.
           if (!isNativeModal(panel)) enterPanel(panel);
         } else if (!nowOpen && wasOpen) {
           panelOpen.delete(panel);
-          const opener = panelOpeners.get(panel);
+          const saved = panelOpeners.get(panel);
           panelOpeners.delete(panel);
           const lost = !doc.activeElement || doc.activeElement === doc.body
             || panel.contains(doc.activeElement);
-          const target = lost ? returnTarget(opener) : null;
+          if (saved?.scroll && canTakeFocus(saved.opener)) {
+            restore(saved, lost);
+            continue;
+          }
+          const target = lost ? returnTarget(saved?.opener) : null;
           if (target) target.focus({ preventScroll: true });
         }
       }
@@ -347,6 +379,11 @@
 
     function onKeyDown(event) {
       const modal = active();
+      const above = doc.activeElement?.closest?.('dialog[open]');
+      if (modal && above && isNativeModal(above) && !above.contains(modal)) {
+        if (event.key === 'Tab' && !event.defaultPrevented) wrapTab(event, above);
+        return;
+      }
       if (!modal || !isOpen(modal)) {
         if (event.key !== 'Tab' || event.defaultPrevented) return;
         // A modal that manages its own focus (the shared question) still

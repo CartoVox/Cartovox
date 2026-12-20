@@ -415,6 +415,11 @@
         return e;
       }
       const both = groups.left.length && groups.right.length;
+      // A deliberate pin stays available for comparison even at minimum
+      // size. Reduce it to a short overlay beside the one full drawer.
+      // Its stored dimensions and dock are untouched on resize.
+      const compactPin = both && win.innerWidth <= 1280 && pinnedSide && current(pinnedSide) === pinned
+        ? pinnedSide : null;
       function edgeWidth(side, items) {
         if (!items.length) return 0;
         const sculpt = items.some(e => e.key === 'editor-toolbar');
@@ -422,6 +427,7 @@
         const preferred = sculpt ? 480 : items.every(e => e.instrument) ? 300 : 400;
         const chosen = items.find(i => i.key === selected.get(side)) || items.at(-1) || items[0];
         const wanted = chosen && Number.isFinite(placeOf(chosen).size?.w) ? placeOf(chosen).size.w : preferred;
+        if (side === compactPin) return Math.round(Math.min(wanted, 300, area.width * .32));
         return Math.round(Math.min(wanted, area.width * (both ? .34 : .49)));
       }
       const lw = edgeWidth('left', groups.left), rw = edgeWidth('right', groups.right);
@@ -473,7 +479,8 @@
           e.panel.classList.toggle('panel-dock-inactive', e !== chosen);
           e.panel.dataset.panelDock = side;
           delete e.panel.dataset.panelSlot;
-          position(e.panel, rect(box.left, box.top + strip, box.width, Math.max(1, box.height - strip)));
+          const height = side === compactPin ? Math.min(320, Math.round(box.height * .65)) : box.height;
+          position(e.panel, rect(box.left, box.top + strip, box.width, Math.max(1, height - strip)));
         }
       }
       // Top and bottom bands: each slot is a column of the band; panels in

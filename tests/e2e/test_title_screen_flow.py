@@ -170,7 +170,15 @@ def test_the_globe_still_pauses_after_the_fade_and_returns_on_context_loss(atlas
     page.evaluate('window.titleContextLoss.restoreContext()')
     page.wait_for_function("""() => !window.titleContext.isContextLost()
       && document.getElementById('title-screen').classList.contains('is-globe-still-covered')""")
-    assert page.locator('#title-postcard').is_visible()
+    button = page.locator('#title-postcard')
+    assert button.is_visible()
+    page.mouse.move(0, 0)
+    page.wait_for_function("getComputedStyle(document.querySelector('#title-postcard')).opacity === '0'")
+    page.locator('#title-planet').hover()
+    button.click(trial=True)
+    page.mouse.move(0, 0)
+    button.focus()
+    page.wait_for_function("getComputedStyle(document.querySelector('#title-postcard')).opacity === '1'")
 
 
 @pytest.mark.parametrize("path", ["generate", "region", "draw"])

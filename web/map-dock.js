@@ -513,6 +513,11 @@
         const rail = el('world-task-rail')?.getBoundingClientRect();
         const ceiling = Math.max(host.getBoundingClientRect().top, rail?.bottom || 0) + EDGE;
         for (const [panel] of popovers()) {
+          if (panel === toolList) {
+            panel.style.removeProperty('width');
+            panel.removeAttribute('data-compact');
+            panel.removeAttribute('data-stacked');
+          }
           const style = win.getComputedStyle(panel);
           const natural = parseFloat(style.maxHeight) || panel.scrollHeight;
           // The entrance animation translates the panel down from its final

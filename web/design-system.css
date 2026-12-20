@@ -188,6 +188,11 @@
      disabled is the muted ink on the neutral disabled fill. Expandable is a
      chevron in --state-expand-mark. test_theme_tokens measures the
      available/disabled difference in every theme. */
+  --action-fill:          var(--accent);
+  --action-ink:           var(--ink-inverse);
+  --status-success:       var(--ok);
+  --status-pending:       var(--warning);
+  --status-error:         var(--danger);
   --state-selected-ink:   var(--accent-hi);
   --state-selected-edge:  var(--accent);
   --state-selected-tint:  var(--accent-dim);
@@ -207,10 +212,10 @@
   --remove-tint:  color-mix(in srgb, var(--danger) 12%, transparent);
 
   /* --- save state: the mark beside "Saved · version 15" and its kin ----- */
-  --save-saved:   var(--ok);
-  --save-pending: var(--warning);
+  --save-saved:   var(--status-success);
+  --save-pending: var(--status-pending);
   --save-kept:    var(--info);
-  --save-error:   var(--danger);
+  --save-error:   var(--status-error);
 
   /* --- type scale ------------------------------------------------------- */
   /* Sizes are rem, so the single root value moves all of them at once. */
@@ -220,9 +225,9 @@
      rules disagreed by half a pixel for no reason a reader could name.
      test_theme_tokens rejects a rem size written as a literal. */
   --text-2xs:  0.65625rem; /* 10.5px  stamps, folios, micro labels */
-  --text-xs:   0.6875rem;  /* 11px  metadata, captions, eyebrows */
-  --text-sm:   0.75rem;    /* 12px  secondary text, compact controls */
-  --text-base: 0.8125rem;  /* 13px  body and controls */
+  --text-xs:   0.6875rem;  /* 11px  captions, eyebrows */
+  --text-sm:   0.75rem;    /* 12px  metadata */
+  --text-base: 0.8125rem;  /* 13px  dense data */
   --text-md:   0.875rem;   /* 14px  emphasised body, panel titles */
   --text-lg:   1rem;       /* 16px  section titles */
   --text-xl:   1.125rem;   /* 18px  dialog and card titles */
@@ -230,6 +235,10 @@
   --text-4xl:  1.5rem;     /* 24px  page titles and workspace headings */
   --text-5xl:  1.875rem;   /* 30px  display */
   --text-6xl:  2.625rem;   /* 42px  expressive Library titles */
+
+  --type-command: var(--text-md);
+  --type-reading: var(--text-lg);
+  --type-meta:    var(--text-sm);
 
   /* --- heading scale: the steps every working screen shares -------------
      A panel's title, a section inside it and an item are the shell's
@@ -252,8 +261,8 @@
      live inside panels and sub-menus. */
   --dialog-control-h: 36px;
   --compact-target: 32px;
-  --control-h:    32px;
-  --control-h-sm: 28px;
+  --control-h:    36px;
+  --control-h-sm: 32px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -336,14 +345,14 @@
 :root[data-ui-density="compact"] {
   --dialog-control-h: var(--compact-target);
   --control-h: 32px;
-  --control-h-sm: 30px;
+  --control-h-sm: 32px;
   --space-3: 10px;
   --space-4: 14px;
   --space-5: 18px;
 }
 
 @media (pointer: coarse), (max-width: 620px) {
-  :root, :root[data-ui-density="compact"] { --dialog-control-h: 44px; }
+  :root, :root[data-ui-density="compact"] { --dialog-control-h: 44px; --control-h: 44px; --control-h-sm: 44px; }
 }
 
 /* Reduced motion (the setting, or the system's own preference through the
@@ -857,13 +866,13 @@
   padding: 0 14px;
   border-radius: var(--r);
   font: inherit;
-  font-size: var(--text-base);
+  font-size: var(--type-command);
   letter-spacing: 0;
   white-space: nowrap;
   cursor: pointer;
 }
 .btn .icon { width: 15px; height: 15px; }
-.btn-sm { height: var(--control-h-sm); padding: 0 10px; font-size: var(--text-sm); }
+.btn-sm { height: var(--control-h-sm); padding: 0 10px; font-size: var(--type-command); }
 .btn-block { width: 100%; }
 .btn-row { display: flex; align-items: center; gap: var(--space-2); }
 .action-apart { margin-inline-start: var(--space-5); }
@@ -889,8 +898,8 @@
 /* Primary: the one filled thing on a surface. */
 .btn-primary, #app .btn-primary, #app .btn.btn-primary {
   border-color: transparent;
-  background: var(--accent);
-  color: var(--ink-inverse);
+  background: var(--action-fill);
+  color: var(--action-ink);
   font-weight: 600;
   box-shadow: inset 0 -2px 0 var(--brass-edge);
 }
@@ -1040,4 +1049,45 @@
   #app .text-input-body { grid-template-columns: minmax(0, 1fr); }
   #app #text-input-description { font-size: var(--text-lg); line-height: 1.5; }
   #app .tour-why-try .text-btn { min-height: var(--dialog-control-h); padding-inline: var(--space-1); }
+}
+
+@layer overrides {
+  /* The inner band stays visible at a scroll boundary and on map imagery. */
+  #app :is(button, summary, a[href], input, textarea, select, [role="tab"]):focus-visible {
+    outline: var(--focus-width) solid var(--ink);
+    outline-offset: -4px;
+    box-shadow: inset 0 0 0 4px var(--bg-raised);
+  }
+  #app #map-viewport :is(button, summary, a[href], input, select):focus-visible {
+    outline-color: var(--dock-accent-hi);
+    box-shadow: inset 0 0 0 4px var(--dock-surface);
+  }
+  #app .manual-body :is(p, li), #app .text-input-content .modal-body p,
+  #title-screen .title-options p, #app .settings-hint {
+    max-inline-size: 70ch;
+    font-size: var(--type-reading);
+    line-height: 1.5;
+  }
+  #app .context-nav-row .tab-btn, #app .generation-dock .dock-actions button,
+  #title-screen .title-foot .title-chip, #title-screen #title-postcard {
+    min-height: var(--control-h);
+    font-size: var(--type-command);
+  }
+  #app .app-header :is(.workspace-btn, .header-actions button),
+  #app .generation-dock .dock-text span, #title-screen .title-keys {
+    font-size: var(--type-meta);
+  }
+  #app .app-header .header-actions button { padding-block: var(--space-1); }
+  #app #tab-studio #world-task-rail .world-task-button,
+  #app #tab-studio #map-tools-menu .world-task-action {
+    min-height: var(--control-h-sm);
+    font-size: var(--type-command);
+  }
+  #app #tab-studio #world-task-rail .world-task-button { overflow-wrap: anywhere; }
+  #app #app-back, #app .generation-dock .icon-btn,
+  #app #tab-studio #world-planet :is(.map-panel-control, #btn-close-planet, #btn-unfold-planet) {
+    min-width: var(--control-h-sm);
+    min-height: var(--control-h-sm);
+  }
+  #app #tab-studio #world-planet .planet-pill { font-size: var(--type-command); }
 }

@@ -3867,10 +3867,10 @@
         if (open.lines?.roads.length || open.lines?.routes.some(route =>
           route.category === 'roads')) marks.push({ label: 'Road', colour: ROUTE_STYLES.trunk.ink, symbol: 'line' });
         if (open.lines?.routes.some(route => route.category === 'railways')) {
-          marks.push({ label: 'Railway', colour: ROUTE_STYLES.railway.ink, symbol: 'dashed' });
+          marks.push({ label: 'Railway', colour: ROUTE_STYLES.railway.ink, symbol: 'dashed', dash: ROUTE_STYLES.railway.dash });
         }
         if (open.lines?.routes.some(route => route.category === 'sea_lanes')) {
-          marks.push({ label: 'Sea lane', colour: ROUTE_STYLES.sea_lane.ink, symbol: 'dashed' });
+          marks.push({ label: 'Sea lane', colour: ROUTE_STYLES.sea_lane.ink, symbol: 'dashed', dash: ROUTE_STYLES.sea_lane.dash });
         }
       }
       if (open.overlays.labels && (open.projection !== 'laea' || open.overlays.places)) {

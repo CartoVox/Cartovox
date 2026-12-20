@@ -68,7 +68,7 @@
 
 body.world-workspace-ready {
   --world-task-rail-height: 40px;
-  --world-drawer-top: calc(var(--world-workspace-top) + var(--world-task-rail-height) + 8px);
+  --world-drawer-top: calc(var(--world-workspace-top) + var(--world-rail-measured, var(--world-task-rail-height)) + 8px);
   --world-workbench-width: clamp(20.625rem, 28vw, 24.375rem);
   --world-workspace-inset: 8px;
   --world-workspace-top: 8px;
@@ -1470,7 +1470,12 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   border: 0;
   border-top: 2px solid var(--map-property-swatch);
 }
-#app #tab-studio .map-property-swatch i[data-map-symbol="dashed"] { border-top-style: dashed; }
+#app #tab-studio .map-property-swatch i[data-map-symbol="dashed"] {
+  height: 2px;
+  border: 0;
+  background: repeating-linear-gradient(to right, var(--map-property-swatch) 0 var(--map-dash, 4px),
+    transparent var(--map-dash, 4px) calc(var(--map-dash, 4px) + var(--map-gap, 2px)));
+}
 #app #tab-studio .map-property-swatch i:has(> svg) {
   height: 12px;
   border: 0;
@@ -1641,7 +1646,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 :where(body.world-workspace-ready) #tab-studio .world-readout-line {
   display: grid;
   grid-template-columns: fit-content(90%) minmax(0, 1fr);
-  grid-template-rows: calc(var(--text-xs) * 1.35) minmax(calc(var(--text-xs) * 1.35), auto);
+  grid-template-rows: minmax(calc(var(--text-xs) * 1.35), auto) minmax(calc(var(--text-xs) * 1.35), auto);
   font: 400 var(--text-xs)/1.35 var(--mono);
   align-items: center;
   order: 1;
@@ -1724,8 +1729,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   flex: none;
 }
 :where(body.world-workspace-ready) #tab-studio .map-distance-at {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
 }
 
 :where(body.world-workspace-ready) #tab-studio .map-dock-readout {
@@ -1742,7 +1748,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
      second line rather than ending in an ellipsis. */
   :where(body.world-workspace-ready) #tab-studio .world-readout-line {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: calc(var(--text-xs) * 1.35) minmax(calc(var(--text-xs) * 1.35), auto) calc(var(--text-xs) * 1.35);
+    grid-template-rows: minmax(calc(var(--text-xs) * 1.35), auto) minmax(calc(var(--text-xs) * 1.35), auto) calc(var(--text-xs) * 1.35);
   }
   :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-distance-scale {
     grid-area: 1 / 1;
@@ -3573,4 +3579,41 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
 
 @layer workspaces {
 #app #map-turn-reset { pointer-events: auto; }
+}
+
+@layer workspaces {
+  @media (min-width: 900px) {
+    /* The task labels, optional discovery hint and folded planet share a
+       row. Wrap whole actions before they can run beneath either neighbour. */
+    #app #tab-studio #world-task-rail {
+      max-width: calc(100% - max(190px, var(--world-planet-pill-width, 0px) + 32px) - var(--world-hint-width, 0px));
+      flex-wrap: wrap;
+      height: auto;
+      min-height: var(--world-task-rail-height);
+    }
+    #app #tab-studio #world-task-rail .world-task-button {
+      white-space: normal;
+      flex: 1 0 auto;
+      max-width: 100%;
+    }
+    body:not(.continent-map-open) #app #tab-studio #world-task-rail .world-task-saved-tools { display: contents; }
+    #app #tab-studio .untried-tools {
+      width: max-content;
+      max-width: 180px;
+      min-height: var(--world-task-rail-height);
+      height: auto;
+    }
+    #app #tab-studio .untried-tools-toggle {
+      font-size: var(--type-meta);
+      line-height: 1.2;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      padding: var(--space-1) var(--space-2);
+    }
+    #app #tab-studio .untried-tools-dismiss { flex: none; min-width: var(--control-h-sm); }
+    #app #tab-studio .untried-tools-list { left: auto; right: 0; }
+  }
+  @media (min-width: 900px) and (max-width: 1099px) {
+    #app #tab-studio #world-task-rail .world-task-button { min-width: 21%; }
+  }
 }

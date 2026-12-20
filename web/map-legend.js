@@ -286,10 +286,13 @@
          the key a card, as a key with choices is, so none is cut off. */
       function swatchRow(swatches) {
         const row = swatches.map(swatch => {
+          const pattern = swatch.dash;
+          const stroke = Array.isArray(pattern) && pattern.length === 2 && pattern.every(Number.isFinite)
+            ? `;--map-dash:${pattern[0]}px;--map-gap:${pattern[1]}px` : '';
           const icon = { 'capital-star': 'capital', 'port-anchor': 'port' }[swatch.symbol];
           const glyph = icon && globalThis.AtlasWorldExploration?.markerGlyph(icon);
           return `<span class="map-property-swatch">
-              <i style="--map-property-swatch:${escape(swatch.colour)}"${swatch.symbol
+              <i style="--map-property-swatch:${escape(swatch.colour)}${stroke}"${swatch.symbol
                 ? ` data-map-symbol="${escape(swatch.symbol)}"` : ''} aria-hidden="true">${glyph
                 ? `<svg viewBox="-7 -8 14 16" aria-hidden="true">${glyph}</svg>` : ''}</i>
               <span data-i18n="${escape(swatch.label)}">${escape(t(swatch.label))}</span>

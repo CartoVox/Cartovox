@@ -213,6 +213,7 @@
         const width = planetIsFolded()
           ? Math.ceil(planet.getBoundingClientRect?.()?.width || 0) : 0;
         layout.style.setProperty('--world-planet-pill-width', `${width}px`);
+        node('world-task-rail')?.style?.setProperty?.('--world-planet-pill-width', `${width}px`);
       }
 
       function handlePlanetFold(event) {

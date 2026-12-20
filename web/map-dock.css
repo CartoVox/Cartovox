@@ -546,7 +546,17 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 #tab-studio #map-viewport .map-dock-actions .map-hud-view > .dropdown-container { order: 3; }
 #tab-studio #map-viewport .map-dock-actions #map-tools-menu { order: 4; }
 #tab-studio #map-viewport .map-dock-actions :is(.map-dock-trigger, .world-dock-edit, #btn-export-dropdown) {
-  min-height: 32px; height: 32px; padding: 0 10px; gap: var(--space-2);
+  min-height: var(--control-h); height: var(--control-h);
+  padding: 0 var(--space-2); gap: var(--space-1);
+}
+@media (min-width: 900px) {
+  #tab-studio #map-viewport .map-dock-actions :is(.map-dock-trigger, .world-dock-edit, #btn-export-dropdown) {
+    font-size: var(--type-command);
+  }
+}
+@media (max-width: 899px) {
+  /* Constrain an open menu immediately, even before its resize pass. */
+  #app #map-tools-menu > .map-dock-tool-list { max-width: calc(100vw - 24px); }
 }
 #tab-studio #map-viewport .map-dock-trigger::before {
   content: ''; position: static; inset: auto; transform: none; border: 0; margin: 0;
@@ -631,15 +641,15 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   pointer-events: auto;
 }
 #tab-studio #map-viewport .map-dock-corner > .zoom-controls { display: inline-flex; margin: 0; padding: 0; gap: 0; border: 0; background: transparent; box-shadow: none; }
-#tab-studio #map-viewport .map-dock-corner .zoom-controls button { min-width: 28px; height: 28px; padding: 0 var(--space-1); border: 0; }
+#tab-studio #map-viewport .map-dock-corner .zoom-controls button { min-width: var(--control-h-sm); height: var(--control-h-sm); padding: 0 var(--space-1); border: 0; }
 #tab-studio #map-viewport .map-dock-corner > :is(.hud-action, #btn-focus-map) {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 0; height: 28px; padding: 0 var(--space-2); border: 0; margin: 0; white-space: nowrap;
-  font: 500 var(--text-sm)/1 var(--sans);
+  min-height: 0; height: var(--control-h-sm); padding: 0 var(--space-2); border: 0; margin: 0; white-space: nowrap;
+  font: 500 var(--type-command)/1 var(--sans);
 }
 #tab-studio #map-viewport .map-dock-corner > #btn-focus-map { --icn: var(--icn-focus); }
 #tab-studio #map-viewport .map-dock-corner > .map-fullscreen-toggle { display: none; }
-#tab-studio #map-viewport .map-dock-corner > .map-dock-switch { --icn: var(--icn-panel); width: 28px; padding: 0; font-size: 0; }
+#tab-studio #map-viewport .map-dock-corner > .map-dock-switch { --icn: var(--icn-panel); width: var(--control-h-sm); padding: 0; font-size: 0; }
 /* The switch is not a mode, so a shown bar is not brass. */
 #tab-studio #map-viewport .map-dock-corner > .map-dock-switch[aria-pressed] { background: transparent; color: var(--dock-ink-2); border-color: transparent; box-shadow: none; }
 #tab-studio #map-viewport .map-dock-corner > .map-dock-switch:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }

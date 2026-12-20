@@ -434,7 +434,8 @@
     function onSaved(event) {
       const detail = event?.detail || {};
       if (!detail.name) return;
-      notify({ kind: 'completed', title: fill(t('Saved {name}'), { name: detail.name }),
+      notify({ kind: 'completed', saveKey: `downloads:${detail.folder || ''}`,
+        title: fill(t('Saved {name}'), { name: detail.name }),
         detail: fill(t('In {folder}'), { folder: detail.folder || '' }) });
     }
     function showDownloads(answer, message = '') {

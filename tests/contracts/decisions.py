@@ -555,6 +555,8 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "label:summary:Apply profile": (
+        "label:summary:Apply setup", "The launch menu previews setup changes before applying a profile."),
     "data:input:data-sketch-opacity=": (
         "data:input:data-sketch-opacity=;data-tip=Fade the sketch without changing the map underneath.",
         "Explain that the opacity control affects the sketch layer alone."),
@@ -869,6 +871,13 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "id:tour-focus": "Four interest boxes replace the list of eleven combinations. Clearing all shows everything.",
+    **{f"name:input:tour-tools-shown|occurrence:{n}":
+       "Essentials and Everything now live under How many tools in Workspace settings."
+       for n in (1, 2)},
+    **{f"name:input:workspace-focus|occurrence:{n}":
+       "Any pair can now be selected directly using the four workspace interest boxes."
+       for n in range(5, 12)},
     "name:input:title-screen|occurrence:1": "Start screen is now one of four choices in When CartoVox opens.",
     "name:input:title-screen|occurrence:2": "Choosing Library, Create or Resume bypasses the start screen.",
     "data:button:data-title-action=example": "Phase 2 removes the dedicated Example world offer. Discover provides curated starts and existing saves remain in Library.",

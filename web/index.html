@@ -639,7 +639,7 @@
         </div>
         <details id="tour-focus-row" class="title-welcome-focus hidden">
           <summary data-i18n="Put first">Put first</summary>
-          <div id="tour-focus" class="interest-choices ">
+          <div id="tour-focus" class="interest-choices">
             <p data-keep-note data-i18n="Choose up to two interests.">Choose up to two interests.</p>
             <label class="settings-option"><input type="checkbox" name="tour-focus" value="novelist"><span data-i18n="Writing a book">Writing a book</span></label>
             <label class="settings-option"><input type="checkbox" name="tour-focus" value="gm"><span data-i18n="Running games">Running games</span></label>
@@ -689,7 +689,7 @@
         <button type="button" class="btn btn-secondary" id="title-open-tools" data-start-capability-tour data-i18n="Tool tour" title="A guided tutorial on the real controls" data-i18n-attrs="title">Tool tour</button>
         <details id="title-interests">
           <summary data-i18n="Put first">Put first</summary>
-          <div id="title-focus" class="interest-choices ">
+          <div id="title-focus" class="interest-choices">
             <p data-keep-note data-i18n="Choose up to two interests.">Choose up to two interests.</p>
             <label class="settings-option"><input type="checkbox" name="title-focus" value="novelist"><span data-i18n="Writing a book">Writing a book</span></label>
             <label class="settings-option"><input type="checkbox" name="title-focus" value="gm"><span data-i18n="Running games">Running games</span></label>
@@ -698,7 +698,7 @@
             <p role="status" data-keep-note></p>
           </div>
         </details>
-        <button type="button" class="btn btn-secondary" data-start-tutorial="focus" data-focus-tour hidden data-i18n="Tour for my focus">Tour for my focus</button>
+        <button type="button" class="btn btn-secondary" id="title-focus-tour" data-start-tutorial="focus" data-focus-tour hidden data-i18n="Tour for my focus">Tour for my focus</button>
         <button type="button" class="btn btn-secondary" data-title-welcome-open data-i18n="Double-click a place. Ask it why." title="Welcome to CartoVox" data-i18n-attrs="title">Double-click a place. Ask it why.</button>
         <div class="title-tip" id="title-tip" hidden>
           <button type="button" class="title-chip title-tip-toggle" id="title-tip-toggle"
@@ -717,7 +717,7 @@
     <dialog id="title-issue" class="title-options" aria-labelledby="title-issue-heading">
       <header>
         <h2 id="title-issue-heading" data-i18n="Report an issue">Report an issue</h2>
-        <button type="button" class="btn btn-ghost" data-panel-close aria-label="Close" data-i18n-attrs="aria-label">×</button>
+        <button type="button" class="btn btn-ghost" id="title-issue-close" data-panel-close aria-label="Close" data-i18n-attrs="aria-label">×</button>
       </header>
       <div class="title-options-list">
         <label for="title-draft" data-i18n="What happened? How can we reproduce it?">What happened? How can we reproduce it?</label>
@@ -731,7 +731,7 @@
     <dialog id="title-missing" class="title-options" aria-labelledby="title-missing-heading">
       <header>
         <h2 id="title-missing-heading" data-i18n="World not found">World not found</h2>
-        <button type="button" class="btn btn-ghost" data-panel-close aria-label="Close" data-i18n-attrs="aria-label">×</button>
+        <button type="button" class="btn btn-ghost" id="title-missing-close" data-panel-close aria-label="Close" data-i18n-attrs="aria-label">×</button>
       </header>
       <div class="title-options-list">
         <strong id="title-missing-name" data-i18n-ignore></strong>

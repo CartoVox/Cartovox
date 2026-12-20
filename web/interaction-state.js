@@ -347,7 +347,9 @@
     // The same words said again replace the earlier message rather than
     // stack a copy over it (a loading message belongs to its own task, so
     // each keeps its own).
-    const key = `${state.kind}|${state.title}|${state.detail}|${state.recovery}`;
+    const key = state.kind === 'completed' && input?.saveKey
+      ? `saved|${input.saveKey}`
+      : `${state.kind}|${state.title}|${state.detail}|${state.recovery}`;
     row.setAttribute('data-notice-key', key);
     const standing = () => [...(host.querySelectorAll?.('.interaction-notice') || [])];
     if (state.kind !== 'loading') {
