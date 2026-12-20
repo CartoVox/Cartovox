@@ -994,6 +994,8 @@
               atlas,
               atlas_options: atlasOptions,
               tier,
+              ...(!fit && !imported && !options.foundationHistoryId && !discovering
+                && ['quick', 'full'].includes(tier) ? { progressive: true } : {}),
               ...(fit ? { fit: true,
                 ...(fitBudget !== null ? { fit_budget_bytes: fitBudget } : {}) } : {}),
               memory_profile: node('header-memory-profile')?.value || 'standard',
@@ -1444,6 +1446,12 @@
                     restoreTab: state.activeWorldId !== finishedId,
                     ...(kind === 'generation' ? { fresh: true } : {}),
                   });
+                  // The author asked for the finer world. Give them the live
+                  // Sketch now, with the Stop control in the publication strip.
+                  if (current() && data.outputs?.refining && state.activeWorldId === finishedId) {
+                    elements.generationModal?.classList?.add('hidden');
+                    node('btn-dock-dismiss')?.click?.();
+                  }
                   // Not waited for: the map's tiles may take a moment, and
                   // the reveal's next steps need not wait on a picture.
                   revealFirstFrame(finishedId, copy).catch(error =>

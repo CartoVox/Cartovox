@@ -45,6 +45,7 @@
       const url = `/api/worlds/${encodeURIComponent(head.id)}/publication`;
       let timer;
       let serial = 0;
+      let refining = Boolean(head.publication.refining);
       const current = () => !signal.aborted && state.activeWorldId === head.id && stopWatching === stop;
 
       function stop() {
@@ -57,6 +58,20 @@
         document.body.classList.remove('has-publication-strip');
       }
       function show(progress) {
+        if (progress.refining && !['failed', 'paused'].includes(progress.state)) {
+          refining = true;
+          const tier = progress.refining === 'full' ? t('Full') : t('Quick');
+          text.textContent = progress.stopping ? t('Stopping…')
+            : t('Refining to {tier}… {percent}%', { tier, percent: progress.percent });
+          button.textContent = t('Keep Sketch');
+          button.dataset.tip = t('Stop refinement and keep this world and your edits at Sketch resolution.');
+          button.disabled = progress.stopping;
+          button.onclick = () => update('stop-refining');
+          strip.hidden = false;
+          document.body.classList.add('has-publication-strip');
+          timer = setTimeout(update, 750);
+          return;
+        }
         const paused = ['paused', 'failed'].includes(progress.state);
         const names = { checkpoint: t('Rebuild checkpoints'), goods: t('Goods'), arms: t('Realm arms'), cities: t('City plans'),
           vault: t('Compendium'), books: t('Realm handbooks'), checks: t('Checks') };
@@ -86,18 +101,27 @@
           if (!res.ok) throw new Error(res.statusText);
           const progress = await res.json();
           if (!current() || ticket !== serial) return;
-          if (progress.state !== 'complete') return show(progress);
+          if (progress.refining || progress.state !== 'complete') return show(progress);
           // The first picture's record could still be missing the freshly
           // calculated goods, arms and city plans. Don't reload the map.
           await state.worldMapShown;
           if (!current()) return;
           const full = await wholeRecord(head, signal);
           if (!current()) return;
+          if (refining && full.active_revision !== head.active_revision) {
+            // Refresh just the map and its data. Reopening the workspace
+            // would replace editors (including any unsaved text) and tools.
+            state.activeWorldData = full;
+            await actions.loadMapCatalog(null, signal, { preserveCamera: true });
+            if (!current()) return;
+            actions.renderStatsStrip(full.stats || full.summary?.planet || {});
+            actions.loadSimulationHealth(full);
+          }
           stop();
           state.activeWorldData = full;
           actions.renderWorldDashboard(full);
           // The map's market pins also carry what each market sells.
-          if (state.loreMapData?.worldId === head.id) {
+          if (refining || state.loreMapData?.worldId === head.id) {
             await actions.loadWorldExploration({ force: true, signal });
           }
         } catch {

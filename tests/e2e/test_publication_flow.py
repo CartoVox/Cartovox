@@ -95,3 +95,47 @@ def test_only_the_requested_plate_is_drawn(atlas_page):
     assert [plate['file'] for plate in later] == ['one']
     assert not list((world/'plates').glob('one.*'))
     assert (world/'world_data.npz').read_bytes() == fields
+
+
+@pytest.mark.viewports("minimum", reason="the real Quick build runs once in the smallest desktop window")
+def test_quick_opens_sketch_then_updates_the_same_map(atlas_page):
+    """The map, a saved note and an open tab outlive both worker processes."""
+    from e2e.test_brief_describe_choices_flow import _describe
+
+    page = _describe(atlas_page)
+    page.locator('#create-step-build').click()
+    page.locator('#header-seed-input').fill('7')
+    page.locator('.create-make-option:has(#create-make-quick)').click()
+    with page.expect_response('**/api/generate') as submitted:
+        page.locator('#btn-generate-full').click()
+    assert submitted.value.ok and submitted.value.request.post_data_json['tier'] == 'quick'
+    strip = page.locator('#publication-strip')
+    expect(strip).to_contain_text('Refining to Quick', timeout=300_000)
+    expect(page.locator('#generation-modal')).to_be_hidden(timeout=60_000)
+    page.wait_for_function("""() => state.activeWorldData?.manifest?.resolved_config?.width === 360
+        && state.mapCatalog?.some(view => view.id === state.activeLayer)""", timeout=60_000)
+    first = page.evaluate("""() => {
+        window.firstMap = document.querySelector('#map-viewport');
+        const view = state.mapCatalog.find(v => v.id === state.activeLayer);
+        return [state.activeWorldId, view.id, view.resolution?.tiles?.revision, view.url];
+    }""")
+    expect(strip.get_by_role('button')).to_have_text('Keep Sketch')
+    for theme in ('light', 'dark'):
+        atlas_page.set_theme(theme)
+        assert strip.evaluate("""el => [el, ...el.children].every(n =>
+            n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1
+            && n.getBoundingClientRect().bottom <= innerHeight)""")
+    strip.get_by_role('button').click(trial=True)
+    assert page.evaluate("""async id => (await fetch('/api/worlds/' + id, {
+        method: 'PATCH', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({notes: 'Written while refining'})
+    })).ok""", first[0])
+    expect(strip).to_be_hidden(timeout=600_000)
+    assert page.evaluate("state.activeWorldData.manifest.resolved_config.width") == 720
+    assert page.evaluate("""([id, layer, revision, url]) => {
+        const view = state.mapCatalog.find(v => v.id === state.activeLayer);
+        return window.firstMap === document.querySelector('#map-viewport')
+          && state.activeWorldId === id && view.id === layer
+          && (view.url !== url || view.resolution?.tiles?.revision !== revision)
+          && state.activeWorldData.notes === 'Written while refining';
+    }""", first)
