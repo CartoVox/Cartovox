@@ -25,6 +25,17 @@ def _run(handle, action):
             handle.cancelled(exc, "stopped", "acknowledged")
             return
         raise AssertionError("missed cancel")
+    if action == "cancel-uncaught":
+        # A runner stopped before its own handler covers it: the next report
+        # after Cancel raises in the child and nothing in the runner catches
+        # it (REGION-CANCEL: a build cancelled while it was still set up).
+        deadline = time.monotonic() + 10
+        while not handle.stop_requested():
+            if time.monotonic() > deadline:
+                raise AssertionError("missed cancel")
+            time.sleep(.01)
+        handle.log("one more line")
+        raise AssertionError("the report after Cancel did not raise")
     handle.protect("writing")
     handle.registry.world_moved(handle.world_id, "renamed", handle.checkpoint.world_dir)
     handle.complete(Text("Finished in {seconds}s", seconds=1), outputs={"answer": 42})
@@ -213,3 +224,15 @@ def test_pause_reaches_spawned_writer_and_drains_before_retry(tmp_path, monkeypa
 
 def test_child_exit_after_map_handoff_leaves_map_open_and_retryable(tmp_path, monkeypatch):
     _check_interrupted_publication(tmp_path, monkeypatch, 'crash')
+
+
+def test_a_cancel_the_runner_does_not_catch_still_ends_cancelled():
+    """The page waiting on the job returns to where the author was only on
+    ``cancelled``; a cancel escaping the runner was recorded as ``failed``."""
+    registry = JobRegistry(gate=MemoryGate())
+    _start(registry, "cancel-uncaught")
+    _wait(registry, "cancel-uncaught", lambda row: row["progress"] == 25)
+    assert registry.request_cancel("cancel-uncaught")[1] == 200
+    job = _wait(registry, "cancel-uncaught")
+    assert job["status"] == "cancelled", (job["status"], job.get("error"))
+    assert not any("AssertionError" in line for line in job["logs"])

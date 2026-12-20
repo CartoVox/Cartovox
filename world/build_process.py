@@ -157,6 +157,12 @@ def _build(pipe, signals, runner, world_id, directory, held, revision, live):
         with allocation_scope(), world_goods(held), biomes, \
                 map_first(live, lambda: handle.checkpoint.world_dir, reporter=handle):
             runner(handle)
+    except GenerationCancelled as error:
+        # A runner that did not catch its own cancel (one stopped before its
+        # steps began) was cancelled, not failed: the page waiting on it goes
+        # back to where the author was instead of showing a failed build.
+        from .ui_text import Text
+        handle.cancelled(error, Text("Cancelled."), "[cancelled] The run stopped before it began.")
     except BaseException as error:
         from .ui_text import Text
         handle.fail(error, Text("Failed: {error}", error=str(error or type(error).__name__)))

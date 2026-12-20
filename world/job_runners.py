@@ -349,8 +349,46 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
 
 
 def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
+    try:
+        _build_generation_steps(handle, spec)
+    except GenerationCancelled as exc:
+        # Stopped while the build was still being set up: the brief composed,
+        # the manifest written, the first log lines sent. The child's first
+        # report after Cancel raises here, before the steps' own handler, and
+        # was recorded as a failed build that left its folder behind
+        # (REGION-CANCEL, 20 Dec 2026). It ends as any cancel does.
+        _cancelled_generation(handle, spec, exc)
+
+
+def _cancelled_generation(handle: JobHandle, spec: GenerationSpec,
+                          exc: GenerationCancelled) -> None:
+    """A cancelled build's folder goes, and the job says it was cancelled."""
+    from .manager import delete_world, rebuild_index
+    out_dir = spec.out_dir
+    _discard_live_fields(out_dir)
+    if spec.refinement_root is not None:
+        handle.cancelled(exc, Text("Cancelled."), str(exc))
+        return
+    # A new world is built in its own opaque folder. Move the incomplete
+    # folder to project-local trash so cancellation can never leave a
+    # half-world in the Library; a region world's host planet is deleted
+    # outright instead, however far it got, so it never shows in the Trash.
+    from .region_worlds import MANIFEST_KEY, remove_host
+    host = bool(spec.manifest_extras and MANIFEST_KEY in spec.manifest_extras)
+    if host:
+        remove_host(out_dir)
+        rebuild_index()
+    else:
+        delete_world(spec.world_id)
+    handle.cancelled(
+        exc, (Text("Cancelled safely; the unfinished planet was deleted") if host
+              else Text("Cancelled safely; incomplete files moved to trash")),
+        "[cancelled] The run stopped at a safe pipeline boundary.")
+
+
+def _build_generation_steps(handle: JobHandle, spec: GenerationSpec) -> None:
     from generate import build_world
-    from .manager import delete_world, rebuild_index, register_world
+    from .manager import rebuild_index, register_world
     from .manifest import ensure_manifest
 
     world_id = spec.world_id
@@ -662,25 +700,7 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         if not private:
             warm_in_background(os.path.basename(out_dir), out_dir)
     except GenerationCancelled as exc:
-        _discard_live_fields(out_dir)
-        if private:
-            handle.cancelled(exc, Text("Cancelled."), str(exc))
-            return
-        # A new world is built in its own opaque folder. Move the incomplete
-        # folder to project-local trash so cancellation can never leave a
-        # half-world in the Library; a region world's host planet is deleted
-        # outright instead, however far it got, so it never shows in the Trash.
-        from .region_worlds import MANIFEST_KEY, remove_host
-        host = bool(spec.manifest_extras and MANIFEST_KEY in spec.manifest_extras)
-        if host:
-            remove_host(out_dir)
-            rebuild_index()
-        else:
-            delete_world(world_id)
-        handle.cancelled(
-            exc, (Text("Cancelled safely; the unfinished planet was deleted") if host
-                  else Text("Cancelled safely; incomplete files moved to trash")),
-            "[cancelled] The run stopped at a safe pipeline boundary.")
+        _cancelled_generation(handle, spec, exc)
     except Exception as exc:
         _discard_live_fields(out_dir)
         if not private and os.path.isdir(out_dir):
