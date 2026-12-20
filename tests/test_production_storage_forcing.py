@@ -149,3 +149,17 @@ def test_bridge_rejects_mismatched_or_missing_native_sources(mode):
         hyd.runoff_seasonal_mm[0, 0, 0] = 1.
     with pytest.raises(ValueError):
         prepare_hydrology_storage_cycle(geometry, hyd)
+
+
+def test_only_potential_lake_cells_need_penman_but_runoff_still_comes_from_everywhere():
+    _, hyd, geometry = production(seasonal=True)
+    cells = geometry.hierarchy.owner > 0
+    assert cells.any() and (geometry.land & ~cells).any()
+    for season in hyd.climate.seasons.values():
+        season["wind_u"], season["wind_v"] = np.indices(cells.shape, dtype=np.float32)
+    full = prepare_hydrology_storage_cycle(geometry, hyd)
+    trial = prepare_hydrology_storage_cycle(geometry, hyd, evaporation_cells=cells)
+    for step, reference in zip(trial.steps, full.steps):
+        for key, values in reference.items():
+            expected = np.where(cells, values, 0.) if key == "evaporation_m" else values
+            np.testing.assert_array_equal(step[key], expected)

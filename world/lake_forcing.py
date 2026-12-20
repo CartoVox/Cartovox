@@ -178,7 +178,8 @@ def prepare_storage_cycle(geometry, *, season_names, season_weights,
                         else 'rain-plus-shared-degree-day-snowmelt')
 
 
-def prepare_hydrology_storage_cycle(geometry, hydrology, *, steps_per_season=1) -> StorageCycle:
+def prepare_hydrology_storage_cycle(geometry, hydrology, *, steps_per_season=1,
+                                    evaporation_cells=None) -> StorageCycle:
     """Bridge actual production sources to the finite storage integration.
 
     Requires the same native terrain/land/cell metric and the actual model2
@@ -216,7 +217,7 @@ def prepare_hydrology_storage_cycle(geometry, hydrology, *, steps_per_season=1) 
         if not np.array_equal(weights, hydrology.discharge_season_weights):
             raise ValueError('Production runoff and climate durations disagree')
         open_water = lake_evaporation(hydrology.g, hydrology.cfg, climate, names, rain,
-                                      temperature)
+                                      temperature, cells=evaporation_cells)
     else:
         open_water = None
         if names != ('annual',):
@@ -274,24 +275,32 @@ def prepare_hydrology_storage_cycle(geometry, hydrology, *, steps_per_season=1) 
         open_water_mm_year=open_water)
 
 
-def lake_evaporation(grid, cfg, climate, names, rain, temperature):
-    """Each season's open-water evaporation as mm a year, on the whole grid.
+def lake_evaporation(grid, cfg, climate, names, rain, temperature, *, cells=None):
+    """Each season's open-water evaporation as mm a year.
+
+    When supplied, evaluate only on ``cells`` and return zero elsewhere.
 
     The season's sunlight and the solved surface wind (a calm 3.5 m/s where
     a season carries none) feed :func:`open_water_evaporation`.
     """
     from .soil_water import season_insolation
     seasons = climate.seasons
-    everywhere = np.ones(np.shape(rain)[1:], dtype=bool)
+    shape = np.shape(rain)
+    if cells is None:
+        cells = np.ones(shape[1:], dtype=bool)
+    else:
+        cells = np.asarray(cells, dtype=bool).reshape(shape[1:])
     declination = [float(seasons[name].get('declination_deg', 0.0)) for name in names]
-    insolation = season_insolation(grid, cfg, climate, declination, everywhere)
-    insolation = insolation.reshape(np.shape(rain))
+    insolation = season_insolation(grid, cfg, climate, declination, cells)
     wind = np.stack([
-        np.hypot(np.asarray(seasons[name]['wind_u'], dtype=float),
-                 np.asarray(seasons[name]['wind_v'], dtype=float))
+        np.hypot(np.asarray(seasons[name]['wind_u'])[cells].astype(float),
+                 np.asarray(seasons[name]['wind_v'])[cells].astype(float))
         if 'wind_u' in seasons[name] and 'wind_v' in seasons[name]
-        else np.full(np.shape(rain)[1:], DEFAULT_WIND_MS)
+        else np.full(insolation.shape[1:], DEFAULT_WIND_MS)
         for name in names])
     year = float(cfg.year_length_days) * float(cfg.day_length_hours) * 3600.
-    return open_water_evaporation(insolation, temperature, rain, wind, year,
-                                  float(getattr(cfg, 'surface_pressure_bar', 1.0)))
+    result = np.zeros(shape, dtype=float)
+    result[:, cells] = open_water_evaporation(
+        insolation, temperature[:, cells], rain[:, cells], wind, year,
+        float(getattr(cfg, 'surface_pressure_bar', 1.0)))
+    return result

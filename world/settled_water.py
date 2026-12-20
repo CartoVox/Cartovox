@@ -941,7 +941,11 @@ def _settle(hydrology, paved, *, footprint=None):
         swing_seed=int(getattr(cfg, "seed", 0)))
     sources = (hydrology if not (flooded.any() or raised.any())
                else _RoutingSources(hydrology, water_land, ground))
-    cycle = prepare_hydrology_storage_cycle(geometry, sources, steps_per_season=1)
+    # Runoff can arrive from anywhere, but evaporation is charged only to
+    # wet surface. The hierarchy already identifies every possible wet cell
+    # (including merged and authored pools) before we do the Penman solve.
+    cycle = prepare_hydrology_storage_cycle(
+        geometry, sources, evaporation_cells=geometry.hierarchy.owner > 0)
     authored_fills = getattr(hydrology, "authored_lake_fills", None)
     held_levels = (levels_for_ground(g, geometry.hierarchy, ground, authored_fills)
                    if authored_fills else None)
