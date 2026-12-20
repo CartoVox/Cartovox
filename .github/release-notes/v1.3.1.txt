@@ -32,6 +32,9 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - A world can now hold up to 25,000 hotspots instead of 200.
 - Shaded Atlas: close-up mountains no longer show a faint polygon pattern, and crests and spurs are sharper.
 - The frame meter (F8) shows times under a millisecond to two decimals.
+- Submaps on the World map: open any continent or region map you have built straight from the task strip.
+- Tool sheet: see every World-map tool at once, grouped like the task strip, from the strip or the command palette.
+- Lexicon: "Rename generated names with this tongue" redraws every generated name in a tongue with its current words after a preview, and never touches names you chose.
 - Empire Builder (thanks gibbothicus): grow slime-mold empires on any part of your world from the map's right-click menu, then save the run as Compendium pages and map pins.
 - Slope Detail Curve (thanks gibbothicus): on flat worlds and ringworlds, Tools › Closer maps › Slope detail rebuilds the map with finer ground where it is steep, keeps the usual fine terrain texture, carves tapering valleys along the winding rivers, and keeps the previous version for a one-click swap back.
 - Rearrange the workspace (thanks gibbothicus): move the World map's task strip, key, view controls and toolbar along the top or bottom of the map with F9, from Settings › Customise or the command palette. Your layout is kept across worlds and restarts, and Reset to default layout puts everything back.
