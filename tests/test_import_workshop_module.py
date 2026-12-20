@@ -944,7 +944,7 @@ def test_each_guide_card_says_what_was_read_or_why_not():
     html = result["html"]
     koppen = html[html.index('data-import-guide-row="koppen"'):html.index('data-import-guide-row="biome"')]
     assert 'data-guide-state="read"' in koppen
-    assert "<strong data-i18n=\"Added\">Added</strong> zones.png · 9 KB · 1,440 × 720 px" in koppen
+    assert "<b data-i18n=\"Added\">Added</b> zones.png · 9 KB · 1,440 × 720 px" in koppen
     assert "Read 2 Köppen zones: BWh 60%, Cfb 38%; 2% not recognised." in koppen
     assert 'src="data:image/png;base64,ZZZZ"' in koppen
     assert 'role="status"' in koppen

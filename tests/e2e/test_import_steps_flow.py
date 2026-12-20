@@ -206,6 +206,8 @@ def test_the_review_is_named_pages_and_guides_say_what_they_read(atlas_page, tmp
     status = card.locator("[data-import-guide-status]")
     assert status.get_attribute("role") == "status"
     assert "Added zones.png" in status.inner_text()
+    facts = card.locator("[data-guide-facts]")
+    assert facts.is_visible() and "PNG" in facts.inner_text() and "Conflicts" in facts.inner_text()
     assert "1,440 × 720 px" in status.inner_text()
     assert "Köppen zones" in status.inner_text() and "not recognised" in status.inner_text()
     assert card.locator("img[data-import-guide-picture]").is_visible()

@@ -1610,7 +1610,7 @@
         }
         const notes = (read.notes || []).map(note => `<li>${escapeHtml(note)}</li>`).join('');
         return `<div class="import-guide-status is-read" data-import-guide-status role="status">
-            <p data-no-hints><strong data-i18n="Added">Added</strong> ${escapeHtml(facts)}</p>
+            <p><b data-i18n="Added">Added</b> ${escapeHtml(facts)}</p>
             <p>${detail}</p>
             ${notes ? `<ul class="import-guide-notes">${notes}</ul>` : ''}
           </div>`;
@@ -1652,7 +1652,7 @@
                 <p>${escapeHtml(t(card.changes))}</p>
               </header>
               ${guideStatus(kind, chosen, read, error)}
-              ${chosen ? `<p class="side-note">${escapeHtml([
+              ${chosen ? `<p class="side-note" data-keep-note data-guide-facts>${escapeHtml([
                 chosen.name.split('.').at(-1).toUpperCase(), t('Same area, same sheet.'),
                 extent && formatPixels(extent), t('Conflicts') + ' · ' + conflicts,
               ].filter(Boolean).join(' · '))}</p>` : ''}
@@ -2581,7 +2581,7 @@
           </div>
           </div>
           </div>
-          <small data-coast-reminder class="side-note" ${confirmed ? '' : 'hidden'} data-i18n="Changing the map or its coastline requires confirmation again.">Changing the map or its coastline requires confirmation again.</small>
+          <small data-coast-reminder data-keep-note class="side-note" ${confirmed ? '' : 'hidden'} data-i18n="Changing the map or its coastline requires confirmation again.">Changing the map or its coastline requires confirmation again.</small>
           <!-- Page 3, guide layers: a card per kind, each saying how its
                file is read before it is chosen and what was read after. -->
           <div class="import-review-layout import-page" data-import-page="guides">
