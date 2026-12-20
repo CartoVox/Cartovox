@@ -30,7 +30,7 @@
       const syncMapOverlays = context.syncMapOverlays || (() => {});
       const loadAtlasPlates = context.loadAtlasPlates || (() => {});
       const loadGallery = context.loadGallery || (() => {});
-      const fitAtlasPlate = context.fitAtlasPlate || (() => {});
+      const relayoutAtlasPlate = context.relayoutAtlasPlate || (() => {});
       const loadTravelLab = context.loadTravelLab || (() => {});
       const loadCampaigns = context.loadCampaigns || (() => {});
       const loadHistoricalMap = context.loadHistoricalMap || (() => {});
@@ -128,7 +128,7 @@
         }
         if (tabId === 'atlas') {
           loadAtlasPlates();
-          schedule(fitAtlasPlate, 80);
+          schedule(relayoutAtlasPlate, 80);
         }
         if (tabId === 'travel') loadTravelLab({ suggest: true });
         if (tabId === 'campaign') loadCampaigns();

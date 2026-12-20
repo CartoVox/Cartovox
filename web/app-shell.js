@@ -55,7 +55,7 @@
           renderCapabilityTour: actions.renderCapabilityTour,
           syncMapOverlays: actions.syncMapOverlays,
           loadAtlasPlates: actions.loadAtlasPlates,
-          fitAtlasPlate: actions.fitAtlasPlate,
+          relayoutAtlasPlate: actions.relayoutAtlasPlate,
           loadTravelLab: actions.loadTravelLab,
           loadCampaigns: actions.loadCampaigns,
           loadHistoricalMap: actions.loadHistoricalMap,

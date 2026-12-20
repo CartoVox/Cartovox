@@ -288,6 +288,10 @@
         return services.atlasPlateBrowserDomain.fit();
       }
 
+      function relayoutAtlasPlate() {
+        return services.atlasPlateBrowserDomain.relayout();
+      }
+
       function setupAtlasViewer() {
         return services.atlasPlateBrowserDomain.init();
       }
@@ -317,6 +321,7 @@
         loadAtlasPlates,
         refreshAtlasLabels,
         fitAtlasPlate,
+        relayoutAtlasPlate,
         setupAtlasViewer,
       };
     }

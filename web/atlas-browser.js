@@ -1426,6 +1426,13 @@
       detail?.layout(zoom, fit);
     }
 
+    /* The Atlas is on screen again (a return from another workspace): the
+       stage has its size back. A plate at Fit follows it; a reader's own
+       zoom and place on the plate stay, as a redraw keeps them. */
+    function relayoutAtlasPlate() {
+      applyAtlasZoom();
+    }
+
     function fitAtlasPlate() {
       atlasView.zoom = 0;
       applyAtlasZoom();
@@ -1727,6 +1734,7 @@
       redrawPlates: redrawAtlasPlates,
       armPlateRectangle: () => armRectangle('plate'),
       fit: fitAtlasPlate,
+      relayout: relayoutAtlasPlate,
       show: showAtlasPlate,
       renderDeferredCard: renderAtlasDeferredCard,
       renderMissingVariantCard: renderMissingAtlasVariantCard,

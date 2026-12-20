@@ -117,13 +117,19 @@ def test_redraw_only_this_plate_keeps_lettering_and_zoom(atlas_page):
     atlas_page.open_workspace('world', 'atlas')
     page.get_by_role('button', name='No labels', exact=True).click()
     expect(page.locator('#atlas-sheet-status')).to_contain_text('No labels · Needs refresh.')
-    image = page.locator('#atlas-plate-img')
     page.wait_for_function("""() => {
         const image = document.getElementById('atlas-plate-img');
         return image.complete && image.naturalWidth && image.src.includes('unlabelled');
     }""")
-    page.locator('#atlas-zoom-in').click()
-    width = image.evaluate('node => node.style.width')
+    # The stamped plate is 192 px wide, so Fit already sits at the 300% cap
+    # and Zoom in has nowhere to go: the view stayed at Fit, which rightly
+    # re-fits the redrawn plate (taller than the stamp). Zoom out is a zoom
+    # of the reader's own at every window size; the readout is its level.
+    zoom = page.locator('#atlas-zoom-label')
+    fitted = zoom.text_content()
+    page.locator('#atlas-zoom-out').click()
+    expect(zoom).not_to_have_text(fitted)
+    level = zoom.text_content()
     with page.expect_response(lambda r: '/atlas/render-variants' in r.url) as started:
         page.locator('#atlas-sheet-redraw').click()
     assert started.value.request.post_data_json['plates'] == ['00-world']
@@ -134,4 +140,4 @@ def test_redraw_only_this_plate_keeps_lettering_and_zoom(atlas_page):
     atlas_page.open_workspace('world', 'atlas')
     expect(page.locator('#atlas-sheet-status')).to_contain_text('No labels · Current.')
     expect(page.locator('#atlas-sheet-redraw')).to_be_hidden()
-    assert image.evaluate('node => node.style.width') == width
+    expect(zoom).to_have_text(level)

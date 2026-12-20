@@ -7306,7 +7306,10 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 
 @layer overrides {
-  #create-stage-describe > #create-earth-card:not([hidden]) ~ * { display: none; }
+  /* The Earth card stands in for the brief below it: its rows give up
+     their height so the card's own scroll reaches the build buttons.
+     #app outranks the restyled .brief-entry-choices row further down. */
+  #app #create-stage-describe > #create-earth-card:not([hidden]) ~ * { display: none; }
 }
 
 @layer components {

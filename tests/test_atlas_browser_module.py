@@ -129,6 +129,7 @@ def test_app_commands_use_injected_controllers():
         ('loadAtlasPlates', 'load', []),
         ('refreshAtlasLabels', 'refreshLabels', []),
         ('fitAtlasPlate', 'fit', []),
+        ('relayoutAtlasPlate', 'relayout', []),
         ('setupAtlasViewer', 'init', []),
     ])
 
