@@ -70,7 +70,18 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - City builder: a Showcase of four finished cities (Porto Lumen, Marrowford, Highcairn, Skelvik). Look them over from the Studios menu and open a copy to make your own.
 - City builder: About this city. Give your city a few lines of description; it is saved with the city and travels with its exports and shares.
 
+- Add Enochian in one click from the Lexicon or Create: John Dee's angelic language with 824 words, Dee's own English for each, pronunciations you can hear, and names that sound Enochian.
+- City builder: a lake with "Allow docks", or a painted coast, gets a docks quarter: a quay with jetties and boats, warehouses and docks blocks, following the lake when you move it.
+
 ## Fixes
+- City builder: streets and country roads no longer cross a painted lake; they bridge a narrow crossing, go round, or stop at the shore.
+- City builder: great houses and temples are fitted to their plot and never stand on a street; the lake panel opens away from the selected water.
+- City builder: the status line no longer stays on "Filling districts" after a change.
+- Render Studio stays usable in a small window at large text: the panel scrolls and each task keeps room to work.
+- Split view's map menu shows every map name in full, and the Split view card is translated.
+- The direct vector editor shows layer names and its own made-up names (Coastline 2, River 3) in your language.
+- Measure on continent and region maps now closes with a × in its header, like the World map's; Esc still works.
+- Tab no longer stops on an invisible resize handle in the tilted view and other editor windows.
 - Small dark squares no longer appear on paved squares on sloping ground in the isometric city.
 - Hovering a tool in the City Builder, Scene Studio, Tabletop or Empire Builder now shows what it does and its shortcut, in the same tooltip as the rest of the app.
 - Make now looks like the rest of CartoVox: the Library's page width and ruled headings, the app's type sizes, and its one selected style.
