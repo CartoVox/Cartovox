@@ -3562,9 +3562,36 @@ function renderCellInspectorData(info) {
   `;
 }
 
+let _fpsSince = performance.now();
+let _fpsFrames = 0;
+let _fpsShown = true;
+window.addEventListener("keydown", (e) => {
+  if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+    e.preventDefault();
+    _fpsShown = !_fpsShown;
+    const el = document.getElementById("sim-fps-readout");
+    if (el) el.style.display = _fpsShown ? "" : "none";
+  }
+});
+
 function loop() {
+  const t0 = performance.now();
   stepCameraAnim();
   render();
+  _fpsFrames += 1;
+  const elapsed = t0 - _fpsSince;
+  if (elapsed >= 500) {
+    if (_fpsShown) {
+      const el = document.getElementById("sim-fps-readout");
+      if (el) {
+        const fps = Math.round((_fpsFrames * 1000) / elapsed);
+        const avgMs = elapsed / Math.max(1, _fpsFrames);
+        el.textContent = `${fps} FPS · ${avgMs.toFixed(2)} ms`;
+      }
+    }
+    _fpsSince = t0;
+    _fpsFrames = 0;
+  }
   requestAnimationFrame(loop);
 }
 
