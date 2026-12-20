@@ -18,7 +18,7 @@
   const YIELDING_KINDS = new Set(['atlas_deferred', 'atlas_variants']);
   const yieldsToAuthor = kind => YIELDING_KINDS.has(String(kind || ''));
   const OPERATIONS = Object.freeze({
-    generation: ['Building your world', 'Your world is ready', 'The world could not be built', 'Build stopped'],
+    generation: ['Building your world', 'Map saved', 'The world could not be built', 'Build stopped'],
     city_plans: ['Drawing city plans', 'City plans ready', 'City drawing failed', 'City drawing stopped'],
     resimulate: ['Rebuilding the world', 'World rebuilt', 'The rebuild failed', 'Rebuild stopped'],
     version_update: ['Updating to this version', 'World updated', 'Update failed', 'Update stopped'],

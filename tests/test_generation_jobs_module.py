@@ -253,14 +253,15 @@ def test_a_dismissed_finished_notice_stays_dismissed_across_a_reload():
         return (async () => {
           await controller.restore();
           const shownAfterReload = !ids['generation-dock'].classList.contains('hidden');
+          const title = ids['dock-title'].textContent;
           listeners['btn-dock-dismiss']();
           const remembered = memory.get('cartovox.lastJob') ?? null;
           await controller.restore();
           const shownAgain = !ids['generation-dock'].classList.contains('hidden');
-          return {shownAfterReload, remembered, shownAgain};
+          return {shownAfterReload, remembered, shownAgain, title};
         })();
     """)
-    assert result == {"shownAfterReload": True, "remembered": None, "shownAgain": False}
+    assert result == {"shownAfterReload": True, "remembered": None, "shownAgain": False, "title": "Map saved"}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
