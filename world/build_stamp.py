@@ -695,7 +695,7 @@ GENERATOR_CHANGES = (
     (250, "CartoVox 1.3.1",
      "Faster builds: the first rough climate is solved more briefly, so rivers and coasts may shift slightly."),
     (251, "CartoVox 1.3.1",
-     "Faster climate simulation carries moisture on a smaller grid for large worlds. Rain still follows the detailed relief. Rivers and lakes may shift."),
+     "Large worlds move moisture on a smaller grid. Rain follows detailed terrain. Rivers and lakes may shift."),
     (252, "CartoVox 1.3.1",
      "Faster builds: lake and river passes run compiled; maps are unchanged, canopy differs only in its last digit."),
     (253, "CartoVox 1.3.1",
