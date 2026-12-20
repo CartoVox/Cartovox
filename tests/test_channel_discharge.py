@@ -665,3 +665,14 @@ def test_a_lake_draining_its_own_storage_closes_its_budget():
               "seepage": 162834298.272, "outflow": 3212383754.453, "storage_change": -4042449497.5}
     assert _budget_closes(budget)
     assert not _budget_closes(budget | {"outflow": 3212383754.453 + 1e5})
+
+
+def test_reach_medians_keep_missing_samples_and_half_cell_ties():
+    from world.hydrology import _reach_median
+    rng = np.random.default_rng(702)
+    for n in (1, 2, 3, 4, 17, 32, 33, 98):
+        a = rng.standard_normal(n)
+        assert _reach_median(a) == np.nanmedian(a)
+        if n > 1:
+            a[0] = np.nan
+            assert _reach_median(a) == np.nanmedian(a)

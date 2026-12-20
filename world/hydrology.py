@@ -287,6 +287,26 @@ def meandering_sinuosity(slope, mean_m3s, confinement, maturity):
     return 1.15 + 0.85 * low * size * room * (0.6 + 0.4 * float(maturity))
 
 
+def _reach_median(sample):
+    """nanmedian on short, 1-D channel samples, usually one or two cells.
+
+    Keep long reaches and missing observations on NumPy's general path.
+    Sorting a tiny vector avoids setting up a nan-reduction and a partition
+    for each measurement at each junction.
+    """
+    n = sample.size
+    if n == 1:
+        return float(sample[0])
+    if 1 < n <= 32:
+        ordered = np.sort(sample)
+        if not np.isnan(ordered[-1]):
+            mid = n // 2
+            if n % 2:
+                return float(ordered[mid])
+            return (float(ordered[mid - 1]) + float(ordered[mid])) / 2
+    return float(np.nanmedian(sample))
+
+
 def own_paths(reaches):
     """Each reach's own cells, by id: its path without the confluence it ends
     at, and a delta arm's without the trunk's branch cell it leaves from.
@@ -1826,6 +1846,9 @@ class Hydrology:
             self.elev, self.land, float(g.dlat_km), wraps_x=True, wraps_y=False
         ).reshape(-1)
 
+        maturity = float(np.clip(
+            np.log1p(float(cfg.landscape_erosional_age_myr)) / np.log(81.0),
+            0.0, 1.0))
         for reach in reaches:
             path = full_path = np.asarray(reach["path"], dtype=np.int64)
             if reach.get("distributary_of") is not None:
@@ -1841,14 +1864,14 @@ class Hydrology:
             mean_q = float(np.nanmax(q_mean[flow]))
             minimum_q = float(np.nanmin(q_min[flow]))
             peak_q = float(np.nanmax(q_peak[flow]))
-            slope = float(np.nanmedian(np.maximum(slope_field[sample], 0.0)))
+            slope = _reach_median(np.maximum(slope_field[sample], 0.0))
             variability = peak_q / max(mean_q, 1e-6)
             permanence = minimum_q / max(mean_q, 1e-6)
-            valley_cells = float(np.nanmedian(valley_w_cells[sample]))
+            valley_cells = _reach_median(valley_w_cells[sample])
             valley_km = valley_cells * float(g.dlat_km)
+            ice = _reach_median(glacial[sample] / max_glacial)
             base_conf = float(np.clip(
-                0.18 + 18.0 * slope + 0.28 * np.nanmedian(
-                    glacial[sample] / max_glacial), 0.0, 1.0))
+                0.18 + 18.0 * slope + 0.28 * ice, 0.0, 1.0))
             if slope > 0.010 or base_conf > 0.78:
                 # Steep or glacially confined valleys stay strictly neutral.
                 confinement = base_conf
@@ -1860,15 +1883,12 @@ class Hydrology:
             sediment = float(np.clip(
                 float(cfg.sediment_supply_scale)
                 * (0.18 + 12.0 * slope
-                   + 0.42 * np.nanmedian(glacial[sample] / max_glacial)),
+                   + 0.42 * ice),
                 0.0, 1.0))
             cohesion = float(np.clip(
                 float(cfg.bank_cohesion_scale)
-                * (0.28 + 3.2 * np.nanmedian(vegetation[sample])
-                   + 0.22 * (1.0 - np.nanmedian(permeability[sample]))),
-                0.0, 1.0))
-            maturity = float(np.clip(
-                np.log1p(float(cfg.landscape_erosional_age_myr)) / np.log(81.0),
+                * (0.28 + 3.2 * _reach_median(vegetation[sample])
+                   + 0.22 * (1.0 - _reach_median(permeability[sample]))),
                 0.0, 1.0))
             # A braided reach: a flood season (peak well above the mean), a
             # channel steep enough for its flood to braid its bed, and more
