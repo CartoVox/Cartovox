@@ -238,7 +238,7 @@
       const tasks = node('map-tasks');
       const all = node('map-all-layers');
       const library = node('generated-map-library');
-      const scroll = [0, 0];
+      const scroll = [0, null];
       let questions = false;
       function syncMode() {
         const next = tasks.open && !tasks.hidden;
@@ -250,7 +250,10 @@
         if (!questions) scroll[0] = library.scrollTop;
         questions = next;
         library.classList.toggle('choosing-layer', next);
-        library.scrollTop = scroll[Number(next)];
+        // Enter the questions at the first choice. On a short desk the
+        // title and file actions alone can fill the entire scrollport.
+        const header = library.querySelector?.('.map-browser-summary');
+        library.scrollTop = scroll[Number(next)] ?? header?.offsetHeight ?? 0;
       }
       if (all?.setAttribute && library && tasks) {
         const search = node('map-discovery');

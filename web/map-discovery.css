@@ -5,14 +5,19 @@
    settings launcher it borrows its look from shows only its icon. */
 #rail-search span { display: inline; }
 #app #tab-studio #generated-map-library .map-view-copy {
-  display: flex; align-items: start; gap: var(--space-2); width: 100%;
+  display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-1); width: 100%;
 }
 #app #tab-studio #active-map-view-title {
-  flex: 1; min-width: 0; white-space: normal; overflow: visible;
+  flex: 1 1 6em; min-width: 0; white-space: normal; overflow: visible;
   text-overflow: clip; overflow-wrap: anywhere;
 }
+/* Let Key take the next line before the layer name breaks into letters.
+   Keep collapse, placement and close together beside the title. */
+#app #tab-studio #generated-map-library #map-key-toggle {
+  order: 1; margin-left: 0; min-height: var(--control-h-sm);
+}
 #app #tab-studio #btn-favourite-map {
-  flex: none; width: 28px; height: 28px; min-height: 28px; padding: 0;
+  flex: none; width: var(--control-h-sm); height: var(--control-h-sm); min-height: var(--control-h-sm); padding: 0;
   font-size: 18px;
 }
 #app #tab-studio #generated-map-library .map-browser-actions { flex-wrap: wrap; }
@@ -35,7 +40,9 @@
 #map-layer-search::placeholder { color: var(--dock-ink-2); opacity: 1; }
 #map-layer-search:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: 1px; }
 .map-discovery-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.map-discovery-actions [data-map-list] { flex: 1; }
+#app #tab-studio #generated-map-library .map-discovery-actions [data-map-list] {
+  flex: 1 1 auto; height: auto; min-height: var(--control-h-sm); padding-inline: var(--space-1);
+}
 #map-discovery [aria-pressed="true"], #btn-favourite-map[aria-pressed="true"] {
   color: var(--dock-accent-hi); background: var(--dock-accent-dim);
 }

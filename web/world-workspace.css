@@ -1267,7 +1267,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 /* Categories: an even two-column set, same height, tone not frames. */
 :where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-bar {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
   gap: 2px;
   margin: 0;
   padding: 0 14px var(--space-2);
@@ -1288,6 +1288,10 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   color: var(--dock-ink-2);
   text-align: left;
   white-space: normal;
+}
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-count {
+  white-space: nowrap;
+  flex: none;
 }
 :where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-btn:hover {
   background: var(--dock-bg-hover);

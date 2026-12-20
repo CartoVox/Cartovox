@@ -260,3 +260,27 @@ def test_recycled_rain_explains_itself_and_traces_its_moisture(atlas_page):
     page.locator("#cell-why-run").click()
     page.locator("#cell-why .cell-why-block").first.wait_for(state="visible", timeout=60_000)
     expect(page.locator("[data-cell-rain-source]")).to_have_count(0)
+
+
+@pytest.mark.viewports("minimum", "desktop", reason="Keep the translated layer header and first question readable")
+def test_scaled_layer_questions_start_in_view_and_return_to_the_list(atlas_page):
+    page = atlas_page.page
+    page.set_viewport_size(dict(width=960, height=640) if atlas_page.viewport["name"] == "minimum"
+                           else dict(width=1440, height=900))
+    atlas_page.open_fixture_world()
+    atlas_page.wait_for_map_ready()
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de', textScale:1.25, motion:'reduced'}})")
+    atlas_page.open_map_library()
+    drawer = page.locator("#generated-map-library")
+    title = drawer.locator("#active-map-view-title")
+    expect(title).to_contain_text("Relief")
+    assert title.evaluate("e => e.offsetHeight <= 2 * parseFloat(getComputedStyle(e).lineHeight) + 1")
+    layer = page.evaluate("state.activeLayer")
+    saved = drawer.evaluate("e => { e.scrollTop = 600; return e.scrollTop }")
+    _not_clipped(page, "#map-discovery")
+    page.locator("#map-tasks > summary").click()
+    _wait_until_in_view(page, "#map-task-row [data-map-task]")
+    page.locator('[data-map-task="climate"]').click()
+    page.locator("#map-all-layers").click()
+    assert drawer.evaluate("e => e.scrollTop") == saved
+    assert page.evaluate("state.activeLayer") == layer
