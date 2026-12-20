@@ -4790,7 +4790,7 @@ function buildCommitPinBuckets() {
   const capitals = (sim.settlements || [])
     .filter((t) => t.archetype === "planned_capital")
     .map((t) => {
-      const en = empNameById.get(t.empireId) || "Empire";
+      const en = empNameById.get(t.empireId) || uiText("Empire");
       return {
         name: t.name,
         kind: "capital",
@@ -4809,7 +4809,7 @@ function buildCommitPinBuckets() {
   const prov = (sim.settlements || [])
     .filter((t) => t.isProvincialCapital && t.archetype !== "planned_capital")
     .map((t) => {
-      const en = empNameById.get(t.empireId) || "Empire";
+      const en = empNameById.get(t.empireId) || uiText("Empire");
       return {
         name: t.name,
         kind: "provincial_capital",
@@ -4828,7 +4828,7 @@ function buildCommitPinBuckets() {
   const pois = (sim.pois || [])
     .filter((p) => p.status === "completed")
     .map((p) => {
-      const en = empNameById.get(p.empId) || "Empire";
+      const en = empNameById.get(p.empId) || uiText("Empire");
       const ll = (Number.isFinite(p.lat) && Number.isFinite(p.lon)) ? { lat: p.lat, lon: p.lon } : pxToLatLon(sim, p.x, p.y);
       const pMeta = POI_TYPES[p.type] || { name: p.type || "Wonder" };
       return {
@@ -4869,7 +4869,7 @@ function buildCommitPinBuckets() {
   const towns = (sim.settlements || [])
     .filter((t) => t.archetype !== "planned_capital" && !t.isProvincialCapital && (t.population || 0) >= 5000)
     .map((t) => {
-      const en = empNameById.get(t.empireId) || "Empire";
+      const en = empNameById.get(t.empireId) || uiText("Empire");
       const archName = ARCHETYPE_META[t.archetype]?.name ? uiText(ARCHETYPE_META[t.archetype].name) : (t.archetype || uiText("Town"));
       return {
         name: t.name,
@@ -4921,15 +4921,14 @@ function refreshCommitModalCounts() {
 
   const existing = state.vaultMeta?.existing_pins || 0;
   const maxPins = state.vaultMeta?.max_pins || 200;
-  const rawSlug = String($("commit-title-input")?.value || "")
-    .toLowerCase()
-    .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9_-]+/g, "-")
-    .replace(/-{2,}/g, "-")
-    .replace(/^[-_]+|[-_]+$/g, "")
-    .slice(0, 56)
-    .replace(/^[-_]+|[-_]+$/g, "") || "vault-run";
-  const existingVault = (state.vaultMeta?.vaults || []).find((v) => v.run_slug === rawSlug);
+  // Match the Compendium's Unicode slug. The original title also covers
+  // device names and other stems the server makes safe for Windows.
+  const title = String($("commit-title-input")?.value || "").trim().normalize("NFC");
+  const stem = title.toLowerCase().normalize("NFC")
+    .replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/-+/g, "-").replace(/^[-_]+|[-_]+$/g, "");
+  const slug = Array.from(stem).slice(0, 56).join("").replace(/[-_]+$/g, "");
+  const existingVault = (state.vaultMeta?.vaults || []).find(v =>
+    v.run_slug === slug || v.run_title?.normalize("NFC") === title);
   const replacedPins = existingVault ? (Number(existingVault.pin_count) || 0) : 0;
   const totalAfter = Math.max(0, existing - replacedPins) + selected.length;
   const budgetEl = $("commit-pin-budget");
@@ -5035,7 +5034,7 @@ async function executeCommitToWorld() {
       reign_history: e.reignHistory || [],
       pop: totPop,
       towns: ownTowns.length,
-      capital_name: capTown?.name || "Capital",
+      capital_name: capTown?.name || uiText("Capital"),
     };
   });
 
@@ -5052,6 +5051,7 @@ async function executeCommitToWorld() {
   });
 
   const payload = {
+    language: interfaceLanguage(),
     run_title: runTitle,
     region_label: regionLabel,
     map_id: mapId,
@@ -5063,7 +5063,10 @@ async function executeCommitToWorld() {
     },
     empires,
     events,
-    pins: selectedPins,
+    pins: selectedPins.map(pin => ({
+      ...pin,
+      archetype_name: (pin.kind === "poi" ? POI_TYPES : ARCHETYPE_META)[pin.archetype]?.name,
+    })),
   };
 
   if (btn) btn.disabled = true;

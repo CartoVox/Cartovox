@@ -1,4 +1,4 @@
-"""Read-only regional data endpoints for the Hybrid Slime Mold Empire Builder.
+"""Regional data and Compendium pages for the Empire Builder.
 
 Exposes two lightweight world_read routes:
 - ``GET /api/worlds/{world_id}/empire-overview``: downsampled world minimap
@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import base64
 import datetime
+import hashlib
 import io
 import json
 import math
 import os
 import re
 import shutil
+import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -1340,20 +1342,38 @@ def get_empire_region(
     })
 
 
-_SAFE_FILE_RE = re.compile(r"[^a-zA-Z0-9 _()-]+")
-_SAFE_SLUG_RE = re.compile(r"[^a-zA-Z0-9_-]+")
-
-
 def _safe_filename(text: Any, fallback: str = "Entry", limit: int = 72) -> str:
-    cleaned = _SAFE_FILE_RE.sub("-", str(text or "")).strip(" .-")
-    cleaned = re.sub(r"\s+", " ", cleaned)[:limit].strip(" .-")
-    return cleaned or fallback
+    from world.windows_safe import windows_safe_name
+    title = unicodedata.normalize("NFC", str(text or ""))
+    cleaned = re.sub(r"[^\w ()-]+", "-", title).strip(" .-")
+    return windows_safe_name(re.sub(r" +", " ", cleaned)[:limit].strip(" .-") or fallback)
 
 
-def _safe_slug(text: Any, fallback: str = "vault-run", limit: int = 56) -> str:
-    cleaned = _SAFE_SLUG_RE.sub("-", str(text or "").lower().replace(" ", "-")).strip("-_")
-    cleaned = re.sub(r"-{2,}", "-", cleaned)[:limit].strip("-_")
-    return cleaned or fallback
+def _safe_slug(text: Any, limit: int = 56) -> str:
+    """Keep the Compendium's Unicode letters, including wholly non-Latin titles."""
+    from world.codex import _slug
+    from world.windows_safe import windows_safe_name
+    title = unicodedata.normalize("NFC", str(text or "").lower())
+    stem = _slug(re.sub(r"[^\w-]+", "-", title))
+    stem = re.sub(r"-+", "-", stem).strip("-_")[:limit].strip("-_")
+    return windows_safe_name(stem or "run-" + hashlib.sha256(title.encode()).hexdigest()[:16])
+
+
+def _pin_prefix(slug: str) -> str:
+    # Hotspot IDs are ASCII. Folder names and the links pointing to them
+    # stay readable. Keep short existing ASCII IDs on a repeat save.
+    token = slug if slug.isascii() and len(slug) <= 48 else hashlib.sha256(slug.encode()).hexdigest()[:32]
+    return f"esim_{token}_"
+
+
+# The engine stores stable kinds, while the Compendium shows their labels.
+_KINDS = {
+    "war": "War", "diplomacy": "Diplomacy", "governance": "Government",
+    "organization": "Organisation", "poi": "Great work", "migration": "Migration",
+    "conquest": "Conquest", "plague": "Plague", "drought": "Drought", "disaster": "Disaster",
+    "capital": "Capital", "provincial_capital": "Provincial capital",
+    "settlement": "Settlement", "ruin": "Ruin", "event": "Event",
+}
 
 
 #: The committed runs: one authored file per world (world/storage.py
@@ -1383,10 +1403,6 @@ def _write_text(path: str, content: str, *, world_dir: str) -> None:
         os.makedirs(os.path.dirname(backup), exist_ok=True)
         shutil.copy2(path, backup)
     atomic_write_text(path, content)
-
-
-def _fmt_world_yr(year: int, era_abbr: str) -> str:
-    return f"{year:,} {era_abbr}".strip() if era_abbr else f"{year:,}"
 
 
 def _chron_root(world_dir: str) -> str:
@@ -1451,17 +1467,32 @@ def post_empire_lore(
     """Persist an Empire Sim vault run as granular Compendium wiki pages + map hotspot pins."""
     from world import world_hotspots
     from world.manager import invalidate_search_index
-    from world.ui_text import Text, error_body
+    from world.ui_text import Figure, Text, error_body, language, say
 
     try:
         if not isinstance(body, Mapping):
             raise ValueError(Text("The Empire Builder sent nothing to save."))
 
-        run_title = str(body.get("run_title") or "Regional Vault Chronicle").strip()[:160]
-        if not run_title:
-            run_title = "Regional Vault Chronicle"
+        code = language(body.get("language") or body.get("lang"))
+
+        def tr(key, **values):
+            return say(Text(str(key), **values), code)
+
+        def number(value):
+            return Figure(value, ",").said(code)
+
+        def year(value, era):
+            return f"{number(value)} {era}".strip()
+
+        def field(label, value):
+            return f"- **{tr(label)}** {value}"
+
+        def kind(value):
+            return tr(_KINDS.get(str(value), value))
+
+        run_title = str(body.get("run_title") or "").strip()[:160] or tr("Regional chronicle")
         run_slug = _safe_slug(body.get("run_slug") or run_title)
-        region_label = str(body.get("region_label") or "World Region").strip()[:120]
+        region_label = str(body.get("region_label") or "").strip()[:120] or tr("Region")
         map_id = str(body.get("map_id") or "").strip() or None
 
         epoch = body.get("epoch") if isinstance(body.get("epoch"), Mapping) else {}
@@ -1483,8 +1514,13 @@ def post_empire_lore(
         # The pin budget is checked before any page is written, so a run that
         # cannot be pinned leaves the Compendium as it was.
         before_pins = world_hotspots.read_file(world_dir).get("pins") or []
-        prefix = f"esim_{run_slug[:48]}_"
-        kept_count = sum(1 for p in before_pins if not str(p.get("id", "")).startswith(prefix))
+        prefix = _pin_prefix(run_slug)
+
+        def belongs_to_run(pin):
+            head, _, index = str(pin.get("id", "")).rpartition("_")
+            return head + "_" == prefix and index.isdecimal()
+
+        kept_count = sum(1 for p in before_pins if not belongs_to_run(p))
         if kept_count + sum(1 for p in raw_pins if isinstance(p, Mapping)) > world_hotspots.MAX_PINS:
             raise ValueError(Text("Too many map pins: a world keeps at most {limit}. Choose fewer places to pin.",
                                   limit=world_hotspots.MAX_PINS))
@@ -1501,11 +1537,11 @@ def post_empire_lore(
 
         # 1) Write individual Empire pages cleanly without filename collisions
         used_emp_stems: set[str] = set()
-        emp_page_map: dict[str, tuple[str, str]] = {}  # emp_name -> (stem, rel_path)
+        emp_page_map: dict[str, tuple[int, str]] = {}  # name -> (population, path)
         for idx, emp in enumerate(raw_empires):
             if not isinstance(emp, Mapping):
                 continue
-            ename = str(emp.get("name") or f"Empire {idx + 1}").strip()[:100]
+            ename = str(emp.get("name") or tr("Empire {number}", number=idx + 1)).strip()[:100]
             stem = _safe_filename(ename, f"Empire-{idx + 1}")
             base_stem = stem
             n_try = 2
@@ -1514,26 +1550,26 @@ def post_empire_lore(
                 n_try += 1
             used_emp_stems.add(stem.lower())
             rel_path = f"codex/Empire Chronicles/{run_slug}/Empires/{stem}.md"
-            emp_page_map[ename] = (stem, rel_path)
 
             gov = str(emp.get("governance_name") or emp.get("governance") or "Chiefdom")
             temp = str(emp.get("temperament") or "Neutral")
-            tech = str(emp.get("tech_name") or f"Tier {emp.get('tech_tier', 0)}")
-            ethos_list = [str(x) for x in (emp.get("ethos") or []) if x]
+            tech = str(emp.get("tech_name") or tr("Level {level}", level=emp.get("tech_tier", 0)))
+            ethos_list = [tr(str(x)) for x in (emp.get("ethos") or []) if x]
             ruler = emp.get("ruler") if isinstance(emp.get("ruler"), Mapping) else {}
             ruler_line = (
-                f"{ruler.get('title', 'Leader')} {ruler.get('name', 'Unknown')} ({ruler.get('dynasty', 'Unknown')})"
-                if ruler else "Unspecified"
+                f"{tr(ruler.get('title') or 'Leader')} {ruler.get('name') or tr('Unknown')} "
+                f"({ruler.get('dynasty') or tr('Unknown')})" if ruler else tr("Unspecified")
             )
             pop_now = int(emp.get("pop") or 0)
+            emp_page_map[ename] = (pop_now, rel_path)
             town_cnt = int(emp.get("towns") or 0)
-            cap_name = str(emp.get("capital_name") or "Capital")
+            cap_name = str(emp.get("capital_name") or tr("Capital"))
 
             reigns = emp.get("reign_history") if isinstance(emp.get("reign_history"), list) else []
             reign_lines = [
-                f"- **{_fmt_world_yr(year_zero_offset + int(r.get('startYear', 0)), era_abbr)}–"
-                f"{_fmt_world_yr(year_zero_offset + int(r.get('endYear', sim_year)), era_abbr)}**: "
-                f"{r.get('title', '')} {r.get('name', '')} ({r.get('dynasty', '')}) — {r.get('reason', 'reign')}"
+                f"- **{year(year_zero_offset + int(r.get('startYear', 0)), era_abbr)}–"
+                f"{year(year_zero_offset + int(r.get('endYear', sim_year)), era_abbr)}**: "
+                f"{tr(r.get('title') or 'Leader')} {r.get('name', '')} ({r.get('dynasty', '')}) — {tr(r.get('reason') or 'Unknown')}"
                 for r in reigns[-16:] if isinstance(r, Mapping)
             ]
 
@@ -1542,8 +1578,8 @@ def post_empire_lore(
                 if isinstance(ev, Mapping) and (ename in str(ev.get("title") or ""))
             ]
             ev_lines = [
-                f"- **{_fmt_world_yr(year_zero_offset + int(ev.get('sim_year', 0)), era_abbr)}** "
-                f"*({ev.get('kind', 'event')})*: {ev.get('title', '')}"
+                f"- **{year(year_zero_offset + int(ev.get('sim_year', 0)), era_abbr)}** "
+                f"*({kind(ev.get('kind') or 'event')})*: {ev.get('title', '')}"
                 for ev in emp_events[:60]
             ]
 
@@ -1561,21 +1597,25 @@ def post_empire_lore(
                 "",
                 f"# {ename}",
                 "",
-                f"> Recorded in [[{chronicle_rel}|{run_title}]] · {_fmt_world_yr(world_start, era_abbr)} to {_fmt_world_yr(world_end, era_abbr)}",
+                f"> [[{chronicle_rel}|{run_title}]] · {year(world_start, era_abbr)} – {year(world_end, era_abbr)}",
                 "",
-                "## State Profile",
-                f"- **Capital:** [[{cap_name}]]",
-                f"- **Governance:** {gov}",
-                f"- **Current Ruler:** {ruler_line}",
-                f"- **Temperament & Tech:** {temp} · {tech}",
-                f"- **Cultural Ethos:** {', '.join(ethos_list) if ethos_list else 'Balanced'}",
-                f"- **End-of-Run Scale:** {pop_now:,} population across {town_cnt} settlements",
+                "## " + tr("Realm profile"),
+                field("Capital", f"[[{cap_name}]]"),
+                field("Government", tr(gov)),
+                field("Current ruler", ruler_line),
+                field("Temperament", tr(temp)),
+                field("Technology", tr(tech)),
+                field("Cultural values", ", ".join(ethos_list) or tr("Balanced")),
                 "",
-                "## Reign & Dynasty History",
-                *(reign_lines or ["- *No archived prior reigns.*"]),
+                "## " + tr("At the end of the run"),
+                field("Population", number(pop_now)),
+                field("Settlements", number(town_cnt)),
                 "",
-                "## Major Events",
-                *(ev_lines or ["- *No specific events recorded.*"]),
+                "## " + tr("Rulers and dynasties"),
+                *(reign_lines or [tr("No earlier reigns recorded.")]),
+                "",
+                "## " + tr("Major events"),
+                *(ev_lines or [tr("No events recorded.")]),
                 "",
             ]
             _write_text(os.path.join(emp_dir, f"{stem}.md"), "\n".join(md_lines), world_dir=world_dir)
@@ -1595,7 +1635,7 @@ def post_empire_lore(
             lon = float(pin.get("lon", 0.0))
             if not (math.isfinite(lat) and math.isfinite(lon)) or abs(lat) > 90.0 or abs(lon) > 180.0:
                 continue
-            loc_name = str(pin.get("name") or pin.get("label") or f"Site {idx + 1}").strip()[:80]
+            loc_name = str(pin.get("name") or pin.get("label") or tr("Site {number}", number=idx + 1)).strip()[:80]
             loc_kind = str(pin.get("kind") or "settlement").strip()
             arch = str(pin.get("archetype") or loc_kind)
             emp_name = str(pin.get("empire_name") or "").strip()
@@ -1616,19 +1656,22 @@ def post_empire_lore(
 
             emp_link = (
                 f"[[{emp_page_map[emp_name][1]}|{emp_name}]]"
-                if emp_name in emp_page_map else (emp_name or "Independent / Unclaimed")
+                if emp_name in emp_page_map else (emp_name or tr("Independent or unclaimed"))
             )
-            founded_str = _fmt_world_yr(year_zero_offset + founded_sim, era_abbr)
+            founded_str = year(year_zero_offset + founded_sim, era_abbr)
             status_str = (
-                f"Ruined in {_fmt_world_yr(year_zero_offset + int(died_sim), era_abbr)}"
-                if died_sim is not None else f"Active as of {_fmt_world_yr(world_end, era_abbr)}"
+                tr("Fell into ruin in {year}", year=year(year_zero_offset + int(died_sim), era_abbr))
+                if died_sim is not None else tr("Still active in {year}", year=year(world_end, era_abbr))
             )
+            classification = kind(loc_kind)
+            if arch != loc_kind:
+                classification += f" ({tr(pin.get('archetype_name') or arch.replace('_', ' ').title())})"
             loc_events = [
                 ev for ev in raw_events
                 if isinstance(ev, Mapping) and loc_name.lower() in str(ev.get("title") or "").lower()
             ]
             loc_ev_lines = [
-                f"- **{_fmt_world_yr(year_zero_offset + int(ev.get('sim_year', 0)), era_abbr)}**: {ev.get('title', '')}"
+                f"- **{year(year_zero_offset + int(ev.get('sim_year', 0)), era_abbr)}**: {ev.get('title', '')}"
                 for ev in loc_events[:40]
             ]
 
@@ -1647,18 +1690,20 @@ def post_empire_lore(
                 "",
                 f"# {loc_name}",
                 "",
-                f"> Chronicled in [[{chronicle_rel}|{run_title}]] · Coordinates `{round(lat, 4)}°, {round(lon, 4)}°`",
+                f"> [[{chronicle_rel}|{run_title}]]",
                 "",
-                "## Gazetteer Profile",
-                f"- **Classification:** {loc_kind.replace('_', ' ').title()} ({arch})",
-                f"- **Allegiance:** {emp_link}",
-                f"- **Founded:** {founded_str}",
-                f"- **Status:** {status_str}",
-                f"- **Population:** {pop_val:,} (Peak {peak_pop:,})",
-                f"- **Notes:** {note_txt or 'Generated during regional Empire Sim evolution.'}",
+                "## " + tr("Location"),
+                field("Coordinates", f"`{say(round(lat, 4), code)}° · {say(round(lon, 4), code)}°`"),
+                field("Classification", classification),
+                field("Allegiance", emp_link),
+                field("Founded|year", founded_str),
+                field("Status", status_str),
+                field("Population", number(pop_val)),
+                field("Peak population", number(peak_pop)),
+                field("Notes", note_txt or tr("Recorded in the regional chronicle.")),
                 "",
-                "## Local Historical Annals",
-                *(loc_ev_lines or ["- *Recorded as part of broader regional development.*"]),
+                "## " + tr("Local history"),
+                *(loc_ev_lines or [tr("No events recorded.")]),
                 "",
             ]
             _write_text(os.path.join(loc_dir, f"{stem}.md"), "\n".join(loc_md), world_dir=world_dir)
@@ -1677,8 +1722,8 @@ def post_empire_lore(
                 "path": loc_rel_path,
             })
 
-            pin_id = f"esim_{run_slug[:48]}_{idx}"
-            pin_note = f"[{_fmt_world_yr(world_start, era_abbr)}–{_fmt_world_yr(world_end, era_abbr)}] {note_txt}".strip()[:500]
+            pin_id = f"{prefix}{idx}"
+            pin_note = f"[{year(world_start, era_abbr)}–{year(world_end, era_abbr)}] {note_txt}".strip()[:500]
             pin_row: dict[str, Any] = {
                 "id": pin_id,
                 "label": loc_name,
@@ -1697,18 +1742,20 @@ def post_empire_lore(
             key=lambda ev: int(ev.get("sim_year", 0)),
         )
         annals_lines = [
-            f"- **{_fmt_world_yr(year_zero_offset + int(ev.get('sim_year', 0)), era_abbr)}** "
-            f"*[{ev.get('kind', 'event')}]* — {ev.get('title', '')}"
+            f"- **{year(year_zero_offset + int(ev.get('sim_year', 0)), era_abbr)}** "
+            f"*[{kind(ev.get('kind') or 'event')}]* — {ev.get('title', '')}"
             for ev in annals_sorted
         ]
         emp_links_md = [
-            f"- [[{rel}|{ename}]] — {int(next((e.get('pop', 0) for e in raw_empires if isinstance(e, Mapping) and str(e.get('name', '')) == ename), 0)):,} pop"
-            for ename, (_st, rel) in emp_page_map.items()
+            f"- [[{rel}|{ename}]] — {tr('Population')} {number(pop)}"
+            for ename, (pop, rel) in emp_page_map.items()
         ]
         loc_links_md = [
-            f"- [[{le['path']}|{le['name']}]] *({le['kind'].replace('_', ' ')})* — {le['empire_name'] or 'Independent'}"
+            f"- [[{le['path']}|{le['name']}]] *({kind(le['kind'])})* — "
+            f"{le['empire_name'] or tr('Independent or unclaimed')}"
             for le in location_entries
         ]
+        calendar = tr("Custom era") if cal_name == "Custom" else cal_name
         chron_md = [
             "---",
             "type: empire_chronicle",
@@ -1725,22 +1772,24 @@ def post_empire_lore(
             "",
             f"# {run_title}",
             "",
-            f"> Master Index: [[{timeline_rel}|Multi-Region Vault Timeline]]",
+            f"> [[{timeline_rel}|{tr('Regional timelines')}]]",
             "",
-            "## Epoch & Region Alignment",
-            f"- **Region:** {region_label}",
-            f"- **World Calendar Anchor:** `Sim Yr 0` = **{_fmt_world_yr(world_start, era_abbr)}** ({cal_name})",
-            f"- **Simulated Span:** **{_fmt_world_yr(world_start, era_abbr)} → {_fmt_world_yr(world_end, era_abbr)}** ({sim_year} sim years)",
-            f"- **Realms:** {len(emp_page_map)} · **Map Pins Linked:** {len(new_pins)} · **Chronicle Entries:** {len(annals_sorted)}",
+            "## " + tr("Calendar and region"),
+            field("Region", region_label),
+            field("Simulation year zero", f"{year(world_start, era_abbr)} ({calendar})"),
+            field("Years simulated", f"{number(sim_year)} ({year(world_start, era_abbr)} → {year(world_end, era_abbr)})"),
+            field("Realms", number(len(emp_page_map))),
+            field("Map pins", number(len(new_pins))),
+            field("Events", number(len(annals_sorted))),
             "",
-            "## Realms & Dynasties",
-            *(emp_links_md or ["- *No empires recorded.*"]),
+            "## " + tr("Realms and dynasties"),
+            *(emp_links_md or [tr("No empires recorded.")]),
             "",
-            "## Pinned Landmarks & Settlements",
-            *(loc_links_md or ["- *No landmarks pinned.*"]),
+            "## " + tr("Landmarks and settlements"),
+            *(loc_links_md or [tr("No places pinned.")]),
             "",
-            "## Chronological Annals",
-            *(annals_lines or ["- *No chronicle events committed.*"]),
+            "## " + tr("Chronology"),
+            *(annals_lines or [tr("No events recorded.")]),
             "",
         ]
         _write_text(os.path.join(run_dir, "Chronicle.md"), "\n".join(chron_md), world_dir=world_dir)
@@ -1777,28 +1826,29 @@ def post_empire_lore(
             f"updated_at: {committed_at}",
             "---",
             "",
-            "# Multi-Region Seed Vault Timeline",
+            "# " + tr("Regional timelines"),
             "",
-            "| World Start | World End | Vault / Era | Region | Realms | Pins | Chronicle |",
+            "| " + " | ".join(map(tr, ("First year", "Last year", "Title", "Region",
+                                       "Realms", "Pins", "Chronicle"))) + " |",
             "| :--- | :--- | :--- | :--- | ---: | ---: | :--- |",
         ]
         for v in ordered_vaults:
             v_era = str(v.get("era_abbr") or "")
             tl_lines.append(
-                f"| {_fmt_world_yr(int(v.get('world_start', 0)), v_era)} "
-                f"| {_fmt_world_yr(int(v.get('world_end', 0)), v_era)} "
+                f"| {year(int(v.get('world_start', 0)), v_era)} "
+                f"| {year(int(v.get('world_end', 0)), v_era)} "
                 f"| {v.get('run_title', '')} "
                 f"| {v.get('region_label', '')} "
                 f"| {int(v.get('empire_count', 0))} "
                 f"| {int(v.get('pin_count', 0))} "
-                f"| [[{v.get('chronicle_path', '')}|Open Annals]] |"
+                f"| [[{v.get('chronicle_path', '')}|{tr('Open chronicle')}]] |"
             )
         tl_lines.append("")
         _write_text(os.path.join(chron_root, "_Vault_Timeline.md"), "\n".join(tl_lines), world_dir=world_dir)
 
         # 5) Commit map hotspot pins idempotently after Markdown files exist on disk
         before = world_hotspots.read_file(world_dir)
-        kept_pins = [p for p in (before.get("pins") or []) if not str(p.get("id", "")).startswith(prefix)]
+        kept_pins = [p for p in (before.get("pins") or []) if not belongs_to_run(p)]
         merged_pins = kept_pins + new_pins
         world_hotspots.save(world_dir, {"revision": before["revision"], "pins": merged_pins})
         invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))

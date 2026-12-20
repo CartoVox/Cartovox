@@ -171,3 +171,45 @@ def test_the_location_menu_opens_the_builder_on_the_continent_by_number():
     assert "'Grow empires here'" in menu
     assert "Number.isInteger(current?.number) ? `&region=${current.number}`" in menu
     assert os.path.exists(WEB / "empire-sim.css")
+
+
+@pytest.mark.parametrize("language, timeline, profile, local, war", [
+    ("en", "Regional timelines", "Realm profile", "Local history", "War"),
+    ("de", "Zeitleisten der Regionen", "Reichsprofil", "Ortsgeschichte", "Krieg"),
+    ("fr", "Chronologies régionales", "Portrait du royaume", "Histoire locale", "Guerre"),
+    ("es", "Cronologías regionales", "Perfil del reino", "Historia local", "Guerra"),
+    ("pt", "Cronologias regionais", "Perfil do reino", "História local", "Guerra"),
+    ("pl", "Osie czasu regionów", "Profil państwa", "Historia lokalna", "Wojna"),
+])
+def test_compendium_pages_use_the_readers_language(world, language, timeline, profile, local, war):
+    pin = dict(_pin(0), archetype="market_hub", archetype_name="Market-Day Hub")
+    body = dict(_run([pin]), language=language)
+    body["empires"][0].update(governance_name="Chiefdom", tech_name="Pre-Industrial",
+                              ruler={"title": "High Chief", "name": "The Vale", "dynasty": "War"})
+    answer = post_empire_lore("w", str(world), body, {})
+    assert answer.status == 200, answer.body
+    chron = world / answer.body["chronicle_path"]
+    assert f"# {timeline}" in (world / answer.body["timeline_path"]).read_text()
+    assert f"|{timeline}]]" in chron.read_text() and f"*[{war}]*" in chron.read_text()
+    dossier = (chron.parent / "Empires" / "Empire I.md").read_text()
+    assert f"## {profile}" in dossier and "The Vale (War)" in dossier
+    assert "Empire I wars on its rivals near Ashford" in dossier
+    place = (chron.parent / "Locations" / "Ashford.md").read_text()
+    assert f"## {local}" in place
+    if language == "de":
+        assert "Marktort" in place and "Oberhäuptling" in dossier and "Häuptlingstum" in dossier
+
+
+def test_unicode_runs_keep_distinct_folders_and_replace_only_their_own_pins(world):
+    for title, slug in [("北の王国", "北の王国"), ("Земля звёзд", "земля-звёзд"), ("北の王国", "北の王国")]:
+        body = dict(_run([_pin(0, "東京")]), run_title=title)
+        answer = post_empire_lore("w", str(world), body, {})
+        assert answer.status == 200, answer.body
+        assert answer.body["run_slug"] == slug
+        assert (world / answer.body["chronicle_path"]).is_file()
+    pins = json.loads((world / "world_hotspots.json").read_text())["pins"]
+    assert len(pins) == 2 and len({p["id"] for p in pins}) == 2
+    assert all(p["id"].isascii() and (world / p["target"]["path"]).name == "東京.md"
+               and (world / p["target"]["path"]).is_file() for p in pins)
+    assert empire_sim._safe_slug("../CON") == "con_"
+    assert empire_sim._safe_slug("Łódź") == empire_sim._safe_slug("Ło\u0301dz\u0301")
