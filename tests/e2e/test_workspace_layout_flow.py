@@ -22,6 +22,28 @@ def _overlaps(a, b):
             and min(a['y'] + a['height'], b['y'] + b['height']) > max(a['y'], b['y']) + 1)
 
 
+def _tags_clear_of_pieces(page):
+    view = page.viewport_size
+    tags = page.locator('.workspace-arrange-name')
+    expect(tags.first).to_be_visible()
+    for index in range(tags.count()):
+        tag = tags.nth(index)
+        if not tag.is_visible():
+            continue
+        piece = tag.locator('xpath=ancestor::*[@data-arrange-piece][1]')
+        tag_box = tag.bounding_box()
+        piece_box = piece.bounding_box()
+        assert tag_box and piece_box, (tag.inner_text(), tag_box, piece_box)
+        assert tag_box['width'] > 8 and tag_box['height'] > 8, tag_box
+        assert not _overlaps(tag_box, piece_box), (tag.inner_text(), tag_box, piece_box)
+        assert tag_box['x'] >= -1 and tag_box['y'] >= -1, tag_box
+        assert tag_box['x'] + tag_box['width'] <= view['width'] + 1, tag_box
+        assert tag_box['y'] + tag_box['height'] <= view['height'] + 1, tag_box
+        colour = tag.evaluate('el => getComputedStyle(el).color')
+        background = tag.evaluate('el => getComputedStyle(el).backgroundColor')
+        assert colour and background and colour != background, (colour, background)
+
+
 def _laid_out_cleanly(page):
     view = page.viewport_size
     boxes = {selector: _box(page, selector) for selector in PIECES}
@@ -61,6 +83,7 @@ def test_move_a_piece_keep_it_and_reset_it(atlas_page):
     expect(mode.get_by_role('button', name='Reset to default layout', exact=True)).to_be_visible()
     handle = mode.locator('[data-arrange-piece="corner"]')
     expect(handle).to_be_visible()
+    _tags_clear_of_pieces(page)
 
     # Drag the view controls to the top of the map, a little left of middle.
     start = handle.bounding_box()
@@ -133,3 +156,23 @@ def test_settings_and_the_keyboard_arrange_too(atlas_page):
     expect(mode).to_be_hidden()
     back = _box(page, '#map-dock-readout')
     assert abs(back['y'] - home['y']) <= 2, (home, back)
+
+
+@pytest.mark.viewports('minimum', reason='name tags at 960 x 640, German, light and dark')
+def test_arrange_name_tags_stay_clear_in_german_and_both_lights(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator('#app-settings-launcher').click()
+    page.locator('#app-settings #interface-language').select_option('de')
+    expect(page.locator('html')).to_have_attribute('lang', 'de')
+    page.locator('[data-app-settings-close]').click()
+    page.locator('#map-viewport').focus()
+    page.keyboard.press('F9')
+    expect(page.locator('#workspace-arrange')).to_be_visible()
+    for theme in ('atlas-light', 'atlas-dark'):
+        page.evaluate(
+            "theme => document.documentElement.setAttribute('data-app-theme', theme)",
+            theme)
+        expect(page.locator('html')).to_have_attribute('data-app-theme', theme)
+        _tags_clear_of_pieces(page)
+    page.keyboard.press('Escape')

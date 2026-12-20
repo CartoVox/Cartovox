@@ -12598,6 +12598,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .lore-hotspot-area, .regional-hotspot-area { fill: color-mix(in srgb, var(--marker-colour) 22%, transparent);
   stroke: var(--marker-colour); stroke-width: 2; pointer-events: visiblePainted; cursor: pointer; }
 .lore-hotspot-area:hover, .regional-hotspot-area:hover { fill: color-mix(in srgb, var(--marker-colour) 38%, transparent); }
+.regional-hotspot-area.is-selected, .regional-hotspot-pin.is-selected circle {
+  stroke-dasharray: 4 3; stroke-width: 3;
+}
 .lore-map-overlay.is-placing .lore-hotspot-area, .lore-map-overlay.is-placing .lore-marker,
 .is-placing .regional-hotspot-area, .is-placing .regional-hotspot-pin { pointer-events: none; }
 .lore-hotspot-draft polygon, .lore-hotspot-draft polyline { fill: rgba(242, 193, 78, .18); stroke: #f2c14e;

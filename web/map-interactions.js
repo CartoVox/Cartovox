@@ -217,9 +217,20 @@
             clearMapSelection();
           }
         });
-        listen(elements.mapPointOverlay, 'pointerdown', event =>
-          event.stopPropagation?.());
+        listen(elements.mapPointOverlay, 'pointerdown', event => {
+          event.stopPropagation?.();
+          mapPointPress = {
+            x: event.clientX, y: event.clientY, dragged: false,
+          };
+        });
+        listen(elements.mapPointOverlay, 'pointermove', event => {
+          if (!mapPointPress || mapPointPress.dragged) return;
+          if (Math.hypot(event.clientX - mapPointPress.x, event.clientY - mapPointPress.y) >= 4) {
+            mapPointPress.dragged = true;
+          }
+        });
         listen(elements.mapPointOverlay, 'click', activateMapPoint);
+        listen(elements.mapPointOverlay, 'dblclick', activateMapPoint);
         listen(elements.mapPointOverlay, 'keydown', event => {
           if (event.key !== 'Enter' && event.key !== ' ') return;
           event.preventDefault();
@@ -519,23 +530,56 @@
         });
       }
 
-      function activateMapPoint(event) {
-        const marker = event.target?.closest?.('[data-map-point]');
-        if (!marker) return;
-        event.preventDefault?.();
-        event.stopPropagation?.();
+      /* A numbered point, like a place on the map: a click selects it (ring
+         and "Double-click to open"); a double-click, Enter or Space opens
+         it. A drag never opens. */
+      let mapPointPress = null;
+      function mapPointInspectOptions(marker) {
+        return {
+          focusSection: marker.dataset.inspectorSection || '',
+          selectionLabel: marker.dataset.mapPointLabel || '',
+          selectionDetail: marker.dataset.mapPointDetail || '',
+        };
+      }
+      function selectNumberedMapPoint(marker) {
         elements.mapPointOverlay?.querySelectorAll?.('.map-point-marker')
           .forEach(candidate => {
             const active = candidate === marker;
             candidate.classList?.toggle?.('is-active', active);
             candidate.setAttribute?.('aria-pressed', String(active));
           });
+        const lat = Number(marker.dataset.lat);
+        const lon = Number(marker.dataset.lon);
+        const label = marker.dataset.mapPointLabel || '';
+        state.mapSelection = {
+          lat, lon, mark: null, mapPoint: mapPointInspectOptions(marker),
+        };
+        showSelectionRing(state.mapSelection);
+        if (elements.mapMouseCoords) {
+          const hint = label
+            ? t('{name} · Double-click to open', { name: label })
+            : t('Double-click to open');
+          elements.mapMouseCoords.textContent = coordinateText({ lat, lon }, hint);
+          elements.mapMouseCoords.setAttribute?.('data-selection-hint', '');
+        }
+        marker.focus?.({ preventScroll: true });
+      }
+      function openNumberedMapPoint(marker) {
         context.inspectMapCell?.(
-          Number(marker.dataset.lat), Number(marker.dataset.lon), {
-            focusSection: marker.dataset.inspectorSection || '',
-            selectionLabel: marker.dataset.mapPointLabel || '',
-            selectionDetail: marker.dataset.mapPointDetail || '',
-          });
+          Number(marker.dataset.lat), Number(marker.dataset.lon),
+          mapPointInspectOptions(marker));
+      }
+      function activateMapPoint(event) {
+        const marker = event.target?.closest?.('[data-map-point]');
+        if (!marker) return;
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        if (mapPointPress?.dragged) return;
+        if (event.type === 'click') {
+          selectNumberedMapPoint(marker);
+          return;
+        }
+        openNumberedMapPoint(marker);
       }
 
       /* Space held turns any press into a hand, and Ctrl (or Cmd) with it
@@ -1213,6 +1257,11 @@
       function openMapSelection(point, mark) {
         if (!point) return;
         const { lat, lon } = point;
+        const selected = state.mapSelection;
+        if (selected?.mapPoint && selected.lat === lat && selected.lon === lon) {
+          context.inspectMapCell?.(lat, lon, selected.mapPoint);
+          return;
+        }
         if (!mark && state.activeLayer === 'natural_regions') {
           context.inspectMapCell?.(lat, lon, { openNaturalRegion: true });
           return;

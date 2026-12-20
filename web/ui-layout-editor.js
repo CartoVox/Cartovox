@@ -291,6 +291,53 @@
       const piece = PIECES.find(item => item.id === id);
       return piece ? node(piece) : null;
     }
+    /* The yellow name sits outside the piece so it never covers the
+       piece's content. Prefer above; at the screen edge, flip to the map
+       side and keep the tag on screen. */
+    function placeNameTag(handle, rect, area) {
+      const name = handle.querySelector('.workspace-arrange-name');
+      if (!name) return;
+      name.style.left = '0px';
+      name.style.top = '0px';
+      const tagWidth = name.offsetWidth;
+      const tagHeight = name.offsetHeight;
+      const gap = 4;
+      const pad = 4;
+      const viewRight = win.innerWidth - pad;
+      const viewBottom = win.innerHeight - pad;
+      const mapTop = area ? area.top : pad;
+      const mapBottom = area ? area.bottom : viewBottom;
+      const fits = box => box.left >= pad && box.top >= pad
+        && box.right <= viewRight && box.bottom <= viewBottom
+        && !overlaps(box, rect);
+      const candidates = [
+        box(rect.left, rect.top - tagHeight - gap, tagWidth, tagHeight),
+        box(rect.left, rect.bottom + gap, tagWidth, tagHeight),
+        box(rect.right + gap, rect.top, tagWidth, tagHeight),
+        box(rect.left - tagWidth - gap, rect.top, tagWidth, tagHeight),
+        box(rect.left, Math.max(mapTop, rect.bottom + gap), tagWidth, tagHeight),
+        box(rect.left, Math.min(mapBottom, rect.top) - tagHeight - gap, tagWidth, tagHeight),
+      ];
+      let chosen = candidates.find(fits);
+      if (!chosen) {
+        const fallback = candidates[rect.top - tagHeight - gap < pad ? 1 : 0];
+        const left = Math.max(pad, Math.min(viewRight - tagWidth, fallback.left));
+        const top = Math.max(pad, Math.min(viewBottom - tagHeight, fallback.top));
+        chosen = box(left, top, tagWidth, tagHeight);
+        if (overlaps(chosen, rect)) {
+          chosen = box(left, rect.bottom + gap, tagWidth, tagHeight);
+          if (chosen.bottom > viewBottom) {
+            chosen = box(left, Math.max(pad, rect.top - tagHeight - gap), tagWidth, tagHeight);
+          }
+        }
+      } else {
+        const left = Math.max(pad, Math.min(viewRight - tagWidth, chosen.left));
+        chosen = box(left, chosen.top, tagWidth, tagHeight);
+        if (!fits(chosen)) chosen = candidates.find(fits) || chosen;
+      }
+      name.style.left = `${Math.round(chosen.left - rect.left)}px`;
+      name.style.top = `${Math.round(chosen.top - rect.top)}px`;
+    }
     function placeHandles() {
       if (!overlay) return;
       const area = room();
@@ -304,6 +351,7 @@
         handle.style.top = `${Math.round(rect.top)}px`;
         handle.style.width = `${Math.round(rect.width)}px`;
         handle.style.height = `${Math.round(rect.height)}px`;
+        placeNameTag(handle, rect, area);
         if (area) {
           if (rect.top + rect.height / 2 < area.top + area.height / 2) lowest.top = Math.max(lowest.top, rect.bottom);
           else lowest.bottom = Math.min(lowest.bottom, rect.top);

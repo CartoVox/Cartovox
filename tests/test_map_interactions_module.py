@@ -115,7 +115,8 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
                    ["mouseup", 1], ["mousemove", 1]],
         "document": [["visibilitychange", 1]],
         "buttons": [1, 1, 1, 1],
-        "pointOverlay": [["pointerdown", 1], ["click", 1], ["keydown", 1]],
+        "pointOverlay": [["pointerdown", 1], ["pointermove", 1], ["click", 1],
+                         ["dblclick", 1], ["keydown", 1]],
         "observers": 1,
         "observed": ["active-map-img", "map-container"],
         "draggable": False,
@@ -201,6 +202,9 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
         mapPointDetail:'Founder crops: wheat'};
       marker.closest=selector=>selector==='[data-map-point]'?marker:null;
       pointOverlay.markers=[marker];
+      pointOverlay.querySelector=selector=>selector==='.map-selection-marker'?null:null;
+      pointOverlay.insertAdjacentHTML=()=>{};
+      marker.focus=()=>{};
       const {fitPlateOverlay}=require(MAP_GEOMETRY);
       const geometry={geoRectInLayout:()=>({left:20,top:30,width:720,height:360}),
         latLonToFraction:()=>({x:0.25,y:0.75}),fitPlateOverlay};
@@ -213,14 +217,24 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
           longitude:-24,number:1,label:'Agricultural cradle #1',detail:'Founder crops: wheat',
           inspector_section:'cell-section-story'}]});
       const click=[...pointOverlay.listeners.get('click')][0];
-      click({target:marker,preventDefault(){},stopPropagation(){}});
+      const dbl=[...pointOverlay.listeners.get('dblclick')][0];
+      const key=[...pointOverlay.listeners.get('keydown')][0];
+      const at=type=>({type,target:marker,preventDefault(){},stopPropagation(){}});
+      click(at('click'));
+      const selected={active:marker.classes.has('is-active'),
+        pressed:marker.attrs.get('aria-pressed'),calls:[...calls],
+        hint:coords.textContent,selection:state.mapSelection};
+      dbl(at('dblclick'));
+      const opened=[...calls];
+      calls.length=0;
+      click(at('click'));
+      key({key:'Enter',target:marker,preventDefault(){},stopPropagation(){}});
       process.stdout.write(JSON.stringify({hidden:pointOverlay.classes.has('hidden'),
         markup:pointOverlay.innerHTML,left:pointOverlay.style.left,
         top:pointOverlay.style.top,translate:pointOverlay.style.translate,width:pointOverlay.style.width,
         scale:pointOverlay.style.transform,unzoom:pointOverlay.style['--plate-unzoom'],
         viewBox:pointOverlay.attrs.get('viewBox'),
-        transform:marker.attrs.get('transform'),active:marker.classes.has('is-active'),
-        pressed:marker.attrs.get('aria-pressed'),calls}));
+        transform:marker.attrs.get('transform'),selected,opened,entered:[...calls]}));
     """)
     assert result["hidden"] is False
     assert "Agricultural cradle #1" in result["markup"]
@@ -240,15 +254,18 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
     assert result["unzoom"] == "0.25"
     assert result["viewBox"] == "0 0 720.000 360.000"
     assert result["transform"] == "translate(180.000 270.000)"
-    assert result["active"] is True
-    assert result["pressed"] == "true"
-    assert result["calls"] == [
-        [12.5, -24, {
-            "focusSection": "cell-section-story",
-            "selectionLabel": "Agricultural cradle #1",
-            "selectionDetail": "Founder crops: wheat",
-        }]
-    ]
+    opened = [12.5, -24, {
+        "focusSection": "cell-section-story",
+        "selectionLabel": "Agricultural cradle #1",
+        "selectionDetail": "Founder crops: wheat",
+    }]
+    assert result["selected"]["active"] is True
+    assert result["selected"]["pressed"] == "true"
+    assert result["selected"]["calls"] == []
+    assert "Double-click to open" in result["selected"]["hint"]
+    assert result["selected"]["selection"]["mapPoint"]["selectionLabel"] == "Agricultural cradle #1"
+    assert result["opened"] == [opened]
+    assert result["entered"] == [opened]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

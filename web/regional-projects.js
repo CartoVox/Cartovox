@@ -62,6 +62,8 @@
     // regional map's hotspots are edited by the same form and rules.
     const hotspots = () => (typeof context.hotspots === 'function' ? context.hotspots() : null);
     let initialized = false;
+    let selectedRegionalHotspot = '';
+    let regionalHotspotPress = null;
     let dataEpoch = 0;
     let sceneReadEpoch = 0;
     let sceneContextKey = '';
@@ -620,14 +622,53 @@ function regionalAreaPoints(project, area) {
 
 /* This map's hotspots and the World map's that fall on it, with the outline
    being drawn here, if any. */
+function paintRegionalHotspotSelection() {
+  const overlay = regionalProjectElements().overlay;
+  overlay?.querySelectorAll?.('[data-regional-hotspot]').forEach(node => {
+    const on = node.getAttribute('data-regional-hotspot') === selectedRegionalHotspot;
+    node.classList.toggle('is-selected', on);
+    node.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function selectRegionalHotspot(id) {
+  selectedRegionalHotspot = id || '';
+  paintRegionalHotspotSelection();
+  const project = activeRegionalProject();
+  const pin = (hotspots()?.pinsFor?.(project?.id) || []).find(row => row.id === selectedRegionalHotspot);
+  if (pin) {
+    setRegionalProjectStatus(t('{name} · Double-click to open', { name: pin.label }));
+  }
+  const overlay = regionalProjectElements().overlay;
+  const shape = [...(overlay?.querySelectorAll?.('[data-regional-hotspot]') || [])]
+    .find(node => node.getAttribute('data-regional-hotspot') === selectedRegionalHotspot);
+  shape?.focus?.({ preventScroll: true });
+}
+
+function openRegionalHotspot(id) {
+  const host = regionalProjectElements().hotspotEditor;
+  if (id) hotspots()?.show(id, host);
+}
+
+function regionalHotspotFromEvent(event) {
+  return event.target?.closest?.('[data-regional-hotspot]') || null;
+}
+
 function regionalHotspotMarkup(project, project_) {
   const pins = hotspots()?.pinsFor?.(project.id) || [];
+  const hotspotName = pin => t('{name} · Double-click to open', { name: pin.label });
   const areas = pins.filter(pin => Array.isArray(pin.area)).map(pin =>
     `<polygon class="regional-hotspot-area" data-regional-hotspot="${escapeHtml(pin.id)}"
+              tabindex="0" role="button" aria-pressed="${pin.id === selectedRegionalHotspot ? 'true' : 'false'}"
+              aria-label="${escapeHtml(hotspotName(pin))}"
               points="${regionalAreaPoints(project, pin.area)}"><title>${escapeHtml(pin.label)}</title></polygon>`).join('');
   const marks = pins.map(pin => annotations.pointMarkup(pin.lon, pin.lat, {
     className: 'regional-hotspot-pin', radius: 5.5, labelOffset: 8, label: pin.label, title: pin.label,
-    attributes: { 'data-regional-hotspot': pin.id },
+    attributes: {
+      'data-regional-hotspot': pin.id, tabindex: '0', role: 'button',
+      'aria-pressed': pin.id === selectedRegionalHotspot ? 'true' : 'false',
+      'aria-label': hotspotName(pin),
+    },
   }, project_)).join('');
   const draft = state.hotspotAreaDraft;
   const points = draft && draft.map === project.id ? draft.points : [];
@@ -755,6 +796,7 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
     + inherited + parentPins + pins + regionalHotspotMarkup(project, project_) + regionalSculptMarkup(project);
   el.overlay.classList.toggle('is-placing',
     state.activeRegionalProjectTool !== 'inspect' || regionalHotspotDrawing(project));
+  paintRegionalHotspotSelection();
 }
 
 /* The world's roads across this map, or on a fresh refinement the same
@@ -1453,7 +1495,9 @@ function setupRegionalProjects() {
     if (state.activeRegionalProjectTool === 'inspect') {
       const spot = event.target.closest('[data-regional-hotspot]');
       if (spot) {
-        hotspots()?.show(spot.dataset.regionalHotspot, el.hotspotEditor);
+        regionalHotspotPress = {
+          id: spot.dataset.regionalHotspot, x: event.clientX, y: event.clientY, dragged: false,
+        };
         return;
       }
       const parentFeature = event.target.closest('[data-regional-parent-feature]');
@@ -1533,6 +1577,10 @@ function setupRegionalProjects() {
     }
   });
   listen(el.overlay, 'pointermove', event => {
+    if (regionalHotspotPress && !regionalHotspotPress.dragged
+        && Math.hypot(event.clientX - regionalHotspotPress.x, event.clientY - regionalHotspotPress.y) >= 4) {
+      regionalHotspotPress.dragged = true;
+    }
     const stroke = state.regionalSculptStroke;
     if (stroke && stroke.pointerId === event.pointerId) {
       const project = activeRegionalProject();
@@ -1574,6 +1622,27 @@ function setupRegionalProjects() {
   };
   listen(el.overlay, 'pointerup', finishDrag);
   listen(el.overlay, 'pointercancel', finishDrag);
+  listen(el.overlay, 'click', event => {
+    if (state.activeRegionalProjectTool !== 'inspect') return;
+    const spot = regionalHotspotFromEvent(event);
+    if (!spot || regionalHotspotPress?.dragged) return;
+    selectRegionalHotspot(spot.dataset.regionalHotspot);
+  });
+  listen(el.overlay, 'dblclick', event => {
+    if (state.activeRegionalProjectTool !== 'inspect') return;
+    const spot = regionalHotspotFromEvent(event);
+    if (!spot || regionalHotspotPress?.dragged) return;
+    event.preventDefault();
+    openRegionalHotspot(spot.dataset.regionalHotspot);
+  });
+  listen(el.overlay, 'keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (state.activeRegionalProjectTool !== 'inspect') return;
+    const spot = regionalHotspotFromEvent(event);
+    if (!spot) return;
+    event.preventDefault();
+    openRegionalHotspot(spot.dataset.regionalHotspot);
+  });
 
   listen(el.hotspots, 'click', event => {
     const target = event.target.closest('[data-regional-hotspot-show]');

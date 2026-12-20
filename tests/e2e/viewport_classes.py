@@ -340,6 +340,7 @@ LAYOUT = frozenset({
     "test_back_dialog_overlap_flow.py",
     "test_vtt_maps_flow.py",
     "test_walls_flow.py",
+    "test_workspace_layout_flow.py",
     "test_workspace_space_flow.py",
     "test_world_authoring_flow.py",
     "test_world_data_views_flow.py",

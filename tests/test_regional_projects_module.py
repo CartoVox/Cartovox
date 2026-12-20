@@ -64,7 +64,11 @@ def test_regional_lifecycle_is_idempotent_and_disposes_all_owned_listeners():
     assert ["add", "region-sculpt-height-mode", "change"] in result["added"]
     assert ["add", "window", "atlas:preferences-changed"] in result["added"]
     assert ["add", "window", "atlas:interface-language-changed"] in result["added"]
-    assert len(result["added"]) == 30
+    assert ["add", "region-project-overlay", "click"] in result["added"]
+    assert ["add", "region-project-overlay", "dblclick"] in result["added"]
+    assert ["add", "region-project-overlay", "keydown"] in result["added"]
+    # click selects a hotspot; double-click or Enter opens it.
+    assert len(result["added"]) == 33
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]
