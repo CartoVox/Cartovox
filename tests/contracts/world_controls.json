@@ -590,6 +590,7 @@
     "feature-selection-reroute": "MODE:sculpt",
     "feature-selection-shrink": "MODE:sculpt",
     "feature-selection-smooth": "MODE:sculpt",
+    "finder-return": "PERSISTENT",
     "flat-card-system-default": "NESTED:map-viewport",
     "flat-night-hour": "NESTED:map-viewport",
     "flat-night-month": "NESTED:map-viewport",

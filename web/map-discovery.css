@@ -337,6 +337,11 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
    ask bar keeps its icon and key; its accessible name stays whole. */
 #app .context-nav-slot.is-tight > .focus-switch { display: none; }
 #app .context-nav-slot.is-tighter > .ask-bar { width: auto; }
+#app #review-open > span { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1099px) {
+  #app .context-nav-row .tab-btn { padding-inline: var(--space-2); gap: var(--space-1); }
+  #app .context-nav-slot.is-icon-only > .world-chip { padding-inline: var(--space-1); }
+}
 #app .context-nav-slot.is-icon-only .ask-bar-kbd,
 #app .context-nav-slot.is-tighter .ask-bar-text { display: none; }
 }

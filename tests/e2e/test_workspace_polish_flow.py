@@ -92,11 +92,23 @@ def test_discover_back_keeps_the_query(atlas_page):
     page.locator('#discover-open').click()
     search = page.locator('#discover-search')
     search.fill('island')
-    page.locator('#make-open').click()
-    expect(page.locator('#tab-make')).to_be_visible()
-    page.locator('#app-back').click()
-    expect(search).to_be_visible()
-    expect(search).to_have_value('island')
+    panel = page.locator('#tab-discover')
+    result = panel.locator('#discover-grid [data-discover-open], #discover-grid [data-discover-use]').first
+    expect(result).to_be_visible()
+    for shortcut in (True, False):
+        result.focus()
+        top = panel.evaluate('el => { el.scrollTop = 340; return el.scrollTop; }')
+        assert top > 0
+        page.locator('#make-open').click()
+        expect(page.locator('#tab-make')).to_be_visible()
+        if shortcut:
+            page.keyboard.press('Alt+ArrowLeft')
+        else:
+            page.locator('#app-back').click()
+        expect(search).to_be_visible()
+        expect(search).to_have_value('island')
+        expect(result).to_be_focused()
+        assert abs(top - panel.evaluate('el => el.scrollTop')) <= 1
 
 
 def test_write_choice_opens_a_saved_world_in_place(atlas_page):

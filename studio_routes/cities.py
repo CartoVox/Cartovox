@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import re
+from pathlib import Path
 from typing import Any
 
 from .parsers import BinaryResponse, JsonResponse, QueryParams, RouteResponse, query_value
@@ -60,12 +61,16 @@ def dispatch_city_route(method: str, path: str, *, body: Mapping[str, Any] | Non
         if path == '/api/cities':
             if method == 'GET':
                 if world_dir is None and query_value(query, 'recent') == '1':
-                    from world.manager import list_worlds
                     rows = cities.listing()
-                    for world in list_worlds():
-                        folder, error = _world(worlds_root, world['id'])
+                    # Only read worlds with saved city documents. Opening
+                    # Studios should not re-index the entire Library.
+                    for directory in Path(worlds_root).glob('*/cities'):
+                        world_id = directory.parent.name
+                        if world_id.startswith('.') or directory.parent.is_symlink():
+                            continue
+                        folder, error = _world(worlds_root, world_id)
                         if folder and not error:
-                            rows.extend(dict(row, world_id=world['id']) for row in cities.listing(folder))
+                            rows.extend(dict(row, world_id=world_id) for row in cities.listing(folder))
                     rows.sort(key=lambda row: -row['updated_at'])
                     return JsonResponse({'cities': rows[:4]})
                 return JsonResponse({'cities': cities.listing(world_dir)})

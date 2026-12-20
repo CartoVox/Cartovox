@@ -117,6 +117,9 @@ def test_a_world_city_lives_in_its_world_under_its_place(tmp_path, monkeypatch, 
     assert again.status == 409
     listed = call('GET', '/api/cities', worlds, query={'world_id': [world.name]}).body['cities']
     assert [row['id'] for row in listed] == ['C1']
+    recent = call('GET', '/api/cities', worlds, query={'recent': ['1']}).body['cities']
+    assert recent == [dict(listed[0], world_id=world.name)]
+    assert call('GET', '/api/cities', worlds).body['cities'] == []
     assert call('GET', '/api/cities/C1', worlds, query={'world_id': [world.name]}).status == 200
     assert call('GET', '/api/cities/C1', worlds, query=optional).body['document'] == created.body['document']
     assert call('GET', '/api/cities/C1', worlds).status == 400  # not a blank city id

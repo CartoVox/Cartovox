@@ -269,25 +269,16 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         sweep.scan("library-world-shapes")
         page.keyboard.press("Escape")
         page.keyboard.press("Escape")
-        # The Continue hero, with a name as long as an author gives one and
-        # the figures a built world has: each is shown whole, never clamped.
-        hero = page.locator("#library-continue")
-        hero.wait_for(state="visible")
-        page.evaluate("""() => {
-          const lead = document.querySelector('#library-continue .library-continue-lead');
-          lead.querySelector('h2').textContent = 'The Drowned Principalities of the Long Southern Reach';
-          if (!document.querySelector('#library-continue .library-continue-figures')) {
-            const figures = document.createElement('dl');
-            figures.className = 'library-continue-figures';
-            figures.innerHTML = '<div class="library-continue-figure has-note"><dt>Land</dt><dd>148.3 M km²<small '
-              + 'class="library-continue-figure-note">29% of the surface</small></dd></div>'
-              + '<div class="library-continue-figure"><dt>Highest peak</dt><dd>6,120 m</dd></div>'
-              + '<div class="library-continue-figure has-note"><dt>Continents</dt><dd>3<small '
-              + 'class="library-continue-figure-note">1 island over 40,000 km² · 13 over 8,000 km²</small></dd></div>';
-            lead.after(figures);
-          }
-        }""")
-        sweep.scan("library-continue")
+        hero = page.locator('#library-continue')
+        title = 'The Drowned Principalities of the Long Southern Reach'
+        hero.locator('h2').evaluate('(el, name) => el.textContent = name', title)
+        sweep.scan('library-continue')
+        hero.locator('[data-world-details]').click()
+        panel = page.locator('#library-details')
+        panel.locator('h2').evaluate('(el, name) => el.textContent = name', title)
+        panel.locator('summary').click()
+        sweep.scan('library-details')
+        panel.locator('[data-close-details]').click()
 
     def settings():
         page.locator("[data-app-settings-launcher]:visible").first.click()

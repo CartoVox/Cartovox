@@ -450,14 +450,20 @@
       if (!columns) return;
       panel.style.removeProperty('width');
       panel.removeAttribute('data-compact');
+      panel.removeAttribute('data-stacked');
       panel.setAttribute('data-measuring', '');
       const labels = [...panel.querySelectorAll('.world-task-action, .world-tool-group')];
       const widest = Math.max(0, ...labels.map(label => label.offsetWidth));
       const column = panel.querySelector('.world-tool-column:not([hidden])');
       const extra = Math.max(0, widest - (column?.clientWidth || 0));
-      const wanted = panel.offsetWidth + columns * extra;
+      const wanted = panel.offsetWidth + columns * (extra + 6);
       panel.removeAttribute('data-measuring');
       panel.style.width = Math.floor(Math.min(wanted, width)) + 'px';
+      // An inspector beside the map can leave too little width for three
+      // runs. Let complete groups flow across fewer columns in that case.
+      if (columns > 1 && width < wanted) {
+        panel.dataset.stacked = width < widest * 1.6 ? 'one' : 'two';
+      }
       panel.toggleAttribute('data-compact', panel.scrollHeight > height);
     }
 

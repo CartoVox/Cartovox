@@ -84,6 +84,11 @@ def test_library_actions_have_icons_and_one_row_in_saved_and_empty_libraries(atl
     expect(page.locator('#tab-archive[data-library-state="ready"] .page-head > #library-actions')).to_be_visible()
     check_row(atlas_page)
     page.locator('#library-actions').evaluate('el => el.scrollLeft = 0')
+    welcome = page.locator('#library-welcome-actions')
+    expect(welcome.locator('#library-new-world')).to_be_in_viewport()
+    expect(page.get_by_text('Restore a CartoVox project backup', exact=False)).to_be_visible()
+    with page.expect_file_chooser():
+        welcome.locator('#btn-import-project').click()
     page.screenshot(path=str(tmp_path / 'empty-library-actions.png'), full_page=True)
     page.locator('#library-open-tabletop').click()
     gm = studio_frame(atlas_page, 'tabletop')
@@ -155,3 +160,45 @@ def test_the_continue_band_reads_whole_in_a_narrow_library_column(atlas_page):
         assert sizes['lead'] >= 160, (width, sizes)
         assert sizes['details'] is None or sizes['details'] >= 160, (width, sizes)
         assert sizes['squeezed'] == [], (width, sizes)
+
+
+@pytest.mark.viewports('minimum', 'desktop', reason='Studio menus must fit on short and tall desktops')
+def test_studios_and_saved_work_identify_their_contents(atlas_page):
+    import re
+    from conftest import FIXTURE_ID, FIXTURE_NAME
+    from world import scene_projects, tabletop
+
+    page = atlas_page.page
+    scene = scene_projects.create('Winter Hall', link={'world_id': FIXTURE_ID, 'world_name': FIXTURE_NAME})
+    initial = tabletop.read(scene['id'])
+    tabletop.save(scene['id'], {key: initial[key] for key in ('revision', 'document', 'map_revision', 'floor')}
+                  | dict(action='token', token=dict(name='Guardian')))
+    scene_projects.create('Hillside')
+    page.locator('[popovertarget=library-saved]').click()
+    saved = page.locator('#library-saved')
+    for group in ('gallery', 'drawings', 'series', 'collection'):
+        expect(saved.locator(f'#library-{group}-count')).to_have_text(re.compile(r'\s*\(\d+\)'))
+    expect(saved).to_contain_text('A series connects worlds with routes.')
+    page.keyboard.press('Escape')
+    trigger = page.locator('[popovertarget=library-studios]')
+    trigger.click()
+    menu = page.locator('#library-studios')
+    expect(menu.locator('[data-recent=scene]')).to_contain_text('Hillside')
+    expect(menu.locator('[data-recent=scene]')).to_contain_text('Standalone')
+    expect(menu.locator('[data-recent=table]')).to_contain_text(f'Linked to {FIXTURE_NAME}')
+    expect(menu.locator('[data-recent=city]')).to_have_text('No recent work')
+    menu.locator('[data-recent=table] button').first.click()
+    table = studio_frame(atlas_page, 'tabletop')
+    expect(table.locator('#tabletop-scene')).to_have_value(scene['id'])
+    home = page.locator('.workspace-btn[data-workspace=home]')
+    starts = [('scenes', '#scene-name'), ('settlement', '#city-name'), ('tabletop', '#tabletop-scene')]
+    for index, (kind, selector) in enumerate(starts):
+        with page.expect_response('**/api/trash'):
+            home.click()
+        trigger.click()
+        menu.locator('[data-studio-href$="start=new"]').nth(index).click()
+        frame = studio_frame(atlas_page, kind)
+        frame.wait_for_url('**?start=new', wait_until='domcontentloaded')
+        expect(frame.locator(selector)).to_be_attached()
+        if kind == 'tabletop':
+            expect(frame.locator(selector)).to_have_value('')

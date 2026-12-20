@@ -624,7 +624,7 @@
         rows.push(['Revisions', number(Number(world.revision_count))]);
       }
       // How long its builds took, newest first; a world from before the
-      // record began has none, and says nothing rather than guessing.
+      // record began has none. Its missing history is labelled explicitly.
       const buildRows = [];
       const builds = recordedBuilds(world);
       if (builds.length) {
@@ -796,10 +796,10 @@
       return updates.current ? t('Another world is updating.') : '';
     }
 
-    function updateButton(world) {
+    function updateButton(world, menu = false) {
       if (!world.version_update || isPending(world)) return '';
       const reason = updateReason(world);
-      return `<button type="button" class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${escapeHtml(world.id)}"${reason ? ' disabled' : ''}>${escapeHtml(t('Review update…'))}</button>`;
+      return `<button ${menu ? 'role="menuitem" tabindex="-1" ' : ''}type="button" class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${escapeHtml(world.id)}"${reason ? ' disabled' : ''}>${escapeHtml(t('Review update…'))}</button>`;
     }
 
     const drawer = () => doc?.getElementById?.('library-details');
@@ -978,10 +978,14 @@
       const backup = doc.getElementById('btn-import-project');
       if (chooser && welcome && start && backup) {
         if (returning) {
+          start.setAttribute('aria-haspopup', 'dialog');
+          start.setAttribute('aria-controls', chooser.id);
           if (hero.parentElement !== chooser) chooser.append(hero);
           head.querySelector('.library-head-actions').prepend(start);
           libraryActions().append(backup);
         } else {
+          start.removeAttribute('aria-haspopup');
+          start.removeAttribute('aria-controls');
           if (chooser.open) chooser.close();
           page.insertBefore(hero, head);
           welcome.append(start, backup);
@@ -1190,8 +1194,9 @@
         const recovery = w.rebuild_recovery;
         const unfinishedMessage = recovery?.reason || (w.project_status === 'failed' && w.last_failure?.error
           ? failureSentence(w.last_failure) : t('The saved outputs could not be verified as a finished world.'));
-        const secondary = `${(w.submaps || []).slice(0, 3).map(map => `<button class="btn btn-ghost" data-tip="Open this saved world on this closer map." data-ui-action="open-submap" data-world-id="${worldId}" data-submap-kind="${escapeHtml(map.kind)}" data-submap-id="${escapeHtml(map.id)}" data-submap-level="${escapeHtml(map.level || '')}" aria-label="${escapeHtml(t('Open the closer map {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}">${escapeHtml(t('Open {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}</button>`).join('')}
-                ${pending ? '' : updateButton(w)}`;
+        const inMenu = shelfView.layout === 'cards';
+        const secondary = `${(w.submaps || []).slice(0, 3).map(map => `<button ${inMenu ? 'role="menuitem" tabindex="-1" ' : ''}class="btn btn-ghost" data-tip="Open this saved world on this closer map." data-ui-action="open-submap" data-world-id="${worldId}" data-submap-kind="${escapeHtml(map.kind)}" data-submap-id="${escapeHtml(map.id)}" data-submap-level="${escapeHtml(map.level || '')}" aria-label="${escapeHtml(t('Open the closer map {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}">${escapeHtml(t('Open {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}</button>`).join('')}
+                ${pending ? '' : updateButton(w, inMenu)}`;
         const heading = banded && (index === 0 || bands[index - 1] !== bands[index])
           ? `<h3 class="library-when">${escapeHtml(t(bands[index]))}</h3>` : '';
         return `${heading}
@@ -1318,7 +1323,7 @@
             <div class="dropdown-menu card-more-menu" id="${menu}" role="menu"
                  aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}"${open ? '' : ' hidden'}>
               ${pending ? '' : `<button type="button" role="menuitem" tabindex="-1" data-world-details="${worldId}" data-tip="${escapeHtml(t('World details'))}"><svg class="icon"><use href="#i-library"/></svg>${escapeHtml(t('Details'))}</button>
-              ${secondary.replaceAll('<button ', '<button role="menuitem" tabindex="-1" ')}
+              ${secondary}
               ${item('rename-world', 'i-rename', t('Rename'), t('Rename the world'))}
               ${item('duplicate-world', 'i-copy', t('Duplicate'), t('Keep a separate copy of this saved world.'))}
               ${item('archive-world', w.archived ? 'i-unarchive' : 'i-archive',

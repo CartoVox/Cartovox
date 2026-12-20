@@ -735,16 +735,16 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 #tab-studio #map-tools-menu [data-measuring] :is(.world-task-action, .world-tool-group) {
   width: max-content; max-width: none; white-space: nowrap;
 }
-#tab-studio #map-tools-menu > .map-dock-tool-list[data-compact] {
+#tab-studio #map-tools-menu > .map-dock-tool-list[data-compact]:not([data-stacked]) {
   padding: var(--space-2) 14px;
   gap: var(--space-1) var(--space-3);
   grid-template-rows: auto 1fr;
 }
-#tab-studio #map-tools-menu [data-compact] .world-tool-column ~ .world-tool-column {
+#tab-studio #map-tools-menu [data-compact]:not([data-stacked]) .world-tool-column ~ .world-tool-column {
   grid-row: 1 / 3;
 }
-#tab-studio #map-tools-menu [data-compact] .world-tool-column:first-child { grid-area: 1 / 1; }
-#tab-studio #map-tools-menu [data-compact] .world-tool-footer { grid-area: 2 / 1; padding-top: 2px; }
+#tab-studio #map-tools-menu [data-compact]:not([data-stacked]) .world-tool-column:first-child { grid-area: 1 / 1; }
+#tab-studio #map-tools-menu [data-compact]:not([data-stacked]) .world-tool-footer { grid-area: 2 / 1; padding-top: 2px; }
 #tab-studio #map-tools-menu [data-compact] .world-tool-group { margin: 6px 0 2px; }
 #tab-studio #map-tools-menu [data-compact] .world-task-action {
   margin-bottom: 0;
@@ -752,6 +752,14 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   min-height: 32px;
 }
 #tab-studio #map-tools-menu [data-compact] .world-task-note { margin-block: 0; }
+
+#tab-studio #map-tools-menu > .map-dock-tool-list[data-stacked] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+}
+#tab-studio #map-tools-menu > .map-dock-tool-list[data-stacked="one"] { grid-template-columns: minmax(0, 1fr); }
+#tab-studio #map-tools-menu [data-stacked] .world-tool-column:not([hidden]) { display: contents; }
+#tab-studio #map-tools-menu [data-stacked] .world-tool-group { overflow-wrap: anywhere; }
 
 /* Dock labels in two lengths (world-workspace.js dockLabel): the whole
    name where the row has room, its last word where the scale key would
@@ -3341,6 +3349,16 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
   }
   @media (min-width: 621px) and (max-width: 1099px) {
     #app #tab-studio #world-task-rail .world-task-button .icon:first-child { display: none; }
+    #app #tab-studio #world-task-rail {
+      max-width: calc(100% - 190px);
+      height: auto;
+      min-height: var(--world-task-rail-height);
+    }
+    #app #tab-studio #world-task-rail .world-task-saved-tools { min-width: 0; }
+    #app #tab-studio #world-task-rail .world-task-button {
+      white-space: normal; padding-inline: var(--space-1); flex-shrink: 1;
+      min-width: min-content; line-height: 1.1;
+    }
   }
   #app #world-map-sheet {
     position: fixed;

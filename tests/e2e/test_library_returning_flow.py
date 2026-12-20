@@ -53,3 +53,36 @@ def test_other_worlds_show_beside_the_world_to_continue(returning_page):
     # Nothing in the band is cut off at any width.
     assert hero.evaluate('''el => [...el.querySelectorAll('h2, p, dt, dd, .btn, .eyebrow, strong')]
         .every(part => part.scrollWidth <= part.clientWidth + 1)''')
+
+
+@pytest.mark.viewports('minimum', 'desktop', reason='Switch worlds before the first read finishes')
+def test_a_late_record_cannot_replace_the_new_world_or_add_a_back_step(returning_page):
+    page = returning_page.page
+    # Finish the HTTP request but hold its answer in the browser even past
+    # cancellation. A normal network abort would never exercise the guard.
+    page.evaluate("""() => {
+        const read = window.fetch;
+        window.fetch = async function(input, options) {
+            const response = await read.call(this, input, options);
+            if (response.url.endsWith('/world_returning_a/regional-projects') && !window.releaseRecord) {
+                const copy = new Response(await response.text(), {headers:response.headers});
+                await new Promise(resolve => { window.releaseRecord = resolve; });
+                return copy;
+            }
+            return response;
+        };
+    }""")
+    page.locator('.card-media-open[data-world-id=world_returning_a]').click()
+    page.wait_for_function('!!window.releaseRecord')
+    expect(page.locator('.world-chip #world-record-status')).to_be_visible()
+    page.locator('.world-chip-button').click()
+    page.locator('.world-chip-row[data-world-id=world_returning_b]').click()
+    page.wait_for_function('state.activeWorldId === "world_returning_b" && !state.openingWorldId')
+    page.evaluate('window.releaseRecord()')
+    expect(page.locator('.world-chip-name')).to_have_text('Second Shore')
+    expect(page.locator('#world-record-status')).to_be_hidden()
+    page.locator('#app-back').click()
+    page.wait_for_function('state.activeWorldId === "world_returning_a" && !state.openingWorldId')
+    expect(page.locator('.world-chip-name')).to_have_text('Returning Atlas')
+    expect(page.locator('#tab-studio.active')).to_be_visible()
+    returning_page.leave()
