@@ -205,6 +205,7 @@
         listen(image, 'mousemove', handleImageMouseMove);
         listen(image, 'mouseleave', handleImageMouseLeave);
         listen(image, 'click', handleImageClick);
+        listen(image, 'dblclick', handleImageDblClick);
         listen(elements.mapPointOverlay, 'pointerdown', event =>
           event.stopPropagation?.());
         listen(elements.mapPointOverlay, 'click', activateMapPoint);
@@ -1119,6 +1120,19 @@
             point.lat, point.lon, { explainClimate: true });
           return;
         }
+        // Passive inspection opens on double-click so single clicks never pop open cards.
+      }
+
+      function handleImageDblClick(event) {
+        if (!state.activeWorldId) return;
+        const editor = context.mapEditor?.();
+        if (editor && editor.activeTool !== 'view') return;
+        if (state.atlasRectangleArmed || state.mapMeasureEnabled
+            || typeof state.mapPickHandler === 'function'
+            || context.hotspotsArmed?.() || context.depositPlacing?.()
+            || state.regionLensArmed || state.climateExplainArmed) return;
+        const point = mapPoint(event);
+        if (!currentMapIsInspectable() || !point) return;
         const mark = mapMark(event);
         if (!mark && state.activeLayer === 'natural_regions') {
           context.inspectMapCell?.(

@@ -6910,6 +6910,7 @@
         drag = null;
         if (moved) {
           rememberSubmap();
+          draw();
           return;
         }
         {
@@ -6917,26 +6918,32 @@
           const x = event.clientX - rect.left;
           const y = event.clientY - rect.top;
           // Tools > Close-up looks closer here; measuring takes the click
-          // as a point; else a name, or a place's mark, opens its card;
-          // elsewhere, a reading.
+          // as a point; passive place/cell cards open on double-click.
           if (closeUpAt(x, y)) return;
           if (measurer?.click(x, y)) return;
           if (placeToolPoint(x, y)) return;
           if (appState().climateExplainArmed) { readAt(x, y); return; }
           if (pickToolPoint(x, y)) return;
-          if (open?.projection !== 'laea') {
-            const mark = open && sheetPlaceMark(x, y);
-            if (mark) openCard(mark.id);
-            else readAt(x, y);
-            return;
-          }
-          const label = open.overlays.labels ? layer().hit(x, y) : null;
-          if (label?.place) openCard(label.place);
-          else {
-            const road = roadAt(x, y);
-            if (label && !road) openCard(label.feature || label.id);
-            else readAt(x, y, road);
-          }
+        }
+      });
+      canvas.addEventListener('dblclick', event => {
+        if (!open || toolPress || sculptor?.active?.()) return;
+        if (appState().regionLensArmed || appState().mapMeasureEnabled || appState().climateExplainArmed) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        if (open?.projection !== 'laea') {
+          const mark = open && sheetPlaceMark(x, y);
+          if (mark) openCard(mark.id);
+          else readAt(x, y);
+          return;
+        }
+        const label = open.overlays.labels ? layer().hit(x, y) : null;
+        if (label?.place) openCard(label.place);
+        else {
+          const road = roadAt(x, y);
+          if (label && !road) openCard(label.feature || label.id);
+          else readAt(x, y, road);
         }
       });
       canvas.addEventListener('pointercancel', event => {
