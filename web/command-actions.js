@@ -308,7 +308,14 @@
       { id: 'act:arrange-workspace', group: 'Action', label: 'Rearrange the workspace…',
         hint: 'Move the map\'s task strip, key, view controls and toolbar (F9)',
         keywords: 'layout arrange move rearrange hud toolbar panels customise customize workspace f9',
-        run: () => globalThis.AtlasWorkspaceLayout?.start() },
+        needsWorld: true,
+        run: async () => {
+          if (!globalThis.AtlasWorkspaceLayout) globalThis.switchTab?.('studio');
+          for (let wait = 0; wait < 100 && !globalThis.AtlasWorkspaceLayout; wait += 1) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+          globalThis.AtlasWorkspaceLayout?.start();
+        } },
       /* What this version brought (whats-new.js); Help's button opens it. */
       whatsNewCommand(context),
       ...focusTourCommands(context),

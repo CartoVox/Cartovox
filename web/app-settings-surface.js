@@ -786,6 +786,32 @@
     const customise = customiseModel?.mount({ doc, controller, maps: () =>
       typeof state !== 'undefined' ? state.mapCatalog : [] });
 
+    /* Map workspace layout (ui-layout-editor.js, a World asset): pieces
+       are rearranged on the map itself, so Settings closes first; the World
+       map is opened, and its assets loaded, if a world is open elsewhere. */
+    dialog.addEventListener('click', async event => {
+      const button = event.target.closest('[data-customise-arrange], [data-customise-arrange-reset]');
+      if (!button) return;
+      const said = doc.getElementById('arrange-status');
+      if (button.hasAttribute('data-customise-arrange-reset')) {
+        controller.set({ workspace: { layout: {} } });
+        context.AtlasMapDock?.instance?.goHome?.();
+        if (said) said.textContent = t('Default layout restored.');
+        return;
+      }
+      if (!(typeof state !== 'undefined' && state.activeWorldId)) {
+        if (said) said.textContent = t('Open a world to rearrange its map workspace.');
+        return;
+      }
+      if (said) said.textContent = '';
+      close();
+      if (!context.AtlasWorkspaceLayout) context.switchTab?.('studio');
+      for (let wait = 0; wait < 100 && !context.AtlasWorkspaceLayout; wait += 1) {
+        await new Promise(resolve => context.setTimeout(resolve, 50));
+      }
+      context.AtlasWorkspaceLayout?.start();
+    });
+
     function showSection(name) {
       if (find?.value) { find.value = ''; clearFind(); }
       shownSection = name;
