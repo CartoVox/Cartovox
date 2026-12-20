@@ -62,6 +62,15 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     }""")
     assert clears == 0
 
+    opener = frame.locator("#btn-commit-lore")
+    opener.click()
+    expect(frame.locator("#commit-title-input")).to_be_focused()
+    expect(frame.locator("#commit-page-count")).to_contain_text("pages")
+    expect(frame.locator("#commit-pin-budget")).to_contain_text("Pins")
+    frame.locator("#btn-commit-cancel").click()
+    expect(opener).to_be_focused()
+    expect(frame.locator("#btn-play")).to_have_text("Play")
+
     # German is the longest of the six: nothing in the builder's chrome is clipped.
     page.evaluate("l => window.atlasAppSettings.set({appearance:{language:l}})", "de")
     frame.wait_for_function("document.documentElement.lang === 'de'")

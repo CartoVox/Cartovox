@@ -489,7 +489,7 @@ def test_manuscript_removal_confirmation_cancel_and_undo(atlas_page):
         panel.get_by_role('button', name='Remove map', exact=True).click()
         confirm = page.locator('#text-input-modal')
         expect(confirm).to_be_visible()
-        expect(confirm.get_by_role('button', name='Remove map', exact=True)).to_be_focused()
+        expect(confirm.locator('.modal-foot [data-cancel-text-input]')).to_be_focused()
         assert not panel.evaluate("node => node.matches(':modal')")
         confirm.get_by_role('button', name='Cancel', exact=True).last.click()
         assert panel.evaluate("node => node.matches(':modal')")

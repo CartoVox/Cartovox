@@ -4197,6 +4197,13 @@ function bindUI() {
   $("btn-commit-lore")?.addEventListener("click", () => openCommitLoreModal());
   $("btn-commit-close")?.addEventListener("click", () => closeCommitLoreModal());
   $("btn-commit-cancel")?.addEventListener("click", () => closeCommitLoreModal());
+  $("commit-lore-modal")?.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeCommitLoreModal();
+    }
+  });
   $("btn-commit-confirm")?.addEventListener("click", () => executeCommitToWorld());
   $("commit-title-input")?.addEventListener("input", () => refreshCommitModalCounts());
   for (const cbId of ["pin-cat-capitals", "pin-cat-prov", "pin-cat-pois", "pin-cat-ruins", "pin-cat-towns"]) {
@@ -4916,6 +4923,10 @@ function refreshCommitModalCounts() {
   const sim = state.sim;
   if (!sim) return;
   const { buckets, selected } = getSelectedCommitPins();
+  // The run has one Chronicle plus a page for each empire and each
+  // distinct pinned place. The shared vault index is outside this run.
+  const pages = 1 + (sim.empires || []).length + selected.length;
+  $("commit-page-count").textContent = uiText("{count} pages", { count: pages });
   if ($("lbl-pin-capitals")) $("lbl-pin-capitals").textContent = uiText("Capitals ★ ({count})", { count: buckets.capitals.length });
   if ($("lbl-pin-prov")) $("lbl-pin-prov").textContent = uiText("Provincial capitals ◈ ({count})", { count: buckets.prov.length });
   if ($("lbl-pin-pois")) $("lbl-pin-pois").textContent = uiText("Finished great works ✦ ({count})", { count: buckets.pois.length });
@@ -4959,6 +4970,7 @@ function refreshCommitModalCounts() {
   }
 }
 
+let commitOpener;
 async function openCommitLoreModal() {
   if (!state.sim || !state.worldId) {
     setStatus(uiText("Load a world and run the simulation before saving it to the world."));
@@ -4966,6 +4978,12 @@ async function openCommitLoreModal() {
   }
   const modal = $("commit-lore-modal");
   if (!modal) return;
+  commitOpener = document.activeElement;
+  if (state.running) {
+    state.running = false;
+    syncPlayButton();
+    postWorker({ type: "setRunning", running: false });
+  }
   if ($("commit-result-msg")) {
     $("commit-result-msg").style.display = "none";
     $("commit-result-msg").textContent = "";
@@ -4995,11 +5013,14 @@ async function openCommitLoreModal() {
   }
   refreshCommitModalCounts();
   modal.style.display = "flex";
+  $("commit-title-input").focus();
 }
 
 function closeCommitLoreModal() {
   const modal = $("commit-lore-modal");
   if (modal) modal.style.display = "none";
+  commitOpener?.focus();
+  commitOpener = null;
 }
 
 async function executeCommitToWorld() {
