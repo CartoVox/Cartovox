@@ -32,6 +32,7 @@ def test_map_before_library_then_first_view_export_and_rebuild(tmp_path, monkeyp
     assert summary['lore_presentation']['mode']
     assert summary['atlas_render']['deferred'] and not summary['atlas_plates']
     assert set(summary['data_sheets']['keys']) == data_sheets.FILES
+    assert all(len(key) == 64 for key in summary['data_sheets']['keys'].values())
     assert not any((root/name).exists() for name in data_sheets.FILES)
 
     # A vault download specifically requests its map and biome illustrations.

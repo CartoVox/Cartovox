@@ -327,6 +327,17 @@ def _validation_failure_message(checks: list[dict]) -> str:
     return message[:2400]
 
 
+MAP_INPUTS = ("world_data.npz", "world_config.json", "world_summary.json", "world_lore.json",
+              "atlas_source.json", "hydrology_graph.json")
+
+
+def is_handoff(record):
+    return bool(record and record.get("phase") == "map_ready"
+                and isinstance(record.get("remaining"), dict)
+                and isinstance(record.get("build_id"), str)
+                and re.fullmatch(r"[a-f0-9]{32}", record["build_id"]))
+
+
 def map_ready(world_dir, remaining):
     """Durably hand off an openable map. Never call this a verified build.
 
@@ -337,8 +348,7 @@ def map_ready(world_dir, remaining):
     record = _read(root)
     if not record or record.get('phase') != 'writing':
         raise RuntimeError("Map publication was not prepared")
-    for name in ('world_data.npz', 'world_config.json', 'world_summary.json',
-                 'world_lore.json', 'atlas_source.json', 'hydrology_graph.json'):
+    for name in MAP_INPUTS:
         if not _safe_path(root, name).is_file():
             raise ValueError(f"Map publication lacks {name}")
     record.update(phase='map_ready', map_at=time.time(), remaining=remaining, deferred_maps=True)
@@ -441,7 +451,7 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
 def last_completed_build_id(world_dir: str | Path) -> str | None:
     """Revision provenance only; this cheap lookup is not an integrity check."""
     record = _read(Path(world_dir))
-    if record and record.get("phase") in {"complete", "map_ready"}:
+    if record and (record.get("phase") == "complete" or is_handoff(record)):
         return record.get("build_id")
     return None
 
@@ -452,12 +462,10 @@ def recover(world_dir: str | Path) -> dict:
     from . import publication_rollback
     root = Path(world_dir)
     record = _read(root)
-    if record and record.get("phase") == "map_ready" and isinstance(record.get("remaining"), dict):
+    if is_handoff(record):
         # A quit between the map handoff and the job recording its revision.
         # The head read restarts the tail. This is not a validation seal.
-        if all(_safe_path(root, name).is_file() for name in
-               ("world_data.npz", "world_config.json", "world_summary.json", "world_lore.json",
-                "atlas_source.json", "hydrology_graph.json")):
+        if all(_safe_path(root, name).is_file() for name in MAP_INPUTS):
             return {"verified": False, "map_ready": True, "build_id": record["build_id"]}
     result = verify(root, record)
     if result["verified"]:

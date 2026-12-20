@@ -19,8 +19,8 @@ def recipes(data_map, grid, o, land, elev, tec, clim, hyd, glacial, biome_id, ar
     from . import render
     # The plate sheet counts the plates and reads these fields of them.
     data_map('tectonics map', ['04_tectonics.png'],
-             lambda: [getattr(tec, key, None) for key in (
-                 'btype', 'plate_id', 'plates', 'primary_ridge_anchors', 'vel_e', 'vel_n')],
+             lambda: [len(tec.plates), tec.btype, tec.plate_id, tec.vel_e, tec.vel_n,
+                      getattr(tec, 'primary_ridge_anchors', [])],
              lambda: ('render_plates', (SimpleNamespace(
                  plates=[None] * len(tec.plates), btype=tec.btype, plate_id=tec.plate_id,
                  vel_e=tec.vel_e, vel_n=tec.vel_n,

@@ -154,11 +154,9 @@ def _record(root):
 
 @lru_cache(maxsize=64)
 def _pending(root, stamp):
-    from .publication import _read
+    from .publication import _read, is_handoff
     row = _read(Path(root))
-    if row and row.get('phase') == 'map_ready' and isinstance(row.get('remaining'), dict):
-        return row
-    return None
+    return row if is_handoff(row) else None
 
 
 def _start(root, checkpoint=None, cleanup=None, *, retry=False):
