@@ -22,6 +22,7 @@
  * NumPy's in the last bit or so; the field is read as a smooth relief, and
  * tests/test_hydro_kernel.py holds the two to 1e-12.
  */
+#include <fenv.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -68,6 +69,7 @@ typedef struct {
     int64_t count;
     int64_t bands;
     volatile int64_t next;
+    const fenv_t *env;
 } cvh_work;
 
 static int64_t cvh_take(volatile int64_t *next) {
@@ -88,9 +90,19 @@ static void cvh_drain(cvh_work *work) {
 }
 
 #if defined(_WIN32)
-static DWORD WINAPI cvh_main(LPVOID data) { cvh_drain((cvh_work *)data); return 0; }
+static DWORD WINAPI cvh_main(LPVOID data) {
+    cvh_work *work = (cvh_work *)data;
+    fesetenv(work->env);
+    cvh_drain(work);
+    return 0;
+}
 #else
-static void *cvh_main(void *data) { cvh_drain((cvh_work *)data); return NULL; }
+static void *cvh_main(void *data) {
+    cvh_work *work = (cvh_work *)data;
+    fesetenv(work->env);
+    cvh_drain(work);
+    return NULL;
+}
 #endif
 
 static void cvh_run(cvh_body body, const void *args, int64_t count, int threads,
@@ -102,6 +114,7 @@ static void cvh_run(cvh_body body, const void *args, int64_t count, int threads,
 #endif
     int started[CVH_MAX_THREADS];
     cvh_work work;
+    fenv_t env;
     int64_t n = threads, t;
     if (n > CVH_MAX_THREADS) n = CVH_MAX_THREADS;
     if (min_band < 1) min_band = 1;
@@ -110,11 +123,13 @@ static void cvh_run(cvh_body body, const void *args, int64_t count, int threads,
         if (count > 0) body(args, 0, count);
         return;
     }
+    fegetenv(&env);
     work.body = body;
     work.args = args;
     work.count = count;
     work.bands = n * 4 < count / min_band ? n * 4 : count / min_band;
     work.next = 0;
+    work.env = &env;
     for (t = 1; t < n; ++t) {
 #if defined(_WIN32)
         handles[t] = CreateThread(NULL, 0, cvh_main, &work, 0, NULL);
