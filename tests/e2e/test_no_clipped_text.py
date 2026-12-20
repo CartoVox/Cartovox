@@ -26,6 +26,7 @@ import re
 import shutil
 from pathlib import Path
 from typing import Callable
+from unittest.mock import patch
 
 from e2e.map_shell import show_tasks
 import pytest
@@ -153,6 +154,107 @@ class Sweep:
         page.locator("#create-stage-describe").wait_for(state="visible")
 
 
+#: Extra nodes the 1.3.1 surfaces put words in that the control scan
+#: would otherwise skip: the refinement line, the renderer diagnostic,
+#: Submaps row names, and the Lexicon rename badges.
+REFINEMENT_TEXT = "#publication-strip span"
+RENDERER_TEXT = "#settings-map-renderer"
+SHEET_TEXT = ("#world-map-sheet h2, #world-map-sheet h3, #world-map-sheet button, "
+              "#world-map-sheet strong, #world-map-sheet span")
+LEXICON_RENAME_TEXT = (".lexicon-rename strong, .lexicon-rename-summary, "
+                       ".lexicon-rename-old, .lexicon-rename-new, .lexicon-rename-badge")
+
+
+def _scan_map_sheets(sweep: Sweep) -> None:
+    """Submaps list and Tool sheet, opened from the World task strip."""
+    page = sweep.page
+    show_tasks(page)
+    sheet = page.locator("#world-map-sheet")
+    with page.expect_response("**/api/worlds/*/continents"):
+        page.locator("#world-task-rail #btn-submaps").click()
+    sheet.wait_for(state="visible")
+    page.wait_for_function("""() => {
+      const content = document.querySelector('#world-map-sheet .map-sheet-content');
+      return Boolean(content && content.childElementCount
+        && content.textContent.trim());
+    }""")
+    sweep.scan("submaps-list", SHEET_TEXT)
+    page.keyboard.press("Escape")
+    sheet.wait_for(state="hidden")
+    page.locator("#world-task-rail #btn-tool-sheet").click()
+    page.locator("#world-map-sheet.tool-sheet").wait_for(state="visible")
+    sweep.scan("tool-sheet", SHEET_TEXT)
+    page.keyboard.press("Escape")
+    sheet.wait_for(state="hidden")
+
+
+def _refinement_strip(sweep: Sweep) -> None:
+    """The Sketch-first strip: Refining to Full, Keep Sketch, and the
+    longer Preparing line that shows before a percent arrives."""
+    page = sweep.page
+    progress = {"state": "complete", "refining": "full", "percent": 43}
+
+    def status(_directory, action=None):
+        return dict(progress)
+
+    from world import publication_work
+    with patch.object(publication_work, "status", status):
+        # A world opened earlier in the sweep keeps its head, which had no
+        # publication. Return to the Library and open again so the head
+        # carries the refining status.
+        page.evaluate("() => localStorage.removeItem('fantasymap.activeWorldId')")
+        sweep.atlas.reload()
+        sweep.world()
+        strip = page.locator("#publication-strip")
+        strip.wait_for(state="visible")
+        page.locator("#publication-toggle").wait_for(state="visible")
+        page.wait_for_function("""() => {
+          const text = document.querySelector('#publication-strip span')?.textContent || '';
+          return text.includes('43');
+        }""")
+        sweep.scan("refinement-strip", REFINEMENT_TEXT)
+        progress["percent"] = 0
+        page.wait_for_function("""() => {
+          const text = document.querySelector('#publication-strip span')?.textContent || '';
+          return Boolean(text) && !/\\d/.test(text);
+        }""")
+        sweep.scan("refinement-strip-preparing", REFINEMENT_TEXT)
+
+
+def _lexicon_rename(sweep: Sweep) -> None:
+    """Lexicon rename preview, with a generated name and an author-chosen one."""
+    from test_lexicon_flow import WORLD_ID, _seed_author_choice, _seed_vahlen_names
+    from compendium_helpers import open_compendium_section
+
+    page = sweep.page
+    world = sweep.atlas.server.data_root / "worlds" / WORLD_ID
+    _seed_vahlen_names(world)
+    _seed_author_choice(world)
+    sweep.world()
+    sweep.atlas.open_workspace("write", "dossier")
+    open_compendium_section(page, "lexicon")
+    button = page.locator('[data-lexicon-action="rename-preview"]')
+    button.wait_for(state="visible")
+    sweep.scan("lexicon-rename-bar", LEXICON_RENAME_TEXT)
+    button.click()
+    page.locator("[data-lexicon-rename-panel]").wait_for(state="visible")
+    sweep.scan("lexicon-rename-preview", LEXICON_RENAME_TEXT)
+
+
+def _apply_language_theme(atlas_page, language: str, theme: str) -> None:
+    _wait_for_saved_world(atlas_page)
+    atlas_page.page.evaluate(
+        """([key, language]) => {
+          const prefs = JSON.parse(localStorage.getItem(key) || '{}');
+          prefs.appearance = { ...(prefs.appearance || {}), language };
+          localStorage.setItem(key, JSON.stringify(prefs));
+        }""", [THEME_KEY, language])
+    atlas_page.reload()
+    atlas_page.page.wait_for_function(
+        "language => document.documentElement.lang === language", arg=language)
+    atlas_page.set_theme(theme)
+
+
 def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
     page = atlas_page.page
     sweep = Sweep(atlas_page, theme)
@@ -192,7 +294,11 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         for section in dialog.locator("[data-settings-section]").evaluate_all(
                 "nodes => nodes.map(node => node.dataset.settingsSection)"):
             dialog.locator(f'[data-settings-section="{section}"]').first.click()
-            sweep.scan(f"settings-{section}")
+            also = "#settings-map-renderer" if section == "performance" else ""
+            sweep.scan(f"settings-{section}", also)
+            if section == "performance":
+                page.locator("#settings-gpu-map").wait_for(state="visible")
+                sweep.scan("settings-performance-gpu", "#settings-map-renderer")
 
     def palette():
         page.keyboard.press("ControlOrMeta+k")
@@ -254,6 +360,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
                 page.locator('[data-map-task="climate"]').click()
                 sweep.scan("world-maps-by-question")
             button.click()
+        _scan_map_sheets(sweep)
 
     def exports():
         sweep.world()
@@ -574,7 +681,8 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
 
     surfaces = [("title-screen", title_screen), ("library", library), ("settings", settings),
                 ("create", create), ("import-or-draw", doors),
-                ("map-review", map_review), ("world-map", world_map)]
+                ("map-review", map_review), ("world-map", world_map),
+                ("refinement-strip", lambda: _refinement_strip(sweep))]
     if everything:
         surfaces += [
             ("palette", palette), ("deep-time", deep_time),
@@ -591,6 +699,8 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
             ("discover", tab("discover", "discover")),
             ("layout", layout), ("tour", tour),
         ]
+    # Seeded Vahlen names stay on the fixture for the rest of this test.
+    surfaces.append(("lexicon-rename", lambda: _lexicon_rename(sweep)))
     for name, steps in surfaces:
         sweep.visit(name, steps)
     return sweep
@@ -812,6 +922,68 @@ def test_no_button_option_or_label_is_cut_off(atlas_page):
     # Deliberate shortening is only for the author's own words, and only
     # where the whole of them is a hover away.
     for row in dark.allowed + light.allowed:
+        assert row["userText"] in USER_TEXT, row
+
+
+@pytest.mark.viewports("desktop", "minimum",
+                       reason="1.3.1 surfaces at 1440 x 900 and 960 x 640")
+def test_1_3_1_surfaces_keep_their_words_in_german_and_polish(atlas_page):
+    """Settings Performance, the refinement strip, Submaps, Tool sheet and
+    Lexicon rename preview, in the two longest languages, light and dark."""
+    width, height = ((1440, 900) if atlas_page.viewport["name"] == "desktop"
+                     else (960, 640))
+    atlas_page.page.set_viewport_size({"width": width, "height": height})
+    atlas_page.viewport = {**atlas_page.viewport, "width": width, "height": height}
+
+    def settings_performance(sweep: Sweep) -> None:
+        page = sweep.page
+        page.locator("[data-app-settings-launcher]:visible").first.click()
+        dialog = page.locator("#app-settings")
+        dialog.wait_for(state="visible")
+        dialog.locator('[data-settings-section="performance"]').click()
+        page.locator("#settings-gpu-map").wait_for(state="visible")
+        sweep.scan("settings-performance", RENDERER_TEXT)
+        page.keyboard.press("Escape")
+        sweep.world()
+        page.locator("[data-app-settings-launcher]:visible").first.click()
+        dialog.wait_for(state="visible")
+        dialog.locator('[data-settings-section="performance"]').click()
+        page.locator("#settings-gpu-map").wait_for(state="visible")
+        sweep.scan("settings-performance-map-open", RENDERER_TEXT)
+
+    def sheets(sweep: Sweep) -> None:
+        sweep.world()
+        sweep.scan("world-map")
+        _scan_map_sheets(sweep)
+
+    rows: list[dict] = []
+    allowed: list[dict] = []
+    unreached: list[str] = []
+    for language in ("de", "pl"):
+        for theme in ("dark", "light"):
+            _apply_language_theme(atlas_page, language, theme)
+            sweep = Sweep(atlas_page, f"{theme}-{language}")
+            for name, steps in (
+                    ("settings-performance", lambda sweep=sweep: settings_performance(sweep)),
+                    ("refinement-strip", lambda sweep=sweep: _refinement_strip(sweep)),
+                    ("map-sheets", lambda sweep=sweep: sheets(sweep)),
+                    ("lexicon-rename", lambda sweep=sweep: _lexicon_rename(sweep))):
+                sweep.visit(name, steps)
+            rows.extend(sweep.rows)
+            allowed.extend(sweep.allowed)
+            unreached.extend(f"{language}/{theme}/{item}" for item in sweep.unreached)
+
+    problems = []
+    if rows:
+        problems.append(
+            f"{len(rows)} control(s) show cut-off text -- make the control "
+            "room or shorten the words; never hide the overflow:\n"
+            + format_rows(rows))
+    if unreached:
+        problems.append("Surfaces this journey could not reach (so could not "
+                        "check):\n  " + "\n  ".join(unreached))
+    assert not problems, "\n\n".join(problems)
+    for row in allowed:
         assert row["userText"] in USER_TEXT, row
 
 
