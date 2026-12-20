@@ -318,18 +318,40 @@ def test_choices_are_checked_kept_and_the_planet_chosen():
 # A built region on a small saved world
 # ---------------------------------------------------------------------------
 
+_SMALL_ROOM = {"disk_free_bytes": 500 * 1024 ** 3, "disk_total_bytes": 1000 * 1024 ** 3,
+               "memory_available_bytes": 32 * 1024 ** 3, "cpus": 4}
+
+
+def _small_sizes(setattr):
+    """The small world's detail levels, tiles and room, set with ``setattr``."""
+    from world import continent_tiles as ct
+    from world import continents as cn
+    setattr(rm, "DETAIL_LEVELS", {"standard": 200, "high": 400, "ultra": 800})
+    setattr(cn, "TILE_CELLS", 48)
+    setattr(ct, "TILE_CELLS", 48)
+    setattr(rm, "PHYSICS_FLOOR_KM", 3.0)
+    setattr(rm, "machine_room", lambda _world_dir=None: _SMALL_ROOM)
+
+
+def _small_in_child(handle, *args, _inner, **kwargs):
+    """Run in the spawned build child (8b114d9c4) with the same small sizes,
+    which a patch in the test's own process never reaches."""
+    _small_sizes(setattr)
+    return _inner(handle, *args, **kwargs)
+
+
 @pytest.fixture
 def small_world(tmp_path, monkeypatch):
     from tests.test_continent_generation import _saved_world
-    from world import continent_tiles as ct
+    from world import build_process
     from world import continents as cn
-    monkeypatch.setattr(rm, "DETAIL_LEVELS", {"standard": 200, "high": 400, "ultra": 800})
-    monkeypatch.setattr(cn, "TILE_CELLS", 48)
-    monkeypatch.setattr(ct, "TILE_CELLS", 48)
-    monkeypatch.setattr(rm, "PHYSICS_FLOOR_KM", 3.0)
-    room = {"disk_free_bytes": 500 * 1024 ** 3, "disk_total_bytes": 1000 * 1024 ** 3,
-            "memory_available_bytes": 32 * 1024 ** 3, "cpus": 4}
-    monkeypatch.setattr(rm, "machine_room", lambda _world_dir=None: room)
+    _small_sizes(monkeypatch.setattr)
+    build_init = build_process.BuildTask.__init__
+
+    def small_task(task, function, *args, **kwargs):
+        build_init(task, _small_in_child, *args, _inner=function, **kwargs)
+
+    monkeypatch.setattr(build_process.BuildTask, "__init__", small_task)
     cn._ANALYSES.clear()
     world = _saved_world(tmp_path, "world_r2")
     yield tmp_path, world
