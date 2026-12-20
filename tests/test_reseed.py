@@ -266,9 +266,10 @@ class RouteTests(unittest.TestCase):
             self.assertIn("from the confirmed foundation map", launch.first_line)
             # Declared like a new build's, so the log can weigh it (B-10).
             self.assertGreater(launch.memory_estimate_bytes or 0, 0)
-            spec = launch.runner.__closure__ and next(
-                cell.cell_contents for cell in launch.runner.__closure__
-                if type(cell.cell_contents).__name__ == "GenerationSpec")
+            # The runner is a BuildTask (8b114d9c4): the spec is one of its
+            # arguments, not a closure cell.
+            spec = next(arg for arg in launch.runner.args
+                        if type(arg).__name__ == "GenerationSpec")
             self.assertEqual(spec.seed, 31)
             self.assertEqual(spec.lineage["scope"], "world")
             self.assertEqual(spec.terrain_bytes, _mask_png())

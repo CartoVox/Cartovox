@@ -151,9 +151,12 @@ def test_upgrade_route_queues_the_requested_mode_with_recipe_default(tmp_path, m
     assert response.status == 200, response.body
     assert response.body['resolution_upgrade']['terrain_mode'] == mode
     assert response.body['world_id'] == 'new_world' and not (tmp_path / 'new_world').exists()
-    with patch('world.world_update_job_runners.run_resolution_upgrade') as run:
-        launcher.launches[0].runner('handle')
-    assert run.call_args.args[1].terrain_mode == mode
+    # A BuildTask (8b114d9c4) holds the runner and its spec; calling it
+    # would build the world.
+    from world import world_update_job_runners
+    task = launcher.launches[0].runner
+    assert task.function is world_update_job_runners.run_resolution_upgrade
+    assert task.args[0].terrain_mode == mode
 
 
 @pytest.mark.parametrize('value', ['wrong', None, [], {}])
