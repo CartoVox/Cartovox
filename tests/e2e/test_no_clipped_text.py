@@ -1305,3 +1305,26 @@ def test_ux_city_scene_and_tabletop(atlas_page, language):
                 "#tabletop-name, #tabletop-save-state, #tabletop-monitor-state")
     assert page.locator("#tabletop-to-vision").is_visible()
     assert not sweep.rows, format_rows(sweep.rows)
+
+
+@pytest.mark.viewports("minimum", reason="the shortest supported window at the largest text")
+def test_render_studio_keeps_room_to_work_at_the_minimum_window_in_german(atlas_page):
+    """960 x 640, German, 125% text: Render Studio's documents, history and
+    tabs took the whole column and left each task 0 px, cutting Undo, Redo
+    and the documents heading at its foot (20 Dec). The column scrolls and
+    every task keeps room; nothing in it is cut off."""
+    sweep = ReviewSweep(atlas_page, "de")
+    page = atlas_page.page
+    page.set_viewport_size({"width": 960, "height": 640})
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool("#btn-open-render")
+    page.locator("#render-studio[open]").wait_for(state="attached")
+    for task in ("look", "layers", "artwork", "export"):
+        page.locator(f"#render-task-{task}").click()
+        room = page.locator(f"#render-task-view-{task}").evaluate(
+            "el => el.getBoundingClientRect().height")
+        assert room >= 150, (task, room)
+        sweep.check(f"render-{task}", f"#render-task-{task}")
+    page.locator(".render-document-details > summary").click()
+    sweep.check("render-documents", ".render-document-details > summary")
+    assert not sweep.rows, format_rows(sweep.rows)

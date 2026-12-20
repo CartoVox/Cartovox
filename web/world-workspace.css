@@ -2672,7 +2672,11 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 .render-task-view #btn-render-map-detail { color: var(--dock-accent-hi); }
 .render-task-view .render-resolution-details { margin-block: var(--space-3); }
 .render-task-view .render-honesty { margin-block: var(--space-2); }
-.render-task-scroll { display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden; }
+.render-task-scroll { display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden auto; overscroll-behavior:contain; }
+/* A short window at large text (960 x 640, German, 125%) left the task
+   0 px under the documents, history and tabs, and cut them at the foot:
+   the task keeps room to work in and the column scrolls instead. */
+#app #tab-studio .render-task-scroll > .render-composition-controls { min-height: min(16rem, 60vh); }
 @media (max-width:899px) {
   #app #tab-studio .render-task-workspace .render-task-scroll { display:block; overflow-y:auto; overscroll-behavior:contain; }
   #app #tab-studio .render-task-scroll .render-composition-controls { display:block; }
