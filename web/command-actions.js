@@ -312,7 +312,7 @@
         keywords: 'title screen start menu home main menu splash',
         run: () => doc.querySelector('[data-open-start-screen]')?.click() },
       /* The World map's own layout (ui-layout-editor.js), as F9 starts it. */
-      { id: 'act:arrange-workspace', group: 'Action', label: 'Rearrange the workspace…',
+      { id: 'act:arrange-workspace', group: 'Action', label: 'Rearrange the workspace',
         hint: 'Move the map\'s task strip, key, view controls and toolbar (F9)',
         keywords: 'layout arrange move rearrange hud toolbar panels customise customize workspace f9',
         needsWorld: true,
