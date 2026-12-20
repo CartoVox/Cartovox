@@ -748,9 +748,8 @@
         return node('export-dropdown-menu')?.querySelector?.('.export-menu-scroll') || null;
       }
 
-      function menuItems() {
-        const menu = node('export-dropdown-menu');
-        return [...(menu?.querySelectorAll?.('[role="menuitem"], [role="menuitemcheckbox"]') || [])]
+      function menuItems(menu = node('export-dropdown-menu')) {
+        return [...(menu?.querySelectorAll?.('[role="menuitem"]') || [])]
           .filter(item => !item.hidden && item.getClientRects?.().length !== 0);
       }
 
@@ -803,8 +802,13 @@
         if (scroller) scroller.scrollTop = 0;
         shadeMenu();
         if (focusItem) {
-          const items = menuItems();
-          (focusItem === 'last' ? items[items.length - 1] : items[0])?.focus?.();
+          // The dock places the cards after the click. Move focus once
+          // they are in place, before the first paint.
+          requestAnimationFrame(() => {
+            if (!menuOpen() || doc.activeElement !== node('btn-export-dropdown')) return;
+            const items = menuItems();
+            (focusItem === 'last' ? items.at(-1) : items[0])?.focus();
+          });
         }
       }
 
@@ -823,8 +827,11 @@
       }
 
       function onMenuKey(event) {
-        if (node('export-dropdown-menu')?.classList?.contains('is-sheet')) return;
-        const items = menuItems();
+        // Inside a sheet only the download menus take arrow keys. Let
+        // selects, text fields and the other controls keep their own keys.
+        const menu = event.target.closest('[role="menu"]');
+        if (!menu) return;
+        const items = menuItems(menu);
         if (!items.length) return;
         const index = items.indexOf(doc.activeElement);
         const move = to => {
@@ -839,7 +846,6 @@
           case ' ':
             if (index >= 0) { event.preventDefault?.(); items[index].click?.(); }
             break;
-          case 'Tab': closeMenu(); break;
           default: break;
         }
       }

@@ -1385,6 +1385,10 @@
         return;
       }
       // A chosen item runs (app-shell.js, on the document) and the menu closes.
+      // The update preview is asynchronous. Give the dialog a visible
+      // return target before hiding its menu item.
+      const review = event.target?.closest?.('.card-more-menu [data-ui-action="update-world-version"]');
+      review?.closest('.card-more')?.querySelector('[data-card-more]')?.focus({preventScroll: true});
       closeCardMenus();
     }
 

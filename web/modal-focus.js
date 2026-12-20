@@ -58,7 +58,7 @@
   const FOCUSABLE = [
     'a[href]', 'button:not([disabled])', 'input:not([disabled]):not([type="hidden"])',
     'select:not([disabled])', 'textarea:not([disabled])', '[tabindex]:not([tabindex="-1"])',
-    '[contenteditable="true"]',
+    'summary', '[contenteditable="true"]',
   ].join(',');
 
   // What a dialog or panel is, for watching ones built after start.
@@ -392,6 +392,12 @@
         const asked = inertTop();
         const dialog = asked && isOpen(asked) ? asked : nativeModal();
         if (dialog && (dialog === asked || dialog.getAttribute('data-modal-manager') !== 'off')) wrapTab(event, dialog);
+        // A keyboard-opened drawer can cycle its controls without making
+        // the rest of the workspace inert or stealing focus from a dialog.
+        if (!dialog) {
+          const drawer = doc.activeElement?.closest?.('[data-tab-loop]');
+          if (drawer) wrapTab(event, drawer);
+        }
         return;
       }
       if (event.key === 'Tab') {

@@ -160,6 +160,10 @@
         && el('map-resolution-explanation')?.hidden !== false)) return;
       event.preventDefault();
       event.stopPropagation();
+      if (exportOpen() && exportMenu().classList.contains('is-sheet')) {
+        el('export-sheet-back').click();
+        return;
+      }
       closeMenus(null, true);
     }
 
