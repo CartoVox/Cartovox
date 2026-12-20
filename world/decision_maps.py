@@ -1104,7 +1104,7 @@ def growing_conditions(
         season_weights: np.ndarray | None = None,
         best_only: bool = False,
         if_warm: bool = False, if_watered: bool = False,
-        plane=None, beyond=None, measured=None) -> dict[str, np.ndarray]:
+        plane=None, beyond=None, measured=None, sites=None) -> dict[str, np.ndarray]:
     """Shared seasonal growing evidence for map readings and scenario harvests.
 
     History needs only the best score. Evaluate its seasons separately to avoid
@@ -1120,8 +1120,11 @@ def growing_conditions(
     (joined with ``beyond``, plane_beyond, past its edge). ``measured``
     gives any of ``slope``, ``surface_access`` and ``irrigated`` measured
     already (a sharpened window reads them off its own ground and the
-    world's, world/sharpen_views.py).
+    world's, world/sharpen_views.py). With ``best_only`` a boolean grid
+    ``sites`` selects the cells to score in row-major order.
     """
+    if sites is not None and not best_only:
+        raise ValueError("site selection requires best_only")
     land = np.asarray(fields["land"], dtype=bool)
     if land.ndim != 2 or min(land.shape) < 1:
         raise ValueError("agricultural-calendar land field must be two-dimensional")
@@ -1161,6 +1164,15 @@ def growing_conditions(
                    else irrigation_credit(fields, radius_km=radius_km, plane=plane)))
     temperatures = growing_season_temperatures(fields, shape)
     if best_only:
+        # Surface water and irrigation can cross the edit boundary. Sample
+        # *after* measuring those on the globe, before evaluating the four
+        # seasons and both counterfactuals (all pointwise).
+        if sites is not None:
+            cells = np.nonzero(sites)
+            common = {key: value[cells] for key, value in common.items()}
+            temperatures = [plane_values[cells] for plane_values in temperatures]
+            precipitation = precipitation[(slice(None), *cells)]
+            shape = cells[0].shape
         best = np.zeros(shape)
         extra = {name: np.zeros(shape) for name, wanted in
                  (("if_warm", if_warm), ("if_watered", if_watered)) if wanted}
@@ -1185,18 +1197,27 @@ def growing_conditions(
 def seasons_farming_limits(fields: Mapping[str, np.ndarray], *,
                            radius_km: float = 6371.0,
                            season_weights: np.ndarray | None = None,
-                           plane=None) -> dict[str, np.ndarray]:
+                           plane=None, sites=None, irrigated=None) -> dict[str, np.ndarray]:
     """``seasons_too_cold`` and ``seasons_too_dry`` over a whole grid of
     ``GROWING_FIELDS``, as ``too_cold`` and ``too_dry``: the calendar's own
     reading, one season at a time (``growing_conditions``). A cell can be
     both (its wet seasons cold, its warm one dry and unwatered); a settlement
     reads the cold first. ``plane``: measured on it, as ``growing_conditions``
-    measures (a flat world's sheet, world/planar_grid.py)."""
+    measures (a flat world's sheet, world/planar_grid.py). With a boolean
+    sites mask only selected cells are scored, all others return False."""
+    measured = None if irrigated is None else {"irrigated": irrigated}
     grown = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights,
-                               best_only=True, if_warm=True, if_watered=True, plane=plane)
+                               best_only=True, if_warm=True, if_watered=True, plane=plane,
+                               sites=sites, measured=measured)
     best = grown['best'][None, ...]
-    return {"too_cold": seasons_too_cold(best, grown['best_if_warm'][None, ...]),
-            "too_dry": seasons_too_dry(best, grown['best_if_watered'][None, ...])}
+    limits = {"too_cold": seasons_too_cold(best, grown['best_if_warm'][None, ...]),
+              "too_dry": seasons_too_dry(best, grown['best_if_watered'][None, ...])}
+    if sites is not None:
+        for name, values in limits.items():
+            result = np.zeros_like(sites, dtype=bool)
+            result[sites] = values
+            limits[name] = result
+    return limits
 
 
 def seasons_too_cold_cells(fields: Mapping[str, np.ndarray], *,

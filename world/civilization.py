@@ -958,6 +958,10 @@ class Civilization:
         """
         held, cfg = self.held, self.cfg
         region = np.asarray(held.region, dtype=bool).reshape(-1)
+        # Outside this footprint we keep each saved farming verdict.
+        # Authored anchors are described afresh, even across the planet.
+        self._farm_sites = np.array(held.region, dtype=bool, copy=True)
+        self._farm_sites.flat[list(anchored) + list(pinned_secondary)] = True
         sec_sep = cfg.cradle_min_separation_km * 0.42
         tiers = (("cradles", cfg.cradle_min_separation_km, self.suitability.reshape(-1), True),
                  ("secondary", sec_sep, self.suitability.reshape(-1), False),
@@ -1285,7 +1289,7 @@ class Civilization:
         if too_cold_to_farm(None if warmest is None else float(warmest[j, i]),
                             None if biome is None else int(biome[j, i])):
             return True
-        limits = self._seasons_limits()
+        limits = self._seasons_limits(j, i)
         return bool(limits is not None and limits["too_cold"][j, i])
 
     def _too_dry(self, j, i):
@@ -1297,19 +1301,23 @@ class Civilization:
         already). The record keeps the verdict as ``too_dry_to_farm``."""
         if self._too_cold(j, i):
             return False
-        limits = self._seasons_limits()
+        limits = self._seasons_limits(j, i)
         return bool(limits is not None and limits["too_dry"][j, i])
 
-    def _seasons_limits(self):
-        """``decision_maps.seasons_farming_limits`` over the whole grid, read
+    def _seasons_limits(self, j, i):
+        """Farming limits across the grid or the sites under review, read
         as the saved world reads it: the archive's half-resolution seasons
         (climate.seasonal_frames) with the annual mean's fine detail (the
         seasons' one shared reading), with the soil, water and slope evidence
         at the archive's precision, so a town's verdict is the calendar's at
-        its cell. Computed once; None where the
+        its cell. Returns None where the
         simulation has no seasons, soils or groundwater (a bare test world).
         """
-        if hasattr(self, "_season_limits"):
+        sites = getattr(self, "_farm_sites", None)
+        if sites is not None and not sites[j, i]:
+            # A later query outside the held selection needs the whole map.
+            self._farm_sites = sites = None
+        elif hasattr(self, "_season_limits"):
             return self._season_limits
         self._season_limits = None
         surface = getattr(self, "surface", None)
@@ -1341,7 +1349,7 @@ class Civilization:
         self._season_limits = seasons_farming_limits(
             fields, radius_km=float(self.g.radius_km),
             season_weights=None if weights is None else np.asarray(weights, dtype=float),
-            **self._plane_reading())
+            sites=sites, irrigated=self._irrigation_credit(), **self._plane_reading())
         return self._season_limits
 
     def _irrigation_fields(self):

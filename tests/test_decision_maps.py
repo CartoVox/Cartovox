@@ -612,3 +612,26 @@ def test_border_trade_recipe_rejects_conflict_and_trade_volume_claims():
     assert any("not a prediction of conflict" in row
                for row in recipe["limitations"])
     assert "population" in recipe["uncertainty"]["missing"]
+
+
+def test_local_farming_verdict_only_scores_edited_sites(monkeypatch):
+    from world import decision_maps as calendar
+
+    fields = _desert()
+    sites = np.zeros_like(fields["land"], dtype=bool)
+    sites[::3, ::2] = True
+    expected = calendar.seasons_farming_limits(fields, radius_km=60)
+    scores = calendar.growing_season_scores
+    sizes = []
+
+    def count(**kwargs):
+        sizes.append(kwargs["temperatures"].size)
+        return scores(**kwargs)
+
+    monkeypatch.setattr(calendar, "growing_season_scores", count)
+    actual = calendar.seasons_farming_limits(
+        fields, radius_km=60, sites=sites,
+        irrigated=calendar.irrigation_credit(fields, radius_km=60))
+    assert sizes == [sites.sum()] * 4
+    for name, mask in expected.items():
+        np.testing.assert_array_equal(actual[name], mask & sites)
