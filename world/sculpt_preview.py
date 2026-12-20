@@ -338,6 +338,9 @@ def brush_picture(world_dir, incoming, append, projection):
     if not operations or any(op.get("mode") not in ("stroke", "delta")
                              or op.get("tool") in MEASURED_TOOLS for op in operations):
         return None
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if config.get("world_shape", "globe") != "globe":
+        return None
     grid, elevation, delta = calculate_delta(world_dir, operations)
     if not delta.any():
         return None

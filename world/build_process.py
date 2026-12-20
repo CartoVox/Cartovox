@@ -7,6 +7,7 @@ even when several seasons report together.
 """
 from __future__ import annotations
 
+from contextlib import ExitStack
 import multiprocessing
 import pickle
 import threading
@@ -19,10 +20,11 @@ from .jobs import GenerationCancelled
 class BuildTask:
     """A runner that can also be invoked directly by the route tests."""
 
-    def __init__(self, function, *args, **kwargs):
+    def __init__(self, function, *args, while_starting=None, **kwargs):
         from .custom_biomes import current
         self.biomes = current().specs
         self.function = function
+        self.while_starting = while_starting
         self.args = args
         self.kwargs = kwargs
 
@@ -201,10 +203,15 @@ def _supervise(handle, runner, held, live, publication, on_map=None):
                         args=(worker, signals, runner, handle.world_id,
                               handle.checkpoint.world_dir, held, app_revision(), live))
     recipe = terminal = None
-    with parent, worker:
+    with parent, worker, ExitStack() as startup:
         child.start()
         worker.close()
         try:
+            # Run a named startup hook in warm Studio while the child
+            # imports. It finishes before the first child report can be
+            # acknowledged. Clean up even if the child exits abruptly.
+            if runner.while_starting:
+                startup.enter_context(runner.while_starting(handle, *runner.args, **runner.kwargs))
             while True:
                 if not parent.poll(0.05):
                     _refresh(handle, signals, publication)

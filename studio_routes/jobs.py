@@ -3449,7 +3449,8 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} with your edits",
         first_step=Text("Rebuilding saved world…") if recovery else Text("Applying sculpt edits…"),
-        runner=BuildTask(world_update_job_runners.run_resimulate, spec),
+        runner=BuildTask(world_update_job_runners.run_resimulate, spec,
+                         while_starting=world_update_job_runners.show_brush if spec.local else None),
         # Cancellable while it is only simulating; the worker withdraws the
         # offer itself once it starts rewriting the world's files.
         kind="world_recovery" if recovery else "resimulate", cancellable=True, world_dir=world_dir,

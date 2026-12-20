@@ -341,6 +341,7 @@ def test_sculpt_scope_reaches_the_actual_rebuild_job(
     assert response.body["rebuild_scope"] == (scope or "local")
     launch, = launcher.launches
     assert launch.kind == ("world_recovery" if recovery else "resimulate")
+    assert bool(launch.runner.while_starting) is local
     assert launch.cancellable
 
     build = Mock(return_value={})

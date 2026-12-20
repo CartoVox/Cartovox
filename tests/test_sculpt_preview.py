@@ -240,3 +240,20 @@ def test_first_rebuild_picture_draws_only_the_pending_brush(tmp_path):
     assert picture(new) is None
     assert picture(old) is None
     assert picture(dict(old, delta_m=50), new) is None
+
+
+def test_worker_startup_cleans_the_brush_even_if_the_child_exits(tmp_path):
+    from unittest.mock import Mock
+    from world.world_update_job_runners import ResimulateSpec, show_brush
+
+    world = _world(tmp_path)
+    overrides = {"elevation_nudges": [dict(_operations()[0], radius_km=800)]}
+    spec = ResimulateSpec(world.name, str(world), 42, "balanced", overrides, "append", local=True)
+    handle = Mock()
+    with pytest.raises(RuntimeError, match="worker failed"):
+        with show_brush(handle, spec):
+            frame = handle.update.call_args.kwargs["live_preview"]
+            assert frame["provisional"] and frame["file"] == "previews/rebuild-brush.png"
+            assert (world / frame["file"]).read_bytes().startswith(b"\x89PNG")
+            raise RuntimeError("worker failed")
+    assert not (world / frame["file"]).exists()

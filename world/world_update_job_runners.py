@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 import os
 import tempfile
@@ -513,6 +514,22 @@ class ResimulateSpec:
     require_whole_ground: bool = False
     basin_repair: Mapping[str, Any] | None = None
     system_root: str | None = None
+
+
+@contextmanager
+def show_brush(handle: JobHandle, spec: ResimulateSpec):
+    """Use the committed elevation before the worker starts replacing files."""
+    from .live_preview import discard_pictures, emitter
+    root = spec.world_dir
+    try:
+        # Only a picture. A missing archive or an invalid old edit should
+        # still go through the worker's normal recovery and error handling.
+        emit = emitter(root, _show_preview(handle), fields=False,
+                       prefix="rebuild", background=False)
+        emit("relief", brush=spec.overrides, append=spec.override_strategy == "append")
+        yield
+    finally:
+        discard_pictures(root)
 
 
 def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
