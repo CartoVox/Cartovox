@@ -769,22 +769,22 @@ class Hydrology:
         glacial_intensity = np.asarray(
             getattr(self.glaciation, "intensity", np.zeros(self.land.shape)),
             dtype=float)
-        from .snow_cycle import minimum_snow_cycle
-        durations = weights[:, None, None]
-        p_depth = np.maximum(precip, 0.) * durations
-        snow_fraction = np.clip((2. - temperature) / 6., 0., 1.)
-        melt_capacity = (np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.)
-                         * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days)
-                         * durations)
-        snow = minimum_snow_cycle(p_depth * snow_fraction, melt_capacity)
         from .snow_reflection import seasonal_reflection
-        reflection = np.where(self.land[None], seasonal_reflection(
-            p_depth * snow_fraction, melt_capacity, snow.initial_storage_mm), 0.)
-        # The annual lake-area proxy must receive the same rain-and-melt
-        # partition as land hydrology, before terrestrial losses. This is the
-        # degree-day land-snow proxy, not lake ice/energy or glacier melt.
-        rain = p_depth * (1. - snow_fraction)
-        liquid = np.where(self.land[None], rain + snow.melt_mm, 0.)
+        from .soil_water import partition_snow
+        # The soil, the rivers and the lakes share one snow year. Compute
+        # it once, in the same season-by-land-cell order soil_inputs reads.
+        land = np.asarray(self.land, dtype=bool)
+        rain, snow, snowfall, capacity = partition_snow(
+            cfg, precip[:, land], temperature[:, land], weights)
+
+        def on_land(values):
+            out = np.zeros((*values.shape[:-1], *land.shape), dtype=values.dtype)
+            out[..., land] = values
+            return out
+
+        reflection = on_land(seasonal_reflection(snowfall, capacity, snow.initial_storage_mm))
+        del snowfall, capacity
+        liquid = on_land(rain + snow.melt_mm)
         glacier = np.stack([
             float(cfg.glacier_melt_mm_yr) * glacial_intensity
             * np.clip((temperature[index] + 5.0) / 15.0, 0.0, 1.0) * weight
@@ -796,13 +796,13 @@ class Hydrology:
         planes = SimpleNamespace(
             names=names, shape=precip.shape, weights=weights,
             permafrost=np.where(self.land, cold, 0.0), interception=interception,
-            rain=rain, melt=snow.melt_mm,
+            melt=snow.melt_mm,
             reflection=reflection, liquid=liquid, liquid_annual=liquid.sum(axis=0),
             glacier=glacier, seasons_climate=seasons_climate,
-            soil=soil_inputs(self.g, cfg, seasons_climate, self.land),
-            snowpack_initial=np.where(self.land, snow.initial_storage_mm, 0.),
-            snowpack=np.where(self.land, snow.final_storage_mm, 0.),
-            accumulation=np.where(self.land, snow.accumulation_mm_year, 0.))
+            soil=soil_inputs(self.g, cfg, seasons_climate, land, rain_melt=(rain, snow.melt_mm)),
+            snowpack_initial=on_land(snow.initial_storage_mm),
+            snowpack=on_land(snow.final_storage_mm),
+            accumulation=on_land(snow.accumulation_mm_year))
         # Read, never written: a settle that wrote one would raise rather than
         # hand the next settle changed numbers.
         for value in (*vars(planes).values(), *planes.soil):
@@ -875,7 +875,7 @@ class Hydrology:
             recharge = np.maximum(yielded - water.season("quick_mm", index), 0.0) * recharge_share
             seasonal = yielded - recharge
             if getattr(self, 'sealed_runoff_schema', None) == 1:
-                liquid = planes.rain[index] + melt + glacier_melt
+                liquid = planes.liquid[index] + glacier_melt
                 # Every liquid source is handed to the drain, once, less the
                 # urban loss (puddles that dry, leaking pipes). Snow that has
                 # not melted remains in the shared snow-cycle storage.
@@ -885,7 +885,7 @@ class Hydrology:
             runoff[index] = np.where(self.land, seasonal, 0.0)
             recharge_record[index] = np.where(self.land, recharge, 0.0)
             melt_extra = (natural_glacier[index] + source_melt[index]) if source_melt is not None else glacier_melt
-            melt_record[index] = np.where(self.land, melt + melt_extra, 0.0)
+            melt_record[index, self.land] = melt + melt_extra[self.land]
 
         from .groundwater_cycle import periodic_groundwater, MODEL_VERSION
         groundwater = periodic_groundwater(

@@ -586,25 +586,33 @@ def _seasons(climate):
             [0.0] * len(SEASONS))
 
 
-def _inputs(grid, cfg, climate, land, forest=None):
+def partition_snow(cfg, precip, temperature, weights):
+    """Partition land precipitation once for both the rivers and the soil."""
+    from .snow_cycle import minimum_snow_cycle
+
+    durations = weights[:, None]
+    depth = np.maximum(precip, 0.0) * durations
+    snow_fraction = np.clip((2.0 - temperature) / 6.0, 0.0, 1.0)
+    snowfall = depth * snow_fraction
+    capacity = (np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.0)
+                * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days) * durations)
+    return depth * (1.0 - snow_fraction), minimum_snow_cycle(snowfall, capacity), snowfall, capacity
+
+
+def _inputs(grid, cfg, climate, land, forest=None, rain_melt=None):
     """Season names and weights, rain, snowmelt and demand on ``land``, and
     the season temperatures on land and on the whole grid
     (:func:`season_inputs`). The demand is the cover's: ``forest``, the
     closed-forest share of each land cell, is :func:`forest_share`'s unless
     given."""
-    from .snow_cycle import minimum_snow_cycle
     names, precip, full_temperature, declination = _seasons(climate)
     precip, temperature = precip[:, land], full_temperature[:, land]
     weights = _season_weights(climate, names)
-    durations = weights[:, None]
-    # The hydrology's own partition and melt (world/hydrology.py), so the
-    # soil is fed the snow the rivers carry.
-    depth = np.maximum(precip, 0.0) * durations
-    snow_fraction = np.clip((2.0 - temperature) / 6.0, 0.0, 1.0)
-    snow = minimum_snow_cycle(
-        depth * snow_fraction,
-        np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.0)
-        * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days) * durations)
+    if rain_melt is None:
+        rain, snow, _, _ = partition_snow(cfg, precip, temperature, weights)
+        melt = snow.melt_mm
+    else:
+        rain, melt = rain_melt
     # Demand runs on the clock: a season's length in seconds.
     seconds = (float(cfg.year_length_days) * float(cfg.day_length_hours) * 3600.0
                * weights)
@@ -615,8 +623,7 @@ def _inputs(grid, cfg, climate, land, forest=None):
     if forest is None:
         forest = forest_share(cfg, climate, land)
     pet = pet * cover_alpha(forest, precip, temperature) / PRIESTLEY_TAYLOR_ALPHA
-    return (names, weights, depth * (1.0 - snow_fraction), snow.melt_mm, pet,
-            temperature, full_temperature)
+    return names, weights, rain, melt, pet, temperature, full_temperature
 
 
 def _season_weights(climate, names):

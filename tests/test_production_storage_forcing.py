@@ -163,3 +163,20 @@ def test_only_potential_lake_cells_need_penman_but_runoff_still_comes_from_every
         for key, values in reference.items():
             expected = np.where(cells, values, 0.) if key == "evaporation_m" else values
             np.testing.assert_array_equal(step[key], expected)
+
+
+def test_runoff_and_soil_share_one_snow_cycle_on_land(monkeypatch):
+    from world import snow_cycle
+    original = snow_cycle.minimum_snow_cycle
+    sizes = []
+
+    def record(snowfall, capacity):
+        sizes.append(snowfall.shape)
+        return original(snowfall, capacity)
+
+    monkeypatch.setattr(snow_cycle, "minimum_snow_cycle", record)
+    _, water, _ = production(seasonal=True)
+    assert sizes == [(4, water.land.sum())]
+    for field in (water.snowpack_mm, water.surface_liquid_seasonal_mm,
+                  water.snow_reflection_seasonal_fraction):
+        assert not field[..., ~water.land].any()
