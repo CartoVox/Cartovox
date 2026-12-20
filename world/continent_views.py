@@ -56,7 +56,9 @@ import numpy as np
 #: ground under the coloured pixels and the vector coast.
 #: 12: the Shaded atlas's close-zoom relief without Voronoi facets
 #: (world/shaded_atlas.py facets: triangular-lattice crests).
-VERSION = 12
+#: 13: a finer level that does not cover a view falls back to the finest
+#: one that does; Slope Detail Curve tiers on flat sheets.
+VERSION = 13
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0

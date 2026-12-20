@@ -1289,6 +1289,7 @@ def _clear_all_caches() -> None:
         _STATES.clear()
         _PREVIEW_CACHE.clear()
         _CHUNK_CACHE.clear()
+        _BASE_CACHE.clear()
     with mt._LOCK:
         mt._SOURCES.clear()
     with cd._LOCK:
@@ -2111,6 +2112,33 @@ def state(world_dir: str) -> Optional[Dict[str, Any]]:
         _STATES.move_to_end(real_dir)
         while len(_STATES) > 8:
             _STATES.popitem(last=False)
+    return found
+
+
+_BASE_CACHE: "OrderedDict[str, Tuple[tuple, Tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]]]" = OrderedDict()
+
+
+def base_arrays(world_dir: str) -> Optional[Tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]]:
+    """The saved world's elevation, land and lake, read once per saved file
+    (a continent tile asks for them on every window)."""
+    path = os.path.join(os.path.realpath(world_dir), "world_data.npz")
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = (st.st_size, st.st_mtime_ns)
+    with _LOCK:
+        hit = _BASE_CACHE.get(path)
+        if hit is not None and hit[0] == key:
+            return hit[1]
+    with np.load(path, allow_pickle=False) as wd:
+        found = (np.asarray(wd["elevation"], dtype=np.float32), np.asarray(wd["land"], dtype=bool),
+                 np.asarray(wd["lake"], dtype=bool) if "lake" in wd.files else None)
+    with _LOCK:
+        _BASE_CACHE[path] = (key, found)
+        _BASE_CACHE.move_to_end(path)
+        while len(_BASE_CACHE) > 2:
+            _BASE_CACHE.popitem(last=False)
     return found
 
 

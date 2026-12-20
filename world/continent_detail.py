@@ -38,6 +38,7 @@ written.
 from __future__ import annotations
 
 import hashlib
+import functools
 import json
 import math
 import os
@@ -1311,6 +1312,10 @@ def _level_values(world_dir: str, number: int, detail: Mapping[str, Any], index:
     from . import continent_slope_detail as csd
     from . import continent_views as cv
     want = list(dict.fromkeys(names))
+    if not _smooth_shores(world_dir):
+        # A globe's continent keeps its sampling exactly as before: the
+        # distance-field shores are the flat sheets' (Slope Detail Curve).
+        return _plain_level_values(world_dir, number, detail, index, rows, cols, want, rev)
     if index < 0:
         standard = cv.arrays(world_dir, number, want, rev)
         out: Dict[str, np.ndarray] = {}
@@ -1364,6 +1369,46 @@ def _level_values(world_dir: str, number: int, detail: Mapping[str, Any], index:
     return out
 
 
+def _smooth_shores(world_dir: str) -> bool:
+    """Whether the continent is on a flat sheet, read once per saved config."""
+    path = os.path.join(world_dir, "world_config.json")
+    try:
+        stamp = os.stat(path).st_mtime_ns
+    except OSError:
+        return False
+    return _flat_sheet_at(os.path.realpath(world_dir), stamp)
+
+
+@functools.lru_cache(maxsize=32)
+def _flat_sheet_at(world_dir: str, _stamp: int) -> bool:
+    from .flat_closer import sheet_for
+    return sheet_for(world_dir) is not None
+
+
+def _plain_level_values(world_dir, number, detail, index, rows, cols, names, rev):
+    """:func:`_level_values` as it reads a globe's continent."""
+    from . import continent_views as cv
+    if index < 0:
+        standard = cv.arrays(world_dir, number, names, rev)
+        return {name: cv.sample(standard[name], rows, cols,
+                                nearest=_class_like(name, standard[name]))
+                for name in names if name in standard}
+    row = detail["levels"][index]
+    per = int(row["per"])
+    f = row["step"].frame
+    lrows = (np.asarray(rows, dtype=float) + 0.5) * per - 0.5
+    lcols = (np.asarray(cols, dtype=float) + 0.5) * per - 0.5
+    r0 = max(int(math.floor(float(lrows.min()))) - 1, 0)
+    r1 = min(int(math.ceil(float(lrows.max()))) + 2, f.h)
+    c0 = max(int(math.floor(float(lcols.min()))) - 1, 0)
+    c1 = min(int(math.ceil(float(lcols.max()))) + 2, f.w)
+    r1, c1 = max(r1, r0 + 1), max(c1, c0 + 1)
+    own = feathered(world_dir, number, detail, row, (r0, r1, c0, c1), names, rev)
+    wr, wc = lrows - r0, lcols - c0
+    return {name: cv.sample(value, wr, wc, nearest=_class_like(name, value))
+            for name, value in own.items()}
+
+
 def feathered(world_dir: str, number: int, detail: Mapping[str, Any], row: Mapping[str, Any],
               bounds: Sequence[int], names: Sequence[str],
               rev: Optional[str] = None) -> Dict[str, np.ndarray]:
@@ -1400,12 +1445,9 @@ def feathered(world_dir: str, number: int, detail: Mapping[str, Any], row: Mappi
                 wc1_f = ((lon1_c + 180.0) / 360.0) * ww - 0.5
                 wr0_f = ((90.0 - lat0_c) / 180.0) * wh - 0.5
                 wr1_f = ((90.0 - lat1_c) / 180.0) * wh - 0.5
-                wd_path = os.path.join(world_dir, "world_data.npz")
-                if os.path.isfile(wd_path):
-                    with np.load(wd_path, allow_pickle=False) as wd:
-                        b_elev = np.asarray(wd["elevation"], dtype=np.float32)
-                        b_land = np.asarray(wd["land"], dtype=bool)
-                        b_lake = np.asarray(wd["lake"], dtype=bool) if "lake" in wd.files else None
+                saved = wsd.base_arrays(world_dir)
+                if saved is not None:
+                    b_elev, b_land, b_lake = saved
                     sampled = wsd.sample_world_box(
                         world_dir, wr0_f, wr1_f, wc0_f, wc1_f,
                         oh, ow, float(tf.cell_km), b_elev, b_land, b_lake,
@@ -1470,8 +1512,17 @@ def feathered(world_dir: str, number: int, detail: Mapping[str, Any], row: Mappi
             value = np.where(show >= 1.0, mine32,
                              np.where(show <= 0.0, base32, base32 + show * (mine32 - base32)))
         out[name] = value.astype(np.asarray(base).dtype)
-    if "land" in out and "land" in fine and "land" in below and not bool(np.all(show >= 1.0)) and not bool(np.all(show <= 0.0)):
-        # Symmetric Euclidean SDF blend across sparse tier edges (preserves dry sunken hollows).
+    if not _smooth_shores(world_dir):
+        if "land" in out and "elevation" in fine and "elevation" in below and weight is not None:
+            # The coast where the signed heights of both sides, blended, cross
+            # the datum.
+            sea = np.float32(0.0)
+            mine = cv.signed_height(fine["elevation"], np.asarray(fine["land"], dtype=bool))
+            base = cv.signed_height(below["elevation"], np.asarray(below["land"], dtype=bool))
+            out["land"] = (base + show * (mine - base) > sea).astype(np.asarray(below["land"]).dtype)
+    elif "land" in out and "land" in fine and "land" in below and not bool(np.all(show >= 1.0)) and not bool(np.all(show <= 0.0)):
+        # Flat sheets (Slope Detail Curve): symmetric Euclidean SDF blend
+        # across sparse tier edges (preserves dry sunken hollows).
         from . import continent_slope_detail as csd
         mine = csd._compute_sdf(np.asarray(fine["land"], dtype=bool), clamp=6.0)
         base = csd._compute_sdf(np.asarray(below["land"], dtype=bool), clamp=6.0)
