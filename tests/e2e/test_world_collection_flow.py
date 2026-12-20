@@ -129,9 +129,10 @@ def test_prepared_backup_after_reload_can_be_downloaded_and_removed(atlas_page):
 def test_real_discovery_generation_mints_one_card_and_reopening_keeps_it(atlas_page,monkeypatch):
     from world import world_collection
     from conftest import opened_world_id
-    # Fix the test's entropy stream, not the generator's implementation:
-    # a known simulation seed and the rarest edition bucket are independent.
-    monkeypatch.setattr(world_collection.secrets,'randbelow',lambda size:991 if size==2**31 else 0)
+    # The server picks the seed. The spawned builder draws the edition
+    # independently, so check its durable receipt rather than forcing a roll.
+    randbelow=world_collection.secrets.randbelow
+    monkeypatch.setattr(world_collection.secrets,'randbelow',lambda size:991 if size==2**31 else randbelow(size))
     page,_=collection(atlas_page)
     page.locator('#collection-discover-open').click()
     page.locator('.create-make-option:has(#create-make-sketch)').click()
@@ -146,15 +147,20 @@ def test_real_discovery_generation_mints_one_card_and_reopening_keeps_it(atlas_p
     atlas_page.wait_for_map_ready()
     page,_=collection(atlas_page)
     data=page.evaluate("fetch('/api/collection').then(r=>r.json())")
-    card=next(row for row in data['cards'] if row['world_id']==world_id)
-    assert card['edition']=='mythic' and card['seed']==991 and card['origin']=='discovered'
-    before=card['id']
+    [card]=[row for row in data['cards'] if row['world_id']==world_id]
+    assert card['seed']==991 and card['origin']=='discovered'
+    ticket=world_collection.root()/'tickets'/(card['ticket']+'.json')
+    reward=json.loads(ticket.read_text(encoding='utf-8'))['reward']
+    before,edition=reward['id'],reward['edition']
+    assert edition in dict(world_collection.EDITIONS)
+    assert (card['id'],card['edition'])==(before,edition)
     page.locator('#collection-search').fill(card['name'])
     target=page.locator('[data-collection-id="'+before+'"]')
     target.locator('[data-collection-action="info"]').click()
-    expect(target.locator('.collection-card-body')).to_contain_text('Mythic edition')
+    expect(target.locator('.collection-card-body')).to_contain_text(f'{edition.capitalize()} edition')
     target.locator('[data-collection-action="open"]').click()
     atlas_page.wait_for_map_ready()
     page,_=collection(atlas_page)
     data=page.evaluate("fetch('/api/collection').then(r=>r.json())")
-    assert next(row for row in data['cards'] if row['world_id']==world_id)['id']==before
+    assert [(row['id'],row['edition']) for row in data['cards']
+            if row['world_id']==world_id]==[(before,edition)]
