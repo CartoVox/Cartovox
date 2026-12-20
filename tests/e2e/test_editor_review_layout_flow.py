@@ -86,6 +86,7 @@ def test_preview_the_edition_before_downloading(atlas_page):
     page.locator("#btn-dl-world-bible").click()
     page.locator("#world-bible-contents summary").click()
     expect(page.locator("#world-bible-contents [role=status]")).to_contain_text("Atlas", timeout=30000)
+    assert page.locator("#world-bible-format").bounding_box()["height"] < 60
     page.locator("#world-bible-players").check()
     expect(page.locator("#world-bible-private")).to_be_visible()
     page.locator("#world-bible-close").click()
@@ -93,9 +94,8 @@ def test_preview_the_edition_before_downloading(atlas_page):
     page.locator("#btn-dl-world-website").click()
     expect(page.locator("#world-website-estimate")).to_contain_text("Estimated ZIP size", timeout=30000)
     pages = page.locator("#world-website-pages")
-    if pages.is_visible():
-        pages.locator("summary").click()
-        expect(pages.locator("li").first).to_be_visible()
+    pages.locator("summary").click()
+    expect(pages.locator("li").first).to_be_visible()
 
 
 def test_returning_to_search_results_restores_the_view(atlas_page):
