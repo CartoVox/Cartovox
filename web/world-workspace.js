@@ -1392,6 +1392,10 @@
         const savedTools = element('div', 'world-task-saved-tools');
         if (savedViews) savedTools.appendChild(savedViews);
         if (finder) savedTools.appendChild(finder);
+        for (const id of ['btn-submaps', 'btn-tool-sheet']) {
+          const entry = node(id);
+          if (entry) savedTools.appendChild(entry);
+        }
         const chronicle = node('btn-map-chronicle');
         if (chronicle) savedTools.appendChild(chronicle);
         rail.appendChild(savedTools);

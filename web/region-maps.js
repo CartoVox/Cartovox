@@ -455,7 +455,7 @@
     return Object.freeze({ init, load, make, generate, startDrawing, here, pickHere, stopDrawing });
   }
 
-  const api = { create, cardModel };
+  const api = { create, cardModel, cellText };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;
