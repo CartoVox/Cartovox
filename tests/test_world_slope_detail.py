@@ -363,5 +363,35 @@ def test_cross_seam_channel_incises_both_edges_and_scales_with_flow():
     assert np.all(np.array(results[1]) > results[0])
 
 
+def test_short_final_patch_wraps_at_the_sheet_width():
+    # A 130-column parent has two full patches and two columns at the end.
+    z = np.tile(np.arange(130, dtype='f'), (32, 1))
+    patches = {}
+    for j, x in enumerate(range(0, 130, 64)):
+        part = z[:, x:x+64]
+        patches[(0, j)] = part, part > 0, part == 0
+    base = np.full((16, 65), -1, dtype='f')
+    for left in (-4, 126):
+        got, land, lake = wsd._fetch_patch_parent_box(
+            2, 0, 8, left, left + 8, patches, base, base > 0, base > 0, 32, 130, True, False)
+        np.testing.assert_array_equal(got, z[:8, np.arange(-4, 4)])
+        np.testing.assert_array_equal(land, got > 0)
+        np.testing.assert_array_equal(lake, got == 0)
+
+
+def test_cached_patch_operators_match_the_cubic_surface_and_derivatives():
+    from world import shaded_atlas as sa
+    from world.continent_views import _cubic_read
+
+    p = np.random.default_rng(5).normal(size=(44, 44))
+    coeff = sa.bspline_coefficients(p)
+    positions = 6 + np.arange(64) / 2 - .25
+    taps = [fn(positions, 44) for fn in (sa.bspline_taps, sa.bspline_taps_d1, sa.bspline_taps_d2)]
+    operators = wsd._subdivision_axis(44, 6)
+    for i, j in [(0, 0), (1, 0), (2, 0), (1, 1)]:
+        np.testing.assert_allclose(operators[i] @ p @ operators[j].T,
+                                   _cubic_read(coeff, taps[i], taps[j]), atol=1e-12)
+
+
 if __name__ == "__main__":
     unittest.main()

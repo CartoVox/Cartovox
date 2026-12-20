@@ -39,6 +39,7 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import replace
+from functools import lru_cache
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -720,6 +721,20 @@ def _sheet_noise(y, x, frequency, seed, period):
     return result
 
 
+@lru_cache(maxsize=48)
+def _subdivision_axis(length, halo):
+    """Compose the linear prefilter and half-cell taps once per patch size.
+    Each 64-cell patch needs the same height, gradient and Hessian operators.
+    Applying them to the identity gives the three small 1D matrices."""
+    from . import shaded_atlas as sa
+
+    samples = np.arange(2 * (length - 2 * halo)) * .5 + halo - .25
+    coeff = sa._prefilter_line(np.eye(length))
+    return tuple(sum(weight[:, None] * coeff[index]
+                     for index, weight in taps(samples, length))
+                 for taps in (sa.bspline_taps, sa.bspline_taps_d1, sa.bspline_taps_d2))
+
+
 def _refine_world_patch(
     p_elev: np.ndarray, p_land: np.ndarray, p_lake: np.ndarray,
     p_valid: np.ndarray, p_coast: np.ndarray,
@@ -732,13 +747,12 @@ def _refine_world_patch(
     std_lake_sdf: Optional[np.ndarray],
     wrap_x: bool, wrap_y: bool,
     std_h: int, std_w: int,
-    base_macro_elev: Optional[np.ndarray] = None,
+    routing: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Subdivide parent patch window by 2x using sub-Nyquist slope-aligned ridge
     folds, smooth 3-pass binomial high-pass conservation (zero 2x2 block-locking),
     zero-overshoot Euclidean SDF shorelines, and strict 1-cell upland pit guards."""
     from . import shaded_atlas as sa
-    from .continent_views import _cubic_read
 
     ph, pw = p_elev.shape
     halo_r = (ph - core_h) // 2
@@ -752,39 +766,35 @@ def _refine_world_patch(
     gy_2d = gy_std[:, None]
     gx_2d = gx_std[None, :]
 
-    p64 = np.asarray(p_elev, dtype=np.float64)
-    coef = sa.bspline_coefficients(p64, dtype=np.float64)
-    rr = np.arange(halo_r, halo_r + core_h, dtype=np.float64)
-    cc = np.arange(halo_c, halo_c + core_w, dtype=np.float64)
-    sub_r = np.empty(core_h * 2, dtype=np.float64)
-    sub_r[0::2] = rr - 0.25
-    sub_r[1::2] = rr + 0.25
-    sub_c = np.empty(core_w * 2, dtype=np.float64)
-    sub_c[0::2] = cc - 0.25
-    sub_c[1::2] = cc + 0.25
+    period = (std_h if wrap_y else 0, std_w if wrap_x else 0)
 
-    t_r = sa.bspline_taps(sub_r, ph)
-    t_c = sa.bspline_taps(sub_c, pw)
-    t_rd1 = sa.bspline_taps_d1(sub_r, ph)
-    t_cd1 = sa.bspline_taps_d1(sub_c, pw)
-    t_rd2 = sa.bspline_taps_d2(sub_r, ph)
-    t_cd2 = sa.bspline_taps_d2(sub_c, pw)
+    def noise(y, x, freq, salt):
+        if routing:
+            return sa._tri_octave(y, x, freq, salt)
+        return _sheet_noise(y, x, freq, salt, period)
 
-    if level_k == 1 and base_macro_elev is not None:
+    rows, dr, drr = _subdivision_axis(ph, halo_r)
+    cols, dc, dcc = _subdivision_axis(pw, halo_c)
+    along = rows @ p_elev
+    slope = dr @ p_elev
+    if level_k == 1:
         # Gentle domain warp at k=1 shatters macro tectonic grid-plaid alignment cleanly.
-        dw_y = 0.26 * (0.68 * sa._tri_octave(gy_2d, gx_2d, 0.55, seed + 31)
-                       + 0.32 * sa._tri_octave(gy_2d, gx_2d, 1.15, seed + 47))
-        dw_x = 0.26 * (0.68 * sa._tri_octave(gy_2d, gx_2d, 0.55, seed + 59)
-                       + 0.32 * sa._tri_octave(gy_2d, gx_2d, 1.15, seed + 73))
+        dw_y = 0.26 * (0.68 * noise(gy_2d, gx_2d, 0.55, seed + 31)
+                       + 0.32 * noise(gy_2d, gx_2d, 1.15, seed + 47))
+        dw_x = 0.26 * (0.68 * noise(gy_2d, gx_2d, 0.55, seed + 59)
+                       + 0.32 * noise(gy_2d, gx_2d, 1.15, seed + 73))
+        coef = sa.bspline_coefficients(p_elev)
+        sub_r = halo_r + np.arange(core_h * 2) * .5 - .25
+        sub_c = halo_c + np.arange(core_w * 2) * .5 - .25
         base = sa.bspline_read(coef, sub_r[:, None] + dw_y, sub_c[None, :] + dw_x)
     else:
-        base = _cubic_read(coef, t_r, t_c)
+        base = along @ cols.T
 
-    z_rr = _cubic_read(coef, t_rd2, t_c)
-    z_cc = _cubic_read(coef, t_r, t_cd2)
-    z_rc = _cubic_read(coef, t_rd1, t_cd1)
-    zr = _cubic_read(coef, t_rd1, t_c)
-    zc = _cubic_read(coef, t_r, t_cd1)
+    z_rr = drr @ p_elev @ cols.T
+    z_cc = along @ dcc.T
+    z_rc = slope @ dc.T
+    zr = slope @ cols.T
+    zc = along @ dc.T
 
     # Convex watershed spine sharpening (strictly >= 0 so never digs craters).
     h_tr = -(z_rr + z_cc)
@@ -817,19 +827,25 @@ def _refine_world_patch(
     # Sub-Nyquist sweeping slope-aligned alpine spurs (0.11 & 0.22 cycles/cell -> 4.5-9 cells/wavelength)
     # with scale-consistent Hurst decay across octaves and softened slope mask so summits blend cleanly.
     inv_g = 1.0 / np.maximum(np.hypot(zr, zc), 25.0)
-    wx = sa._tri_octave(gy_2d, gx_2d, 0.08 * per, seed + 101 * level_k)
-    wy = sa._tri_octave(gy_2d, gx_2d, 0.08 * per, seed + 211 * level_k)
+    wx = noise(gy_2d, gx_2d, 0.08 * per, seed + 101 * level_k)
+    wy = noise(gy_2d, gx_2d, 0.08 * per, seed + 211 * level_k)
     sy_w = gy_2d + (0.20 / per) * (wx - 0.45 * (zr * inv_g) * wy)
     sx_w = gx_2d + (0.20 / per) * (wy - 0.45 * (zc * inv_g) * wx)
-    n1 = sa._tri_octave(sy_w, sx_w, 0.11 * per, seed + 17 * level_k)
-    n2 = sa._tri_octave(sy_w, sx_w, 0.22 * per, seed + 53 * level_k + 13)
+    n1 = noise(sy_w, sx_w, 0.11 * per, seed + 17 * level_k)
+    n2 = noise(sy_w, sx_w, 0.22 * per, seed + 53 * level_k + 13)
     fbm = (0.72 * n1 + 0.28 * n2).astype(np.float64)
     crest = np.power(np.maximum(0.0, 1.0 - np.abs(fbm)), 1.30)
     ridge = 0.65 * (crest - 0.56) + 0.35 * fbm
 
     alpha_smooth = _soften_wrapped(alpha_parent.astype(np.float32), 2).astype(np.float64)
-    alpha_2x = np.repeat(np.repeat(alpha_smooth, 2, axis=0), 2, axis=1)
-    relief_2x = np.repeat(np.repeat(local_relief, 2, axis=0), 2, axis=1)
+    if routing:
+        alpha_2x = np.repeat(np.repeat(alpha_smooth, 2, axis=0), 2, axis=1)
+        relief_2x = np.repeat(np.repeat(local_relief, 2, axis=0), 2, axis=1)
+    else:
+        # A nearest-cell multiplier leaves square steps in the spurs.
+        import cv2
+        alpha_2x = cv2.resize(alpha_smooth, (core_w * 2, core_h * 2))
+        relief_2x = cv2.resize(local_relief, (core_w * 2, core_h * 2))
     valid_2x = np.repeat(np.repeat(parent_valid, 2, axis=0), 2, axis=1)
 
     oct_decay = 0.72 ** max(0, level_k - 1)
@@ -862,10 +878,10 @@ def _refine_world_patch(
     near_lake_shore = (std_lake_sdf is not None) & (np.abs(std_lake_sdf[sr_c, sc_c]) <= 1.35) if std_lake_sdf is not None else None
 
     if shore_active and (near_land_shore.any() or (near_lake_shore is not None and near_lake_shore.any())):
-        w1y = sa._tri_octave(gy_2d, gx_2d, 1.3, seed + 911)
-        w1x = sa._tri_octave(gy_2d, gx_2d, 1.3, seed + 983)
-        w2y = sa._tri_octave(gy_2d, gx_2d, 2.9, seed + 1423)
-        w2x = sa._tri_octave(gy_2d, gx_2d, 2.9, seed + 1511)
+        w1y = noise(gy_2d, gx_2d, 1.3, seed + 911)
+        w1x = noise(gy_2d, gx_2d, 1.3, seed + 983)
+        w2y = noise(gy_2d, gx_2d, 2.9, seed + 1423)
+        w2x = noise(gy_2d, gx_2d, 2.9, seed + 1511)
         dy_w = 0.22 * (0.72 * w1y + 0.28 * w2y)
         dx_w = 0.22 * (0.72 * w1x + 0.28 * w2x)
         if near_land_shore.any():
@@ -1217,37 +1233,23 @@ def _fetch_patch_parent_box(
     ol = base_land[np.ix_(sri, sci)].copy()
     olk = base_lake[np.ix_(sri, sci)].copy()
 
-    # Copy overlapping built parent patches with cylindrical seam wrapping.
-    n_py = (ph + PATCH_CELLS - 1) // PATCH_CELLS
-    n_px = (pw + PATCH_CELLS - 1) // PATCH_CELLS
-    bh, bw = br1 - br0, bc1 - bc0
-    for wr_idx in range(br0, br1):
-        pass  # avoid pixel loops; iterate patch tiles overlapping wrapped intervals
-    r_tiles = range(br0 // PATCH_CELLS, (br1 - 1) // PATCH_CELLS + 1)
-    c_tiles = range(bc0 // PATCH_CELLS, (bc1 - 1) // PATCH_CELLS + 1)
-    for tpy in r_tiles:
-        if not wrap_y and (tpy < 0 or tpy >= n_py):
-            continue
-        ppy = tpy % n_py if wrap_y else tpy
-        tr0 = tpy * PATCH_CELLS
-        for tpx in c_tiles:
-            if not wrap_x and (tpx < 0 or tpx >= n_px):
-                continue
-            ppx = tpx % n_px if wrap_x else tpx
-            patch = parent_patches.get((ppy, ppx))
-            if patch is None:
-                continue
-            tc0 = tpx * PATCH_CELLS
-            tr1, tc1 = tr0 + patch[0].shape[0], tc0 + patch[0].shape[1]
-            ar0, ar1 = max(br0, tr0), min(br1, tr1)
-            ac0, ac1 = max(bc0, tc0), min(bc1, tc1)
-            if ar0 >= ar1 or ac0 >= ac1:
-                continue
-            ds = (slice(ar0 - br0, ar1 - br0), slice(ac0 - bc0, ac1 - bc0))
-            ss = (slice(ar0 - tr0, ar1 - tr0), slice(ac0 - tc0, ac1 - tc0))
-            oe[ds] = patch[0][ss]
-            ol[ds] = patch[1][ss]
-            olk[ds] = patch[2][ss]
+    # Split at the physical seam *and* patch boundaries. Modulo the
+    # number of tiles gets a short last tile's neighbours wrong.
+    def runs(lo, hi, length, wrap):
+        start = lo if wrap else max(0, lo)
+        while start < (hi if wrap else min(hi, length)):
+            index, offset = divmod(start % length, PATCH_CELLS)
+            count = min(hi - start, PATCH_CELLS - offset, length - start % length)
+            yield index, slice(start - lo, start - lo + count), slice(offset, offset + count)
+            start += count
+
+    cols = list(runs(bc0, bc1, pw, wrap_x))
+    for py, dst_r, src_r in runs(br0, br1, ph, wrap_y):
+        for px, dst_c, src_c in cols:
+            patch = parent_patches.get((py, px))
+            if patch is not None:
+                for target, field in zip((oe, ol, olk), patch):
+                    target[dst_r, dst_c] = field[src_r, src_c]
     return oe, ol, olk
 
 
@@ -1626,7 +1628,7 @@ def generate_world_slope_detail(
             tier_patches: Dict[int, Dict[Tuple[int, int], Tuple[np.ndarray, np.ndarray, np.ndarray]]] = {}
             tier_active: Dict[int, set] = {}
 
-            def _build_patch(k: int, py: int, px: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+            def _build_patch(k: int, py: int, px: int, *, routing=False) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
                 per = 2 ** k
                 fh, fw = grid.h * per, grid.w * per
                 ph, pw = grid.h * (2 ** (k - 1)), grid.w * (2 ** (k - 1))
@@ -1645,15 +1647,23 @@ def generate_world_slope_detail(
                 pv = csd._land_valid_mask(pe, pl, sea_level)
                 is_shore = shoreline_enabled and (per <= shoreline_per)
                 pcst = (_coast_mask_wrapped(pl) | _coast_mask_wrapped(plk)) if is_shore else np.zeros_like(pl)
-                return _refine_world_patch(
+                # Run the high-pass and pit guards through a shared apron
+                # rather than repeating a patch's own boundary pixels.
+                extra = 0 if routing else 2
+                refined = _refine_world_patch(
                     pe, pl, plk, pv, pcst,
-                    pr0, pc0, p_core_h, p_core_w,
+                    pr0 - extra, pc0 - extra, p_core_h + 2 * extra, p_core_w + 2 * extra,
                     std_cell_km / (2 ** (k - 1)), k, knots, std_cell_km, min_cell_km,
                     sea_level, seed, shoreline_enabled, shoreline_per,
                     land_sdf, lake_sdf, wrap_x, wrap_y, grid.h, grid.w,
-                    base_macro_elev=z_macro if k == 1 else None,
+                    routing=routing,
                 )
+                if extra:
+                    trim = 2 * extra
+                    return tuple(a[trim:-trim, trim:-trim].copy() for a in refined)
+                return refined
 
+            z_route = z_macro.copy()
             for k in range(1, max_oct + 1):
                 _check_stop()
                 per = 2 ** k
@@ -1700,6 +1710,13 @@ def generate_world_slope_detail(
 
                 cur_map: Dict[Tuple[int, int], Tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
                 for (py, px) in sorted(coords):
+                    if k == 1:
+                        # Retain the original basin solve exactly, independent
+                        # of the wrapped noise and apron on the drawn surface.
+                        pe, _, _ = _build_patch(k, py, px, routing=True)
+                        h, w = pe.shape[0] // 2, pe.shape[1] // 2
+                        y, x = py * PARENT_PATCH_CELLS, px * PARENT_PATCH_CELLS
+                        z_route[y:y+h, x:x+w] = pe.reshape(h, 2, w, 2).mean(axis=(1, 3))
                     cur_map[(py, px)] = _build_patch(k, py, px)
                 tier_patches[k] = cur_map
                 tier_active[k] = set(coords)
@@ -1710,24 +1727,7 @@ def generate_world_slope_detail(
             # ------------------------------------------------------------------
             _check_stop()
             progress(0.40, Text("Routing rivers over the finer ground…"))
-            # Apply Stage-1 shoreline elevation reconciliation gently on k=1 macro cells.
-            z_route = z_macro.copy()
             land_route = tec.land.copy()
-            if 1 in tier_patches and tier_patches[1]:
-                k1_sum = np.zeros((grid.h, grid.w), dtype=np.float64)
-                k1_cnt = np.zeros((grid.h, grid.w), dtype=np.float64)
-                for (py, px), (pe, _pl, _plk) in tier_patches[1].items():
-                    r0, c0 = py * PATCH_CELLS, px * PATCH_CELLS
-                    mr0, mc0 = r0 // 2, c0 // 2
-                    ch_m = min(pe.shape[0] // 2, grid.h - mr0)
-                    cw_m = min(pe.shape[1] // 2, grid.w - mc0)
-                    if ch_m > 0 and cw_m > 0:
-                        blk = pe[:ch_m * 2, :cw_m * 2].reshape(ch_m, 2, cw_m, 2).mean(axis=(1, 3))
-                        k1_sum[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += blk
-                        k1_cnt[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += 1.0
-                has_k1 = k1_cnt > 0.0
-                z_route = np.where(has_k1, k1_sum / np.maximum(k1_cnt, 1.0), z_route).astype(np.float32)
-
             clim_route = flat_climate.simulate(
                 grid, cfg_stage, sun, z_route, land_route,
                 globe_biomes=tec.globe_biomes,
@@ -1903,7 +1903,7 @@ def generate_world_slope_detail(
                     "tiles": level_tiles,
                 }
                 # Release RAM for lower tiers now that chunks are flushed cleanly to disk.
-                tier_patches[k] = {}
+                pmap.clear()
 
             # ------------------------------------------------------------------
             # Stage 3: Reuse single authoritative hydrology & lapse-adjust temps

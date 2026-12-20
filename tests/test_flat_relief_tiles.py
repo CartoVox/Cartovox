@@ -166,8 +166,8 @@ def test_grain_keeps_the_same_fine_heights_under_one_light(tmp_path, monkeypatch
         heights.append(field.copy())
         return gradient(field)
 
-    def grain(src, start, end, x, y, scale, dry):
-        return np.full(dry.shape, 1300, 'f'), dry.astype('f')
+    def grain(src, start, end, x, y, scale, inland):
+        return np.full(inland.shape, 1300, 'f'), (inland > 0).astype('f')
 
     monkeypatch.setattr(sheet.relief_light, 'drawing_gradient', record)
     for slope in (lambda *args: None, grain):
@@ -179,3 +179,44 @@ def test_grain_keeps_the_same_fine_heights_under_one_light(tmp_path, monkeypatch
     assert np.std(plain - smooth) > 1
     assert np.std(broad - smooth) > 100
     np.testing.assert_allclose(bent - broad, plain - smooth, atol=.001)
+
+
+@pytest.mark.parametrize('atlas', [False, True])
+def test_grain_wraps_without_a_tile_join_or_repainting_water(tmp_path, monkeypatch, atlas):
+    from io import BytesIO
+    from world import flat_relief_tiles as sheet, world_slope_detail as slope
+
+    _sheet(tmp_path, 'ring')
+    y, x = np.mgrid[:16, :32]
+    h = 900 + 300 * np.cos(x * np.pi / 16) + 100 * np.sin(y)
+    land = y >= 4
+    lake = (abs(x - 3) <= 1) & (abs(y - 8) <= 1)
+    np.savez(tmp_path / 'world_data.npz', elevation=np.where(land, h, -400),
+             flat_inside=np.ones_like(land), land=land, lake=lake)
+    src = sheet.source(str(tmp_path))
+    src.atlas = sheet._atlas_sheet(src, land) if atlas else None
+    # A sparse tier whose height and footprint both cross the ring seam.
+    yy, xx = np.mgrid[:64, :128]
+    known = (xx < 36) | (xx >= 96)
+    path = str(tmp_path / 'grain.npz')
+    slope._write_world_chunk(path, 0, 64, 0, 128, np.full_like(xx, 1700, dtype='f'),
+                             yy >= 16, ~known, np.zeros_like(known), known, [])
+    state = dict(levels=[dict(per=4, tiles=[dict(path=path, bounds=[0, 64, 0, 128])])],
+                 grid=dict(wraps=True, width=32, height=16, cell_km=100))
+    monkeypatch.setattr(slope, 'state', lambda _: state)
+
+    def draw(left):
+        tile, meta = sheet.draw(src, dict(x=left, y=0, width=1024, height=512))
+        return np.asarray(Image.open(BytesIO(tile))), meta['paths']
+
+    plain, lines = draw(0)
+    src.world_slope = state
+    right, revised = draw(0)
+    left, _ = draw(512)
+    assert lines == revised
+    assert not np.array_equal(plain, right)
+    np.testing.assert_array_equal(plain[20:120], right[20:120])  # sea
+    np.testing.assert_array_equal(plain[243:310, 76:150], right[243:310, 76:150])  # lake
+    bleed = 2 * map_tiles.BLEED
+    np.testing.assert_array_equal(left[:, -bleed:], right[:, :bleed])
+    np.testing.assert_array_equal(right[:, -bleed:], left[:, :bleed])

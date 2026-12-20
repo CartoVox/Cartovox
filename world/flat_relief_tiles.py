@@ -280,7 +280,7 @@ def _slope_delta(bed, slope):
     return (height - bed) * weight
 
 
-def _slope_window(src, start, end, x, y, scale, dry):
+def _slope_window(src, start, end, x, y, scale, inland):
     """Smooth physical heights and their footprint, before colour or light."""
     ws = getattr(src, "world_slope", None)
     per_cell = float(np.sqrt(scale[0] * scale[1]))
@@ -315,12 +315,15 @@ def _slope_window(src, start, end, x, y, scale, dry):
     from .shaded_atlas import bspline_taps
     rt = bspline_taps(px_r, w_elev.shape[0])
     ct = bspline_taps(px_c, w_elev.shape[1])
-    height = cv._cubic_read(w_elev, rt, ct).astype(np.float32)
     ground = win["land"] & ~win["lake"]
-    owned = cv._cubic_read(ground, rt, ct)
-    distance = cv2.distanceTransform((dry & (owned > .999)).astype(np.uint8), cv2.DIST_L2, 5)
-    fade = np.clip((distance - 2) / 5, 0, 1)
-    return height, cover * fade * fade * (3 - 2 * fade)
+    support = cv._cubic_read(ground, rt, ct)
+    height = (cv._cubic_read(w_elev * ground, rt, ct) / np.maximum(support, 1e-6)).astype(np.float32)
+    # Use the sheet's smooth signs in cell space. A fixed-width pixel ramp
+    # alone becomes a cliff at deep zoom. Also protect the two-pixel light
+    # stencil on the water side at the coarsest zoom.
+    distance = cv2.distanceTransform((inland > 0).astype(np.uint8), cv2.DIST_L2, 5)
+    fade = np.clip(np.minimum((inland - .30) / .70, (distance - 2) / 4), 0, 1)
+    return height, cover * support.astype(np.float32) * fade * fade * (3 - 2 * fade)
 
 
 def draw(src, bounds):
@@ -362,8 +365,9 @@ def draw(src, bounds):
     pixel_km_x, _ = src.sheet.offsets(latitude, 0, latitude, 360 / bounds['width'])
 
     atlas = getattr(src, "atlas", None)
-    lake = read(src.lake) > 0
-    slope = _slope_window(src, start, end, x, y, scale, land & ~lake)
+    lake_sign = read(src.lake)
+    lake = lake_sign > 0
+    slope = _slope_window(src, start, end, x, y, scale, np.minimum(shore, -lake_sign))
     palette = look.get("planet_palette")
     elevation = np.zeros(land.shape, dtype=np.float32) if palette else None
 
