@@ -81,7 +81,7 @@ MENU = (
         item("Import Project Backup…", "shell:open-project"),
         SEPARATOR,
         item("Back up world", "page:menu:backup"),
-        item("Export…", "page:menu:export"),
+        item("Export", "page:menu:export"),
         item("Show Worlds Folder", "shell:worlds-folder"),
         SEPARATOR,
         item("Close Window", "sel:performClose:", "w"),
