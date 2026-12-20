@@ -198,6 +198,36 @@ def _dilate(mask: np.ndarray, cells: int) -> np.ndarray:
     return out
 
 
+def _needs_global_rain(grid, relief_change, winds, config):
+    """Decide before launching *either* local climate job.
+
+    The plume follows the old seasonal surface winds. A range in the
+    westerlies can turn a storm track out of that plume. Inside the trades
+    the same relief has much less leverage (see Climate's baroclinic
+    gate). Allow one more barrier area there, only with a full year of
+    consistent trade winds. Very extensive or very tall ranges, missing
+    wind frames and seasonal reversals keep the conservative fallback.
+    """
+    from .climate import STORM_EXTRATROP_EDGE_DEG
+
+    barrier = relief_change >= BARRIER_CHANGE_M
+    if np.count_nonzero(barrier) < 4:
+        return False
+    area = grid.cell_area_km2[barrier].sum()
+    if area < BARRIER_AREA_KM2:
+        return False
+    if (area >= 2 * BARRIER_AREA_KM2 or relief_change[barrier].max() >= 2 * BARRIER_CHANGE_M
+            or config.get("world_shape") != "globe"
+            or config.get("illumination_mode") == "fixed"
+            or config.get("spin_orbit_resonance") != "none" or len(winds) < 4):
+        return True
+    edge = float(config.get("hadley_edge_deg") or 0.) - STORM_EXTRATROP_EDGE_DEG[1]
+    if not np.all(np.abs(grid.lat2d_deg[barrier]) < edge):
+        return True
+    east = -1 if config.get("rotation_direction") == "retrograde" else 1
+    return not all(np.all(east * u[barrier] < 0) for u, _ in winds)
+
+
 def _season_winds(saved, shape) -> List[Tuple[np.ndarray, np.ndarray]]:
     """Each season's surface wind on the full grid, from the saved frames."""
     winds = []
@@ -538,8 +568,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
 
     # Climate: the lapse rate on the changed cells, rain and its shadow downwind.
     relief_change = np.abs(np.maximum(new_elevation, 0.0) - np.maximum(elevation, 0.0))
-    barrier = relief_change >= BARRIER_CHANGE_M
-    if np.count_nonzero(barrier) >= 4 and grid.cell_area_km2[barrier].sum() >= BARRIER_AREA_KM2:
+    if _needs_global_rain(grid, relief_change, winds, saved_config):
         block("climate_barrier", Text("this change in relief can shift rain far beyond the edited area"))
     climate_seeds = (relief_change >= CLIMATE_MIN_HEIGHT_M) | valleys
     climate = np.zeros(shape, dtype=bool)

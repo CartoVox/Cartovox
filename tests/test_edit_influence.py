@@ -316,3 +316,29 @@ def test_a_described_mountain_range_is_built_from_the_plates_up(world):
         "radius_km": 300.0, "text": "a range of mountains"}]})
     assert result.report["decision"] == "full"
     assert "mountain_guide" in {row["code"] for row in result.report["blockers"]}
+
+
+def test_barrier_preflight_requires_persistent_trades_and_limits_their_reach():
+    grid = Grid(720, 360, 6371.)
+    height = np.zeros((360, 720))
+    height[170:180, 20:24] = 1500.
+    easterlies = np.full_like(height, -4.)
+    winds = [(easterlies, np.zeros_like(height))] * 4
+    config = dict(hadley_edge_deg=31., world_shape="globe", spin_orbit_resonance="none")
+
+    def blocked(year=winds, **changes):
+        return edit_influence._needs_global_rain(grid, height, year, {**config, **changes})
+
+    assert not blocked()
+    assert blocked(winds[:1])
+    assert blocked(winds[:3] + [(-easterlies, winds[0][1])])
+    assert blocked(spin_orbit_resonance="1:1")
+    assert blocked(rotation_direction="retrograde")
+    height[170:180, 24:28] = 1500.
+    assert blocked()
+    height[:, 24:] = 0.
+    height *= 2
+    assert blocked()
+    height[:] = 0.
+    height[90:100, 20:26] = 1500.
+    assert blocked()
