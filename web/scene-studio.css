@@ -202,6 +202,11 @@ html.embedded-page .scene-page main { box-shadow: none; }
 .scene-inspector-panel > details, .scene-inspector-panel > .scene-task { padding:var(--space-1) 0; }
 .scene-inspector-panel > details > summary { font-weight:600; }
 .scene-inspector-panel .render-row, .scene-inspector-panel #render-object-fields .render-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); }
+/* Give the object filters a row each when either half would be too
+   narrow to display the selected visibility and its dropdown arrow. */
+.scene-inspector-panel #render-object-count + .render-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
 .scene-inspector-panel .render-row > label, .scene-inspector-panel #render-object-fields label { min-width:0; }
 .scene-inspector-panel input:not([type="checkbox"]):not([type="range"]):not([type="color"]), .scene-inspector-panel select { width:100%; }
 .scene-inspector-panel .btn-row { gap:6px; }
