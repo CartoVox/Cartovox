@@ -830,6 +830,14 @@
       win.addEventListener('resize', () => {
         if (!panel.classList.contains('hidden')) draw();
       });
+      /* Text the script wrote (the map choices, cell sizes, the estimate)
+         is said again in the new language. */
+      win.addEventListener('atlas:interface-language-changed', async () => {
+        if (panel.classList.contains('hidden') || !state.world) return;
+        syncScope();
+        await loadScopes();
+        await loadProfile();
+      });
       // A world opened before this script loaded.
       const opened = win.AtlasFlatWorldMap?.instance?.opened?.();
       worldOpened(opened?.world || null, opened?.card || null);

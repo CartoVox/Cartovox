@@ -207,6 +207,19 @@ class TestWorldSlopeDetail(unittest.TestCase):
         self.assertEqual(swapped_back["status"], "swapped")
         self.assertIsNotNone(wsd.state(self.world_dir))
 
+    def test_a_coarse_world_keeps_its_own_grid(self) -> None:
+        """Plates are seeded per grid: a finer macro grid drew other
+        continents (a 19 km ring went to 8.8 km cells and new coasts). The
+        rebuild keeps the saved grid, however coarse."""
+        from world.planar_grid import planar_grid_for
+        cfg = replace(CONFIG, width=360, height=180, world_shape="flat", flat_outline="rectangle",
+                      flat_edge="ring", flat_width_km=12000.0, flat_height_km=2000.0)
+        saved = planar_grid_for(cfg)
+        self.assertGreater(saved.cell_km, 9.5)
+        kept_cfg, grid = wsd._macro_target_config(cfg, {}, {"tier": "high"})
+        self.assertIs(kept_cfg, cfg)
+        self.assertEqual((grid.w, grid.h), (saved.w, saved.h))
+
     def test_rebuild_keeps_author_data_and_an_ordinary_build_drops_the_grain(self) -> None:
         """Stage 3 is the flat world's own build on a staged copy: the world's
         name, its realms' names and files the build never writes survive; the
@@ -215,6 +228,8 @@ class TestWorldSlopeDetail(unittest.TestCase):
         from world import storage
         self._build_tiny_ringworld()
         before = read_json(os.path.join(self.world_dir, "world_lore.json"), {})
+        with np.load(os.path.join(self.world_dir, "world_data.npz")) as data:
+            land_before = np.asarray(data["land"], dtype=bool)
         author_note = os.path.join(self.world_dir, "author_note.json")
         atomic_write_json(author_note, {"kept": True})
         note_mtime = os.stat(author_note).st_mtime_ns
@@ -225,6 +240,11 @@ class TestWorldSlopeDetail(unittest.TestCase):
 
         after = read_json(os.path.join(self.world_dir, "world_lore.json"), {})
         self.assertEqual(after.get("world_name"), before.get("world_name"))
+        # The same continents: the saved grid, and land where land was.
+        with np.load(os.path.join(self.world_dir, "world_data.npz")) as data:
+            land_after = np.asarray(data["land"], dtype=bool)
+        self.assertEqual(land_after.shape, land_before.shape)
+        self.assertGreater(float((land_after == land_before).mean()), 0.95)
         kept = {r["name"] for r in before.get("realms", [])} & {r["name"] for r in after.get("realms", [])}
         self.assertGreaterEqual(len(kept), max(1, len(before.get("realms", [])) // 2))
         self.assertEqual(os.stat(author_note).st_mtime_ns, note_mtime)

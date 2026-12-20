@@ -21,6 +21,9 @@ from e2e.clipped_text import format_rows, scan
 pytestmark = pytest.mark.e2e
 
 WORLD_ID = "e2e-slope-ring"
+#: The panel's own words beside the scan's standard controls (a checkbox's
+#: value "on" is not text an author reads).
+PANEL_TEXT = "#slope-detail-panel :is(p, span, strong, dt, dd, output)"
 WORLD_NAME = "E2E Slope Ring"
 
 
@@ -82,6 +85,9 @@ def test_slope_detail_rebuilds_a_ringworld_and_swaps_back(atlas_page):
         expect(page.locator('#slope-detail-disk')).not_to_have_text('—', timeout=60_000)
         assert page.locator('#slope-detail-floor option').count() >= 1
         assert page.evaluate("() => AtlasSlopeDetailCurve.instance.state().knots.length") >= 2
+        cut = [row for row in scan(page, PANEL_TEXT)
+               if "slope-detail" in row["selector"] or row["selector"].startswith("#btn-slope")]
+        assert not cut, "Cut-off text in the Slope Detail Curve:\n" + format_rows(cut)
 
         # A ready-made curve prices itself again.
         with page.expect_response(lambda r: r.request.method == 'POST'
@@ -133,8 +139,10 @@ def test_slope_detail_rebuilds_a_ringworld_and_swaps_back(atlas_page):
             atlas_page.open_world_tool('#btn-slope-detail')
         expect(page.locator('#slope-detail-panel .eyebrow')).to_have_text('Hangdetailkurve')
         expect(page.locator('#btn-slope-detail-run')).to_have_text('Weltkarte neu aufbauen')
+        # Script-written choices are said again in the new language.
+        expect(page.locator('#slope-detail-scope option').first).to_have_text('Die ganze Weltkarte')
         expect(page.locator('#slope-detail-disk')).not_to_have_text('—', timeout=60_000)
-        cut = [row for row in scan(page, "#slope-detail-panel *")
+        cut = [row for row in scan(page, PANEL_TEXT)
                if "slope-detail" in row["selector"] or row["selector"].startswith("#btn-slope")]
         assert not cut, "Cut-off text in the Slope Detail Curve:\n" + format_rows(cut)
     finally:

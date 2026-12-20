@@ -246,7 +246,9 @@ def _paint_atlas(rgb, src, atlas, land, x, y, scale, fine, read, pixel_km_x, bou
 
 def _slope_window(src, look, start, end, x, y, scale, pixel_km_x, bounds, shallows):
     """The tile coloured from a Slope Detail Curve grain when one is built
-    finer than the sheet here: ``(rgb, land, shore, lake)``, else None."""
+    finer than the sheet here: ``(rgb, land, shore, lake, cover)``, else
+    None. ``cover`` is how much of each pixel is built grain; the map's own
+    drawing (its traced coasts and fine relief) holds everywhere else."""
     ws = getattr(src, "world_slope", None)
     per_cell = float(np.sqrt(scale[0] * scale[1]))
     if ws is None or per_cell <= 1.25:
@@ -271,6 +273,9 @@ def _slope_window(src, look, start, end, x, y, scale, pixel_km_x, bounds, shallo
     signed = cv.traced_coast_height(w_elev, w_land)
     px_r = np.clip((y[:, 0] + 0.5) * w_per - 0.5 - win["r0"], 0.0, max(0.0, w_elev.shape[0] - 1.0))
     px_c = np.clip((x[0, :] + 0.5) * w_per - 0.5 - win["c0"], 0.0, max(0.0, w_elev.shape[1] - 1.0))
+    cover = np.clip(cv.sample(win["cover"], px_r, px_c), 0.0, 1.0).astype(np.float32)
+    if not np.any(cover > 0.0):
+        return None
     land = cv.sample(w_land.astype(np.float32), px_r, px_c) >= 0.5
     elev = cv.sample(w_elev, px_r, px_c).astype(np.float32)
     lake = (cv.sample(w_lake.astype(np.float32), px_r, px_c) >= 0.5) & land
@@ -302,7 +307,7 @@ def _slope_window(src, look, start, end, x, y, scale, pixel_km_x, bounds, shallo
     palette = look.get("planet_palette")
     if palette:
         planet_palette.paint_ground(rgb, palette, elev, land)
-    return rgb, land, shore, lake
+    return rgb, land, shore, lake, cover
 
 
 def draw(src, bounds):
@@ -345,43 +350,49 @@ def draw(src, bounds):
 
     atlas = getattr(src, "atlas", None)
     slope = _slope_window(src, look, start, end, x, y, scale, pixel_km_x, bounds, shallows)
-    if slope is not None:
-        # A Slope Detail Curve grain under this tile (world/world_slope_detail.py).
-        rgb, land, shore, lake = slope
+    palette = look.get("planet_palette")
+    elevation = np.zeros(land.shape, dtype=np.float32) if palette else None
+
+    def shade(field, lower, upper, ramp, water=False):
+        low, high = read(lower), read(upper)
+        bed = read(field, Image.Resampling.BICUBIC).clip(low, high)
+        z = relief_detail.add(bed, fine, low, high, relief_detail.LAND_SHARE)
+        # The sheet's northwest light at the ground distance of a tile pixel.
+        east, south = relief_light.drawing_gradient(z)
+        east *= .04 / pixel_km_x
+        south *= .04 * bounds['height'] / src.sheet.height_km
+        light = np.clip((1.4 + east + south) / np.sqrt(3.96 * (1 + east**2 + south**2)), 0, 1)
+        if water:
+            # Keep the sheet's underwater tint and use a gentler light.
+            light = .36 + .25 * map_appearance.sea_relief_shading(shallows) * (light - 1.4 / math.sqrt(3.96))
+            z = flat_appearance.sea_depth(z, shallows)
+        elif palette:
+            elevation[land] = z[land]
+        return flat_world._ramp(z, ramp) * (.55 + .75 * light[..., None])
+
+    rgb = np.empty((*land.shape, 3), dtype=np.float32)
+    ground, sea = flat_appearance.ramps(look["map_style"])
+    if atlas is not None:
+        _paint_atlas(rgb, src, atlas, land, x, y, scale, fine, read, pixel_km_x, bounds,
+                     ground, sea, shallows, elevation)
     else:
-        palette = look.get("planet_palette")
-        elevation = np.zeros(land.shape, dtype=np.float32) if palette else None
-
-        def shade(field, lower, upper, ramp, water=False):
-            low, high = read(lower), read(upper)
-            bed = read(field, Image.Resampling.BICUBIC).clip(low, high)
-            z = relief_detail.add(bed, fine, low, high, relief_detail.LAND_SHARE)
-            # The sheet's northwest light at the ground distance of a tile pixel.
-            east, south = relief_light.drawing_gradient(z)
-            east *= .04 / pixel_km_x
-            south *= .04 * bounds['height'] / src.sheet.height_km
-            light = np.clip((1.4 + east + south) / np.sqrt(3.96 * (1 + east**2 + south**2)), 0, 1)
-            if water:
-                # Keep the sheet's underwater tint and use a gentler light.
-                light = .36 + .25 * map_appearance.sea_relief_shading(shallows) * (light - 1.4 / math.sqrt(3.96))
-                z = flat_appearance.sea_depth(z, shallows)
-            elif palette:
-                elevation[land] = z[land]
-            return flat_world._ramp(z, ramp) * (.55 + .75 * light[..., None])
-
-        rgb = np.empty((*land.shape, 3), dtype=np.float32)
-        ground, sea = flat_appearance.ramps(look["map_style"])
-        if atlas is not None:
-            _paint_atlas(rgb, src, atlas, land, x, y, scale, fine, read, pixel_km_x, bounds,
-                         ground, sea, shallows, elevation)
-        else:
-            if land.any():
-                rgb[land] = shade(src.bed, src.low, src.high, ground)[land]
-            if not land.all():
-                rgb[~land] = shade(src.sea, src.sea_low, src.sea_high, sea, water=True)[~land]
-        if palette:
-            planet_palette.paint_ground(rgb, palette, elevation, land)
-        lake = read(src.lake) > 0
+        if land.any():
+            rgb[land] = shade(src.bed, src.low, src.high, ground)[land]
+        if not land.all():
+            rgb[~land] = shade(src.sea, src.sea_low, src.sea_high, sea, water=True)[~land]
+    if palette:
+        planet_palette.paint_ground(rgb, palette, elevation, land)
+    lake = read(src.lake) > 0
+    if slope is not None:
+        # A Slope Detail Curve grain under this tile (world/world_slope_detail.py):
+        # its relief -- the finer ranges and carved canyons -- on the land,
+        # blended in over its feathered patch edge. The coast, the sea and
+        # the lakes stay the map's own: the grain's coarsest tier covers the
+        # whole sheet, and its coast there is the macro grid's staircase
+        # (measured on a 19 km ring), where the map traces a smooth one.
+        grain, grain_land, _grain_shore, _grain_lake, cover = slope
+        weight = cover * (land & grain_land)
+        rgb += weight[..., None] * (grain - rgb)
     if src.space is not None:
         from .biomes import BIOME_COLORS, BIOME_INDEX
         space = read(src.space, Image.Resampling.NEAREST) >= .5

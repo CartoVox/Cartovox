@@ -22,7 +22,9 @@
 #app .slope-detail-body .side-note { margin: 0; }
 
 #app .slope-detail-row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: flex-end; }
-#app .slope-detail-field { display: grid; gap: 2px; flex: 1 1 10rem; min-width: 0; }
+/* A select is wide enough for its longest choice ("275 m (fits this
+   computer)") or takes the row alone; it is never cut. */
+#app .slope-detail-field { display: grid; gap: 2px; flex: 1 1 15rem; min-width: 0; }
 #app .slope-detail-field > span { color: var(--dock-ink-2); font-size: var(--text-xs); }
 #app .slope-detail-field select { min-width: 0; max-width: 100%; }
 #app .slope-detail-check {

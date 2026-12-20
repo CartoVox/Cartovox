@@ -2,9 +2,10 @@
 and auto-fed submap / Empire Builder adaptive terrain mesh.
 
 Runs the Fritsch-Carlson monotone PCHIP XY slope-to-cell-size curve directly
-on the Ringworld **World Map** (targeting ~8.8 km macro simulation cells on
-high/balanced hardware, cascading sparse 64x64 software micro-patches down to
-~275 m or ~137 m), strictly separating terrain generation from fluvial carving:
+on the Ringworld **World Map** (on the world's own saved macro grid, so its
+continents stay where they are, cascading sparse 64x64 software micro-patches
+down to a 32nd of a cell or finer), strictly separating terrain generation
+from fluvial carving:
 
 1. Clean un-eroded macro tectonic relief (``flat_world.prepare_ground`` +
    saved sculpt/edits + ``settle_hollows`` + strict 1-cell upland pit cap +
@@ -63,10 +64,6 @@ PARENT_HALO = 6
 
 RIM_WALL_M = 9000.0
 DEFAULT_WORLD_BUDGET_BYTES = 1536 * 1024 ** 2
-TARGET_MACRO_KM_HIGH = 8.8
-TARGET_MACRO_KM_LOW = 17.6
-MAX_MACRO_CELLS_HIGH = 1_400_000
-MAX_MACRO_CELLS_LOW = 360_000
 STEEP_BYTES_PER_CELL = 2.0
 BYTES_PER_PATCH = int(PATCH_CELLS * PATCH_CELLS * STEEP_BYTES_PER_CELL)
 SECONDS_PER_PATCH_ONE_CORE = 0.0022
@@ -142,28 +139,17 @@ def _load_cfg_and_dict(world_dir: str) -> Tuple[Any, Dict[str, Any]]:
 
 
 def _macro_target_config(cfg: Any, cfg_dict: Mapping[str, Any], hw: Mapping[str, Any]) -> Tuple[Any, Any]:
-    """Return ``(cfg_scaled, grid)`` targeting ~8.8 km macro cells on balanced/high
-    hardware (~17.6 km on low-tier), or keeping saved dimensions when already <= 9.5 km."""
+    """Return ``(cfg, grid)``: the world's own saved grid, always.
+
+    The fork raised a coarse world's grid to ~8.8 km cells before the
+    rebuild. Plates are seeded per grid, so that drew different continents
+    (measured on a 12 000 x 2 000 km ring: 624x104 -> 1362x227 cells and
+    new coasts everywhere), and every pin, label and place-keyed author
+    edit landed on other ground. The finer ground is the sparse tiers'
+    job; the macro grid stays the one the author built."""
     from .planar_grid import planar_grid_for
 
-    cur_grid = planar_grid_for(cfg)
-    sheet_w = float(cur_grid.width_km)
-    sheet_h = float(cur_grid.height_km)
-    if cur_grid.cell_km <= 9.5:
-        return cfg, cur_grid
-
-    is_low = str(hw.get("tier") or "") == "low"
-    target_km = TARGET_MACRO_KM_LOW if is_low else TARGET_MACRO_KM_HIGH
-    max_cells = MAX_MACRO_CELLS_LOW if is_low else MAX_MACRO_CELLS_HIGH
-    desired_cells = int(round((sheet_w * sheet_h) / (target_km * target_km)))
-    desired_cells = max(int(cfg.width) * int(cfg.height), min(max_cells, desired_cells))
-    aspect = max(0.05, sheet_w / max(sheet_h, 1.0))
-    new_h = max(16, int(round(math.sqrt(desired_cells / aspect))))
-    new_w = max(16, int(round(new_h * aspect)))
-    # Preserve exact aspect ratio so planar_grid_for produces square ~target_km cells.
-    scaled_cfg = replace(cfg, width=int(new_w), height=int(new_h))
-    grid = planar_grid_for(scaled_cfg)
-    return scaled_cfg, grid
+    return cfg, planar_grid_for(cfg)
 
 
 def _hardware_profile(world_dir: str, macro_cell_km: Optional[float] = None) -> Dict[str, Any]:
@@ -2280,6 +2266,9 @@ def read_feathered_world_window(
         lk_sdf = _compute_sdf_wrapped(base_lake, wrap_x=wrap_x, wrap_y=wrap_y, clamp=6.0)
         cur_lake = (_bilinear_sample_wrapped(lk_sdf, sr[:, None], sc[None, :], wrap_x=wrap_x, wrap_y=wrap_y) > 0.0) & cur_land
     cur_river = np.zeros_like(cur_land)
+    # How much of each window cell is built grain (0 on the macro ground the
+    # map draws its own way, 1 inside a patch, feathered between).
+    cover = np.zeros(cur_land.shape, dtype=np.float32)
 
     # Cascade built tiers coarsest -> finest with 4-cell smooth boundary feather.
     for row in chosen:
@@ -2328,6 +2317,7 @@ def read_feathered_world_window(
 
         if fk.all():
             cur_elev, cur_land, cur_river, cur_lake = fe, fl, frv, flk
+            cover[:] = 1.0
         else:
             import cv2 as _cv2
             dist_in = _cv2.distanceTransform(fk.astype(np.uint8), _cv2.DIST_L2, 3)
@@ -2339,12 +2329,14 @@ def read_feathered_world_window(
             cur_land = (b_sdf + w_f * (f_sdf - b_sdf)) > 0.0
             cur_river = np.where(w_f >= 0.5, frv, cur_river)
             cur_lake = np.where(w_f >= 0.5, flk, cur_lake) & cur_land
+            cover = np.maximum(cover, w_f)
 
     return {
         "elevation": cur_elev,
         "land": cur_land,
         "is_river": cur_river,
         "lake": cur_lake,
+        "cover": cover,
         "per": top_per,
         "cell_km": float(grid_info.get("cell_km") or 8.8) / float(top_per),
         "r0": tr0, "r1": tr1, "c0": tc0, "c1": tc1,
