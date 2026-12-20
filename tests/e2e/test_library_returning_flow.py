@@ -1,11 +1,4 @@
-"""A returning author sees their other worlds as the Library opens (hands-on U03).
-
-The world to continue filled the first view on a laptop: a very large name,
-its details, its map and its actions, so with six worlds saved none of the
-others showed until the page was scrolled. On a laptop or wider it is now a
-band beside a map sized to the window's height, and the shelf begins in the
-first view; on a phone it stays the stacked card it was.
-"""
+"""A returning author sees a full map and the first three worlds together."""
 from __future__ import annotations
 
 import pytest
@@ -49,28 +42,14 @@ def test_other_worlds_show_beside_the_world_to_continue(returning_page):
         has_not=page.locator(f'[data-world-id="{continued}"]'))
     assert others.count() >= 2
     viewport = page.viewport_size
-    # The navigation rail takes space outside Continue's container.
-    width = hero.evaluate("""el => {
-        const style = getComputedStyle(el);
-        return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    }""")
-    if viewport['width'] >= 900 and width > 780:
-        # The shelf's first row starts in the first view, with room to read it.
-        top = others.first.bounding_box()['y']
-        assert top <= viewport['height'] - 100, (top, viewport)
-        assert hero.bounding_box()['height'] <= viewport['height'] * 0.45
-        # The map keeps its place beside the world's name: the illustrated
-        # face of the world is still there, only sized to the window.
-        media = hero.locator('.library-continue-media').bounding_box()
-        name = hero.locator('#library-continue-name').bounding_box()
-        assert media['x'] > name['x'] + name['width']
-        assert media['height'] >= 150
-    else:
-        body = hero.locator('.library-continue-body').bounding_box()
-        media = hero.locator('.library-continue-media').bounding_box()
-        assert media['y'] >= body['y'] + body['height'] - 1
-        others.first.scroll_into_view_if_needed()
-        expect(others.first).to_be_in_viewport()
+    media = hero.locator('.library-continue-media').bounding_box()
+    name = hero.locator('#library-continue-name').bounding_box()
+    assert media['x'] < name['x'] and name['y'] > media['y']
+    assert media['height'] >= 150
+    assert abs(media['width'] - hero.bounding_box()['width']) <= 1
+    assert hero.bounding_box()['height'] <= viewport['height'] * 0.5
+    for card in page.locator('#archive-grid .world-card').all():
+        expect(card).to_be_in_viewport(ratio=1)
     # Nothing in the band is cut off at any width.
     assert hero.evaluate('''el => [...el.querySelectorAll('h2, p, dt, dd, .btn, .eyebrow, strong')]
         .every(part => part.scrollWidth <= part.clientWidth + 1)''')

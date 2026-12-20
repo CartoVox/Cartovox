@@ -195,6 +195,7 @@ def test_new_world_opens_the_first_step_of_its_path(atlas_page, path, entry):
         page.locator('[data-route-choice="campaign"]').click()
     else:
         atlas_page.reload()
+        page.locator('#library-new-world').click()
         page.locator('#tab-archive [data-create-choice="generate"]').click()
     page.locator("#tab-explorer.active").wait_for(state="visible")
     page.wait_for_function("""() => {

@@ -23,8 +23,8 @@ def test_trash_restore_and_permanent_delete_are_honest(recovery_page):
         has_text="Recovery Test World")
     recovery_card.wait_for(state="visible")
 
-    recovery_card.get_by_role(
-        "button", name="Delete Recovery Test World", exact=True).click()
+    recovery_card.locator('[data-card-more]').click()
+    recovery_card.get_by_role("menuitem", name="Move to trash").click()
     assert page.locator("#text-input-title").inner_text() == (
         "Move Recovery Test World to the Trash?")
     assert page.locator("#text-input-description").inner_text() == (
@@ -55,8 +55,8 @@ def test_trash_restore_and_permanent_delete_are_honest(recovery_page):
     page.locator("#trash-status").filter(
         has_text="Restored to the library.").wait_for(state="visible")
 
-    recovery_card.get_by_role(
-        "button", name="Delete Recovery Test World", exact=True).click()
+    recovery_card.locator('[data-card-more]').click()
+    recovery_card.get_by_role("menuitem", name="Move to trash").click()
     _confirm(page, "Move to trash")
     trash_row.wait_for(state="visible")
     trash_row.get_by_role(
@@ -128,7 +128,10 @@ def test_interrupted_world_rebuilds_from_library_with_writing_kept(atlas_page):
         strip.filter(has_text="Rebuilding Recovery Trial").wait_for(state="visible")
         strip.filter(has_text="Rebuilt Recovery Trial").wait_for(state="visible", timeout=120_000)
         assert "previous version" not in strip.inner_text()
-        card.get_by_role("button", name="Open", exact=True).wait_for(state="visible")
+        card.locator(".card-media-open").wait_for(state="visible")
+        # The map becomes usable before the remaining products are sealed.
+        from world.publication_work import wait
+        assert wait(world)
         assert verify(world)["verified"], verify(world)
         manifest = load_manifest(str(world))
         assert manifest["project_status"] == "completed"

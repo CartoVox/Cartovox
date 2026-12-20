@@ -13,6 +13,7 @@ def collection(atlas_page):
     page=atlas_page.page
     page.locator('.workspace-btn[data-workspace="home"]').click()
     page.locator('#tab-archive.active').wait_for()
+    page.locator('[popovertarget="library-saved"]').click()
     page.locator('#btn-open-collection').click()
     expect(page.locator('#world-collection')).to_have_attribute('open','')
     assert page.locator('#collection-filter').evaluate('el => AtlasUiHints.instance.explanationFor(el).trim()')

@@ -776,7 +776,7 @@
         </button>
         <button type="button" id="review-open" class="app-settings-launcher" aria-haspopup="dialog"
                 aria-controls="project-review" title="Review this world’s sheets, names, continuity and open questions" data-i18n-attrs="title">
-          <svg class="icon" aria-hidden="true"><use href="#i-review"/></svg><span data-i18n="Review">Review</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-review"/></svg><span data-i18n="Review world">Review world</span>
         </button>
         <button type="button" id="app-settings-launcher" class="app-settings-launcher"
                 data-app-settings-launcher aria-controls="app-settings"
@@ -3698,6 +3698,7 @@
 
       <!-- ---------------------------------------------------- Maps ---- -->
       <section id="tab-studio" class="tab-view">
+        <span id="world-record-status" role="status" hidden data-i18n="Map ready · loading records">Map ready · loading records</span>
         <div class="studio-layout">
 
           <!-- The capability tour, promoted: the tools this author has never
@@ -3772,6 +3773,7 @@
                         aria-haspopup="dialog" aria-controls="saved-map-views" title="Keep and reopen named map views" data-i18n-attrs="title">
                   <svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span data-i18n="Saved views">Saved views</span>
                 </button>
+                <button id="finder-return" class="world-task-button" type="button" hidden data-i18n="Back to results">Back to results</button>
                 <button id="btn-place-finder" class="world-task-button" type="button"
                         aria-haspopup="dialog" aria-controls="place-finder" title="Find named places by geography and keep shortlists" data-i18n-attrs="title">
                   <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Find places">Find places</span>
@@ -10913,11 +10915,17 @@
                Empty libraries keep the full welcome. -->
           <section id="library-continue" class="library-continue"
                    aria-labelledby="library-continue-name" hidden></section>
+          <aside id="library-details" aria-labelledby="library-detail-name" hidden></aside>
+          <dialog id="library-chooser" aria-labelledby="home-start-title">
+            <button type="button" data-panel-close class="icon-btn" aria-label="Close" data-i18n-attrs="aria-label">×</button>
+          </dialog>
           <section class="home-hero" aria-labelledby="home-heading">
             <img class="home-hero-logo" src="brand-logo.png" alt="" width="168" height="168" decoding="async">
             <div class="home-hero-intro">
               <span class="eyebrow" data-i18n="Your worldbuilding desk">Your worldbuilding desk</span>
               <h1 id="home-heading" data-i18n="Begin a new world.">Begin a new world.</h1>
+              <div id="library-welcome-actions" class="btn-row"></div>
+              <p class="side-note" data-keep-note data-i18n="Restore a CartoVox project backup (.cartovox or .zip).">Restore a CartoVox project backup (.cartovox or .zip).</p>
             </div>
             <h2 id="home-start-title" class="home-start-title" data-i18n="Start something new">Start something new</h2>
             <div class="home-start-actions" data-extension-slot="home-start-actions">
@@ -10990,19 +10998,27 @@
               <h1 data-i18n="World Library">World Library</h1>
             </div>
             <div class="library-head-actions">
+              <button id="library-new-world" type="button" class="btn btn-ghost btn-sm" aria-haspopup="dialog" aria-controls="library-chooser"><span aria-hidden="true">+</span> <span data-i18n="New world">New world</span></button>
               <button type="button" class="btn btn-ghost btn-sm" data-open-shared data-i18n="Open a shared file" data-i18n-attrs="title" title="Choose a .cvxshare file">Open a shared file</button>
-              <button id="btn-open-series" type="button" class="btn btn-ghost btn-sm" aria-controls="series-hub-dialog" data-i18n-attrs="title" title="Create a series to chart routes between worlds."><span data-i18n="Series">Series</span></button>
-              <button id="btn-open-collection" type="button" class="btn btn-ghost btn-sm" aria-controls="world-collection" data-i18n-attrs="title" title="Browse world cards, manage favourites and restore backed-up worlds."><span data-i18n="World collection">World collection</span><span id="library-collection-count"></span></button>
               <button id="btn-open-project-trash" type="button" class="btn btn-ghost btn-sm" aria-controls="trash-section" data-i18n-attrs="title" title="Review deleted worlds and restore the ones you want to keep."><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="Trash">Trash<span id="library-trash-count"></span></span></button>
               <button id="btn-update-all-worlds" data-i18n-attrs="title" title="Review the update plan for all eligible worlds." type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds" hidden><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="Update all">Update all</span></button>
             </div>
             <!-- Below Continue when there is a world to continue (library.js). -->
             <div class="btn-row library-actions" id="library-actions">
+              <button type="button" class="btn btn-ghost" popovertarget="library-studios"><svg class="icon"><use href="#i-library"/></svg><span data-i18n="Studios">Studios</span> ▾</button>
+              <div id="library-studios" class="library-popover" popover></div>
               <a class="btn btn-ghost" href="/scene-studio.html" data-i18n-attrs="title" title="Set up a blank scene in feet or metres, or bring a map image of your own."><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene Studio">Scene Studio</span></a>
               <a class="btn btn-ghost" href="/city-builder.html" data-i18n-attrs="title" title="The city builder grows streets, plots and buildings on the town’s own ground, rivers and roads. Open the town from the map, or start a blank one."><svg class="icon" aria-hidden="true"><use href="#i-sc-settlement"/></svg><span data-i18n="City builder">City builder</span></a>
               <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop="" data-i18n-attrs="title" title="Choose a saved scene to start or resume a table."><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Tabletop">Tabletop</span></button>
-              <button id="btn-open-gallery" type="button" class="btn btn-ghost" data-i18n-attrs="title" title="Browse pictures of maps from your saved worlds."><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg><span data-i18n="Map gallery">Map gallery</span></button>
-              <button type="button" class="btn btn-ghost" data-open-drawing-drafts data-i18n-attrs="title" title="Open a saved drawing or recover work from a draft."><svg class="icon" aria-hidden="true"><use href="#i-sculpt"/></svg><span data-i18n="Drawings &amp; drafts">Drawings &amp; drafts</span></button>
+              <button type="button" class="btn btn-ghost" popovertarget="library-saved"><svg class="icon"><use href="#i-folder"/></svg><span data-i18n="Saved work">Saved work</span> ▾</button>
+              <div id="library-saved" class="library-popover" popover>
+                <h2 data-i18n="Saved work">Saved work</h2>
+              <button id="btn-open-gallery" type="button" class="btn btn-ghost" data-i18n-attrs="title" title="Browse pictures of maps from your saved worlds."><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg><span data-i18n="Map gallery">Map gallery</span><span id="library-gallery-count"></span></button>
+              <button type="button" class="btn btn-ghost" data-open-drawing-drafts data-i18n-attrs="title" title="Open a saved drawing or recover work from a draft."><svg class="icon" aria-hidden="true"><use href="#i-sculpt"/></svg><span data-i18n="Drawings &amp; drafts">Drawings &amp; drafts</span><span id="library-drawings-count"></span></button>
+              <button id="btn-open-series" type="button" class="btn btn-ghost btn-sm" aria-controls="series-hub-dialog" data-i18n-attrs="title" title="Create a series to chart routes between worlds."><span data-i18n="Series">Series</span><span id="library-series-count"></span></button>
+              <button id="btn-open-collection" type="button" class="btn btn-ghost btn-sm" aria-controls="world-collection" data-i18n-attrs="title" title="Browse world cards, manage favourites and restore backed-up worlds."><span data-i18n="World collection">World collection</span><span id="library-collection-count"></span></button>
+                <p data-i18n="A series connects worlds with routes. The collection keeps world cards and backups.">A series connects worlds with routes. The collection keeps world cards and backups.</p>
+              </div>
               <button id="btn-import-project" type="button" class="btn btn-ghost" data-i18n-attrs="title" title="Choose a CartoVox backup to restore its world and maps to the Library."><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Import project backup">Import project backup</span></button>
               <input id="project-backup-file" class="hidden" type="file" accept=".cartovox,.zip,application/zip">
             </div>

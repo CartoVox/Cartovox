@@ -1335,6 +1335,8 @@
       chipMenu.hidden = true;
       chipMenu.setAttribute('role', 'menu');
       chip.append(button, chipMenu);
+      const status = doc.getElementById('world-record-status');
+      if (status) chip.append(status);
       button.addEventListener('click', event => {
         // A click from the keyboard (Enter or Space) has no pointer detail;
         // it opens the menu with focus on a world, as a menu button should.

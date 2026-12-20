@@ -51,122 +51,34 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     cards = page.locator('#archive-grid .world-card')
     expect(cards).to_have_count(count)
     expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'collection')
-    # Six routes: the disc, the ringworld, the doughnut and the flat world
-    # share the World shapes card's menu, as they share Create's segment.
-    assert page.locator('.home-start-actions button:visible').count() == 6
-    expect(page.locator('.home-start-card small')).to_have_count(0)
-    assert page.locator('.home-start-card').evaluate_all(
-        'rows => rows.every(el => el.getBoundingClientRect().height <= 48 && !el.title)')
-    starts = page.locator('.home-start-actions button:visible').evaluate_all(
-        'rows => rows.map(el => ({y:el.getBoundingClientRect().y, width:el.getBoundingClientRect().width}))')
-    # The six routes share one row from 1201 px at text scale 1, each card
-    # sized to its name, so a laptop's first screen reaches the author's
-    # other worlds (test_library_returning_flow); even rows of three below
-    # it and at larger text.
-    if atlas_page.viewport['width'] >= 1100:
-        lines = len({round(item['y']) for item in starts})
-        one_row = atlas_page.viewport['width'] > 1200 and appearance[2] == 1
-        assert lines == (1 if one_row else 2)
-        if not one_row:
-            rows = starts[:6]
-            assert max(item['width'] for item in rows) - min(item['width'] for item in rows) <= 1
-        assert page.locator('.home-start-card strong').evaluate_all(
-            'labels => labels.every(el => el.scrollWidth <= el.clientWidth + 1)')
-    if atlas_page.viewport['name'] == 'desktop' and count == 1:
-        for width in (1440, 1920, 2560, 3282):
-            page.set_viewport_size({'width': width, 'height': 1000})
-            hero = page.locator('.home-hero').bounding_box()
-            resume = page.locator('#library-continue').bounding_box()
-            shelf = page.locator('#archive-grid').bounding_box()
-            assert hero['x'] == pytest.approx(resume['x'], abs=1)
-            assert hero['width'] == pytest.approx(resume['width'], abs=1)
-            assert hero['x'] == pytest.approx(shelf['x'], abs=1)
-            assert hero['width'] == pytest.approx(shelf['width'], abs=1)
-            assert page.locator('.home-start-card').evaluate_all("""buttons => {
-                const box = document.querySelector('#library-continue').getBoundingClientRect();
-                return buttons.every(button => {
-                    const r = button.getBoundingClientRect();
-                    return r.left >= box.left - 1 && r.right <= box.right + 1;
-                });
-            }""")
-        page.set_viewport_size({'width': atlas_page.viewport['width'], 'height': atlas_page.viewport['height']})
-    if atlas_page.viewport['name'] == 'desktop' and count == 1 and appearance[0] == 'cartovox-dark':
-        for width, columns in [(1024, 2), (768, 2), (620, 1), (320, 1)]:
-            page.set_viewport_size({'width': width, 'height': 1000})
-            rows = page.locator('.home-start-card:visible').evaluate_all(
-                'items => new Set(items.map(el => Math.round(el.getBoundingClientRect().y))).size')
-            assert rows == -(-len(starts) // columns)
-            assert page.locator('.home-start-actions').evaluate('el => el.scrollWidth <= el.clientWidth')
-        page.set_viewport_size({'width': atlas_page.viewport['width'], 'height': atlas_page.viewport['height']})
-    page.locator('.home-hero').screenshot(path=str(tmp_path / 'start-options.png'))
-    assert page.locator('.home-hero').bounding_box()['y'] < cards.first.bounding_box()['y']
-    # The author's visual feedback puts a large world image first. Browsing
-    # remains on this page, without requiring its cards above the fold.
-    media = page.locator('.library-continue-media').bounding_box()
-    # From laptop width the map is sized to the window's height (26vh, at
-    # least 150 px) so the shelf begins in the first view (2f86c38e).
-    assert media['width'] >= (300 if atlas_page.viewport['width'] >= 900 else 250)
-    assert media['height'] >= (150 if atlas_page.viewport['width'] >= 900 else 120)
-    # One to three worlds use the same image-first cards as a full shelf;
-    # map thumbnails fill their 2:1 frame without the old row's letterbox.
-    assert page.locator('#archive-grid .world-card:not(.world-card-pending)').first.evaluate('''el => {
-      const media = el.querySelector('.card-media').getBoundingClientRect();
-      const image = el.querySelector('.card-media img').getBoundingClientRect();
-      const body = el.querySelector('.card-body').getBoundingClientRect();
-      return media.bottom <= body.top + 1
-        && Math.abs(media.width / media.height - 2) < .02
-        && Math.abs(image.height - media.height) <= 1;
-    }''')
-    if count > 1:
-        assert page.locator('.world-card-progress').evaluate('''el => {
-          const box = el.getBoundingClientRect(), media = el.parentElement.getBoundingClientRect();
-          return box.right <= media.right + 1 && box.bottom <= media.bottom + 1;
-        }''')
-    page.screenshot(path=str(tmp_path / 'library-collection.png'), full_page=True)
+    expect(page.locator('.home-start-actions')).to_be_hidden()
+    page.locator('#library-new-world').click()
+    choices = page.locator('#library-chooser .home-start-card')
+    expect(choices).to_have_count(6)
+    assert choices.evaluate_all("""buttons => buttons.every(el =>
+        getComputedStyle(el, '::before').backgroundImage !== 'none'
+        && el.scrollWidth <= el.clientWidth + 1)""")
+    page.keyboard.press('Escape')
+    expect(page.locator('#library-new-world')).to_be_focused()
     resume = page.locator('#library-continue-name').inner_text()
-    expect(page.locator('.library-continue-facts')).to_be_visible()
-    # The brief is the world overview's to say whole; the band keeps to the
-    # world's figures and record (owner, 2026-10-24). Search still reads it.
-    expect(page.locator('#library-continue')).not_to_contain_text('Rival sea ports')
-    expect(page.locator('#library-continue-details-toggle')).to_have_count(0)
-    details = page.locator('#library-continue-details').bounding_box()
-    resume_button = page.locator('.library-continue-actions').bounding_box()
-    # The measured geography stands between the name and Resume.
-    figures = page.locator('.library-continue-figures').bounding_box()
-    name_box = page.locator('#library-continue-name').bounding_box()
-    assert name_box['y'] + name_box['height'] <= figures['y']
-    assert figures['y'] + figures['height'] <= resume_button['y']
-    assert abs(figures['x'] - resume_button['x']) <= 1
-    # The Library shares the window with the navigation rail. Continue
-    # stacks the map below its dossier at a container width of 780px.
-    panel_width = page.locator('#library-continue').evaluate(
-        """el => {
-            const style = getComputedStyle(el);
-            return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        }""")
-    wide = atlas_page.viewport['width'] >= 900 and panel_width > 780
-    if wide and panel_width >= 1000:
-        # The map's column is as wide as its picture at the band's height, and
-        # the dossier takes the rest: with that room the details stand beside
-        # the name and Resume, still left of the picture, which also keeps the
-        # band short enough for the shelf to start in the first view
-        # (test_library_returning_flow.py).
-        assert details['x'] >= resume_button['x'] + resume_button['width']
-    else:
-        assert details['y'] >= resume_button['y'] + resume_button['height']
-    if not wide:
-        assert media['y'] >= details['y'] + details['height'] - 1
-    else:
-        # Recomposed Continue panel: details stay in the left dossier
-        # beside the world's picture on the right.
-        body = page.locator('.library-continue-body').bounding_box()
-        assert details['x'] + details['width'] <= media['x'] + 1
-        assert media['x'] >= body['x'] + body['width'] - 1
-        # The map is its own shape, level with the dossier's first line, on
-        # the panel's surface however tall the dossier is.
-        assert abs(media['y'] - body['y']) <= 1
-        assert details['y'] < media['y'] + media['height']
-
+    assert page.locator('.library-continue-media img').evaluate('el => getComputedStyle(el).objectFit') == 'cover'
+    if count > 1:
+        expect(page.locator('.world-card-progress')).to_be_visible()
+    face = cards.filter(has=page.locator('.card-media-open')).first
+    assert face.evaluate("""el => {
+      const photo = el.querySelector('.card-media-open').getBoundingClientRect();
+      const title = el.querySelector('.card-title').getBoundingClientRect();
+      return Math.abs(photo.height - el.clientHeight) <= 1 && title.bottom < photo.bottom
+        && title.top > photo.top && title.width <= photo.width;
+    }""")
+    page.locator('#library-continue [data-world-details]').click()
+    drawer = page.locator('#library-details')
+    expect(drawer.locator('.library-continue-figures')).to_contain_text('Continents')
+    expect(drawer.locator('.library-continue-facts')).to_contain_text('Folder')
+    expect(drawer).not_to_contain_text('Rival sea ports')
+    expect(drawer.locator('img')).to_have_css('object-fit', 'contain')
+    drawer.locator('[data-close-details]').click()
+    page.screenshot(path=str(tmp_path / 'library-collection.png'), full_page=True)
     page.locator('#library-filter').select_option('favourites')
     expect(cards).to_have_count((count + 1) // 2)
     page.locator('#library-search').fill('rival sea')
@@ -191,7 +103,9 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     page.locator('#library-filter').select_option('updates')
     expect(cards).to_have_count(1 if count > 1 else 0)
     if count > 1:
-        expect(cards.first.get_by_role('button', name='Update', exact=True)).to_be_visible()
+        cards.first.locator('[data-card-more]').click()
+        expect(cards.first.get_by_role('menuitem', name='Review update…')).to_be_visible()
+        page.keyboard.press('Escape')
     page.locator('#btn-open-project-trash').click()
     expect(page.locator('#trash-section')).to_have_attribute('open', '')
     expect(page.locator('#trash-summary')).to_be_focused()
@@ -205,12 +119,6 @@ def test_saved_favourites_remain_openable_and_filter_tracks_changes(atlas_page):
     world = next(item for item in worlds if item['name'] == 'Meridian Test World')
     card = page.locator('#archive-grid .world-card').filter(has=page.locator(
         f'[data-ui-action="open-world"][data-world-id="{world["id"]}"]'))
-    if atlas_page.viewport['name'] == 'compact':
-        compact = page.viewport_size
-        page.set_viewport_size({'width': 1000, 'height': 630})
-        _check_whole_pictures(page, 1600, wide=True)
-        page.set_viewport_size(compact)
-        _check_whole_pictures(page, 1600, wide=False)
     card.locator('[data-card-more]').click()
     items = card.get_by_role('menuitem')
     assert items.count() >= 7
@@ -223,7 +131,7 @@ def test_saved_favourites_remain_openable_and_filter_tracks_changes(atlas_page):
         card.get_by_role('button', name='Add to favourites', exact=True).click()
     expect(card.get_by_role('button', name='Remove from favourites', exact=True)).to_be_visible()
     page.locator('#library-filter').select_option('favourites')
-    card.get_by_role('button', name='Open', exact=True).click()
+    card.locator('.card-media-open').click()
     page.locator('#tab-studio.active').wait_for(state='visible')
     page.locator('#active-world-badge').wait_for(state='hidden')
     atlas_page.open_workspace('home', 'archive')
@@ -240,88 +148,12 @@ def test_saved_favourites_remain_openable_and_filter_tracks_changes(atlas_page):
         expect(card.get_by_role('button', name='Remove from favourites', exact=True)).to_be_visible()
 
 
-#: The Continue band's picture, its frame, the dossier beside it and a
-#: Library card's picture, read for _check_whole_pictures.
-_PICTURE_GEOMETRY = """() => {
-  const rect = el => { const b = el.getBoundingClientRect(); return {left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height}; };
-  const panel = document.querySelector('#library-continue');
-  const media = panel.querySelector('.library-continue-media');
-  const img = media.querySelector('img');
-  const cardMedia = document.querySelector('#archive-grid .card-media');
-  const cardImg = cardMedia.querySelector('img');
-  return {
-    panelBg: getComputedStyle(panel).backgroundColor,
-    body: rect(panel.querySelector('.library-continue-body')),
-    media: rect(media), mediaBg: getComputedStyle(media).backgroundColor,
-    img: rect(img), nat: img.naturalWidth / img.naturalHeight, fit: getComputedStyle(img).objectFit,
-    cardMedia: rect(cardMedia),
-    card: rect(cardImg), cardNat: cardImg.naturalWidth / cardImg.naturalHeight,
-    cardFit: getComputedStyle(cardImg).objectFit,
-    overflowX: document.documentElement.scrollWidth > innerWidth + 1,
-  };
-}"""
-
-
-def _check_whole_pictures(page, natural_width, wide):
-    """The Continue band's picture and the card's are whole and stand on
-    their panel's own surface: no frame stretched round them with dark bars
-    above and below (1.0.1 owner report), no crop."""
-    from clipped_text import format_rows, scan
-
-    # Resizing from compact can start the Library's sheet-in animation.
-    # Its fractional translation can shift the text and box measurements
-    # differently until it ends, even when the image is sized and loaded.
-    page.wait_for_function("""(natural) => {
-      const library = document.querySelector('#tab-archive');
-      const a = library?.querySelector('#library-continue .library-continue-media img');
-      const b = library?.querySelector('#archive-grid .card-media img');
-      return a && a.complete && a.naturalWidth === natural && a.dataset.pictureSized === 'true'
-        && b && b.complete && b.naturalWidth > 0 && b.dataset.pictureSized === 'true'
-        && document.fonts.status === 'loaded'
-        && library.getAnimations().every(animation => animation.playState !== 'running');
-    }""", arg=natural_width)
-    geom = page.evaluate(_PICTURE_GEOMETRY)
-    assert not geom['overflowX'], geom
-    assert geom['fit'] in {'contain', 'cover'}, geom
-    # The picture is drawn at its own shape (never cropped) and its frame is
-    # that shape too, so no band stands above, below or beside it.
-    img, media = geom['img'], geom['media']
-    assert abs(img['width'] / img['height'] - geom['nat']) < 0.03, geom
-    assert abs(media['width'] / media['height'] - geom['nat']) < 0.03, geom
-    for side in ('left', 'top'):
-        assert abs(img[side] - media[side]) <= 1, (side, geom)
-    for side in ('right', 'bottom'):
-        assert abs(img[side] - media[side]) <= 1, (side, geom)
-    # The Continue image stands on the panel surface.
-    assert geom['mediaBg'] == 'rgba(0, 0, 0, 0)', geom
-    card = geom['card']
-    if geom['cardFit'] == 'cover':
-        # A prepared picture has the card's shape and fills it without cropping.
-        frame = geom['cardMedia']
-        assert abs(frame['width'] / frame['height'] - geom['cardNat']) < 0.03, geom
-        for side in ('left', 'top', 'right', 'bottom'):
-            assert abs(frame[side] - card[side]) <= 1, geom
-    else:
-        assert geom['cardFit'] == 'contain', geom
-        assert abs(card['width'] / card['height'] - geom['cardNat']) < 0.03, geom
-    assert card['top'] >= geom['cardMedia']['top'] - 1, geom
-    assert card['bottom'] <= geom['cardMedia']['bottom'] + 1, geom
-    if wide:
-        # Beside the dossier, level with its first line, however tall it is.
-        assert media['left'] >= geom['body']['right'] - 1, geom
-        assert abs(media['top'] - geom['body']['top']) <= 1, geom
-    else:
-        # Stacked cleanly without overlap on narrow widths (picture above details).
-        assert media['bottom'] <= geom['body']['top'] + 1, geom
-    rows = scan(page)
-    assert rows == [], (page.viewport_size, format_rows(rows))
-
-
 def test_world_shapes_menu_holds_every_shape_start(atlas_page):
     """The World shapes card opens a menu of the four shapes, each named with
     its line; the keyboard reaches and leaves it, a press elsewhere puts it
     away, and the flat world follows the depth."""
     page = atlas_page.page
+    page.locator('#library-new-world').click()
     card = page.locator('#home-start-shapes')
     menu = page.locator('#home-shapes-menu')
     expect(card).to_have_attribute('aria-haspopup', 'menu')

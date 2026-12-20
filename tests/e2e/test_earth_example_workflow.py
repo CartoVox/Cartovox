@@ -12,6 +12,7 @@ pytestmark = pytest.mark.e2e
 
 def test_home_guidance_and_offline_earth_review(atlas_page, tmp_path):
     page = atlas_page.page
+    page.locator('#library-new-world').click()
     cards = page.locator('.home-start-card')
     # Six routes; the shapes (Ringworld among them) share World shapes.
     expect(cards).to_have_count(6)
@@ -26,6 +27,7 @@ def test_home_guidance_and_offline_earth_review(atlas_page, tmp_path):
     expect(page.locator('#home-start-timing')).to_have_count(0)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     page.screenshot(path=str(tmp_path / 'home-guidance.png'), full_page=True)
+    page.keyboard.press('Escape')
     page = open_create(atlas_page)
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     expect(page.locator('#earth-example-note')).to_be_visible()

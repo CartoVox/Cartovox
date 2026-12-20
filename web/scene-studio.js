@@ -1512,6 +1512,7 @@ let renderStudioDomain;
       node('scene-name').value = (scope.get('name') || '').slice(0, 80);
       node('scene-create-submit').textContent = t('Generate site map');
     }
+    if (scope.get('start') === 'new') node('scene-name').focus();
     if (scope.get('import') === 'image') {
       const button = node('scene-image-import').closest('label');
       button.scrollIntoView({block: 'center'}); button.focus();

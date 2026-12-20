@@ -1451,6 +1451,7 @@
         const savedTools = element('div', 'world-task-saved-tools');
         if (savedViews) savedTools.appendChild(savedViews);
         if (finder) savedTools.appendChild(finder);
+        if (node('finder-return')) savedTools.appendChild(node('finder-return'));
         for (const id of ['btn-submaps', 'btn-tool-sheet']) {
           const entry = node(id);
           if (entry) savedTools.appendChild(entry);

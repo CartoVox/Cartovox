@@ -555,15 +555,43 @@
       node('discover-detail-facts').innerHTML = facts(world);
     }
 
+    function targetSelector(element) {
+      if (element?.id) return '#' + CSS.escape(element.id);
+      const attr = element?.getAttributeNames?.().find(name => name.startsWith('data-discover-'));
+      return attr && `[${attr}="${CSS.escape(element.getAttribute(attr))}"]`;
+    }
+
+    function bookmark(previous) {
+      const panel = node('tab-discover');
+      const focus = panel.contains(doc.activeElement) ? targetSelector(doc.activeElement) : previous?.focus;
+      const top = panel.getBoundingClientRect().top;
+      const first = [...node('discover-grid').querySelectorAll('[data-discover-open], [data-discover-use]')]
+        .find(el => el.getBoundingClientRect().bottom > top);
+      return {shelf, collection: collection?.id, query: node('discover-search').value,
+        rarity: filters.rarity, tags: [...filters.tags], focus, scroll: panel.scrollTop,
+        anchor: targetSelector(first), offset: first && first.getBoundingClientRect().top - top};
+    }
+
+    async function restore(saved) {
+      if (!catalogue) await loadCatalogue();
+      shelf = saved.shelf;
+      collection = COLLECTIONS.find(row => row.id === saved.collection) || null;
+      filters.tags = new Set(saved.tags);
+      filters.rarity = saved.rarity;
+      node('discover-search').value = saved.query;
+      render();
+      const panel = node('tab-discover');
+      const anchor = saved.anchor && node('discover-grid').querySelector(saved.anchor);
+      panel.scrollTop = anchor ? panel.scrollTop + anchor.getBoundingClientRect().top
+        - panel.getBoundingClientRect().top - saved.offset : saved.scroll;
+      (saved.focus && panel.querySelector(saved.focus) || node('discover-search')).focus({preventScroll:true});
+    }
+
     function onLanguageChange() {
       if (!catalogue) return;
       // Cards and filters are rebuilt. Recover their focus targets by the
       // same stable actions used by the delegated click handler.
       const panel = node('tab-discover');
-      function targetSelector(element) {
-        const attr = element?.getAttributeNames?.().find(name => name.startsWith('data-discover-'));
-        return attr && `[${attr}="${CSS.escape(element.getAttribute(attr))}"]`;
-      }
       const focused = targetSelector(doc.activeElement);
       const opener = targetSelector(detailOpener);
       render();
@@ -710,7 +738,7 @@
       initialized = false;
     }
 
-    return { init, dispose, show, openDetail, closeDetail, build, loadCatalogue,
+    return { init, dispose, show, bookmark, restore, openDetail, closeDetail, build, loadCatalogue,
       state: () => ({ catalogue, filters, opened }) };
   }
 

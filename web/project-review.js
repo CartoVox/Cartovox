@@ -10,8 +10,8 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const SOURCES = [
-    ['questions', 'Author questions', 'search'], ['continuity', 'Continuity', 'chronicle'],
-    ['naming', 'Names', 'lore'], ['atlas', 'Atlas sheets', 'atlas'],
+    ['atlas', 'Atlas sheets', 'atlas'], ['naming', 'Names', 'lore'],
+    ['continuity', 'Continuity', 'chronicle'], ['questions', 'Author questions', 'search'],
   ];
   function create({document: doc, state, fetch: request, escapeHtml: esc, model, flush, openTarget}) {
     const node = id => doc.getElementById(`review-${id}`);
@@ -23,7 +23,8 @@
     const rows = () => SOURCES.flatMap(([id]) => sources[id]?.items || []);
     function render() {
       const all = rows();
-      const pending = all.filter(row => !row.optional);
+      const pending = all.filter(row => !row.optional)
+        .sort((a, b) => Number(Boolean(b.blocker)) - Number(Boolean(a.blocker)));
       const possibilities = all.filter(row => row.optional);
       const pool = filter === 'all' ? pending : filter === 'possibilities' ? possibilities
         : [...pending, ...possibilities].filter(row => row.source === filter);
@@ -51,7 +52,7 @@
       }).join('');
       page = Math.max(0, Math.min(page, Math.ceil(visible.length / 25) - 1));
       const resultsHtml = visible.slice(page * 25, (page + 1) * 25).map(row => `<article class="review-item" data-source="${row.source}">
-        <div class="review-item-copy"><span class="eyebrow">${esc(row.label)}</span><h3>${esc(row.title)}</h3><p>${esc(row.detail)}</p></div>
+        <div class="review-item-copy"><span class="eyebrow">${row.blocker ? esc(t('Blocker')) + ' · ' : ''}${esc(t(row.label))}</span><h3>${esc(row.title)}</h3><p>${esc(row.detail)}</p></div>
         <button type="button" class="btn btn-ghost btn-sm" data-review-item="${esc(key(row))}" ${changed || opening || sources[row.source]?.loading ? 'disabled' : ''}>${esc(row.action)} <span aria-hidden="true">↗</span></button></article>`).join('')
         || `<p class="review-empty">${esc(busy ? t('Opening the field notes…') : !world ? t('Your world’s unfinished threads will gather here.') : query ? t('No matching items. Try a different name or phrase.') : failed ? t('No items from the reports read so far. Check source coverage below.') : filter === 'all' && possibilities.length ? t('Nothing needs your decision. Explore Possibilities for writing prompts and optional ideas.') : t('No open items in these reports. There is always more to invent.'))}</p>`;
       if (node('results').innerHTML !== resultsHtml) node('results').innerHTML = resultsHtml;

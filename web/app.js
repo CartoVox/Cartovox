@@ -1101,6 +1101,7 @@ appActions.installCreateBoot();
 document.addEventListener('DOMContentLoaded', () => {
   window.CartoVoxBack = window.AtlasNavigationHistory.mount({
     doc: document, state, actions: appActions, panels: worldPanelDomain,
+    library: libraryDomain, discover: discoverDomain,
     gazetteer: gazetteerDomain, frames: embeddedPagesDomain, title: titleScreenDomain,
     // The author documents checked on desktop close. An unopened workspace
     // has no documents to flush, so Back never needs to load it.

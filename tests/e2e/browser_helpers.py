@@ -39,6 +39,8 @@ def open_library_shape(page, shape):
     World shapes card, the one start card the worlds that are not a globe share."""
     menu = page.locator('#home-shapes-menu')
     if not menu.is_visible():
+        if not page.locator('#home-start-shapes').is_visible():
+            page.locator('#library-new-world').click()
         page.locator('#home-start-shapes').click()
     menu.locator(LIBRARY_SHAPES[shape]).click()
 

@@ -76,6 +76,9 @@ def _build_world(world_id: str, name: str, seed: int) -> Path:
         config[STAMP_FIELD] = {"app_version": "0.9.5", "release": "Delta V4",
                                "generator_epoch": delta_v4_epoch}
         (world_dir / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
+        manifest = _read(world_dir / "world.json")
+        manifest["created_with"] = config[STAMP_FIELD]
+        (world_dir / "world.json").write_text(json.dumps(manifest), encoding="utf-8")
         shutil.copytree(world_dir, pristine)
     else:
         shutil.rmtree(world_dir, ignore_errors=True)
@@ -165,7 +168,7 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         page.locator("#text-input-modal:not(.hidden)").wait_for()
         from desktop.version import RELEASE_NAME
         assert page.locator("#text-input-title").inner_text() == (
-            f"Update Ashvale Journey to {RELEASE_NAME}?")
+            f"Rebuild Ashvale Journey in {RELEASE_NAME}?")
         # The time it takes leads; the rest is a block the dialog also reads
         # out with its description.
         lead = page.locator("#text-input-description").inner_text()
@@ -174,12 +177,15 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         assert "version-update-notes" in page.locator("#text-input-modal").get_attribute(
             "aria-describedby")
         description = notes.inner_text()
-        assert "Continents and coasts may come out differently:" in description
+        assert "Continents, coasts, rivers and lakes may move." in description
         # ...the newest eight changes as lists under their releases' names,
         # and the older rest counted, pointing at the release notes.
         # The plan excludes changes for other world kinds (425613c35).
         from world.build_stamp import changes_since
         lacking = changes_since(_read(world_dir / "world_config.json"))
+        assert not notes.locator('details').evaluate('el => el.open')
+        assert page.locator('#text-input-modal .modal-foot').get_by_role('button', name='Cancel').evaluate('el => el === document.activeElement')
+        notes.locator('summary').click()
         headings = notes.locator("h3").all_inner_texts()
         assert headings[0] == lacking[-1]["release"]
         first = notes.locator("section").first.locator("li").first.inner_text()
@@ -187,7 +193,8 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         assert notes.locator("li").count() == 8
         assert notes.locator(".version-update-more").inner_text() == (
             f"…and {len(lacking) - 8} more changes (see Settings › Release notes)")
-        # The dialog holds it all without a scrollbar.
+        notes.locator('summary').click()
+        # The collapsed dialog fits without a scrollbar.
         body = page.locator("#text-input-modal .modal-body")
         assert body.evaluate("node => node.scrollHeight <= node.clientHeight + 1")
         box = page.locator("#text-input-form").bounding_box()
@@ -196,7 +203,7 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
             assert box["y"] >= 0 and box["y"] + box["height"] <= viewport["height"]
         assert "stays in your Library as “Ashvale Journey (Delta V4)”." in description
         page.locator("#text-input-modal .modal-foot").get_by_role(
-            "button", name="Update", exact=True).click()
+            "button", name="Keep a copy and rebuild", exact=True).click()
 
         page.wait_for_function("() => typeof state !== 'undefined' && !state.isGenerating",
                                timeout=600_000)
@@ -208,6 +215,8 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
             view.click()
         _wait_for_world_open(page)
 
+        from world.publication_work import wait
+        assert wait(world_dir)
         # The world is this build's now: same id and name, stamp current.
         from world.build_stamp import current_stamp, world_generator_notice
         config = _read(world_dir / "world_config.json")
@@ -256,7 +265,16 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         updated_card.wait_for()
         assert updated_card.locator('[data-ui-action="update-world-version"]').count() == 0
         kept_card = grid.locator("article.world-card").filter(has_text="Ashvale Journey (Delta V4)")
-        assert "Previous version" in kept_card.inner_text()
+        updated_card.locator('[data-card-more]').click()
+        updated_card.locator('.card-more-menu [data-world-details]').click()
+        drawer = page.locator('#library-details')
+        assert RELEASE_NAME in drawer.locator('dt:text-is("Last built with") + dd').inner_text()
+        assert 'Delta V4' in drawer.locator('dt:text-is("Created with") + dd').inner_text()
+        drawer.locator('[data-world-details]').click()
+        assert 'Delta V4' in drawer.locator('dt:text-is("Last built with") + dd').inner_text()
+        drawer.locator('[data-world-details]').click()
+        assert drawer.locator('h2').inner_text() == 'Ashvale Journey'
+        drawer.locator('[data-close-details]').click()
         assert kept_card.locator('[data-ui-action="update-world-version"]').count() == 0
         _leave(atlas_page)
     finally:

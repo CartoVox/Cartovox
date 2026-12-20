@@ -243,6 +243,7 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
         page.reload()
         card = page.locator('#archive-grid .world-card', has_text='Solaris System')
         expect(card).to_be_visible(timeout=30_000)
+        page.locator('[data-library-layout=list]').click()
         expect(card).to_contain_text('Ring system · 2 rings')
         expect(card).to_contain_text('Solaris Inner, Aurelia Outer')
         summaries = [json.loads((world_dir / 'rings' / rid / 'world_summary.json').read_text())
@@ -255,9 +256,10 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
         cities = sum(summary['peoples'][kind] for summary in summaries
                      for kind in ('capitals', 'regional_centres', 'towns'))
         expect(details).to_contain_text(f'{peoples:,} peoples · {nations:,} nations · {cities:,} cities')
-        card.locator('.card-record summary').click()
+        card.locator('.card-record').click()
         for name, count in zip(('Solaris Inner', 'Aurelia Outer'), counts):
-            expect(card.locator('.card-ring-facts')).to_contain_text(f'{name} · {count} continent')
+            expect(page.locator('#library-details .card-ring-facts').filter(has_text=name)).to_contain_text(f'{name} · {count} continent')
+        page.locator('[data-close-details]').click()
         search = page.locator('#library-search')
         search.fill('Aurelia Outer')
         expect(card).to_be_visible()

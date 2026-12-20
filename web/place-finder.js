@@ -219,7 +219,26 @@
       return !inside(panel.getBoundingClientRect(), event.clientX, event.clientY)
         && inside(button.getBoundingClientRect(), event.clientX, event.clientY);
     }
+    let lastResult = null;
+    function showReturn(show) {
+      if (node('return')) node('return').hidden = !show;
+    }
+    function returnToResults() {
+      if (!lastResult || world !== state.activeWorldId) return;
+      const {id, top, dialogTop} = lastResult;
+      showReturn(false);
+      dialog().showModal();
+      syncButton();
+      const results = node('results');
+      const row = [...results.querySelectorAll('[data-place-id]')].find(el => el.dataset.placeId === id);
+      results.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      row?.setAttribute('aria-current', 'true');
+      row?.querySelector('[data-place-action="map"]')?.focus({preventScroll:true});
+      results.scrollTop = top;
+      dialog().scrollTop = dialogTop;
+    }
     async function open() {
+      showReturn(false);
       if (dialog()?.open) { close(); return; }
       if (world !== state.activeWorldId) {
         world = state.activeWorldId; catalog = null; saved = null; criteria = {}; selection = new Map(); selectedList = ''; page = 0; mode = 'results'; node('name').value = '';
@@ -286,6 +305,10 @@
         <div class="finder-range">${['min', 'max'].map(bound => `<label><span>${esc(bound === 'min' ? t('Min') : t('Max'))}</span><input type="number" step="0.001" min="${min}" max="${max}" data-criterion="${key}_${bound}" aria-label="${esc(bound === 'min' ? t('{label} minimum', { label }) : t('{label} maximum', { label }))}"/></label>`).join('')}</div>
         <small id="finder-${key}-coverage"></small></fieldset>`).join('');
       listen(doc.getElementById('btn-place-finder'), 'click', open);
+      listen(node('return'), 'click', returnToResults);
+      listen(doc.defaultView, 'cartovox:world-opened', () => {
+        if (world !== state.activeWorldId) showReturn(false);
+      });
       listen(node('close'), 'click', close);
       listen(dialog(), 'cancel', event => { event.preventDefault(); close(); });
       listen(dialog(), 'close', syncButton);
@@ -349,12 +372,14 @@
         const button = event.target.closest('[data-place-action]');
         const row = button && entry(button.closest('[data-place-id]').dataset.placeId);
         if (!row || world !== state.activeWorldId) return;
+        lastResult = {id: row.id, top: node('results').scrollTop, dialogTop: dialog().scrollTop};
         close();
         if (button.dataset.placeAction === 'map') {
           if (row.ring_id && globalThis.AtlasFlatWorldMap?.instance?.switchRing) {
             try { await globalThis.AtlasFlatWorldMap.instance.switchRing(row.ring_id); } catch (_) { /* keep going */ }
           }
           await focusMap(row);
+          showReturn(world === state.activeWorldId);
         } else await openDossier(row.id);
       });
       listen(node('saved'), 'change', () => {

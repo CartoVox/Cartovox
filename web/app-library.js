@@ -31,6 +31,11 @@
           announce: actions.announceInteraction,
           openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
           figure: actions.figure,
+          openStudio: href => services.embeddedPagesDomain.open(href),
+          newWorld: async () => {
+            await actions.switchTab('explorer');
+            actions.openCreateRouteChooser();
+          },
           goCreate: async () => {
             actions.switchTab('explorer');
             await actions.answerCreateRoute('generate', window.AtlasCreateWorkspaceController?.knownPurpose() || 'writing', { silent: true });
@@ -161,6 +166,8 @@
       }
 
       function abortPendingOpen() {
+        const status = document.getElementById('world-record-status');
+        if (status) status.hidden = true;
         quietReady = null;
         if (pendingOpen) {
           pendingOpen.controller.abort(new DOMException('World open superseded', 'AbortError'));
@@ -229,6 +236,8 @@
         }
         // The world chip names the world while it opens (atlas-command.js).
         state.openingWorldId = worldId;
+        const status = document.getElementById('world-record-status');
+        if (status) status.hidden = true;
         open.promise = openWorldNow(worldId, options, mapReached, open.controller.signal, open.quiet).then(failure => {
           // Still out of sight when it settled: nothing is said now.
           if (open.quiet?.quiet && !open.controller.signal.aborted) {
@@ -243,6 +252,8 @@
           if (pendingOpen === open) {
             pendingOpen = null;
             state.openingWorldId = null;
+            const status = document.getElementById('world-record-status');
+            if (status) status.hidden = true;
             // Settle a Write visit made during the map-first open, including
             // a failed read. Leave a page the author is already editing alone.
             if (elements.dossierContent?.querySelector('[data-write-opening]')
@@ -528,6 +539,8 @@
             if (signal.aborted) return;
             const fullCatalogue = readOpening
               ? actions.loadMapCatalog(null, signal, { keepCurrentDrawing: true }) : null;
+            const status = document.getElementById('world-record-status');
+            if (status && !quiet?.quiet) status.hidden = false;
             const whole = opening.wholeRecord(world, signal).finally(mapShown);
             [world] = await Promise.all([
               whole, actions.loadSettingsSchema({ reset: true, signal }), measurementsRead, fullCatalogue, climateRead,

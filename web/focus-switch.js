@@ -17,7 +17,7 @@
   'use strict';
   const t = key => globalThis.AtlasInterfaceLanguage?.t?.(key) ?? key;
   const NAMES = Object.freeze({
-    everything: 'Everything', novelist: 'Novelist', gm: 'Game master',
+    everything: 'Focus · All', novelist: 'Novelist', gm: 'Game master',
     cartographer: 'Cartographer', worldbuilder: 'Worldbuilder',
   });
 

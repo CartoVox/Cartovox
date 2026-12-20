@@ -417,6 +417,7 @@ def test_a_library_start_card_opens_create_on_its_route(atlas_page):
     an author who has answered that lands straight on the route."""
     page = atlas_page.page
     atlas_page.open_workspace("home", "archive")
+    page.locator('#library-new-world').click()
     page.locator("#tab-archive [data-open-import]").click()
     page.locator("#tab-explorer.active").wait_for(state="visible")
     page.locator("#create-start-question").filter(
@@ -431,6 +432,7 @@ def test_a_library_start_card_opens_create_on_its_route(atlas_page):
         "Import or draw")
 
     atlas_page.open_workspace("home", "archive")
+    page.locator('#library-new-world').click()
     page.locator('#tab-archive [data-create-choice="generate"]').click()
     page.locator("#tab-explorer[data-create-path='generate']").wait_for(
         state="attached")
@@ -439,10 +441,12 @@ def test_a_library_start_card_opens_create_on_its_route(atlas_page):
         "Generate a world · Running a game")
 
     atlas_page.open_workspace("home", "archive")
+    page.locator('#library-new-world').click()
     page.locator('#tab-archive [data-open-draw]').click()
     page.locator('#world-canvas-canvas').wait_for(state='visible')
     page.locator('#world-canvas-close').click()
     atlas_page.open_workspace("home", "archive")
+    page.locator('#library-new-world').click()
     page.locator('.home-start-card[data-open-tab="history"]').click()
     page.locator('#tab-history.active').wait_for(state='visible')
 

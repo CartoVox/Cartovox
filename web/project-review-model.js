@@ -47,7 +47,7 @@
           action: 'Review name', target: {id: record.id}});
       }
       if (record.review_warnings?.length) items.push({source: 'naming', title: record.canonical,
-        label: 'Author decision', detail: record.review_warnings.map(row => row.message || 'Famous-name match requires review.').join(' '),
+        blocker: true, label: 'Author decision', detail: record.review_warnings.map(row => row.message || 'Famous-name match requires review.').join(' '),
         action: 'Keep or rename', target: {id: record.id}});
     }
     return {items, note: `${records.length} names examined. Similarity is a prompt for your judgment.`};
@@ -84,7 +84,7 @@
         detail: `${context} — ${issue.message || ''}`,
         target: {...target(chapter), finding: issue.id, scene: issue.scene_index}});
       for (const link of chapter.unresolved_links || []) items.push({...base, title: link.target,
-        label: link.kind === 'figure' ? 'Missing map' : 'Unresolved link', detail: context,
+        blocker: true, label: link.kind === 'figure' ? 'Missing map' : 'Unresolved link', detail: context,
         target: {...target(chapter), reference: link.target}});
     }
     return {items, partial: incomplete || report.fresh === false,

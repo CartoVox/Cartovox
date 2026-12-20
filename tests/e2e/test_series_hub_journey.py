@@ -13,6 +13,7 @@ def test_series_hub_create_link_world_and_export_svg(atlas_page):
     atlas_page.open_fixture_world()
     # Return to the Library tab where the Series hub lives.
     page.evaluate("() => switchTab('archive')")
+    page.locator('[popovertarget="library-saved"]').click()
     btn = page.locator("#btn-open-series")
     expect(btn).to_be_visible(timeout=15_000)
     btn.click()

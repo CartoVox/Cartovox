@@ -135,7 +135,7 @@
         opening = kind;
         try {
           let wanted = href;
-          if (kind === 'tabletop' && !parse(href)?.searchParams.get('scene')) {
+          if (kind === 'tabletop' && !parse(href)?.searchParams.get('scene') && parse(href)?.searchParams.get('start') !== 'new') {
             const current = loadedAddress(kind);
             if (current && (parse(current)?.searchParams.get('world_id') || '') === (parse(href)?.searchParams.get('world_id') || '')) wanted = current;
           }

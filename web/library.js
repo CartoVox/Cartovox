@@ -158,10 +158,9 @@
       closing.push(t('The world as it is now stays in your Library as “{name}”.', { name: plan.keep.name }));
     }
     return {
-      lead: `${estimate.replace(/\.$/, '')}.`,
-      intro: changes.length
-        ? t('Continents and coasts may come out differently:')
-        : t('Continents and coasts may come out differently.'),
+      lead: [!batch && plan.made_with ? t('From {version}', { version: t(plan.made_with) }) : '',
+        estimate.replace(/\.$/, '')].filter(Boolean).join(' · ') + '.',
+      intro: t('Continents, coasts, rivers and lakes may move.'),
       releases, more, closing,
     };
   }
@@ -196,17 +195,23 @@
     };
     const block = element('div', 'version-update-notes');
     block.id = 'version-update-notes';
-    block.append(element('p', 'version-update-intro', parts.intro));
+    block.append(element('strong', '', t('What may change')), element('p', 'version-update-intro', parts.intro));
+    if (plan.imported) block.append(element('p', '', parts.closing.shift()));
+    block.append(element('strong', '', t('What stays safe')));
+    parts.closing.forEach(text => block.append(element('p', 'version-update-closing', text)));
+    if (!parts.releases.length) return block;
+    const notes = element('details', 'version-update-technical');
+    notes.append(element('summary', '', t('Technical changes')));
     parts.releases.forEach(release => {
       const section = element('section', 'version-update-release');
       if (release.name) section.append(element('h3', 'version-update-release-name', release.name));
       const list = element('ul', 'version-update-changes');
       release.changes.forEach(text => list.append(element('li', '', text)));
       section.append(list);
-      block.append(section);
+      notes.append(section);
     });
-    if (parts.more) block.append(element('p', 'version-update-more', parts.more));
-    parts.closing.forEach(text => block.append(element('p', 'version-update-closing', text)));
+    if (parts.more) notes.append(element('p', 'version-update-more', parts.more));
+    block.append(notes);
     return block;
   }
 
@@ -528,15 +533,6 @@
       ];
     }
 
-    /* The card's line for its newest build: how long, and at which tier. */
-    function cardBuild(world) {
-      const last = recordedBuilds(world)[0];
-      if (!last) return '';
-      // A region world's tier is its hidden host planet's: not said.
-      const tier = world.region_world ? '' : buildTier(last);
-      return `<p class="card-details card-build"><span data-tip="${escapeHtml(t('Wall time of its last build, on the machine that built it'))}">${escapeHtml(t(BUILT_IN[last.kind], { time: formatting.duration(last.seconds) }))}</span>${tier ? `<span aria-hidden="true"> · </span><span>${escapeHtml(tier)}</span>` : ''}</p>`;
-    }
-
     /* What the island counts count, said beside them: "1 island over
        40,000 km² · 13 over 8,000 km²". The Library once said "1 island" of
        a world whose landmass table listed thirteen; both were right, at two
@@ -613,7 +609,15 @@
       }
       const rows = [];
       if (system) rows.push([system.planet ? 'Planet + ring' : 'Ring system', ringNames(world).join(', ')]);
-      if (finite(world.seed)) rows.push(['Seed', `#${world.seed}`]);
+      const unknown = t('Not recorded');
+      const version = stamp => stamp?.release || stamp?.app_version || unknown;
+      rows.push(['Created', formatting.dateText(world.created_at) || unknown],
+        ['Created with', version(world.manifest?.created_with)],
+        ['Last saved', when(world.updated_at) || unknown],
+        ['Last built with', version(world.last_built_with)]);
+      const reason = updateReason(world);
+      if (reason) rows.push(['Review update…', reason]);
+      rows.push(['Seed', finite(world.seed) ? `#${world.seed}` : unknown]);
       // The folder it is saved in, named for it; Show folder opens it.
       if (world.id) rows.push(['Folder', world.id]);
       if (finite(world.revision_count) && Number(world.revision_count) > 1) {
@@ -631,18 +635,14 @@
         buildRows.push(['Last build', [said(last), world.region_world ? '' : buildTier(last)]
           .filter(Boolean).join(' · ')]);
         if (earlier.length) {
-          buildRows.push(['Earlier builds', earlier.slice(0, 3).map(said).join('\n')]);
+          buildRows.push(['Earlier builds', earlier.map(said).join('\n')]);
         }
       }
       if (world.fit_memory) {
         const fit = formatting.fitMemoryText(world.fit_memory, t);
         if (fit) buildRows.push(['Fit to my memory', fit]);
       }
-      const created = Number(world.created_at) || 0;
-      if (created) {
-        const day = formatting.dateText(created);
-        if (day) rows.push(['Created', day]);
-      }
+      if (!builds.length) buildRows.push(['Last build', unknown]);
       const figure = ([term, value, note, words]) => `<div class="library-continue-figure${note ? ' has-note' : ''}${words ? ' is-words' : ''}">`
         + `<dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(value)}`
         + `${note ? `<small class="library-continue-figure-note">${escapeHtml(note)}</small>` : ''}</dd></div>`;
@@ -765,9 +765,6 @@
       // The launch's quiet reopen is not the author's open: the world chip
       // stays empty until they choose it (app-library.js), and so does this.
       const openNow = state.activeWorldId === world.id && state.quietWorldId !== world.id;
-      const facts = continueFacts(world);
-      // The last world's picture shape goes with it; this one's is read as it draws.
-      section.style?.removeProperty?.('--continue-aspect');
       section.classList?.toggle?.('book-cover', Boolean(cover.book));
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
@@ -778,29 +775,191 @@
         </button>
         <div class="library-continue-body">
           <div class="library-continue-lead">
-            <span class="eyebrow">${escapeHtml(t('Continue your world'))}</span>
+            <span class="eyebrow">${escapeHtml(t('Last opened world'))}</span>
             <h2 id="library-continue-name">${name}</h2>
             <p class="library-continue-when">${openNow ? `${escapeHtml(t('Open now'))} · ` : ''}${saved ? escapeHtml(t('Last saved {when}', { when: saved })) : escapeHtml(statusLabelFor(world))}</p>
           </div>
-          ${facts.figures ? `<dl class="library-continue-figures" aria-labelledby="library-continue-name">${facts.figures}</dl>` : ''}
           <div class="library-continue-actions">
             <button type="button" class="btn btn-primary" data-tip="Open this saved world in the World workspace." data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Resume'))}</button>
-            <button type="button" class="btn btn-ghost" data-tip="Choose a new name for this saved world." data-ui-action="rename-world" data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>
+            <button type="button" class="btn btn-ghost" data-world-details="${worldId}" aria-controls="library-details">${escapeHtml(t('Details'))}</button>
           </div>
-          ${facts.record ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
-            <h3 id="library-continue-details-heading">${escapeHtml(t('World details'))}</h3>
-            <dl class="library-continue-facts" aria-label="${escapeHtml(t('About {name}', { name: world.name || '' }))}">${facts.record}</dl>
-            ${facts.builds ? `<details class="library-build-history"><summary>${escapeHtml(t('Build history'))}</summary>
-              <dl class="library-build-facts">${facts.builds}</dl></details>` : ''}
-          </section>` : ''}
         </div>
         <div class="library-continue-more" id="library-continue-more"></div>`;
       section.hidden = false;
       wireThumbFallbacks(section);
     }
 
-    /* Creation stays above the shelf. Every saved world uses the same card
-       grid. World details stay visible beside the large resume map. */
+    function updateReason(world) {
+      const offer = world.version_update;
+      if (!offer) return '';
+      if (!offer.available) return say(offer.i18n?.reason, offer.reason) || t('This world cannot be updated yet');
+      return updates.current ? t('Another world is updating.') : '';
+    }
+
+    function updateButton(world) {
+      if (!world.version_update || isPending(world)) return '';
+      const reason = updateReason(world);
+      return `<button type="button" class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${escapeHtml(world.id)}"${reason ? ' disabled' : ''}>${escapeHtml(t('Review update…'))}</button>`;
+    }
+
+    const drawer = () => doc?.getElementById?.('library-details');
+    let detailSource = null;
+    function closeDetails(focus = true) {
+      const panel = drawer();
+      if (!panel || panel.hidden) return false;
+      const row = cardControl('open-world', panel.dataset.worldId);
+      panel.hidden = true;
+      panel.replaceChildren();
+      delete panel.dataset.worldId;
+      if (focus) (detailSource?.isConnected ? detailSource : row)?.focus({ preventScroll: true });
+      detailSource = null;
+      return true;
+    }
+
+    function showDetails(id, source) {
+      const panel = drawer();
+      const world = state.savedWorlds.find(row => row.id === id);
+      if (!panel || !world) return closeDetails(false);
+      if (source) detailSource = source;
+      const facts = continueFacts(world);
+      const link = row => `<button class="text-btn" type="button" data-world-details="${escapeHtml(row.id)}">${escapeHtml(row.name || row.id)} ↗</button>`;
+      const copies = state.savedWorlds.filter(row => row.kept_version?.world_id === id);
+      const parent = state.savedWorlds.find(row => row.id === world.kept_version?.world_id);
+      const storage = [world.disk_bytes ? escapeHtml(t('{size} on disk', {size: formatBytes(world.disk_bytes)})) : '', ...mapDisk(world)].filter(Boolean);
+      const system = world.flat_world?.ring_system;
+      const ringFacts = [system?.planet, ...(system?.rings || [])].filter(Boolean).map(ring => {
+        const info = ring.built ? [t(Number(ring.continents) === 1 ? '{count} continent' : '{count} continents', {count:countText(ring.continents)}), t('Landmasses'), countText(ring.landmasses), context.displayUnit('million-area-km2', ring.land_area_km2 / 1e6, 2)].join(' · ') : t('Land not solved yet');
+        return `<p class="card-ring-facts">${escapeHtml(ring.name || ring.id)} · ${escapeHtml(info)}</p>`;
+      }).join('');
+      const worldId = escapeHtml(world.id);
+      const art = heroCover({...world, showcase: null});
+      const prior = panel.dataset.worldId === id && panel.querySelector('details');
+      panel.dataset.worldId = id;
+      panel.hidden = false;
+      panel.innerHTML = `
+        <header><span class="eyebrow">${escapeHtml(t('Library'))} / ${escapeHtml(t('World details'))}</span>
+          <button type="button" class="icon-btn" aria-label="${escapeHtml(t('Close'))}" data-close-details>×</button></header>
+        <h2 id="library-detail-name">${escapeHtml(world.name || id)}</h2>
+        ${coverImage(art, {eager: true})}
+        ${facts.figures ? `<dl class="library-continue-figures">${facts.figures}</dl>` : ''}
+        ${ringFacts}<dl class="library-continue-facts">${facts.record}
+          ${copies.map(copy => `<dt>${escapeHtml(t('Previous copy'))}</dt><dd>${link(copy)}</dd>`).join('')}
+          ${world.kept_version ? `<dt>${escapeHtml(t('Original world'))}</dt><dd>${parent ? link(parent) : escapeHtml(world.kept_version.name || t('Not recorded'))}</dd>` : ''}
+        </dl>
+        <details class="library-build-history"${prior?.open ? ' open' : ''}>
+          <summary>${escapeHtml(t('Build history and storage'))}</summary>
+          <dl class="library-build-facts">${facts.builds}</dl>
+          <p>${storage.join(' · ')}</p>
+          <button type="button" class="text-btn" data-ui-action="show-world-folder" data-world-id="${worldId}">${escapeHtml(t('Show folder'))}</button>
+        </details>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Open world'))}</button>
+          ${updateButton(world)}
+          <button type="button" class="btn btn-ghost" data-ui-action="rename-world" data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>
+        </div>`;
+      wireThumbFallbacks(panel);
+      if (!prior) panel.scrollTop = 0;
+      if (source) panel.querySelector('[data-close-details]').focus({preventScroll:true});
+    }
+
+    // Read the other libraries on demand. A slow gallery or a missing
+    // catalogue must never hold up the shelf or masquerade as zero saves.
+    async function shelfRows(url, key, options) {
+      const response = await request(url, options);
+      if (!response.ok) throw new Error(response.status);
+      return (await response.json())[key];
+    }
+
+    async function savedCounts() {
+      const count = async (name, rows) => {
+        const node = doc.getElementById(`library-${name}-count`);
+        node.textContent = '…';
+        try { node.textContent = `(${countText((await rows).length)})`; }
+        catch { node.textContent = t('Unavailable'); }
+      };
+      await Promise.all([
+        count('gallery', shelfRows('/api/gallery', 'items')),
+        count('series', shelfRows('/api/series', 'series')),
+        count('drawings', shelfRows('/api/drawing-drafts', 'drafts', {
+          method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({action:'list'}),
+        })),
+      ]);
+    }
+
+    function studios(panel) {
+      const kinds = [
+        ['scene', 'Scene Studio', '/scene-studio.html'],
+        ['city', 'City builder', '/city-builder.html'],
+        ['table', 'Tabletop', '/tabletop.html'],
+      ];
+      panel.innerHTML = kinds.map(([key, title, path]) => `<section>
+        <h3>${escapeHtml(t(title))}</h3>
+        <button type="button" class="btn btn-ghost" data-studio-href="${path}?start=new">${escapeHtml(t('New'))} · ${escapeHtml(t('Standalone'))}</button>
+        <h4>${escapeHtml(t('Recent'))}</h4>
+        <div data-recent="${key}">…</div>
+      </section>`).join('');
+      const scenes = shelfRows('/api/scenes', 'scenes');
+      const cities = shelfRows('/api/cities?recent=1', 'cities');
+      kinds.forEach(async ([key, , path]) => {
+        const node = panel.querySelector(`[data-recent="${key}"]`);
+        const city = key === 'city';
+        const time = row => key === 'table' ? row.table_saved_at : row.modified_at || row.updated_at || row.created_at;
+        try {
+          const rows = await (city ? cities : scenes);
+          const recent = rows.filter(row => key !== 'table' || row.table_saved_at)
+            .sort((a, b) => time(b) - time(a)).slice(0, 4);
+          node.innerHTML = recent.map(row => {
+            const worldId = row.link?.world_id || row.world_id;
+            const name = state.savedWorlds.find(world => world.id === worldId)?.name || row.link?.world_name || worldId;
+            const query = new URLSearchParams(city ? {city:row.id} : {scene:row.id});
+            if (worldId) query.set('world_id', worldId);
+            return `<button type="button" class="btn btn-ghost" data-studio-href="${escapeHtml(path + '?' + query)}">
+              <strong>${escapeHtml(row.name)}</strong>
+              <small>${escapeHtml(name ? t('Linked to {name}', {name}) : t('Standalone'))}</small>
+            </button>`;
+          }).join('') || escapeHtml(t('No recent work'));
+        } catch { node.textContent = t('Unavailable'); }
+      });
+    }
+
+    function onShelfToggle(event) {
+      if (event.newState !== 'open') return;
+      const panel = event.target;
+      const anchor = libraryActions().querySelector(`[popovertarget="${panel.id}"]`);
+      const rect = anchor.getBoundingClientRect();
+      panel.style.left = Math.min(rect.left, doc.defaultView.innerWidth - panel.offsetWidth - 12) + 'px';
+      const top = Math.min(rect.bottom + 4, doc.defaultView.innerHeight - 280);
+      panel.style.top = top + 'px';
+      panel.style.maxHeight = doc.defaultView.innerHeight - top - 12 + 'px';
+      if (panel.id === 'library-studios') studios(panel);
+      else savedCounts();
+    }
+
+    function libraryClick(event) {
+      const target = event.target;
+      const choice = target.closest('.library-popover button');
+      if (choice) {
+        choice.closest('.library-popover').hidePopover();
+        if (choice.dataset.studioHref) context.openStudio(choice.dataset.studioHref);
+      }
+      const trigger = target.closest('[data-world-details]');
+      if (trigger) {
+        const more = trigger.closest('.card-more')?.querySelector('[data-card-more]');
+        showDetails(trigger.dataset.worldDetails, more || trigger);
+      } else if (target.closest('[data-close-details]')) closeDetails();
+      else if (!target.closest('#library-details, [data-ui-action="open-world"], [data-ui-action="open-submap"]')) closeDetails(false);
+      const chooser = doc.getElementById('library-chooser');
+      if (target.closest('#library-new-world')) {
+        if (chooser.querySelector('.home-hero')) chooser.showModal();
+        else context.newWorld();
+      }
+      else if (chooser.open && target.closest('[data-panel-close], .home-start-card:not([data-home-shapes]), .home-shape-item')) chooser.close();
+    }
+
+    function onLibraryKey(event) {
+      if (event.key === 'Escape' && !event.defaultPrevented && closeDetails()) event.preventDefault();
+    }
+
     function arrangeLibrary(worlds) {
       const tab = doc?.getElementById?.('tab-archive');
       const page = tab?.querySelector?.('.page');
@@ -813,13 +972,58 @@
       tab.dataset.librarySize = returning ? 'collection' : 'empty';
       hero.classList.toggle('is-compact', returning);
       hero.setAttribute('aria-labelledby', returning ? 'home-start-title' : 'home-heading');
-      const anchor = head;
-      if (hero.nextElementSibling !== anchor) page.insertBefore(hero, anchor);
+      const chooser = doc.getElementById('library-chooser');
+      const welcome = doc.getElementById('library-welcome-actions');
+      const start = doc.getElementById('library-new-world');
+      const backup = doc.getElementById('btn-import-project');
+      if (chooser && welcome && start && backup) {
+        if (returning) {
+          if (hero.parentElement !== chooser) chooser.append(hero);
+          head.querySelector('.library-head-actions').prepend(start);
+          libraryActions().append(backup);
+        } else {
+          if (chooser.open) chooser.close();
+          page.insertBefore(hero, head);
+          welcome.append(start, backup);
+        }
+      }
       const actions = libraryActions();
       const slot = doc?.getElementById?.('library-continue-more');
       const home = returning && slot ? slot : head;
       if (actions && actions.parentElement !== home) home.appendChild(actions);
       tab.classList.toggle('has-continue-actions', home === slot);
+    }
+
+    const pageNode = () => doc?.getElementById?.('tab-archive')?.querySelector?.('.page');
+    function bookmark(previous) {
+      const row = doc.activeElement?.closest?.('.world-card');
+      return { ...shelfView, scroll: pageNode().scrollTop, details: drawer().dataset.worldId,
+        expanded: Boolean(drawer().querySelector('details')?.open), drawerScroll: drawer().scrollTop,
+        row: row?.querySelector('[data-world-id]')?.dataset.worldId || previous?.row };
+    }
+
+    function focusCard(id) {
+      if (!id) return;
+      const index = shelfBuild?.worlds.findIndex(row => row.id === id);
+      if (index >= shelfBuild?.built) buildMoreCards(index + 1 - shelfBuild.built);
+      cardControl('open-world', id)?.focus({preventScroll:true});
+    }
+
+    function restore(saved, fromWorld) {
+      if (!saved) return focusCard(fromWorld);
+      for (const key of Object.keys(shelfView)) shelfView[key] = saved[key];
+      doc.getElementById('library-search').value = saved.query;
+      doc.getElementById('library-filter').value = saved.filter;
+      syncShelfControls();
+      renderArchiveGrid(state.savedWorlds);
+      if (saved.details) {
+        showDetails(saved.details);
+        const history = drawer().querySelector('details');
+        if (history) history.open = saved.expanded;
+        drawer().scrollTop = saved.drawerScroll;
+      } else closeDetails(false);
+      focusCard(fromWorld || saved.row);
+      pageNode().scrollTop = saved.scroll;
     }
 
     function renderArchiveGrid(worlds) {
@@ -828,6 +1032,8 @@
       const menu = elements.archiveGrid.querySelector?.('.card-more-menu:not([hidden])');
       const menuWorldId = menu?.querySelector('[data-world-id]')?.dataset.worldId;
       const focused = doc?.activeElement;
+      const returnTo = focused?.matches?.('.card-media-open') ? focused.dataset.worldId : null;
+      const position = returnTo && pageNode().scrollTop;
       const restoreFocus = focused && menu?.parentElement?.contains(focused);
       const allWorlds = worlds || [];
       worlds = selectWorlds(allWorlds, shelfView);
@@ -880,7 +1086,7 @@
       const now = Date.now();
       const bands = ['name', 'size'].includes(shelfView.order) || shelfView.layout !== 'list' ? []
         : worlds.map(w => whenBand(stampOf(w), now));
-      const banded = new Set(bands).size > 1;
+      const banded = shelfView.layout === 'list' && new Set(bands).size > 1;
       // The newest generation wears a stamp, but only while it is the newest
       // the shelf has held: deleting it must not pass the stamp to an older
       // world.
@@ -921,23 +1127,12 @@
         const ringBodies = ringSystem
           ? (ringSystem.planet ? [ringSystem.planet, ...(ringSystem.rings || [])] : (ringSystem.rings || []))
           : [];
-        const ringBreakdown = ringSystem ? `<p class="card-details card-ring-facts">${ringBodies
-          .map(ring => {
-            const facts = [ring.name || ring.id];
-            if (ring.built) {
-              facts.push(ringCount(Number(ring.continents) || 0, '{count} continent', '{count} continents'));
-              facts.push(t('Landmasses') + ' · ' + countText(ring.landmasses), ringLand(ring.land_area_km2 / 1e6));
-            } else facts.push(t('Land not solved yet'));
-            return `<span>${escapeHtml(facts.join(' · '))}</span>`;
-          }).join('<span aria-hidden="true"> · </span>')}</p>` : '';
         // The measured figures are the card's small print: who the world is
         // comes first, then when it was last touched, then these.
         const totalBytes = Number(w.map_disk?.world || w.disk_bytes) || 0;
         const totalDisk = totalBytes > 0
           ? `<span>${escapeHtml(t('{size} on disk', { size: formatBytes(totalBytes) }))}</span>` : '';
         const sortedBySize = shelfView.order === 'size';
-        const diskDetails = [sortedBySize ? '' : totalDisk, ...mapDisk(w)].filter(Boolean);
-        const build = pending ? '' : cardBuild(w);
         const details = [
           w.real_earth ? `<span>${escapeHtml(w.real_earth === 'observed' ? t('Observed Earth') : t('Simulated Earth'))}</span>` : '',
           // A disc world says it is a disc (world/disc_worlds.py), not a region.
@@ -987,14 +1182,16 @@
           // Which build made it, when that is not this one; and whose
           // previous version a kept copy is (world/version_update.py).
           w.version_update && !pending
-            ? `<span class="card-made-with" data-tip="${escapeHtml(say(w.version_update.i18n?.reason, w.version_update.reason || t("This version's generator may move its continents.")))}">${escapeHtml(t('Made with {version}', { version: t(w.version_update.made_with) }))}</span>` : '',
+            ? `<span class="card-made-with" data-tip="${escapeHtml(say(w.version_update.i18n?.reason, w.version_update.reason || t("This version's generator may move its continents.")))}">${escapeHtml(t('Made with {version}', { version: t(w.version_update.made_with) }))} ${escapeHtml(updateReason(w))}</span>` : '',
           w.kept_version
             ? `<span class="card-made-with" data-tip="${escapeHtml(t('Kept as it was when {name} was updated to {version}.', { name: w.kept_version.name || t('its world'), version: w.kept_version.updated_to || t('a newer version') }))}">${escapeHtml(t('Previous version'))}</span>` : '',
         ].filter(Boolean);
-        const updateOffered = Boolean(w.version_update && !pending);
+
         const recovery = w.rebuild_recovery;
         const unfinishedMessage = recovery?.reason || (w.project_status === 'failed' && w.last_failure?.error
           ? failureSentence(w.last_failure) : t('The saved outputs could not be verified as a finished world.'));
+        const secondary = `${(w.submaps || []).slice(0, 3).map(map => `<button class="btn btn-ghost" data-tip="Open this saved world on this closer map." data-ui-action="open-submap" data-world-id="${worldId}" data-submap-kind="${escapeHtml(map.kind)}" data-submap-id="${escapeHtml(map.id)}" data-submap-level="${escapeHtml(map.level || '')}" aria-label="${escapeHtml(t('Open the closer map {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}">${escapeHtml(t('Open {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}</button>`).join('')}
+                ${pending ? '' : updateButton(w)}`;
         const heading = banded && (index === 0 || bands[index - 1] !== bands[index])
           ? `<h3 class="library-when">${escapeHtml(t(bands[index]))}</h3>` : '';
         return `${heading}
@@ -1020,30 +1217,17 @@
               </div>
               <p class="card-activity"><span class="card-status">${escapeHtml(statusLabel)}</span>${saved && !pending ? ` · <time>${escapeHtml(saved)}</time>` : ''}</p>
               ${details.length ? `<p class="card-details">${details.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
-              ${build || diskDetails.length || ringSystem ? `<details class="card-record"><summary>${escapeHtml(t('Details'))}</summary>
-                ${ringBreakdown}
-                ${build}
-                ${diskDetails.length ? `<p class="card-details">${diskDetails.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
-              </details>` : ''}
+              ${pending ? '' : `<button type="button" class="text-btn card-record" data-world-details="${worldId}">${escapeHtml(t('Details'))}</button>`}
               <div class="card-actions">
                 ${building ? `<button class="btn btn-ghost" disabled>${escapeHtml(t('Open'))}</button>`
                   : pending ? recovery?.available
                   ? `<button class="btn btn-primary btn-sm" data-ui-action="rebuild-world" data-world-id="${worldId}"${updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is being rebuilt.'))}"` : ''}>${escapeHtml(t('Rebuild saved world'))}</button>`
                   : `<button class="btn btn-primary" disabled>${escapeHtml(t('Unavailable until committed'))}</button>`
                   : `<button class="btn btn-ghost" data-tip="Open this saved world in the World workspace." data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
-                ${(w.submaps || []).slice(0, 3).map(map => `<button class="btn btn-ghost" data-tip="Open this saved world on this closer map." data-ui-action="open-submap" data-world-id="${worldId}" data-submap-kind="${escapeHtml(map.kind)}" data-submap-id="${escapeHtml(map.id)}" data-submap-level="${escapeHtml(map.level || '')}" aria-label="${escapeHtml(t('Open the closer map {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}">${escapeHtml(t('Open {name}', { name: map.name || t(map.kind === 'region' ? 'Region' : 'Continent') }))}</button>`).join('')}
-                ${updateOffered ? `<button class="btn btn-ghost" data-tip="Review the update plan before rebuilding this world with the current version." data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is updating.'))}"` : ''}>${escapeHtml(t('Update'))}</button>` : ''}
+                ${shelfView.layout === 'list' ? secondary : ''}
                 ${w.archived && !pending ? `<button class="btn btn-ghost" data-ui-action="archive-world" data-world-id="${worldId}" data-archived="false"
                         title="${escapeHtml(t('Restore to the shelf'))}">${escapeHtml(t('Restore'))}</button>` : ''}
-                ${pending ? '' : cardMoreMenu(w, worldId, index, w.id === menuWorldId)}
-                ${w.project_status === 'generating' || building
-                  ? `<button class="icon-btn" title="${escapeHtml(t('Cancel generation before removing this project'))}" aria-label="${escapeHtml(t('Delete unavailable while {name} is generating', { name: w.name }))}" disabled>
-                      <svg class="icon"><use href="#i-trash"/></svg>
-                    </button>`
-                  : `<button class="icon-btn btn-danger action-apart" title="${escapeHtml(t('Move this world to the Trash; you can restore it from the Library’s Trash.'))}" aria-label="${escapeHtml(t('Delete {name}', { name: w.name }))}"
-                        data-ui-action="delete-world" data-world-id="${worldId}">
-                      <svg class="icon"><use href="#i-trash"/></svg>
-                    </button>`}
+                ${cardMoreMenu(w, worldId, index, w.id === menuWorldId, pending, building, shelfView.layout === 'cards' ? secondary : '')}
               </div>
             </div>
           </article>
@@ -1057,9 +1241,14 @@
       elements.archiveGrid.innerHTML = '';
       buildMoreCards(restoreFocus ? Math.max(LIBRARY_CARD_STEP,
         worlds.findIndex(world => world.id === menuWorldId) + 1) : LIBRARY_CARD_STEP);
+      if (returnTo) {
+        focusCard(returnTo);
+        pageNode().scrollTop = position;
+      }
       if (restoreFocus) {
         const index = worlds.findIndex(world => world.id === menuWorldId);
         const replacement = index < 0 ? null : doc.getElementById(`card-more-${index}`);
+        if (replacement) positionMenu(replacement);
         const item = replacement && [...replacement.querySelectorAll('[role="menuitem"]')]
           .find(button => button.dataset.uiAction === focused.dataset.uiAction);
         (item || replacement?.parentElement?.querySelector('[data-card-more]'))?.focus({ preventScroll: true });
@@ -1114,7 +1303,7 @@
        More and Delete keep to one row at 1280x720 (a card there is about
        250 px wide). The items keep their data-ui-action: app-shell.js runs
        them as it ran the icons they replace. */
-    function cardMoreMenu(w, worldId, index, open) {
+    function cardMoreMenu(w, worldId, index, open, pending, building, secondary) {
       const item = (action, icon, label, tip, extra = '') => `<button type="button" role="menuitem" tabindex="-1"
                   data-ui-action="${action}" data-world-id="${worldId}"${extra} data-tip="${escapeHtml(tip)}">
                 <svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg><span>${escapeHtml(label)}</span>
@@ -1128,6 +1317,8 @@
             </button>
             <div class="dropdown-menu card-more-menu" id="${menu}" role="menu"
                  aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}"${open ? '' : ' hidden'}>
+              ${pending ? '' : `<button type="button" role="menuitem" tabindex="-1" data-world-details="${worldId}" data-tip="${escapeHtml(t('World details'))}"><svg class="icon"><use href="#i-library"/></svg>${escapeHtml(t('Details'))}</button>
+              ${secondary.replaceAll('<button ', '<button role="menuitem" tabindex="-1" ')}
               ${item('rename-world', 'i-rename', t('Rename'), t('Rename the world'))}
               ${item('duplicate-world', 'i-copy', t('Duplicate'), t('Keep a separate copy of this saved world.'))}
               ${item('archive-world', w.archived ? 'i-unarchive' : 'i-archive',
@@ -1141,6 +1332,9 @@
               <button type="button" role="menuitem" tabindex="-1" data-share-world="${worldId}" data-tip="${escapeHtml(t('Choose what to include in a Discover sharing file.'))}">
                 <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>${escapeHtml(t('Share to Discover'))}</span>
               </button>
+              <hr>`}
+              ${item('delete-world', 'i-trash', t('Move to trash'), t('Move this world to the Trash; you can restore it from the Library’s Trash.'),
+                w.project_status === 'generating' || building ? ' disabled' : '')}
             </div>
           </div>`;
     }
@@ -1155,6 +1349,13 @@
       });
     }
 
+    function positionMenu(menu) {
+      const box = menu.parentElement.getBoundingClientRect();
+      const win = doc.defaultView;
+      menu.style.top = Math.max(8, Math.min(box.bottom, win.innerHeight - menu.offsetHeight - 8)) + 'px';
+      menu.style.left = Math.max(8, Math.min(box.right - menu.offsetWidth, win.innerWidth - menu.offsetWidth - 8)) + 'px';
+    }
+
     function onCardMenuClick(event) {
       const toggle = event.target?.closest?.('[data-card-more]');
       if (toggle) {
@@ -1164,7 +1365,10 @@
         closeCardMenus(menu);
         menu.hidden = !opening;
         toggle.setAttribute('aria-expanded', String(opening));
-        if (opening) menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+        if (opening) {
+          positionMenu(menu);
+          menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+        }
         return;
       }
       // A chosen item runs (app-shell.js, on the document) and the menu closes.
@@ -1219,7 +1423,7 @@
       if (moveOnShelf(event)) return;
       const menu = event.target?.closest?.('.card-more-menu');
       if (!menu) return;
-      const items = [...menu.querySelectorAll('[role="menuitem"]')];
+      const items = [...menu.querySelectorAll('[role="menuitem"]:not(:disabled)')];
       const at = items.indexOf(event.target);
       const toggle = menu.parentElement?.querySelector?.('[data-card-more]');
       const move = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
@@ -1325,6 +1529,7 @@
       renderArchiveGrid(state.savedWorlds);
       renderUpdateStrip();
       arrangeLibrary(state.savedWorlds);
+      if (drawer()?.dataset?.worldId) showDetails(drawer().dataset.worldId);
       renderQuickstartCard();
       settle('ready');
     }
@@ -1521,7 +1726,7 @@
       if (count) count.textContent = `(${collectionCards.length})`;
       // The Library's head jumps here and says the same count.
       const shortcut = doc?.getElementById?.('library-collection-count');
-      if (shortcut) shortcut.textContent = collectionCards.length ? ` (${collectionCards.length})` : '';
+      if (shortcut) shortcut.textContent = ` (${collectionCards.length})`;
       const focused = grid.contains(doc.activeElement) ? doc.activeElement : null;
       const focusCard = focused?.closest('[data-collection-id]')?.dataset.collectionId;
       const focusAction = focused?.dataset.collectionAction;
@@ -1936,6 +2141,9 @@
       el.empty?.addEventListener('click', handlers.empty);
       el.list.addEventListener('click', handlers.list);
       libraryActions()?.addEventListener('focusin', handlers.actionFocus);
+      libraryActions()?.querySelectorAll?.('.library-popover').forEach(panel => panel.addEventListener('toggle', onShelfToggle));
+      doc?.getElementById?.('tab-archive')?.addEventListener?.('click', libraryClick);
+      doc?.getElementById?.('tab-archive')?.addEventListener?.('keydown', onLibraryKey);
       elements.archiveGrid?.addEventListener('click', onCardMenuClick);
       elements.archiveGrid?.addEventListener('keydown', onCardMenuKey);
       doc?.addEventListener?.('click', onOutsideCardMenu);
@@ -1962,6 +2170,9 @@
       el.empty?.removeEventListener('click', handlers.empty);
       el.list?.removeEventListener('click', handlers.list);
       libraryActions()?.removeEventListener('focusin', handlers.actionFocus);
+      libraryActions()?.querySelectorAll?.('.library-popover').forEach(panel => panel.removeEventListener('toggle', onShelfToggle));
+      doc?.getElementById?.('tab-archive')?.removeEventListener?.('click', libraryClick);
+      doc?.getElementById?.('tab-archive')?.removeEventListener?.('keydown', onLibraryKey);
       elements.archiveGrid?.removeEventListener('click', onCardMenuClick);
       elements.archiveGrid?.removeEventListener('keydown', onCardMenuKey);
       doc?.removeEventListener?.('click', onOutsideCardMenu);
@@ -2451,9 +2662,9 @@
       }
       if (!await context.requestConfirmation({
         eyebrow: t('Update to this version'),
-        title: t('Update {name} to {version}?', { name: world.name || worldId, version: plan.running }),
+        title: t('Rebuild {name} in {version}?', { name: world.name || worldId, version: plan.running }),
         ...versionUpdateDialog(plan, null, doc),
-        confirmLabel: t('Update'),
+        confirmLabel: t('Keep a copy and rebuild'),
       })) return;
       await enqueue([{ id: worldId, name: world.name }], plan.running);
     }
@@ -2559,6 +2770,10 @@
       stopWorldUpdates,
       renderUpdateStrip,
       continueSummary,
+      showDetails,
+      closeDetails,
+      bookmark,
+      restore,
       isUpdating: () => Boolean(updates.current),
     });
     return controller;

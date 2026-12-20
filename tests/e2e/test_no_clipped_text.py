@@ -263,9 +263,11 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
     def library():
         sweep.scan("library")
         # The World shapes card's menu: each shape's name and its line.
+        page.locator('#library-new-world').click()
         page.locator("#home-start-shapes").click()
         page.locator("#home-shapes-menu").wait_for(state="visible")
         sweep.scan("library-world-shapes")
+        page.keyboard.press("Escape")
         page.keyboard.press("Escape")
         # The Continue hero, with a name as long as an author gives one and
         # the figures a built world has: each is shown whole, never clamped.

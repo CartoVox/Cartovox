@@ -35,11 +35,22 @@
     };
   }
 
-  function mount({doc, state, actions, panels, gazetteer, frames, title, flush}) {
+  function mount({doc, state, actions, panels, gazetteer, frames, title, flush, library, discover}) {
     const win = doc.defaultView, byId = id => doc.getElementById(id);
     const button = byId('app-back'), home = button.parentElement;
     const stack = trail();
     const readingPositions = new WeakMap();
+    // Search, scrolling and row focus belong to a visit. They never add
+    // steps to Back. Capture before the rail or a modal takes focus.
+    const bookmarks = new WeakMap();
+    function remember() {
+      const route = stack.current();
+      if (busy || !route || route.dialog || route.title) return;
+      const owner = route.tab === 'archive' ? library : route.tab === 'discover' ? discover : null;
+      if (owner && byId('tab-' + route.tab)?.classList.contains('active')) {
+        bookmarks.set(route, owner.bookmark(bookmarks.get(route)));
+      }
+    }
     const dossier = byId('dossier-content');
     const shelves = ['world-collection', 'trash-section'];
     const panelApi = win.AtlasWorldPanelManager;
@@ -48,7 +59,7 @@
     const visible = node => Boolean(node?.getClientRects().length);
     const modalSelector = 'dialog[open], [role="dialog"][aria-modal="true"]:not([hidden],.hidden)';
     const selected = '[role="tab"][aria-selected="true"], [data-settings-section][aria-current="page"], [aria-current="step"]';
-    const watched = '.tab-view,#create-start,dialog,[role="dialog"],[role="tab"],[data-settings-section],[data-create-go],'
+    const watched = '.tab-view,#library-details,#create-start,dialog,[role="dialog"],[role="tab"],[data-settings-section],[data-create-go],'
       + '[data-region-go],.ring-step,.codex-link,#continent-stage,#continent-dossier,#title-screen,'
       + [...shelves, ...panelIds].map(id => '#' + id).join(',');
     let busy = false, scheduled = false, armed = false;
@@ -196,7 +207,8 @@
       const hint = backHint(route);
       button.setAttribute('data-tip', hint);
       button.setAttribute('aria-description', hint);
-      button.disabled = (!stack.previous() && !picking(route) && !state.campaignPlayerMode) || busy;
+      const showingDetails = route.tab === 'archive' && !byId('library-details')?.hidden;
+      button.disabled = (!showingDetails && !stack.previous() && !picking(route) && !state.campaignPlayerMode) || busy;
       button.hidden = Boolean(route.title && !route.dialog && !stack.previous());
       clearHeading(host);
       if (host !== home && host !== doc.body) clearHeadingSoon(host);
@@ -230,6 +242,7 @@
     function owner(node) { return node?.closest('dialog,[role="dialog"],.tab-view'); }
     doc.addEventListener('input', event => {
       const scope = owner(event.target);
+      if (scope?.id === 'tab-archive' || scope?.id === 'tab-discover') return;
       if (scope && event.isTrusted && event.target.matches('textarea,input:not([type="search"]),select,[contenteditable]')) editedFields.add(event.target);
     }, true);
 
@@ -255,9 +268,10 @@
       if (!area?.classList.contains('active')) return false;
       if (route.tab === 'archive') {
         for (const id of shelves) byId(id).open = route.shelves.includes(id);
-        if (!route.dialog && from.world) {
-          area.querySelector('button.card-media-open[data-world-id="' + esc(from.world) + '"]')?.focus();
-        }
+        if (!route.dialog && route.tab !== from.tab) library.restore(bookmarks.get(route), from.world);
+      }
+      if (route.tab === 'discover' && !route.dialog && bookmarks.has(route)) {
+        await discover.restore(bookmarks.get(route));
       }
       if (route.tab === 'studio') {
         const maps = win.AtlasContinentMaps?.instance;
@@ -336,9 +350,30 @@
       });
     }
 
+    function dismissMenu() {
+      const scope = topDialog() || doc.querySelector('.tab-view.active');
+      const menu = [...(scope?.querySelectorAll('details[open]') || [])].reverse()
+        .find(item => visible(item) && item.querySelector(':scope > .map-dock-popover, :scope > summary[aria-haspopup], :scope > [role="menu"]'));
+      if (menu) {
+        menu.open = false;
+        menu.querySelector('summary')?.focus({preventScroll:true});
+        return true;
+      }
+      const trigger = [...doc.querySelectorAll('[data-card-more][aria-expanded="true"], #home-start-shapes[aria-expanded="true"], .world-chip-button[aria-expanded="true"]')].find(visible);
+      if (!trigger) return false;
+      trigger.click();
+      trigger.focus({preventScroll:true});
+      return true;
+    }
+
     async function back() {
       if (busy) return;
+      if (dismissMenu()) return;
       const current = capture();
+      if (!current.dialog && current.tab === 'archive' && library.closeDetails()) {
+        record();
+        return;
+      }
       // A presentation covers the app. Leaving it returns to the same
       // campaign before another Back can change the workspace behind it.
       if (!current.dialog && state.campaignPlayerMode) {
@@ -378,6 +413,7 @@
     doc.addEventListener('keydown', event => {
       if (event.altKey && event.key === 'ArrowLeft' && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
         event.preventDefault();
+        event.stopPropagation();
         if (!event.repeat) void back();
       }
     }, true);
@@ -392,7 +428,14 @@
       void back();
     });
     doc.addEventListener('atlas:campaign-rendered', schedule);
+    doc.addEventListener('pointerdown', remember, true);
+    doc.addEventListener('focusin', remember, true);
+    doc.addEventListener('click', remember, true);
     doc.addEventListener('click', schedule, true);
+    byId('tab-archive')?.querySelector('.page')?.addEventListener('scroll', remember);
+    byId('tab-discover')?.addEventListener('scroll', remember);
+    byId('discover-search')?.addEventListener('input', remember);
+    byId('library-search')?.addEventListener('input', remember);
     doc.addEventListener('change', schedule, true);
     doc.addEventListener('load', event => { if (event.target.tagName === 'IFRAME') schedule(); }, true);
     new win.MutationObserver(changes => {

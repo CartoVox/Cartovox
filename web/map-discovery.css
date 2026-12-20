@@ -339,3 +339,15 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
 #app .context-nav-slot.is-tighter > .ask-bar { width: auto; }
 #app .context-nav-slot.is-tighter .ask-bar-text { display: none; }
 }
+
+@layer workspaces {
+#app .workspace-nav [data-workspace="home"] { border-top: 1px solid var(--rule-2); margin-top: var(--space-1); }
+#app #review-open { height: auto; min-height: 50px; white-space: normal; }
+#app #world-record-status {
+  position: absolute; top: 100%; right: 0; z-index: 40; width: max-content;
+  background: var(--dock-bg); color: var(--dock-ink); padding: var(--space-2) var(--space-3);
+}
+#app #finder-return[hidden] { display: none; }
+#app #finder-return { color: var(--dock-accent-hi); }
+#finder-results .finder-place[aria-current] { border-color: var(--accent); background: var(--accent-dim); }
+}

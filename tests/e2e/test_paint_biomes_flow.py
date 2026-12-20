@@ -151,6 +151,7 @@ def test_painting_a_biome_on_the_draw_canvas_keeps_it(atlas_page):
       localStorage.removeItem('cartovox.worldCanvasDraft.identity');
     }""")
     atlas_page.reload()
+    page.locator('[popovertarget="library-saved"]').click()
     page.locator('#library-actions [data-open-drawing-drafts]').click()
     page.locator('#drawing-drafts-list button').filter(has_text='Draft').first.click()
     page.wait_for_function("worldCanvasDomain.state.biomes?.some(value => value === 16)")

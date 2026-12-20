@@ -515,9 +515,11 @@ def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
     def library_shapes():
         atlas_page.open_workspace("home", "archive")
         page.locator("#archive-grid article.world-card").first.wait_for(state="visible")
+        page.locator('#library-new-world').click()
         page.locator("#home-start-shapes").click()
         page.locator("#home-shapes-menu").wait_for(state="visible")
         sweep.scan("library-world-shapes-menu")
+        page.keyboard.press("Escape")
         page.keyboard.press("Escape")
 
     def workshop(shape: str, dialog_selector: str, steps: tuple[str, ...]):
@@ -530,6 +532,7 @@ def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
                 # The flat workshop's row is an advanced-depth item, so the
                 # menu may keep it folded; its own click handler loads the
                 # workshop lazily and opens it.
+                page.locator('#library-new-world').click()
                 page.locator("#home-start-shapes").click()
                 page.locator("#home-shapes-menu").wait_for(state="visible")
                 page.evaluate(
@@ -562,11 +565,13 @@ def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
             page.locator("#archive-grid article.world-card").first.wait_for(state="visible")
             if choice == "disc":
                 # The disc is a row of the Library's World shapes menu.
+                page.locator('#library-new-world').click()
                 page.locator("#home-start-shapes").click()
                 page.locator("#home-shapes-menu").wait_for(state="visible")
                 page.locator(
                     f'#home-shapes-menu [data-create-choice="{choice}"]').click()
             else:
+                page.locator('#library-new-world').click()
                 page.locator(f'[data-create-choice="{choice}"]').first.click()
             page.locator(selector).wait_for(state="visible", timeout=30_000)
             sweep.scan(name)
@@ -752,6 +757,7 @@ def test_library_action_explains_itself_in_each_language(atlas_page):
 
     page = atlas_page.page
     atlas_page.open_workspace("home", "archive")
+    page.locator('[popovertarget="library-saved"]').click()
     action = page.locator("#btn-open-collection")
     tooltip = page.locator("#ui-tip.is-visible")
     message = "Browse world cards, manage favourites and restore backed-up worlds."

@@ -79,6 +79,7 @@ def test_large_edited_rebuild_download_upload_and_generation(atlas_page, tmp_pat
         download.value.save_as(package)
         assert package.stat().st_size > 256 * 1024**2
         page.locator('.workspace-btn[data-workspace="home"]').click()
+        page.locator('#library-new-world').click()
         page.locator('.home-start-actions [data-open-import]').click()
         # Readiness belongs to the import route, not a timer or mocked response.
         upload = page.locator('#terrain-heightfield-file')

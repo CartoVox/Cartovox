@@ -38,6 +38,7 @@ def test_drawing_export_keeps_editable_copy_and_recovers_without_browser_cache(a
     assert page.evaluate('worldCanvasDomain.flushDraft()')
     page.locator('#world-canvas-close').click()
     atlas_page.open_workspace('home', 'archive')
+    page.locator('[popovertarget="library-saved"]').click()
     page.locator('#library-actions [data-open-drawing-drafts]').click()
     page.locator('#drawing-drafts-list button').filter(has_text='Automatic copy').first.wait_for()
     page.locator('#drawing-drafts-list button').filter(has_text='Draft').first.wait_for()
@@ -46,6 +47,7 @@ def test_drawing_export_keeps_editable_copy_and_recovers_without_browser_cache(a
     # Simulate a new WebView origin/cache: disk recovery must not need either key.
     page.evaluate("localStorage.removeItem('cartovox.worldCanvasDraft'); localStorage.removeItem('cartovox.worldCanvasDraft.identity')")
     atlas_page.reload()
+    page.locator('[popovertarget="library-saved"]').click()
     page.locator('#library-actions [data-open-drawing-drafts]').click()
     page.locator('#drawing-drafts-list button').filter(has_text='Automatic copy').first.click()
     page.locator('#world-canvas').wait_for(state='visible')

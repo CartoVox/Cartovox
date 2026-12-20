@@ -103,7 +103,13 @@ def saved_state(folder):
         version = saved_version(folder, 'composition')
     except (OSError, ValueError, TypeError, KeyError):
         return {}
-    return {'modified_at': version['saved_at'], 'map_revision': version['revision']}
+    result = {'modified_at': version['saved_at'], 'map_revision': version['revision']}
+    from .tabletop import FILENAME
+    try:
+        result['table_saved_at'] = (folder / FILENAME).stat().st_mtime
+    except OSError:
+        pass
+    return result
 
 
 def listing(world_id=None, region_id=None, feature_id=None, article_id=None):

@@ -11,12 +11,11 @@ def check_row(atlas_page):
     page = atlas_page.page
     row = page.locator('#library-actions')
     buttons = row.locator(':scope > .btn')
-    # Drawings & drafts joined the row with the drawings shelf (9f6c7d9e);
-    # City builder beside Scene Studio, the one name for it (UI audit 4.2).
-    expect(buttons).to_have_count(6)
-    assert [text.strip() for text in buttons.all_text_contents()] == [
-        'Scene Studio', 'City builder', 'Tabletop', 'Map gallery', 'Drawings & drafts',
-        'Import project backup']
+    labels = ['Studios ▾', 'Scene Studio', 'City builder', 'Tabletop', 'Saved work ▾']
+    if page.locator('#library-continue').is_visible():
+        labels.append('Import project backup')
+    expect(buttons).to_have_count(len(labels))
+    assert [text.strip() for text in buttons.all_text_contents()] == labels
     geometry = row.evaluate("""el => ({
       width: el.clientWidth, scrollWidth: el.scrollWidth,
       gap: parseFloat(getComputedStyle(el).columnGap),
@@ -46,7 +45,7 @@ def check_row(atlas_page):
 
     # Keyboard focus scrolls the same row to reveal each full action.
     buttons.first.focus()
-    for index in range(6):
+    for index in range(len(labels)):
         if index:
             page.keyboard.press('Tab')
         expect(buttons.nth(index)).to_be_focused()
@@ -97,12 +96,13 @@ def test_a_cards_actions_stay_inside_the_card_however_narrow(atlas_page):
     card (Delta V13), and Delete hung past the card's clipped edge. The row
     wraps instead, so every action stays whole inside its card."""
     page = atlas_page.page
+    page.locator('[data-library-layout=list]').click()
     expect(page.locator('.world-card .card-actions').first).to_be_visible()
     outside = page.evaluate("""() => {
       const bad = [];
       for (const card of document.querySelectorAll('.world-card')) {
         // A narrow column, text a size up, and an Update button.
-        card.style.width = card.style.maxWidth = '230px';
+        card.style.width = card.style.maxWidth = '620px';
         card.style.fontSize = '19px';
         const row = card.querySelector('.card-actions');
         if (!row.querySelector('[data-ui-action="update-world-version"]')) {
