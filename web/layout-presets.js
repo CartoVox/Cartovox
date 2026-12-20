@@ -145,6 +145,8 @@
     'region:cataclysm-animation-export': 'Cataclysm Lab: animated export',
     'region:ring-night-animation-export': 'Ringworld day: animated export',
     'region:history-booklet-export': 'History: printed booklet',
+    'region:atlas-poster-group': 'Atlas: print poster',
+    'region:slope-coordinates': 'Slope detail: coordinates',
     'region:travel-heading': 'Journey heading',
     'region:travel-assumptions': 'Journey: route assumptions',
     'region:travel-itinerary': 'Journey: stops on the way',
@@ -177,6 +179,7 @@
     'region:history-age-world': 'Deep Time: age my world',
     'region:history-event-details': 'Deep Time: timeline events',
     'region:compare-heading': 'Comparison heading',
+    'region:compare-spread': 'Comparison: maps side by side',
     // Write: the manuscript's menus, the Compendium and the Chronicle.
     'region:write-book-menu': 'Manuscript: Book menu',
     'region:write-chapter-menu': 'Manuscript: Chapter menu',
