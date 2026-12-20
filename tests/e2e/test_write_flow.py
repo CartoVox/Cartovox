@@ -134,6 +134,11 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
         has_text="Saved with the world").wait_for(state="visible", timeout=30_000)
     atlas_page.reload()
     atlas_page.open_workspace("write", "dossier")
+    # A background preload after startup leaves the choice of world to the
+    # author. Resume the saved world before navigating its Compendium.
+    expect(page.locator(".write-recent strong")).to_have_text("Meridian Test World")
+    page.locator("[data-write-open]").click()
+    expect(page.locator("#codex-search")).to_be_visible(timeout=20_000)
     open_compendium_section(page, 'questions')
     # After the reload the answered question says so and opens on its answer,
     # never on the blank template an author could save over it.
