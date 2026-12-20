@@ -203,3 +203,33 @@ def test_worker_team_keeps_the_same_rain_across_band_boundaries(monkeypatch):
 
     np.testing.assert_array_equal(solve(1), solve(3))
     assert set(taken) == {1, 3}
+
+
+def test_compact_weather_can_decline_after_the_first_wander_state(monkeypatch):
+    """Decline after committing one step. The second carrier must be
+    rebuilt, and the reference mixer must be available for the rest."""
+    from world import transport_kernel as tk
+
+    if not hasattr(tk._load(), "cvx_weather_step_v1"):
+        pytest.skip("whole-step transport is not built")
+    monkeypatch.setattr(tk, "MIN_CELLS", 1)
+    advance = tk.WeatherStep.advance
+    declined = []
+
+    def decline_second(step, carrier, *args):
+        assert not hasattr(carrier, "flow")
+        if getattr(step, "seen", False):
+            declined.append(True)
+            return None
+        step.seen = True
+        result = advance(step, carrier, *args)
+        assert result is not None
+        return result
+
+    monkeypatch.setattr(tk.WeatherStep, "advance", decline_second)
+    recovered = _two_solves()
+    assert len(declined) == sum(len(c.seasons) for c in recovered)
+    monkeypatch.setattr(tk.WeatherStep, "prepare", lambda *args: None)
+    for got, want in zip(recovered, _two_solves()):
+        np.testing.assert_allclose(got.precip_annual, want.precip_annual, rtol=1e-4, atol=1e-3)
+        assert got.moisture_provenance["closure_relative"] < 1e-8

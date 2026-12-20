@@ -30,6 +30,7 @@ import ctypes
 import os
 import sys
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
@@ -723,6 +724,18 @@ def _heat_rows(width, variance):
     return out
 
 
+@dataclass(slots=True)
+class _WeatherFlow:
+    """All that survives projection of one wander state."""
+    steps: int
+    reach: int
+    starts: np.ndarray
+    donor: np.ndarray
+    fraction: np.ndarray
+    keep: np.ndarray
+    diagnostics: dict
+
+
 class WeatherStep:
     """One native call per step of a closed planet, including row diffusion.
 
@@ -782,29 +795,32 @@ class WeatherStep:
         self.scratch = np.empty((3, *self.shape, 2), np.float32)
         self.ledger = np.empty((grid.h, 7))
         self.cells = None
-        self.flows = {}
 
-    def _flow(self, op):
-        if op not in self.flows:
-            flow = op.flow
-            starts, donor, area = flow["starts"], flow["donor"], flow["area"]
-            if starts is None:
-                return None
-            if self.cells is None:
-                self.cells = np.ascontiguousarray(flow["cells"], dtype=np.int32)
-                # The reduced grid numbers consecutive runs of cells.
-                self.members = np.searchsorted(self.cells.ravel(), np.arange(len(area)+1)).astype(np.int32)
-            fraction = (flow["volume"] / np.repeat(area, np.diff(starts))).astype(np.float32)
-            self.flows[op] = (len(area), flow["substeps"], flow["reach"],
-                              starts, donor, fraction, flow["keep"].astype(np.float32))
-        return self.flows[op]
+    def pack(self, op):
+        """Discard the projection closure and its double precision edges.
 
-    def advance(self, op, air, sources, rain, evap, transpired, dry, ground_rain, budget):
+        A weather solve has six carriers per season. Only the compact edges
+        need to stay live. Climate can reproject a state for the general
+        solver if the kernel declines a step.
+        """
+        flow = getattr(op, "flow", None)
+        if flow is None or flow["starts"] is None:
+            return None
+        starts, area = flow["starts"], flow["area"]
+        if self.cells is None:
+            self.cells = np.ascontiguousarray(flow["cells"], dtype=np.int32)
+            # The reduced grid numbers consecutive runs of cells.
+            self.members = np.searchsorted(self.cells.ravel(), np.arange(len(area)+1)).astype(np.int32)
+        fraction = (flow["volume"] / np.repeat(area, np.diff(starts))).astype(np.float32)
+        keep = flow["keep"].astype(np.float32)
+        size = sum(a.nbytes for a in (starts, flow["donor"], fraction, keep))
+        return _WeatherFlow(flow["substeps"], flow["reach"], starts, flow["donor"],
+                            fraction, keep, dict(op.diagnostics, cached_flow_bytes=size))
+
+    def advance(self, flow, air, sources, rain, evap, transpired, dry, ground_rain, budget):
         global _applied
-        flow = self._flow(op)
         if flow is None:
             return None
-        count, steps, reach, starts, donor, fraction, keep = flow
         if np.isscalar(ground_rain):
             ground_rain = np.zeros(self.shape)
         q = np.empty(self.shape)
@@ -815,9 +831,9 @@ class WeatherStep:
                                   or not a.flags.c_contiguous) for a in planes):
             return None
         ptrs = (ctypes.c_void_p * len(planes))(*(None if a is None else a.ctypes.data for a in planes))
-        status = self.fn(*self.shape, threads(), count, steps, reach,
-                         starts.ctypes.data, donor.ctypes.data, self.cells.ctypes.data,
-                         self.members.ctypes.data, fraction.ctypes.data, keep.ctypes.data,
+        status = self.fn(*self.shape, threads(), flow.keep.size, flow.steps, flow.reach,
+                         flow.starts.ctypes.data, flow.donor.ctypes.data, self.cells.ctypes.data,
+                         self.members.ctypes.data, flow.fraction.ctypes.data, flow.keep.ctypes.data,
                          ptrs, self.scratch.ctypes.data, _addresses(self.links),
                          self.offsets.ctypes.data, self.heat.ctypes.data, self.ledger.ctypes.data)
         if status:

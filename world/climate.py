@@ -3827,9 +3827,11 @@ class Climate:
         # The storms' moisture mixing, its planes built once for every step.
         # It also spreads the grid smoothing's east-west share (GR3), which
         # follows it every step: one row transform a tracer, not two.
-        eddy_mix = weighted_exchange(domain, cfg.eddy_mixing, mixing_offsets,
-                                     eddy_weight,
+        def make_eddy_mix():
+            return weighted_exchange(domain, cfg.eddy_mixing, mixing_offsets, eddy_weight,
                                      extra_variance=zonal_variance(domain, 0.10))
+
+        eddy_mix = make_eddy_mix()
 
         # The step's arithmetic between its transports, compiled where the
         # library has it (world/rain_kernel.py). A window's totals are over
@@ -3874,6 +3876,16 @@ class Climate:
         carrier_kwargs = ({} if report_step is None and stop_check is None
                           else {'pace': pace_transport})
 
+        def project(state):
+            du, dv = wander[state] if wander else (0.0, 0.0)
+            op = carrier._moisture_advection_sampler(
+                u+du, v+dv, dt, **carrier_kwargs,
+                **({} if crop is None else {"whole": False}))
+            if crop is not None:
+                op = crop.sampler(op, boundary_tracers)
+                op.window = True
+            return op
+
         cycle = len(wander) if wander else 1
         settle_by = iterations - average_steps
         counting_from = None
@@ -3894,7 +3906,11 @@ class Climate:
         # the end of the solve they were some thirty planes a season, about
         # 0.9 GiB over a Full world's four seasons at once.
         alat = conv = conv_n = convective = dhe = dhn = div = eddies = None
-        eddy_weight = exchange = front_keep = ice_uptake = mixing = None
+        exchange = front_keep = ice_uptake = mixing = None
+        if native is not None:
+            # The kernel now owns the mixing links. Keep only their single
+            # weight plane in case the general path has to reconstruct them.
+            eddy_mix = None
         qsat_air = qsat_column = qsat_ice = recycle = sea_ice = sea_wind = None
         share = storm = subs = subs_n = suppress = unstable = upslope = None
         waves = westerly = sunlight = temp = column = sst = sst_anomaly = pressure = None
@@ -3915,17 +3931,11 @@ class Climate:
                 budget["initial_storage"] = total(q)
             state = (phase + it) % len(wander) if wander else 0
             if state not in prepared_flows:
-                du, dv = wander[state] if wander else (0.0, 0.0)
-                prepared_flows[state] = carrier._moisture_advection_sampler(
-                    u+du, v+dv, dt, **carrier_kwargs,
-                    **({} if crop is None else {"whole": False}))
-                if crop is not None:
-                    prepared_flows[state] = crop.sampler(
-                        prepared_flows[state], boundary_tracers)
-                    prepared_flows[state].window = True
+                prepared_flows[state] = (native.pack(project(state)) if native is not None
+                                         else project(state))
             flow = prepared_flows[state]
             advanced = None
-            if native is not None and hasattr(flow, "flow"):
+            if native is not None:
                 pace_transport(0)
                 advanced = native.advance(flow, source_q, source_precip, precip,
                                           evaporation_source, evapotranspiration_source,
@@ -3934,6 +3944,13 @@ class Climate:
                 q, ground_rain = advanced
                 pace_transport(1)
             else:
+                if native is not None:
+                    # A declined step has touched scratch only. Rebuild this
+                    # state and all subsequent ones lazily in double precision.
+                    native = None
+                    prepared_flows.clear()
+                    eddy_mix = make_eddy_mix()
+                    prepared_flows[state] = project(state)
                 transport(prepared_flows[state], "advection")
 
                 # The evaporation, lifts and rain below, cell by cell in the
