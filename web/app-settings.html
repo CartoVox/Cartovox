@@ -170,8 +170,10 @@
                   <span>−2,800 m</span><span>1,750 m</span>
                 </div>
                 <div class="settings-options">
-                  <button type="button" class="btn btn-ghost btn-sm" data-sample-layers aria-pressed="false" data-i18n="Map layers">Map layers</button>
-                  <button type="button" class="btn btn-primary btn-sm" data-sample-map aria-pressed="false" data-i18n="Open map">Open map</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-sample-layers
+                      title="Toggle dashed lines in the sample legend." data-i18n-attrs="title" aria-pressed="false" data-i18n="Map layers">Map layers</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-sample-map
+                      title="Expand or shrink the sample legend." data-i18n-attrs="title" aria-pressed="false" data-i18n="Open map">Open map</button>
                 </div>
               </div>
             </fieldset>
@@ -312,8 +314,10 @@
                   <span>−2,800 m</span><span>1,750 m</span>
                 </div>
                 <div class="settings-options">
-                  <button type="button" class="btn btn-ghost btn-sm" data-sample-layers aria-pressed="false" data-i18n="Map layers">Map layers</button>
-                  <button type="button" class="btn btn-primary btn-sm" data-sample-map aria-pressed="false" data-i18n="Open map">Open map</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-sample-layers
+                      title="Toggle dashed lines in the sample legend." data-i18n-attrs="title" aria-pressed="false" data-i18n="Map layers">Map layers</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-sample-map
+                      title="Expand or shrink the sample legend." data-i18n-attrs="title" aria-pressed="false" data-i18n="Open map">Open map</button>
                 </div>
               </div>
               <div class="settings-sample">
@@ -492,7 +496,8 @@
             <div class="settings-field">
               <label for="customise-search" data-i18n="Find a tool">Find a tool</label>
               <input type="search" id="customise-search" autocomplete="off">
-              <button type="button" class="btn btn-ghost btn-sm" data-reset-workspace data-i18n="Reset this workspace">Reset this workspace</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-reset-workspace
+                      title="Restore the default tools, pins and opening view for this workspace." data-i18n-attrs="title" data-i18n="Reset this workspace">Reset this workspace</button>
               <p class="settings-hint" data-keep-note data-i18n="Show changes visibility. Pin adds a shortcut. Workspace focus changes the order.">Show changes visibility. Pin adds a shortcut. Workspace focus changes the order.</p>
             </div>
             <div id="customise-surfaces"></div>
@@ -526,7 +531,8 @@
             <h3 id="settings-heading-creation" data-i18n="Creation defaults">Creation defaults</h3>
             <div class="settings-field">
               <h4 class="settings-subhead" data-i18n="Applies to new worlds">Applies to new worlds</h4>
-              <button type="button" class="btn btn-ghost btn-sm" data-copy-brief data-i18n="Copy from current brief">Copy from current brief</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-copy-brief
+                      title="Review the current choices before using them as defaults for new worlds." data-i18n-attrs="title" data-i18n="Copy from current brief">Copy from current brief</button>
             </div>
             <!-- These are the controls Create already owns, shown here rather
                  than copied. Editing either surface moves the same record. -->
@@ -627,10 +633,14 @@
             <fieldset class="settings-field">
               <legend data-i18n="Performance preset">Performance preset</legend>
               <div class="settings-options">
-                <button type="button" class="btn btn-ghost btn-sm" data-pace="adaptive" data-i18n="Adaptive">Adaptive</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-pace="quiet" data-i18n="Quiet">Quiet</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-pace="balanced" data-i18n="Balanced">Balanced</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-pace="unleashed" data-i18n="Unleashed">Unleashed</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-pace="adaptive"
+                      title="Use all cores and adjust map caches to free memory." data-i18n-attrs="title" data-i18n="Adaptive">Adaptive</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-pace="quiet"
+                      title="Give other apps priority and build with one core and the smallest map caches." data-i18n-attrs="title" data-i18n="Quiet">Quiet</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-pace="balanced"
+                      title="Use half the cores to leave room for other apps." data-i18n-attrs="title" data-i18n="Balanced">Balanced</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-pace="unleashed"
+                      title="Use all cores and reserve the largest map caches." data-i18n-attrs="title" data-i18n="Unleashed">Unleashed</button>
               </div>
               <p class="settings-hint" data-keep-note data-i18n="Cores and memory apply to the next build. Priority changes may need a restart. Map pace changes immediately.">Cores and memory apply to the next build. Priority changes may need a restart. Map pace changes immediately.</p>
             </fieldset>
@@ -1176,7 +1186,8 @@
               <p id="release-notes-meta" class="release-notes-meta"></p>
               <h4 id="release-notes-title"></h4>
               <button type="button" class="btn btn-secondary btn-sm" id="release-notes-tour"
-                      data-open-whats-new data-i18n="What’s new" hidden>What’s new</button>
+                      data-open-whats-new
+                      title="Start a guided tour of the new features in this version." data-i18n-attrs="title" data-i18n="What’s new" hidden>What’s new</button>
               <div id="release-notes-body" class="release-notes-body"></div>
             </article>
           </section>

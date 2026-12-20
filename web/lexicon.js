@@ -347,7 +347,7 @@
         `<span class="lexicon-flag is-${kind}">${escapeHtml(text)}</span>`).join('');
       const voice = voiceButton(row);
       return `<tr class="lexicon-row${row.key === ui.selected ? ' is-selected' : ''}" data-lexicon-row="${escapeHtml(row.key)}">
-          <td class="lexicon-form"><button type="button" data-lexicon-select="${escapeHtml(row.key)}"
+          <td class="lexicon-form"><button type="button" title="${escapeHtml(t('See which names use this root and edit its spelling.'))}" data-lexicon-select="${escapeHtml(row.key)}"
               aria-label="${escapeHtml(title(row.form))}, ${escapeHtml(row.meaning)}">${escapeHtml(title(row.form))}</button>${marks}</td>
           <td class="lexicon-said" data-i18n-ignore>${voice}${row.ipa ? `<span title="${escapeHtml(row.ipa)}">${escapeHtml(row.say || '')}</span>` : escapeHtml(row.say || '')}</td>
           <td class="lexicon-part">${PARTS[row.part] ? `<span data-i18n="${PARTS[row.part]}">${PARTS[row.part]}</span>` : escapeHtml(row.part || '')}</td>
@@ -429,7 +429,7 @@
     function renameMarkup(current) {
       const pending = currentRename();
       const busy = ui.busy || buildRunning();
-      const button = `<button type="button" class="btn btn-ghost btn-sm lexicon-rename-open" data-lexicon-action="rename-preview"
+      const button = `<button type="button" class="btn btn-ghost btn-sm lexicon-rename-open" title="${escapeHtml(t('Preview new names based on the current roots. Names you chose or locked stay.'))}" data-lexicon-action="rename-preview"
           aria-expanded="${pending ? 'true' : 'false'}"${busy ? ' disabled' : ''} data-disabled-hint="${escapeHtml(t('Wait for the build to finish.'))}"
           data-i18n="Rename generated names with this tongue">Rename generated names with this tongue</button>`;
       if (!pending) {
@@ -482,8 +482,8 @@
             <div class="lexicon-rename-groups">${groupMarkup || `<p class="side-note" data-i18n="No generated names use this tongue.">No generated names use this tongue.</p>`}</div>
             ${rows.length > ui.renameLimit ? `<p class="side-note" data-keep-note>${escapeHtml(t('Showing {shown} of {count}.', { shown: ui.renameLimit, count: rows.length }))} <button type="button" class="text-btn" data-lexicon-action="rename-show-more" data-i18n="Show more">Show more</button></p>` : ''}
             <div class="brief-actions lexicon-rename-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="rename-apply"${busy || !okCount ? ' disabled' : ''} data-i18n="Apply">Apply</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="rename-cancel"${busy ? ' disabled' : ''} data-i18n="Cancel">Cancel</button>
+              <button type="button" class="btn btn-primary btn-sm" title="${escapeHtml(t('Save the proposed changes to generated names.'))}" data-lexicon-action="rename-apply"${busy || !okCount ? ' disabled' : ''} data-i18n="Apply">Apply</button>
+              <button type="button" class="btn btn-ghost btn-sm" title="${escapeHtml(t('Close the preview and keep all current names.'))}" data-lexicon-action="rename-cancel"${busy ? ' disabled' : ''} data-i18n="Cancel">Cancel</button>
             </div>
           </section>
         </section>`;
@@ -649,6 +649,7 @@
       }
       const current = family();
       const rows = filterRoots(current.roots, { query: ui.query, usedOnly: ui.usedOnly });
+      const exportHelp = escapeHtml(t('Download the roots of all tongues in this world.'));
       // A button held while a change saves said "Complete the required
       // information before saving." (fresh-eyes walk, Delta V16).
       target.innerHTML = `
@@ -657,18 +658,18 @@
           <p class="lexicon-intro" data-hint data-i18n="Every name is built from roots; respell a root and its names follow.">Every name is built from roots; respell a root and its names follow.</p>
           ${rulesMarkup()}
           <div class="lexicon-bar">
-            <label><span data-i18n="Tongue">Tongue</span><select data-lexicon-family aria-label="Tongue" data-i18n-attrs="aria-label">${families.map(row =>
+            <label><span data-i18n="Tongue">Tongue</span><select title="${escapeHtml(t('Choose the language whose roots you want to explore.'))}" data-lexicon-family aria-label="Tongue" data-i18n-attrs="aria-label">${families.map(row =>
               `<option value="${escapeHtml(row.id)}"${row.id === current.id ? ' selected' : ''}>${escapeHtml(row.label)} (${escapeHtml(t('{used} of {count} roots in use', { used: row.counts.used, count: row.counts.roots }))})</option>`).join('')}</select></label>
             <label><span data-i18n="Find">Find</span><input type="search" data-lexicon-search value="${escapeHtml(ui.query)}"
               placeholder="a root, a meaning or a name" spellcheck="false" aria-label="Find a root, meaning or name" data-i18n-attrs="placeholder aria-label"></label>
-            <label><input type="checkbox" data-lexicon-used${ui.usedOnly ? ' checked' : ''}> <span data-i18n="Only roots in use">Only roots in use</span></label>
+            <label><input type="checkbox" title="${escapeHtml(t('Hide roots that no name uses yet.'))}" data-lexicon-used${ui.usedOnly ? ' checked' : ''}> <span data-i18n="Only roots in use">Only roots in use</span></label>
             <span class="lexicon-actions">
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="new" data-i18n="Add a root">Add a root</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="import-open" aria-expanded="${ui.importing ? 'true' : 'false'}" data-i18n="Import dictionary">Import dictionary</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="csv" data-i18n="Export CSV">Export CSV</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="tsv" data-i18n="Export TSV">Export TSV</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="json" data-i18n="Export JSON">Export JSON</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="md" data-i18n="Export Markdown">Export Markdown</button>
+              <button type="button" class="btn btn-ghost btn-sm" title="${escapeHtml(t('Enter a word and its meaning for this tongue.'))}" data-lexicon-action="new" data-i18n="Add a root">Add a root</button>
+              <button type="button" class="btn btn-ghost btn-sm" title="${escapeHtml(t('Preview a word list before adding it to this tongue.'))}" data-lexicon-action="import-open" aria-expanded="${ui.importing ? 'true' : 'false'}" data-i18n="Import dictionary">Import dictionary</button>
+              <button type="button" class="btn btn-ghost btn-sm" title="${exportHelp}" data-lexicon-export="csv" data-i18n="Export CSV">Export CSV</button>
+              <button type="button" class="btn btn-ghost btn-sm" title="${exportHelp}" data-lexicon-export="tsv" data-i18n="Export TSV">Export TSV</button>
+              <button type="button" class="btn btn-ghost btn-sm" title="${exportHelp}" data-lexicon-export="json" data-i18n="Export JSON">Export JSON</button>
+              <button type="button" class="btn btn-ghost btn-sm" title="${exportHelp}" data-lexicon-export="md" data-i18n="Export Markdown">Export Markdown</button>
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="dictionary" title="Every root in alphabetical order with how it is said, its part of speech and its meaning, then an index by meaning and a phrasebook for the table" data-i18n-attrs="title" data-i18n="Export dictionary">Export dictionary</button>
             </span>
           </div>

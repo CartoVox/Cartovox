@@ -782,7 +782,7 @@
                 <option value="orbit">${escapeHtml(t('Orbit a point'))}</option>
                 ${subject.kind === 'ring' ? `<option value="arch">${escapeHtml(t('View the Arch'))}</option>` : ''}
               </select></label>
-            <button type="button" class="btn btn-ghost btn-sm" data-fly="back-map">${escapeHtml(t('Back to map'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-fly="back-map" data-tip="${escapeHtml(t('Close Explore in 3D'))}">${escapeHtml(t('Back to map'))}</button>
             <label class="flythrough-field"><span>${escapeHtml(t('Field of view'))} <output data-fly="fov-value"></output></span>
               <input type="range" data-tip="Widen the angle to fit more of the landscape in the frame." data-fly="fov" min="30" max="120" step="1" value="${subject.mode === 'arch' ? 100 : 55}"></label>
             <label class="flythrough-field"><span>${escapeHtml(t('Height'))} <output data-fly="exaggeration-value"></output></span>

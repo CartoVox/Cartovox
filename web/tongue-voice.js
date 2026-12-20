@@ -277,7 +277,7 @@
     const label = t('Hear {name} said aloud', {name: name || words});
     const attrs = [['tongue', tongue], ['realm', realm], ['ipa', ipa]]
       .filter(([, value]) => value).map(([key, value]) => ` data-tongue-voice-${key}="${escapeHtml(value)}"`).join('');
-    return `<button type="button" class="tongue-voice-btn" data-tongue-voice="${escapeHtml(words)}"${attrs} aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${ICON}</button>`;
+    return `<button type="button" class="tongue-voice-btn" data-tongue-voice="${escapeHtml(words)}"${attrs} aria-label="${escapeHtml(label)}" title="${escapeHtml(t('Play the pronunciation in this tongue.'))}">${ICON}</button>`;
   }
 
   /* The click side: fetch the plan, synthesise, play. One voice at a time;

@@ -187,7 +187,7 @@
       const name = doc.querySelector(`.tab-btn[data-tab="${esc(previous.tab)}"]`)?.getAttribute('aria-label')
         || (previous.tab === 'tabletop' ? translate('Tabletop')
           : previous.tab === 'settlement' ? translate('City builder') : '');
-      return name ? translate('Back to {name}', {name}) : generic;
+      return name ? translate('Back to {name}, the previous view in this session.', {name}) : generic;
     }
 
     function paint(route) {

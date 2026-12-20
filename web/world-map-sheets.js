@@ -182,6 +182,7 @@
     sheet.classList.toggle('tool-sheet', button === tools);
     title.textContent = t(button === tools ? 'Tool sheet' : 'Submaps');
     dismiss.textContent = t('Close');
+    dismiss.dataset.tip = t('Dismiss this list and return to the map.');
     header.replaceChildren(title, dismiss);
     request = new AbortController();
     if (button === tools) showTools();

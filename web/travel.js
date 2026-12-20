@@ -1802,6 +1802,7 @@
         marker.remove(); dot.remove(); label.textContent = summary;
       };
       chart.setAttribute('role', 'slider');
+      chart.setAttribute('data-tip', t('Hover or use the arrow keys to follow the route on the map and read the elevation.'));
       chart.setAttribute('tabindex', '0');
       chart.setAttribute('aria-valuemin', '0');
       chart.setAttribute('aria-valuemax', samples.length - 1);

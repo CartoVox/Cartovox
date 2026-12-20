@@ -6257,7 +6257,8 @@
                  there is no planet to show (docs/design/flat-worlds.md). -->
             <div id="ring-reading" hidden>
               <span id="ring-measure"></span>
-              <button type="button" id="ring-fit" class="btn btn-ghost btn-sm" data-i18n="Fit belt" >Fit belt</button>
+              <button type="button" id="ring-fit" class="btn btn-ghost btn-sm" data-i18n="Fit belt"
+                      title="Show entire map" data-i18n-attrs="title">Fit belt</button>
               <button type="button" id="ring-preview" class="btn btn-ghost btn-sm" data-i18n="Ringworld preview" >Ringworld preview</button>
               <button type="button" id="ring-preview-undo" class="btn btn-ghost btn-sm" data-i18n="Undo close" >Undo close</button>
             </div>
@@ -8910,7 +8911,8 @@
                 <span class="eyebrow" data-i18n="Story-scale route">Story-scale route</span>
                 <div class="travel-route-head">
                   <h1 id="travel-title" data-i18n="No journey selected">No journey selected</h1>
-                  <button type="button" id="travel-edit-route" class="btn btn-ghost btn-sm" hidden data-i18n="Edit route">Edit route</button>
+                  <button type="button" id="travel-edit-route"
+                      title="Return to journey setup and focus the starting point." data-i18n-attrs="title" class="btn btn-ghost btn-sm" hidden data-i18n="Edit route">Edit route</button>
                 </div>
                 <p id="travel-subtitle"></p>
                 <p id="travel-region-note" class="travel-status" role="status"></p>
@@ -9167,10 +9169,14 @@
                   <button id="campaign-share-tab" type="button" role="tab" aria-controls="campaign-share" aria-selected="false" tabindex="-1" class="btn btn-ghost" data-i18n="Share|campaign">Share</button>
                 </div>
                 <div id="campaign-prepare" role="tabpanel" aria-labelledby="campaign-prepare-tab">
-                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-name" data-i18n="Profile">Profile</button>
-                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-base-map" data-i18n="Map layers">Map layers</button>
-                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-lore-categories" data-i18n="Lore visibility">Lore visibility</button>
-                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-feature-reveals" data-i18n="Reveals">Reveals</button>
+                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-name"
+                      title="Go to the campaign name and player introduction." data-i18n-attrs="title" data-i18n="Profile">Profile</button>
+                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-base-map"
+                      title="Choose the base map the players see." data-i18n-attrs="title" data-i18n="Map layers">Map layers</button>
+                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-lore-categories"
+                      title="Choose which lore categories the players can read." data-i18n-attrs="title" data-i18n="Lore visibility">Lore visibility</button>
+                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-feature-reveals"
+                      title="Choose which secret pins and wonders to show the players." data-i18n-attrs="title" data-i18n="Reveals">Reveals</button>
                 </div>
                 <div id="campaign-play" role="tabpanel" aria-labelledby="campaign-play-tab" hidden>
                 <button type="button" id="campaign-board-open" class="btn btn-secondary" aria-expanded="false"
@@ -9185,9 +9191,12 @@
                 <button type="button" id="campaign-war-open" class="btn btn-secondary" aria-expanded="false"
                         aria-controls="campaign-war" title="Tell a war on the map, play it and export it as a video"
                         data-i18n-attrs="title"><span data-i18n="War animator">War animator</span></button>
-                <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-table-panel" data-i18n="Tokens and turns">Tokens and turns</button>
-                <button class="btn btn-ghost" type="button" id="campaign-scenes" data-i18n="Scene maps">Scene maps</button>
-                <button class="btn btn-ghost" type="button" id="campaign-play-tabletop" data-i18n="Open tabletop">Open tabletop</button>
+                <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-table-panel"
+                      title="Go to the table to manage pieces and turn order." data-i18n-attrs="title" data-i18n="Tokens and turns">Tokens and turns</button>
+                <button class="btn btn-ghost" type="button" id="campaign-scenes"
+                      title="Open Scene Studio for this campaign." data-i18n-attrs="title" data-i18n="Scene maps">Scene maps</button>
+                <button class="btn btn-ghost" type="button" id="campaign-play-tabletop"
+                      title="Choose a saved scene to start or resume a table." data-i18n-attrs="title" data-i18n="Open tabletop">Open tabletop</button>
                 </div>
                 <div id="campaign-share" role="tabpanel" aria-labelledby="campaign-share-tab" hidden>
                 <p class="side-note" data-i18n="Preview here on this screen. Invite players to share a live map on their devices.">Preview here on this screen. Invite players to share a live map on their devices.</p>
@@ -14064,8 +14073,10 @@
               aria-label="Close" data-i18n-attrs="aria-label">&times;</button>
     </header>
     <div class="transfer-modes" role="group" aria-labelledby="import-export-title">
-      <button type="button" class="btn btn-secondary" data-transfer="import" aria-controls="transfer-import" aria-pressed="false" data-i18n="Import">Import</button>
-      <button type="button" class="btn btn-primary" data-transfer="export" aria-controls="transfer-export" aria-pressed="true" data-i18n="Export">Export</button>
+      <button type="button" class="btn btn-secondary" data-transfer="import"
+              title="Show import options and keep your export selections." data-i18n-attrs="title" aria-controls="transfer-import" aria-pressed="false" data-i18n="Import">Import</button>
+      <button type="button" class="btn btn-primary" data-transfer="export"
+              title="Choose which layers and files to export." data-i18n-attrs="title" aria-controls="transfer-export" aria-pressed="true" data-i18n="Export">Export</button>
     </div>
     <div id="transfer-import" hidden></div>
     <div id="transfer-export">
