@@ -58,10 +58,10 @@ def _linux_cores():
     # On hybrid Intel CPUs the two PMUs enumerate performance and efficiency
     # siblings separately. Respect containers restricted to efficiency cores.
     try:
-        allowed = (allowed & _cpu_set((root / "cpu_core/cpus").read_text())) or allowed
+        allowed = (allowed & _cpu_set((root / "cpu_core/cpus").read_text(encoding="ascii"))) or allowed
     except (OSError, ValueError):
         pass
-    return len({(root / f"system/cpu/cpu{i}/topology/thread_siblings_list").read_text().strip()
+    return len({(root / f"system/cpu/cpu{i}/topology/thread_siblings_list").read_text(encoding="ascii").strip()
                 for i in allowed})
 
 
