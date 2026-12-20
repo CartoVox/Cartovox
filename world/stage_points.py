@@ -7,12 +7,14 @@ before its identity has been checked against that index.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import hmac
 import io
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import threading
 import zlib
@@ -22,7 +24,12 @@ import numpy as np
 
 from . import stage_checkpoint as cp
 from .edit_plan import feature_stage
-from .windows_safe import atomic_write_bytes
+from .windows_safe import atomic_write_bytes, replace_file, replacing
+
+try:
+    from compression import zstd
+except ImportError:  # Python before 3.14, or a build without libzstd
+    zstd = None
 
 # Resources and settlements already have publication checkpoints.
 POINTS = tuple(name for name in cp.STAGES if name not in ("resources", "settle"))
@@ -34,7 +41,7 @@ SKIP = {"tec": ("tectonics",), "clim": ("tectonics", "sculpt", "climate"),
         "hyd": cp.SKIPPED_PHASES[:6], "surface": cp.SKIPPED_PHASES[:7],
         "civ": cp.SKIPPED_PHASES[:9], "fant": cp.SKIPPED_PHASES}
 LIMIT = 768 * 1024 ** 2
-INDEX = "steps-v2"
+INDEX = "steps-v3"
 
 
 def _edits(ctx, stage):
@@ -164,7 +171,7 @@ def _pack(raw, width, known):
     digest = hashlib.sha256(raw).hexdigest()
     if digest in known:
         return digest, None
-    packed = zlib.compress(raw, 1)
+    packed = zstd.compress(raw, level=3) if zstd else zlib.compress(raw, 1)
     return digest, (packed, hashlib.sha256(packed).hexdigest())
 
 
@@ -195,20 +202,34 @@ class _Batch:
         self.packers = SidePool(PACK_THREADS, thread_name_prefix="stage-pack")
         self.futures = []
 
-    def _file(self, digest, packed, width):
-        if digest not in self.parts:
-            if self.size >= LIMIT or packed is None:
-                raise OverflowError("stage storage limit")
-            data, check = packed
-            if self.size + len(data) > LIMIT:
-                raise OverflowError("stage storage limit")
-            (self.folder / digest).write_bytes(data)
-            self.parts[digest] = [digest, len(data), check]
-            self.size += len(data)
-        return [*self.parts[digest], width]
-
-    def store(self, raw, width=1):
-        return self._file(*_pack(raw, width, self.parts), width)
+    def _bundle(self, stage, packing, widths):
+        """One immutable file per boundary. A later boundary can refer to
+        individual slices of any earlier bundle without copying a field."""
+        pending = {}
+        order = []
+        path = self.folder / stage
+        signature = hashlib.sha256()
+        with path.open("wb") as output:
+            for future in packing:
+                digest, payload = future.result()
+                order.append(digest)
+                if digest in self.parts or digest in pending:
+                    continue
+                data, check = payload
+                if self.size + output.tell() + len(data) > LIMIT:
+                    raise OverflowError("stage storage limit")
+                pending[digest] = (output.tell(), len(data), check)
+                signature.update(data)
+                output.write(data)
+            size = output.tell()
+        if pending:
+            name = signature.hexdigest()
+            replace_file(path, self.folder / name)
+            self.size += size
+            self.parts.update({key: (name, size, *part) for key, part in pending.items()})
+        else:
+            path.unlink()
+        return [[*self.parts[key], width] for key, width in zip(order, widths)]
 
     def reserve(self, nbytes):
         """Wait until ``nbytes`` more copies fit beside those already waiting."""
@@ -237,16 +258,12 @@ class _Batch:
             widths = [width for _, width in raws]
             raws.clear()
             # A partial snapshot must not crowd smaller later stages off disk.
-            start = len(self.parts)
             try:
-                parts = [self._file(*job.result(), width) for job, width in zip(packing, widths)]
+                parts = self._bundle(stage, packing, widths)
             except Exception as exc:
                 for job in packing:
                     job.cancel()
-                while len(self.parts) > start:
-                    name, (_, size, _) = self.parts.popitem()
-                    self.size -= size
-                    (self.folder / name).unlink(missing_ok=True)
+                (self.folder / stage).unlink(missing_ok=True)
                 if not isinstance(exc, OverflowError):
                     self.notes.append(f"  {stage} checkpoint not kept: {type(exc).__name__}: {exc}")
                 return
@@ -357,9 +374,41 @@ def abandon(ctx):
         batch.close()
 
 
+def _install(source, target):
+    # The file name is the hash of the complete packed bytes. Check even
+    # an existing file so a damaged or truncated cache repairs itself.
+    if not target.is_symlink() and target.is_file() and target.stat().st_size == source.stat().st_size:
+        with target.open("rb") as handle:
+            if hashlib.file_digest(handle, "sha256").hexdigest() == target.name:
+                return
+    try:
+        replace_file(source, target)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV and getattr(exc, "winerror", None) != 17:
+            raise
+        # The system temporary folder can be on another volume.
+        with replacing(target) as temporary:
+            shutil.copyfile(source, temporary)
+
+
+def _prune(folder, used):
+    for path in folder.iterdir():
+        if path.name in ("steps-v1", "steps-v2") or (len(path.name) == 64 and path.name not in used):
+            path.unlink(missing_ok=True)
+
+
 def publish(ctx):
     batch = getattr(ctx, "step_batch", None)
     if batch is None:
+        # A local solve invalidates the old index without capturing new
+        # boundaries. Do not keep a whole generation of unreachable arrays.
+        folder = _folder(ctx)
+        if not folder.is_symlink() and not folder.parent.is_symlink() and folder.is_dir():
+            if not (folder / INDEX).exists():
+                try:
+                    _prune(folder, set())
+                except OSError:
+                    pass
         return
     try:
         batch.finish(ctx)
@@ -385,7 +434,7 @@ def publish(ctx):
         for stage in ("glacial", "civ", "fant", "hyd", "surface", "clim", "tec"):
             if stage not in records or (stage == "fant" and "civ" not in keep):
                 continue
-            files = {name: size for name, size, _, _ in records[stage]["parts"] if name not in used}
+            files = {name: size for name, size, *_ in records[stage]["parts"] if name not in used}
             # The signed index is bounded separately on read. Include it
             # in the on-disk cap, including shared-part references.
             index_size = len(cp._canonical({**keep, stage: records[stage]}).encode()) + 65
@@ -394,14 +443,17 @@ def publish(ctx):
                 total += sum(files.values())
                 used.update(files)
         for name in used:
-            if name in batch.parts:
-                atomic_write_bytes(str(folder / name), (batch.folder / name).read_bytes())
+            source = batch.folder / name
+            if source.is_file():
+                _install(source, folder / name)
         data = cp._canonical(keep).encode()
         signature = cp._sign(cp._secret(create=True), data).encode()
-        atomic_write_bytes(str(folder / INDEX), signature + b"\n" + data)
-        for path in folder.iterdir():
-            if path.name == "steps-v1" or (len(path.name) == 64 and path.name not in used):
-                path.unlink()
+        content = signature + b"\n" + data
+        index = folder / INDEX
+        if (index.is_symlink() or not index.is_file() or index.stat().st_size != len(content)
+                or index.read_bytes() != content):
+            atomic_write_bytes(str(index), content)
+        _prune(folder, used)
     except Exception as exc:
         ctx.step(f"  stage checkpoints not saved: {exc}")
     finally:
@@ -410,14 +462,16 @@ def publish(ctx):
 
 def _load(ctx, record, terrain=None):
     def read(part):
-        name, size, digest, width = part
+        name, size, offset, length, digest, width = part
         path = _folder(ctx) / name
         if path.is_symlink() or path.stat().st_size != size:
             raise cp.CheckpointMiss("saved field")
-        data = path.read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest:
+        with path.open("rb") as handle:
+            handle.seek(offset)
+            data = handle.read(length)
+        if len(data) != length or hashlib.sha256(data).hexdigest() != digest:
             raise cp.CheckpointMiss("saved field")
-        raw = zlib.decompress(data)
+        raw = zstd.decompress(data) if zstd and data.startswith(b"\x28\xb5\x2f\xfd") else zlib.decompress(data)
         if width > 1:
             return np.frombuffer(raw, np.uint8).reshape(width, -1).T.copy(order="C")
         return raw

@@ -67,3 +67,40 @@ def test_abandon_discards_pending_stages(tmp_path, monkeypatch):
     folder = ctx.step_batch.folder
     steps.abandon(ctx)
     assert ctx.step_batch is None and not folder.exists()
+
+
+def test_one_bundle_per_boundary_reuses_equal_bytes_and_repairs_corruption(tmp_path, monkeypatch):
+    ctx = _ctx(tmp_path, monkeypatch)
+    folder = steps._folder(ctx)
+    arrays = [np.arange(20000, dtype=np.int32) + k for k in range(12)]
+
+    def save():
+        steps.capture(ctx, "tec", SimpleNamespace(fields=arrays))
+        steps.capture(ctx, "clim", SimpleNamespace(fields=arrays, mask=arrays[0] > 90))
+        steps.publish(ctx)
+        return steps._index(ctx)
+
+    records = save()
+    assert len(list(folder.iterdir())) == 3  # two bundles and the signed index
+    assert records["tec"]["parts"][1:] == records["clim"]["parts"][1:-1]
+    before = {p.name: (p.stat().st_mtime_ns, p.stat().st_ino) for p in folder.iterdir()}
+    assert save() == records
+    assert {p.name: (p.stat().st_mtime_ns, p.stat().st_ino) for p in folder.iterdir()} == before
+    damaged = folder / records["tec"]["parts"][0][0]
+    damaged.write_bytes(bytes(damaged.stat().st_size))
+    with pytest.raises(steps.cp.CheckpointMiss):
+        steps._load(ctx, records["clim"])
+    save()
+    np.testing.assert_array_equal(steps._load(ctx, records["clim"]).fields, arrays)
+
+
+def test_local_publish_removes_unreachable_bundles_without_touching_other_files(tmp_path, monkeypatch):
+    ctx = _ctx(tmp_path, monkeypatch)
+    steps.capture(ctx, "tec", SimpleNamespace(field=np.arange(12000)))
+    steps.publish(ctx)
+    folder = steps._folder(ctx)
+    extra = folder / "user-note"
+    extra.write_text("keep")
+    steps.invalidate(ctx.out_dir)
+    steps.publish(ctx)
+    assert list(folder.iterdir()) == [extra]
