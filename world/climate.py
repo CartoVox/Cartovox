@@ -3765,6 +3765,40 @@ class Climate:
                          * self._evaporative_demand(temp, sunlight))
         if crop is not None:
             ground, ground_demand = crop.take(ground), crop.take(ground_demand)
+        from .moisture_scale import transport_scale
+        scale = transport_scale(g) if crop is None else None
+        carrier = self
+        if scale is not None:
+            from copy import copy
+
+            domain = scale.domain
+            carrier = copy(self)
+            carrier.g = domain
+            total = carrier._area_total
+            rain_weight = scale.rain_weight(base_lift, slope_lift, storm_lift, front_capacity)
+            # The ocean and land fluxes already include their masks. Average
+            # those flux coefficients, not a thresholded coarse coastline.
+            sea_weight = sea_uptake + ice_uptake
+            take = scale.reduce
+            base_lift, storm_lift, slope_lift, front_capacity, qsat_sea, qsat_cap, \
+                land_recycle, sea_uptake, eddy_weight, qsat_ice, ice_uptake = (
+                    take(x) for x in (base_lift, storm_lift, slope_lift, front_capacity,
+                                      qsat_sea, qsat_cap, land_recycle, sea_uptake,
+                                      eddy_weight, qsat_ice, ice_uptake))
+            if land_store is not None:
+                land_store = take(land_store)
+            ground, ground_demand = take(ground) >= .5, take(ground_demand)
+            u, v = take(u), take(v)
+            wander = [(take(du), take(dv)) for du, dv in wander]
+            mixing_offsets = eddy_offsets(domain, cfg.eddy_length_km)
+            source_q = {key: take(value) for key, value in source_q.items()}
+            q = sum(source_q.values())
+            precip = np.zeros_like(q)
+            source_precip = {key: np.zeros_like(q) for key in source_q}
+            evaporation_source = np.zeros_like(q)
+            evapotranspiration_source = np.zeros_like(q)
+            budget["initial_storage"] = total(q)
+
         # The air an earlier solve left carries the calibration that solve read
         # its ground in, so a solve from it (a build's final pass, a window)
         # reads the same; a window on a saved world that kept none reads the
@@ -3796,7 +3830,7 @@ class Climate:
             return plane if crop is None or plane is None else np.ascontiguousarray(plane)
 
         fused = rain_kernel.Step.prepare(
-            g.cell_area_km2 if crop is None else crop.interior_area,
+            domain.cell_area_km2 if crop is None else crop.interior_area,
             qsat_sea=laid(qsat_sea), sea_uptake=laid(sea_uptake),
             base_lift=laid(base_lift), qsat_cap=laid(qsat_cap),
             front_capacity=laid(front_capacity), storm_lift=laid(storm_lift),
@@ -3805,7 +3839,7 @@ class Climate:
             ice_qsat=ice_qsat, ice_rate=ice_rate)
 
         from .transport_kernel import WeatherStep
-        native = None if crop is not None else WeatherStep.prepare(g, fused, eddy_mix, source_q)
+        native = None if crop is not None else WeatherStep.prepare(domain, fused, eddy_mix, source_q)
 
         def grid_smooth(field):
             return exchange_mix(domain, field, 0.10, isotropic=False)
@@ -3873,7 +3907,7 @@ class Climate:
             state = (phase + it) % len(wander) if wander else 0
             if state not in prepared_flows:
                 du, dv = wander[state] if wander else (0.0, 0.0)
-                prepared_flows[state] = self._moisture_advection_sampler(
+                prepared_flows[state] = carrier._moisture_advection_sampler(
                     u+du, v+dv, dt, **carrier_kwargs,
                     **({} if crop is None else {"whole": False}))
                 if crop is not None:
@@ -4056,6 +4090,12 @@ class Climate:
                                          value / max(cycle_steps, 1))
                          for key, value in cycle_air.items()}
             cycle_steps = 1 if cycle_air else 0
+        elif scale is not None:
+            source_precip = {key: scale.restore(value, rain_weight)
+                             for key, value in source_precip.items()}
+            precip = sum(source_precip.values())
+            evaporation_source = scale.restore(evaporation_source, sea_weight > 0)
+            evapotranspiration_source = scale.restore(evapotranspiration_source, self.land)
         budget["closure_residual"] = (
             budget["initial_storage"]
             + budget["ocean_evaporation"]
@@ -4095,6 +4135,8 @@ class Climate:
         # an edge that does not follow the wander inside.
         settled_air = ({key: value / cycle_steps for key, value in cycle_air.items()}
                        if cycle_steps else source_q)
+        if scale is not None:
+            settled_air = {key: scale.restore(value) for key, value in settled_air.items()}
         self._last_moisture_state = {
             "tracers": {key: value for key, value in settled_air.items()
                         if np.any(value)},
