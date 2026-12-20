@@ -261,7 +261,7 @@
         && key !== rejected;
     }
 
-    let rejected = '';
+    let rejected = '', checkView = false;
     function init() {
       if (gl) return;
       canvas = doc.createElement('canvas');
@@ -343,6 +343,10 @@
       const ms = Math.min(...times);
       canvas.dataset.sampleMs = ms.toFixed(2);
       measured = true;
+      // WebKit can mask a software renderer as "Apple GPU". If the
+      // tile cost could add up to a slow full view, fence the first
+      // large batch as well. Fast devices never pay that extra readback.
+      checkView = ms >= 3;
       if (ms > (software ? 20 : 40)) throw Error('Slow WebGL drawing');
     }
 
@@ -398,7 +402,18 @@
       if (w*h > 16*1024*1024 || Math.max(w,h) > gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) throw Error('Canvas size');
       last = { width:w, height:h, frame:[first.left+batch.offset, first.top, width, height],
         scale:batch.width/columns, curved:projection === 'equal-earth' };
-      paint(last);
+      if (checkView && w*h >= 1024*1024) {
+        checkView = false;
+        const start = performance.now();
+        paint(last);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        if (performance.now() - start > 80) {
+          failed = true;
+          throw Error('Slow full view');
+        }
+      } else {
+        paint(last);
+      }
       if (gl.isContextLost() || gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h) throw Error('Lost drawing');
       Object.assign(canvas.style, { position:'absolute', left:first.left*100+'%', top:first.top*100+'%',
         width:width*100+'%', height:height*100+'%' });

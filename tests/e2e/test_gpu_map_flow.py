@@ -55,10 +55,15 @@ def test_natural_relief_switch_keeps_ground_and_ink(atlas_page):
     _choose(page, 'on')
     page.wait_for_function(READY, timeout=90_000)
     assert bool(gpu.count()) == using_gpu
+    page.evaluate("atlasAppSettings.set({appearance:{theme:'cartovox-dark',motion:'reduced'}})")
+    page.evaluate("performance.clearResourceTimings()")
     page.evaluate('state.mapZoom = 4; state.mapPan.x += 150; updateMapTransform()')
     page.wait_for_function(READY, timeout=90_000)
     assert bool(gpu.count()) == using_gpu
     if using_gpu:
+        assert page.evaluate("""() => !performance.getEntriesByType('resource')
+          .some(e => e.name.includes('kind=fields'))""")
+        assert page.evaluate("getComputedStyle(document.querySelector('.map-gpu-ground')).animationName") == "none"
         page.evaluate("state.mapZoom = 1; state.mapPan = {x:0,y:0}; updateMapTransform()")
         page.wait_for_function(READY, timeout=90_000)
         # A lost context falls back even with the switch still on.
