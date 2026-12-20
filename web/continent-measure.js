@@ -9,7 +9,8 @@
    straight line in km, map-geometry.js groundSheet), and its length is said in the author's units as it
    grows. A disc world is flat: on its disc the path runs straight and is
    measured on the disc's own plane, as its scale bar is. Undo takes the
-   last point back, Clear starts again and Done (or Esc) stops measuring.
+   last point back, Clear starts again and the header's × (or Esc) stops
+   measuring, as the World map's Measure does (owner, 20 Dec).
    Area closes the path back to its first point and says the area it
    encloses as well (on the sphere, or on a disc's own plane). A path is
    for reading the map, so it is not kept.
@@ -205,7 +206,14 @@
       };
       const card = make('div', 'continent-measure', { id: 'continent-measure', role: 'group',
         'aria-label': t('Measure distance'), hidden: '' });
+      // One × in the header like every other map tool window (owner,
+      // 20 Dec): the World map's Measure closes the same way.
+      const head = make('div', 'continent-measure-head');
       measure.nodes.title = make('strong', null, { text: t('Measure') });
+      measure.nodes.done = make('button', 'icon-btn continent-measure-close', { type: 'button',
+        'data-panel-close': '', 'aria-label': t('Close measuring'), title: t('Put the measuring tool away'),
+        text: '×' });
+      head.append(measure.nodes.title, measure.nodes.done);
       measure.nodes.total = make('span', 'continent-measure-total', { id: 'continent-measure-total', role: 'status',
         'aria-live': 'polite' });
       measure.nodes.area = make('button', 'map-grid-mode', { type: 'button', text: t('Area'),
@@ -225,9 +233,8 @@
         'aria-live': 'polite' });
       measure.nodes.undo = make('button', 'map-grid-mode', { type: 'button', text: t('Undo') });
       measure.nodes.clear = make('button', 'map-grid-mode', { type: 'button', text: t('Clear') });
-      measure.nodes.done = make('button', 'map-grid-off', { type: 'button', text: t('Done') });
-      card.append(measure.nodes.title, measure.nodes.total, measure.nodes.area, measure.nodes.profile,
-        measure.nodes.cutaway, measure.nodes.sight, measure.nodes.undo, measure.nodes.clear, measure.nodes.done, measure.nodes.note);
+      card.append(head, measure.nodes.total, measure.nodes.area, measure.nodes.profile,
+        measure.nodes.cutaway, measure.nodes.sight, measure.nodes.undo, measure.nodes.clear, measure.nodes.note);
       measure.nodes.profile.addEventListener('click', () => instruments()?.run('profile', item()));
       measure.nodes.cutaway.addEventListener('click', () => instruments()?.run('cutaway', item()));
       measure.nodes.sight.addEventListener('click', () => instruments()?.run('sight', item()));

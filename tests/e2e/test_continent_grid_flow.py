@@ -176,8 +176,22 @@ def _journey(atlas_page, world_dir, number, latitude):
     page.wait_for_function("() => Number(document.getElementById('continent-stage').dataset.measureKm) > 0")
     assert "over 2 points" in page.locator("#continent-measure-total").inner_text()
     _nothing_clipped(page, "#continent-measure")
-    page.locator("#continent-measure").get_by_role("button", name="Done").click()
-    page.locator("#continent-measure").wait_for(state="hidden")
+    # One × in the header closes it, as the World map's Measure does; no
+    # Done button (owner, 20 Dec). Esc stops measuring too.
+    measure = page.locator("#continent-measure")
+    assert measure.get_by_role("button", name="Done", exact=True).count() == 0
+    close = measure.locator(".continent-measure-head").get_by_role("button", name="Close measuring")
+    assert close.inner_text() == "×"
+    close.click()
+    measure.wait_for(state="hidden")
+    if not panel.is_visible():
+        page.locator("#continent-grid .map-grid-lines-toggle").click()
+    panel.get_by_role("button", name="Measure distance").click()
+    measure.wait_for(state="visible")
+    page.keyboard.press("Escape")
+    if measure.is_visible():
+        page.keyboard.press("Escape")   # the Lines popover steps back first
+    measure.wait_for(state="hidden")
 
     # The Large map starts with the graticule while the grid is on.
     page.evaluate("AtlasContinentMaps.instance.openLargeMap()")
