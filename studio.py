@@ -1642,6 +1642,8 @@ def create_server(port=8080, host="127.0.0.1"):
     try:
         from world.upload_stream import cleanup_uploads
         cleanup_uploads(startup=True)
+        from world.progressive import recover
+        recover(worlds_dir())
     except OSError:
         pass
     return httpd, int(httpd.server_address[1])

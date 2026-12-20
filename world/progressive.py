@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import os
+import re
 from pathlib import Path
 import shutil
 import tempfile
@@ -18,7 +19,7 @@ from . import publication
 from .document_lock import document_lock
 from .folder_access import moving
 from .manifest import atomic_write_json, load_manifest, record_revision
-from .windows_safe import remove_tree, rename_path
+from .windows_safe import process_alive, remove_tree, rename_path
 
 _lock = threading.RLock()
 _active = {}
@@ -40,6 +41,7 @@ class _Refinement:
         self.root = Path(directory).resolve()
         self.world_id = self.root.name
         self.build, self.recipe = build, recipe
+        self.title = (load_manifest(str(self.root)) or {}).get("name")
         with _lock:
             _active[self.root] = self
 
@@ -80,7 +82,9 @@ def status(directory, library, action):
     if action == "stop-refining":
         with run.lock:
             run.stop.set()
-    return dict(library, refining=run.tier, percent=run.percent, stopping=run.stop.is_set())
+    state = "refining" if library["state"] == "complete" else library["state"]
+    return dict(library, state=state, refining=run.tier, percent=run.percent,
+                stopping=run.stop.is_set())
 
 
 def generate(handle, launch, held):
@@ -97,11 +101,11 @@ def generate(handle, launch, held):
         if library_status(root)["state"] != "complete":
             return
         with moving(root), document_lock(root):
-            if not _same_build(run):
+            if run.stop.is_set() or not _same_build(run):
                 return
             before = _snapshot(root)
             promise = read(str(root))
-        folder = Path(tempfile.mkdtemp(prefix=".refining-", dir=root.parent))
+        folder = Path(tempfile.mkdtemp(prefix=f".refining-{os.getpid()}-", dir=root.parent))
         try:
             target = folder / root.name
             target.mkdir()
@@ -134,6 +138,28 @@ def generate(handle, launch, held):
                 del _active[run.root]
 
 
+def recover(worlds_root):
+    """A power loss between the two renames must not hide the author's world.
+
+    Only restore a missing folder, never overwrite a project or remove an
+    unknown copy. A rename on the same filesystem either happened or didn't.
+    """
+    from .world_ids import WORLD_ID_RE
+    root = Path(worlds_root)
+    for folder in root.glob(".refining-*"):
+        match = re.fullmatch(r"\.refining-(\d{1,9})-[a-z0-9_]+", folder.name)
+        if not match or folder.is_symlink() or not folder.is_dir():
+            continue
+        previous = folder / "previous"
+        if previous.is_symlink() or not previous.is_dir() or (previous / "world.json").is_symlink():
+            continue
+        if not int(match[1]) or process_alive(int(match[1])):
+            continue
+        name = (load_manifest(str(previous)) or {}).get("id")
+        if isinstance(name, str) and WORLD_ID_RE.fullmatch(name) and not os.path.lexists(root / name):
+            rename_path(previous, root / name)
+
+
 def _same_build(run):
     return (run.root.is_dir() and not run.root.is_symlink()
             and publication.last_completed_build_id(run.root) == run.build)
@@ -147,7 +173,8 @@ def _snapshot(root):
         relative = path.relative_to(root).as_posix()
         if path.is_symlink():
             raise ValueError("A linked file cannot be moved by refinement")
-        if path.is_file() and _kept(relative) and relative != "presentation.json" and not publication.on_demand_output(relative):
+        if (path.is_file() and _kept(relative) and relative not in ("presentation.json", "overrides.json")
+                and not publication.on_demand_output(relative)):
             stat = path.stat()
             result[relative] = (stat.st_ino, stat.st_size, stat.st_mtime_ns)
     return result
@@ -170,12 +197,12 @@ def _carry(root, target, before):
             raise ValueError("A linked file cannot be moved by refinement")
         if not path.is_file() or rel in ("world.json", publication.FILENAME):
             continue
-        if rel in before and rel not in ("overrides.json", "lore_overrides.json", "presentation.json"):
+        if rel in before and rel != "lore_overrides.json":
             continue
         if classify_path(rel) == "derived_cache" or publication.on_demand_output(rel):
             continue
         dest = target / rel
-        if dest.exists() and rel != "presentation.json":
+        if dest.exists() and rel not in ("presentation.json", "overrides.json"):
             if not files_equal(path, dest):
                 raise ValueError(f"Preserving an edit to {rel} on Sketch")
             continue
@@ -183,8 +210,11 @@ def _carry(root, target, before):
         shutil.copy2(path, dest)
     # Keep the Library identity, the author's notes, and the entire revision
     # chain. Append the new tier as a child of the *latest* Sketch revision.
+    # Automatic names depend on the land. A name entered in Create is
+    # already part of both recipes. A later rename wins at the guard below.
     merged = {**fine, **manifest, "resolved_config": fine["resolved_config"],
-              "builds": fine.get("builds", []) + manifest.get("builds", [])}
+              "name": fine["name"], "creation_name_key": fine.get("creation_name_key"),
+              "builds": manifest.get("builds", []) + fine.get("builds", [])}
     atomic_write_json(str(target / "world.json"), merged)
     from .diff import snapshot_world
     snapshot_world(str(target), label="generation")
@@ -199,6 +229,8 @@ def _publish(run, target, before):
     previous = target.parent / "previous"
     with moving(root), document_lock(root):
         if run.stop.is_set() or not _same_build(run):
+            return
+        if (load_manifest(str(root)) or {}).get("name") != run.title:
             return
         current = _snapshot(root)
         if any(current.get(name) != stamp for name, stamp in before.items()):

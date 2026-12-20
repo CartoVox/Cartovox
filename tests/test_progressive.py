@@ -37,6 +37,7 @@ def test_stop_leaves_sketch_writable_and_rejects_a_late_finish(pair):
     run, target, before = pair
     run.progress(.51, 'climate')
     status = publication_work.status(run.root)
+    assert status['state'] == 'refining'
     assert status['refining'] == 'quick' and status['percent'] == 51
     assert publication_work.wait(run.root)
     assert publication_work.status(run.root, 'stop-refining')['stopping']
@@ -89,3 +90,66 @@ def test_failed_swap_restores_the_open_world(pair, monkeypatch):
     with pytest.raises(PermissionError):
         progressive._publish(run, target, before)
     assert publication.last_completed_build_id(run.root) == 'a' * 32
+
+
+def test_startup_recovers_only_a_missing_world_from_an_interrupted_swap(pair, monkeypatch):
+    run, _, _ = pair
+    stage = run.root.parent / '.refining-1234-local'
+    stage.mkdir()
+    previous = stage / 'previous'
+    run.root.rename(previous)
+    monkeypatch.setattr(progressive, 'process_alive', lambda pid: True)
+    progressive.recover(run.root.parent)
+    assert previous.exists()
+    monkeypatch.setattr(progressive, 'process_alive', lambda pid: False)
+    run.root.mkdir()
+    progressive.recover(run.root.parent)
+    assert previous.exists()
+    run.root.rmdir()
+    progressive.recover(run.root.parent)
+    assert publication.last_completed_build_id(run.root) == run.build
+
+
+def test_pending_brush_survives_the_handoff(pair):
+    run, target, before = pair
+    for path in (run.root, target):
+        manifest.atomic_write_json(str(path / 'overrides.json'), {'elevation_nudges': []})
+    before = progressive._snapshot(run.root)
+    brush = {'elevation_nudges': [{'lat': 12, 'lon': 99, 'delta_m': 1600}]}
+    manifest.atomic_write_json(str(run.root / 'overrides.json'), brush)
+    progressive._publish(run, target, before)
+    assert publication.last_completed_build_id(run.root) == 'b' * 32
+    assert manifest.read_json(str(run.root / 'overrides.json')) == brush
+
+
+def test_create_uses_the_pre_grid_recipe_only_for_the_live_studio_client(tmp_path):
+    from studio_routes.jobs import post_generate
+    from world.job_runners import compose_config, effective_grid
+    from world.stage_checkpoint import RecipePoint, CheckpointMiss
+
+    def capture(request):
+        jobs = []
+
+        def launch(task):
+            jobs.append(task)
+            return {}, 200
+
+        assert post_generate(dict(atlas=False, seed=7, **request), {
+            'worlds_root': lambda: str(tmp_path), 'launch': launch}).status == 200
+        return jobs[0]
+
+    assert capture({'tier': 'quick'}).refinement is None
+    assert capture({'tier': 'sketch', 'progressive': True}).refinement is None
+    for tier, width in [('quick', 720), ('full', 1440)]:
+        task = capture({'tier': tier, 'progressive': True})
+        sketch = task.runner.args[0]
+        assert sketch.refine_to == tier and not sketch.atlas
+        cfg, brief, _, preset = compose_config(sketch, str(tmp_path))
+        point = RecipePoint(cfg, brief, preset)
+        assert effective_grid(sketch, cfg)[0].width == 360
+        target = task.refinement
+        restored = point.resume(str(tmp_path), 7)[0]
+        assert effective_grid(target, restored)[0].width == width
+        assert restored == compose_config(target, str(tmp_path))[0]
+        with pytest.raises(CheckpointMiss):
+            point.resume(str(tmp_path), 8)
