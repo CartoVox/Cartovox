@@ -14,6 +14,71 @@ import numpy as np
 import pytest
 
 
+def _frozen(handle, *args, _boundary, _marker, _inner, **kwargs):
+    """Run in the spawned build child (8b114d9c4): stop at the boundary.
+
+    Studio's builds and rebuilds run in their own interpreter, so a patch in
+    the server never reaches them. This runs first in the child, installs the
+    boundary there, and when it is reached writes the child's pid to
+    ``_marker`` and waits until the server's death ends it.
+    """
+    def reached():
+        Path(_marker).write_text(str(os.getpid()))
+        threading.Event().wait()
+
+    if _boundary == "rebuild":
+        from world import publication
+        begin = publication.begin
+
+        def start_rebuild(directory):
+            begin(directory)
+            reached()
+
+        publication.begin = start_rebuild
+    elif _boundary == "continent":
+        from world import continent_generation, continent_tiles, continents
+        continents.TILE_CELLS = continent_tiles.TILE_CELLS = 48
+        continent_generation.worker_count = lambda _: 1
+        original_save = continent_generation._save
+
+        def keep_tile(directory, number, record):
+            original_save(directory, number, record)
+            if any(tile.get("digest") for tile in record["levels"]["standard"]["tiles"]):
+                reached()
+
+        continent_generation._save = keep_tile
+    return _inner(handle, *args, **kwargs)
+
+
+def _boundary_marker(root):
+    return Path(root) / "build-child-at-boundary"
+
+
+def _wait_for_child_at_boundary(root, seconds):
+    """The spawned child's pid once it stopped at the boundary, else None."""
+    import time
+    marker = _boundary_marker(root)
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if marker.exists() and marker.read_text().strip():
+            return int(marker.read_text())
+        time.sleep(0.1)
+    return None
+
+
+def _gone(pid, seconds=20):
+    """True once ``pid`` has exited (the child left with its server)."""
+    import time
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.1)
+    return False
+
+
 def _serve(root, boundary, events):
     os.environ["CARTOVOX_DATA_DIR"] = root
     import studio
@@ -36,29 +101,18 @@ def _serve(root, boundary, events):
         intercept(manifest, "campaigns.json")
     elif boundary == "export":
         intercept(scientific_export, "scientific_data_bundle.zip")
-    elif boundary == "rebuild":
-        from world import publication
-        begin = publication.begin
+    elif boundary in {"rebuild", "continent"}:
+        from world import build_process
+        if boundary == "continent":
+            from world import continent_tiles, continents
+            continents.TILE_CELLS = continent_tiles.TILE_CELLS = 48
+        build_init = build_process.BuildTask.__init__
 
-        def start_rebuild(directory):
-            begin(directory)
-            events.send("rebuild started")
-            threading.Event().wait()
+        def frozen_task(task, function, *args, **kwargs):
+            build_init(task, _frozen, *args, _boundary=boundary,
+                       _marker=str(_boundary_marker(root)), _inner=function, **kwargs)
 
-        publication.begin = start_rebuild
-    elif boundary == "continent":
-        from world import continent_generation, continent_tiles, continents
-        continents.TILE_CELLS = continent_tiles.TILE_CELLS = 48
-        continent_generation.worker_count = lambda _: 1
-        original_save = continent_generation._save
-
-        def keep_tile(directory, number, record):
-            original_save(directory, number, record)
-            if any(tile.get("digest") for tile in record["levels"]["standard"]["tiles"]):
-                events.send("tile saved")
-                threading.Event().wait()
-
-        continent_generation._save = keep_tile
+        build_process.BuildTask.__init__ = frozen_task
     elif boundary == "deep-time":
         from world.geologic_history import GeologicCycle
         run = GeologicCycle.run
@@ -210,7 +264,9 @@ def test_continent_survives_server_exit_and_reuses_the_finished_tile(tmp_path, m
     with _server(tmp_path, "continent") as server:
         status, started = _request(server, "continents/1/generate", {}, method="POST")
         assert status == 200, started
-        assert server[2].poll(90) and server[2].recv() == "tile saved"
+        child = _wait_for_child_at_boundary(tmp_path, 90)
+        assert child, "the build child never saved its first tile"
+    assert _gone(child), "the build child outlived the server"
     monkeypatch.setattr(continents, "TILE_CELLS", 48)
     monkeypatch.setattr(continent_tiles, "TILE_CELLS", 48)
     partial = continents.continent_record(str(world), 1)
@@ -247,7 +303,9 @@ def test_server_killed_during_rebuild_reopens_the_previous_world(tmp_path):
     with _server(tmp_path, "rebuild") as server:
         status, result = _request(server, "resimulate", {"rebuild_scope": "whole"}, method="POST")
         assert status == 200, result
-        assert server[2].poll(60) and server[2].recv() == "rebuild started"
+        child = _wait_for_child_at_boundary(tmp_path, 60)
+        assert child, "the rebuild child never began its publication"
+    assert _gone(child), "the rebuild child outlived the server"
     with _server(tmp_path) as recovered:
         assert _request(recovered, "campaigns")[0] == 200
         assert publication.verify(world)["verified"]
