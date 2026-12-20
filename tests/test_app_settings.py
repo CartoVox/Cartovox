@@ -141,6 +141,10 @@ STATE_OWNERSHIP = {
         "treated as a newcomer again, so the tutorials start from the top"),
     "cartovox.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
     "cartovox.libraryView.v1": ("library.js", CLEAR, ""),
+    "cartovox.compendium.v1:": (
+        "compendium-reading.js", RETAIN,
+        "Compendium reading state per world (recent pages, questions); no "
+        "journal text, chapter text or answers; harmless and world-scoped"),
     "cartovox.mapKeys.v1": ("atlas-command.js", CLEAR, ""),
     "cartovox.manuscriptSide.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptZoom.v1": ("manuscript-store.js", CLEAR, ""),

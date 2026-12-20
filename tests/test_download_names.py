@@ -334,6 +334,7 @@ COMPUTED_PAGE_NAMES = {
     ("shared-helpers.js", "downloadName(filename, blob?.type)"): "the helper itself",
     ("campaign.js", "playerAtlasName(campaign)"): "ends ' — player atlas.pdf'",
     ("library.js", "filename"): "card.id + '.png' or '.cartovox'",
+    ("empire-sim.js", "filename"): "downloadTextFile's callers pass names ending '.csv' (chronicle) or '.json' (history)",
     ("seasonal-plates-export.js", "record.zip_name"): "the export record's name, ending _seasonal_plates.zip",
     ("seasonal-plates-export.js", "record.gif_name"): "the export record's name, ending _seasonal_plates.gif",
     ("seasonal-plates-export.js", "(record.zip_name || 'seasonal_plates.zip').replace(/\\.zip$/i, '.json')"):
