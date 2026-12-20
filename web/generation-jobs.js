@@ -301,7 +301,10 @@
         : copy.destination === 'campaign' ? 'Download the player atlas from the campaign.'
         : 'Open the finished world in the Map workspace.';
       el.details.dataset.tip = 'Show the build steps, elapsed time and any warnings.';
-      el.dismiss.dataset.tip = 'Hide this message without deleting any saved work.';
+      el.dismiss.dataset.tip = job.status === 'completed' && !copy.file
+        && !['atlas', 'campaign'].includes(copy.destination)
+        ? 'Hide this completion message. Your world stays in the Library.'
+        : 'Hide this message without deleting any saved work.';
       // A queued job says what it waits behind and how long, not "0%".
       const waiting = presentation.queueText?.(job, formatting.duration) || null;
       // A finished job's last step often repeats its title ("Continent map

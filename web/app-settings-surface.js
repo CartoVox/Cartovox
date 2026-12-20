@@ -788,7 +788,7 @@
         ...(other ? [t('Other tools') + ' → ' + t(other.label)] : [])].join(' · ');
       set('remember-tabs', prefs.workspace.rememberWorkspaceTabs ? 'on' : 'off');
       set('surface', prefs.workspace.surface);
-      set('workspace-focus', prefs.workspace.focus);
+      context.AtlasWorkspaceFocus?.paintInterests(doc.getElementById('workspace-focus'), prefs.workspace.focus);
       set('title-sounds', prefs.workspace.titleSounds ? 'on' : 'off');
       set('sounds', prefs.workspace.sounds ? 'on' : 'off');
       set('undo-depth', prefs.workspace.undoDepth);
@@ -1363,7 +1363,9 @@
         'startup': () => ({ workspace: input.value === 'start'
           ? {titleScreen: true} : {titleScreen: false, startup: input.value} }),
         'surface': () => ({ workspace: { surface: input.value } }),
-        'workspace-focus': () => ({ workspace: { focus: input.value } }),
+        'workspace-focus': () => ({ workspace: {
+          focus: context.AtlasWorkspaceFocus.readInterests(doc.getElementById('workspace-focus')),
+        } }),
         'remember-tabs': () => ({
           workspace: { rememberWorkspaceTabs: input.value === 'on' } }),
         'title-sounds': () => ({ workspace: { titleSounds: input.value === 'on' } }),

@@ -139,7 +139,7 @@
     if (value === null) return t('Automatic');
     if (typeof value === 'boolean') return t(value ? 'On' : 'Off');
     if (typeof value === 'number') return String(value);
-    if (typeof value === 'string') return t(WORDS[value] || value);
+    if (typeof value === 'string') return t(WORDS[value] || settings.WORKSPACE_FOCUS_PAIRS[value] || value);
     return t('Custom choices');
   }
 
@@ -200,7 +200,9 @@
       return response.json();
     }
 
-    const comparison = (label, value) => t('{setting} → {value}', { setting: t(label), value: describe(value) });
+    const comparison = (label, before, after) => t('{setting} · {before} → {after}', {
+      setting: t(label), before: describe(before), after: describe(after),
+    });
 
     function review(profile, machine, imported) {
       if (dialog.open || !settingsStore()) return;
@@ -217,11 +219,13 @@
         if (section === 'defaults') {
           const rowsChanged = settings.defaultRows(fields).filter(row => keys.includes(row.group));
           if (rowsChanged.length) rows.push(t('Your defaults'));
-          for (const row of rowsChanged) rows.push(comparison(row.label, row.value));
+          const before = settings.defaultRows(current.defaults);
+          for (const row of rowsChanged) rows.push(comparison(row.label,
+            before.find(old => old.group === row.group && old.label === row.label)?.value ?? null, row.value));
         } else if (keys.length && section === 'creation') {
           rows.push(t('{section} · {count} choices', { section: t(SECTION_LABELS[section]), count: keys.length }));
         } else {
-          for (const key of keys.filter(key => key !== 'customise')) rows.push(comparison(FIELD_LABELS[key], fields[key]));
+          for (const key of keys.filter(key => key !== 'customise')) rows.push(comparison(FIELD_LABELS[key], current[section]?.[key], fields[key]));
         }
         if (keys.includes('customise')) {
           const {visibility, pins, firstViews} = fields.customise;
@@ -230,7 +234,7 @@
           }));
         }
       }
-      rows.push(...Object.entries(performancePatch).map(([key, value]) => comparison(FIELD_LABELS[key], value)));
+      rows.push(...Object.entries(performancePatch).map(([key, value]) => comparison(FIELD_LABELS[key], machine[key], value)));
       if (!machine && Object.keys(profile.performance).length) rows.push(t('Build settings apply in the desktop app.'));
       if (!rows.length) rows.push(t('This profile matches your settings.'));
       textList(changes, rows);

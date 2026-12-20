@@ -751,6 +751,9 @@ const titleScreenDomain = window.CartoVoxTitleScreen.create({
   document, window, localStorage, sessionStorage, switchTab,
   activeTab: () => document.querySelector('.tab-view.active')?.id.replace(/^tab-/, '') || 'archive',
   continueWorld: () => libraryDomain.continueSummary(),
+  refreshWorlds: () => libraryDomain.loadArchive(),
+  activeWorldName: () => state.activeWorldId && (state.activeWorldData?.name
+    || state.savedWorlds?.find(world => world.id === state.activeWorldId)?.name),
   activeWorldId: () => state.activeWorldId || null,
   openWorld: (worldId, control) => loadWorldIntoStudio(worldId, { control, fresh: true }),
   startCreate: async () => {

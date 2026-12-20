@@ -90,6 +90,7 @@ STATE_OWNERSHIP = {
     "cartovox.cityLight.v1": ("city-view.js", CLEAR, ""),
     "cartovox.empire_sim.prefs.v1": ("empire-sim.js", CLEAR, ""),
     "cartovox.polyhedralMapChoices.v1": ("map-exports.js", CLEAR, ""),
+    "cartovox.exportChoices.v1": ("map-export-guide.js", CLEAR, ""),
     "cartovox.hexcrawlChoices.v1": ("map-exports.js", CLEAR, ""),
     "cartovox.advancedGroup.v1": ("advanced-settings.js", CLEAR, ""),
     "cartovox.generationOptions": (
@@ -111,8 +112,8 @@ STATE_OWNERSHIP = {
         "tool counted and every explanation stands"),
     "cartovox.toolsShownOffered.v1": (
         "first-run-tour.js", CLEAR,
-        "whether the welcome's last panel has offered Tools shown "
-        "(Essentials or Everything). A preference reset is a request to be "
+        "whether the welcome has offered workspace interests "
+        "(Put first). A preference reset is a request to be "
         "treated as a newcomer again, so the next welcome offers it again"),
     "cartovox.focusTourOffered.v1": (
         "first-run-tour.js", CLEAR,
@@ -293,6 +294,8 @@ STATE_OWNERSHIP = {
         "drawing saved since in another window"),
     "fantasymap.activeWorldId": (
         "app-startup.js", RETAIN, "which world is open, not how the app looks"),
+    "cartovox.issueDraft.v1": (
+        "title-screen.js", RETAIN, "Unsent issue text belongs to the author."),
     "cartovox.titleWorld.v1": (
         "title-screen.js", RETAIN,
         "the last world's shape and the sheet the title screen showed it "

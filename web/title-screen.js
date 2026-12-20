@@ -89,6 +89,8 @@
     function select(item, focus = true) {
       if (!item) return;
       if (current !== item) {
+        byId('title-note-' + action(current))?.classList.remove('is-current');
+        byId('title-note-' + action(item))?.classList.add('is-current');
         current?.classList.remove('is-current');
         item.classList.add('is-current');
         current = item;
@@ -119,7 +121,7 @@
     function leave() {
       if (!shown()) return;
       try { session?.setItem(SEEN_KEY, '1'); } catch (_error) { /* shown again after a reload */ }
-      optionsDialog()?.close();
+      for (const dialog of screen.querySelectorAll('.title-options[open]')) dialog.close?.();
       emit('leave');
       if (screen.contains(doc.activeElement)) doc.activeElement.blur();
       root.setAttribute('data-title-screen', 'leaving');
@@ -147,7 +149,7 @@
       if (!current || current.hidden) select(items()[0]);
       else select(current);
       watchNavigation();
-      emit('show', summary);
+      emit('show', summary?.missing ? null : summary);
       loadArt();
       loadBackdrop();
     }
@@ -182,7 +184,9 @@
       const store = context.localStorage;
       if (!store) return;
       try {
-        if (record) store.setItem(WORLD_KEY, JSON.stringify(record));
+        if (record) store.setItem(WORLD_KEY, JSON.stringify({
+          ...record, name: context.activeWorldName?.() || (summary?.id === record.id ? summary.name : undefined),
+        }));
         else store.removeItem(WORLD_KEY);
       } catch (_error) { /* forgotten: the next launch corrects itself from the list */ }
     }
@@ -296,7 +300,108 @@
       win.requestAnimationFrame(() => win.requestAnimationFrame(() => { art.src = ART; }));
     }
 
+    const byId = id => doc.getElementById(id);
+    function renderWrite() {
+      const label = byId('title-write-label');
+      if (!label) return;
+      const name = context.activeWorldName?.();
+      label.textContent = name ? t('Write in {world}', {world:name}) : t('Write');
+      label.classList.toggle('has-world', Boolean(name));
+    }
+
+    // Accept only a directory the author picked. The server verifies its
+    // manifest independently and refuses to overwrite an existing folder.
+    async function locate(folder) {
+      const id = summary?.missing;
+      const files = Array.from(folder.files);
+      if (!id || !files.length) return;
+      folder.value = '';
+      const button = byId('title-locate');
+      const status = byId('title-locate-status');
+      const dialog = byId('title-missing');
+      button.disabled = true;
+      status.textContent = t('Checking the world folder…');
+      try {
+        const inventory = files.map(file => [file.webkitRelativePath.split('/').slice(1).join('/'), file.size]);
+        const manifest = files[inventory.findIndex(([name]) => name === 'world.json')];
+        if (!manifest || JSON.parse(await manifest.text()).id !== id) {
+          status.textContent = t('Choose the folder that contains this world’s world.json file.');
+          return;
+        }
+        const body = new Blob([JSON.stringify(inventory) + '\n', ...files]);
+        const response = await win.fetch('/api/project-backup/import', {
+          method:'POST', headers:{'X-CartoVox-Locate':id}, body,
+        });
+        if (!response.ok || (await response.json()).world_id !== id) throw Error();
+        await context.refreshWorlds();
+        if (summary?.missing !== id) return;
+        summary = context.continueWorld();
+        renderContinue();
+        if (!dialog.open || summary?.id !== id) return;
+        dialog.close();
+        await resume();
+      } catch (_) {
+        status.textContent = t('Could not restore this world. Check the folder and free space, then try again.');
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function setupOptions() {
+      const interests = byId('title-focus');
+      interests?.addEventListener('change', () => {
+        const focus = win.AtlasWorkspaceFocus.readInterests(interests);
+        context.preferences()?.set?.({workspace:{focus}});
+      });
+      const draft = byId('title-draft');
+      const send = byId('title-send');
+      const status = byId('title-draft-status');
+      const store = context.localStorage;
+      const DRAFT_KEY = 'cartovox.issueDraft.v1';
+      if (!draft) return;
+      const sync = () => { send.disabled = !draft.value.trim(); };
+      try { draft.value = store.getItem(DRAFT_KEY) || ''; } catch (_) { /* session only */ }
+      sync();
+      draft.addEventListener('input', () => {
+        sync();
+        status.textContent = '';
+        try {
+          if (draft.value) store.setItem(DRAFT_KEY, draft.value);
+          else store.removeItem(DRAFT_KEY);
+        } catch (_) { status.textContent = t('Draft available only in this window.'); }
+      });
+      byId('title-report').addEventListener('click', () => {
+        byId('title-issue').showModal();
+        draft.focus();
+      });
+      byId('title-clear-draft').addEventListener('click', () => {
+        draft.value = '';
+        draft.dispatchEvent(new win.Event('input'));
+        draft.focus();
+      });
+      send.addEventListener('click', async () => {
+        try {
+          await win.navigator.clipboard.writeText(draft.value);
+          status.textContent = t('Draft copied. Paste it in Discord and press Send there.');
+          screen.querySelector('[data-title-action="discord"]').click();
+        } catch (_) {
+          draft.select();
+          status.textContent = t('Copy the selected text and use Join Discord in Help.');
+        }
+      });
+      byId('title-browse').addEventListener('click', library);
+      byId('title-locate').addEventListener('click', () => byId('title-folder').click());
+      byId('title-folder').addEventListener('change', event => locate(event.target));
+      byId('title-startup').addEventListener('click', () => {
+        syncStartOption();
+        byId('title-settings').showModal();
+        byId('title-screen-start').focus();
+      });
+    }
+
+
     function renderContinue() {
+      renderWrite();
       const item = screen.querySelector('[data-title-action="continue"]');
       const note = doc.getElementById('title-continue-when');
       if (summary === undefined) {
@@ -304,7 +409,13 @@
         item.hidden = !context.localStorage?.getItem('fantasymap.activeWorldId');
         return;
       }
-      paintWorld(summary);
+      if (summary?.missing) {
+        const record = remembered();
+        summary.name = record?.id === summary.missing && record.name || summary.missing;
+        summary.saved = t('World not found');
+        setShape('globe');
+        root.style.setProperty('--title-world', 'none');
+      } else paintWorld(summary);
       item.hidden = !summary;
       if (summary) {
         doc.getElementById('title-continue-world').textContent = summary.name;
@@ -314,12 +425,19 @@
       } else if (current === item) {
         select(items()[0], screen.contains(doc.activeElement));
       }
-      emit('world', summary);
+      emit('world', summary?.missing ? null : summary);
     }
 
     async function resume() {
       if (summary === undefined) await libraryRead;
       if (!summary) { library(); return; }
+      if (summary.missing) {
+        byId('title-missing-name').textContent = summary.name;
+        byId('title-locate-status').textContent = '';
+        byId('title-missing').showModal();
+        byId('title-locate').focus();
+        return;
+      }
       // Opened from a world still open: back to it as it was left, in the
       // workspace it was left in (from the Library, its map).
       if (returnTo?.world && returnTo.world === summary.id && returnTo.world === context.activeWorldId?.()) {
@@ -352,9 +470,8 @@
       win.setTimeout(() => observer.disconnect(), 10000);
     }
 
-    const optionsDialog = () => doc.getElementById('title-help')?.open
-      ? doc.getElementById('title-help')
-      : doc.getElementById('title-settings')?.open ? doc.getElementById('title-settings') : null;
+    const optionsDialog = () => ['title-issue', 'title-missing', 'title-help', 'title-settings']
+      .map(byId).find(dialog => dialog?.open);
 
     function optionStops(dialog) {
       return [...dialog.querySelectorAll('a[href],button:not(:disabled),input,summary')]
@@ -415,12 +532,12 @@
       if (options) {
         if (event.key === 'Escape') {
           event.preventDefault();
-          const profiles = doc.getElementById('title-profiles');
-          if (profiles?.open) {
-            profiles.open = false;
-            profiles.querySelector('summary')?.focus();
+          const fold = options.querySelector('details[open]');
+          if (fold) {
+            fold.open = false;
+            fold.querySelector('summary')?.focus();
           } else options.close();
-        } else if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+        } else if (!target.matches('textarea, select') && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
           event.preventDefault();
           move(event.key === 'ArrowDown' ? 1 : -1);
         }
@@ -443,7 +560,7 @@
       else if (event.key === 'Tab') {
         // The Library beneath is hidden: Tab goes round the title screen.
         const stops = [...screen.querySelectorAll('.title-item, input, button, #title-profiles summary, #title-planet[tabindex="0"]')]
-          .filter(node => !node.hidden && node.getClientRects().length);
+          .filter(node => !node.hidden && !node.disabled && node.getClientRects().length);
         const edge = event.shiftKey ? 0 : stops.length - 1;
         const at = stops.indexOf(target);
         if (at >= 0 && at !== edge) return;
@@ -498,7 +615,13 @@
     function syncStartOption() {
       const box = doc.getElementById('title-screen-start');
       const prefs = context.preferences()?.get?.();
-      if (box && prefs) box.checked = prefs.workspace.titleScreen !== false;
+      if (box && prefs) {
+        box.checked = prefs.workspace.titleScreen !== false;
+        const destination = {create:'Create', resume:'Resume last', library:'Library'}[prefs.workspace.startup];
+        byId('title-start-destination').textContent = t('Without the start screen, CartoVox opens on {destination}.',
+          {destination:t(destination || 'Library')});
+      }
+      if (prefs) win.AtlasWorkspaceFocus?.paintInterests(byId('title-focus'), prefs.workspace.focus);
       const sounds = doc.getElementById('title-screen-sounds');
       if (sounds && prefs) sounds.checked = Boolean(prefs.workspace.titleSounds);
     }
@@ -534,13 +657,14 @@
       try {
         if (news && tour) news.hidden = context.localStorage?.getItem(tour.WHATS_NEW_KEY) === tour.WHATS_NEW_EDITION;
       } catch (_error) { /* With storage blocked the release remains accessible. */ }
+      setupOptions();
       watchLibrary();
-      win.addEventListener('cartovox:world-opened', noteOpened);
+      win.addEventListener('cartovox:world-opened', () => { noteOpened(); renderWrite(); });
       // Continue's saved line is written in the language of the moment it
       // was read (its data-i18n is removed for the date): a language chosen
       // from the title's own Settings door left it in the old one.
       win.addEventListener('atlas:interface-language-changed', () => {
-        if (!summary) return;
+        syncStartOption();
         summary = context.continueWorld();
         renderContinue();
       });
@@ -605,7 +729,7 @@
       move: step => { settle(); move(step); },
       activate: () => { settle(); (optionsDialog() ? doc.activeElement : current)?.click(); },
       back: () => optionsDialog() ? optionsDialog().close() : library(),
-      world: () => summary,
+      world: () => summary?.missing ? null : summary,
       on: hook => hooks.add(hook),
       ensurePlanet: () => context.ensurePlanet(),
       ensureScripts: group => context.ensureScripts?.(group),

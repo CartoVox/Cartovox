@@ -272,67 +272,50 @@ def test_starting_your_own_world_closes_it_and_hands_over():
     assert result == {"ownWorldCalls": 1, "open": False, "seen": "0.8.4"}
 
 
-TOOLS_SHOWN_EXTRA = """
-        const radios = [{ value: 'essentials', checked: false },
-                        { value: 'everything', checked: false }];
-        nodes['tour-tools-shown'] = node('tour-tools-shown');
-        nodes['tour-tools-shown'].querySelectorAll = () => radios;
-        const chosen = [];
-        const offering = tour.create({ document, storage,
-          toolsShown: () => 'everything',
-          chooseToolsShown: value => chosen.push(value) });
+def test_tool_volume_lives_in_workspace_settings():
+    settings = (WEB / "app-settings.html").read_text()
+    assert 'id="tour-tools-shown"' not in INDEX
+    assert 'data-i18n="How many tools?"' in settings
+    for mode in ("essentials", "everything"):
+        assert f'name="surface" value="{mode}"' in settings
+
+
+FOCUS_EXTRA = """
+    const focused = [];
+    const focus = require('./web/workspace-focus.js');
+    const choices = ['novelist', 'gm', 'cartographer', 'worldbuilder'].map(value => ({ value }));
+    const group = nodes['tour-focus'] = node('tour-focus');
+    nodes['tour-focus-row'] = node('tour-focus-row');
+    const preview = {};
+    group.querySelector = () => preview;
+    group.querySelectorAll = selector => selector === 'input' ? choices : choices.filter(item => item.checked);
+    const offering = tour.create({ document, storage, AtlasWorkspaceFocus:focus,
+      focus: () => 'everything', chooseFocus: value => focused.push(value) });
+    function choose(value) {
+      for (const item of choices) item.checked = value.split('+').includes(item.value);
+      nodes['title-welcome'].fire('change', { target: { name: 'tour-focus' } });
+    }
 """
 
 
-def test_the_welcome_offers_tools_shown_once_and_it_is_a_choice_not_a_step():
-    """Design audit 2026-10-01: offer Essentials at first use, beside (never
-    instead of) the ways forward; answering is the preference itself;
-    leaving it is Everything; and a later version's welcome does not ask
-    again."""
-    result = _run("""
-      offering.init();
-      offering.offer('0.9.6');
-      const box = nodes['tour-tools-shown'];
-      const shown = !box.classList.contains('hidden');
-      const checked = radios.filter(radio => radio.checked).map(radio => radio.value);
-      nodes['title-welcome'].fire('change', { target: {
-        name: 'tour-tools-shown', value: 'essentials', checked: true } });
-      offering.setOpen(false);
-      offering.offer('0.9.7');
-      const again = !box.classList.contains('hidden');
-      process.stdout.write(JSON.stringify({ shown, checked, chosen, again,
-        offered: records.get(tour.TOOLS_OFFERED_KEY) }));
-    """, extra=TOOLS_SHOWN_EXTRA)
-    assert result == {"shown": True, "checked": ["everything"], "chosen": ["essentials"],
-                      "again": False, "offered": "true"}
-
-
-FOCUS_EXTRA = TOOLS_SHOWN_EXTRA.replace(
-    "chooseToolsShown: value => chosen.push(value) });",
-    """chooseToolsShown: value => chosen.push(value),
-          focus: () => 'everything', chooseFocus: value => focused.push(value) });""").replace(
-    "const chosen = [];", """const chosen = [];
-        const focused = [];
-        nodes['tour-focus-row'] = node('tour-focus-row');
-        nodes['tour-focus'] = node('tour-focus');""")
-
-
 def test_the_welcome_asks_what_to_put_first_under_the_same_once_only_offer():
-    """Owner idea #15: the workspace focus is asked beside Tools shown,
+    """The optional workspace focus
     starts on Everything, and is the preference itself when answered."""
     result = _run("""
       offering.init();
       offering.offer('1.0.2');
       const row = nodes['tour-focus-row'];
       const shown = !row.classList.contains('hidden');
-      const start = nodes['tour-focus'].value;
-      nodes['title-welcome'].fire('change', { target: { name: 'tour-focus', value: 'gm' } });
+      const start = focus.readInterests(group);
+      choose('gm');
+      choose('novelist+gm');
+      const disabled = choices.filter(item => item.disabled).map(item => item.value);
       offering.setOpen(false);
       offering.offer('1.0.3');
-      process.stdout.write(JSON.stringify({ shown, start, focused, chosen,
+      process.stdout.write(JSON.stringify({ shown, start, focused, disabled,
         again: !row.classList.contains('hidden') }));
     """, extra=FOCUS_EXTRA)
-    assert result == {"shown": True, "start": "everything", "focused": ["gm"], "chosen": [],
+    assert result == {"shown": True, "start": "everything", "focused": ["gm", "novelist+gm"], "disabled": ["cartographer", "worldbuilder"],
                       "again": False}
 
 
@@ -347,11 +330,11 @@ def test_putting_a_focus_first_offers_its_minute_tour_once():
       offering.offer('1.0.2');
       const button = nodes['tour-focus-tour'];
       const before = !button.classList.contains('hidden');
-      nodes['title-welcome'].fire('change', { target: { name: 'tour-focus', value: 'novelist' } });
+      choose('novelist');
       const offered = !button.classList.contains('hidden');
-      nodes['title-welcome'].fire('change', { target: { name: 'tour-focus', value: 'everything' } });
+      choose('everything');
       const everything = !button.classList.contains('hidden');
-      nodes['title-welcome'].fire('change', { target: { name: 'tour-focus', value: 'gm' } });
+      choose('gm');
       const back = !button.classList.contains('hidden');
       offering.setOpen(false);
       const closed = !button.classList.contains('hidden');
@@ -364,11 +347,12 @@ def test_putting_a_focus_first_offers_its_minute_tour_once():
 
 def test_a_welcome_without_the_preferences_store_never_offers_it():
     result = _run("""
-      nodes['tour-tools-shown'] = node('tour-tools-shown');
+      nodes['tour-focus-row'] = node('tour-focus-row');
+      nodes['tour-focus'] = node('tour-focus');
       controller.init();
       controller.offer('0.9.6');
       process.stdout.write(JSON.stringify({
-        hidden: nodes['tour-tools-shown'].classList.contains('hidden'),
+        hidden: nodes['tour-focus-row'].classList.contains('hidden'),
         offered: records.get(tour.TOOLS_OFFERED_KEY) ?? null }));
     """)
     assert result == {"hidden": True, "offered": None}

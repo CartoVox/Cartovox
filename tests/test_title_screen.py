@@ -284,13 +284,13 @@ def test_a_large_screen_asks_for_the_sharper_picture_and_remembers_the_shape():
     # A world opened from the Library is remembered by its shape.
     seen = _return_to_start(False, {"shape": "disc", "sheet": "/api/worlds/w1/region-world/picture"},
                             stored={}, opened="w1")
-    assert seen["stored"] == {"id": "w1", "shape": "disc", "sheet": "/api/worlds/w1/region-world/picture"}
+    assert seen["stored"] == {"id": "w1", "name": "Skirfell", "shape": "disc", "sheet": "/api/worlds/w1/region-world/picture"}
     seen = _return_to_start(False, {"shape": "region", "sheet": ""}, stored={}, opened="w1")
-    assert seen["stored"] == {"id": "w1", "shape": "region"}
+    assert seen["stored"] == {"id": "w1", "name": "Skirfell", "shape": "region"}
     # A globe is remembered as one; no world to resume forgets it.
     seen = _return_to_start(True, {"shape": "globe", "map": "/api/worlds/w1/file/01_relief.png?globe=1"},
                             stored={TITLE_KEY: last})
-    assert seen["stored"] == {"id": "w1", "shape": "globe"}
+    assert seen["stored"] == {"id": "w1", "shape": "globe", "name": "Skirfell"}
     library = (WEB / "app-library.js").read_text(encoding="utf-8")
     assert "new CustomEvent('cartovox:world-opened'" in library
 

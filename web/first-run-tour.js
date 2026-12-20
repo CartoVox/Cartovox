@@ -52,9 +52,7 @@
     }
 
     const SEEN_KEY = 'cartovox.tourSeenVersion.v1';
-    /* Whether the last panel has offered Tools shown (Essentials or
-       Everything). Offered once, ever: a later version's welcome does not
-       ask again, because the answer is already in Layout. */
+    // Retain the existing once-only welcome preference for returning authors.
     const TOOLS_OFFERED_KEY = 'cartovox.toolsShownOffered.v1';
     /* Whether the welcome has offered the minute's tour of the focus just
        put first (guided-tutorial.js, its focus tours). Offered once, ever:
@@ -149,11 +147,6 @@
          gone (turned off, or left before the version was known): the card
          lives there and nowhere else. */
       const showTitle = context.showTitle || (() => {});
-      /* Tools shown is the preferences record's; the welcome only reads and
-         writes it through these. Without them the offer is never made. */
-      const toolsShown = context.toolsShown || null;
-      const chooseToolsShown = context.chooseToolsShown || null;
-      // The workspace focus is asked beside it, under the same offer.
       const focusShown = context.focus || null;
       const chooseFocus = context.chooseFocus || null;
       const request = context.fetch
@@ -294,7 +287,7 @@
             mark.style.top = `${(asked.fy * 100).toFixed(2)}%`;
           }
         }
-        renderToolsShown();
+        renderFocus();
       }
 
       /* The map fills its frame by `object-fit: cover`; a click is read
@@ -313,31 +306,18 @@
         return { fx, fy };
       }
 
-      /* The welcome asks how much of CartoVox to show, once. It is a
-         choice, not a step: the three ways on work without it, and leaving
-         it leaves Everything. */
-      function renderToolsShown() {
-        const box = node('tour-tools-shown');
-        if (!box) return;
-        const showing = open && offering;
-        box.classList.toggle('hidden', !showing);
-        if (!showing) { renderFocus(); return; }
-        markOffered();
-        const current = typeof toolsShown === 'function' ? toolsShown() : 'everything';
-        for (const input of box.querySelectorAll?.('input[name="tour-tools-shown"]') || []) {
-          input.checked = input.value === current;
-        }
-        renderFocus();
-      }
-
       function renderFocus() {
         const row = node('tour-focus-row');
-        const select = node('tour-focus');
-        if (!row || !select) return;
+        const group = node('tour-focus');
+        if (!row || !group) return;
         const showing = open && offering && typeof chooseFocus === 'function';
         row.classList.toggle('hidden', !showing);
-        if (showing) select.value = typeof focusShown === 'function' ? focusShown() : 'everything';
-        renderFocusTour(showing ? select.value : 'everything');
+        const focus = showing ? focusShown?.() || 'everything' : 'everything';
+        if (showing) {
+          markOffered();
+          win.AtlasWorkspaceFocus?.paintInterests(group, focus);
+        }
+        renderFocusTour(focus);
       }
 
       /* Right after a focus other than Everything is put first, the welcome
@@ -406,7 +386,7 @@
         if (open) {
           root?.setAttribute?.(WELCOME_ATTRIBUTE, 'shown');
           asked = null;
-          offering = typeof chooseToolsShown === 'function' && !hasOffered();
+          offering = typeof chooseFocus === 'function' && !hasOffered();
           if (!titleShown()) showTitle();
           loadWhy();
           render();
@@ -486,13 +466,12 @@
         card.addEventListener('keydown', () => { touched = true; });
         card.addEventListener('change', event => {
           const input = event.target;
-          if (input?.name === 'tour-focus') {
-            chooseFocus?.(input.value);
-            renderFocusTour(input.value);
-            return;
-          }
-          if (input?.name !== 'tour-tools-shown' || !input.checked) return;
-          chooseToolsShown?.(input.value);
+          if (input?.name !== 'tour-focus') return;
+          const group = node('tour-focus');
+          const focus = win.AtlasWorkspaceFocus.readInterests(group);
+          chooseFocus?.(focus);
+          win.AtlasWorkspaceFocus.paintInterests(group, focus);
+          renderFocusTour(focus);
         });
         card.addEventListener('click', event => {
           const pick = event.target?.closest?.('[data-tour-why-pick]');
@@ -531,7 +510,7 @@
            already, and fetches its readings now. */
         if (cardShown() && titleShown()) {
           open = true;
-          offering = typeof chooseToolsShown === 'function' && !hasOffered();
+          offering = typeof chooseFocus === 'function' && !hasOffered();
           loadWhy();
         } else if (cardShown()) {
           // The title screen left before this script ran: seen.

@@ -106,6 +106,29 @@
         .sort((a, b) => rank(a.id) - rank(b.id) || a.index - b.index).map(row => row.id);
     }
 
+    // The four interests use the same canonical IDs as saved profiles.
+    // Checkbox order is stable even when the second interest was chosen first.
+    function readInterests(group) {
+      const checked = [...group.querySelectorAll('input:checked')].map(input => input.value);
+      return normalize(checked.slice(0, 2).join('+'));
+    }
+
+    function paintInterests(group, value) {
+      if (!group) return;
+      const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t(key, values) ?? key;
+      const selected = normalize(value).split('+');
+      for (const input of group.querySelectorAll('input')) {
+        input.checked = selected.includes(input.value);
+        input.disabled = !input.checked && selected.length >= 2;
+      }
+      const names = {studio:'Map', atlas:'Atlas', travel:'Travel', campaign:'Campaign', scenes:'Scene Studio',
+        dossier:'Compendium', manuscript:'Manuscript', chronicle:'Chronicle'};
+      const first = ids => order(ids, value, 'rail').slice(0, 2).map(id => t(names[id])).join(', ');
+      group.querySelector('[role="status"]').textContent = t('First tabs', {}) + ' · '
+        + t('World') + ' — ' + first(['studio','atlas','travel','campaign','scenes'])
+        + ' · ' + t('Write') + ' — ' + first(['chronicle','dossier','manuscript']);
+    }
+
     /** The first lead section of `workspace` that `exists`, or '' to keep
         the workspace's own landing. */
     function landing(focus, workspace, exists = () => true) {
@@ -163,8 +186,7 @@
         arrange([...doc.querySelectorAll?.('.campaign-editor-body > .campaign-disclosure') || []],
           panel => place('panels', panel.dataset.focusPanel || panel.id));
         arrange([...doc.querySelectorAll?.('#export-dropdown-menu .export-intents > details.export-intent') || []],
-          card => Math.min(...[...card.querySelectorAll('[data-export-format]')]
-            .map(item => place('exports', item.getAttribute('data-export-format')))));
+          card => Math.min(...(card.dataset.formats || '').split(' ').map(id => place('exports', 'btn-dl-' + id))));
       }
 
       function paint() {
@@ -224,7 +246,7 @@
     }
 
     const api = {
-      create, normalize, plan, lead, order, landing, favours,
+      create, normalize, plan, lead, order, landing, favours, readInterests, paintInterests,
       FOCI, choices, DEFAULT_FOCUS, PLANS, CHANGE_EVENT, LANDING_WORKSPACES, instance: null,
     };
     if (typeof document !== 'undefined' && typeof window !== 'undefined') {

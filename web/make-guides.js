@@ -83,7 +83,7 @@
       const chosen = guide.routes?.find(row => row.id === route) || guide.routes?.[0] || null;
       node('world').textContent = (world && state.activeWorldData?.name) || t('Start with a saved world');
       node('prerequisite').hidden = Boolean(world);
-      node('intro').textContent = t(chosen ? chosen.note : guide.note);
+      node('intro').textContent = [t('Guides for a book, a game or a finished map.'), t(chosen ? chosen.note : guide.note)].join(' ');
       for (const button of node('choices').querySelectorAll('[data-make-guide]')) {
         button.setAttribute('aria-pressed', String(button.dataset.makeGuide === selected));
       }

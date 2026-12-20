@@ -166,9 +166,10 @@ def test_the_focus_is_a_field_of_the_preferences_record_beside_tools_shown():
 
 def test_the_focus_is_offered_in_settings_the_welcome_and_the_palette():
     markup = (WEB / "app-settings.html").read_text(encoding="utf-8")
-    for value in ("everything", "novelist", "gm", "cartographer", "worldbuilder"):
+    for value in ("novelist", "gm", "cartographer", "worldbuilder"):
         assert f'name="workspace-focus" value="{value}"' in markup
-        assert f'<option value="{value}"' in INDEX
+        assert f'name="tour-focus" value="{value}"' in INDEX
+        assert f'name="title-focus" value="{value}"' in INDEX
     assert 'id="tour-focus-row"' in INDEX
     actions = (WEB / "command-actions.js").read_text(encoding="utf-8")
     for value in ("everything", "novelist", "gm", "cartographer", "worldbuilder"):

@@ -422,7 +422,7 @@
             </fieldset>
 
             <fieldset class="settings-field">
-              <legend data-i18n="Tools shown">Tools shown</legend>
+              <legend data-i18n="How many tools?">How many tools?</legend>
               <p class="settings-hint" data-i18n-html="Essentials tucks the specialist labs and analytical maps behind {c1}. Every map is still made.">Essentials tucks the specialist labs and
                 analytical maps behind <em data-i18n="More">More</em>. Every map is still made.</p>
               <div class="settings-options">
@@ -434,42 +434,14 @@
                 </label>
               </div>
               <h4 class="settings-subhead" data-i18n="Workspace focus">Workspace focus</h4>
-              <p class="settings-hint" data-i18n="Puts one kind of work first: its tools, exports and sections lead, and the rest wait behind Other tools. Nothing is hidden or turned off.">Puts one kind of work first: its tools, exports and sections lead, and the rest wait behind Other tools. Nothing is hidden or turned off.</p>
-              <div class="settings-options">
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="everything"><span data-i18n="Everything">Everything</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="novelist"><span data-i18n="Novelist">Novelist</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="gm"><span data-i18n="Game master">Game master</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="cartographer"><span data-i18n="Cartographer">Cartographer</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="worldbuilder"><span data-i18n="Worldbuilder">Worldbuilder</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="novelist+gm"><span data-i18n="Novelist + Game master">Novelist + Game master</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="novelist+cartographer"><span data-i18n="Novelist + Cartographer">Novelist + Cartographer</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="novelist+worldbuilder"><span data-i18n="Novelist + Worldbuilder">Novelist + Worldbuilder</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="gm+cartographer"><span data-i18n="Game master + Cartographer">Game master + Cartographer</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="gm+worldbuilder"><span data-i18n="Game master + Worldbuilder">Game master + Worldbuilder</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="workspace-focus" value="cartographer+worldbuilder"><span data-i18n="Cartographer + Worldbuilder">Cartographer + Worldbuilder</span>
-                </label>
-              </div>
+          <div id="workspace-focus" class="interest-choices settings-options">
+            <p data-keep-note data-i18n="Choose up to two interests.">Choose up to two interests.</p>
+            <label class="settings-option"><input type="checkbox" name="workspace-focus" value="novelist"><span data-i18n="Writing a book">Writing a book</span></label>
+            <label class="settings-option"><input type="checkbox" name="workspace-focus" value="gm"><span data-i18n="Running games">Running games</span></label>
+            <label class="settings-option"><input type="checkbox" name="workspace-focus" value="cartographer"><span data-i18n="Making maps">Making maps</span></label>
+            <label class="settings-option"><input type="checkbox" name="workspace-focus" value="worldbuilder"><span data-i18n="Worldbuilding">Worldbuilding</span></label>
+            <p role="status" data-keep-note></p>
+          </div>
               <p id="settings-tool-preview" role="status" class="settings-hint" data-keep-note></p>
             </fieldset>
 

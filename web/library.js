@@ -499,12 +499,19 @@
        had open, else the one most recently saved. A run still generating has
        nothing to resume yet, nor has a disc or region whose map is still
        being built: it waits on its card, saying so. */
+    function lastWorldId() {
+      if (state.activeWorldId) return state.activeWorldId;
+      try {
+        const saved = globalThis.localStorage?.getItem?.('fantasymap.activeWorldId');
+        return saved && (globalThis.AtlasWorldFolder?.current(saved) || saved);
+      } catch (_) { return null; }
+    }
+
     function continueWorld(worlds) {
       const usable = (worlds || []).filter(w => !isPending(w) && w.ready && !w.archived && !mapUnbuilt(w));
       if (!usable.length) return null;
-      let stored = null;
-      try { stored = globalThis.localStorage?.getItem?.('fantasymap.activeWorldId') || null; } catch (_error) { stored = null; }
-      const wanted = state.activeWorldId || stored;
+      const wanted = lastWorldId();
+      if (wanted && !worlds.some(world => world.id === wanted)) return null;
       // A previous version an update kept is never what to resume unless
       // the author opened it last.
       const current = usable.filter(w => !w.kept_version);
@@ -682,6 +689,8 @@
     }
 
     function continueSummary() {
+      const wanted = lastWorldId();
+      if (wanted && !(state.savedWorlds || []).some(world => world.id === wanted)) return {missing:wanted};
       const world = continueWorld(state.savedWorlds);
       if (!world) return null;
       const saved = when(lastActivity(world));

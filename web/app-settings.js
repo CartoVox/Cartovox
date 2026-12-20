@@ -868,6 +868,7 @@
       'cartovox.cityLight.v1',
       'cartovox.empire_sim.prefs.v1',
       'cartovox.polyhedralMapChoices.v1',
+      'cartovox.exportChoices.v1',
       'cartovox.hexcrawlChoices.v1',
       'cartovox.worldPlanetVisible',
       'cartovox.worldPlanetFolded',

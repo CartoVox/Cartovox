@@ -15,9 +15,9 @@
   inset: 0;
   z-index: 180;
   display: grid;
-  /* 42vw keeps the longest English item, Discord · Report a bug, on one
+  /* Give the numbered commands and their explanations room on one
      line in a 1280 px window (it broke before BUG at 40vw). */
-  grid-template-columns: minmax(0, clamp(360px, 42vw, 860px)) minmax(0, 1fr);
+  grid-template-columns: minmax(0, clamp(360px, 47vw, 860px)) minmax(0, 1fr);
   /* The wordmark and the menu sit together in the middle of the left
      column; the foot runs along the bottom. */
   grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr) auto;
@@ -455,6 +455,8 @@
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+  min-height: var(--control-h);
+  overflow-wrap: anywhere;
   counter-increment: title-item;
   animation: title-enter 640ms cubic-bezier(.16, .8, .24, 1) both;
   transition: background-color 220ms ease, color 160ms ease;
@@ -505,13 +507,25 @@
   text-wrap: balance;
   transition: color 160ms ease, transform 220ms cubic-bezier(.2, .7, .2, 1);
 }
+/* All captions share one track. The longest translation sizes it, so
+   the menu stays still under the pointer even with large text. */
+.title-explanations {
+  display: grid;
+  margin-inline: calc(3em + var(--space-5)) var(--space-3);
+  align-content: start;
+}
+.title-explanations .title-item-note {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  min-height: 2.8em;
+}
+.title-explanations .is-current { visibility: visible; }
+.title-continue .title-item-note { grid-column: 2; }
 .title-item-note {
-  grid-column: 2;
-  display: none;
   margin-top: var(--space-1);
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: clamp(var(--text-xs), .62vw, var(--text-md));
+  font-size: clamp(var(--text-sm), .62vw, var(--text-md));
   letter-spacing: .04em;
   line-height: 1.4;
 }
@@ -529,7 +543,7 @@
 }
 .title-item:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: calc(-1 * var(--focus-width)); }
 /* The highlight is the focus mark when it is on the focused item. */
-.title-item.is-current:focus-visible { outline: none; }
+#title-write-label.has-world { font-size: clamp(var(--text-lg), 1.45vw, var(--text-4xl)); }
 /* Continue is the one with a world in it: its name, and when it was saved. */
 .title-continue .title-item-label { font-size: clamp(var(--text-5xl), 2vw, var(--text-6xl)); }
 .title-item[aria-busy="true"] { cursor: progress; }
@@ -685,7 +699,26 @@
 }
 .title-start-option { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 .title-start-option input { margin: 0; accent-color: var(--accent); }
-.title-version { font-family: var(--mono); font-size: var(--text-xs); letter-spacing: .08em; }
+/* The picture belongs to the live globe. Keep a direct pointer path
+   between them and keep the action in the keyboard tab order. */
+#title-postcard {
+  position: absolute;
+  z-index: 2;
+  top: min(calc(50% + min(38vh, 23vw)), calc(100% - 96px));
+  right: max(4vw, calc(50vw - 700px));
+  min-height: var(--control-h);
+  background: var(--bg-panel);
+  font: 500 var(--text-base)/1.4 var(--sans);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease 380ms;
+}
+.title-stage:is(:hover, :focus-within) #title-postcard,
+#title-postcard:is(:hover, :focus-visible, [aria-busy="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
 .title-postcard {
   display: inline-flex;
   align-items: center;
@@ -1170,6 +1203,12 @@
 .title-options > header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); }
 .title-options h2 { margin: 0; font-size: var(--text-xl); }
 .title-options-list { display: grid; gap: var(--space-2); }
+.title-options-list :is(p, strong) { overflow-wrap: anywhere; margin: 0; }
+.title-options-list p { font: var(--text-base)/1.5 var(--sans); color: var(--ink-2); }
+.title-options-list p:empty { display: none; }
+.title-options-list textarea { width: 100%; resize: vertical; font: inherit; }
+#title-screen .title-options-list > .btn { min-width: 0; }
+#title-screen :is(.title-chip,.title-close) { min-height: var(--control-h); }
 .title-options-list > :is(.btn, label), .title-options summary {
   justify-content: flex-start; text-align: start; padding: var(--space-2) var(--space-3);
   white-space: normal; height: auto; min-height: 36px;
@@ -1181,4 +1220,18 @@
 
 #title-screen .title-chip-new[hidden],
 :root[data-title-updated] #title-screen .title-chip-new { display: none; }
+}
+
+@layer overrides {
+  :is(#title-screen, #app-settings) .interest-choices {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2);
+  }
+  .interest-choices p { grid-column: 1 / -1; margin: 0; color: var(--ink-2); }
+  .interest-choices label {
+    display: flex; gap: var(--space-2); align-items: center; min-height: var(--control-h);
+    font: 500 var(--text-base)/1.4 var(--sans); overflow-wrap: anywhere;
+  }
+  .interest-choices input { accent-color: var(--accent); }
+  #title-screen .title-welcome-focus summary { min-height: var(--control-h); cursor: pointer; }
+  #title-screen .title-welcome-focus-tour { min-height: var(--control-h); font-size: var(--text-base); }
 }

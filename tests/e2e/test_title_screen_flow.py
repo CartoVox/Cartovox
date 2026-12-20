@@ -64,8 +64,8 @@ def test_the_menu_is_driven_from_the_keyboard_and_esc_goes_to_the_library(atlas_
     # A key finishes the entrance at once.
     expect(page.locator("#title-screen")).to_have_class(re.compile(r"\bis-settled\b"))
     # The highlighted item says what it opens; the others keep quiet.
-    expect(page.locator('[data-title-action="new"] .title-item-note')).to_be_visible()
-    expect(page.locator('[data-title-action="library"] .title-item-note')).to_be_hidden()
+    expect(page.locator('#title-note-new')).to_be_visible()
+    expect(page.locator('#title-note-library')).to_be_hidden()
     page.keyboard.press("ArrowDown")
     assert focused(page) == "library"
     page.keyboard.press("ArrowUp")

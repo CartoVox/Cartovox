@@ -608,6 +608,8 @@
     }
 
     function tipTarget(node) {
+      // Start already reserves a caption for the highlighted command.
+      if (node?.closest?.('.title-menu .title-item')) return null;
       if (!node || node.nodeType !== 1) return null;
       // A newly inserted control can receive hover or focus before the batched
       // scan. Convert titles on this path before deciding which element owns the tip.

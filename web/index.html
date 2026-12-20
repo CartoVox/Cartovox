@@ -526,7 +526,7 @@
       </h1>
       <p class="title-tagline" data-i18n="simulated worlds, drawn by hand">simulated worlds, drawn by hand</p>
       <!-- The close every panel has, in the corner: to the Library, as Esc. -->
-      <button type="button" class="title-close" hidden data-panel-close aria-label="Close title screen" data-i18n-attrs="title aria-label" title="Browse and reopen your saved worlds.">×</button>
+      <button type="button" class="title-close" hidden data-panel-close aria-label="Open Library" data-i18n-attrs="title aria-label" title="Open Library">×</button>
     </header>
     <div class="title-stage">
       <div class="title-stars"></div>
@@ -542,6 +542,9 @@
         <!-- A ringworld's band, turning over its sheet (title-ring.js). -->
         <canvas id="title-ring-canvas"></canvas>
       </div>
+        <button type="button" class="title-postcard" id="title-postcard" hidden
+                data-tip="The planet as it turns behind the menu, at 4K on a starfield" data-i18n-attrs="data-tip"><svg class="icon"
+                aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Save planet picture">Save planet picture</span></button>
       <div class="title-veil"></div>
     </div>
     <div id="title-dive-target" class="title-dive-target" role="group" hidden
@@ -557,44 +560,46 @@
     </div>
     <div class="title-column">
       <nav class="title-menu" aria-label="Main menu" data-i18n-attrs="aria-label">
-        <button type="button" class="title-item title-continue" data-title-action="continue" hidden data-i18n-attrs="title" title="Reopen your most recent world.">
+        <button type="button" class="title-item title-continue" data-title-action="continue" hidden>
           <span class="title-item-label" data-i18n="Continue">Continue</span>
           <span class="title-continue-world" id="title-continue-world" data-i18n-ignore></span>
           <span class="title-item-note" id="title-continue-when" role="status" data-i18n="Opening the library…">Opening the library…</span>
         </button>
-        <button type="button" class="title-item" data-title-action="new" data-open-workspace="create" data-i18n-attrs="title" title="Generate, import or draw a world.">
+        <button type="button" class="title-item" data-title-action="new" aria-describedby="title-note-new" data-open-workspace="create">
           <span class="title-item-label" data-i18n="New world">New world</span>
-          <span class="title-item-note" data-i18n="Generate, import or draw a world.">Generate, import or draw a world.</span>
         </button>
-        <button type="button" class="title-item" data-title-action="library" data-i18n-attrs="title" title="Every world you have saved">
+        <button type="button" class="title-item" data-title-action="library" aria-describedby="title-note-library">
           <span class="title-item-label" data-i18n="Library">Library</span>
-          <span class="title-item-note" data-i18n="Every world you have saved">Every world you have saved</span>
         </button>
-        <button type="button" class="title-item" data-title-action="discover" data-open-workspace="discover" data-i18n-attrs="title" title="Curated worlds to build in one click">
+        <button type="button" class="title-item" data-title-action="discover" aria-describedby="title-note-discover" data-open-workspace="discover">
           <span class="title-item-label" data-i18n="Discover">Discover</span>
-          <span class="title-item-note" data-i18n="Curated worlds to build in one click">Curated worlds to build in one click</span>
         </button>
-        <button type="button" class="title-item" data-title-action="write" data-open-workspace="write" data-i18n-attrs="title" title="Open Write: the compendium, chronicle and manuscript for this world.">
-          <span class="title-item-label" data-i18n="Write">Write</span>
-          <span class="title-item-note" data-i18n="Compendium, chronicle and manuscript">Compendium, chronicle and manuscript</span>
+        <button type="button" class="title-item" data-title-action="write" aria-describedby="title-note-write" data-open-workspace="write">
+          <span class="title-item-label" id="title-write-label" data-i18n-ignore>Write</span>
         </button>
-        <button type="button" class="title-item" data-title-action="make" data-open-workspace="make" data-i18n-attrs="title" title="Guides for the table and finished maps">
+        <button type="button" class="title-item" data-title-action="make" aria-describedby="title-note-make" data-open-workspace="make">
           <span class="title-item-label" data-i18n="Make">Make</span>
-          <span class="title-item-note" data-i18n="Guides for the table and finished maps">Guides for the table and finished maps</span>
         </button>
-        <button type="button" class="title-item" data-title-action="settings" aria-haspopup="dialog" aria-controls="title-settings" data-i18n-attrs="title" title="Theme, language, motion and sound">
+        <button type="button" class="title-item" data-title-action="settings" aria-describedby="title-note-settings" aria-haspopup="dialog" aria-controls="title-settings">
           <span class="title-item-label" data-i18n="Settings">Settings</span>
-          <span class="title-item-note" data-i18n="Theme, language, motion and sound">Theme, language, motion and sound</span>
         </button>
-        <button type="button" class="title-item" data-title-action="help" aria-haspopup="dialog" aria-controls="title-help" data-i18n-attrs="title" title="The five-minute manual and the tool tour">
+        <button type="button" class="title-item" data-title-action="help" aria-describedby="title-note-help" aria-haspopup="dialog" aria-controls="title-help">
           <span class="title-item-label" data-i18n="Help &amp; guides">Help &amp; guides</span>
-          <span class="title-item-note" data-i18n="The five-minute manual and the tool tour">The five-minute manual and the tool tour</span>
         </button>
-        <button type="button" class="title-item" data-title-action="quit" hidden data-i18n-attrs="title" title="Close CartoVox">
+        <button type="button" class="title-item" data-title-action="quit" aria-describedby="title-note-quit" hidden>
           <span class="title-item-label" data-i18n="Quit">Quit</span>
-          <span class="title-item-note" data-i18n="Close CartoVox">Close CartoVox</span>
         </button>
       </nav>
+      <div class="title-explanations">
+        <span class="title-item-note" id="title-note-new" data-i18n="Describe a world, import a map or draw your own.">Describe a world, import a map or draw your own.</span>
+        <span class="title-item-note" id="title-note-library" data-i18n="Every world you have saved">Every world you have saved</span>
+        <span class="title-item-note" id="title-note-discover" data-i18n="Curated worlds to build in one click">Curated worlds to build in one click</span>
+        <span class="title-item-note" id="title-note-write" data-i18n="Compendium, chronicle and manuscript">Compendium, chronicle and manuscript</span>
+        <span class="title-item-note" id="title-note-make" data-i18n="Guides for a book, a game or a finished map.">Guides for a book, a game or a finished map.</span>
+        <span class="title-item-note" id="title-note-settings" data-i18n="Theme, language, motion and sound">Theme, language, motion and sound</span>
+        <span class="title-item-note" id="title-note-help" data-i18n="The five-minute manual and the tool tour">The five-minute manual and the tool tour</span>
+        <span class="title-item-note" id="title-note-quit" data-i18n="Close CartoVox">Close CartoVox</span>
+      </div>
     </div>
     <!-- The interactive climate reading remains available in Help. -->
     <aside class="title-welcome" id="title-welcome" aria-labelledby="title-welcome-heading"
@@ -632,35 +637,17 @@
           <button type="button" class="text-btn title-welcome-guided" data-start-tutorial="first-world"
                   data-i18n="New here? Your first world in ten minutes" data-i18n-attrs="title" title="A guided tutorial on the real controls">New here? Your first world in ten minutes</button>
         </div>
-        <!-- Offered once (first-run-tour.js): the same Tools shown setting
-             App settings carries. Answering is optional; leaving it is
-             Everything. -->
-        <fieldset id="tour-tools-shown" class="tour-tools-shown title-welcome-tools hidden">
-          <legend data-i18n="Tools shown">Tools shown</legend>
-          <label data-tools-shown="essentials" data-i18n="Essentials" data-i18n-attrs="title" title="Essentials: specialist labs and analytical maps wait behind More."><input type="radio"
-                 name="tour-tools-shown" value="essentials"> Essentials</label>
-          <label data-tools-shown="everything" data-i18n="Everything" data-i18n-attrs="title" title="Everything: every tool is shown."><input type="radio"
-                 name="tour-tools-shown" value="everything"> Everything</label>
-          <small data-i18n="You can change this later in App settings.">You can change this later in App settings.</small>
-        </fieldset>
-        <!-- Asked beside it, once: what to put first (workspace-focus.js).
-             Leaving it is Everything, CartoVox as it always was. -->
-        <label id="tour-focus-row" class="title-welcome-tools title-welcome-focus hidden">
-          <span data-i18n="Put first">Put first</span>
-          <select id="tour-focus" name="tour-focus" data-i18n-attrs="title" title="Choose which tools appear first for the kind of work you do.">
-            <option value="everything" data-i18n="Everything">Everything</option>
-            <option value="novelist" data-i18n="Writing a book">Writing a book</option>
-            <option value="gm" data-i18n="Running games">Running games</option>
-            <option value="cartographer" data-i18n="Making maps">Making maps</option>
-            <option value="worldbuilder" data-i18n="Worldbuilding">Worldbuilding</option>
-            <option value="novelist+gm" data-i18n="Novelist + Game master">Novelist + Game master</option>
-            <option value="novelist+cartographer" data-i18n="Novelist + Cartographer">Novelist + Cartographer</option>
-            <option value="novelist+worldbuilder" data-i18n="Novelist + Worldbuilder">Novelist + Worldbuilder</option>
-            <option value="gm+cartographer" data-i18n="Game master + Cartographer">Game master + Cartographer</option>
-            <option value="gm+worldbuilder" data-i18n="Game master + Worldbuilder">Game master + Worldbuilder</option>
-            <option value="cartographer+worldbuilder" data-i18n="Cartographer + Worldbuilder">Cartographer + Worldbuilder</option>
-          </select>
-        </label>
+        <details id="tour-focus-row" class="title-welcome-focus hidden">
+          <summary data-i18n="Put first">Put first</summary>
+          <div id="tour-focus" class="interest-choices ">
+            <p data-keep-note data-i18n="Choose up to two interests.">Choose up to two interests.</p>
+            <label class="settings-option"><input type="checkbox" name="tour-focus" value="novelist"><span data-i18n="Writing a book">Writing a book</span></label>
+            <label class="settings-option"><input type="checkbox" name="tour-focus" value="gm"><span data-i18n="Running games">Running games</span></label>
+            <label class="settings-option"><input type="checkbox" name="tour-focus" value="cartographer"><span data-i18n="Making maps">Making maps</span></label>
+            <label class="settings-option"><input type="checkbox" name="tour-focus" value="worldbuilder"><span data-i18n="Worldbuilding">Worldbuilding</span></label>
+            <p role="status" data-keep-note></p>
+          </div>
+        </details>
         <!-- Offered once, right after a focus is put first: a minute's tour
              of where that work is (guided-tutorial.js, its focus tours). -->
         <button type="button" id="tour-focus-tour" class="text-btn title-welcome-focus-tour hidden"
@@ -680,11 +667,12 @@
       </header>
       <div class="title-options-list">
         <details id="title-profiles" class="title-profiles">
-          <summary data-i18n="Apply profile">Apply profile</summary>
+          <summary data-i18n="Apply setup">Apply setup</summary>
           <div></div>
         </details>
         <p id="title-profile-status" class="title-profile-status" aria-live="polite"></p>
         <label class="title-start-option"><input type="checkbox" id="title-screen-start" checked data-i18n-attrs="title" title="Your last world turning behind a short menu, each time CartoVox opens. Off opens on the startup destination."> <span data-i18n="Start with the title screen">Start with the title screen</span></label>
+        <p id="title-start-destination"></p>
         <label class="title-start-option"><input type="checkbox" id="title-screen-sounds" title="Title screen sounds" data-i18n-attrs="title"> <span data-i18n="Title screen sounds">Title screen sounds</span></label>
         <button type="button" class="btn btn-secondary" id="title-import-settings" title="Save your workspace, appearance, defaults and build settings to a profile file." data-i18n-attrs="title" data-i18n="Profiles">Profiles</button>
         <button type="button" class="btn btn-secondary" data-open-app-settings-section="appearance" data-i18n="App settings" title="Theme, language, motion and sound" data-i18n-attrs="title">App settings</button>
@@ -696,9 +684,21 @@
         <button type="button" class="btn btn-ghost" id="title-help-close" data-panel-close aria-label="Close" data-i18n-attrs="aria-label">×</button>
       </header>
       <div class="title-options-list">
-        <button type="button" class="btn btn-secondary" id="title-open-manual" data-open-manual data-i18n="Open the 5-minute manual">Open the 5-minute manual</button>
-        <button type="button" class="btn btn-secondary" id="title-open-tutorial" data-start-tutorial="first-world" data-i18n="Your first world in ten minutes" title="A guided tutorial on the real controls" data-i18n-attrs="title">Your first world in ten minutes</button>
-        <button type="button" class="btn btn-secondary" id="title-open-tools" data-start-capability-tour data-i18n="Take the tool tour" title="A guided tutorial on the real controls" data-i18n-attrs="title">Take the tool tour</button>
+        <button type="button" class="btn btn-secondary" id="title-open-manual" data-open-manual data-i18n="Manual">Manual</button>
+        <button type="button" class="btn btn-secondary" id="title-open-tutorial" data-start-tutorial="first-world" data-i18n="Guided first world" title="A guided tutorial on the real controls" data-i18n-attrs="title">Guided first world</button>
+        <button type="button" class="btn btn-secondary" id="title-open-tools" data-start-capability-tour data-i18n="Tool tour" title="A guided tutorial on the real controls" data-i18n-attrs="title">Tool tour</button>
+        <details id="title-interests">
+          <summary data-i18n="Put first">Put first</summary>
+          <div id="title-focus" class="interest-choices ">
+            <p data-keep-note data-i18n="Choose up to two interests.">Choose up to two interests.</p>
+            <label class="settings-option"><input type="checkbox" name="title-focus" value="novelist"><span data-i18n="Writing a book">Writing a book</span></label>
+            <label class="settings-option"><input type="checkbox" name="title-focus" value="gm"><span data-i18n="Running games">Running games</span></label>
+            <label class="settings-option"><input type="checkbox" name="title-focus" value="cartographer"><span data-i18n="Making maps">Making maps</span></label>
+            <label class="settings-option"><input type="checkbox" name="title-focus" value="worldbuilder"><span data-i18n="Worldbuilding">Worldbuilding</span></label>
+            <p role="status" data-keep-note></p>
+          </div>
+        </details>
+        <button type="button" class="btn btn-secondary" data-start-tutorial="focus" data-focus-tour hidden data-i18n="Tour for my focus">Tour for my focus</button>
         <button type="button" class="btn btn-secondary" data-title-welcome-open data-i18n="Double-click a place. Ask it why." title="Welcome to CartoVox" data-i18n-attrs="title">Double-click a place. Ask it why.</button>
         <div class="title-tip" id="title-tip" hidden>
           <button type="button" class="title-chip title-tip-toggle" id="title-tip-toggle"
@@ -710,7 +710,36 @@
             <button type="button" class="title-tip-hide" id="title-tip-hide" aria-label="Close tips" data-i18n-attrs="title aria-label" title="Close the tip and remember this choice for the next visit."><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
           </p>
         </div>
-        <a class="btn btn-ghost" data-title-action="discord" href="https://discord.gg/Y5aRPkk8g2" target="_blank" rel="noopener noreferrer" data-i18n-attrs="title" title="Support, requests and new builds"><span data-i18n="Discord · Report a bug">Discord · Report a bug</span> ↗</a>
+        <a class="btn btn-ghost" data-title-action="discord" href="https://discord.gg/Y5aRPkk8g2" target="_blank" rel="noopener noreferrer" data-i18n-attrs="title" title="Support, requests and new builds"><span data-i18n="Join Discord">Join Discord</span> ↗</a>
+        <button type="button" id="title-report" class="btn btn-ghost" data-i18n="Report an issue" aria-haspopup="dialog" aria-controls="title-issue">Report an issue</button>
+      </div>
+    </dialog>
+    <dialog id="title-issue" class="title-options" aria-labelledby="title-issue-heading">
+      <header>
+        <h2 id="title-issue-heading" data-i18n="Report an issue">Report an issue</h2>
+        <button type="button" class="btn btn-ghost" data-panel-close aria-label="Close" data-i18n-attrs="aria-label">×</button>
+      </header>
+      <div class="title-options-list">
+        <label for="title-draft" data-i18n="What happened? How can we reproduce it?">What happened? How can we reproduce it?</label>
+        <textarea id="title-draft" rows="6" maxlength="1800" aria-describedby="title-privacy"></textarea>
+        <p id="title-privacy" data-i18n="Your draft stays on this device. Paste it in Discord and press Send there.">Your draft stays on this device. Paste it in Discord and press Send there.</p>
+        <p id="title-draft-status" role="status"></p>
+        <button type="button" class="btn btn-primary" id="title-send" data-i18n="Copy draft and open Discord" disabled>Copy draft and open Discord</button>
+        <button type="button" class="btn btn-ghost" id="title-clear-draft" data-i18n="Discard">Discard</button>
+      </div>
+    </dialog>
+    <dialog id="title-missing" class="title-options" aria-labelledby="title-missing-heading">
+      <header>
+        <h2 id="title-missing-heading" data-i18n="World not found">World not found</h2>
+        <button type="button" class="btn btn-ghost" data-panel-close aria-label="Close" data-i18n-attrs="aria-label">×</button>
+      </header>
+      <div class="title-options-list">
+        <strong id="title-missing-name" data-i18n-ignore></strong>
+        <p data-i18n="Choose the moved world folder to copy it back into the Library. The original stays where it is.">Choose the moved world folder to copy it back into the Library. The original stays where it is.</p>
+        <input type="file" id="title-folder" webkitdirectory multiple hidden>
+        <p id="title-locate-status" role="status"></p>
+        <button type="button" class="btn btn-primary" id="title-locate" data-i18n="Locate">Locate</button>
+        <button type="button" class="btn btn-ghost" id="title-browse" data-i18n="Open Library">Open Library</button>
       </div>
     </dialog>
     <footer class="title-foot">
@@ -724,11 +753,7 @@
           <span><kbd data-i18n-ignore>Enter</kbd> <span data-i18n="Open">Open</span></span>
           <span><kbd data-i18n-ignore>Esc</kbd> <span data-i18n="Library">Library</span></span>
         </p>
-        <!-- The planet behind the menu as a picture, once it turns. -->
-        <button type="button" class="title-postcard" id="title-postcard" hidden
-                data-tip="The planet as it turns behind the menu, at 4K on a starfield" data-i18n-attrs="data-tip"><svg class="icon"
-                aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Planet picture">Planet picture</span></button>
-        <span class="title-version" id="title-version" data-i18n-ignore></span>
+        <button type="button" class="title-chip" id="title-startup" aria-haspopup="dialog" aria-controls="title-settings" data-i18n="Startup">Startup</button>
       </div>
     </footer>
   </section>
@@ -1034,12 +1059,12 @@
          is already on screen is worse than no Save button. -->
     <div id="app-settings-host" data-settings-fragment="app-settings.html"></div>
     <dialog id="profile-confirm" class="profile-confirm" aria-labelledby="profile-confirm-title">
-      <h2 id="profile-confirm-title" data-i18n="Apply profile">Apply profile</h2>
+      <h2 id="profile-confirm-title" data-i18n="Apply setup">Apply setup</h2>
       <ul id="profile-changes"></ul>
       <p id="profile-confirm-status" class="settings-hint" aria-live="polite"></p>
       <div class="customise-actions">
         <button type="button" class="btn btn-ghost btn-sm" data-profile-cancel data-i18n="Cancel" data-i18n-attrs="title" title="Close this preview and keep your current workspace settings.">Cancel</button>
-        <button type="button" id="profile-apply" class="btn btn-primary btn-sm" data-i18n="Apply profile" data-i18n-attrs="title" title="Apply the workspace changes listed in this profile preview.">Apply profile</button>
+        <button type="button" id="profile-apply" class="btn btn-primary btn-sm" data-i18n="Apply" data-i18n-attrs="title" title="Apply the workspace changes listed in this profile preview.">Apply</button>
       </div>
     </dialog>
 
@@ -7630,23 +7655,23 @@
                       </div>
                       <div class="export-menu-scroll">
                         <div class="export-intents">
-                          <details class="export-intent" name="export-intent">
+                          <details class="export-intent" data-formats="large-map atlas-pdf svg" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-poster" aria-describedby="export-intent-poster-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-poster"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-poster" data-i18n="Print a poster">Print a poster</span><span class="export-intent-note" id="export-intent-poster-note" data-i18n="A large, sharp map or a bound atlas, ready to print.">A large, sharp map or a bound atlas, ready to print.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
                           </details>
-                          <details class="export-intent" name="export-intent">
+                          <details class="export-intent" data-formats="world-bible world-website player-web-map" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-share" aria-describedby="export-intent-share-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-share"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-share" data-i18n="Share and publish">Share and publish</span><span class="export-intent-note" id="export-intent-share-note" data-i18n="A website, a book or a turning globe to show others.">A website, a book or a turning globe to show others.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
                           </details>
-                          <details class="export-intent" data-preview-view="realms" name="export-intent">
+                          <details class="export-intent" data-formats="hexcrawl props gm-screen standees foundry-module owlbear-pack roll20-pack fgu-module" data-preview-view="realms" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-table" aria-describedby="export-intent-table-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-table"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-table" data-i18n="Play at the table">Play at the table</span><span class="export-intent-note" id="export-intent-table-note" data-i18n="Hex maps and modules for Foundry, Fantasy Grounds, Owlbear Rodeo and Roll20.">Hex maps and modules for Foundry, Fantasy Grounds, Owlbear Rodeo and Roll20.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
                           </details>
-                          <details class="export-intent" data-preview-view="relief" name="export-intent">
+                          <details class="export-intent" data-formats="heightmap-16 engine-pack terrain-kit gpkg" data-preview-view="relief" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-engine" aria-describedby="export-intent-engine-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-engine"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-engine" data-i18n="Game engines and GIS">Game engines and GIS</span><span class="export-intent-note" id="export-intent-engine-note" data-i18n="Heights and map layers for game engines and GIS tools.">Heights and map layers for game engines and GIS tools.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
                           </details>
-                          <details class="export-intent" data-preview-view="natural_colour" name="export-intent">
+                          <details class="export-intent" data-formats="project-backup" data-preview-view="natural_colour" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-backup" aria-describedby="export-intent-backup-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-backup"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-backup" data-i18n="Back up this world">Back up this world</span><span class="export-intent-note" id="export-intent-backup-note" data-i18n="Everything in one file, to keep or to move.">Everything in one file, to keep or to move.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
                           </details>

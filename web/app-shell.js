@@ -161,10 +161,6 @@
              screen gone, it puts it back; closed, the menu has the keys. */
           showTitle: () => services.titleScreenDomain?.show(),
           onClose: ({ hadFocus } = {}) => { if (hadFocus) services.titleScreenDomain?.focusMenu?.(); },
-          /* The welcome offers Tools shown once; it is the preferences record's
-             setting, the same one Layout and App settings carry. */
-          toolsShown: () => window.atlasAppSettings?.get?.()?.workspace?.surface || 'everything',
-          chooseToolsShown: surface => window.atlasAppSettings?.set?.({ workspace: { surface } }),
           focus: () => window.atlasAppSettings?.get?.()?.workspace?.focus || 'everything',
           chooseFocus: focus => window.atlasAppSettings?.set?.({ workspace: { focus } }),
         });
