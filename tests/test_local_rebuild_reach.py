@@ -57,3 +57,18 @@ def test_hollows_measured_without_their_shape_come_in_the_same_order():
     for row, plain in zip(described, bare):
         np.testing.assert_array_equal(row["cells"], plain["cells"])
         assert "extent_km" in row and "extent_km" not in plain
+
+
+def test_valley_reach_starts_at_the_neighbour_whose_receiver_can_turn():
+    from world.local_rebuild import drowned_reach
+    grid = Grid(72, 36, 6371.0)
+    moved = np.zeros((36, 72), bool)
+    moved[12, 0] = True
+    formed = np.zeros_like(moved)
+    # One diagonal neighbour across the seam, then two valley steps.
+    formed[13, -3] = True
+    formed[13, -6] = True
+    basin = np.zeros_like(moved)
+    basin[13, -6:] = True
+    _, taken = drowned_reach(grid, formed, moved, basin, 2)
+    assert taken.sum() == 1 and taken[13, -3]

@@ -701,14 +701,19 @@ def drowned_reach(grid, formed: np.ndarray, moved: np.ndarray, basins: np.ndarra
     (``coastal_form_m``), ``moved`` the ground the edit moved, ``basins``
     the edit's water footprint and ``reach`` a valley's reach inland, in
     cells (world/coastal_forms.MAX_REACH_KM). The edited reach is the
-    footprint within ``reach`` of the moved ground; every saved arm of the
-    sea that meets it is taken out whole, cell by native step, since one
+    footprint within ``reach`` of the moved ground or its neighbours. Every
+    saved arm that meets it is taken out whole, cell by native step, since one
     river's valley is one arm. Returns the edited reach with those arms, and
     the arms.
     """
     from .edit_influence import _dilate
     formed = np.asarray(formed, dtype=bool)
-    near = _dilate(np.asarray(moved, dtype=bool), reach) & np.asarray(basins, dtype=bool)
+    # A changed bed can turn the receiver of an adjacent cell, even
+    # diagonally across a divide. Count the valley reach from every
+    # potentially changed receiver, including one just outside the basin.
+    moved = np.asarray(moved, dtype=bool)
+    routing = moved | grid.neighbors8(moved).any(axis=0)
+    near = _dilate(routing, reach) & np.asarray(basins, dtype=bool)
     taken = near & formed
     while True:
         grown = taken | (grid.neighbors8(taken).any(axis=0) & formed)
