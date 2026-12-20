@@ -4129,6 +4129,13 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         with pending_summary(o, stats):
             _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
                           author_lore, float(cfg.radius_km), _held_market_counts(ctx))
+        if not local_map:
+            # The vault and handbooks below share one political
+            # presentation through the summary; resolve it before the
+            # summary is written, as the publication stage does, or the
+            # saved file goes without it (6b4bdc746 moved this write up).
+            from .political_presentation import resolve_political_presentation
+            resolve_political_presentation(out_dir, lore_data, stats)
         atomic_write_json(f"{o}/world_summary.json", stats)
         if local_map:
             _write_lore(os.path.join(o, "world_lore.json"), lore_data)
