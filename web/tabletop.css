@@ -35,7 +35,7 @@
 .tabletop-page h2{font-size:var(--text-lg);margin:20px 0 var(--space-3);}.tabletop-page h3{font-size:var(--text-base);margin:var(--space-4) 0;}.tabletop-section-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);}.tabletop-section-head .btn{font-size:var(--text-base)}
 .tabletop-page .side-note{font-size:var(--text-base);line-height:1.6;margin:var(--space-3) 0;color:var(--ink-3)}.tabletop-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;}.tabletop-page form>label,.tabletop-page form>.tabletop-fields{margin:10px 0;}.tabletop-page textarea{resize:vertical;min-height:60px}
 .tabletop-list{display:flex;flex-direction:column;gap:var(--space-2);margin:10px 0;}.tabletop-list>button,.tabletop-quick-dice button{padding:10px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg-raised);color:var(--ink);cursor:pointer;text-align:left;font-size:var(--text-base)}.tabletop-list>button[aria-pressed=true]{border-color:var(--accent)}
-.tabletop-door-row{display:flex;align-items:center;gap:var(--space-2);}.tabletop-door-row span{flex:1;font-size:var(--text-base)}.tabletop-door-row select{width:100px}
+.tabletop-door-row{display:flex;align-items:center;gap:var(--space-2);}.tabletop-door-row span{flex:1;font-size:var(--text-base)}.tabletop-door-row select{width:132px;max-width:100%}
 .tabletop-page button:disabled{opacity:.45;cursor:default}.tabletop-page button:focus-visible,.tabletop-page a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #tabletop-turn-list{padding-left:var(--space-5);}#tabletop-turn-list li{padding:var(--space-2) var(--space-1);font-size:var(--text-base)}#tabletop-turn-list .is-active{color:var(--accent-hi);font-weight:700}
 .tabletop-rolls{list-style:none;padding:0;margin:var(--space-4) 0;}.tabletop-rolls li{padding:10px;border-bottom:1px solid var(--line);font-size:var(--text-base);line-height:1.6}.tabletop-rolls strong{color:var(--accent-hi);font-size:var(--text-lg)}
@@ -156,7 +156,7 @@
    marks the defeated; tokens carry the game master's health bar. */
 @layer workspaces {
 #tabletop-inspector [data-panel] > .btn-row { flex-wrap: wrap; }
-#tabletop-inspector [data-panel] > .btn-row > button { white-space: nowrap; }
+#tabletop-inspector [data-panel] > .btn-row > button { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
 #tabletop-turn-list { display: grid; gap: var(--space-1); padding-left: 0; list-style: none; }
 #tabletop-turn-list .tabletop-turn-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px auto; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-left: 3px solid transparent; }
 #tabletop-turn-list .tabletop-turn-row.is-active { border-left-color: var(--accent); background: var(--bg-hover); }
@@ -251,3 +251,22 @@
    a sliver that cut its number off. */
 .tabletop-head > label:has(#tabletop-floor) { flex: none; }
 .tabletop-head #tabletop-floor { width: 62px; min-width: 62px; }
+
+@layer workspaces {
+.tabletop-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto minmax(0, 2fr) minmax(0, 1.6fr); gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+.tabletop-head .tabletop-brand { grid-column: 1 / -1; display: flex; gap: var(--space-3); align-items: center; }
+#tabletop-name { overflow-wrap: anywhere; }
+.tabletop-head .tabletop-brand h1 { font-size: var(--text-lg); margin: 0; }
+.tabletop-head > .tabletop-scene-choice, .tabletop-head > label:nth-of-type(2) { min-width: 0; }
+.tabletop-head > label select { width: 100%; min-width: 0; }
+.tabletop-head > .btn-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-1); }
+.tabletop-head .btn { font-size: var(--text-sm); padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
+#tabletop-monitor { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-sm); overflow-wrap: anywhere; }
+#tabletop-monitor[hidden], #tabletop-monitor [hidden] { display: none; }
+#tabletop-monitor canvas { width: 34%; max-height: 5rem; object-fit: contain; background: var(--tabletop-cover); }
+#tabletop-monitor strong { display: block; }
+#tabletop-to-vision { padding: 0; text-align: start; text-decoration: underline; }
+#tabletop-confirm { max-width: min(28rem, 90vw); background: var(--bg-panel); color: var(--ink); border: 1px solid var(--line); padding: var(--space-4); }
+#tabletop-confirm::backdrop { background: var(--map-scrim); }
+#tabletop-confirm .btn-row { justify-content: flex-end; }
+}

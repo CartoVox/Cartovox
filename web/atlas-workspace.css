@@ -53,7 +53,18 @@
 #app .atlas-lettering button { align-items: center; min-height: 26px; font-size: var(--text-xs); }
 #app .atlas-lettering button:disabled { cursor: default; opacity: .45; }
 #app #tab-atlas .panel-head .title-group { flex-wrap: wrap; row-gap: var(--space-1); }
-#app .atlas-poster:not(.hidden) { display: inline-flex; align-items: center; gap: var(--space-1); }
+#app .atlas-poster:not(.hidden) { display: block; position: relative; }
+#app .atlas-poster summary { cursor: pointer; }
+#app .atlas-print-panel {
+  position: absolute; inset-inline-end: 0; top: 100%; z-index: 12;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2);
+  width: 16rem; max-height: 55vh; overflow: auto; padding: var(--space-3);
+  background: var(--bg-panel); border: 1px solid var(--line); color: var(--ink);
+}
+#app #atlas-paper-preview, #app #atlas-paper-count { grid-column: 1 / -1; justify-self: center; }
+#app #atlas-paper-preview { display: grid; gap: var(--space-1); }
+#app #atlas-paper-preview canvas { width: 100%; min-width: 0; background: var(--bg-raised); outline: 1px solid var(--line); }
+#app #atlas-export-state { align-self: center; }
 #app .atlas-poster select { font-size: var(--text-xs); }
 
 /* Map styles are chosen by their picture: two columns of real previews of

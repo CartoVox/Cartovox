@@ -58,6 +58,8 @@ def test_atlas_browser_lifecycle_registers_once_and_disposes_in_reverse_order():
     assert result["same"] is True
     assert result["lifecycle"] is True
     assert result["added"] == [
+        ['add', 'window', 'atlas:interface-language-changed'],
+        ['add', 'atlas-poster-group', 'toggle'],
         ['add', 'atlas-poster-paper', 'change'], ['add', 'atlas-poster-pages', 'change'],
         ['add','btn-atlas-rectangle','click'],['add','atlas-choose-rectangle','click'],
         ['add','atlas-generate-subject','change'],

@@ -83,7 +83,27 @@ window.AtlasSceneWorkspace = {init() {
   node('scene-context').open = false;
   const backupRow = node('scene-backup').parentElement;
   node('scene-title').after(node('scene-back'));
-  node('scene-back').after(node('scene-open-tabletop'));
+  const play = node('scene-open-tabletop');
+  node('scene-back').after(play);
+  const badge = document.createElement('span');
+  badge.className = 'save-state'; badge.id = 'scene-save-state';
+  node('scene-title').after(badge);
+  const line = node('map-document-status');
+  function playState() {
+    const saved = line.dataset.saveState === 'saved';
+    const dirty = ['pending', 'error'].includes(line.dataset.saveState);
+    badge.dataset.saveState = line.dataset.saveState;
+    badge.textContent = saved ? t('Saved · version {version}', {version: line.dataset.saveVersion})
+      : dirty ? t('Changes not saved yet') : t('Opening…');
+    play.dataset.i18n = dirty ? 'Save and play' : 'Play on tabletop';
+    play.textContent = t(play.dataset.i18n);
+    play.title = saved ? t('Play saved version {version}.', {version: line.dataset.saveVersion})
+      : t('Save the current edits before opening this map on the table.');
+    play.disabled = !saved && !dirty;
+  }
+  new MutationObserver(playState).observe(line, {attributes: true, attributeFilter: ['data-save-state', 'data-save-version']});
+  addEventListener('atlas:interface-language-changed', playState);
+  playState();
   const exportRow = node('btn-render-preview').parentElement;
   // Preview is always reachable, even when export options are closed.
   const previewButton = node('btn-render-preview');
@@ -113,7 +133,13 @@ window.AtlasSceneWorkspace = {init() {
   roomKey.querySelector('#scene-room-key-md').parentElement.before(marked(document.createElement('h3'), 'Game master'));
   const share = backupRow.querySelector('#scene-discover-share');
   exportRow.append(share);
-  backupRow.before(marked(document.createElement('h3'), 'Project backups · GM only'));
+  outputControls.before(marked(document.createElement('h3'), 'Picture'));
+  backupRow.before(marked(document.createElement('h3'), 'Editable scene · GM only'));
+  exportPanel.querySelector('#scene-vtt').before(marked(document.createElement('h3'), 'VTT package'));
+  const present = marked(document.createElement('button'), 'Play on tabletop');
+  present.type = 'button'; present.className = 'btn btn-secondary';
+  present.addEventListener('click', () => play.click());
+  exportPanel.append(marked(document.createElement('h3'), 'Player presentation'), present);
   const recipes = exportPanel.querySelector('.render-recipes');
   wrap('scene-reusable-recipes', 'Reusable scene recipes', [recipes]);
   composition.append(exportPanel);
@@ -251,6 +277,7 @@ window.AtlasSceneWorkspace = {init() {
   timeSelect.addEventListener('change', () => {
     if (timeSelect.value !== 'custom') globalThis.CartoVoxSceneStudio?.timeOfDay(timeSelect.value);
   });
+  named(timeSelect, 'title', 'Changes the light in this scene. The campaign clock stays where it is.');
   timeLabel.append(timeCaption, timeSelect);
   // Undo, Redo or a History jump moves the sun back: the picker follows it.
   globalThis.CartoVoxSceneStudio?.history?.()?.subscribe?.(() => {
@@ -266,6 +293,11 @@ window.AtlasSceneWorkspace = {init() {
     button.dataset.sceneQuick = value; button.textContent = label; button.dataset.i18n = label;
     button.addEventListener('click', () => quickChoice(value));
     quickRow.append(button);
+    // Use the same canvas, name, grid validation and world link as a blank scene.
+    const start = marked(document.createElement('button'), label);
+    start.type = 'submit'; start.setAttribute('form', 'scene-create');
+    start.className = 'btn btn-secondary'; start.dataset.starter = value;
+    node('scene-starter-choices').append(start);
   }
   /* A scene just created is still being read for a moment after its editor
      shows (scene-studio.js openScene marks it data-opening): a place laid
@@ -373,6 +405,12 @@ window.AtlasSceneWorkspace = {init() {
   // The selection's name and the tabs stay in view while the panel below
   // them scrolls, so a field reached by search is read with what it edits.
   const inspectorTop = document.createElement('div'); inspectorTop.className = 'scene-inspector-top';
+  const pin = marked(document.createElement('button'), 'Pin tab');
+  pin.type = 'button'; pin.id = 'scene-pin-tab'; pin.className = 'btn btn-ghost';
+  named(pin, 'title', 'Keep this inspector tab when you change tools.');
+  pin.setAttribute('aria-pressed', 'false');
+  pin.addEventListener('click', () => pin.setAttribute('aria-pressed', String(pin.getAttribute('aria-pressed') !== 'true')));
+  inspectorHead.close.before(pin);
   inspectorTop.append(inspectorHead.element, tabs);
   inspector.prepend(inspectorTop);
   function activateInspector(key, {focus = false} = {}) {
@@ -436,7 +474,7 @@ window.AtlasSceneWorkspace = {init() {
     inspectorSummary.textContent = !selectedCount ? t('No objects selected.')
       : activeName ? t('{count} selected · Active: {name}.', {count: selectedCount, name: activeName})
         : t('{count} selected.', {count: selectedCount});
-    if (switchPanel) {
+    if (switchPanel && pin.getAttribute('aria-pressed') !== 'true') {
       activateInspector(['select'].includes(currentMode) ? 'selection'
       : ['vertices', 'mask-erase', 'mask-restore'].includes(currentMode) ? 'look'
       : ['light', 'layer-mask-erase', 'layer-mask-restore'].includes(currentMode) ? 'layers' : 'tool');

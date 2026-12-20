@@ -44,6 +44,7 @@ def test_two_saved_regiments_fight_at_a_ford_and_the_losses_are_applied_and_undo
     atlas_page.open_fixture_world()
     atlas_page.open_tab('campaign')
     page.locator('#campaign-player-summary').wait_for(state='visible')
+    page.locator('#campaign-play-tab').click()
     page.locator('#campaign-battle-open').click()
     assert page.locator('#campaign-battle-add-side, #campaign-battle-pick, #campaign-battle-fight').evaluate_all(
         'controls => controls.every(el => AtlasUiHints.instance.explanationFor(el))')

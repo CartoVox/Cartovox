@@ -32,6 +32,7 @@ def test_live_campaign_join_reveal_update_privacy_and_revoke(atlas_page, browser
     atlas_page.open_fixture_world()
     atlas_page.open_tab('campaign')
     gm = atlas_page.page
+    gm.locator('#campaign-share-tab').click()
     gm.locator('#campaign-invitation > summary').click()
     gm.get_by_label('Connection', exact=True).select_option(transport)
     if transport == 'proxy':
@@ -120,6 +121,7 @@ def test_campaign_invite_panel_explains_joining_and_offers_link_and_code(atlas_p
     atlas_page.open_fixture_world()
     atlas_page.open_tab('campaign')
     gm = atlas_page.page
+    gm.locator('#campaign-share-tab').click()
     menu = gm.locator('#campaign-invitation')
     try:
         menu.locator('> summary').click()

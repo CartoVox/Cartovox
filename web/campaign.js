@@ -1379,7 +1379,8 @@ function showCampaignAudience(campaign) {
   const label = document.getElementById('campaign-audience');
   if (label) {
     label.hidden = !campaign;
-    label.textContent = state.campaignPlayerMode ? t('Player preview') : t('GM view');
+    label.dataset.i18n = state.campaignPlayerMode ? 'Player preview' : 'GM view';
+    label.textContent = t(label.dataset.i18n);
   }
   if (!campaign) return;
   // Counting visible places can involve a fog test for every feature.
@@ -1389,15 +1390,56 @@ function showCampaignAudience(campaign) {
   // A preview must never give away the size of a hidden collection.
   const places = state.loreMapData?.features || [];
   const start = campaign.starting_place;
-  const visible = places.filter(place => campaignFeatureIsVisible(place, campaign)).length
-    + (start && !places.some(place => place.id === start.id) && campaignFeatureIsVisible(start, campaign) ? 1 : 0);
+  const visible = places.filter(place => campaignFeatureIsVisible(place, campaign));
+  if (start && !places.some(place => place.id === start.id) && campaignFeatureIsVisible(start, campaign)) visible.push(start);
   const fog = globalThis.AtlasCampaignFog;
   const measure = fog?.measureFor(state.activeWorldData?.summary, state.loreMapData?.planet);
   const counts = t('Player map · Places {places} · Journeys {tracks} · Notes {notes}', {
-    places: visible, tracks: (campaign.tracks || []).filter(row => row.player_visible).length,
+    places: visible.length, tracks: (campaign.tracks || []).filter(row => row.player_visible).length,
     notes: (campaign.player_notes || []).filter(row => !fog || fog.visible(campaign.fog, row.lon, row.lat, measure)).length,
   });
-  for (const summary of summaries) summary.textContent = counts;
+  // Only the saved player projection belongs in this list. In particular
+  // never read the draft, lore descriptions, token notes or the GM name.
+  const shown = rows => (rows || []).filter(row => row.player_visible);
+  const entries = [
+    ['Player title', [playerTitle(campaign)]],
+    ['Player introduction', [campaign.player_summary]],
+    ['Map layers', Array.from(campaignElements().playerMap?.options || [], option => option.textContent)],
+    ['Places', visible.map(place => place.name)],
+    ['Known journeys', shown(campaign.tracks).map(row => row.title)],
+    ['Known regions', shown(campaign.regions).map(row => row.title)],
+    ['Tokens', shown(campaign.tokens).map(row => row.name)],
+    ['Campaign board', shown(campaign.board?.cards).map(row => row.title)],
+    ['Battles', shown(campaign.battles).map(row => row.title)],
+    ['Territory', shown(campaign.territory).filter(row => row.from_day <= campaign.clock?.day
+      && (row.until_day === null || campaign.clock.day < row.until_day)).map(row => row.title)],
+    ['Quests', shown(campaign.quests).map(row => [row.title, row.player_text].filter(Boolean).join(' · '))],
+    ['Operations|campaign', shown(campaign.operations).map(row => row.title)],
+    ['Notes', (campaign.player_notes || []).filter(row => !fog || fog.visible(campaign.fog, row.lon, row.lat, measure))
+      .map(row => [row.title, row.text].filter(Boolean).join(' · '))],
+  ];
+  for (const summary of summaries) {
+    summary.textContent = counts;
+    const list = summary.parentElement?.querySelector?.('.campaign-audience-detail dl');
+    if (!list) continue;
+    list.replaceChildren();
+    // A connected player receives one handout base (player_handout._base).
+    const live = summary.closest('#campaign-invitation');
+    const bases = ['relief', 'biomes'];
+    const base = [campaign.base_map_view, ...bases].find(view =>
+      bases.includes(view) && campaign.visible_map_views?.includes(view));
+    for (let [key, values] of entries) {
+      if (live && key === 'Map layers') {
+        key = 'Map layer';
+        values = base ? [t(base === 'relief' ? 'Physical relief' : 'Biomes')] : [];
+      }
+      const names = values.filter(Boolean);
+      if (!names.length) continue;
+      const term = document.createElement('dt'), detail = document.createElement('dd');
+      term.textContent = t(key); detail.textContent = names.join(' · ');
+      list.append(term, detail);
+    }
+  }
 }
 
 function drawCampaignStudio() {
@@ -1406,7 +1448,6 @@ function drawCampaignStudio() {
   drawInvitation();
   renderCampaignTemplates();
   const recoveredDraft = renderCampaignEditor(campaign);
-  showCampaignAudience(campaign);
   el.playerControls?.classList.toggle('hidden', !campaign);
   // Open tabletop links the table it opens to this campaign (tabletop.js).
   const tabletop = document.getElementById('campaign-open-tabletop');
@@ -1446,6 +1487,7 @@ function drawCampaignStudio() {
     `<option value="${escapeHtml(view.id)}">${escapeHtml(t(view.title))}</option>`).join('');
   el.playerMap.value = visibleViews.some(view => view.id === prior) ? prior
     : region ? visibleViews[0].id : campaign.base_map_view;
+  showCampaignAudience(campaign);
   el.present.disabled = !visibleViews.length;
   if (el.handout) el.handout.disabled = !visibleViews.length;
   if (el.vault) el.vault.disabled = false;
@@ -1729,6 +1771,7 @@ function setCampaignPlayerMode(enabled, options = {}) {
   const el = campaignElements();
   el.workspace?.classList.toggle('campaign-player-mode', state.campaignPlayerMode);
   el.present?.classList.toggle('hidden', state.campaignPlayerMode);
+  syncCampaignTasks();
   el.handout?.classList.toggle('hidden', state.campaignPlayerMode);
   el.vault?.classList.toggle('hidden', state.campaignPlayerMode);
   el.atlas?.classList.toggle('hidden', state.campaignPlayerMode);
@@ -2352,6 +2395,22 @@ function campaignPointerCoordinate(event, svg) {
   return [x / 1000 * 360 - 180, 90 - y / 500 * 180];
 }
 
+let task = 'prepare';
+function syncCampaignTasks() {
+  const list = document.getElementById('campaign-tasks');
+  if (!list) return;
+  list.hidden = Boolean(state.campaignPlayerMode);
+  for (const tab of list.querySelectorAll('[role="tab"]')) {
+    const panel = document.getElementById(tab.getAttribute('aria-controls'));
+    const active = panel.id === 'campaign-' + task;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    // Player mode already filters the board and battles to public cards.
+    panel.hidden = state.campaignPlayerMode ? panel.id !== 'campaign-play' : !active;
+    if (panel.hidden) for (const menu of panel.querySelectorAll('.campaign-export-menu[open]')) menu.open = false;
+  }
+}
+
 function setupCampaignStudio() {
   if (initialized) return controller;
   initialized = true;
@@ -2368,16 +2427,43 @@ function setupCampaignStudio() {
   });
   listen(el.editor, 'input', saveCampaignDraft);
   listen(el.editor, 'change', saveCampaignDraft);
-  listen(el.editor?.querySelector?.('.campaign-section-nav'), 'click', event => {
-    const link = event.target.closest('a[href^="#campaign-"]');
-    if (!link) return;
-    event.preventDefault();
-    const target = document.getElementById(link.getAttribute('href').slice(1));
+  const tasks = document.getElementById('campaign-tasks');
+  const chooseTask = tab => {
+    task = tab.getAttribute('aria-controls').slice('campaign-'.length);
+    syncCampaignTasks();
+  };
+  listen(tasks, 'click', event => {
+    const tab = event.target.closest('[role="tab"]');
+    if (tab) chooseTask(tab);
+  });
+  listen(tasks, 'keydown', event => {
+    const tabs = [...tasks.children], index = tabs.indexOf(event.target);
+    const next = {ArrowRight: (index+1)%tabs.length, ArrowLeft: (index+tabs.length-1)%tabs.length,
+      Home: 0, End: tabs.length-1}[event.key];
+    if (next == null) return;
+    event.preventDefault(); chooseTask(tabs[next]); tabs[next].focus();
+  });
+  listen(document.getElementById('campaign-play-tabletop'), 'click', () => document.getElementById('campaign-open-tabletop').click());
+  listen(document.getElementById('campaign-scenes'), 'click', () => {
+    if (state.activeWorldId) window.CartoVoxHost?.navigate('/scene-studio.html?' + new URLSearchParams({world_id: state.activeWorldId, campaign: activeCampaign()?.id || ''}));
+  });
+  function jumpTo(id) {
+    const target = document.getElementById(id);
     if (!target) return;
     if (target.tagName === 'DETAILS') target.open = true;
     target.closest('details')?.setAttribute('open', '');
     target.scrollIntoView({block: 'start', behavior: 'instant'});
-    (target.matches('input') ? target : target.querySelector('summary, input, button'))?.focus({preventScroll: true});
+    (target.matches('input, select') ? target : target.querySelector('summary, input, button'))?.focus({preventScroll: true});
+  }
+  listen(el.editor?.querySelector?.('.campaign-section-nav'), 'click', event => {
+    const link = event.target.closest('a[href^="#campaign-"]');
+    if (!link) return;
+    event.preventDefault(); jumpTo(link.getAttribute('href').slice(1));
+  });
+  listen(el.playerControls, 'click', event => {
+    const button = event.target.closest('[data-campaign-jump]');
+    if (!button) return;
+    setCampaignDesk(true); jumpTo(button.dataset.campaignJump);
   });
   const exportMenus = [...(document.querySelectorAll?.('.campaign-export-menu') || [])];
   function fitExportMenu(menu) {

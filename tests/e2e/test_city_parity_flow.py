@@ -260,7 +260,8 @@ def test_the_city_grows_through_its_stages_from_a_hamlet_with_their_walls(atlas_
     # A town planned whole grows through four phases read out of its plan.
     city_settings(page)
     page.locator('#city-population').fill('4000')
-    page.get_by_role('button', name='Regenerate', exact=True).click()
+    page.locator('#city-generate').click()
+    page.locator('#city-replan [value=replace]').click()
     status(page, 'Planned ')
     city_tab(page, 'history')
     page.wait_for_function(f'{PANELS}.growth && {PANELS}.growth.kind==="phases"')
@@ -281,7 +282,8 @@ def test_a_world_place_planned_as_its_castle_and_saved_as_a_linked_scene(atlas_p
     # The castle alone, on the place's own ground.
     page.locator('#city-expert summary').click()
     page.locator('#city-kind').select_option('castle')
-    page.get_by_role('button', name='Regenerate', exact=True).click()
+    page.locator('#city-generate').click()
+    page.locator('#city-replan [value=replace]').click()
     status(page, 'Planned ', timeout=120000)
     city_settings(page)
     header = page.evaluate(f'{BUILDER}.state.doc.header')

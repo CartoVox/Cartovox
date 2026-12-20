@@ -32,7 +32,7 @@ def test_review_filter_and_selected_proof_follow_each_sheet(atlas_page, tmp_path
     notice = page.locator('#atlas-sheet-status')
     refresh = page.locator('#atlas-sheet-refresh')
     expect(review).to_have_text('Needs review · 2')
-    expect(notice).to_contain_text('Labelled · Needs refresh.')
+    expect(notice).to_contain_text('Labelled · Needs redraw.')
     expect(notice).to_contain_text('saved names have changed')
     # Refresh atlas labels is offered once, on the rail's card, not again
     # in the strip above the sheet.
@@ -48,10 +48,10 @@ def test_review_filter_and_selected_proof_follow_each_sheet(atlas_page, tmp_path
     expect(refresh).to_be_hidden()
     expect(review).to_have_text('Needs review · 1')
     expect(cards).to_have_count(1)
-    expect(cards.first).to_contain_text('Unverified')
+    expect(cards.first).to_contain_text('Needs redraw')
     page.screenshot(path=str(tmp_path / 'atlas-sheet-review.png'), full_page=True)
     cards.first.get_by_role('button').click()
-    expect(notice).to_contain_text('Labelled · Unverified.')
+    expect(notice).to_contain_text('Labelled · Needs redraw.')
     expect(notice).to_contain_text('no verified saved-input record')
     expect(refresh).to_be_hidden()
     # Review and category filters compose, and can be cleared directly.
@@ -89,7 +89,7 @@ def test_no_label_refresh_uses_the_saved_source_and_clears_its_warning(atlas_pag
     }""")
     page.get_by_role('button', name='No labels', exact=True).click()
     notice = page.locator('#atlas-sheet-status')
-    expect(notice).to_contain_text('No labels · Needs refresh.')
+    expect(notice).to_contain_text('No labels · Needs redraw.')
     with page.expect_response(lambda reply: '/atlas/render-variants' in reply.url
                               and reply.request.method == 'POST') as started:
         page.locator('#atlas-sheet-refresh').click()

@@ -1629,7 +1629,7 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
             return _plates(world_id, world_dir).body
 
     # Kept by the saved files it is drawn from (world/kept_answers.py).
-    return JsonResponse(kept(world_dir, "plates", build, parts=world_id), body_etag=True,
+    return JsonResponse(kept(world_dir, "plates", build, parts=(world_id, "sheet-costs-v1")), body_etag=True,
                         cache_control="private, no-cache, must-revalidate")
 
 
@@ -1666,9 +1666,38 @@ def get_atlas_plate_edits(_world_id: str, world_dir: str, query: Query,
     return JsonResponse(atlas_plate_edits.editor_state(world_dir, query_value(query, "plate", "")))
 
 
+def _plate_costs(world_dir: str) -> dict:
+    """Reference work per sheet, with the same saved widths as deferred_atlas."""
+    from world.build_estimate import PLATE_STAGE_SECONDS
+    from world.config import CONFIG, apply_dict_overrides
+    from world.generation_preflight import _reference_plate_work
+    from world.generation_quality import apply_atlas_finish
+
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    try:
+        saved = apply_dict_overrides(CONFIG, config)
+        costs = {"continents": saved.plate_max_continents, "regions": saved.plate_max_regions}
+        for quality in ("draft", "publication"):
+            cfg = apply_atlas_finish(saved, quality)
+            unit = {}
+            for kind in ("world", "continents", "regions"):
+                counts = dict(world=0, continents=0, regions=0)
+                counts[kind] = 1
+                shape = {"atlas": True, "supersample": cfg.atlas_supersample,
+                         "plate_count": {"by_type": counts}}
+                unit[kind] = PLATE_STAGE_SECONDS * _reference_plate_work(cfg, shape)
+            costs[quality] = unit
+        return costs
+    except (AttributeError, TypeError, ValueError):
+        # A damaged or old setting must not make its existing plates unreadable.
+        return {}
+
+
 def _plates(world_id: str, world_dir: str) -> JsonResponse:
     from world.author_plates import author_regions
     records = world_plate_records(world_id, world_dir)
+    if records["atlas_generation_available"]:
+        records["atlas_sheet_costs"] = _plate_costs(world_dir)
     # How many regions of their own the author could frame plates on; the
     # Atlas tab offers "Plates follow my regions" only when there are some.
     records["author_regions"] = len(author_regions(world_dir))

@@ -311,7 +311,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
     document.body.classList.toggle('scene-desk-open', editing);
     document.documentElement.classList.toggle('scene-desk-open', editing);
     if (editing) {
-      header.append(globalActions);
+      header.prepend(globalActions);
       footer.append(node('scene-status'));
     } else {
       globalHeader.append(globalActions);

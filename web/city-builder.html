@@ -87,13 +87,15 @@
 <a href="/scene-studio.html" class="city-rail-layers"><span data-i18n="Scene Studio">Scene Studio</span></a>
 <a href="/tabletop.html" class="city-rail-grid"><span data-i18n="Tabletop">Tabletop</span></a>
 </nav>
-<header class="studio-head"><div><h1 data-i18n="City builder">City builder</h1></div>
-<div class="city-actions"><button id="city-settings-toggle" class="btn btn-ghost" type="button" aria-controls="city-settings-panel" aria-expanded="true" data-i18n="City settings">City settings</button>
+<header class="studio-head">
+<a id="city-back" href="/" class="btn btn-ghost" data-i18n="Back to Library">Back to Library</a>
+<div class="city-identity"><h1 data-i18n="City builder">City builder</h1><strong id="city-save-state" class="save-state" role="status" hidden></strong></div>
+<div class="city-actions"><button id="city-generate" class="btn btn-primary" type="submit" form="city-new" data-i18n="Generate city">Generate city</button><button id="city-settings-toggle" class="btn btn-ghost" type="button" aria-controls="city-settings-panel" aria-expanded="true" data-i18n="City settings">City settings</button>
 <button id="city-inspection-toggle" class="btn btn-ghost" type="button" aria-controls="city-inspection-panel" aria-expanded="true" title="Show or hide Inspector (I)" data-i18n="Inspector" data-i18n-attrs="title">Inspector</button>
-<button id="city-shortcuts-open" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button><a id="city-back" href="/" class="btn btn-ghost" hidden data-i18n="Back to the world">Back to the world</a></div><button id="city-save" class="btn btn-secondary" type="button" disabled data-i18n="Save city">Save city</button><button id="city-generate" class="btn btn-primary" type="submit" form="city-new" data-i18n="Generate city">Generate city</button><button id="city-cancel" class="btn btn-ghost" type="button" disabled data-i18n="Stop">Stop</button></header>
+<button id="city-shortcuts-open" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button></div><button id="city-cancel" class="btn btn-ghost" type="button" disabled data-i18n="Stop">Stop</button><button id="city-save" class="btn btn-primary" type="button" hidden disabled data-i18n="Save city">Save city</button></header>
 <div class="city-builder-layout settings-open">
 <div class="city-status">
-  <strong id="city-save-state" class="save-state" role="status" hidden></strong>
+  <button type="button" class="btn btn-secondary" id="city-retry" data-i18n="Retry" hidden>Retry</button>
   <span id="city-status" role="status" data-i18n-live><span data-i18n="Ready.">Ready.</span></span>
 </div>
 <aside id="city-settings-panel" class="city-builder-side" aria-label="City settings" data-i18n-attrs="aria-label">
@@ -119,14 +121,14 @@
 <small id="city-area-density" class="city-note" aria-live="polite" hidden></small>
 <input id="city-population-scale" class="city-population-scale" type="range" min="0" max="1000" step="1" value="0" aria-label="Population, on a sliding scale" data-i18n-attrs="aria-label">
 <div id="city-population-presets" class="city-choices" role="group" aria-label="Population presets" data-i18n-attrs="aria-label"></div>
-<label data-i18n="Seed">Seed<span class="city-inline"><input id="city-seed" type="number" min="0" max="2147483647" step="1" value="42" required><button type="button" id="city-roll-seed" class="btn btn-ghost" aria-label="New seed" title="Choose a new seed without changing the map yet." data-i18n-attrs="title aria-label">⚄</button></span></label>
 <label data-i18n="Water">Water<select id="city-water"><option value="none" data-i18n="None">None</option><option value="river" data-i18n="River">River</option><option value="coast" data-i18n="Coast">Coast</option><option value="island" data-i18n="Island">Island</option><option value="lake" data-i18n="Lake">Lake</option><option value="salt" data-i18n="Salt flat">Salt flat</option></select></label>
-<details class="city-fold" id="city-expert"><summary data-i18n="More settings" title="Choose the farming, street plan or castle options." data-i18n-attrs="title">More settings</summary>
+<label id="city-plan-style-row" data-i18n="City style" data-i18n-attrs="title" title="The whole plan: streets, walls, moat, castle and the mix of quarters. As grown keeps today’s plan.">City style<select id="city-plan-style" aria-describedby="city-plan-style-note"></select></label>
+<small id="city-plan-style-note" class="city-note" aria-live="polite"></small>
+<label data-i18n="Seed">Seed<span class="city-inline"><input id="city-seed" type="number" min="0" max="2147483647" step="1" value="42" required><button type="button" id="city-roll-seed" class="btn btn-ghost" aria-label="New seed" title="Choose a new seed without changing the map yet." data-i18n-attrs="title aria-label">⚄</button></span></label>
+<details class="city-fold" id="city-expert"><summary data-i18n="Fine-tune city" title="Choose the farming, street plan or castle options." data-i18n-attrs="title">Fine-tune city</summary>
 <label id="city-farming-row" data-i18n="Farming">Farming<select id="city-farming"><option value="temperate" data-i18n="Fields and pasture (temperate)">Fields and pasture (temperate)</option><option value="mediterranean" data-i18n="Vineyards and olive groves (warm)">Vineyards and olive groves (warm)</option><option value="tropical" data-i18n="Rice paddies and plantations (tropical)">Rice paddies and plantations (tropical)</option><option value="desert" data-i18n="Palm groves and watered gardens (desert)">Palm groves and watered gardens (desert)</option><option value="steppe" data-i18n="Open fields and grazing (steppe)">Open fields and grazing (steppe)</option><option value="cold" data-i18n="Rough grazing (cold)">Rough grazing (cold)</option><option value="forest" data-i18n="Fields cleared from the forest (woodland)">Fields cleared from the forest (woodland)</option></select></label>
 <label data-i18n="Plan">Plan<select id="city-kind"><option value="city" data-i18n="A town or city">A town or city</option><option value="castle" data-i18n="Fort or castle">Fort or castle</option></select></label>
 <label id="city-culture-row" data-i18n="Culture" data-i18n-attrs="title" title="Choose the buildings and language of names. A city style overrides the street plan.">Culture<select id="city-culture"></select></label>
-<label id="city-plan-style-row" data-i18n="City style" data-i18n-attrs="title" title="The whole plan: streets, walls, moat, castle and the mix of quarters. As grown keeps today’s plan.">City style<select id="city-plan-style" aria-describedby="city-plan-style-note"></select></label>
-<small id="city-plan-style-note" class="city-note" aria-live="polite"></small>
 <label id="city-faith-row" data-depth="advanced" title="How many temples, churches and churchyards the plan lays. None lays no temple, church, churchyard or abbey; a landmark you place yourself is still built." data-i18n="Temples and churches" data-i18n-attrs="title">Temples and churches<select id="city-faith"><option value="auto" data-i18n="As the city would have them">As the city would have them</option><option value="few" data-i18n="Few: its principal temple">Few: its principal temple</option><option value="none" data-i18n="None">None</option></select></label>
 <div id="city-castle-options" class="city-castle-options" hidden>
 <label data-i18n="Castle style">Castle style<select id="city-castle-style"><option value="auto" data-i18n="Chosen from the ground">Chosen from the ground</option><option value="motte" data-i18n="Motte and bailey">Motte and bailey</option><option value="keep" data-i18n="Stone keep castle">Stone keep castle</option><option value="concentric" data-i18n="Concentric castle">Concentric castle</option><option value="spur" data-i18n="Hill or spur castle">Hill or spur castle</option></select></label>
@@ -266,6 +268,14 @@
 </aside>
 <button id="city-inspection-reopen" class="city-inspect-reopen canvas-dock-handle" type="button" aria-controls="city-inspection-panel" aria-expanded="false" hidden title="Expand Inspector" data-i18n-attrs="title"><span data-i18n="Inspector">Inspector</span></button>
 </div>
+<dialog id="city-replan" class="city-dialog" aria-labelledby="city-replan-title" aria-describedby="city-replan-note">
+<form method="dialog">
+<h2 id="city-replan-title" data-i18n="Regenerate this city?">Regenerate this city?</h2>
+<p id="city-replan-note" data-i18n="A new plan replaces the streets, districts and buildings. These changes may be lost.">A new plan replaces the streets, districts and buildings. These changes may be lost.</p>
+<ul id="city-at-risk"></ul>
+<div class="city-actions"><button value="cancel" class="btn btn-ghost" autofocus data-i18n="Cancel">Cancel</button>
+<button value="replace" class="btn btn-primary" data-i18n="Regenerate">Regenerate</button></div>
+</form></dialog>
 <dialog id="city-shortcuts" class="city-dialog" aria-labelledby="city-shortcuts-title">
 <div class="city-dialog-head"><h2 id="city-shortcuts-title" data-i18n="Keyboard shortcuts">Keyboard shortcuts</h2><button type="button" class="btn btn-ghost" data-panel-close aria-label="Close keyboard shortcuts" data-i18n="Close" data-i18n-attrs="aria-label">Close</button></div>
 <dl class="city-keys">

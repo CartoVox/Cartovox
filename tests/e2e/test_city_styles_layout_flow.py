@@ -92,7 +92,10 @@ def _generate(page, style_id, name, population='8000', seed='42'):
     page.locator('#city-name').fill(name)
     page.locator('#city-population').fill(population)
     page.locator('#city-seed').fill(seed)
+    replacing = page.locator('#city-generate').get_attribute('aria-haspopup') == 'dialog'
     page.locator('#city-generate').click()
+    if replacing:
+        page.locator('#city-replan [value=replace]').click()
     return _read_plan(page, style_id)
 
 

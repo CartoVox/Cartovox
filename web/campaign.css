@@ -545,3 +545,24 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #journey-visibility input { width: 1rem; height: 1rem; margin: 0; padding: 0; }
 #journey-share-help { color: var(--ink-2); line-height: 1.5; font-size: var(--text-sm); }
 }
+
+@layer workspaces {
+#app .campaign-head #campaign-player-controls:not(.hidden) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+}
+#app #campaign-tasks, #app #campaign-player-controls [role="tabpanel"] {
+  display: flex; gap: var(--space-1); flex-wrap: wrap; align-items: center;
+}
+#app #campaign-tasks { background: var(--bg-sunken); padding: var(--space-1); }
+#app #campaign-tasks [aria-selected="true"] { background: var(--bg-raised); border-color: var(--accent-line); }
+#app #campaign-player-controls [role="tabpanel"] { order: 1; flex: 1 0 100%; min-width: 0; }
+#app #campaign-player-controls [role="tabpanel"] .side-note { margin: 0; flex: 1 1 16rem; }
+#app #campaign-player-controls .btn { padding: var(--space-1) var(--space-2); min-height: var(--control-h-sm); font-size: var(--text-sm); height: auto; white-space: normal; }
+#app #campaign-player-controls [hidden],
+body.campaign-player-presenting #app :is([data-campaign-jump], #campaign-scenes, #campaign-play-tabletop) { display: none; }
+.campaign-audience-detail { min-width: 0; font-size: var(--text-sm); }
+.campaign-audience-detail summary { cursor: pointer; }
+.campaign-audience-detail dl { max-height: 30vh; overflow: auto; overflow-wrap: anywhere; }
+.campaign-audience-detail dt { font-weight: 600; }
+.campaign-audience-detail dd { margin: 0 0 var(--space-2); }
+}

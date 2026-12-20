@@ -498,7 +498,8 @@ def test_city_desk_reserves_the_sheet_and_replans_this_city(atlas_page):
     assert seed.input_value() != old
     assert str(page.evaluate(f'{BUILDER}.state.doc.header.recipe.seed')) == old
     new = seed.input_value()
-    page.get_by_role('button', name='Regenerate', exact=True).click()
+    page.locator('#city-generate').click()
+    page.locator('#city-replan [value=replace]').click()
     page.wait_for_function(f'{BUILDER}.state.doc.header.recipe.seed === {new} && !{BUILDER}.state.busy')
     assert page.locator('#city-settings-panel').is_hidden()
     page.evaluate("window.__atlasInterfaceLanguage.set('de')")

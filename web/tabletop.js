@@ -20,6 +20,18 @@
     const scenes = '/scene-studio.html?' + new URLSearchParams({world_id: world});
     for (const link of document.querySelectorAll('#tabletop-scenes, #tabletop-empty a[href="/scene-studio.html"]')) link.href = scenes;
   }
+  if (!player && world) {
+    const back = node('tabletop-back');
+    back.href = '/?' + new URLSearchParams({scene_world: world});
+    const campaign = params.get('campaign') && CartoVoxPage.embedded
+      && parent.document.querySelector('.tab-btn[data-tab="campaign"]');
+    back.dataset.i18n = campaign ? 'Back to Campaign' : 'Back to the world';
+    back.textContent = t(back.dataset.i18n);
+    if (campaign) back.addEventListener('click', async event => {
+      event.preventDefault(); event.stopPropagation();
+      if (await window.CartoVoxTabletopSession.flush()) campaign.click();
+    });
+  }
   const channel = /^[a-f0-9]{32}$/.test(params.get('channel') || '') ? params.get('channel') : makeId();
   const channelKey = `cartovox.tabletop.display.${channel}`;
   /* The scene each campaign's table was last run on, so Open tabletop from
@@ -187,13 +199,63 @@
     paint.paint(context, 100, 100, steps);
     return paint.revealed(context, 100, 100) < 0.001;
   }
+  // A reduced copy of the same player projection used by Download. Never
+  // expose the GM overlay, even while a new floor or a new revision loads.
+  const monitor = node('tabletop-monitor');
+  let monitorKey = '';
+  function monitorState(state) {
+    if (player) return;
+    monitor.hidden = false;
+    monitor.dataset.state = state;
+    monitor.querySelector('canvas').hidden = state !== 'ready' && state !== 'blank';
+    node('tabletop-to-vision').hidden = state !== 'blank';
+    node('tabletop-monitor-state').textContent = t({
+      loading: 'Loading…', disconnected: 'Connection lost. Trying again…',
+      blank: 'Nothing revealed yet', ready: 'Player preview', hold: "The players' screen is held."
+    }[state]);
+  }
+  async function updateMonitor() {
+    if (player || !data || renderKey !== `${scene}/${map}/${data.floor}/${data.render_key}`) return;
+    if (data.display?.hold) {
+      monitorKey = 'hold';
+      monitorState('hold');
+      return;
+    }
+    const key = `${epoch}/${renderKey}/${data.revision}/${data.map_revision}`;
+    if (monitorKey === key) return;
+    monitorKey = key;
+    const canvas = monitor.querySelector('canvas');
+    if (nothingRevealed(fogSteps())) {
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      monitorState('blank'); return;
+    }
+    monitorState('loading');
+    try {
+      const view = await json(base() + '/player' + suffix());
+      if (monitorKey !== key) return;
+      if (view.revision !== data.revision || view.map_revision !== data.map_revision) {
+        monitorKey = ''; return;
+      }
+      canvas.width = 192;
+      canvas.height = Math.max(1, Math.round(192 * image.naturalHeight / image.naturalWidth));
+      paintPlayerMap(view, canvas, canvas.width, canvas.height);
+      monitorState('ready');
+    } catch {
+      if (monitorKey === key) { monitorKey = ''; monitorState('disconnected'); }
+    }
+  }
   function drawFog() {
     if (!data || !image.naturalWidth) return;
     const canvas = node('tabletop-fog'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
     canvas.hidden = !player && !node('tabletop-show-fog').checked;
     const steps = fogSteps();
     paint.paint(canvas.getContext('2d'), canvas.width, canvas.height, steps);
-    if (player) node('tabletop-player-empty').hidden = !nothingRevealed(steps);
+    if (player) {
+      const empty = node('tabletop-player-empty');
+      empty.dataset.i18n = 'Nothing revealed yet';
+      empty.textContent = t(empty.dataset.i18n);
+      empty.hidden = !nothingRevealed(steps);
+    } else updateMonitor();
   }
   /* An area's outline in sheet pixels (world/tabletop.py template): a
      circle round its origin, a cone as wide at its end as it is long, a line
@@ -495,7 +557,7 @@
     if (!data || busy || loading) return;
     try {
       const value = await json(base(), {document: map, floor: data.floor, ...command});
-      data.display = value.display; drawHold(); announceDisplay(command.action); status(message);
+      data.display = value.display; drawHold(); updateMonitor(); announceDisplay(command.action); status(message);
     } catch (error) {status(error.message);}
   }
   function drawHold() {
@@ -803,6 +865,7 @@
     if (!player) controls();
     if (!player) drawInvite();
     if (!player && !node('tabletop-ambience').hidden) drawAmbience();
+    if (!player && monitor.dataset.state) monitorState(monitor.dataset.state);
     updateTitle(); status(statusMessage.key, statusMessage.values);
   });
   async function render(version, reset = false) {
@@ -964,6 +1027,8 @@
     }
     if (invite?.open && id !== scene) closeInvite(scene);
     const version = ++epoch; scene = id; map = document; floor = chosenFloor; data = null; context = null;
+    node('tabletop-name').textContent = '';
+    monitorKey = ''; monitorState('loading');
     loading = true; selected = null; draft = null; tokenDirty = notesDirty = false; renderKey = ''; drag = null;
     showTokenForm(false); sheet.hidden = true; hideEmptyTable(); closePin();
     controls(); status('Opening saved scene and table…');
@@ -971,6 +1036,7 @@
       const results = await Promise.all([json(base() + suffix()), json(base() + '/context'), json(`/api/scenes/${scene}/map-documents`)]);
       if (version !== epoch) return;
       [data, context] = results; floor = data.floor;
+      node('tabletop-name').textContent = context.scene.name;
       choices(node('tabletop-document'), results[2].documents, map);
       if (!sceneRows.some(row => row.id === scene)) {sceneRows.push(context.scene); choices(node('tabletop-scene'), sceneRows, scene, 'Choose a saved scene');}
       node('tabletop-scene').value = scene; node('tabletop-floor').value = floor;
@@ -979,7 +1045,7 @@
       keepLastTable(data.state.campaign || params.get('campaign') || '', scene);
       const url = new URL(location.href); url.searchParams.set('scene', scene); url.searchParams.set('document', map); url.searchParams.set('floor', floor); url.searchParams.set('channel', channel);
       url.searchParams.delete('campaign'); history.replaceState(null, '', url);
-    } catch (error) {status('{error}. Use Reload saved table to retry.', {error: error.message});}
+    } catch (error) {monitorState('disconnected'); status('{error}. Use Reload saved table to retry.', {error: error.message});}
     finally {loading = false; controls(); drawDoors();}
     // Opened from a campaign's desk, the first table linked to no campaign
     // takes that one: it said "No campaign selected" with the campaign open
@@ -1127,7 +1193,19 @@
         await render(epoch, player && !renderKey); if (player) status(''); else status('Saved table refreshed.');
       }
       if (player) {drawPointers(next.pointer); showDisplay(next.display);}
-    } catch (error) {if (player) {sheet.hidden = true; renderKey = '';} status('{error}. Trying again…', {error: error.message});}
+      else {
+        data.display = next.display;
+        if (!monitorKey || monitorKey === 'hold' || data.display?.hold) updateMonitor();
+      }
+    } catch (error) {
+      if (player) {
+        sheet.hidden = true; renderKey = '';
+        const empty = node('tabletop-player-empty');
+        empty.dataset.i18n = 'Connection lost. Trying again…';
+        empty.textContent = t(empty.dataset.i18n); empty.hidden = false;
+      } else { monitorKey = ''; monitorState('disconnected'); }
+      status('{error}. Trying again…', {error: error.message});
+    }
     finally {
       polling = false; clearTimeout(pollTimer);
       pollTimer = setTimeout(poll, pollAgain ? 0 : 1500); pollAgain = false;
@@ -1183,6 +1261,8 @@
     ['studio-rail', 'tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector', 'tabletop-controls-toggle', 'tabletop-invite'].forEach(id => {node(id).hidden = true;});
     hideEmptyTable(); node('tabletop-save-state').hidden = true;
     if (!goodScene(scene)) {status('Open the player window from Tabletop.'); return;}
+    const empty = node('tabletop-player-empty');
+    empty.dataset.i18n = 'Loading…'; empty.textContent = t(empty.dataset.i18n); empty.hidden = false;
     poll(); return;
   }
   node('tabletop-controls-toggle').addEventListener('click', () => showInspector(node('tabletop-inspector').hidden));
@@ -1268,8 +1348,33 @@
   node('tabletop-scene').addEventListener('change', () => load(node('tabletop-scene').value));
   node('tabletop-document').addEventListener('change', () => load(scene, node('tabletop-document').value, null));
   node('tabletop-floor').addEventListener('change', () => load(scene, map, Number(node('tabletop-floor').value)));
-  node('tabletop-reload').addEventListener('click', () => {
-    if ((tokenDirty || notesDirty) && !window.confirm(t('Discard unsaved form edits and reload the saved table?'))) return;
+  node('tabletop-to-vision').addEventListener('click', () => {
+    showInspector(true);
+    const tab = document.querySelector('.tabletop-tabs [data-tab="fog"]');
+    tab.click(); tab.focus();
+  });
+  function confirmTable(trigger, description, accept) {
+    const dialog = node('tabletop-confirm');
+    const snapshot = epoch;
+    node('tabletop-confirm-heading').textContent = trigger.textContent;
+    node('tabletop-confirm-description').textContent = t(description);
+    dialog.querySelector('[value="accept"]').textContent = trigger.textContent;
+    dialog.returnValue = 'cancel';
+    dialog.addEventListener('close', () => {
+      trigger.focus();
+      if (dialog.returnValue === 'accept' && epoch === snapshot && !trigger.disabled) accept();
+    }, {once: true});
+    dialog.showModal();
+  }
+  node('tabletop-reveal-all').addEventListener('click', event => confirmTable(event.currentTarget,
+    'Everyone will see this entire floor. Covering it again cannot undo what players saw.',
+    () => change({action: 'fog', op: 'all'}, t('Manual fog saved.'))));
+  node('tabletop-reload').addEventListener('click', event => {
+    if (tokenDirty || notesDirty) {
+      confirmTable(event.currentTarget, 'Replace unsaved token edits and session notes with the last saved table?',
+        () => load(scene, map, floor, {force: true}));
+      return;
+    }
     load(scene, map, floor, {force: true});
   });
   node('tabletop-players').addEventListener('click', () => {
@@ -1286,7 +1391,7 @@
   node('tabletop-snap').addEventListener('change', () => change({action: 'options', snap: node('tabletop-snap').checked}));
   node('tabletop-visibility').addEventListener('change', () => change({action: 'options', visibility: node('tabletop-visibility').value}, t('Player visibility saved.')));
   node('tabletop-show-fog').addEventListener('change', drawFog);
-  for (const [id, op] of [['tabletop-reveal-party', 'party'], ['tabletop-fog-undo', 'undo'], ['tabletop-reveal-all', 'all'], ['tabletop-cover-all', 'reset'], ['tabletop-fog-clear-history', 'clear-history']]) node(id).addEventListener('click', () => change({action: 'fog', op}, t('Manual fog saved.')));
+  for (const [id, op] of [['tabletop-reveal-party', 'party'], ['tabletop-fog-undo', 'undo'], ['tabletop-cover-all', 'reset'], ['tabletop-fog-clear-history', 'clear-history']]) node(id).addEventListener('click', () => change({action: 'fog', op}, t('Manual fog saved.')));
   for (const [id, command, message] of [
     ['tabletop-initiative-rest', {action: 'initiative', scope: 'rest'}, 'Initiative rolled for the tokens without it.'],
     ['tabletop-initiative', {action: 'initiative', scope: 'all'}, 'Initiative rolled for every token.'],
@@ -1467,10 +1572,7 @@
      shows (the map under their fog, their tokens and the placed areas),
      with a strip naming the map and its scale. Read from the players' own
      view, so nothing kept for the game master can reach it. */
-  async function playerPicture() {
-    const view = await json(`${base()}/player?document=${encodeURIComponent(map)}&floor=${data.floor}`);
-    const width = image.naturalWidth, height = image.naturalHeight, strip = Math.round(Math.max(36, width / 28));
-    const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height + strip;
+  function paintPlayerMap(view, canvas, width, height) {
     const c = canvas.getContext('2d');
     c.drawImage(image, 0, 0, width, height);
     const fog = document.createElement('canvas'); fog.width = width; fog.height = height;
@@ -1483,17 +1585,26 @@
     for (const row of view.state.drawings || []) {c.strokeStyle = row.color; strokePath(c, row, width, height); c.stroke();}
     c.drawImage(fog, 0, 0);
     const cell = width / data.grid.columns;
+    const miniature = canvas.parentElement === monitor;
     c.textAlign = 'center'; c.textBaseline = 'top';
     for (const row of view.state.tokens) {
-      const x = row.x / 100 * width, y = row.y / 100 * height, r = Math.max(6, row.size * cell / 2);
+      const x = row.x / 100 * width, y = row.y / 100 * height, r = Math.max(miniature ? 2 : 6, row.size * cell / 2);
       c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = row.color; c.fill();
       c.lineWidth = Math.max(2, r / 8); c.strokeStyle = '#ffffff'; c.stroke();
       if (row.defeated) {
         const d = r * .6; c.beginPath(); c.moveTo(x - d, y - d); c.lineTo(x + d, y + d); c.moveTo(x + d, y - d); c.lineTo(x - d, y + d); c.stroke();
       }
+      if (miniature) continue;
       c.font = `600 ${Math.max(11, Math.round(cell / 2.4))}px sans-serif`;
       c.lineWidth = 4; c.strokeStyle = '#10141d'; c.strokeText(row.label, x, y + r + 4); c.fillStyle = '#ffffff'; c.fillText(row.label, x, y + r + 4);
     }
+    return c;
+  }
+  async function playerPicture() {
+    const view = await json(`${base()}/player?document=${encodeURIComponent(map)}&floor=${data.floor}`);
+    const width = image.naturalWidth, height = image.naturalHeight, strip = Math.round(Math.max(36, width / 28));
+    const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height + strip;
+    const c = paintPlayerMap(view, canvas, width, height);
     c.fillStyle = '#10141d'; c.fillRect(0, height, width, strip);
     c.fillStyle = '#f2ead8'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = `600 ${Math.round(strip * .42)}px serif`;
     const scale = data.grid.unit === 'squares' ? '' : ' · ' + t('{size} {unit} per cell', {size: data.grid.cell_size, unit: data.grid.unit});

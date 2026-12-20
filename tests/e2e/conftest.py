@@ -373,6 +373,8 @@ class AtlasBrowserPage:
         self.page.locator("#chronicle-event-block").wait_for(state="visible")
 
     def open_campaign_exports(self) -> None:
+        if not self.page.locator('#campaign-player-exports').is_visible():
+            self.page.locator('#campaign-share-tab').click()
         menu = self.page.locator('#campaign-player-exports')
         if menu.get_attribute('open') is None:
             menu.locator(':scope > summary').click()

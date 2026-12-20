@@ -256,3 +256,38 @@ def test_hover_identifies_a_feature_without_selecting_it_on_either_desk(atlas_pa
     page.mouse.move(x, y)
     page.mouse.move(1, 1)
     chip.wait_for(state='hidden')
+
+
+@pytest.mark.viewports('desktop', 'minimum')
+def test_starters_before_blank_and_a_pinned_inspector_survives_tool_changes(atlas_page):
+    from playwright.sync_api import expect
+    page = open_empty_scene_library(atlas_page)
+    starter = page.locator('[data-starter=tavern]')
+    expect(starter).to_be_visible()
+    assert starter.bounding_box()['y'] < page.locator('#scene-blank-setup').bounding_box()['y']
+    page.locator('#scene-choose-blank').click()
+    expect(page.locator('#scene-name')).to_be_focused()
+    page.locator('#scene-name').fill('The Duck')
+    starter.click()
+    expect(page.locator('#scene-title')).to_have_text('The Duck')
+    page.wait_for_function("window.CartoVoxSceneStudio.payload().appearance.objects.length > 10")
+    expect(page.locator('#scene-save-state')).to_have_attribute('data-save-state', 'saved')
+    scene_inspector(page)
+    page.locator('[data-scene-mode=place]').click()
+    tool = page.locator('[data-scene-inspector=tool]')
+    expect(tool).to_have_attribute('aria-selected', 'true')
+    page.locator('#scene-pin-tab').click()
+    page.locator('[data-scene-mode=select]').click()
+    expect(tool).to_have_attribute('aria-selected', 'true')
+    page.locator('#scene-pin-tab').click()
+    page.locator('[data-scene-mode=path]').click()
+    canvas = page.locator('#render-object-canvas')
+    before = page.evaluate('CartoVoxSceneStudio.payload().appearance.objects.length')
+    canvas.click(position={'x': 60, 'y': 40})
+    canvas.click(position={'x': 120, 'y': 70})
+    page.keyboard.press('Escape')
+    page.keyboard.press('Enter')
+    assert page.evaluate('CartoVoxSceneStudio.payload().appearance.objects.length') == before
+    expect(page.locator('#scene-editor')).to_be_visible()
+    expect(page.locator('#scene-time-of-day')).to_have_attribute(
+        'title', 'Changes the light in this scene. The campaign clock stays where it is.')

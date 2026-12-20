@@ -759,10 +759,18 @@ function controls(){
  node('city-cancel').hidden=!busy;
  node('city-roll-seed').disabled=busy;
  node('city-save').disabled=busy||!planned;
+ node('city-save').hidden=!planned;
+ node('city-retry').hidden=!planned||state.saved||!state.saveFailed;
+ node('city-retry').disabled=busy;
+ const generateButton=node('city-generate');
+ generateButton.classList.toggle('btn-primary',!planned);
+ generateButton.classList.toggle('btn-secondary',planned);
+ if(planned)generateButton.setAttribute('aria-haspopup','dialog');
+ else generateButton.removeAttribute('aria-haspopup');
  const saveState=node('city-save-state');
  saveState.hidden=!planned;
  saveState.dataset.saveState=state.saved?'saved':'pending';
- saveState.textContent=planned?[state.doc.header.name,state.saved?t('Saved'):t('Changes not saved yet')].filter(Boolean).join(' · '):'';
+ saveState.textContent=planned?[state.doc.header.name,state.saved?t('Saved'):t('Unsaved city')].filter(Boolean).join(' · '):'';
  node('city-sketch').disabled=busy;
  node('city-open').disabled=busy||!node('city-saved').value;
  node('city-fit').disabled=!open;
@@ -793,7 +801,11 @@ function controls(){
  // The note says Generate city plans what was drawn, so it shows only while it will.
  node('city-sketch-note').hidden=!sketch||startsFromWorld();
  node('city-sketch-aside').hidden=!sketch||!startsFromWorld();
- node('city-back').hidden=!state.worldId;
+ const backLabel=state.worldId?'Back to the world':'Back to Library';
+ if(node('city-back').dataset.i18n!==backLabel){
+  node('city-back').dataset.i18n=backLabel;
+  node('city-back').textContent=t(backLabel);
+ }
  node('city-tongue-row').hidden=!!state.worldId||!state.families.length;
  // A world's place is farmed as its own climate farms it.
  node('city-farming-row').hidden=!!state.worldId;
@@ -911,7 +923,7 @@ async function show(doc,{keepHistory=false,historyLabel=null}={}){
  doc={...doc,names:namesTable(doc.names)};
  const previous=editor.doc;
  showSettings(false);
- state.doc=doc;
+ state.doc=doc;state.saveFailed=false;
  // Keep the form controls and their listeners, including the world's place
  // chooser. A loaded recipe must not regenerate from the blank defaults.
  const current=!isSketch(doc);
@@ -1518,6 +1530,7 @@ async function open(id,{missingOk=false}={}){
 
 async function save(){
  await work(async()=>{
+  state.saveFailed=false;
   status(t('Saving the city…'));
   // Generated names belong in the same revision as the streets and their
   // directory. Finish all district batches before taking either snapshot.
@@ -1533,6 +1546,7 @@ async function save(){
     ?await createCity(doc,{worldId,placeId:state.placeId,gazetteer:listed})
     :await saveCity(doc,{worldId,districts:state.wholeDirty?null:[...state.dirty],gazetteer:listed});
   }catch(error){
+   state.saveFailed=true;
    if(error.status===409){status(t('This city was saved from another window. Open it again to see that version.'));return;}
    throw error;
   }
@@ -1813,6 +1827,7 @@ document.addEventListener('DOMContentLoaded',depthCount);
 addEventListener('storage',depthCount);
 addEventListener('atlas:preferences-changed',depthCount);
 addEventListener('atlas:interface-language-changed',()=>{
+ controls();
  syncCityStyle();
  if(editor.selection?.kind==='feature')inspector.render();
  showAreaField();showStats();
@@ -1859,10 +1874,34 @@ document.addEventListener('keydown',event=>{
 
 /* ---- wiring ------------------------------------------------------------- */
 
+// Only changes on the open plan are at risk. Earlier snapshots remain in Undo.
+function confirmReplan(){
+ if(!state.doc||isSketch(state.doc))return true;
+ const dialog=node('city-replan'),list=node('city-at-risk');
+ const labels=[];
+ for(const entry of [...history.done].reverse()){
+  if(entry.snapshot)break;
+  if(entry.label&&!labels.includes(entry.label))labels.push(entry.label);
+ }
+ list.replaceChildren();
+ for(const label of labels){
+  const item=document.createElement('li');item.textContent=label;list.append(item);
+ }
+ const note=node('city-replan-note');
+ note.dataset.i18n=labels.length?'A new plan replaces the streets, districts and buildings. These changes may be lost.':'A new plan replaces the streets, districts and buildings.';
+ note.textContent=t(note.dataset.i18n);
+ dialog.returnValue='cancel';
+ return new Promise(resolve=>{
+  dialog.addEventListener('close',()=>resolve(dialog.returnValue==='replace'),{once:true});
+  dialog.showModal();
+ });
+}
+
 settingsPanel.addEventListener('invalid',()=>showSettings(true),true);
 settingsPanel.addEventListener('submit',async event=>{
  event.preventDefault();
  await tools[editor.tool]?.finishShape?.();
+ if(!await confirmReplan())return;
  let fromWorld=startsFromWorld();
  // Ground drawn on blank ground cannot be laid on a world place's own: rather than set
  // it aside unasked (the map seemed to go back to how it was), the author chooses.
@@ -1927,6 +1966,7 @@ node('city-place').addEventListener('change',placeAboutShown);
 node('city-name-new').addEventListener('click',newCityName);
 node('city-cancel').addEventListener('click',()=>cancel());
 node('city-save').addEventListener('click',save);
+node('city-retry').addEventListener('click',save);
 node('city-discover-share').addEventListener('click',async event=>{
  const trigger=event.currentTarget;
  const {share}=await import('./discover-share.js');
@@ -1976,8 +2016,8 @@ function showKeyPlaces(){
  select.disabled=!editor.doc||isSketch(editor.doc)||!!state.busy;
 }
 editor.addEventListener('change',showKeyPlaces);
-node('city-another').addEventListener('click',()=>{
- if(!state.doc||state.busy||editor.busy)return;
+node('city-another').addEventListener('click',async()=>{
+ if(!state.doc||state.busy||editor.busy||!await confirmReplan())return;
  const {recipe,style}=state.doc.header;
  // A new generated plan, with the previous one in the normal undo history.
  const roll=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
@@ -1990,6 +2030,7 @@ node('city-tongue').addEventListener('change',()=>work(changeTongue));
 node('city-back').addEventListener('click',event=>{
  // Back to the world this city belongs to; inside the app, its window is still open behind.
  event.preventDefault();
+ if(!state.worldId){CartoVoxPage.go('/');return;}
  const back=new URLSearchParams({scene_world:state.worldId});
  if(state.region)back.set('scene_region',state.region.split(':')[0]);
  else if(state.placeId)back.set('scene_feature',`cities:${state.placeId}`);

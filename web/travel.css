@@ -283,3 +283,13 @@ body[data-active-tab="studio"] #app > .society-dialog.travel-sheet-panel[data-ma
    and the arrow in the Contagion map's narrow controls. */
 #travel-contagion-origin { min-width: 12rem; }
 }
+
+@layer workspaces {
+#app .travel-elevation-chart[role="slider"] { cursor: crosshair; touch-action: pan-y; }
+#app .travel-elevation-chart:focus-visible { outline: 2px solid var(--accent); }
+#app .travel-position {
+  fill: var(--accent); stroke: var(--bg-panel); stroke-width: 2;
+  vector-effect: non-scaling-stroke; pointer-events: none;
+}
+#app #travel-note button { margin-block: var(--space-2); }
+}

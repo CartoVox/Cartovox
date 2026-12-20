@@ -134,6 +134,7 @@ def _open_campaign_v16(atlas_page, surface):
         page.get_by_role('button', name='Design calendars', exact=True).click()
         page.locator('#calendar-designer').wait_for(state='visible')
     else:
+        page.locator('#campaign-play-tab').click()
         page.locator('#campaign-board-open').click()
         page.locator('#campaign-board-lanes [data-card-add]').first.click()
         page.locator('#campaign-board-editor [data-card-field="clock_segments"]').select_option('6')

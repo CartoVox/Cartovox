@@ -44,6 +44,7 @@ def test_site_size_look_draw_a_town_in_three_clicks(atlas_page):
     assert first['style']['palette'] == 'verdigris'
     assert page.evaluate(f'{BUILDER}.view.style') == 'verdigris'
     page.locator('#city-another').click()
+    page.locator('#city-replan [value=replace]').click()
     page.wait_for_function(f'{header}.seed!=={first["seed"]} && !{BUILDER}.state.busy')
     tiles_settled(page)
     another = page.evaluate(header)
@@ -80,7 +81,8 @@ def test_quick_town_site_gives_way_to_the_forms_water(atlas_page):
 def test_quick_town_can_be_skipped_for_more_settings(atlas_page):
     atlas_page.page.evaluate("() => atlasAppSettings.set({appearance:{theme:'cartovox-dark'}})")
     page = open_builder(atlas_page)
-    expect(page.locator('#city-plan-style')).to_be_hidden()
+    expect(page.locator('#city-plan-style')).to_be_visible()
+    expect(page.locator('#city-farming')).to_be_hidden()
     page.locator('#city-quick-close').click()
     expect(page.locator('#city-quick')).to_be_hidden()
     expect(page.locator('#city-name')).to_be_focused()
@@ -96,3 +98,36 @@ def test_quick_town_can_be_skipped_for_more_settings(atlas_page):
     page.locator('#city-generate').click()
     tiles_settled(page)
     assert page.evaluate(f'{BUILDER}.state.doc.header.recipe.cityStyle') == 'walled-medina'
+
+
+@pytest.mark.viewports('desktop', 'minimum')
+def test_the_first_save_can_be_retried_and_a_replan_can_be_cancelled(atlas_page):
+    page = open_builder(atlas_page)
+    page.locator('[data-site=none]').click()
+    page.locator('[data-people="8000"]').click()
+    page.locator('[data-palette=verdigris]').click()
+    tiles_settled(page)
+    badge = page.locator('header #city-save-state')
+    expect(badge).to_contain_text('Unsaved city')
+    page.evaluate("""() => {
+      const send = window.fetch;
+      window.fetch = (url, opts) => {
+        if (String(url).includes('/api/cities') && opts?.method === 'POST') {
+          window.fetch = send;
+          return Promise.reject(new Error('Offline'));
+        }
+        return send(url, opts);
+      };
+    }""")
+    page.locator('header #city-save.btn-primary').click()
+    expect(page.locator('#city-retry')).to_be_visible()
+    expect(badge).to_contain_text('Unsaved city')
+    page.locator('#city-retry').click()
+    expect(badge).to_contain_text('Saved')
+    saved = page.evaluate(f'{BUILDER}.state.doc.header.id')
+    page.locator('#city-generate').click()
+    expect(page.locator('#city-replan [value=cancel]')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(page.locator('#city-replan')).to_be_hidden()
+    assert page.evaluate(f'{BUILDER}.state.doc.header.id') == saved
+    expect(badge).to_contain_text('Saved')

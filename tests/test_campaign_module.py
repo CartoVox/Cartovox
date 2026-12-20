@@ -151,7 +151,8 @@ def test_campaign_lifecycle_registers_once_and_disposes_every_owned_listener():
     # Below 1100 px the desk is a drawer: the header's toggle and its close.
     # Both player menus re-align as they open, so a wrapped one stays whole.
     # Player exports opens the Props Studio.
-    assert len(result["added"]) == 43
+    # Includes Prepare / Play / Share navigation and the Scene and Tabletop handoffs.
+    assert len(result["added"]) == 48
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]

@@ -32,6 +32,7 @@ def test_campaign_actions_reveals_battle_and_board_fit(atlas_page, tmp_path, the
     app.open_campaign_exports()
     exports = page.locator('#campaign-player-exports .campaign-export-options').bounding_box()
     assert 0 <= exports['x'] and exports['x'] + exports['width'] <= app.viewport['width']
+    page.locator('#campaign-share-tab').click()
     page.locator('#campaign-player-exports > summary').click()
     if app.viewport['width'] < 621:
         # Two columns of map tools: the board beside the story canvas
@@ -65,6 +66,7 @@ def test_campaign_actions_reveals_battle_and_board_fit(atlas_page, tmp_path, the
     checked.check()
     page.locator('#campaign-save').click()
     expect(page.locator('#campaign-status')).to_contain_text('saved')
+    page.locator('#campaign-play-tab').click()
     page.locator('#campaign-battle-open').click()
     sides = page.locator('#campaign-battle-sides')
     last = sides.locator('.campaign-battle-side').last.bounding_box()
@@ -73,6 +75,7 @@ def test_campaign_actions_reveals_battle_and_board_fit(atlas_page, tmp_path, the
     assert fits_horizontally(page.locator('#campaign-battle')) == []
     page.locator('#campaign-battle').screenshot(path=str(tmp_path / f'battle-{theme}.png'))
     page.locator('#campaign-battle-close').click()
+    page.locator('#campaign-play-tab').click()
     page.locator('#campaign-board-open').click()
     title = 'The lantern crossing'
     add_card(page, 'Ideas', title)
@@ -86,6 +89,7 @@ def test_campaign_actions_reveals_battle_and_board_fit(atlas_page, tmp_path, the
     app.open_fixture_world()
     app.open_tab('campaign')
     expect(page.locator('#campaign-map-views input[type="checkbox"]').first).to_be_checked()
+    page.locator('#campaign-play-tab').click()
     page.locator('#campaign-board-open').click()
     page.locator('#campaign-board-lanes [data-card]').filter(has_text=title).click()
     expect(editor.locator('[data-card-field="body"]')).to_have_value('Keep the ferry hidden until the party arrives.')

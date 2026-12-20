@@ -709,7 +709,7 @@ let renderStudioDomain;
           open.setAttribute('aria-label', t('Open {name}', {name: scene.name}));
           open.classList.replace('btn-ghost', 'btn-secondary');
           open.classList.add('scene-card-open');
-          const play = button(said('Play on tabletop'), 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id, world: scene.link?.world_id || ''}));
+          const play = button(said('Play on tabletop'), 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id, world: scene.link?.world_id || '', campaign: scope.get('campaign') || ''}));
           play.setAttribute('aria-label', said('Play on tabletop: {name}', {name: scene.name}));
           /* Removal is set apart from Open and Play, in the one removal
              style every surface shares (styles.css .btn-danger). */
@@ -815,7 +815,8 @@ let renderStudioDomain;
     });
     node('scene-link-save').addEventListener('click', () => { linkDirty = true; saveLink(); });
     node('scene-open-tabletop').addEventListener('click', () => {
-      CartoVoxTabletop.open({scene: state.activeWorldId, document: node('map-document-select')?.value || 'composition',
+      CartoVoxTabletop.open({scene: state.activeWorldId, world: scope.get('world_id') || '', campaign: scope.get('campaign') || '',
+        floor: Number(node('render-scene-level')?.value || 0), document: node('map-document-select')?.value || 'composition',
         beforeOpen: () => renderStudioDomain.flush()}).catch(error => status(error.message));
     });
     node('scene-link-reload').addEventListener('click', async () => {
@@ -936,6 +937,7 @@ let renderStudioDomain;
       showSceneGrid();
     });
     showSceneGrid();
+    node('scene-choose-blank').addEventListener('click', focusBlankSetup);
     node('scene-create').addEventListener('submit', async event => {
       event.preventDefault(); if(transferBusy)return; const button = event.submitter || node('scene-create').querySelector('button');
       const {grid, error} = sceneGrid();
@@ -951,6 +953,11 @@ let renderStudioDomain;
             ? {worldId: link.world_id, articleId: link.article_id, kind} : null;
           const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value, grid, ...(link.world_id ? {link} : {})});
           await openScene(result.scene);
+          const starter = button.dataset.starter;
+          if (starter && !site) {
+            node('scene-quick-start').querySelector('[data-scene-quick="' + starter + '"]').click();
+            if (!await renderStudioDomain.flush()) throw Error(t('The scene has unsaved edits. Retry saving or export a recipe.'));
+          }
           if (site) {
             if (!await renderStudioDomain.generateSite(site)) {
               status('The site layout could not be generated. The linked scene is ready to edit.');
@@ -1038,13 +1045,16 @@ let renderStudioDomain;
         const link = node(id);
         link.href = href;
         link.hidden = false;
-        link.textContent = scope.get('feature_id') ? t('Back to the place')
-          : scope.get('region_id') ? t('Back to the working map') : t('Back to the world');
+        const campaign = CartoVoxPage.embedded && scope.get('campaign');
+        link.dataset.i18n = campaign ? 'Back to Campaign' : scope.get('feature_id') ? 'Back to the place'
+          : scope.get('region_id') ? 'Back to the working map' : 'Back to the world';
+        link.textContent = t(link.dataset.i18n);
         link.addEventListener('click', async event => {
           event.preventDefault();
           if (transferBusy) { status('Wait for scene transfer to finish.'); return; }
-          if (await renderStudioDomain.flush()) CartoVoxPage.go(href);
-          else status('Save or export your scene before leaving.');
+          if (!await renderStudioDomain.flush()) { status('Save or export your scene before leaving.'); return; }
+          if (campaign) parent.document.querySelector('.tab-btn[data-tab="campaign"]')?.click();
+          else CartoVoxPage.go(href);
         });
       }
     }
@@ -1056,9 +1066,8 @@ let renderStudioDomain;
         input.click();
       });
     }
-    // Inside the window the World tabs and the Library are already above
-    // the page: the back link to the world is the one way back it adds.
-    node('scene-world-library').hidden = CartoVoxPage.embedded;
+    // Keep a single explicit origin, even when the shell is also visible.
+    node('scene-world-library').hidden = Boolean(scope.get('world_id'));
     node('scene-world-library').addEventListener('click', async event => {
       event.preventDefault();
       if(transferBusy){status('Wait for scene transfer to finish.');return;}
@@ -1510,6 +1519,7 @@ let renderStudioDomain;
     if (scope.get('site') && scope.get('world_id') && scope.get('article_id')) {
       focusBlankSetup();
       node('scene-name').value = (scope.get('name') || '').slice(0, 80);
+      node('scene-starter-choices').hidden = true;
       node('scene-create-submit').textContent = t('Generate site map');
     }
     if (scope.get('start') === 'new') node('scene-name').focus();

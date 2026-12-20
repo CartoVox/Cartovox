@@ -235,6 +235,9 @@ def test_plate_list_attaches_individual_proof_for_both_letterings(tmp_path):
     assert by_file['00-world-unlabelled.png']['freshness']['status'] == 'current'
     assert by_file['01-unverified.png']['freshness']['status'] == 'unknown'
     assert records['atlas_freshness_by_lettering']['unlabelled']['current']
+    costs = records['atlas_sheet_costs']
+    for kind in ('world', 'continents', 'regions'):
+        assert 0 < costs['draft'][kind] <= costs['publication'][kind]
     assert all('freshness' not in row for row in records['plates'] if row['kind'] == 'city')
 
     config_path = root / 'world_config.json'

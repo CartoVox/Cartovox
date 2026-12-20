@@ -96,12 +96,24 @@
 <a href="/tabletop.html" aria-current="page" class="city-rail-grid"><span data-i18n="Tabletop">Tabletop</span></a>
 </nav>
 <header class="tabletop-head" id="tabletop-gm-head">
-  <div class="tabletop-brand"><span class="eyebrow" data-i18n="CartoVox · at the table">CartoVox · at the table</span><h1 data-i18n="Tabletop">Tabletop</h1></div>
+  <div class="tabletop-brand"><a id="tabletop-back" href="/" class="btn btn-ghost" data-i18n="Back to Library">Back to Library</a>
+    <h1 data-i18n="Tabletop">Tabletop</h1><strong id="tabletop-name" data-i18n-ignore></strong><span id="tabletop-save-state" class="save-state" title="Each action you finish is kept with this scene's table." data-i18n-attrs="title"></span></div>
   <label class="tabletop-scene-choice" data-i18n="Scene">Scene<select id="tabletop-scene" aria-label="Tabletop scene" data-i18n-attrs="aria-label"><option value="" data-i18n="Choose a saved scene">Choose a saved scene</option></select></label>
   <label data-i18n="Map">Map<select id="tabletop-document" aria-label="Saved scene map" data-i18n-attrs="aria-label"><option value="composition" data-i18n="Composition">Composition</option></select></label>
   <label data-i18n="Floor level">Floor level<input id="tabletop-floor" type="number" min="-5" max="10" value="0" aria-label="Tabletop floor" data-i18n-attrs="aria-label"></label>
-  <div class="btn-row"><a id="tabletop-scenes" class="btn btn-ghost" href="/scene-studio.html" data-i18n="All scenes">All scenes</a><button id="tabletop-players" class="btn btn-primary" disabled data-i18n="Open player window">Open player window</button><button id="tabletop-invite-open" class="btn btn-secondary" disabled aria-expanded="false" aria-controls="tabletop-invite" data-i18n="Invite players">Invite players</button><button id="tabletop-reload" class="btn btn-ghost" data-i18n="Reload saved table">Reload saved table</button></div>
+  <div class="btn-row"><a id="tabletop-scenes" class="btn btn-ghost" href="/scene-studio.html" data-i18n="Change scene">Change scene</a><button id="tabletop-players" class="btn btn-primary" disabled data-i18n="Open player window">Open player window</button><button id="tabletop-invite-open" class="btn btn-secondary" disabled aria-expanded="false" aria-controls="tabletop-invite" data-i18n="Invite players">Invite players</button><button id="tabletop-reload" class="btn btn-ghost" data-i18n="Reload saved table">Reload saved table</button></div>
+  <div id="tabletop-monitor" hidden>
+    <canvas width="160" height="100" aria-hidden="true"></canvas>
+    <div><span class="eyebrow" data-i18n="Player view">Player view</span>
+    <strong id="tabletop-monitor-state" role="status"></strong>
+    <button id="tabletop-to-vision" class="btn btn-ghost" hidden data-i18n="Reveal an area in Vision">Reveal an area in Vision</button></div>
+  </div>
 </header>
+<dialog id="tabletop-confirm" aria-labelledby="tabletop-confirm-heading" aria-describedby="tabletop-confirm-description">
+  <form method="dialog"><h2 id="tabletop-confirm-heading"></h2><p id="tabletop-confirm-description"></p>
+  <div class="btn-row"><button class="btn btn-ghost" autofocus value="cancel" data-i18n="Cancel">Cancel</button>
+    <button class="btn btn-primary" value="accept"></button></div></form>
+</dialog>
 <main class="tabletop-layout">
   <section class="tabletop-map-area empty-table" aria-label="Encounter map" data-i18n-attrs="aria-label">
     <nav class="tabletop-tools" id="tabletop-tools" aria-label="Map tools" data-i18n-attrs="aria-label">
@@ -231,7 +243,7 @@
       <p class="side-note" data-i18n="They stand round the chosen token, or the middle of the map, hidden from the players until you show them; the pack rolls initiative together.">They stand round the chosen token, or the middle of the map, hidden from the players until you show them; the pack rolls initiative together.</p>
 </section>
 <section class="tabletop-context-group">
-      <h2 data-i18n="Session notes · GM only">Session notes · GM only</h2><textarea id="tabletop-notes" rows="5" maxlength="12000" aria-label="GM session notes" data-i18n-attrs="aria-label"></textarea><div class="btn-row"><button id="tabletop-notes-save" class="btn btn-secondary" data-i18n="Save session notes">Save session notes</button><button id="tabletop-notes-cancel" class="btn btn-ghost" data-i18n="Cancel note edits">Cancel note edits</button></div>
+      <h2 data-i18n="Session notes · GM only">Session notes · GM only</h2><p class="side-note" id="tabletop-note-scope" data-i18n="Saved with this table for the GM. Use the pointer for a temporary mark players can see.">Saved with this table for the GM. Use the pointer for a temporary mark players can see.</p><textarea aria-describedby="tabletop-note-scope" id="tabletop-notes" rows="5" maxlength="12000" aria-label="GM session notes" data-i18n-attrs="aria-label"></textarea><div class="btn-row"><button id="tabletop-notes-save" class="btn btn-secondary" data-i18n="Save session notes">Save session notes</button><button id="tabletop-notes-cancel" class="btn btn-ghost" data-i18n="Cancel note edits">Cancel note edits</button></div>
       <h3 data-i18n="Session recap">Session recap</h3><strong data-i18n="GM only">GM only</strong><p id="tabletop-recap-count" class="side-note"></p>
       <div class="btn-row"><button id="tabletop-recap" class="btn btn-secondary" title="A Markdown page of what happened at this table: turns, harm and healing, conditions, rolls, reveals and notes shown, with your session notes" data-i18n="Download the session recap" data-i18n-attrs="title">Download the session recap</button><button id="tabletop-recap-clear" class="btn btn-ghost" title="Forget what the recap holds so far, to begin the next session's" data-i18n="Start a new recap" data-i18n-attrs="title">Start a new recap</button></div>
 </section>
@@ -306,7 +318,7 @@
   </div>
   <p id="tabletop-invite-status" class="side-note" role="status" data-panel-status></p>
 </section>
-<div class="tabletop-status-row"><p id="tabletop-status" role="status" aria-live="polite" data-i18n="Opening tabletop…">Opening tabletop…</p><span id="tabletop-save-state" class="save-state" title="Each action you finish is kept with this scene's table." data-i18n-attrs="title"></span><button id="tabletop-controls-toggle" type="button" class="btn btn-ghost" aria-controls="tabletop-inspector" aria-expanded="true" data-i18n="GM controls">GM controls</button></div>
+<div class="tabletop-status-row"><p id="tabletop-status" role="status" aria-live="polite" data-i18n="Opening tabletop…">Opening tabletop…</p><button id="tabletop-controls-toggle" type="button" class="btn btn-ghost" aria-controls="tabletop-inspector" aria-expanded="true" data-i18n="GM controls">GM controls</button></div>
 <p id="tabletop-player-empty" hidden data-i18n="Nothing revealed yet">Nothing revealed yet</p>
 <div id="tabletop-player-info" hidden><span id="tabletop-player-turn"></span><ol id="tabletop-player-order"></ol><ol id="tabletop-player-rolls"></ol></div>
 <section id="tabletop-player-hold" hidden aria-live="polite"><img id="tabletop-player-hold-picture" alt="" hidden><p id="tabletop-player-hold-caption"></p></section>

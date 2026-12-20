@@ -79,6 +79,7 @@ def test_the_clock_reads_in_a_cultures_calendar_with_the_partys_weather(atlas_pa
     expect(page.locator('#campaign-clock-label')).to_contain_text('1 Hearthmoon')
 
     # A threat's progress clock on the board, ticked once.
+    page.locator('#campaign-play-tab').click()
     page.locator('#campaign-board-open').click()
     page.locator('#campaign-board-lanes [data-card-add]').first.click()
     editor = page.locator('#campaign-board-editor')

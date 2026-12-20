@@ -106,7 +106,15 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     gm.locator('#tabletop-token-hp').fill('12')
     gm.locator('#tabletop-token-initiative').fill('19')
     gm.locator('.tabletop-form-section > summary').filter(has_text='GM notes').click()
-    gm.locator('#tabletop-token-notes').fill('Secret royal identity')
+    expect(gm.locator('#tabletop-name')).to_have_text('Moonlit arena')
+    notes = gm.locator('#tabletop-token-notes')
+    notes.fill('Secret royal identity')
+    reload_table = gm.locator('#tabletop-reload')
+    reload_table.click()
+    expect(gm.locator('#tabletop-confirm')).to_contain_text('Replace unsaved token edits')
+    gm.keyboard.press('Escape')
+    expect(reload_table).to_be_focused()
+    expect(notes).to_have_value('Secret royal identity')
     gm.locator('#tabletop-token-save').click()
     expect(gm.locator('#tabletop-status')).to_have_text('Token saved.')
     players, player_errors = player_window(gm)
@@ -114,10 +122,37 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     # All fog: the players' window says so rather than showing black (CS-3).
     expect(players.locator('#tabletop-player-empty')).to_have_text('Nothing revealed yet')
     expect(players.locator('#tabletop-player-empty')).to_be_visible()
-    gm.get_by_role('button', name='Vision', exact=True).click()
-    gm.locator('#tabletop-reveal-all').click()
+    monitor = gm.locator('#tabletop-monitor')
+    expect(monitor).to_have_attribute('data-state', 'blank')
+    # A disconnected GM must not mistake an old thumbnail for the live view.
+    gm.evaluate("""() => {
+      const send = window.fetch;
+      window.fetch = (url, opts) => {
+        if (String(url).includes('/tabletop') && !opts?.method) {
+          window.fetch = send;
+          return Promise.reject(new Error('Offline'));
+        }
+        return send(url, opts);
+      };
+    }""")
+    expect(monitor).to_have_attribute('data-state', 'disconnected', timeout=10000)
+    expect(monitor).to_have_attribute('data-state', 'blank', timeout=10000)
+    gm.locator('#tabletop-to-vision').click()
+    expect(gm.get_by_role('button', name='Vision', exact=True)).to_be_focused()
+    reveal = gm.locator('#tabletop-reveal-all')
+    reveal.click()
+    expect(gm.locator('#tabletop-confirm')).to_contain_text('cannot undo')
+    gm.keyboard.press('Escape')
+    expect(reveal).to_be_focused()
+    expect(players.locator('#tabletop-player-empty')).to_be_visible()
+    reveal.click()
+    gm.locator('#tabletop-confirm [value=accept]').click()
+    expect(gm.locator('#tabletop-monitor')).to_have_attribute('data-state', 'ready')
     expect(players.locator('[data-token]')).to_have_count(1, timeout=10000)
     expect(players.locator('#tabletop-player-empty')).to_be_hidden()
+    players.reload()
+    ready(players)
+    expect(players.locator('[data-token]')).to_have_count(1)
     assert 'secret queen' not in players.locator('body').inner_text()
     assert 'Secret royal identity' not in players.locator('body').inner_text()
     # Dragging and keyboard movement save positions; reload resumes the table.

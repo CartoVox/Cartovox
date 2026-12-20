@@ -257,3 +257,18 @@ html.scene-canvas-fullscreen { overflow: hidden; }
   .scene-desk-open .scene-authoring-workspace:is(:fullscreen, .is-fullscreen) .scene-canvas-column { flex: 1 0 auto; }
   .scene-desk-open .scene-authoring-workspace:is(:fullscreen, .is-fullscreen) #render-object-viewport { height: 70dvh; }
 }
+
+@layer workspaces {
+.scene-library-choices { margin-block: var(--space-3); flex-wrap: wrap; }
+.scene-library-choices .btn { flex: 1 1 7rem; white-space: normal; min-height: var(--control-h); height: auto; }
+.scene-library-choices.btn-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 1281px) {
+  .scene-library-choices.btn-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+.scene-library-choices.btn-row[hidden] { display: none; }
+#scene-save-state { font-size: var(--text-sm); }
+#scene-pin-tab { font-size: var(--text-sm); padding: var(--space-1); }
+#scene-pin-tab[aria-pressed="true"], .scene-canvas-view-bar #render-scene-level {
+  color: var(--ink); background: var(--bg-raised); border: 2px solid var(--accent);
+}
+}

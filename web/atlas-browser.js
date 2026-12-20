@@ -170,6 +170,7 @@
       doc.getElementById('atlas-generate-continents').checked=false;
       syncSubjectControls();
       const form=doc.getElementById('atlas-generate-form');form.closest('details').open=true;
+      showGenerationCost();
       switchTab('atlas');form.scrollIntoView({block:'center'});
       doc.getElementById('atlas-region-title').focus();
     }
@@ -245,7 +246,7 @@
         <details class="atlas-missing-sheets" ${missing.every(plain) ? '' : 'open'}>
           <summary data-i18n="Which sheets">Which sheets</summary>
           <ul class="atlas-deferred-list">${missing.map(row => `<li>
-            <strong>${escapeHtml(row.title || row.file)} · ${escapeHtml(row.lettering)}</strong>
+            <strong>${escapeHtml(row.title || row.file)} · ${escapeHtml(row.lettering)} · ${escapeHtml(t('Not generated'))}</strong>
             ${plain(row) ? '' : `<span>${escapeHtml(t(row.reason))}</span>`}</li>`).join('')}</ul>
         </details>
       </div>` : '';
@@ -398,7 +399,7 @@
        World map draws it. */
     const LEAD_STYLES = ['tolkien', 'nautical', 'modern', 'imhof'];
     const REVIEW_STATUS = ['older', 'unknown'];
-    const FRESHNESS_LABEL = { older: 'Needs refresh', unknown: 'Unverified', current: 'Current' };
+    const FRESHNESS_LABEL = { older: 'Needs redraw', unknown: 'Needs redraw', current: 'Current' };
 
     function sheetFreshness(sheet) {
       return sheet.kind === 'city' ? null : sheetPlate(sheet)?.freshness;
@@ -414,12 +415,34 @@
       return `<small class="atlas-sheet-badge" data-freshness="${freshness.status}" title="${escapeHtml(freshness.reason ? t(freshness.reason) : '')}">${escapeHtml(t(FRESHNESS_LABEL[freshness.status]))}</small>`;
     }
 
+    let sheetCosts;
+    function showGenerationCost() {
+      const note = doc.getElementById('atlas-generate-cost');
+      if (!note) return;
+      const field = key => doc.getElementById('atlas-generate-' + key);
+      const copies = field('lettering').value === 'both' ? 2 : 1;
+      const world = field('world').checked ? (field('world-format').value === 'both' ? 2 : 1) : 0;
+      const unit = sheetCosts?.[field('quality').value];
+      note.textContent = '';
+      if (!unit) return;
+      const continents = field('continents').checked ? sheetCosts.continents : 0;
+      const regions = !field('regions').checked ? 0 : field('subject').value === 'rectangle' ? 1 : sheetCosts.regions;
+      const seconds = world * unit.world + continents * unit.continents + regions * unit.regions;
+      const time = seconds < 60 ? t('{count} s', {count: Math.ceil(seconds)}) : t('{count} min', {count: Math.ceil(seconds / 60)});
+      if (seconds) note.textContent = t('Up to {count} {count|one:image|other:images} · about {time} on the reference computer.',
+        {count: copies * (world + continents + regions), time});
+    }
+
     function showSheetStatus(sheet) {
       const notice = doc.getElementById?.('atlas-sheet-status');
       const text = doc.getElementById?.('atlas-sheet-status-text');
       const refresh = doc.getElementById?.('atlas-sheet-refresh');
       const freshness = sheet && sheetFreshness(sheet);
       const status = FRESHNESS_LABEL[freshness?.status];
+      for (const id of ['atlas-print-state', 'atlas-export-state']) {
+        const label = doc.getElementById?.(id);
+        if (label) label.textContent = status ? t(status) : sheet ? t('Current') : '';
+      }
       const redraw = doc.getElementById?.('atlas-sheet-redraw');
       if (redraw) redraw.hidden = !sheetView.canRefresh || !sheet?.source || !needsReview(sheet);
       if (notice) {
@@ -576,6 +599,7 @@
       if (group) group.title = reason;
     }
 
+    let plateRequest = 0;
     function showSheet(source) {
       const sheet = sheetView.sheets.find(row => row.source === source);
       if (!sheet) return;
@@ -584,9 +608,32 @@
       const thumb = list && Array.from(list.querySelectorAll('[data-atlas-sheet-open]'))
         .find(button => button.dataset.atlasSheetOpen === source);
       sheetView.current = source;
-      showAtlasPlate(plate.url, sheet.title, sheet.kind, thumb || null, { keepSheet: true, sketchKey: sheet.source });
-      syncLetteringControl();
-      showSheetStatus(sheet);
+      const worldId = state.activeWorldId;
+      const request = ++plateRequest;
+      const commit = () => {
+        if (request !== plateRequest || state.activeWorldId !== worldId) return;
+        showAtlasPlate(plate.url, sheet.title, sheet.kind, thumb || null, { keepSheet: true, sketchKey: sheet.source });
+        syncLetteringControl();
+        showSheetStatus(sheet);
+      };
+      // Do not replace a readable plate (including its zoom or download)
+      // with a broken image. A later choice always wins a slow race.
+      const image = doc.getElementById('atlas-plate-img');
+      if (image?.naturalWidth && win?.Image && atlasView.worldId === state.activeWorldId
+          && image.getAttribute('src') !== plate.url) {
+        const probe = new win.Image();
+        probe.onload = commit;
+        probe.onerror = () => {
+          if (request !== plateRequest || state.activeWorldId !== worldId) return;
+          const text = doc.getElementById('atlas-sheet-status-text');
+          if (text) {
+            text.parentElement.hidden = false;
+            text.textContent = t('Could not load plates.');
+          }
+          context.announceInteraction?.('failed', t('Could not load plates.'));
+        };
+        probe.src = plate.url;
+      } else commit();
     }
 
     function setLettering(lettering) {
@@ -763,6 +810,8 @@
         syncFlatWorldFormats();
         const generate = doc.getElementById('atlas-generate-submit');
         if (generate) generate.disabled = !data.atlas_generation_available;
+        sheetCosts = data.atlas_sheet_costs;
+        showGenerationCost();
         const generateNote = doc.getElementById('atlas-generate-note');
         if (generateNote) generateNote.textContent = unavailable || (data.atlas_generation_available
           ? t('Draw selected sheets from saved geography. Existing sheets of these types will be redrawn; the simulation is kept.')
@@ -1304,6 +1353,8 @@
     }
 
     function showAtlasPlate(url, title, kind, button, options = {}) {
+      ++plateRequest;
+      atlasView.worldId = state.activeWorldId;
       if (!options.keepSheet && sheetView.current) {
         sheetView.current = null;
         syncLetteringControl();
@@ -1361,13 +1412,39 @@
       if (!group || !link) return;
       const match = /^\/api\/worlds\/([^/]+)\/file\/((?:plates|city_plans)\/[^?]+)/.exec(atlasView.posterUrl || '');
       group.classList.toggle('hidden', !match);
-      if (!match) return;
+      if (!match) { group.open = false; return; }
       const [across, down] = (doc.getElementById('atlas-poster-pages')?.value || '2x2').split('x');
       const wide = (atlasView.naturalW || 0) > (atlasView.naturalH || 0);
       const query = new URLSearchParams({ path: decodeURIComponent(match[2]),
         paper: doc.getElementById('atlas-poster-paper')?.value || 'a4',
         orientation: wide ? 'landscape' : 'portrait', across, down });
       link.href = `/api/worlds/${match[1]}/plate-poster?${query}`;
+      const preview = doc.getElementById('atlas-paper-preview');
+      if (!preview || !group.open || !atlasView.naturalW) return;
+      // world/poster_print.py plan(): 0.4 inch margins and overlap. The
+      // requested grid is a limit; a long narrow map may use fewer pages.
+      const paper = query.get('paper') === 'letter' ? [8.5, 11] : [210 / 25.4, 297 / 25.4];
+      const [w, h] = wide ? paper.reverse() : paper;
+      const scale = Math.max(atlasView.naturalW / (across * (w - 1.2) + .4),
+        atlasView.naturalH / (down * (h - 1.2) + .4));
+      const count = (px, size) => Math.max(1, Math.ceil((px / scale - .4) / (size - 1.2) - 1e-9));
+      const columns = count(atlasView.naturalW, w), rows = count(atlasView.naturalH, h);
+      doc.getElementById('atlas-paper-count').textContent = t('{count} {count|one:page|other:pages}', {count: columns * rows});
+      preview.style.gridTemplateColumns = 'repeat(' + columns + ', minmax(0, 1fr))';
+      preview.replaceChildren();
+      const unit = 144 / Math.max(w * columns, h * rows);
+      preview.style.width = (w * columns * unit) + 'px';
+      const image = doc.getElementById('atlas-plate-img');
+      for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) {
+        const tile = doc.createElement('canvas');
+        tile.width = Math.round(w * unit * 2); tile.height = Math.round(h * unit * 2);
+        const ctx = tile.getContext('2d');
+        ctx.scale(2 * unit, 2 * unit);
+        ctx.beginPath(); ctx.rect(.4, .4, w - .8, h - .8); ctx.clip();
+        if (image.complete && image.naturalWidth) ctx.drawImage(image, .4 - x * (w - 1.2), .4 - y * (h - 1.2),
+          atlasView.naturalW / scale, atlasView.naturalH / scale);
+        preview.append(tile);
+      }
     }
 
     function atlasViewportSize() {
@@ -1562,6 +1639,14 @@
         return controller;
       }
       initialized = true;
+      listen(win, 'atlas:interface-language-changed', () => {
+        if (!sheetView.worldId) return;
+        const sheet = sheetView.sheets.find(row => row.source === sheetView.current);
+        if (sheet) showSheetStatus(sheet);
+        showGenerationCost();
+        updatePoster();
+      });
+      listen(doc.getElementById('atlas-poster-group'), 'toggle', updatePoster);
       listen(doc.getElementById('atlas-poster-paper'), 'change', updatePoster);
       listen(doc.getElementById('atlas-poster-pages'), 'change', updatePoster);
       listen(doc, 'cartovox:own-map', () => { if (state.atlasRectangleArmed) cancelRectangle(); });
@@ -1610,6 +1695,7 @@
         });
       });
       listen(doc.getElementById('atlas-generate-form'), 'change', () => {
+        showGenerationCost();
         const world = doc.getElementById('atlas-generate-world');
         const format = doc.getElementById('atlas-generate-world-format');
         const projection = doc.getElementById('atlas-generate-projection');

@@ -26,6 +26,7 @@ def test_a_session_starts_ends_with_its_recap_and_the_next_is_planned(atlas_page
     page.locator('#campaign-player-summary').wait_for(state='visible')
 
     # The treasure map is one of the player exports.
+    page.locator('#campaign-share-tab').click()
     page.locator('#campaign-player-exports > summary').click()
     expect(page.locator('#campaign-treasure-map')).to_be_enabled()
     page.locator('#campaign-player-exports > summary').click()

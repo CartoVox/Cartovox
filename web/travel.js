@@ -1752,10 +1752,100 @@
 
     /* The strip under the map (index.html #travel-map-foot): the journey's
        elevation profile, or nothing, when the journey has none to show. */
-    function setMapFoot(markup) {
+    let releaseProfile;
+    // Match distances along the route, as in journeyGpx. Elevation samples
+    // are decimated independently of the track. Never bridge a projection cut.
+    function connectProfile(foot, route, samples) {
+      const chart = foot.querySelector?.('.travel-elevation-chart');
+      const {map, overlay} = travelElements();
+      if (!chart || !map || !overlay || !route?.coordinates || !samples?.length) return;
+      const points = route.coordinates, along = [0];
+      for (let i = 1; i < points.length; i++) along.push(along[i-1] + arcKm(points[i-1], points[i], 1));
+      const distance = samples.at(-1).distance_km || 1;
+      let segment = 1;
+      const projected = points.map(([lon, lat]) => {
+        const at = sheetFraction({lon, lat});
+        return at && {lon, lat, x: at.x * 1000, y: at.y * 500};
+      });
+      const positions = samples.map(row => {
+        const target = row.distance_km / distance * along.at(-1);
+        while (segment < points.length - 1 && along[segment] < target) segment++;
+        const a = projected[segment-1], b = projected[segment];
+        const k = (target - along[segment-1]) / (along[segment] - along[segment-1] || 1);
+        if (!a || !b || travelStepTears(a, b)) return k < .5 ? a : b;
+        return {x: a.x + k * (b.x - a.x), y: a.y + k * (b.y - a.y)};
+      });
+      const label = foot.querySelector('.travel-elevation-panel strong');
+      const chartPoints = chart.querySelector('polyline').points;
+      const marker = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      marker.setAttribute('class', 'travel-position');
+      const dot = marker.cloneNode();
+      let current = 0;
+      const select = index => {
+        current = Math.max(0, Math.min(index, samples.length - 1));
+        const row = samples[current], at = positions[current];
+        label.textContent = displayUnit('distance-km', row.distance_km, 1) + ' · ' + displayUnit('length-m', row.elevation_m, 0);
+        chart.setAttribute('aria-valuenow', current);
+        chart.setAttribute('aria-valuetext', label.textContent);
+        if (at) {
+          marker.setAttribute('cx', at.x); marker.setAttribute('cy', at.y);
+          marker.setAttribute('r', 6000 / Math.max(1, overlay.getBoundingClientRect().width));
+          overlay.append(marker);
+        } else marker.remove();
+        const point = chartPoints.getItem(current);
+        dot.setAttribute('cx', point.x); dot.setAttribute('cy', point.y); dot.setAttribute('r', '6');
+        chart.append(dot);
+      };
+      const summary = label.textContent;
+      const clear = () => {
+        if (doc.activeElement === chart) return;
+        marker.remove(); dot.remove(); label.textContent = summary;
+      };
+      chart.setAttribute('role', 'slider');
+      chart.setAttribute('tabindex', '0');
+      chart.setAttribute('aria-valuemin', '0');
+      chart.setAttribute('aria-valuemax', samples.length - 1);
+      chart.setAttribute('aria-valuenow', '0');
+      chart.addEventListener('focus', () => select(current));
+      chart.addEventListener('blur', clear);
+      chart.addEventListener('keydown', event => {
+        const steps = {Home: 0, End: samples.length - 1, ArrowRight: current + 1, ArrowLeft: current - 1,
+          ArrowUp: current + 1, ArrowDown: current - 1};
+        if (Object.hasOwn(steps, event.key)) { event.preventDefault(); select(steps[event.key]); }
+      });
+      const hover = event => {
+        if (event.buttons || picking) return;
+        const onMap = event.currentTarget === map;
+        const box = (onMap ? overlay : chart).getBoundingClientRect();
+        let best = Infinity, found = 0;
+        positions.forEach((at, i) => {
+          if (!at && onMap) return;
+          const delta = onMap ? Math.hypot(event.clientX - box.left - at.x * box.width / 1000,
+            event.clientY - box.top - at.y * box.height / 500)
+            : Math.abs((event.clientX - box.left) / box.width * distance - samples[i].distance_km);
+          if (delta < best) { best = delta; found = i; }
+        });
+        if (onMap && best > 32) clear();
+        else select(found);
+      };
+      for (const target of [map, chart]) {
+        target.addEventListener('pointermove', hover);
+        target.addEventListener('pointerleave', clear);
+      }
+      return () => {
+        map.removeEventListener('pointermove', hover);
+        map.removeEventListener('pointerleave', clear);
+        marker.remove();
+      };
+    }
+
+    function setMapFoot(markup, result) {
+      releaseProfile?.();
+      releaseProfile = null;
       const foot = travelElements().foot;
       if (!foot) return;
       foot.innerHTML = markup;
+      if (markup) releaseProfile = connectProfile(foot, result?.route, result?.elevation_profile?.samples);
       foot.hidden = !markup;
       foot.parentElement?.classList.toggle('profile-shown', !foot.hidden);
     }
@@ -1937,7 +2027,7 @@
 
     /* A planet journey's line under its title: how, when, to what end, and how many. */
     function planetSubtitle(result) {
-      return `${t(result.mode_label)} · ${t(result.season_label)} · ${t(result.profile_label || 'Balanced')} · ${
+      return `${t(result.mode_label)} · ${t('Route assumptions')} · ${t(result.season_label)} · ${t(result.profile_label || 'Balanced')} · ${
         t('party of {count}', { count: Number(result.party_size || 4) })}`;
     }
 
@@ -2060,7 +2150,7 @@
           <article><span class="eyebrow" data-i18n="River crossings">River crossings</span><ul>${crossings || `<li><strong>${escapeHtml(t('No river to cross'))}</strong></li>`}</ul></article>
         </div>
         </section>`;
-      setMapFoot(elevation ? elevationPanel(elevation) : '');
+      setMapFoot(elevation ? elevationPanel(elevation) : '', result);
       syncResultState();
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
       loadRouteWeather();
@@ -2323,7 +2413,7 @@
         </div>`}
         </section>
         ${journalHtml}`;
-      setMapFoot(isShip ? '' : elevationPanel(elevation));
+      setMapFoot(isShip ? '' : elevationPanel(elevation), result);
       syncResultState();
       // The result column, beside the map, and the page below it, start at the top.
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
@@ -2427,6 +2517,19 @@
         }
         if (version === solveVersion && catalogKey().key === solvedCatalogKey && el.note) {
           el.note.textContent = error.message;
+          const other = Array.from(el.mode?.options || []).find(option => !option.disabled && option.value !== inputs.mode);
+          if (other && doc.createElement) {
+            const retry = doc.createElement('button');
+            retry.type = 'button'; retry.className = 'btn btn-secondary btn-sm';
+            retry.textContent = t('Try a different mode: {mode}', {mode: other.textContent});
+            retry.addEventListener('click', () => {
+              if (inputKey !== routeInputKey()) { el.mode.focus(); return; }
+              el.mode.value = other.value;
+              refreshTravelModes();
+              solveTravelRoute();
+            });
+            el.note.append(' ', retry);
+          }
           /* The note sits under the town tools: with stops open it was
              below the fold, and a failed journey looked like nothing
              happening (fresh-eyes walk, Delta V16). */
@@ -2562,6 +2665,11 @@
       const sync = () => {
         layout.classList.toggle('is-result-closed', !resultOpen);
         setupToggle?.setAttribute('aria-expanded', String(setupOpen()));
+        if (setupToggle && setupToggle.dataset) {
+          const key = !setupOpen() && state.travelResult ? 'Back to setup' : 'Journey setup';
+          setupToggle.dataset.i18n = key;
+          setupToggle.textContent = t(key);
+        }
         resultToggle?.setAttribute('aria-expanded', String(resultOpen));
       };
       const onSetup = () => {

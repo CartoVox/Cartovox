@@ -36,6 +36,7 @@ def test_the_world_moves_with_the_clock(atlas_page):
     expect(page.locator('#campaign-living')).to_contain_text('Heard in')
 
     # A threat's clock moved by a realm's war.
+    page.locator('#campaign-play-tab').click()
     page.locator('#campaign-board-open').click()
     page.locator('#campaign-board-lanes [data-card-add]').first.click()
     editor = page.locator('#campaign-board-editor')

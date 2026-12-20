@@ -42,6 +42,7 @@ def test_a_tiny_war_with_one_battle_plays_and_exports_a_gif(atlas_page, tmp_path
     page.locator('#campaign-player-summary').wait_for(state='visible')
 
     # One battle kept in the log: the two regiments at the ford, on day 6.
+    page.locator('#campaign-play-tab').click()
     page.locator('#campaign-battle-open').click()
     page.locator('[data-add-saved="0"]').select_option(west['id'])
     page.locator('[data-add-saved="1"]').select_option(east['id'])
@@ -56,6 +57,7 @@ def test_a_tiny_war_with_one_battle_plays_and_exports_a_gif(atlas_page, tmp_path
     battle = saved(atlas_page)['battles'][0]
 
     # The war animator takes the stage from the simulator.
+    page.locator('#campaign-play-tab').click()
     page.locator('#campaign-war-open').click()
     expect(page.locator('#campaign-war')).to_be_visible()
     expect(page.locator('#campaign-battle')).to_be_hidden()

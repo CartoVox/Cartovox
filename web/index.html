@@ -8589,6 +8589,7 @@
                     <option value="publication" selected data-i18n="Publication">Publication</option>
                   </select>
                 </label>
+                <p id="atlas-generate-cost" class="side-note" aria-live="polite"></p>
                 <button type="submit" id="atlas-generate-submit" data-disabled-hint="Open a saved world first." class="btn btn-primary btn-sm" disabled data-i18n="Generate selected sheets" data-i18n-attrs="title" title="Draw selected sheets from saved geography. Existing sheets of these types will be redrawn; the simulation is kept.">Generate selected sheets</button>
                 <p id="atlas-generate-status" class="side-note" role="status" aria-live="polite"></p>
               </form>
@@ -8645,7 +8646,11 @@
                   <svg class="icon"><use href="#i-open"/></svg> Original
                 </a>
                 <!-- A city plan or plate printed across ordinary pages. -->
-                <span id="atlas-poster-group" class="atlas-poster hidden">
+                <details id="atlas-poster-group" class="atlas-poster hidden">
+                  <summary class="btn btn-secondary btn-sm"><span data-i18n="Print poster">Print poster</span> · <span id="atlas-print-state"></span></summary>
+                  <div class="atlas-print-panel">
+                  <div id="atlas-paper-preview" aria-hidden="true"></div>
+                  <output id="atlas-paper-count"></output>
                   <select id="atlas-poster-paper" aria-label="Paper" data-i18n-attrs="title aria-label" title="Choose the sheet size for printing this atlas plate.">
                     <option value="a4">A4</option><option value="letter" data-i18n="Letter">Letter</option>
                   </select>
@@ -8653,7 +8658,9 @@
                     <option value="2x2">2 × 2</option><option value="3x3">3 × 3</option><option value="4x4">4 × 4</option>
                   </select>
                   <a id="atlas-poster" class="btn btn-ghost btn-sm" href="#" target="_blank" data-i18n="Poster PDF" data-i18n-attrs="title" title="Save this atlas plate as a printable poster in the selected page layout.">Poster PDF</a>
-                </span>
+                <small id="atlas-export-state"></small>
+                  </div>
+                </details>
               </div>
             </div>
             <div id="atlas-sheet-status" class="atlas-sheet-status" role="status" aria-live="polite" hidden>
@@ -9048,6 +9055,18 @@
                       aria-expanded="false" data-i18n="Campaign desk" data-i18n-attrs="title" title="Open or fold the desk where you manage what the players can see.">Campaign desk</button>
               <div id="campaign-player-controls" class="btn-row hidden">
                 <select id="campaign-player-map" class="select" aria-label="Player map layer" data-i18n-attrs="aria-label"></select>
+                <div id="campaign-tasks" role="tablist" aria-label="Campaign controls" data-i18n-attrs="aria-label">
+                  <button id="campaign-prepare-tab" type="button" role="tab" aria-controls="campaign-prepare" aria-selected="true" class="btn btn-ghost" data-i18n="Prepare|campaign">Prepare</button>
+                  <button id="campaign-play-tab" type="button" role="tab" aria-controls="campaign-play" aria-selected="false" tabindex="-1" class="btn btn-ghost" data-i18n="Play|campaign">Play</button>
+                  <button id="campaign-share-tab" type="button" role="tab" aria-controls="campaign-share" aria-selected="false" tabindex="-1" class="btn btn-ghost" data-i18n="Share|campaign">Share</button>
+                </div>
+                <div id="campaign-prepare" role="tabpanel" aria-labelledby="campaign-prepare-tab">
+                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-name" data-i18n="Profile">Profile</button>
+                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-base-map" data-i18n="Map layers">Map layers</button>
+                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-lore-categories" data-i18n="Lore visibility">Lore visibility</button>
+                  <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-feature-reveals" data-i18n="Reveals">Reveals</button>
+                </div>
+                <div id="campaign-play" role="tabpanel" aria-labelledby="campaign-play-tab" hidden>
                 <button type="button" id="campaign-board-open" class="btn btn-secondary" aria-expanded="false"
                         aria-controls="campaign-board" title="Plan sessions and arcs on lanes of cards"
                         data-i18n-attrs="title"><span data-i18n="Campaign board">Campaign board</span></button>
@@ -9060,10 +9079,20 @@
                 <button type="button" id="campaign-war-open" class="btn btn-secondary" aria-expanded="false"
                         aria-controls="campaign-war" title="Tell a war on the map, play it and export it as a video"
                         data-i18n-attrs="title"><span data-i18n="War animator">War animator</span></button>
+                <button class="btn btn-ghost" type="button" data-campaign-jump="campaign-table-panel" data-i18n="Tokens and turns">Tokens and turns</button>
+                <button class="btn btn-ghost" type="button" id="campaign-scenes" data-i18n="Scene maps">Scene maps</button>
+                <button class="btn btn-ghost" type="button" id="campaign-play-tabletop" data-i18n="Open tabletop">Open tabletop</button>
+                </div>
+                <div id="campaign-share" role="tabpanel" aria-labelledby="campaign-share-tab" hidden>
+                <p class="side-note" data-i18n="Preview here on this screen. Invite players to share a live map on their devices.">Preview here on this screen. Invite players to share a live map on their devices.</p>
                 <details id="campaign-invitation" class="campaign-export-menu">
                   <summary class="btn btn-ghost" data-i18n="Invite players">Invite players</summary>
                   <div class="campaign-export-options campaign-invite-options">
                     <p class="campaign-audience-summary" data-i18n-ignore></p>
+                    <details class="campaign-audience-detail">
+                      <summary data-i18n="What players see">What players see</summary>
+                      <dl data-i18n-ignore></dl>
+                    </details>
                     <p class="side-note" data-i18n="Share a live player handout. Players act from their own devices only as you allow; saved reveals and campaign changes update automatically.">Share a live player handout. Players act from their own devices only as you allow; saved reveals and campaign changes update automatically.</p>
                     <label id="campaign-invite-connection-row" data-depth="advanced"><span id="campaign-invite-connection-label" data-i18n="Connection">Connection</span><select id="campaign-invite-connection" aria-labelledby="campaign-invite-connection-label"><option value="lan" data-i18n="Local network">Local network</option><option value="vpn" data-i18n="Tailscale or another VPN">Tailscale or another VPN</option><option value="proxy" data-i18n="Your own HTTPS web server">Your own HTTPS web server</option></select></label>
                     <div id="campaign-invite-vpn" hidden>
@@ -9114,6 +9143,10 @@
                   <summary class="btn btn-ghost" data-i18n="Player exports">Player exports</summary>
                   <div class="campaign-export-options">
                     <p class="campaign-audience-summary" data-i18n-ignore></p>
+                    <details class="campaign-audience-detail">
+                      <summary data-i18n="What players see">What players see</summary>
+                      <dl data-i18n-ignore></dl>
+                    </details>
                     <button type="button" id="campaign-handout" class="btn btn-ghost" disabled
                             title="One offline page: the player map and what it reveals" data-i18n="Player handout" data-i18n-attrs="title">Player handout</button>
                     <button type="button" id="campaign-vault" class="btn btn-ghost" disabled
@@ -9132,6 +9165,7 @@
                     </label>
                   </div>
                 </details>
+                </div>
                 <button type="button" id="campaign-present" class="btn btn-primary" disabled data-i18n="Present player view" data-i18n-attrs="title" title="Open the player-facing map with the campaign’s visibility choices.">Present player view</button>
                 <button type="button" id="campaign-exit-present" class="btn btn-ghost hidden" data-i18n="Exit player view">Exit player view</button>
               </div>
