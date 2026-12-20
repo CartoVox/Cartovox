@@ -9768,6 +9768,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 }
 .erosion-lab-panel h5, .coast-lab-panel h5 { margin: 14px 0 6px; font-size: var(--text-md); }
 .erosion-controls { display: grid; gap: 10px; margin: 10px 0; }
+/* Each row can scroll past the dock's bottom-right resize handle. Keep
+   both the 24px help button and the end of the slider clear of its target. */
+#erosion-lab-panel[data-panel-dock] .erosion-controls { padding-inline-end: var(--space-5); }
 .erosion-control {
   padding: var(--space-2) var(--space-2); border: 1px solid var(--line); border-radius: 0;
 }

@@ -117,6 +117,9 @@ def _open_world_v16(atlas_page, surface):
     else:
         atlas_page.open_world_tool(f'#btn-{surface}')
         page.locator(f'#{surface}-panel:not(.hidden)').wait_for(state='visible')
+        if surface == 'erosion-lab':
+            # The panel opens before the catalogue and its help targets arrive.
+            page.locator('label[for="erosion-control-glacial"] > .hint-mark').wait_for(state='visible')
 
 
 def _open_campaign_v16(atlas_page, surface):
