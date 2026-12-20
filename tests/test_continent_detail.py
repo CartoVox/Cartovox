@@ -305,6 +305,9 @@ def test_the_routes_build_through_a_job_and_free(world):
     job = registry.jobs["world_c2"]
     assert job["status"] == "completed", job.get("error")
     assert job["kind"] == "continent_detail"
+    # The job must build exactly the window the route priced and queued.
+    built = cd.built_tiles(cd.read_record(str(world), 1), "fine")
+    assert set(built) == set(started.body["plan"]["new"]["fine"])
     assert post(f"{base}/1/detail", {"level": "fine", "window": _window(world)}).body[
         "status"] == "ready"
     gone = dispatch_library_route("DELETE", f"{base}/1/detail", query={}, worlds_root=root)

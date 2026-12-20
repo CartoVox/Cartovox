@@ -551,8 +551,12 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] adding {level} detail to continent {number} of {world_id}",
         first_step=Text("Reading the world for the finer detail…"),
-        runner=BuildTask(cd.run_job, world_dir, int(number), level, window,
-                         tile_ids=asked_tiles, mountains=mountains and asked_tiles is None),
+        # Successive windows share the continent's prepared world inputs.
+        # The detail coordinator keeps them warm. _build_level dispatches
+        # the heavy tile work to its own process pool when needed.
+        runner=lambda handle: cd.run_job(
+            handle, world_dir, int(number), level, window, tile_ids=asked_tiles,
+            mountains=mountains and asked_tiles is None),
         kind="continent_detail", cancellable=True,
         # Writes only under continents/<n>/, and its record says how far it got.
         world_dir=None,
