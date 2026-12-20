@@ -795,6 +795,8 @@
         const height = room.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
         const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
         if (!(scale > 0)) return;
+        const readout = doc.getElementById('render-preview-scale');
+        if (readout) readout.textContent = Math.round(scale * 100) + '%';
         image.style.width = `${Math.floor(image.naturalWidth * scale)}px`;
         image.style.height = `${Math.floor(image.naturalHeight * scale)}px`;
         recipes?.refreshFurnitureHandles?.();
@@ -823,6 +825,7 @@
         const stage = doc.getElementById?.('render-preview-stage');
         const image = doc.getElementById?.('render-preview-img');
         if (!stage || stage.hidden) return;
+        comparePreview(false);
         stage.hidden = true;
         stage.classList.remove('preview-needs-dock');
         if (image?.style) { image.style.width = ''; image.style.height = ''; }
@@ -856,11 +859,38 @@
         return response.blob();
       }
 
+      // Keep one previous frame for this world. The comparison never loads a
+      // recipe, changes the object selection or replaces the live preview.
+      let currentFrame, previousFrame, frameWorld, comparisonUrl;
+      function comparePreview(show) {
+        const before = doc.getElementById?.('render-preview-before');
+        const control = doc.getElementById?.('render-compare');
+        if (!control || !before || context.sceneOnly) return;
+        if (comparisonUrl) {
+          before.removeAttribute('src');
+          objectUrl.revokeObjectURL(comparisonUrl);
+          comparisonUrl = null;
+        }
+        control.hidden = !previousFrame;
+        before.hidden = !(show && previousFrame && frameWorld === state.activeWorldId);
+        control.setAttribute('aria-pressed', String(!before.hidden));
+        if (!before.hidden) {
+          comparisonUrl = objectUrl.createObjectURL(previousFrame);
+          before.src = comparisonUrl;
+        }
+      }
+
       function showPreviewBlob(blob) {
         const image = doc.getElementById?.('render-preview-img');
         if (!image) return;
         revokePreview();
         const url = objectUrl.createObjectURL(blob);
+        if (!context.sceneOnly) {
+          previousFrame = frameWorld === state.activeWorldId ? currentFrame : null;
+          currentFrame = blob;
+          frameWorld = state.activeWorldId;
+          comparePreview(false);
+        }
         studio.previewUrl = url;
         image.dataset.objectUrl = url;
         image.src = url;
@@ -1588,6 +1618,9 @@
         listen(doc.getElementById?.('btn-render-preview'), 'click', () => runPreview());
         listen(doc.getElementById?.('btn-render-preview-large'), 'click', () => openPreviewStage());
         listen(doc.getElementById?.('btn-render-preview-fold'), 'click', togglePreviewFold);
+        listen(doc.getElementById?.('render-compare'), 'click', event => {
+          comparePreview(event.currentTarget.getAttribute('aria-pressed') !== 'true');
+        });
         listen(doc.getElementById?.('btn-render-preview-stage-close'), 'click', () => {
           stageDismissed = true;
           closePreviewStage();
@@ -1641,6 +1674,8 @@
         if (shown?.style) shown.style.visibility = '';
         stopPolling();
         revokePreview();
+        currentFrame = previousFrame = frameWorld = null;
+        comparePreview(false);
         recipes?.dispose();
         documents?.dispose();
         historyUnsubscribe?.();

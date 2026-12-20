@@ -99,6 +99,16 @@ def test_a_colour_tweak_repaints_the_preview_without_the_server(atlas_page):
     if preview_home == "#render-preview-stage-body" and page.locator("#render-preview-stage").is_hidden():
         reach(page, "#btn-render-preview-large").click()
     page.locator(f"{preview_home} #render-preview-img").wait_for(state="visible")
+    if preview_home == "#render-preview-stage-body":
+        image = page.locator("#render-preview-img")
+        latest = image.get_attribute("src")
+        compare = page.locator("#render-compare")
+        compare.click()
+        page.wait_for_function("document.querySelector('#render-preview-before').naturalWidth > 0")
+        assert page.locator("#render-preview-scale").inner_text().endswith("%")
+        compare.click()
+        assert page.locator("#render-preview-before").is_hidden()
+        assert image.get_attribute("src") == latest
     # Colour, opacity and blend are laid on in the browser: no new layers.
     row = page.locator('[data-layer-id="coastline"]')
     reach(page, row.get_by_label("Coastline opacity", exact=True))

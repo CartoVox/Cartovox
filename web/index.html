@@ -5171,10 +5171,16 @@
                      role="dialog" aria-labelledby="render-preview-stage-title" hidden>
               <div class="render-preview-stage-head">
                 <strong id="render-preview-stage-title" data-i18n="Composition preview">Composition preview</strong>
+                <span id="render-preview-scale"></span>
+                <button type="button" class="btn btn-sm btn-secondary" id="render-compare" aria-pressed="false" hidden
+                        data-i18n="Previous preview" data-i18n-attrs="title"
+                        title="Compare with the previous rendering without changing the composition.">Previous preview</button>
                 <button type="button" id="btn-render-preview-stage-close" class="icon-btn"
                         data-panel-close aria-label="Close Composition preview" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </div>
-              <div id="render-preview-stage-body" class="render-preview-stage-body"></div>
+              <div id="render-preview-stage-body" class="render-preview-stage-body">
+                <img id="render-preview-before" alt="" hidden>
+              </div>
             </section>
 
             <details class="render-studio" id="render-studio" data-field-tip="Adjust {field} in this map composition.">
