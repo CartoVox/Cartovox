@@ -2016,6 +2016,41 @@ def _ground_at(source, key, sample):
     return ground
 
 
+def river_paths(paths, source, bounds, projection, river_colour):
+    """The same saved courses over picture and GPU terrain."""
+    scale = bounds["width"] / source.columns
+    if projection != 'equirectangular':
+        low = np.array((bounds['x'] - 8, bounds['y'] - 8)) / (bounds['width'], bounds['height'])
+        high = np.array((bounds['x'] + TILE_SIZE + 8, bounds['y'] + TILE_SIZE + 8)) / (bounds['width'], bounds['height'])
+        for points, weight, minimum, maximum in _projected_runs(source, projection, bounds["width"]):
+            if np.any(maximum < low) or np.any(minimum > high):
+                continue
+            p = points * (bounds['width'], bounds['height']) - (bounds['x'], bounds['y'])
+            paths.append({'d': _path(p), 'colour': river_colour,
+                          'width': weight, 'kind': 'rivers'})
+    reach = np.array((bounds["x"] - 8, bounds["y"] - 8,
+                      bounds["x"] + TILE_SIZE + 8, bounds["y"] + TILE_SIZE + 8)) / scale
+    if projection == 'equirectangular':
+        # Zoomed in past the saved cells, each river finds the finer ground
+        # the tile shades, its saved course the guide (world/river_zoom.py).
+        from . import river_zoom
+        heights = river_zoom.ground_sampler(source, scale)
+        for points, weight, turn in _flat_tile_runs(source, bounds["width"], reach,
+                                                    junctions=heights is not None):
+            if heights is not None:
+                shift = turn * source.columns
+                points = river_zoom.refine_run(
+                    points, heights, scale,
+                    (reach[0] - shift, reach[1], reach[2] - shift, reach[3]))
+            p = points * scale - (bounds["x"], bounds["y"])
+            p[:, 0] += turn * bounds["width"]
+            if (p[:, 0].max() < -8 or p[:, 0].min() > TILE_SIZE + 8
+                    or p[:, 1].max() < -8 or p[:, 1].min() > TILE_SIZE + 8):
+                continue
+            paths.append({"d": _path(p), "colour": river_colour,
+                          "width": weight, "kind": "rivers"})
+
+
 def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     from .render_studio import sample_continuous, sample_categorical, sample_mask
     from .render import render_relief
@@ -2415,36 +2450,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         lines = coast_ripples(shallows)
         if lines:
             paths.extend(_ripples(source, bounds, halo, projection, lines, ripple_ink(style)))
-    if projection != 'equirectangular' and options['rivers']:
-        low = np.array((bounds['x'] - 8, bounds['y'] - 8)) / (bounds['width'], bounds['height'])
-        high = np.array((bounds['x'] + TILE_SIZE + 8, bounds['y'] + TILE_SIZE + 8)) / (bounds['width'], bounds['height'])
-        for points, weight, minimum, maximum in _projected_runs(source, projection, bounds["width"]):
-            if np.any(maximum < low) or np.any(minimum > high):
-                continue
-            p = points * (bounds['width'], bounds['height']) - (bounds['x'], bounds['y'])
-            paths.append({'d': _path(p), 'colour': river_colour,
-                          'width': weight, 'kind': 'rivers'})
-    reach = np.array((bounds["x"] - 8, bounds["y"] - 8,
-                      bounds["x"] + TILE_SIZE + 8, bounds["y"] + TILE_SIZE + 8)) / scale
-    if options["rivers"] and projection == 'equirectangular':
-        # Zoomed in past the saved cells, each river finds the finer ground
-        # the tile shades, its saved course the guide (world/river_zoom.py).
-        from . import river_zoom
-        heights = river_zoom.ground_sampler(source, scale)
-        for points, weight, turn in _flat_tile_runs(source, bounds["width"], reach,
-                                                    junctions=heights is not None):
-            if heights is not None:
-                shift = turn * source.columns
-                points = river_zoom.refine_run(
-                    points, heights, scale,
-                    (reach[0] - shift, reach[1], reach[2] - shift, reach[3]))
-            p = points * scale - (bounds["x"], bounds["y"])
-            p[:, 0] += turn * bounds["width"]
-            if (p[:, 0].max() < -8 or p[:, 0].min() > TILE_SIZE + 8
-                    or p[:, 1].max() < -8 or p[:, 1].min() > TILE_SIZE + 8):
-                continue
-            paths.append({"d": _path(p), "colour": river_colour,
-                          "width": weight, "kind": "rivers"})
+    if options["rivers"]:
+        river_paths(paths, source, bounds, projection, river_colour)
     if view in _tile_views.FLOW_VIEWS and projection == 'equirectangular':
         # The winds' or currents' arrows, traced at the tile's own pixels.
         paths.extend(_tile_views.flow_paths(source, view, bounds, TILE_SIZE))

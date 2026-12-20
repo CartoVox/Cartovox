@@ -1217,11 +1217,18 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
     from world.map_tiles import StaleTileRevision, TileChangedWhileDrawing, render_tile
     try:
         kind = query_value(query, "kind", "terrain")
-        if kind not in {"terrain", "geography", "bundle"}:
-            raise ValueError("tile kind must be terrain, geography or bundle")
+        if kind not in {"terrain", "geography", "bundle", "fields", "ink"}:
+            raise ValueError("unknown map tile kind")
         include = query_value(query, "include")
         selected = None if include is None else ([] if include == "_none" else include.split(","))
-        def draw() -> Path:
+        def draw() -> Path | None:
+            if kind in {"fields", "ink"}:
+                from world import map_fields
+                return map_fields.render(
+                    world_dir, kind, query_value(query, "view", "relief"),
+                    _integer_query(query, "level", "0"), _integer_query(query, "x", "0"),
+                    _integer_query(query, "y", "0"), expected_revision=query_value(query, "rev"),
+                    projection=query_value(query, "projection", "equirectangular"))
             return render_tile(
                 world_dir, query_value(query, "view", "relief"),
                 _integer_query(query, "level", "0"), _integer_query(query, "x", "0"),
@@ -1245,7 +1252,12 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
             path = draw()
         cache = ("private, max-age=31536000, immutable" if query_value(query, "rev")
                  else "private, no-cache, must-revalidate")
+        if path is None:
+            return BinaryResponse(b"", "application/octet-stream", status=204, cache_control="no-store")
         etag = f'"{path.stem}-{kind}"'
+        if kind in {"fields", "ink"}:
+            return FileResponse(str(path), content_type="application/octet-stream" if kind == "fields"
+                                else "application/json", cache_control=cache, etag=etag)
         if kind == "bundle":
             # Four big-endian bytes give the length of the UTF-8 geography
             # JSON. The already-rendered picture (WebP, map_tiles.TILE_SUFFIX)
