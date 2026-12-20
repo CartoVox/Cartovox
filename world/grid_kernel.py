@@ -400,3 +400,30 @@ def self_check() -> Optional[str]:
     if any(a.tobytes() != b.tobytes() for a, b in zip(compiled, reference)):
         return "its distance transform does not reproduce NumPy's"
     return None
+
+
+def blocking(grid, envelope, east, north, climb, rotation, distances, buoyancy, vapour):
+    """Maximum blocked fraction across all look-aheads, in a single pass."""
+    from .transport_kernel import _addresses, threads
+
+    fn = getattr(_load(), 'cvx_blocking_v1', None)
+    if fn is None:
+        return None
+    shape = (grid.h, grid.w)
+    across = np.maximum(np.cos(grid.lat2d), .1)
+    planes = [np.ascontiguousarray(x) for x in (
+        envelope, grid.lat2d, grid.lon2d, across, east, north, climb, rotation)]
+    if any(a.shape != shape or a.dtype != np.float64 or not np.isfinite(a).all()
+           for a in planes):
+        return None
+    km = np.ascontiguousarray(distances, dtype=float)
+    if not np.isfinite(km).all() or grid.radius_km <= 0:
+        return None
+    ptr = ctypes.c_void_p
+    fn.argtypes = ([ctypes.c_int]*3 + [ptr, ptr, ctypes.c_int] +
+                   [ctypes.c_double]*4 + [ptr])
+    fn.restype = ctypes.c_int
+    out = np.empty(shape)
+    fn(*shape, threads(), _addresses(planes), km.ctypes.data, km.size,
+       grid.radius_km, buoyancy, vapour, np.pi, out.ctypes.data)
+    return out

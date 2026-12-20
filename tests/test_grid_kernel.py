@@ -137,3 +137,26 @@ def test_the_distance_transforms_envelope_is_numpys(w, h, share):
         with grid_kernel.numpy_only():
             reference = jump_flood_distance(grid, mask, labels)
         assert all(_bits(a, b) for a, b in zip(compiled, reference))
+
+
+def test_blocking_samples_all_eight_distances_in_one_pass(monkeypatch):
+    from world.config import CONFIG
+
+    g = Grid(180, 90, CONFIG.radius_km)
+    rng = np.random.default_rng(694)
+    h = rng.uniform(-1000., 5000., (90, 180))
+    model = Climate(g, CONFIG, h, h > 0)
+    fields = [rng.normal(size=h.shape) for _ in range(4)]
+    barrier = model._blocking_barrier()
+    original = grid_kernel.blocking
+
+    def checked(*args):
+        out = original(*args)
+        assert out is not None
+        return out
+
+    monkeypatch.setattr(grid_kernel, "blocking", checked)
+    got = model._mountain_blocking(*fields, _barrier=barrier)
+    monkeypatch.setattr(grid_kernel, "blocking", lambda *args: None)
+    expected = model._mountain_blocking(*fields, _barrier=barrier)
+    np.testing.assert_allclose(got, expected, rtol=1e-13, atol=1e-14)

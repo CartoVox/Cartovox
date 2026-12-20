@@ -1786,31 +1786,34 @@ typedef struct {
     double *out;
 } cvx_along_args;
 
+static inline double cvx_read_ahead(const cvx_along_args *a, int64_t i, double step) {
+    double top = (double)(a->h - 1), rows = (double)a->h, cols = (double)a->w;
+    double lat = a->lat[i] + step * a->north[i];
+    double lon = a->lon[i] + step * a->east[i] / a->across[i];
+    double y = (a->half_pi - lat) / a->pi * rows - 0.5;
+    double x = (lon + a->pi) / a->two_pi * cols - 0.5;
+    double row, col, fy, fx;
+    int64_t r, b, c, right;
+    /* np.clip(y, 0.0, h - 1.0) */
+    if (y < 0.0) y = 0.0;
+    if (y > top) y = top;
+    row = floor(y);
+    col = floor(x);
+    fy = y - row;
+    fx = x - col;
+    r = (int64_t)row;
+    b = r + 1 < a->h - 1 ? r + 1 : a->h - 1;
+    c = (int64_t)col % a->w;
+    if (c < 0) c += a->w;
+    right = (c + 1) % a->w;
+    return (a->field[r * a->w + c] * (1.0 - fx) + a->field[r * a->w + right] * fx) * (1.0 - fy)
+              + (a->field[b * a->w + c] * (1.0 - fx) + a->field[b * a->w + right] * fx) * fy;
+}
+
 static int cvx_along_band(const void *data, int64_t begin, int64_t end) {
     const cvx_along_args *a = (const cvx_along_args *)data;
-    double top = (double)(a->h - 1), rows = (double)a->h, cols = (double)a->w;
-    int64_t i;
-    for (i = begin; i < end; ++i) {
-        double lat = a->lat[i] + a->step * a->north[i];
-        double lon = a->lon[i] + a->step * a->east[i] / a->across[i];
-        double y = (a->half_pi - lat) / a->pi * rows - 0.5;
-        double x = (lon + a->pi) / a->two_pi * cols - 0.5;
-        double row, col, fy, fx;
-        int64_t r, b, c, right;
-        /* np.clip(y, 0.0, h - 1.0) */
-        if (y < 0.0) y = 0.0;
-        if (y > top) y = top;
-        row = floor(y);
-        col = floor(x);
-        fy = y - row;
-        fx = x - col;
-        r = (int64_t)row;
-        b = r + 1 < a->h - 1 ? r + 1 : a->h - 1;
-        c = (int64_t)col % a->w;
-        if (c < 0) c += a->w;
-        right = (c + 1) % a->w;
-        a->out[i] = (a->field[r * a->w + c] * (1.0 - fx) + a->field[r * a->w + right] * fx) * (1.0 - fy)
-                  + (a->field[b * a->w + c] * (1.0 - fx) + a->field[b * a->w + right] * fx) * fy;
+    for (int64_t i = begin; i < end; ++i) {
+        a->out[i] = cvx_read_ahead(a, i, a->step);
     }
     return 0;
 }
@@ -5368,4 +5371,40 @@ CVX_EXPORT int cvx_weather_step_v1(
     }
     cvx_run_bands(cvx_air_total, &s, h, threads, band);
     return 0;
+}
+
+/* Keep the look-ahead samples in registers. Flat or descending terrain
+ * contributes zero and needs neither exponential. */
+typedef struct {
+    cvx_along_args wind;
+    const double *climb, *rotation, *km;
+    int count;
+    double radius, buoyancy, vapour;
+} cvx_blocking;
+
+static int cvx_blocking_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_blocking *s = (const cvx_blocking *)data;
+    for (int64_t i = begin; i < end; ++i) {
+        double blocked = 0;
+        for (int j = 0; j < s->count; ++j) {
+            const double km = s->km[j];
+            const double rise = cvx_read_ahead(&s->wind, i, km/s->radius) - s->wind.field[i];
+            if (rise <= s->climb[i]) continue;
+            const double share = 1 - exp(-(rise-s->climb[i])/s->vapour);
+            const double reach = s->buoyancy*rise/s->rotation[i];
+            const double felt = exp(-km*1000/fmax(1, reach));
+            if (share*felt > blocked) blocked = share*felt;
+        }
+        s->wind.out[i] = blocked;
+    }
+    return 0;
+}
+
+CVX_EXPORT int cvx_blocking_v1(int h, int w, int threads, const double *const *p,
+                                const double *km, int count, double radius,
+                                double buoyancy, double vapour, double pi, double *out) {
+    cvx_blocking args = {
+        {p[0],p[1],p[2],p[3],p[4],p[5],0,.5*pi,pi,2*pi,h,w,out},
+        p[6],p[7],km,count,radius,buoyancy,vapour};
+    return cvx_run_bands(cvx_blocking_band, &args, (int64_t)h*w, threads, CVX_MIN_BAND_CELLS);
 }

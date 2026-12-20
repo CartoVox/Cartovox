@@ -2325,15 +2325,19 @@ class Climate:
         # The low-level flow's speed is the moisture carrier's.
         climb = speed * MOISTURE_CARRIER_GAIN / buoyancy
         vapour_m = VAPOUR_SCALE_HEIGHT_KM * 1000.0
-        blocked = np.zeros(u.shape)
-        for step_km in BLOCKING_LOOKAHEAD_KM:
-            rise = self._along_wind(envelope, heading_e, heading_n, step_km) - envelope
-            # The air below the dividing streamline cannot climb the crest,
-            # and the flow feels it over the Rossby radius N h / f.
-            share = 1.0 - np.exp(-np.maximum(rise - climb, 0.0) / vapour_m)
-            reach = buoyancy * np.maximum(rise, 0.0) / barrier["rotation"]
-            felt = np.exp(-step_km * 1000.0 / np.maximum(reach, 1.0))
-            np.maximum(blocked, share * felt, out=blocked)
+        blocked = grid_kernel.blocking(g, envelope, heading_e, heading_n, climb,
+                                       barrier["rotation"], BLOCKING_LOOKAHEAD_KM,
+                                       buoyancy, vapour_m)
+        if blocked is None:
+            blocked = np.zeros(u.shape)
+            for step_km in BLOCKING_LOOKAHEAD_KM:
+                rise = self._along_wind(envelope, heading_e, heading_n, step_km) - envelope
+                # The air below the dividing streamline cannot climb the crest,
+                # and the flow feels it over the Rossby radius N h / f.
+                share = 1.0 - np.exp(-np.maximum(rise - climb, 0.0) / vapour_m)
+                reach = buoyancy * np.maximum(rise, 0.0) / barrier["rotation"]
+                felt = np.exp(-step_km * 1000.0 / np.maximum(reach, 1.0))
+                np.maximum(blocked, share * felt, out=blocked)
         blocked = g.smooth(blocked, passes=3, weight=0.5)
         normal_e, normal_n = barrier["normal"]
         into = u * normal_e + v * normal_n
