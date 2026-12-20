@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import re
 import numpy as np
 import pytest
 
@@ -190,7 +191,9 @@ def test_each_clean_projection_is_encoded_once(tmp_path, monkeypatch, draw_title
 
     def save(image, path, *args, **kwargs):
         if isinstance(path, (str, Path)) and Path(path).parent == tmp_path / "projection_sources":
-            saved.append(Path(path).name)
+            # A clean copy may be written through windows_safe's temporary
+            # name (.tmp-<name>-<8 hex>.png) and renamed into place.
+            saved.append(re.sub(r"^\.tmp-(.+)-[0-9a-f]{8}\.png$", r"\1", Path(path).name))
         return original(image, path, *args, **kwargs)
 
     monkeypatch.setattr(Image.Image, "save", save)
