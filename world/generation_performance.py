@@ -151,7 +151,7 @@ def install_budget(cores=None):
 
 def foreground_cores() -> int:
     """A subprocess of a build or a nested job owns only its own lane."""
-    if getattr(_SCOPE, "side", False):
+    if getattr(_SCOPE, "side", False) or getattr(_SCOPE, "drawing", False):
         return 1
     if _BUILD is not None:
         return _BUILD.foreground
@@ -283,7 +283,13 @@ def publication_workers(bytes_per_worker: int, city_room: int = 0, *,
     while ordinary < count and _SLOTS.acquire(blocking=False):
         reservations.callback(_SLOTS.release)
         ordinary += 1
-    return min(count, ordinary)
+    workers = min(count, ordinary)
+    if workers > 1 and reservations is not None and _BUILD:
+        # The rest of publication runs in this thread alongside the workers.
+        # Don't let it launch another foreground pool over the same cores.
+        reservations.callback(setattr, _SCOPE, "drawing", False)
+        _SCOPE.drawing = True
+    return workers
 
 
 def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:

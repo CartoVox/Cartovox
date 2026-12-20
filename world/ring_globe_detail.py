@@ -374,9 +374,9 @@ def _run(tasks, progress=None) -> list:
         import multiprocessing
         from concurrent.futures import ProcessPoolExecutor
         from concurrent.futures.process import BrokenProcessPool
-        from .power_throttling import keep_full_speed
+        from .generation_performance import start_subworker
         pool = ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"),
-                                   initializer=keep_full_speed)
+                                   initializer=start_subworker)
         try:
             for result in pool.map(window, tasks):
                 done(result)

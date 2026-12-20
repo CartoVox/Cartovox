@@ -2945,7 +2945,8 @@ def _draw_saved_courses(rows, width, height, settings):
                 np.asarray(standing, dtype=bool), land=settings["land"], receiver=settings["receiver"])
             local = {k: v for k, v in settings.items() if k != "receiver"}
             try:
-                with ProcessPoolExecutor(max_workers=len(batches),
+                from .generation_performance import start_subworker
+                with ProcessPoolExecutor(max_workers=len(batches), initializer=start_subworker,
                                          mp_context=multiprocessing.get_context("spawn")) as pool:
                     tasks = [pool.submit(_draw_network, batch, width, height, local,
                                          [shores.get(id(row)) for row in batch]) for batch in batches]

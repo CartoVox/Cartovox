@@ -187,8 +187,11 @@ class _Batch:
         self.closed = False
         self.pending = 0
         self.room = threading.Condition()
-        self.writer = ThreadPoolExecutor(1, thread_name_prefix="stage-points")
-        from .generation_performance import SidePool
+        from .generation_performance import SidePool, _BUILD
+        # The I/O coordinator waits for the packing pool, so it must never
+        # hold a packer's slot. On one core run both inline in the caller.
+        writer = SidePool if _BUILD and not _BUILD.side else ThreadPoolExecutor
+        self.writer = writer(1, thread_name_prefix="stage-points")
         self.packers = SidePool(PACK_THREADS, thread_name_prefix="stage-pack")
         self.futures = []
 

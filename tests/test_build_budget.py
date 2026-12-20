@@ -122,7 +122,23 @@ def test_publication_can_use_idle_capacity_and_returns_it(monkeypatch):
     monkeypatch.setattr(gp, "_admit_artwork", lambda count, *_: count)
     with ExitStack() as reservations:
         assert gp.publication_workers(1000, reservations=reservations) == 6
+        assert gp.foreground_cores() == transport_kernel.threads() == 1
         with gp._SLOTS:
             assert not gp._SLOTS.acquire(blocking=False)
+    assert gp.foreground_cores() == 4
     with ExitStack() as reservations:
         assert gp.publication_workers(1000, reservations=reservations) == 6
+
+
+def test_single_core_stage_writer_cannot_pack_in_parallel(monkeypatch):
+    from world import stage_points
+    gp.install_budget(1)
+    batch = stage_points._Batch()
+    callers = []
+    monkeypatch.setattr(batch, "_keep", lambda *args: callers.append(threading.get_ident()))
+    try:
+        batch.submit("test", [], {}, 0)
+        batch.wait()
+        assert callers == [threading.get_ident()]
+    finally:
+        batch.close()
