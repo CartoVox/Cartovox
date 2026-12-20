@@ -24,6 +24,24 @@ def wait_for_build(studio, started):
         time.sleep(1)
 
 
+def published(studio, world_id: str, label: str) -> None:
+    """Wait until the Library has finished writing a world it handed over.
+
+    A completed job has handed over its map; city plans, goods, the vault,
+    books and the saved-world checks are still being written behind it
+    (world/publication_work.py). The world is measured, pictured and
+    deleted only after that, as a reader that waits for the strip would."""
+    while True:
+        state = studio.get(f"/api/worlds/{world_id}/publication")
+        if state.get("available") is False:
+            return  # A flat world is written whole before its job completes.
+        if state.get("state") == "complete" and not state.get("refining"):
+            return
+        if state.get("state") in ("failed", "paused"):
+            raise RuntimeError(f"{label} did not finish writing: {state}")
+        time.sleep(1)
+
+
 def world_pictures(row, folder, world):
     from world.collection_artwork import render_card
     from world.manifest import load_manifest
@@ -39,13 +57,22 @@ def world_pictures(row, folder, world):
         picture = Path(card_paths(str(world), record["region"])[0])
         from world.region_atlas import plate_png
         plate = plate_png(str(world), record["region"], record["level"], "region", thumb=True)
+        # The host's globes are a data sheet drawn on first view (world/data_sheets.py).
+        from world.data_sheets import ensure
+        ensure(str(world), "03_globes.png")
         files = {"map": picture, "globe": world / "03_globes.png", "plate": Path(plate)}
     card = {"id": "card_" + str(row["recipe"]["seed"]).zfill(32), "edition": "common",
             "name": row["name"], "seed": row["recipe"]["seed"], "traits": [], "origin": "discover"}
     files["card"] = io.BytesIO(render_card(card, files["map"]))
+    # Every picture is made before any old one is replaced.
+    made = {}
     for part, source in files.items():
         with Image.open(source) as image:
-            save_picture(image, folder / row["previews"][part])
+            made[part] = shelf_picture(image)
+    for part, data in made.items():
+        path = folder / row["previews"][part]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
 
 
 #: Every shelf card shares one compressed asset budget with the globe worlds.
@@ -53,10 +80,17 @@ SHELF_PX = 640
 SHELF_QUALITY = 72
 
 
-def save_picture(image, path):
-    path.parent.mkdir(parents=True, exist_ok=True)
+def shelf_picture(image) -> bytes:
     image.thumbnail((SHELF_PX, SHELF_PX), Image.Resampling.LANCZOS)
-    image.convert("RGB").save(path, "WEBP", quality=SHELF_QUALITY, method=6)
+    out = io.BytesIO()
+    image.convert("RGB").save(out, "WEBP", quality=SHELF_QUALITY, method=6)
+    return out.getvalue()
+
+
+def save_picture(image, path):
+    data = shelf_picture(image)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
 
 
 def refresh_world(studio, row, folder, keep):
@@ -80,6 +114,9 @@ def refresh_world(studio, row, folder, keep):
             if result.get("status") != "ready":
                 world_id = wait_for_build(studio, {"world_id": world_id})
                 world = studio.sandbox / "worlds" / world_id
+        # The Library finishes writing behind a handed-over map; measure and
+        # delete the world only once it has.
+        published(studio, world_id, row["id"])
         world_pictures(row, folder, world)
         row["measured_seconds"] = round(time.monotonic() - started, 1)
         row["measured_bytes"] = sum(p.stat().st_size for p in world.rglob("*") if p.is_file())

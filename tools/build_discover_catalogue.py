@@ -19,6 +19,14 @@ one world at a time, and from the built world takes:
   map, its illustrated world plate and its card art (world/collection_artwork.py
   in the entry's catalogue rarity).
 
+A finished job hands over an openable map before the Library has finished
+writing (world/publication_work.py), and the data sheets (the biome map, the
+globes, the relief) and atlas plates are drawn the first time something
+looks at them (world/data_sheets.py, world/deferred_atlas.py). So each world
+is measured once its publication is complete, and the sheets and the world
+plate the pictures need are drawn the way a first view draws them. The pictures are made in a staging folder and replace the
+entry's old ones only once all four exist.
+
 Each world is deleted as soon as its pictures are taken. The hand-written
 parts of each entry (pitch, what makes it special, tags, rarity and the
 recipe's inputs and seed) are kept as they are; tags come from
@@ -122,9 +130,29 @@ def build(studio: Studio, row) -> tuple:
         status = studio.get(f"/api/generate/status?world_id={world_id}")
         if status.get("status") == "completed":
             world_id = status["world_id"]
+            from tools.discover_shelves import published
+            published(studio, world_id, row["id"])
             return studio.sandbox / "worlds" / world_id, float(status.get("elapsed") or 0)
         if status.get("status") in ("failed", "cancelled", "error"):
             raise RuntimeError(f"{row['id']} did not build: {status.get('error') or status}")
+
+
+def draw_world_plate(studio: Studio, world: Path, row) -> None:
+    """Draw the world's planned world plate as the atlas reader's Open does.
+
+    A build saves its plates' framing and leaves them to be drawn the first
+    time someone looks (``atlas_render.on_demand``); the reader then asks
+    ``POST /api/worlds/<id>/atlas/render-deferred`` for that one plate."""
+    from tools.discover_shelves import wait_for_build
+    summary = json.loads((world / "world_summary.json").read_text(encoding="utf-8"))
+    waiting = [plate for plate in (summary.get("atlas_render") or {}).get("deferred") or []
+               if plate.get("kind") == "world"]
+    if not waiting:
+        return
+    lettering = (row["recipe"].get("atlas_options") or {}).get("label_output") or "named"
+    job = studio.post(f"/api/worlds/{world.name}/atlas/render-deferred",
+                      {"only_plate": waiting[0]["file"], "label_output": lettering})
+    wait_for_build(studio, job)
 
 
 def folder_bytes(path: Path) -> int:
@@ -215,19 +243,50 @@ def ring_spec(row):
 
 
 def first(world: Path, *names: str) -> Path:
+    """The first of these files the world has, drawing a data sheet that a
+    first view would draw (world/data_sheets.py ``ensure``) when it is not
+    on disk yet."""
+    from world.data_sheets import ensure
     for name in names:
+        if not (world / name).is_file():
+            ensure(str(world), name)
         if (world / name).is_file():
             return world / name
     raise FileNotFoundError(f"{world.name} has none of {names}")
 
 
+def replace_folder(staging: Path, target: Path) -> None:
+    """Put a fully written staging folder where the entry's pictures live."""
+    old = None
+    if target.exists():
+        old = target.with_name(f".{target.name}-old-{os.getpid()}")
+        if old.exists():
+            shutil.rmtree(old)
+        target.rename(old)
+    staging.rename(target)
+    if old is not None:
+        shutil.rmtree(old, ignore_errors=True)
+
+
 def pictures(row, world: Path, traits) -> dict:
+    """Make the entry's four pictures, replacing the old ones only once all exist."""
+    target = FOLDER / row["id"]
+    staging = Path(tempfile.mkdtemp(prefix=f".{row['id']}-", dir=FOLDER))
+    staging.chmod(0o755)
+    try:
+        previews = draw_pictures(row, world, traits, staging)
+        replace_folder(staging, target)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+    return previews
+
+
+def draw_pictures(row, world: Path, traits, out: Path) -> dict:
     from PIL import Image
     from world.collection_artwork import render_card
-    target = FOLDER / row["id"]
-    if target.exists():
-        shutil.rmtree(target)
     previews = {kind: f"{row['id']}/{kind}.webp" for kind in ("globe", "map", "plate", "card")}
+    files = {kind: out / f"{kind}.webp" for kind in previews}
     map_source = first(world, "projection_sources/02_biomes.png", "02_biomes.png")
     try:
         globe = landiest_globe(first(world, "03_globes.png"))
@@ -240,12 +299,12 @@ def pictures(row, world: Path, traits) -> dict:
     spec = ring_spec(row)
     if spec:
         globe = ringed_globe(globe, spec)
-    webp(globe, FOLDER / previews["globe"], GLOBE_PX, 74)
+    webp(globe, files["globe"], GLOBE_PX, 74)
     with Image.open(map_source) as image:
-        webp(image, FOLDER / previews["map"], MAP_PX, 76)
+        webp(image, files["map"], MAP_PX, 76)
     plates = sorted((world / "plates").glob("*.webp")) if (world / "plates").is_dir() else []
     with Image.open(plates[0] if plates else first(world, "01_relief.png")) as image:
-        webp(image, FOLDER / previews["plate"], PLATE_PX, 70)
+        webp(image, files["plate"], PLATE_PX, 70)
     # The card the entry's rarity would print, from the receipt fields the
     # collection keeps; its ornament follows an id made from the entry's.
     card = {"id": "card_" + hashlib.sha256(row["id"].encode()).hexdigest()[:32],
@@ -253,7 +312,7 @@ def pictures(row, world: Path, traits) -> dict:
             "traits": traits, "origin": "discover"}
     art = render_card(card, map_source)
     with Image.open(io.BytesIO(art)) as image:
-        webp(image, FOLDER / previews["card"], CARD_PX, 78)
+        webp(image, files["card"], CARD_PX, 78)
     return previews
 
 
@@ -291,6 +350,7 @@ def refresh(studio: Studio, row, keep: bool) -> dict:
         row["traits"] = traits
         row["estimate"] = {**estimate(row), "measured_seconds": round(elapsed, 1),
                            "measured_bytes": folder_bytes(world)}
+        draw_world_plate(studio, world, row)
         row["previews"] = pictures(row, world, traits)
         print(f"[{row['id']}] {row['name']}: {elapsed:.0f} s, "
               f"{row['estimate']['measured_bytes'] / 1e6:.0f} MB", flush=True)
