@@ -47,6 +47,9 @@ def test_import_list_preview_rename_remove_ttf_and_otf(font_base):
 
     res_ttf = author_fonts.import_bytes(ttf_raw, "Atkinson.ttf")
     entry_ttf = res_ttf["font"]
+    with TTFont(io.BytesIO(ttf_raw)) as parsed:
+        assert entry_ttf["characters"] == len(parsed.getBestCmap())
+    assert author_fonts.listing()["fonts"][0]["characters"] == entry_ttf["characters"]
     assert entry_ttf["format"] == "ttf"
     assert entry_ttf["embeddable_pdf"] is True
     assert entry_ttf["subsettable"] is True

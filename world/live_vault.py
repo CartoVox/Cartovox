@@ -626,6 +626,25 @@ def _require(state: Optional[dict]) -> dict:
     return state
 
 
+def _comparison_side(path: str) -> Tuple[str, dict]:
+    """Read the time from the same open file. Never infer authorship from its OS owner."""
+    try:
+        with open(path, "rb") as handle:
+            text = handle.read().decode("utf-8", errors="replace")
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.fstat(handle.fileno()).st_mtime))
+    except FileNotFoundError:
+        return "", {}
+    # Only display a simple attribution in the page's own Markdown front matter.
+    lines = text[:4096].splitlines()
+    author = ""
+    if lines and lines[0] == "---" and "---" in lines[1:]:
+        for line in lines[1:lines.index("---", 1)]:
+            if line.startswith("author:"):
+                author = line[7:].strip().strip("\"'")[:128]
+                break
+    return text, {"author": author, "modified": stamp}
+
+
 def compare(world_dir: str, page: Any) -> dict:
     """Both sides of a conflict, for the side-by-side choice, and the choices
     the page's owner allows."""
@@ -634,12 +653,12 @@ def compare(world_dir: str, page: Any) -> dict:
     row = state["conflicts"].get(relative)
     if row is None:
         raise ValueError("That page has no conflict")
-    here = _read(inside(_codex(world_dir), relative)) or b""
-    there = _read(inside(state["folder"], relative)) or b""
+    here, local = _comparison_side(inside(_codex(world_dir), relative))
+    there, folder = _comparison_side(inside(state["folder"], relative))
     return {"page": relative, "owner": row.get("owner"),
+            "versions": {"compendium": local, "vault": folder},
             "choices": [name for name, option in CHOICES.items() if option in row.get("options", [])],
-            "compendium": here.decode("utf-8", errors="replace"),
-            "vault": there.decode("utf-8", errors="replace")}
+            "compendium": here, "vault": there}
 
 
 def resolve(world_dir: str, page: Any, choice: Any) -> dict:

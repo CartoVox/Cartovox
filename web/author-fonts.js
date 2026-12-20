@@ -235,6 +235,7 @@
       if (entry && meta) {
         const kb = decimalText(Math.max(1, Math.round(entry.bytes / 1024)));
         const parts = [`${entry.family} · ${entry.subfamily}`, entry.format.toUpperCase(), `${kb} KB`];
+        if (entry.characters) parts.push(t('Characters supported: {count}', {count: decimalText(entry.characters)}));
         if (!entry.embeddable_pdf) parts.push(t('PDF embedding forbidden by licence flag'));
         meta.textContent = parts.join(' · ');
       }

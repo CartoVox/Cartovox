@@ -130,6 +130,8 @@ def test_a_change_on_both_sides_keeps_both_until_the_author_chooses(world):
     assert read(page).endswith(b"CartoVox side\n")
     assert read(vault / "People" / "Mira.md").endswith(b"Vault side\n")
     shown = lv.compare(world_dir, "People/Mira.md")
+    assert shown["versions"]["vault"]["modified"].endswith("Z")
+    assert shown["versions"]["compendium"]["modified"].endswith("Z")
     assert shown["compendium"].endswith("CartoVox side\n") and shown["vault"].endswith("Vault side\n")
     lv.resolve(world_dir, "People/Mira.md", "both")
     assert read(page).endswith(b"CartoVox side\n")

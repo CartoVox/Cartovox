@@ -24,6 +24,7 @@ import binascii
 import io
 import os
 import re
+from functools import lru_cache
 import secrets
 import struct
 import time
@@ -146,6 +147,7 @@ def _load_manifest(base: Optional[str] = None) -> dict[str, Any]:
             "fs_type": fs_type,
             "embeddable_pdf": embeddable,
             "subsettable": subsettable,
+            "characters": row.get("characters"),
             "bytes": int(row.get("bytes") or os.path.getsize(path)),
             "added_at": int(row.get("added_at") or 0),
         })
@@ -265,14 +267,33 @@ def inspect_font_bytes(raw: bytes, filename: str = "font.ttf") -> dict[str, Any]
         "fs_type": fs_type,
         "embeddable_pdf": embeddable,
         "subsettable": subsettable,
+        "characters": len(cmap),
         "bytes": len(raw),
     }
+
+
+@lru_cache(maxsize=MAX_FONTS)
+def _legacy_coverage(path: str, modified: int) -> Optional[int]:
+    """Old imports predate the count. Read only the Unicode character map."""
+    from fontTools.ttLib import TTFont, TTLibError
+    try:
+        with TTFont(path, lazy=True) as font:
+            return len(font.getBestCmap() or {})
+    except (TTLibError, OSError, struct.error, zlib.error, KeyError, IndexError, AssertionError, ValueError):
+        return None
 
 
 def listing(base: Optional[str] = None) -> dict[str, Any]:
     """Every imported font on this computer and the store's limits."""
     manifest = _load_manifest(base)
     fonts = manifest["fonts"]
+    for entry in fonts:
+        if entry.get("characters") is None:
+            path = os.path.join(_root(base), entry["filename"])
+            try:
+                entry["characters"] = _legacy_coverage(path, os.stat(path).st_mtime_ns)
+            except OSError:
+                pass  # Removed between reading the manifest and checking coverage.
     return {
         "fonts": fonts,
         "count": len(fonts),
@@ -363,6 +384,7 @@ def import_bytes(raw: bytes, filename: str, *, name: Optional[str] = None,
         "format": fmt,
         "filename": out_name,
         "fs_type": info["fs_type"],
+        "characters": info["characters"],
         "embeddable_pdf": info["embeddable_pdf"],
         "subsettable": info["subsettable"],
         "bytes": len(raw),

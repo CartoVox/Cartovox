@@ -59,11 +59,13 @@ def test_an_edit_on_disk_reaches_the_open_compendium(atlas_page, tmp_path, monke
 
     # Edited on disk and in the world at once: the app shows both, side by side.
     page_file.write_text('# Harbour notes\n\nThe keeper is Ysolde of the Grey Isles.\n')
-    (vault / 'Harbour notes.md').write_text('# Harbour notes\n\nThe keeper is Ysolde, who never sleeps.\n')
+    (vault / 'Harbour notes.md').write_text('---\nauthor: Mira\n---\n# Harbour notes\n\nThe keeper is Ysolde, who never sleeps.\n')
     issues = page.locator('#live-vault-issues')
     expect(issues).to_contain_text('Harbour notes.md', timeout=20000)
     issues.get_by_role('button', name='Compare', exact=True).click()
     expect(page.locator('#live-vault-compare')).to_be_visible()
+    expect(page.locator('#live-vault-vault-info')).to_contain_text('Mira · ')
+    expect(page.locator('#live-vault-compendium-info')).to_contain_text('Author not recorded · ')
     expect(page.locator('#live-vault-vault')).to_contain_text('who never sleeps')
     expect(page.locator('#live-vault-compendium')).to_contain_text('of the Grey Isles')
     page.get_by_role('button', name='Keep both', exact=True).click()

@@ -173,8 +173,13 @@
         if (world !== state.activeWorldId) return;
         comparing = page;
         el('live-vault-compare-page').textContent = page;
-        el('live-vault-compendium').textContent = data.compendium;
-        el('live-vault-vault').textContent = data.vault;
+        for (const side of ['compendium', 'vault']) {
+          const {author, modified} = data.versions?.[side] || {};
+          el('live-vault-' + side).textContent = data[side];
+          el('live-vault-' + side + '-info').textContent = [
+            author || t('Author not recorded'), modified && when(modified),
+          ].filter(Boolean).join(' · ');
+        }
         // Only the choices this page's owner allows (an image has no "both").
         el('live-vault-compare').querySelectorAll('[data-live-choice]').forEach(node => {
           node.hidden = !(data.choices || []).includes(node.dataset.liveChoice);

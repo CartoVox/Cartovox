@@ -41,6 +41,7 @@ def test_import_preview_rename_select_and_remove_author_font(atlas_page, tmp_pat
     assert page.locator("#author-font-preview").is_visible()
     specimen_family = page.locator("#author-font-specimen").evaluate("el => el.style.fontFamily")
     assert "cvx-font_" in specimen_family
+    assert "Characters supported:" in page.locator("#author-font-meta").inner_text()
 
     # Rename the imported font and verify the updated name shows in the list and Render Studio lettering picker.
     page.locator("#author-font-rename-input").fill("Eldoria Book")
