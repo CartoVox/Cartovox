@@ -9,7 +9,11 @@ from PIL import Image
 
 from tests.e2e.test_map_sharpness_flow import READY
 
-pytestmark = pytest.mark.e2e
+# The regular journey trace records the changing desktop and walks the
+# entire DOM between moves. Keep that mode for historical comparisons.
+pytestmark = [pytest.mark.e2e]
+if os.environ.get("CARTOVOX_LARGE_REBUILD_TEST") == "1":
+    pytestmark.append(pytest.mark.capacity)
 
 
 def _terrain(path):
@@ -43,6 +47,13 @@ def _server():
 def test_open_and_pan(atlas_page, pixel_ratio):
     page = atlas_page.page
     atlas_page.failures.ignore_navigation_aborts = True
+    browser = page.context.browser
+    if browser.browser_type.name == 'chromium':
+        session = browser.new_browser_cdp_session()
+        features = session.send('SystemInfo.getInfo')['gpu']['featureStatus']
+        session.detach()
+        print('COMPOSITOR', features.get('gpu_compositing'), 'RASTER', features.get('rasterization'),
+              'TRACE', os.environ.get("CARTOVOX_LARGE_REBUILD_TEST") != "1", flush=True)
     _terrain(atlas_page.server.data_root / 'worlds/world_professionalization/world_data.npz')
     mode = os.environ.get('B1_MODE', 'auto')
     assert mode in ('auto', 'on', 'off')
@@ -70,6 +81,35 @@ def test_open_and_pan(atlas_page, pixel_ratio):
     elif os.environ.get('ATLAS_REQUIRE_GPU_MAP') == '1':
         assert stats.get('sample'), 'The browser selected picture fallback'
     page.keyboard.press('F8')
+    _pan(page, mode, before)
+    if os.environ.get("B1_VIEWS") == "1":
+        for look in (*STYLES, "biomes", "natural_colour", "marine_zones",
+                     "temperature", "drainage", "precipitation"):
+            _switch(page, look)
+            _pan(page, look, before)
+
+
+STYLES = ("classic", "graphical", "satellite", "shaded_atlas", "tints")
+
+
+def _switch(page, look):
+    page.evaluate("state.mapZoom=1; state.mapPan={x:0,y:0}; updateMapTransform()")
+    page.wait_for_function(READY, timeout=120_000)
+    if look in STYLES:
+        page.locator('#map-view-menu > summary').click()
+        page.locator('#map-style-select').select_option(look)
+        page.wait_for_function("""style => state.mapPresentation.map_style === style &&
+          !document.querySelector('#map-style-select').disabled &&
+          document.querySelector('#map-viewport').getAttribute('aria-busy') !== 'true'""",
+                               arg=look, timeout=120_000)
+        page.locator('#map-view-menu[open] > summary').click()
+    else:
+        page.evaluate('id => selectMapView(id)', look)
+        page.wait_for_function('id => state.mapViewportDrawing?.view === id', arg=look, timeout=120_000)
+    page.wait_for_function(READY, timeout=120_000)
+
+
+def _pan(page, mode, before):
     frames = []
     waits = []
     samples = [_server()]
@@ -88,6 +128,9 @@ def test_open_and_pan(atlas_page, pixel_ratio):
         page.wait_for_function(READY, timeout=120_000)
         waits.append(time.perf_counter() - then)
         samples.append(_server())
-        print('METER', page.locator('#frame-rate-meter').inner_text(), flush=True)
+        print('METER', page.locator('#frame-rate-meter').inner_text(), 'p95', round(np.percentile(frames[-36:], 95), 2),
+              flush=True)
+        if os.environ.get('ATLAS_REQUIRE_GPU_MAP') == '1':
+            assert page.evaluate('AtlasMapGpu.active()') == 'gpu', mode
     print('PAN', mode, np.percentile(frames, [50, 95]), waits, _server() - samples[0],
           'max sampled RSS', max(s[1] for s in samples), 'baseline', before, flush=True)
