@@ -108,6 +108,7 @@ def test_city_styles_furniture_and_exports(atlas_page):
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-name').fill('Harrowgate')
     page.locator('#city-population').fill('30000')
     page.locator('#city-water').select_option('river')
@@ -219,6 +220,7 @@ def test_places_number_the_city_s_sights_on_the_map_and_in_an_export(atlas_page)
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-population').fill('20000')
     page.locator('#city-water').select_option('river')
     page.get_by_role('button', name='Generate city', exact=True).click()
@@ -252,6 +254,7 @@ def test_a_city_key_and_a_street_directory_print_the_plan_with_its_lists(atlas_p
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-population').fill('40000')
     page.locator('#city-water').select_option('river')
     page.get_by_role('button', name='Generate city', exact=True).click()
@@ -276,6 +279,7 @@ def test_a_walled_city_exports_as_a_3d_model(atlas_page):
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-population').fill('8000')
     page.get_by_role('button', name='Generate city', exact=True).click()
     status(page, 'Planned ')

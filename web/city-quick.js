@@ -41,7 +41,7 @@ export function quickTown(node,t,showSettings){
  }
  node('city-quick-close').onclick=dismiss;
  reopen.onclick=()=>{
-  dismissed=false;showQuick(true);reopen.hidden=true;
+  dismissed=false;showSettings(false);showQuick(true);reopen.hidden=true;
   node('city-empty').hidden=true;
   sites.querySelector('[aria-pressed=true]').focus();
  };

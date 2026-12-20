@@ -23,6 +23,7 @@ def _coast_town(atlas_page, population='15000', name='Saltmere'):
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-name').fill(name)
     page.locator('#city-population').fill(population)
     page.locator('#city-water').select_option('coast')

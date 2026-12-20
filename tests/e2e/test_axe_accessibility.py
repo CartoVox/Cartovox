@@ -235,6 +235,7 @@ def _open(atlas_page, surface):
         with navigating(atlas_page):
             page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
         page.wait_for_function('!!window.CartoVoxCityBuilder')
+        page.locator('#city-settings-toggle').click()
         page.locator('#city-population').fill('3000')
         page.get_by_role('button', name='Generate city', exact=True).click()
         page.wait_for_function('() => document.getElementById("city-status").textContent.startsWith("Planned ")',

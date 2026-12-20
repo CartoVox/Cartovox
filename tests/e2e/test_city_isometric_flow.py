@@ -37,6 +37,7 @@ def test_isometric_view_follows_look_turns_corners_and_exports_4k_8k_town(atlas_
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-population').fill('8000')
     page.locator('#city-water').select_option('river')
     page.get_by_role('button', name='Generate city', exact=True).click()
@@ -89,6 +90,7 @@ def test_isometric_4k_export_works_on_60k_town(atlas_page):
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-population').fill('60000')
     page.locator('#city-water').select_option('river')
     page.get_by_role('button', name='Generate city', exact=True).click()

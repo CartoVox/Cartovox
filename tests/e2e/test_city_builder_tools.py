@@ -14,11 +14,13 @@ pytestmark = pytest.mark.e2e
 INTENT = f'{BUILDER}.editor.intent'
 
 
-def open_builder(atlas_page):
+def open_builder(atlas_page, *, settings=True):
     page = atlas_page.page
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    if settings:
+        page.locator('#city-settings-toggle').click()
     return page
 
 

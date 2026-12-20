@@ -58,6 +58,7 @@ def test_fitted_towns_show_houses_on_an_ordinary_screen(atlas_page, population):
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-seed').fill('42')
     page.locator('#city-population').fill(str(population))
     page.locator('#city-water').select_option('coast' if population == 8000 else 'river')
@@ -75,6 +76,7 @@ def test_city_camera_eases_crossfades_and_honours_reduced_motion(atlas_page):
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-population').fill('8000')
     page.locator('#city-generate').click()
     status(page, 'Planned ')
@@ -131,6 +133,7 @@ def test_metropolis_compositor_has_no_blank_wheel_frames(atlas_page, dpr):
     try:
         page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
         page.wait_for_function(f'!!{BUILDER}')
+        page.locator('#city-settings-toggle').click()
         page.locator('#city-population').fill('1000000')
         page.locator('#city-water').select_option('coast')
         page.locator('#city-seed').fill('42')
@@ -174,6 +177,7 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     # A blank page offers the quick town (E5) in place of the empty note.
     page.locator('#city-quick').wait_for()
     page.locator('#city-name').fill('Harrowgate')
@@ -316,6 +320,7 @@ def test_the_water_menus_island_builds_a_town_on_an_island_with_its_causeway(atl
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-name').fill('Holmwick')
     page.locator('#city-population').fill('2000')
     page.locator('#city-water').select_option('island')
@@ -444,6 +449,7 @@ def test_area_drives_the_saved_plan_in_the_selected_units(atlas_page):
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     area = page.locator('#city-area')
     assert area.input_value() == ''
     page.locator('#city-population').fill('3000')
@@ -523,6 +529,7 @@ def test_saving_while_names_are_in_flight_keeps_them_in_the_saved_city(atlas_pag
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.evaluate("""() => {
       const fetch = window.fetch;
       const held = new Promise(resolve => window.finishNaming = resolve);

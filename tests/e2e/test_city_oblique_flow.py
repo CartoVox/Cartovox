@@ -21,6 +21,7 @@ def test_the_city_tilts_turns_and_saves_a_picture(atlas_page):
     with navigating(atlas_page):
         page.goto(base + '/city-builder.html')
     page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-population').fill('60000')
     page.locator('#city-water').select_option('river')
     page.get_by_role('button', name='Generate city', exact=True).click()

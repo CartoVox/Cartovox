@@ -13,7 +13,7 @@ pytestmark = pytest.mark.e2e
 
 @pytest.mark.viewports('desktop', 'laptop', 'minimum')
 def test_site_size_look_draw_a_town_in_three_clicks(atlas_page):
-    page = open_builder(atlas_page)
+    page = open_builder(atlas_page, settings=False)
     page.evaluate("()=>window.__atlasInterfaceLanguage.set('de')")
     quick = page.locator('#city-quick')
     expect(quick).to_be_visible()
@@ -61,11 +61,12 @@ def test_site_size_look_draw_a_town_in_three_clicks(atlas_page):
 
 @pytest.mark.viewports('desktop')
 def test_quick_town_site_gives_way_to_the_forms_water(atlas_page):
-    page = open_builder(atlas_page)
+    page = open_builder(atlas_page, settings=False)
     quick = page.locator('#city-quick')
     quick.locator('[data-site=volcano]').click()
     expect(page.locator('#city-water')).to_have_value('none')
     # Water chosen in the settings is the author's: no town site is laid under it.
+    page.locator('#city-settings-toggle').click()
     page.locator('#city-water').select_option('river')
     expect(quick.locator('[aria-pressed=true][data-site]')).to_have_count(0)
     quick.locator('[data-site=salt]').click()
@@ -80,11 +81,12 @@ def test_quick_town_site_gives_way_to_the_forms_water(atlas_page):
 @pytest.mark.viewports('desktop', 'minimum')
 def test_quick_town_can_be_skipped_for_more_settings(atlas_page):
     atlas_page.page.evaluate("() => atlasAppSettings.set({appearance:{theme:'cartovox-dark'}})")
-    page = open_builder(atlas_page)
-    expect(page.locator('#city-plan-style')).to_be_visible()
+    page = open_builder(atlas_page, settings=False)
+    expect(page.locator('#city-settings-panel')).to_be_hidden()
     expect(page.locator('#city-farming')).to_be_hidden()
     page.locator('#city-quick-close').click()
     expect(page.locator('#city-quick')).to_be_hidden()
+    expect(page.locator('#city-plan-style')).to_be_visible()
     expect(page.locator('#city-name')).to_be_focused()
     page.locator('#city-quick-return').click()
     expect(page.locator('[data-site=none]')).to_be_focused()
@@ -102,7 +104,7 @@ def test_quick_town_can_be_skipped_for_more_settings(atlas_page):
 
 @pytest.mark.viewports('desktop', 'minimum')
 def test_the_first_save_can_be_retried_and_a_replan_can_be_cancelled(atlas_page):
-    page = open_builder(atlas_page)
+    page = open_builder(atlas_page, settings=False)
     page.locator('[data-site=none]').click()
     page.locator('[data-people="8000"]').click()
     page.locator('[data-palette=verdigris]').click()
