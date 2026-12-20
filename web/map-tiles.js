@@ -643,7 +643,6 @@
       if (layer.dataset.inkZoom !== String(state.mapZoom || 1)) ink(layer);
       const cap = view.resolution.tiles;
       const revision = revisionOf(view);
-      const fieldKey = cap.endpoint + ':' + view.id + ':' + revision;
       const camera = movedCamera;
       const imageSource = image.currentSrc;
       const canCover = () => fullFit && camera === movedCamera && state.mapZoom === 1
@@ -656,9 +655,11 @@
         // gradient, and a seasonal view's season (world/map_tile_views.py).
         if (!['include', 'rivers', 'lakes', 'graticule', 'variant', 'palette', 'season', 'ring'].includes(key)) params.delete(key);
       }
+      const choices = view.id === 'relief' ? '' : '&' + params.toString();
+      const fieldKey = cap.endpoint + ':' + view.id + ':' + revision + choices;
       params.set('view', view.id); params.set('rev', revision);
       params.set('projection', projectionId);
-      const useGpu = gpu?.enabled(view, projectionId, fieldKey, params);
+      const useGpu = gpu?.enabled(view, projectionId, fieldKey);
       const addresses = within => within.tiles.map(tile => {
         const next = new URLSearchParams(params); next.set('level', within.level);
         next.set('x', tile.x); next.set('y', tile.y);
@@ -814,7 +815,7 @@
       try {
         // Upload native fields once per revision. Never publish river
         // ink alone, or mix picture and field tiles across one batch.
-        ground = useGpu && await gpu.prepare(cap.endpoint, revision, view.id);
+        ground = useGpu && await gpu.prepare(cap.endpoint, revision, view.id, choices);
         if (!live()) return true;
         if (streamUrl && ground.ink === 'streams') {
           courses = (await drawing(streamUrl, revision, true)).geography;

@@ -1222,18 +1222,17 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
         include = query_value(query, "include")
         selected = None if include is None else ([] if include == "_none" else include.split(","))
         def draw() -> Path | None:
+            from functools import partial
             if kind in {"fields", "ink", "streams"}:
                 from world import map_fields
-                return map_fields.render(
-                    world_dir, kind, query_value(query, "view", "relief"),
-                    _integer_query(query, "level", "0"), _integer_query(query, "x", "0"),
-                    _integer_query(query, "y", "0"), expected_revision=query_value(query, "rev"),
-                    projection=query_value(query, "projection", "equirectangular"))
-            return render_tile(
-                world_dir, query_value(query, "view", "relief"),
+                render = partial(map_fields.render, world_dir, kind)
+            else:
+                render = partial(render_tile, world_dir, geography=kind == "geography")
+            return render(
+                query_value(query, "view", "relief"),
                 _integer_query(query, "level", "0"), _integer_query(query, "x", "0"),
                 _integer_query(query, "y", "0"), expected_revision=query_value(query, "rev"),
-                geography=kind == "geography", include=selected,
+                include=selected,
                 projection=query_value(query, "projection", "equirectangular"),
                 # Left out, the view's own defaults.
                 rivers=_optional_flag(query, "rivers"), lakes=_optional_flag(query, "lakes"),

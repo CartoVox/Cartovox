@@ -175,3 +175,95 @@ def test_world_palette_and_biome_renderers(atlas_page):
         assert np.percentile(delta, 95) < 30
         _choose(page, 'on')
         page.wait_for_function(READY, timeout=90_000)
+
+
+def test_themes_and_planet_colours_use_their_own_fields(atlas_page):
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    page.evaluate("localStorage.setItem('cartovox.mapSharpen', 'off')")
+    _choose(page, 'on')
+    atlas_page.open_fixture_world()
+    page.wait_for_function(READY, timeout=90_000)
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-planet-palette-select').select_option('violet')
+    page.wait_for_function("""() => state.mapPresentation.planet_palette === 'violet' &&
+          !document.querySelector('#map-planet-palette-select').disabled &&
+          document.querySelector('#map-viewport').getAttribute('aria-busy') !== 'true'""")
+    page.locator('#map-view-menu[open] > summary').click()
+    for view in ('relief', 'biomes', 'natural_colour', 'temperature', 'precipitation', 'bathymetry',
+                 'marine_zones', 'drainage'):
+        if view != 'relief':
+            page.evaluate('id => selectMapView(id)', view)
+            page.wait_for_function('id => state.mapViewportDrawing?.view === id', arg=view)
+        if view == 'biomes':
+            painted = _ground(page)
+            page.evaluate("""() => {
+              const filter=dynamicMapFilter(state.mapCatalog.find(v => v.id === 'biomes'));
+              filter.selected.clear();
+              filter.overlays.rivers=false;
+              filter.overlays.lakes=false;
+              refreshActiveDynamicMap();
+            }""")
+        actual = _ground(page)
+        if view == 'biomes':
+            assert abs(actual - painted).mean() > 2
+        active = page.evaluate("AtlasMapGpu.active()")
+        if os.environ.get("ATLAS_REQUIRE_GPU_MAP") == "1":
+            assert active == 'gpu', view
+        _choose(page, 'off')
+        expected = _ground(page)
+        assert page.evaluate("AtlasMapGpu.active()") == 'off'
+        delta = abs(actual - expected)
+        print(view, active, 'mean / p95', delta.mean(), np.percentile(delta, 95), flush=True)
+        assert delta.mean() < 8
+        assert np.percentile(delta, 95) < 30
+        _choose(page, 'on')
+        page.wait_for_function(READY, timeout=90_000)
+
+
+def test_projected_disc_edge_and_airless_strip_match_the_saved_picture(atlas_page):
+    """Sample both edges across a tile join and clear them on a normal block."""
+    import base64
+    from types import SimpleNamespace
+    from world import continent_views, map_fields, region_views
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    _choose(page, 'auto')
+    frame = SimpleNamespace(cell_km=1., x_min_km=-506., y_max_km=251.)
+    y, x = np.mgrid[:512, :512]
+    land = y < 245
+    for edge in ('ice', 'falls', None):
+        disc = dict(rim_km=212., edge=edge) if edge else None
+        rows = y[:, 0]
+        for tile in (0, 1):
+            cols = x[0] + tile*512
+            values = dict(elevation=np.where(land, 450., -850.), _shade=y / 512.)
+            if not edge:
+                values["_airless"] = (x + tile*512 > 330) & (x + tile*512 < 610)
+            rim = map_fields.disc_rim(disc, frame, rows, cols, 1) if disc else None
+            body = map_fields.sampled_block(values, land, np.zeros_like(land), 'natural', 'glow',
+                                           1, tile, 0, rim=rim)
+            pixels = page.evaluate("""async block => {
+              const api = AtlasMapGpu;
+              const renderer = window.projectedTest ||= api.local(document);
+              if (!renderer.enabled()) return null;
+              const bytes = Uint8Array.from(atob(block), c => c.charCodeAt(0));
+              const data = await api.read({ok:true, url:location.href, blob:()=>new Blob([bytes])});
+              const bitmap = await renderer.paint(data);
+              const out = document.createElement('canvas');
+              out.width = out.height = 512;
+              out.getContext('2d').drawImage(bitmap,0,0);
+              bitmap.close();
+              return out.toDataURL().split(',')[1];
+            }""", base64.b64encode(body).decode())
+            if not pixels:
+                assert os.environ.get('ATLAS_REQUIRE_GPU_MAP') != '1'
+                pytest.skip("No accelerated closer-map renderer")
+            actual = np.asarray(Image.open(io.BytesIO(base64.b64decode(pixels))).convert("RGB"), dtype=float)
+            rgb = continent_views.colour("relief", values, land, values["_shade"])
+            expected = region_views.disc_edge(disc, frame, rows, cols, 1, rgb)
+            delta = abs(actual - expected.clip(0, 255))
+            print(edge or 'airless', tile, delta.mean(), delta.max())
+            assert delta.max() < 2
+    page.evaluate('window.projectedTest.dispose()')

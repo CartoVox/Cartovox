@@ -8,6 +8,7 @@ import pytest
 
 from studio_routes.world_map_reads import get_map_tile
 from tests.test_map_tiles import world  # noqa: F401
+from tests.test_map_tile_views import world as weather_world  # noqa: F401
 from tests.test_region_maps import small_levels  # noqa: F401
 from world import map_fields, map_tiles
 
@@ -148,3 +149,73 @@ def test_closer_fields_and_picture_routes_have_separate_cache_entries(tmp_path, 
         assert get({"kind": ["fields"]}).body == fields.body
         assert get({}).body == original
         assert get({"kind": ["fields"], "view": ["temperature"]}).status == 204
+
+
+def test_native_cache_keys_keep_block_position_and_author_choices(world, monkeypatch):
+    monkeypatch.setattr(map_fields, "BLOCK", 35)
+    def get(x, y, **choices):
+        path = map_fields.render(str(world), "fields", "biomes", 0, x, y, **choices)
+        meta, block = decode(path.read_bytes())
+        assert (meta["x"], meta["y"]) == (x, y)
+        return path, block
+
+    first, coloured = get(0, 0)
+    assert get(1, 0)[0] != first and get(0, 1)[0] != first
+    no_classes, blank = get(0, 0, include=[], rivers=False, lakes=False)
+    assert no_classes != first
+    assert coloured[13].any() and not blank[13].any()
+    assert (coloured[5] > 128).any() and not blank[5].any()
+    assert get(0, 0, projection="equal-earth")[0] == first
+    assert np.array_equal(get(0, 0)[1], coloured)
+    # Fallback can complete the same native source with CPU-only detail.
+    source = map_tiles._SOURCES[(str(world.resolve()), map_tiles.revision(str(world)))]
+    assert not hasattr(source, "sea_detail")
+    assert map_tiles._source(str(world), map_tiles.revision(str(world))) is source
+    assert source.sea_detail is not None
+
+
+@pytest.mark.parametrize("planet", ["red_leaf", "violet", "blue_grey", "ochre", "ash"])
+def test_planet_materials_and_river_ink_match_picture(world, planet):
+    from world import planet_palette, presentation
+    presentation.save_presentation(str(world), {"planet_palette": planet})
+    path = map_fields.render(str(world), "fields", "relief", 0, 0, 0)
+    meta, _ = decode(path.read_bytes())
+    assert meta["materials"] == planet_palette._biome_materials().tolist()
+    assert meta["planet"][3] == list(planet_palette._RGB[planet]["ocean"])
+    runs = map_fields.render(str(world), "ink", "relief", 0, 0, 0)
+    picture = map_tiles.render_tile(str(world), "relief", 0, 0, 0, geography=True)
+    rivers = [p for p in json.loads(picture.read_bytes())["paths"] if p["kind"] == "rivers"]
+    assert rivers and json.loads(runs.read_bytes())["paths"] == rivers
+
+
+def test_season_and_rainfall_legend_filters_reach_the_field_route(weather_world):
+    archive = weather_world / "world_data.npz"
+    with np.load(archive) as data:
+        fields = dict(data)
+    np.savez_compressed(archive, **fields, temp_annual=np.full((48, 96), 10.),
+                        season_spring_temperature=np.full((24, 48), -5.))
+
+    def get(view, **options):
+        query = {"view": [view], "kind": ["fields"], **{k:[v] for k,v in options.items()}}
+        response = get_map_tile("test", str(weather_world), query, {})
+        assert response.status == 200
+        return response.path, decode(Path(response.path).read_bytes())
+    rain, (meta, values) = get("precipitation")
+    muted, (off, _) = get("precipitation", include="_none")
+    assert rain != muted and any(meta["legend"]) and not any(off["legend"])
+    with np.load(weather_world / "world_data.npz") as fields:
+        from world.dynamic_map_paint import PRECIPITATION_BOUNDS_MM
+        depth = (values[10].astype(float)*256 + values[11]) * PRECIPITATION_BOUNDS_MM[-1] / 65535
+        np.testing.assert_allclose(depth, fields["precip_annual"], atol=.08)
+    annual, (natural, _) = get("natural_colour")
+    assert natural["style"] == "natural_colour"
+    assert annual != get("natural_colour", season="spring")[0]
+
+
+@pytest.mark.parametrize("projection", ["equal-earth", "equirectangular"])
+def test_filtered_map_projects_its_graticule_without_rivers(world, projection):
+    opts = dict(projection=projection, rivers=False, graticule=True, include=[])
+    ink = map_fields.render(str(world), "ink", "biomes", 0, 0, 0, **opts)
+    picture = map_tiles.render_tile(str(world), "biomes", 0, 0, 0, geography=True, **opts)
+    lines = [p for p in json.loads(picture.read_bytes())["paths"] if p["kind"] == "graticule"]
+    assert lines and json.loads(ink.read_bytes())["paths"] == lines

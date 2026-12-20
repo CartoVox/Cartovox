@@ -332,11 +332,13 @@ def capability(world_id: str, world_dir: str, view: str) -> dict | None:
         return None
     from urllib.parse import quote
     from .presentation import PROJECTIONS
+    from . import map_field_themes
     return {"endpoint": f"/api/worlds/{quote(world_id, safe='')}/map-tile",
             "revision": revision(world_dir, view), "tile_size": TILE_SIZE,
             "base_width": 1024, "max_level": MAX_LEVEL, "bleed": BLEED,
             **sheet_grid,
             "projections": ["equirectangular"] if flat else list(PROJECTIONS),
+            "fields": view in map_field_themes.VIEWS,
             "vector_geography": True, "terrain": view in TERRAIN_VIEWS,
             "bundle": flat or view == "relief"}
 
@@ -368,11 +370,28 @@ def _sheet_source(world_dir, stamp):
     return _SOURCES[key]
 
 
-def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
+def _picture_terms(source, coast_cells):
+    # These envelopes only feed the picture renderer. A hardware field
+    # upload needs neither of them. Complete a shared source under _LOCK
+    # if the next request switches to pictures.
+    from . import relief_detail, seafloor_detail
+    from .tectonics import RIDGE
+    sea_floor = source.elevation if source.walls is None else source.walls.sea_floor
+    source.shelf_reach = _shelf_reach(coast_cells)
+    source.land_envelope = relief_detail.envelope(source.land_side)
+    source.sea_detail = seafloor_detail.Floor(
+        _extend(sea_floor, ~coast_cells), ~coast_cells, drainage=source.drainage,
+        ridge=np.asarray(source.boundary_type) == RIDGE, igneous=source.igneous)
+
+
+def _source(world_dir: str, stamp: str, need_river_courses: bool = True, *, picture=True):
     key = (os.path.realpath(world_dir), stamp)
     if key in _SOURCES:
         _SOURCES.move_to_end(key)
         source = _SOURCES[key]
+        if picture and not hasattr(source, "sea_detail"):
+            from .sea_basins import land_heights
+            _picture_terms(source, land_heights(source) > 0)
         if need_river_courses and not source.river_courses_ready:
             parts = _kept_parts(world_dir, source)
             for name in ("course_blocked", "courses", "extra_runs", "runs"):
@@ -390,8 +409,6 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
                          draw_titles=False, data_map_detail_scale=1,
                          data_map_coast_detail=0.0)
     source.ice_thickness = scaled_ice_thickness(world_dir, 1)
-    from .sea_ice import frozen_sea_saved
-    source.frozen_sea = frozen_sea_saved(world_dir)
     # The saved-ground terms and river ink are pure derived answers. A
     # relief view with hidden rivers needs only ground, including its lake
     # selections and delta washes. Load the courses if a later view wants
@@ -428,7 +445,6 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
             source.observed_visible_lakes = np.isin(shore_ids, visible[visible > 0])
         source.below_datum = ((source.elevation < 0) & data["land"].astype(bool)
                               if "land" in data.files else np.zeros_like(coast_cells))
-    source.shelf_reach = _shelf_reach(coast_cells)
     source.lake_sign = _sign_field(source.displayed.lake)
     source.below_datum_sign = _sign_field(source.below_datum) if source.below_datum.any() else None
     source.saved_lake_sign = _sign_field(source.lake)
@@ -443,15 +459,8 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
     source.land_side = _extend(ground, ground_cells)
     source.sea_side = _smooth(_extend(sea_floor, sea_cells), SEA_SOFTENING_CELLS)
     source.drawn_shapes = _drawn_shapes(world_dir, coast_cells)
-    # The bounds relief finer than a cell keeps to (world/relief_detail.py),
-    # and the sea floor's own (world/seafloor_detail.py): its saved cells,
-    # not the softened floor the sea's colour reads.
-    from . import relief_detail, seafloor_detail
-    from .tectonics import RIDGE
-    source.land_envelope = relief_detail.envelope(source.land_side)
-    source.sea_detail = seafloor_detail.Floor(
-        _extend(sea_floor, ~coast_cells), ~coast_cells, drainage=source.drainage,
-        ridge=np.asarray(source.boundary_type) == RIDGE, igneous=source.igneous)
+    if picture or sides is not None:
+        _picture_terms(source, coast_cells)
     source.class_edges = {}
     # The shared light's ambient and valley terms (world/relief_light.py),
     # on the ground each side draws: the land's heights, the sea's floor.
@@ -474,6 +483,10 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
         source.light_inputs = (lit_ground, coast_cells)
     km_x = np.maximum(2 * math.pi * source.radius_km / source.columns * np.cos(latitude), 1e-3)
     source.light = relief_light.map_terms(lit_ground, coast_cells, km_x, dlat_km, previous)
+    # The concurrent whole-map preview populates this same read-only
+    # cache. Ask last so both renderers need only one solve of drifting ice.
+    from .sea_ice import frozen_sea_saved
+    source.frozen_sea = frozen_sea_saved(world_dir)
     # Keep one world only: native fields can be large on ordinary laptops.
     _SOURCES.clear()
     _SOURCES[key] = source
@@ -2027,6 +2040,32 @@ def _ground_at(source, key, sample):
     return ground
 
 
+def graticule_paths(paths, source, bounds, projection):
+    """The same geographic grid for field and picture tiles."""
+    if projection == 'equirectangular':
+        for lon in range(-180, 181, 30):
+            x = (lon + 180) / 360 * bounds["width"] - bounds["x"]
+            if 0 <= x <= TILE_SIZE:
+                paths.append({"d": f"M{x},0 L{x},{TILE_SIZE}", "colour": "#526675",
+                              "width": 0.45, "kind": "graticule"})
+        for lat in range(-90, 91, 30):
+            y = (90 - lat) / 180 * bounds["height"] - bounds["y"]
+            if 0 <= y <= TILE_SIZE:
+                paths.append({"d": f"M0,{y} L{TILE_SIZE},{y}", "colour": "#526675",
+                              "width": 0.45, "kind": "graticule"})
+    if projection != 'equirectangular':
+        for lon in range(-180, 181, 30):
+            points = np.column_stack((np.full(361, (lon + 180) / 360 * source.columns),
+                                      np.linspace(0, source.rows, 361)))
+            for p in _project_run(points, projection, bounds, source):
+                paths.append({'d': _path(p), 'colour': '#526675', 'width': .45, 'kind': 'graticule'})
+        for lat in range(-90, 91, 30):
+            points = np.column_stack((np.linspace(0, source.columns, 721),
+                                      np.full(721, (90 - lat) / 180 * source.rows)))
+            for p in _project_run(points, projection, bounds, source):
+                paths.append({'d': _path(p), 'colour': '#526675', 'width': .45, 'kind': 'graticule'})
+
+
 def river_paths(paths, source, bounds, projection, river_colour):
     """The same saved courses over picture and GPU terrain."""
     scale = bounds["width"] / source.columns
@@ -2480,28 +2519,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     elif view in _tile_views.FLOW_VIEWS:
         # Projected: the published sheet's streamlines, projected.
         paths.extend(_tile_views.projected_flow_paths(source, view, projection, bounds, TILE_SIZE))
-    if options["graticule"] and projection == 'equirectangular':
-        for lon in range(-180, 181, 30):
-            x = (lon + 180) / 360 * bounds["width"] - bounds["x"]
-            if 0 <= x <= TILE_SIZE:
-                paths.append({"d": f"M{x},0 L{x},{TILE_SIZE}", "colour": "#526675",
-                              "width": 0.45, "kind": "graticule"})
-        for lat in range(-90, 91, 30):
-            y = (90 - lat) / 180 * bounds["height"] - bounds["y"]
-            if 0 <= y <= TILE_SIZE:
-                paths.append({"d": f"M0,{y} L{TILE_SIZE},{y}", "colour": "#526675",
-                              "width": 0.45, "kind": "graticule"})
-    if options['graticule'] and projection != 'equirectangular':
-        for lon in range(-180, 181, 30):
-            points = np.column_stack((np.full(361, (lon + 180) / 360 * source.columns),
-                                      np.linspace(0, source.rows, 361)))
-            for p in _project_run(points, projection, bounds, source):
-                paths.append({'d': _path(p), 'colour': '#526675', 'width': .45, 'kind': 'graticule'})
-        for lat in range(-90, 91, 30):
-            points = np.column_stack((np.linspace(0, source.columns, 721),
-                                      np.full(721, (90 - lat) / 180 * source.rows)))
-            for p in _project_run(points, projection, bounds, source):
-                paths.append({'d': _path(p), 'colour': '#526675', 'width': .45, 'kind': 'graticule'})
+    if options["graticule"]:
+        graticule_paths(paths, source, bounds, projection)
     drawn = {"simulation_resolution_unchanged": True}
     if (view == "biomes" or view in _tile_views.CLASS_EDGE_VIEWS) and scale >= SMOOTH_CLASSES_FROM:
         drawn["class_edges"] = ("Smoothed between cell centres for appearance; "

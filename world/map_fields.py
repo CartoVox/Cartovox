@@ -1,6 +1,6 @@
 """Ground for the interactive globe. Native blocks never depend on zoom.
 
-V3: big-endian JSON byte count, UTF-8 metadata, then zlib-compressed byte
+V4: big-endian JSON byte count, UTF-8 metadata, then zlib-compressed byte
 planes. Planar storage keeps sparse masks cheap. All blocks are uploaded
 into the same RGBA8 and RG8 textures before sampling, including across 180°.
 Only the visible river ink changes with zoom. Exports use map_tiles as usual.
@@ -13,13 +13,15 @@ import zlib
 
 import numpy as np
 
+from . import map_field_themes as themes
 from . import map_tiles as tiles
+from . import planet_palette
 from .map_appearance import (FLAT_SEA_DEPTH_M, SHALLOWS, band_fill, band_ramp_stops,
                              below_sea_land_colour, coast_ripples, grade_colors, ramp,
                              ramp_stops, sea_relief_shading, tint_steps)
 from .presentation import load_presentation
 
-VERSION = 3
+VERSION = 4
 BLOCK = 512
 MAX_COLUMNS = 4096
 MAX_ROWS = 2048
@@ -63,7 +65,7 @@ def _metadata(source, style, shallows, ink):
                 suns=suns, extent=_equal_earth_extent(), exaggeration=light.EXAGGERATION)
 
 
-def encode(source, x, y, *, style="natural", shallows="glow", ink=True):
+def encode(source, x, y, *, style="natural", shallows="glow", ink=True, plan=None, made=None, planet="earth"):
     """Two signed heights (metres), coast and lake signs, light and ice washes."""
     from . import relief_light
 
@@ -94,7 +96,34 @@ def encode(source, x, y, *, style="natural", shallows="glow", ink=True):
     # grid: the GPU samples these fields at whatever scale is on screen.
     extra = []
     land_side, sea_side = source.land_side, source.sea_side
-    if style == "shaded_atlas":
+    ids = read(source.biome_id)
+    view = plan.view if plan else "biomes" if style == "biomes" else "relief"
+    spec = {} if not x and not y else None
+    if view in themes.CLASSES:
+        from .dynamic_map_types import _VIEW_ARRAY
+        if view != "biomes":
+            ids = read(made["fields"][_VIEW_ARRAY[view]])
+        category = themes.classes(ids, made["spec"] if made else source.biome_spec,
+                                  plan.options["include"] if plan else None)
+        if category is None:
+            return None
+        indices, extra = category
+        if view != "biomes":
+            ids = indices
+        if spec is not None:
+            spec["domain"] = 1 if view in themes.LAND_CLASSES else -1 if view == "seafloor" else 0
+    elif view == "natural_colour":
+        from .natural_colour import DEEP_WATER_M
+        rgb, frozen = made["rgb"]
+        extra = [*byte(read(rgb)).transpose(2, 0, 1), byte(read(frozen) * 255)]
+        if spec is not None:
+            spec["water"] = np.asarray(themes.water(source, planet)).tolist()
+            spec["deep"] = DEEP_WATER_M
+    elif view != "relief":
+        extra = themes.measure(source, view, made, plan.options, style, (ys, xs), spec)
+        if extra is None:
+            return None
+    elif style == "shaded_atlas":
         pack = tiles._atlas_world(source)
         land_side = pack.land_side
         extra = [byte(read(pack.curv) * (255 / 60)), byte(128 + read(pack.deep) * 127),
@@ -105,27 +134,30 @@ def encode(source, x, y, *, style="natural", shallows="glow", ink=True):
         sea_side = sat["sea_floor"]
         ice = read(sat["sea_ice"])
         extra = [*byte(read(sat["albedo"])).transpose(2, 0, 1), byte(read(sat["warmth"]) * 255)]
-    elif style in ("graphical", "biomes"):
+    elif style == "graphical":
         from .biomes import BIOME_COLORS
-        from PIL import ImageColor
-        colours = np.asarray(BIOME_COLORS)
-        if style == "graphical":
-            colours = grade_colors(colours, style)
-        else:
-            colours = colours.copy()
-            for row in source.biome_spec["categories"]:
-                if 0 <= row["value"] < len(colours):
-                    colours[row["value"]] = ImageColor.getrgb(row["color"])
-        ids = read(source.biome_id).clip(0, len(colours) - 1)
-        extra = [*byte(colours[ids]).transpose(2, 0, 1), byte(read(source.canopy) * 255)]
-    lakes = source.saved_lake_sign if style == "biomes" else source.lake_sign
+        colours = grade_colors(np.asarray(BIOME_COLORS), style)
+        extra = [*byte(colours[ids.clip(0, len(colours) - 1)]).transpose(2, 0, 1), byte(read(source.canopy) * 255)]
+    lakes = source.saved_lake_sign if view != "relief" else source.lake_sign
+    lake_plane = byte(128 + read(lakes) * 108)
+    if plan and not plan.options["lakes"]:
+        lake_plane.fill(0)
     planes = np.array([*height(land_side), *height(sea_side),
-                       byte(128 + read(source.coast_sign) * 108), byte(128 + read(lakes) * 108),
-                       byte(shade * 255), byte(ice * 255), read(source.biome_id), cover, *extra], dtype=np.uint8)
+                       byte(128 + read(source.coast_sign) * 108), lake_plane,
+                       byte(shade * 255), byte(ice * 255), ids, cover, *extra], dtype=np.uint8)
     info = dict(version=VERSION, planes=len(planes), x=x, y=y, w=planes.shape[2], h=planes.shape[1])
     if not x and not y:
         info.update(_metadata(source, style, shallows, ink))
-        if style == "shaded_atlas":
+        info.update(spec)
+        if planet != planet_palette.EARTH:
+            info["planet"] = [list(planet_palette._RGB[planet][name]) for name in planet_palette.MATERIALS[:4]]
+            info["materials"] = planet_palette._biome_materials().tolist()
+        if view != "relief":
+            info["style"] = ("biomes" if view in themes.CLASSES else
+                             "natural_colour" if view == "natural_colour" else "measure")
+            info["edge"] = view
+            info["bands"] = 0
+        elif style == "shaded_atlas":
             info["exaggeration"] = pack.exaggeration
     return _block(info, planes)
 
@@ -135,7 +167,19 @@ def _block(info, planes):
     return len(header).to_bytes(4, "big") + header + zlib.compress(planes, 2)
 
 
-def _river_colour(style):
+def _river_colour(style, planet):
+    from PIL import ImageColor
+    if style == "natural_colour":
+        from .natural_colour import WATER_RGB
+        colour = "#%02x%02x%02x" % tuple(map(int, WATER_RGB))
+    elif style == "theme":
+        return "#468fcc"
+    else:
+        colour = _earth_river(style)
+    return "#%02x%02x%02x" % planet_palette.water_ink(ImageColor.getrgb(colour), planet)
+
+
+def _earth_river(style):
     if style in ("classic", "biomes"):
         colour = "#468fcc"
     elif style == "satellite":
@@ -149,14 +193,14 @@ def _river_colour(style):
     return colour
 
 
-def _streams(source, plan, style):
+def _streams(source, plan, style, planet):
     """Bucket a projected course once for all adjacent tiles at this zoom.
 
     Large or dense sheets keep the ordinary visible-tile route. Bound both
     the expansion into neighbouring tiles and the number of SVG vertices.
     """
     width, height = plan.bounds["width"], plan.bounds["height"]
-    colour = _river_colour(style)
+    colour = _river_colour(style, planet)
     size = tiles.TILE_SIZE
     result = {}
     remaining = 120_000
@@ -180,15 +224,17 @@ def _streams(source, plan, style):
     return json.dumps(result, separators=(",", ":")).encode()
 
 
-def _ink(source, plan, style, shallows):
+def _ink(source, plan, style, shallows, planet):
     paths = []
     projection = plan.options["projection"]
     lines = coast_ripples(shallows)
-    if lines and style not in ("satellite", "biomes"):
+    if lines and plan.view == "relief" and style != "satellite":
         paths.extend(tiles._ripples(source, plan.bounds, 8, projection, lines, tiles.ripple_ink(style)))
     if plan.options["rivers"]:
-        colour = _river_colour(style)
+        colour = _river_colour(style, planet)
         tiles.river_paths(paths, source, plan.bounds, projection, colour)
+    if plan.options["graticule"]:
+        tiles.graticule_paths(paths, source, plan.bounds, projection)
     return json.dumps(dict(paths=paths, limb_clip=tiles._limb_clip(projection, plan.bounds) if paths else None),
                       separators=(",", ":")).encode()
 
@@ -196,9 +242,11 @@ def _ink(source, plan, style, shallows):
 def _draw(world_dir, plan, native, x, y, streams):
     """Only use ground the shader can reproduce. Keep expensive work bounded."""
     look = load_presentation(world_dir)
-    if look.get("planet_palette", "earth") != "earth":
-        return None
-    source_key = (os.path.realpath(world_dir), plan.stamp)
+    planet = look.get("planet_palette", "earth")
+    # Painted views have their own revision, but the signed ground is
+    # shared with Relief and the CPU tile renderer.
+    stamp = plan.stamp if plan.view in tiles.TERRAIN_VIEWS else tiles.revision(world_dir)
+    source_key = (os.path.realpath(world_dir), stamp)
     with tiles._LOCK:
         if source_key not in tiles._SOURCES:
             # Inspect headers only, once before opening a new world.
@@ -207,28 +255,36 @@ def _draw(world_dir, plan, native, x, y, streams):
             rows, cols = WorldFieldSource(world_dir).shapes()["elevation"]
             if cols > MAX_COLUMNS or rows > MAX_ROWS or is_flat(world_dir):
                 return None
-        source = tiles._source(world_dir, plan.stamp, plan.options["rivers"])
+        # The zoomed-in river tracer samples the CPU relief envelope.
+        trace = not native and plan.options["rivers"] and plan.options["projection"] == "equirectangular"
+        source = tiles._source(world_dir, stamp, plan.options["rivers"], picture=trace)
     if native and (x * BLOCK >= source.columns or y * BLOCK >= source.rows):
         raise ValueError("tile is outside the world")
     if (source.columns > MAX_COLUMNS or source.rows > MAX_ROWS
             or source.walls is not None or source.earth_coast is not None or source.drawn_shapes
             or source.observed_lake_bits is not None):
         return None
-    style = "biomes" if plan.view == "biomes" else look["map_style"]
-    shallows = look["shallows"]
+    style, shallows = look["map_style"], look["shallows"]
+    river_style = (style if plan.view == "relief" else plan.view
+                   if plan.view in ("natural_colour", "biomes") else "theme")
+    ripples = plan.view == "relief" and style != "satellite" and coast_ripples(shallows)
     if native:
+        made = None
+        if plan.view != "relief":
+            with tiles._LOCK:
+                made = themes.theme(source, plan)
         ink = bool((plan.options["rivers"] and (source.runs or source.courses or source.extra_runs))
-                   or (style not in ("biomes", "satellite") and coast_ripples(shallows)))
-        if ink and source.columns <= 1440 and (style in ("biomes", "satellite") or not coast_ripples(shallows)):
+                   or ripples or plan.options["graticule"])
+        if ink and source.columns <= 1440 and not ripples and not plan.options["graticule"]:
             ink = "streams"
-        data = encode(source, x, y, style=style, shallows=shallows, ink=ink)
+        data = encode(source, x, y, style=style, shallows=shallows, ink=ink,
+                      plan=plan, made=made, planet=planet)
     elif streams:
-        if (source.columns > 1440 or not plan.options["rivers"]
-                or (style not in ("biomes", "satellite") and coast_ripples(shallows))):
+        if source.columns > 1440 or not plan.options["rivers"] or ripples or plan.options["graticule"]:
             return None
-        data = _streams(source, plan, style)
+        data = _streams(source, plan, river_style, planet)
     else:
-        data = _ink(source, plan, style, shallows)
+        data = _ink(source, plan, river_style, shallows, planet)
     if tiles.revision(world_dir, plan.view) != plan.stamp:
         with tiles._LOCK:
             if tiles._SOURCES.get(source_key) is source:
@@ -238,9 +294,9 @@ def _draw(world_dir, plan, native, x, y, streams):
 
 
 def render(world_dir: str, kind: str, view: str, level: int, x: int, y: int, *,
-           expected_revision=None, projection="equirectangular") -> Path | None:
+           expected_revision=None, projection="equirectangular", **choices) -> Path | None:
     """None asks the client to use the usual picture tiles for this world."""
-    if view not in tiles.TERRAIN_VIEWS or projection not in ("equal-earth", "equirectangular"):
+    if view not in (themes.VIEWS | {"relief"}) or projection not in ("equal-earth", "equirectangular"):
         return None
     streams = kind == "streams"
     if streams and (projection != "equal-earth" or x or y or not 0 <= level <= 4):
@@ -249,9 +305,10 @@ def render(world_dir: str, kind: str, view: str, level: int, x: int, y: int, *,
     if native and (level or not 0 <= x < MAX_COLUMNS // BLOCK or not 0 <= y < MAX_ROWS // BLOCK):
         raise ValueError("tile is outside the world")
     plan = tiles.tile_plan(world_dir, view, level, 0 if native else x, 0 if native else y,
-                           projection=projection, expected_revision=expected_revision)
-    path = (plan.cache_dir / f"{plan.stamp}-{view}-fields{VERSION}-{x}-{y}.bin" if native
-            else plan.png_path.with_suffix(f".{kind}{VERSION}"))
+                           projection="equirectangular" if native else projection,
+                           expected_revision=expected_revision, **choices)
+    # Options (including class filters and season) are in the plan digest.
+    path = plan.png_path.with_suffix(f".fields{VERSION}-{x}-{y}.bin" if native else f".{kind}{VERSION}")
     if path.is_symlink():
         raise OSError("The tile cache must be inside the saved world.")
     plan.png_path = path
@@ -271,7 +328,7 @@ def render(world_dir: str, kind: str, view: str, level: int, x: int, y: int, *,
     return path
 
 
-def sampled_block(values, land, outside, style, shallows, scale, x, y):
+def sampled_block(values, land, outside, style, shallows, scale, x, y, *, rim=None):
     """A projected tile, after the map's own Standard/Fine/Finest blending.
 
     Closer maps have a local frame and may replace part of it at any
@@ -282,6 +339,8 @@ def sampled_block(values, land, outside, style, shallows, scale, x, y):
         return np.clip(np.rint(a * 255), 0, 255).astype(np.uint8)
 
     flags = land.astype(np.uint8) | (outside.astype(np.uint8) << 1)
+    if "_airless" in values and style not in ("satellite", "shaded_atlas"):
+        flags |= np.asarray(values["_airless"], dtype=np.uint8) << 3
     z = values["elevation"]
     floor = values.get("_sea_floor", z) if style != "satellite" else z
     height = np.clip(np.rint(np.where(land, z, floor)) + 32768, 0, 65535).astype(np.uint16)
@@ -303,4 +362,25 @@ def sampled_block(values, land, outside, style, shallows, scale, x, y):
     planes = np.array([height >> 8, height & 255, shade, flags, *extra], dtype=np.uint8)
     info = dict(version=VERSION, x=x, y=y, w=land.shape[1], h=land.shape[0],
                 sampled=True, planes=len(planes), **palette(style, shallows))
+    if np.any(flags & 8):
+        from .biomes import BIOME_COLORS, BIOME_INDEX
+        info["strip"] = [list(map(int, BIOME_COLORS[BIOME_INDEX[key]]))
+                         for key in ("polar_desert", "ice_cap")]
+    if rim is not None:
+        info["rim"] = rim
     return _block(info, planes)
+
+
+def disc_rim(disc, frame, rows, cols, scale):
+    """First pixel centre and step in band widths, matching disc_worlds.edge_paint."""
+    from . import disc_worlds as d
+
+    radius = float(disc["rim_km"])
+    step = frame.cell_km / scale
+    band = max(radius * d.EDGE_BAND_SHARE, step * d.EDGE_BAND_MIN_PX)
+    x = frame.x_min_km + (cols[0] + .5) * frame.cell_km
+    y = frame.y_max_km - (rows[0] + .5) * frame.cell_km
+    return dict(geometry=[x / band, y / band, step / band, radius / band],
+                ice=disc.get("edge") == "ice",
+                colours=[rgb.tolist() for rgb in (d.VOID_RGB, d.FOAM_RGB, d.MIST_RGB,
+                                                  d.ICE_RGB, d.ICE_SHADOW_RGB)])

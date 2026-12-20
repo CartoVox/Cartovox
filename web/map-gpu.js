@@ -1,4 +1,4 @@
-/* Relief and biomes, in native world cells. One GL context for the lifetime of
+/* Relief, classes and thematic fields, in native world cells. One GL context for the lifetime of
    the tile layer. One draw per settled batch. Between draws the map's normal
    transform moves the canvas and the SVG rivers together. */
 (function attach(root) {
@@ -18,7 +18,7 @@
   uniform vec3 hollow;
   uniform float bands, seaLight, minDepth;
   uniform int look;
-  const int CLASSIC=1, GRAPHICAL=2, SATELLITE=3, ATLAS=4, BIOMES=5;
+  const int CLASSIC=1, GRAPHICAL=2, SATELLITE=3, ATLAS=4, BIOMES=5, NATURAL=6, MEASURE=7;
 
   vec3 tint(float z, bool dry) {
     if (dry && z<0.) return hollow;
@@ -79,7 +79,7 @@
   }`;
 
   function colours(gl, location, meta) {
-    const modes = { classic:1, graphical:2, satellite:3, shaded_atlas:4, biomes:5 };
+    const modes = { classic:1, graphical:2, satellite:3, shaded_atlas:4, biomes:5, natural_colour:6, measure:7 };
     gl.uniform1i(location('look'), modes[meta.style] || 0);
     gl.uniform1f(location('bands'), meta.bands || 0);
     gl.uniform1f(location('seaLight'), meta.seaLight);
@@ -97,10 +97,41 @@
   in vec2 corner;
   out vec4 pixel;
   ${palette}
-  uniform sampler2D heights, signs, wash, coverField;
+  uniform sampler2D heights, signs, wash, coverField, legend;
+  uniform vec2 extent, cells;
+  uniform int materials[64], domain, knownSide;
+  uniform bool planet, paper, rain, biomeCoast;
+  uniform vec3 targets[4], water[4];
+  uniform float deep, logRange, bounds[15];
+
+  // planet_palette.tint: retain luminance and reduce chroma uniformly
+  // near black or white. Ice (material 3) keeps its own colour.
+  vec3 recolour(vec3 rgb, int kind) {
+    if(!planet || kind==3) return rgb;
+    vec3 luma=vec3(.2126,.7152,.0722);
+    rgb=clamp(rgb,0.,255.);
+    float tone=dot(rgb,luma);
+    vec3 target=targets[kind==4?3:kind];
+    vec3 c=(rgb-tone)*.46+(target-dot(target,luma))*.76;
+    float lo=max(.000001,-min(c.r,min(c.g,c.b)));
+    float hi=max(.000001,max(c.r,max(c.g,c.b)));
+    return tone+c*min(1.,min(tone/lo,(255.-tone)/hi));
+  }
+
+  float valueOf(vec4 field) { return dot(field.rg,vec2(256.,1.))/257.; }
+  float logValue(vec2 cell) {
+    // Interpolate drainage in physical units, then take the logarithm.
+    vec2 base=floor(cell), t=fract(cell);
+    vec4 values;
+    for(int i=0;i<4;i++) {
+      vec2 uv=(base+vec2(i%2,i/2)+.5)/cells;
+      values[i]=pow(10.,valueOf(texture(coverField,uv))*logRange);
+    }
+    return log(mix(mix(values.x,values.y,t.x),mix(values.z,values.w,t.x),t.y))/(log(10.)*logRange);
+  }
   uniform vec4 frame, suns[4], ice, built;
   uniform vec3 sand[7];
-  uniform vec2 extent, cells;
+
   uniform float scale, exaggeration, radius;
   uniform bool curved;
   const float PI = 3.14159265359;
@@ -208,7 +239,7 @@
   }
   // Class votes, not interpolated RGB. The winning class must come
   // from this side of the drawn shore, including across longitude zero.
-  vec3 biome(vec2 cell, bool dry) {
+  vec4 category(vec2 cell, bool dry) {
     vec2 p=floor(cell), f=fract(cell);
     vec4 weight=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);
     vec4 ids;
@@ -225,7 +256,7 @@
       float votes=dot(weight,vec4(equal(ids,vec4(ids[i]))));
       if(votes>best) { best=votes; sampleAt=at[i]; }
     }
-    return texture(coverField,sampleAt).rgb*255.;
+    return texture(coverField,sampleAt);
   }
   void main() {
     vec2 uv=project(frame.xy+corner*frame.zw);
@@ -296,11 +327,31 @@
     if(look==GRAPHICAL && dry) {
       float high=clamp((z.x-850.)/3600.,0.,1.);
       float rough=clamp(abs(z.x-(a.x+b.x+c.x+d.x)*.25)/1400.,0.,1.);
-      rgb=mix(rgb,biome(cell,dry),clamp(.72-.34*high-.3*rough,.18,.72));
+      rgb=mix(rgb,category(cell,dry).rgb*255.,clamp(.72-.34*high-.3*rough,.18,.72));
       rgb=mix(rgb,vec3(19,64,37),.24*cover.a*(1.-.55*high));
     }
-    if(look==BIOMES) {
-      rgb=biome(cell,dry)*.968;
+    if(look==BIOMES || look==MEASURE) {
+      bool allowed=(domain==0 || dry==(domain>0)) && (knownSide==0 || dry==(knownSide>0));
+      rgb=dry?(paper?vec3(244,241,232):vec3(151,150,139)*.961)
+             :recolour(tint(-seaDepth,false)*.987,4);
+      shade=-mask.r;
+      if(look==BIOMES) {
+        vec4 paint=category(cell,dry);
+        if(allowed && paint.a>.5) rgb=paint.rgb*(255.*.968);
+      } else if(allowed && cover.b>=.5) {
+        float v=logRange>0.?logValue(cell):valueOf(cover);
+        int k=int(clamp(floor(v*255.+.5),0.,255.));
+        if(rain) {
+          k=0;
+          for(int j=1;j<15;j++) if(v>=bounds[j]) k=j;
+        }
+        vec4 paint=texelFetch(legend,ivec2(k,0),0);
+        rgb=paint.rgb*255.+rgb*(1.-paint.a);
+      }
+    }
+    if(look==NATURAL) {
+      vec3 seaRgb=mix(water[0],water[1],clamp(-baseSea/deep,0.,1.));
+      rgb=dry?cover.rgb*255.:mix(seaRgb,water[3],cover.a);
     }
     if(look==SATELLITE) {
       rgb=photograph(cover,dry?z.x:z.y,dry,lake>0.,.66913+shade);
@@ -315,22 +366,30 @@
       rgb=atlasLight(rgb,dry,z.x,lit,vec4(cover.x,2.*cover.y-1.,rock,rock*max(0.,1.-shore/3.)),
                      vec2(.75*max(0.,1.-shore/3.),0.));
     }
+    if(planet && look<BIOMES) {
+      int host=materials[min(63,int(round(ids.x*255.)))];
+      rgb=recolour(rgb,(!dry || lake>0.)?4:host);
+    }
     if(look!=ATLAS && look!=SATELLITE) {
-      if(bands==0. && look!=CLASSIC && look!=BIOMES)
+      if(bands==0. && look!=CLASSIC && look<BIOMES)
         rgb*=1.+.035*tanh((dry?grain.x:seaLight*.3*grain.y)/250.);
       float k=dry?.8:.24*seaLight;
       rgb*=1.+shade*k;
       rgb+=k/.8*(vec3(-10,0,12)*clamp(-shade,0.,.6)+vec3(15,10,2)*clamp(shade,0.,.4));
     }
-    if(dry && (flags&64)!=0) rgb=vec3(226,222,208);
+    if(look<BIOMES && dry && (flags&64)!=0) rgb=vec3(226,222,208);
     if(look!=SATELLITE) {
       if(lake>0.) {
         rgb=tint(bands>0.?-100.:(look==GRAPHICAL?-600.:-200.),false);
         if(look==CLASSIC) rgb=vec3(66,122,182);
-        if(look==BIOMES) rgb=vec3(65,120,176);
+        if(look>=BIOMES) rgb=vec3(65,120,176);
+        rgb=look==NATURAL?water[2]:recolour(rgb,4);
       }
-      vec3 edge=look==BIOMES?vec3(179,189,178):(look==ATLAS?vec3(22,56,74):vec3(54,74,57));
-      rgb=mix(rgb,edge,clamp((look==BIOMES?1.075:.85)-shore,0.,look==BIOMES?1.:.7));
+      vec3 edge=look==ATLAS?vec3(22,56,74):vec3(54,74,57);
+      if(look>=BIOMES) edge=biomeCoast?vec3(179,189,178):vec3(52,77,81);
+      if(look==NATURAL) edge=vec3(121,154,137);
+      float thickness=look==NATURAL?1.25:(look>=BIOMES?1.15:.7);
+      rgb=mix(rgb,edge,clamp(.5+.5*thickness-shore,0.,min(thickness,1.)));
       rgb=mix(rgb,vec3(71,122,136),clamp(.825-rim,0.,.65));
     }
     float alpha=curved?clamp(.5+(.5-abs(uv.x-.5))/max(fwidth(uv.x),1e-7),0.,1.):1.;
@@ -346,6 +405,22 @@
   in vec2 corner;
   out vec4 pixel;
   uniform sampler2D ground, extra, edges;
+  uniform vec3 strip[2], edgeColour[5];
+  uniform vec4 disc;
+  uniform int edgeKind;
+
+  vec3 discEdge(vec3 rgb) {
+    // Geometry is in band widths, with the origin at pixel (0,0)'s centre.
+    vec2 xy=disc.xy+disc.z*(gl_FragCoord.xy-vec2(.5,511.5));
+    float d=length(xy)-disc.w;
+    if(edgeKind==2) {
+      if(d<-.5) return rgb;
+      return d>.5?edgeColour[0]:mix(edgeColour[3],edgeColour[4],d+.5);
+    }
+    if(d<=0.) return mix(rgb,edgeColour[1],.75*max(0.,d+1.));
+    if(d<=1.) return mix(edgeColour[1],edgeColour[2],d);
+    return mix(edgeColour[0],edgeColour[2],.35*max(0.,2.-d));
+  }
   ${palette}
   void main() {
     vec4 v=texture(ground,corner);
@@ -363,6 +438,8 @@
     } else {
       rgb*=dry?.62+.5*shade:.85+.25*mix(.75,shade,seaLight);
     }
+    if((flags&8)!=0) rgb=strip[dry?0:1]*(.62+.5*shade);
+    if(edgeKind!=0) rgb=discEdge(rgb);
     pixel=vec4(rgb/255.,(flags&2)==0?1.:0.);
   }`;
 
@@ -399,6 +476,12 @@
       start();
       const startMs = performance.now();
       colours(gl, location, meta);
+      if (meta.strip) gl.uniform3fv(location('strip'), meta.strip.flat());
+      gl.uniform1i(location('edgeKind'), meta.rim ? (meta.rim.ice ? 2 : 1) : 0);
+      if (meta.rim) {
+        gl.uniform4fv(location('disc'), meta.rim.geometry);
+        gl.uniform3fv(location('edgeColour'), meta.rim.colours.flat());
+      }
       let offset = 0;
       for (const [i, name] of ['ground', 'extra', 'edges'].entries()) {
         if (offset >= bytes.length) break;
@@ -494,7 +577,7 @@
     if (end >= blob.size || end > 16384) throw Error('Field header');
     const meta = JSON.parse(await blob.slice(4, end).text());
     const { w, h } = meta;
-    if (meta.version !== 3 || (x != null && meta.x !== x) || (y != null && meta.y !== y)
+    if (meta.version !== 4 || (x != null && meta.x !== x) || (y != null && meta.y !== y)
         || !(meta.sampled ? [4, 8, 10] : [10, 14]).includes(meta.planes) || !(w > 0 && w <= 512 && h > 0 && h <= 512)) {
       throw Error('Field dimensions');
     }
@@ -518,7 +601,7 @@
     let pending, failed = false, loaded = '', last, textures = [], locations = {};
     const location = key => locations[key] || (locations[key] = gl.getUniformLocation(program, key));
 
-    function enabled(view, projection, key, params) {
+    function enabled(view, projection, key) {
       // Reconsider on the next map request, never while the author is
       // reading a stationary map or while publishing the fallback batch.
       if (retryAt && performance.now() >= retryAt) {
@@ -528,16 +611,10 @@
         rejected = '';
         failure = null;
       }
-      const look = context.state.mapPresentation;
-      // The key sends an explicit list even when every biome is present.
-      const selected = new Set(params.get('include')?.split(','));
-      const allClasses = !params.has('include') || view.dynamic?.categories?.every(c => selected.has(c.key));
       return !failed && mode !== 'off' && typeof DecompressionStream === 'function'
-        && !view.flat && ((view.id === 'relief' && view.resolution.tiles.bundle)
-          || (view.id === 'biomes' && allClasses && params.get('rivers') !== '0'
-            && params.get('lakes') !== '0' && params.get('graticule') !== '1'))
+        && !view.flat && (view.id === 'relief' ? view.resolution.tiles.bundle :
+          view.id === 'biomes' || view.resolution.tiles.fields)
         && (projection === 'equal-earth' || projection === 'equirectangular')
-        && (!look?.planet_palette || look.planet_palette === 'earth')
         && key !== rejected;
     }
 
@@ -575,7 +652,34 @@
         gl.uniform1i(location(name), unit);
         return texture;
       });
+      gl.uniform1i(location('legend'), 0);
+      if (meta.legend) {
+        const texture = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + textures.length);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(meta.legend));
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.uniform1i(location('legend'), textures.length);
+        textures.push(texture);
+      }
       colours(gl, location, meta);
+      gl.uniform1i(location('planet'), !!meta.planet);
+      if (meta.planet) {
+        gl.uniform3fv(location('targets'), meta.planet.flat());
+        gl.uniform1iv(location('materials'), meta.materials);
+      }
+      gl.uniform1i(location('biomeCoast'), meta.edge === 'biomes');
+      gl.uniform1i(location('domain'), meta.domain || 0);
+      gl.uniform1i(location('knownSide'), meta.where || 0);
+      gl.uniform1i(location('rain'), !!meta.rain);
+      gl.uniform1i(location('paper'), !!meta.paper);
+      gl.uniform1f(location('logRange'), meta.logRange || 0);
+      if (meta.rain) gl.uniform1fv(location('bounds'), meta.rain);
+      if (meta.water) {
+        gl.uniform3fv(location('water'), meta.water.flat());
+        gl.uniform1f(location('deep'), meta.deep);
+      }
       for (const name of ['suns', 'ice', 'built']) gl.uniform4fv(location(name), meta[name].flat());
       gl.uniform3fv(location('sand'), meta.sand.flat());
       gl.uniform2fv(location('extent'), meta.extent);
@@ -588,7 +692,7 @@
       const { x, y, w, h } = meta;
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       let offset = 0;
-      for (let plane = 0; plane < textures.length; plane++) {
+      for (let plane = 0; plane < Math.min(4, textures.length); plane++) {
         gl.activeTexture(gl.TEXTURE0 + plane);
         offset = uploadPlane(gl, bytes, offset, x*512, y*512, w, h, plane === 1 ? 2 : 4);
       }
@@ -625,17 +729,16 @@
       if (ms > (software ? 20 : 40)) throw Error('Slow WebGL drawing');
     }
 
-    // The return from Biomes to Relief should not fetch the same native
-    // blocks twice. Hold one small grid per view, at most 24 MiB in all.
+    // Keep the two most recent small grids, at most 24 MiB in all.
     const grids = new Map();
-    async function load(endpoint, revision, signal, view) {
+    async function load(endpoint, revision, signal, view, choices) {
       const held = grids.get(view);
       const retained = [];
       const get = async (x, y) => {
-        if (held?.endpoint === endpoint && held.revision === revision) {
+        if (held?.endpoint === endpoint && held.revision === revision && held.choices === choices) {
           return held.blocks.get(`${x},${y}`);
         }
-        const url = endpoint + '?' + new URLSearchParams({ view, rev: revision, kind: 'fields', format: 3, x, y });
+        const url = endpoint + '?' + new URLSearchParams({ view, rev: revision, kind: 'fields', format: 4, x, y }) + choices;
         const tile = await read(await context.fetch(url, { signal }), x, y, revision);
         if (signal.aborted) throw Error('Replaced');
         return tile;
@@ -671,20 +774,21 @@
         catch (error) { failed = true; throw error; }
       }
       if (gl.getError() !== gl.NO_ERROR) throw Error('Texture upload failed');
-      if (retained.length) grids.set(view, {endpoint, revision, blocks:new Map(retained)});
-      else grids.delete(view);
+      grids.delete(view);
+      if (retained.length) grids.set(view, {endpoint, revision, choices, blocks:new Map(retained)});
+      if (grids.size > 2) grids.delete(grids.keys().next().value);
       return {width, ink: first.meta.ink};
     }
 
-    function prepare(endpoint, revision, view) {
-      const key = endpoint + ':' + view + ':' + revision;
+    function prepare(endpoint, revision, view, choices = '') {
+      const key = endpoint + ':' + view + ':' + revision + choices;
       if (pending?.key === key) return pending.promise;
       cancel();
       loaded = '';
       try { init(); }
       catch (error) { failed = true; throw error; }
       const controller = new AbortController();
-      pending = { key, controller, promise: load(endpoint, revision, controller.signal, view)
+      pending = { key, controller, promise: load(endpoint, revision, controller.signal, view, choices)
         .then(ground => {
           if (!controller.signal.aborted) loaded = key;
           return ground;

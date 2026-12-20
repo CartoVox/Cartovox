@@ -1582,8 +1582,6 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     outside = ((rows < -0.5) | (rows > frame.h - 0.5))[:, None] | \
               ((cols < -0.5) | (cols > frame.w - 0.5))[None, :]
     if fields_only:
-        if "_airless" in sampled and np.any(sampled["_airless"]):
-            return None
         body = map_fields.sampled_block(sampled, land, outside, style, shallows, window["scale"], x, y)
         return _keep(key, body)
     if satellite:

@@ -628,8 +628,6 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     satellite = view == "relief" and style == "satellite"
     include = choices.include if choices is not None and view in cv.CLASS_FILTERS else None
     disc = _disc(world_dir, rid)
-    if fields_only and disc:
-        return None
     detail = finer(world_dir, rid, level)
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, style, shallows,
            include, disc and disc.get("edge"), detail and detail["revision"], z, x, y)
@@ -680,9 +678,9 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     h, w = finest.frame.h, finest.frame.w
     outside = ((rows < -0.5) | (rows > h - 0.5))[:, None] | ((cols < -0.5) | (cols > w - 0.5))[None, :]
     if fields_only:
-        if "_airless" in sampled and np.any(sampled["_airless"]):
-            return None
-        body = map_fields.sampled_block(sampled, land, outside, style, shallows, window["scale"], x, y)
+        rim = map_fields.disc_rim(disc, finest.frame, rows, cols, window["scale"]) if disc else None
+        body = map_fields.sampled_block(sampled, land, outside, style, shallows, window["scale"], x, y,
+                                        rim=rim)
         return _remember(key, body)
     if satellite:
         rgb = cv.satellite_colour(sampled, land)
