@@ -3357,6 +3357,6 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
   #world-map-sheet button.map-sheet-row strong { color: var(--brass-hi); }
   @media (max-height: 760px) {
     #app #world-map-sheet { font-size: var(--text-xs); }
-    #world-map-sheet button { padding-block: var(--space-1); }
+    #world-map-sheet button { padding-block: 2px; }
   }
 }
