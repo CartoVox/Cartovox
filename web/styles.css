@@ -5519,7 +5519,11 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 /* The update confirmation (web/library.js versionUpdateContent): the time
    it takes leads, each release's name is a small heading over a list of its
    changes, the count of the rest is quiet, the closing notes are paragraphs. */
-.text-input-wide #text-input-description { color: var(--ink); font-size: var(--text-md); }
+/* Keep the lead and expanded release notes in the same scrollable body.
+   Otherwise the grid can squeeze the lead into its own tiny scroll box. */
+.text-input-wide #text-input-description {
+  color: var(--ink); font-size: var(--text-md); max-height: none; overflow: visible;
+}
 .version-update-notes {
   display: grid; gap: 10px; min-width: 0;
   color: var(--ink-2); font-size: var(--text-base); line-height: 1.4;

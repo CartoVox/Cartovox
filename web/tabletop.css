@@ -223,6 +223,10 @@
 #tabletop-player-hold p { margin: 0; max-width: 60ch; font-size: var(--text-2xl); text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
 #tabletop-player-hold p:empty { display: none; }
 #tabletop-hold-form { display: grid; gap: var(--space-2); }
+.tabletop-page [data-panel="fog"] :is(.tabletop-check, details > summary) {
+  min-height: 24px;
+  margin-block-start: var(--space-2);
+}
 #tabletop-player-note h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); overflow-wrap: anywhere; }
 #tabletop-player-note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-base); }
 }
