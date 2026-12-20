@@ -355,7 +355,7 @@ def test_closeup_previews_the_world_or_zooms_the_closer_map(atlas_page):
     expect(page.locator("#region-explorer")).to_be_hidden()
     arm_with_keyboard()
     expect(page.locator("#keyboard-map-surface")).to_be_focused()
-    expect(tool).to_have_text("Area preview")
+    expect(tool).to_have_text("Preview area")
     expect(tool).to_have_attribute("aria-controls", "region-explorer")
     expect(readout).to_have_text("Click the map to preview an area")
     page.locator("#keyboard-map-surface").press("Enter")

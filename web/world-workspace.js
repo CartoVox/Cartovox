@@ -1674,11 +1674,6 @@
         // are edits waiting: on a world with none it offered a way back to
         // nothing (editor.js updateEditsBadge says how many).
         listen(node('edit-terrain'), 'click', () => node('btn-open-sculptor')?.click());
-        listen(node('edit-artwork'), 'click', () => {
-          const artwork = node('render-task-artwork');
-          artwork?.click();
-          artwork?.focus();
-        });
         const syncSculptReturn = count => {
           const review = node('btn-apply-resimulate');
           if (review) review.dataset.pending = count;

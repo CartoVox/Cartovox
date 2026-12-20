@@ -195,7 +195,7 @@ def test_pick_mode_retains_instructions_and_releases_the_pointer(atlas_page):
         expect(leave).to_be_visible()
         stage = page.locator('#map-viewport').bounding_box()
         page.mouse.move(stage['x'] + stage['width'] * .54, stage['y'] + stage['height'] * .55)
-        expect(coords).to_contain_text(re.compile('hotspot|climate|preview|corner|turn', re.I))
+        expect(coords).to_contain_text(re.compile('place a pin|climate|preview|corner|turn', re.I))
         if index == 1:
             page.keyboard.press('Escape')
         elif index == 2:

@@ -92,7 +92,7 @@ def _choose_projection(page, projection):
 def _download(page, control_id, tmp_path):
     with page.expect_download(timeout=180_000) as caught:
         page.select_option('#export-projection', control_id)
-        page.locator('.export-projection button').click()
+        page.locator('.export-projection').get_by_role('button', name='Download', exact=True).click()
     download = caught.value
     target = tmp_path / download.suggested_filename
     download.save_as(target)

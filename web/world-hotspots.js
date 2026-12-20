@@ -128,7 +128,7 @@
       const world = armed && !armedMap;
       button?.setAttribute('aria-pressed', String(world));
       if (button) button.textContent = world ? t('Choose its place') : t('Hotspot');
-      if (!armedMap) context.hint?.(world ? t('Click the map where the hotspot goes · Escape cancels') : null);
+      if (!armedMap) context.hint?.(world ? t('Click the map to place a pin. Esc cancels.') : null);
       syncCloserPlacement();
       context.placingChanged?.();
     }
@@ -229,12 +229,12 @@
       });
       if (draft.shape === 'area') {
         const tools = field('div', { class: 'hotspot-area-tools' }, form);
-        field('span', { id: 'hotspot-area-count', text: `${draft.area.length} point${draft.area.length === 1 ? '' : 's'}` }, tools);
+        field('span', { id: 'hotspot-area-count', text: t(draft.area.length === 1 ? '{count} point' : '{count} points', {count:draft.area.length}) }, tools);
         const drawButton = field('button', { type: 'button', id: 'hotspot-area-draw', class: 'btn btn-ghost btn-sm',
-          'aria-pressed': String(drawing), text: drawing ? 'Stop adding points' : 'Add points' }, tools);
+          'aria-pressed': String(drawing), text: drawing ? t('Finish') : 'Add points' }, tools);
         drawButton.addEventListener('click', () => { capture(); setDrawing(!drawing); render(); });
         const undo = field('button', { type: 'button', id: 'hotspot-area-undo', class: 'btn btn-ghost btn-sm',
-          text: 'Undo last point' }, tools);
+          text: t('Undo last point') }, tools);
         undo.disabled = !draft.area.length;
         undo.addEventListener('click', () => {
           capture(); draft.area.pop(); syncDraft(); render();

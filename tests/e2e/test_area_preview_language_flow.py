@@ -40,14 +40,14 @@ def test_area_preview_reads_whole_in_german(atlas_page):
     page.mouse.click(box["x"] + box["width"] * 0.55, box["y"] + box["height"] * 0.5)
     page.locator("#region-map-image").wait_for(state="visible")
     page.wait_for_function(
-        "document.querySelectorAll('#region-summary .region-stat').length === 6")
+        "document.querySelectorAll('#region-summary .region-stat').length === 8")
 
     english = page.evaluate(UNTRANSLATED, {"root": "#region-explorer", "language": "de",
                                            "suspects": False})
     assert not english, "English left in Area preview:\n" + "\n".join(
         f"  {row['where']} {row['selector']}: {row['text']!r}" for row in english)
     labels = page.locator("#region-summary .region-stat > span").all_inner_texts()
-    assert [label.lower() for label in labels][:3] == ["land", "mittlere höhe", "höchster punkt"]
+    assert [label.lower() for label in labels][:5] == ["ausdehnung", "arbeitsauflösung", "land", "mittlere höhe", "höchster punkt"]
     assert page.locator("#region-view option").first.inner_text() == "Physisches Relief"
     # The narrative under the readings is the server's, said from its messages.
     narrative = page.locator("#region-summary .region-narrative").first.inner_text()
@@ -75,7 +75,7 @@ def test_area_preview_reads_whole_in_german(atlas_page):
     expect(close).to_have_attribute("aria-label", "Fermer l’aperçu de la zone")
     expect(page.locator("#region-summary")).to_contain_text("les cellules enregistrées")
     expect(page.locator("#region-summary")).to_contain_text("cellules simulées en largeur")
-    expect(page.locator("#region-summary .region-stat > span").nth(2)).to_have_text("Point culminant")
+    expect(page.locator("#region-summary .region-stat > span").nth(4)).to_have_text("Point culminant")
     expect(view).to_have_value(selected)
     expect(page.locator("#region-map-image")).to_have_attribute("src", image)
     assert len(region_reads) == 1

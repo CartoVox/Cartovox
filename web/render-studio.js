@@ -1490,6 +1490,11 @@
           if (actions) body.append(actions);
           selectTask('look');
         }
+        const edit = doc.getElementById('edit-artwork');
+        if (edit) {
+          edit.disabled = false;
+          listen(edit, 'click', () => selectTask('artwork', true));
+        }
         for (const tab of nav.querySelectorAll('button')) {
           listen(tab, 'click', () => selectTask(tab.dataset.renderTask));
           listen(tab, 'keydown', event => {

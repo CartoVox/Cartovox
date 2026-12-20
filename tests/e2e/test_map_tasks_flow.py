@@ -76,7 +76,18 @@ def test_climate_question_lists_its_views_and_opens_one(atlas_page):
     # Everything is the default depth: the shortlist waits folded, one line.
     assert tasks.evaluate("el => el.open") is False
     drawer = page.locator("#generated-map-library")
-    saved = drawer.evaluate("el => {el.scrollTop = 480; return el.scrollTop}")
+    # Wait for the current layer's initial reveal before scrolling away from it.
+    atlas_page.wait_for_map_ready()
+    drawer.evaluate("""el => new Promise(resolve => {
+      let previous = -1, stable = 0;
+      function step() {
+        stable = previous === el.scrollTop ? stable + 1 : 0;
+        previous = el.scrollTop;
+        if (stable >= 5) resolve(); else requestAnimationFrame(step);
+      }
+      step();
+    })""")
+    saved = drawer.evaluate("el => {el.scrollTo({top:480,behavior:'instant'}); return el.scrollTop}")
     assert saved > 0
     page.locator("#map-tasks > summary").click()
     expect(drawer).to_have_class(re.compile(r"choosing-layer"))

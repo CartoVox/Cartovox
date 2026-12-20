@@ -213,7 +213,7 @@ def test_themes_greyscale_heightmap_and_layer_tints(atlas_page):
     assert page.locator("#export-dropdown-menu").is_visible()
     with page.expect_download(timeout=120_000) as caught:
         page.select_option('#export-projection', 'btn-dl-robinson')
-        page.locator('.export-projection button').click()
+        page.locator('.export-projection').get_by_role('button', name='Download', exact=True).click()
     assert caught.value.suggested_filename.endswith("_grey.png")
     with Image.open(caught.value.path()) as grey:
         assert grey.mode in ("L", "LA")

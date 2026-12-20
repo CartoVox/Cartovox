@@ -2237,6 +2237,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #lore-overlay-panel > .world-drawer-body { display: grid; gap: var(--space-3); }
 #app #map-viewport .world-drawer-body > :is(.region-controls, .region-nearby, .lore-overlay-categories) { padding: 0; }
 #app #map-viewport .world-drawer-body > :is(.region-map-frame, .region-summary) { margin: 0; }
+#app #region-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#app #region-summary .region-stat span { overflow-wrap: anywhere; hyphens: auto; }
 #app #weather-year-panel .weather-year-body { gap: var(--space-3); }
 #app #weather-year-panel .weather-year-field { min-width: 0; flex-wrap: wrap; }
 #app #weather-year-panel .weather-year-body :is(h5, p) { margin: 0; }
