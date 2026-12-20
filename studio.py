@@ -1249,7 +1249,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/" or path == "/index.html":
             return self._send_index()
         elif path in ("/scene-studio.html", "/scene-player.html", "/tabletop.html",
-                      "/city-builder.html"):
+                      "/city-builder.html", "/empire-sim.html"):
             return self._send_index(path[1:])
         elif path.startswith("/"):
             relative = urllib.parse.unquote(path).lstrip("/")

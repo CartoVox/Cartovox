@@ -1,0 +1,4895 @@
+/**
+ * Interactive UI controller & Canvas renderer for CartoVox Regional Empire Builder.
+ */
+
+import {
+  ARCHETYPE_META,
+  EmpireSlimeSim,
+  GOVERNANCE_TYPES,
+  MAX_EMPIRES,
+  ORG_TYPES,
+  POI_TYPES,
+  TECH_TIERS,
+} from "./empire-sim-engine.js";
+
+const $ = (id) => document.getElementById(id);
+const PREFS_KEY = "cartovox.empire_sim.prefs.v1";
+
+function loadSavedPrefs() {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+let savePrefsTimer = null;
+function savePrefsSoon() {
+  clearTimeout(savePrefsTimer);
+  savePrefsTimer = setTimeout(() => {
+    try {
+      const payload = {
+        worldId: state.worldId,
+        regionId: state.regionId,
+        spanKm: state.spanKm,
+        offscreenMult: state.offscreenMult,
+        boundShape: state.boundShape,
+        center: state.center,
+        speed: state.speed,
+        techMode: $("tech-select")?.value || "auto",
+        mapStyle: state.mapStyle,
+        epoch: state.epoch,
+        layers: state.layers,
+        view: {
+          zoom: state.view.zoom,
+          panX: state.view.panX,
+          panY: state.view.panY,
+        },
+      };
+      localStorage.setItem(PREFS_KEY, JSON.stringify(payload));
+    } catch {}
+  }, 180);
+}
+
+const state = {
+  worlds: [],
+  worldId: null,
+  regionId: "",        // "" = auto/world, "world" = force world map, "<N>" = high-res continent/region N
+  regions: [],
+  overview: null,
+  sim: null,
+  running: true,
+  speed: 0.4,
+  stepCarry: 0,
+  tool: "inspect", // capital | rival | planned | shrine | infra | inspect
+  tinkerMode: false,
+  tinkerSub: "nodes",  // "nodes" | "rivers" | "terrain" | "disasters"
+  tinkerKind: "metal",
+  tinkerDisasterKind: "plague",
+  tinkerRiverQ: 220,
+  tinkerTerrainMult: 4.0,
+  tinkerBrushRadius: 20,
+  paintingTerrain: false,
+  penaltyCanvas: null,
+  penaltyDirty: false,
+  drawingRiver: null,  // active river reach being drawn
+  draggingRiverPts: null, // [{ rv, idx }, ...] welded junction vertices moving together
+  riverSnapTarget: null,  // { x, y, targetRv, insertAt } live magnetic snap preview
+  draggingNode: null,
+  draggingCapital: null,
+  boxResize: null,     // { corner: 'tl'|'tr'|'br'|'bl', x0, y0, x1, y1 }
+  undoStack: [],
+  redoStack: [],
+  selectedTown: null,
+  selectedNode: null,
+  selectedPoi: null,
+  areaCard: null,
+  cameraAnim: null,
+  collapsedEmpires: new Set(),
+  inspectorCollapsed: false,
+  inspectorHasTarget: false,
+  epoch: { calendarName: "Custom", eraAbbr: "AE", offset: 0 },
+  calendars: [],
+  pinnedEventKeys: new Set(),
+  vaultMeta: { vaults: [], existing_pins: 0, max_pins: 25000, regional_maps: {} },
+  chronicleCache: [],
+  historySeriesCache: [],
+  nameOverrides: {},
+  runId: `run-${Date.now().toString(36)}`,
+  journalQueue: [],
+  journalTimer: 0,
+  worker: null,
+  roadsCanvas: null,
+  roadSegments: null,
+  canUndo: false,
+  canRedo: false,
+  lastTelemetryMs: 0,
+  cellInspectReq: 0,
+  lastCellInspectPx: null,
+  explorer: {
+    open: false,
+    tab: "log",
+    kindFilter: "all",
+    empFilter: "all",
+    yrMin: "",
+    yrMax: "",
+    search: "",
+    metric: "econIndex",
+  },
+  spanKm: 800,         // Visible base viewport span (auto-set from main map zoom)
+  offscreenMult: 2,    // 1..16, "1km", or "whole"
+  boundShape: "square", // "square" | "circle"
+  simSpanKm: 1600,     // Actual simulated domain span (spanKm * offscreenMult, capped)
+  center: { lat: 45, lon: 10 },
+  layers: {
+    resources: true,
+    farmland: true,
+    forests: true,
+    fisheries: true,
+    pheromone: false,
+    trunks: true,
+    towns: true,
+    pressures: true,
+  },
+  mapStyle: "relief",
+  mapStyleSeq: 0,
+  mapImageCache: new Map(),
+  mapImage: null,
+  backdropImage: null,
+  simRectNorm: null,
+  rivers: [],
+  terrainCanvas: null,
+  farmlandCanvas: null,
+  forestCanvas: null,
+  fisheriesCanvas: null,
+  wildernessCanvas: null,
+  pheromoneCanvas: null,
+  pheromoneCtx: null,
+  pheromoneImg: null,
+  loadSeq: 0,
+  spanTimer: null,
+  view: {
+    zoom: 1.0,
+    panX: 0,
+    panY: 0,
+    dragging: false,
+    didDrag: false,
+    dragStartX: 0,
+    dragStartY: 0,
+    panStartX: 0,
+    panStartY: 0,
+  },
+};
+
+const mainCanvas = $("sim-canvas");
+const mainCtx = mainCanvas.getContext("2d");
+const miniCanvas = $("minimap-canvas");
+const miniCtx = miniCanvas.getContext("2d");
+
+function resizeCanvas() {
+  const parent = mainCanvas.parentElement;
+  if (!parent) return;
+  const w = Math.max(320, parent.clientWidth);
+  const h = Math.max(240, parent.clientHeight);
+  if (mainCanvas.width !== w || mainCanvas.height !== h) {
+    mainCanvas.width = w;
+    mainCanvas.height = h;
+    if (state.sim) clampPan();
+  }
+}
+
+function decodeB64(b64, Ctor) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Ctor(bytes.buffer);
+}
+
+async function fetchJson(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} on ${url}`);
+  return res.json();
+}
+
+function setStatus(msg) {
+  $("status-line").textContent = msg;
+}
+
+function sessionToken() {
+  return document.querySelector('meta[name="atlas-session-token"]')?.content || "";
+}
+
+function worldYear(simYr = 0) {
+  return (Math.round(Number(state.epoch?.offset) || 0)) + Math.round(Number(simYr) || 0);
+}
+
+function formatWorldYear(simYr, { includeSim = false } = {}) {
+  const wy = worldYear(simYr);
+  const era = String(state.epoch?.eraAbbr || "").trim();
+  const base = era ? `${wy.toLocaleString()} ${era}` : wy.toLocaleString();
+  if (includeSim && (Number(state.epoch?.offset) || 0) !== 0) {
+    return `${base} (Sim ${Math.round(simYr || 0)})`;
+  }
+  return base;
+}
+
+function eventPinKey(ev) {
+  if (!ev) return "";
+  return String(ev.id || `${ev.year}:${ev.kind}:${ev.title}`);
+}
+
+function _wrapLonDeg(lon) {
+  return ((((lon + 180) % 360) + 360) % 360) - 180;
+}
+
+function formatEventTitle(ev, overrides = state.nameOverrides) {
+  if (!ev) return "";
+  const tpl = ev.template || ev.title || "";
+  if (!ev.refs || !overrides) return tpl;
+  return tpl.replace(/\{([a-zA-Z0-9_]+)\}/g, (m, k) => {
+    const refId = ev.refs[k];
+    if (!refId) return m;
+    const rec = overrides[refId];
+    return typeof rec === "string" ? rec : (rec?.name || m);
+  });
+}
+
+function resetEmpireRunJournal() {
+  if (state.journalQueue.length > 0) flushEmpireJournal(true);
+  state.runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  state.chronicleCache = [];
+  state.historySeriesCache = [];
+  state.journalQueue = [];
+}
+
+function flushEmpireJournal(immediate = false) {
+  if (state.journalTimer) {
+    clearTimeout(state.journalTimer);
+    state.journalTimer = 0;
+  }
+  if (!state.worldId || state.journalQueue.length === 0) return;
+  if (!immediate) {
+    state.journalTimer = setTimeout(() => flushEmpireJournal(true), 1500);
+    return;
+  }
+  const batch = state.journalQueue.splice(0);
+  if (batch.length === 0) return;
+  const body = JSON.stringify({
+    run_id: state.runId,
+    region_label: state.activeRegionName || state.sim?.region_name || "World Region",
+    sim_year: Math.round(state.sim?.year || 0),
+    events: batch,
+  });
+  fetch(`/api/worlds/${encodeURIComponent(state.worldId)}/empire-journal`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Atlas-Session": sessionToken(),
+    },
+    body,
+    keepalive: true,
+  }).catch(() => {});
+}
+
+function pxToLatLon(sim, px, py) {
+  if (!sim) return { lat: 0, lon: 0 };
+  const p = sim.projection;
+  if (p?.mode === "frame" && p.frame) {
+    const fr = p.frame;
+    const u = (px || 0) / Math.max(1, (sim.W || 256) - 1);
+    const v = (py || 0) / Math.max(1, (sim.H || 256) - 1);
+    const fx = p.u0 + u * (p.u1 - p.u0);
+    const fy = p.v0 + v * (p.v1 - p.v0);
+    const x = fr.x_min_km + fx * fr.width * fr.cell_km;
+    const y = fr.y_max_km - fy * fr.height * fr.cell_km;
+    if (fr.sheet) {
+      let lat = fr.lat0 + (y / fr.sheet.height_km) * 180;
+      let lon = fr.lon0 + (x / fr.sheet.width_km) * 360;
+      if (fr.sheet.wraps) {
+        lat = (fr.sheet.edge === "ring" || fr.sheet.wraps_y === false)
+          ? Math.max(-90, Math.min(90, lat))
+          : ((((lat + 90) % 180) + 180) % 180) - 90;
+        lon = _wrapLonDeg(lon);
+      } else {
+        lat = Math.max(-90, Math.min(90, lat));
+        lon = Math.max(-180, Math.min(180, lon));
+      }
+      return { lat: +lat.toFixed(5), lon: +lon.toFixed(5) };
+    }
+    const rho = Math.hypot(x, y);
+    const rKm = fr.radius_km;
+    if (rho === 0) return { lat: +Number(fr.lat0).toFixed(5), lon: +_wrapLonDeg(fr.lon0).toFixed(5) };
+    if (rho <= 2 * rKm) {
+      const RAD = Math.PI / 180;
+      const c = 2 * Math.asin(Math.min(1, rho / (2 * rKm)));
+      const phi0 = fr.lat0 * RAD;
+      const sinC = Math.sin(c);
+      const cosC = Math.cos(c);
+      const lat = Math.asin(Math.max(-1, Math.min(1, cosC * Math.sin(phi0) + (y * sinC * Math.cos(phi0)) / rho))) / RAD;
+      const lon = _wrapLonDeg((fr.lon0 * RAD + Math.atan2(x * sinC, rho * Math.cos(phi0) * cosC - y * Math.sin(phi0) * sinC)) / RAD);
+      return { lat: +lat.toFixed(5), lon: +lon.toFixed(5) };
+    }
+  }
+  if (!sim.bounds) return { lat: 0, lon: 0 };
+  const u = (px || 0) / Math.max(1, sim.W || 256);
+  const v = (py || 0) / Math.max(1, sim.H || 256);
+  return {
+    lat: +(sim.bounds.lat_n - v * (sim.bounds.lat_n - sim.bounds.lat_s)).toFixed(5),
+    lon: +(sim.bounds.lon_w + u * (sim.bounds.lon_e - sim.bounds.lon_w)).toFixed(5),
+  };
+}
+
+function getEligiblePriorLandmarks() {
+  const sim = state.sim;
+  const vaults = state.vaultMeta?.vaults || [];
+  if (!sim || !sim.bounds || vaults.length === 0) return [];
+  const off = Number(state.epoch?.offset) || 0;
+  const b = sim.bounds;
+  const minLat = Math.min(b.lat_s, b.lat_n);
+  const maxLat = Math.max(b.lat_s, b.lat_n);
+  const minLon = Math.min(b.lon_w, b.lon_e);
+  const maxLon = Math.max(b.lon_w, b.lon_e);
+
+  const out = [];
+  const seen = new Set();
+  for (const v of vaults) {
+    if (Number(v.world_start ?? 0) > off) continue;
+    for (const lm of v.landmarks || []) {
+      const lat = Number(lm.lat);
+      const lon = Number(lm.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      if (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon) continue;
+      const key = `${lat.toFixed(3)}:${lon.toFixed(3)}:${lm.name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(lm);
+    }
+  }
+  return out;
+}
+
+function updatePriorVaultsBanner() {
+  const row = $("prior-vaults-row");
+  const sum = $("prior-vaults-summary");
+  if (!row || !sum) return;
+  const matches = getEligiblePriorLandmarks();
+  if (matches.length === 0) {
+    row.style.display = "none";
+    return;
+  }
+  const caps = matches.filter((m) => m.kind === "capital" || m.archetype === "planned_capital").length;
+  row.style.display = "block";
+  sum.textContent = `${matches.length} prior landmark${matches.length === 1 ? "" : "s"} in viewport (≤ ${formatWorldYear(0)}${caps ? ` · ${caps} Capital${caps === 1 ? "" : "s"}` : ""})`;
+}
+
+async function loadWorldCalendarAndVaults(worldId) {
+  if (!worldId) return;
+  const calSel = $("epoch-calendar-select");
+  if (calSel) {
+    calSel.innerHTML = `<option value="custom">Custom Era</option>`;
+  }
+  state.calendars = [];
+  try {
+    const res = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/calendars`);
+    if (res.ok) {
+      const data = await res.json();
+      const cals = Array.isArray(data.calendars) ? data.calendars : [];
+      state.calendars = cals;
+      if (calSel) {
+        for (const c of cals) {
+          const cname = c.name || c.culture_name || c.id || "World Calendar";
+          const abbr = c.era?.abbr || c.era?.abbrev || c.era?.name?.split(/\s+/).map((w) => w[0]).join("").toUpperCase() || "AE";
+          const sy = Number(c.era?.start_year ?? 0) || 0;
+          const opt = document.createElement("option");
+          opt.value = String(c.id || cname);
+          opt.textContent = `${cname} (${abbr}, Yr ${sy})`;
+          opt.dataset.calName = cname;
+          opt.dataset.eraAbbr = abbr;
+          opt.dataset.startYear = String(sy);
+          calSel.appendChild(opt);
+        }
+        const match = Array.from(calSel.options).find((o) => o.dataset.calName === state.epoch.calendarName);
+        if (match) calSel.value = match.value;
+      }
+    }
+  } catch {}
+
+  try {
+    const lore = await fetchJson(`/api/worlds/${encodeURIComponent(worldId)}/empire-lore`);
+    state.vaultMeta = lore || { vaults: [], existing_pins: 0, max_pins: 25000, regional_maps: {}, calendar_eras: [] };
+    const eras = Array.isArray(lore?.calendar_eras) ? lore.calendar_eras : [];
+    if (eras.length > 0) {
+      if (calSel) {
+        for (const era of eras) {
+          const ename = era.name || "World Era";
+          const abbr = era.short || era.name?.split(/\s+/).map((w) => w[0]).join("").toUpperCase() || "AE";
+          const offset = (Number(era.first) || 0) - (Number(era.start) || 0);
+          const opt = document.createElement("option");
+          opt.value = `era:${ename}`;
+          opt.textContent = `${ename} (${abbr}, offset ${offset})`;
+          opt.dataset.calName = ename;
+          opt.dataset.eraAbbr = abbr;
+          opt.dataset.startYear = String(offset);
+          calSel.appendChild(opt);
+        }
+      }
+      if (state.epoch.calendarName === "Custom" && !loadSavedPrefs()?.epoch) {
+        const e0 = eras[0];
+        state.epoch = {
+          calendarName: e0.name || "World Era",
+          eraAbbr: e0.short || "AE",
+          offset: (Number(e0.first) || 0) - (Number(e0.start) || 0),
+        };
+        if (calSel) calSel.value = `era:${state.epoch.calendarName}`;
+      }
+    }
+  } catch {
+    state.vaultMeta = { vaults: [], existing_pins: 0, max_pins: 25000, regional_maps: {}, calendar_eras: [] };
+  }
+  updatePriorVaultsBanner();
+}
+
+async function init() {
+  resizeCanvas();
+  window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("pagehide", () => flushEmpireJournal(true));
+  bindUI();
+  const saved = loadSavedPrefs();
+  const params = new URLSearchParams(window.location.search);
+  const qWorld = params.get("world") || params.get("world_id");
+  const qRegion = params.get("region") || "";
+  const qLat = parseFloat(params.get("lat"));
+  const qLon = parseFloat(params.get("lon"));
+  const qSpan = parseFloat(params.get("span_km"));
+  const qOff = parseInt(params.get("offscreen"), 10);
+
+  // Restore persisted UI preferences first (explicit URL params override)
+  if (saved) {
+    if (Number.isFinite(saved.spanKm)) {
+      state.spanKm = saved.spanKm;
+      $("span-slider").value = String(Math.min(2400, Math.max(200, Math.round(saved.spanKm / 100) * 100)));
+      $("span-val").textContent = `${state.spanKm} km`;
+    }
+    if (saved.offscreenMult != null) {
+      state.offscreenMult = saved.offscreenMult;
+      $("offscreen-select").value = String(saved.offscreenMult);
+    }
+    if (saved.boundShape) {
+      state.boundShape = saved.boundShape;
+      $("bound-shape-select").value = saved.boundShape;
+    }
+    if (Number.isFinite(saved.speed)) {
+      state.speed = saved.speed;
+      $("speed-select").value = String(saved.speed);
+    }
+    if (saved.techMode) {
+      $("tech-select").value = String(saved.techMode);
+    }
+    if (saved.mapStyle) {
+      state.mapStyle = saved.mapStyle;
+      $("map-style-select").value = saved.mapStyle;
+    }
+    if (saved.epoch && (!qWorld || qWorld === saved.worldId)) {
+      state.epoch = {
+        calendarName: saved.epoch.calendarName || "Custom",
+        eraAbbr: saved.epoch.eraAbbr ?? "AE",
+        offset: Number(saved.epoch.offset) || 0,
+      };
+      if ($("epoch-offset-input")) $("epoch-offset-input").value = String(state.epoch.offset);
+      if ($("epoch-era-input")) $("epoch-era-input").value = state.epoch.eraAbbr;
+    }
+    if (saved.layers && typeof saved.layers === "object") {
+      for (const k of Object.keys(state.layers)) {
+        if (typeof saved.layers[k] === "boolean") {
+          state.layers[k] = saved.layers[k];
+          const el = $(`layer-${k}`);
+          if (el) el.checked = saved.layers[k];
+        }
+      }
+    }
+  }
+
+  if (Number.isFinite(qSpan) && qSpan >= 200 && qSpan <= 2400) {
+    state.spanKm = Math.round(qSpan / 50) * 50;
+    $("span-slider").value = String(Math.min(2400, Math.max(200, Math.round(state.spanKm / 100) * 100)));
+    $("span-val").textContent = `${state.spanKm} km`;
+  }
+  if ([1, 2, 4, 8, 16].includes(qOff)) {
+    state.offscreenMult = qOff;
+    $("offscreen-select").value = String(qOff);
+  }
+  const hasUrlCenter = Number.isFinite(qLat) && Number.isFinite(qLon);
+  const initialCenter = hasUrlCenter
+    ? { lat: Math.max(-75, Math.min(75, qLat)), lon: qLon }
+    : (saved?.center && (!qWorld || qWorld === saved.worldId) ? saved.center : null);
+  state.pendingSavedView = (!hasUrlCenter && saved?.view && (!qWorld || qWorld === saved.worldId)) ? saved.view : null;
+
+  setStatus("Loading saved worlds...");
+  try {
+    const data = await fetchJson("/api/worlds");
+    const list = Array.isArray(data) ? data : (data.worlds || []);
+    state.worlds = list;
+    const sel = $("world-select");
+    sel.innerHTML = "";
+    for (const w of list) {
+      const id = w.id || w.world_id || w.slug;
+      const opt = document.createElement("option");
+      opt.value = id;
+      opt.textContent = w.name || id;
+      sel.appendChild(opt);
+    }
+    if (list.length > 0) {
+      const targetWorldId = qWorld || saved?.worldId || null;
+      const byParam = targetWorldId && list.find((w) => (w.id || w.world_id || w.slug) === targetWorldId);
+      const preferred = byParam || list.find((w) => /earth/i.test(w.name || w.id || "")) || list[0];
+      const firstId = preferred.id || preferred.world_id || preferred.slug;
+      sel.value = firstId;
+      const initRegion = qRegion || (!qWorld && saved?.regionId ? saved.regionId : "");
+      state.regionId = initRegion;
+      await selectWorld(firstId, initialCenter, initRegion);
+    } else {
+      setStatus("No saved CartoVox worlds found.");
+    }
+  } catch (err) {
+    setStatus(`Failed to load worlds: ${err.message}`);
+  }
+  requestAnimationFrame(loop);
+}
+
+async function selectWorld(worldId, overrideCenter = null, regionParam = "") {
+  state.worldId = worldId;
+  state.regionId = regionParam;
+  setStatus(`Loading overview for ${worldId}...`);
+  const regQ = regionParam ? `?region=${encodeURIComponent(regionParam)}` : "";
+  const ov = await fetchJson(`/api/worlds/${encodeURIComponent(worldId)}/empire-overview${regQ}`);
+  state.overview = ov;
+  state.regions = ov.regions || [];
+  state.regionId = ov.active_region != null ? String(ov.active_region) : "world";
+
+  const rRow = $("region-row");
+  const rSel = $("region-select");
+  if (state.regions.length > 0) {
+    rRow.style.display = "flex";
+    rSel.innerHTML = `<option value="world">World Map (Global)</option>` +
+      state.regions.map((r) => `<option value="${r.number}">${r.name} (${r.width}×${r.height})</option>`).join("");
+    rSel.value = state.regionId;
+  } else {
+    rRow.style.display = "none";
+    rSel.innerHTML = "";
+  }
+
+  state.center = overrideCenter || ov.default_center || { lat: 45, lon: 10, rx: 0.5, ry: 0.5 };
+  drawMinimap();
+  await loadWorldCalendarAndVaults(worldId);
+  await loadRegion(state.center.lat, state.center.lon, state.center.rx, state.center.ry);
+}
+
+function drawMinimap() {
+  const ov = state.overview;
+  if (!ov) return;
+  const w = ov.width;
+  const h = ov.height;
+  miniCanvas.width = w;
+  miniCanvas.height = h;
+  const elev = decodeB64(ov.elevation_i16_b64, Int16Array);
+  const land = decodeB64(ov.land_u8_b64, Uint8Array);
+  const img = miniCtx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4;
+    if (!land[i]) {
+      img.data[o] = 24;
+      img.data[o + 1] = 48;
+      img.data[o + 2] = 74;
+    } else {
+      const e = Math.max(0, Math.min(1, elev[i] / 3500));
+      img.data[o] = Math.round(76 + e * 120);
+      img.data[o + 1] = Math.round(98 + e * 80);
+      img.data[o + 2] = Math.round(68 + e * 70);
+    }
+    img.data[o + 3] = 255;
+  }
+  miniCtx.putImageData(img, 0, 0);
+
+  // Draw full simulated off-screen domain (amber) + initial viewport box (white)
+  const isReg = ov.active_region != null;
+  const cx = isReg && Number.isFinite(state.center.rx) ? state.center.rx * w : ((state.center.lon + 180) / 360) * w;
+  const cy = isReg && Number.isFinite(state.center.ry) ? state.center.ry * h : ((90 - state.center.lat) / 180) * h;
+  const isWhole = state.offscreenMult === "whole";
+  const isOneKm = state.offscreenMult === "1km";
+  if (isWhole) {
+    miniCtx.strokeStyle = "#f0b44c";
+    miniCtx.lineWidth = 2;
+    miniCtx.strokeRect(1, 1, w - 2, h - 2);
+    return;
+  }
+  const simSpan = isOneKm ? 768 : Math.min(14000, state.spanKm * state.offscreenMult);
+  const fullWKm = isReg ? (ov.source_shape[1] * (ov.cell_km || 8)) : 40000;
+  const fullHKm = isReg ? (ov.source_shape[0] * (ov.cell_km || 8)) : 20000;
+  const sbw = Math.max(8, Math.min(w, (simSpan / fullWKm) * w * (isReg ? 1.0 : 1.4)));
+  const sbh = Math.max(6, Math.min(h, (simSpan / fullHKm) * h));
+  miniCtx.strokeStyle = "#f0b44c";
+  miniCtx.lineWidth = 1.4;
+  miniCtx.strokeRect(cx - sbw / 2, cy - sbh / 2, sbw, sbh);
+  if (state.offscreenMult > 1) {
+    const vbw = Math.max(4, Math.min(w, (state.spanKm / fullWKm) * w * (isReg ? 1.0 : 1.4)));
+    const vbh = Math.max(3, Math.min(h, (state.spanKm / fullHKm) * h));
+    miniCtx.strokeStyle = "rgba(255,255,255,0.85)";
+    miniCtx.lineWidth = 1;
+    miniCtx.strokeRect(cx - vbw / 2, cy - vbh / 2, vbw, vbh);
+  }
+}
+
+function ensureWorker() {
+  if (state.worker) return state.worker;
+  const w = new Worker("./empire-sim-worker.js", { type: "module" });
+  w.onmessage = handleWorkerMessage;
+  w.onerror = (err) => {
+    setStatus(`Simulation worker error: ${err.message || err}`);
+  };
+  state.worker = w;
+  return w;
+}
+
+function postWorker(msg, transfer = undefined) {
+  const w = ensureWorker();
+  if (transfer && transfer.length) w.postMessage(msg, transfer);
+  else w.postMessage(msg);
+}
+
+const PRESSURE_SLIDERS = [
+  ["press-disease", "disease"],
+  ["press-famine", "famine"],
+  ["press-civil", "civilWar"],
+  ["press-bandit", "banditWar"],
+  ["press-rival", "rivalWar"],
+  ["press-wilderness", "wilderness"],
+  ["press-disasters", "disasters"],
+  ["press-ethnogenesis", "ethnogenesis"],
+];
+
+function updatePressureSliderLabels() {
+  for (const [id] of PRESSURE_SLIDERS) {
+    const el = $(id);
+    const valEl = $(`${id}-val`);
+    if (!el || !valEl) continue;
+    const v = Number(el.value) || 0;
+    valEl.textContent = v <= 0 ? "Off" : `${v}%`;
+    valEl.style.color = v <= 0 ? "#6d788c" : v >= 150 ? "#ff8fa3" : v <= 60 ? "#80ed99" : "#c9d2e3";
+  }
+}
+
+function readPressureConfigFromUI() {
+  const cfg = {
+    intensity: $("pressure-intensity")?.value || "historical",
+  };
+  let anyActive = false;
+  for (const [id, key] of PRESSURE_SLIDERS) {
+    const raw = Number($(id)?.value ?? 100);
+    const scale = Number.isFinite(raw) ? +(Math.max(0, Math.min(200, raw)) / 100).toFixed(2) : 1.0;
+    cfg[key] = scale;
+    if (scale > 0) anyActive = true;
+  }
+  if (!anyActive) cfg.intensity = "off";
+  return cfg;
+}
+
+function syncWorkerPressureConfig() {
+  updatePressureSliderLabels();
+  postWorker({
+    type: "setPressureConfig",
+    config: readPressureConfigFromUI(),
+  });
+}
+
+function buildRoadsCache() {
+  const sim = state.sim;
+  const segs = state.roadSegments;
+  if (!sim || !segs) return;
+  const scale = sim.W <= 768 ? 2 : 1.5;
+  const cw = Math.round(sim.W * scale);
+  const ch = Math.round(sim.H * scale);
+  if (!state.roadsCanvas || state.roadsCanvas.width !== cw || state.roadsCanvas.height !== ch) {
+    state.roadsCanvas = document.createElement("canvas");
+    state.roadsCanvas.width = cw;
+    state.roadsCanvas.height = ch;
+  }
+  const ctx = state.roadsCanvas.getContext("2d");
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, sim.W, sim.H);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  const nSeg = segs.length / 8;
+  // Two-pass layering: draw minor feeders first, then major trunks/rail/shipping cleanly on top
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < nSeg; i++) {
+      const o = i * 8;
+      const d = segs[o + 6];
+      const q = segs[o + 7];
+      const isMajor = d >= 0.58 && q >= 0.04;
+      if ((pass === 0 && isMajor) || (pass === 1 && !isMajor)) continue;
+
+      const x0 = segs[o];
+      const y0 = segs[o + 1];
+      const x1 = segs[o + 2];
+      const y1 = segs[o + 3];
+      const empIdx = Math.round(segs[o + 4]);
+      const mode = Math.round(segs[o + 5]);
+      const emp = sim.empires[empIdx];
+      const empCol = emp ? emp.color : "#f0b44c";
+
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+
+      if (mode === 3) {
+        const rw = Math.max(1.2, Math.min(2.6, 0.8 + d * 1.1));
+        ctx.globalAlpha = 0.94;
+        ctx.setLineDash([]);
+        ctx.strokeStyle = "#181c24";
+        ctx.lineWidth = rw + 0.9;
+        ctx.stroke();
+        ctx.strokeStyle = "#f4f6fa";
+        ctx.lineWidth = rw * 0.68;
+        ctx.setLineDash([3.5, 2.5]);
+        ctx.stroke();
+      } else if (mode === 2) {
+        ctx.globalAlpha = Math.min(0.86, 0.36 + d * 0.35);
+        ctx.strokeStyle = "#4ea8de";
+        ctx.lineWidth = Math.max(0.95, Math.min(2.2, 0.6 + d * 1.0));
+        ctx.setLineDash([5, 3.5]);
+        ctx.stroke();
+      } else if (mode === 1) {
+        ctx.globalAlpha = Math.min(0.90, 0.42 + d * 0.36);
+        ctx.strokeStyle = "#72efdd";
+        ctx.lineWidth = Math.max(1.0, Math.min(2.4, 0.7 + d * 1.05));
+        ctx.setLineDash([4.5, 2.2]);
+        ctx.stroke();
+      } else if (!isMajor) {
+        const rw = Math.max(0.85, Math.min(1.45, 0.6 + d * 1.1));
+        ctx.globalAlpha = Math.min(0.76, 0.34 + d * 0.65);
+        ctx.setLineDash([]);
+        ctx.strokeStyle = empCol;
+        ctx.lineWidth = rw;
+        ctx.stroke();
+      } else {
+        const rw = Math.max(1.25, Math.min(2.6, 0.85 + d * 1.05));
+        ctx.globalAlpha = 0.95;
+        ctx.setLineDash([]);
+        ctx.strokeStyle = "rgba(12, 15, 21, 0.82)";
+        ctx.lineWidth = rw + 0.9;
+        ctx.stroke();
+        ctx.strokeStyle = empCol;
+        ctx.lineWidth = rw;
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1.0;
+}
+
+function handleWorkerMessage(e) {
+  const msg = e.data;
+  if (!msg) return;
+  if (msg.type === "inspectCellResult") {
+    if (msg.reqId === state.cellInspectReq && msg.info) {
+      renderCellInspectorData(msg.info);
+    }
+    return;
+  }
+  if (msg.type !== "stateFrame" || !state.sim) return;
+  const f = msg.payload;
+  const sim = state.sim;
+  if (f.W !== sim.W || f.H !== sim.H) return; // stale region frame
+
+  sim.year = f.year;
+  sim.tickCount = f.tickCount;
+  sim.empires = f.empires || [];
+  sim.settlements = f.settlements || [];
+  sim.ruins = f.ruins || [];
+  sim.nodes = f.nodes || [];
+  sim.armies = f.armies || [];
+  sim.migrations = f.migrations || [];
+  sim.pressures = f.pressures || { droughts: [], wars: [], plagues: [], disasters: [] };
+  sim.pressureConfig = f.pressureConfig || sim.pressureConfig;
+  sim.organizations = f.organizations || [];
+  sim.pois = f.pois || [];
+  sim.topSecessionCandidate = f.topSecessionCandidate || null;
+  sim.wrapX = Boolean(f.wrapX);
+  sim.wrapY = Boolean(f.wrapY);
+  if (f.projection) sim.projection = f.projection;
+  if (f.nameOverrides) {
+    state.nameOverrides = f.nameOverrides;
+    for (const ev of state.chronicleCache) {
+      if (ev.template && ev.refs) ev.title = formatEventTitle(ev, state.nameOverrides);
+    }
+  }
+  if (f.fullSync && Array.isArray(f.chronicle)) {
+    state.chronicleCache = f.chronicle.slice();
+  } else if (Array.isArray(f.newEvents) && f.newEvents.length > 0) {
+    for (const ev of f.newEvents) {
+      state.chronicleCache.unshift(ev);
+      state.journalQueue.push(ev);
+    }
+    flushEmpireJournal(false);
+  }
+  if (Array.isArray(f.historySeries)) {
+    state.historySeriesCache = f.historySeries;
+  }
+  sim.chronicle = state.chronicleCache;
+  sim.historySeries = state.historySeriesCache;
+
+  if (f.areaFields) {
+    sim.gFood = f.areaFields.gFood;
+    sim.gTimber = f.areaFields.gTimber;
+    sim.gFish = f.areaFields.gFish;
+    sim.gWilderness = f.areaFields.gWilderness;
+    sim.areaResourcesDirty = true;
+  }
+  if (f.terrainPenalty && !state.paintingTerrain) {
+    sim.terrainPenalty = f.terrainPenalty;
+    state.penaltyDirty = true;
+  }
+  if (Array.isArray(f.resetRivers)) {
+    state.rivers = f.resetRivers;
+  }
+  if (f.roadSegments) {
+    state.roadSegments = f.roadSegments;
+    buildRoadsCache();
+  }
+
+  state.canUndo = Boolean(f.canUndo);
+  state.canRedo = Boolean(f.canRedo);
+  updateUndoButtons();
+
+  // Preserve drag handle reference if actively dragging a node or capital
+  if (state.draggingNode) {
+    const live = sim.nodes.find((n) => n.id === state.draggingNode.id);
+    if (live) {
+      live.x = state.draggingNode.x;
+      live.y = state.draggingNode.y;
+      state.draggingNode = live;
+    }
+  }
+  if (state.draggingCapital) {
+    const liveCap = sim.settlements.find((t) => t.archetype === "planned_capital" && t.empireId === state.draggingCapital.empId);
+    if (liveCap) {
+      liveCap.x = state.draggingCapital.x;
+      liveCap.y = state.draggingCapital.y;
+      state.draggingCapital.town = liveCap;
+    }
+    const liveEmp = sim.empires.find((em) => em.id === state.draggingCapital.empId);
+    if (liveEmp?.capital) {
+      liveEmp.capital.x = state.draggingCapital.x;
+      liveEmp.capital.y = state.draggingCapital.y;
+    }
+  }
+  if (f.actionResult?.cmd === "moveCapital" && state.areaCard && state.areaCard.empId === f.actionResult.empId) {
+    state.areaCard.gi = f.actionResult.newGi;
+  }
+  if (f.selectedNodeId != null) {
+    const picked = sim.nodes.find((n) => n.id === f.selectedNodeId) || null;
+    state.selectedNode = picked;
+    state.selectedTown = null;
+    state.selectedPoi = null;
+    renderNodeInspector(picked);
+  } else if (state.selectedNode) {
+    const updatedNode = sim.nodes.find((n) => n.id === state.selectedNode.id) || null;
+    state.selectedNode = updatedNode;
+    if (f.statusMsg) renderNodeInspector(updatedNode);
+  }
+  if (state.selectedTown) {
+    const updatedTown = sim.settlements.find((t) =>
+      (state.selectedTown.archetype === "planned_capital" && t.archetype === "planned_capital" && t.empireId === state.selectedTown.empireId) ||
+      (state.selectedTown.gi != null && t.gi === state.selectedTown.gi) ||
+      t.id === state.selectedTown.id
+    ) || null;
+    state.selectedTown = updatedTown;
+    if (f.statusMsg) renderInspector(updatedTown);
+  }
+  if (state.selectedPoi) {
+    const updatedPoi = sim.pois.find((p) => p.id === state.selectedPoi.id) || null;
+    state.selectedPoi = updatedPoi;
+    if (f.statusMsg && updatedPoi) renderPoiInspector(updatedPoi);
+  }
+  if (f.actionResult?.clearSelection) {
+    state.selectedTown = null;
+    state.selectedNode = null;
+    state.selectedPoi = null;
+    closeAreaInfoCard();
+    renderInspector(null);
+  }
+  if (f.actionResult?.cmd === "addEmpire") {
+    const ar = f.actionResult;
+    setStatus(ar.empName
+      ? `Placed ${ar.empName} Capital. Slime mold scouting resources...`
+      : (sim.empires.length >= MAX_EMPIRES ? `Maximum ${MAX_EMPIRES} empires reached — inspect a Capital to unify empires into a Provincial Federation and free a slot.` : "Place Capital on land (not sea/lake)."));
+  }
+  if (f.statusMsg) setStatus(f.statusMsg);
+
+  const now = performance.now();
+  if (f.statusMsg || f.actionResult || now - state.lastTelemetryMs >= 180) {
+    state.lastTelemetryMs = now;
+    if (!document.getElementById("inline-rename-wrap")) {
+      updateTelemetry();
+      if (state.areaCard) renderAreaInfoCard();
+    } else {
+      renderChronicle();
+    }
+    if (state.explorer.open) renderExplorer();
+  }
+}
+
+function buildRegionApiUrl(lat, lon, mapStyle) {
+  const isWhole = state.offscreenMult === "whole";
+  const isOneKm = state.offscreenMult === "1km";
+  const simSize = isWhole ? 768 : isOneKm ? 768 : Math.min(1024, Math.max(512, Math.round(state.simSpanKm)));
+  const mapPx = isWhole ? 2880 : 2048;
+  const maxPerKind = isWhole ? 22 : isOneKm ? 12 : state.offscreenMult >= 8 ? 18 : state.offscreenMult >= 4 ? 14 : 10;
+  const regPart = state.regionId && state.regionId !== "world"
+    ? `&region=${encodeURIComponent(state.regionId)}&rx=${state.center.rx}&ry=${state.center.ry}`
+    : "";
+  const wholePart = isWhole ? "&whole_map=1" : "";
+  return `/api/worlds/${encodeURIComponent(state.worldId)}/empire-region?lat=${lat}&lon=${lon}&span_km=${state.simSpanKm}&size=${simSize}&map_px=${mapPx}&max_per_kind=${maxPerKind}&map_style=${encodeURIComponent(mapStyle)}${regPart}${wholePart}`;
+}
+
+async function refreshMapStyleOnly() {
+  if (!state.worldId || !state.sim) return;
+  const style = state.mapStyle;
+  const styleSeq = ++state.mapStyleSeq;
+  const regionSeq = state.loadSeq;
+  if (style === "none") {
+    state.mapImage = null;
+    state.backdropImage = null;
+    setStatus("Switched base map to Sim Terrain Grid (civilizations & Chronicle preserved).");
+    return;
+  }
+  const cached = state.mapImageCache.get(style);
+  if (cached) {
+    state.mapImage = cached.mapImage;
+    state.backdropImage = cached.backdropImage;
+    setStatus(`Switched base map to ${style} (civilizations & Chronicle preserved).`);
+    return;
+  }
+  setStatus(`Loading ${style} map layer (preserving active simulation)...`);
+  try {
+    const url = buildRegionApiUrl(state.center.lat, state.center.lon, style);
+    const payload = await fetchJson(url);
+    if (styleSeq !== state.mapStyleSeq || regionSeq !== state.loadSeq) return;
+    const entry = { mapImage: null, backdropImage: null };
+    const loads = [];
+    if (payload.map_image_data_url) {
+      loads.push(new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => { entry.mapImage = img; resolve(); };
+        img.onerror = resolve;
+        img.src = payload.map_image_data_url;
+      }));
+    }
+    if (payload.backdrop_image_data_url) {
+      loads.push(new Promise((resolve) => {
+        const bimg = new Image();
+        bimg.onload = () => { entry.backdropImage = bimg; resolve(); };
+        bimg.onerror = resolve;
+        bimg.src = payload.backdrop_image_data_url;
+      }));
+    }
+    await Promise.all(loads);
+    if (styleSeq !== state.mapStyleSeq || regionSeq !== state.loadSeq) return;
+    state.mapImageCache.set(style, entry);
+    state.mapImage = entry.mapImage;
+    state.backdropImage = entry.backdropImage;
+    setStatus(`Switched base map to ${style} (civilizations & Chronicle preserved).`);
+  } catch (err) {
+    setStatus(`Failed to load ${style} layer: ${err.message}`);
+  }
+}
+
+async function loadRegion(lat, lon, rx = null, ry = null) {
+  const seq = ++state.loadSeq;
+  state.mapStyleSeq++;
+  state.mapImageCache.clear();
+  state.center = { lat, lon, rx: rx ?? state.center.rx ?? 0.5, ry: ry ?? state.center.ry ?? 0.5 };
+  const isWhole = state.offscreenMult === "whole";
+  const isOneKm = state.offscreenMult === "1km";
+  state.simSpanKm = isWhole ? 40000 : isOneKm ? 768 : Math.min(14000, state.spanKm * state.offscreenMult);
+  // Automatically lock to exact 1.0 km/cell whenever simSpanKm <= 1024 km (or in 1km mode)
+  const simSize = isWhole ? 768 : isOneKm ? 768 : Math.min(1024, Math.max(512, Math.round(state.simSpanKm)));
+  const domEl = $("sim-domain-readout");
+  if (domEl) {
+    domEl.textContent = isWhole
+      ? "Simulated area: Whole Map"
+      : isOneKm
+        ? "Simulated area: 768 km (1.0 km/cell)"
+        : `Simulated area: ${state.simSpanKm.toLocaleString()} km (${(state.simSpanKm / simSize).toFixed(2)} km/cell)`;
+  }
+  drawMinimap();
+  setStatus(isWhole ? "Loading Whole Map simulation..." : `Cropping ${state.simSpanKm.toLocaleString()} km (${simSize}×${simSize})...`);
+  const url = buildRegionApiUrl(lat, lon, state.mapStyle);
+  const payload = await fetchJson(url);
+  if (seq !== state.loadSeq) return; // drop stale response if slider moved again
+
+  resizeCanvas();
+  state.sim = new EmpireSlimeSim(payload);
+  state.sim.setBoundShape(state.boundShape);
+  state.sim.setTechMode($("tech-select")?.value || "auto");
+  state.rivers = Array.isArray(payload.rivers) ? payload.rivers : [];
+  state.penaltyCanvas = null;
+  state.penaltyDirty = false;
+  state.roadsCanvas = null;
+  state.roadSegments = null;
+  state.canUndo = false;
+  state.canRedo = false;
+  updateUndoButtons();
+  state.simRectNorm = payload.sim_rect_norm || null;
+  state.selectedTown = null;
+  state.selectedNode = null;
+  state.selectedPoi = null;
+  closeAreaInfoCard();
+  state.mapImage = null;
+  state.backdropImage = null;
+  const initStyle = state.mapStyle;
+  const initCacheEntry = { mapImage: null, backdropImage: null };
+  if (payload.map_image_data_url) {
+    const img = new Image();
+    img.onload = () => {
+      if (seq === state.loadSeq) {
+        initCacheEntry.mapImage = img;
+        if (initStyle !== "none") state.mapImageCache.set(initStyle, initCacheEntry);
+        if (state.mapStyle === initStyle) state.mapImage = img;
+      }
+    };
+    img.src = payload.map_image_data_url;
+  }
+  if (payload.backdrop_image_data_url) {
+    const bimg = new Image();
+    bimg.onload = () => {
+      if (seq === state.loadSeq) {
+        initCacheEntry.backdropImage = bimg;
+        if (initStyle !== "none") state.mapImageCache.set(initStyle, initCacheEntry);
+        if (state.mapStyle === initStyle) state.backdropImage = bimg;
+      }
+    };
+    bimg.src = payload.backdrop_image_data_url;
+  }
+  if (state.pendingSavedView && Number.isFinite(state.pendingSavedView.zoom)) {
+    state.view.zoom = state.pendingSavedView.zoom;
+    state.view.panX = Number(state.pendingSavedView.panX) || 0;
+    state.view.panY = Number(state.pendingSavedView.panY) || 0;
+    state.pendingSavedView = null;
+    clampPan();
+  } else {
+    const initZoom = (isWhole || isOneKm) ? 1.0 : Math.max(1.0, Math.min(16.0, state.simSpanKm / Math.max(100, state.spanKm)));
+    setCenteredZoom(initZoom);
+  }
+  savePrefsSoon();
+  resetEmpireRunJournal();
+  postWorker({
+    type: "init",
+    regionPayload: payload,
+    rivers: state.rivers,
+    boundShape: state.boundShape,
+    techMode: $("tech-select")?.value || "auto",
+    pressureConfig: readPressureConfigFromUI(),
+    wantPheromone: Boolean(state.layers.pheromone),
+    running: Boolean(state.running),
+    speed: Number(state.speed) || 0.4,
+  });
+  buildTerrainCache(state.sim);
+  buildAreaResourceCaches(state.sim);
+  updatePriorVaultsBanner();
+  renderInspector(null);
+  updateTelemetry();
+  if (state.explorer.open) renderExplorer();
+  setStatus(`Ready (${payload.span_km.toLocaleString()} km · ${payload.cell_km.toFixed(2)} km/cell · ${payload.nodes.length} deposits). Drag to pan, scroll to zoom.`);
+}
+
+function buildTerrainCache(sim) {
+  const c = document.createElement("canvas");
+  c.width = sim.W;
+  c.height = sim.H;
+  const ctx = c.getContext("2d");
+  const img = ctx.createImageData(sim.W, sim.H);
+  const W = sim.W;
+  const H = sim.H;
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      const o = i * 4;
+      const wv = sim.water[i];
+      if (wv === 4) {
+        img.data[o] = 18;
+        img.data[o + 1] = 38;
+        img.data[o + 2] = 62;
+      } else if (wv === 3) {
+        img.data[o] = 28;
+        img.data[o + 1] = 66;
+        img.data[o + 2] = 96;
+      } else if (wv === 2 || wv === 1) {
+        img.data[o] = 44;
+        img.data[o + 1] = 104;
+        img.data[o + 2] = 148;
+      } else {
+        // Simple NW hillshade + biome tint
+        const e = sim.elevation[i];
+        const ex = x < W - 1 ? sim.elevation[i + 1] - e : 0;
+        const ey = y < H - 1 ? sim.elevation[i + W] - e : 0;
+        const shade = Math.max(0.55, Math.min(1.35, 1.0 - (ex + ey) * 0.0012));
+        const food = sim.food[i] / 255;
+        const timb = sim.timber[i] / 255;
+        const elevN = Math.max(0, Math.min(1, e / 3200));
+
+        let r = 68 - timb * 18 + elevN * 95;
+        let g = 82 + food * 28 - elevN * 10 + elevN * 75;
+        let b = 56 - food * 10 + elevN * 88;
+        if (e > 2600) {
+          r += 35; g += 35; b += 40;
+        }
+        img.data[o] = Math.max(0, Math.min(255, Math.round(r * shade)));
+        img.data[o + 1] = Math.max(0, Math.min(255, Math.round(g * shade)));
+        img.data[o + 2] = Math.max(0, Math.min(255, Math.round(b * shade)));
+      }
+      img.data[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  state.terrainCanvas = c;
+}
+
+function buildAreaResourceCaches(sim) {
+  const makeGraphOverlay = (fn) => {
+    const c = document.createElement("canvas");
+    c.width = sim.GX;
+    c.height = sim.GY;
+    const ctx = c.getContext("2d");
+    const img = ctx.createImageData(sim.GX, sim.GY);
+    fn(img.data);
+    ctx.putImageData(img, 0, 0);
+    return c;
+  };
+  const len = sim.GX * sim.GY;
+
+  // 1. Farmland / Fertile Plains (live gFood >= 0.26)
+  state.farmlandCanvas = makeGraphOverlay((d) => {
+    for (let i = 0; i < len; i++) {
+      if (sim.gWater[i] >= 3) continue;
+      const v = sim.gFood[i];
+      if (v < 0.26) continue;
+      const t = Math.min(1, (v - 0.26) / 0.74);
+      const o = i * 4;
+      d[o] = Math.round(188 + t * 32);
+      d[o + 1] = Math.round(218 + t * 22);
+      d[o + 2] = 88;
+      d[o + 3] = Math.round(40 + t * 70);
+    }
+  });
+
+  // 2. Forests (live gTimber >= 0.35 — visibly clears under logging & regrows over decades!)
+  state.forestCanvas = makeGraphOverlay((d) => {
+    for (let i = 0; i < len; i++) {
+      if (sim.gWater[i] >= 3) continue;
+      const v = sim.gTimber[i];
+      if (v < 0.35) continue;
+      const t = Math.min(1, (v - 0.35) / 0.65);
+      const o = i * 4;
+      d[o] = 34;
+      d[o + 1] = Math.round(138 + t * 48);
+      d[o + 2] = 76;
+      d[o + 3] = Math.round(48 + t * 78);
+    }
+  });
+
+  // 3. Coastal Fisheries (live gFish >= 0.30)
+  state.fisheriesCanvas = makeGraphOverlay((d) => {
+    for (let i = 0; i < len; i++) {
+      if (sim.gWater[i] !== 4) continue;
+      const v = sim.gFish[i];
+      if (v < 0.30) continue;
+      const t = Math.min(1, (v - 0.30) / 0.70);
+      const o = i * 4;
+      d[o] = 64;
+      d[o + 1] = Math.round(196 + t * 38);
+      d[o + 2] = 240;
+      d[o + 3] = Math.round(42 + t * 72);
+    }
+  });
+
+  // 4. Dangerous Wilderness (live gWilderness >= 0.35 — slowly tamed along active roads)
+  state.wildernessCanvas = makeGraphOverlay((d) => {
+    if (!sim.gWilderness) return;
+    for (let i = 0; i < len; i++) {
+      if (sim.gWater[i] >= 3) continue;
+      const v = sim.gWilderness[i];
+      if (v < 0.35) continue;
+      const t = Math.min(1, (v - 0.35) / 0.65);
+      const o = i * 4;
+      d[o] = 175;
+      d[o + 1] = 56;
+      d[o + 2] = 42;
+      d[o + 3] = Math.round(22 + t * 62);
+    }
+  });
+  sim.areaResourcesDirty = false;
+}
+
+function fitScale() {
+  const sim = state.sim;
+  if (!sim) return 1.0;
+  return Math.min((mainCanvas.width - 16) / sim.W, (mainCanvas.height - 16) / sim.H);
+}
+
+function effectiveScale() {
+  return fitScale() * state.view.zoom;
+}
+
+function clampPan() {
+  const sim = state.sim;
+  if (!sim) return;
+  const cw = mainCanvas.width;
+  const ch = mainCanvas.height;
+  const s = effectiveScale();
+
+  // Compute full visual canvas bounds (independent of the active sim box when backdrop exists)
+  let minWorldX = 0;
+  let maxWorldX = sim.W;
+  let minWorldY = 0;
+  let maxWorldY = sim.H;
+  if (state.backdropImage && state.simRectNorm) {
+    const rn = state.simRectNorm;
+    const sw = Math.max(1e-4, rn.x1 - rn.x0);
+    const sh = Math.max(1e-4, rn.y1 - rn.y0);
+    const fullW = sim.W / sw;
+    const fullH = sim.H / sh;
+    minWorldX = -rn.x0 * fullW;
+    maxWorldX = minWorldX + fullW;
+    minWorldY = -rn.y0 * fullH;
+    maxWorldY = minWorldY + fullH;
+  }
+
+  const drawW = (maxWorldX - minWorldX) * s;
+  const drawH = (maxWorldY - minWorldY) * s;
+  if (drawW <= cw) {
+    const padX = cw * 0.25;
+    const centerX = (cw - drawW) * 0.5 - minWorldX * s;
+    state.view.panX = Math.max(centerX - padX, Math.min(centerX + padX, state.view.panX));
+  } else {
+    const minPanX = cw - maxWorldX * s;
+    const maxPanX = -minWorldX * s;
+    state.view.panX = Math.max(minPanX, Math.min(maxPanX, state.view.panX));
+  }
+  if (drawH <= ch) {
+    const padY = ch * 0.25;
+    const centerY = (ch - drawH) * 0.5 - minWorldY * s;
+    state.view.panY = Math.max(centerY - padY, Math.min(centerY + padY, state.view.panY));
+  } else {
+    const minPanY = ch - maxWorldY * s;
+    const maxPanY = -minWorldY * s;
+    state.view.panY = Math.max(minPanY, Math.min(maxPanY, state.view.panY));
+  }
+
+  const el = $("zoom-readout");
+  if (el) el.textContent = `${Math.round(state.view.zoom * 100)}%`;
+  savePrefsSoon();
+}
+
+function maxZoom() {
+  if (state.offscreenMult === "whole") return 24.0;
+  if (state.offscreenMult === "1km") return 16.0;
+  return Math.max(12.0, (Number(state.offscreenMult) || 2) * 4.0);
+}
+
+function minZoom() {
+  if (state.backdropImage && state.simRectNorm) {
+    const rn = state.simRectNorm;
+    return Math.max(0.15, Math.min(1.0, Math.min(rn.x1 - rn.x0, rn.y1 - rn.y0)));
+  }
+  return 1.0;
+}
+
+function setCenteredZoom(z) {
+  state.cameraAnim = null;
+  const sim = state.sim;
+  const cw = mainCanvas.width;
+  const ch = mainCanvas.height;
+  state.view.zoom = Math.max(minZoom(), Math.min(maxZoom(), Number(z) || 1.0));
+  if (sim) {
+    const s = effectiveScale();
+    state.view.panX = (cw - sim.W * s) * 0.5;
+    state.view.panY = (ch - sim.H * s) * 0.5;
+  }
+  clampPan();
+}
+
+function zoomAt(factor, canvasX, canvasY) {
+  state.cameraAnim = null;
+  const v = state.view;
+  const next = Math.max(minZoom(), Math.min(maxZoom(), v.zoom * factor));
+  const ratio = next / v.zoom;
+  v.panX = canvasX - (canvasX - v.panX) * ratio;
+  v.panY = canvasY - (canvasY - v.panY) * ratio;
+  v.zoom = next;
+  clampPan();
+}
+
+function focusCameraOn(px, py, targetZoom = null, offsetForCard = false) {
+  const sim = state.sim;
+  if (!sim) return;
+  const z = Math.max(minZoom(), Math.min(maxZoom(), targetZoom != null ? targetZoom : state.view.zoom));
+  const s = fitScale() * z;
+  const cw = mainCanvas.width;
+  const ch = mainCanvas.height;
+  const anchorX = (offsetForCard && cw >= 580) ? (354 + cw) * 0.5 : cw * 0.5;
+  const anchorY = ch * 0.5;
+  state.cameraAnim = {
+    startMs: performance.now(),
+    durMs: 260,
+    z0: state.view.zoom,
+    px0: state.view.panX,
+    py0: state.view.panY,
+    z1: z,
+    px1: anchorX - px * s,
+    py1: anchorY - py * s,
+  };
+}
+
+function stepCameraAnim() {
+  const a = state.cameraAnim;
+  if (!a || !state.sim) return;
+  const t = Math.min(1, Math.max(0, (performance.now() - a.startMs) / a.durMs));
+  const e = 1 - Math.pow(1 - t, 3);
+  state.view.zoom = a.z0 + (a.z1 - a.z0) * e;
+  state.view.panX = a.px0 + (a.px1 - a.px0) * e;
+  state.view.panY = a.py0 + (a.py1 - a.py0) * e;
+  clampPan();
+  if (t >= 1) state.cameraAnim = null;
+}
+
+function resetView() {
+  setCenteredZoom(1.0);
+}
+
+function screenToSim(clientX, clientY) {
+  const rect = mainCanvas.getBoundingClientRect();
+  const cx = ((clientX - rect.left) / rect.width) * mainCanvas.width;
+  const cy = ((clientY - rect.top) / rect.height) * mainCanvas.height;
+  const s = effectiveScale();
+  return {
+    px: (cx - state.view.panX) / s,
+    py: (cy - state.view.panY) / s,
+  };
+}
+
+function render() {
+  const sim = state.sim;
+  if (!sim || !state.terrainCanvas) return;
+
+  const cw = mainCanvas.width;
+  const ch = mainCanvas.height;
+  const s = effectiveScale();
+  // Keep UI strokes, dots & badges legible in screen pixels at any zoom
+  const pxUnit = 1 / s;
+  const uiScale = pxUnit * Math.pow(state.view.zoom, 0.25);
+
+  mainCtx.setTransform(1, 0, 0, 1, 0, 0);
+  mainCtx.clearRect(0, 0, cw, ch);
+  mainCtx.save();
+  mainCtx.translate(state.view.panX, state.view.panY);
+  mainCtx.scale(s, s);
+
+  mainCtx.imageSmoothingEnabled = true;
+  // Seamless full-map backdrop extending beyond the active simulation box
+  if (state.mapStyle !== "none" && state.backdropImage && state.simRectNorm) {
+    const rn = state.simRectNorm;
+    const sw = Math.max(1e-4, rn.x1 - rn.x0);
+    const sh = Math.max(1e-4, rn.y1 - rn.y0);
+    const fullW = sim.W / sw;
+    const fullH = sim.H / sh;
+    mainCtx.save();
+    mainCtx.globalAlpha = 0.52;
+    mainCtx.drawImage(state.backdropImage, -rn.x0 * fullW, -rn.y0 * fullH, fullW, fullH);
+    mainCtx.restore();
+  }
+
+  const isCircle = state.boundShape === "circle" && state.offscreenMult !== "whole";
+  if (isCircle) {
+    mainCtx.save();
+    mainCtx.beginPath();
+    mainCtx.arc(sim.W * 0.5, sim.H * 0.5, Math.min(sim.W, sim.H) * 0.5, 0, Math.PI * 2);
+    mainCtx.clip();
+  }
+
+  if (state.mapStyle !== "none" && state.mapImage) {
+    mainCtx.drawImage(state.mapImage, 0, 0, sim.W, sim.H);
+  } else {
+    mainCtx.drawImage(state.terrainCanvas, 0, 0, sim.W, sim.H);
+  }
+
+  // Translucent continuous area-resource overlays (refresh live as forests clear & farmland expands)
+  if (sim.areaResourcesDirty) {
+    buildAreaResourceCaches(sim);
+  }
+  if (state.layers.farmland && state.farmlandCanvas) {
+    mainCtx.drawImage(state.farmlandCanvas, 0, 0, sim.W, sim.H);
+  }
+  if (state.layers.forests && state.forestCanvas) {
+    mainCtx.drawImage(state.forestCanvas, 0, 0, sim.W, sim.H);
+  }
+  if (state.layers.fisheries && state.fisheriesCanvas) {
+    mainCtx.drawImage(state.fisheriesCanvas, 0, 0, sim.W, sim.H);
+  }
+  if (state.layers.pressures && state.wildernessCanvas && sim.pressureConfig?.wilderness && sim.pressureConfig?.intensity !== "off") {
+    mainCtx.drawImage(state.wildernessCanvas, 0, 0, sim.W, sim.H);
+  }
+
+  // Painted Difficult Terrain multiplicative friction overlay
+  if (state.penaltyDirty) {
+    if (!state.penaltyCanvas || state.penaltyCanvas.width !== sim.W || state.penaltyCanvas.height !== sim.H) {
+      state.penaltyCanvas = document.createElement("canvas");
+      state.penaltyCanvas.width = sim.W;
+      state.penaltyCanvas.height = sim.H;
+    }
+    const pctx = state.penaltyCanvas.getContext("2d");
+    const img = pctx.createImageData(sim.W, sim.H);
+    const d = img.data;
+    const pen = sim.terrainPenalty;
+    for (let i = 0; i < pen.length; i++) {
+      const v = pen[i];
+      if (v <= 1.05) continue;
+      const o = i * 4;
+      if (v >= 14) {
+        d[o] = 130; d[o + 1] = 22; d[o + 2] = 95; d[o + 3] = 145; // impassable violet-crimson
+      } else if (v >= 6) {
+        d[o] = 220; d[o + 1] = 45; d[o + 2] = 68; d[o + 3] = 125; // hostile crimson
+      } else if (v >= 3.2) {
+        d[o] = 225; d[o + 1] = 115; d[o + 2] = 40; d[o + 3] = 105; // mire orange
+      } else {
+        d[o] = 195; d[o + 1] = 175; d[o + 2] = 52; d[o + 3] = 88; // rough amber
+      }
+    }
+    pctx.putImageData(img, 0, 0);
+    state.penaltyDirty = false;
+  }
+  if (state.penaltyCanvas) {
+    mainCtx.drawImage(state.penaltyCanvas, 0, 0, sim.W, sim.H);
+  }
+
+  if (isCircle) mainCtx.restore();
+
+  // Subtle boundary frame + draggable handles (square corners or circle cardinal points)
+  if (state.backdropImage && state.simRectNorm) {
+    mainCtx.save();
+    mainCtx.strokeStyle = "rgba(240, 180, 76, 0.85)";
+    mainCtx.lineWidth = 1.6 * uiScale;
+    mainCtx.setLineDash([8 * uiScale, 5 * uiScale]);
+    if (isCircle) {
+      mainCtx.beginPath();
+      mainCtx.arc(sim.W * 0.5, sim.H * 0.5, Math.min(sim.W, sim.H) * 0.5, 0, Math.PI * 2);
+      mainCtx.stroke();
+    } else {
+      mainCtx.strokeRect(0, 0, sim.W, sim.H);
+    }
+    mainCtx.setLineDash([]);
+
+    const hs = 6.5 * uiScale;
+    const handles = isCircle
+      ? [
+          [sim.W * 0.5, 0],
+          [sim.W, sim.H * 0.5],
+          [sim.W * 0.5, sim.H],
+          [0, sim.H * 0.5],
+        ]
+      : [
+          [0, 0],
+          [sim.W, 0],
+          [sim.W, sim.H],
+          [0, sim.H],
+        ];
+    for (const [cx, cy] of handles) {
+      mainCtx.fillStyle = "#f0b44c";
+      mainCtx.fillRect(cx - hs, cy - hs, hs * 2, hs * 2);
+      mainCtx.strokeStyle = "#0b0e14";
+      mainCtx.lineWidth = 1.4 * uiScale;
+      mainCtx.strokeRect(cx - hs, cy - hs, hs * 2, hs * 2);
+    }
+
+    // Dedicated gold origin-move handle centered just above the top rim (never collides with center Capital)
+    const mhX = sim.W * 0.5;
+    const mhY = -18 * uiScale;
+    const mr = 9.5 * uiScale;
+    mainCtx.beginPath();
+    mainCtx.arc(mhX, mhY, mr, 0, Math.PI * 2);
+    mainCtx.fillStyle = "#f0b44c";
+    mainCtx.fill();
+    mainCtx.strokeStyle = "#0b0e14";
+    mainCtx.lineWidth = 1.5 * uiScale;
+    mainCtx.stroke();
+    mainCtx.font = `bold ${(11 * uiScale).toFixed(2)}px sans-serif`;
+    mainCtx.fillStyle = "#0b0e14";
+    mainCtx.textAlign = "center";
+    mainCtx.textBaseline = "middle";
+    mainCtx.fillText("✥", mhX, mhY);
+    mainCtx.textBaseline = "alphabetic";
+
+    // Live preview shape while dragging a resize or origin-move handle
+    if (state.boxResize) {
+      const b = state.boxResize;
+      const bw = b.x1 - b.x0;
+      const bh = b.y1 - b.y0;
+      const mx = 0.5 * (b.x0 + b.x1);
+      const my = 0.5 * (b.y0 + b.y1);
+      mainCtx.strokeStyle = "#ffffff";
+      mainCtx.lineWidth = 2.0 * uiScale;
+      mainCtx.setLineDash([6 * uiScale, 4 * uiScale]);
+      if (isCircle) {
+        mainCtx.beginPath();
+        mainCtx.arc(mx, my, Math.max(bw, bh) * 0.5, 0, Math.PI * 2);
+        mainCtx.stroke();
+      } else {
+        mainCtx.strokeRect(b.x0, b.y0, bw, bh);
+      }
+      mainCtx.setLineDash([]);
+      // Center origin crosshair
+      mainCtx.beginPath();
+      mainCtx.moveTo(mx - 8 * uiScale, my);
+      mainCtx.lineTo(mx + 8 * uiScale, my);
+      mainCtx.moveTo(mx, my - 8 * uiScale);
+      mainCtx.lineTo(mx, my + 8 * uiScale);
+      mainCtx.stroke();
+
+      const kmPreview = Math.round(Math.max(bw, bh) * sim.cellKm);
+      mainCtx.font = `bold ${(11 * uiScale).toFixed(2)}px monospace`;
+      mainCtx.fillStyle = "#ffffff";
+      mainCtx.textAlign = "left";
+      mainCtx.fillText(
+        b.corner === "move" ? `Move Origin (${kmPreview.toLocaleString()} km)` : `${kmPreview.toLocaleString()} km`,
+        b.x0 + 6 * uiScale,
+        b.y0 - 6 * uiScale,
+      );
+    }
+    mainCtx.restore();
+  }
+
+  // 0. Crisp Vector Rivers (CartoVox reaches.npz quadratic Bézier splines)
+  if (state.rivers.length > 0) {
+    mainCtx.lineCap = "round";
+    mainCtx.lineJoin = "round";
+    for (const rv of state.rivers) {
+      const pts = rv.pts;
+      if (!pts || pts.length < 2) continue;
+      const wBase = Math.min(3.4, 0.55 + Math.log1p(Math.max(0, rv.q)) * 0.34);
+      mainCtx.beginPath();
+      mainCtx.moveTo(pts[0][0], pts[0][1]);
+      if (pts.length === 2) {
+        mainCtx.lineTo(pts[1][0], pts[1][1]);
+      } else {
+        for (let k = 1; k < pts.length - 1; k++) {
+          const mx = 0.5 * (pts[k][0] + pts[k + 1][0]);
+          const my = 0.5 * (pts[k][1] + pts[k + 1][1]);
+          mainCtx.quadraticCurveTo(pts[k][0], pts[k][1], mx, my);
+        }
+        mainCtx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+      }
+      // Subtle dark bank casing + crisp river blue stroke
+      mainCtx.strokeStyle = "rgba(18, 42, 68, 0.45)";
+      mainCtx.lineWidth = (wBase + 0.8) * uiScale;
+      mainCtx.stroke();
+      mainCtx.strokeStyle = rv === state.drawingRiver ? "#72efdd" : "#3a86b8";
+      mainCtx.lineWidth = wBase * uiScale;
+      mainCtx.stroke();
+
+      // Show draggable river vertex handles when Tinker Mode -> Rivers is active
+      if (state.tinkerMode && state.tinkerSub === "rivers") {
+        const vr = 3.6 * uiScale;
+        for (let k = 0; k < pts.length; k++) {
+          const isDrag = state.draggingRiverPts && state.draggingRiverPts.some((d) => d.rv === rv && d.idx === k);
+          mainCtx.beginPath();
+          mainCtx.arc(pts[k][0], pts[k][1], isDrag ? vr * 1.4 : vr, 0, Math.PI * 2);
+          mainCtx.fillStyle = isDrag ? "#ffffff" : "#72efdd";
+          mainCtx.fill();
+          mainCtx.strokeStyle = "#0b0e14";
+          mainCtx.lineWidth = 1.0 * uiScale;
+          mainCtx.stroke();
+        }
+      }
+    }
+    // Magnetic confluence snap ring preview
+    if (state.riverSnapTarget) {
+      const st = state.riverSnapTarget;
+      mainCtx.beginPath();
+      mainCtx.arc(st.x, st.y, 8.5 * uiScale, 0, Math.PI * 2);
+      mainCtx.strokeStyle = "#ffffff";
+      mainCtx.lineWidth = 2.0 * uiScale;
+      mainCtx.stroke();
+    }
+  }
+
+  // 1. Pheromone Scout Tendrils (reuse cached offscreen canvas for 60fps at 1024x256 / 768x768)
+  if (state.layers.pheromone && sim.empires.length > 0) {
+    if (!state.pheromoneCanvas || state.pheromoneCanvas.width !== sim.W || state.pheromoneCanvas.height !== sim.H) {
+      state.pheromoneCanvas = document.createElement("canvas");
+      state.pheromoneCanvas.width = sim.W;
+      state.pheromoneCanvas.height = sim.H;
+      state.pheromoneCtx = state.pheromoneCanvas.getContext("2d");
+      state.pheromoneImg = state.pheromoneCtx.createImageData(sim.W, sim.H);
+    }
+    const img = state.pheromoneImg;
+    const data = img.data;
+    data.fill(0);
+    const len = sim.W * sim.H;
+    for (let i = 0; i < len; i++) {
+      let best = 0;
+      let bestEmp = null;
+      for (const emp of sim.empires) {
+        if (!emp.pheromone) continue;
+        const v = emp.pheromone[i];
+        if (v > best) {
+          best = v;
+          bestEmp = emp;
+        }
+      }
+      if (best > 0.04 && bestEmp) {
+        const o = i * 4;
+        data[o] = bestEmp.rgb[0];
+        data[o + 1] = bestEmp.rgb[1];
+        data[o + 2] = bestEmp.rgb[2];
+        data[o + 3] = Math.min(210, Math.round(Math.pow(best, 0.72) * 215));
+      }
+    }
+    state.pheromoneCtx.putImageData(img, 0, 0);
+    mainCtx.save();
+    mainCtx.globalCompositeOperation = "screen";
+    mainCtx.drawImage(state.pheromoneCanvas, 0, 0, sim.W, sim.H);
+    mainCtx.restore();
+  }
+
+  // 2. Resource Deposit Halos (8 distinct resource families)
+  if (state.layers.resources) {
+    const resColors = {
+      food: "#80ed99",
+      fish: "#4cc9f0",
+      timber: "#40916c",
+      salt: "#e9ecef",
+      metal: "#e07a5f",
+      coal: "#495057",
+      oil: "#9d4edd",
+      precious: "#ffd166",
+    };
+    for (const n of sim.nodes) {
+      const depleted = !n.renewable && n.reserve <= 1;
+      const isSelNode = state.selectedNode && state.selectedNode.id === n.id;
+      mainCtx.beginPath();
+      mainCtx.arc(n.x, n.y, ((depleted ? 3 : 4.5) + (isSelNode ? 2.5 : 0)) * uiScale, 0, Math.PI * 2);
+      mainCtx.fillStyle = depleted ? "#555" : (resColors[n.kind] || "#fff");
+      mainCtx.fill();
+      mainCtx.strokeStyle = isSelNode ? "#ffffff" : (n.kind === "coal" ? "#dee2e6" : "rgba(10,12,16,0.9)");
+      mainCtx.lineWidth = (isSelNode ? 2.4 : 1.2) * uiScale;
+      mainCtx.stroke();
+    }
+  }
+
+  // 3. Roads & Trade Routes (cached offscreen layer rebuilt only on worker frames)
+  if (state.layers.trunks && state.roadsCanvas) {
+    mainCtx.drawImage(state.roadsCanvas, 0, 0, sim.W, sim.H);
+  }
+
+  // 4. Abandoned Town Carcasses (Ruins) + Emergent Settlement Archetype Badges
+  if (state.layers.towns && sim.ruins && sim.ruins.length > 0) {
+    const rs = 5.5 * uiScale;
+    mainCtx.save();
+    mainCtx.setLineDash([2.5 * uiScale, 2.0 * uiScale]);
+    for (const r of sim.ruins) {
+      mainCtx.beginPath();
+      mainCtx.moveTo(r.x, r.y - rs);
+      mainCtx.lineTo(r.x + rs, r.y);
+      mainCtx.lineTo(r.x, r.y + rs);
+      mainCtx.lineTo(r.x - rs, r.y);
+      mainCtx.closePath();
+      mainCtx.fillStyle = "rgba(22, 26, 33, 0.72)";
+      mainCtx.fill();
+      mainCtx.lineWidth = 1.4 * uiScale;
+      mainCtx.strokeStyle = "#9aa3ad";
+      mainCtx.stroke();
+    }
+    mainCtx.setLineDash([]);
+    mainCtx.font = `bold ${(8.0 * uiScale).toFixed(2)}px monospace`;
+    mainCtx.fillStyle = "#b0b8c2";
+    mainCtx.textAlign = "center";
+    for (const r of sim.ruins) {
+      mainCtx.fillText("RUIN", r.x, r.y - rs - 2.5 * uiScale);
+    }
+    mainCtx.restore();
+  }
+
+  // 4b. Active Environmental Pressures & Wars Overlay
+  if (state.layers.pressures && sim.pressures && sim.pressureConfig?.intensity !== "off") {
+    const pulse = 1 + 0.14 * Math.sin(performance.now() * 0.007);
+    mainCtx.save();
+    for (const d of sim.pressures.droughts) {
+      mainCtx.beginPath();
+      mainCtx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      mainCtx.fillStyle = "rgba(244, 162, 97, 0.14)";
+      mainCtx.fill();
+      mainCtx.setLineDash([5 * uiScale, 4 * uiScale]);
+      mainCtx.strokeStyle = "rgba(244, 162, 97, 0.85)";
+      mainCtx.lineWidth = 1.6 * uiScale;
+      mainCtx.stroke();
+      mainCtx.setLineDash([]);
+      mainCtx.font = `bold ${(9 * uiScale).toFixed(2)}px monospace`;
+      mainCtx.fillStyle = "#f4a261";
+      mainCtx.textAlign = "center";
+      mainCtx.fillText("DROUGHT", d.x, d.y - d.r - 3 * uiScale);
+    }
+    for (const w of sim.pressures.wars) {
+      const col = w.kind === "civil" ? "#ff758f" : w.kind === "bandit" ? "#f4a261" : "#ef476f";
+      const lbl = w.kind === "civil" ? "CIVIL WAR" : w.kind === "bandit" ? "BANDITS" : "WAR";
+      mainCtx.beginPath();
+      mainCtx.arc(w.x, w.y, w.r * pulse, 0, Math.PI * 2);
+      mainCtx.fillStyle = "rgba(239, 71, 111, 0.14)";
+      mainCtx.fill();
+      mainCtx.setLineDash([4 * uiScale, 3 * uiScale]);
+      mainCtx.strokeStyle = col;
+      mainCtx.lineWidth = 1.8 * uiScale;
+      mainCtx.stroke();
+      mainCtx.setLineDash([]);
+      mainCtx.font = `bold ${(9.5 * uiScale).toFixed(2)}px monospace`;
+      mainCtx.fillStyle = col;
+      mainCtx.textAlign = "center";
+      mainCtx.fillText(lbl, w.x, w.y - w.r - 3 * uiScale);
+    }
+    for (const pl of sim.pressures.plagues) {
+      mainCtx.beginPath();
+      mainCtx.arc(pl.x, pl.y, 13 * uiScale * pulse, 0, Math.PI * 2);
+      mainCtx.fillStyle = "rgba(155, 229, 100, 0.16)";
+      mainCtx.fill();
+      mainCtx.strokeStyle = "#a7c957";
+      mainCtx.lineWidth = 1.9 * uiScale;
+      mainCtx.stroke();
+      mainCtx.font = `bold ${(8.5 * uiScale).toFixed(2)}px monospace`;
+      mainCtx.fillStyle = "#c9e265";
+      mainCtx.textAlign = "center";
+      mainCtx.fillText("PLAGUE", pl.x, pl.y + 18 * uiScale);
+    }
+    for (const ds of sim.pressures.disasters) {
+      mainCtx.beginPath();
+      mainCtx.arc(ds.x, ds.y, ds.r * pulse, 0, Math.PI * 2);
+      mainCtx.strokeStyle = "#ff9f1c";
+      mainCtx.lineWidth = 2.0 * uiScale;
+      mainCtx.stroke();
+      mainCtx.font = `bold ${(9 * uiScale).toFixed(2)}px monospace`;
+      mainCtx.fillStyle = "#ffbf69";
+      mainCtx.textAlign = "center";
+      mainCtx.fillText(String(ds.subKind || "DISASTER").toUpperCase(), ds.x, ds.y - ds.r - 3 * uiScale);
+    }
+    if (sim.armies && sim.armies.length > 0) {
+      for (const a of sim.armies) {
+        if (a.pathPts && a.pathIdx < a.pathPts.length) {
+          mainCtx.beginPath();
+          mainCtx.moveTo(a.x, a.y);
+          for (let k = a.pathIdx; k < a.pathPts.length; k++) {
+            mainCtx.lineTo(a.pathPts[k][0], a.pathPts[k][1]);
+          }
+          mainCtx.setLineDash([3 * uiScale, 3 * uiScale]);
+          mainCtx.strokeStyle = a.color || "#f0b44c";
+          mainCtx.globalAlpha = a.state === "returning" ? 0.35 : 0.65;
+          mainCtx.lineWidth = 1.4 * uiScale;
+          mainCtx.stroke();
+          mainCtx.setLineDash([]);
+          mainCtx.globalAlpha = 1.0;
+        }
+        const sz = 5.5 * uiScale;
+        if (a.state === "fighting") {
+          mainCtx.beginPath();
+          mainCtx.arc(a.x, a.y, (sz + 3.5 * uiScale) * pulse, 0, Math.PI * 2);
+          mainCtx.strokeStyle = "#ef476f";
+          mainCtx.lineWidth = 1.6 * uiScale;
+          mainCtx.stroke();
+        }
+        mainCtx.save();
+        mainCtx.translate(a.x, a.y);
+        mainCtx.rotate(a.heading || 0);
+        mainCtx.beginPath();
+        mainCtx.moveTo(sz * 1.25, 0);
+        mainCtx.lineTo(-sz * 0.85, -sz * 0.8);
+        mainCtx.lineTo(-sz * 0.45, 0);
+        mainCtx.lineTo(-sz * 0.85, sz * 0.8);
+        mainCtx.closePath();
+        mainCtx.fillStyle = a.color || "#f0b44c";
+        mainCtx.fill();
+        mainCtx.lineWidth = 1.3 * uiScale;
+        mainCtx.strokeStyle = "#0b0e14";
+        mainCtx.stroke();
+        mainCtx.restore();
+
+        const strTxt = a.strength >= 1000 ? `${(a.strength / 1000).toFixed(1)}k` : `${a.strength}`;
+        const tag = a.state === "returning" ? `${strTxt} ↩` : strTxt;
+        mainCtx.font = `bold ${(8.5 * uiScale).toFixed(2)}px monospace`;
+        mainCtx.fillStyle = "#f4f6fa";
+        mainCtx.textAlign = "center";
+        mainCtx.fillText(tag, a.x, a.y - sz - 3 * uiScale);
+      }
+    }
+    mainCtx.restore();
+  }
+
+  // 4c. Pioneer Mass Migration Caravans (visible when towns layer is enabled)
+  if (state.layers.towns && sim.migrations && sim.migrations.length > 0) {
+    mainCtx.save();
+    for (const m of sim.migrations) {
+      if (m.pathPts && m.pathIdx < m.pathPts.length) {
+        mainCtx.beginPath();
+        mainCtx.moveTo(m.x, m.y);
+        for (let k = m.pathIdx; k < m.pathPts.length; k++) {
+          mainCtx.lineTo(m.pathPts[k][0], m.pathPts[k][1]);
+        }
+        mainCtx.setLineDash([2.5 * uiScale, 3.5 * uiScale]);
+        mainCtx.strokeStyle = "#56cfe1";
+        mainCtx.globalAlpha = 0.72;
+        mainCtx.lineWidth = 1.4 * uiScale;
+        mainCtx.stroke();
+        mainCtx.setLineDash([]);
+        mainCtx.globalAlpha = 1.0;
+      }
+      const sz = 5.2 * uiScale;
+      mainCtx.beginPath();
+      mainCtx.moveTo(m.x, m.y - sz);
+      mainCtx.lineTo(m.x + sz, m.y);
+      mainCtx.lineTo(m.x, m.y + sz);
+      mainCtx.lineTo(m.x - sz, m.y);
+      mainCtx.closePath();
+      mainCtx.fillStyle = "#56cfe1";
+      mainCtx.fill();
+      mainCtx.lineWidth = 1.3 * uiScale;
+      mainCtx.strokeStyle = "#0b0e14";
+      mainCtx.stroke();
+
+      mainCtx.beginPath();
+      mainCtx.arc(m.x, m.y, 2.0 * uiScale, 0, Math.PI * 2);
+      mainCtx.fillStyle = m.originColor || "#f0b44c";
+      mainCtx.fill();
+
+      const migTxt = m.migrants >= 1000 ? `${(m.migrants / 1000).toFixed(1)}k` : `${m.migrants}`;
+      mainCtx.font = `bold ${(8.2 * uiScale).toFixed(2)}px monospace`;
+      mainCtx.fillStyle = "#90e0ef";
+      mainCtx.textAlign = "center";
+      mainCtx.fillText(`${migTxt} ⇢`, m.x, m.y - sz - 3 * uiScale);
+    }
+    mainCtx.restore();
+  }
+
+  if (state.layers.towns) {
+    for (const t of sim.settlements) {
+      const isSel = state.selectedTown && (
+        (state.selectedTown.gi != null && state.selectedTown.gi === t.gi) ||
+        state.selectedTown.id === t.id
+      );
+      const r = (t.archetype === "planned_capital" ? 8.5 : t.isProvincialCapital ? 7.2 : 6.0) * uiScale;
+
+      if (t.isProvincialCapital) {
+        mainCtx.beginPath();
+        mainCtx.arc(t.x, t.y, r + 3.4 * uiScale, 0, Math.PI * 2);
+        mainCtx.strokeStyle = "#4cc9f0";
+        mainCtx.lineWidth = 1.6 * uiScale;
+        mainCtx.stroke();
+      }
+
+      if (t.selfSufficient) {
+        const pulse = 1 + 0.35 * Math.sin(performance.now() * 0.006);
+        mainCtx.beginPath();
+        mainCtx.arc(t.x, t.y, (r + 5 * uiScale) * pulse, 0, Math.PI * 2);
+        mainCtx.strokeStyle = "#ef476f";
+        mainCtx.lineWidth = 1.8 * uiScale;
+        mainCtx.stroke();
+      }
+
+      mainCtx.beginPath();
+      mainCtx.arc(t.x, t.y, r + (isSel ? 3 * uiScale : 0), 0, Math.PI * 2);
+      mainCtx.fillStyle = t.meta.color;
+      mainCtx.fill();
+      mainCtx.lineWidth = (isSel ? 2.5 : 1.5) * uiScale;
+      mainCtx.strokeStyle = isSel ? "#fff" : "#0b0e14";
+      mainCtx.stroke();
+
+      mainCtx.font = `bold ${(9.5 * uiScale).toFixed(2)}px monospace`;
+      mainCtx.fillStyle = t.isProvincialCapital ? "#90e0ef" : "#f4f6fa";
+      mainCtx.textAlign = "center";
+      const codeTag = t.isProvincialCapital ? "PRV" : t.meta.code;
+      mainCtx.fillText(t.name ? `${codeTag} · ${t.name}` : codeTag, t.x, t.y - r - 3 * uiScale);
+    }
+  }
+
+  // 6. Natural POIs, Vanity Projects & Planned Model Cities
+  if (state.layers.towns && sim.pois && sim.pois.length > 0) {
+    const poiCodes = {
+      grand_harbor: "HRB",
+      great_sanctuary: "SAN",
+      iron_citadel: "CIT",
+      great_aqueduct: "AQU",
+      grand_monument: "MON",
+      planned_hub: "PLN",
+    };
+    mainCtx.save();
+    for (const poi of sim.pois) {
+      const meta = POI_TYPES[poi.type] || { name: "Monument", color: "#f6d365" };
+      const code = poiCodes[poi.type] || "POI";
+      const done = poi.status === "completed";
+      const isSelPoi = state.selectedPoi && state.selectedPoi.id === poi.id;
+      const pr = 6.8 * uiScale;
+      // Construction progress ring when still being built
+      if (!done && poi.progress > 0 && poi.progress < 1) {
+        mainCtx.beginPath();
+        mainCtx.arc(poi.x, poi.y, pr + 2.5 * uiScale, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * poi.progress);
+        mainCtx.strokeStyle = meta.color;
+        mainCtx.lineWidth = 1.8 * uiScale;
+        mainCtx.stroke();
+      }
+      // Octagonal/star monument marker
+      mainCtx.beginPath();
+      const spikes = poi.vanity ? 5 : 4;
+      for (let k = 0; k < spikes * 2; k++) {
+        const ang = (k * Math.PI) / spikes - Math.PI * 0.5;
+        const rad = k % 2 === 0 ? pr : pr * 0.52;
+        const vx = poi.x + Math.cos(ang) * rad;
+        const vy = poi.y + Math.sin(ang) * rad;
+        if (k === 0) mainCtx.moveTo(vx, vy);
+        else mainCtx.lineTo(vx, vy);
+      }
+      mainCtx.closePath();
+      mainCtx.fillStyle = done ? meta.color : "rgba(24, 29, 38, 0.88)";
+      mainCtx.fill();
+      mainCtx.lineWidth = (isSelPoi ? 2.4 : 1.4) * uiScale;
+      mainCtx.strokeStyle = isSelPoi ? "#ffffff" : meta.color;
+      mainCtx.stroke();
+
+      mainCtx.font = `bold ${(8.2 * uiScale).toFixed(2)}px monospace`;
+      mainCtx.fillStyle = meta.color;
+      mainCtx.textAlign = "center";
+      mainCtx.fillText(done ? poi.name : `${code} ${Math.round((poi.progress || 0) * 100)}%`, poi.x, poi.y + pr + 8 * uiScale);
+    }
+    mainCtx.restore();
+  }
+
+  // 7. Focused City / Movement Area Reticle & Sister-Town Footprint
+  if (state.areaCard) {
+    const focus = resolveAreaCardFocus();
+    if (focus) {
+      const pulse = 1 + 0.12 * Math.sin(performance.now() * 0.006);
+      mainCtx.save();
+      if (focus.sisterPts.length > 0) {
+        mainCtx.setLineDash([4 * uiScale, 3 * uiScale]);
+        mainCtx.strokeStyle = "rgba(244, 211, 94, 0.72)";
+        mainCtx.lineWidth = 1.5 * uiScale;
+        for (const sp of focus.sisterPts) {
+          mainCtx.beginPath();
+          mainCtx.moveTo(focus.x, focus.y);
+          mainCtx.lineTo(sp.x, sp.y);
+          mainCtx.stroke();
+          mainCtx.beginPath();
+          mainCtx.arc(sp.x, sp.y, 11 * uiScale, 0, Math.PI * 2);
+          mainCtx.stroke();
+        }
+        mainCtx.setLineDash([]);
+      }
+      const rr = 14 * uiScale * pulse;
+      mainCtx.strokeStyle = "#f4d35e";
+      mainCtx.lineWidth = 2.0 * uiScale;
+      mainCtx.beginPath();
+      mainCtx.arc(focus.x, focus.y, rr, 0, Math.PI * 2);
+      mainCtx.stroke();
+      const tk = 4.5 * uiScale;
+      mainCtx.beginPath();
+      mainCtx.moveTo(focus.x - rr - tk, focus.y);
+      mainCtx.lineTo(focus.x - rr + tk * 0.5, focus.y);
+      mainCtx.moveTo(focus.x + rr - tk * 0.5, focus.y);
+      mainCtx.lineTo(focus.x + rr + tk, focus.y);
+      mainCtx.moveTo(focus.x, focus.y - rr - tk);
+      mainCtx.lineTo(focus.x, focus.y - rr + tk * 0.5);
+      mainCtx.moveTo(focus.x, focus.y + rr - tk * 0.5);
+      mainCtx.lineTo(focus.x, focus.y + rr + tk);
+      mainCtx.stroke();
+      mainCtx.restore();
+    }
+  }
+
+  // 8. Live Capital Relocation Preview while dragging a selected Capital in Inspect mode
+  if (state.draggingCapital) {
+    const dc = state.draggingCapital;
+    mainCtx.save();
+    mainCtx.setLineDash([4 * uiScale, 3 * uiScale]);
+    mainCtx.strokeStyle = "#f0b44c";
+    mainCtx.lineWidth = 1.8 * uiScale;
+    mainCtx.beginPath();
+    mainCtx.moveTo(dc.origX, dc.origY);
+    mainCtx.lineTo(dc.x, dc.y);
+    mainCtx.stroke();
+    mainCtx.setLineDash([]);
+    mainCtx.beginPath();
+    mainCtx.arc(dc.x, dc.y, 13 * uiScale, 0, Math.PI * 2);
+    mainCtx.strokeStyle = "#ffffff";
+    mainCtx.lineWidth = 2.0 * uiScale;
+    mainCtx.stroke();
+    mainCtx.restore();
+  }
+  mainCtx.restore();
+}
+
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function downloadTextFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function openInlineRename(anchorEl, entityId, currentName) {
+  if (!entityId || !anchorEl) return;
+  const existing = document.getElementById("inline-rename-wrap");
+  if (existing) existing.remove();
+  const wrap = document.createElement("div");
+  wrap.id = "inline-rename-wrap";
+  wrap.style.cssText = "display:flex; gap:4px; align-items:center; margin-top:4px;";
+  const inp = document.createElement("input");
+  inp.id = "inline-rename-input";
+  inp.type = "text";
+  inp.value = currentName || "";
+  inp.maxLength = 48;
+  inp.style.cssText = "flex:1; min-width:90px; background:#0d1118; color:#e6ecf5; border:1px solid #f0b44c; border-radius:4px; padding:2px 6px; font-size:11.5px;";
+  const okBtn = document.createElement("button");
+  okBtn.id = "inline-rename-save";
+  okBtn.className = "btn primary";
+  okBtn.textContent = "Save";
+  okBtn.style.cssText = "padding:2px 7px; font-size:11px;";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.className = "btn";
+  cancelBtn.textContent = "×";
+  cancelBtn.style.cssText = "padding:2px 6px; font-size:11px;";
+  wrap.append(inp, okBtn, cancelBtn);
+  const host = anchorEl.closest("#area-info-card") || anchorEl.closest(".emp-card") || anchorEl.parentElement;
+  host.insertBefore(wrap, anchorEl.closest(".emp-head")?.nextSibling || anchorEl.nextSibling);
+  inp.focus();
+  inp.select();
+  const commit = () => {
+    const val = inp.value.trim();
+    wrap.remove();
+    if (val && val !== currentName) {
+      postWorker({ type: "renameEntity", entityId, newName: val });
+    }
+  };
+  okBtn.onclick = commit;
+  cancelBtn.onclick = () => wrap.remove();
+  inp.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); commit(); }
+    else if (ev.key === "Escape") { ev.preventDefault(); wrap.remove(); }
+  });
+}
+
+function renderDecisionCountdownHtml(autoDecision, yearsLeft, durationYears, kind = "org") {
+  if (!autoDecision || yearsLeft == null) return "";
+  const dur = Math.max(1, Number(durationYears) || (kind === "secession" ? 28 : 32));
+  const left = Math.max(0, Number(yearsLeft) || 0);
+  const pct = Math.max(0, Math.min(100, Math.round((left / dur) * 100)));
+  let actLabel = "Suppress";
+  let col = "#ff8fa3";
+  if (kind === "secession") {
+    if (autoDecision.action === "provincial") {
+      actLabel = "Provincial Capital";
+      col = "#4cc9f0";
+    } else if (autoDecision.action === "grant") {
+      actLabel = "Autonomous State";
+      col = "#80ed99";
+    }
+  } else if (autoDecision.action === "integrate") {
+    actLabel = "Integrate";
+    col = "#80ed99";
+  }
+  const factors = Array.isArray(autoDecision.factors) && autoDecision.factors.length
+    ? ` (${autoDecision.factors.slice(0, 2).map(escapeHtml).join(" · ")})`
+    : "";
+  return `
+    <div class="decision-timer">
+      <div style="display:flex; justify-content:space-between; gap:4px; align-items:baseline;">
+        <span>${escapeHtml(autoDecision.bodyName || "Council")} → <strong style="color:${col}">${actLabel}</strong>${factors}</span>
+        <span style="font-family:monospace; color:#e6ebf4; flex-shrink:0;">${left}y</span>
+      </div>
+      <div class="decision-timer-track">
+        <div class="decision-timer-fill" style="width:${pct}%; background:${col};"></div>
+      </div>
+    </div>
+  `;
+}
+
+function updateTelemetry() {
+  const sim = state.sim;
+  if (!sim) return;
+  const off = Number(state.epoch?.offset) || 0;
+  const yrStr = off !== 0 ? `Yr ${formatWorldYear(sim.year, { includeSim: true })}` : `Year ${sim.year}`;
+  $("year-readout").textContent = `${yrStr} · ${sim.settlements.length} Towns`;
+  const box = $("empire-telemetry");
+  const toggleAllBtn = $("btn-toggle-all-emps");
+  if (sim.empires.length === 0) {
+    if (toggleAllBtn) toggleAllBtn.style.display = "none";
+    box.innerHTML = `<div class="muted">Click any land cell on the map to place your starting Capital.</div>`;
+    renderChronicle();
+    return;
+  }
+  const allCollapsed = sim.empires.every((e) => state.collapsedEmpires.has(e.entityId || `emp-${e.id}`));
+  if (toggleAllBtn) {
+    toggleAllBtn.style.display = "inline-block";
+    toggleAllBtn.textContent = allCollapsed ? "Expand All" : "Collapse All";
+  }
+  const allOrgs = sim.organizations || [];
+  box.innerHTML = sim.empires.map((emp) => {
+    const empKey = emp.entityId || `emp-${emp.id}`;
+    const isCollapsed = state.collapsedEmpires.has(empKey);
+    const s = emp.stats;
+    const tier = TECH_TIERS[emp.techTier] || TECH_TIERS[0];
+    const gov = GOVERNANCE_TYPES[emp.governance || "chiefdom"] || GOVERNANCE_TYPES.chiefdom;
+    const ruler = emp.ruler || null;
+    const ethos = Array.isArray(emp.ethos) ? emp.ethos : [];
+    const empOrgs = allOrgs.filter((o) => o.empId === emp.id);
+    const r = s.ratios || { food: 1, materials: 1, fuel: 1, bottleneck: 1 };
+    const sup = s.supply || { food: 0, materials: 0, fuel: 0 };
+    const dem = s.demand || { food: 0.5, materials: 0.4, fuel: 0.2 };
+    const colorOf = (val) => val >= 1.0 ? "#80ed99" : val >= 0.75 ? "#f4d35e" : "#ef476f";
+
+    if (isCollapsed) {
+      const botPct = Math.round((r.bottleneck ?? 1) * 100);
+      const urgentOrg = empOrgs.length
+        ? empOrgs.slice().sort((a, b) => (a.yearsLeft ?? 99) - (b.yearsLeft ?? 99))[0]
+        : null;
+      const orgAlertHtml = urgentOrg
+        ? `<button type="button" class="city-chip hot" data-focus-org="${escapeHtml(urgentOrg.id)}" title="${escapeHtml(urgentOrg.name)} (${urgentOrg.yearsLeft ?? 0}y left)">⚡ ${empOrgs.length} · ${urgentOrg.yearsLeft ?? 0}y</button>`
+        : "";
+      return `
+        <div class="emp-card collapsed" style="border-left: 3px solid ${emp.color}">
+          <div class="emp-head">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px;">
+              <button type="button" class="emp-collapse-btn" data-toggle-emp="${escapeHtml(empKey)}" title="Expand ${escapeHtml(emp.name)}">▸</button>
+              <strong style="cursor:pointer;" data-toggle-emp="${escapeHtml(empKey)}">${escapeHtml(emp.name)}</strong>
+              <span class="pill" style="font-size:9.8px;">${escapeHtml(gov.name)}</span>
+              ${orgAlertHtml}
+            </div>
+            <div style="display:flex; gap:4px; align-items:center;">
+              <span class="pill" style="color:${colorOf(r.bottleneck ?? 1)}" title="Bottleneck supply ratio">${botPct}%</span>
+              <span class="pill" title="Capital Quality of Living">QoL ${(s.capitalQoL || 1).toFixed(2)}×</span>
+              <button class="btn" data-del-emp="${emp.id}" title="Delete ${escapeHtml(emp.name)}" style="padding:1px 6px; font-size:11px; color:#ff8fa3;">×</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    const rels = Array.isArray(emp.relations) ? emp.relations : [];
+    const relHtml = rels.length
+      ? `<div style="margin-top:5px; display:flex; flex-direction:column; gap:2px; font-size:11px; border-top:1px solid #1b2230; padding-top:4px;">
+          ${rels.map((rl) => {
+            if (rl.contacted === false || rl.stance === "Unaware") {
+              return `<div style="display:flex; justify-content:space-between;">
+                <span class="muted">vs ${escapeHtml(rl.name)}</span>
+                <strong style="color:#8b96aa">Unaware</strong>
+              </div>`;
+            }
+            const rc = rl.warActive ? "#ef476f" : rl.score >= 15 ? "#80ed99" : rl.score <= -25 ? "#ef476f" : "#f4d35e";
+            return `<div style="display:flex; justify-content:space-between;">
+              <span class="muted">vs ${escapeHtml(rl.name)}</span>
+              <strong style="color:${rc}">${rl.stance} (${rl.score > 0 ? "+" : ""}${Math.round(rl.score)})</strong>
+            </div>`;
+          }).join("")}
+        </div>`
+      : "";
+    const rulerHtml = ruler ? `
+      <div style="font-size:10.8px; color:#c6d1e0; margin:3px 0 4px; padding:3px 5px; background:rgba(13,17,24,0.65); border-radius:4px;">
+        <div><strong>${escapeHtml(ruler.title)} ${escapeHtml(ruler.name)}</strong> (${escapeHtml(ruler.dynasty)}) · Yr ${ruler.startYear}+</div>
+        <div class="muted" style="font-size:10px;">${escapeHtml(gov.bodyName)} · ${(ruler.traits || []).map(escapeHtml).join(", ")}</div>
+      </div>
+    ` : "";
+    const ethosHtml = ethos.length ? `
+      <div style="display:flex; flex-wrap:wrap; gap:3px; margin-bottom:4px;">
+        ${ethos.map((et) => `<span class="pill" style="font-size:9.5px; color:#c8d4e6;">${escapeHtml(et)}</span>`).join("")}
+      </div>
+    ` : "";
+    const empTowns = sim.settlements.filter((t) => t.empireId === emp.id);
+    const capTown = empTowns.find((t) => t.gi === emp.capital.gi) || null;
+    const capName = capTown?.name || "Capital";
+    const hotspots = empTowns
+      .filter((t) => t.gi !== emp.capital.gi && ((t.unrest || 0) >= 0.20 || (t.activePressures && t.activePressures.length > 0) || t.selfSufficient))
+      .sort((a, b) => ((b.unrest || 0) + (b.activePressures?.length || 0) * 0.25) - ((a.unrest || 0) + (a.activePressures?.length || 0) * 0.25))
+      .slice(0, 3);
+    const citiesStripHtml = `
+      <div style="display:flex; flex-wrap:wrap; gap:3px; margin-bottom:5px; align-items:center;">
+        <button type="button" class="city-chip${state.areaCard?.gi === emp.capital.gi ? " active" : ""}" data-focus-gi="${emp.capital.gi}" data-focus-emp="${emp.id}" title="Zoom to Capital & open regional situation card">★ ${escapeHtml(capName)}</button>
+        ${hotspots.map((ht) => {
+          const badge = (ht.unrest || 0) >= 0.15 ? ` ${Math.round(ht.unrest * 100)}%` : " !";
+          return `<button type="button" class="city-chip hot${state.areaCard?.gi === ht.gi ? " active" : ""}" data-focus-gi="${ht.gi}" data-focus-emp="${emp.id}" title="Zoom to ${escapeHtml(ht.name)} & inspect regional unrest/crises">⌖ ${escapeHtml(ht.name)}${badge}</button>`;
+        }).join("")}
+      </div>
+    `;
+    const orgsHtml = empOrgs.length ? `
+      <div style="margin-top:5px; border-top:1px solid #1b2230; padding-top:4px; display:flex; flex-direction:column; gap:5px;">
+        ${empOrgs.map((o) => {
+          const mTowns = Array.isArray(o.memberTowns) ? o.memberTowns : [];
+          const sisterChips = mTowns.length > 1
+            ? `<div style="display:flex; flex-wrap:wrap; gap:3px; margin-top:2px;">
+                ${mTowns.map((mt) => `<button type="button" class="city-chip${state.areaCard?.gi === mt.gi ? " active" : ""}" data-focus-gi="${mt.gi}" data-focus-emp="${emp.id}" data-focus-org-ref="${escapeHtml(o.id)}" title="Zoom to ${escapeHtml(mt.name)}">⌖ ${escapeHtml(mt.name)}</button>`).join("")}
+              </div>`
+            : "";
+          return `
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:10.5px;">
+                <button type="button" class="city-link" data-focus-org="${escapeHtml(o.id)}" title="Click to zoom into ${escapeHtml(mTowns[0]?.name || "city")} & inspect regional situation">⌖ ${escapeHtml(o.name)}</button>
+                <span style="display:flex; gap:3px; flex-shrink:0;">
+                  <button class="btn" data-org-id="${escapeHtml(o.id)}" data-org-act="integrate" style="padding:1px 5px; font-size:10px; color:#80ed99;">Integrate</button>
+                  <button class="btn" data-org-id="${escapeHtml(o.id)}" data-org-act="suppress" style="padding:1px 5px; font-size:10px; color:#ff8fa3;">Suppress</button>
+                </span>
+              </div>
+              ${sisterChips}
+              ${renderDecisionCountdownHtml(o.autoDecision, o.yearsLeft, o.durationYears, "org")}
+            </div>
+          `;
+        }).join("")}
+      </div>
+    ` : "";
+    return `
+      <div class="emp-card" style="border-left: 3px solid ${emp.color}">
+        <div class="emp-head">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px;">
+            <button type="button" class="emp-collapse-btn" data-toggle-emp="${escapeHtml(empKey)}" title="Collapse ${escapeHtml(emp.name)}">▾</button>
+            <strong style="cursor:pointer;" data-toggle-emp="${escapeHtml(empKey)}">${escapeHtml(emp.name)}</strong>
+            <button class="btn" data-rename-entity="${escapeHtml(emp.entityId)}" data-rename-cur="${escapeHtml(emp.name)}" title="Rename Empire (updates history)" style="padding:0 5px; font-size:10px;">Rename</button>
+            <span class="pill" style="font-size:10px;">${escapeHtml(gov.name)}</span>
+            <span class="pill" style="font-size:10px;">${escapeHtml(emp.temperament || "Neutral")}</span>
+          </div>
+          <div style="display:flex; gap:4px; align-items:center;">
+            <span class="pill" title="Capital Quality of Living">QoL ${(s.capitalQoL || 1).toFixed(2)}×</span>
+            <span class="pill">${tier.name}</span>
+            <button class="btn" data-del-emp="${emp.id}" title="Delete ${escapeHtml(emp.name)}" style="padding:1px 6px; font-size:11px; color:#ff8fa3;">×</button>
+          </div>
+        </div>
+        ${rulerHtml}
+        ${ethosHtml}
+        ${citiesStripHtml}
+        <div style="font-size:11px; margin-bottom:6px; display:flex; flex-direction:column; gap:2px;">
+          <div style="display:flex; justify-content:space-between;">
+            <span class="muted">Food Sup/Dem</span>
+            <strong style="color:${colorOf(r.food)}">${sup.food} / ${dem.food} (${Math.round(r.food * 100)}%)</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between;">
+            <span class="muted">Materials Sup/Dem</span>
+            <strong style="color:${colorOf(r.materials)}">${sup.materials} / ${dem.materials} (${Math.round(r.materials * 100)}%)</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between;">
+            <span class="muted">Fuel Sup/Dem</span>
+            <strong style="color:${colorOf(r.fuel)}">${sup.fuel} / ${dem.fuel} (${Math.round(r.fuel * 100)}%)</strong>
+          </div>
+          ${s.activeCharters && s.activeCharters.length ? `
+            <div style="margin-top:3px; color:#f6d365;">Chartering: <strong>${s.activeCharters.map(escapeHtml).join(" · ")}</strong></div>
+          ` : ""}
+          ${s.activeArmies > 0 ? `
+            <div style="margin-top:3px; color:#ff8fa3;">Mobilized: <strong>${s.deployedSoldiers.toLocaleString()}</strong> (${s.activeArmies} ${s.activeArmies === 1 ? "army" : "armies"} · ${s.avgLaborPct}% labor)</div>
+          ` : ""}
+          ${s.tradePartners && s.tradePartners.length > 0 ? `
+            <div style="margin-top:3px; color:#80ed99;">Trade: <strong>${s.tradePartners.map(escapeHtml).join(" · ")}</strong></div>
+          ` : ""}
+        </div>
+        <div class="emp-grid">
+          <span>Grain: ${s.food.toFixed(1)}</span>
+          <span>Fish: ${s.fish.toFixed(1)}</span>
+          <span>Timber: ${s.timber.toFixed(1)}</span>
+          <span>Salt: ${s.salt.toFixed(1)}</span>
+          <span>Metal: ${s.metal.toFixed(1)}</span>
+          <span>Coal: ${s.coal.toFixed(1)}</span>
+          <span>Oil: ${s.oil.toFixed(1)}</span>
+          <span title="Trade value multiplier vs. self-sufficiency (${Math.round((s.selfSuff ?? 0) * 100)}% self-sufficient)">Gold: ${s.precious.toFixed(1)} (${(s.goldTradeMult ?? 1).toFixed(2)}×)</span>
+          <span>Upkeep: ${s.upkeep.toFixed(1)}</span>
+          <span>Reach: ~${s.reachKm} km</span>
+        </div>
+        ${orgsHtml}
+        ${relHtml}
+      </div>
+    `;
+  }).join("");
+  for (const btn of box.querySelectorAll("[data-toggle-emp]")) {
+    btn.onclick = () => {
+      const k = btn.dataset.toggleEmp;
+      if (!k) return;
+      if (state.collapsedEmpires.has(k)) state.collapsedEmpires.delete(k);
+      else state.collapsedEmpires.add(k);
+      updateTelemetry();
+    };
+  }
+  for (const btn of box.querySelectorAll("[data-del-emp]")) {
+    btn.onclick = () => {
+      const empId = Number(btn.dataset.delEmp);
+      state.selectedTown = null;
+      if (state.areaCard && state.areaCard.empId === empId) closeAreaInfoCard();
+      renderInspector(null);
+      postWorker({ type: "removeEmpire", empId });
+    };
+  }
+  for (const btn of box.querySelectorAll("[data-rename-entity]")) {
+    btn.onclick = () => openInlineRename(btn, btn.dataset.renameEntity, btn.dataset.renameCur);
+  }
+  for (const btn of box.querySelectorAll("[data-focus-org]")) {
+    btn.onclick = () => {
+      const org = (state.sim?.organizations || []).find((o) => o.id === btn.dataset.focusOrg);
+      if (!org) return;
+      const gi = org.memberTownGis?.[0] ?? state.sim?.empires?.[org.empId]?.capital?.gi;
+      if (gi != null) focusCityArea({ gi, empId: org.empId, orgId: org.id });
+    };
+  }
+  for (const btn of box.querySelectorAll("[data-focus-gi]")) {
+    btn.onclick = () => {
+      const gi = Number(btn.dataset.focusGi);
+      const empId = btn.dataset.focusEmp != null ? Number(btn.dataset.focusEmp) : null;
+      const orgId = btn.dataset.focusOrgRef || null;
+      if (Number.isFinite(gi)) focusCityArea({ gi, empId, orgId });
+    };
+  }
+  for (const btn of box.querySelectorAll("[data-org-id]")) {
+    btn.onclick = () => {
+      postWorker({ type: "resolveOrganization", orgId: btn.dataset.orgId, action: btn.dataset.orgAct });
+    };
+  }
+  renderSecessionPrompt();
+  renderChronicle();
+}
+
+const CHRONICLE_COLORS = {
+  plague: "#c9e265",
+  drought: "#f4a261",
+  war: "#ef476f",
+  diplomacy: "#4cc9f0",
+  disaster: "#ffbf69",
+  governance: "#a0c4ff",
+  organization: "#f6d365",
+  poi: "#ffd6ff",
+  migration: "#56cfe1",
+  conquest: "#ff758f",
+};
+
+function renderChronicle() {
+  const box = $("chronicle-feed");
+  const sim = state.sim;
+  if (!box || !sim) return;
+  const list = sim.chronicle || [];
+  if (list.length === 0) {
+    box.innerHTML = `<div class="muted">Historical events, outbreaks, and wars will appear here.</div>`;
+    return;
+  }
+  box.innerHTML = list.slice(0, 8).map((ev, idx) => `
+    <div data-chron="${idx}" style="cursor:pointer; padding:3px 4px; border-bottom:1px solid #1b2230; color:${CHRONICLE_COLORS[ev.kind] || "#c7d1e4"};">
+      <strong>Yr ${formatWorldYear(ev.year)}</strong> · ${escapeHtml(ev.title)}
+    </div>
+  `).join("");
+  for (const row of box.querySelectorAll("[data-chron]")) {
+    row.onclick = () => {
+      const ev = list[Number(row.dataset.chron)];
+      if (!ev || !state.sim) return;
+      focusCameraOn(ev.x, ev.y, Math.max(state.view.zoom, 2.2), Boolean(state.areaCard));
+    };
+  }
+}
+
+function getFilteredChronicle() {
+  const sim = state.sim;
+  if (!sim || !Array.isArray(sim.chronicle)) return [];
+  const ex = state.explorer;
+  const yrMin = ex.yrMin !== "" && Number.isFinite(Number(ex.yrMin)) ? Number(ex.yrMin) : null;
+  const yrMax = ex.yrMax !== "" && Number.isFinite(Number(ex.yrMax)) ? Number(ex.yrMax) : null;
+  const empIdNum = ex.empFilter !== "all" ? Number(ex.empFilter) : null;
+  const q = (ex.search || "").trim().toLowerCase();
+
+  return sim.chronicle.filter((ev) => {
+    if (ex.kindFilter === "pinned" && !state.pinnedEventKeys.has(eventPinKey(ev))) return false;
+    else if (ex.kindFilter !== "all" && ex.kindFilter !== "pinned" && ev.kind !== ex.kindFilter) return false;
+    if (empIdNum != null && (!Array.isArray(ev.empireIds) || !ev.empireIds.includes(empIdNum))) return false;
+    if (yrMin != null && ev.year < yrMin) return false;
+    if (yrMax != null && ev.year > yrMax) return false;
+    if (q) {
+      const hay = `${ev.year} ${ev.kind} ${ev.title}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function jumpChronicleToYear(year, { empId = null, windowYrs = 6 } = {}) {
+  if (!state.sim || !Number.isFinite(Number(year))) return;
+  const yr = Math.max(0, Math.round(Number(year)));
+  const minY = Math.max(0, yr - windowYrs);
+  const maxY = yr + windowYrs;
+  state.explorer.open = true;
+  state.explorer.tab = "log";
+  state.explorer.kindFilter = "all";
+  state.explorer.empFilter = (empId != null && empId !== "") ? String(empId) : "all";
+  state.explorer.yrMin = String(minY);
+  state.explorer.yrMax = String(maxY);
+  state.explorer.search = "";
+  state.explorer.focusYear = yr;
+
+  const modal = $("chronicle-explorer");
+  if (modal) modal.style.display = "flex";
+  for (const b of document.querySelectorAll("[data-exp-kind]")) {
+    b.classList.toggle("active", b.dataset.expKind === "all");
+  }
+  if ($("exp-yr-min")) $("exp-yr-min").value = state.explorer.yrMin;
+  if ($("exp-yr-max")) $("exp-yr-max").value = state.explorer.yrMax;
+  if ($("exp-search")) $("exp-search").value = "";
+  renderExplorer();
+  const focusRow = $("exp-log-list")?.querySelector("[data-exp-focus='1']");
+  if (focusRow) focusRow.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+function renderExplorer() {
+  const sim = state.sim;
+  const modal = $("chronicle-explorer");
+  if (!sim || !modal || !state.explorer.open) return;
+
+  // Populate Empire filter dropdown preserving choice
+  const empSel = $("exp-emp-filter");
+  if (empSel) {
+    const curVal = state.explorer.empFilter || "all";
+    const opts = [`<option value="all">All Empires</option>`];
+    for (const emp of sim.empires) {
+      opts.push(`<option value="${emp.id}">${escapeHtml(emp.name)}</option>`);
+    }
+    empSel.innerHTML = opts.join("");
+    empSel.value = sim.empires.some((e) => String(e.id) === curVal) ? curVal : "all";
+    state.explorer.empFilter = empSel.value;
+  }
+
+  const all = sim.chronicle || [];
+  const filtered = getFilteredChronicle();
+  $("exp-summary-pill").textContent = `${filtered.length} / ${all.length} events · ${state.pinnedEventKeys.size} ★`;
+  $("exp-era-stats").textContent = `Yr ${formatWorldYear(sim.year, { includeSim: true })} · ${(sim.organizations || []).length} Orgs · ${(sim.pois || []).length} POIs · ${(sim.historySeries || []).length} samples`;
+
+  const isLog = state.explorer.tab === "log";
+  $("exp-tab-log").classList.toggle("active", isLog);
+  $("exp-tab-trends").classList.toggle("active", !isLog);
+  $("exp-pane-log").style.display = isLog ? "block" : "none";
+  $("exp-pane-trends").style.display = isLog ? "none" : "block";
+
+  if (isLog) {
+    const listBox = $("exp-log-list");
+    const ex = state.explorer;
+    const hasYearFilter = ex.yrMin !== "" || ex.yrMax !== "";
+    const focusYr = Number.isFinite(ex.focusYear) ? ex.focusYear : null;
+    const filterBanner = hasYearFilter
+      ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:5px 8px; background:rgba(240,180,76,0.10); border-bottom:1px solid rgba(240,180,76,0.35); font-size:11px;">
+          <span style="color:#f6d365;">${focusYr != null ? `Focused around <strong>Yr ${focusYr}</strong> (` : ""}Years ${escapeHtml(ex.yrMin || "0")} – ${escapeHtml(ex.yrMax || String(sim.year))}${focusYr != null ? ")" : ""}</span>
+          <span style="display:flex; gap:4px;">
+            ${focusYr != null ? `<button class="btn" id="btn-exp-widen-yr" style="padding:1px 6px; font-size:10px;">Widen ±20y</button>` : ""}
+            <button class="btn" id="btn-exp-clear-yr" style="padding:1px 6px; font-size:10px;">All Years</button>
+          </span>
+        </div>`
+      : "";
+    if (filtered.length === 0) {
+      listBox.innerHTML = `${filterBanner}<div class="muted" style="padding:14px; text-align:center;">No chronicle events recorded in this year window.</div>`;
+    } else {
+      listBox.innerHTML = filterBanner + filtered.slice(0, 400).map((ev, idx) => {
+        const isFocus = focusYr != null && Math.abs(ev.year - focusYr) <= 1;
+        const pKey = eventPinKey(ev);
+        const isPinned = state.pinnedEventKeys.has(pKey);
+        return `
+          <div data-exp-row="${idx}"${isFocus ? ` data-exp-focus="1"` : ""} style="display:flex; gap:8px; align-items:baseline; cursor:pointer; padding:5px 8px; border-bottom:1px solid #161d28; font-size:11.5px;${isFocus ? " background:rgba(240,180,76,0.12); border-left:2px solid #f0b44c;" : ""}">
+            <button type="button" data-pin-ev="${idx}" title="${isPinned ? "Unpin chronicle event" : "Pin event to permanent world lore"}" style="background:none; border:none; cursor:pointer; padding:0 2px; font-size:13px; color:${isPinned ? "#ffd166" : "#4b566b"};">${isPinned ? "★" : "☆"}</button>
+            <span style="min-width:68px; font-family:monospace; color:${isFocus ? "#f6d365" : "#8b96aa"};">Yr ${formatWorldYear(ev.year)}</span>
+            <span class="pill" style="min-width:74px; text-align:center; color:${CHRONICLE_COLORS[ev.kind] || "#c7d1e4"}; border-color:rgba(255,255,255,0.1);">${escapeHtml(ev.kind)}</span>
+            <span style="color:${CHRONICLE_COLORS[ev.kind] || "#e6ecf5"};">${escapeHtml(ev.title)}</span>
+          </div>
+        `;
+      }).join("");
+      for (const pBtn of listBox.querySelectorAll("[data-pin-ev]")) {
+        pBtn.onclick = (e) => {
+          e.stopPropagation();
+          const ev = filtered[Number(pBtn.dataset.pinEv)];
+          if (!ev) return;
+          const k = eventPinKey(ev);
+          if (state.pinnedEventKeys.has(k)) state.pinnedEventKeys.delete(k);
+          else state.pinnedEventKeys.add(k);
+          renderExplorer();
+        };
+      }
+      for (const row of listBox.querySelectorAll("[data-exp-row]")) {
+        row.onclick = () => {
+          const ev = filtered[Number(row.dataset.expRow)];
+          if (!ev || !state.sim) return;
+          focusCameraOn(ev.x, ev.y, Math.max(state.view.zoom, 2.2), Boolean(state.areaCard));
+        };
+      }
+    }
+    $("btn-exp-widen-yr")?.addEventListener("click", () => {
+      if (focusYr != null) jumpChronicleToYear(focusYr, { empId: ex.empFilter !== "all" ? ex.empFilter : null, windowYrs: 20 });
+    });
+    $("btn-exp-clear-yr")?.addEventListener("click", () => {
+      state.explorer.yrMin = "";
+      state.explorer.yrMax = "";
+      state.explorer.empFilter = "all";
+      state.explorer.focusYear = null;
+      if ($("exp-yr-min")) $("exp-yr-min").value = "";
+      if ($("exp-yr-max")) $("exp-yr-max").value = "";
+      renderExplorer();
+    });
+    return;
+  }
+
+  // Empire Market & Trends view
+  const series = sim.historySeries || [];
+  const tickerStrip = $("exp-ticker-strip");
+  const latestPt = series.length >= 1 ? series[series.length - 1] : null;
+  const prevPt = series.length >= 2 ? series[series.length - 2] : null;
+
+  if (sim.empires.length === 0) {
+    tickerStrip.innerHTML = `<div class="muted">No active empires to chart.</div>`;
+    $("exp-chart-wrap").innerHTML = `<div class="muted" style="padding:24px; text-align:center;">Place a Capital or seed cradles to begin recording 10-year empire series.</div>`;
+    return;
+  }
+
+  tickerStrip.innerHTML = sim.empires.map((emp) => {
+    const curE = latestPt?.empires?.find((e) => e.id === emp.id || e.entityId === emp.entityId);
+    const prevE = prevPt?.empires?.find((e) => e.id === emp.id || e.entityId === emp.entityId);
+    const curIdx = curE ? curE.econIndex : 100;
+    const prevIdx = prevE ? prevE.econIndex : curIdx;
+    const pctDelta = prevIdx > 0 ? ((curIdx - prevIdx) / prevIdx) * 100 : 0;
+    const up = pctDelta >= 0;
+    const gov = GOVERNANCE_TYPES[emp.governance || "chiefdom"] || GOVERNANCE_TYPES.chiefdom;
+    return `
+      <div class="ticker-card" style="border-left:3px solid ${emp.color};">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>${escapeHtml(emp.name)}</strong>
+          <span style="font-family:monospace; color:${up ? "#80ed99" : "#ef476f"};">${up ? "▲" : "▼"} ${Math.abs(pctDelta).toFixed(1)}%</span>
+        </div>
+        <div style="font-size:15px; font-weight:700; font-family:monospace; margin:2px 0;">${curIdx.toFixed(1)} <span class="muted" style="font-size:10px; font-weight:400;">IDX</span></div>
+        <div class="muted" style="font-size:10px;">${escapeHtml(gov.name)} · ${(curE?.pop || 0).toLocaleString()} pop · ${curE?.towns || 0} towns</div>
+      </div>
+    `;
+  }).join("");
+
+  const chartWrap = $("exp-chart-wrap");
+  if (series.length < 2) {
+    chartWrap.innerHTML = `<div class="muted" style="padding:24px; text-align:center;">Collecting initial 10-year samples (need at least 2 points; currently ${series.length}).</div>`;
+    return;
+  }
+
+  const metric = state.explorer.metric || "econIndex";
+  const W = 680;
+  const H = 260;
+  const padL = 48;
+  const padR = 16;
+  const padT = 16;
+  const padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const minYr = series[0].year;
+  const maxYr = Math.max(minYr + 1, series[series.length - 1].year);
+
+  const allVals = [];
+  for (const pt of series) {
+    for (const e of pt.empires || []) {
+      const v = Number(e[metric]);
+      if (Number.isFinite(v)) allVals.push(v);
+    }
+  }
+  const minVal = 0;
+  const maxVal = Math.max(1e-3, ...(allVals.length ? allVals : [1])) * 1.12;
+
+  const linesSvg = sim.empires.map((emp) => {
+    const pts = [];
+    for (const pt of series) {
+      const e = (pt.empires || []).find((x) => x.id === emp.id || x.entityId === emp.entityId);
+      if (!e || !Number.isFinite(Number(e[metric]))) continue;
+      const x = padL + ((pt.year - minYr) / (maxYr - minYr)) * plotW;
+      const y = padT + (1 - (Number(e[metric]) - minVal) / (maxVal - minVal)) * plotH;
+      pts.push({ x, y, yr: pt.year, val: Number(e[metric]) });
+    }
+    if (pts.length === 0) return "";
+    const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    const dots = pts.map((p) => `<circle class="exp-chart-dot" data-yr="${p.yr}" data-emp="${emp.id}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="${emp.color}" style="cursor:pointer;"><title>${escapeHtml(emp.name)} · Yr ${p.yr}: ${p.val.toFixed(2)} (click to inspect Yr ${p.yr} Chronicle)</title></circle>`).join("");
+    return `<path d="${d}" fill="none" stroke="${emp.color}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" />${dots}`;
+  }).join("");
+
+  const gridLines = [0, 0.25, 0.5, 0.75, 1.0].map((t) => {
+    const y = padT + (1 - t) * plotH;
+    const v = minVal + t * (maxVal - minVal);
+    const lbl = v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v >= 10 ? v.toFixed(0) : v.toFixed(2);
+    return `
+      <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3,3" />
+      <text x="${padL - 6}" y="${(y + 3).toFixed(1)}" fill="#8b96aa" font-size="9.5" font-family="monospace" text-anchor="end">${lbl}</text>
+    `;
+  }).join("");
+
+  chartWrap.innerHTML = `
+    <div class="muted" style="font-size:10.5px; margin-bottom:4px;">Click anywhere on the chart (or any empire dot) to jump to Chronicle events at that year.</div>
+    <svg id="exp-trends-svg" viewBox="0 0 ${W} ${H}" style="width:100%; height:260px; display:block; cursor:crosshair;">
+      ${gridLines}
+      ${linesSvg}
+      <line id="exp-scrub-line" x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#f0b44c" stroke-width="1.2" stroke-dasharray="3,3" style="display:none; pointer-events:none;" />
+      <text id="exp-scrub-lbl" x="${padL + 4}" y="${padT + 11}" fill="#f6d365" font-size="10" font-family="monospace" style="display:none; pointer-events:none;"></text>
+      <text x="${padL}" y="${H - 6}" fill="#8b96aa" font-size="9.5" font-family="monospace">Yr ${minYr}</text>
+      <text x="${(padL + W - padR) * 0.5}" y="${H - 6}" fill="#8b96aa" font-size="9.5" font-family="monospace" text-anchor="middle">Yr ${Math.round((minYr + maxYr) * 0.5)}</text>
+      <text x="${W - padR}" y="${H - 6}" fill="#8b96aa" font-size="9.5" font-family="monospace" text-anchor="end">Yr ${maxYr}</text>
+    </svg>
+  `;
+
+  const svgEl = $("exp-trends-svg");
+  const scrubLine = $("exp-scrub-line");
+  const scrubLbl = $("exp-scrub-lbl");
+  if (svgEl) {
+    const clientToChart = (clientX) => {
+      const rect = svgEl.getBoundingClientRect();
+      const svgX = ((clientX - rect.left) / Math.max(1, rect.width)) * W;
+      const clampedX = Math.max(padL, Math.min(W - padR, svgX));
+      const t = (clampedX - padL) / Math.max(1, plotW);
+      const yr = Math.round(minYr + t * (maxYr - minYr));
+      return { clampedX, yr };
+    };
+    svgEl.addEventListener("pointermove", (ev) => {
+      const { clampedX, yr } = clientToChart(ev.clientX);
+      if (scrubLine) {
+        scrubLine.setAttribute("x1", clampedX.toFixed(1));
+        scrubLine.setAttribute("x2", clampedX.toFixed(1));
+        scrubLine.style.display = "block";
+      }
+      if (scrubLbl) {
+        const alignRight = clampedX > W - 95;
+        scrubLbl.setAttribute("x", (alignRight ? clampedX - 6 : clampedX + 6).toFixed(1));
+        scrubLbl.setAttribute("text-anchor", alignRight ? "end" : "start");
+        scrubLbl.textContent = `Yr ${yr}`;
+        scrubLbl.style.display = "block";
+      }
+    });
+    svgEl.addEventListener("pointerleave", () => {
+      if (scrubLine) scrubLine.style.display = "none";
+      if (scrubLbl) scrubLbl.style.display = "none";
+    });
+    svgEl.addEventListener("click", (ev) => {
+      const dot = ev.target.closest?.(".exp-chart-dot");
+      if (dot) {
+        const yr = Number(dot.dataset.yr);
+        const empId = dot.dataset.emp;
+        jumpChronicleToYear(yr, { empId, windowYrs: 6 });
+        return;
+      }
+      const { yr } = clientToChart(ev.clientX);
+      jumpChronicleToYear(yr, { empId: null, windowYrs: 6 });
+    });
+  }
+}
+
+function updateUndoButtons() {
+  const u = $("btn-undo");
+  const r = $("btn-redo");
+  if (u) u.disabled = !state.canUndo;
+  if (r) r.disabled = !state.canRedo;
+}
+
+function performUndo() {
+  if (!state.sim || !state.canUndo) return;
+  state.selectedTown = null;
+  state.selectedNode = null;
+  state.selectedPoi = null;
+  closeAreaInfoCard();
+  renderInspector(null);
+  postWorker({ type: "undo" });
+}
+
+function performRedo() {
+  if (!state.sim || !state.canRedo) return;
+  state.selectedTown = null;
+  state.selectedNode = null;
+  state.selectedPoi = null;
+  closeAreaInfoCard();
+  renderInspector(null);
+  postWorker({ type: "redo" });
+}
+
+function renderSecessionPrompt() {
+  const sim = state.sim;
+  const box = $("secession-prompt");
+  if (!box) return;
+  const cand = sim?.topSecessionCandidate;
+  if (!cand || !cand.secession || sim.empires.length >= MAX_EMPIRES) {
+    box.style.display = "none";
+    box.innerHTML = "";
+    return;
+  }
+  const s = cand.secession;
+  const candLabel = cand.name || cand.meta?.name || "Settlement";
+  const rRel = s.autoDecision?.regionalRelation || s.regionalRelation || null;
+  const relCol = !rRel ? "#c9d2e3" : rRel.score >= 35 ? "#4cc9f0" : rRel.score >= 15 ? "#80ed99" : rRel.score >= -15 ? "#f4d35e" : "#ff8fa3";
+  const relLine = rRel
+    ? `<div style="font-size:11px; margin-bottom:4px;">Capital Relation: <strong style="color:${relCol}">${escapeHtml(rRel.stance)} (${rRel.score >= 0 ? "+" : ""}${rRel.score})</strong>${rRel.factors?.length ? ` · <span class="muted">${rRel.factors.slice(0, 2).map(escapeHtml).join(", ")}</span>` : ""}</div>`
+    : "";
+  box.style.display = "block";
+  box.innerHTML = `
+    <div class="secession-card">
+      <div><strong>Regional Autonomy Check</strong></div>
+      <div style="margin:4px 0 5px;">
+        <button type="button" class="city-link" id="btn-secede-focus" title="Zoom to ${escapeHtml(candLabel)} & inspect regional situation" style="color:#ff8fa3; font-weight:700;">⌖ ${escapeHtml(candLabel)}</button> (${cand.population.toLocaleString()} pop, ${s.distanceKm} km from ${escapeHtml(s.parentName)}'s Capital) can sustain its own network with <strong>${s.count} downstream nodes</strong> (Food/Fish/Salt ${s.sustenance}, Timber/Metal ${s.materials}, Coal/Oil ${s.fuel}, Gold ${s.wealth}).
+      </div>
+      ${relLine}
+      ${renderDecisionCountdownHtml(s.autoDecision, s.yearsLeft, s.durationYears, "secession")}
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-top:6px;">
+        <button class="btn" id="btn-secede-provincial" title="Keep inside empire as a loyal Provincial Capital (35y Charter, +12% satisfaction, anchors nearby reach)" style="grid-column:1 / -1; border-color:#4cc9f0; color:#90e0ef; font-weight:600;">Charter Provincial Capital</button>
+        <button class="btn primary" id="btn-secede-accept" title="Grant full independence (+22 Cordial sister state)">Autonomous State</button>
+        <button class="btn" id="btn-secede-dismiss" title="Suppress local demand (raises Civil War risk)">Suppress</button>
+      </div>
+    </div>
+  `;
+  $("btn-secede-focus").onclick = () => {
+    focusCityArea({ gi: cand.gi, empId: cand.empireId });
+  };
+  $("btn-secede-provincial").onclick = () => {
+    postWorker({ type: "charterProvincialCapital", town: cand });
+  };
+  $("btn-secede-accept").onclick = () => {
+    state.selectedTown = null;
+    closeAreaInfoCard();
+    renderInspector(null);
+    postWorker({ type: "secedeTown", townId: cand.id });
+  };
+  $("btn-secede-dismiss").onclick = () => {
+    postWorker({ type: "dismissSecession", town: cand });
+  };
+}
+
+function closeAreaInfoCard() {
+  state.areaCard = null;
+  const card = $("area-info-card");
+  if (card) {
+    card.classList.remove("open");
+    card.innerHTML = "";
+  }
+}
+
+function giToFallbackPixel(sim, gi) {
+  const gx = gi % sim.GX;
+  const gy = Math.floor(gi / sim.GX);
+  return {
+    x: Math.min(sim.W - 1, gx * 2 + 1),
+    y: Math.min(sim.H - 1, gy * 2 + 1),
+  };
+}
+
+function resolveAreaCardFocus() {
+  const sim = state.sim;
+  const ac = state.areaCard;
+  if (!sim || !ac || ac.gi == null) return null;
+  const town = sim.settlements.find((t) => t.gi === ac.gi) || null;
+  const ruin = !town ? (sim.ruins || []).find((r) => r.gi === ac.gi) || null : null;
+  const org = (sim.organizations || []).find((o) =>
+    (ac.orgId && o.id === ac.orgId) || (Array.isArray(o.memberTownGis) && o.memberTownGis.includes(ac.gi))
+  ) || null;
+  const orgMember = org?.memberTowns?.find((m) => m.gi === ac.gi) || null;
+  const fb = giToFallbackPixel(sim, ac.gi);
+  const x = town ? town.x : ruin ? ruin.x : orgMember ? orgMember.x : fb.x;
+  const y = town ? town.y : ruin ? ruin.y : orgMember ? orgMember.y : fb.y;
+  const sisterPts = (org?.memberTowns || []).filter((m) => m.gi !== ac.gi);
+  return { town, ruin, org, orgMember, x, y, sisterPts };
+}
+
+function focusCityArea({ gi, empId = null, orgId = null }) {
+  const sim = state.sim;
+  if (!sim || gi == null) return;
+  state.areaCard = { gi, empId, orgId };
+  const focus = resolveAreaCardFocus();
+  if (!focus) return;
+  if (focus.town) {
+    state.inspectorCollapsed = false;
+    state.selectedTown = focus.town;
+    state.selectedNode = null;
+    state.selectedPoi = null;
+    renderInspector(focus.town);
+  } else if (focus.ruin) {
+    state.selectedTown = null;
+    state.selectedNode = null;
+    state.selectedPoi = null;
+    renderRuinInspector(focus.ruin);
+  }
+  const minCityZoom = state.offscreenMult === "whole" ? 4.4 : 3.2;
+  focusCameraOn(focus.x, focus.y, Math.max(state.view.zoom, minCityZoom), true);
+  renderAreaInfoCard();
+  updateTelemetry();
+}
+
+function renderAreaInfoCard() {
+  const card = $("area-info-card");
+  const sim = state.sim;
+  const ac = state.areaCard;
+  if (!card || !sim || !ac) {
+    if (card) { card.classList.remove("open"); card.innerHTML = ""; }
+    return;
+  }
+  const focus = resolveAreaCardFocus();
+  if (!focus) {
+    closeAreaInfoCard();
+    return;
+  }
+  const { town, ruin, x, y } = focus;
+  const gi = ac.gi;
+  const emp = sim.empires.find((e) => e.id === (town?.empireId ?? ac.empId)) || null;
+  const gov = emp ? (GOVERNANCE_TYPES[emp.governance || "chiefdom"] || GOVERNANCE_TYPES.chiefdom) : null;
+  const capTown = emp ? sim.settlements.find((t) => t.gi === emp.capital.gi) : null;
+  const capName = capTown?.name || "Capital";
+  const distCapKm = emp ? Math.round(Math.hypot(x - emp.capital.x, y - emp.capital.y) * sim.cellKm) : 0;
+
+  const entityId = town?.entityId || ruin?.entityId || `set-${gi}`;
+  const cityName = town?.name || ruin?.name || focus.orgMember?.name || `Settlement #${gi}`;
+  const badgeColor = town ? town.meta.color : "#5c6570";
+  const badgeCode = town ? town.meta.code : "RUIN";
+  const archName = town ? town.meta.name : (ruin ? `Abandoned ${ARCHETYPE_META[ruin.archetype]?.name || "Town"}` : "Frontier District");
+
+  // Local organizations involving this town (or explicitly selected org)
+  const localOrgs = (sim.organizations || []).filter((o) =>
+    (Array.isArray(o.memberTownGis) && o.memberTownGis.includes(gi)) || (ac.orgId && o.id === ac.orgId)
+  );
+  const localPois = (sim.pois || []).filter((p) => p.gi === gi);
+
+  // Diagnose live regional conditions & root drivers within ~75 px neighborhood
+  const drivers = [];
+  const nearPx = 75;
+  if (town) {
+    const satPct = Math.round((town.satisfaction ?? 1) * 100);
+    const localFood = town.localFoodRatio ?? 1;
+    const conn = town.connFactor ?? 1;
+    const empFood = emp?.stats?.ratios?.food ?? 1;
+    if (satPct < 80) {
+      if (localFood < 0.72 && conn < 0.55) {
+        drivers.push(`<strong>Isolated food deficit:</strong> local harvest covers ${Math.round(localFood * 100)}% of demand and weak trunk roads (${Math.round(conn * 100)}% link) limit relief.`);
+      } else if (localFood < 0.75) {
+        drivers.push(`<strong>Local harvest shortfall:</strong> local food output is ${Math.round(localFood * 100)}% of settlement demand.`);
+      } else if (empFood < 0.85) {
+        drivers.push(`<strong>Empire-wide food strain:</strong> imperial food supply is at ${Math.round(empFood * 100)}% of network demand.`);
+      }
+    } else {
+      drivers.push(`<strong>Sustenance stable:</strong> ${satPct}% of local living & food needs met.`);
+    }
+    if (town.mobilizedPop > 0) {
+      const awayPct = Math.round((1 - (town.laborMult ?? 1)) * 100);
+      drivers.push(`<strong>War conscription drain:</strong> ${town.mobilizedPop.toLocaleString()} citizens deployed (${awayPct}% workforce absent).`);
+    }
+    if ((town.casualties || 0) > 0) {
+      drivers.push(`<strong>War losses:</strong> ~${town.casualties.toLocaleString()} recent military casualties mourning in town.`);
+    }
+    if ((town.suppressedCount || 0) > 0) {
+      drivers.push(`<strong>Crackdown memory:</strong> suppressed ${town.suppressedCount}× previously (heightens militant backlash).`);
+    }
+    if (town.isProvincialCapital) {
+      drivers.push(`<strong style="color:#4cc9f0;">Provincial Capital:</strong> anchors regional administration (reduces frontier overextension & grants +12% local satisfaction).`);
+    }
+    if ((town.pacifiedUntil || 0) > sim.year) {
+      drivers.push(`<strong>Municipal Charter active:</strong> pacified for ${town.pacifiedUntil - sim.year} more yrs (until Yr ${town.pacifiedUntil}).`);
+    }
+    if ((town.wilderness || 0) >= 0.45) {
+      drivers.push(`<strong>Untamed frontier:</strong> ${Math.round(town.wilderness * 100)}% wilderness hazard along surrounding routes.`);
+    }
+  } else if (ruin) {
+    drivers.push(`<strong>Abandoned Town Carcass:</strong> collapsed in Yr ${ruin.diedYear || sim.year} (peak ${Math.round(ruin.peakPop || 0).toLocaleString()} pop). Roadbeds cut resettlement threshold by 38%.`);
+  }
+
+  // Nearby active wars, droughts, plagues, disasters & marching armies
+  const pr = sim.pressures || {};
+  for (const w of pr.wars || []) {
+    const d = Math.hypot(w.x - x, w.y - y);
+    if (d <= Math.max(nearPx, (w.r || 30) * 1.4)) {
+      const km = Math.round(d * sim.cellKm);
+      const lbl = w.kind === "civil" ? "Civil War" : w.kind === "bandit" ? "Bandit Raids" : "Rival War";
+      drivers.push(`<strong style="color:#ff8fa3;">Active ${lbl}:</strong> ${km <= 8 ? "directly engulfing this district" : `${km} km away`} (until ~Yr ${w.untilYear || sim.year}).`);
+    }
+  }
+  for (const dr of pr.droughts || []) {
+    const d = Math.hypot(dr.x - x, dr.y - y);
+    if (d <= Math.max(nearPx, dr.r || 35)) {
+      drivers.push(`<strong style="color:#f4a261;">Regional Drought:</strong> depressing farmland yields (${d <= (dr.r || 35) ? "inside drought zone" : `${Math.round(d * sim.cellKm)} km away`}).`);
+    }
+  }
+  for (const pl of pr.plagues || []) {
+    const d = Math.hypot(pl.x - x, pl.y - y);
+    if (d <= nearPx) {
+      drivers.push(`<strong style="color:#c9e265;">Plague Outbreak:</strong> active contagion ${d <= 15 ? "in town" : `${Math.round(d * sim.cellKm)} km away`}.`);
+    }
+  }
+  for (const ds of pr.disasters || []) {
+    const d = Math.hypot(ds.x - x, ds.y - y);
+    if (d <= Math.max(nearPx, ds.r || 30)) {
+      drivers.push(`<strong style="color:#ffbf69;">${escapeHtml(String(ds.subKind || "Natural Disaster"))}:</strong> disrupting regional infrastructure.`);
+    }
+  }
+  const nearArmies = (sim.armies || []).filter((a) => a.homeGi === gi || Math.hypot(a.x - x, a.y - y) <= nearPx);
+  if (nearArmies.length > 0) {
+    const fighting = nearArmies.filter((a) => a.state === "fighting").length;
+    const totalTroops = nearArmies.reduce((s, a) => s + (a.strength || 0), 0);
+    drivers.push(`<strong>Military presence:</strong> ${nearArmies.length} ${nearArmies.length === 1 ? "force" : "forces"} (${totalTroops.toLocaleString()} troops${fighting ? `, ${fighting} in combat` : ""}) operating nearby.`);
+  }
+  const activeMigs = (sim.migrations || []).filter((m) => m.originGi === gi || Math.hypot(m.x - x, m.y - y) <= nearPx || Math.hypot(m.targetX - x, m.targetY - y) <= 25);
+  if (activeMigs.length > 0) {
+    const sumM = activeMigs.reduce((s, m) => s + (m.migrants || 0), 0);
+    drivers.push(`<strong style="color:#56cfe1;">Mass Migration:</strong> ${activeMigs.length} pioneer ${activeMigs.length === 1 ? "caravan" : "caravans"} (${sumM.toLocaleString()} migrants) departing or settling in this region.`);
+  } else if (town && town.archetype !== "planned_capital") {
+    const crowdR = Math.max(22, 115 / Math.max(0.5, sim.cellKm));
+    let nearbyTowns = 0;
+    for (const ot of sim.settlements) {
+      if (ot.gi !== town.gi && Math.hypot(ot.x - town.x, ot.y - town.y) <= crowdR) nearbyTowns++;
+    }
+    if (nearbyTowns >= 3 && ((town.satisfaction ?? 1) < 0.78 || (town.unrest || 0) >= 0.35)) {
+      drivers.push(`<strong style="color:#56cfe1;">Overcrowding pressure:</strong> ${nearbyTowns} nearby towns with regional discontent — risk of mass migration to uncrowded frontiers.`);
+    }
+  }
+  for (const p of localPois) {
+    if (p.status === "building") {
+      const strain = p.vanity && (emp?.stats?.ratios?.bottleneck ?? 1) < 0.88 ? " — straining local labor (+unrest)" : "";
+      drivers.push(`<strong>Landmark under construction:</strong> ${escapeHtml(p.name)} (${Math.round((p.progress || 0) * 100)}%${strain}).`);
+    } else {
+      drivers.push(`<strong>Completed Landmark:</strong> ${escapeHtml(p.name)} (+8% local satisfaction).`);
+    }
+  }
+
+  // Stats grid
+  const satVal = town ? Math.round((town.satisfaction ?? 1) * 100) : 0;
+  const unrVal = town ? Math.round((town.unrest || 0) * 100) : 0;
+  const satCol = satVal >= 85 ? "#80ed99" : satVal >= 65 ? "#f4d35e" : "#ef476f";
+  const unrCol = unrVal >= 65 ? "#ef476f" : unrVal >= 25 ? "#f4a261" : "#80ed99";
+  const pacLeft = town && (town.pacifiedUntil || 0) > sim.year ? town.pacifiedUntil - sim.year : 0;
+  const supCnt = town?.suppressedCount || 0;
+  const standTxt = pacLeft > 0 ? `Charter (${pacLeft}y)` : supCnt > 0 ? `Suppressed ${supCnt}×` : "Normal";
+  const standCol = pacLeft > 0 ? "#80ed99" : supCnt > 0 ? "#ff8fa3" : "#c9d2e3";
+
+  // Build Suppression vs Integration Decision Forecasts
+  const orgCardsHtml = localOrgs.map((o) => {
+    const oMeta = ORG_TYPES[o.type] || { name: "Movement", desc: o.desc || "" };
+    const mTowns = Array.isArray(o.memberTowns) && o.memberTowns.length
+      ? o.memberTowns
+      : (o.memberTownGis || []).map((mGi) => {
+          const st = sim.settlements.find((t) => t.gi === mGi);
+          const fb = giToFallbackPixel(sim, mGi);
+          return { gi: mGi, name: st?.name || `Town #${mGi}`, x: st?.x ?? fb.x, y: st?.y ?? fb.y };
+        });
+
+    let intEffect = `Clears unrest to <strong>0%</strong> & grants a <strong>25-yr Charter</strong> across ${mTowns.length} ${mTowns.length === 1 ? "town" : "towns"}.`;
+    if (o.type === "reformist_assembly" && emp?.governance === "autocracy") {
+      intEffect += ` <strong>Reforms regime:</strong> Autocracy → <strong>Federal Commonwealth</strong> (−35% overextension cost, +12% trade).`;
+    } else if (o.type === "free_guild" && emp?.governance === "chiefdom") {
+      intEffect += ` <strong>Charters regime:</strong> Chiefdom → <strong>Merchant Republic</strong> (+25% trade, elected Doges).`;
+    } else if (o.type === "free_guild") {
+      intEffect += ` Retains ${escapeHtml(gov?.name || "current")} rule (absorbs guild; standalone +14% local guild QoL boost ends once pacified).`;
+    } else if (o.type === "peasant_commune") {
+      intEffect += ` Retains ${escapeHtml(gov?.name || "current")} rule (absorbs commune; removes −22% draft resistance & −40% famine buffer).`;
+    } else {
+      intEffect += ` Retains ${escapeHtml(gov?.name || "current")} rule and disarms underground peacefully.`;
+    }
+
+    const memberLive = mTowns.map((mt) => {
+      const st = sim.settlements.find((t) => t.gi === mt.gi);
+      const curU = st ? (st.unrest || 0) : 0.35;
+      const dKm = emp ? Math.round(Math.hypot(mt.x - emp.capital.x, mt.y - emp.capital.y) * sim.cellKm) : 120;
+      return { name: mt.name, curPct: Math.round(curU * 100), nextPct: Math.min(100, Math.round((curU + 0.45) * 100)), dKm };
+    });
+    const flashpoints = memberLive.filter((m) => m.nextPct >= 100 && m.dKm >= 95);
+    const topJump = memberLive.slice().sort((a, b) => b.nextPct - a.nextPct)[0];
+    let supEffect = `Adds <strong>+45% unrest</strong> & <strong>+1 crackdown grudge</strong> across ${mTowns.length} ${mTowns.length === 1 ? "town" : "towns"} (breeds future Militant Brotherhoods).`;
+    if (o.type === "militant_brotherhood" && sim.pressureConfig?.civilWar && sim.pressureConfig?.intensity !== "off") {
+      supEffect += ` <strong style="color:#ff758f;">Triggers IMMEDIATE Civil War</strong> at ${escapeHtml(mTowns[0]?.name || cityName)} (+25% rebel militia strength)!`;
+    } else if (flashpoints.length > 0) {
+      supEffect += ` <strong style="color:#ff758f;">High Civil War risk:</strong> pushes ${flashpoints.map((f) => escapeHtml(f.name)).join(", ")} to 100% rebellion threshold.`;
+    } else if (topJump) {
+      supEffect += ` Pushes ${escapeHtml(topJump.name)} unrest from ${topJump.curPct}% → <strong>${topJump.nextPct}%</strong>.`;
+    }
+
+    return `
+      <div class="decision-box">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:6px;">
+          <strong style="color:#f4d35e;">${escapeHtml(o.name)}</strong>
+          <span class="muted" style="font-size:10px;">Since Yr ${o.formedYear}</span>
+        </div>
+        <div class="muted" style="font-size:10.8px; margin-top:2px;">${escapeHtml(oMeta.desc || o.desc || "")}</div>
+        <div style="display:flex; flex-wrap:wrap; gap:3px; margin-top:5px;">
+          ${mTowns.map((mt) => `<button type="button" class="city-chip${mt.gi === gi ? " active" : ""}" data-area-hop-gi="${mt.gi}" data-area-hop-org="${escapeHtml(o.id)}">⌖ ${escapeHtml(mt.name)}</button>`).join("")}
+        </div>
+        ${renderDecisionCountdownHtml(o.autoDecision, o.yearsLeft, o.durationYears, "org")}
+        <div class="forecast-row forecast-int">
+          <strong style="color:#80ed99;">Integrate:</strong> ${intEffect}
+        </div>
+        <div class="forecast-row forecast-sup">
+          <strong style="color:#ff8fa3;">Suppress:</strong> ${supEffect}
+        </div>
+        <div class="btn-grid" style="margin-top:6px;">
+          <button class="btn" data-area-org="${escapeHtml(o.id)}" data-area-act="integrate" style="border-color:#80ed99; color:#80ed99; font-weight:600;">Integrate</button>
+          <button class="btn" data-area-org="${escapeHtml(o.id)}" data-area-act="suppress" style="border-color:#ef476f; color:#ff8fa3; font-weight:600;">Suppress</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  const reliefHtml = (town && localOrgs.length === 0 && (town.unrest || 0) >= 0.15)
+    ? `
+      <div class="decision-box">
+        <div style="font-size:11px; color:#c9d2e3;">Regional unrest is at <strong>${unrVal}%</strong> (no organized movement yet). Granting early relief lowers unrest by <strong>55%</strong> and pacifies the city for <strong>20 years</strong>.</div>
+        <button class="btn full" id="btn-area-relief" style="margin-top:6px; border-color:#80ed99; color:#80ed99;">Negotiate Relief & Charter</button>
+      </div>
+    `
+    : "";
+
+  const secedeHtml = (town && town.selfSufficient && town.secession && sim.empires.length < MAX_EMPIRES)
+    ? (() => {
+        const activeSec = (sim.topSecessionCandidate && sim.topSecessionCandidate.gi === town.gi)
+          ? sim.topSecessionCandidate.secession
+          : town.secession;
+        const rRel = activeSec?.autoDecision?.regionalRelation || activeSec?.regionalRelation || null;
+        const relCol = !rRel ? "#c9d2e3" : rRel.score >= 35 ? "#4cc9f0" : rRel.score >= 15 ? "#80ed99" : rRel.score >= -15 ? "#f4d35e" : "#ff8fa3";
+        return `
+          <div class="decision-box" style="border-color:#ef476f;">
+            <div style="font-size:11px; color:#ffb3c1;"><strong>Regional Autonomy Hub:</strong> Controls ${town.secession.count} self-sustaining downstream nodes (${town.secession.distanceKm} km from Capital).</div>
+            ${rRel ? `<div style="font-size:11px; margin-top:3px;">Capital Relation: <strong style="color:${relCol}">${escapeHtml(rRel.stance)} (${rRel.score >= 0 ? "+" : ""}${rRel.score})</strong></div>` : ""}
+            ${renderDecisionCountdownHtml(activeSec?.autoDecision, activeSec?.yearsLeft, activeSec?.durationYears, "secession")}
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-top:6px;">
+              <button class="btn" id="btn-area-sec-prov" style="grid-column:1 / -1; border-color:#4cc9f0; color:#90e0ef; font-weight:600;">Charter Provincial Capital</button>
+              <button class="btn primary" id="btn-area-sec-grant">Autonomous State</button>
+              <button class="btn" id="btn-area-sec-sup" style="color:#ff8fa3; border-color:#ef476f;">Suppress Bid</button>
+            </div>
+          </div>
+        `;
+      })()
+    : "";
+
+  const defectHtml = (town && town.archetype !== "planned_capital" && town.defectionTarget && (town.unrest >= 0.35 || (town.satisfaction ?? 1) < 0.75))
+    ? (() => {
+        const dt = town.defectionTarget;
+        return `
+          <div class="decision-box" style="border-color:#ff9f1c;">
+            <div style="font-size:11px; color:#ffd166;">
+              <strong>Rival Defection Pressure:</strong> Unhappy frontier settlement within reach of
+              <strong style="color:${escapeHtml(dt.empColor || "#f0b44c")}">${escapeHtml(dt.empName || dt.name || "Rival Empire")}</strong> (${dt.distKm} km).
+            </div>
+            <button class="btn full" id="btn-area-defect" style="margin-top:6px; border-color:#ff9f1c; color:#ffd166;">Defect to ${escapeHtml(dt.empName || dt.name || "Rival Empire")}</button>
+          </div>
+        `;
+      })()
+    : "";
+
+  const unionHtml = (town && town.archetype === "planned_capital" && emp && sim.empires.length >= 2)
+    ? (() => {
+        const relMap = new Map((emp.relations || []).map((r) => [r.id, r]));
+        const candidates = sim.empires
+          .filter((o) => o.id !== emp.id)
+          .map((o) => ({ emp: o, rel: relMap.get(o.id) || null }))
+          .sort((a, b) => (b.rel?.score ?? -999) - (a.rel?.score ?? -999));
+        const optsHtml = candidates.map(({ emp: o, rel }) => {
+          const st = rel ? (rel.contacted ? `${rel.stance} (${rel.score >= 0 ? "+" : ""}${rel.score})` : "Unaware") : "Neutral";
+          return `<option value="${o.id}">${escapeHtml(o.name)} · ${escapeHtml(st)}</option>`;
+        }).join("");
+        return `
+          <div class="decision-box" style="border-color:#4cc9f0;">
+            <div style="font-size:11px; color:#90e0ef;">
+              <strong>Provincial Unification (${sim.empires.length}/${MAX_EMPIRES} slots):</strong>
+              Merge a neighbor's capital into ${escapeHtml(emp.name)} as a chartered Provincial Capital, adopting Federal governance and freeing an empire slot.
+            </div>
+            <div style="display:flex; gap:5px; margin-top:6px;">
+              <select id="sel-area-unify" style="flex:1; min-width:0; background:#0f1622; color:#dce6f7; border:1px solid #2b3b55; border-radius:4px; padding:4px 6px; font-size:11px;">
+                ${optsHtml}
+              </select>
+              <button class="btn" id="btn-area-unify" style="border-color:#4cc9f0; color:#90e0ef; white-space:nowrap;">Unify Provincial Empire</button>
+            </div>
+          </div>
+        `;
+      })()
+    : "";
+
+  // Recent Chronicle events tied to this city, local movements/POIs, or immediate ~55 px area
+  const refIds = new Set([entityId, ...localOrgs.map((o) => o.id), ...localPois.map((p) => p.id)]);
+  const areaEvents = (sim.chronicle || []).filter((ev) => {
+    if (ev.refs && Object.values(ev.refs).some((rid) => refIds.has(rid))) return true;
+    return Math.hypot((ev.x || 0) - x, (ev.y || 0) - y) <= 55;
+  }).slice(0, 6);
+
+  const histHtml = areaEvents.length
+    ? areaEvents.map((ev, i) => `
+        <div data-area-ev="${i}" style="cursor:pointer; padding:3px 0; border-bottom:1px solid #171e2b; font-size:11px; color:${CHRONICLE_COLORS[ev.kind] || "#c7d1e4"};">
+          <strong>Yr ${ev.year}</strong> · ${escapeHtml(ev.title)}
+        </div>
+      `).join("")
+    : `<div class="muted" style="font-size:11px;">No major historical events recorded in this district yet.</div>`;
+
+  card.style.borderColor = emp?.color || "var(--gold)";
+  card.classList.add("open");
+  card.innerHTML = `
+    <div style="display:flex; align-items:center; gap:6px;">
+      <span class="badge" style="background:${badgeColor}">${escapeHtml(badgeCode)}</span>
+      <strong style="font-size:13.5px; color:#fff;">${escapeHtml(cityName)}</strong>
+      <button class="btn" id="btn-area-rename" style="padding:1px 6px; font-size:10px; margin-left:auto;">Rename</button>
+      <button class="btn" id="btn-area-close" title="Close regional card (Esc)" style="padding:1px 7px; font-size:12px;">×</button>
+    </div>
+    <div class="muted" style="font-size:10.8px; margin-top:2px;">
+      ${emp ? `<strong style="color:${emp.color}">${escapeHtml(emp.name)}</strong> · ` : ""}${escapeHtml(archName)}
+      ${town ? ` · <strong>${town.population.toLocaleString()}</strong> pop (peak ${Math.round(town.peakPop || town.population).toLocaleString()})` : ""}
+      ${emp && town?.gi !== emp.capital.gi ? ` · ${distCapKm} km from ${escapeHtml(capName)}` : ""}
+    </div>
+
+    ${town ? `
+      <div class="area-stat-grid">
+        <div class="area-stat"><span class="muted">Needs Met</span><strong style="color:${satCol}">${satVal}%</strong></div>
+        <div class="area-stat"><span class="muted">Unrest</span><strong style="color:${unrCol}">${unrVal}%</strong></div>
+        <div class="area-stat"><span class="muted">Workforce</span><strong>${Math.round((town.laborMult ?? 1) * 100)}%</strong></div>
+        <div class="area-stat"><span class="muted">Standing</span><strong style="color:${standCol}">${standTxt}</strong></div>
+      </div>
+    ` : ""}
+
+    <div class="area-sec">
+      <div class="area-sec-title">What's Going On in This Area</div>
+      <ul class="area-bullets">
+        ${drivers.map((d) => `<li>${d}</li>`).join("")}
+      </ul>
+    </div>
+
+    ${(orgCardsHtml || reliefHtml || secedeHtml || defectHtml || unionHtml) ? `
+      <div class="area-sec">
+        <div class="area-sec-title">Integration vs. Suppression Forecast</div>
+        ${orgCardsHtml}
+        ${reliefHtml}
+        ${secedeHtml}
+        ${defectHtml}
+        ${unionHtml}
+      </div>
+    ` : ""}
+
+    <div class="area-sec">
+      <div class="area-sec-title">Recent Regional Chronicle</div>
+      <div>${histHtml}</div>
+    </div>
+  `;
+
+  $("btn-area-close")?.addEventListener("click", () => {
+    closeAreaInfoCard();
+    updateTelemetry();
+  });
+  $("btn-area-rename")?.addEventListener("click", (ev) => {
+    openInlineRename(ev.currentTarget, entityId, cityName);
+  });
+  for (const chip of card.querySelectorAll("[data-area-hop-gi]")) {
+    chip.onclick = () => {
+      const nextGi = Number(chip.dataset.areaHopGi);
+      if (Number.isFinite(nextGi)) {
+        focusCityArea({ gi: nextGi, empId: emp?.id ?? ac.empId, orgId: chip.dataset.areaHopOrg || ac.orgId });
+      }
+    };
+  }
+  for (const btn of card.querySelectorAll("[data-area-org]")) {
+    btn.onclick = () => {
+      postWorker({ type: "resolveOrganization", orgId: btn.dataset.areaOrg, action: btn.dataset.areaAct });
+    };
+  }
+  $("btn-area-relief")?.addEventListener("click", () => {
+    if (town) postWorker({ type: "negotiateTownRelief", empId: town.empireId, gi: town.gi });
+  });
+  $("btn-area-sec-prov")?.addEventListener("click", () => {
+    if (town) postWorker({ type: "charterProvincialCapital", town });
+  });
+  $("btn-area-sec-grant")?.addEventListener("click", () => {
+    if (!town) return;
+    state.selectedTown = null;
+    closeAreaInfoCard();
+    renderInspector(null);
+    postWorker({ type: "secedeTown", townId: town.id });
+  });
+  $("btn-area-sec-sup")?.addEventListener("click", () => {
+    if (town) postWorker({ type: "dismissSecession", town });
+  });
+  $("btn-area-defect")?.addEventListener("click", () => {
+    if (town && town.defectionTarget) {
+      postWorker({ type: "defectTown", town, targetEmpId: town.defectionTarget.empId });
+    }
+  });
+  $("btn-area-unify")?.addEventListener("click", () => {
+    const sel = $("sel-area-unify");
+    const juniorId = sel ? Number(sel.value) : NaN;
+    if (emp && Number.isFinite(juniorId) && juniorId !== emp.id) {
+      closeAreaInfoCard();
+      postWorker({ type: "mergeEmpires", seniorId: emp.id, juniorId });
+    }
+  });
+  for (const row of card.querySelectorAll("[data-area-ev]")) {
+    row.onclick = () => {
+      const ev = areaEvents[Number(row.dataset.areaEv)];
+      if (ev) focusCameraOn(ev.x, ev.y, Math.max(state.view.zoom, 3.2), true);
+    };
+  }
+}
+
+function renderPopHistorySvg(history, peakPop, empId = null) {
+  const pts = Array.isArray(history) && history.length ? history : null;
+  if (!pts) return "";
+  const W = 240;
+  const H = 68;
+  const padX = 6;
+  const padT = 8;
+  const padB = 14;
+  const plotW = W - padX * 2;
+  const plotH = H - padT - padB;
+  const maxPop = Math.max(peakPop || 1, ...pts.map((p) => p.pop), 1);
+  const minYear = pts[0].year;
+  const maxYear = Math.max(minYear + 1, pts[pts.length - 1].year);
+
+  const coords = pts.map((p, idx) => {
+    const tx = pts.length === 1 ? 0.5 : (p.year - minYear) / (maxYear - minYear);
+    const x = padX + tx * plotW;
+    const y = padT + (1.0 - p.pop / maxPop) * plotH;
+    return [x, y, p, idx];
+  });
+
+  const lineD = coords.length === 1
+    ? `M${padX},${coords[0][1].toFixed(1)} L${W - padX},${coords[0][1].toFixed(1)}`
+    : coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const firstX = coords.length === 1 ? padX : coords[0][0];
+  const lastX = coords.length === 1 ? W - padX : coords[coords.length - 1][0];
+  const baseY = H - padB;
+  const areaD = `${lineD} L${lastX.toFixed(1)},${baseY} L${firstX.toFixed(1)},${baseY} Z`;
+  const lastPop = pts[pts.length - 1].pop;
+
+  return `
+    <div class="insp-note" style="margin:6px 0;">
+      <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:3px;">
+        <strong>Population Trajectory</strong>
+        <span class="muted">Peak ${Math.round(maxPop).toLocaleString()}</span>
+      </div>
+      <svg class="pop-hist-svg" data-min-yr="${minYear}" data-max-yr="${maxYear}" data-emp-id="${empId != null ? empId : ""}" viewBox="0 0 ${W} ${H}" style="width:100%; height:68px; display:block; cursor:crosshair; background:rgba(10,13,18,0.55); border:1px solid rgba(255,255,255,0.08); border-radius:4px;" title="Click any year to jump to Chronicle events around that year">
+        <path d="${areaD}" fill="rgba(76, 201, 240, 0.16)" />
+        <path d="${lineD}" fill="none" stroke="#4cc9f0" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
+        <circle cx="${coords[coords.length - 1][0].toFixed(1)}" cy="${coords[coords.length - 1][1].toFixed(1)}" r="2.6" fill="#ffd166" />
+        <line class="pop-scrub-line" x1="${padX}" y1="${padT}" x2="${padX}" y2="${baseY}" stroke="#f0b44c" stroke-width="1.1" stroke-dasharray="2,2" style="display:none; pointer-events:none;" />
+        <text class="pop-scrub-lbl" x="${padX + 4}" y="${padT + 9}" fill="#f6d365" font-size="8.5" font-family="monospace" style="display:none; pointer-events:none;"></text>
+        <text x="${padX}" y="${H - 3}" fill="#8e9aa8" font-size="9" font-family="monospace">Yr ${minYear}</text>
+        <text x="${W - padX}" y="${H - 3}" fill="#8e9aa8" font-size="9" font-family="monospace" text-anchor="end">Yr ${pts[pts.length - 1].year} (${lastPop.toLocaleString()})</text>
+      </svg>
+    </div>
+  `;
+}
+
+function bindPopHistoryInteraction(container) {
+  if (!container) return;
+  const svg = container.querySelector(".pop-hist-svg");
+  if (!svg) return;
+  const minYr = Number(svg.dataset.minYr) || 0;
+  const maxYr = Math.max(minYr + 1, Number(svg.dataset.maxYr) || (minYr + 1));
+  const empId = svg.dataset.empId !== "" ? svg.dataset.empId : null;
+  const W = 240;
+  const padX = 6;
+  const plotW = W - padX * 2;
+  const scrubLine = svg.querySelector(".pop-scrub-line");
+  const scrubLbl = svg.querySelector(".pop-scrub-lbl");
+  const toYear = (clientX) => {
+    const rect = svg.getBoundingClientRect();
+    const sx = ((clientX - rect.left) / Math.max(1, rect.width)) * W;
+    const cx = Math.max(padX, Math.min(W - padX, sx));
+    const t = (cx - padX) / Math.max(1, plotW);
+    return { cx, yr: Math.round(minYr + t * (maxYr - minYr)) };
+  };
+  svg.addEventListener("pointermove", (ev) => {
+    const { cx, yr } = toYear(ev.clientX);
+    if (scrubLine) {
+      scrubLine.setAttribute("x1", cx.toFixed(1));
+      scrubLine.setAttribute("x2", cx.toFixed(1));
+      scrubLine.style.display = "block";
+    }
+    if (scrubLbl) {
+      const right = cx > W - 56;
+      scrubLbl.setAttribute("x", (right ? cx - 4 : cx + 4).toFixed(1));
+      scrubLbl.setAttribute("text-anchor", right ? "end" : "start");
+      scrubLbl.textContent = `Yr ${yr}`;
+      scrubLbl.style.display = "block";
+    }
+  });
+  svg.addEventListener("pointerleave", () => {
+    if (scrubLine) scrubLine.style.display = "none";
+    if (scrubLbl) scrubLbl.style.display = "none";
+  });
+  svg.addEventListener("click", (ev) => {
+    const { yr } = toYear(ev.clientX);
+    jumpChronicleToYear(yr, { empId, windowYrs: 6 });
+  });
+}
+
+function syncInspectorCollapseUI(hasTarget, expandOnSelect = false) {
+  state.inspectorHasTarget = Boolean(hasTarget);
+  if (expandOnSelect && hasTarget) state.inspectorCollapsed = false;
+  if (!hasTarget) state.inspectorCollapsed = false;
+  const box = $("town-inspector");
+  const btn = $("btn-inspector-toggle");
+  if (btn) {
+    btn.style.display = hasTarget ? "inline-block" : "none";
+    btn.textContent = state.inspectorCollapsed ? "Expand" : "Collapse";
+  }
+  if (box) {
+    box.style.display = (hasTarget && state.inspectorCollapsed) ? "none" : "block";
+  }
+}
+
+function renderRuinInspector(ruin) {
+  const box = $("town-inspector");
+  if (!ruin || !box) return;
+  syncInspectorCollapseUI(true, true);
+  const meta = ARCHETYPE_META[ruin.archetype] || { code: "RUIN", name: ruin.archetype || "Town" };
+  const titleName = ruin.name ? `${escapeHtml(ruin.name)} (Abandoned ${meta.name})` : `Abandoned ${meta.name}`;
+  box.innerHTML = `
+    <div class="insp-title">
+      <span class="badge" style="background:#5c6570">RUIN</span>
+      <strong>${titleName}</strong>
+    </div>
+    <p class="insp-reason">Town Carcass: existing ruins, cleared wells, and roadbeds cut resettlement flux threshold by 38% and grant +35% pioneer population when reclaimed.</p>
+    <div class="insp-kv"><span>Peak Population</span><strong>${Math.round(ruin.peakPop || 0).toLocaleString()}</strong></div>
+    <div class="insp-kv"><span>Lifespan</span><strong>Yr ${ruin.foundedYear || 0} → Yr ${ruin.diedYear || 0}</strong></div>
+    <div class="insp-kv"><span>Coords</span><strong>${ruin.lat}°, ${ruin.lon}°</strong></div>
+    ${renderPopHistorySvg(ruin.popHistory, ruin.peakPop, null)}
+  `;
+  bindPopHistoryInteraction(box);
+}
+
+function syncPressures() {
+  if (!state.sim) return;
+  syncWorkerPressureConfig();
+}
+
+function renderPoiInspector(poi) {
+  const box = $("town-inspector");
+  if (!poi || !box) return;
+  syncInspectorCollapseUI(true, true);
+  const meta = POI_TYPES[poi.type] || { name: "Monument", ethos: "Civic", color: "#f6d365" };
+  const owner = state.sim?.empires?.[poi.empId];
+  const statusStr = poi.status === "completed"
+    ? `Completed Yr ${poi.completedYear}`
+    : `Under Construction (${Math.round((poi.progress || 0) * 100)}%)`;
+  box.innerHTML = `
+    <div class="insp-title">
+      <span class="badge" style="background:${meta.color}; color:#0b0e14;">POI</span>
+      <strong>${escapeHtml(poi.name)}</strong>
+      <button class="btn" id="btn-poi-rename" style="padding:1px 6px; font-size:10px; margin-left:auto;">Rename</button>
+    </div>
+    <p class="insp-reason">${escapeHtml(meta.name)} (${escapeHtml(meta.ethos)} tradition${poi.vanity ? " · Vanity Project" : ""}).</p>
+    <div class="insp-kv"><span>Patron</span><strong>${owner ? escapeHtml(owner.name) : "Local"}</strong></div>
+    <div class="insp-kv"><span>Status</span><strong>${statusStr}</strong></div>
+    <div class="insp-kv"><span>Begun</span><strong>Yr ${poi.startedYear || 0}</strong></div>
+  `;
+  $("btn-poi-rename")?.addEventListener("click", (ev) => {
+    openInlineRename(ev.currentTarget, poi.id, poi.name);
+  });
+}
+
+function renderInspector(town) {
+  const box = $("town-inspector");
+  if (!town) {
+    syncInspectorCollapseUI(false, false);
+    box.innerHTML = `<div class="muted">Use the Inspect tool and click any settlement, resource node, POI, or terrain cell to view its details.</div>`;
+    return;
+  }
+  syncInspectorCollapseUI(true, !state.inspectorHasTarget);
+  const modeNames = ["Road", "River", "Sea", "Rail"];
+  const bearingsHtml = town.bearings.length
+    ? town.bearings.map((b) => `<span class="pill">${modeNames[b.mode]} ${b.deg}°</span>`).join(" ")
+    : `<span class="muted">Local feeder</span>`;
+
+  const cbUrl = `/city-builder.html?world=${encodeURIComponent(state.worldId)}&lat=${town.lat}&lon=${town.lon}&archetype=${encodeURIComponent(town.archetype)}&tech=${encodeURIComponent(town.techTier.slug)}&pop=${town.population}`;
+  const sup = town.supply || { mix: {}, diversity: 0, totalQty: 0, capabilities: [], capMult: 1 };
+  const capsHtml = sup.capabilities.length
+    ? sup.capabilities.map((c) => `<span class="pill" style="border-color:#f0b44c; color:#f6d365;">${c}</span>`).join(" ")
+    : `<span class="muted">Basic settlement (needs more resource diversity)</span>`;
+  const m = sup.mix || {};
+  const resBadges = [
+    ["Grain", m.grain, "#b5e48c"],
+    ["Fish", m.fish, "#4cc9f0"],
+    ["Timber", m.timber, "#40916c"],
+    ["Salt", m.salt, "#e9ecef"],
+    ["Metal", m.metal, "#e07a5f"],
+    ["Coal", m.coal, "#adb5bd"],
+    ["Oil", m.oil, "#c77dff"],
+    ["Gold", m.gold, "#ffd166"],
+  ].map(([lbl, val, col]) =>
+    `<span style="opacity:${val >= 0.04 ? 1 : 0.35};"><i class="dot" style="background:${col}"></i>${lbl}: ${(val || 0).toFixed(2)}</span>`
+  ).join("");
+
+  const entityId = town.entityId || `set-${town.gi}`;
+  const displayName = town.name || town.meta.name;
+  const localOrgs = (state.sim?.organizations || []).filter((o) => Array.isArray(o.memberTownGis) && o.memberTownGis.includes(town.gi));
+  const localPois = (state.sim?.pois || []).filter((p) => p.gi === town.gi);
+
+  box.innerHTML = `
+    <div class="insp-title">
+      <span class="badge" style="background:${town.meta.color}">${town.meta.code}</span>
+      <strong>${escapeHtml(displayName)}</strong>
+      <button class="btn" id="btn-town-rename" style="padding:1px 6px; font-size:10px; margin-left:auto;">Rename</button>
+    </div>
+    <p class="insp-reason">${escapeHtml(town.meta.name)} · ${town.reason}</p>
+    <div class="insp-kv"><span>Population</span><strong>${town.population.toLocaleString()}</strong></div>
+    ${town.mobilizedPop > 0 ? `
+      <div class="insp-kv"><span>Mobilized at War</span><strong style="color:#ff8fa3">${town.mobilizedPop.toLocaleString()} (${Math.round((1 - (town.laborMult ?? 1)) * 100)}% away)</strong></div>
+      <div class="insp-kv"><span>Workforce Output</span><strong style="color:#f4a261">${Math.round((town.laborMult ?? 1) * 100)}%</strong></div>
+    ` : ""}
+    <div class="insp-kv"><span>Coords</span><strong>${town.lat}°, ${town.lon}°</strong></div>
+    <div class="insp-kv"><span>Tech Tier</span><strong>${town.techTier.name}</strong></div>
+    ${town.isProvincialCapital ? `<div class="insp-kv"><span>Role</span><strong style="color:#4cc9f0">Provincial Capital (+12% sat · anchors reach)</strong></div>` : ""}
+    ${town.lifecycle ? `<div class="insp-kv"><span>Status</span><strong>${town.lifecycle}</strong></div>` : ""}
+    ${town.activePressures && town.activePressures.length ? `<div class="insp-kv"><span>Active Crises</span><strong style="color:#ef476f">${town.activePressures.join(", ")}</strong></div>` : ""}
+    <div class="insp-kv"><span>Wilderness Danger</span><strong>${Math.round((town.wilderness || 0) * 100)}%</strong></div>
+    <div class="insp-kv"><span>Local Needs Met</span><strong style="color:${(town.satisfaction ?? 1) >= 0.85 ? "#80ed99" : (town.satisfaction ?? 1) >= 0.65 ? "#f4d35e" : "#ef476f"}">${Math.round((town.satisfaction ?? 1) * 100)}%</strong></div>
+    ${(town.unrest || 0) >= 0.05 ? `<div class="insp-kv"><span>Regional Unrest</span><strong style="color:${town.unrest >= 0.65 ? "#ef476f" : "#f4a261"}">${Math.round(town.unrest * 100)}%</strong></div>` : ""}
+    ${(town.unrest || 0) >= 0.15 ? `<button class="btn full" id="btn-insp-relief" style="margin:4px 0; border-color:#80ed99; color:#80ed99;">Negotiate Relief & Charter</button>` : ""}
+    ${localOrgs.length ? `
+      <div class="insp-note"><strong>Local Movements:</strong> ${localOrgs.map((o) => escapeHtml(o.name)).join(", ")}</div>
+    ` : ""}
+    ${localPois.length ? `
+      <div class="insp-note"><strong>Landmarks / POIs:</strong> ${localPois.map((p) => `${escapeHtml(p.name)} (${p.status === "completed" ? `Yr ${p.completedYear}` : `${Math.round((p.progress || 0) * 100)}%`})`).join(", ")}</div>
+    ` : ""}
+    ${renderPopHistorySvg(town.popHistory, town.peakPop || town.population, town.empireId)}
+    <div class="insp-kv"><span>Living Std / Demand</span><strong>${(town.qolDemandMult || 1).toFixed(2)}× (from Capital QoL)</strong></div>
+    <div class="insp-kv"><span>Resource Diversity</span><strong>${sup.diversity} / 8 (${sup.capMult.toFixed(2)}×)</strong></div>
+    <div class="insp-note">
+      <div style="margin-bottom:4px;"><strong>Local Network Supply (Qty ${sup.totalQty.toFixed(2)}):</strong></div>
+      <div class="emp-grid">${resBadges}</div>
+    </div>
+    <div class="insp-bearings"><strong>Unlocked Capabilities:</strong><div style="display:flex; flex-wrap:wrap; gap:4px;">${capsHtml}</div></div>
+    <div class="insp-note">${town.railNote}</div>
+    <div class="insp-bearings"><strong>Incoming Trunks:</strong><div>${bearingsHtml}</div></div>
+    ${town.archetype === "planned_capital" && state.sim ? `
+      <button class="btn danger full" id="btn-insp-del-cap">Delete Capital</button>
+    ` : ""}
+    ${town.selfSufficient && state.sim && state.sim.empires.length < MAX_EMPIRES ? `
+      <button class="btn full" id="btn-insp-provincial" style="border-color:#4cc9f0; color:#90e0ef;">Charter as Provincial Capital</button>
+      <button class="btn danger full" id="btn-insp-secede">Grant Autonomous State (${town.secession.count} nodes)</button>
+    ` : ""}
+    <a class="btn primary full" href="${cbUrl}" target="_blank" rel="noopener">Open in City Builder ↗</a>
+  `;
+  bindPopHistoryInteraction(box);
+  $("btn-town-rename")?.addEventListener("click", (ev) => {
+    openInlineRename(ev.currentTarget, entityId, displayName);
+  });
+  $("btn-insp-relief")?.addEventListener("click", () => {
+    postWorker({ type: "negotiateTownRelief", empId: town.empireId, gi: town.gi });
+  });
+  const delCapBtn = $("btn-insp-del-cap");
+  if (delCapBtn) {
+    delCapBtn.onclick = () => {
+      state.selectedTown = null;
+      renderInspector(null);
+      postWorker({ type: "removeEmpire", empId: town.empireId });
+    };
+  }
+  const provBtn = $("btn-insp-provincial");
+  if (provBtn) {
+    provBtn.onclick = () => {
+      postWorker({ type: "charterProvincialCapital", town });
+    };
+  }
+  const secBtn = $("btn-insp-secede");
+  if (secBtn) {
+    secBtn.onclick = () => {
+      state.selectedTown = null;
+      state.selectedNode = null;
+      renderInspector(null);
+      postWorker({ type: "secedeTown", townId: town.id });
+    };
+  }
+}
+
+const RES_META = {
+  food: { code: "GRN", color: "#80ed99", role: "Core renewable sustenance & network upkeep" },
+  fish: { code: "FSH", color: "#4cc9f0", role: "Renewable coastal sustenance" },
+  timber: { code: "TMB", color: "#40916c", role: "Renewable early fuel, ships & construction" },
+  salt: { code: "SLT", color: "#e9ecef", role: "Food preservation (boosts metabolic reach)" },
+  metal: { code: "MTL", color: "#e07a5f", role: "Tools, rails & industrial backbone" },
+  coal: { code: "COL", color: "#6c757d", role: "Steam fuel (unlocks Industrial railways)" },
+  oil: { code: "OIL", color: "#9d4edd", role: "Combustion fuel (unlocks Modern highways)" },
+  precious: { code: "GLD", color: "#ffd166", role: "Offsets network upkeep & drives boomtowns" },
+};
+
+function renderNodeInspector(node) {
+  const sim = state.sim;
+  const box = $("town-inspector");
+  if (!node || !sim) return;
+  syncInspectorCollapseUI(true, true);
+  const meta = RES_META[node.kind] || { code: "RES", color: "#ccc", role: "Regional deposit" };
+  const idx = node.y * sim.W + node.x;
+  const elev = sim.elevation[idx];
+  const slopePct = (sim.slope[idx] / 10).toFixed(1);
+  const { lat, lon } = sim.pixelToLatLon(node.x, node.y);
+  const ownerEmp = node.owner >= 0 ? sim.empires[node.owner] : null;
+  const pctLeft = node.renewable
+    ? "Renewable (∞)"
+    : `${Math.round((node.reserve / Math.max(1, node.max_reserve)) * 100)}% (${Math.round(node.reserve)} / ${Math.round(node.max_reserve)})`;
+
+  box.innerHTML = `
+    <div class="insp-title">
+      <span class="badge" style="background:${meta.color}">${meta.code}</span>
+      <strong>${node.label}</strong>
+    </div>
+    <p class="insp-reason">${meta.role}</p>
+    <div class="insp-kv"><span>Resource</span><strong>${node.kind.toUpperCase()}</strong></div>
+    <div class="insp-kv"><span>Richness</span><strong>${Math.round(node.richness * 100)}%</strong></div>
+    <div class="insp-kv"><span>Reserve</span><strong>${pctLeft}</strong></div>
+    <div class="insp-kv"><span>Controller</span><strong>${ownerEmp ? ownerEmp.name : "Untapped"}</strong></div>
+    <div class="insp-kv"><span>Extraction Flux</span><strong>${(node.recentFlux || 0).toFixed(2)}</strong></div>
+    <div class="insp-kv"><span>Elevation / Slope</span><strong>${elev} m · ${slopePct}%</strong></div>
+    <div class="insp-kv"><span>Coords</span><strong>${lat.toFixed(3)}°, ${lon.toFixed(3)}°</strong></div>
+  `;
+}
+
+function renderCellInspector(px, py) {
+  if (!state.sim) return;
+  const reqId = ++state.cellInspectReq;
+  postWorker({ type: "inspectCell", px, py, reqId });
+}
+
+function renderCellInspectorData(info) {
+  const box = $("town-inspector");
+  if (!info || !box) return;
+  syncInspectorCollapseUI(true, true);
+  const waterNames = ["Land", "Minor River", "Navigable River", "Lake", "Sea / Ocean"];
+  const sup = info.supply || null;
+  const m = sup ? sup.mix : null;
+  const flowHtml = sup ? `
+    <div class="insp-note">
+      <div style="margin-bottom:4px;"><strong>Network Flow Here (${sup.diversity}/8 · Qty ${sup.totalQty.toFixed(2)}):</strong></div>
+      <div class="emp-grid">
+        <span>Grain: ${m.grain.toFixed(2)}</span><span>Fish: ${m.fish.toFixed(2)}</span>
+        <span>Timber: ${m.timber.toFixed(2)}</span><span>Salt: ${m.salt.toFixed(2)}</span>
+        <span>Metal: ${m.metal.toFixed(2)}</span><span>Coal: ${m.coal.toFixed(2)}</span>
+        <span>Oil: ${m.oil.toFixed(2)}</span><span>Gold: ${m.gold.toFixed(2)}</span>
+      </div>
+    </div>
+  ` : "";
+
+  box.innerHTML = `
+    <div class="insp-title">
+      <span class="badge" style="background:#8b96aa">CELL</span>
+      <strong>${waterNames[info.waterCode] || "Terrain"}</strong>
+    </div>
+    <div class="insp-kv"><span>Elevation / Slope</span><strong>${info.elev} m · ${info.slopePct}%</strong></div>
+    <div class="insp-kv"><span>Coords</span><strong>${info.lat.toFixed(3)}°, ${info.lon.toFixed(3)}°</strong></div>
+    <div class="insp-kv"><span>Farmland / Forest</span><strong>${info.foodPct}% / ${info.timberPct}%</strong></div>
+    <div class="insp-kv"><span>Wilderness Danger</span><strong>${info.wildPct}%</strong></div>
+    <div class="insp-kv"><span>Network</span><strong>${info.ctrlEmp ? `${escapeHtml(info.ctrlEmp)} · ${info.activeMode}` : "None"}</strong></div>
+    ${flowHtml}
+  `;
+}
+
+function loop() {
+  stepCameraAnim();
+  render();
+  requestAnimationFrame(loop);
+}
+
+function findRiverSnap(px, py, excludeReaches) {
+  const snapR = 16 / effectiveScale();
+  let best = null;
+  let bestD = snapR;
+
+  // 1. Prefer snapping to an existing vertex on another river
+  for (const rv of state.rivers) {
+    if (excludeReaches.has(rv)) continue;
+    for (let k = 0; k < rv.pts.length; k++) {
+      const d = Math.hypot(rv.pts[k][0] - px, rv.pts[k][1] - py);
+      if (d < bestD) {
+        bestD = d;
+        best = { x: rv.pts[k][0], y: rv.pts[k][1], targetRv: rv, insertAt: -1 };
+      }
+    }
+  }
+  if (best) return best;
+
+  // 2. Otherwise snap to any segment on another river (will insert a shared confluence vertex)
+  for (const rv of state.rivers) {
+    if (excludeReaches.has(rv)) continue;
+    for (let k = 0; k < rv.pts.length - 1; k++) {
+      const ax = rv.pts[k][0], ay = rv.pts[k][1];
+      const bx = rv.pts[k + 1][0], by = rv.pts[k + 1][1];
+      const vx = bx - ax, vy = by - ay;
+      const len2 = vx * vx + vy * vy || 1;
+      const t = Math.max(0.05, Math.min(0.95, ((px - ax) * vx + (py - ay) * vy) / len2));
+      const sx = ax + t * vx;
+      const sy = ay + t * vy;
+      const d = Math.hypot(px - sx, py - sy);
+      if (d < bestD) {
+        bestD = d;
+        best = { x: sx, y: sy, targetRv: rv, insertAt: k + 1 };
+      }
+    }
+  }
+  return best;
+}
+
+function commitRiverSnap(snap, movedItems) {
+  if (!snap) return false;
+  if (snap.insertAt > 0 && snap.targetRv) {
+    snap.targetRv.pts.splice(snap.insertAt, 0, [snap.x, snap.y]);
+  }
+  for (const item of movedItems) {
+    item.rv.pts[item.idx][0] = snap.x;
+    item.rv.pts[item.idx][1] = snap.y;
+    // Aggregate discharge into the receiving river network at the confluence
+    if (snap.targetRv && snap.targetRv !== item.rv) {
+      snap.targetRv.q = Math.min(2500, Math.round((snap.targetRv.q || 40) + (item.rv.q || 40) * 0.45));
+      snap.targetRv.o = Math.max(snap.targetRv.o || 1, item.rv.o || 1);
+    }
+  }
+  return true;
+}
+
+function bindUI() {
+  $("world-select").addEventListener("change", (e) => selectWorld(e.target.value));
+  $("region-select").addEventListener("change", (e) => selectWorld(state.worldId, null, e.target.value));
+  $("span-slider").addEventListener("input", (e) => {
+    state.spanKm = Number(e.target.value);
+    $("span-val").textContent = `${state.spanKm} km`;
+    drawMinimap();
+    clearTimeout(state.spanTimer);
+    state.spanTimer = setTimeout(() => {
+      if (state.worldId) loadRegion(state.center.lat, state.center.lon);
+    }, 220);
+  });
+  $("span-slider").addEventListener("change", () => {
+    clearTimeout(state.spanTimer);
+    if (state.worldId) loadRegion(state.center.lat, state.center.lon);
+  });
+  $("offscreen-select").addEventListener("change", (e) => {
+    const val = e.target.value;
+    state.offscreenMult = (val === "whole" || val === "1km") ? val : Number(val);
+    if (state.worldId) loadRegion(state.center.lat, state.center.lon);
+  });
+  $("bound-shape-select").addEventListener("change", (e) => {
+    state.boundShape = e.target.value;
+    if (state.sim) state.sim.setBoundShape(state.boundShape);
+    postWorker({ type: "setBoundShape", shape: state.boundShape });
+    savePrefsSoon();
+  });
+
+  miniCanvas.addEventListener("click", (e) => {
+    if (!state.overview) return;
+    const rect = miniCanvas.getBoundingClientRect();
+    const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const lon = u * 360 - 180;
+    const lat = 90 - v * 180;
+    loadRegion(Math.max(-75, Math.min(75, lat)), lon, u, v);
+  });
+
+  for (const btn of document.querySelectorAll("[data-tool]")) {
+    btn.addEventListener("click", () => {
+      state.tool = btn.dataset.tool;
+      state.tinkerMode = false;
+      $("btn-tinker").classList.remove("tinker-on");
+      $("btn-tinker").textContent = "Tinker Mode: OFF";
+      $("tinker-box").classList.remove("open");
+      for (const b of document.querySelectorAll("[data-tool]")) b.classList.toggle("active", b === btn);
+    });
+  }
+
+  $("btn-tinker").addEventListener("click", () => {
+    state.tinkerMode = !state.tinkerMode;
+    $("btn-tinker").classList.toggle("tinker-on", state.tinkerMode);
+    $("btn-tinker").textContent = state.tinkerMode ? "Tinker Mode: ON" : "Tinker Mode: OFF";
+    $("tinker-box").classList.toggle("open", state.tinkerMode);
+    if (state.tinkerMode) {
+      for (const b of document.querySelectorAll("[data-tool]")) b.classList.remove("active");
+      setStatus("Tinker Mode ON: drag nodes to move, click map to place, right-click node to delete.");
+    } else {
+      const activeBtn = document.querySelector(`[data-tool="${state.tool}"]`);
+      if (activeBtn) activeBtn.classList.add("active");
+      setStatus("Tinker Mode OFF.");
+    }
+  });
+  $("tinker-kind").addEventListener("change", (e) => {
+    state.tinkerKind = e.target.value;
+  });
+
+  const setTinkerSub = (sub) => {
+    state.tinkerSub = sub;
+    state.drawingRiver = null;
+    state.paintingTerrain = false;
+    $("btn-finish-river").disabled = true;
+    $("tinker-tab-nodes").classList.toggle("active", sub === "nodes");
+    $("tinker-tab-rivers").classList.toggle("active", sub === "rivers");
+    $("tinker-tab-terrain").classList.toggle("active", sub === "terrain");
+    $("tinker-tab-disasters").classList.toggle("active", sub === "disasters");
+    $("tinker-nodes-pane").style.display = sub === "nodes" ? "block" : "none";
+    $("tinker-rivers-pane").style.display = sub === "rivers" ? "block" : "none";
+    $("tinker-terrain-pane").style.display = sub === "terrain" ? "block" : "none";
+    $("tinker-disasters-pane").style.display = sub === "disasters" ? "block" : "none";
+    setStatus(sub === "rivers"
+      ? "River Tinker: drag blue dots to bend rivers, click a river to add a bend, right-click dot to delete."
+      : sub === "terrain"
+        ? "Terrain Tinker: left-drag to paint multiplicative difficulty friction; right-drag or WASD to pan."
+        : sub === "disasters"
+          ? "Disasters Tinker: click any town or region to spark the selected crisis directly."
+          : "Node Tinker: drag nodes to move, click map to place, right-click node to delete.");
+  };
+  $("tinker-tab-nodes").addEventListener("click", () => setTinkerSub("nodes"));
+  $("tinker-tab-rivers").addEventListener("click", () => setTinkerSub("rivers"));
+  $("tinker-tab-terrain").addEventListener("click", () => setTinkerSub("terrain"));
+  $("tinker-tab-disasters").addEventListener("click", () => setTinkerSub("disasters"));
+  $("tinker-disaster-kind").addEventListener("change", (e) => {
+    state.tinkerDisasterKind = e.target.value;
+  });
+  $("tinker-terrain-mult").addEventListener("change", (e) => {
+    state.tinkerTerrainMult = Number(e.target.value);
+  });
+  $("tinker-brush-size").addEventListener("input", (e) => {
+    state.tinkerBrushRadius = Number(e.target.value);
+    $("tinker-brush-val").textContent = `${state.tinkerBrushRadius} px`;
+  });
+  $("tinker-river-size").addEventListener("change", (e) => {
+    state.tinkerRiverQ = Number(e.target.value);
+  });
+  $("btn-new-river").addEventListener("click", () => {
+    const q = state.tinkerRiverQ;
+    const rv = { pts: [], q, o: q >= 800 ? 5 : q >= 150 ? 4 : 2 };
+    state.rivers.push(rv);
+    state.drawingRiver = rv;
+    $("btn-finish-river").disabled = false;
+    setStatus("Click along the map to add vertices to your new river. Click Finish River when done.");
+  });
+  $("btn-finish-river").addEventListener("click", () => {
+    if (state.drawingRiver && state.drawingRiver.pts.length < 2) {
+      const idx = state.rivers.indexOf(state.drawingRiver);
+      if (idx >= 0) state.rivers.splice(idx, 1);
+    }
+    state.drawingRiver = null;
+    $("btn-finish-river").disabled = true;
+    if (state.sim) postWorker({ type: "rasterizeVectorRivers", rivers: state.rivers, recordUndo: true });
+    setStatus("Updated river vectors and simulation hydrology.");
+  });
+
+  $("btn-play").addEventListener("click", () => {
+    state.running = !state.running;
+    $("btn-play").textContent = state.running ? "Pause" : "Play";
+    if (!state.running) flushEmpireJournal(true);
+    postWorker({ type: "setRunning", running: state.running });
+  });
+  $("btn-step").addEventListener("click", () => {
+    if (!state.sim) return;
+    state.running = false;
+    $("btn-play").textContent = "Play";
+    postWorker({ type: "stepN", n: 8 });
+  });
+  $("btn-undo").addEventListener("click", performUndo);
+  $("btn-redo").addEventListener("click", performRedo);
+  $("btn-reset").addEventListener("click", () => {
+    if (!state.sim) return;
+    state.selectedTown = null;
+    state.selectedNode = null;
+    state.selectedPoi = null;
+    closeAreaInfoCard();
+    renderInspector(null);
+    resetEmpireRunJournal();
+    postWorker({ type: "reset" });
+  });
+  $("btn-seed-cradles")?.addEventListener("click", () => {
+    if (!state.sim) return;
+    state.selectedTown = null;
+    state.selectedNode = null;
+    state.selectedPoi = null;
+    closeAreaInfoCard();
+    renderInspector(null);
+    postWorker({ type: "seedNaturalCradles", count: null, resetIfFull: true });
+  });
+  $("tech-select").addEventListener("change", (e) => {
+    if (state.sim) postWorker({ type: "setTechMode", mode: e.target.value });
+    savePrefsSoon();
+  });
+  $("speed-select").addEventListener("change", (e) => {
+    state.speed = Number(e.target.value);
+    postWorker({ type: "setSpeed", speed: state.speed });
+    savePrefsSoon();
+  });
+
+  $("map-style-select").addEventListener("change", (e) => {
+    state.mapStyle = e.target.value;
+    savePrefsSoon();
+    if (state.worldId) {
+      if (state.sim) refreshMapStyleOnly();
+      else loadRegion(state.center.lat, state.center.lon);
+    }
+  });
+
+  $("pressure-intensity")?.addEventListener("change", (e) => {
+    const presetVals = { off: 0, mild: 55, historical: 100, harsh: 165 };
+    const val = presetVals[e.target.value];
+    if (val !== undefined) {
+      for (const [id] of PRESSURE_SLIDERS) {
+        const el = $(id);
+        if (el) el.value = String(val);
+      }
+    }
+    syncPressures();
+  });
+  for (const [id] of PRESSURE_SLIDERS) {
+    $(id)?.addEventListener("input", () => {
+      const sel = $("pressure-intensity");
+      if (sel) {
+        const vals = PRESSURE_SLIDERS.map(([sid]) => Number($(sid)?.value ?? 100));
+        if (vals.every((v) => v === 0)) sel.value = "off";
+        else if (vals.every((v) => v === 55)) sel.value = "mild";
+        else if (vals.every((v) => v === 100)) sel.value = "historical";
+        else if (vals.every((v) => v === 165)) sel.value = "harsh";
+        else sel.value = "custom";
+      }
+      syncPressures();
+    });
+  }
+  updatePressureSliderLabels();
+
+  for (const key of ["resources", "farmland", "forests", "fisheries", "pheromone", "trunks", "towns", "pressures"]) {
+    $(`layer-${key}`).addEventListener("change", (e) => {
+      state.layers[key] = e.target.checked;
+      if (key === "pheromone") postWorker({ type: "setWantPheromone", wantPheromone: state.layers.pheromone });
+      savePrefsSoon();
+    });
+  }
+
+  // Collapsible Inspector & Empire Logistics cards
+  $("btn-inspector-toggle")?.addEventListener("click", () => {
+    state.inspectorCollapsed = !state.inspectorCollapsed;
+    syncInspectorCollapseUI(state.inspectorHasTarget, false);
+  });
+  $("btn-toggle-all-emps")?.addEventListener("click", () => {
+    if (!state.sim || state.sim.empires.length === 0) return;
+    const keys = state.sim.empires.map((e) => e.entityId || `emp-${e.id}`);
+    const allCollapsed = keys.every((k) => state.collapsedEmpires.has(k));
+    if (allCollapsed) {
+      for (const k of keys) state.collapsedEmpires.delete(k);
+    } else {
+      for (const k of keys) state.collapsedEmpires.add(k);
+    }
+    updateTelemetry();
+  });
+
+  // Pop-Out Chronicle & Empire Market Explorer handlers
+  $("btn-chronicle-popout")?.addEventListener("click", () => {
+    state.explorer.open = !state.explorer.open;
+    const modal = $("chronicle-explorer");
+    if (modal) modal.style.display = state.explorer.open ? "flex" : "none";
+    if (state.explorer.open) renderExplorer();
+  });
+  $("btn-exp-close")?.addEventListener("click", () => {
+    state.explorer.open = false;
+    const modal = $("chronicle-explorer");
+    if (modal) modal.style.display = "none";
+  });
+  $("exp-tab-log")?.addEventListener("click", () => {
+    state.explorer.tab = "log";
+    renderExplorer();
+  });
+  $("exp-tab-trends")?.addEventListener("click", () => {
+    state.explorer.tab = "trends";
+    renderExplorer();
+  });
+  for (const b of document.querySelectorAll("[data-exp-kind]")) {
+    b.addEventListener("click", () => {
+      state.explorer.kindFilter = b.dataset.expKind || "all";
+      for (const x of document.querySelectorAll("[data-exp-kind]")) x.classList.toggle("active", x === b);
+      renderExplorer();
+    });
+  }
+  $("exp-emp-filter")?.addEventListener("change", (e) => {
+    state.explorer.empFilter = e.target.value;
+    renderExplorer();
+  });
+  $("exp-yr-min")?.addEventListener("input", (e) => {
+    state.explorer.yrMin = e.target.value;
+    renderExplorer();
+  });
+  $("exp-yr-max")?.addEventListener("input", (e) => {
+    state.explorer.yrMax = e.target.value;
+    renderExplorer();
+  });
+  $("exp-search")?.addEventListener("input", (e) => {
+    state.explorer.search = e.target.value;
+    renderExplorer();
+  });
+  $("exp-metric-select")?.addEventListener("change", (e) => {
+    state.explorer.metric = e.target.value;
+    renderExplorer();
+  });
+  $("btn-exp-commit")?.addEventListener("click", () => openCommitLoreModal());
+  $("btn-exp-csv")?.addEventListener("click", () => {
+    const rows = getFilteredChronicle();
+    const lines = ["year,kind,title,x,y,empires"];
+    for (const ev of rows) {
+      const safe = `"${String(ev.title || "").replace(/"/g, '""')}"`;
+      lines.push(`${ev.year},${ev.kind},${safe},${Math.round(ev.x || 0)},${Math.round(ev.y || 0)},"${(ev.empireIds || []).join(";")}"`);
+    }
+    downloadTextFile(`cartovox-chronicle-yr${state.sim?.year || 0}.csv`, lines.join("\n"), "text/csv;charset=utf-8");
+  });
+  $("btn-exp-json")?.addEventListener("click", () => {
+    const payload = {
+      worldId: state.worldId,
+      year: state.sim?.year || 0,
+      events: getFilteredChronicle(),
+      historySeries: state.sim?.historySeries || [],
+    };
+    downloadTextFile(`cartovox-history-yr${state.sim?.year || 0}.json`, JSON.stringify(payload, null, 2), "application/json");
+  });
+  const expDrag = $("chronicle-exp-drag");
+  if (expDrag) {
+    let dragState = null;
+    expDrag.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button")) return;
+      const modal = $("chronicle-explorer");
+      const rect = modal.getBoundingClientRect();
+      modal.style.transform = "none";
+      modal.style.left = `${rect.left}px`;
+      modal.style.top = `${rect.top}px`;
+      dragState = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+      expDrag.setPointerCapture(e.pointerId);
+    });
+    expDrag.addEventListener("pointermove", (e) => {
+      if (!dragState) return;
+      const modal = $("chronicle-explorer");
+      modal.style.left = `${Math.max(8, Math.min(window.innerWidth - 120, e.clientX - dragState.dx))}px`;
+      modal.style.top = `${Math.max(8, Math.min(window.innerHeight - 80, e.clientY - dragState.dy))}px`;
+    });
+    expDrag.addEventListener("pointerup", (e) => {
+      if (!dragState) return;
+      dragState = null;
+      try { expDrag.releasePointerCapture(e.pointerId); } catch {}
+    });
+  }
+
+  $("btn-zoom-in").addEventListener("click", () => zoomAt(1.35, mainCanvas.width / 2, mainCanvas.height / 2));
+  $("btn-zoom-out").addEventListener("click", () => zoomAt(1 / 1.35, mainCanvas.width / 2, mainCanvas.height / 2));
+  $("btn-zoom-reset").addEventListener("click", resetView);
+
+  $("epoch-calendar-select")?.addEventListener("change", (e) => {
+    const opt = e.target.selectedOptions?.[0];
+    if (opt && e.target.value !== "custom") {
+      state.epoch.calendarName = opt.dataset.calName || opt.textContent || "World Calendar";
+      state.epoch.eraAbbr = opt.dataset.eraAbbr || "AE";
+      state.epoch.offset = Number(opt.dataset.startYear) || 0;
+      if ($("epoch-offset-input")) $("epoch-offset-input").value = String(state.epoch.offset);
+      if ($("epoch-era-input")) $("epoch-era-input").value = state.epoch.eraAbbr;
+    } else {
+      state.epoch.calendarName = "Custom";
+    }
+    savePrefsSoon();
+    updateTelemetry();
+    renderChronicle();
+    if (state.explorer.open) renderExplorer();
+    updatePriorVaultsBanner();
+  });
+  $("epoch-offset-input")?.addEventListener("input", (e) => {
+    const v = Number(e.target.value);
+    state.epoch.offset = Number.isFinite(v) ? Math.round(v) : 0;
+    savePrefsSoon();
+    updateTelemetry();
+    renderChronicle();
+    if (state.explorer.open) renderExplorer();
+    updatePriorVaultsBanner();
+  });
+  $("epoch-era-input")?.addEventListener("input", (e) => {
+    state.epoch.eraAbbr = String(e.target.value || "").trim();
+    savePrefsSoon();
+    updateTelemetry();
+    renderChronicle();
+    if (state.explorer.open) renderExplorer();
+    updatePriorVaultsBanner();
+  });
+  $("btn-import-vaults")?.addEventListener("click", () => {
+    const landmarks = getEligiblePriorLandmarks();
+    if (landmarks.length === 0) return;
+    const mode = $("import-vault-mode")?.value || "ruins";
+    postWorker({ type: "importVaultLandmarks", landmarks, mode });
+  });
+  $("btn-commit-lore")?.addEventListener("click", () => openCommitLoreModal());
+  $("btn-commit-close")?.addEventListener("click", () => closeCommitLoreModal());
+  $("btn-commit-cancel")?.addEventListener("click", () => closeCommitLoreModal());
+  $("btn-commit-confirm")?.addEventListener("click", () => executeCommitToWorld());
+  $("commit-title-input")?.addEventListener("input", () => refreshCommitModalCounts());
+  for (const cbId of ["pin-cat-capitals", "pin-cat-prov", "pin-cat-pois", "pin-cat-ruins", "pin-cat-towns"]) {
+    $(cbId)?.addEventListener("change", () => refreshCommitModalCounts());
+  }
+
+  mainCanvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const rect = mainCanvas.getBoundingClientRect();
+    const cx = ((e.clientX - rect.left) / rect.width) * mainCanvas.width;
+    const cy = ((e.clientY - rect.top) / rect.height) * mainCanvas.height;
+    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+    zoomAt(factor, cx, cy);
+  }, { passive: false });
+
+  mainCanvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    if (!state.tinkerMode || !state.sim) return;
+    const { px, py } = screenToSim(e.clientX, e.clientY);
+    const hitR = 12 / effectiveScale();
+
+    if (state.tinkerSub === "rivers") {
+      let bestHit = null;
+      let bestD = hitR;
+      for (const rv of state.rivers) {
+        for (let k = 0; k < rv.pts.length; k++) {
+          const d = Math.hypot(rv.pts[k][0] - px, rv.pts[k][1] - py);
+          if (d < bestD) { bestD = d; bestHit = { rv, idx: k }; }
+        }
+      }
+      if (bestHit) {
+        bestHit.rv.pts.splice(bestHit.idx, 1);
+        if (bestHit.rv.pts.length < 2) {
+          const ri = state.rivers.indexOf(bestHit.rv);
+          if (ri >= 0) state.rivers.splice(ri, 1);
+          if (state.drawingRiver === bestHit.rv) {
+            state.drawingRiver = null;
+            $("btn-finish-river").disabled = true;
+          }
+        }
+        postWorker({ type: "rasterizeVectorRivers", rivers: state.rivers, recordUndo: true });
+        setStatus("Deleted river vertex and updated simulation hydrology.");
+      }
+      return;
+    }
+
+    let hitNode = null;
+    let bestD = hitR;
+    for (const n of state.sim.nodes) {
+      const d = Math.hypot(n.x - px, n.y - py);
+      if (d < bestD) { bestD = d; hitNode = n; }
+    }
+    if (hitNode) {
+      if (state.selectedNode && state.selectedNode.id === hitNode.id) {
+        state.selectedNode = null;
+        renderInspector(null);
+      }
+      postWorker({ type: "removeResourceNode", nodeId: hitNode.id });
+    }
+  });
+
+  mainCanvas.addEventListener("pointerdown", (e) => {
+    // 1. Check draggable origin-move & resize handles on the active sim area box/circle first
+    if (e.button === 0 && state.sim && state.backdropImage && state.simRectNorm) {
+      const { px, py } = screenToSim(e.clientX, e.clientY);
+      const s = effectiveScale();
+      const uiScale = (1 / s) * Math.pow(state.view.zoom, 0.25);
+      const hitH = 14 / s;
+      // Top-rim ✥ Move Origin handle
+      const mhX = state.sim.W * 0.5;
+      const mhY = -18 * uiScale;
+      if (Math.hypot(px - mhX, py - mhY) <= 16 / s) {
+        state.boxResize = {
+          corner: "move",
+          startPx: px,
+          startPy: py,
+          x0: 0,
+          y0: 0,
+          x1: state.sim.W,
+          y1: state.sim.H,
+        };
+        state.view.didDrag = true;
+        mainCanvas.classList.add("grabbing");
+        mainCanvas.setPointerCapture(e.pointerId);
+        return;
+      }
+      const isCircle = state.boundShape === "circle" && state.offscreenMult !== "whole";
+      const handles = isCircle
+        ? [
+            { id: "c", x: state.sim.W * 0.5, y: 0 },
+            { id: "c", x: state.sim.W, y: state.sim.H * 0.5 },
+            { id: "c", x: state.sim.W * 0.5, y: state.sim.H },
+            { id: "c", x: 0, y: state.sim.H * 0.5 },
+          ]
+        : [
+            { id: "tl", x: 0, y: 0 },
+            { id: "tr", x: state.sim.W, y: 0 },
+            { id: "br", x: state.sim.W, y: state.sim.H },
+            { id: "bl", x: 0, y: state.sim.H },
+          ];
+      for (const c of handles) {
+        if (Math.hypot(px - c.x, py - c.y) <= hitH) {
+          state.boxResize = { corner: c.id, x0: 0, y0: 0, x1: state.sim.W, y1: state.sim.H };
+          state.view.didDrag = true;
+          mainCanvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+    }
+    if (state.tinkerMode && e.button === 0 && state.sim) {
+      const { px, py } = screenToSim(e.clientX, e.clientY);
+      const hitR = 12 / effectiveScale();
+
+      if (state.tinkerSub === "terrain") {
+        state.paintingTerrain = true;
+        state.view.didDrag = true;
+        state.lastCellInspectPx = { px, py };
+        state.sim.paintTerrainPenalty(px, py, state.tinkerBrushRadius, state.tinkerTerrainMult);
+        state.penaltyDirty = true;
+        postWorker({
+          type: "paintTerrainPenalty",
+          px,
+          py,
+          radiusPx: state.tinkerBrushRadius,
+          mult: state.tinkerTerrainMult,
+          recordUndo: true,
+          emit: false,
+        });
+        mainCanvas.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      if (state.tinkerSub === "rivers" && !state.drawingRiver) {
+        let bestHit = null;
+        let bestD = hitR;
+        for (const rv of state.rivers) {
+          for (let k = 0; k < rv.pts.length; k++) {
+            const d = Math.hypot(rv.pts[k][0] - px, rv.pts[k][1] - py);
+            if (d < bestD) { bestD = d; bestHit = { rv, idx: k }; }
+          }
+        }
+        if (bestHit) {
+          // Grab ALL welded vertices sharing this confluence so connected rivers move as one network
+          const hx = bestHit.rv.pts[bestHit.idx][0];
+          const hy = bestHit.rv.pts[bestHit.idx][1];
+          const welded = [];
+          for (const rv of state.rivers) {
+            for (let k = 0; k < rv.pts.length; k++) {
+              if (Math.hypot(rv.pts[k][0] - hx, rv.pts[k][1] - hy) <= 1.5) {
+                welded.push({ rv, idx: k });
+              }
+            }
+          }
+          state.draggingRiverPts = welded.length ? welded : [bestHit];
+          state.riverSnapTarget = null;
+          state.view.didDrag = false;
+          mainCanvas.classList.add("grabbing");
+          mainCanvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      } else if (state.tinkerSub === "nodes") {
+        let hitNode = null;
+        let bestD = hitR;
+        for (const n of state.sim.nodes) {
+          const d = Math.hypot(n.x - px, n.y - py);
+          if (d < bestD) { bestD = d; hitNode = n; }
+        }
+        if (hitNode) {
+          state.draggingNode = hitNode;
+          state.selectedNode = hitNode;
+          state.selectedTown = null;
+          state.selectedPoi = null;
+          state.view.didDrag = false;
+          mainCanvas.classList.add("grabbing");
+          mainCanvas.setPointerCapture(e.pointerId);
+          renderNodeInspector(hitNode);
+          return;
+        }
+      }
+    }
+    if (!state.tinkerMode && state.tool === "inspect" && e.button === 0 && state.sim && state.selectedTown && state.selectedTown.archetype === "planned_capital") {
+      const { px, py } = screenToSim(e.clientX, e.clientY);
+      const hitR = 14 / effectiveScale();
+      const cap = state.selectedTown;
+      if (Math.hypot(cap.x - px, cap.y - py) <= hitR) {
+        state.cameraAnim = null;
+        state.draggingCapital = {
+          empId: cap.empireId,
+          town: cap,
+          origX: cap.x,
+          origY: cap.y,
+          x: cap.x,
+          y: cap.y,
+        };
+        state.view.didDrag = false;
+        mainCanvas.classList.add("grabbing");
+        mainCanvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    if (e.button === 0 || e.button === 1 || e.button === 2) {
+      state.cameraAnim = null;
+      state.view.dragging = true;
+      state.view.didDrag = false;
+      state.view.dragStartX = e.clientX;
+      state.view.dragStartY = e.clientY;
+      state.view.panStartX = state.view.panX;
+      state.view.panStartY = state.view.panY;
+      mainCanvas.classList.add("grabbing");
+      mainCanvas.setPointerCapture(e.pointerId);
+    }
+  });
+
+  mainCanvas.addEventListener("pointermove", (e) => {
+    if (state.paintingTerrain && state.sim) {
+      const { px, py } = screenToSim(e.clientX, e.clientY);
+      state.lastCellInspectPx = { px, py };
+      state.sim.paintTerrainPenalty(px, py, state.tinkerBrushRadius, state.tinkerTerrainMult);
+      state.penaltyDirty = true;
+      postWorker({
+        type: "paintTerrainPenalty",
+        px,
+        py,
+        radiusPx: state.tinkerBrushRadius,
+        mult: state.tinkerTerrainMult,
+        recordUndo: false,
+        emit: false,
+      });
+      return;
+    }
+    if (state.boxResize && state.sim) {
+      const { px, py } = screenToSim(e.clientX, e.clientY);
+      const b = state.boxResize;
+      const minPx = Math.max(40, 200 / Math.max(0.2, state.sim.cellKm));
+      // Move entire sim box/circle origin, or resize keeping opposite corner/center anchored
+      if (b.corner === "move") {
+        const dx = px - b.startPx;
+        const dy = py - b.startPy;
+        b.x0 = dx;
+        b.x1 = state.sim.W + dx;
+        b.y0 = dy;
+        b.y1 = state.sim.H + dy;
+      } else if (b.corner === "c") {
+        const cx = state.sim.W * 0.5;
+        const cy = state.sim.H * 0.5;
+        const r = Math.max(minPx * 0.5, Math.hypot(px - cx, py - cy));
+        b.x0 = cx - r;
+        b.x1 = cx + r;
+        b.y0 = cy - r;
+        b.y1 = cy + r;
+      } else if (b.corner === "br") {
+        const span = Math.max(minPx, Math.max(px - b.x0, py - b.y0));
+        b.x1 = b.x0 + span;
+        b.y1 = b.y0 + span;
+      } else if (b.corner === "tl") {
+        const span = Math.max(minPx, Math.max(b.x1 - px, b.y1 - py));
+        b.x0 = b.x1 - span;
+        b.y0 = b.y1 - span;
+      } else if (b.corner === "tr") {
+        const span = Math.max(minPx, Math.max(px - b.x0, b.y1 - py));
+        b.x1 = b.x0 + span;
+        b.y0 = b.y1 - span;
+      } else if (b.corner === "bl") {
+        const span = Math.max(minPx, Math.max(b.x1 - px, py - b.y0));
+        b.x0 = b.x1 - span;
+        b.y1 = b.y0 + span;
+      }
+      state.view.didDrag = true;
+      return;
+    }
+    if (state.draggingRiverPts && state.sim) {
+      const { px, py } = screenToSim(e.clientX, e.clientY);
+      const cx = Math.max(0, Math.min(state.sim.W - 1, px));
+      const cy = Math.max(0, Math.min(state.sim.H - 1, py));
+      const exclude = new Set(state.draggingRiverPts.map((d) => d.rv));
+      const snap = findRiverSnap(cx, cy, exclude);
+      state.riverSnapTarget = snap;
+      const nx = snap ? snap.x : cx;
+      const ny = snap ? snap.y : cy;
+      for (const item of state.draggingRiverPts) {
+        item.rv.pts[item.idx][0] = nx;
+        item.rv.pts[item.idx][1] = ny;
+      }
+      state.view.didDrag = true;
+      return;
+    }
+    if (state.draggingCapital && state.sim) {
+      const { px, py } = screenToSim(e.clientX, e.clientY);
+      const nx = Math.max(4, Math.min(state.sim.W - 5, Math.round(px)));
+      const ny = Math.max(4, Math.min(state.sim.H - 5, Math.round(py)));
+      state.draggingCapital.x = nx;
+      state.draggingCapital.y = ny;
+      state.draggingCapital.town.x = nx;
+      state.draggingCapital.town.y = ny;
+      const emp = state.sim.empires.find((em) => em.id === state.draggingCapital.empId);
+      if (emp?.capital) {
+        emp.capital.x = nx;
+        emp.capital.y = ny;
+      }
+      state.view.didDrag = true;
+      return;
+    }
+    if (state.draggingNode && state.sim) {
+      const { px, py } = screenToSim(e.clientX, e.clientY);
+      state.draggingNode.x = Math.max(3, Math.min(state.sim.W - 4, Math.round(px)));
+      state.draggingNode.y = Math.max(3, Math.min(state.sim.H - 4, Math.round(py)));
+      state.view.didDrag = true;
+      return;
+    }
+    if (!state.view.dragging) return;
+    const dx = e.clientX - state.view.dragStartX;
+    const dy = e.clientY - state.view.dragStartY;
+    if (Math.hypot(dx, dy) > 4) state.view.didDrag = true;
+    const rect = mainCanvas.getBoundingClientRect();
+    state.view.panX = state.view.panStartX + (dx / rect.width) * mainCanvas.width;
+    state.view.panY = state.view.panStartY + (dy / rect.height) * mainCanvas.height;
+    clampPan();
+  });
+
+  mainCanvas.addEventListener("pointerup", (e) => {
+    if (state.paintingTerrain) {
+      state.paintingTerrain = false;
+      try { mainCanvas.releasePointerCapture(e.pointerId); } catch {}
+      const lastPt = state.lastCellInspectPx || screenToSim(e.clientX, e.clientY);
+      postWorker({
+        type: "paintTerrainPenalty",
+        px: lastPt.px,
+        py: lastPt.py,
+        radiusPx: state.tinkerBrushRadius,
+        mult: state.tinkerTerrainMult,
+        recordUndo: false,
+        emit: true,
+      });
+      return;
+    }
+    if (state.boxResize && state.sim) {
+      const b = state.boxResize;
+      const sim = state.sim;
+      const rn = state.simRectNorm;
+      state.boxResize = null;
+      mainCanvas.classList.remove("grabbing");
+      try { mainCanvas.releasePointerCapture(e.pointerId); } catch {}
+
+      const newSpanKm = Math.max(200, Math.min(12000, Math.round((b.x1 - b.x0) * sim.cellKm / 50) * 50));
+      const midX = 0.5 * (b.x0 + b.x1);
+      const midY = 0.5 * (b.y0 + b.y1);
+      // Map new center back to full-map normalized coords (rx, ry) and (lat, lon)
+      const sw = Math.max(1e-4, rn.x1 - rn.x0);
+      const sh = Math.max(1e-4, rn.y1 - rn.y0);
+      const newRx = Math.max(0.02, Math.min(0.98, rn.x0 + (midX / sim.W) * sw));
+      const newRy = Math.max(0.02, Math.min(0.98, rn.y0 + (midY / sim.H) * sh));
+      const { lat, lon } = sim.pixelToLatLon(midX, midY);
+
+      state.offscreenMult = 1;
+      $("offscreen-select").value = "1";
+      state.spanKm = newSpanKm;
+      $("span-slider").value = String(Math.min(2400, Math.max(200, newSpanKm)));
+      $("span-val").textContent = `${newSpanKm} km`;
+      loadRegion(Math.max(-75, Math.min(75, lat)), lon, newRx, newRy);
+      return;
+    }
+    if (state.draggingRiverPts && state.sim) {
+      const moved = state.draggingRiverPts;
+      const snap = state.riverSnapTarget;
+      state.draggingRiverPts = null;
+      state.riverSnapTarget = null;
+      mainCanvas.classList.remove("grabbing");
+      try { mainCanvas.releasePointerCapture(e.pointerId); } catch {}
+      const joined = commitRiverSnap(snap, moved);
+      postWorker({ type: "rasterizeVectorRivers", rivers: state.rivers, recordUndo: true });
+      setStatus(joined
+        ? "Connected rivers into a unified confluence and updated simulation hydrology."
+        : "Reshaped river and updated simulation hydrology.");
+      return;
+    }
+    if (state.draggingCapital && state.sim) {
+      const dc = state.draggingCapital;
+      state.draggingCapital = null;
+      mainCanvas.classList.remove("grabbing");
+      try { mainCanvas.releasePointerCapture(e.pointerId); } catch {}
+      if (dc.x !== dc.origX || dc.y !== dc.origY) {
+        postWorker({ type: "moveCapital", empId: dc.empId, px: dc.x, py: dc.y, recordUndo: true });
+      }
+      return;
+    }
+    if (state.draggingNode && state.sim) {
+      const node = state.draggingNode;
+      state.draggingNode = null;
+      mainCanvas.classList.remove("grabbing");
+      try { mainCanvas.releasePointerCapture(e.pointerId); } catch {}
+      postWorker({ type: "moveResourceNode", nodeId: node.id, px: node.x, py: node.y, recordUndo: true });
+      renderNodeInspector(node);
+      setStatus(`Moved ${node.label}.`);
+      return;
+    }
+    if (state.view.dragging) {
+      state.view.dragging = false;
+      mainCanvas.classList.remove("grabbing");
+      try { mainCanvas.releasePointerCapture(e.pointerId); } catch {}
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) performRedo();
+      else performUndo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      performRedo();
+      return;
+    }
+    if (e.key === "Escape" && state.areaCard) {
+      closeAreaInfoCard();
+      updateTelemetry();
+      return;
+    }
+    const step = 48;
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") { state.cameraAnim = null; state.view.panX += step; clampPan(); }
+    else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") { state.cameraAnim = null; state.view.panX -= step; clampPan(); }
+    else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") { state.cameraAnim = null; state.view.panY += step; clampPan(); }
+    else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") { state.cameraAnim = null; state.view.panY -= step; clampPan(); }
+  });
+
+  mainCanvas.addEventListener("click", (e) => {
+    const sim = state.sim;
+    if (!sim) return;
+    if (state.view.didDrag) {
+      state.view.didDrag = false;
+      return;
+    }
+    const { px, py } = screenToSim(e.clientX, e.clientY);
+
+    if (state.tinkerMode) {
+      if (state.tinkerSub === "terrain") return;
+      if (state.tinkerSub === "disasters") {
+        postWorker({ type: "triggerDisaster", kind: state.tinkerDisasterKind, px, py });
+        return;
+      }
+      if (state.tinkerSub === "rivers") {
+        if (state.drawingRiver) {
+          const snap = findRiverSnap(px, py, new Set([state.drawingRiver]));
+          const pt = snap ? [snap.x, snap.y] : [px, py];
+          state.drawingRiver.pts.push(pt);
+          if (snap) {
+            commitRiverSnap(snap, [{ rv: state.drawingRiver, idx: state.drawingRiver.pts.length - 1 }]);
+          }
+          if (state.drawingRiver.pts.length >= 2) {
+            postWorker({ type: "rasterizeVectorRivers", rivers: state.rivers, recordUndo: false });
+          }
+          setStatus(snap
+            ? `Connected new river into confluence (${state.drawingRiver.pts.length} pts). Click Finish River when done.`
+            : `Drawing river (${state.drawingRiver.pts.length} pts). Click Finish River when done.`);
+          return;
+        }
+        // Click near any existing river segment to insert a new bend vertex
+        const hitSeg = 10 / effectiveScale();
+        let best = null;
+        let bestD = hitSeg;
+        for (const rv of state.rivers) {
+          for (let k = 0; k < rv.pts.length - 1; k++) {
+            const ax = rv.pts[k][0], ay = rv.pts[k][1];
+            const bx = rv.pts[k + 1][0], by = rv.pts[k + 1][1];
+            const vx = bx - ax, vy = by - ay;
+            const len2 = vx * vx + vy * vy || 1;
+            const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / len2));
+            const d = Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+            if (d < bestD) { bestD = d; best = { rv, insertAt: k + 1 }; }
+          }
+        }
+        if (best) {
+          best.rv.pts.splice(best.insertAt, 0, [px, py]);
+          postWorker({ type: "rasterizeVectorRivers", rivers: state.rivers, recordUndo: true });
+          setStatus("Inserted river bend vertex.");
+        }
+        return;
+      }
+      postWorker({ type: "addResourceNode", px, py, kind: state.tinkerKind });
+      return;
+    }
+
+    // Check if user clicked an existing POI, town badge, resource node, or ruin
+    const hitR = 12 / effectiveScale();
+    let hitPoi = null;
+    let bestPD = hitR;
+    if (sim.pois) {
+      for (const p of sim.pois) {
+        const d = Math.hypot(p.x - px, p.y - py);
+        if (d < bestPD) { bestPD = d; hitPoi = p; }
+      }
+    }
+    let hitTown = null;
+    let bestD = hitR;
+    for (const t of sim.settlements) {
+      const d = Math.hypot(t.x - px, t.y - py);
+      if (d < bestD) {
+        bestD = d;
+        hitTown = t;
+      }
+    }
+    let hitNode = null;
+    let bestND = hitR * 0.85;
+    for (const n of sim.nodes) {
+      const d = Math.hypot(n.x - px, n.y - py);
+      if (d < bestND) {
+        bestND = d;
+        hitNode = n;
+      }
+    }
+
+    let hitRuin = null;
+    let bestRD = hitR;
+    if (sim.ruins) {
+      for (const r of sim.ruins) {
+        const d = Math.hypot(r.x - px, r.y - py);
+        if (d < bestRD) {
+          bestRD = d;
+          hitRuin = r;
+        }
+      }
+    }
+
+    if (state.tool === "inspect") {
+      if (hitPoi && (!hitTown || bestPD < bestD * 0.85)) {
+        state.selectedPoi = hitPoi;
+        state.selectedTown = null;
+        state.selectedNode = null;
+        renderPoiInspector(hitPoi);
+      } else if (hitTown) {
+        state.inspectorCollapsed = false;
+        state.selectedTown = hitTown;
+        state.selectedNode = null;
+        state.selectedPoi = null;
+        renderInspector(hitTown);
+      } else if (hitNode) {
+        state.selectedTown = null;
+        state.selectedNode = hitNode;
+        state.selectedPoi = null;
+        renderNodeInspector(hitNode);
+      } else if (hitRuin) {
+        state.selectedTown = null;
+        state.selectedNode = null;
+        state.selectedPoi = null;
+        renderRuinInspector(hitRuin);
+      } else {
+        state.selectedTown = null;
+        state.selectedNode = null;
+        state.selectedPoi = null;
+        renderCellInspector(px, py);
+      }
+      return;
+    }
+
+    if (hitTown && state.tool === "capital" && sim.empires.length > 0) {
+      state.inspectorCollapsed = false;
+      state.selectedTown = hitTown;
+      state.selectedNode = null;
+      state.selectedPoi = null;
+      renderInspector(hitTown);
+      return;
+    }
+
+    if (state.tool === "capital" || state.tool === "rival") {
+      postWorker({ type: "addEmpire", px, py });
+    } else if (state.tool === "planned") {
+      postWorker({ type: "stampSite", px, py, kind: "planned" });
+      setStatus("Stamped Planned City (#7).");
+    } else if (state.tool === "shrine") {
+      postWorker({ type: "stampSite", px, py, kind: "shrine" });
+      setStatus("Stamped Pilgrimage Shrine (#8).");
+    } else if (state.tool === "infra") {
+      postWorker({ type: "addInfraCut", px, py });
+      setStatus("Built Bridge / Pass Cut (local friction reduced).");
+    } else if (hitTown) {
+      state.selectedTown = hitTown;
+      state.selectedPoi = null;
+      renderInspector(hitTown);
+    } else if (hitPoi) {
+      state.selectedPoi = hitPoi;
+      state.selectedTown = null;
+      renderPoiInspector(hitPoi);
+    }
+  });
+}
+
+function buildCommitPinBuckets() {
+  const sim = state.sim;
+  if (!sim) return { capitals: [], prov: [], pois: [], ruins: [], towns: [] };
+  const empNameById = new Map((sim.empires || []).map((e) => [e.id, e.name]));
+
+  const capitals = (sim.settlements || [])
+    .filter((t) => t.archetype === "planned_capital")
+    .map((t) => {
+      const en = empNameById.get(t.empireId) || "Empire";
+      return {
+        name: t.name,
+        kind: "capital",
+        archetype: t.archetype,
+        empire_name: en,
+        lat: t.lat,
+        lon: t.lon,
+        pop: t.population || 0,
+        peak_pop: t.peakPop || t.population || 0,
+        founded_sim_year: t.foundedYear ?? 0,
+        note: `Capital of ${en} · ${(t.population || 0).toLocaleString()} pop`,
+        gi: t.gi,
+      };
+    });
+
+  const prov = (sim.settlements || [])
+    .filter((t) => t.isProvincialCapital && t.archetype !== "planned_capital")
+    .map((t) => {
+      const en = empNameById.get(t.empireId) || "Empire";
+      return {
+        name: t.name,
+        kind: "provincial_capital",
+        archetype: t.archetype,
+        empire_name: en,
+        lat: t.lat,
+        lon: t.lon,
+        pop: t.population || 0,
+        peak_pop: t.peakPop || t.population || 0,
+        founded_sim_year: t.foundedYear ?? 0,
+        note: `Provincial Capital of ${en} · ${(t.population || 0).toLocaleString()} pop`,
+        gi: t.gi,
+      };
+    });
+
+  const pois = (sim.pois || [])
+    .filter((p) => p.status === "completed")
+    .map((p) => {
+      const en = empNameById.get(p.empId) || "Empire";
+      const ll = (Number.isFinite(p.lat) && Number.isFinite(p.lon)) ? { lat: p.lat, lon: p.lon } : pxToLatLon(sim, p.x, p.y);
+      const pMeta = POI_TYPES[p.type] || { name: p.type || "Wonder" };
+      return {
+        name: p.name,
+        kind: "poi",
+        archetype: p.type || "poi",
+        empire_name: en,
+        lat: ll.lat,
+        lon: ll.lon,
+        pop: 0,
+        peak_pop: 0,
+        founded_sim_year: p.startedYear ?? 0,
+        note: `${pMeta.name} (${en}, built ${formatWorldYear(p.completedYear ?? p.startedYear ?? 0)})`,
+        gi: `poi:${p.id}`,
+      };
+    });
+
+  const ruins = (sim.ruins || [])
+    .filter((r) => (r.peakPop || 0) >= 2000)
+    .map((r) => {
+      const ll = (Number.isFinite(r.lat) && Number.isFinite(r.lon)) ? { lat: r.lat, lon: r.lon } : pxToLatLon(sim, r.x, r.y);
+      return {
+        name: r.name || "Ancient Ruins",
+        kind: "ruin",
+        archetype: r.archetype || "ruin",
+        empire_name: "",
+        lat: ll.lat,
+        lon: ll.lon,
+        pop: 0,
+        peak_pop: Math.round(r.peakPop || 0),
+        founded_sim_year: r.foundedYear ?? 0,
+        died_sim_year: r.diedYear ?? sim.year,
+        note: `Ruins (peak ${Math.round(r.peakPop || 0).toLocaleString()} pop, fell ${formatWorldYear(r.diedYear ?? sim.year)})`,
+        gi: `ruin:${r.id}`,
+      };
+    });
+
+  const towns = (sim.settlements || [])
+    .filter((t) => t.archetype !== "planned_capital" && !t.isProvincialCapital && (t.population || 0) >= 5000)
+    .map((t) => {
+      const en = empNameById.get(t.empireId) || "Empire";
+      const archName = (ARCHETYPE_META[t.archetype]?.name) || t.archetype || "Town";
+      return {
+        name: t.name,
+        kind: "settlement",
+        archetype: t.archetype,
+        empire_name: en,
+        lat: t.lat,
+        lon: t.lon,
+        pop: t.population || 0,
+        peak_pop: t.peakPop || t.population || 0,
+        founded_sim_year: t.foundedYear ?? 0,
+        note: `${archName} of ${en} · ${(t.population || 0).toLocaleString()} pop`,
+        gi: t.gi,
+      };
+    });
+
+  return { capitals, prov, pois, ruins, towns };
+}
+
+function getSelectedCommitPins() {
+  const b = buildCommitPinBuckets();
+  const out = [];
+  const seen = new Set();
+  const addList = (arr) => {
+    for (const item of arr) {
+      const k = `${item.kind}:${item.gi}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(item);
+    }
+  };
+  if ($("pin-cat-capitals")?.checked) addList(b.capitals);
+  if ($("pin-cat-prov")?.checked) addList(b.prov);
+  if ($("pin-cat-pois")?.checked) addList(b.pois);
+  if ($("pin-cat-ruins")?.checked) addList(b.ruins);
+  if ($("pin-cat-towns")?.checked) addList(b.towns);
+  return { buckets: b, selected: out };
+}
+
+function refreshCommitModalCounts() {
+  const sim = state.sim;
+  if (!sim) return;
+  const { buckets, selected } = getSelectedCommitPins();
+  if ($("lbl-pin-capitals")) $("lbl-pin-capitals").textContent = `Capitals ★ (${buckets.capitals.length})`;
+  if ($("lbl-pin-prov")) $("lbl-pin-prov").textContent = `Provincial Capitals ◈ (${buckets.prov.length})`;
+  if ($("lbl-pin-pois")) $("lbl-pin-pois").textContent = `Completed Wonders ✦ (${buckets.pois.length})`;
+  if ($("lbl-pin-ruins")) $("lbl-pin-ruins").textContent = `Notable Ruins ☠ (${buckets.ruins.length})`;
+  if ($("lbl-pin-towns")) $("lbl-pin-towns").textContent = `All Major Towns ≥5k (${buckets.towns.length})`;
+
+  const existing = state.vaultMeta?.existing_pins || 0;
+  const maxPins = state.vaultMeta?.max_pins || 1000;
+  const rawSlug = String($("commit-title-input")?.value || "")
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[-_]+|[-_]+$/g, "")
+    .slice(0, 56)
+    .replace(/^[-_]+|[-_]+$/g, "") || "vault-run";
+  const existingVault = (state.vaultMeta?.vaults || []).find((v) => v.run_slug === rawSlug);
+  const replacedPins = existingVault ? (Number(existingVault.pin_count) || 0) : 0;
+  const totalAfter = Math.max(0, existing - replacedPins) + selected.length;
+  const budgetEl = $("commit-pin-budget");
+  if (budgetEl) {
+    budgetEl.textContent = existingVault
+      ? `↻ ${selected.length} pins (${totalAfter} / ${maxPins})`
+      : `+${selected.length} pins (${totalAfter} / ${maxPins})`;
+    budgetEl.style.color = totalAfter > maxPins ? "#ff758f" : "#c8f77c";
+    budgetEl.style.borderColor = totalAfter > maxPins ? "#ef476f" : "#3a5a2c";
+  }
+
+  const allEvents = getFilteredChronicle();
+  const pinnedEvents = (sim.chronicle || []).filter((ev) => state.pinnedEventKeys.has(eventPinKey(ev)));
+  if ($("commit-ev-pinned-lbl")) $("commit-ev-pinned-lbl").textContent = `Pinned Only (${pinnedEvents.length} ★)`;
+  if ($("commit-ev-all-lbl")) $("commit-ev-all-lbl").textContent = `All Filtered (${allEvents.length})`;
+
+  if ($("commit-span-preview")) {
+    $("commit-span-preview").textContent = `Anchor: Sim Yr 0 = ${formatWorldYear(0)} (${state.epoch.calendarName || "Custom"}) · Span: ${formatWorldYear(0)} → ${formatWorldYear(sim.year)} (${sim.year} sim yrs)`;
+  }
+}
+
+async function openCommitLoreModal() {
+  if (!state.sim || !state.worldId) {
+    setStatus("Load a world and run simulation before committing lore.");
+    return;
+  }
+  const modal = $("commit-lore-modal");
+  if (!modal) return;
+  if ($("commit-result-msg")) {
+    $("commit-result-msg").style.display = "none";
+    $("commit-result-msg").textContent = "";
+  }
+  try {
+    const lore = await fetchJson(`/api/worlds/${encodeURIComponent(state.worldId)}/empire-lore`);
+    state.vaultMeta = lore || state.vaultMeta;
+  } catch {}
+
+  const mapSel = $("commit-map-select");
+  if (mapSel) {
+    const rMaps = state.vaultMeta?.regional_maps || {};
+    mapSel.innerHTML = `<option value="">World Map (visible on World &amp; all Regions)</option>`;
+    for (const [mid, mtitle] of Object.entries(rMaps)) {
+      const opt = document.createElement("option");
+      opt.value = mid;
+      opt.textContent = `Region Map: ${mtitle}`;
+      mapSel.appendChild(opt);
+    }
+  }
+
+  const regionObj = state.regions.find((r) => String(r.number) === String(state.regionId));
+  const regLabel = regionObj ? regionObj.name : (state.overview?.world?.name || state.worldId || "Region");
+  const titleEl = $("commit-title-input");
+  if (titleEl && !titleEl.value.trim()) {
+    titleEl.value = `Vault ${regLabel} (${formatWorldYear(0)}–${formatWorldYear(state.sim.year)})`;
+  }
+  refreshCommitModalCounts();
+  modal.style.display = "flex";
+}
+
+function closeCommitLoreModal() {
+  const modal = $("commit-lore-modal");
+  if (modal) modal.style.display = "none";
+}
+
+async function executeCommitToWorld() {
+  const sim = state.sim;
+  if (!sim || !state.worldId) return;
+  const msgEl = $("commit-result-msg");
+  const btn = $("btn-commit-confirm");
+  const runTitle = String($("commit-title-input")?.value || "").trim() || `Vault ${state.worldId}`;
+  const scopeRadio = document.querySelector('input[name="commit-ev-scope"]:checked')?.value || "filtered";
+  const eventsRaw = scopeRadio === "pinned"
+    ? (sim.chronicle || []).filter((ev) => state.pinnedEventKeys.has(eventPinKey(ev)))
+    : getFilteredChronicle();
+
+  const { selected: selectedPins } = getSelectedCommitPins();
+  const regionObj = state.regions.find((r) => String(r.number) === String(state.regionId));
+  const regionLabel = regionObj ? regionObj.name : `${state.center.lat.toFixed(1)}°, ${state.center.lon.toFixed(1)}° (${state.simSpanKm} km)`;
+  const mapId = $("commit-map-select")?.value || "";
+
+  const empires = (sim.empires || []).map((e) => {
+    const ownTowns = (sim.settlements || []).filter((t) => t.empireId === e.id);
+    const capTown = ownTowns.find((t) => t.archetype === "planned_capital");
+    const totPop = ownTowns.reduce((s, t) => s + (t.population || 0), 0);
+    const govMeta = GOVERNANCE_TYPES[e.governance || "chiefdom"] || GOVERNANCE_TYPES.chiefdom;
+    const tierMeta = TECH_TIERS[e.techTier || 0] || TECH_TIERS[0];
+    return {
+      id: e.id,
+      name: e.name,
+      governance: e.governance || "chiefdom",
+      governance_name: govMeta.name,
+      temperament: e.temperament || "Neutral",
+      tech_tier: e.techTier || 0,
+      tech_name: tierMeta.name,
+      ethos: e.ethos || [],
+      ruler: e.ruler || null,
+      reign_history: e.reignHistory || [],
+      pop: totPop,
+      towns: ownTowns.length,
+      capital_name: capTown?.name || "Capital",
+    };
+  });
+
+  const events = eventsRaw.map((ev) => {
+    const ll = pxToLatLon(sim, ev.x, ev.y);
+    return {
+      sim_year: Math.round(ev.year || 0),
+      world_year: worldYear(ev.year || 0),
+      kind: ev.kind || "event",
+      title: ev.title || "",
+      lat: ll.lat,
+      lon: ll.lon,
+    };
+  });
+
+  const payload = {
+    run_title: runTitle,
+    region_label: regionLabel,
+    map_id: mapId,
+    epoch: {
+      calendar_name: state.epoch.calendarName || "Custom",
+      era_abbr: state.epoch.eraAbbr ?? "AE",
+      year_zero_offset: Math.round(Number(state.epoch.offset) || 0),
+      sim_year: Math.round(sim.year || 0),
+    },
+    empires,
+    events,
+    pins: selectedPins,
+  };
+
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`/api/worlds/${encodeURIComponent(state.worldId)}/empire-lore`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Atlas-Session": sessionToken(),
+      },
+      body: JSON.stringify(payload),
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`);
+    if (msgEl) {
+      msgEl.style.display = "block";
+      msgEl.style.borderColor = "#3a5a2c";
+      msgEl.style.background = "rgba(158,240,26,0.10)";
+      msgEl.style.color = "#c8f77c";
+      msgEl.textContent = `Saved! Wrote ${out.empires_written} Empire pages, ${out.locations_written} Location pages (${out.pins_added} map pins · ${out.pins_total}/${out.max_pins} total) → ${out.chronicle_path}`;
+    }
+    setStatus(`Committed "${runTitle}" (${out.pins_added} map pins & Compendium wiki pages).`);
+    await loadWorldCalendarAndVaults(state.worldId);
+    refreshCommitModalCounts();
+  } catch (err) {
+    if (msgEl) {
+      msgEl.style.display = "block";
+      msgEl.style.borderColor = "#ef476f";
+      msgEl.style.background = "rgba(239,71,111,0.12)";
+      msgEl.style.color = "#ff8fa3";
+      msgEl.textContent = `Commit failed: ${err.message}`;
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+init();

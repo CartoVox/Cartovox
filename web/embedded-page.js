@@ -17,7 +17,7 @@
   // The parts of CartoVox a page can hand the author to. A link to the page
   // itself stays inside the frame.
   const ROUTES = new Set(['/', '/index.html', '/scene-studio.html',
-    '/city-builder.html', '/tabletop.html']);
+    '/city-builder.html', '/tabletop.html', '/empire-sim.html']);
   // The appearance the window chose, as its bootstrap and App settings write
   // it on the root element.
   const APPEARANCE = ['data-app-theme', 'data-theme-choice', 'data-ui-density',

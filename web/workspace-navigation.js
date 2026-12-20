@@ -199,6 +199,11 @@
         onTabShown(tabId);
         keepFocusInView(target, held);
         // Settlement Studio and the GM table both belong to Scenes.
+        if (tabId === 'empire') {
+          doc.querySelector(
+            '.tab-btn[data-tab="studio"]')?.classList.add('active');
+          return;
+        }
         if (tabId === 'settlement' || tabId === 'tabletop') {
           doc.querySelector(
             '.tab-btn[data-tab="scenes"]')?.classList.add('active');

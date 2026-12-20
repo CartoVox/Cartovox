@@ -15,7 +15,7 @@
 
   // Each workspace retains a route back to its basic task.
   const REQUIRED_VIEWS = new Set(['archive', 'discover', 'make', 'explorer', 'studio', 'chronicle']);
-  const CHILD_VIEWS = new Set(['gallery', 'region-project', 'settlement', 'tabletop']);
+  const CHILD_VIEWS = new Set(['gallery', 'region-project', 'settlement', 'tabletop', 'empire']);
   const REQUIRED_PANELS = new Set(['map-dock', 'map-viewport', 'world-task-rail']);
   const PRESETS = [
     ['essentials', 'Essentials'], ['everything', 'Everything'],

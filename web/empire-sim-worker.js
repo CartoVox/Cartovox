@@ -1,0 +1,275 @@
+/**
+ * Web Worker simulation loop for CartoVox Regional Empire Builder.
+ * Keeps Physarum conductance & geopolitics decoupled from the 60fps canvas UI thread.
+ */
+import { EmpireSlimeSim } from "./empire-sim-engine.js";
+
+let sim = null;
+let rivers = [];
+let running = true;
+let speed = 0.4;
+let stepCarry = 0;
+let wantPheromone = false;
+let lastEmitMs = 0;
+const undoStack = [];
+const redoStack = [];
+
+function pushUndo() {
+  if (!sim) return;
+  undoStack.push(sim.captureSnapshot(rivers));
+  if (undoStack.length > 25) undoStack.shift();
+  redoStack.length = 0;
+}
+
+function emitFrame(extra = null, extraTransfer = null, fullSync = false) {
+  if (!sim) return;
+  const { payload, transfer } = sim.getRenderSnapshot(wantPheromone, fullSync);
+  payload.canUndo = undoStack.length > 0;
+  payload.canRedo = redoStack.length > 0;
+  if (extra) Object.assign(payload, extra);
+  if (extraTransfer) transfer.push(...extraTransfer);
+  lastEmitMs = performance.now();
+  self.postMessage({ type: "stateFrame", payload }, transfer);
+}
+
+self.onmessage = (e) => {
+  const msg = e.data || {};
+  const cmd = msg.type;
+
+  if (cmd === "init") {
+    sim = new EmpireSlimeSim(msg.regionPayload);
+    rivers = Array.isArray(msg.rivers) ? msg.rivers : [];
+    if (rivers.length > 0) sim.rasterizeVectorRivers(rivers);
+    if (msg.boundShape) sim.setBoundShape(msg.boundShape);
+    if (msg.techMode != null) sim.setTechMode(msg.techMode);
+    if (msg.pressureConfig) sim.setPressureConfig(msg.pressureConfig);
+    wantPheromone = Boolean(msg.wantPheromone);
+    running = msg.running !== undefined ? Boolean(msg.running) : true;
+    if (Number.isFinite(msg.speed)) speed = msg.speed;
+    stepCarry = 0;
+    undoStack.length = 0;
+    redoStack.length = 0;
+    sim.areaResourcesDirty = true;
+    emitFrame({ resetRivers: rivers }, null, true);
+    return;
+  }
+
+  if (!sim) return;
+
+  switch (cmd) {
+    case "setRunning":
+      running = Boolean(msg.running);
+      emitFrame();
+      break;
+    case "setSpeed":
+      if (Number.isFinite(msg.speed)) speed = msg.speed;
+      break;
+    case "setWantPheromone":
+      wantPheromone = Boolean(msg.wantPheromone);
+      emitFrame();
+      break;
+    case "setBoundShape":
+      sim.setBoundShape(msg.shape);
+      emitFrame();
+      break;
+    case "setTechMode":
+      sim.setTechMode(msg.mode);
+      emitFrame();
+      break;
+    case "setPressureConfig":
+      sim.setPressureConfig(msg.config);
+      emitFrame();
+      break;
+    case "stepN": {
+      const n = Math.max(1, Math.min(64, Number(msg.n) || 8));
+      running = false;
+      for (let i = 0; i < n; i++) sim.step();
+      sim.classifySettlements();
+      emitFrame();
+      break;
+    }
+    case "reset": {
+      pushUndo();
+      sim.reset();
+      const tp = new Float32Array(sim.terrainPenalty);
+      emitFrame({ terrainPenalty: tp, statusMsg: "Simulation reset. Click land to place Capital." }, [tp.buffer], true);
+      break;
+    }
+    case "undo": {
+      if (undoStack.length === 0) break;
+      redoStack.push(sim.captureSnapshot(rivers));
+      const snap = undoStack.pop();
+      rivers = sim.restoreSnapshot(snap);
+      sim.areaResourcesDirty = true;
+      const tp = new Float32Array(sim.terrainPenalty);
+      emitFrame({ resetRivers: rivers, terrainPenalty: tp, statusMsg: "Undid last action." }, [tp.buffer], true);
+      break;
+    }
+    case "redo": {
+      if (redoStack.length === 0) break;
+      undoStack.push(sim.captureSnapshot(rivers));
+      const snap = redoStack.pop();
+      rivers = sim.restoreSnapshot(snap);
+      sim.areaResourcesDirty = true;
+      const tp = new Float32Array(sim.terrainPenalty);
+      emitFrame({ resetRivers: rivers, terrainPenalty: tp, statusMsg: "Redid action." }, [tp.buffer], true);
+      break;
+    }
+    case "addEmpire": {
+      pushUndo();
+      const emp = sim.addEmpire(msg.px, msg.py);
+      if (!emp) undoStack.pop();
+      emitFrame({ actionResult: { cmd, empId: emp ? emp.id : null, empName: emp ? emp.name : null } });
+      break;
+    }
+    case "removeEmpire":
+      pushUndo();
+      sim.removeEmpire(msg.empId);
+      emitFrame({ statusMsg: "Deleted Capital and removed empire." });
+      break;
+    case "seedNaturalCradles": {
+      pushUndo();
+      if (msg.resetIfFull && sim.empires.length >= 6) sim.reset();
+      const seeded = sim.seedNaturalCradles(msg.count ?? null);
+      emitFrame({ statusMsg: `Seeded ${seeded.length} natural civilization cradle${seeded.length === 1 ? "" : "s"}.` });
+      break;
+    }
+    case "importVaultLandmarks": {
+      pushUndo();
+      const res = sim.importVaultLandmarks(msg.landmarks || [], msg.mode || "ruins");
+      emitFrame({
+        statusMsg: `Imported prior vault sites: ${res.capitalsAdded} Capitals, ${res.ruinsAdded} Ruins.`,
+      });
+      break;
+    }
+    case "stampSite":
+      pushUndo();
+      sim.stampSite(msg.px, msg.py, msg.kind);
+      emitFrame();
+      break;
+    case "addInfraCut":
+      pushUndo();
+      sim.addInfraCut(msg.px, msg.py);
+      emitFrame();
+      break;
+    case "addResourceNode": {
+      pushUndo();
+      const node = sim.addResourceNode(msg.px, msg.py, msg.kind);
+      emitFrame({ selectedNodeId: node ? node.id : null, statusMsg: node ? `Placed ${node.label}.` : "" });
+      break;
+    }
+    case "moveResourceNode":
+      if (msg.recordUndo) pushUndo();
+      sim.moveResourceNode(msg.nodeId, msg.px, msg.py);
+      emitFrame();
+      break;
+    case "moveCapital": {
+      const prevSnap = msg.recordUndo ? sim.captureSnapshot(rivers) : null;
+      const ok = sim.moveCapital(msg.empId, msg.px, msg.py);
+      if (ok && prevSnap) {
+        undoStack.push(prevSnap);
+        if (undoStack.length > 25) undoStack.shift();
+        redoStack.length = 0;
+      }
+      const emp = sim.empires.find((e) => e.id === msg.empId);
+      const capTown = ok && emp ? sim.settlements.find((t) => t.gi === emp.capital.gi && t.empireId === emp.id) : null;
+      emitFrame({
+        actionResult: ok && capTown ? { cmd: "moveCapital", empId: msg.empId, newGi: capTown.gi } : null,
+        statusMsg: ok
+          ? `Relocated ${emp?.name || "Empire"} Capital${capTown?.name ? ` to ${capTown.name}` : ""}.`
+          : "Capital must be placed on land (not sea/lake).",
+      });
+      break;
+    }
+    case "removeResourceNode":
+      pushUndo();
+      sim.removeResourceNode(msg.nodeId);
+      emitFrame({ statusMsg: "Deleted resource node." });
+      break;
+    case "rasterizeVectorRivers":
+      if (msg.recordUndo) pushUndo();
+      rivers = Array.isArray(msg.rivers) ? msg.rivers : [];
+      sim.rasterizeVectorRivers(rivers);
+      emitFrame();
+      break;
+    case "paintTerrainPenalty":
+      if (msg.recordUndo) pushUndo();
+      sim.paintTerrainPenalty(msg.px, msg.py, msg.radiusPx, msg.mult);
+      if (msg.emit) emitFrame();
+      break;
+    case "triggerDisaster":
+      pushUndo();
+      sim.triggerDisaster(msg.kind, msg.px, msg.py);
+      emitFrame({ statusMsg: `Triggered ${msg.kind} crisis!` });
+      break;
+    case "secedeTown": {
+      pushUndo();
+      const emp = sim.secedeTown(msg.townId, msg.opts || {});
+      emitFrame({ statusMsg: emp ? `Secession created ${emp.name}!` : "" });
+      break;
+    }
+    case "dismissSecession":
+      if (msg.town) sim.dismissSecession(msg.town);
+      emitFrame();
+      break;
+    case "charterProvincialCapital":
+      pushUndo();
+      sim.charterProvincialCapital(msg.town || msg.townId);
+      emitFrame({ statusMsg: "Chartered Provincial Capital (regional unrest & overextension reduced)." });
+      break;
+    case "defectTown": {
+      pushUndo();
+      const dest = sim.defectTownToEmpire(msg.town || msg.townId, msg.targetEmpId, { reason: "seceded to rival" });
+      emitFrame({ statusMsg: dest ? `Town defected to ${dest.name}.` : "No neighboring rival empire in reach to defect to." });
+      break;
+    }
+    case "mergeEmpires": {
+      pushUndo();
+      const merged = sim.mergeEmpires(msg.seniorId, msg.juniorId, { reason: "provincial federation" });
+      emitFrame({
+        statusMsg: merged
+          ? `Unified into ${merged.name} (Provincial Capital chartered, empire slot freed).`
+          : "Unable to unify those empires.",
+      });
+      break;
+    }
+    case "negotiateTownRelief":
+      pushUndo();
+      sim.negotiateTownRelief(msg.empId, msg.gi);
+      emitFrame({ statusMsg: "Granted Charter & relief; regional unrest lowered." });
+      break;
+    case "resolveOrganization":
+      pushUndo();
+      sim.resolveOrganization(msg.orgId, msg.action);
+      emitFrame();
+      break;
+    case "renameEntity":
+      sim.renameEntity(msg.entityId, msg.newName);
+      emitFrame({ statusMsg: `Renamed ${msg.entityId} to ${msg.newName}.` }, null, true);
+      break;
+    case "inspectCell": {
+      const info = sim.inspectCell(msg.px, msg.py);
+      self.postMessage({ type: "inspectCellResult", reqId: msg.reqId, info });
+      break;
+    }
+  }
+};
+
+setInterval(() => {
+  if (!sim || !running || sim.empires.length === 0) return;
+  stepCarry += speed;
+  let stepped = false;
+  const tStart = performance.now();
+  while (stepCarry >= 1.0) {
+    sim.step();
+    stepCarry -= 1.0;
+    stepped = true;
+    if (performance.now() - tStart >= 14.0) {
+      stepCarry = Math.min(stepCarry, 4.0);
+      break;
+    }
+  }
+  if (stepped && performance.now() - lastEmitMs >= 50.0) {
+    emitFrame();
+  }
+}, 16);

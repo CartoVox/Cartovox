@@ -25,6 +25,8 @@
         tab: 'settlement', frame: 'settlement-frame' }),
       tabletop: Object.freeze({ path: '/tabletop.html', tab: 'tabletop',
         frame: 'tabletop-frame', keepAlive: true }),
+      empire: Object.freeze({ path: '/empire-sim.html', tab: 'empire',
+        frame: 'empire-frame', keepAlive: true }),
     });
     const WORLD_PATHS = new Set(['/', '/index.html']);
     const IDLE_UNLOAD_MS = 10 * 60 * 1000;
@@ -88,7 +90,8 @@
 
       function defaultAddress(kind) {
         const world = activeWorldId();
-        const params = new URLSearchParams(world ? { world_id: world } : {});
+        const params = new URLSearchParams(
+          world ? (kind === 'empire' ? { world, world_id: world } : { world_id: world }) : {});
         const query = params.toString();
         return PAGES[kind].path + (query ? '?' + query : '');
       }
@@ -188,7 +191,7 @@
           }
           // Scenes filtered to one world follow the open world: arriving from
           // another world's tab shows this one's scenes.
-          const shownWorld = parse(current)?.searchParams.get('world_id');
+          const shownWorld = parse(current)?.searchParams.get('world_id') || parse(current)?.searchParams.get('world');
           const world = activeWorldId();
           if (kind !== 'tabletop' && shownWorld && world && shownWorld !== world) {
             load(kind, defaultAddress(kind));
@@ -204,6 +207,10 @@
         if (!url) return false;
         if (kindFor(url.href)) return open(url.href);
         if (url.origin === origin && WORLD_PATHS.has(url.pathname)) {
+          if (url.searchParams.get('return') === 'map') {
+            switchTab('studio');
+            return true;
+          }
           if (url.searchParams.get('scene_world')) {
             return Boolean(await context.followWorldLink?.(url.searchParams));
           }

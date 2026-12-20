@@ -142,6 +142,7 @@ from studio_routes.world_manuscript_reads import (
     get_manuscript_search,
     get_manuscript_text,
 )
+from studio_routes.empire_sim import get_empire_lore, get_empire_overview, get_empire_region
 from studio_routes.map_thumbnails import get_map_thumbnail
 from studio_routes.world_map_reads import (
     get_annotations,
@@ -866,6 +867,9 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/plates", "plates", get_plates),
     _world_route("/api/worlds/{world_id}/plate-poster", "plate-poster", get_plate_poster),
     _world_route("/api/worlds/{world_id}/map-thumbnail", "map-thumbnail", get_map_thumbnail),
+    _world_route("/api/worlds/{world_id}/empire-overview", "empire-overview", get_empire_overview),
+    _world_route("/api/worlds/{world_id}/empire-region", "empire-region", get_empire_region),
+    _world_route("/api/worlds/{world_id}/empire-lore", "empire-lore", get_empire_lore),
     _world_route("/api/worlds/{world_id}/plate-preview/{path}",
                  r"plate-preview/(?P<path>.*)", get_plate_preview),
     _world_route("/api/worlds/{world_id}/styles/{path}",

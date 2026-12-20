@@ -42,6 +42,44 @@
       action.dataset.tip = 'Create a place at this point and open its editor.';
       action.textContent = t(action.dataset.i18n);
       panel.append(action);
+      const empireAction = doc.createElement('button');
+      empireAction.type = 'button';
+      empireAction.setAttribute('role', 'menuitem');
+      empireAction.dataset.tip = 'Open the Regional Empire Builder (Slime Mold) centered on this location.';
+      empireAction.textContent = t('Simulate Empires Here…');
+      empireAction.onclick = async () => {
+        if (world !== state.activeWorldId) { close(); return; }
+        let spanKm = current?.region ? 500 : 800;
+        try {
+          const maps = local();
+          const el = maps?.isOpen() ? doc.getElementById('continent-canvas') : viewport;
+          const box = el?.getBoundingClientRect();
+          if (box && box.height > 40) {
+            const cx = box.left + box.width * 0.5;
+            const probe = (cy) => maps?.isOpen()
+              ? maps.placeAt(cx, cy)
+              : (currentMapIsInspectable() && mapPoint({clientX: cx, clientY: cy}));
+            const pTop = probe(box.top + box.height * 0.15);
+            const pBot = probe(box.top + box.height * 0.85);
+            if (pTop && pBot && Number.isFinite(pTop.lat) && Number.isFinite(pBot.lat)) {
+              const visibleKm = (Math.abs(pTop.lat - pBot.lat) / 0.7) * 111.32;
+              if (Number.isFinite(visibleKm) && visibleKm > 50) {
+                spanKm = Math.max(200, Math.min(2400, Math.round(visibleKm / 50) * 50));
+              }
+            }
+          }
+        } catch {}
+        const regParam = current?.region ? `&region=${encodeURIComponent(current.region)}` : '';
+        const href = `/empire-sim.html?world=${encodeURIComponent(world)}&lat=${point.lat.toFixed(4)}&lon=${point.lon.toFixed(4)}&span_km=${spanKm}&offscreen=2${regParam}`;
+        if (openCity && await openCity(href)) {
+          close();
+          return;
+        }
+        const opened = win.open(href, '_blank', 'noopener');
+        if (!opened) win.location.assign(href);
+        close();
+      };
+      panel.append(empireAction);
       if (switchTab) {
         const trade = doc.createElement('button');
         trade.type = 'button';

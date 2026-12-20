@@ -833,6 +833,7 @@ MEASURED: dict[str, frozenset[str]] = {
 PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_read": frozenset({
         "sculpt-field", "map-views", "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
+        "empire-overview", "empire-region", "empire-lore",
         "observatory", "observatory/constellations", "observatory/constellations/lore",
         "observatory/eclipses", "star-chart", "map-symbols", "bestiary", "bestiary/range", "wildlife",
         # The author's moons and planets, mapped (world/body_maps.py).
@@ -867,7 +868,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     # climate (world/flat_lab.py, through world/climate_lab.py).
     "world_actions": frozenset({"map-views", "place-shortlists", "sync-safety", "writing/import", "story-canvases",
                                 "arms/preview", "arms/import", "flags/preview", "flags/import",
-                                "home-fate", "climate-compare", "sculpt-levels", "sculpt-preview", "sculpt-review", "biome-names",
+                                "home-fate", "empire-lore", "empire-journal", "climate-compare", "sculpt-levels", "sculpt-preview", "sculpt-review", "biome-names",
                                 "detail-sections", "lore-import", "checkpoint", "river-pick", "river-source-trace",
                                 "river-services/preview"}) | NATION_ACTIONS | TRAVEL_ACTIONS
     | RENDER_ACTIONS,
