@@ -242,3 +242,56 @@ def test_pinned_inspectors_do_not_intercept_dock_choices(atlas_page):
         page.locator(f"#{action}").click(trial=True)
         page.keyboard.press("Escape")
         expect(trigger).to_be_focused()
+
+
+def test_export_tile_edges_and_scaled_table_options(atlas_page):
+    from clipped_text import SCAN
+
+    page = _open(atlas_page, "dark")
+    page.locator("#btn-export-dropdown").click()
+    menu = page.locator("#export-dropdown-menu")
+    tiles = menu.locator(".export-intent")
+    expect(tiles).to_have_count(5)
+    for tile in tiles.all():
+        # Include the shaded space below the shorter descriptions.
+        box = tile.bounding_box()
+        page.mouse.click(box["x"] + 20, box["y"] + box["height"] - 6)
+        expect(tile).to_have_attribute("open", "")
+        menu.locator("#export-sheet-back").click()
+        expect(menu.locator("#export-sheet-head")).to_be_hidden()
+    page.keyboard.press("Escape")
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de', textScale:1.25}})")
+    page.locator("#btn-export-dropdown").click()
+    menu.locator("#export-intent-table").click()
+    expect(menu.locator("#export-grid")).to_be_visible()
+    for value in ("pointy", "flat", "square"):
+        menu.locator("#export-grid").select_option(value)
+        assert not page.evaluate(SCAN, dict(candidates=".export-fields select", userText=[]))
+
+
+def test_tools_fit_the_available_desk_and_follow_keyboard_focus(atlas_page):
+    page = _open(atlas_page, "light")
+    trigger = page.locator("#map-tools-menu > summary")
+    trigger.click()
+    menu = page.locator(".map-dock-tool-list")
+    expect(menu).to_be_visible()
+    # Each visible centre must hit its own action, including the final row.
+    page.wait_for_function("""() => {
+        const panel = document.querySelector('.map-dock-tool-list');
+        return panel.style.width && [...panel.querySelectorAll('.world-task-action')].every(btn => {
+            const r = btn.getBoundingClientRect();
+            return !r.width || btn.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+        });
+    }""", timeout=5000)
+    page.keyboard.press("Escape")
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de', textScale:1.25}})")
+    trigger.click()
+    expect(menu.locator("#btn-map-measure")).to_contain_text("Messen")
+    if menu.evaluate("e => e.scrollHeight > e.clientHeight + 2"):
+        expect(menu).to_have_class(re.compile("can-scroll-down"))
+    last = menu.locator("#btn-contagion-map")
+    last.focus()
+    expect(last).to_be_in_viewport(ratio=0.99)
+    last.press("Tab")
+    expect(menu.locator("#btn-report-map")).to_be_focused()
+    expect(menu.locator("#btn-report-map")).to_be_in_viewport(ratio=0.99)

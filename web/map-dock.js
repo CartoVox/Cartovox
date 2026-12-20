@@ -491,6 +491,19 @@
       panel.setAttribute('data-measuring', '');
       const labels = [...panel.querySelectorAll('.world-task-action, .world-tool-group')];
       const widest = Math.max(0, ...labels.map(label => label.offsetWidth));
+      // On short desks, use a fourth run only if the measured labels fit
+      // and three runs cannot hold the actions. Measure the total rather
+      // than the current tallest column so rebalancing cannot oscillate.
+      const content = labels.reduce((sum, label) => {
+        if (!label.offsetHeight) return sum;
+        const style = win.getComputedStyle(label);
+        return sum + label.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+      }, 0);
+      const purpose = panel.querySelector('.dock-purpose')?.offsetHeight || 0;
+      const four = width >= 4 * (widest + 18) && content > 3 * (height - purpose);
+      if (four !== panel.hasAttribute('data-four-columns')) {
+        panel.toggleAttribute('data-four-columns', four);
+      }
       const column = panel.querySelector('.world-tool-column:not([hidden])');
       const extra = Math.max(0, widest - (column?.clientWidth || 0));
       const wanted = panel.offsetWidth + columns * (extra + 6);
@@ -898,6 +911,9 @@
         const trigger = el('btn-export-dropdown');
         if (trigger) watch.observe(trigger, {attributes:true, attributeFilter:['aria-expanded']});
         for (const details of [viewMenu, toolMenu]) watch.observe(details, { attributes: true, attributeFilter: ['open'] });
+        // The sheet can retain the same outer height when the groups
+        // rebalance, so a ResizeObserver alone misses a new column.
+        watch.observe(toolList, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
         const panel = exportMenu();
         if (panel) watch.observe(panel, { attributes: true, attributeFilter: ['class'] });
         const legend = el('map-layer-legend');

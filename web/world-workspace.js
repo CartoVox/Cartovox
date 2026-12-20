@@ -894,9 +894,8 @@
           if (text) text.textContent = label;
           else if (control) control.textContent = label;
         }
-        // Three columns where the window is wide (world-workspace.css says
-        // how many through --world-tool-columns), two otherwise.
-        toolColumns = [0, 1, 2].map(() => element('div', 'world-tool-column'));
+        // A short desk can fit four runs of compact actions (map-dock.js).
+        toolColumns = [0, 1, 2, 3].map(() => element('div', 'world-tool-column'));
         const purpose = (parent, key) => {
           if (!parent) return;
           const help = element('p', 'dock-purpose', t(key));
@@ -1048,8 +1047,9 @@
         return win.getComputedStyle?.(control)?.display !== 'none';
       }
 
-      /* How many of the three columns the menu shows (world-workspace.css). */
+      /* How many columns the menu shows (world-workspace.css). */
       function toolColumnCount() {
+        if (toolList.hasAttribute('data-four-columns')) return 4;
         const declared = Number.parseInt(
           win.getComputedStyle?.(toolList)?.getPropertyValue?.('--world-tool-columns') || '', 10);
         return declared >= 1 && declared <= toolColumns.length ? declared : 2;
@@ -1159,6 +1159,7 @@
           if (win.requestAnimationFrame) win.requestAnimationFrame(run);
           else run();
         });
+        watcher.observe(toolList, { attributes: true, attributeFilter: ['data-four-columns'] });
         watcher.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
         const app = node('app');
         if (app) {

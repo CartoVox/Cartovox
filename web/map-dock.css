@@ -357,6 +357,8 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 /* Five intents share one row where the menu is at its widest. */
 #export-dropdown-menu .export-intents { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: var(--space-2); }
 #export-dropdown-menu .export-intent { background: var(--dock-bg-panel); border: 1px solid var(--dock-line); min-width: 0; }
+/* The shaded area below a shorter description is part of the same target. */
+#export-dropdown-menu .export-intent:not([open]) > [data-export-fold] { height: 100%; }
 #export-dropdown-menu [data-export-fold] { cursor: pointer; color: var(--dock-ink); padding: var(--space-3); font-weight: 600; }
 /* Each intent is a tile: its picture, its name and one line on what it
    makes. Four bare words read as an unfinished menu (re-audit 2, #17). */
@@ -907,7 +909,7 @@ body.flat-world-open #app #tab-studio #world-planet.is-folded { display: none; }
 #export-dropdown-menu .export-plan :is(p,h4) { margin: var(--space-2) 0; line-height: 1.5; }
 #export-dropdown-menu .export-plan h4 { color: var(--dock-accent-hi); }
 #export-dropdown-menu .export-fields {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: var(--space-2);
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-2);
 }
 #export-dropdown-menu :is(.export-fields,.export-projection) label {
   display: grid; gap: var(--space-1); color: var(--dock-ink-3); min-width: 0;
