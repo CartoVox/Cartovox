@@ -224,6 +224,8 @@ def revision(world_dir: str, view: str | None = None) -> str:
                                           "atlas_source.json", "dams.json", "world_slope_detail.json"))
         from .presentation import appearance_revision, load_presentation
         inputs = (VERSION, app_revision(), records, appearance_revision(world_dir))
+        if os.path.isfile(os.path.join(world_dir, "world_slope_detail.json")):
+            inputs += (("slope_relief", 2),)
         if load_presentation(world_dir)["map_style"] == "shaded_atlas":
             inputs += (("shaded_atlas", _atlas_version()),)
         return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:24]

@@ -148,3 +148,34 @@ def test_sheet_tiles_repaint_the_ground_and_water_and_drop_hidden_rivers(tmp_pat
     restored, paths = tile(map_style="natural", planet_palette="earth", shallows="glow", rivers=True)
     np.testing.assert_array_equal(original, restored)
     assert "rivers" in paths and "ripples" not in paths
+
+
+@pytest.mark.parametrize('atlas', [False, True])
+def test_grain_keeps_the_same_fine_heights_under_one_light(tmp_path, monkeypatch, atlas):
+    from world import flat_relief_tiles as sheet
+
+    _sheet(tmp_path, 'ring')
+    src = sheet.source(str(tmp_path))
+    src.atlas = sheet._atlas_sheet(src, src.base_land) if atlas else None
+    bounds = dict(x=256, y=0, width=1024, height=512)
+    gradient = sheet.relief_light.drawing_gradient
+    noise = map_tiles._fine_relief
+    heights = []
+
+    def record(field):
+        heights.append(field.copy())
+        return gradient(field)
+
+    def grain(src, start, end, x, y, scale, dry):
+        return np.full(dry.shape, 1300, 'f'), dry.astype('f')
+
+    monkeypatch.setattr(sheet.relief_light, 'drawing_gradient', record)
+    for slope in (lambda *args: None, grain):
+        monkeypatch.setattr(sheet, '_slope_window', slope)
+        for detail in (noise, lambda *args, **kwargs: None):
+            monkeypatch.setattr(map_tiles, '_fine_relief', detail)
+            sheet.draw(src, bounds)
+    plain, smooth, bent, broad = heights
+    assert np.std(plain - smooth) > 1
+    assert np.std(broad - smooth) > 100
+    np.testing.assert_allclose(bent - broad, plain - smooth, atol=.001)
