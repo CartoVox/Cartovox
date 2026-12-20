@@ -13,6 +13,7 @@ from world import continent_tiles as ct
 from world import continents as cn
 from world import downscale as ds
 from world import region_generation as rg
+from world.region_generation import run_job as run_region_job
 from world import region_maps as rm
 from world import region_steps as rs
 
@@ -336,14 +337,27 @@ def test_worker_count_reads_this_machines_memory(monkeypatch):
 # Generating on a small saved world
 # ---------------------------------------------------------------------------
 
-@pytest.fixture
-def small_levels(monkeypatch):
+def _small_grid(monkeypatch):
     """200, 400 and 800 cells across and 48-cell tiles, so a region builds in
     seconds through every kind of step."""
     monkeypatch.setattr(rm, "DETAIL_LEVELS", {"standard": 200, "high": 400, "ultra": 800})
     monkeypatch.setattr(cn, "TILE_CELLS", 48)
     monkeypatch.setattr(ct, "TILE_CELLS", 48)
     monkeypatch.setattr(rm, "PHYSICS_FLOOR_KM", 3.0)
+
+
+def _small_region_job(handle, *args, **kwargs):
+    # BuildTask starts a fresh interpreter. Plan the same frames and tile
+    # IDs as the requesting Studio, then run the real job there.
+    with pytest.MonkeyPatch.context() as patch:
+        _small_grid(patch)
+        return run_region_job(handle, *args, **kwargs)
+
+
+@pytest.fixture
+def small_levels(monkeypatch):
+    _small_grid(monkeypatch)
+    monkeypatch.setattr(rg, "run_job", _small_region_job)
     cn._ANALYSES.clear()
     yield
     cn._ANALYSES.clear()
