@@ -408,14 +408,18 @@ class Grid:
         """
         cell_km = np.pi * self.radius_km / self.h
         o = max(1, int(round(length_km / cell_km)))
-        out = field
+        from . import grid_kernel
+        batched = (grid_kernel.cascade(field, o)
+                   if type(self) is Grid and np.shape(field) == (self.h, self.w) else None)
+        out = field if batched is None else batched
         variance = 0.0
         while o >= 1:
-            out = (
-                out
-                + self.roll_x(out, o) + self.roll_x(out, -o)
-                + self.roll_y(out, o) + self.roll_y(out, -o)
-            ) / 5.0
+            if batched is None:
+                out = (
+                    out
+                    + self.roll_x(out, o) + self.roll_x(out, -o)
+                    + self.roll_y(out, o) + self.roll_y(out, -o)
+                ) / 5.0
             # Each stage spreads 2 o**2 / 5 cells squared along each axis.
             variance += 2.0 * o * o / 5.0
             o //= 2

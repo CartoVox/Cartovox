@@ -160,3 +160,16 @@ def test_blocking_samples_all_eight_distances_in_one_pass(monkeypatch):
     monkeypatch.setattr(grid_kernel, "blocking", lambda *args: None)
     expected = model._mountain_blocking(*fields, _barrier=barrier)
     np.testing.assert_allclose(got, expected, rtol=1e-13, atol=1e-14)
+
+
+@pytest.mark.parametrize("w,h,km", [(361, 180, 100.), (385, 192, 800.), (720, 360, 1700.)])
+def test_physical_diffusion_reuses_planes_without_moving_the_poles(w, h, km):
+    grid = Grid(w, h, 6371.0)
+    field = np.random.default_rng(w).normal(size=(h, w))
+    original = field.copy()
+    for isotropic in (False, True):
+        answer = grid.smooth_km(field, km, isotropic=isotropic)
+        with grid_kernel.numpy_only():
+            expected = grid.smooth_km(field, km, isotropic=isotropic)
+        assert _bits(answer, expected)
+    assert _bits(field, original)

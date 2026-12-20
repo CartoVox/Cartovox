@@ -5545,6 +5545,55 @@ CVX_EXPORT int cvx_blocking_v1(int h, int w, int threads, const double *const *p
     return cvx_run_bands(cvx_blocking_band, &args, (int64_t)h*w, threads, CVX_MIN_BAND_CELLS);
 }
 
+/* The atmosphere uses the same pole-reflected cross at several spans.
+ * Negative mixing selects smooth_km's five equal weights. Keep its
+ * summation order distinct from the tracer's four-neighbour mean. */
+static void cvx_mix_rows(const double *a, double *b, int top, int bottom,
+                         int h, int w, int d, double mixing) {
+    for (int r = top; r < bottom; ++r) {
+        int north = r < d ? d-1-r : r-d;
+        int south = r+d >= h ? 2*h-r-d-1 : r+d;
+        int dn = r < d ? (w+1)/2 : 0;
+        int ds = r+d >= h ? (w+1)/2 : 0;
+        for (int x = 0; x < w; ++x) {
+            int i = r*w+x;
+            double sum = a[i+(x<d ? w-d : -d)];
+            if (mixing < 0) sum = a[i]+sum;
+            sum += a[i+(x+d>=w ? d-w : d)];
+            sum += a[north*w+(x+dn>=w ? x+dn-w : x+dn)];
+            sum += a[south*w+(x+ds>=w ? x+ds-w : x+ds)];
+            b[i] = mixing < 0 ? sum/5 : a[i]*(1-mixing) + (sum*.25)*mixing;
+        }
+    }
+}
+
+typedef struct {
+    int h, w, first;
+    const double *field;
+    double *a, *b;
+} cvx_cascade;
+
+static int cvx_cascade_work(cvx_team *team, int id) {
+    const cvx_cascade *s = team->data;
+    int top = s->h*id/team->size, bottom = s->h*(id+1)/team->size;
+    const double *src = s->field;
+    double *dst = s->a;
+    for (int d = s->first; d; d /= 2) {
+        cvx_mix_rows(src, dst, top, bottom, s->h, s->w, d, -1);
+        if (d > 1) cvx_finish_pass(team, 0);
+        src = dst;
+        dst = dst == s->a ? s->b : s->a;
+    }
+    return 0;
+}
+
+CVX_EXPORT int cvx_cascade_v1(int h, int w, int threads, int first,
+                              const double *field, double *a, double *b) {
+    if (first < 1 || first >= h || first >= w || (int64_t)h*w > INT32_MAX) return 1;
+    const cvx_cascade job = {h,w,first,field,a,b};
+    return cvx_run_team(threads, h*w, cvx_cascade_work, &job);
+}
+
 /* Semi-Lagrangian surface transport. Winds/currents and boundary conditions
  * are fixed for a whole solve. Batch its iterations with the same workers
  * and buffers, returning the last step's worst residual in each row. */
@@ -5567,19 +5616,7 @@ static int cvx_surface_work(cvx_team *team, int id) {
             cvx_finish_pass(team, 0);
             for (int k = 0; k < 4; ++k) {
                 const int d = s->offsets[k];
-                for (int r = top; r < bottom; ++r) {
-                    const int north = r < d ? d-1-r : r-d;
-                    const int south = r+d >= h ? 2*h-r-d-1 : r+d;
-                    const int dn = r < d ? (w+1)/2 : 0;
-                    const int ds = r+d >= h ? (w+1)/2 : 0;
-                    for (int x = 0; x < w; ++x) {
-                        int i = r*w+x;
-                        double sum = a[i+(x<d ? w-d : -d)] + a[i+(x+d>=w ? d-w : d)];
-                        sum += a[north*w+(x+dn>=w ? x+dn-w : x+dn)];
-                        sum += a[south*w+(x+ds>=w ? x+ds-w : x+ds)];
-                        b[i] = a[i]*(1-s->mixing) + (sum*.25)*s->mixing;
-                    }
-                }
+                cvx_mix_rows(a, b, top, bottom, h, w, d, s->mixing);
                 cvx_finish_pass(team, 0);
                 double *tmp = a; a = b; b = tmp;
             }

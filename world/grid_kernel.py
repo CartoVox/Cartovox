@@ -477,3 +477,22 @@ def surface_equilibrium(sample, source, ocean, steps, *, sea=None, offsets=None,
         if delta.max() < 1e-10:
             break
     return state
+
+
+def cascade(field, first):
+    """The physical-length diffusion passes, reusing two planes throughout."""
+    if (not isinstance(field, np.ndarray) or field.ndim != 2 or field.size < 16384
+            or field.dtype != np.float64 or not field.flags.c_contiguous
+            or first >= min(field.shape)):
+        return None
+    fn = getattr(_load(), "cvx_cascade_v1", None)
+    if fn is None:
+        return None
+    from .transport_kernel import threads
+    a = np.empty_like(field)
+    b = np.empty_like(field) if first > 1 else a
+    fn.argtypes = [ctypes.c_int]*4 + [ctypes.c_void_p]*3
+    fn.restype = ctypes.c_int
+    if fn(*field.shape, threads(), first, field.ctypes.data, a.ctypes.data, b.ctypes.data):
+        return None
+    return a if first.bit_length() % 2 else b
