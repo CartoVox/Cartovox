@@ -543,3 +543,30 @@ def test_atlas_bookkeeping_does_not_stale_draft_but_world_names_do(source, monke
     data['names'] = {'realms': {'realm_1': 'An authored name'}}
     file.write_text(json.dumps(data))
     assert drafts.act(source, state['id'], 'status')['stale']
+
+
+def test_lazy_sheet_comparison_renders_only_in_the_copy_and_viewing_does_not_stale_it(source, monkeypatch):
+    from pathlib import Path
+    from world import data_sheets
+
+    names = ['01_relief.png', '02_biomes.png', '12_civilisation.png']
+    for name in names:
+        (source / name).unlink()
+    summary = source / 'world_summary.json'
+    summary.write_text(json.dumps({**json.loads(summary.read_text()),
+                                   'data_sheets': {'keys': dict.fromkeys(names, 'key')}}))
+
+    def draw(root, name, _meta, folder):
+        for filename in data_sheets.outputs(name):
+            Image.new('RGB', (100, 50), 'green').save(Path(folder) / filename)
+
+    monkeypatch.setattr(data_sheets, '_draw', draw)
+    _, state = ready(source, monkeypatch)
+    assert len(drafts.act(source, state['id'], 'status')['report']['images']) == 3
+    assert not any((source / name).exists() for name in names)
+    previous = drafts.signature(source, 6)
+    data_sheets.ensure(source, names[0])
+    assert drafts.signature(source, 6) != previous
+    assert not drafts.act(source, state['id'], 'status')['stale']
+    (source / 'my-picture.png').write_bytes(b'authored')
+    assert drafts.act(source, state['id'], 'status')['stale']

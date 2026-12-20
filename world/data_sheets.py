@@ -230,7 +230,9 @@ def ensure(world_dir, name):
         if reuse.can_keep(name, key, outputs(name)):
             return
         reuse.next.update(reuse.old)
-        with TemporaryDirectory(prefix='.sheet-', dir=world_dir) as scratch:
+        cache = _safe_path(reuse.root, '.render-cache')
+        cache.mkdir(exist_ok=True)
+        with TemporaryDirectory(prefix='.sheet-', dir=cache) as scratch:
             os.mkdir(os.path.join(scratch, 'projection_sources'))
             _draw(world_dir, name, metadata, scratch)
             for filename in outputs(name):

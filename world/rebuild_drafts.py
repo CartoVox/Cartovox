@@ -79,7 +79,7 @@ def _viewing_cache(relative):
     return Path(relative).parts[0] in {GEOSITES, DEPOSITS}
 
 
-SIGNATURE_VERSION = 6
+SIGNATURE_VERSION = 7
 
 
 def signature(source, version=SIGNATURE_VERSION):
@@ -88,7 +88,9 @@ def signature(source, version=SIGNATURE_VERSION):
     from .freshness import BOOKKEEPING_FILES, source_record
     from .kept_answers import KEPT_DIR
     from .sky_lore import NAMES_INDEX
-    if version not in {1, 2, 3, 4, 5, SIGNATURE_VERSION}: raise ValueError("Unknown draft freshness version")
+    from . import data_sheets
+    deferred = version >= 7 and data_sheets.info(source)
+    if version not in {1, 2, 3, 4, 5, 6, SIGNATURE_VERSION}: raise ValueError("Unknown draft freshness version")
     inputs = set()
     if version >= 2:
         config = read_json(str(Path(source) / "world_config.json"), {}) or {}
@@ -120,6 +122,10 @@ def signature(source, version=SIGNATURE_VERSION):
         if version >= 6:
             # Opening the replacement updates this search index in the background.
             ignored = ignored or relative == NAMES_INDEX
+        if deferred:
+            # A first view writes both the selected map and its cache key.
+            ignored = (ignored or data_sheets.managed(relative)
+                       or relative == os.path.join(".stage-cache", "data-maps.json"))
         if ignored and relative not in inputs:
             continue
         if entry.is_symlink():
@@ -557,6 +563,11 @@ def run(handle, source, identifier):
         if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
             raise ValueError("The source changed while copying. Build a new draft.")
         _relocate_config(target, source, target)
+        # The three comparison pictures may never have been viewed. Draw
+        # them only in the draft, before the target changes under them.
+        from .data_sheets import ensure
+        for name in ("01_relief.png", "02_biomes.png", "12_civilisation.png"):
+            ensure(target, name)
         # Keep a compact comparison baseline, not a second full world copy.
         baseline = folder / "before"; baseline.mkdir()
         for name in ("rock_overrides.json", "world_data.npz", "world_summary.json", "name_sites.json", "physiography.json", "atlas_source.json", "world_config.json", "world_features.geojson", "world.json", "entity_identities.json", "lore_overrides.json", "name_choices.json", "campaigns.json", "regional_projects.json", "world_lore.json", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
