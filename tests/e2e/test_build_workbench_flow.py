@@ -122,8 +122,11 @@ def test_a_raise_staged_while_the_world_builds_is_applied_after_it_is_saved(atla
     assert page.evaluate("window.mapEditor.pendingEdits.elevation_nudges.length") == 1
     assert page.evaluate("localStorage.getItem('cartovox.stagedEdits.v1')") is None
 
-    # The ordinary review and rebuild.
-    page.locator("#btn-apply-resimulate").click()
+    # A measured review reads the freshly written world. Wait for its
+    # response within the editor's REVIEW_TIMEOUT_MS, then check the dialog.
+    with page.expect_response("**/sculpt-review", timeout=180_000) as review:
+        page.locator("#btn-apply-resimulate").click()
+    assert review.value.ok
     page.locator("#text-input-modal:not(.hidden)").wait_for(state="visible")
     assert page.locator("#text-input-eyebrow").inner_text() == "Rebuild review"
     with page.expect_response("**/resimulate") as rebuilt:
