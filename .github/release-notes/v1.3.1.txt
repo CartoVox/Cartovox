@@ -56,6 +56,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Start screen: "Write in" your last world, separate Discord and bug report buttons, and Locate for a last world that was moved.
 
 ## Fixes
+- Discover's catalogue pictures and build times are refreshed for this version, and build times now count only what a build writes up front.
 
 - A click on the map now selects a place; double-click it or press Enter to open its card. Dragging the map never opens anything. This applies to the World map, its pins, and continent, region and disc maps.
 - Fine detail on continent maps builds reliably under the view again and reuses prepared terrain between requests.
