@@ -35,7 +35,7 @@ SCHEMA_VERSION = 5
 TABS = ("explorer", "history", "studio", "region-project",
         "atlas", "travel", "campaign", "chronicle",
         "dossier", "manuscript", "archive", "gallery", "scenes",
-        "settlement", "tabletop", "make", "discover")
+        "settlement", "tabletop", "make", "discover", "empire")
 
 # The promise an author should read before committing a long run. The exact
 # number belongs to the generated world's km-per-cell badge; the invariant is
@@ -152,6 +152,9 @@ WORKSPACE_ROUTES = {
     # Discover, the curated shelf of worlds (1.0.2): the rail's Discover
     # button and the Library's own Discover door.
     "discover": "primary rail Discover and the Library's Discover",
+    # The Empire Builder (2f9b97ff7), a World child view: the map's
+    # right-click menu, Grow empires here.
+    "empire": "map location menu, Grow empires here",
 }
 
 
