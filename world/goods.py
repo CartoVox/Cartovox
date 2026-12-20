@@ -275,6 +275,10 @@ def _saved_summary_parts(world_dir: str) -> Dict[str, Any]:
     namer each parsed it again for these few parts."""
     from .freshness import stat_stamp
     path = os.path.join(os.path.abspath(world_dir), "world_summary.json")
+    from .manifest import pending_document
+    pending = pending_document(path)
+    if pending is not None:
+        return _summary_parts(pending)
     stamp = stat_stamp(path)
     held = _SUMMARY_PARTS.get(path)
     if held and held[0] == stamp:

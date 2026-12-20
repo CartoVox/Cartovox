@@ -20,7 +20,6 @@ import html
 import json
 import os
 import re
-import stat
 import sys
 import tempfile
 import zipfile
@@ -31,7 +30,7 @@ from .lore_status import (FIELD_STATUS_KEY, ensure_lore_field_status,
                           field_status, mark_author_fields)
 from .manifest import (
     UnreadableProjectFile, content_revision, preserve_unreadable_json,
-    atomic_write_json, atomic_write_json_if_changed, load_json, read_json, write_json,
+    atomic_write_json, atomic_write_json_if_changed, load_json, read_json,
 )
 from .ui_text import Text
 from .windows_safe import replace_file, replacing
@@ -294,77 +293,29 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     atomic_write_json(path, _merge_defaults(data or {}))
 
 
-class _SnapshotComparison:
-    """Compare the manifest encoder's output to an existing snapshot in order."""
-
-    def __init__(self, saved):
-        self.saved = saved
-        self.matches = True
-
-    def write(self, text):
-        if self.matches:
-            piece = text.replace("\n", os.linesep).encode("utf-8")
-            self.matches = self.saved.read(len(piece)) == piece
-
-    def tell(self):
-        return self.saved.tell()
-
-    def seek(self, offset):
-        # The manifest encoder rewinds before retrying with nonfinite values stripped.
-        self.saved.seek(offset)
-        self.matches = True
-
-    def truncate(self):
-        # Rewind only the comparison. The saved snapshot is read-only.
-        pass
-
-
-def _generated_snapshot_matches(path: str, data: Dict[str, Any]) -> bool:
-    try:
-        before = os.lstat(path)
-        if not stat.S_ISREG(before.st_mode):
-            return False
-        with open(path, "rb") as saved:
-            comparison = _SnapshotComparison(saved)
-            write_json(comparison, data)
-            comparison.write("\n")
-            if not comparison.matches or saved.read(1):
-                return False
-            after = os.lstat(path)
-            opened = os.fstat(saved.fileno())
-            return (os.path.samestat(before, opened) and os.path.samestat(opened, after)
-                    and before.st_size == opened.st_size == after.st_size
-                    and before.st_mtime_ns == opened.st_mtime_ns == after.st_mtime_ns
-                    and before.st_ctime_ns == opened.st_ctime_ns == after.st_ctime_ns)
-    except OSError:
-        return False
-
-
-def _write_generated_snapshot(path: str, data: Dict[str, Any]) -> None:
-    """Keep byte-identical published snapshots and their stamps intact."""
-    if not _generated_snapshot_matches(path, data):
-        atomic_write_json(path, data)
-
-
 def save_generated_lore(world_dir: str, lore: Dict[str, Any], *,
                         generated_names: Optional[Dict[str, Any]] = None,
                         names_used: Optional[Dict[str, Any]] = None) -> str:
     """Persist the immutable generated base used for every override reapply."""
     from .name_baseline import remove_before_rewrite, publish
-    remove_before_rewrite(world_dir)
     path = os.path.join(world_dir, "world_lore.generated.json")
-    _write_generated_snapshot(path, lore or {})
-    if generated_names is not None and names_used is not None:
-        publish(world_dir, generated_names, names_used)
+    try:
+        atomic_write_json(path, lore or {}, before_replace=lambda: remove_before_rewrite(world_dir))
+        if generated_names is not None and names_used is not None:
+            publish(world_dir, generated_names, names_used)
+        else:
+            remove_before_rewrite(world_dir)
+    except BaseException:
+        remove_before_rewrite(world_dir)
+        raise
     return path
 
 
 def save_generated_names(world_dir: str, names: Dict[str, Any]) -> str:
     """Persist the immutable generated labels behind stable author choices."""
     from .name_baseline import remove_before_rewrite
-    remove_before_rewrite(world_dir)
     path = os.path.join(world_dir, "world_names.generated.json")
-    _write_generated_snapshot(path, names or {})
+    atomic_write_json(path, names or {}, before_replace=lambda: remove_before_rewrite(world_dir))
     return path
 
 

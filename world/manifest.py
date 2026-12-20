@@ -27,6 +27,7 @@ import re
 import hashlib
 import io
 import shutil
+import stat
 import tempfile
 import threading
 import time
@@ -34,7 +35,7 @@ from collections.abc import Mapping
 from typing import Any, Dict, Iterable, Optional
 
 from .ui_text import Joined, Text
-from .windows_safe import WINDOWS, open_shared, replace_file, replace_if_changed
+from .windows_safe import WINDOWS, files_equal, open_shared, replace_file
 
 
 SCHEMA_VERSION = 1
@@ -262,14 +263,16 @@ def atomic_savez_compressed(path: str, *, wait_for_readers: bool = False, **arra
             savez_compressed(handle, arrays)
             handle.flush()
             os.fsync(handle.fileno())
-        if wait_for_readers and WINDOWS:
+        if files_equal(tmp, path):
+            os.unlink(tmp)
+        elif wait_for_readers and WINDOWS:
             # A background rebuild swaps only after live HTTP readers have
             # released their handles, including file downloads in progress.
             from .folder_access import moving
             with moving(parent):
-                replace_if_changed(tmp, path)
+                replace_file(tmp, path)
         else:
-            replace_if_changed(tmp, path)
+            replace_file(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -496,7 +499,54 @@ def write_json(handle, data: Any, *, compact: bool = False) -> None:
         dump_json(handle, json_safe(data), **options)
 
 
-def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:
+class _SnapshotComparison:
+    """Compare the manifest encoder's output to an existing snapshot in order."""
+
+    def __init__(self, saved):
+        self.saved = saved
+        self.matches = True
+
+    def write(self, text):
+        if self.matches:
+            piece = text.replace("\n", os.linesep).encode("utf-8")
+            self.matches = self.saved.read(len(piece)) == piece
+
+    def tell(self):
+        return self.saved.tell()
+
+    def seek(self, offset):
+        # The manifest encoder rewinds before retrying with nonfinite values stripped.
+        self.saved.seek(offset)
+        self.matches = True
+
+    def truncate(self):
+        # Rewind only the comparison. The saved snapshot is read-only.
+        pass
+
+
+def _matches_json(path: str, data: Any, compact: bool) -> bool:
+    try:
+        before = os.lstat(path)
+        if not stat.S_ISREG(before.st_mode):
+            return False
+        with open(path, "rb") as saved:
+            comparison = _SnapshotComparison(saved)
+            write_json(comparison, data, compact=compact)
+            comparison.write("\n")
+            if not comparison.matches or saved.read(1):
+                return False
+            after = os.lstat(path)
+            opened = os.fstat(saved.fileno())
+            return (os.path.samestat(before, opened) and os.path.samestat(opened, after)
+                    and before.st_size == opened.st_size == after.st_size
+                    and before.st_mtime_ns == opened.st_mtime_ns == after.st_mtime_ns
+                    and before.st_ctime_ns == opened.st_ctime_ns == after.st_ctime_ns)
+    except OSError:
+        return False
+
+
+def atomic_write_json(path: str, data: Any, *, compact: bool = False,
+                      before_replace=None) -> None:
     """Write JSON atomically without leaving a half-written project file.
 
     ``compact`` drops the indentation. It is for the machine-read sidecars
@@ -504,38 +554,22 @@ def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:
     vector features -- where whitespace was a third to a half of the file.
     The data is identical either way; only what a text editor sees changes.
     """
-    # Stream new and very large documents. For ordinary updates check the
-    # encoded bytes before creating a temporary file or paying for an fsync.
-    text = None
-    compare_staged = False
-    try:
-        size = os.lstat(path).st_size
-        compare_staged = size > 16 << 20
-        if size <= 16 << 20 and not os.path.islink(path):
-            text = _json_text(data, compact)
-            encoded = text.replace("\n", os.linesep).encode("utf-8")
-            if len(encoded) == size:
-                with open(path, "rb") as current:
-                    if current.read(size + 1) == encoded:
-                        return
-    except OSError:
-        pass
+    # Compare in bounded pieces, so even very large unchanged documents
+    # need neither an extra full-size string nor a temporary file.
+    if _matches_json(path, data, compact):
+        return
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".json", dir=parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            if text is None:
-                write_json(handle, data, compact=compact)
-                handle.write("\n")
-            else:
-                handle.write(text)
+            write_json(handle, data, compact=compact)
+            handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-        if compare_staged:
-            replace_if_changed(tmp, path)
-        else:
-            replace_file(tmp, path)
+        if before_replace is not None:
+            before_replace()
+        replace_file(tmp, path)
     except Exception:
         try:
             os.unlink(tmp)
@@ -857,8 +891,34 @@ def shared_document(path: str | os.PathLike, stat: os.stat_result) -> Any:
     return value
 
 
+@contextlib.contextmanager
+def pending_summary(world_dir: str, stats: dict):
+    """Let market readers see the as-yet unpublished summary in this thread.
+
+    Use its on-disk types (including string keys) and never put it in caches
+    keyed by the old file's stamp. Other threads keep seeing the last save.
+    """
+    previous = getattr(_shared, "pending", None)
+    path = os.path.realpath(os.path.join(world_dir, "world_summary.json"))
+    _shared.pending = (path, frozen_loads(_json_text(stats, True)))
+    try:
+        yield
+    finally:
+        _shared.pending = previous
+
+
+def pending_document(path):
+    pending = getattr(_shared, "pending", None)
+    if pending is not None and os.path.realpath(path) == pending[0]:
+        return pending[1]
+    return None
+
+
 def load_json(path: str | os.PathLike) -> Any:
     """``json.load`` of a saved file, read through :func:`read_text`."""
+    pending = pending_document(path)
+    if pending is not None:
+        return pending
     cache = getattr(_shared, "cache", None)
     if cache is None:
         return json.loads(read_text(path))
@@ -890,6 +950,9 @@ def read_json(path: str, default: Any = None) -> Any:
 def read_shared_json(path: str, default: Any = None) -> Any:
     """:func:`read_json` for a reader that only reads: a document in
     ``SHARED_DOCUMENTS`` comes from :func:`shared_document`, frozen."""
+    pending = pending_document(path)
+    if pending is not None:
+        return pending
     try:
         stat = os.stat(path)
         if os.path.basename(path) not in SHARED_DOCUMENTS or stat.st_size < SHARED_READ_MIN_BYTES:

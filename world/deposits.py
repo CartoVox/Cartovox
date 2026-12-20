@@ -1825,10 +1825,12 @@ def _summary_key(world_dir: str) -> str:
     """The world summary as the deposits read it: its content less
     :data:`SUMMARY_UNREAD`, so a save that rewrote only its lore keeps
     them. Kept by the file's stamp."""
-    import json
     from .freshness import stat_stamp
-    from .manifest import read_shared_json
+    from .manifest import pending_document, read_shared_json
     path = os.path.realpath(os.path.join(world_dir, "world_summary.json"))
+    pending = pending_document(path)
+    if pending is not None:
+        return _summary_digest(pending)
     stamp = stat_stamp(path)
     held = _SUMMARY_KEYS.get(path)
     if held is not None and held[0] == stamp:
@@ -1838,15 +1840,20 @@ def _summary_key(world_dir: str) -> str:
     summary = read_shared_json(path, None)
     if not isinstance(summary, dict):
         return str(stamp)
-    text = json.dumps({key: value for key, value in summary.items() if key not in SUMMARY_UNREAD},
-                      sort_keys=True, ensure_ascii=False, default=str)
-    key = hashlib.sha256(text.encode("utf-8")).hexdigest()[:24]
+    key = _summary_digest(summary)
     with _LOCK:
         _SUMMARY_KEYS.pop(path, None)
         _SUMMARY_KEYS[path] = (stamp, key)
         while len(_SUMMARY_KEYS) > 8:
             _SUMMARY_KEYS.pop(next(iter(_SUMMARY_KEYS)))
     return key
+
+
+def _summary_digest(summary: dict) -> str:
+    import json
+    text = json.dumps({key: value for key, value in summary.items() if key not in SUMMARY_UNREAD},
+                      sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:24]
 
 
 def _shore_realm(realm: np.ndarray, land: np.ndarray, r: int, c: int, steps: int) -> int:

@@ -3759,6 +3759,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     stats["ridge_skeleton"] = published["ridge_skeleton"]
     stats["frame"] = frame_record
     stats["names"] = named
+    from .codex import keep_city_page_ids
+    keep_city_page_ids(stats, previous_summary, follow_pairs)
     if getattr(civ, "contact", None) is not None:
         stats["contact"] = civ.contact.summary()
     # How the ground was scored for the towns, which a local rebuild holds
@@ -4068,7 +4070,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                     else world_provenance(grid) if not resumed else None)
     if acceleration is not None:
         stats["acceleration"] = acceleration
-    if cfg.save_json:
+    if cfg.save_json and (early or not goods_reckoned):
         atomic_write_json(f"{o}/world_summary.json", stats)
     write_world_config(o, cfg, stamp=_kept_stamp(ctx), **(ctx.local_paths or {}))
     # What each place makes is read from the finished world: the species
@@ -4083,11 +4085,15 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         write_imported_map(o)
     if goods_reckoned and not early:
         step("reckoning the markets' goods from the finished world")
-        _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
-                      author_lore, float(cfg.radius_km), _held_market_counts(ctx))
+        # No half-priced summary on disk. Deferred builds above still need
+        # their first readable summary before they release the map.
+        from .manifest import pending_summary
+        with pending_summary(o, stats):
+            _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
+                          author_lore, float(cfg.radius_km), _held_market_counts(ctx))
+        atomic_write_json(f"{o}/world_summary.json", stats)
         build_codex_vault(out_dir, lore_data, stats)
         build_handbooks(out_dir, lore_data, stats)
-        atomic_write_json(f"{o}/world_summary.json", stats)
     if cfg.save_npz:
         _report_deposit_edits(ctx)
     if places_before is not None and follow_pairs is not None:

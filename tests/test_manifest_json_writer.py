@@ -179,3 +179,28 @@ def test_publication_keeps_unchanged_json_and_archive_stamps(tmp_path, compact):
     assert json.loads(summary.read_text()) == {"résumé": [9, None]}
     with np.load(fields) as saved:
         assert saved["land"].size == 9
+
+
+def test_market_readers_use_the_pending_summary_without_publishing_or_caching_it(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from world import deposits, goods, manifest
+
+    path = tmp_path / "world_summary.json"
+    old = {"names": {"cities": {"C1": "Old"}}}
+    new = {"names": {"cities": {"C1": "New"}}}
+    atomic_write_json(path, old)
+    stamp = path.stat().st_mtime_ns
+    previous = deposits._summary_key(tmp_path)
+    assert goods._saved_summary_parts(tmp_path)["cities"]["C1"] == "Old"
+    with manifest.pending_summary(tmp_path, new):
+        assert manifest.load_json(path) == manifest.read_shared_json(path) == new
+        assert goods._saved_summary_parts(tmp_path)["cities"]["C1"] == "New"
+        updated = deposits._summary_key(tmp_path)
+        assert previous != updated
+        with ThreadPoolExecutor(1) as pool:
+            assert pool.submit(manifest.load_json, path).result() == old
+    assert path.stat().st_mtime_ns == stamp
+    assert deposits._summary_key(tmp_path) == previous
+    assert goods._saved_summary_parts(tmp_path)["cities"]["C1"] == "Old"
+    atomic_write_json(path, new)
+    assert deposits._summary_key(tmp_path) == updated
