@@ -730,6 +730,7 @@
     "render-clip-mask": "MODE:render",
     "render-clip-name": "MODE:render",
     "render-clip-outline": "MODE:render",
+    "render-compare": "NESTED:btn-render-preview-large",
     "render-contour-interval": "MODE:render",
     "render-curve-anchor": "MODE:render",
     "render-detail": "MODE:render",
