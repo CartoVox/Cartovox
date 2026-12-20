@@ -25,8 +25,9 @@
   font-size: var(--text-sm);
   color: var(--ink-2);
 }
-body.has-publication-strip:not(.has-generation-dock) .main-content {
-  padding-bottom: 44px;
+body.has-publication-strip #publication-strip { bottom: var(--generation-dock-h, 0px); }
+body.has-publication-strip .main-content {
+  padding-bottom: calc(var(--generation-dock-h, 0px) + 44px);
 }
 
 .generation-dock {
@@ -43,7 +44,7 @@ body.has-publication-strip:not(.has-generation-dock) .main-content {
 /* The dock covers the foot of every workspace, so the page gets that height
    back as padding rather than losing whatever was underneath. */
 body.has-generation-dock { --generation-dock-h: 84px; }
-body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h); }
+body.has-generation-dock:not(.has-publication-strip) .main-content { padding-bottom: var(--generation-dock-h); }
 
 /* Folded to one line: what is running, how far, how long -- the bar stays.
    The step, the reassurance and the live-work line come back on unfolding. */

@@ -139,3 +139,34 @@ def test_quick_opens_sketch_then_updates_the_same_map(atlas_page):
           && (view.url !== url || view.resolution?.tiles?.revision !== revision)
           && state.activeWorldData.notes === 'Written while refining';
     }""", first)
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="Keep Sketch must stay reachable in the smallest window")
+def test_stop_refinement_keeps_the_map(atlas_page, monkeypatch):
+    from world import publication_work
+
+    actions = []
+
+    def status(_directory, action=None):
+        if action:
+            actions.append(action)
+        if actions:
+            return {'state': 'complete'}
+        return {'state': 'complete', 'refining': 'full', 'percent': 43}
+
+    monkeypatch.setattr(publication_work, 'status', status)
+    page = atlas_page.page
+    german = atlas_page.viewport['name'] == 'minimum'
+    if german:
+        atlas_page.set_theme('light')
+        page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    atlas_page.open_fixture_world()
+    strip = page.locator('#publication-strip')
+    expect(strip).to_contain_text('Voll' if german else 'Full')
+    expect(strip).to_contain_text('43')
+    assert strip.evaluate('el => el.scrollWidth <= el.clientWidth')
+    world = page.evaluate('state.activeWorldId')
+    strip.get_by_role('button', name='Skizze behalten' if german else 'Keep Sketch').click()
+    expect(strip).to_be_hidden()
+    assert actions == ['stop-refining']
+    assert page.evaluate('state.activeWorldId') == world

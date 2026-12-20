@@ -46,6 +46,7 @@
       let timer;
       let serial = 0;
       let refining = Boolean(head.publication.refining);
+      let stopping = false;
       const current = () => !signal.aborted && state.activeWorldId === head.id && stopWatching === stop;
 
       function stop() {
@@ -61,7 +62,9 @@
         if (progress.refining && !['failed', 'paused'].includes(progress.state)) {
           refining = true;
           const tier = progress.refining === 'full' ? t('Full') : t('Quick');
+          stopping = progress.stopping;
           text.textContent = progress.stopping ? t('Stopping…')
+            : !progress.percent ? t('Preparing to refine to {tier}…', { tier })
             : t('Refining to {tier}… {percent}%', { tier, percent: progress.percent });
           button.textContent = t('Keep Sketch');
           button.dataset.tip = t('Stop refinement and keep this world and your edits at Sketch resolution.');
@@ -108,7 +111,8 @@
           if (!current()) return;
           const full = await wholeRecord(head, signal);
           if (!current()) return;
-          if (refining && full.active_revision !== head.active_revision) {
+          const refined = refining && full.manifest?.resolved_config?.width > head.manifest?.resolved_config?.width;
+          if (refined) {
             // Refresh just the map and its data. Reopening the workspace
             // would replace editors (including any unsaved text) and tools.
             state.activeWorldData = full;
@@ -116,8 +120,17 @@
             if (!current()) return;
             actions.renderStatsStrip(full.stats || full.summary?.planet || {});
             actions.loadSimulationHealth(full);
+            await actions.loadArchive();
+            if (!current()) return;
           }
-          stop();
+          if (refining && !refined && !stopping && action !== 'stop-refining') {
+            text.textContent = t('Refinement stopped. Your Sketch and edits are safe.');
+            button.textContent = t('Close');
+            button.disabled = false;
+            button.dataset.tip = t('Close');
+            button.onclick = stop;
+            timer = setTimeout(stop, 7000);
+          } else stop();
           state.activeWorldData = full;
           actions.renderWorldDashboard(full);
           // The map's market pins also carry what each market sells.
