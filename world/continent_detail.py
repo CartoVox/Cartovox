@@ -151,10 +151,23 @@ class ContinentLayout:
         from .continent_surface import surface_path
         return surface_path(self.world_dir, self.number, tile_id, sf.level)
 
+    @functools.cached_property
+    def standard_tiles(self) -> list:
+        # Standard is an input. Its archives use the cores and halos from
+        # the build that wrote them, even if today's tile size differs.
+        standard = cn.continent_record(self.world_dir, self.number)
+        rows = standard["levels"][cg.LEVEL]["tiles"]
+        # These ids become archive paths. Only accept the canonical grid id.
+        for tile in rows:
+            if tile["id"] != f"{int(tile['row'])}-{int(tile['col'])}":
+                raise DetailRefused(Text("A tile is not part of this continent"))
+        return rows
+
     def step_tiles(self, sf) -> list:
         from .region_steps import window_bounds
         out = []
-        for tile in sf.tiles:
+        tiles = self.standard_tiles if sf.step == 0 else sf.tiles
+        for tile in tiles:
             path = self.tile_path(sf, tile["id"])
             if not os.path.isfile(path):
                 continue
@@ -1017,10 +1030,8 @@ def _digests(layout: ContinentLayout, sf, record: Mapping[str, Any]) -> Dict[str
     them): Standard's from the continent's record, a finer level's from
     the detail record."""
     if sf.step == 0:
-        standard = cn.continent_record(layout.world_dir, layout.number)
-        rows = (standard.get("levels") or {}).get(cg.LEVEL, {}).get("tiles") or []
         return {t["id"]: f"{t.get('digest')}|{t.get('water_digest')}|{t.get('surface_digest')}"
-                for t in rows if t.get("digest")}
+                for t in layout.standard_tiles if t.get("digest")}
     rows = built_tiles(record, sf.level)
     return {tile_id: f"{t.get('digest')}|{t.get('water_digest')}|{t.get('surface_digest')}"
             for tile_id, t in rows.items()}

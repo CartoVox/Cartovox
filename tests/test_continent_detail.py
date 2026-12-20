@@ -120,6 +120,33 @@ def test_fine_detail_is_built_under_a_window_and_leaves_standard_alone(world):
                                        "watered": 0, "classified": 0}
 
 
+def test_fine_reads_the_saved_standard_partition_across_the_date_line(world, monkeypatch):
+    # The saved continent spans the longitude seam. Its 48-cell tiles,
+    # including the clipped last row and column, must still be read together
+    # if the worker planning Fine uses a larger tile size.
+    directory = str(world)
+    window = _window(world)
+    parent = cd.steps_of(directory, 1)[0]
+    bounds = (0, parent.frame.h, 0, parent.frame.w)
+
+    def ground(step):
+        tiles = cd.ContinentLayout(directory, 1).step_tiles(step)
+        fields, known = rs.read_window(tiles, bounds, ("elevation",))
+        return fields["elevation"], known
+
+    expected, coverage = ground(parent)
+    monkeypatch.setattr(cn, "TILE_CELLS", 512)
+    monkeypatch.setattr(ct, "TILE_CELLS", 512)
+    cn._ANALYSES.clear()
+    current = cd.steps_of(directory, 1)[0]
+    assert len(current.tiles) < len(parent.tiles)
+    actual, known = ground(current)
+    np.testing.assert_array_equal(known, coverage)
+    np.testing.assert_array_equal(actual, expected)
+    result = cd.generate(directory, 1, "fine", window, workers=1)
+    assert result["counts"]["fine"]["built"] > 0
+
+
 def test_finest_builds_the_fine_tiles_it_reads(world):
     window = _window(world, 0.02)
     planned = cd.plan(str(world), 1, "finest", window)
