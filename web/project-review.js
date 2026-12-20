@@ -44,7 +44,8 @@
       if (checked) {
         checked.textContent = !world ? t('Not checked yet')
           : busy ? t('Checking saved reports')
-            : checkedAt ? t('Last checked {time}', {time: globalThis.AtlasFormatting?.dateText?.(checkedAt, {dateStyle: 'medium', timeStyle: 'short'}) || new Date(checkedAt * 1000).toLocaleString()})
+            : checkedAt ? t('Last checked {time}', {time: globalThis.AtlasFormatting?.dateText?.(checkedAt, {dateStyle: 'medium', timeStyle: 'short'})
+              || new Intl.DateTimeFormat(globalThis.AtlasInterfaceLanguage?.locale?.(), {dateStyle: 'medium', timeStyle: 'short'}).format(new Date(checkedAt * 1000))})
               : t('Not checked yet');
       }
       node('all').setAttribute('aria-pressed', String(filter === 'all'));

@@ -125,7 +125,7 @@ def test_launch_hints_help_and_setup(atlas_page, theme):
     expect(find("#tab-archive")).to_be_visible()
     find("#rail-start").click()
     find('[data-title-action="make"]').click()
-    expect(find("#make-intro")).to_contain_text("Guides for a book, a game or a finished map.")
+    expect(find("#make-purpose")).to_have_text("Guides for a book, a game or a finished map.")
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
