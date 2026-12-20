@@ -4031,7 +4031,9 @@ function bindUI() {
   $("btn-undo").addEventListener("click", performUndo);
   $("btn-redo").addEventListener("click", performRedo);
   $("btn-reset").addEventListener("click", async event => {
-    event.target.closest("details").open = false;
+    const menu = event.currentTarget.closest("details");
+    menu.open = false;
+    menu.querySelector("summary").focus();
     if (!state.sim || !await confirmRun()) return;
     state.selectedTown = null;
     state.selectedNode = null;

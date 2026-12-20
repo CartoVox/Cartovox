@@ -14,7 +14,7 @@ import pytest
 WEB = Path(__file__).resolve().parents[1] / 'web'
 
 
-@pytest.mark.parametrize('page_name', ['city-builder.html', 'scene-studio.html'])
+@pytest.mark.parametrize('page_name', ['city-builder.html', 'scene-studio.html', 'tabletop.html', 'empire-sim.html'])
 def test_the_studio_page_loads_the_modal_manager(page_name):
     markup = (WEB / page_name).read_text(encoding='utf-8')
     assert '<script src="modal-focus.js"></script>' in markup
