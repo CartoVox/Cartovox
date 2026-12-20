@@ -467,7 +467,9 @@ def test_a_bands_closer_map_keeps_its_dock_over_the_system_view():
     (body.continent-map-open, continent-maps.js); the browser half is
     tests/e2e/test_ring_system_view_flow.py."""
     css = (ROOT / "web" / "ring-system-view.css").read_text()
-    rules = [line for line in css.splitlines() if "#ring-system-view:not([hidden])" in line]
-    assert rules and all("body.ring-system-view-open:not(.continent-map-open)" in line for line in rules), rules
+    # The body class now tracks System view directly. Locate the rule by
+    # the dock it hides, independently of the state guard being tested.
+    rules = [selector for selector in css.split("{") if ".map-hud" in selector]
+    assert rules and all("body.ring-system-view-open:not(.continent-map-open)" in selector for selector in rules), rules
     viewer = (ROOT / "web" / "continent-maps.js").read_text()
     assert "classList.toggle('continent-map-open'" in viewer or "classList.add('continent-map-open'" in viewer
