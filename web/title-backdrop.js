@@ -74,7 +74,7 @@
   /* Said in the reader's language; the release's own notes are English. */
   const TIPS = Object.freeze([
     'Press ⌘K, or Ctrl+K, anywhere to find a world, a place or a tool.',
-    'Click any place on a world’s map and ask it why it is wet or dry.',
+    'Double-click any place on a world’s map and ask it why it is wet or dry.',
     'Preview candidates in seconds; only the world you choose is simulated in full.',
     'Essentials, in Settings, tucks the specialist tools away. Every map is still made.',
     'Make turns a world into guides for the table, chapter maps and finished artwork.',

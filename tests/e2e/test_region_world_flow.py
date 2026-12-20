@@ -266,7 +266,7 @@ def _journey(atlas_page):
     # so the ground is clicked where no name stands.
     box = page.locator("#continent-canvas").bounding_box()
     for fx, fy in ((0.5, 0.5), (0.3, 0.7), (0.7, 0.3), (0.2, 0.2), (0.8, 0.8)):
-        page.mouse.click(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy)
+        page.mouse.dblclick(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy)
         try:
             page.wait_for_function(
                 "() => document.getElementById('cell-inspector-body')?.dataset.continentCell",

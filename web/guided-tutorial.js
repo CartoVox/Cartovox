@@ -149,8 +149,8 @@
         },
         {
           id: 'place',
-          title: 'Click a place',
-          text: 'Click any land on the map. The Map cell inspector says what is there and why.',
+          title: 'Double-click a place',
+          text: 'Double-click any land on the map. The Map cell inspector says what is there and why.',
           tab: 'studio',
           needsWorld: true,
           targets: ['#map-container'],
@@ -189,7 +189,7 @@
         {
           id: 'town',
           title: 'Name a town',
-          text: 'Click a town on the map. In the inspector, choose Rename beside its name, type a new one and choose Rename everywhere.',
+          text: 'Double-click a town on the map. In the inspector, choose Rename beside its name, type a new one and choose Rename everywhere.',
           tab: 'studio',
           needsWorld: true,
           targets: ['#cell-inspector [data-cell-name-entity]', '#map-container'],
@@ -579,7 +579,7 @@
         {
           id: 'inspect',
           title: 'Ask any place why',
-          text: 'Click any land on the map. The inspector says what is there and why: its rainfall against its latitude, its strongest cause and where the air came from.',
+          text: 'Double-click any land on the map. The inspector says what is there and why: its rainfall against its latitude, its strongest cause and where the air came from.',
           tab: 'studio',
           needsWorld: true,
           targets: ['#cell-inspector', '#map-container'],

@@ -120,7 +120,7 @@ def test_write_a_scene_here_is_a_reachable_dialog(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_world_tool('#btn-lore-overlay')
-    page.locator('.lore-marker[aria-label="Westhaven"]').dispatch_event('click')
+    page.locator('.lore-marker[aria-label="Westhaven"]').dispatch_event('dblclick')
     card = page.locator('#lore-feature-card')
     expect(card.locator('#lore-feature-name')).to_have_text('Westhaven')
     card.get_by_role('button', name='Write a scene here', exact=True).click()

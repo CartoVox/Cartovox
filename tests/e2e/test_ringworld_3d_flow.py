@@ -333,7 +333,7 @@ def _phone(atlas_page):
     box = image.bounding_box()
     centre = page.locator('#map-container').bounding_box()
     y = min(max(centre["y"] + centre["height"] / 2, box["y"] + 4), box["y"] + box["height"] - 4)
-    image.click(position={"x": box["width"] / 2, "y": y - box["y"]})
+    image.dblclick(position={"x": box["width"] / 2, "y": y - box["y"]})
     expect(page.locator('#cell-inspector')).to_be_visible()
     arch = page.locator('#btn-cell-arch')
     expect(arch).to_be_visible()

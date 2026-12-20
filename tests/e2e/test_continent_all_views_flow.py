@@ -195,7 +195,8 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     tick(page, "#continent-labels-toggle", False)
     _settled(page, "biomes", "albers")
     box = page.locator("#continent-canvas").bounding_box()
-    page.mouse.click(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.6)
+    # A click selects; a double-click opens (owner, 19 Dec).
+    page.mouse.dblclick(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.6)
     page.locator("#cell-inspector").get_by_text("fine cell").first.wait_for(state="visible")
     # The reading is closed as an author would.
     page.locator("#btn-close-cell-inspector").click()

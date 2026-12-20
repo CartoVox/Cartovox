@@ -24,7 +24,7 @@
    The continent's names (phase C6) are drawn over it by
    continent-labels.js, tile by tile at the label zoom the screen is at; the
    Labels switch in the bar hides them, Places its towns and landmarks. A
-   click on a name opens its card (continent-gazetteer.js markup, from
+   double-click on a name opens its card (continent-gazetteer.js markup, from
    GET …/continents/{n}/feature?id=); Find searches the continent's names
    (…/features?q=) and flies to one; Focus on a region's, range's or
    valley's card frames it, dims the rest and opens its summary
@@ -1267,8 +1267,9 @@
       stage.innerHTML = `
         <div class="continent-sheet" id="continent-sheet">
           <canvas class="continent-canvas" id="continent-canvas" tabindex="0"
-                  aria-label="${escapeHtml(t('Continent map: drag to pan, scroll to zoom, click for a reading'))}"
-                  aria-description="${escapeHtml(t('Arrow keys pan, + and − zoom, Enter reads the middle of the map'))}"></canvas>
+                  aria-label="${escapeHtml(t('Continent map: drag to pan, scroll to zoom, double-click for a reading'))}"
+                  aria-description="${escapeHtml(t('Arrow keys pan, + and − zoom, Enter opens the selected place or reads the middle of the map'))}"></canvas>
+          <div class="continent-selection" id="continent-selection" aria-hidden="true" hidden></div>
           <canvas class="continent-over" id="continent-over" aria-hidden="true" hidden></canvas>
           <canvas class="continent-over continent-names" id="continent-names" aria-hidden="true" hidden></canvas>
         </div>
@@ -3628,6 +3629,8 @@
     function close() {
       openRequest += 1;
       if (!open) return;
+      selected = null;
+      placeSelection();
       rememberSubmap();
       resetHover();
       // A Close-up armed on this map is put down with it: armed, it took
@@ -4303,6 +4306,7 @@
       frameRequest = (win.requestAnimationFrame || (fn => win.setTimeout(fn, 16)))(() => {
         frameRequest = 0;
         paint();
+        placeSelection();
       });
     }
 
@@ -6306,6 +6310,7 @@
         camera.cy = from.cy + (target.cy - from.cy) * ease;
         camera.scale = Math.exp(Math.log(from.scale) + (Math.log(target.scale) - Math.log(from.scale)) * ease);
         paint();
+        placeSelection();
         if (f < 1) {
           flight = (win.requestAnimationFrame || (fn => win.setTimeout(fn, 16)))(step);
         } else {
@@ -6868,8 +6873,65 @@
       scheduleHeight(fx, fy, Boolean(inside && !projected && place), text);
     }
 
+    /* A click selects a place: a ring that follows the map, and the
+       readout's line saying how to open it. A double-click, or Enter on the
+       map, opens it (owner, 19 Dec, as on the World map). */
+    function screenAt(lat, lon) {
+      if (!open?.camera || !canvas) return null;
+      const at = open.projection === 'laea' ? screenView().project(lon, lat) : sheetScreen(lat, lon);
+      if (!at) return null;
+      const rect = canvas.getBoundingClientRect();
+      return { x: rect.left + at[0], y: rect.top + at[1] };
+    }
+    let selected = null;
+    function placeSelection() {
+      const ring = el('continent-selection');
+      if (!ring) return;
+      const at = selected && open && screenAt(selected.lat, selected.lon);
+      const rect = canvas?.getBoundingClientRect();
+      ring.hidden = !at || !rect;
+      if (ring.hidden) return;
+      ring.style.left = `${Math.round(at.x - rect.left)}px`;
+      ring.style.top = `${Math.round(at.y - rect.top)}px`;
+    }
+    function selectAt(clientX, clientY) {
+      const place = placeAt(clientX, clientY);
+      selected = place && Number.isFinite(place.lat) && Number.isFinite(place.lon)
+        ? { lat: place.lat, lon: place.lon } : null;
+      placeSelection();
+      const readout = el('map-mouse-coords');
+      if (selected && readout) {
+        const name = readout.textContent.trim();
+        readout.textContent = name
+          ? t('{name} · Double-click to open', { name })
+          : t('Double-click to open');
+      }
+    }
+    /* What a double-click opens at a point of the canvas: a name's or a
+       mark's card, else a reading. */
+    function openAt(x, y) {
+      if (!open) return;
+      if (open.projection !== 'laea') {
+        const mark = sheetPlaceMark(x, y);
+        if (mark) openCard(mark.id);
+        else readAt(x, y);
+        return;
+      }
+      const label = open.overlays.labels ? layer().hit(x, y) : null;
+      if (label?.place) openCard(label.place);
+      else {
+        const road = roadAt(x, y);
+        if (label && !road) openCard(label.feature || label.id);
+        else readAt(x, y, road);
+      }
+    }
+
     function wireStage() {
       let drag = null;
+      // A press that panned, or a click a tool took, never opens anything
+      // as half of a double-click.
+      const DOUBLE_CLICK_MS = 700;
+      let pressNotOpening = -Infinity;
       canvas.addEventListener('pointerdown', event => {
         if (event.button !== 0 || !open) return;
         // A World tool drawing on the map (the Regions panel) takes the press.
@@ -6909,6 +6971,7 @@
         const moved = drag.moved;
         drag = null;
         if (moved) {
+          pressNotOpening = event.timeStamp ?? Date.now();
           rememberSubmap();
           draw();
           return;
@@ -6919,32 +6982,22 @@
           const y = event.clientY - rect.top;
           // Tools > Close-up looks closer here; measuring takes the click
           // as a point; passive place/cell cards open on double-click.
-          if (closeUpAt(x, y)) return;
-          if (measurer?.click(x, y)) return;
-          if (placeToolPoint(x, y)) return;
-          if (appState().climateExplainArmed) { readAt(x, y); return; }
-          if (pickToolPoint(x, y)) return;
+          const took = () => { pressNotOpening = event.timeStamp ?? Date.now(); };
+          if (closeUpAt(x, y)) { took(); return; }
+          if (measurer?.click(x, y)) { took(); return; }
+          if (placeToolPoint(x, y)) { took(); return; }
+          if (appState().climateExplainArmed) { took(); readAt(x, y); return; }
+          if (pickToolPoint(x, y)) { took(); return; }
+          selectAt(event.clientX, event.clientY);
         }
       });
       canvas.addEventListener('dblclick', event => {
-        if (!open || toolPress || sculptor?.active?.()) return;
-        if (appState().regionLensArmed || appState().mapMeasureEnabled || appState().climateExplainArmed) return;
+        if (!open || toolPress || drag?.moved || sculptor?.active?.()) return;
+        if ((event.timeStamp ?? Date.now()) - pressNotOpening < DOUBLE_CLICK_MS) return;
+        if (appState().regionLensArmed || appState().mapMeasureEnabled || appState().climateExplainArmed
+            || measurer?.isOn?.()) return;
         const rect = canvas.getBoundingClientRect();
-        const x = event.clientX - rect.left;
-        const y = event.clientY - rect.top;
-        if (open?.projection !== 'laea') {
-          const mark = open && sheetPlaceMark(x, y);
-          if (mark) openCard(mark.id);
-          else readAt(x, y);
-          return;
-        }
-        const label = open.overlays.labels ? layer().hit(x, y) : null;
-        if (label?.place) openCard(label.place);
-        else {
-          const road = roadAt(x, y);
-          if (label && !road) openCard(label.feature || label.id);
-          else readAt(x, y, road);
-        }
+        openAt(event.clientX - rect.left, event.clientY - rect.top);
       });
       canvas.addEventListener('pointercancel', event => {
         sculptor?.cancelLasso(event);
@@ -6982,8 +7035,16 @@
           draw();
           rememberSubmap();
         } else if (event.key === 'Enter' && open) {
-          const { width, height } = size();
-          if (!closeUpAt(width / 2, height / 2)) readAt(width / 2, height / 2);
+          const at = selected && screenAt(selected.lat, selected.lon);
+          const rect = canvas.getBoundingClientRect();
+          if (at) openAt(at.x - rect.left, at.y - rect.top);
+          else {
+            const { width, height } = size();
+            if (!closeUpAt(width / 2, height / 2)) readAt(width / 2, height / 2);
+          }
+        } else if (event.key === 'Escape' && selected) {
+          selected = null;
+          placeSelection();
         } else return;
         event.preventDefault();
       });
@@ -7480,13 +7541,7 @@
       /* The globe's degrees under a point of the screen (client pixels), and
          a point of the globe on the screen; the km one screen pixel spans. */
       placeAt,
-      screenAt: (lat, lon) => {
-        if (!open?.camera || !canvas) return null;
-        const at = open.projection === 'laea' ? screenView().project(lon, lat) : sheetScreen(lat, lon);
-        if (!at) return null;
-        const rect = canvas.getBoundingClientRect();
-        return { x: rect.left + at[0], y: rect.top + at[1] };
-      },
+      screenAt,
       keyboardPlaceOnMap: (lat, lon) => Boolean(open && onMap(lat, lon)
         && (open.projection === 'laea' || sheetScreen(lat, lon))),
       panKeyboardPlace: (lat, lon, onlyOutside = false) => {

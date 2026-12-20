@@ -3735,6 +3735,17 @@ g.plate-mark * { vector-effect: none; }
   fill: rgba(242, 200, 109, .14);
   stroke: rgba(255, 230, 166, .96);
 }
+/* The place a single click selected (map-interactions.js): a ring that
+   takes no pointer, so the second click of a double-click reaches the map. */
+.map-point-marker.map-selection-marker { pointer-events: none; cursor: default; }
+.map-selection-ring {
+  fill: none;
+  stroke: var(--dock-accent-hi);
+  stroke-width: 2.5;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 1px 2px var(--map-scrim-strong));
+}
 .map-point-marker:hover .map-point-affordance,
 .map-point-marker:focus-visible .map-point-affordance,
 .map-point-marker.is-active .map-point-affordance {
@@ -3875,8 +3886,8 @@ g.plate-mark * { vector-effect: none; }
 /* A lesser town whose symbol a greater one covers, at this zoom. */
 .lore-marker.is-crowded-mark { visibility: hidden; }
 .lore-marker[data-lore-feature] .lore-marker-glyph { pointer-events: none; }
-.lore-marker:hover circle, .lore-marker:focus circle { filter: brightness(1.28); }
-.lore-marker:hover .lore-marker-ring, .lore-marker:focus .lore-marker-ring { r: 8.5px; }
+.lore-marker:hover circle, .lore-marker:focus circle, .lore-marker.is-selected circle { filter: brightness(1.28); }
+.lore-marker:hover .lore-marker-ring, .lore-marker:focus .lore-marker-ring, .lore-marker.is-selected .lore-marker-ring { r: 8.5px; }
 
 .map-hud {
   position: absolute; left: 14px; right: 14px; bottom: 14px;

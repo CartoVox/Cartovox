@@ -63,7 +63,7 @@ def test_the_first_world_tutorial_waits_for_each_step_and_resumes(atlas_page):
     }""", arg=places).json_value()
     with page.expect_response(lambda response: response.request.method == 'GET'
                               and urlsplit(response.url).path.endswith('/cell')) as reading:
-        page.mouse.click(point['x'], point['y'])
+        page.mouse.dblclick(point['x'], point['y'])
     assert reading.value.ok and reading.value.json()['surface']['kind'] == 'land'
     expect(page.locator('#cell-inspector')).to_be_visible()
     expect(card).to_have_attribute('data-step', 'sculpt')

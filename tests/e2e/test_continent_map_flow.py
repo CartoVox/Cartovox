@@ -226,7 +226,7 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
       }
       return [width / 2, height / 2];
     }""", [box["width"], box["height"]])
-    page.mouse.click(box["x"] + spot[0], box["y"] + spot[1])
+    page.mouse.dblclick(box["x"] + spot[0], box["y"] + spot[1])
     page.wait_for_function(
         "() => document.getElementById('cell-inspector-body')?.dataset.continentCell")
     reading = page.locator("#cell-inspector-body").inner_text()

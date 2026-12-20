@@ -323,7 +323,7 @@ def test_a_hotspot_on_the_world_map_opens_what_it_names(atlas_page):
     page.get_by_text('Kept under the harbour.').first.wait_for()
     # Back on the map, the hotspot can be taken away again.
     atlas_page.open_workspace('world', 'studio')
-    page.locator('.lore-marker[aria-label="Salt stairs"]').click()
+    page.locator('.lore-marker[aria-label="Salt stairs"]').dblclick()
     page.locator('#lore-feature-card').get_by_role('button', name='Edit hotspot', exact=True).click()
     page.get_by_role('button', name='Remove hotspot', exact=True).click()
     page.locator('.lore-marker[aria-label="Salt stairs"]').wait_for(state='detached')

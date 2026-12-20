@@ -1946,15 +1946,26 @@
         elements.loreFeatureCard.classList.remove('hidden');
       }
 
+      /* A click on a mark selects it; a double-click, or Enter, opens its
+         card (owner, 19 Dec, as on the map beneath: map-interactions.js). */
+      const selectMarker = marker => {
+        elements.loreMapOverlay.querySelectorAll('.is-selected').forEach(other => {
+          if (other !== marker) other.classList.remove('is-selected');
+        });
+        marker.classList.add('is-selected');
+        if (doc.activeElement !== marker) marker.focus?.({ preventScroll: true });
+      };
       const activateMarker = event => {
         if (event.type === 'click' && draggedPower) { draggedPower = false; return; }
         const marker = event.target.closest('[data-lore-feature]');
         if (marker) {
           // In Sculpt a marker is chosen for editing, not opened as lore.
           if (context.sculptActivate?.(marker.dataset.loreFeature)) return;
+          if (event.type === 'click') { selectMarker(marker); return; }
           openLoreFeature(marker.dataset.loreFeature);
           return;
         }
+        if (event.type === 'click') return;
         const routeEl = event.target.closest('[data-lore-route]');
         if (routeEl) {
           const route = (state.loreMapData?.routes || []).find(r => r.id === routeEl.dataset.loreRoute);
@@ -1973,6 +1984,7 @@
         }
       };
       listen(elements.loreMapOverlay, 'click', activateMarker);
+      listen(elements.loreMapOverlay, 'dblclick', activateMarker);
       listen(elements.loreMapOverlay, 'keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();

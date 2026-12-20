@@ -99,6 +99,14 @@
   pointer-events: none; transform-origin: 0 0;
 }
 #app .continent-over[hidden] { display: none; }
+/* The place a single click selected: a ring that takes no pointer, so the
+   second click of a double-click reaches the map (continent-maps.js). */
+#app .continent-selection {
+  position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; box-sizing: border-box;
+  border: 2px dashed var(--dock-accent-hi); border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--map-scrim-strong); pointer-events: none;
+}
+#app .continent-selection[hidden] { display: none; }
 /* Under the World/Maps pill (continent-maps.js places it). */
 /* One map shell: a closer map's own parts stand in the World map's slots
    (continent-maps.js fitIntoShell) and show only while one is open; the

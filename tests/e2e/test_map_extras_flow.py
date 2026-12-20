@@ -27,7 +27,7 @@ def _map_point(page):
     }""")
 
 
-def test_a_click_opens_a_reading_and_a_drag_only_pans(atlas_page):
+def test_a_click_selects_a_double_click_opens_and_a_drag_only_pans(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     point = _map_point(page)
@@ -39,5 +39,10 @@ def test_a_click_opens_a_reading_and_a_drag_only_pans(atlas_page):
     expect(page.locator("#cell-inspector")).to_be_hidden()
     point = _map_point(page)
     assert point
+    # A click selects the place; a double-click opens it (owner, 19 Dec,
+    # replacing FK-6's "a click opens").
     page.mouse.click(point[0], point[1])
+    page.wait_for_timeout(800)
+    expect(page.locator("#cell-inspector")).to_be_hidden()
+    page.mouse.dblclick(point[0], point[1])
     expect(page.locator("#cell-inspector")).to_be_visible()

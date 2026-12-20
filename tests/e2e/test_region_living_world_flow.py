@@ -171,7 +171,7 @@ def _journey(atlas_page):
     # names off, the same click is a reading of the ground.
     tick(page, "#continent-labels-toggle", False)
     box = page.locator("#continent-canvas").bounding_box()
-    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     reading = page.locator("#cell-inspector-body .continent-weather-today")
     expect(reading).to_be_visible(timeout=60_000)
     expect(reading).to_contain_text("Wind")

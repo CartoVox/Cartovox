@@ -241,7 +241,7 @@ def _journey(atlas_page, monkeypatch):
     # A reading says how far from the hub a place is.
     box = page.locator("#continent-canvas").bounding_box()
     for fx, fy in ((0.5, 0.5), (0.45, 0.6), (0.6, 0.4), (0.35, 0.35), (0.65, 0.65)):
-        page.mouse.click(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy)
+        page.mouse.dblclick(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy)
         try:
             page.wait_for_function(
                 "() => document.getElementById('cell-inspector-body')?.dataset.continentCell",

@@ -1585,7 +1585,7 @@
           context.switchTab?.('studio');
           interactionState?.notify?.(doc, {
             kind: 'completed',
-            title: 'Click any place on the map to ask why',
+            title: 'Double-click any place on the map to ask why',
             detail: 'Every place can say why it is wet or dry, high or low, settled or wild.',
           });
         }

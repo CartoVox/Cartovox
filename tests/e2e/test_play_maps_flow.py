@@ -86,9 +86,9 @@ def test_an_area_hotspot_is_outlined_on_the_world_map_and_opens_from_inside(atla
     lons = [point[0] for point in saved['area']]
     lats = [point[1] for point in saved['area']]
     assert min(lons) < saved['lon'] < max(lons) and min(lats) < saved['lat'] < max(lats)
-    # A click anywhere inside the outline opens it, not only on its pin.
+    # A double-click anywhere inside the outline opens it, not only on its pin.
     box = area.bounding_box()
-    page.mouse.click(box['x'] + box['width'] * .25, box['y'] + box['height'] * .5)
+    page.mouse.dblclick(box['x'] + box['width'] * .25, box['y'] + box['height'] * .5)
     card = page.locator('#lore-feature-card')
     card.get_by_role('button', name='Open article', exact=True).wait_for()
     artifact = Path('out/test-artifacts/play-maps'); artifact.mkdir(parents=True, exist_ok=True)

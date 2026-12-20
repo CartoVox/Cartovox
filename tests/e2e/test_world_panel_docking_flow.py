@@ -68,7 +68,7 @@ def test_dock_world_workbenches(atlas_page, width, height):
     ]:
         if opener == 'map':
             atlas_page.wait_for_map_ready()
-            page.locator('#active-map-img').click()
+            page.locator('#active-map-img').dblclick()
             expect(page.locator('#cell-inspector')).to_be_visible()
         elif opener == 'overview':
             atlas_page.open_world_panel()

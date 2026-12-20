@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 
 def _open_town_card(atlas_page, name):
     atlas_page.open_world_tool('#btn-lore-overlay')
-    atlas_page.page.locator(f'.lore-marker[aria-label="{name}"]').dispatch_event('click')
+    atlas_page.page.locator(f'.lore-marker[aria-label="{name}"]').dispatch_event('dblclick')
     card = atlas_page.page.locator('#lore-feature-card')
     expect(card.locator('#lore-feature-name')).to_have_text(name)
     return card

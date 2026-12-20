@@ -206,6 +206,17 @@
         listen(image, 'mouseleave', handleImageMouseLeave);
         listen(image, 'click', handleImageClick);
         listen(image, 'dblclick', handleImageDblClick);
+        listen(surface, 'keydown', event => {
+          if (event.target !== surface || event.defaultPrevented || !state.mapSelection
+              || event.altKey || event.ctrlKey || event.metaKey) return;
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            const { lat, lon, mark } = state.mapSelection;
+            openMapSelection({ lat, lon }, mark);
+          } else if (event.key === 'Escape') {
+            clearMapSelection();
+          }
+        });
         listen(elements.mapPointOverlay, 'pointerdown', event =>
           event.stopPropagation?.());
         listen(elements.mapPointOverlay, 'click', activateMapPoint);
@@ -381,6 +392,7 @@
       function renderMapInteractionPoints(view) {
         const overlay = elements.mapPointOverlay;
         if (!overlay) return;
+        state.mapSelection = null;
         showFocusMarker(null);
         shownArea = null;
         const points = (view?.interaction_points || []).filter(point =>
@@ -1081,10 +1093,21 @@
         }
       }
 
+      /* A click selects; a double-click, or Enter on a selected place,
+         opens it (owner, 19 Dec: replaces FK-6's "a click opens"). A press
+         that panned the map, or a click a tool took, is never the half of a
+         double-click that opens anything. */
+      const DOUBLE_CLICK_MS = 700;
+      let pressNotOpening = -Infinity;
       function handleImageClick(event) {
+        if (state.mapWasDragged) pressNotOpening = event.timeStamp ?? Date.now();
         if (state.mapWasDragged || !state.activeWorldId) return;
         const editor = context.mapEditor?.();
-        if (editor && editor.activeTool !== 'view') return;
+        if (editor && editor.activeTool !== 'view') {
+          pressNotOpening = event.timeStamp ?? Date.now();
+          return;
+        }
+        if (toolTakesClick()) pressNotOpening = event.timeStamp ?? Date.now();
         const point = mapPoint(event);
         if(state.atlasRectangleArmed && (state.mapMeasureEnabled || state.regionLensArmed || state.climateExplainArmed || context.hotspotsArmed?.()))context.cancelAtlasRectangle?.();
         if(state.atlasRectangleArmed && point){context.atlasRectanglePoint?.(point);return;}
@@ -1121,30 +1144,82 @@
           return;
         }
         // Passive inspection opens on double-click so single clicks never pop open cards.
+        selectMapPlace(point, mapMark(event));
+      }
+
+      function toolTakesClick() {
+        return Boolean(state.atlasRectangleArmed || state.mapMeasureEnabled
+            || typeof state.mapPickHandler === 'function'
+            || context.hotspotsArmed?.() || context.depositPlacing?.()
+            || state.regionLensArmed || state.climateExplainArmed);
       }
 
       function handleImageDblClick(event) {
-        if (!state.activeWorldId) return;
+        if (!state.activeWorldId || state.mapWasDragged) return;
+        if ((event.timeStamp ?? Date.now()) - pressNotOpening < DOUBLE_CLICK_MS) return;
         const editor = context.mapEditor?.();
         if (editor && editor.activeTool !== 'view') return;
-        if (state.atlasRectangleArmed || state.mapMeasureEnabled
-            || typeof state.mapPickHandler === 'function'
-            || context.hotspotsArmed?.() || context.depositPlacing?.()
-            || state.regionLensArmed || state.climateExplainArmed) return;
+        if (toolTakesClick()) return;
         const point = mapPoint(event);
         if (!currentMapIsInspectable() || !point) return;
-        const mark = mapMark(event);
+        openMapSelection(point, mapMark(event));
+      }
+
+      /* The selected place: a ring on the markers' layer (it takes no
+         pointer, so the second click of a double-click reaches the map) and
+         the readout's line saying how to open it. Focus moves to the map so
+         Enter opens it. */
+      function selectMapPlace(point, mark) {
+        state.mapSelection = { lat: point.lat, lon: point.lon, mark: mark || null };
+        showSelectionRing(state.mapSelection);
+        const name = mark ? win.AtlasMapMarkReading?.text(mark) : '';
+        if (elements.mapMouseCoords) {
+          elements.mapMouseCoords.textContent = coordinateText(point,
+            name ? t('{name} · Double-click to open', { name })
+              : t('Double-click to open'));
+        }
+        const surface = viewport();
+        if (surface && doc.activeElement !== surface
+            && !doc.activeElement?.closest?.('input, textarea, select, [contenteditable="true"]')) {
+          surface.focus?.({ preventScroll: true });
+        }
+      }
+
+      function clearMapSelection() {
+        state.mapSelection = null;
+        showSelectionRing(null);
+      }
+
+      function showSelectionRing(selection) {
+        const overlay = elements.mapPointOverlay;
+        if (!overlay) return;
+        overlay.querySelector?.('.map-selection-marker')?.remove?.();
+        if (!selection) {
+          if (!overlay.querySelector?.('.map-point-marker')) overlay.classList?.add('hidden');
+          return;
+        }
+        overlay.insertAdjacentHTML?.('beforeend', `
+          <g class="map-point-marker map-selection-marker" aria-hidden="true"
+             data-lat="${Number(selection.lat)}" data-lon="${Number(selection.lon)}">
+            <g class="plate-mark"><circle class="map-selection-ring" r="11"></circle></g>
+          </g>`);
+        overlay.classList?.remove('hidden');
+        syncMapPointOverlay();
+      }
+
+      function openMapSelection(point, mark) {
+        if (!point) return;
+        const { lat, lon } = point;
         if (!mark && state.activeLayer === 'natural_regions') {
-          context.inspectMapCell?.(
-            point.lat, point.lon, { openNaturalRegion: true });
+          context.inspectMapCell?.(lat, lon, { openNaturalRegion: true });
           return;
         }
         if (mark?.place) {
           context.openMapPlace?.(mark.id);
           return;
         }
-        if (mark) context.inspectMapCell?.(point.lat, point.lon, { selectionLabel: win.AtlasMapMarkReading.text(mark) });
-        else context.inspectMapCell?.(point.lat, point.lon);
+        if (mark) context.inspectMapCell?.(lat, lon, { selectionLabel: win.AtlasMapMarkReading.text(mark) });
+        else context.inspectMapCell?.(lat, lon);
       }
 
       function closeCellInspector() {

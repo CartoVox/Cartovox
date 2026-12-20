@@ -602,7 +602,7 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
     road, at = open_spot('civilization')
     hover(at)
     expect(readout).to_contain_text(road['name'])
-    page.mouse.click(at['x'], at['y'])
+    page.mouse.dblclick(at['x'], at['y'])
     expect(inspector).to_contain_text(road['name'])
     close_on_top(page, '#btn-close-cell-inspector')
     key_contains('line')
@@ -658,7 +658,7 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
         x, y = bounds['x'] + bounds['width'] / 2, bounds['y'] + bounds['height'] / 2
         page.mouse.move(x, y)
         expect(readout).to_contain_text(name)
-        page.mouse.click(x, y)
+        page.mouse.dblclick(x, y)
         expect(inspector).to_contain_text(name)
         close_on_top(page, '#btn-close-cell-inspector')
         key_contains('line')

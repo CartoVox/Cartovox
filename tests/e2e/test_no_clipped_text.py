@@ -735,7 +735,7 @@ def _ring_sweep(atlas_page, sweep: Sweep) -> None:
         box = image.bounding_box()
         frame = page.locator("#map-container").bounding_box()
         y = min(max(frame["y"] + frame["height"] / 2, box["y"] + 4), box["y"] + box["height"] - 4)
-        image.click(position={"x": box["width"] / 2, "y": y - box["y"]})
+        image.dblclick(position={"x": box["width"] / 2, "y": y - box["y"]})
         page.locator("#btn-cell-arch").wait_for(state="visible")
         page.locator("#cell-inspector-body .cell-loading").wait_for(state="detached")
         sweep.scan("ringworld-cell-inspector")
