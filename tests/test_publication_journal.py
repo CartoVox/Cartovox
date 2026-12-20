@@ -367,6 +367,8 @@ def test_the_server_recovers_a_cut_short_publication_before_it_serves_a_read(wor
     seen = {}
 
     class Request:
+        path = "/api/worlds/w/cell"
+
         def _resolve_world_dir(self, _world_id, must_exist=False):
             return str(world)
 

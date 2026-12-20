@@ -17,7 +17,9 @@ def test_map_before_library_then_first_view_export_and_rebuild(tmp_path, monkeyp
 
     monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
     root = tmp_path / 'worlds' / 'probe'
-    cfg = replace(CONFIG, seed=7, width=96, height=48, out_dir=str(root),
+    # The loader clamps smaller grids to 180x90, deliberately rejecting
+    # checkpoints whose dimensions would change on the next edit.
+    cfg = replace(CONFIG, seed=7, width=180, height=90, out_dir=str(root),
                   moisture_iterations=20, current_iterations=40, erosion_passes=1,
                   n_cradles=4, n_secondary=6, n_towns=40)
     labels = []
