@@ -344,8 +344,12 @@ class FeedbackFeatureTests(unittest.TestCase):
             versioned = render_precipitation_products(grid, land, rainfall, root)
 
             self.assertEqual(os.path.basename(versioned), PRECIPITATION_BANDS_FILENAME)
-            self.assertTrue(os.path.isfile(os.path.join(
-                root, PRECIPITATION_LEGACY_FILENAME)))
+            legacy = os.path.join(root, PRECIPITATION_LEGACY_FILENAME)
+            first = [os.stat(path) for path in (versioned, legacy)]
+            render_precipitation_products(grid, land, rainfall, root)
+            for path, stamp in zip((versioned, legacy), first):
+                self.assertEqual(os.stat(path).st_mtime_ns, stamp.st_mtime_ns)
+                self.assertTrue(os.path.samestat(stamp, os.stat(path)))
 
 
 if __name__ == "__main__":

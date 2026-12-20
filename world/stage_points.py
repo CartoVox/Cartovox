@@ -393,7 +393,8 @@ def _install(source, target):
 
 def _prune(folder, used):
     for path in folder.iterdir():
-        if path.name in ("steps-v1", "steps-v2") or (len(path.name) == 64 and path.name not in used):
+        part = len(path.name) == 64 and all(c in "0123456789abcdef" for c in path.name)
+        if path.name in ("steps-v1", "steps-v2") or (part and path.name not in used):
             path.unlink(missing_ok=True)
 
 

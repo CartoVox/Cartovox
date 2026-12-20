@@ -55,9 +55,8 @@ def replace_file(source: PathLike, target: PathLike) -> None:
     _patiently(os.replace, source, target)
 
 
-def replace_if_changed(source: PathLike, target: PathLike) -> bool:
-    """Consume a finished temporary product. Keep an identical regular file
-    in place, including its timestamps. Never follow a link for comparison."""
+def files_equal(source: PathLike, target: PathLike) -> bool:
+    """Compare a staged product to a regular file in bounded chunks."""
     try:
         held = os.lstat(target)
         if stat.S_ISREG(held.st_mode) and held.st_size == os.stat(source).st_size:
@@ -68,12 +67,18 @@ def replace_if_changed(source: PathLike, target: PathLike) -> bool:
                         break
                 else:
                     equal = not old.read(1)
-            if equal:
-                discard(source)
-                return False
+            return equal
     except OSError:
-        # An unreadable target still gets the normal atomic replacement.
         pass
+    return False
+
+
+def replace_if_changed(source: PathLike, target: PathLike) -> bool:
+    """Consume a finished temporary product. Keep an identical regular file
+    in place, including its timestamps. Never follow a link for comparison."""
+    if files_equal(source, target):
+        discard(source)
+        return False
     replace_file(source, target)
     return True
 

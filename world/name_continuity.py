@@ -1222,7 +1222,7 @@ def write_sites(world_dir: str, sites: Mapping[str, Any], story_seed: int,
     record = {"schema_version": SCHEMA_VERSION, "story_seed": int(story_seed), "sites": sites}
     if grid_rows:
         record["grid_rows"] = int(grid_rows)
-    with replacing(path) as temporary:
+    with replacing(path, if_changed=True) as temporary:
         with open(temporary, "w", encoding="utf-8") as handle:
             json.dump(record, handle)
     return path

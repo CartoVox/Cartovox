@@ -533,7 +533,7 @@ class SolveMemo:
             meta["wrap_rows"] = self.router.wrap_rows
             meta["wrap_columns"] = self.router.wraps
         record = json.dumps(meta).encode("utf-8")
-        with replacing(path) as temporary:
+        with replacing(path, if_changed=True) as temporary:
             with open(temporary, "wb") as handle:
                 np.savez_compressed(handle, mask=self.router.mask,
                                     cost=np.asarray(self.cost, dtype=np.float64),

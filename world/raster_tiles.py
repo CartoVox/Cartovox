@@ -7,7 +7,7 @@ The final PNG encoder still receives the same complete image in the same order.
 from pathlib import Path
 import os
 import tempfile
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 
 import numpy as np
 
@@ -96,9 +96,14 @@ def pixels(out_path, fields, paint, *, identity=(), sphere_halo=0, source_fields
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=path.parent, suffix='.npz', delete=False) as handle:
             temporary = handle.name
-            # Uncompressed: already byte-sized pixels, cheap to read next time.
-            np.savez(handle, identity=signature, pixels=result,
-                     keys=np.asarray(keys, dtype='<U64'), digests=np.asarray(digests, dtype='<U64'))
+            # Repeated colours and block keys compress well even at level 1.
+            # Keep the same NumPy archive so older saves remain readable.
+            with ZipFile(handle, "w", compression=ZIP_DEFLATED, compresslevel=1) as archive:
+                for name, value in (("identity", signature), ("pixels", result),
+                                    ("keys", np.asarray(keys, dtype="<U64")),
+                                    ("digests", np.asarray(digests, dtype="<U64"))):
+                    with archive.open(name + ".npy", "w") as member:
+                        np.lib.format.write_array(member, np.asanyarray(value), allow_pickle=False)
         replace_file(temporary, path)
     except OSError:
         pass

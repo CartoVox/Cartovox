@@ -1599,7 +1599,10 @@ def render_precipitation_products(grid, land, field, out_dir):
     versioned = os.path.join(out_dir, PRECIPITATION_BANDS_FILENAME)
     legacy = os.path.join(out_dir, PRECIPITATION_LEGACY_FILENAME)
     render_precipitation(grid, land, field, versioned)
-    shutil.copyfile(versioned, legacy)
+    from .windows_safe import files_equal, replacing
+    if not files_equal(versioned, legacy):
+        with replacing(legacy) as temporary:
+            shutil.copyfile(versioned, temporary)
     return versioned
 
 
