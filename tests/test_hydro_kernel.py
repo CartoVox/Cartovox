@@ -92,5 +92,19 @@ def test_the_hydrology_source_exports_its_entry_points_on_windows():
     assert "#define CVH_EXPORT __declspec(dllexport)" in source
     assert f"#define CVX_HYDRO_VERSION {hk.VERSION}" in source
     for entry in ("int cvx_hydro_version(void)", "int cvx_hydro_waves(",
-                  "int cvx_hydro_valley_width(", "int cvx_hydro_soil_bucket("):
+                  "int cvx_hydro_valley_width(", "int cvx_hydro_soil_bucket(",
+                  "int cvx_hydro_headings("):
         assert f"CVH_EXPORT {entry}" in source
+
+
+@compiled
+def test_headings_are_exactly_the_numpys():
+    from world import surface_topology as st
+    grid = Grid(240, 120, 6371.0)
+    z = np.random.default_rng(2).normal(0.0, 300.0, (120, 240)).cumsum(axis=0)
+    de, dn = grid.gradient(z)
+    de[0, :5] = 0.0
+    dn[0, :5] = 0.0
+    with hk.python_only():
+        reference = st.heading_sectors(grid, de, dn)
+    np.testing.assert_array_equal(st.heading_sectors(grid, de, dn), reference)

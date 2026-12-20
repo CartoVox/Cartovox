@@ -13,6 +13,9 @@
  *                           waves on the sphere, spread evenly by erf
  *   cvx_hydro_valley_width  world/channel_wander.valley_width_field: the
  *                           valley floor's span along four axes, exactly
+ *   cvx_hydro_soil_bucket   world/soil_water.bucket's saturated year
+ *   cvx_hydro_headings      world/surface_topology.heading_sectors: the
+ *                           downhill heading as a fractional neighbour
  *
  * The valley widths are integers of comparisons and reproduce the NumPy
  * exactly. The waves call the C library's cos and exp, which differ from
@@ -47,7 +50,7 @@
 
 /* world/hydro_kernel.py VERSION: raise both together when an entry point's
  * arguments or meaning change. */
-#define CVX_HYDRO_VERSION 1
+#define CVX_HYDRO_VERSION 2
 #define CVH_MAX_THREADS 32
 #define CVH_MAX_WAVES 64
 
@@ -397,5 +400,64 @@ CVH_EXPORT int cvx_hydro_soil_bucket(const double *liquid, const double *pet,
     a.settle = settle; a.max_years = max_years;
     a.aet = aet; a.surplus = surplus; a.held = held; a.years = years;
     cvh_run(cvh_bucket_band, &a, cells, threads, 1024);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Downhill headings (world/surface_topology.heading_sectors), the NumPy's
+ * expressions in its order: atan2, a floored mod and a clip, so the same C
+ * library gives the same numbers. */
+
+typedef struct {
+    const double *de, *dn, *dlon, *dlat;
+    double *out;
+} cvh_heading_args;
+
+static const double cvh_two_pi = 6.283185307179586;
+
+static double cvh_mod(double x, double m) {
+    /* np.mod on floats: the sign of the divisor */
+    double r = fmod(x, m);
+    if (r != 0.0) {
+        if ((r < 0.0) != (m < 0.0)) r += m;
+    } else {
+        r = copysign(0.0, m);
+    }
+    return r;
+}
+
+static void cvh_heading_band(const void *data, int64_t begin, int64_t end) {
+    static const int dx[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+    static const int dy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+    const cvh_heading_args *a = (const cvh_heading_args *)data;
+    const double quarter = 3.141592653589793 / 4.0;
+    int64_t i;
+    for (i = begin; i < end; ++i) {
+        const double de = a->de[i], dn = a->dn[i], dlon = a->dlon[i], dlat = a->dlat[i];
+        const double cell = cvh_mod(atan2(-de / dlon, -dn / dlat), cvh_two_pi) / quarter;
+        double floored, ground, start, finish, span, past, fraction, denominator;
+        int first, second;
+        if (!isfinite(cell)) { a->out[i] = NAN; continue; }
+        floored = floor(cell);
+        first = (int)((int64_t)floored % 8);
+        if (first < 0) first += 8;
+        second = (first + 1) % 8;
+        ground = atan2(-de, -dn);
+        start = atan2((double)dx[first] * dlon, (double)(-dy[first]) * dlat);
+        finish = atan2((double)dx[second] * dlon, (double)(-dy[second]) * dlat);
+        span = cvh_mod(finish - start, cvh_two_pi);
+        past = cvh_mod(ground - start, cvh_two_pi);
+        denominator = cvh_maxd(span, 1e-12);
+        fraction = cvh_clip(past / denominator, 0.0, 1.0);
+        a->out[i] = (double)first + fraction;
+    }
+}
+
+CVH_EXPORT int cvx_hydro_headings(const double *de, const double *dn, const double *dlon,
+                                  const double *dlat, int64_t n, double *out, int threads) {
+    cvh_heading_args a;
+    if (n < 0) return 1;
+    a.de = de; a.dn = dn; a.dlon = dlon; a.dlat = dlat; a.out = out;
+    cvh_run(cvh_heading_band, &a, n, threads, 8192);
     return 0;
 }

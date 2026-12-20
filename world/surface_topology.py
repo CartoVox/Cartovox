@@ -123,6 +123,11 @@ def heading_sectors(grid, de, dn) -> np.ndarray:
     """
     de = np.asarray(de, dtype=float)
     dn = np.asarray(dn, dtype=float)
+    if de.shape == dn.shape and de.size >= 2048:
+        from . import hydro_kernel
+        compiled = hydro_kernel.headings(de, dn, grid.dlon_km, grid.dlat_km)
+        if compiled is not None:
+            return compiled
     dlon = np.broadcast_to(np.asarray(grid.dlon_km, dtype=float), de.shape)
     dlat = np.broadcast_to(np.asarray(grid.dlat_km, dtype=float), de.shape)
     two_pi = 2.0 * np.pi

@@ -32,7 +32,7 @@ import numpy as np
 ENV = "ATLAS_HYDRO_KERNEL"
 
 #: ``CVX_HYDRO_VERSION`` in native/atlas_transport/atlas_hydrology.c.
-VERSION = 1
+VERSION = 2
 #: ``CVH_MAX_WAVES`` there.
 MAX_WAVES = 64
 
@@ -83,6 +83,9 @@ def _load() -> Any:
                 library.cvx_hydro_valley_width.argtypes = [
                     pointer, pointer, size, size, ctypes.c_double, ctypes.c_int,
                     ctypes.c_int, ctypes.c_int, pointer, ctypes.c_int]
+                library.cvx_hydro_headings.restype = ctypes.c_int
+                library.cvx_hydro_headings.argtypes = [
+                    pointer, pointer, pointer, pointer, size, pointer, ctypes.c_int]
                 library.cvx_hydro_soil_bucket.restype = ctypes.c_int
                 library.cvx_hydro_soil_bucket.argtypes = [
                     pointer, pointer, pointer, pointer, size, size, ctypes.c_int,
@@ -195,3 +198,20 @@ def soil_bucket(liquid: np.ndarray, pet: np.ndarray, capacity: np.ndarray,
     shape = (seasons,) + plane
     return (aet.reshape(shape), surplus.reshape(shape), held.reshape(shape),
             years.reshape(plane))
+
+
+def headings(de: np.ndarray, dn: np.ndarray, dlon, dlat) -> Optional[np.ndarray]:
+    """surface_topology.heading_sectors' fractional headings, or None when the
+    kernel does not take the call."""
+    library = _load()
+    if library is None:
+        return None
+    de = np.asarray(de, dtype=np.float64)
+    shape = de.shape
+    planes = [np.ascontiguousarray(np.broadcast_to(np.asarray(v, dtype=np.float64), shape)).ravel()
+              for v in (de, dn, dlon, dlat)]
+    out = np.empty(de.size, dtype=np.float64)
+    if library.cvx_hydro_headings(*(v.ctypes.data for v in planes), de.size, out.ctypes.data,
+                                  _threads()):
+        return None
+    return out.reshape(shape)
