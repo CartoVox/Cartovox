@@ -26,7 +26,7 @@
  * {action: 'svg', payload: {area, width, height, style, furniture, title}} → {svg}
  * {action: 'pdf', payload: {area, sheet, margin, cols, rows, style, furniture, title, extraPages}} → {bytes}
  * {action: 'features', payload: {box, doors, classes}} → GeoJSON FeatureCollection
- * {action: 'oblique', payload: {area, width, height, style, part, labels}} → {pixels, ground, lift, kind},
+ * {action: 'oblique', payload: {area, width, height, style, part, labels}} → {pixels, ground, lift, eaves, kind, wet},
  *   one part of the tilted view's sheet (cartovox-city-oblique.js sheetPart), transferred
  * {action: 'glb', payload: {box}} → {bytes, buildings, lots, triangles}: the area as a 3D model
  *   (cartovox-city-glb.js cityGlb), its bytes transferred
@@ -166,7 +166,7 @@ self.onmessage=async event=>{
   }
   if(action==='oblique'){
    const part=sheetPart(view,payload);
-   self.postMessage({id,result:part},[part.pixels.buffer,part.ground.buffer,part.lift.buffer,part.eaves.buffer,part.kind.buffer]);
+   self.postMessage({id,result:part},[part.pixels.buffer,part.ground.buffer,part.lift.buffer,part.eaves.buffer,part.kind.buffer,part.wet.buffer]);
    return;
   }
   if(action==='ground3d'){

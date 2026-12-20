@@ -30,8 +30,9 @@ const number=v=>Math.round(v).toLocaleString(document.documentElement.lang||unde
 const cornerWord=corner=>({'south-east':t('south-east'),'north-east':t('north-east'),
  'north-west':t('north-west'),'south-west':t('south-west')})[corner]||corner;
 
-/** A sheet is drawn by the tile workers in squares of this many pixels. */
-const PART=1024;
+/** A sheet is drawn by the tile workers in parts of at most this many pixels a side, and
+    split in two each way once it is twice MIN_PART across. */
+const PART=1024,MIN_PART=256;
 /** The preview's sheet, at most this many pixels across its diagonal. */
 const PREVIEW_MAX=1600;
 /** Picture sizes the dialog saves, pixels across the plan's diagonal. */
@@ -49,14 +50,18 @@ function cameraWorker(){
  * The plan of `area` (frame metres) and its decimetre 3D heights, `side` pixels across
  * the area's diagonal, drawn in `style` by the view's tile workers.
  */
-export async function drawSheet(view,{area,side,labels=false,signal=null,style=view.style,shadows3d=false}){
+export async function drawSheet(view,{area,side,labels=false,signal=null,style=view.style,planShadows=false}){
  const aw=area[2]-area[0],ah=area[3]-area[1],mpp=Math.hypot(aw,ah)/side;
  const width=Math.max(2,Math.round(aw/mpp)),height=Math.max(2,Math.round(ah/mpp));
  const pixels=new Uint8ClampedArray(width*height*4),ground=new Float32Array(width*height);
- const lift=new Uint16Array(width*height),eaves=new Uint16Array(width*height),kind=new Uint8Array(width*height);
- const job={area:[area[0],area[1],area[0]+width*mpp,area[1]+height*mpp],width,height,style,labels,shadows3d};
- const parts=[];
- for(let y=0;y<height;y+=PART)for(let x=0;x<width;x+=PART)parts.push([x,y,Math.min(PART,width-x),Math.min(PART,height-y)]);
+ const lift=new Uint16Array(width*height),eaves=new Uint16Array(width*height),kind=new Uint8Array(width*height),wet=new Uint16Array(width*height);
+ const job={area:[area[0],area[1],area[0]+width*mpp,area[1]+height*mpp],width,height,style,labels,planShadows};
+ // Parts of even size, at least two each way on a sheet of any size, so the tile workers
+ // (up to four) share the work: one part of 1024 pixels and three slivers left one worker
+ // drawing nearly the whole sheet.
+ const across=Math.max(width>=2*MIN_PART?2:1,Math.ceil(width/PART)),down=Math.max(height>=2*MIN_PART?2:1,Math.ceil(height/PART));
+ const partW=Math.ceil(width/across),partH=Math.ceil(height/down),parts=[];
+ for(let y=0;y<height;y+=partH)for(let x=0;x<width;x+=partW)parts.push([x,y,Math.min(partW,width-x),Math.min(partH,height-y)]);
  await Promise.all(parts.map(part=>{
   const request=view.pool.submit('oblique',{...job,part},{priority:-5});
   signal?.cancels.add(request.cancel);
@@ -69,16 +74,17 @@ export async function drawSheet(view,{area,side,labels=false,signal=null,style=v
     lift.set(r.lift.subarray(q*w,(q+1)*w),at);
     eaves.set(r.eaves.subarray(q*w,(q+1)*w),at);
     kind.set(r.kind.subarray(q*w,(q+1)*w),at);
+    wet.set(r.wet.subarray(q*w,(q+1)*w),at);
    }
   }).finally(()=>signal?.cancels.delete(request.cancel));
  }));
- return {width,height,mpp,pixels,ground,lift,eaves,kind,liftScale:LIFT_SCALE,faces:faceColours(style)};
+ return {width,height,mpp,pixels,ground,lift,eaves,kind,wet,liftScale:LIFT_SCALE,faces:faceColours(style)};
 }
 
 /** Hand a sheet to the camera worker under `key`, in its 'preview' or 'save' slot. */
 async function holdSheet(key,sheet,slot='preview'){
  await cameraWorker().run('sheet',{key,slot,...sheet},
-  {transfer:[sheet.pixels.buffer,sheet.ground.buffer,sheet.lift.buffer,sheet.eaves.buffer,sheet.kind.buffer]});
+  {transfer:[sheet.pixels.buffer,sheet.ground.buffer,sheet.lift.buffer,sheet.eaves.buffer,sheet.kind.buffer,sheet.wet.buffer]});
 }
 
 /**
@@ -95,7 +101,7 @@ export async function exportIsometricPng(view,{
  const target=clipped[2]>clipped[0]&&clipped[3]>clipped[1]?clipped:[x,y,x+w,y+h];
  const sun=view.light?.shadows===false?null:Number(view.light?.sun??315);
  const cast3d=!!shadows&&sun!==null;
- const drawn=await drawSheet(view,{area:target,side,labels,signal,style,shadows3d:cast3d});
+ const drawn=await drawSheet(view,{area:target,side,labels,signal,style});
  const key=`iso-export|${style}|${side}|${Date.now()}`;
  await holdSheet(key,drawn,'save');
  const res=await cameraWorker().run('png',{key,camera:'isometric',corner,relief,raise,sky,sun,shadows:cast3d,over:SUPERSAMPLE});
@@ -125,6 +131,17 @@ function slider(id,label,min,max,step,value,title){
 }
 
 let dialog=null;
+
+/* Is the app in a light theme (its colour scheme, city-builder.html's head script)? */
+const lightPage=()=>(document.documentElement.style.colorScheme||getComputedStyle(document.documentElement).colorScheme||'').includes('light');
+/* A soft neutral backdrop behind the block, lighter at its middle, in the app's theme. */
+function backdrop(ctx,cw,ch){
+ const light=lightPage(),glow=ctx.createRadialGradient(cw/2,ch*.42,0,cw/2,ch*.42,Math.hypot(cw,ch)*.62);
+ glow.addColorStop(0,light?'#f7f4ee':'#33353b');
+ glow.addColorStop(1,light?'#ddd7cc':'#17181c');
+ ctx.fillStyle=glow;
+ ctx.fillRect(0,0,cw,ch);
+}
 
 /** Open the isometric or tilted view of a city view. */
 export function openObliqueDialog(view,{opener=null,camera:initialCamera='oblique'}={}){
@@ -156,7 +173,7 @@ export function openObliqueDialog(view,{opener=null,camera:initialCamera='obliqu
  const raise=slider('city-oblique-raise','Building height',1,3,.25,1,'Scale building, wall and tower heights');
  const shadowsBox=el('input',{type:'checkbox',id:'city-oblique-shadows',
   title:t('Cast 3D shadows from buildings, roofs and walls under the city’s sun'),'data-i18n-attrs':'title'});
- shadowsBox.checked=isIsoStart;
+ shadowsBox.checked=true;
  const names=el('input',{type:'checkbox',id:'city-oblique-names',
   title:t('Draw place and street names on the ground'),'data-i18n-attrs':'title'});
 
@@ -206,7 +223,6 @@ export function openObliqueDialog(view,{opener=null,camera:initialCamera='obliqu
  // Preserve the city's full look key (look, culture and mood) when changing season.
  const styleShown=()=>withSeason(view.style,season.value);
  const isIso=()=>cameraSelect.value==='isometric';
- const cast3d=()=>shadowsBox.checked&&sun()!==null&&(SKIES[sky.value]||SKIES.none).sun!==null;
  const values=()=>({
   camera:cameraSelect.value,
   corner:isoCorner,
@@ -249,11 +265,18 @@ export function openObliqueDialog(view,{opener=null,camera:initialCamera='obliqu
   if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}
   const ctx=canvas.getContext('2d');
   ctx.clearRect(0,0,cw,ch);
+  backdrop(ctx,cw,ch);
   if(!bitmap)return;
-  const k=Math.min(cw/bitmap.width,ch/bitmap.height);
+  const k=Math.min(cw/bitmap.width,ch/bitmap.height)*.96;
   const w=bitmap.width*k,h=bitmap.height*k;
   ctx.imageSmoothingQuality='high';
+  // The block stands on the backdrop with a soft shadow under it (a picture under a sky
+  // fills its frame and casts none).
+  const open=sky.value==='none';
+  ctx.save();
+  if(open){ctx.shadowColor=lightPage()?'rgba(60,44,28,.3)':'rgba(0,0,0,.55)';ctx.shadowBlur=28*dpr;ctx.shadowOffsetY=14*dpr;}
   ctx.drawImage(bitmap,(cw-w)/2,(ch-h)/2,w,h);
+  ctx.restore();
  }
 
  /* Project the held sheet; while one projection runs, only the newest request waits. */
@@ -293,14 +316,14 @@ export function openObliqueDialog(view,{opener=null,camera:initialCamera='obliqu
   const box=stage.getBoundingClientRect(),dpr=Math.max(1,Math.min(3,globalThis.devicePixelRatio||1));
   const side=Math.min(PREVIEW_MAX,Math.max(512,Math.round(Math.max(box.width,box.height)*dpr)));
   const target=tiltedArea(view,area.value),labels=names.checked;
-  const style=styleShown(),shadows3d=cast3d();
-  const key=JSON.stringify([target,side,style,labels,shadows3d,view.header.revision,(view.header.plan?.districts||[]).map(d=>`${d.id}@${d.revision}`)]);
+  const style=styleShown();
+  const key=JSON.stringify([target,side,style,labels,view.header.revision,(view.header.plan?.districts||[]).map(d=>`${d.id}@${d.revision}`)]);
   stage.setAttribute('aria-busy','true');
   note.textContent=t('Drawing the plan and its heights…');
   const drawing=state.drawing=key;
   const started=performance.now();
   try{
-   const drawn=await drawSheet(view,{area:target,side,labels,signal:state.signal,style,shadows3d});
+   const drawn=await drawSheet(view,{area:target,side,labels,signal:state.signal,style});
    if(state.closed||state.drawing!==drawing)return;
    const sheetMs=performance.now()-started;
    await holdSheet(key,drawn);
@@ -319,7 +342,7 @@ export function openObliqueDialog(view,{opener=null,camera:initialCamera='obliqu
  area.addEventListener('change',sheet);
  names.addEventListener('change',sheet);
  season.addEventListener('change',sheet);
- shadowsBox.addEventListener('change',sheet);
+ shadowsBox.addEventListener('change',moved);
  sky.addEventListener('change',moved);
  cameraSelect.addEventListener('change',()=>{
   if(isIso()){
@@ -372,7 +395,7 @@ export function openObliqueDialog(view,{opener=null,camera:initialCamera='obliqu
   note.textContent=t('Drawing the picture…');
   try{
    const target=tiltedArea(view,area.value),key=`${state.key}|save|${side}`;
-   const drawn=await drawSheet(view,{area:target,side,labels:names.checked,signal:state.signal,style:styleShown(),shadows3d:cast3d()});
+   const drawn=await drawSheet(view,{area:target,side,labels:names.checked,signal:state.signal,style:styleShown()});
    await holdSheet(key,drawn,'save');
    const {bytes,width,height}=await cameraWorker().run('png',{key,...values(),over:SUPERSAMPLE});
    if(state.closed)return;

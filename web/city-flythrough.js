@@ -65,7 +65,7 @@ export async function openCityFlythrough(view,{opener=null}={}){
    // drawSheet sizes a sheet by its diagonal; this gives its longer side maxSide pixels.
    const side=Math.round(maxSide*Math.hypot(aw,ah)/Math.max(aw,ah));
    onProgress?.(0.1);
-   const sheet=await drawSheet(view,{area,side,style:view.style||'plan'});
+   const sheet=await drawSheet(view,{area,side,style:view.style||'plan',planShadows:true});
    const canvas=document.createElement('canvas');
    canvas.width=sheet.width;canvas.height=sheet.height;
    canvas.getContext('2d').putImageData(new ImageData(sheet.pixels,sheet.width,sheet.height),0,0);
