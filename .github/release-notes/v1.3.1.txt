@@ -48,6 +48,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 
 - A click on the map now selects a place; double-click it or press Enter to open its card. Dragging the map never opens anything. This applies to the World map, its pins, and continent, region and disc maps.
 - Fine detail on continent maps builds reliably under the view again and reuses prepared terrain between requests.
+- Cancelling a build in its first seconds now cancels it cleanly; the region planner returns to its description instead of waiting.
 - Empire Builder: positions on the map and calendar years now agree everywhere, including the years saved to Compendium pages and pins.
 
 - On continent and region maps, a card's or Render Studio's close button is no longer hidden under the World task rail, and the resolution line no longer covers a card docked on the right in small windows.
