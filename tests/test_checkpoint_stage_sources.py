@@ -211,3 +211,15 @@ def _simulate_world():
             before = after
     finally:
         stage_checkpoint._clear_code_identity()
+
+
+def test_build_task_keeps_both_stage_identities_cacheable(tmp_path):
+    # The checkpoint scanner reaches the job runner transitively. A dynamic
+    # dispatch here forces every fresh build to rescan the whole checkout.
+    from world import build_process
+    world = _tree(tmp_path)
+    (world / "build_process.py").write_bytes(Path(build_process.__file__).read_bytes())
+    (world / "custom_biomes.py").write_text("def current(): pass\n")
+    (world / "ground.py").write_text(
+        "from .build_process import BuildTask\n\ndef solve():\n    return BuildTask\n")
+    assert all(_both(tmp_path))

@@ -7,7 +7,6 @@ even when several seasons report together.
 """
 from __future__ import annotations
 
-from importlib import import_module
 import multiprocessing
 import pickle
 import threading
@@ -23,13 +22,12 @@ class BuildTask:
     def __init__(self, function, *args, **kwargs):
         from .custom_biomes import current
         self.biomes = current().specs
-        self.module = function.__module__
-        self.name = function.__name__
+        self.function = function
         self.args = args
         self.kwargs = kwargs
 
     def __call__(self, handle):
-        return getattr(import_module(self.module), self.name)(handle, *self.args, **self.kwargs)
+        return self.function(handle, *self.args, **self.kwargs)
 
 
 class _Reporter:
