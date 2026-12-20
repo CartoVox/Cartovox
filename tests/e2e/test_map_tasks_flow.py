@@ -275,6 +275,8 @@ def test_scaled_layer_questions_start_in_view_and_return_to_the_list(atlas_page)
     title = drawer.locator("#active-map-view-title")
     expect(title).to_contain_text("Relief")
     assert title.evaluate("e => e.offsetHeight <= 2 * parseFloat(getComputedStyle(e).lineHeight) + 1")
+    assert drawer.locator(".map-view-copy .map-panel-control").evaluate_all(
+        "nodes => nodes.length && nodes.every(n => n.offsetWidth >= 32 && n.offsetHeight >= 32)")
     layer = page.evaluate("state.activeLayer")
     saved = drawer.evaluate("e => { e.scrollTop = 600; return e.scrollTop }")
     _not_clipped(page, "#map-discovery")
