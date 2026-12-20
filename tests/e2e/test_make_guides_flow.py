@@ -220,3 +220,35 @@ def test_make_is_a_workspace_and_remembers_the_selected_guide(atlas_page, tmp_pa
     expect(page.locator('#discover-open')).to_be_focused()
     page.keyboard.press('ArrowRight')
     expect(page.locator('#make-open')).to_be_focused()
+
+
+@pytest.mark.viewports('desktop', 'minimum', reason='Make reads as the Library page does at both widths')
+def test_make_wears_the_librarys_page_heading_margins_and_type(atlas_page):
+    """Make looked "like I came into another app" (owner, 20 Dec): a narrow
+    centred column, its own heading and 11 px notes. It now takes the
+    Library page's margins, its ruled heading and its type scale."""
+    page = atlas_page.page
+    library = page.evaluate("""() => {
+      const h1 = getComputedStyle(document.querySelector('#tab-archive .page-head h1'));
+      const page = document.querySelector('#tab-archive > .page');
+      return {face: h1.fontFamily, weight: h1.fontWeight,
+              left: parseFloat(getComputedStyle(page).paddingLeft)};
+    }""")
+    page.locator('#make-open').click()
+    expect(page.locator('#make-heading')).to_be_visible()
+    make = page.evaluate("""() => {
+      const style = node => getComputedStyle(node);
+      const head = document.querySelector('#make-guides .make-head');
+      const small = [...document.querySelectorAll('#make-guides p, #make-guides small, #make-guides button, #make-guides h3')]
+        .filter(node => node.getClientRects().length && node.textContent.trim())
+        .map(node => parseFloat(style(node).fontSize));
+      return {face: style(document.getElementById('make-heading')).fontFamily,
+              weight: style(document.getElementById('make-heading')).fontWeight,
+              left: parseFloat(style(document.getElementById('make-guides')).paddingLeft),
+              ruled: style(head).borderBottomStyle,
+              smallest: Math.min(...small)};
+    }""")
+    assert make['face'] == library['face'] and make['weight'] == library['weight'], (make, library)
+    assert abs(make['left'] - library['left']) <= 1, (make, library)
+    assert make['ruled'] == 'solid'
+    assert make['smallest'] >= 10.5, make

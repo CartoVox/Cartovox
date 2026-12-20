@@ -1167,6 +1167,19 @@ def test_ux_write_choice_and_library(atlas_page, language):
     assert not sweep.rows, format_rows(sweep.rows)
 
 
+@pytest.mark.viewports("desktop", "minimum", reason="Make's guides in the Library's type scale")
+@pytest.mark.parametrize("language", ("de", "pl"))
+def test_ux_make_guides(atlas_page, language):
+    sweep = ReviewSweep(atlas_page, language)
+    page = atlas_page.page
+    page.locator("#make-open").click()
+    for guide in ("region", "chapter", "artwork"):
+        page.locator(f'[data-make-guide="{guide}"]').click()
+        sweep.check(f"make-{guide}", "#make-heading",
+                    "#make-guides h1, #make-guides p, .make-choice, .make-route, #make-steps h3, #make-steps .btn, #make-guides .btn-row .btn")
+    assert not sweep.rows, format_rows(sweep.rows)
+
+
 @pytest.mark.viewports("desktop", "minimum", reason="Follow the open world into Settings, Export, Campaign and Empire")
 @pytest.mark.parametrize("language", ("de", "pl"))
 def test_ux_settings_map_campaign_and_empire(atlas_page, language):
