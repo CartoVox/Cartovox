@@ -256,6 +256,21 @@ def kernel_threads(seasons: int = 1, *, cpus=None) -> int:
 
 
 @contextlib.contextmanager
+def publication_lane():
+    """One foreground product can use side slots but no second foreground pool.
+
+    In particular a checkpoint writer joins the stage packers. Running the
+    writer itself in the last side slot could starve the packers it joins.
+    """
+    previous = getattr(_SCOPE, "drawing", False)
+    _SCOPE.drawing = True
+    try:
+        yield
+    finally:
+        _SCOPE.drawing = previous
+
+
+@contextlib.contextmanager
 def publication_limit(limit: int):
     """Limit the number of publication workers independently of the climate solver."""
     previous = getattr(_SCOPE, 'publication', None)

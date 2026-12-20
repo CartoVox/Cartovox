@@ -781,7 +781,7 @@ class JobHandle:
 
     def complete(self, current_step: str, *, outputs: Mapping[str, Any] | None = None,
                  progress: float = 100, eta: int | None = 0,
-                 clear_atlas_phase: bool = True) -> None:
+                 clear_atlas_phase: bool = True, _publishing: bool = False) -> None:
         cp_snapshot: dict[str, Any] | None = None
         from .publication_work import launch
         launch(self.checkpoint.world_dir)
@@ -799,13 +799,18 @@ class JobHandle:
             job["current_step"] = current_step
             job["outputs"] = dict(outputs or {})
             job["outputs"]["state"] = state
+            if _publishing:
+                self.registry._publishing.add(self.world_id)
             # Status last: a poller reading without the lock must never see a
             # terminal status before its outputs exist.
             job["status"] = "completed"
             cp_snapshot = dict(job)
         if cp_snapshot is not None:
             self.checkpoint.write(cp_snapshot, force=True)
-        self.registry.release(self.world_id)
+        # The map is usable while the spawned child still holds the
+        # simulation. The runner releases its slot after join in that case.
+        if not _publishing:
+            self.registry.release(self.world_id)
         if cp_snapshot is not None:
             _report_finished(cp_snapshot, self.checkpoint.world_dir)
 
@@ -1068,6 +1073,7 @@ class JobRegistry:
         self.gate = gate or MEMORY_GATE
         self.gate.describe_with(name, self.describe)
         self._checkpoints: dict[str, Checkpoint] = {}
+        self._publishing: set[str] = set()
         #: The running build's own estimator (world/progress.py), asked again
         #: at every status read: a phase can run for minutes without a report,
         #: and a figure only re-read at reports counted down to nothing in it.
@@ -1417,6 +1423,8 @@ class JobRegistry:
                         return spec.exclusive_conflict(other_id, other), 409
                     return {"error": "Another job is already running",
                             "world_id": other_id}, 409
+            if self._key(spec.world_id) in self._publishing:
+                return dict(spec.world_conflict), 409
             existing = self.jobs.get(spec.world_id)
             if existing and existing.get("status") in ("running", "queued"):
                 return dict(spec.world_conflict), 409
@@ -1497,11 +1505,11 @@ class JobRegistry:
                 from .markets import world_goods
                 held = spec.world_dir if spec.world_dir and os.path.isdir(spec.world_dir) else None
                 from .build_process import BuildTask, supervise
+                live = spec.world_dir if spec.kind not in {'version_update', 'rebuild_draft'} else None
                 if isinstance(spec.runner, BuildTask):
-                    supervise(handle, spec.runner, held)
+                    supervise(handle, spec.runner, held, live=live)
                     return
                 from .publication_work import map_first
-                live = spec.world_dir if spec.kind not in {'version_update', 'rebuild_draft'} else None
                 with world_goods(held), world_biomes(held), map_first(live, lambda: checkpoint.world_dir):
                     spec.runner(handle)
             except BaseException as error:  # a runner must never die silently
@@ -1524,6 +1532,7 @@ class JobRegistry:
             job = self.jobs.get(world_id)
             if job is not None and job.get("status") == "running":
                 return
+            self._publishing.discard(world_id)
             self._estimators.pop(world_id, None)
             heavy = job is None or job.get("memory_class", HIGH_MEMORY) == HIGH_MEMORY
         self.gate.release(self.name, world_id)

@@ -338,7 +338,7 @@ def is_handoff(record):
                 and re.fullmatch(r"[a-f0-9]{32}", record["build_id"]))
 
 
-def map_ready(world_dir, remaining):
+def map_ready(world_dir, remaining, *, reserve=None):
     """Durably hand off an openable map. Never call this a verified build.
 
     All inputs to the remaining products are already on disk. Retain the
@@ -351,6 +351,10 @@ def map_ready(world_dir, remaining):
     for name in MAP_INPUTS:
         if not _safe_path(root, name).is_file():
             raise ValueError(f"Map publication lacks {name}")
+    if reserve:
+        # Exclude an automatic restart in Studio before a head reader
+        # can see this marker, including across Create's folder rename.
+        reserve(record['build_id'])
     record.update(phase='map_ready', map_at=time.time(), remaining=remaining, deferred_maps=True)
     atomic_write_json(str(root / FILENAME), record)
     return record['build_id']

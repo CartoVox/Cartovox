@@ -7,7 +7,7 @@ time on the next edit but cannot change which world we publish.
 from __future__ import annotations
 
 from concurrent.futures import CancelledError, FIRST_COMPLETED, ThreadPoolExecutor, wait as futures_wait
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, field
 from graphlib import TopologicalSorter
@@ -41,11 +41,12 @@ def run_products(products, *, inputs=(), cancelled=lambda: False, completed=lamb
     graph.prepare()
     # The climate and artwork worker allowance is thread-local. Inherit
     # it explicitly as well as the world's context-local biomes and goods.
-    from .generation_performance import current_limit, worker_limit
+    from .generation_performance import current_limit, foreground_cores, publication_lane, worker_limit
     limit = current_limit()
+    workers = max(1, min(workers, limit, foreground_cores()))
 
     def invoke(write):
-        with worker_limit(limit):
+        with publication_lane(), worker_limit(limit):
             write()
 
     running = {}
@@ -71,6 +72,7 @@ def run_products(products, *, inputs=(), cancelled=lambda: False, completed=lamb
 @dataclass
 class _Session:
     root: str
+    reporter: object = None
     build: str = ''
     checkpoint: Callable | None = None
     cleanup: Callable | None = None
@@ -92,7 +94,7 @@ def enabled(directory):
 
 
 @contextmanager
-def map_first(directory, relocated=None):
+def map_first(directory, relocated=None, *, reporter=None):
     """Only split live Studio builds, never a staging copy or a CLI export.
 
     The runner still owns the folder while it names and registers the world.
@@ -101,14 +103,28 @@ def map_first(directory, relocated=None):
     if not directory:
         yield
         return
-    session = _Session(os.path.realpath(directory))
+    session = _Session(os.path.realpath(directory), reporter)
     token = _session.set(session)
     try:
         yield
     finally:
         try:
             if session.build:
-                launch(relocated() if relocated else directory)
+                root = relocated() if relocated else directory
+                if reporter is None:
+                    launch(root)
+                else:
+                    # The child keeps the simulation, stage writers and their
+                    # cleanup callbacks. Nothing holding arrays is pickled.
+                    try:
+                        if reporter.completed:
+                            run = _Run(session.build)
+                            reporter.publication("ready", run.build, bool(session.checkpoint))
+                            _publish(root, run, session.checkpoint, reporter=reporter)
+                            reporter.publication("result", run.state)
+                    finally:
+                        if session.cleanup:
+                            session.cleanup()
         finally:
             _session.reset(token)
 
@@ -128,7 +144,8 @@ def open_map(directory, plan, checkpoint, cleanup=None):
     from . import publication
     session = _session.get()
     with _lock:
-        session.build = publication.map_ready(directory, plan)
+        reserve = session.reporter.reserve_map if session.reporter else None
+        session.build = publication.map_ready(directory, plan, reserve=reserve)
         session.checkpoint = checkpoint
         session.cleanup = cleanup
         _reserved.add(session.build)
@@ -169,6 +186,12 @@ def _start(root, checkpoint=None, cleanup=None, *, retry=False):
         return None
     if run and run.build == record['build_id'] and not retry:
         return run
+    run = _register(root, record, checkpoint)
+    _queue.submit(_publish, root, run, checkpoint, cleanup)
+    return run
+
+
+def _register(root, record, checkpoint):
     pending = ['goods', 'arms', 'vault', 'books', 'checks']
     if record['remaining'].get('cities'):
         pending.insert(2, 'cities')
@@ -176,8 +199,62 @@ def _start(root, checkpoint=None, cleanup=None, *, retry=False):
         pending.append('checkpoint')
     run = _Run(record['build_id'], pending)
     _active[root] = run
-    _queue.submit(_publish, root, record, run, checkpoint, cleanup)
     return run
+
+
+def _ended(root, run):
+    with _lock:
+        if run.state == 'complete':
+            _active.pop(root, None)
+        run.done.set()
+
+
+class SupervisedPublication:
+    """Studio owns the folder leases, waiting readers and pause button.
+
+    The child owns the actual writers. Only small status messages cross
+    the pipe. Until join, even an abrupt exit cannot start a second writer.
+    """
+    def __init__(self):
+        self.build = self.root = self.run = None
+        self.result = 'failed'
+        self.leases = ExitStack()
+
+    def reserve(self, build):
+        with _lock:
+            if self.build or build in _reserved:
+                raise RuntimeError("Duplicate map handoff")
+            self.build = build
+            _reserved.add(build)
+
+    def ready(self, directory, build, checkpoint):
+        from .folder_access import reading
+        self.root = os.path.realpath(directory)
+        self.leases.enter_context(reading(self.root))
+        with _lock:
+            record = _record(self.root)
+            if self.run or not record or build != self.build or record['build_id'] != build:
+                raise RuntimeError("The prepared map changed before handoff")
+            self.run = _register(self.root, record, checkpoint)
+
+    def product(self, name):
+        with _lock:
+            if name in self.run.pending:
+                self.run.pending.remove(name)
+
+    def sealing(self):
+        # The child's own moving() cannot drain Studio's HTTP readers.
+        from .folder_access import moving
+        self.leases.close()
+        self.leases.enter_context(moving(self.root))
+
+    def close(self):
+        self.leases.close()
+        with _lock:
+            _reserved.discard(self.build)
+            if self.run:
+                self.run.state = self.result
+                _ended(self.root, self.run)
 
 
 def status(directory, action=None):
@@ -225,7 +302,7 @@ def wait(directory):
     return True
 
 
-def _publish(root, record, run, checkpoint, cleanup=None):
+def _publish(root, run, checkpoint, cleanup=None, *, reporter=None):
     from . import publication
     from .folder_access import reading
     from .custom_biomes import world_biomes
@@ -234,7 +311,13 @@ def _publish(root, record, run, checkpoint, cleanup=None):
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
 
+    def cancelled():
+        return reporter.publication_stopped() if reporter else run.stop.is_set()
+
     def completed(name):
+        if reporter:
+            reporter.publication("product", name)
+            return
         with _lock:
             if name in run.pending:
                 run.pending.remove(name)
@@ -244,12 +327,16 @@ def _publish(root, record, run, checkpoint, cleanup=None):
             current = _record(root)
             if not current or current['build_id'] != run.build:
                 raise CancelledError()
-            if run.stop.is_set():
+            if cancelled():
                 raise CancelledError()
             with world_goods(root), world_biomes(root), saved_worker_policy(root), \
                     installed_tongues(specs_from_world_dir(root)):
-                checks = _products(root, current['remaining'], checkpoint, run.stop.is_set, completed)
+                checks = _products(root, current['remaining'], checkpoint, cancelled, completed)
         # Never promote an old worker's output over a newer revision.
+        if reporter:
+            reporter.publication("sealing")
+        if cancelled():
+            raise CancelledError()
         publication.finish(root, validated=lambda: checks, continuation=run.build)
         from .deposits import keep
         try:
@@ -271,10 +358,7 @@ def _publish(root, record, run, checkpoint, cleanup=None):
                 cleanup()
             except Exception:
                 _log.exception('Could not release the stage checkpoint for %s', root)
-        with _lock:
-            if run.state == 'complete':
-                _active.pop(root, None)
-            run.done.set()
+        _ended(root, run)
 
 
 def _products(root, plan, checkpoint, cancelled, completed):

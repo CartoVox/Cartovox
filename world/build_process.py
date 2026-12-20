@@ -33,6 +33,7 @@ class BuildTask:
 class _Reporter:
     def __init__(self, pipe, signals, world_id, directory):
         self.registry = self
+        self.completed = False
         self.pipe = pipe
         self.signals = signals
         self.world_id = world_id
@@ -87,6 +88,16 @@ class _Reporter:
 
     def complete(self, *args, **kwargs):
         self._report("complete", *args, **kwargs)
+        self.completed = True
+
+    def reserve_map(self, build):
+        self.publication("reserve", build)
+
+    def publication(self, event, *args):
+        self._report("publication", event, *args)
+
+    def publication_stopped(self):
+        return bool(self.signals[2])
 
     def cancelled(self, error, *args, **kwargs):
         self._report("cancelled", GenerationCancelled(str(error)), *args, **kwargs)
@@ -134,7 +145,7 @@ def rebuild_copy(function, folder, *args):
         return pool.submit(_stage, function, folder, args).result()
 
 
-def _build(pipe, signals, runner, world_id, directory, held, revision):
+def _build(pipe, signals, runner, world_id, directory, held, revision, live):
     handle = _Reporter(pipe, signals, world_id, directory)
     try:
         _prepare(revision)
@@ -142,7 +153,9 @@ def _build(pipe, signals, runner, world_id, directory, held, revision):
         from .custom_biomes import installed, world_biomes
         from .markets import world_goods
         biomes = installed(runner.biomes) if runner.biomes else world_biomes(held)
-        with allocation_scope(), world_goods(held), biomes:
+        from .publication_work import map_first
+        with allocation_scope(), world_goods(held), biomes, \
+                map_first(live, lambda: handle.checkpoint.world_dir, reporter=handle):
             runner(handle)
     except BaseException as error:
         from .ui_text import Text
@@ -151,23 +164,36 @@ def _build(pipe, signals, runner, world_id, directory, held, revision):
         pipe.close()
 
 
-def _refresh(handle, signals):
+def _refresh(handle, signals, publication):
+    if publication.run:
+        signals[2] = publication.run.stop.is_set()
     with handle.lock:
         job = handle.job() or {}
         signals[0] = bool(job.get("cancellable") and job.get("cancel_requested"))
         signals[1] = bool(job.get("skip_remaining_atlas"))
 
 
-def supervise(handle, runner, held):
+def supervise(handle, runner, held, *, live=None):
+    from .publication_work import SupervisedPublication
+    publication = SupervisedPublication()
+    try:
+        _supervise(handle, runner, held, live, publication)
+    finally:
+        # A pipe failure, a cancelled task and a normal exit all drain
+        # the child before any waiting Studio reader or retry can proceed.
+        publication.close()
+
+
+def _supervise(handle, runner, held, live, publication):
     from .render_cache import app_revision
     ctx = multiprocessing.get_context("spawn")
     # Frequent probes in numerical loops never wait for a pipe round trip.
-    signals = ctx.RawArray("B", 2)
-    _refresh(handle, signals)
+    signals = ctx.RawArray("B", 3)
+    _refresh(handle, signals, publication)
     parent, worker = ctx.Pipe()
     child = ctx.Process(target=_build, name="cartovox-build",
                         args=(worker, signals, runner, handle.world_id,
-                              handle.checkpoint.world_dir, held, app_revision()))
+                              handle.checkpoint.world_dir, held, app_revision(), live))
     terminal = None
     with parent, worker:
         child.start()
@@ -175,7 +201,7 @@ def supervise(handle, runner, held):
         try:
             while True:
                 if not parent.poll(0.05):
-                    _refresh(handle, signals)
+                    _refresh(handle, signals, publication)
                     continue
                 try:
                     directory, action, args, kwargs = parent.recv()
@@ -186,6 +212,23 @@ def supervise(handle, runner, held):
                 try:
                     if action in ("complete", "cancelled", "fail"):
                         terminal = (action, args, kwargs)
+                    elif action == "publication":
+                        event, *values = args
+                        if event == "reserve":
+                            publication.reserve(*values)
+                        elif event == "ready":
+                            if not terminal or terminal[0] != "complete":
+                                raise RuntimeError("No completed map to publish")
+                            publication.ready(directory, *values)
+                            handle.complete(*terminal[1], **terminal[2], _publishing=True)
+                        elif event == "product":
+                            publication.product(*values)
+                        elif event == "sealing":
+                            publication.sealing()
+                        elif event == "result":
+                            publication.result, = values
+                        else:
+                            raise ValueError(event)
                     elif action == "progress":
                         fraction, label, reading = args
                         estimate = reading if callable(reading) else (lambda r=reading: r)
@@ -198,7 +241,7 @@ def supervise(handle, runner, held):
                         raise ValueError(action)
                 except GenerationCancelled:
                     cancelled = True
-                _refresh(handle, signals)
+                _refresh(handle, signals, publication)
                 parent.send(cancelled)
         finally:
             parent.close()
@@ -207,6 +250,10 @@ def supervise(handle, runner, held):
             child.close()
     # A runner can report completion before its final file/context cleanup.
     # Keep the memory gate until all its processes and files are released.
+    if publication.run:
+        # Completion already reached Studio at handoff. A crash from
+        # here on leaves a restartable journal, never a failed map.
+        return
     if code or terminal is None:
         raise RuntimeError(f"Build worker exited without finishing (exit code {code})")
     action, args, kwargs = terminal
