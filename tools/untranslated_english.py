@@ -208,6 +208,28 @@ QUIET_ERRORS = {
     ('web/workspace-assets.js', 'Workspace assets must belong to this application.'),
     ('web/workspace-assets.js', 'Register workspace controllers before opening it.'),
     ('web/world-recipe.js', 'AtlasWorldRecipe needs a fetch function'),
+    # The GPU map renderer's control signals: reason() turns each into a
+    # 'software' / 'slow' / 'view' / 'unavailable' code and the map falls back
+    # to its CPU picture; no message is ever shown (95c79ebbe and GPU phase 3).
+    ('web/map-gpu.js', 'Canvas size'),
+    ('web/map-gpu.js', 'Field dimensions'),
+    ('web/map-gpu.js', 'Field header'),
+    ('web/map-gpu.js', 'Incomplete field block'),
+    ('web/map-gpu.js', 'Inconsistent field block'),
+    ('web/map-gpu.js', 'Lost drawing'),
+    ('web/map-gpu.js', 'No WebGL2 context'),
+    ('web/map-gpu.js', 'Projected field dimensions'),
+    ('web/map-gpu.js', 'Replaced'),
+    ('web/map-gpu.js', 'Slow full view'),
+    ('web/map-gpu.js', 'Slow WebGL drawing'),
+    ('web/map-gpu.js', 'Software renderer'),
+    ('web/map-gpu.js', 'Texture size'),
+    ('web/map-gpu.js', 'Texture upload failed'),
+    ('web/map-gpu.js', 'Unavailable field tile'),
+    ('web/map-gpu.js', 'Unavailable WebGL'),
+    ('web/map-gpu.js', 'WebGL drawing failed'),
+    # A continent tile whose load was overtaken; the loader drops it unseen.
+    ('web/continent-maps.js', 'Stale'),
 }
 WORD = re.compile(r"[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’]+")
 IDENTIFIER = re.compile(r'^[\w$.\-/#:\[\]=@*]+$')
