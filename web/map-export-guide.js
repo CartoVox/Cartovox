@@ -283,6 +283,10 @@
       const title = fold.querySelector('.export-intent-title');
       const mode = title.id.slice('export-intent-'.length);
       menu.classList.add('is-sheet');
+      // The cards are menu items. Their sheets contain form fields, previews
+      // and, in All formats, separate menus of download commands.
+      menu.setAttribute('role', 'dialog');
+      menu.setAttribute('aria-labelledby', 'export-sheet-title');
       head.hidden = false;
       node('export-sheet-title').textContent = title.textContent;
       search.hidden = mode !== 'formats';
@@ -309,6 +313,8 @@
     function reset() {
       head.hidden = true;
       menu.classList.remove('is-sheet');
+      menu.setAttribute('role', 'menu');
+      menu.removeAttribute('aria-labelledby');
       scroll.scrollTop = 0;
       current = null;
     }

@@ -7787,9 +7787,10 @@
                                      data-projection="icosahedron"
                                      aria-label="Current map as a polyhedral icosahedron PNG (hex maps)" data-i18n="Polyhedral" data-i18n-attrs="aria-label">Polyhedral</a>
                                   <button type="button" id="btn-dl-greyscale" class="export-chip export-toggle"
-                                          role="menuitemcheckbox" aria-checked="false" data-i18n="Greyscale" data-i18n-attrs="title" title="Remove colour from the projected PNG you download.">Greyscale</button>
+                                          role="checkbox" aria-checked="false" data-i18n="Greyscale" data-i18n-attrs="title" title="Remove colour from the projected PNG you download.">Greyscale</button>
                                 </span>
                               </div>
+                              <div role="menu" aria-labelledby="export-group-pictures">
                               <a href="#" id="btn-dl-view-svg" class="export-item hidden" role="menuitem"
                                  data-tip="Opens the vector map with this view ticked" data-i18n-attrs="data-tip">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="This map as a vector layer (SVG, PDF)">This map as a vector layer (SVG, PDF)</span></span>
@@ -7808,9 +7809,11 @@
                                 </span>
                                 <span class="export-badge">ZIP · GIF</span>
                               </button>
+                              </div>
                             </section>
                             <section class="export-group" role="group" aria-labelledby="export-group-vector">
                               <h3 class="export-group-title" id="export-group-vector" role="presentation" data-i18n="Vector and print">Vector and print</h3>
+                              <div role="menu" aria-labelledby="export-group-vector">
                               <a href="#" id="btn-dl-vector-map" class="export-item is-featured" role="menuitem"
                                  data-tip="Named layers, editable paths and live text names" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
@@ -7885,11 +7888,13 @@
                                 </span>
                                 <span class="export-badge">ZIP</span>
                               </a>
+                              </div>
                             </section>
                             <!-- Ways to show the world to other people (UI audit 1.4, 2.1):
                                  each says in a line what sets it apart from the others. -->
                             <section class="export-group" role="group" aria-labelledby="export-group-web">
                               <h3 class="export-group-title" id="export-group-web" role="presentation" data-i18n="Web, books and sharing">Web, books and sharing</h3>
+                              <div role="menu" aria-labelledby="export-group-web">
                               <a href="#" id="btn-dl-world-website" class="export-item" role="menuitem">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="World website">World website</span>
@@ -7933,9 +7938,11 @@
                                 </span>
                                 <span class="export-badge" data-i18n="MP4 · GIF">MP4 · GIF</span>
                               </button>
+                              </div>
                             </section>
                             <section class="export-group" role="group" aria-labelledby="export-group-table">
                               <h3 class="export-group-title" id="export-group-table" role="presentation" data-i18n="Games and tabletop">Games and tabletop</h3>
+                              <div role="menu" aria-labelledby="export-group-table">
                               <a href="#" id="btn-dl-hexcrawl" class="export-item" role="menuitem" data-i18n-attrs="title" title="Choose the hex size, artwork and export format for a tabletop map.">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Hexcrawl or hex map">Hexcrawl or hex map</span>
@@ -7981,11 +7988,13 @@
                                      title="Cut-and-fold paper standees of characters, creatures and realm banners" data-i18n="Standees" data-i18n-attrs="title">Standees</a>
                                 </span>
                               </div>
+                              </div>
                             </section>
                           </div>
                           <div class="export-menu-column">
                             <section class="export-group" role="group" aria-labelledby="export-group-3d">
                               <h3 class="export-group-title" id="export-group-3d" role="presentation" data-i18n="3D and terrain">3D and terrain</h3>
+                              <div role="menu" aria-labelledby="export-group-3d">
                               <button type="button" id="btn-dl-layer-zip" class="export-item" role="menuitem" data-i18n-attrs="title" title="Choose the map layers and images to include in a ZIP archive.">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Layer ZIP">Layer ZIP</span></span>
                                 <span class="export-badge">ZIP</span>
@@ -8043,9 +8052,11 @@
                                 </span>
                                 <span class="export-badge">STL</span>
                               </a>
+                              </div>
                             </section>
                             <section class="export-group" role="group" aria-labelledby="export-group-gis">
                               <h3 class="export-group-title" id="export-group-gis" role="presentation" data-i18n="GIS and data">GIS and data</h3>
+                              <div role="menu" aria-labelledby="export-group-gis">
                               <div class="export-item export-chooser" role="group" id="geojson-features"
                                    aria-label="GeoJSON features" data-i18n-attrs="aria-label">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Coastlines and GIS features">Coastlines and GIS features</span></span>
@@ -8093,9 +8104,11 @@
                                 </span>
                                 <span class="export-badge">ZIP</span>
                               </a>
+                              </div>
                             </section>
                             <section class="export-group" role="group" aria-labelledby="export-group-records">
                               <h3 class="export-group-title" id="export-group-records" role="presentation" data-i18n="Provenance and backup">Provenance and backup</h3>
+                              <div role="menu" aria-labelledby="export-group-records">
                               <div class="export-item export-chooser" role="none">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="How this world was made">How this world was made</span>
@@ -8124,6 +8137,7 @@
                                  data-tip="Download saved terrain, edits, rivers, settlements and lore to recreate this world through Import a map." data-i18n-attrs="data-tip">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Rebuild map">Rebuild map</span></span><span class="export-badge">NPZ</span>
                               </a>
+                              </div>
                             </section>
                           </div>
                         </div>

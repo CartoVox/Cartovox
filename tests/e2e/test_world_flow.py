@@ -282,7 +282,7 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     for suffix in ("seasonal-plates", "layer-zip"):
         expect(menu.locator(f"#btn-dl-{suffix}")).to_be_visible()
     assert menu.locator("#btn-dl-style-pack").count() == 1
-    assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
+    assert menu.get_by_role("checkbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()
     assert not page.locator("#btn-dl-heightmap-bed").is_visible()
