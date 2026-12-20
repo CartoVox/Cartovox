@@ -182,8 +182,14 @@
     const visible = node => node && !node.hidden && node.getClientRects().length > 0;
     const store = () => writePlaces(storage, places, workspaceId);
     const placeOf = e => places[e.key] || {};
-    const floatWidth = e => Number.isFinite(placeOf(e).size?.w)
-      ? placeOf(e).size.w : e.key === 'editor-toolbar' ? 480 : e.instrument ? 320 : 380;
+    const sculptRail = () => win.matchMedia('(min-width: 900px)').matches;
+    const floatWidth = e => {
+      // Hide controls folds Sculpt to its icon rail. The floating box
+      // shrinks with it, or the folded sheet still covers the map.
+      if (e.key === 'editor-toolbar' && e.panel.classList.contains('is-minimized') && sculptRail()) return 64;
+      return Number.isFinite(placeOf(e).size?.w)
+        ? placeOf(e).size.w : e.key === 'editor-toolbar' ? 480 : e.instrument ? 320 : 380;
+    };
     const slotsCount = () => phone() ? 1 : (win.innerWidth >= 1100 ? 3 : 2);
     const normalizeSlot = slot => {
       const count = slotsCount();

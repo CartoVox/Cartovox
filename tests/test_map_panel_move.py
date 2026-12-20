@@ -263,7 +263,8 @@ def test_panels_open_over_the_map_and_never_move_it(playwright_browser):
             return {dock: panel.dataset.panelDock || null, docks: layout.classList.contains('has-panel-docks'),
               map: [box.x, box.y, box.width, box.height],
               x: parseFloat(panel.style.getPropertyValue('--panel-x')),
-              y: parseFloat(panel.style.getPropertyValue('--panel-y'))};
+              y: parseFloat(panel.style.getPropertyValue('--panel-y')),
+              w: parseFloat(panel.style.getPropertyValue('--panel-w'))};
           };
           const open = async id => {
             const panel = document.getElementById(id);
@@ -275,7 +276,13 @@ def test_panels_open_over_the_map_and_never_move_it(playwright_browser):
           const inspector = await open('cell-inspector'); await shut('cell-inspector');
           const lab = await open('climate-lab-panel'); await shut('climate-lab-panel');
           const sculpt = await open('editor-toolbar');
-          return {closed, inspector, lab, sculpt};
+          document.getElementById('editor-toolbar').classList.add('is-minimized');
+          await settle();
+          const folded = state('editor-toolbar');
+          document.getElementById('editor-toolbar').classList.remove('is-minimized');
+          await settle();
+          const unfolded = state('editor-toolbar');
+          return {closed, inspector, lab, sculpt, folded, unfolded};
         }""")
     finally:
         page.close()
@@ -286,6 +293,11 @@ def test_panels_open_over_the_map_and_never_move_it(playwright_browser):
     assert result["sculpt"]["dock"] == "floating", result["sculpt"]
     # Floating Sculpt starts near the map's top-left, not centred on it.
     assert result["sculpt"]["x"] < 100 and result["sculpt"]["y"] < 150, result["sculpt"]
+    # Hide controls folds the floating sheet to the icon rail, so the map
+    # beside it stays free for the brush. Unfolding restores the workbench.
+    assert result["folded"]["w"] == 64, result["folded"]
+    assert result["folded"]["map"] == result["closed"]["map"], result["folded"]
+    assert result["unfolded"]["w"] == result["sculpt"]["w"], result["unfolded"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")

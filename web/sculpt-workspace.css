@@ -544,6 +544,16 @@
   font: 500 var(--text-xs)/1.3 var(--sans);
 }
 .sculpt-change-bar[hidden] { display: none; }
+@media (max-width: 1099px) {
+  /* Two pending edits lengthen the count. At the minimum window the
+     shrink-to-fit bar then wraps a third row and covers the lower map
+     the brushes still need. Keep the home bar as wide as the laptop
+     wrap, so it stays two rows and the drawing stays reachable. */
+  #map-viewport > .sculpt-change-bar:not([data-panel-dock]),
+  #map-viewport > .sculpt-change-bar[data-panel-dock="floating"] {
+    min-width: min(592px, calc(100% - var(--space-5)));
+  }
+}
 .sculpt-change-bar .sculpt-change-count { white-space: nowrap; }
 .sculpt-change-bar .sculpt-change-key { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .sculpt-change-bar .sculpt-change-key-item { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
