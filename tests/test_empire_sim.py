@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 from studio_routes import empire_sim
+from tests.node_helpers import run_node
 from world import world_hotspots
 from studio_routes.empire_sim import (
     REGISTRY_FILE, get_empire_lore, get_empire_overview, get_empire_region, post_empire_lore,
@@ -91,6 +92,60 @@ def test_saving_a_run_writes_pages_pins_and_the_registry(world):
     lore = get_empire_lore("w", str(world), {}, {}).body
     assert lore["existing_pins"] == 1 and lore["max_pins"] == world_hotspots.MAX_PINS
     assert not (world / "empire_vaults").exists()
+
+
+def test_the_world_calendar_sets_one_offset_for_pages_pins_and_registry(world):
+    from world import calendar_eras
+
+    calendar_eras.save(str(world), {"eras": [
+        {"name": "Third Age", "short": "TA", "start": 0, "first": 1204}]})
+    answer = post_empire_lore("w", str(world), _run([_pin(0)]), {})
+    assert answer.status == 200, answer.body
+    vault = json.loads((world / REGISTRY_FILE).read_text())["vaults"]["empires-of-the-vale"]
+    assert vault["calendar_name"] == "Third Age"
+    assert vault["era_abbr"] == "TA"
+    assert vault["epoch_offset"] == 1204
+    assert (vault["world_start"], vault["world_end"]) == (1204, 1244)
+    assert vault["landmarks"][0]["world_year_start"] == 1206
+    assert vault["landmarks"][0]["world_year_end"] == 1244
+    chronicle = (world / answer.body["chronicle_path"]).read_text()
+    assert "1,204 TA" in chronicle and "1,216 TA" in chronicle and "1,244 TA" in chronicle
+    location = (world / vault["landmarks"][0]["path"]).read_text()
+    assert "founded_world_year: 1206" in location
+    assert "1,206 TA" in location and "1,244 TA" in location
+    pin = json.loads((world / "world_hotspots.json").read_text())["pins"][0]
+    assert "[1,204 TA–1,244 TA]" in pin["note"]
+
+
+def test_map_and_canvas_positions_share_one_conversion_rule():
+    out = run_node(f"""
+      import({json.dumps((WEB / 'empire-sim-engine.js').as_uri())}).then(api => {{
+        const bounds = {{lat_n: 10, lat_s: -10, lon_w: 20, lon_e: 30}};
+        const sim = {{W: 101, H: 51, bounds, projection: null, inSimBounds: () => true}};
+        const frame = {{lat0: 0, lon0: 0, cell_km: 10, width: 100, height: 100,
+          x_min_km: -500, y_max_km: 500, radius_km: 6371}};
+        const framed = {{W: 101, H: 101, bounds, projection: {{mode: 'frame', frame, u0: 0, u1: 1, v0: 0, v1: 1}},
+          inSimBounds: () => true}};
+        const corners = [api.pixelToLatLon(sim, 0, 0), api.pixelToLatLon(sim, 100, 50)];
+        const middle = api.pixelToLatLon(sim, 50, 25);
+        const back = api.latLonToPixel(sim, middle.lat, middle.lon);
+        const center = api.pixelToLatLon(framed, 50, 50);
+        const frameBack = api.latLonToPixel(framed, center.lat, center.lon);
+        process.stdout.write(JSON.stringify({{ corners, middle, back, center, frameBack }}));
+      }}).catch(error => {{ console.error(error); process.exitCode = 1; }});
+    """)
+    assert out["corners"][0] == {"lat": 10, "lon": 20}
+    assert out["corners"][1] == {"lat": -10, "lon": 30}
+    assert out["middle"] == {"lat": 0, "lon": 25}
+    assert out["back"]["x"] == pytest.approx(50, abs=1e-4)
+    assert out["back"]["y"] == pytest.approx(25, abs=1e-4)
+    assert out["center"]["lat"] == pytest.approx(0, abs=1e-4)
+    assert out["center"]["lon"] == pytest.approx(0, abs=1e-4)
+    assert out["frameBack"]["x"] == pytest.approx(50, abs=0.05)
+    assert out["frameBack"]["y"] == pytest.approx(50, abs=0.05)
+    page = (WEB / "empire-sim.js").read_text(encoding="utf-8")
+    assert "function pxToLatLon" not in page and "_wrapLonDeg" not in page
+    assert "sim.pixelToLatLon(" in page
 
 
 def test_saving_again_keeps_the_page_it_replaces_inside_the_world(world):

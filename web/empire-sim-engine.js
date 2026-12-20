@@ -152,6 +152,125 @@ function decodeB64(b64, TypedArrayCtor) {
   return new TypedArrayCtor(bytes.buffer);
 }
 
+/* Map/canvas positions have one conversion, used by the engine and the page.
+   Pixel 0 is the first cell's edge and W-1 the last, matching the server's
+   frame fractions; every returned lat/lon uses the same rule. */
+function wrapLonDeg(lon) {
+  return ((((lon + 180) % 360) + 360) % 360) - 180;
+}
+
+export function projectionFrameToLatLon(frame, fx, fy) {
+  if (!frame) return null;
+  const fr = frame;
+  const x = Number(fr.x_min_km) + Number(fx) * Number(fr.width) * Number(fr.cell_km);
+  const y = Number(fr.y_max_km) - Number(fy) * Number(fr.height) * Number(fr.cell_km);
+  if (fr.sheet) {
+    let lat = Number(fr.lat0) + (y / Number(fr.sheet.height_km)) * 180;
+    let lon = Number(fr.lon0) + (x / Number(fr.sheet.width_km)) * 360;
+    if (fr.sheet.wraps) {
+      lat = (fr.sheet.edge === "ring" || fr.sheet.wraps_y === false)
+        ? Math.max(-90, Math.min(90, lat))
+        : ((((lat + 90) % 180) + 180) % 180) - 90;
+      lon = wrapLonDeg(lon);
+    } else {
+      lat = Math.max(-90, Math.min(90, lat));
+      lon = Math.max(-180, Math.min(180, lon));
+    }
+    return { lat, lon };
+  }
+  const rho = Math.hypot(x, y);
+  const rKm = Number(fr.radius_km);
+  if (!(rKm > 0)) return null;
+  if (rho === 0) return { lat: Number(fr.lat0), lon: wrapLonDeg(Number(fr.lon0)) };
+  if (rho > 2 * rKm) return null;
+  const RAD = Math.PI / 180;
+  const c = 2 * Math.asin(Math.min(1, rho / (2 * rKm)));
+  const phi0 = Number(fr.lat0) * RAD;
+  const sinC = Math.sin(c);
+  const cosC = Math.cos(c);
+  const lat = Math.asin(Math.max(-1, Math.min(1, cosC * Math.sin(phi0) + (y * sinC * Math.cos(phi0)) / rho))) / RAD;
+  const lon = wrapLonDeg((Number(fr.lon0) * RAD + Math.atan2(x * sinC, rho * Math.cos(phi0) * cosC - y * Math.sin(phi0) * sinC)) / RAD);
+  return { lat, lon };
+}
+
+export function latLonToProjectionFrameFraction(frame, lat, lon) {
+  if (!frame) return null;
+  const fr = frame;
+  const lat0 = Number(fr.lat0), lon0 = Number(fr.lon0);
+  const cellKm = Number(fr.cell_km), width = Number(fr.width), height = Number(fr.height);
+  const xMin = Number(fr.x_min_km), yMax = Number(fr.y_max_km);
+  let x, y;
+  if (fr.sheet) {
+    const wKm = Number(fr.sheet.width_km), hKm = Number(fr.sheet.height_km);
+    x = ((Number(lon) - lon0) / 360) * wKm;
+    y = ((Number(lat) - lat0) / 180) * hKm;
+    if (fr.sheet.wraps) {
+      x -= wKm * Math.round(x / wKm);
+      if (fr.sheet.edge !== "ring" && fr.sheet.wraps_y !== false) y -= hKm * Math.round(y / hKm);
+    }
+  } else {
+    const rKm = Number(fr.radius_km);
+    if (!(rKm > 0)) return null;
+    const RAD = Math.PI / 180;
+    const phi = Number(lat) * RAD, phi0 = lat0 * RAD, dl = (Number(lon) - lon0) * RAD;
+    const sinPhi = Math.sin(phi), cosPhi = Math.cos(phi);
+    const sin0 = Math.sin(phi0), cos0 = Math.cos(phi0);
+    const denom = 1 + sin0 * sinPhi + cos0 * cosPhi * Math.cos(dl);
+    if (!(denom > 1e-12)) return null;
+    const k = Math.sqrt(2 / denom);
+    x = rKm * k * cosPhi * Math.sin(dl);
+    y = rKm * k * (cos0 * sinPhi - sin0 * cosPhi * Math.cos(dl));
+  }
+  return { fx: (x - xMin) / (width * cellKm), fy: (yMax - y) / (height * cellKm) };
+}
+
+export function pixelToLatLon(sim, px, py) {
+  if (!sim) return { lat: 0, lon: 0 };
+  const W = Math.max(1, Number(sim.W) || 256), H = Math.max(1, Number(sim.H) || 256);
+  const p = sim.projection;
+  if (p?.mode === "frame" && p.frame) {
+    const u = (Number(px) || 0) / (W - 1);
+    const v = (Number(py) || 0) / (H - 1);
+    const fx = Number(p.u0) + u * (Number(p.u1) - Number(p.u0));
+    const fy = Number(p.v0) + v * (Number(p.v1) - Number(p.v0));
+    const ll = projectionFrameToLatLon(p.frame, fx, fy);
+    if (ll) return { lat: +ll.lat.toFixed(5), lon: +ll.lon.toFixed(5) };
+  }
+  if (!sim.bounds) return { lat: 0, lon: 0 };
+  const u = (Number(px) || 0) / (W - 1);
+  const v = (Number(py) || 0) / (H - 1);
+  return {
+    lat: +(sim.bounds.lat_n - v * (sim.bounds.lat_n - sim.bounds.lat_s)).toFixed(5),
+    lon: +(sim.bounds.lon_w + u * (sim.bounds.lon_e - sim.bounds.lon_w)).toFixed(5),
+  };
+}
+
+export function latLonToPixel(sim, lat, lon) {
+  if (!sim) return { x: 0, y: 0, inBounds: false };
+  const W = Math.max(1, Number(sim.W) || 256), H = Math.max(1, Number(sim.H) || 256);
+  const p = sim.projection;
+  if (p?.mode === "frame" && p.frame) {
+    const frac = latLonToProjectionFrameFraction(p.frame, lat, lon);
+    const spanU = Number(p.u1) - Number(p.u0);
+    const spanV = Number(p.v1) - Number(p.v0);
+    if (frac && spanU && spanV) {
+      const u = (frac.fx - Number(p.u0)) / spanU;
+      const v = (frac.fy - Number(p.v0)) / spanV;
+      const x = u * (W - 1), y = v * (H - 1);
+      const inBounds = u >= 0 && u <= 1 && v >= 0 && v <= 1 && (sim.inSimBounds ? sim.inSimBounds(x, y) : true);
+      return { x, y, inBounds };
+    }
+  }
+  if (!sim.bounds) return { x: 0, y: 0, inBounds: false };
+  const spanLon = (sim.bounds.lon_e - sim.bounds.lon_w) || 1;
+  const spanLat = (sim.bounds.lat_n - sim.bounds.lat_s) || 1;
+  const u = (Number(lon) - sim.bounds.lon_w) / spanLon;
+  const v = (sim.bounds.lat_n - Number(lat)) / spanLat;
+  const x = u * (W - 1), y = v * (H - 1);
+  const inBounds = u >= 0 && u <= 1 && v >= 0 && v <= 1 && (sim.inSimBounds ? sim.inSimBounds(x, y) : true);
+  return { x, y, inBounds };
+}
+
 const DIRS_8 = [
   [1, 0, 1.0],
   [0, 1, 1.0],
@@ -584,22 +703,11 @@ export class EmpireSlimeSim {
   }
 
   pixelToLatLon(px, py) {
-    const u = px / this.W;
-    const v = py / this.H;
-    const lat = this.bounds.lat_n - v * (this.bounds.lat_n - this.bounds.lat_s);
-    const lon = this.bounds.lon_w + u * (this.bounds.lon_e - this.bounds.lon_w);
-    return { lat, lon };
+    return pixelToLatLon(this, px, py);
   }
 
   latLonToPixel(lat, lon) {
-    const spanLon = (this.bounds.lon_e - this.bounds.lon_w) || 1;
-    const spanLat = (this.bounds.lat_n - this.bounds.lat_s) || 1;
-    const u = (lon - this.bounds.lon_w) / spanLon;
-    const v = (this.bounds.lat_n - lat) / spanLat;
-    const x = u * this.W;
-    const y = v * this.H;
-    const inBounds = u >= 0 && u <= 1 && v >= 0 && v <= 1 && this.inSimBounds(x, y);
-    return { x, y, inBounds };
+    return latLonToPixel(this, lat, lon);
   }
 
   addEmpire(px, py) {

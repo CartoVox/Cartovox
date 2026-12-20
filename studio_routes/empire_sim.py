@@ -1495,6 +1495,8 @@ def post_empire_lore(
         region_label = str(body.get("region_label") or "").strip()[:120] or tr("Region")
         map_id = str(body.get("map_id") or "").strip() or None
 
+        from world import calendar_eras
+
         epoch = body.get("epoch") if isinstance(body.get("epoch"), Mapping) else {}
         cal_name = str(epoch.get("calendar_name") or "Custom").strip()[:80]
         era_abbr = str(epoch.get("era_abbr") or "AE").strip()[:24]
@@ -1503,8 +1505,37 @@ def post_empire_lore(
             sim_year = max(0, int(epoch.get("sim_year") or 0))
         except (TypeError, ValueError) as exc:
             raise ValueError(Text("The calendar year to save from is not a whole number.")) from exc
-        world_start = year_zero_offset
-        world_end = year_zero_offset + sim_year
+        reckoning = calendar_eras.load(world_dir)
+        eras = (reckoning or {}).get("eras") or []
+        # The world calendar is author data and wins over a browser's stale or
+        # local epoch: every year shown, written and pinned uses its offset.
+        if eras:
+            first_era = eras[0]
+            year_zero_offset = int(first_era.get("first", 0)) - int(first_era.get("start", 0))
+            cal_name = str(first_era.get("name") or cal_name).strip()[:80]
+            era_abbr = str(first_era.get("short") or first_era.get("name") or era_abbr).strip()[:24]
+
+        def era_for(value):
+            if eras:
+                era = calendar_eras.era_for(reckoning, int(value))
+                if era:
+                    return str(era.get("short") or era.get("name") or era_abbr).strip()
+            return era_abbr
+
+        def year_number(value):
+            return (calendar_eras.number(reckoning, int(value)) if eras
+                    else year_zero_offset + int(value))
+
+        def year(value):
+            mark = era_for(value)
+            shown = number(year_number(value))
+            return f"{shown} {mark}".strip()
+
+        def shown(value, mark):
+            return f"{number(value)} {mark}".strip()
+
+        world_start = year_number(0)
+        world_end = year_number(sim_year)
         committed_at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
         raw_empires = body.get("empires") if isinstance(body.get("empires"), list) else []
@@ -1567,8 +1598,8 @@ def post_empire_lore(
 
             reigns = emp.get("reign_history") if isinstance(emp.get("reign_history"), list) else []
             reign_lines = [
-                f"- **{year(year_zero_offset + int(r.get('startYear', 0)), era_abbr)}–"
-                f"{year(year_zero_offset + int(r.get('endYear', sim_year)), era_abbr)}**: "
+                f"- **{year(int(r.get('startYear', 0)))}–"
+                f"{year(int(r.get('endYear', sim_year)))}**: "
                 f"{tr(r.get('title') or 'Leader')} {r.get('name', '')} ({r.get('dynasty', '')}) — {tr(r.get('reason') or 'Unknown')}"
                 for r in reigns[-16:] if isinstance(r, Mapping)
             ]
@@ -1578,7 +1609,7 @@ def post_empire_lore(
                 if isinstance(ev, Mapping) and (ename in str(ev.get("title") or ""))
             ]
             ev_lines = [
-                f"- **{year(year_zero_offset + int(ev.get('sim_year', 0)), era_abbr)}** "
+                f"- **{year(int(ev.get('sim_year', 0)))}** "
                 f"*({kind(ev.get('kind') or 'event')})*: {ev.get('title', '')}"
                 for ev in emp_events[:60]
             ]
@@ -1592,12 +1623,12 @@ def post_empire_lore(
                 f"governance: {json.dumps(gov)}",
                 f"temperament: {json.dumps(temp)}",
                 f"tech_tier: {json.dumps(tech)}",
-                f"world_span: \"{world_start}..{world_end} {era_abbr}\"",
+                f"world_span: \"{world_start}..{world_end} {era_for(sim_year)}\"",
                 "---",
                 "",
                 f"# {ename}",
                 "",
-                f"> [[{chronicle_rel}|{run_title}]] · {year(world_start, era_abbr)} – {year(world_end, era_abbr)}",
+                f"> [[{chronicle_rel}|{run_title}]] · {year(0)} – {year(sim_year)}",
                 "",
                 "## " + tr("Realm profile"),
                 field("Capital", f"[[{cap_name}]]"),
@@ -1658,10 +1689,10 @@ def post_empire_lore(
                 f"[[{emp_page_map[emp_name][1]}|{emp_name}]]"
                 if emp_name in emp_page_map else (emp_name or tr("Independent or unclaimed"))
             )
-            founded_str = year(year_zero_offset + founded_sim, era_abbr)
+            founded_str = year(founded_sim)
             status_str = (
-                tr("Fell into ruin in {year}", year=year(year_zero_offset + int(died_sim), era_abbr))
-                if died_sim is not None else tr("Still active in {year}", year=year(world_end, era_abbr))
+                tr("Fell into ruin in {year}", year=year(int(died_sim)))
+                if died_sim is not None else tr("Still active in {year}", year=year(sim_year))
             )
             classification = kind(loc_kind)
             if arch != loc_kind:
@@ -1671,7 +1702,7 @@ def post_empire_lore(
                 if isinstance(ev, Mapping) and loc_name.lower() in str(ev.get("title") or "").lower()
             ]
             loc_ev_lines = [
-                f"- **{year(year_zero_offset + int(ev.get('sim_year', 0)), era_abbr)}**: {ev.get('title', '')}"
+                f"- **{year(int(ev.get('sim_year', 0)))}**: {ev.get('title', '')}"
                 for ev in loc_events[:40]
             ]
 
@@ -1684,7 +1715,7 @@ def post_empire_lore(
                 f"archetype: {json.dumps(arch)}",
                 f"lat: {round(lat, 5)}",
                 f"lon: {round(lon, 5)}",
-                f"founded_world_year: {year_zero_offset + founded_sim}",
+                f"founded_world_year: {year_number(founded_sim)}",
                 f"peak_pop: {peak_pop}",
                 "---",
                 "",
@@ -1717,13 +1748,13 @@ def post_empire_lore(
                 "empire_name": emp_name,
                 "pop": pop_val,
                 "peak_pop": peak_pop,
-                "world_year_start": year_zero_offset + founded_sim,
-                "world_year_end": year_zero_offset + (int(died_sim) if died_sim is not None else sim_year),
+                "world_year_start": year_number(founded_sim),
+                "world_year_end": year_number(died_sim if died_sim is not None else sim_year),
                 "path": loc_rel_path,
             })
 
             pin_id = f"{prefix}{idx}"
-            pin_note = f"[{year(world_start, era_abbr)}–{year(world_end, era_abbr)}] {note_txt}".strip()[:500]
+            pin_note = f"[{year(0)}–{year(sim_year)}] {note_txt}".strip()[:500]
             pin_row: dict[str, Any] = {
                 "id": pin_id,
                 "label": loc_name,
@@ -1742,7 +1773,7 @@ def post_empire_lore(
             key=lambda ev: int(ev.get("sim_year", 0)),
         )
         annals_lines = [
-            f"- **{year(year_zero_offset + int(ev.get('sim_year', 0)), era_abbr)}** "
+            f"- **{year(int(ev.get('sim_year', 0)))}** "
             f"*[{kind(ev.get('kind') or 'event')}]* — {ev.get('title', '')}"
             for ev in annals_sorted
         ]
@@ -1776,8 +1807,8 @@ def post_empire_lore(
             "",
             "## " + tr("Calendar and region"),
             field("Region", region_label),
-            field("Simulation year zero", f"{year(world_start, era_abbr)} ({calendar})"),
-            field("Years simulated", f"{number(sim_year)} ({year(world_start, era_abbr)} → {year(world_end, era_abbr)})"),
+            field("Simulation year zero", f"{year(0)} ({calendar})"),
+            field("Years simulated", f"{number(sim_year)} ({year(0)} → {year(sim_year)})"),
             field("Realms", number(len(emp_page_map))),
             field("Map pins", number(len(new_pins))),
             field("Events", number(len(annals_sorted))),
@@ -1802,7 +1833,7 @@ def post_empire_lore(
             "region_label": region_label,
             "map_id": map_id,
             "calendar_name": cal_name,
-            "era_abbr": era_abbr,
+            "era_abbr": era_for(sim_year),
             "epoch_offset": year_zero_offset,
             "world_start": world_start,
             "world_end": world_end,
@@ -1835,8 +1866,8 @@ def post_empire_lore(
         for v in ordered_vaults:
             v_era = str(v.get("era_abbr") or "")
             tl_lines.append(
-                f"| {year(int(v.get('world_start', 0)), v_era)} "
-                f"| {year(int(v.get('world_end', 0)), v_era)} "
+                f"| {shown(int(v.get('world_start', 0)), v_era)} "
+                f"| {shown(int(v.get('world_end', 0)), v_era)} "
                 f"| {v.get('run_title', '')} "
                 f"| {v.get('region_label', '')} "
                 f"| {int(v.get('empire_count', 0))} "

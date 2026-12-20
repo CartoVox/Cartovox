@@ -284,27 +284,67 @@ function sessionToken() {
   return document.querySelector('meta[name="atlas-session-token"]')?.content || "";
 }
 
+function calendarReckoning() {
+  const eras = state.vaultMeta?.calendar_eras;
+  return Array.isArray(eras) ? eras : [];
+}
+
+function worldEraFor(simYr = 0) {
+  const eras = calendarReckoning();
+  if (!eras.length) return null;
+  let chosen = eras[0];
+  const year = Math.round(Number(simYr) || 0);
+  for (const era of eras) if (Number(era.start) <= year) chosen = era;
+  return chosen;
+}
+
 function worldYear(simYr = 0) {
-  return (Math.round(Number(state.epoch?.offset) || 0)) + Math.round(Number(simYr) || 0);
+  const year = Math.round(Number(simYr) || 0);
+  const era = worldEraFor(year);
+  if (era) return Math.round(Number(era.first) || 0) + year - Math.round(Number(era.start) || 0);
+  return (Math.round(Number(state.epoch?.offset) || 0)) + year;
+}
+
+function worldEraAbbr(simYr = 0) {
+  const era = worldEraFor(simYr);
+  if (era) return String(era.short || era.name || "").trim();
+  return String(state.epoch?.eraAbbr || "").trim();
 }
 
 function formatWorldYear(simYr, { includeSim = false } = {}) {
   const wy = worldYear(simYr);
-  const era = String(state.epoch?.eraAbbr || "").trim();
+  const era = worldEraAbbr(simYr);
   const base = era ? `${fmt(wy)} ${era}` : fmt(wy);
-  if (includeSim && (Number(state.epoch?.offset) || 0) !== 0) {
+  const eras = calendarReckoning();
+  const offset = eras.length
+    ? (Math.round(Number(eras[0].first) || 0) - Math.round(Number(eras[0].start) || 0))
+    : Math.round(Number(state.epoch?.offset) || 0);
+  if (includeSim && offset !== 0) {
     return uiText("{year} (simulation year {sim})", { year: base, sim: fmt(Math.round(simYr || 0)) });
   }
   return base;
 }
 
+function calendarEpoch() {
+  const eras = calendarReckoning();
+  if (eras.length) {
+    const first = eras[0];
+    return {
+      calendar_name: first.name || "World Era",
+      era_abbr: first.short || first.name || "AE",
+      year_zero_offset: Math.round(Number(first.first) || 0) - Math.round(Number(first.start) || 0),
+    };
+  }
+  return {
+    calendar_name: state.epoch.calendarName || "Custom",
+    era_abbr: state.epoch.eraAbbr ?? "AE",
+    year_zero_offset: Math.round(Number(state.epoch.offset) || 0),
+  };
+}
+
 function eventPinKey(ev) {
   if (!ev) return "";
   return String(ev.id || `${ev.year}:${ev.kind}:${ev.title}`);
-}
-
-function _wrapLonDeg(lon) {
-  return ((((lon + 180) % 360) + 360) % 360) - 180;
 }
 
 function formatEventTitle(ev, overrides = state.nameOverrides) {
@@ -327,59 +367,11 @@ function resetEmpireRunJournal() {
   state.historySeriesCache = [];
 }
 
-function pxToLatLon(sim, px, py) {
-  if (!sim) return { lat: 0, lon: 0 };
-  const p = sim.projection;
-  if (p?.mode === "frame" && p.frame) {
-    const fr = p.frame;
-    const u = (px || 0) / Math.max(1, (sim.W || 256) - 1);
-    const v = (py || 0) / Math.max(1, (sim.H || 256) - 1);
-    const fx = p.u0 + u * (p.u1 - p.u0);
-    const fy = p.v0 + v * (p.v1 - p.v0);
-    const x = fr.x_min_km + fx * fr.width * fr.cell_km;
-    const y = fr.y_max_km - fy * fr.height * fr.cell_km;
-    if (fr.sheet) {
-      let lat = fr.lat0 + (y / fr.sheet.height_km) * 180;
-      let lon = fr.lon0 + (x / fr.sheet.width_km) * 360;
-      if (fr.sheet.wraps) {
-        lat = (fr.sheet.edge === "ring" || fr.sheet.wraps_y === false)
-          ? Math.max(-90, Math.min(90, lat))
-          : ((((lat + 90) % 180) + 180) % 180) - 90;
-        lon = _wrapLonDeg(lon);
-      } else {
-        lat = Math.max(-90, Math.min(90, lat));
-        lon = Math.max(-180, Math.min(180, lon));
-      }
-      return { lat: +lat.toFixed(5), lon: +lon.toFixed(5) };
-    }
-    const rho = Math.hypot(x, y);
-    const rKm = fr.radius_km;
-    if (rho === 0) return { lat: +Number(fr.lat0).toFixed(5), lon: +_wrapLonDeg(fr.lon0).toFixed(5) };
-    if (rho <= 2 * rKm) {
-      const RAD = Math.PI / 180;
-      const c = 2 * Math.asin(Math.min(1, rho / (2 * rKm)));
-      const phi0 = fr.lat0 * RAD;
-      const sinC = Math.sin(c);
-      const cosC = Math.cos(c);
-      const lat = Math.asin(Math.max(-1, Math.min(1, cosC * Math.sin(phi0) + (y * sinC * Math.cos(phi0)) / rho))) / RAD;
-      const lon = _wrapLonDeg((fr.lon0 * RAD + Math.atan2(x * sinC, rho * Math.cos(phi0) * cosC - y * Math.sin(phi0) * sinC)) / RAD);
-      return { lat: +lat.toFixed(5), lon: +lon.toFixed(5) };
-    }
-  }
-  if (!sim.bounds) return { lat: 0, lon: 0 };
-  const u = (px || 0) / Math.max(1, sim.W || 256);
-  const v = (py || 0) / Math.max(1, sim.H || 256);
-  return {
-    lat: +(sim.bounds.lat_n - v * (sim.bounds.lat_n - sim.bounds.lat_s)).toFixed(5),
-    lon: +(sim.bounds.lon_w + u * (sim.bounds.lon_e - sim.bounds.lon_w)).toFixed(5),
-  };
-}
-
 function getEligiblePriorLandmarks() {
   const sim = state.sim;
   const vaults = state.vaultMeta?.vaults || [];
   if (!sim || !sim.bounds || vaults.length === 0) return [];
-  const off = Number(state.epoch?.offset) || 0;
+  const off = worldYear(0);
   const b = sim.bounds;
   const minLat = Math.min(b.lat_s, b.lat_n);
   const maxLat = Math.max(b.lat_s, b.lat_n);
@@ -398,7 +390,8 @@ function getEligiblePriorLandmarks() {
       const key = `${lat.toFixed(3)}:${lon.toFixed(3)}:${lm.name}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push(lm);
+      const priorStart = Number(lm.world_year_start);
+      out.push(Number.isFinite(priorStart) ? { ...lm, world_year_start: priorStart - off } : { ...lm });
     }
   }
   return out;
@@ -471,15 +464,17 @@ async function loadWorldCalendarAndVaults(worldId) {
           calSel.appendChild(opt);
         }
       }
-      if (state.epoch.calendarName === "Custom" && !loadSavedPrefs()?.epoch) {
-        const e0 = eras[0];
-        state.epoch = {
-          calendarName: e0.name || "World Era",
-          eraAbbr: e0.short || "AE",
-          offset: (Number(e0.first) || 0) - (Number(e0.start) || 0),
-        };
-        if (calSel) calSel.value = `era:${state.epoch.calendarName}`;
-      }
+      const savedEpoch = loadSavedPrefs()?.epoch;
+      const e0 = (savedEpoch && eras.find((era) => (era.name || "World Era") === savedEpoch.calendarName))
+        || eras[0];
+      state.epoch = {
+        calendarName: e0.name || "World Era",
+        eraAbbr: e0.short || e0.name || "AE",
+        offset: (Number(e0.first) || 0) - (Number(e0.start) || 0),
+      };
+      if ($("epoch-offset-input")) $("epoch-offset-input").value = String(state.epoch.offset);
+      if ($("epoch-era-input")) $("epoch-era-input").value = state.epoch.eraAbbr;
+      if (calSel) calSel.value = `era:${state.epoch.calendarName}`;
     }
   } catch {
     state.vaultMeta = { vaults: [], existing_pins: 0, max_pins: 200, regional_maps: {}, calendar_eras: [] };
@@ -2296,7 +2291,7 @@ function updateTelemetry() {
       : "";
     const rulerHtml = ruler ? `
       <div style="font-size:10.8px; color:var(--es-ink-2); margin:3px 0 4px; padding:3px 5px; background:var(--es-ground); border-radius:4px;">
-        <div><strong>${escapeHtml(uiText("{title} {name}", { title: ruler.title ? uiText(ruler.title) : "", name: ruler.name }))}</strong> ${escapeHtml(uiText("({dynasty}) · since year {year}", { dynasty: ruler.dynasty, year: ruler.startYear }))}</div>
+        <div><strong>${escapeHtml(uiText("{title} {name}", { title: ruler.title ? uiText(ruler.title) : "", name: ruler.name }))}</strong> ${escapeHtml(uiText("({dynasty}) · since year {year}", { dynasty: ruler.dynasty, year: formatWorldYear(ruler.startYear) }))}</div>
         <div class="muted" style="font-size:10px;">${escapeHtml(uiText(gov.bodyName))} · ${(ruler.traits || []).map((tr) => escapeHtml(uiText(tr))).join(", ")}</div>
       </div>
     ` : "";
@@ -2580,8 +2575,8 @@ function renderExplorer() {
     const filterBanner = hasYearFilter
       ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:5px 8px; background:var(--es-raised); border-bottom:1px solid var(--es-line-strong); font-size:11px;">
           <span style="color:var(--es-accent);">${escapeHtml(focusYr != null
-            ? uiText("Around year {year} (years {from} to {to})", { year: focusYr, from: ex.yrMin || "0", to: ex.yrMax || String(sim.year) })
-            : uiText("Years {from} to {to}", { from: ex.yrMin || "0", to: ex.yrMax || String(sim.year) }))}</span>
+            ? uiText("Around year {year} (years {from} to {to})", { year: formatWorldYear(focusYr), from: formatWorldYear(ex.yrMin || 0), to: formatWorldYear(ex.yrMax || sim.year) })
+            : uiText("Years {from} to {to}", { from: formatWorldYear(ex.yrMin || 0), to: formatWorldYear(ex.yrMax || sim.year) }))}</span>
           <span style="display:flex; gap:4px;">
             ${focusYr != null ? `<button class="btn" id="btn-exp-widen-yr" style="padding:1px 6px; font-size:10px;">${escapeHtml(uiText("Widen to ±20 years"))}</button>` : ""}
             <button class="btn" id="btn-exp-clear-yr" style="padding:1px 6px; font-size:10px;">${escapeHtml(uiText("All years"))}</button>
@@ -2999,13 +2994,13 @@ function renderAreaInfoCard() {
       drivers.push(driver(uiText("Provincial capital:"), uiText("runs the region, which lowers the cost of overextension and adds 12% to local satisfaction."), "#4cc9f0"));
     }
     if ((town.pacifiedUntil || 0) > sim.year) {
-      drivers.push(driver(uiText("Town charter in force:"), uiText("calm for {years} more years (until year {year}).", { years: town.pacifiedUntil - sim.year, year: town.pacifiedUntil })));
+      drivers.push(driver(uiText("Town charter in force:"), uiText("calm for {years} more years (until year {year}).", { years: town.pacifiedUntil - sim.year, year: formatWorldYear(town.pacifiedUntil) })));
     }
     if ((town.wilderness || 0) >= 0.45) {
       drivers.push(driver(uiText("Untamed frontier:"), uiText("{percent}% wilderness danger along the roads around it.", { percent: Math.round(town.wilderness * 100) })));
     }
   } else if (ruin) {
-    drivers.push(driver(uiText("Abandoned town:"), uiText("collapsed in year {year} (peak population {pop}). Its old roads make resettling 38% easier.", { year: ruin.diedYear || sim.year, pop: fmt(Math.round(ruin.peakPop || 0)) })));
+    drivers.push(driver(uiText("Abandoned town:"), uiText("collapsed in year {year} (peak population {pop}). Its old roads make resettling 38% easier.", { year: formatWorldYear(ruin.diedYear || sim.year), pop: fmt(Math.round(ruin.peakPop || 0)) })));
   }
 
   // Nearby active wars, droughts, plagues, disasters & marching armies
@@ -3017,8 +3012,8 @@ function renderAreaInfoCard() {
       const lbl = w.kind === "civil" ? uiText("Civil war:") : w.kind === "bandit" ? uiText("Bandit raids:") : uiText("War with a rival:");
       const until = w.untilYear || sim.year;
       drivers.push(driver(lbl, km <= 8
-        ? uiText("fighting in this district (until about year {year}).", { year: until })
-        : uiText("{km} km away (until about year {year}).", { km: fmt(km), year: until }), "#ff8fa3"));
+        ? uiText("fighting in this district (until about year {year}).", { year: formatWorldYear(until) })
+        : uiText("{km} km away (until about year {year}).", { km: fmt(km), year: formatWorldYear(until) }), "#ff8fa3"));
     }
   }
   for (const dr of pr.droughts || []) {
@@ -3138,7 +3133,7 @@ function renderAreaInfoCard() {
       <div class="decision-box">
         <div style="display:flex; justify-content:space-between; align-items:baseline; gap:6px;">
           <strong style="color:#f4d35e;">${escapeHtml(o.name)}</strong>
-          <span class="muted" style="font-size:10px;">${escapeHtml(uiText("Since year {year}", { year: o.formedYear }))}</span>
+          <span class="muted" style="font-size:10px;">${escapeHtml(uiText("Since year {year}", { year: formatWorldYear(o.formedYear) }))}</span>
         </div>
         <div class="muted" style="font-size:10.8px; margin-top:2px;">${escapeHtml(oMeta.desc ? uiText(oMeta.desc) : (o.desc || ""))}</div>
         <div style="display:flex; flex-wrap:wrap; gap:3px; margin-top:5px;">
@@ -3241,7 +3236,7 @@ function renderAreaInfoCard() {
   const histHtml = areaEvents.length
     ? areaEvents.map((ev, i) => `
         <div data-area-ev="${i}" style="cursor:pointer; padding:3px 0; border-bottom:1px solid var(--es-line); font-size:11px; color:${CHRONICLE_COLORS[ev.kind] || "var(--es-ink-2)"};">
-          <strong>${escapeHtml(uiText("Year {year}", { year: ev.year }))}</strong> · ${escapeHtml(ev.title)}
+          <strong>${escapeHtml(uiText("Year {year}", { year: formatWorldYear(ev.year) }))}</strong> · ${escapeHtml(ev.title)}
         </div>
       `).join("")
     : `<div class="muted" style="font-size:11px;">${escapeHtml(uiText("Nothing of note has happened in this district yet."))}</div>`;
@@ -3475,7 +3470,7 @@ function renderRuinInspector(ruin) {
     </div>
     <p class="insp-reason">${escapeHtml(uiText("Ruins: the standing walls, cleared wells and old roads make resettling 38% easier, and settlers who reclaim it start with 35% more people."))}</p>
     <div class="insp-kv"><span>${escapeHtml(uiText("Peak population"))}</span><strong>${fmt(Math.round(ruin.peakPop || 0))}</strong></div>
-    <div class="insp-kv"><span>${escapeHtml(uiText("Lifespan|settlement"))}</span><strong>${escapeHtml(uiText("Year {from} → year {to}", { from: ruin.foundedYear || 0, to: ruin.diedYear || 0 }))}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Lifespan|settlement"))}</span><strong>${escapeHtml(uiText("Year {from} → year {to}", { from: formatWorldYear(ruin.foundedYear || 0), to: formatWorldYear(ruin.diedYear || 0) }))}</strong></div>
     <div class="insp-kv"><span>${escapeHtml(uiText("Coordinates"))}</span><strong>${ruin.lat}°, ${ruin.lon}°</strong></div>
     ${renderPopHistorySvg(ruin.popHistory, ruin.peakPop, null)}
   `;
@@ -3494,7 +3489,7 @@ function renderPoiInspector(poi) {
   const meta = POI_TYPES[poi.type] || { name: "Monument", ethos: "Civic", color: "#f6d365" };
   const owner = state.sim?.empires?.[poi.empId];
   const statusStr = poi.status === "completed"
-    ? uiText("Finished in year {year}", { year: poi.completedYear })
+    ? uiText("Finished in year {year}", { year: formatWorldYear(poi.completedYear) })
     : uiText("Being built ({percent}%)", { percent: Math.round((poi.progress || 0) * 100) });
   box.innerHTML = `
     <div class="insp-title">
@@ -3507,7 +3502,7 @@ function renderPoiInspector(poi) {
       : uiText("{kind} ({tradition} tradition).", { kind: uiText(meta.name), tradition: uiText(meta.ethos) }))}</p>
     <div class="insp-kv"><span>${escapeHtml(uiText("Patron"))}</span><strong>${escapeHtml(owner ? owner.name : uiText("Local"))}</strong></div>
     <div class="insp-kv"><span>${escapeHtml(uiText("Status"))}</span><strong>${escapeHtml(statusStr)}</strong></div>
-    <div class="insp-kv"><span>${escapeHtml(uiText("Begun"))}</span><strong>${escapeHtml(uiText("Year {year}", { year: poi.startedYear || 0 }))}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Begun"))}</span><strong>${escapeHtml(uiText("Year {year}", { year: formatWorldYear(poi.startedYear || 0) }))}</strong></div>
   `;
   $("btn-poi-rename")?.addEventListener("click", (ev) => {
     openInlineRename(ev.currentTarget, poi.id, poi.name);
@@ -3577,7 +3572,7 @@ function renderInspector(town) {
     ` : ""}
     ${localPois.length ? `
       <div class="insp-note">${escapeHtml(uiText("Great works: {list}", { list: localPois.map((p) => (p.status === "completed"
-        ? uiText("{name} (year {year})", { name: p.name, year: p.completedYear })
+        ? uiText("{name} (year {year})", { name: p.name, year: formatWorldYear(p.completedYear) })
         : uiText("{name} ({percent}%)", { name: p.name, percent: Math.round((p.progress || 0) * 100) }))).join(", ") }))}</div>
     ` : ""}
     ${renderPopHistorySvg(town.popHistory, town.peakPop || town.population, town.empireId)}
@@ -4837,7 +4832,7 @@ function buildCommitPinBuckets() {
     .filter((p) => p.status === "completed")
     .map((p) => {
       const en = empNameById.get(p.empId) || uiText("Empire");
-      const ll = (Number.isFinite(p.lat) && Number.isFinite(p.lon)) ? { lat: p.lat, lon: p.lon } : pxToLatLon(sim, p.x, p.y);
+      const ll = (Number.isFinite(p.lat) && Number.isFinite(p.lon)) ? { lat: p.lat, lon: p.lon } : sim.pixelToLatLon(p.x, p.y);
       const pMeta = POI_TYPES[p.type] || { name: p.type || "Wonder" };
       return {
         name: p.name,
@@ -4857,7 +4852,7 @@ function buildCommitPinBuckets() {
   const ruins = (sim.ruins || [])
     .filter((r) => (r.peakPop || 0) >= 2000)
     .map((r) => {
-      const ll = (Number.isFinite(r.lat) && Number.isFinite(r.lon)) ? { lat: r.lat, lon: r.lon } : pxToLatLon(sim, r.x, r.y);
+      const ll = (Number.isFinite(r.lat) && Number.isFinite(r.lon)) ? { lat: r.lat, lon: r.lon } : sim.pixelToLatLon(r.x, r.y);
       return {
         name: r.name || uiText("Ancient ruins"),
         kind: "ruin",
@@ -5047,7 +5042,7 @@ async function executeCommitToWorld() {
   });
 
   const events = eventsRaw.map((ev) => {
-    const ll = pxToLatLon(sim, ev.x, ev.y);
+    const ll = sim.pixelToLatLon(ev.x, ev.y);
     return {
       sim_year: Math.round(ev.year || 0),
       world_year: worldYear(ev.year || 0),
@@ -5064,9 +5059,7 @@ async function executeCommitToWorld() {
     region_label: regionLabel,
     map_id: mapId,
     epoch: {
-      calendar_name: state.epoch.calendarName || "Custom",
-      era_abbr: state.epoch.eraAbbr ?? "AE",
-      year_zero_offset: Math.round(Number(state.epoch.offset) || 0),
+      ...calendarEpoch(),
       sim_year: Math.round(sim.year || 0),
     },
     empires,
