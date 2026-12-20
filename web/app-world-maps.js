@@ -311,6 +311,23 @@
         return window.AtlasPlaceFinder.create({
           document, state, fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml, model: window.AtlasPlaceFinderModel,
+          captureExtent: () => {
+            const maps = window.AtlasContinentMaps?.instance;
+            return {
+              map: maps?.isOpen() ? maps.captureMap() : null,
+              camera: services.mapInteractionsDomain?.captureCamera(),
+            };
+          },
+          restoreExtent: ({map, camera}) => {
+            const maps = window.AtlasContinentMaps?.instance;
+            if (map) {
+              maps?.restoreMap(map);
+              return;
+            }
+            if (maps?.isOpen()) maps.close();
+            document.getElementById('btn-clear-map-focus')?.click();
+            services.mapInteractionsDomain?.restoreCamera(camera);
+          },
           focusMap: row => row.region_map && window.AtlasContinentMaps?.instance
             ? showOnRegion(row)
             : actions.focusWorldMapCoordinate(row.lat, row.lon,

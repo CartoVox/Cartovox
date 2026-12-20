@@ -96,3 +96,20 @@ def test_preview_the_edition_before_downloading(atlas_page):
     if pages.is_visible():
         pages.locator("summary").click()
         expect(pages.locator("li").first).to_be_visible()
+
+
+def test_returning_to_search_results_restores_the_view(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator('#btn-place-finder').click()
+    page.locator('#finder-query').fill('Eastmere')
+    result = page.locator('#finder-results .finder-place').filter(has_text='Eastmere').first
+    expect(result).to_be_visible(timeout=30000)
+    before = page.evaluate('mapInteractionsDomain.captureCamera()')
+    result.locator('[data-place-action=map]').click()
+    expect(page.locator('#map-focus-status')).to_be_visible()
+    page.locator('#finder-return').click()
+    expect(page.locator('#finder-query')).to_have_value('Eastmere')
+    expect(page.locator('#map-focus-status')).to_be_hidden()
+    page.keyboard.press('Escape')
+    assert page.evaluate('mapInteractionsDomain.captureCamera()') == pytest.approx(before, abs=.02)

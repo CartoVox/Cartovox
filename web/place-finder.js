@@ -18,7 +18,7 @@
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
-  function create({document: doc, state, fetch: request, escapeHtml: esc, model, focusMap, openDossier}) {
+  function create({document: doc, state, fetch: request, escapeHtml: esc, model, focusMap, openDossier, captureExtent, restoreExtent}) {
     const node = id => doc.getElementById(`finder-${id}`);
     const dialog = () => doc.getElementById('place-finder');
     const listeners = [];
@@ -225,7 +225,8 @@
     }
     function returnToResults() {
       if (!lastResult || world !== state.activeWorldId) return;
-      const {id, top, dialogTop} = lastResult;
+      const {id, top, dialogTop, extent} = lastResult;
+      if (extent) restoreExtent?.(extent);
       showReturn(false);
       dialog().showModal();
       syncButton();
@@ -372,7 +373,8 @@
         const button = event.target.closest('[data-place-action]');
         const row = button && entry(button.closest('[data-place-id]').dataset.placeId);
         if (!row || world !== state.activeWorldId) return;
-        lastResult = {id: row.id, top: node('results').scrollTop, dialogTop: dialog().scrollTop};
+        lastResult = {id: row.id, top: node('results').scrollTop, dialogTop: dialog().scrollTop,
+          extent: button.dataset.placeAction === 'map' ? captureExtent?.() : null};
         close();
         if (button.dataset.placeAction === 'map') {
           if (row.ring_id && globalThis.AtlasFlatWorldMap?.instance?.switchRing) {
