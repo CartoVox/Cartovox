@@ -1575,7 +1575,7 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "1.0 round 2, item 52 (19 November 2026): the Chronicle switch says what "
         "it shows rather than naming the model's persistent-consequence flag."),
     "btn-regions": (
-        "Regions", "Edit regions",
+        "Regions", "Names and boundaries",
         "UI audit 1.9 (26 November 2026): Regions named three things on the World "
         "map; the Geography tool says it edits them, beside Text and symbols' "
         "Region names."),
