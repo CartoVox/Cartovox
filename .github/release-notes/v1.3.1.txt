@@ -67,6 +67,9 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The isometric city stands on its real hills, with fields, hedgerows, woods and turquoise coasts painted like an illustrated map.
 - Castles and town walls stand taller in sandstone, with battlements and turreted keeps; roofs are more varied and lit by the sun.
 
+- City builder: a Showcase of four finished cities (Porto Lumen, Marrowford, Highcairn, Skelvik). Look them over from the Studios menu and open a copy to make your own.
+- City builder: About this city. Give your city a few lines of description; it is saved with the city and travels with its exports and shares.
+
 ## Fixes
 - Small dark squares no longer appear on paved squares on sloping ground in the isometric city.
 - Hovering a tool in the City Builder, Scene Studio, Tabletop or Empire Builder now shows what it does and its shortcut, in the same tooltip as the rest of the app.

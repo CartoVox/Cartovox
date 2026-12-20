@@ -95,7 +95,8 @@ export function lakeControls(ctx,values,change){
  const sand=ui.check(t('Sand banks'),!!values.sand,v=>change({sand:v}));
  sand.title=t('A sandy beach round the shore');
  const docks=ui.check(t('Allow docks'),!!values.docks,v=>change({docks:v}));
- docks.title=(values.liquid||'water')==='water'?t('Jetties on the shore nearest the town'):t('Only a lake of water has docks');
+ const holdsWater=(values.liquid||'water')==='water';
+ docks.title=holdsWater?t('Jetties on the shore nearest the town'):t('Only a lake of water has docks');
  docks.querySelector('input').disabled=(values.liquid||'water')!=='water';
  box.append(sand,docks);
  return box;
