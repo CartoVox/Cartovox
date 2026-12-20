@@ -172,6 +172,7 @@
       loadAppInfo();
     });
     context.addEventListener?.('atlas:interface-language-changed', () => {
+      syncRenderer();
       if (appInfo) renderAbout();
     });
 
@@ -664,7 +665,23 @@
       renderThemeList();
     }
 
+    function syncRenderer() {
+      const line = doc.getElementById('settings-map-renderer');
+      if (!line) return;
+      switch (context.AtlasMapGpu?.active()) {
+        case 'gpu': line.textContent = t('GPU · WebGL 2'); break;
+        case 'software': line.textContent = t('Picture · Software graphics in Auto'); break;
+        case 'off': line.textContent = t('Picture · GPU map is off'); break;
+        case 'slow': line.textContent = t('Picture · WebGL was too slow'); break;
+        case 'unavailable': line.textContent = t('Picture · WebGL or map data unavailable'); break;
+        case 'view': line.textContent = t('Picture · This view needs picture tiles'); break;
+        default: line.textContent = t('Open a map to see its renderer.'); break;
+      }
+    }
+    context.addEventListener?.('atlas:map-renderer', syncRenderer);
+
     function syncControls() {
+      syncRenderer();
       renderMiniatures();
       const prefs = controller.get();
       const set = (name, value) => {

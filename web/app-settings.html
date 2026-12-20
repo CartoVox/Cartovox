@@ -738,13 +738,14 @@
             </fieldset>
 
             <fieldset class="settings-field" id="settings-gpu-map">
-              <legend data-i18n="GPU World map">GPU World map</legend>
+              <legend data-i18n="GPU map rendering">GPU map rendering</legend>
               <div class="settings-options">
                 <label class="settings-option"><input type="radio" name="gpu-map" value="auto"><span data-i18n="Auto">Auto</span></label>
                 <label class="settings-option"><input type="radio" name="gpu-map" value="on"><span data-i18n="On">On</span></label>
                 <label class="settings-option"><input type="radio" name="gpu-map" value="off"><span data-i18n="Off">Off</span></label>
               </div>
-              <p class="settings-hint" data-keep-note data-i18n="Auto uses your graphics card for Natural relief. On also tries software WebGL. Slow devices and exports use picture tiles.">Auto uses your graphics card for Natural relief. On also tries software WebGL. Slow devices and exports use picture tiles.</p>
+              <p class="settings-hint" data-keep-note data-i18n="Auto uses fast graphics hardware. On also tries software rendering. Off uses pictures. Slow devices and exports always use pictures.">Auto uses fast graphics hardware. On also tries software rendering. Off uses pictures. Slow devices and exports always use pictures.</p>
+              <p class="settings-hint" data-keep-note id="settings-map-renderer" role="status"></p>
             </fieldset>
 
             <fieldset class="settings-field" id="settings-frame-rate">

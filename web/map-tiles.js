@@ -221,12 +221,14 @@
     const stopLater = id => (win?.clearTimeout || clearTimeout)(id);
     let progress = null;
     const gpu = win?.AtlasMapGpu?.create(context, () => {
-      if (!disposed && layer && context.currentMapView()?.id === 'relief') {
+      if (!disposed && layer && context.currentMapView()) {
         activeKey = '';
         render();
       }
     });
 
+    const report = why => win?.AtlasMapGpu?.report('world', why);
+    const resident = () => Boolean(group?.querySelector?.('.map-gpu-ground'));
     function progressNode() {
       const existing = node('map-tile-progress');
       if (existing) return existing;
@@ -296,6 +298,7 @@
 
     function clear() {
       gpu?.cancel();
+      report(context.currentMapView() ? 'view' : null);
       endProgress();
       showOnlyTiles(false);
       token++;
@@ -333,7 +336,7 @@
     }
 
     async function readTile(url, signal, revision, bundled) {
-      const addresses = bundled ? [url] : [url, `${url}&kind=geography`];
+      const addresses = bundled || url.endsWith('&kind=ink') ? [url] : [url, `${url}&kind=geography`];
       const responses = await Promise.all(addresses.map(address => context.fetch(address, { signal })));
       // Redirected to a newer revision: the entire batch must follow.
       const landed = responses.map(landedRevision).find(rev => rev && rev !== revision);
@@ -341,6 +344,7 @@
       if (responses.some(response => !response.ok)) throw Error('Map detail unavailable');
       const [raster, vectors] = responses;
       if (url.endsWith('&kind=ink')) return [null, await raster.json()];
+      if (url.endsWith('&kind=streams')) return [null, raster.status === 204 ? null : await raster.json()];
       if (!bundled) return Promise.all([raster.blob(), vectors.json()]);
       if (raster.status === 204) {
         return readTile(url.slice(0, -'&kind=bundle'.length), signal, revision, false);
@@ -602,7 +606,9 @@
       // with the tiles held on disk (the usual open), a QUICK_DPR pass first
       // made the opening sharp 0.4 s later.
       let levelDpr = dpr;
-      if (batch && dpr > QUICK_DPR && group && groupView === view.id
+      // The field grid is already resident at every zoom. Go directly
+      // to native DPR instead of a second ink pass after 250 ms.
+      if (batch && !resident() && dpr > QUICK_DPR && group && groupView === view.id
         && !(settledView === view.id && settledZoom === (state.mapZoom || 1))) {
         const lighter = visibleTiles({ ...choosing, dpr: QUICK_DPR });
         if (lighter && lighter.level < batch.level) { batch = lighter; levelDpr = QUICK_DPR; }
@@ -637,8 +643,7 @@
       if (layer.dataset.inkZoom !== String(state.mapZoom || 1)) ink(layer);
       const cap = view.resolution.tiles;
       const revision = revisionOf(view);
-      const fieldKey = cap.endpoint + ':' + revision;
-      const useGpu = gpu?.enabled(view, projectionId, fieldKey);
+      const fieldKey = cap.endpoint + ':' + view.id + ':' + revision;
       const camera = movedCamera;
       const imageSource = image.currentSrc;
       const canCover = () => fullFit && camera === movedCamera && state.mapZoom === 1
@@ -653,10 +658,11 @@
       }
       params.set('view', view.id); params.set('rev', revision);
       params.set('projection', projectionId);
+      const useGpu = gpu?.enabled(view, projectionId, fieldKey, params);
       const addresses = within => within.tiles.map(tile => {
         const next = new URLSearchParams(params); next.set('level', within.level);
         next.set('x', tile.x); next.set('y', tile.y);
-        if (cap.bundle) next.set('kind', useGpu ? 'ink' : 'bundle');
+        if (cap.bundle || useGpu) next.set('kind', useGpu ? 'ink' : 'bundle');
         return `${cap.endpoint}?${next}`;
       });
       const urls = addresses(batch);
@@ -707,7 +713,15 @@
       }
       const coarseUrls = coarse ? addresses(coarse) : [];
       // Requests this view still wants run on; the rest are let go.
-      release(new Set([...urls, ...coarseUrls]));
+      const streams = level => {
+        if (!useGpu || projectionId !== 'equal-earth' || level > 4 || level > cap.max_level) return null;
+        const query = new URLSearchParams(params);
+        query.set('level', level);
+        query.set('kind', 'streams');
+        return `${cap.endpoint}?${query}`;
+      };
+      const streamUrl = streams(batch.level);
+      release(new Set([...urls, ...coarseUrls, streamUrl]));
       // Tiles are shown as they come, over what is on screen, except for a
       // curved map's whole fit, which replaces the preview only complete
       // (two coverings of the limb's edge pixels draw a darker rim).
@@ -760,7 +774,7 @@
         ...batch.tiles.map((tile, index) => ({ tile, url: urls[index], index, target: ready, main: true }))
           .sort((a, b) => distance(a.tile) - distance(b.tile)),
       ];
-      let next = 0, stopped = false;
+      let next = 0, stopped = false, ground, courses;
       const nodes = new Array(batch.tiles.length);
       const live = () => mine === token && !stopped;
       // One failed request is asked for again once before the batch fails.
@@ -779,7 +793,9 @@
           const job = jobs[next++];
           let entry;
           try {
-            entry = await fetchTile(job.url);
+            if (courses || (ground && !ground.ink)) {
+              entry = {url:null, geography:courses?.[`${job.tile.x},${job.tile.y}`] || {}};
+            } else entry = await fetchTile(job.url);
           } catch (error) {
             // The coarser stand-in is a courtesy: the view goes without it.
             if (!job.main) continue;
@@ -798,8 +814,12 @@
       try {
         // Upload native fields once per revision. Never publish river
         // ink alone, or mix picture and field tiles across one batch.
-        const nativeWidth = useGpu && await gpu.prepare(cap.endpoint, revision);
+        ground = useGpu && await gpu.prepare(cap.endpoint, revision, view.id);
         if (!live()) return true;
+        if (streamUrl && ground.ink === 'streams') {
+          courses = (await drawing(streamUrl, revision, true)).geography;
+          if (!live()) return true;
+        }
         // Bundles use a single connection. Keep the browser's six HTTP/1
         // slots busy while the server bounds native drawing independently.
         const workers = Math.min(cap.bundle ? 6 : 4, jobs.length);
@@ -809,7 +829,7 @@
           return true;
         }
         endProgress(mine);
-        if (useGpu) ready.appendChild(gpu.draw(batch, projectionId, nativeWidth, fitted, dpr));
+        if (useGpu) ready.appendChild(gpu.draw(batch, projectionId, ground.width, fitted, dpr));
         ready.append(...nodes.map(tile => tile.node));
         if (nodes.some(tile => tile.flow.length)) ready.appendChild(weatherInk(batch, nodes));
         // Drawn while they loaded, perhaps at a zoom that has since moved on.
@@ -817,6 +837,7 @@
         ink(ready);
         // The complete batch is the view: the ground it covered goes.
         layer.replaceChildren(ready);
+        report(useGpu ? 'gpu' : gpu?.outcome(fieldKey) || 'view');
         layerUp();
         partial = null; interim = null; building = null;
         if (view.id === 'civilization') {
@@ -843,7 +864,8 @@
           // screen, and whether class edges were drawn between cells.
           cellPixels: columns > 0 ? fitted.width / columns : null,
           zoom: state.mapZoom || 1, shownZoom: state.mapZoom || 1,
-          classEdges: urls.map(url => cache.get(url)?.geography?.class_edges).find(Boolean) || null };
+          classEdges: useGpu ? view.id === 'biomes' :
+            urls.map(url => cache.get(url)?.geography?.class_edges).find(Boolean) || null };
         state.mapDetailPending = false;
         if (camera === movedCamera) announceNativeDrawing(view.id, batch.zoom);
         if (view.id === 'civilization' && doc.defaultView?.CustomEvent) {
@@ -854,7 +876,17 @@
         context.updateResolutionBadge(view);
         context.updateDrawingActions(view, { url: context.mapViewUrl(view), original: true,
           scale: context.originalScale(view) });
-        trim(new Set(urls));
+        trim(new Set([...urls, streamUrl]));
+        // The native grid is already resident. Only the courses can change
+        // at 2×. Fetch that one bounded neighbouring level while idle.
+        const ahead = courses && batch.zoom === 1 && streams(batch.level + 1);
+        if (ahead && !cache.has(ahead) && !win.navigator?.connection?.saveData) {
+          const prefetch = () => {
+            if (live() && !doc.hidden) drawing(ahead, revision, true).catch(() => {});
+          };
+          if (win.requestIdleCallback) win.requestIdleCallback(prefetch, {timeout:150});
+          else later(prefetch, 50);
+        }
         // The camera can move while this group decodes. Replan against the
         // published group: the same key reuses its complete coverage and
         // announces the current camera, while new coverage is fetched.
@@ -874,7 +906,7 @@
           return render(view);
         }
         if (useGpu) {
-          gpu.reject(fieldKey);
+          gpu.reject(fieldKey, error);
           return render(view);
         }
         // The tiles already on screen stay: they are whole, laid on the
@@ -921,7 +953,7 @@
       settledZoom = state.mapZoom || 1; settledView = groupView || '';
     }
 
-    return Object.freeze({ eligible, render, clear, dispose, refineWanted, settle });
+    return Object.freeze({ eligible, render, clear, dispose, refineWanted, settle, resident });
   }
   return { create, visibleTiles, fullFitCoverage, CACHE_BYTES, QUICK_DPR };
 }));

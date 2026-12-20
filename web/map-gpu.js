@@ -1,4 +1,4 @@
-/* Natural relief, in native world cells. One GL context for the lifetime of
+/* Relief and biomes, in native world cells. One GL context for the lifetime of
    the tile layer. One draw per settled batch. Between draws the map's normal
    transform moves the canvas and the SVG rivers together. */
 (function attach(root) {
@@ -12,15 +12,94 @@
     gl_Position = vec4(p*2.-1., 0., 1.);
   }`;
 
+  // Shared by the whole globe and already projected closer-map blocks.
+  const palette = `
+  uniform vec4 land[10], sea[8], warm[4];
+  uniform vec3 hollow;
+  uniform float bands, seaLight, minDepth;
+  uniform int look;
+  const int CLASSIC=1, GRAPHICAL=2, SATELLITE=3, ATLAS=4, BIOMES=5;
+
+  vec3 tint(float z, bool dry) {
+    if (dry && z<0.) return hollow;
+    vec3 rgb=dry?land[0].rgb:sea[0].rgb;
+    for(int i=1;i<10;++i) {
+      if (!dry && i>=8) break;
+      vec4 a=dry?land[i-1]:sea[min(7,i-1)], b=dry?land[i]:sea[min(7,i)];
+      if(z>=b.w) { rgb=b.rgb; continue; }
+      float t=clamp((z-a.w)/(b.w-a.w),0.,1.);
+      if (bands>0.) t=(floor(t*bands)+.5)/bands;
+      if (dry && look==ATLAS) t-=.7*sin(6.2831853*t)/6.2831853;
+      return mix(a.rgb,b.rgb,t);
+    }
+    return rgb;
+  }
+
+  float depthColour(float depth) {
+    if (bands>0.) return max(.001,depth);
+    if (seaLight==0.) return minDepth;
+    if (minDepth>0.) return max(minDepth,depth);
+    float shelf=mix(105.,205.,min(depth/100.,1.));
+    return mix(shelf,max(750.,depth),smoothstep(100.,260.,depth));
+  }
+
+  vec3 photograph(vec4 cover, float z, bool dry, bool lake, float light) {
+    vec3 rgb=cover.rgb*255.;
+    if(!dry) {
+      vec3 sandbar=warm[0].rgb;
+      for(int i=1;i<4;i++) {
+        vec4 a=warm[i-1], b=warm[i];
+        sandbar=mix(sandbar,b.rgb,clamp((z-a.w)/(b.w-a.w),0.,1.));
+      }
+      rgb=mix(tint(z,false),sandbar,clamp(1.+z/80.,0.,1.)*cover.a);
+    }
+    rgb*=1.+(dry?.62:.30)*clamp(light-.6691306,-.7,.4);
+    if(lake) rgb=vec3(28,58,72)*(.92+.12*light);
+    return mix(rgb,vec3(168,186,210),.035);
+  }
+
+  // Shaded atlas: indigo valleys, warm sun, bare rock and cliff, the
+  // sea floor's own light. aux = valley, deep light, rock, cliff.
+  vec3 atlasLight(vec3 rgb, bool dry, float z, float lit, vec4 aux, vec2 shore) {
+    if(dry) {
+      vec3 indigo=vec3(30,40,78);
+      rgb*=clamp(1.+1.3*lit,.45,1.4);
+      rgb+=vec3(24,17,3)*clamp(lit,0.,.45);
+      rgb=mix(rgb,indigo,.46*pow(clamp((-lit-.03)/.5,0.,1.),1.1));
+      rgb=mix(rgb,indigo,aux.x*.32*smoothstep(300.,1200.,z));
+      float b=clamp(1.+1.2*lit,.45,1.35);
+      rgb=mix(rgb,vec3(104,96,90)*b,aux.z);
+      rgb=mix(rgb,vec3(78,72,72)*b,.68*aux.w);
+      return mix(rgb,vec3(22,56,74),shore.y*(.55+.24*aux.w));
+    }
+    rgb*=1.+.22*seaLight*clamp(lit,-1.,1.);
+    rgb*=clamp(1.+.34*aux.y,.78,1.18);
+    rgb=mix(rgb,vec3(18,44,78),clamp(-aux.y*.65,0.,.3));
+    return mix(rgb,min(sea[7].rgb*1.1,vec3(248)),seaLight==0.?0.:shore.x);
+  }`;
+
+  function colours(gl, location, meta) {
+    const modes = { classic:1, graphical:2, satellite:3, shaded_atlas:4, biomes:5 };
+    gl.uniform1i(location('look'), modes[meta.style] || 0);
+    gl.uniform1f(location('bands'), meta.bands || 0);
+    gl.uniform1f(location('seaLight'), meta.seaLight);
+    gl.uniform1f(location('minDepth'), meta.floor);
+    gl.uniform3fv(location('hollow'), meta.hollow);
+    for (const name of ['land', 'sea', 'warm']) {
+      if (meta[name]) gl.uniform4fv(location(name), meta[name].flat());
+    }
+  }
+
   const fragment = `#version 300 es
   precision highp float;
   precision highp int;
   precision highp sampler2D;
   in vec2 corner;
   out vec4 pixel;
-  uniform sampler2D heights, signs, wash;
-  uniform vec4 frame, land[10], sea[8], suns[4], ice, built;
-  uniform vec3 hollow, sand[7];
+  ${palette}
+  uniform sampler2D heights, signs, wash, coverField;
+  uniform vec4 frame, suns[4], ice, built;
+  uniform vec3 sand[7];
   uniform vec2 extent, cells;
   uniform float scale, exaggeration, radius;
   uniform bool curved;
@@ -127,14 +206,26 @@
     vec4 h=texture(heights,uv)*255.;
     return h.xz*256.+h.yw-32768.;
   }
-  vec3 tint(float z, bool dry) {
-    vec3 rgb=dry?land[0].rgb:sea[0].rgb;
-    for(int i=1;i<10;++i) {
-      if (!dry && i>=8) break;
-      vec4 a=dry?land[i-1]:sea[min(7,i-1)], b=dry?land[i]:sea[min(7,i)];
-      rgb=mix(rgb,b.rgb,clamp((z-a.w)/(b.w-a.w),0.,1.));
+  // Class votes, not interpolated RGB. The winning class must come
+  // from this side of the drawn shore, including across longitude zero.
+  vec3 biome(vec2 cell, bool dry) {
+    vec2 p=floor(cell), f=fract(cell);
+    vec4 weight=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);
+    vec4 ids;
+    vec2 at[4];
+    for(int i=0;i<4;i++) {
+      at[i]=(p+vec2(i%2,i/2)+.5)/cells;
+      ids[i]=round(texture(wash,at[i]).b*255.);
+      if((texture(signs,at[i]).r*255.>128.)!=dry) weight[i]=0.;
     }
-    return rgb;
+    vec2 sampleAt=(floor(cell+.5)+.5)/cells;
+    float best=0.;
+    for(int i=0;i<4;i++) {
+      if(weight[i]<=0.) continue;
+      float votes=dot(weight,vec4(equal(ids,vec4(ids[i]))));
+      if(votes>best) { best=votes; sampleAt=at[i]; }
+    }
+    return texture(coverField,sampleAt).rgb*255.;
   }
   void main() {
     vec2 uv=project(frame.xy+corner*frame.zw);
@@ -181,35 +272,205 @@
     float shelf=mix(105.,205.,min(depth/100.,1.));
     float halfWidth=max(1.,fwidth(baseSea));
     float seaDepth=mix(max(750.,depth),shelf,clamp(.5+(baseSea+180.)/halfWidth,0.,1.));
+    if (bands>0. || minDepth>0.) seaDepth=depthColour(depth);
     vec4 mask=texture(wash,uv);
     vec2 ids=texelFetch(wash,ivec2(clamp(floor(vec2(fract(uv.x),uv.y)*cells),vec2(0.),cells-1.)),0).ba;
     int flags=int(round(ids.y*255.)), material=flags&63;
     vec3 rgb=tint(dry?max(z.x,0.):-seaDepth,dry);
     if(dry && (flags&128)!=0) rgb=hollow;
-    if(dry && material>0 && material<=7) rgb=mix(rgb,sand[material-1],.72);
+    if(bands==0. && dry && material>0 && material<=7) rgb=mix(rgb,sand[material-1],.72);
     if(dry && round(ids.x*255.)==built.w) rgb=built.rgb;
     rgb=mix(rgb,ice.rgb,ice.w*(dry?smoothstep(0.,1.,mask.g):mask.g));
-    rgb*=1.+.035*tanh((dry?grain.x:.3*grain.y)/250.);
+
     // world/relief_light.hillshade and apply, including the sky/valley term.
     vec3 normal=normalize(vec3(vec2(-1.,1.)*slopes*exaggeration,1.));
     float shade=-suns[0].z-mask.r;
     for(int i=0;i<4;++i) shade+=suns[i].w*max(0.,dot(normal,suns[i].xyz));
-    float k=dry?.8:.24;
-    rgb*=1.+shade*k;
-    rgb+=k/.8*(vec3(-10,0,12)*clamp(-shade,0.,.6)+vec3(15,10,2)*clamp(shade,0.,.4));
-    if(dry && (flags&64)!=0) rgb=vec3(226,222,208);
-    if(lake>0.) rgb=sea[5].rgb;
     float shore=abs(coast)/max(.001,length(vec2(dFdx(coast),dFdy(coast))));
     float rim=abs(lake)/max(.001,length(vec2(dFdx(lake),dFdy(lake))));
-    rgb=mix(rgb,vec3(54,74,57),clamp(.85-shore,0.,.7));
-    rgb=mix(rgb,vec3(71,122,136),clamp(.825-rim,0.,.65));
+    vec4 cover=texture(coverField,uv);
+    if(look==CLASSIC) {
+      rgb*=dry?.942:.8+.30*mix(.7,.66913,seaLight);
+      if(!dry && minDepth==0. && depth<260.) rgb=mix(rgb,vec3(110,168,190),.15);
+    }
+    if(look==GRAPHICAL && dry) {
+      float high=clamp((z.x-850.)/3600.,0.,1.);
+      float rough=clamp(abs(z.x-(a.x+b.x+c.x+d.x)*.25)/1400.,0.,1.);
+      rgb=mix(rgb,biome(cell,dry),clamp(.72-.34*high-.3*rough,.18,.72));
+      rgb=mix(rgb,vec3(19,64,37),.24*cover.a*(1.-.55*high));
+    }
+    if(look==BIOMES) {
+      rgb=biome(cell,dry)*.968;
+    }
+    if(look==SATELLITE) {
+      rgb=photograph(cover,dry?z.x:z.y,dry,lake>0.,.66913+shade);
+      if(!dry) rgb=mix(rgb,vec3(222,230,235),mask.g);
+      if(dry) rgb*=1.+.028*n;
+    }
+    if(look==ATLAS) {
+      vec2 slope=(cover.zw*255.-128.)/512.;
+      vec3 norm=normalize(vec3(vec2(-1.,1.)*slope*exaggeration,1.));
+      float lit=dot(norm-vec3(0,0,1),vec3(-.3897,.5513,.6227));
+      float rock=smoothstep(.25,.9,length(slope)*exaggeration);
+      rgb=atlasLight(rgb,dry,z.x,lit,vec4(cover.x,2.*cover.y-1.,rock,rock*max(0.,1.-shore/3.)),
+                     vec2(.75*max(0.,1.-shore/3.),0.));
+    }
+    if(look!=ATLAS && look!=SATELLITE) {
+      if(bands==0. && look!=CLASSIC && look!=BIOMES)
+        rgb*=1.+.035*tanh((dry?grain.x:seaLight*.3*grain.y)/250.);
+      float k=dry?.8:.24*seaLight;
+      rgb*=1.+shade*k;
+      rgb+=k/.8*(vec3(-10,0,12)*clamp(-shade,0.,.6)+vec3(15,10,2)*clamp(shade,0.,.4));
+    }
+    if(dry && (flags&64)!=0) rgb=vec3(226,222,208);
+    if(look!=SATELLITE) {
+      if(lake>0.) {
+        rgb=tint(bands>0.?-100.:(look==GRAPHICAL?-600.:-200.),false);
+        if(look==CLASSIC) rgb=vec3(66,122,182);
+        if(look==BIOMES) rgb=vec3(65,120,176);
+      }
+      vec3 edge=look==BIOMES?vec3(179,189,178):(look==ATLAS?vec3(22,56,74):vec3(54,74,57));
+      rgb=mix(rgb,edge,clamp((look==BIOMES?1.075:.85)-shore,0.,look==BIOMES?1.:.7));
+      rgb=mix(rgb,vec3(71,122,136),clamp(.825-rim,0.,.65));
+    }
     float alpha=curved?clamp(.5+(.5-abs(uv.x-.5))/max(fwidth(uv.x),1e-7),0.,1.):1.;
     pixel=vec4(rgb/255.,alpha);
   }`;
 
-  function compile(gl) {
+  // Projected fields already contain light sampled with their geometry's
+  // halo. Point reads here keep tiles and their picture stand-ins aligned.
+  const localFragment = `#version 300 es
+  precision highp float;
+  precision highp int;
+  precision highp sampler2D;
+  in vec2 corner;
+  out vec4 pixel;
+  uniform sampler2D ground, extra, edges;
+  ${palette}
+  void main() {
+    vec4 v=texture(ground,corner);
+    int flags=int(round(v.a*255.));
+    bool dry=(flags&1)!=0;
+    float z=round(v.r*255.)*256.+round(v.g*255.)-32768.;
+    float shade=v.b;
+    vec3 rgb=tint(dry?z:-depthColour(max(0.,-z)),dry);
+    if(look==SATELLITE) {
+      rgb=photograph(texture(extra,corner),z,dry,(flags&4)!=0,shade);
+    } else if(look==ATLAS) {
+      vec4 aux=texture(extra,corner);
+      aux.y=2.*aux.y-1.;
+      rgb=atlasLight(rgb,dry,z,2.*shade-1.,aux,texture(edges,corner).rg);
+    } else {
+      rgb*=dry?.62+.5*shade:.85+.25*mix(.75,shade,seaLight);
+    }
+    pixel=vec4(rgb/255.,(flags&2)==0?1.:0.);
+  }`;
+
+  // A closer map owns one context. Snapshot the rendered tile into its
+  // regular bitmap cache so panning, comparison, overdraw and eviction
+  // keep using the same compositor as the PNG renderer.
+  function local(doc) {
+    let gl, canvas, program, slow, software, samples = 0;
+    const textures = [];
+    const location = name => gl.getUniformLocation(program, name);
+
+    function start() {
+      if (gl) return;
+      canvas = doc.createElement('canvas');
+      canvas.width = canvas.height = 512;
+      gl = canvas.getContext('webgl2', options);
+      if (!gl) throw Error('WebGL2');
+      software = softwareRenderer(gl);
+      if (software && preference() === 'auto') throw Error('Software renderer');
+      program = compile(gl, localFragment);
+      gl.disable(gl.DITHER);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    }
+
+    function enabled() {
+      if (slow || preference() === 'off' || typeof DecompressionStream !== 'function'
+          || typeof root.createImageBitmap !== 'function') return false;
+      try { start(); return true; }
+      catch (error) { reject(error); return false; }
+    }
+
+    function paint({ meta, bytes }) {
+      if (slow || !meta.sampled || meta.w !== 512 || meta.h !== 512) throw Error('Projected field dimensions');
+      start();
+      const startMs = performance.now();
+      colours(gl, location, meta);
+      let offset = 0;
+      for (const [i, name] of ['ground', 'extra', 'edges'].entries()) {
+        if (offset >= bytes.length) break;
+        gl.activeTexture(gl.TEXTURE0+i);
+        if (!textures[i]) {
+          textures[i] = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, textures[i]);
+          gl.texStorage2D(gl.TEXTURE_2D, 1, i === 2 ? gl.RG8 : gl.RGBA8, 512, 512);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.uniform1i(location(name), i);
+        }
+        offset = uploadPlane(gl, bytes, offset, 0, 0, 512, 512, i === 2 ? 2 : 4);
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (samples++ < 3) {
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        if (samples > 1 && performance.now() - startMs > (software ? 20 : 40)) throw Error('Slow WebGL drawing');
+      }
+      if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw Error('Unavailable WebGL');
+      return root.createImageBitmap(canvas);
+    }
+
+    function dispose() {
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      gl = canvas = program = null;
+      textures.length = 0;
+    }
+    function reject(error) {
+      slow = reason(error);
+      dispose();
+    }
+    return {enabled, paint, reject, dispose, reason: () => slow};
+  }
+
+  const options = { antialias:false, depth:false, stencil:false,
+    preserveDrawingBuffer:true, premultipliedAlpha:false };
+
+  function softwareRenderer(gl) {
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    return /swiftshader|llvmpipe|softpipe|software|basic render|lavapipe/i.test(renderer);
+  }
+
+  function uploadPlane(gl, bytes, offset, x, y, w, h, channels) {
+    const size = w*h, pixels = new Uint8Array(size*channels);
+    for (let channel = 0; channel < channels; channel++) {
+      for (let i = 0; i < size; ++i) pixels[channels*i+channel] = bytes[offset+i];
+      offset += size;
+    }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, channels === 2 ? gl.RG : gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    return offset;
+  }
+
+  function reason(error) {
+    if (error?.message === 'Software renderer') return 'software';
+    if (error?.message?.startsWith('Slow ')) return 'slow';
+    if (error?.message === 'Unavailable field tile') return 'view';
+    return 'unavailable';
+  }
+
+  const status = { world:null, closer:null };
+  function report(target, value) {
+    if (status[target] === value) return;
+    status[target] = value;
+    root.dispatchEvent(new CustomEvent('atlas:map-renderer'));
+  }
+  const active = () => status.closer || status.world || 'idle';
+
+  function compile(gl, sourceCode = fragment) {
     const program = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, sourceCode]]) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
@@ -226,19 +487,20 @@
 
   async function read(response, x, y, revision) {
     const moved = new URL(response.url).searchParams.get('rev');
-    if (moved && moved !== revision) throw Object.assign(Error(), { revision: moved });
+    if (revision && moved && moved !== revision) throw Object.assign(Error(), { revision: moved });
     if (!response.ok || response.status === 204) throw Error('Unavailable field tile');
     const blob = await response.blob();
     const end = 4 + new DataView(await blob.slice(0, 4).arrayBuffer()).getUint32(0);
     if (end >= blob.size || end > 16384) throw Error('Field header');
     const meta = JSON.parse(await blob.slice(4, end).text());
     const { w, h } = meta;
-    if (meta.version !== 2 || meta.x !== x || meta.y !== y || !(w > 0 && w <= 512 && h > 0 && h <= 512)) {
+    if (meta.version !== 3 || (x != null && meta.x !== x) || (y != null && meta.y !== y)
+        || !(meta.sampled ? [4, 8, 10] : [10, 14]).includes(meta.planes) || !(w > 0 && w <= 512 && h > 0 && h <= 512)) {
       throw Error('Field dimensions');
     }
     const stream = blob.slice(end).stream().pipeThrough(new DecompressionStream('deflate'));
     const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-    if (bytes.length !== 10 * w * h) throw Error('Incomplete field block');
+    if (bytes.length !== meta.planes * w * h) throw Error('Incomplete field block');
     return { meta, bytes };
   }
 
@@ -246,17 +508,20 @@
 
   function create(context, refresh) {
     const doc = context.document;
-    let mode = preference(), gl, canvas, program, renderer, software, measured = false;
+    let mode = preference(), gl, canvas, program, failure, software, measured = false;
     let pending, failed = false, loaded = '', last, textures = [], locations = {};
     const location = key => locations[key] || (locations[key] = gl.getUniformLocation(program, key));
 
-    function enabled(view, projection, key) {
+    function enabled(view, projection, key, params) {
       const look = context.state.mapPresentation;
+      // The key sends an explicit list even when every biome is present.
+      const selected = new Set(params.get('include')?.split(','));
+      const allClasses = !params.has('include') || view.dynamic?.categories?.every(c => selected.has(c.key));
       return !failed && mode !== 'off' && typeof DecompressionStream === 'function'
-        && view.id === 'relief' && !view.flat && view.resolution.tiles.bundle
+        && !view.flat && ((view.id === 'relief' && view.resolution.tiles.bundle)
+          || (view.id === 'biomes' && allClasses && params.get('rivers') !== '0'
+            && params.get('lakes') !== '0' && params.get('graticule') !== '1'))
         && (projection === 'equal-earth' || projection === 'equirectangular')
-        && (!look?.map_style || look.map_style === 'natural')
-        && (!look?.shallows || look.shallows === 'glow')
         && (!look?.planet_palette || look.planet_palette === 'earth')
         && key !== rejected;
     }
@@ -266,13 +531,10 @@
       if (gl) return;
       canvas = doc.createElement('canvas');
       canvas.className = 'map-gpu-ground';
-      gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false,
-        preserveDrawingBuffer: true, premultipliedAlpha: false });
+      gl = canvas.getContext('webgl2', options);
       if (!gl) throw Error('No WebGL2 context');
       canvas.addEventListener('webglcontextlost', lost);
-      const debug = gl.getExtension('WEBGL_debug_renderer_info');
-      renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-      software = /swiftshader|llvmpipe|softpipe|software|basic render|lavapipe/i.test(renderer);
+      software = softwareRenderer(gl);
       if (software && mode === 'auto') throw Error('Software renderer');
       program = compile(gl);
       gl.disable(gl.DITHER);
@@ -283,7 +545,10 @@
       if (meta.block !== 512 || !(width > 0 && width <= 4096 && height > 0 && height <= 2048)
           || Math.max(width, height) > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw Error('Texture size');
       for (const texture of textures) gl.deleteTexture(texture);
-      textures = ['heights', 'signs', 'wash'].map((name, unit) => {
+      const names = ['heights', 'signs', 'wash'];
+      if (meta.planes === 14) names.push('coverField');
+      else gl.uniform1i(location('coverField'), 0);
+      textures = names.map((name, unit) => {
         const texture = gl.createTexture();
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -295,8 +560,9 @@
         gl.uniform1i(location(name), unit);
         return texture;
       });
-      for (const name of ['suns', 'land', 'sea', 'ice', 'built']) gl.uniform4fv(location(name), meta[name].flat());
-      for (const name of ['hollow', 'sand']) gl.uniform3fv(location(name), meta[name].flat());
+      colours(gl, location, meta);
+      for (const name of ['suns', 'ice', 'built']) gl.uniform4fv(location(name), meta[name].flat());
+      gl.uniform3fv(location('sand'), meta.sand.flat());
       gl.uniform2fv(location('extent'), meta.extent);
       gl.uniform2f(location('cells'), width, height);
       gl.uniform1f(location('exaggeration'), meta.exaggeration);
@@ -305,17 +571,11 @@
 
     function upload({ meta, bytes }) {
       const { x, y, w, h } = meta;
-      const size = w*h, pixels = new Uint8Array(size*4);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      let start = 0;
-      for (let plane = 0; plane < 3; plane++) {
-        const channels = plane === 1 ? 2 : 4;
-        for (let channel = 0; channel < channels; channel++) {
-          for (let i=0; i<size; ++i) pixels[channels*i+channel] = bytes[start+i];
-          start += size;
-        }
+      let offset = 0;
+      for (let plane = 0; plane < textures.length; plane++) {
         gl.activeTexture(gl.TEXTURE0 + plane);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, x*512, y*512, w, h, channels === 2 ? gl.RG : gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        offset = uploadPlane(gl, bytes, offset, x*512, y*512, w, h, plane === 1 ? 2 : 4);
       }
     }
 
@@ -350,23 +610,44 @@
       if (ms > (software ? 20 : 40)) throw Error('Slow WebGL drawing');
     }
 
-    async function load(endpoint, revision, signal) {
+    // The return from Biomes to Relief should not fetch the same native
+    // blocks twice. Hold one small grid per view, at most 24 MiB in all.
+    const grids = new Map();
+    async function load(endpoint, revision, signal, view) {
+      const held = grids.get(view);
+      const retained = [];
       const get = async (x, y) => {
-        const url = endpoint + '?' + new URLSearchParams({ view: 'relief', rev: revision, kind: 'fields', x, y });
+        if (held?.endpoint === endpoint && held.revision === revision) {
+          return held.blocks.get(`${x},${y}`);
+        }
+        const url = endpoint + '?' + new URLSearchParams({ view, rev: revision, kind: 'fields', format: 3, x, y });
         const tile = await read(await context.fetch(url, { signal }), x, y, revision);
         if (signal.aborted) throw Error('Replaced');
         return tile;
       };
       const first = await get(0, 0);
       allocate(first.meta);
-      upload(first);
-      const { width, height } = first.meta;
+      const { width, height, planes } = first.meta;
+      function send(tile) {
+        if (tile.meta.planes !== planes) throw Error('Inconsistent field block');
+        if (width*height*planes <= 12*1024*1024) retained.push([`${tile.meta.x},${tile.meta.y}`, tile]);
+        upload(tile);
+      }
+      send(first);
       const blocks = [];
       for (let y = 0; y*512 < height; y++) {
         for (let x = 0; x*512 < width; x++) if (x || y) blocks.push([x, y]);
       }
       async function worker() {
-        while (blocks.length && !signal.aborted) upload(await get(...blocks.pop()));
+        while (blocks.length && !signal.aborted) {
+          const tile = await get(...blocks.pop());
+          // Let a pending input/layout run between uploads on a large
+          // world. A blocked idle queue must never stall the opening.
+          if (root.requestIdleCallback && width > 2048) {
+            await new Promise(done => root.requestIdleCallback(done, {timeout: 24}));
+          }
+          if (!signal.aborted) send(tile);
+        }
       }
       await Promise.all(Array.from({ length: Math.min(4, blocks.length) }, worker));
       if (signal.aborted) throw Error('Replaced');
@@ -375,21 +656,23 @@
         catch (error) { failed = true; throw error; }
       }
       if (gl.getError() !== gl.NO_ERROR) throw Error('Texture upload failed');
-      return width;
+      if (retained.length) grids.set(view, {endpoint, revision, blocks:new Map(retained)});
+      else grids.delete(view);
+      return {width, ink: first.meta.ink};
     }
 
-    function prepare(endpoint, revision) {
-      const key = endpoint + ':' + revision;
+    function prepare(endpoint, revision, view) {
+      const key = endpoint + ':' + view + ':' + revision;
       if (pending?.key === key) return pending.promise;
       cancel();
       loaded = '';
       try { init(); }
       catch (error) { failed = true; throw error; }
       const controller = new AbortController();
-      pending = { key, controller, promise: load(endpoint, revision, controller.signal)
-        .then(width => {
+      pending = { key, controller, promise: load(endpoint, revision, controller.signal, view)
+        .then(ground => {
           if (!controller.signal.aborted) loaded = key;
-          return width;
+          return ground;
         }) };
       return pending.promise;
     }
@@ -433,14 +716,17 @@
       if (canvas) canvas.removeEventListener('webglcontextlost', lost);
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
       gl = canvas = program = null;
+      grids.clear();
       textures = []; locations = {}; measured = false;
     }
-    function reject(key) {
+    function reject(key, error) {
+      failure = reason(error);
       if (gl?.isContextLost()) failed = true;
       rejected = key;
       reset();
     }
     function lost() {
+      failure = 'unavailable';
       failed = true;
       reset();
       refresh();
@@ -449,21 +735,30 @@
       if (last && !doc.hidden && canvas?.isConnected) paint(last);
     }
     function changed() {
-      if (preference() === mode) return;
+      // A closer map handles its own preference. Starting a second full
+      // drawing underneath it can occupy all HTTP slots on the first zoom.
+      if (preference() === mode || root.AtlasContinentMaps?.instance?.isOpen()) return;
       mode = preference();
-      failed = false; rejected = '';
+      failed = false; rejected = ''; failure = null;
       reset();
       refresh();
     }
+    doc.addEventListener('cartovox:own-map', changed);
     doc.addEventListener('visibilitychange', visibility);
     root.addEventListener('atlas:preferences-changed', changed);
     function dispose() {
+      doc.removeEventListener('cartovox:own-map', changed);
       doc.removeEventListener('visibilitychange', visibility);
       root.removeEventListener('atlas:preferences-changed', changed);
       reset();
     }
-    return { enabled, prepare, draw, reject, cancel, dispose };
+    function outcome(key) {
+      if (mode === 'off') return 'off';
+      if (failed || key === rejected) return failure;
+      return 'view';
+    }
+    return { enabled, prepare, draw, reject, cancel, dispose, outcome };
   }
 
-  root.AtlasMapGpu = Object.freeze({ create });
+  root.AtlasMapGpu = Object.freeze({ create, local, read, active, report, preference });
 }(globalThis));

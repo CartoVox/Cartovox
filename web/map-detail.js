@@ -693,7 +693,7 @@
         const now = Date.now();
         movedAt = now;
         if (!autoSince || autoZoom !== state.mapZoom) { autoSince = now; autoZoom = state.mapZoom; }
-        const wait = Math.max(0, Math.min(ZOOM_REST_MS, autoSince + PAN_REFRESH_MS - now));
+        const wait = Math.max(0, Math.min(tiles?.resident?.() ? 44 : ZOOM_REST_MS, autoSince + PAN_REFRESH_MS - now));
         state.mapDetailDebounceTimer = setTimeoutFn(() => {
           state.mapDetailDebounceTimer = null;
           autoSince = 0;

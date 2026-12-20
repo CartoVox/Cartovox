@@ -964,6 +964,8 @@
     let busy = false;
     // The open continent, or null.
     let open = null;
+    let reliefRenderer = null;
+    let gpuMode = win.atlasAppSettings?.get()?.workspace?.gpuMap || 'auto';
     // The closer map's frame, where its names sit, and the Biomes sliders.
     // A reset clears the look. The last view and a Library jump last only
     // for this window.
@@ -3670,6 +3672,9 @@
       const wasHome = open.home;
       open.firstGround?.();
       dropTiles(open);
+      reliefRenderer?.dispose();
+      reliefRenderer = null;
+      win.AtlasMapGpu?.report('closer', null);
       open = null;
       // The shell's toggles say the World map's states again, and the
       // resolution line stands where the World map has it.
@@ -3971,7 +3976,8 @@
       // until it comes, so the canopy fades without the map going blank.
       const canopy = place.startsWith(`${CANOPY_VIEW}|`) || place.startsWith(`compare|${CANOPY_VIEW}|`)
         ? canopyQuery(CANOPY_VIEW) : '';
-      return `${place}|${detailQuery()}|${open.info.revision}${tint ? `|${tint}` : ''}${canopy}`;
+      const renderer = place.startsWith('relief|') ? `|${gpuMode}` : '';
+      return `${place}|${detailQuery()}|${open.info.revision}${tint ? `|${tint}` : ''}${canopy}${renderer}`;
     }
 
     /* A tile's place (what it shows, and where) and the detail it is drawn
@@ -3998,7 +4004,7 @@
       if (entry) {
         store.entries.delete(key);
       } else {
-        entry = { key, place, url: tileUrl(tile, 'raster', side), state: 'queued', ready: false,
+        entry = { key, place, relief: !side && open.view === 'relief', url: tileUrl(tile, 'raster', side), state: 'queued', ready: false,
           picture: null, priority, frame: -1, seen: 0, readyAt: 0, controller: null };
       }
       // Most recently wanted last: the store lets the first go first.
@@ -4006,7 +4012,10 @@
       entry.priority = entry.frame === store.frame ? Math.min(entry.priority, priority) : priority;
       entry.frame = store.frame;
       entry.seen = clock();
-      if (entry.ready) return entry;
+      if (entry.ready) {
+        if (!side && priority < AHEAD_PRIORITY) win.AtlasMapGpu?.report('closer', entry.renderer);
+        return entry;
+      }
       const stand = open.shown.get(place);
       return stand?.ready ? { picture: stand.picture, ready: true, standing: true, state: entry.state } : entry;
     }
@@ -4033,18 +4042,40 @@
       });
     }
 
+    // The server projects the same samples (including refined coasts) for
+    // either renderer. Only the last colouring pass changes.
+    async function fetchPicture(entry, current) {
+      const options = entry.controller ? { signal: entry.controller.signal } : {};
+      const api = win.AtlasMapGpu;
+      entry.renderer = 'view';
+      if (api && entry.relief) {
+        const renderer = reliefRenderer ||= api.local(doc);
+        if (renderer.enabled()) {
+          try {
+            const tile = await api.read(await win.fetch(entry.url + '&kind=fields', options));
+            if (entry.state !== 'loading' || current !== open || renderer !== reliefRenderer) throw Error('Stale');
+            const picture = await renderer.paint(tile);
+            entry.renderer = 'gpu';
+            return picture;
+          } catch (error) {
+            if (entry.state !== 'loading' || current !== open || renderer !== reliefRenderer) throw error;
+            if (error.message !== 'Unavailable field tile') renderer.reject(error);
+          }
+        }
+        entry.renderer = api.preference() === 'off' ? 'off' : renderer.reason() || 'view';
+      }
+      const response = await win.fetch(entry.url, options);
+      if (!response.ok) throw Error(String(response.status));
+      return decodePicture(await response.blob());
+    }
+
     function fetchTile(entry) {
       const store = open.tiles;
       const current = open;
       entry.state = 'loading';
       store.loading += 1;
       entry.controller = typeof win.AbortController === 'function' ? new win.AbortController() : null;
-      win.fetch(entry.url, entry.controller ? { signal: entry.controller.signal } : {})
-        .then(response => {
-          if (!response.ok) throw new Error(String(response.status));
-          return response.blob();
-        })
-        .then(decodePicture)
+      fetchPicture(entry, current)
         .then(picture => {
           if (entry.state !== 'loading') {
             picture.close?.();
@@ -7406,6 +7437,16 @@
       const toggle = button();
       if (!host || !toggle) return;
       initialized = true;
+      win.addEventListener?.('atlas:preferences-changed', () => {
+        const mode = win.AtlasMapGpu?.preference();
+        if (!mode || mode === gpuMode) return;
+        gpuMode = mode;
+        reliefRenderer?.dispose();
+        reliefRenderer = null;
+        // Retain the previous complete ground and its coast vectors until
+        // the new pictures are ready, just like an appearance change.
+        if (open?.view === 'relief') draw();
+      });
       toggle.addEventListener('click', togglePanel);
       el('btn-close-continents')?.addEventListener('click', hidePanel);
       host.addEventListener('click', onPanelClick);
