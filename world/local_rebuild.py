@@ -471,9 +471,12 @@ def glaciate_again(grid, cfg, glacial, unworn: np.ndarray, delta: np.ndarray,
         if getattr(edited, name) is None:
             delattr(edited, name)
     before = Glaciation(grid, cfg, pre, land_before, climate, tectonics=tectonics,
-                        terrain_protection=protection[0], held=held).run()
+                        terrain_protection=protection[0], held=held)
+    before.paired_masks = {}
+    before.run()
     after = Glaciation(grid, cfg, pre + delta, land_after, edited, tectonics=tectonics,
                        terrain_protection=protection[1], held=held)
+    after.paired_masks = before.paired_masks
     after.held_flux_scale = getattr(before, "flux_scale", None)
     after.run()
     if not np.array_equal(np.asarray(before.fjord_sea, dtype=bool),

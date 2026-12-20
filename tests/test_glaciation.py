@@ -136,3 +136,39 @@ def test_a_held_flux_scale_is_the_one_the_ice_uses():
     held.run()
     assert held.flux_scale == 2.0 * measured.flux_scale
     assert float(held.ice_flux.mean()) < float(measured.ice_flux.mean())
+
+
+def test_paired_ice_ages_only_reuse_distances_on_matching_masks(monkeypatch):
+    from world import glaciation
+    args = synthetic_glacial_world()
+    grid, _, elevation, land, *_ = args
+    full = Glaciation(*args).run()
+    original = glaciation.jump_flood_distance
+    calls = []
+
+    def measured(grid, mask):
+        calls.append(mask.copy())
+        return original(grid, mask)
+
+    monkeypatch.setattr(glaciation, "jump_flood_distance", measured)
+    pair = {}
+    before = Glaciation(*args)
+    before.paired_masks = pair
+    before.run()
+    assert calls
+    count = len(calls)
+    after = Glaciation(*args)
+    after.paired_masks = pair
+    after.run()
+    assert len(calls) == count and not pair
+    assert np.array_equal(after.elevation, full.elevation)
+    # A moved source in either mask invalidates its read, even on a coast
+    # edit that leaves the other mask alone.
+    for name in ("sea", "ice"):
+        mask = land.copy()
+        before._distance(name, mask)
+        moved = np.roll(mask, 2, axis=1)
+        distance = after._distance(name, moved)
+        assert np.array_equal(distance, original(grid, moved)[0])
+        assert len(calls) == count + 2
+        count += 2

@@ -92,6 +92,7 @@ class Glaciation:
         self.noise = Noise3D(int(cfg.seed) + 88091)
         #: The ice flux's scale, when held rather than measured (``_flow``).
         self.held_flux_scale = None
+        self.paired_masks = None
 
     def _empty(self):
         shape = self.land.shape
@@ -117,6 +118,27 @@ class Glaciation:
         }
         return self
 
+    def _paired(self, name, masks, compute):
+        """Share identical ice or coast geometry between two runs on one grid.
+
+        A changed mountain seed need not move the sea or a single fjord.
+        Keep each dependency separate and release it on the second read.
+        """
+        pair = self.paired_masks
+        if pair is None:
+            return compute()
+        previous = pair.pop(name, None)
+        if previous is not None:
+            if all(np.array_equal(old, now) for old, now in zip(previous[0], masks)):
+                return previous[1]
+            return compute()
+        result = compute()
+        pair[name] = masks, result
+        return result
+
+    def _distance(self, name, sources):
+        return self._paired(name, (sources,), lambda: jump_flood_distance(self.g, sources)[0])
+
     def _extent(self):
         cfg, g, L = self.cfg, self.g, self.land
         strength = float(np.clip(cfg.glacial_history_strength, 0.0, 2.0))
@@ -139,7 +161,7 @@ class Glaciation:
             (present_ice > 0.16) | (cold_phase_temp < SHEET_SEED_C)
         )
         seeds = sheet_seed | mountain_seed
-        distance = jump_flood_distance(g, seeds)[0]
+        distance = self._distance("ice", seeds)
 
         reach = float(cfg.glacial_sheet_reach_km) * np.clip(strength, 0.15, 1.6)
         expansion = smoothstep(reach, 0.0, distance)
@@ -235,13 +257,19 @@ class Glaciation:
         # Bedrock resistance changes erosion continuously. High-frequency
         # heterogeneity creates linked overdeepened basins only where actual
         # ice flux supplies the carving mechanism.
-        resistance_noise = self.noise.fbm(
-            g.xyz, octaves=4, freq=42.0, lacunarity=2.03, gain=0.50,
+        # Both terms enter only multiplied by ice intensity or the retreat
+        # band. Leave bare ground and open water out of all seven octaves.
+        active = self.intensity > 0
+        points = g.xyz[active]
+        resistance_noise = np.zeros(L.shape)
+        resistance_noise[active] = self.noise.fbm(
+            points, octaves=4, freq=42.0, lacunarity=2.03, gain=0.50,
             offset=19.0)
         resistance = np.clip(0.92 - 0.18 * resistance_noise + 0.16 * shield,
                              0.62, 1.32)
-        basin_noise = self.noise.fbm(
-            g.xyz, octaves=3, freq=105.0, lacunarity=2.08, gain=0.48,
+        basin_noise = np.zeros(L.shape)
+        basin_noise[active] = self.noise.fbm(
+            points, octaves=3, freq=105.0, lacunarity=2.08, gain=0.48,
             offset=113.0)
         basin_structure = smoothstep(0.12, 0.72, basin_noise)
 
@@ -351,7 +379,7 @@ class Glaciation:
         # From the cell's edge, not its centre, so a shore cell is as near the
         # sea at every resolution.
         shore_km = np.maximum(
-            jump_flood_distance(g, sea)[0] - 0.5 * float(g.dlat_km), 0.0)
+            self._distance("sea", sea) - 0.5 * float(g.dlat_km), 0.0)
         reach = smoothstep(FJORD_REACH_KM, 0.0, shore_km)
         ground = np.where(L, elev, 0.0)
         walls = np.maximum(ground, g.neighbors8(ground).max(axis=0))
@@ -386,10 +414,14 @@ class Glaciation:
         candidate &= np.any(flanks[:4] & flanks[4:], axis=0)
         if not candidate.any():
             return modified
-        from .sea_basins import water_components
-        labels, _ = water_components(g, sea | candidate)
-        carved = candidate & np.isin(labels, np.unique(labels[sea]))
-        carved = self._keep_landmasses_whole(carved)
+
+        def connected():
+            from .sea_basins import water_components
+            labels, _ = water_components(g, sea | candidate)
+            troughs = candidate & np.isin(labels, np.unique(labels[sea]))
+            return self._keep_landmasses_whole(troughs)
+
+        carved = self._paired("fjords", (sea, candidate), connected)
         if not carved.any():
             return modified
 
@@ -418,10 +450,14 @@ class Glaciation:
                 return carved
             rest = L & ~carved
             after = _land_pieces(rest)
-            # Each (landmass before, piece after) pair once.
-            pairs = np.unique(np.stack((before[rest], after[rest]), axis=1), axis=0)
-            split = np.flatnonzero(np.bincount(pairs[:, 0]) > 1)
-            drowned = np.setdiff1d(np.unique(before[L]), pairs[:, 0])
+            # Removing cells cannot join two islands. Every surviving
+            # piece has exactly one parent, so count its parent once,
+            # without sorting a pair for every cell of the planet.
+            parents = np.empty(int(after.max()) + 1, dtype=before.dtype)
+            parents[after[rest]] = before[rest]
+            pieces = np.bincount(parents, minlength=int(before.max()) + 1)
+            split = np.flatnonzero(pieces > 1)
+            drowned = np.flatnonzero(pieces == 0)
             if not split.size and not drowned.size:
                 return carved
             troughs, _ = water_components(g, carved)
