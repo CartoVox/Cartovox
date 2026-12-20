@@ -84,7 +84,6 @@ function glacisBand(w){
  return [...outer,...[...inner].reverse()];
 }
 
-/** Bridges in the plan: [{id, a, b, width}]. */
 /**
  * Bridges where the streets cross a river or canal the author drew (a site's own river
  * has its bridges in the plan): one deck along each street that crosses it, from bank to
@@ -121,6 +120,40 @@ export function riverCrossings(doc,cache={}){
  return list;
 }
 
+/**
+ * Bridges where a street crosses a lake or a painted sea the author drew: the street's
+ * own bridge pieces (cartovox-city-shore.js keepStreetsOffWater makes them) whose middle
+ * stands in that water. doc: {header, chunks (indexed views), field}; kept in `cache`.
+ */
+export function lakeCrossings(doc,cache={}){
+ if(cache.lakeCrossings?.header===doc.header)return cache.lakeCrossings.list;
+ const list=[],lakes=(doc.field?.water||[]).filter(b=>b.source==='authored'&&Array.isArray(b.polygon)&&['lake','pond','sea'].includes(b.kind));
+ if(lakes.length)for(const [district,view] of doc.chunks||[]){
+  const chunk=view?.chunk,roles=chunk?.enums?.['streets.role']||[],bridge=roles.indexOf('bridge');
+  if(bridge<0||!chunk.streets.count)continue;
+  for(let i=0;i<chunk.streets.count;i++){
+   if(chunk.streets.role[i]!==bridge)continue;
+   const line=ringOf(chunk,'streets',i);
+   if(line.length<2)continue;
+   const a=line[0],b=line.at(-1),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+   if(!lakes.some(w=>{const box=boxOf(w.polygon);return m[0]>=box[0]&&m[0]<=box[2]&&m[1]>=box[1]&&m[1]<=box[3]&&inRing(m,w.polygon);}))continue;
+   const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,u=[dx/l,dy/l];
+   list.push({id:`lake:${district}:${chunk.streets.serial[i]}`,a:[a[0]-u[0]*2,a[1]-u[1]*2],b:[b[0]+u[0]*2,b[1]+u[1]*2],width:Math.max(3,chunk.streets.width[i]||5)});
+  }
+ }
+ cache.lakeCrossings={header:doc.header,list};
+ return list;
+}
+function inRing(p,ring){
+ let inside=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const a=ring[i],b=ring[j];
+  if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+ }
+ return inside;
+}
+
+/** Bridges in the plan: [{id, a, b, width}]. */
 export function bridgeList(header){
  return (header.plan?.bridges||[]).map((b,i)=>({id:b.id||`bridge:${i}`,a:asPoint(b.a),b:asPoint(b.b),width:Number(b.width)||6})).filter(b=>finite(b.a)&&finite(b.b));
 }
@@ -596,7 +629,7 @@ export function paintWorks(doc,style,lod,box,cache={}){
  }
 
  // Bridges: a deck on piers, cutwaters upstream and down, parapets close up.
- const bridges=[...bridgeList(header),...riverCrossings(doc,cache)].filter(b=>meets(boxOf([b.a,b.b],b.width+10),box));
+ const bridges=[...bridgeList(header),...riverCrossings(doc,cache),...lakeCrossings(doc,cache)].filter(b=>meets(boxOf([b.a,b.b],b.width+10),box));
  if(bridges.length){
   const decks=[],cut=[],parapets=[];
   for(const b of bridges){

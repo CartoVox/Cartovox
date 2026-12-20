@@ -138,10 +138,12 @@ out([TOOL_KEYS.k,TOOL_KEYS.r,TOOL_KEYS.m]);
 """)
     assert result == ['lake', 'river', 'measure']
 
+
 # ---- 1.3.1 city limits: drawn water and the town already there -------------------------
 
 SHORE_PRELUDE = """
 const editor=await import('./web/city-editor.js');
+const shore=await import('./web/cartovox-city-shore.js');
 const {roundLake}=await import('./web/city-tools-water.js');
 const {streetClearance}=await import('./web/cartovox-settlement-locked-streets.js');
 const town=await city.generateCity(inputFor(3000));
@@ -162,6 +164,75 @@ const wetStreets=()=>{
 };
 const streetOf=role=>{let best=null;for(const [k,c] of chunks()){const roles=c.enums['streets.role'];for(let i=0;i<c.streets.count;i++){if(roles[c.streets.role[i]]!==role)continue;const l=doc.ringOf(c,'streets',i);let len=0;for(let j=1;j<l.length;j++)len+=Math.hypot(l[j][0]-l[j-1][0],l[j][1]-l[j-1][1]);if(!best||len>best.len)best={l,len,k};}}return best;};
 """
+
+
+def test_streets_and_country_roads_bridge_go_round_or_stop_at_a_drawn_lake():
+    result = run(SHORE_PRELUDE + """
+const before=wetStreets().length;
+// A narrow lake across the longest street: bridged.
+const main=streetOf('main')||streetOf('street');
+const k=Math.floor(main.l.length/2),a=main.l[k-1],b=main.l[k],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+const L=Math.hypot(b[0]-a[0],b[1]-a[1]),u=[(b[0]-a[0])/L,(b[1]-a[1])/L],n=[-u[1],u[0]];
+const strip=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,t])=>[Math.round((m[0]+u[0]*s*9+n[0]*t*120)*10)/10,Math.round((m[1]+u[1]*s*9+n[1]*t*120)*10)/10]);
+const crossedBefore=main.l.some((p,i)=>i&&shore.waterTest([strip])([(p[0]+main.l[i-1][0])/2,(p[1]+main.l[i-1][1])/2])>=0)||shore.waterTest([strip])(m)>=0;
+await apply({type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'water',kind:'lake',polygon:strip,depth_m:4,spread:.5}});
+// A round lake over a country road out in the fields: led round it.
+const road=streetOf('approach'),q=road.l[Math.floor(road.l.length*.6)];
+await apply({type:'intent.add',collection:'terrainEdits',item:{id:'t2',op:'water',kind:'lake',polygon:roundLake(q,60,0),depth_m:6,spread:.5}});
+let bridges=0,round=0;
+const lake2=d.terrainFiles.water.bodies.find(x=>x.id==='t2').polygon;
+for(const [,c] of chunks()){const roles=c.enums['streets.role'];for(let i=0;i<c.streets.count;i++){const l=doc.ringOf(c,'streets',i),role=roles[c.streets.role[i]];
+ if(role==='bridge'&&shore.waterTest([strip])([(l[0][0]+l.at(-1)[0])/2,(l[0][1]+l.at(-1)[1])/2])>=0)bridges++;
+ if(role==='approach'&&l.filter(p=>{const g=ringDist(p,lake2);return g>2&&g<16;}).length>=4)round++;}}
+const works=await import('./web/cartovox-city-art-works.js'),ix=await import('./web/cartovox-city-index.js');
+const views=new Map(chunks().map(([k,c])=>[k,ix.indexChunk(c)]));
+const decks=works.lakeCrossings({header:d.header,chunks:views,field:{water:d.terrainFiles.water.bodies}}).length;
+out([crossedBefore,before,wetStreets(),bridges,round,decks]);
+""")
+    crossed, before, wet, bridges, round_, decks = result
+    assert crossed and before == 0
+    assert wet == [], wet
+    assert bridges >= 1 and decks == bridges
+    assert round_ >= 1
+
+
+def test_a_lake_with_docks_gets_a_quay_warehouses_and_docks_blocks_and_takes_them_when_moved():
+    result = run(SHORE_PRELUDE + """
+const works=await import('./web/cartovox-city-art-works.js');
+const lake=roundLake([bb[2],(bb[1]+bb[3])/2],90,0);
+await apply({type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'water',kind:'lake',polygon:lake,depth_m:6,spread:.5,docks:true}});
+const look=()=>{
+ const e=(d.header.plan.lakeDocks||[])[0];
+ if(!e)return null;
+ const c=doc.decodeChunk(d.chunks.get(e.district)),roles=c.enums['streets.role'],kinds=c.enums['buildings.kind'],wards=c.enums['blocks.ward'],use=c.extra.find(x=>x[0]==='buildings.use');
+ const quay=c.streets.serial.indexOf(e.streets[0]),stores=e.buildings.map(s=>c.buildings.serial.indexOf(s));
+ const blocks=[...c.blocks.ward].map(w=>wards[w]).filter(w=>w==='docks'||w==='warehouse').length;
+ return {serial:e.streets[0],role:quay>=0?roles[c.streets.role[quay]]:null,stores:stores.filter(i=>i>=0&&kinds[c.buildings.kind[i]]==='warehouse').length,
+  uses:stores.map(i=>use?c.enums['buildings.use'][use[2][i]]:'warehouse'),blocks,jetties:works.chunkHarbour(c,d.terrain,{}).jetties.length};
+};
+const first=look();
+// Moved 40 m: the docks follow it.
+await apply({type:'intent.set',collection:'terrainEdits',id:'t1',changes:{polygon:lake.map(p=>[p[0]+40,p[1]])}});
+const moved=look(),oldGone=!chunks().some(([,c])=>{const i=c.streets.serial.indexOf(first.serial);return i>=0&&c.enums['streets.role'][c.streets.role[i]]==='quay';});
+// Docks unticked: no quay, no warehouses.
+await apply({type:'intent.set',collection:'terrainEdits',id:'t1',changes:{},unset:['docks']});
+const none=[look(),chunks().reduce((n,[,c])=>n+[...c.streets.role].filter(r=>c.enums['streets.role'][r]==='quay').length,0)];
+// A lava lake is never given docks; a painted coast is.
+await apply({type:'intent.add',collection:'terrainEdits',item:{id:'t2',op:'water',kind:'lake',polygon:roundLake([bb[0],(bb[1]+bb[3])/2],80,1),liquid:'lava',docks:true}});
+const lava=(d.header.plan.lakeDocks||[]).length;
+await apply({type:'intent.add',collection:'terrainEdits',item:{id:'t3',op:'water',kind:'sea',polygon:[[bb[0]-50,bb[3]-30],[bb[2]+50,bb[3]-30],[bb[2]+50,bb[3]+600],[bb[0]-50,bb[3]+600]]}});
+const sea=(d.header.plan.lakeDocks||[]).map(e=>e.id);
+out([first,moved,oldGone,none,lava,sea]);
+""")
+    first, moved, old_gone, none, lava, sea = result
+    for docks in (first, moved):
+        assert docks['role'] == 'quay'
+        assert 1 <= docks['stores'] <= 5 and set(docks['uses']) == {'warehouse'}
+        assert docks['blocks'] >= 1 and docks['jetties'] >= 1
+    assert moved['serial'] != first['serial'] and old_gone
+    assert none == [None, 0]
+    assert lava == 0
+    assert sea == ['t3']
 
 
 def test_a_layout_is_fitted_off_the_streets_round_it():

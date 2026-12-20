@@ -45,6 +45,7 @@ import {fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
 import {cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
 import {PLOT_COMMANDS,editPlot,ensurePeople,chunkPeople} from './cartovox-city-plots.js';
 import {compoundParts,fitCompound} from './cartovox-city-compounds.js';
+import {drawnStanding,hasDocks,waterTest,keepStreetsOffWater,dropBuildings,wetFootprint,layDocks,removeDocks,docksStand} from './cartovox-city-shore.js';
 const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** The commands apply() takes, by `type`. */
@@ -609,6 +610,10 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
  // against its line, so none keeps a corner in the water.
  const drawnRivers=next.terrain.water.filter(w=>w.source==='authored'&&w.centreline?.length>=2&&w.width_m>0);
  const inDrawnRiver=p=>drawnRivers.some(w=>{for(let k=1;k<w.centreline.length;k++)if(distToSegment(p,w.centreline[k-1],w.centreline[k])<w.width_m/2)return true;return false;});
+ // The districts planned afresh here are planned round the drawn water; the rest keep
+ // what stood there before it was drawn (shoreWorks).
+ const fresh=new Set(patches.map(p=>p.id));
+ if(delta.arterials.length||delta.plazas.length)fresh.add('arterials');
  let done=0;
  for(const d of changed){
   const settings=intent.districts.find(x=>x.id===d.id)||{};
@@ -624,6 +629,7 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
     ['type','pattern','density','seed'].some(k=>q.now?.[k]!==q.old?.[k]));
   if(redraw){
    c=await fillWard(next,d,c,settings,runner);
+   fresh.add(d.id);
   }
   // When a whole ward changes, keep all prior rights of way and
   // painted sites open. A small edit need only clear its own site.
@@ -676,7 +682,7 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
  }
  header.stats.districts=plan.districts.length;
  refreshTotals(header);
- return next;
+ return shoreWorks(doc,next,{route:true,fresh});
 }
 
 async function townRoads(doc,runner){
@@ -741,7 +747,7 @@ async function replan(doc,command,{runner,onProgress}){
   const author=authorWith(doc.header.author,moved.locks);
   if(author)built.header.author=author;
   built.names=doc.names;
-  return divideTown(built);
+  return shoreWorks(doc,await divideTown(built));
  }
  const locked=id=>!!(plan.layout.districts?.[id]?.locked);
  const jobs=[],entries=new Array(plan.districts.length),fills=new Array(plan.districts.length),chunks=new Map();
@@ -791,7 +797,101 @@ async function replan(doc,command,{runner,onProgress}){
   report:{districts:[]},names:doc.names,revision:doc.header.revision,author:authorWith(doc.header.author,moved.locks)});
  if(Object.keys(moved.placements).length)built.header.plan.placements=moved.placements;
  built.header.plan.planned_from=recipeKey(plan.input.recipe);
- return built;
+ return shoreWorks(doc,built);
+}
+
+/**
+ * What the water the author drew does to the town already there (cartovox-city-shore.js).
+ * With `route` (a local replan, which keeps what stood where the water now is): the
+ * streets and country roads of the districts not planned afresh (`fresh`) kept off drawn
+ * lakes and painted seas (bridged, led round or stopped at the shore), and the houses in
+ * the water taken down; a district planned afresh was planned round it already. After any
+ * replan: a docks quarter laid where a lake with docks allowed, or a painted coast, meets
+ * the town. Only the chunks the new ground or the replan reached are read, and a docks
+ * quarter is laid again only when its water changed or its quay is gone, so an edit
+ * elsewhere leaves every chunk as it was. `plan.lakeDocks` records each quarter: [{id
+ * (the water body), sig, district, streets, buildings}].
+ */
+async function shoreWorks(before,next,{route=false,fresh=new Set()}={}){
+ const field=next.terrain,plan=next.header?.plan;
+ if(!field||!plan?.districts?.length)return next;
+ // A whole new plan starts a new header: the docks it had are still in the chunks it kept.
+ const standing=drawnStanding(field.water),records=plan.lakeDocks||before.header.plan.lakeDocks||[];
+ if(!standing.length&&!records.length)return next;
+ const groundMoved=next.terrainFiles!==before.terrainFiles;
+ const oldSha=new Map(before.header.plan.districts.map(d=>[d.id,d.sha256]));
+ const refilled=d=>oldSha.get(d.id)!==d.sha256;
+ if(!groundMoved&&!plan.districts.some(refilled))return next;
+ const header=next.header=clone(next.header),chunks=next.chunks=new Map(next.chunks),districts=header.plan.districts;
+ const rings=standing.map(b=>b.polygon),wetAt=waterTest(rings);
+ const boxes=standing.map(b=>{const {x0,y0,x1,y1}=bbox(b.polygon);return [x0,y0,x1,y1];});
+ const locks=new Set([...(header.author?.locks||[]),...Object.values(header.plan.placements||{}).flatMap(placedIds)]);
+ const decoded=new Map(),dirty=new Set();
+ const open=id=>{
+  if(!decoded.has(id)){
+   const bytes=chunks.get(id),d=districts.find(x=>x.id===id);
+   if(!bytes||!d)return null;
+   const c=decodeChunk(bytes);
+   if(d.type!=='network')ensurePeople(c,d.people);
+   decoded.set(id,c);
+  }
+  return decoded.get(id);
+ };
+ const lockedIn=(c,serial)=>locks.has(featureId(c.district,'buildings',serial));
+ // Streets kept off the water, and the houses in it or on a way led round it taken down.
+ const reached=route?districts.filter(d=>!fresh.has(d.id)&&(groundMoved||refilled(d))&&boxes.some(b=>meets(d.bbox,[b[0]-20,b[1]-20,b[2]+20,b[3]+20]))):[];
+ const detours=[];
+ for(const d of reached){
+  const c=open(d.id);
+  if(!c)continue;
+  const kept=keepStreetsOffWater(c,rings);
+  if(kept.changed){dirty.add(d.id);detours.push(...kept.detours);}
+ }
+ for(const d of reached){
+  const c=open(d.id);
+  if(!c||!c.buildings.count)continue;
+  const gone=dropBuildings(c,ring=>wetFootprint(ring,wetAt)||
+   detours.some(w=>streetClearance(ring,{properties:{width:w.width},geometry:{coordinates:w.points}})<.5),serial=>lockedIn(c,serial));
+  if(gone)dirty.add(d.id);
+ }
+ // Docks: kept where their water and their quay still stand, else laid again.
+ const sigOf=b=>canonicalJSON([b.kind,b.polygon]);
+ const next_records=[];
+ const docked=new Map(standing.filter(hasDocks).map(b=>[b.id,b]));
+ for(const entry of records){
+  const body=docked.get(entry.id),c=open(entry.district);
+  if(body&&c&&entry.sig===sigOf(body)&&docksStand(c,entry)){
+   next_records.push(entry);docked.delete(entry.id);continue;
+  }
+  if(c&&removeDocks(c,entry))dirty.add(entry.district);
+ }
+ const everyWet=p=>wetAt(p)>=0||field.isWet(p);
+ for(const body of docked.values()){
+  const {x0,y0,x1,y1}=bbox(body.polygon),box=[x0-320,y0-320,x1+320,y1+320];
+  const near=districts.filter(d=>meets(d.bbox,box)).map(d=>({id:d.id,chunk:open(d.id),ward:d.type==='network'?null:d})).filter(x=>x.chunk);
+  const laid=layDocks(body,near,{wetAt:everyWet,locked:lockedIn});
+  if(!laid)continue;
+  for(const id of laid.touched)dirty.add(id);
+  next_records.push({id:body.id,sig:sigOf(body),district:laid.district,streets:laid.streets,buildings:laid.buildings});
+ }
+ if(next_records.length)header.plan.lakeDocks=next_records;else delete header.plan.lakeDocks;
+ // The chunks that changed, stored with their new counts, digest and box.
+ const prior=new Map(before.header.plan.districts.map(d=>[d.id,d]));
+ for(const id of dirty){
+  const c=decoded.get(id),d=districts.find(x=>x.id===id),bytes=encodeChunk(c);
+  if(sameBytes(chunks.get(id),bytes))continue;
+  const box=d.bbox.slice();
+  for(const cls of CLASS_ORDER){
+   const a=c[cls].coords;
+   for(let k=0;k<a.length;k+=2){const x=a[k]+c.origin[0],y=a[k+1]+c.origin[1];box[0]=Math.min(box[0],x);box[1]=Math.min(box[1],y);box[2]=Math.max(box[2],x);box[3]=Math.max(box[3],y);}
+  }
+  const was=prior.get(id);
+  Object.assign(d,{counts:chunkCounts(c),bbox:box,sha256:await sha256Hex(bytes),bytes:bytes.length,
+   revision:Math.max(d.revision,(was?.revision??-1)+1),...(d.type==='network'?{}:{people:chunkPeople(c)??d.people})});
+  chunks.set(id,bytes);
+ }
+ refreshTotals(header);
+ return next;
 }
 
 /* What changed between two documents: districts by chunk, and the network. */

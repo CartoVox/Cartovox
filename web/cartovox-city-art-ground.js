@@ -617,7 +617,10 @@ function lakeShores(ops,field,style,box,lod,extra){
   if(ink.texture&&close)ops.push({layer:LAYERS.waterDetail,kind:'polygons',texture:ink.texture,alpha:.6,source});
   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:ink.edge,width:1.4,minPx:.8,source});
  }
- const docks=near.filter(b=>b.docks&&!b.liquid);
+ // A lake whose docks quarter the plan laid (cartovox-city-shore.js) has its quay, and
+ // the quay its jetties; these drawn jetties are for one too far from the town for that.
+ const laid=new Set((extra.header?.plan?.lakeDocks||[]).map(e=>e.id));
+ const docks=near.filter(b=>b.docks&&!b.liquid&&!laid.has(b.id));
  if(docks.length){
   const centre=townCentre(extra.header,field),boards=[];
   for(const body of docks)boards.push(...lakeDocks(body.polygon,centre));

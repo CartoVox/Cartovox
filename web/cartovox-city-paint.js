@@ -394,8 +394,16 @@ export function paint(view,styleId,lod,box,extra={}){
  // Quays, jetties and boats where a quay street meets water.
  if(!overview&&extra.field){
   if(art.village===undefined)art.village=villageChunk(chunk);
-  if(!art.harbour)art.harbour=chunkHarbour(chunk,extra.field,{village:art.village,landings:extra.ctx?.landings||1,works:extra.ctx?.works||[]});
-  if(art.harbour.jetties.length||art.harbour.bollards.length)ops.push(...harbourOps(art.harbour,style,lod,origin));
+  // A ward with docks (a lake's or a painted coast's docks quarter) has its quays' jetties
+  // and boats, however green the rest of it: a village's one landing is for a village.
+  if(!art.harbour)art.harbour=chunkHarbour(chunk,extra.field,{village:art.village&&!chunk.enums['blocks.ward'].some((w,k)=>(w==='docks'||w==='warehouse')&&chunk.blocks.ward.includes(k)),
+   landings:extra.ctx?.landings||1,works:extra.ctx?.works||[]});
+  if(art.harbour.jetties.length||art.harbour.bollards.length){
+   // Over water the author drew (which lies over the town's ground), the jetties and the
+   // boats are lifted over it with it.
+   const drawn=extra.field.water?.some(b=>b.source==='authored'&&Array.isArray(b.polygon));
+   for(const op of harbourOps(art.harbour,style,lod,origin))ops.push(drawn&&op.layer===LAYERS.harbour?{...op,layer:LAYERS.drawnHarbour}:op);
+  }
  }
  const buildings=close?items('buildings'):null;
  if(close&&buildings.length)ops.push(...paintBuildings(view,buildings,style,lod,extra.ctx||{climate:'temperate'},extra.mpp));

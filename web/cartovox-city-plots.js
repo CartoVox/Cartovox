@@ -70,7 +70,7 @@ export function simpleRing(ring){
  }
  return true;
 }
-function ringsMeet(a,b){
+export function ringsMeet(a,b){
  if(insideRing(a[0],b)||insideRing(b[0],a)||insideRing(centreOf(a),b))return true;
  for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++)if(segmentsCross(a[i],a[(i+1)%a.length],b[j],b[(j+1)%b.length]))return true;
  return false;
@@ -139,8 +139,8 @@ export function joinRings(a,b,tol=.35){
  return tidy(ring);
 }
 
-/* One roof range covering a footprint, along the building's own angle: {cx, cy, w, d}. */
-function rangeFor(ring,angle){
+/** One roof range covering a footprint, along the building's own angle: {cx, cy, w, d}. */
+export function rangeFor(ring,angle){
  const ca=Det.cos(angle),sa=Det.sin(angle);
  let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
  for(const p of ring){
@@ -150,8 +150,8 @@ function rangeFor(ring,angle){
  const cu=(u0+u1)/2,cv=(v0+v1)/2;
  return [cu*ca-cv*sa,cu*sa+cv*ca,u1-u0,v1-v0];
 }
-/* The direction of a ring's longest side, radians. */
-function principalAngle(ring){
+/** The direction of a ring's longest side, radians. */
+export function principalAngle(ring){
  let best=0,angle=0;
  for(let i=0;i<ring.length;i++){
   const p=ring[i],q=ring[(i+1)%ring.length],l=Det.hypot(q[0]-p[0],q[1]-p[1]);
@@ -162,8 +162,8 @@ function principalAngle(ring){
 
 /* ---- chunk rows ------------------------------------------------------------------ */
 
-/* A class's rows as plain objects, in chunk-local metres: {ring, ranges?, cols, extra}. */
-function rowsOf(chunk,cls){
+/** A class's rows as plain objects, in chunk-local metres: {ring, ranges?, cols, extra}. */
+export function rowsOf(chunk,cls){
  const t=chunk[cls],rows=[];
  const extras=chunk.extra.filter(([name,,values])=>name.startsWith(cls+'.')&&values.length===t.count);
  for(let i=0;i<t.count;i++){
@@ -176,8 +176,8 @@ function rowsOf(chunk,cls){
  }
  return rows;
 }
-/* Write rows back into a class's columns (and its added columns). */
-function writeRows(chunk,cls,rows){
+/** Write rows back into a class's columns (and its added columns). */
+export function writeRows(chunk,cls,rows){
  const t=chunk[cls],types=Object.fromEntries(CLASSES[cls].columns);
  const DT={u8:Uint8Array,u16:Uint16Array,u32:Uint32Array,f32:Float32Array};
  const n=rows.length,vertices=rows.reduce((s,r)=>s+r.ring.length,0);
@@ -200,7 +200,7 @@ function writeRows(chunk,cls,rows){
  });
  t.count=n;
 }
-const codeOf=(chunk,table,value)=>{
+export const codeOf=(chunk,table,value)=>{
  const list=chunk.enums[table]||(chunk.enums[table]=[]);
  let k=list.indexOf(value);
  if(k<0){list.push(value);k=list.length-1;}

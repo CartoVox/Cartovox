@@ -283,4 +283,20 @@ def test_a_lake_dropped_top_left_keeps_its_panel_clear_and_its_docks_reach_the_t
     p, m = rects['panel'], rects['map']
     assert p[0] >= m[0] - 1 and p[1] >= m[1] - 1 and p[2] <= m[2] + 1 and p[3] <= m[3] + 1, rects
     assert scan(page) == [], format_rows(scan(page))
-    page.screenshot(path=str(tmp_path / 'lake-panel.png'))
+
+    # Moved beside the town with docks allowed: a quay on its shore, warehouses behind it.
+    page.evaluate(f"""async()=>{{const b={BUILDER},d=b.state.doc,w=d.header.plan.districts.find(x=>x.type!=='network').bbox;
+      const it=b.editor.selected(),c=[it.polygon.reduce((s,p)=>s+p[0],0)/it.polygon.length,it.polygon.reduce((s,p)=>s+p[1],0)/it.polygon.length];
+      const to=[w[2],(w[1]+w[3])/2];
+      await b.editor.run({{type:'intent.set',collection:'terrainEdits',id:it.id,changes:{{polygon:it.polygon.map(p=>[p[0]-c[0]+to[0],p[1]-c[1]+to[1]])}}}},'Move a lake');}}""")
+    idle(page)
+    panel.get_by_role('checkbox', name='Allow docks').check()
+    page.wait_for_function(f'{INTENT}.terrainEdits[0].docks===true')
+    page.wait_for_function(f"({BUILDER}.state.doc.header.plan.lakeDocks||[]).length===1")
+    idle(page)
+    docks = page.evaluate(f"""async()=>{{const b={BUILDER},d=b.state.doc,m=await import('./cartovox-city-doc.js');
+      const e=d.header.plan.lakeDocks[0],c=m.decodeChunk(d.chunks.get(e.district)),i=c.streets.serial.indexOf(e.streets[0]);
+      return {{role:c.enums['streets.role'][c.streets.role[i]],stores:e.buildings.length}};}}""")
+    assert docks['role'] == 'quay' and docks['stores'] >= 1, docks
+    assert page.locator('#city-status').inner_text() == 'Change a lake.'
+    page.screenshot(path=str(tmp_path / 'lake-docks.png'))
