@@ -294,7 +294,7 @@ class TipSweep(Sweep):
                     self._record(f"world-export-{name}")
                 finally:
                     if not was_open:
-                        summary.click()
+                        self.page.locator("#export-sheet-back").click()
         if surface == "ringworld-card-flat-world-sculpt":
             brush = self.page.locator("#flat-world-sculpt #flat-sculpt-mode")
             original = brush.input_value()

@@ -69,7 +69,9 @@
       shortcut(quick, 'atlas-pdf-quick');
       add(body, 'h4', t('Layout'));
       const options = add(body, 'div', '', 'export-options');
-      action(options, 'Large map', () => openLarge(pixels)).dataset.exportFormat = 'btn-dl-large-map';
+      const large = action(options, 'Large map', () => openLarge(pixels));
+      large.dataset.exportFormat = 'btn-dl-large-map';
+      large.dataset.tip = node(large.dataset.exportFormat).dataset.tip;
       shortcut(options, 'sea-chart');
       shortcut(options, 'atlas-pdf');
     }
@@ -161,7 +163,8 @@
         const launch = action(options, native ? 'Preview' : 'Illustrated hex map (PNG)', () => showHex({
           format: native ? platform.value : 'png', grid:grid.value, km, players,
         }));
-        launch.dataset.exportFormat = "btn-dl-hexcrawl";
+        launch.dataset.exportFormat = 'btn-dl-hexcrawl';
+        launch.dataset.tip = node(launch.dataset.exportFormat).dataset.tip;
         if (!players) for (const id of ['foundry-module','props','gm-screen','standees']) shortcut(options, id);
       }
       fields.oninput = update;
@@ -234,6 +237,7 @@
       }
       const box = add(group, 'div', '', 'export-projection');
       const picker = select(box, 'projection', 'Projection', chips.map(x => [x.id,x.textContent.trim()]));
+      picker.dataset.tip = t('Choose a supported map projection.');
       const chosen = choices().projection;
       picker.value = (chips.find(x => x.id === chosen) || chips.find(x => x.classList.contains('is-current')) || chips[0]).id;
       const image = add(box, 'img');
@@ -256,7 +260,11 @@
         box.append(grey);
         grey.onclick = () => queueMicrotask(preview);
       }
-      action(box,'Download', () => { remember('projection',picker.value); node(picker.value).click(); });
+      const save = action(box, 'Download', () => {
+        remember('projection',picker.value);
+        node(picker.value).click();
+      });
+      save.dataset.tip = t('Save the current map in the selected projection.');
       preview();
     }
 

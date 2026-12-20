@@ -78,6 +78,7 @@
       if (!grid || foldedGrid || !grid.getClientRects().length) return;
       const button = make('button', 'map-export-grid');
       button.type = 'button';
+      button.dataset.tip = t('Close Export and adjust the grid.');
       const title = make('strong', 'map-export-grid-title');
       const size = grid.querySelector('#continent-grid-size') || grid.querySelector('select.map-grid-pick');
       const childHex = el('continent-grid-mode')?.value === 'hex' && grid.id === 'continent-grid';

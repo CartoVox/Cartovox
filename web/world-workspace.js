@@ -725,6 +725,7 @@
           const reset = element('button', 'text-btn view-reset', t('Reset'));
           reset.type = 'button';
           reset.dataset.i18n = 'Reset';
+          reset.dataset.tip = t('Restore the initial value of this slider.');
           reset.setAttribute('aria-controls', slider.id);
           listen(reset, 'click', () => {
             slider.value = slider.defaultValue;
@@ -739,6 +740,7 @@
           for (const aid of row.querySelectorAll('[aria-pressed=true],[aria-expanded=true]')) {
             const off = element('button', 'btn btn-ghost btn-sm', aid.getAttribute('aria-label') + ' ×');
             off.type = 'button';
+            off.dataset.tip = t('Hide {name}', {name:aid.getAttribute('aria-label')});
             off.onclick = () => { aid.click(); aid.focus(); };
             strip.append(off);
           }

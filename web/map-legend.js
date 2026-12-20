@@ -196,6 +196,8 @@
         const doc = target?.ownerDocument;
         if (!doc || !scale) return;
         scale.tabIndex = 0;
+        scale.dataset.tip = t('Read the range, source and distribution of values.');
+        scale.setAttribute('aria-label', t('Map layer legend'));
         scale.setAttribute('role','button');
         scale.setAttribute('aria-haspopup','dialog');
         const more = () => {

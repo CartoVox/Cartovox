@@ -3795,7 +3795,7 @@
                   <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Submaps">Submaps</span>
                 </button>
                 <button id="btn-tool-sheet" class="world-task-button" type="button"
-                        aria-expanded="false" aria-controls="world-map-sheet" title="Tool sheet" data-i18n-attrs="title">
+                        aria-expanded="false" aria-controls="world-map-sheet" title="Browse all map tools by task." data-i18n-attrs="title">
                   <svg class="icon" aria-hidden="true"><use href="#i-view-cards"/></svg><span data-i18n="Tool sheet">Tool sheet</span>
                 </button>
                 <!-- The one button here that leaves the World: it opens Write ›
@@ -3935,7 +3935,7 @@
               </div>
               <!-- The question shortlist (map-tasks.js): a way in by what the
                    author wants to know, above the full list it never narrows. -->
-              <button type="button" id="map-all-layers" class="btn btn-ghost btn-sm" aria-pressed="true" data-i18n="All layers">All layers</button>
+              <button type="button" id="map-all-layers" data-i18n-attrs="title" title="Choose which generated map is shown" class="btn btn-ghost btn-sm" aria-pressed="true" data-i18n="All layers">All layers</button>
               <details id="map-tasks" class="map-tasks" hidden data-layout-label="Map layers: Maps by question">
                 <summary class="map-tasks-summary">
                   <span class="map-tasks-kicker" data-i18n="Help me choose">Help me choose</span>
@@ -5126,8 +5126,8 @@
               <div class="render-studio-body">
                 <div class="art-scope">
                   <strong data-i18n="Artwork only">Artwork only</strong>
-                  <button type="button" class="btn btn-ghost btn-sm" id="edit-artwork" data-i18n="Edit artwork">Edit artwork</button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="edit-terrain" data-i18n="Edit terrain">Edit terrain</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="edit-artwork" data-i18n-attrs="title" title="Render Studio: edit artwork, colours and tilted terrain views" data-i18n="Edit artwork">Edit artwork</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="edit-terrain" data-i18n-attrs="title" title="Raise and lower terrain before re-simulating" data-i18n="Edit terrain">Edit terrain</button>
                 </div>
                 <section class="map-document-controls" aria-label="Saved map documents" data-i18n-attrs="aria-label">
                   <label data-i18n="Map document">Map document <select id="map-document-select" aria-label="Map document" data-i18n-attrs="aria-label"></select></label>
@@ -7376,7 +7376,7 @@
                 </div>
               </section>
               <aside id="place-canon-drawer" data-panel="floating" class="place-canon-drawer hidden" aria-label="Write about this place" aria-live="polite" data-i18n-attrs="aria-label"></aside>
-              <aside id="region-explorer" data-panel="floating" class="region-explorer hidden world-tool-drawer" aria-live="polite">
+              <aside id="region-explorer" data-field-tip="Set {field} for the area preview." data-panel="floating" class="region-explorer hidden world-tool-drawer" aria-live="polite">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow" data-i18n="Area preview">Area preview</span><strong id="region-title" data-i18n="Region">Region</strong></div>
                   <button id="btn-close-region" class="icon-btn" type="button" data-panel-close
@@ -7384,7 +7384,7 @@
                 </div>
                 <div class="world-drawer-body">
                   <div class="region-controls">
-                    <button type="button" id="btn-move-region-lens" class="btn btn-ghost btn-sm" data-i18n="Move the close-up">Move the close-up</button>
+                    <button type="button" id="btn-move-region-lens" data-i18n-attrs="title" title="Pick a different centre on the map." class="btn btn-ghost btn-sm" data-i18n="Move the close-up">Move the close-up</button>
                     <label><span data-i18n="Named region">Named region</span><select id="region-preset"><option value="" data-i18n="Choose on map">Choose on map</option></select></label>
                     <label><span data-i18n="Radius">Radius</span><select id="region-radius"></select></label>
                     <label><span data-i18n="Map">Map</span><select id="region-view"></select></label>
@@ -7597,7 +7597,7 @@
                       <svg class="icon"><use href="#i-download"/></svg> Export
                       <svg class="icon icon-caret"><use href="#i-chevron"/></svg>
                     </button>
-                    <div id="export-dropdown-menu" class="dropdown-menu export-menu hidden"
+                    <div id="export-dropdown-menu" data-field-tip="Set {field} for this export." class="dropdown-menu export-menu hidden"
                          role="menu" aria-label="Export this world" data-i18n-attrs="aria-label">
                       <p class="capability-crosslink" data-capability-crosslink="export" data-i18n-html="Need editable paths or a large finished sheet? {c1}.">
                         Need editable paths or a large finished sheet?
@@ -7607,7 +7607,7 @@
                       <p class="export-disc-note" data-i18n="A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.">A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.</p>
                       <div class="export-purpose" data-i18n="Export makes a copy.">Export makes a copy.</div>
                       <div id="export-sheet-head" hidden>
-                        <button type="button" class="btn btn-ghost btn-sm" id="export-sheet-back" data-i18n="Back">Back</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="export-sheet-back" data-i18n-attrs="title" title="Return to the list of export choices." data-i18n="Back">Back</button>
                         <strong id="export-sheet-title"></strong>
                         <input type="search" id="export-search" aria-label="Search formats" placeholder="Search formats" data-i18n-attrs="aria-label placeholder" hidden>
                       </div>
@@ -8358,7 +8358,7 @@
                   <button id="btn-map-rivers" class="hud-action" type="button" aria-pressed="true"
                           data-tip="Show or hide the rivers on every map of this world. Lakes and the sea stay; the rivers stay in the world."
                           aria-label="Rivers" data-i18n="Rivers" data-i18n-attrs="aria-label data-tip">Rivers</button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="map-turn-reset" hidden data-i18n="Reset meridian">Reset meridian</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="map-turn-reset" data-i18n-attrs="title" title="Centre the map on the prime meridian." hidden data-i18n="Reset meridian">Reset meridian</button>
                   <div class="zoom-controls">
                     <output id="map-zoom-level" aria-label="Zoom" data-i18n-attrs="aria-label">100%</output>
                     <button id="btn-zoom-out" aria-keyshortcuts="-" title="Show a wider area around the current view." aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>

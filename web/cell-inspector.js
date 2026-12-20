@@ -986,7 +986,7 @@
           ${placeRow ? `<section class="cell-place" id="cell-section-place" tabindex="-1">
             <h4>${escapeHtml(t(civ.settlement.tier || 'Settlement'))} · ${escapeHtml(civ.settlement.name || '')}</h4>
             ${placeRow}</section>` : ''}
-          <button type="button" class="text-btn" data-open-tab="chronicle" data-cell-chronicle>
+          <button type="button" class="text-btn" data-open-tab="chronicle" data-cell-chronicle data-i18n-attrs="title" title="Opens the Chronicle in Write">
             ${escapeHtml(t('Chronicle'))} · ${escapeHtml(Number.isFinite(state.chronicleYear)
               ? t('Year {year}', {year:state.chronicleYear}) : t('Timeline'))} ↗
           </button>
@@ -1343,6 +1343,7 @@
           lab.type = 'button';
           lab.className = 'text-btn';
           lab.textContent = t('Open Climate Lab');
+          lab.dataset.tip = t('Read the climate');
           lab.addEventListener('click', () => doc.getElementById('btn-climate-lab')?.click());
           target.append(lab);
         }
