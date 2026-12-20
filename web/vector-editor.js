@@ -19,6 +19,31 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
+  /* A feature's layer, said in the reader's language: "[realm border]"
+     stayed English in German (20 Dec). */
+  const KIND_LABELS = Object.freeze({
+    realm_border: 'Realm border', province_border: 'Province border', coast: 'Coast',
+    river: 'River', road: 'Road', sea_lane: 'Sea lane', mountain_crest: 'Mountain crest',
+  });
+
+  /* A name the world gave (an author's, a realm's) is shown as it is; one
+     the editor made up ("Coastline 2") arrives as a message to say. */
+  function featureName(feature) {
+    const auto = feature?.name_i18n;
+    if (auto?.key) return t(auto.key, auto.values || {});
+    const name = String(feature?.name ?? '');
+    return feature?.kind === 'mountain_crest' ? t(name) : name;
+  }
+
+  function kindLabel(kind) {
+    return KIND_LABELS[kind] ? t(KIND_LABELS[kind]) : String(kind || '').replace(/_/g, ' ');
+  }
+
+  function featureOptionLabel(feature) {
+    return t('{kind} · {name}', { kind: kindLabel(feature?.kind), name: featureName(feature) })
+      + (feature?.edited ? ' *' : '');
+  }
+
   const W = 900;
   const H = 450;
 
@@ -143,7 +168,7 @@
         const d = Math.hypot(lon - cx, lat - cy);
         if (d <= bestDist) {
           bestDist = d;
-          best = { lon: Number(cx.toFixed(4)), lat: Number(cy.toFixed(4)), kind: g.kind, name: g.name };
+          best = { lon: Number(cx.toFixed(4)), lat: Number(cy.toFixed(4)), kind: g.kind, name: g.name, name_i18n: g.name_i18n };
         }
       }
     }
@@ -199,7 +224,7 @@
       for (const f of list) {
         const opt = doc.createElement('option');
         opt.value = f.id;
-        opt.textContent = `[${f.kind.replace('_', ' ')}] ${f.name}${f.edited ? ' *' : ''}`;
+        opt.textContent = featureOptionLabel(f);
         featureSel.append(opt);
       }
       if (list.some(f => f.id === selectedId)) {
@@ -240,10 +265,10 @@
         const popDelta = Math.round(feat.population_delta || 0);
         metricsEl.textContent = feat.kind === 'coast'
           ? t('{name} · Land area: {area} km² ({delta} km²) · Coastline edits require a rebuild to bake relief tiles.', {
-            name: feat.name, area: areaStr, delta: (delta >= 0 ? '+' : '') + delta,
+            name: featureName(feat), area: areaStr, delta: (delta >= 0 ? '+' : '') + delta,
           })
           : t('{name} · Area: {area} km² ({delta} km²) · Est. population: {pop} ({popDelta})', {
-            name: feat.name,
+            name: featureName(feat),
             area: areaStr,
             delta: (delta >= 0 ? '+' : '') + delta,
             pop: popStr,
@@ -251,7 +276,7 @@
           });
       } else {
         metricsEl.textContent = t('{name} · Length: {km} km · {nodes} control nodes', {
-          name: feat.name,
+          name: featureName(feat),
           km: Math.round(feat.length_km || 0).toLocaleString(),
           nodes: currentNodes().length,
         });
@@ -271,7 +296,7 @@
       if (snapCb?.checked && ['all', 'realm_border', 'province_border'].includes(filter)) {
         for (const g of data.snap_guides || []) {
           const d = bezierPathD(g.points, false);
-          if (d) parts.push(`<path class="vec-guide is-${esc(g.kind)}" d="${d}"><title>${esc(t(g.name))}</title></path>`);
+          if (d) parts.push(`<path class="vec-guide is-${esc(g.kind)}" d="${d}"><title>${esc(featureName(g))}</title></path>`);
         }
       }
 
@@ -284,7 +309,7 @@
         if (!d) continue;
         parts.push(
           `<path class="vec-feature is-${esc(feat.kind)}${isSel ? ' is-selected' : ''}${feat.edited ? ' is-edited' : ''}" `
-          + `data-vec-feature="${esc(feat.id)}" d="${d}"><title>${esc(feat.name)}</title></path>`
+          + `data-vec-feature="${esc(feat.id)}" d="${d}"><title>${esc(featureName(feat))}</title></path>`
         );
       }
 
@@ -426,7 +451,7 @@
           lon = hit.lon;
           lat = hit.lat;
           if (snapStatusEl) {
-            snapStatusEl.textContent = t('Snapped to {name}', { name: t(hit.name || hit.kind) });
+            snapStatusEl.textContent = t('Snapped to {name}', { name: hit.name ? featureName(hit) : kindLabel(hit.kind) });
           }
         } else if (snapStatusEl) {
           snapStatusEl.textContent = '';
@@ -510,5 +535,5 @@
     saveBtn?.addEventListener('click', () => persistCurrent('save'));
   }
 
-  return { init, bezierPathD, splitAtEdge, snapToGuides };
+  return { init, bezierPathD, splitAtEdge, snapToGuides, featureName, featureOptionLabel };
 }));

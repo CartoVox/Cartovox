@@ -37,6 +37,15 @@ REBUILD_NEEDED_KINDS: Dict[str, str] = {
 NO_REBUILD_NOTE = "Border, road, and sea-lane edits apply immediately with no world rebuild needed."
 
 
+def _auto_name(given: Any, template: str, idx: int) -> Dict[str, Any]:
+    """A name the editor made up ("Coastline 2"), as its interface-language
+    message, so the editor shows it in the author's language. An author's
+    own name is theirs and has none."""
+    if _clean_text(given):
+        return {}
+    return {"name_i18n": {"key": template, "values": {"number": idx}}}
+
+
 def _clean_text(value: Any, limit: int = 120) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
 
@@ -287,6 +296,7 @@ def _extract_world_vectors(world_dir: str) -> Tuple[List[Dict[str, Any]], List[D
             "id": fid,
             "kind": "realm_border",
             "name": name,
+            **_auto_name(row.get("name") or row.get("id"), "Realm {number}", idx),
             "closed": True,
             "nodes": nodes,
             "base_area_km2": area,
@@ -307,6 +317,7 @@ def _extract_world_vectors(world_dir: str) -> Tuple[List[Dict[str, Any]], List[D
                 base_pop = int(row.get("population") or round(area * 8.0))
                 features.append({
                     "id": fid, "kind": "realm_border", "name": name, "closed": True,
+                    **_auto_name(row.get("name"), "Realm {number}", idx),
                     "nodes": nodes, "base_area_km2": area, "base_population": base_pop,
                 })
 
@@ -324,6 +335,7 @@ def _extract_world_vectors(world_dir: str) -> Tuple[List[Dict[str, Any]], List[D
             base_pop = int(prov.get("population") or round(area * 6.0))
             features.append({
                 "id": fid, "kind": "province_border", "name": name, "closed": True,
+                **_auto_name(prov.get("name"), "Province {number}", idx),
                 "nodes": nodes, "base_area_km2": area, "base_population": base_pop,
             })
 
@@ -345,6 +357,7 @@ def _extract_world_vectors(world_dir: str) -> Tuple[List[Dict[str, Any]], List[D
                     if len(nodes) >= 3:
                         features.append({
                             "id": f"coast:{idx}", "kind": "coast", "name": f"Coastline {idx}",
+                            **_auto_name(None, "Coastline {number}", idx),
                             "closed": True, "nodes": nodes,
                             "base_area_km2": spherical_polygon_area_km2(nodes, radius_km),
                             "base_population": 0,
@@ -363,7 +376,8 @@ def _extract_world_vectors(world_dir: str) -> Tuple[List[Dict[str, Any]], List[D
             snap_guides.append({
                 "id": f"crest:{row.get('id') or idx}",
                 "kind": "mountain_crest",
-                "name": _clean_text(row.get("name") or f"Mountain Crest {idx}"),
+                "name": _clean_text(row.get("name") or f"Mountain crest {idx}"),
+                **_auto_name(row.get("name"), "Mountain crest {number}", idx),
                 "points": pts,
             })
 
@@ -376,8 +390,9 @@ def _extract_world_vectors(world_dir: str) -> Tuple[List[Dict[str, Any]], List[D
             nodes = [[round(float(p[0]), 4), round(float(p[1]), 4)] for p in pts]
             fid = f"river:{row.get('id') or idx}"
             name = _clean_text(row.get("name") or f"River {idx}")
-            features.append({"id": fid, "kind": "river", "name": name, "closed": False, "nodes": nodes})
-            snap_guides.append({"id": fid, "kind": "river", "name": name, "points": nodes})
+            auto = _auto_name(row.get("name"), "River {number}", idx)
+            features.append({"id": fid, "kind": "river", "name": name, **auto, "closed": False, "nodes": nodes})
+            snap_guides.append({"id": fid, "kind": "river", "name": name, **auto, "points": nodes})
 
     # 5. Roads and sea lanes (from transport_source.json or lore)
     grid = transport.get("grid") or {}
@@ -397,7 +412,10 @@ def _extract_world_vectors(world_dir: str) -> Tuple[List[Dict[str, Any]], List[D
                 ]
                 if len(nodes) >= 2:
                     label = _clean_text(course.get("name") if isinstance(course, Mapping) else "") or f"{prefix} {idx}"
-                    features.append({"id": f"{kind}:{idx}", "kind": kind, "name": label, "closed": False, "nodes": nodes})
+                    given = course.get("name") if isinstance(course, Mapping) else ""
+                    features.append({"id": f"{kind}:{idx}", "kind": kind, "name": label,
+                                     **_auto_name(given, f"{prefix} {{number}}", idx),
+                                     "closed": False, "nodes": nodes})
 
     for t_key, kind, prefix in (("roads", "road", "Road"), ("sea_lanes", "sea_lane", "Sea lane")):
         for idx, row in enumerate((lore.get(t_key) or ())[:16], 1):
@@ -407,6 +425,7 @@ def _extract_world_vectors(world_dir: str) -> Tuple[List[Dict[str, Any]], List[D
                     "id": f"{kind}:{row.get('id') or idx}",
                     "kind": kind,
                     "name": _clean_text(row.get("name") or f"{prefix} {idx}"),
+                    **_auto_name(row.get("name"), f"{prefix} {{number}}", idx),
                     "closed": False,
                     "nodes": nodes,
                 })
@@ -453,6 +472,8 @@ def read_vectors(world_dir: str) -> Dict[str, Any]:
             "handles": bezier_handles(nodes, closed=closed),
             "needs_rebuild": bool(edited and kind in REBUILD_NEEDED_KINDS),
         }
+        if feat.get("name_i18n"):
+            entry["name_i18n"] = feat["name_i18n"]
         if closed:
             base_area = float(feat.get("base_area_km2") or spherical_polygon_area_km2(feat["nodes"], radius_km))
             new_area = spherical_polygon_area_km2(nodes, radius_km)

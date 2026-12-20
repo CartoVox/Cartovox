@@ -168,3 +168,41 @@ def test_mountain_crest_guides_follow_the_ridge_skeleton(tmp_path):
     body = get_vector_edits("vec_world", world_dir, {}, {}).body
     ids = {g["id"] for g in body["snap_guides"]}
     assert {"crest:ridge-1-1", "crest:m1"} <= ids and "crest:highlands" not in ids
+
+
+def test_made_up_names_arrive_as_messages_and_say_themselves_in_german(tmp_path):
+    """The editor's own names ("River 2") and layer labels ("[realm border]")
+    stayed English in German (20 Dec). A made-up name arrives as its message;
+    an author's name arrives without one; the option reads in German."""
+    from tests.node_helpers import WEB, run_commonjs
+
+    world_dir = _seed_world(tmp_path)
+    lore_path = os.path.join(world_dir, "world_lore.json")
+    with open(lore_path, encoding="utf-8") as fh:
+        lore = json.load(fh)
+    lore["rivers"].append({"id": "riv2", "points": [[1.0, 1.0], [2.0, 2.0]]})
+    with open(lore_path, "w", encoding="utf-8") as fh:
+        json.dump(lore, fh)
+    features = get_vector_edits("vec_world", world_dir, {}, {}).body["features"]
+    unnamed = next(f for f in features if f["id"] == "river:riv2")
+    assert unnamed["name"] == "River 2"
+    assert unnamed["name_i18n"] == {"key": "River {number}", "values": {"number": 2}}
+    assert all("name_i18n" not in f for f in features if f["id"] in ("river:riv1", "realm:r1"))
+
+    with open(WEB / "locales" / "de.json", encoding="utf-8") as fh:
+        catalog = json.load(fh)
+    messages = catalog.get("messages", catalog)
+    keys = ("Realm border", "Province border", "Coast", "River", "Road", "Sea lane",
+            "River {number}", "Coastline {number}", "Province {number}", "Road {number}",
+            "Sea lane {number}", "Realm {number}", "Mountain crest {number}", "{kind} · {name}")
+    for key in keys:
+        assert key in messages, key
+    messages = {key: messages[key] for key in keys}
+    labels = run_commonjs(WEB / "vector-editor.js", f"""
+      const messages = {json.dumps(messages)};
+      globalThis.AtlasInterfaceLanguage = {{ t: (key, values = {{}}) =>
+        (messages[key] ?? key).replace(/\\{{(\\w+)\\}}/g, (m, n) => (n in values ? String(values[n]) : m)) }};
+      return [api.featureOptionLabel({json.dumps(unnamed)}),
+              api.featureOptionLabel({{ kind: 'realm_border', name: 'Duchy of Vale', edited: true }})];
+    """)
+    assert labels == ["Fluss · Fluss 2", "Reichsgrenze · Duchy of Vale *"]
