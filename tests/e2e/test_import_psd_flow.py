@@ -12,7 +12,7 @@ from tests.e2e.clipped_text import format_rows, scan
 from tests.e2e.test_v082_flow import open_create
 from tests.psd_fixtures import rgba, write_psd
 
-pytestmark = [pytest.mark.e2e, pytest.mark.viewports('desktop', 'compact')]
+pytestmark = [pytest.mark.e2e, pytest.mark.viewports('desktop', 'minimum', 'compact')]
 
 
 def layered_map():
@@ -38,6 +38,7 @@ def test_a_layered_photoshop_file_reaches_the_coastline_review(atlas_page, tmp_p
             'buffer': layered_map()})
     dialog = page.locator('#import-psd-modal')
     dialog.wait_for(state='visible')
+    assert "96 × 48 px" in dialog.locator("#import-psd-meta").inner_text()
     assert 'Pixels are read as painted' in dialog.inner_text()
     rows = dialog.locator('[data-psd-row]')
     assert rows.count() == 5

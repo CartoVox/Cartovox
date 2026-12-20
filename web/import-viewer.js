@@ -800,6 +800,10 @@
 
       function syncControls() {
         const zoomLabel = node('import-viewer-zoom-label');
+        const stamp = node('import-viewer-meta');
+        if (stamp) stamp.textContent = [`${Math.round(state.view.zoom * 100)}%`,
+          state.mode === 'trace' ? node('tracing-draft-status')?.textContent : uiText('Preview')].filter(Boolean).join(' · ');
+
         if (zoomLabel) zoomLabel.textContent = `${Math.round(state.view.zoom * 100)}%`;
         const tracing = state.mode === 'trace';
         const reviewing = state.mode === 'labels';
@@ -2080,9 +2084,14 @@
            between them either way, which is the comparison this window is
            for -- it just no longer starts on the wrong side of it. */
         const onPreview = options.emphasis === 'preview';
+        state.guideLegend = options.guideLegend || '';
+        const link = node('import-guide-compare');
+        if (link) link.hidden = !state.guideLegend;
+        const coastLabel = node('import-coast-compare');
+        if (coastLabel) coastLabel.hidden = Boolean(state.guideLegend);
         state.opacity = state.mode === 'trace' ? 0.55 : (onPreview ? 0.18 : 1);
-        state.previewAlpha = onPreview ? 1 : 0.6;
-        state.showPreview = state.mode === 'inspect';
+        state.previewAlpha = onPreview || state.guideLegend ? 1 : 0.6;
+        state.showPreview = state.mode === 'inspect' && !state.guideLegend;
         state.polygons = Array.isArray(options.polygons)
           ? options.polygons.map(polygon => ({
             kind: polygon.kind === 'water' ? 'water' : 'land',
@@ -2152,11 +2161,11 @@
         const help = node('import-viewer-help');
         if (help) {
           // One fact each mode cannot show, and nothing for inspecting.
-          help.innerHTML = escapeHtml(state.mode === 'trace'
+          help.innerHTML = escapeHtml(state.guideLegend || (state.mode === 'trace'
             ? uiText('Water outlines cut lakes out of land; everything outside is ocean.')
             : state.mode === 'labels'
               ? uiText('Accepted settlements become towns at their dots.')
-              : '');
+              : ''));
         }
         modal.classList.remove('hidden');
         state.open = true;

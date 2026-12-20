@@ -115,6 +115,13 @@
             click('btn-open-compare');
           }, 80);
         } },
+      { id: 'act:empire-builder', group: 'Action', label: 'Grow empires here · Empire Builder',
+        hint: 'Open the Empire Builder on the ground around this point.',
+        keywords: 'simulate here empire builder capital', needsWorld: true,
+        run: async () => {
+          await go('studio');
+          openWorldStudio('AtlasMapLocationMenu', menu => menu.simulateHere());
+        } },
       { id: 'act:nations', group: 'Action', label: 'Describe an empire', hint: 'The realm roster, under Peoples in the World Brief',
         keywords: 'realm roster nations kingdoms add a realm',
         run: () => { go('explorer'); after(() => { const panel = doc.getElementById('nation-brief-panel'); revealBrief(panel); if (panel) panel.open = true; click('btn-add-realm'); }, 80); } },

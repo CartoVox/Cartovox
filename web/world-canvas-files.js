@@ -77,6 +77,7 @@
 
 
       function openTraceFile(file) {
+        if (state.trace && state.traceLocked) return Promise.resolve(false);
         const Reader = FileReaderClass || win?.FileReader;
         const Picture = ImageClass || win?.Image;
         if (!file || !Reader || !Picture) return Promise.resolve(false);
@@ -116,6 +117,8 @@
           returnHistory = history;
           state.drawingBeforeTrace = previous;
           state.trace = image;
+          state.traceName = file.name;
+          state.traceHidden = state.traceLocked = false;
           state.traceEdges = context.tracing?.imageEdges(image, createCanvas);
           actions.setGroup('reference');
           await session.coastline?.setReference(image.src);
@@ -342,8 +345,12 @@
         }
         const result = drawingResult();
         if (!result.data_url) return false;
-        actions.saveDraft();
-        actions.close();
+        const closed = actions.close('apply');
+        if (closed?.then) return closed.then(ok => {
+          if (ok && onApply) onApply(result);
+          return ok;
+        });
+        if (!closed) return false;
         if (onApply) onApply(result);
         return true;
       }

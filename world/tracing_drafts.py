@@ -292,6 +292,28 @@ def _read(identifier):
     return raw
 
 
+def _miniature(raw):
+    """Draw the saved outlines, including the unfinished line, without
+    fetching or decoding the author's potentially multi-gigabyte original."""
+    from PIL import ImageDraw
+
+    w, h = raw['source_width'], raw['source_height']
+    scale = min(96 / w, 60 / h)
+    image = Image.new('RGB', (max(1, round(w * scale)), max(1, round(h * scale))), '#204867')
+    draw = ImageDraw.Draw(image)
+    for row in raw.get('polygons', []):
+        points = [(x * scale, y * scale) for x, y in row['points']]
+        if len(points) >= 3:
+            draw.polygon(points, fill='#98ba82' if row['kind'] == 'land' else '#204867')
+    if raw.get('active'):
+        pts = [(x * scale, y * scale) for x, y in raw['active']['points']]
+        if len(pts) > 1:
+            draw.line(pts, fill='#ffce72', width=2)
+    out = io.BytesIO()
+    image.save(out, 'PNG')
+    return 'data:image/png;base64,' + base64.b64encode(out.getvalue()).decode('ascii')
+
+
 def draft_action(body):
     """Serialize saves and reject stale clients rather than overwriting newer work."""
     action = body.get('action')
@@ -302,8 +324,8 @@ def draft_action(body):
                 try:
                     raw = _read(path.stem)
                     rows.append(dict({key: raw[key] for key in ('id', 'name', 'revision', 'saved_at')},
-                                     contents=contents(raw)))
-                except (OSError, ValueError, KeyError):
+                                     contents=contents(raw), thumbnail=_miniature(raw)))
+                except (OSError, ValueError, KeyError, TypeError, ArithmeticError):
                     damaged += 1
             return {'drafts': sorted(rows, key=lambda r: r['saved_at'], reverse=True), 'damaged': damaged}
         if action == 'validate':

@@ -89,6 +89,17 @@ def test_slope_detail_rebuilds_a_ringworld_and_swaps_back(atlas_page):
                if "slope-detail" in row["selector"] or row["selector"].startswith("#btn-slope")]
         assert not cut, "Cut-off text in the Slope Detail Curve:\n" + format_rows(cut)
 
+        initial = page.evaluate("AtlasSlopeDetailCurve.instance.state().knots")
+        page.locator('#slope-coordinates summary').click()
+        page.locator('#slope-add').press('Enter')
+        rows = page.locator('#slope-knots .slope-knot')
+        expect(rows).to_have_count(len(initial) + 1)
+        rows.nth(1).locator('input').last.fill('0.5')
+        rows.nth(1).locator('input').last.press('Tab')
+        page.locator('#slope-reset').click()
+        assert page.evaluate("AtlasSlopeDetailCurve.instance.state().knots") == initial
+        page.locator('#slope-coordinates summary').click()
+
         # A ready-made curve prices itself again.
         with page.expect_response(lambda r: r.request.method == 'POST'
                                   and r.url.endswith('/world-slope-curve')) as priced:

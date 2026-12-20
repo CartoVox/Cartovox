@@ -39,6 +39,12 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     frame.wait_for_function("(document.getElementById('status-line').textContent || '').startsWith('Ready')",
                             timeout=60000)
 
+    expect(frame.locator("#btn-play")).to_be_hidden()
+    expect(frame.locator('[data-tool="rival"]')).to_be_hidden()
+    expect(frame.locator("#sim-fps-readout")).to_be_hidden()
+    frame.locator('[data-tool="capital"]').press("F8")
+    expect(frame.locator("#sim-fps-readout")).to_be_visible()
+    frame.locator('[data-tool="capital"]').press("F8")
     # Two cradles, then eight years a step: the simulation runs in its worker.
     frame.get_by_role("button", name="Seed natural cradles", exact=True).click()
     frame.get_by_role("button", name="Pause", exact=True).click()
@@ -80,12 +86,24 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     assert frame.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), viewport
     # The already-running worker changes language without a new region.
     # With no second empire, asking for a rival war actually starts raids.
+    frame.locator("#offscreen-select").select_option("4")
+    frame.locator("#run-confirm [value=cancel]").click()
+    expect(frame.locator("#offscreen-select")).to_have_value("2")
+    frame.locator(".run-menu summary").click()
     frame.locator("#btn-reset").click()
+    frame.locator("#run-proceed").click()
+    expect(frame.locator("#btn-play")).to_be_hidden()
+    # A single capital on the central land allows the worker to start.
+    frame.locator("#sim-canvas").click()
+    expect(frame.locator("#btn-play")).to_be_visible()
     frame.locator("#btn-tinker").click()
     frame.locator("#tinker-tab-disasters").click()
     frame.locator("#tinker-disaster-kind").select_option("rival")
     frame.locator("#sim-canvas").click()
     expect(frame.locator("#status-line")).to_have_text("Banditenüberfälle ausgelöst.")
+    tab = frame.locator("button[data-emp-tab=chronicle]")
+    if tab.is_visible():
+        tab.click()
     frame.locator("#btn-chronicle-popout").click()
     expect(frame.locator("#chronicle-explorer .exp-title")).to_have_text("Chronik des Durchlaufs")
     frame.locator("#exp-search").fill("Krieg")
@@ -94,9 +112,9 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     with page.expect_download() as download:
         frame.locator("#btn-exp-csv").click()
     with download.value.path().open(encoding="utf-8-sig") as stream:
-        header, row = list(csv.reader(stream))[:2]
+        header, *events = list(csv.reader(stream))
     assert header == ["Jahr", "Art", "Titel", "X-Koordinate", "Y-Koordinate", "Imperium-IDs"]
-    assert row[1] == "Krieg"
+    assert any(row[1] == "Krieg" and "Plündererbande" in row[2] for row in events)
     expect(frame.locator("#btn-exp-close")).to_be_in_viewport(ratio=0.99)
     frame.locator("#btn-exp-close").click()
     page.evaluate("l => window.atlasAppSettings.set({appearance:{language:l}})", "en")
@@ -104,5 +122,9 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
 
     # Back to the map: the World map link stays inside CartoVox.
     frame.get_by_role("link", name="World map", exact=True).click()
+    frame.locator("#run-confirm [value=cancel]").click()
+    expect(page.locator("#tab-empire")).to_be_visible()
+    frame.get_by_role("link", name="World map", exact=True).click()
+    frame.locator("#run-proceed").click()
     expect(page.locator("#tab-studio")).to_be_visible()
     assert _hashes(world) == before

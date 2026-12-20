@@ -79,10 +79,17 @@
         const names = { checkpoint: t('Rebuild checkpoints'), goods: t('Goods'), arms: t('Realm arms'), cities: t('City plans'),
           vault: t('Compendium'), books: t('Realm handbooks'), checks: t('Checks') };
         const products = progress.pending?.map(key => names[key]).filter(Boolean) || [];
-        text.textContent = progress.state === 'failed'
-          ? t('The map is saved. Resume to retry writing the remaining files.')
-          : paused ? t('The map is saved. Writing is paused.')
-            : t('Still writing {products}', { products: products.slice(0, 3).join(', ') || names.checks });
+        const pending = products.join(', ');
+        if (progress.state === 'failed') {
+          const reason = { space: t('Not enough disk space'), access: t('Write permission denied'),
+            checks: t('Invalid publication data'), interrupted: t('Writer interrupted'),
+            connection: t('Could not check progress') };
+          text.textContent = [t('Map saved'), t('Last error') + ' · ' + (reason[progress.error] || t('Writing failed')),
+            pending].filter(Boolean).join(' · ');
+        } else {
+          text.textContent = paused ? [t('The map is saved. Writing is paused.'), pending].filter(Boolean).join(' · ')
+            : t('Map saved') + ' · ' + t('Still writing {products}', { products: pending || names.checks });
+        }
         button.textContent = paused ? t('Resume') : t('Pause');
         button.dataset.tip = paused ? t('Finish writing the files for this world.')
           : t('Pause after the current files. Opening a tool that needs them resumes writing.');
@@ -130,7 +137,13 @@
             button.dataset.tip = t('Close');
             button.onclick = stop;
             timer = setTimeout(stop, 7000);
-          } else stop();
+          } else {
+            text.textContent = t('All files ready');
+            button.disabled = false;
+            button.textContent = button.dataset.tip = t('Close');
+            button.onclick = stop;
+            timer = setTimeout(stop, 4000);
+          }
           state.activeWorldData = full;
           actions.renderWorldDashboard(full);
           // The map's market pins also carry what each market sells.
@@ -138,7 +151,7 @@
             await actions.loadWorldExploration({ force: true, signal });
           }
         } catch {
-          if (current() && ticket === serial) show({ state: 'failed' });
+          if (current() && ticket === serial) show({ state: 'failed', error: 'connection' });
         }
       }
       stopWatching = stop;

@@ -29,11 +29,12 @@ def call(**body):
 
 
 def test_saved_copy_and_draft_survive_an_independent_read(root):
-    text = drawing()
+    text = json.dumps(dict(json.loads(drawing()), source_name='Coast.png'))
     assert call(action='save', id='a' * 32, revision=0, text=text).status == 200
     assert call(action='save', id='b' * 32, revision=0, kind='saved', name='My first map', text=text).status == 200
     rows = call(action='list').body['drafts']
     assert {row['kind'] for row in rows} == {'draft', 'saved'}
+    assert all(row['thumbnail'].startswith('data:image/png;base64,') and row['source_name'] == 'Coast.png' for row in rows)
     read = call(action='read', id='b' * 32).body['draft']
     assert read['text'] == text and read['name'] == 'My first map'
     parsed = drawing_drafts.validate_text(read['text'])

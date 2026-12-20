@@ -57,6 +57,8 @@
     function status(message, values = {}) {
       const el = node('tracing-draft-status');
       if (el) el.textContent = t(message, values);
+      const stamp = node('import-viewer-meta');
+      if (stamp && el) stamp.textContent = [node('import-viewer-zoom-label')?.textContent, el.textContent].filter(Boolean).join(' · ');
     }
     /* Why a request failed, in words an author can act on. A request the
        local service never answered rejects with the browser's own "Failed
@@ -279,6 +281,12 @@
           const held = describe(row.contents);
           button.textContent = `${row.name} · ${new Date(row.saved_at).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.())} · ${
             held || t('nothing traced or corrected yet')}`;
+          if (row.thumbnail) {
+            const picture = doc.createElement('img');
+            picture.src = row.thumbnail;
+            picture.alt = '';
+            button.prepend(picture);
+          }
           button.addEventListener('click', async () => {
             button.disabled = true;
             // Say that the press landed before the read and the image decode,

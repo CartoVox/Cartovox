@@ -297,6 +297,7 @@
               <div>
                 <span class="eyebrow" data-i18n="Existing map · several files">Existing map · several files</span>
                 <h2 id="import-mosaic-title" data-i18n="Combine map sections">Combine map sections</h2>
+                <small id="import-mosaic-meta" class="import-work-meta"></small>
               </div>
               <button type="button" class="close-modal" data-mosaic-close data-panel-close aria-label="Close map mosaic" data-i18n-attrs="aria-label">&times;</button>
             </div>
@@ -691,6 +692,9 @@
       }
 
       function draw() {
+        const stamp = node('import-mosaic-meta');
+        if (stamp && state.view) stamp.textContent = [state.sections[state.selected]?.name || state.sections[0]?.name,
+          Math.round(state.view.scale * 100) + '%', uiText('Changes not saved yet')].filter(Boolean).join(' · ');
         frame = null;
         const surface = canvas();
         const size = resizeCanvas();

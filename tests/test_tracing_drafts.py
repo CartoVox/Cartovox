@@ -37,6 +37,7 @@ def test_restart_round_trip_includes_open_outline_image_view_and_undo(store):
     original = draft()
     saved = save(original)
     assert saved['revision'] == 1
+    assert td.draft_action({'action': 'list'})['drafts'][0]['thumbnail'].startswith('data:image/png;base64,')
     assert len(td.draft_action({'action': 'list'})['drafts']) == 1
     loaded = td.draft_action({'action': 'read', 'id': saved['id']})['draft']
     assert td.validate_draft(loaded) == td.validate_draft(original)

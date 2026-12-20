@@ -211,3 +211,13 @@
     display: none;
   }
 }
+
+@layer overrides {
+  #app #ring-reading:not([hidden]) {
+    display: flex; align-items: center; gap: var(--space-2);
+    position: absolute; top: 64px; left: var(--space-2); z-index: 3;
+    background: var(--dock-bg); color: var(--dock-ink); padding: var(--space-1) var(--space-2);
+    font-size: var(--text-sm); border-radius: var(--r-sm);
+  }
+  body:is(.ring-system-view-open, .continent-map-open) #app #ring-reading { display: none; }
+}

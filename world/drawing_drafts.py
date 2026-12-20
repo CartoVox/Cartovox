@@ -163,6 +163,23 @@ def _drawing_files():
     return [path for path in _folder().glob('*.json') if not path.name.startswith('.')]
 
 
+def _miniature(drawing):
+    """Sample the compact height channel. Avoid another full-size surface."""
+    from io import BytesIO
+    from PIL import Image
+
+    size = drawing['width'], drawing['height']
+    field = np.frombuffer(base64.b64decode(drawing['field']), dtype=np.uint8).reshape(size[::-1])
+    y = np.linspace(0, size[1] - 1, 48, dtype=int)
+    x = np.linspace(0, size[0] - 1, 96, dtype=int)
+    heights = field[np.ix_(y, x)]
+    palette = np.array([[28, 67, 100], [53, 118, 153], [121, 159, 108],
+                        [174, 153, 111], [238, 233, 215]], dtype=np.uint8)
+    out = BytesIO()
+    Image.fromarray(palette[np.digitize(heights, [95, 128, 155, 198])]).save(out, 'PNG')
+    return 'data:image/png;base64,' + base64.b64encode(out.getvalue()).decode('ascii')
+
+
 def _listing():
     """Every readable drawing, newest first. Validating a full-size drawing
     takes a moment, so this runs without the lock: saves are atomic renames,
@@ -178,7 +195,9 @@ def _listing():
             damaged += 1
             continue
         rows.append(dict({key: raw[key] for key in ('id', 'name', 'revision', 'saved_at', 'kind')},
-                         width=drawing['width'], height=drawing['height']))
+                         width=drawing['width'], height=drawing['height'],
+                         source_name=str(drawing.get('source_name') or '')[:200],
+                         thumbnail=_miniature(drawing)))
     return sorted(rows, key=lambda row: row['saved_at'], reverse=True), damaged
 
 

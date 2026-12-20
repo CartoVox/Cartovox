@@ -80,6 +80,9 @@
         shape_options: shapeOptionsFor(extra.shapeOptions),
         reference: extra.lossless ? extra.reference || null : null,
         trace_opacity: extra.traceOpacity ?? 0.5,
+        ...(extra.traceName ? {source_name: extra.traceName} : {}),
+        ...(extra.traceHidden ? {trace_hidden: true} : {}),
+        ...(extra.traceLocked ? {trace_locked: true} : {}),
         detection: extra.lossless ? extra.detection || null : null,
         // The exact drawing before tracing is as large as the drawing itself:
         // it is kept on disk, never in the small browser copy.
@@ -169,6 +172,8 @@
         shapeOptions: shapeOptionsFrom(draft.shape_options),
         reference: typeof draft.reference === 'string' ? draft.reference : null,
         drawingBeforeTrace: previous || null,
+        traceName: typeof draft.source_name === 'string' ? draft.source_name : '',
+        traceHidden: draft.trace_hidden === true, traceLocked: draft.trace_locked === true,
         traceOpacity: Number.isFinite(draft.trace_opacity) ? clampOpacity(draft.trace_opacity) : 0.5,
       };
     }

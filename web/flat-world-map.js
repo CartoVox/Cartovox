@@ -353,6 +353,7 @@
     let pressed = null;
     let hover = null;
     let putAway = false;
+    let undoClose = false;
     let ringNight = { key: '', url: '' };
     let playing = null;
     let nightExport = null;
@@ -400,19 +401,24 @@
         stored = null;
       }
       if (stored === 'false' || stored === 'true') return stored === 'false';
+      if (card?.ringworld && win.innerHeight <= 720) return true;
       return Boolean(win.matchMedia?.(COMPACT_QUERY)?.matches);
     }
 
     /* Close and the View bar's Flat world button, as the planet card's. */
     function setPutAway(next) {
       putAway = Boolean(next);
+      undoClose = Boolean(putAway && card?.ringworld);
       // Marks are placed from the card, so a closed card places none.
       if (putAway) setPlacing(false);
       try { win.localStorage?.setItem(PLANET_VISIBLE_KEY, String(!putAway)); }
       catch (_error) { /* private browsing: it works, it just will not last */ }
       win.AtlasRingSystemView?.instance?.noteCardToggled?.(!putAway);
       renderCard();
-      if (putAway) el('btn-toggle-flat-world')?.focus?.({ preventScroll: true });
+      if (putAway) {
+        const undo = el('ring-preview-undo');
+        (undoClose && undo && !win.AtlasRingSystemView?.instance?.isOpen?.() ? undo : el('btn-toggle-flat-world'))?.focus?.({ preventScroll: true });
+      }
     }
 
     async function selectRing(ringId, { worldId: expectedWorld = systemWorld?.id, restoreTab = true, keepSystemClosed = false, force = false } = {}) {
@@ -526,6 +532,16 @@
         const shownOnScreen = open() && !putAway
           && (!systemViewOpen || doc.body?.classList?.contains('ring-system-card-over'));
         toggle.setAttribute('aria-pressed', String(shownOnScreen));
+      }
+      const reading = el('ring-reading');
+      if (reading) {
+        reading.hidden = !open() || !card?.ringworld || systemViewOpen;
+        if (!reading.hidden) {
+          el('ring-measure').textContent = Units.format('distance-km', card.ringworld.mapped_length_km
+            || card.ringworld.circumference_km) + ' × ' + Units.format('distance-km', card.ringworld.width_km);
+          el('ring-preview').hidden = !putAway || undoClose;
+          el('ring-preview-undo').hidden = !undoClose;
+        }
       }
       section.hidden = !open() || putAway;
       if (section.hidden) return;
@@ -1296,6 +1312,7 @@
       const doughnut = el('torus-doughnut-view');
       if (doughnut) doughnut.hidden = !card?.torus;
       putAway = world ? storedPutAway() : false;
+      undoClose = false;
       saved = world ? [...(flat.sculpt?.marks || [])] : [];
       added = [];
       win.AtlasRebuildDrafts?.placePanel?.();
@@ -1357,6 +1374,13 @@
         renderMarks();
       });
       el('flat-sculpt-rebuild')?.addEventListener('click', () => rebuild());
+      el('ring-fit')?.addEventListener('click', () => el('btn-zoom-reset')?.click());
+      for (const key of ['ring-preview', 'ring-preview-undo']) {
+        el(key)?.addEventListener('click', () => {
+          setPutAway(false);
+          el('btn-close-flat-world')?.focus?.({ preventScroll: true });
+        });
+      }
       el('btn-close-flat-world')?.addEventListener('click', () => setPutAway(true));
       el('btn-toggle-flat-world')?.addEventListener('click', () => {
         const sysView = win.AtlasRingSystemView?.instance;

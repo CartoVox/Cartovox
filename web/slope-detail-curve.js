@@ -225,7 +225,69 @@
       return { deg, cellKm: stdKm() / (2 ** oct) };
     }
 
+    function widestGap() {
+      let gap = 0, index = -1;
+      state.knots.forEach(([deg], i) => {
+        if (i && deg - state.knots[i - 1][0] > gap) {
+          gap = deg - state.knots[i - 1][0];
+          index = i;
+        }
+      });
+      return gap >= 1 ? index : -1;
+    }
+
+    function showCoordinates() {
+      const list = el('slope-knots');
+      if (!list || !state.profile) return;
+      const knots = state.knots;
+      el('slope-add').disabled = widestGap() < 0;
+      if (list.children.length !== knots.length) {
+        list.replaceChildren();
+        knots.forEach((_, index) => {
+          const row = doc.createElement('div');
+          row.className = 'slope-knot';
+          for (const label of [t('Slope') + ' (°)', t('Cell size') + ' (km)']) {
+            const input = doc.createElement('input');
+            input.type = 'number';
+            input.setAttribute('aria-label', label + ' · ' + (index + 1));
+            row.append(input);
+          }
+          const remove = doc.createElement('button');
+          remove.type = 'button';
+          remove.className = 'btn btn-sm btn-ghost';
+          remove.textContent = '×';
+          remove.title = t('Remove point');
+          remove.setAttribute('aria-label', remove.title + ' · ' + (index + 1));
+          remove.disabled = !index || index === knots.length - 1;
+          remove.onclick = () => {
+            state.knots.splice(index, 1);
+            curveEdited();
+            el('slope-add').focus();
+          };
+          row.append(remove);
+          list.append(row);
+        });
+      }
+      knots.forEach(([deg, km], index) => {
+        const [x, y] = list.children[index].children;
+        const fixed = !index || index === knots.length - 1;
+        Object.assign(x, { disabled: fixed, min: fixed ? deg : knots[index - 1][0] + 0.5,
+          max: fixed ? deg : knots[index + 1][0] - 0.5, step: '0.5' });
+        Object.assign(y, { min: stdKm() / state.maxPer, max: stdKm(), step: 'any' });
+        for (const [axis, field, value] of [[0, x, deg], [1, y, km]]) {
+          if (doc.activeElement !== field) field.value = String(value);
+          field.onchange = () => {
+            const next = Number.isFinite(field.valueAsNumber) ? field.valueAsNumber : value;
+            field.value = String(Math.max(Number(field.min), Math.min(Number(field.max), next)));
+            state.knots[index][axis] = Number(field.value);
+            curveEdited();
+          };
+        }
+      });
+    }
+
     function draw() {
+      showCoordinates();
       const canvas = el('slope-detail-canvas');
       const ctx = canvas?.getContext?.('2d');
       if (!ctx || !state.profile) return;
@@ -539,6 +601,7 @@
       state.knots = (curve.knots || []).map(([deg, km]) => [Number(deg), Number(km)]);
       const last = state.knots[state.knots.length - 1];
       if (last && last[0] < CURVE_MAX_DEG) state.knots.push([CURVE_MAX_DEG, last[1]]);
+      state.initialKnots = state.knots.map(knot => [...knot]);
       state.shorelineEnabled = curve.shoreline_enabled !== false;
       state.shorelinePer = Number(curve.shoreline_per) || 8;
       state.riversEnabled = curve.rivers_enabled !== false;
@@ -604,6 +667,13 @@
       const button = el('btn-slope-detail-swap');
       if (!button) return;
       const kept = previous && previous.exists;
+      const versions = el('slope-versions');
+      if (versions) {
+        versions.hidden = !kept;
+        const scope = el('slope-detail-scope')?.selectedOptions?.[0]?.textContent;
+        versions.textContent = kept ? t('Current') + ' · ' + [state.versionLabel, scope].filter(Boolean).join(' · ')
+          + '\n' + t('Previous') + ' · ' + previous.timestamp : '';
+      }
       button.disabled = !kept || state.running;
       button.title = kept
         ? t('Swap the map with the version from {time} ({size} kept), and back again', {
@@ -751,6 +821,7 @@
       const supported = Boolean(record && card && !card.ring_system);
       const changed = state.world !== (supported ? record.id : null);
       state.world = supported ? record.id : null;
+      state.versionLabel = supported ? [record.name, record.active_revision].filter(Boolean).join(' · ') : '';
       const button = el('btn-slope-detail');
       if (button) button.hidden = !supported;
       if (changed) {
@@ -774,6 +845,20 @@
         else { state.scope = 'continent'; state.number = Number(value) || 0; }
         syncScope();
         loadProfile();
+      });
+      el('slope-reset')?.addEventListener('click', () => {
+        if (!state.initialKnots) return;
+        state.knots = state.initialKnots.map(([x, y]) => [x, Math.max(stdKm() / state.maxPer, y)]);
+        curveEdited();
+      });
+      el('slope-add')?.addEventListener('click', () => {
+        const i = widestGap();
+        if (i < 0) return;
+        const [x, y] = state.knots[i];
+        const [a, b] = state.knots[i - 1];
+        state.knots.splice(i, 0, [(x + a) / 2, (y + b) / 2]);
+        curveEdited();
+        el('slope-knots').children[i].firstChild.focus();
       });
       el('slope-detail-floor')?.addEventListener('change', event => {
         state.maxPer = Number(event.target.value) || state.profile?.hardware?.auto_max_per || 16;

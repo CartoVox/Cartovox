@@ -6180,6 +6180,12 @@
             <!-- A flat world's card (flat-world-map.js), in the planet card's
                  place while a flat world is open: the sheet is the world, so
                  there is no planet to show (docs/design/flat-worlds.md). -->
+            <div id="ring-reading" hidden>
+              <span id="ring-measure"></span>
+              <button type="button" id="ring-fit" class="btn btn-ghost btn-sm" data-i18n="Fit belt" >Fit belt</button>
+              <button type="button" id="ring-preview" class="btn btn-ghost btn-sm" data-i18n="Ringworld preview" >Ringworld preview</button>
+              <button type="button" id="ring-preview-undo" class="btn btn-ghost btn-sm" data-i18n="Undo close" >Undo close</button>
+            </div>
             <section id="flat-world-card" class="flat-world-card" aria-labelledby="flat-world-card-title" hidden>
               <div class="panel-head">
                 <h2 id="flat-world-card-title" data-i18n="Flat world">Flat world</h2>
@@ -6561,6 +6567,7 @@
                   <button id="btn-cell-explore3d" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="Explore here in 3D" data-i18n-attrs="title" title="Start the 3D view at the inspected location.">Explore here in 3D</button>
                   <button id="btn-cell-arch" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="View the Arch from here" data-i18n-attrs="title" title="Look up at the ring’s arch from the inspected location.">View the Arch from here</button>
                 </div>
+                <button type="button" id="btn-cell-simulate" class="btn btn-ghost btn-sm" data-i18n="Simulate here" title="Open the Empire Builder on the ground around this point." data-i18n-attrs="title">Simulate here</button>
                 <div id="cell-inspector-body" class="cell-inspector-body world-drawer-body">
                   <p data-i18n="Reading the saved simulation fields…">Reading the saved simulation fields…</p>
                 </div>
@@ -6712,6 +6719,15 @@
                       <span data-i18n="Keep built finer tiles">Keep built finer tiles</span>
                     </label>
                   </div>
+                  <p class="side-note" data-i18n="Steeper land gets smaller simulation cells. This changes the ground, not just the picture.">Steeper land gets smaller simulation cells. This changes the ground, not just the picture.</p>
+                  <details id="slope-coordinates">
+                    <summary data-i18n="Coordinates">Coordinates</summary>
+                    <div class="slope-knot"><span><span data-i18n="Slope">Slope</span> (°)</span>
+                      <span><span data-i18n="Cell size">Cell size</span> (km)</span></div>
+                    <div id="slope-knots"></div>
+                    <button type="button" id="slope-add" class="btn btn-ghost btn-sm" data-i18n="Add point" >Add point</button>
+                  </details>
+                  <button type="button" id="slope-reset" class="btn btn-ghost btn-sm" data-i18n="Reset curve" >Reset curve</button>
                   <div class="slope-detail-graph">
                     <canvas id="slope-detail-canvas" tabindex="0"
                             aria-label="Curve of cell size against slope. Click to add a point, drag a point to move it, double-click a point to remove it."
@@ -6743,6 +6759,7 @@
                     <div><dt data-i18n="Time">Time</dt><dd id="slope-detail-time">—</dd></div>
                   </dl>
                   <p id="slope-detail-tiers" class="side-note" data-keep-note></p>
+                  <p id="slope-versions" class="side-note" data-keep-note hidden></p>
                   <p id="slope-detail-warning" class="side-note slope-detail-warning hidden" data-keep-note></p>
                   <div class="brief-actions">
                     <button type="button" id="btn-slope-detail-swap" class="btn btn-ghost btn-sm" disabled
@@ -12464,6 +12481,7 @@
           <div>
             <span class="eyebrow" data-i18n="Photoshop file">Photoshop file</span>
             <h2 id="import-psd-title" data-i18n="Choose what each layer is">Choose what each layer is</h2>
+            <small id="import-psd-meta" class="import-work-meta"></small>
           </div>
           <button type="button" class="close-modal" id="import-psd-close" data-panel-close
                   aria-label="Close Photoshop layers" data-i18n-attrs="aria-label">&times;</button>
@@ -12489,6 +12507,7 @@
           <div>
             <span class="eyebrow" data-i18n="Before any simulation">Before any simulation</span>
             <h2 id="import-viewer-title" data-i18n="Inspect the reading">Inspect the reading</h2>
+            <small id="import-viewer-meta" class="import-work-meta"></small>
           </div>
           <button type="button" class="close-modal" id="import-viewer-close" data-panel-close aria-label="Close map reading" data-i18n-attrs="aria-label">&times;</button>
         </div>
@@ -12505,7 +12524,8 @@
           </label>
           <label class="import-viewer-group switch">
             <input type="checkbox" id="import-viewer-show-preview" checked>
-            <span class="switch-text"><strong data-i18n="Interpreted coastline">Interpreted coastline</strong></span>
+            <span id="import-guide-compare" class="switch-text" hidden data-i18n="Interpreted">Interpreted</span>
+            <span id="import-coast-compare" class="switch-text"><strong data-i18n="Interpreted coastline">Interpreted coastline</strong></span>
           </label>
           <div class="import-viewer-group hidden" id="import-viewer-region-tools" role="group" aria-label="Swap regions" data-i18n-attrs="aria-label">
             <span id="import-viewer-reading" class="side-note" data-keep-note></span>
@@ -12532,7 +12552,7 @@
         <div role="group" id="tracing-draft-controls" class="tracing-draft-controls hidden" aria-label="Tracing progress" data-i18n-attrs="aria-label">
           <span id="tracing-draft-status" role="status" data-i18n="Tracing drafts save on this device">Tracing drafts save on this device</span>
           <button type="button" class="btn btn-ghost btn-sm" id="tracing-draft-retry" data-i18n="Save now" data-i18n-attrs="title" title="Keep this trace as a draft on this device now. Drafts also save by themselves as you trace.">Save now</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="tracing-draft-download" data-i18n="Save draft file" data-i18n-attrs="title" title="Download this trace with its picture as a .cartovox-trace.json file. To continue it later, choose Resume tracing on the map import page, then Load draft file.">Save draft file</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="tracing-draft-download" data-i18n="Save portable draft" data-i18n-attrs="title" title="Download this trace with its picture as a .cartovox-trace.json file. To continue it later, choose Resume tracing on the map import page, then Load draft file.">Save portable draft</button>
           <button type="button" class="btn btn-ghost btn-sm" data-open-tracing-drafts data-i18n="Load draft" data-i18n-attrs="title" title="Choose a saved tracing to continue working on its coastline.">Load draft</button>
         </div>
         <div id="import-viewer-stage" class="import-viewer-stage" tabindex="0">
@@ -12696,7 +12716,7 @@
           <div class="wc-main">
           <!-- The strip: the active group's tools, then history and the way out. -->
           <div class="wc-strip">
-            <span class="wc-strip-title" data-i18n="Draw your world">Draw your world</span>
+            <div class="wc-identity"><span class="wc-strip-title" data-i18n="Draw your world">Draw your world</span><p id="world-canvas-save-status" class="side-note" role="status" aria-live="polite"></p></div>
             <div class="wc-strip-group" id="world-canvas-strip-navigate" data-wc-group="navigate" role="group" aria-label="Navigate" data-i18n-attrs="aria-label">
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-pan" aria-pressed="false" title="Pan (P): drag to move; right-drag or hold Space with any tool" data-i18n="Pan" data-i18n-attrs="title">Pan</button>
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-out" aria-label="Zoom out" title="Zoom out (-)" data-i18n-attrs="aria-label title">&minus;</button>
@@ -12705,8 +12725,13 @@
               <span id="world-canvas-zoom-label" class="world-canvas-zoom">100%</span>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-land" data-wc-group="land" role="group" aria-label="Land" data-i18n-attrs="aria-label">
+              <button type="button" id="world-canvas-land-pan" class="btn btn-ghost btn-sm" data-i18n="Pan" aria-pressed="false">Pan</button>
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-land" id="world-canvas-tool-land" aria-pressed="true" title="Land (1): raise open ocean into lowland" data-i18n="Land" data-i18n-attrs="title">Land</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-water" id="world-canvas-tool-water" aria-pressed="false" title="Water (2): return land to open ocean" data-i18n="Water" data-i18n-attrs="title">Water</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-islands" id="world-canvas-tool-islands" aria-pressed="false" title="Islands (I): scatter islets under the brush" data-i18n="Islands" data-i18n-attrs="title">Islands</button>
-              <span class="wc-strip-label" data-i18n="Outline">Outline</span> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-outline" id="world-canvas-tool-outline" aria-pressed="false" title="Outline (9): trace a coast, then fill it" data-i18n="Outline" data-i18n-attrs="title">Outline <b id="world-canvas-outline-count" class="world-canvas-count" hidden></b></button> <button type="button" class="btn btn-primary btn-sm" id="world-canvas-fill-land" disabled title="Fill every closed outline with land" data-i18n="Fill land" data-i18n-attrs="title">Fill land</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-fill-water" disabled title="Cut every closed outline to water" data-i18n="Cut water" data-i18n-attrs="title">Cut water</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-outline-clear" disabled title="Discard the drawn outlines without filling them" data-i18n="Discard" data-i18n-attrs="title">Discard</button>
+              <span class="wc-strip-label" data-i18n="Outline">Outline</span> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-outline" id="world-canvas-tool-outline" aria-pressed="false" title="Outline (9): trace a coast, then fill it" data-i18n="Outline" data-i18n-attrs="title">Outline <b id="world-canvas-outline-count" class="world-canvas-count" hidden></b></button> <button type="button" class="btn btn-primary btn-sm" id="world-canvas-fill-land" disabled title="Fill every closed outline with land" data-i18n="Fill land" data-i18n-attrs="title">Fill land</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-fill-water" disabled title="Cut every closed outline to water" data-i18n="Cut water" data-i18n-attrs="title">Cut water</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-outline-clear" disabled title="Discard the drawn outlines without filling them" data-i18n="Clear outline" data-i18n-attrs="title">Clear outline</button>
+              <span id="wc-points" hidden>
+                <strong data-i18n="Add point">Add point</strong>
+                <button type="button" id="world-canvas-undo-point" class="btn btn-ghost btn-sm" data-i18n="Undo point" >Undo point</button><button type="button" id="world-canvas-finish-outline" class="btn btn-ghost btn-sm" data-i18n="Close shape" >Close shape</button><button type="button" id="world-canvas-cancel-outline" class="btn btn-ghost btn-sm" data-i18n="Cancel" >Cancel</button>
+              </span>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-relief" data-wc-group="relief" role="group" aria-label="Relief" data-i18n-attrs="aria-label">
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-raise" aria-pressed="false" title="Raise (3): build hills; keep painting to go higher" data-i18n="Raise" data-i18n-attrs="title">Raise</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-lower" aria-pressed="false" title="Lower (4): carve valleys and basins" data-i18n="Lower" data-i18n-attrs="title">Lower</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-smooth" aria-pressed="false" title="Smooth (5): soften relief" data-i18n="Smooth" data-i18n-attrs="title">Smooth</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-flatten" aria-pressed="false" title="Flatten (6): level ground to the chosen Level; Ctrl-click picks it from the drawing" data-i18n="Flatten" data-i18n-attrs="title">Flatten</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-mountains" aria-pressed="false" title="Mountains (U): paint rugged, ridged high ground; keep painting to build it higher" data-i18n="Mountains" data-i18n-attrs="title">Mountains</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-roughen" aria-pressed="false" title="Roughen (Y): break smooth ground into knolls and hollows" data-i18n="Roughen" data-i18n-attrs="title">Roughen</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-range" id="world-canvas-tool-range" aria-pressed="false" title="Range (M): draw a range's spine; size sets breadth, strength height" data-i18n="Range" data-i18n-attrs="title">Range <b id="world-canvas-range-count" class="world-canvas-count" hidden></b></button>
@@ -12725,6 +12750,7 @@
               </select>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-water" data-wc-group="water" role="group" aria-label="Water" data-i18n-attrs="aria-label">
+              <button type="button" id="world-canvas-finish-river" class="btn btn-ghost btn-sm" data-i18n="Finish river" hidden>Finish river</button>
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-river" id="world-canvas-tool-river" aria-pressed="false" title="River (7): click or drag from source to sea; Enter finishes" data-i18n="River" data-i18n-attrs="title">River</button>
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-source" id="world-canvas-tool-source" aria-pressed="false" title="Source (S): place or drag a river source to trace water live down your terrain" data-i18n="Source" data-i18n-attrs="title">Source <b id="world-canvas-source-count" class="world-canvas-count" hidden></b></button>
               <select id="world-canvas-source-kind" aria-label="River source kind" title="Choose whether water enters as a spring, a rain area, or glacier melt" data-i18n-attrs="aria-label title" hidden>
@@ -12746,9 +12772,11 @@
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-realm" id="world-canvas-tool-realm" aria-pressed="false" title="Realm (K): draw a kingdom's border; land inside belongs to it" data-i18n="Realm border" data-i18n-attrs="title">Realm border</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-city" id="world-canvas-tool-city" aria-pressed="false" title="City (C): place and name a capital or town" data-i18n="City" data-i18n-attrs="title">City</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-road" id="world-canvas-tool-road" aria-pressed="false" title="Road, railway or sea lane (R): ends on a city join it" data-i18n="Road" data-i18n-attrs="title">Road</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-annotate" data-wc-group="annotate" role="group" aria-label="Annotate" data-i18n-attrs="aria-label">
+              <button type="button" id="world-canvas-return-annotate" class="btn btn-ghost btn-sm" data-i18n="Return to drawing" >Return to drawing</button>
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-label" id="world-canvas-tool-label" aria-pressed="false" title="Label (8): click to name a place, region, sea, range or river" data-i18n="Label" data-i18n-attrs="title">Label</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-world" data-wc-group="world" role="group" aria-label="World" data-i18n-attrs="aria-label">
+              <button type="button" id="world-canvas-return-world" class="btn btn-ghost btn-sm" data-i18n="Return to drawing" >Return to drawing</button>
               <span class="wc-strip-label" data-i18n="Start">Start</span> <select id="world-canvas-template" aria-label="Starting shape template" data-i18n-attrs="aria-label">
                 <option value="scatter" data-i18n="Scattered continents">Scattered continents</option>
                 <option value="pangaea" data-i18n="Pangaea">Pangaea</option>
@@ -12775,13 +12803,14 @@
                      title="Trace on a fresh canvas; your previous drawing is kept and returns when you remove the image" data-i18n-attrs="title" data-i18n="Trace image">Trace image
                 <input type="file" id="world-canvas-trace-file" accept="image/*" hidden></label>
               <input type="range" id="world-canvas-trace-opacity" min="0" max="1" step="0.05" value="0.5" aria-label="Reference image opacity" data-i18n-attrs="aria-label">
+              <button type="button" id="world-canvas-show-reference" class="btn btn-ghost btn-sm" data-i18n="Visible" aria-pressed="true">Visible</button><button type="button" id="world-canvas-lock-reference" class="btn btn-ghost btn-sm" data-i18n="Lock" aria-pressed="false">Lock</button><button type="button" id="world-canvas-return" class="btn btn-ghost btn-sm" data-i18n="Return to drawing" >Return to drawing</button>
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-trace-clear" disabled title="Remove the reference image" data-i18n="Clear" data-i18n-attrs="title">Clear</button>
               <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-run" disabled data-i18n="Detect coastline">Detect coastline</button>
               <label title="Outline clicks snap to the reference image's edges" data-i18n-attrs="title" data-i18n="Magnetic outlines"><input type="checkbox" id="world-canvas-magnetic">Magnetic outlines</label>
             </div>
             </div>
             <div class="wc-strip-end">
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Take back the most recent edit in this editor (Ctrl/Cmd+Z)." data-i18n="Undo" data-i18n-attrs="title">Undo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Restore the edit you most recently undid in this editor (Ctrl/Cmd+Shift+Z)." data-i18n="Redo" data-i18n-attrs="title">Redo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean" data-i18n="Clear" data-i18n-attrs="title">Clear</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Take back the most recent edit in this editor (Ctrl/Cmd+Z)." data-i18n="Undo" data-i18n-attrs="title">Undo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Restore the edit you most recently undid in this editor (Ctrl/Cmd+Shift+Z)." data-i18n="Redo" data-i18n-attrs="title">Redo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean" data-i18n="Clear canvas" data-i18n-attrs="title">Clear canvas</button>
               <button type="button" class="close-modal" id="world-canvas-close" aria-label="Close canvas" title="Close (Esc). Your drawing stays as a draft." data-i18n-attrs="aria-label title">&times;</button>
             </div>
           </div>
@@ -12791,12 +12820,15 @@
                drawing under the hand. -->
           <div class="wc-options" id="world-canvas-options" role="group" aria-label="Tool options" data-i18n-attrs="aria-label">
             <div class="wc-brush" id="world-canvas-brush">
+              <strong id="wc-tool"></strong>
               <label class="world-canvas-slider">
                 <span data-i18n="Size">Size <b id="world-canvas-radius-label">40</b></span>
                 <!-- A position on a ratio scale, not a radius: world-canvas.js
                      owns the mapping and re-states these bounds on open. -->
                 <input type="range" id="world-canvas-radius" min="0" max="120" step="1" value="88" aria-label="Brush size" aria-valuetext="40 px" data-i18n-attrs="title aria-label" title="Set how far the brush reaches from its centre.">
               </label>
+              <span id="wc-effect"></span><span id="wc-flags"></span>
+              <button type="button" id="world-canvas-brush-toggle" class="btn btn-ghost btn-sm" data-i18n="Brush settings" aria-expanded="false">Brush settings</button>
               <label class="world-canvas-slider">
                 <span data-i18n="Strength">Strength</span>
                 <input type="range" id="world-canvas-strength" min="0.05" max="1" step="0.05" value="0.7" aria-label="Brush strength" data-i18n-attrs="title aria-label" title="Set how much each stroke changes the terrain.">
@@ -12861,6 +12893,10 @@
               </label>
             </div>
           </div>
+        <div id="wc-recovery" role="alert" hidden>
+          <span data-i18n="Keep the drawing open until a copy is saved.">Keep the drawing open until a copy is saved.</span>
+          <button type="button" id="world-canvas-retry" class="btn btn-ghost btn-sm" data-i18n="Retry" >Retry</button><button type="button" id="world-canvas-copy" class="btn btn-ghost btn-sm" data-i18n="Save a copy" >Save a copy</button><button type="button" id="world-canvas-stay" class="btn btn-ghost btn-sm" data-i18n="Keep editing" >Keep editing</button>
+        </div>
         <div id="world-canvas-stage" class="world-canvas-stage" tabindex="0">
           <canvas id="world-canvas-canvas" aria-label="Blank world canvas: an equirectangular map that wraps east to west" data-i18n-attrs="aria-label"></canvas>
           <!-- Geography notes: what water or rock could not do as drawn, and
@@ -12983,17 +13019,21 @@
         <div class="modal-foot world-canvas-foot">
           <p id="world-canvas-hint" class="side-note"></p>
           <p id="world-canvas-status" class="world-canvas-status"></p>
-          <p id="world-canvas-save-status" class="side-note" role="status" aria-live="polite"></p>
           <p id="world-canvas-readout" class="world-canvas-readout" aria-live="off"></p>
           <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-check" aria-expanded="false" aria-controls="world-canvas-checks" title="Find rivers that run uphill and other unlikely geography" data-i18n="Geography" data-i18n-attrs="title">Geography</button>
           <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-open" title="Resume a saved drawing or draft, or open a drawing file" data-i18n="Drawings &amp; drafts" data-i18n-attrs="title">Drawings &amp; drafts</button>
           <input type="file" id="world-canvas-file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Choose a saved drawing" data-i18n-attrs="aria-label">
+          <details id="wc-export">
+            <summary class="btn btn-ghost btn-sm" data-i18n="Export image">Export image</summary>
+            <div>
           <select id="world-canvas-save-format" aria-label="Save drawing format" data-i18n-attrs="title aria-label" title="Choose which part of the drawing to download.">
             <option value="png" data-i18n="Heightmap PNG">Heightmap PNG</option><option value="geojson" data-i18n="Outlines GeoJSON">Outlines GeoJSON</option>
             <option value="stl" data-i18n="Terrain STL">Terrain STL</option><option value="obj" data-i18n="Terrain OBJ">Terrain OBJ</option>
           </select>
-          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-download" data-i18n-attrs="title" title="Download the selected format and keep an editable copy in Drawings &amp; drafts." data-i18n="Save drawing">Save drawing</button>
-          <button type="button" class="btn btn-primary" id="world-canvas-apply" data-i18n-attrs="title" title="Use the painted land and guides as the source for this world." data-i18n="Use this drawing">Use this drawing</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-download" data-i18n-attrs="title" title="Download the selected format and keep an editable copy in Drawings &amp; drafts." data-i18n="Export">Export</button>
+            </div>
+          </details>
+          <button type="button" class="btn btn-primary" id="world-canvas-apply" data-i18n-attrs="title" title="Use the painted land and guides as the source for this world." data-i18n="Use this land">Use this land</button>
         </div>
           </div>
         </div>

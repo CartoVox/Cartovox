@@ -5504,3 +5504,37 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
   #back-confirm { max-width: min(28rem, 94vw); overflow-wrap: anywhere; }
   #back-confirm form { padding: var(--space-3); }
 }
+
+@layer overrides {
+  #app .wc-identity { display: grid; gap: var(--space-1); max-width: 20ch; }
+  #app .wc-identity #world-canvas-save-status { margin: 0; font-size: var(--text-xs); line-height: 1.25; }
+  #app .wc-identity:empty, #app .wc-strip-group.wc-outlining > :not(#wc-points),
+  #app #world-canvas-brush-toggle[aria-expanded="false"] ~ label { display: none; }
+  #app #wc-points:not([hidden]), #app #wc-recovery:not([hidden]) {
+    display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); font-size: var(--text-sm);
+  }
+  #app .wc-strip-group > #wc-points { max-width: 100%; flex-shrink: 1; }
+  #app #wc-recovery { background: var(--bg-raised); padding: var(--space-2); }
+  #app .wc-strip-end { flex-wrap: wrap; }
+  #app .wc-strip-group [aria-pressed="true"], #app #wc-flags:not(:empty), #app #wc-effect:not(:empty) {
+    color: var(--accent-hi); background: var(--bg-active); border-radius: var(--r-sm); padding: var(--space-1) var(--space-2);
+  }
+  #app .wc-desk .world-canvas-foot { overflow: visible; position: relative; z-index: 4; }
+  #app #wc-export { position: relative; order: 2; }
+  #app #wc-export summary { cursor: pointer; }
+  #app #wc-export > div {
+    position: absolute; z-index: 5; bottom: 100%; right: 0; display: grid; min-width: 15rem;
+    padding: var(--space-3); gap: var(--space-2); background: var(--bg-panel); border: 1px solid var(--line);
+  }
+  #app .wc-desk #world-canvas-apply { order: 3; }
+  #app .wc-desk .wc-strip-end .btn { white-space: normal; }
+}
+
+@layer overrides {
+  #app .wc-identity .wc-strip-title { display: block; white-space: normal; font-size: var(--text-sm); }
+  #app .tracing-draft-row img { width: 5rem; height: 3rem; object-fit: contain; flex: none; }
+  #app .tracing-draft-row, #app .import-work-meta { overflow-wrap: anywhere; white-space: normal; }
+  #app .import-work-meta { display: block; font-size: var(--text-xs); color: var(--ink-2); }
+}
+
+@layer overrides { #app .wc-preview-hidden { display: none; } }

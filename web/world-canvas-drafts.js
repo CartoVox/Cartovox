@@ -27,11 +27,13 @@
       const el = node('world-canvas-save-status');
       if (el) {
         el.title = said;
+        const failure = node('wc-recovery');
+        if (failure && /not saved|could not|still saving/i.test(message)) failure.hidden = false;
         el.textContent = /not saved|could not|still saving/i.test(message)
           ? t('Draft not saved. Open Drawings & drafts.')
-          : message.startsWith('Saving') ? t('Saving draft…')
+          : message.startsWith('Saving') ? t('Saving drawing…')
           : message.startsWith('Editable copy saved') ? t('Editable copy saved')
-          : message.startsWith('Draft saved') ? t('Draft saved')
+          : message.startsWith('Draft saved') ? t('Draft saved {time}', {time: new Date().toLocaleTimeString(globalThis.AtlasInterfaceLanguage?.locale?.(), {hour:'2-digit', minute:'2-digit', second:'2-digit'})})
           : message.startsWith('Opened') ? t('Drawing restored') : '';
       }
       const note = node('drawing-drafts-status');
@@ -96,6 +98,8 @@
             data = await api({action: 'save', id: saveId, revision, name, kind: 'draft', text});
           }
           revision = data.revision; savedText = text; conflict = false; remember();
+          const warning = node('wc-recovery');
+          if (warning) warning.hidden = true;
           status('Draft saved in Drawings & drafts');
           return true;
         } catch (error) {
@@ -346,7 +350,13 @@
           item.className = 'drawing-draft-item';
           const button = doc.createElement('button');
           button.type = 'button'; button.className = 'btn btn-ghost tracing-draft-row';
-          button.textContent = `${row.name} · ${t(KIND_LABELS[row.kind] || 'Drawing')} · ${new Date(row.saved_at).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.())} · ${row.width} × ${row.height}`;
+          button.textContent = `${row.name} · ${t(KIND_LABELS[row.kind] || 'Drawing')} · ${new Date(row.saved_at).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.())} · ${row.width} × ${row.height} · ${row.source_name || t('Blank canvas')}`;
+          if (row.thumbnail) {
+            const picture = doc.createElement('img');
+            picture.src = row.thumbnail;
+            picture.alt = '';
+            button.prepend(picture);
+          }
           button.addEventListener('click', async () => {
             button.disabled = true;
             try {
@@ -411,7 +421,12 @@
       doc.addEventListener?.('visibilitychange', () => { if (doc.hidden) void flushDraft(); });
     }
     initDrawingLibrary();
-    return {durableChanged, flushDraft, recoverDrawing, saveDrawingCopy, openDrawingLibrary, resetDrawingDraft, dirty};
+    // Do not serialize a large saved drawing a second time just to close it.
+    function needsWrite() {
+      return Boolean(state.draftTimer || task || dirty() || state.strokes !== snapshotStrokes
+        || actions.exportPending() || actions.tracePending());
+    }
+    return {needsWrite, durableChanged, flushDraft, recoverDrawing, saveDrawingCopy, openDrawingLibrary, resetDrawingDraft, dirty};
   }
   return {create};
 });

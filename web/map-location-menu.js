@@ -13,6 +13,31 @@
       pendingPress = null;
       if (restore) opener?.focus({preventScroll: true});
     }
+    async function simulate(point, world = state.activeWorldId, current = local()?.current()) {
+      if (!world || !Number.isFinite(point?.lat) || !Number.isFinite(point?.lon)) return;
+      if (world !== state.activeWorldId) { close(); return; }
+      // An open continent map lends its finer ground, by number.
+      const regParam = Number.isInteger(current?.number) ? `&region=${current.number}` : '';
+      const href = `/empire-sim.html?world=${encodeURIComponent(world)}&lat=${point.lat.toFixed(4)}&lon=${point.lon.toFixed(4)}&span_km=${current?.region ? 500 : 800}&offscreen=2${regParam}`;
+      if (openCity && await openCity(href)) {
+        close();
+        return;
+      }
+      const opened = win.open(href, '_blank', 'noopener');
+      if (!opened) win.location.assign(href);
+      close();
+    }
+    function simulateHere() {
+      const inspector = doc.getElementById('cell-inspector');
+      if (state.reportPlace && inspector && !inspector.classList.contains('hidden')) {
+        return simulate({ lat: state.reportPlace.latitude, lon: state.reportPlace.longitude });
+      }
+      const maps = local();
+      const target = maps?.isOpen() ? doc.getElementById('continent-canvas') : viewport;
+      const box = target.getBoundingClientRect();
+      const clientX = box.left + box.width / 2, clientY = box.top + box.height / 2;
+      return simulate(maps?.isOpen() ? maps.placeAt(clientX, clientY) : mapPoint({ clientX, clientY }));
+    }
     function show(point, at, focus) {
       close();
       if (!state.activeWorldId || !point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return;
@@ -48,19 +73,7 @@
       empireAction.dataset.i18n = 'Grow empires here';
       empireAction.dataset.tip = 'Open the Empire Builder on the ground around this point.';
       empireAction.textContent = t(empireAction.dataset.i18n);
-      empireAction.onclick = async () => {
-        if (world !== state.activeWorldId) { close(); return; }
-        // An open continent map lends its finer ground, by number.
-        const regParam = Number.isInteger(current?.number) ? `&region=${current.number}` : '';
-        const href = `/empire-sim.html?world=${encodeURIComponent(world)}&lat=${point.lat.toFixed(4)}&lon=${point.lon.toFixed(4)}&span_km=${current?.region ? 500 : 800}&offscreen=2${regParam}`;
-        if (openCity && await openCity(href)) {
-          close();
-          return;
-        }
-        const opened = win.open(href, '_blank', 'noopener');
-        if (!opened) win.location.assign(href);
-        close();
-      };
+      empireAction.onclick = () => simulate(point, world, current);
       panel.append(empireAction);
       if (switchTab) {
         const trade = doc.createElement('button');
@@ -131,7 +144,11 @@
     listen(doc, 'pointerdown', event => { if (menu && !menu.contains(event.target)) close(); }, true);
     listen(doc, 'focusin', event => { if (menu && !menu.contains(event.target)) close(); });
     listen(win, 'resize', () => close());
-    return {show, pointer, released, close};
+    const action = doc.getElementById('btn-cell-simulate');
+    if (action) listen(action, 'click', simulateHere);
+    const controller = {show, pointer, released, close, simulateHere};
+    root.AtlasMapLocationMenu.instance = controller;
+    return controller;
   }
   root.AtlasMapLocationMenu = {mount};
 })(globalThis);

@@ -243,7 +243,7 @@ def _supervise(handle, runner, held, live, publication, on_map=None):
                         elif event == "sealing":
                             publication.sealing()
                         elif event == "result":
-                            publication.result, = values
+                            publication.result, publication.error = values
                         else:
                             raise ValueError(event)
                     elif action == "progress":

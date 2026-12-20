@@ -46,6 +46,7 @@ def test_geojson_import_opens_inspection(atlas_page):
 def test_drawing_save_formats_download(atlas_page):
     page = open_create(atlas_page)
     page.locator('.create-route-segment[data-create-segment="own"]').click(); page.locator('#btn-draw-world').click()
+    page.locator('#wc-export summary').click()
     for kind in ('geojson', 'stl', 'obj'):
         page.locator('#world-canvas-save-format').select_option(kind)
         with page.expect_download() as pending:

@@ -1610,7 +1610,7 @@
         }
         const notes = (read.notes || []).map(note => `<li>${escapeHtml(note)}</li>`).join('');
         return `<div class="import-guide-status is-read" data-import-guide-status role="status">
-            <p><strong data-i18n="Added">Added</strong> ${escapeHtml(facts)}</p>
+            <p data-no-hints><strong data-i18n="Added">Added</strong> ${escapeHtml(facts)}</p>
             <p>${detail}</p>
             ${notes ? `<ul class="import-guide-notes">${notes}</ul>` : ''}
           </div>`;
@@ -1638,6 +1638,11 @@
             mountains: 'As read: hills tan, mountains brown, high peaks white; marks over the sea dimmed',
           }[kind]))}</figcaption></figure>`
           : `<div class="import-guide-picture is-empty" aria-hidden="true"><span>${escapeHtml(chosen && !error ? t('Reading') : t('No file yet'))}</span></div>`;
+        const compare = read?.preview_data_url;
+        const conflicts = error ? 1 : kind === 'tectonic' && read?.world?.regions?.length
+          ? plateMotionsApi()?.review(read.world, currentPlateMotions()).conflicts.length || 0
+          : (read?.notes || []).length;
+        const extent = read?.fitted_to || report?.reading_shape;
         const stateName = error ? 'error' : read ? 'read' : chosen ? 'reading' : 'empty';
         return `<article class="import-guide-card" data-import-guide-row="${kind}" data-guide-state="${stateName}">
             ${picture}
@@ -1647,9 +1652,14 @@
                 <p>${escapeHtml(t(card.changes))}</p>
               </header>
               ${guideStatus(kind, chosen, read, error)}
+              ${chosen ? `<p class="side-note">${escapeHtml([
+                chosen.name.split('.').at(-1).toUpperCase(), t('Same area, same sheet.'),
+                extent && formatPixels(extent), t('Conflicts') + ' · ' + conflicts,
+              ].filter(Boolean).join(' · '))}</p>` : ''}
               <div class="import-guide-buttons">
                 <button type="button" class="btn btn-ghost btn-sm" data-tip="${escapeHtml(t(card.changes))}" data-import-guide-choose="${kind}">${
                   chosen ? escapeHtml(t('Replace')) : escapeHtml(t(card.action))}</button>
+                ${compare ? `<button type="button" class="btn btn-ghost btn-sm" data-compare-guide="${kind}" title="Compare original and reading" data-i18n-attrs="title" data-i18n="Compare">Compare</button>` : ''}
                 ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Stop using this file as a guide for the world." data-import-guide-remove="${kind}" data-i18n="Remove">Remove</button>` : ''}
                 ${kind === 'tectonic' ? `<label class="import-tectonic-format" data-i18n="Read tectonic map as">Read tectonic map as
                   <select data-tip="Choose whether colours identify plates or mark their boundaries." data-import-tectonic-format>
@@ -2571,6 +2581,7 @@
           </div>
           </div>
           </div>
+          <small data-coast-reminder class="side-note" ${confirmed ? '' : 'hidden'} data-i18n="Changing the map or its coastline requires confirmation again.">Changing the map or its coastline requires confirmation again.</small>
           <!-- Page 3, guide layers: a card per kind, each saying how its
                file is read before it is chosen and what was read after. -->
           <div class="import-review-layout import-page" data-import-page="guides">
@@ -3424,6 +3435,8 @@
         state.terrainImportUpload.confirmation_lost = null;
         const lost = panel?.querySelector?.('[data-import-reconfirm-note]');
         if (lost) lost.hidden = true;
+        const reminder = panel?.querySelector?.('[data-coast-reminder]');
+        if (reminder) reminder.hidden = false;
         button.textContent = hasSource(state.terrainImportUpload.guides?.tectonic)
           ? t('Coastline and plate map confirmed') : state.terrainImportUpload.interpretation.reading?.readable
           ? t('Coastline and legend confirmed') : t('Coastline confirmed');
@@ -3721,7 +3734,8 @@
             return true;
           }
           psdSession = {
-            name: file.name, ...psdSource, version, rows: data.rows || [], notes: data.notes || [],
+            name: file.name, ...psdSource, version, width: data.psd?.width, height: data.psd?.height,
+            rows: data.rows || [], notes: data.notes || [],
             roles: Object.fromEntries((data.rows || []).map(row => [row.id, row.suggested || 'ignore'])),
           };
           openPsdLayers();
@@ -3797,6 +3811,9 @@
         const modal = node('import-psd-modal');
         const session = psdSession;
         if (!modal || !session) return false;
+        const stamp = node('import-psd-meta');
+        if (stamp) stamp.textContent = [session.name, session.width && session.height
+          ? formatPixels([session.height, session.width]) : '', t('Preview')].filter(Boolean).join(' · ');
         const summary = node('import-psd-summary');
         if (summary) {
           summary.textContent = t('{name}: {count} layers. Give each one a part; the main map sets the coastline.',
@@ -3842,6 +3859,9 @@
           }
         }
         session.roles[rowId] = role;
+        const stamp = node('import-psd-meta');
+        if (stamp) stamp.textContent = [session.name, session.width && session.height
+          ? formatPixels([session.height, session.width]) : '', t('Changes not saved yet')].filter(Boolean).join(' · ');
         const list = node('import-psd-layers');
         for (const row of freed) {
           const select = list?.querySelector?.(`[data-psd-role="${row.id}"]`);
@@ -4639,6 +4659,19 @@
           if (target.closest?.('[data-import-mountain-close]')) {
             mountainPaint.open = false;
             inspectImportSource();
+            return;
+          }
+          const compare = target.closest?.('[data-compare-guide]');
+          if (compare) {
+            const image = state.terrainImportUpload?.guide_layers?.[compare.dataset.compareGuide]?.comparison_data_url;
+            const entry = state.terrainImportUpload?.guides?.[compare.dataset.compareGuide];
+            const figure = compare.closest('article').querySelector('figure');
+            if (!entry || !figure || !viewer) return;
+            trackWork(() => viewer.open({
+              mode: 'inspect', name: entry.name,
+              sourceDataUrl: image || sourceImageUrl(entry), sourceUploadId: entry.upload_id || '',
+              previewDataUrl: figure.querySelector('img').src, guideLegend: figure.querySelector('figcaption').textContent,
+            }), {control: compare, working: 'Opening…', notice: false});
             return;
           }
           const chooseGuide = target.closest?.('[data-import-guide-choose]');

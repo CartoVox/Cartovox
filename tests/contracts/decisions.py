@@ -373,6 +373,7 @@ WORLD = {
         # ring-system-view.js): shown only for multi-ring systems.
         "#ring-system-picker": "NESTED:map-viewport",
         "#ring-system-view": "NESTED:map-viewport",
+        "#ring-reading": "NESTED:map-viewport",
         # --- disclosures inside the workbenches --------------------------------
         # The Sculptor's summary stopped being its handle when it became a
         # panel; the head's button opens it, and its summary holds the way

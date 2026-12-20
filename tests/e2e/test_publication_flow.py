@@ -45,6 +45,10 @@ def test_write_library_while_map_is_open(atlas_page, monkeypatch):
         expect(strip).to_contain_text('Das Speichern pausiert' if german else 'Writing is paused')
         toggle.click()
         expect(strip).to_contain_text('Noch in Arbeit' if german else 'Still writing')
+        progress.update(state='failed', error='space', pending=['goods', 'cities', 'vault', 'checks'])
+        expect(strip).to_contain_text("Speicherplatz" if german else "Not enough disk space")
+        expect(strip).to_contain_text("Kompendium" if german else "Compendium")
+        toggle.click()
         # Opening the map needs no library lease. Reading the Gazetteer
         # does, and resumes when its inputs have been written.
         page.evaluate("""() => {
@@ -56,6 +60,7 @@ def test_write_library_while_map_is_open(atlas_page, monkeypatch):
         ready.set()
     assert page.evaluate('() => window.testGazetteer') == 200
     progress['state'] = 'complete'
+    expect(strip).to_contain_text("Alle Dateien bereit" if german else "All files ready", timeout=15000)
     expect(strip).to_be_hidden(timeout=15000)
     atlas_page.wait_for_map_ready()
 

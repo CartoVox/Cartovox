@@ -95,6 +95,14 @@ def _open(atlas_page, name):
 
 def _journey(atlas_page, tmp_path):
     page = _open(atlas_page, WORLD_NAME)
+    if page.viewport_size["height"] <= 720:
+        assert page.locator("#flat-world-card").is_hidden()
+        page.locator("#ring-preview").click()
+    page.locator("#btn-close-flat-world").click()
+    page.locator("#ring-preview-undo").click()
+    assert page.locator("#flat-world-card").is_visible()
+    page.locator("#btn-close-flat-world").click()
+    page.locator("#ring-fit").click()
 
     # Frame a spot west of the middle; 3D opens over it.
     spot = page.evaluate("""() => {
@@ -120,7 +128,15 @@ def _journey(atlas_page, tmp_path):
     }""")
     moved = _state(page)["where"]
     assert moved["fx"] == pytest.approx(0.4, abs=0.01)
-    page.locator('#flythrough-dialog [data-fly="close"]').click()
+    page.locator('[data-fly=mode]').select_option("arch")
+    assert _state(page)["where"]["fx"] == pytest.approx(moved["fx"], abs=0.01)
+    page.locator('[data-fly=keep]').click()
+    page.locator('[data-fly-name="0"]').fill("West wall")
+    page.locator('[data-fly=mode]').select_option("free")
+    page.locator('[data-fly=keep]').click()
+    assert page.locator('[data-fly-name="0"]').input_value() == "West wall"
+    assert page.locator('[data-fly=views] img').first.evaluate("i => i.naturalWidth") > 0
+    page.locator('[data-fly=back-map]').click()
     page.locator("#flythrough-dialog").wait_for(state="hidden")
     back = page.evaluate("() => AtlasFlatWorld3d.instance.viewCentre()")
     assert back["fx"] == pytest.approx(moved["fx"], abs=0.01)

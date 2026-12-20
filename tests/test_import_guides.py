@@ -90,6 +90,18 @@ def test_a_height_guide_sets_the_heights_inside_the_main_coastline():
     assert [name for name, _ in prepared["guide_files"]] == ["source_guide_height.png"]
 
 
+def test_numeric_guide_has_a_browser_comparison_only_during_review():
+    out = io.BytesIO()
+    np.save(out, _height().astype(float))
+    guides = {'height': {'data': out.getvalue(), 'filename': 'ridge.npy'}}
+    preview = iw.inspect(_mask(), 'mask.png', kind='land-water', guides=guides)
+    report = preview['guides']['layers']['height']
+    assert report['comparison_data_url'].startswith('data:image/png;base64,')
+    assert report['comparison_data_url'] != report['preview_data_url']
+    prepared = iw.prepare_generation(_mask(), 'mask.png', kind='land-water', guides=guides)
+    assert 'comparison_data_url' not in prepared['report']['guides']['layers']['height']
+
+
 def test_a_guide_follows_the_main_maps_turns_and_flips():
     flipped = iw.prepare_generation(
         _mask(), "mask.png", [{"op": "flip", "axis": "horizontal"}], kind="land-water",

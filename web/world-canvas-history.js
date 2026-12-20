@@ -99,7 +99,7 @@
 
 
       function pushHistory() {
-        state.history.push(snapshot());
+        state.history.push({...snapshot(), tool: state.tool});
         if (state.history.length > (globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT) ?? HISTORY_LIMIT)) state.history.shift();
         state.future = [];
       }
@@ -107,7 +107,7 @@
 
       function undo() {
         if (!state.history.length) return false;
-        state.future.push(snapshot());
+        state.future.push({...snapshot(), tool: state.history.at(-1).tool});
         restore(state.history.pop());
         return true;
       }
@@ -115,7 +115,7 @@
 
       function redo() {
         if (!state.future.length) return false;
-        state.history.push(snapshot());
+        state.history.push({...snapshot(), tool: state.future.at(-1).tool});
         restore(state.future.pop());
         return true;
       }
@@ -307,6 +307,7 @@
               lossless,
               reference: state.trace?.src || null,
               traceOpacity: state.traceOpacity,
+              traceName: state.traceName, traceHidden: state.traceHidden, traceLocked: state.traceLocked,
               detection: session.coastline?.snapshot?.() || null,
               drawingBeforeTrace: state.drawingBeforeTrace,
               tool: state.tool,
@@ -400,6 +401,9 @@
         state.overwrite = draft.shapeOptions.overwrite;
         state.exactOutline = draft.shapeOptions.exactOutline;
         state.traceOpacity = draft.traceOpacity;
+        state.traceName = draft.traceName;
+        state.traceHidden = draft.traceHidden;
+        state.traceLocked = draft.traceLocked;
         state.trace = null;
         state.traceEdges = null;
         state.drawingBeforeTrace = draft.drawingBeforeTrace;

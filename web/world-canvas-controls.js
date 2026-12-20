@@ -12,7 +12,7 @@
       ? require('./world-canvas-paint.js') : globalThis.AtlasWorldCanvasPaint;
     const {
       CANVAS_SIZES, COVER_TOOL_IDS, LAND_LEVEL, MAX_LAND_SHARE, MIN_LAND_SHARE, PAINT_TOOLS,
-      RAIL_GROUPS, RELIEF_TOOLS, SEA_LEVEL, TOOLS, TOOL_IDS,
+      RAIL_GROUPS, RELIEF_STEP, RELIEF_TOOLS, SEA_LEVEL, TOOLS, TOOL_IDS,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
     const {
@@ -35,6 +35,53 @@
     function create(environment) {
       const { actions, node, state } = environment;
 
+
+      function syncDesk() {
+        const control = name => node('world-canvas-' + name);
+        const show = (id, text) => {
+          const target = node(id);
+          if (target && target.textContent !== text) target.textContent = text;
+        };
+        control('land-pan')?.setAttribute?.('aria-pressed', String(state.tool === 'pan'));
+        const steps = state.activeOutline?.points?.length || 0;
+        const editing = state.tool === 'outline' && steps > 0;
+        const points = node('wc-points');
+        if (points) points.hidden = !editing;
+        control('strip-land')?.classList?.toggle('wc-outlining', editing);
+        if (control('finish-outline')) control('finish-outline').disabled = steps < 3;
+        if (control('finish-river')) {
+          control('finish-river').hidden = !state.activeRiver;
+          control('finish-river').disabled = !(state.activeRiver?.points.length > 1);
+        }
+        const label = key => t(TOOLS[key]?.label || 'Pan');
+        show('wc-tool', label(state.tool));
+        const effect = state.tool === 'raise' || state.tool === 'lower'
+          ? 'Δh ' + (state.tool === 'raise' ? '+' : '−') + decimalText((RELIEF_STEP * state.strength).toFixed(4))
+          : state.tool === 'biome' ? t('Fixed biome')
+          : TOOLS[state.tool]?.cover ? t('Guide') : '';
+        show('wc-effect', effect);
+        const flags = [state.overwrite?.[state.tool] && t('Overwrite'),
+          state.mirror && state.mirror !== 'off' && t('Mirror'), state.wrapEdges && t('Wrap east-west')];
+        show('wc-flags', flags.filter(Boolean).join(' · '));
+        for (const [name, key, stack] of [['undo','Undo', state.history], ['redo','Redo', state.future]]) {
+          const tool = stack.at(-1)?.tool;
+          show('world-canvas-' + name, tool ? t(key) + ' · ' + label(tool) : t(key));
+        }
+        const preview = node('coast-detect-panel');
+        if (state.group === 'reference' || !state.trace) state.dismissedPreview = false;
+        preview?.classList?.toggle('wc-preview-hidden', Boolean(state.dismissedPreview || state.traceHidden));
+        const locked = Boolean(state.trace && state.traceLocked);
+        for (const key of ['trace-file', 'trace-opacity']) {
+          if (control(key)) control(key).disabled = locked;
+        }
+        for (const [key, pressed] of [['lock-reference', locked], ['show-reference', !state.traceHidden]]) {
+          const btn = control(key);
+          if (btn) {
+            btn.disabled = !state.trace;
+            btn.setAttribute?.('aria-pressed', String(Boolean(state.trace && pressed)));
+          }
+        }
+      }
 
       function syncControls() {
         actions.scheduleGeography();
@@ -114,7 +161,7 @@
         const bake = node('world-canvas-bake-ranges');
         if (bake) bake.disabled = !state.ranges.length;
         const radiusLabel = node('world-canvas-radius-label');
-        if (radiusLabel) radiusLabel.textContent = String(Math.round(state.radius));
+        if (radiusLabel) radiusLabel.textContent = Math.round(state.radius) + ' px';
         const radius = node('world-canvas-radius');
         if (radius) {
           // Leave the thumb exactly where the hand put it as long as it still
@@ -129,6 +176,7 @@
           // not the number to read out. The radius is.
           radius.setAttribute?.('aria-valuetext', `${Math.round(state.radius)} px`);
         }
+        syncDesk();
         const undoButton = node('world-canvas-undo');
         if (undoButton) undoButton.disabled = !state.history.length;
         const redoButton = node('world-canvas-redo');
@@ -148,7 +196,7 @@
         if (apply) {
           apply.disabled = !usable;
           const label = usable
-            ? t('Use this drawing ({percent}% land)', { percent: decimalText((summary.land_share * 100).toFixed(1)) })
+            ? t('Use this land ({percent}% land)', { percent: decimalText((summary.land_share * 100).toFixed(1)) })
             : summary.land_share < MIN_LAND_SHARE
               ? t('Raise some land first') : t('Leave some ocean first');
           // Focus can refresh controls between pointerdown and pointerup.
@@ -313,7 +361,7 @@
         const traceClear = node('world-canvas-trace-clear');
         if (traceClear) {
           // Tracing always starts on a fresh canvas beside the drawing it set aside.
-          traceClear.disabled = !state.trace || !state.drawingBeforeTrace;
+          traceClear.disabled = state.traceLocked || !state.trace || !state.drawingBeforeTrace;
           traceClear.title = t('Remove the trace image and return to your previous drawing');
           traceClear.setAttribute('data-tip', traceClear.title);
         }

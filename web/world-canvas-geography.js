@@ -48,8 +48,14 @@
         geoTimer = null;
         const checks = win?.AtlasGeographyChecks;
         const input = geographyInput();
+        const previous = geoResult.notes;
         geoResult = checks && input ? checks.check(input)
           : { notes: [], mistakes: 0, tips: 0 };
+        // A new misplaced feature gets the same ring as Show on map,
+        // without taking the camera away from the author's brush.
+        const issue = geoResult.notes.find(note => note.kind === 'mistake' &&
+          !previous.some(old => old.title === note.title && old.x === note.x && old.y === note.y));
+        if (issue && state.open) markIssue(issue);
         renderGeography();
       }
 
@@ -107,6 +113,10 @@
         const { width: sw, height: sh } = actions.stageSize();
         const zoom = Math.max(state.view.zoom, fitView(sw, sh, state.width, state.height).zoom * 2.5);
         state.view = { zoom, x: sw / 2 - note.x * zoom, y: sh / 2 - note.y * zoom };
+        markIssue(note);
+      }
+
+      function markIssue(note) {
         geoMarker = { x: note.x, y: note.y, until: Date.now() + 2600 };
         actions.requestDraw();
         schedule(actions.requestDraw, 2700);

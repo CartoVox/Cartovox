@@ -190,6 +190,14 @@ def test_the_review_is_named_pages_and_guides_say_what_they_read(atlas_page, tmp
     # A Köppen map is read on its own card: what, how big, the zones found
     # and a picture of the reading, kept on screen.
     report = _choose_guide(page, "koppen", "zones.png", _koppen_map())
+    page.locator('[data-compare-guide=koppen]').click()
+    page.locator('#import-guide-compare').wait_for()
+    page.locator('#import-viewer-zoom-in').click()
+    scale = page.locator('#import-viewer-zoom-label').text_content()
+    page.locator('#import-guide-compare').click()
+    assert page.locator('#import-viewer-zoom-label').text_content() == scale
+    page.locator('#import-viewer-close').click()
+
     layer = report["guides"]["layers"]["koppen"]
     assert not report["guides"]["errors"]
     assert {row["code"] for row in layer["codes"]} >= {"Af", "BWh", "Dfb", "EF"}

@@ -782,6 +782,7 @@
                 <option value="orbit">${escapeHtml(t('Orbit a point'))}</option>
                 ${subject.kind === 'ring' ? `<option value="arch">${escapeHtml(t('View the Arch'))}</option>` : ''}
               </select></label>
+            <button type="button" class="btn btn-ghost btn-sm" data-fly="back-map">${escapeHtml(t('Back to map'))}</button>
             <label class="flythrough-field"><span>${escapeHtml(t('Field of view'))} <output data-fly="fov-value"></output></span>
               <input type="range" data-tip="Widen the angle to fit more of the landscape in the frame." data-fly="fov" min="30" max="120" step="1" value="${subject.mode === 'arch' ? 100 : 55}"></label>
             <label class="flythrough-field"><span>${escapeHtml(t('Height'))} <output data-fly="exaggeration-value"></output></span>
@@ -2021,7 +2022,9 @@
     function syncViews() {
       const list = $('views');
       list.innerHTML = views.map((view, index) => `<li>
-          <span>${escapeHtml(t('View {number}', { number: index + 1 }))}</span>
+          ${view.picture ? `<img alt="" src="${view.picture}" width="52" height="32">` : ''}
+          <input type="text" maxlength="80" data-fly-name="${index}" aria-label="${escapeHtml(t('View {number}', { number: index + 1 }))}"
+                 value="${escapeHtml(view.name || t('View {number}', { number: index + 1 }))}">
           <button type="button" class="btn btn-ghost btn-sm" data-tip="Return the camera to this point on the flight path." data-fly-go="${index}">${escapeHtml(t('Go'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-tip="Remove this point from the flight path." data-fly-remove="${index}"
                   aria-label="${escapeHtml(t('Remove view {number}', { number: index + 1 }))}">×</button>
@@ -2596,9 +2599,27 @@
       const remove = target.closest?.('[data-fly-remove]');
       if (remove) { views.splice(Number(remove.dataset.flyRemove), 1); syncViews(); }
     });
+    listen($('back-map'), 'click', close);
+    listen($('views'), 'input', event => {
+      const view = views[Number(event.target.dataset.flyName)];
+      if (view) view.name = event.target.value;
+    });
+    function viewPicture() {
+      const tile = doc.createElement('canvas');
+      tile.width = 156; tile.height = 96;
+      const ctx = tile.getContext('2d');
+      if (!ctx) return '';
+      render();
+      const image = renderer.domElement;
+      const scale = Math.max(tile.width / image.width, tile.height / image.height);
+      const w = tile.width / scale, h = tile.height / scale;
+      ctx.drawImage(image, (image.width - w) / 2, (image.height - h) / 2, w, h, 0, 0, tile.width, tile.height);
+      return tile.toDataURL();
+    }
     listen($('keep'), 'click', () => {
       if (!ground || views.length >= MAX_VIEWS) return;
-      views.push(core.pose(cam.x, cam.y, cam.z, cam.yaw, cam.pitch));
+      views.push({ ...core.pose(cam.x, cam.y, cam.z, cam.yaw, cam.pitch),
+        picture: viewPicture(), name: t('View {number}', { number: views.length + 1 }) });
       syncViews();
     });
     listen($('clear'), 'click', () => { views.length = 0; flight = null; syncViews(); });

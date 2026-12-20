@@ -150,6 +150,20 @@
         if (points.length > 1) {
           const last = points[points.length - 1];
           const [mx, my] = canvasToScreen(state.view, last[0], last[1]);
+          // Use the last distinct point as the bearing. Sampled strokes can
+          // end with a repeated point after the pointer is released.
+          let at = points.length - 2;
+          while (at > 0 && Math.hypot(points[at][0] - last[0], points[at][1] - last[1]) * state.view.zoom < 12) at--;
+          const [x, y] = canvasToScreen(state.view, ...points[at]);
+          const angle = Math.atan2(my - y, mx - x);
+          if (Math.hypot(mx - x, my - y) > 6) {
+            ctx.beginPath();
+            for (const offset of [-0.56, 0.56]) {
+              ctx.moveTo(mx, my);
+              ctx.lineTo(mx - Math.cos(angle + offset) * 10, my - Math.sin(angle + offset) * 10);
+            }
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+          }
           ctx.beginPath();
           ctx.arc(mx, my, Math.max(3, width * 1.2), 0, Math.PI * 2);
           ctx.fillStyle = options.selected ? '#ffd27a' : '#5fb4ff';
@@ -432,7 +446,7 @@
             state.height, ox - sliver, oy, sliver, drawHeight);
           ctx.globalAlpha = 1;
         }
-        if (state.trace && state.traceOpacity > 0) {
+        if (state.trace && !state.traceHidden && state.traceOpacity > 0) {
           ctx.save();
           ctx.globalAlpha = state.traceOpacity;
           try { ctx.drawImage(state.trace, ox, oy, drawWidth, drawHeight); } catch (_error) { /* not decodable */ }
@@ -446,7 +460,7 @@
           if (!state.biomeSurface) actions.rebuildBiome();
           if (state.biomeSurface) ctx.drawImage(state.biomeSurface, ox, oy, drawWidth, drawHeight);
         }
-        session.coastline?.draw(ctx, ox, oy, drawWidth, drawHeight);
+        if (!state.traceHidden && !state.dismissedPreview) session.coastline?.draw(ctx, ox, oy, drawWidth, drawHeight);
         if (state.showGrid && !state.hd) drawGraticule(ctx, ox, oy, drawWidth, drawHeight);
         if (state.hd) {
           ctx.save();

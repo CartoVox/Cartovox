@@ -47,21 +47,48 @@
       }
 
 
-      function close() {
-        const modal = node('world-canvas');
-        modal?.classList.add('hidden');
+      function hideCanvas() {
+        retryAction = null;
+        const warning = node('wc-recovery');
+        if (warning) warning.hidden = true;
+        node('world-canvas')?.classList.add('hidden');
         state.open = false;
         state.drag = null;
         state.pointer = null;
         actions.closeLabelEditor();
-        if (state.field) {
-          cancel(state.draftTimer);
-          state.draftTimer = null;
-          actions.saveDraft();
-        }
         return true;
       }
 
+      let closing = false, retryAction = null;
+      function close(reason) {
+        if (closing) return false;
+        if (!actions.needsWrite) {
+          if (state.field) actions.saveDraft();
+          return hideCanvas();
+        }
+        if (actions.hasPendingLabelEdits()) {
+          actions.notice(t('Save or cancel the open name before closing CartoVox.'));
+          return false;
+        }
+        if (!actions.needsWrite()) return hideCanvas();
+        retryAction = reason === 'apply' ? actions.apply : close;
+        return saveAndClose();
+      }
+
+      async function saveAndClose() {
+        closing = true;
+        const desk = node('world-canvas');
+        desk.setAttribute('inert', '');
+        try {
+          if (await actions.flushBeforeClose()) return hideCanvas();
+          if (!actions.hasPendingLabelEdits()) node('wc-recovery').hidden = false;
+          return false;
+        } finally {
+          desk.removeAttribute('inert');
+          closing = false;
+          if (state.open) node('world-canvas-retry')?.focus?.();
+        }
+      }
 
       function init() {
         if (session.initialized) return true;
@@ -164,6 +191,53 @@
         for (const group of RAIL_GROUPS) {
           listen(node(`world-canvas-rail-${group}`), 'click', () => actions.setGroup(group));
         }
+        const command = (name, handler) => listen(node('world-canvas-' + name), 'click', handler);
+        command('retry', () => {
+          if (retryAction) return retryAction();
+          return actions.flushDraft();
+        });
+        command('copy', async () => {
+          if (await actions.saveDrawingCopy()) {
+            retryAction = null;
+            node('wc-recovery').hidden = true;
+          }
+        });
+        command('stay', () => {
+          retryAction = null;
+          node('wc-recovery').hidden = true;
+          node('world-canvas-stage').focus();
+        });
+        command('land-pan', () => {
+          actions.setTool('pan');
+          state.group = 'land';
+          actions.requestDraw();
+        });
+        command('finish-river', () => actions.finishRiver());
+        command('finish-outline', () => actions.finishOutline());
+        command('cancel-outline', () => { actions.cancelOutline(); actions.scheduleDraft(); });
+        command('undo-point', () => {
+          const points = state.activeOutline?.points;
+          if (points?.length) points.pop();
+          if (!points?.length) actions.cancelOutline();
+          actions.scheduleDraft(); actions.requestDraw();
+        });
+        command('brush-toggle', () => {
+          const toggle = node('world-canvas-brush-toggle');
+          toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+          actions.followStage();
+        });
+        for (const key of ['return', 'return-world', 'return-annotate']) command(key, () => {
+          state.dismissedPreview = true;
+          actions.setTool(state.lastDrawingTool || 'land');
+        });
+        command('show-reference', () => {
+          state.traceHidden = !state.traceHidden;
+          actions.scheduleDraft(); actions.requestDraw();
+        });
+        command('lock-reference', () => {
+          state.traceLocked = !state.traceLocked;
+          actions.scheduleDraft(); actions.requestDraw();
+        });
         listen(node('world-canvas-close-head'), 'click', close);
         listen(node('world-canvas-fill-land'), 'click', () => actions.applyOutlines('land'));
         listen(node('world-canvas-fill-water'), 'click', () => actions.applyOutlines('water'));
@@ -281,6 +355,7 @@
           radiusFromSlider(event.target.value, state.height)));
         listen(node('world-canvas-strength'), 'input', (event) => {
           state.strength = clamp01(Number(event.target.value) || 0.05);
+          actions.syncControls();
           actions.reshapeSelectedRange();
         });
         listen(node('world-canvas-region-cover'), 'change', (event) => {

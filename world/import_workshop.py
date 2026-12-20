@@ -3683,6 +3683,26 @@ def _cover_guided(guided: Mapping[str, Any]) -> bool:
     return "biome" in reports or "koppen" in reports
 
 
+def _guide_comparison(source):
+    """Bound the source view for grids and TIFFs the browser cannot draw."""
+    field = source['field']
+    height, width = field.shape
+    scale = min(1., 1024 / width, 768 / height)
+    index = np.ix_(np.linspace(0, height - 1, max(1, round(height * scale)), dtype=int),
+                   np.linspace(0, width - 1, max(1, round(width * scale)), dtype=int))
+    if source.get('rgb') is not None:
+        samples = source['rgb'][index]
+        if source.get('alpha') is not None:
+            samples = np.dstack((samples, source['alpha'][index]))
+    else:
+        samples = np.nan_to_num(field[index].astype(float))
+        samples -= samples.min()
+        samples /= max(1e-9, samples.max())
+    out = io.BytesIO()
+    Image.fromarray(np.clip(samples * 255, 0, 255).astype('uint8')).save(out, 'PNG')
+    return 'data:image/png;base64,' + base64.b64encode(out.getvalue()).decode('ascii')
+
+
 def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
                  land: np.ndarray, resolved: str, sea_level: float,
                  operations: Sequence[Mapping[str, Any]], guides: Any, *,
@@ -3815,6 +3835,14 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
             continue
         result["files"].append((guide_filename(layer, entry["filename"]), payload))
     reports = result["reports"]
+    if not strict:
+        # Only the review needs this image. Keep the saved recipe small.
+        for layer, report in reports.items():
+            entry = inputs[layer]
+            if not entry["filename"].lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")):
+                original = read_source(entry.get("path") or entry["data"], entry["filename"],
+                                       max_source_bytes=max_source_bytes or MAX_SOURCE_BYTES)
+                report["comparison_data_url"] = _guide_comparison(original)
     result["summary"] = lambda follow: guide_summary(reports, follow)
     return result
 

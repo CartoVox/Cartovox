@@ -665,35 +665,34 @@ function drawMinimap() {
     }
     img.data[o + 3] = 255;
   }
-  miniCtx.putImageData(img, 0, 0);
-
-  // Draw full simulated off-screen domain (amber) + initial viewport box (white)
+  // Keep the geographic overview as the background for the live viewport.
   const isReg = ov.active_region != null;
   const cx = isReg && Number.isFinite(state.center.rx) ? state.center.rx * w : ((state.center.lon + 180) / 360) * w;
   const cy = isReg && Number.isFinite(state.center.ry) ? state.center.ry * h : ((90 - state.center.lat) / 180) * h;
   const isWhole = state.offscreenMult === "whole";
   const isOneKm = state.offscreenMult === "1km";
-  if (isWhole) {
-    miniCtx.strokeStyle = "#f0b44c";
-    miniCtx.lineWidth = 2;
-    miniCtx.strokeRect(1, 1, w - 2, h - 2);
-    return;
-  }
   const simSpan = isOneKm ? 768 : Math.min(14000, state.spanKm * state.offscreenMult);
   const fullWKm = isReg ? (ov.source_shape[1] * (ov.cell_km || 8)) : 40000;
   const fullHKm = isReg ? (ov.source_shape[0] * (ov.cell_km || 8)) : 20000;
-  const sbw = Math.max(8, Math.min(w, (simSpan / fullWKm) * w * (isReg ? 1.0 : 1.4)));
-  const sbh = Math.max(6, Math.min(h, (simSpan / fullHKm) * h));
+  const width = isWhole ? w - 2 : Math.max(8, Math.min(w, (simSpan / fullWKm) * w * (isReg ? 1.0 : 1.4)));
+  const height = isWhole ? h - 2 : Math.max(6, Math.min(h, (simSpan / fullHKm) * h));
+  state.mini = { img, width, height, x: isWhole ? 1 : cx - width / 2, y: isWhole ? 1 : cy - height / 2 };
+  drawExtent();
+}
+
+function drawExtent() {
+  if (!state.mini) return;
+  const { img, x, y, width, height } = state.mini;
+  miniCtx.putImageData(img, 0, 0);
   miniCtx.strokeStyle = "#f0b44c";
-  miniCtx.lineWidth = 1.4;
-  miniCtx.strokeRect(cx - sbw / 2, cy - sbh / 2, sbw, sbh);
-  if (state.offscreenMult > 1) {
-    const vbw = Math.max(4, Math.min(w, (state.spanKm / fullWKm) * w * (isReg ? 1.0 : 1.4)));
-    const vbh = Math.max(3, Math.min(h, (state.spanKm / fullHKm) * h));
-    miniCtx.strokeStyle = "rgba(255,255,255,0.85)";
-    miniCtx.lineWidth = 1;
-    miniCtx.strokeRect(cx - vbw / 2, cy - vbh / 2, vbw, vbh);
-  }
+  miniCtx.lineWidth = 2;
+  miniCtx.strokeRect(x, y, width, height);
+  if (!state.sim) return;
+  const sx = width / (state.sim.W * effectiveScale()), sy = height / (state.sim.H * effectiveScale());
+  miniCtx.strokeStyle = "#fff";
+  miniCtx.lineWidth = 1;
+  miniCtx.strokeRect(x - state.view.panX * sx, y - state.view.panY * sy,
+    mainCanvas.width * sx, mainCanvas.height * sy);
 }
 
 function ensureWorker() {
@@ -868,6 +867,7 @@ function handleWorkerMessage(e) {
   sim.year = f.year;
   sim.tickCount = f.tickCount;
   sim.empires = f.empires || [];
+  syncRun(Boolean(sim.empires.length || f.tickCount));
   sim.settlements = f.settlements || [];
   sim.ruins = f.ruins || [];
   sim.nodes = f.nodes || [];
@@ -1361,6 +1361,7 @@ function clampPan() {
     state.view.panY = Math.max(minPanY, Math.min(maxPanY, state.view.panY));
   }
 
+  drawExtent();
   const el = $("zoom-readout");
   if (el) el.textContent = `${Math.round(state.view.zoom * 100)}%`;
   savePrefsSoon();
@@ -2667,7 +2668,7 @@ function renderExplorer() {
 
   const chartWrap = $("exp-chart-wrap");
   if (series.length < 2) {
-    chartWrap.innerHTML = `<div class="muted" style="padding:24px; text-align:center;">${escapeHtml(uiText("Collecting the first samples, one every 10 years. The chart needs 2 and has {count}.", { count: series.length }))}</div>`;
+    chartWrap.innerHTML = `<div class="muted" style="padding:24px; text-align:center;">${escapeHtml(uiText("Markets are sampled in year 0 and every 10 years after that.") + " " + uiText("The chart needs 2 samples and has {count}.", { count: series.length }))}</div>`;
     return;
   }
 
@@ -3722,13 +3723,13 @@ let pausedWhileHidden = false;
 let frameIsHidden = false;
 let _fpsSince = performance.now();
 let _fpsFrames = 0;
-let _fpsShown = true;
+let _fpsShown = false;
 window.addEventListener("keydown", (e) => {
   if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
     e.preventDefault();
     _fpsShown = !_fpsShown;
     const el = document.getElementById("sim-fps-readout");
-    if (el) el.style.display = _fpsShown ? "" : "none";
+    if (el) el.hidden = !_fpsShown;
   }
 });
 
@@ -3820,10 +3821,78 @@ function commitRiverSnap(snap, movedItems) {
   return true;
 }
 
+function syncRun(active) {
+  if (state.hasRun === active) return;
+  state.hasRun = active;
+  document.body.classList.toggle("has-run", active);
+  $("btn-commit-lore").disabled = !active;
+  document.querySelector(active ? '[data-tool="inspect"]' : '[data-tool="capital"]').click();
+}
+
+// Pages and pins are a record, not a resumable simulation. The worker
+// remains live behind a cancelled navigation or a cancelled region change.
+function confirmRun(leaving = false) {
+  if (!state.hasRun) return Promise.resolve(true);
+  const dialog = $("run-confirm");
+  if (dialog.open) return Promise.resolve(false);
+  $("run-question").textContent = leaving
+    ? uiText("Leave this unsaved run?") : uiText("Discard this run and start again?");
+  dialog.returnValue = "";
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "continue"), { once: true });
+    dialog.showModal();
+  });
+}
+
+function bindRunControls() {
+  for (const button of document.querySelectorAll("button[data-emp-tab]")) {
+    button.addEventListener("click", () => {
+      document.body.dataset.empTab = button.dataset.empTab;
+      for (const tab of document.querySelectorAll("button[data-emp-tab]")) {
+        tab.classList.toggle("active", tab === button);
+        tab.setAttribute("aria-pressed", String(tab === button));
+      }
+    });
+  }
+  for (const link of document.querySelectorAll("header a")) {
+    let allowed = false;
+    link.addEventListener("click", async event => {
+      if (allowed || !state.hasRun) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!await confirmRun(true)) return;
+      allowed = true;
+      try { link.click(); } finally { allowed = false; }
+    });
+  }
+  // Restore the control immediately so Escape leaves both the selection
+  // and the worker on the original region.
+  for (const [id, key] of [["world-select", "worldId"], ["region-select", "regionId"],
+    ["offscreen-select", "offscreenMult"], ["span-slider", "spanKm"]]) {
+    let approved = false;
+    $(id).addEventListener("change", async event => {
+      if (approved || !state.hasRun) return;
+      event.stopImmediatePropagation();
+      const field = event.target, value = field.value;
+      field.value = state[key];
+      if (id === "span-slider") $("span-val").textContent = state.spanKm + " km";
+      if (value === String(state[key]) || !await confirmRun()) return;
+      approved = true;
+      field.value = value;
+      try { field.dispatchEvent(new Event("change")); } finally { approved = false; }
+    }, true);
+  }
+}
+
 function bindUI() {
+  bindRunControls();
   $("world-select").addEventListener("change", (e) => selectWorld(e.target.value));
   $("region-select").addEventListener("change", (e) => selectWorld(state.worldId, null, e.target.value));
   $("span-slider").addEventListener("input", (e) => {
+    if (state.hasRun) {
+      $("span-val").textContent = e.target.value + " km";
+      return;
+    }
     state.spanKm = Number(e.target.value);
     $("span-val").textContent = `${state.spanKm} km`;
     drawMinimap();
@@ -3832,7 +3901,9 @@ function bindUI() {
       if (state.worldId) loadRegion(state.center.lat, state.center.lon);
     }, 220);
   });
-  $("span-slider").addEventListener("change", () => {
+  $("span-slider").addEventListener("change", event => {
+    state.spanKm = Number(event.target.value);
+    $("span-val").textContent = state.spanKm + " km";
     clearTimeout(state.spanTimer);
     if (state.worldId) loadRegion(state.center.lat, state.center.lon);
   });
@@ -3848,8 +3919,8 @@ function bindUI() {
     savePrefsSoon();
   });
 
-  miniCanvas.addEventListener("click", (e) => {
-    if (!state.overview) return;
+  miniCanvas.addEventListener("click", async (e) => {
+    if (!state.overview || !await confirmRun()) return;
     const rect = miniCanvas.getBoundingClientRect();
     const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
@@ -3944,6 +4015,7 @@ function bindUI() {
     setStatus(uiText("Rivers updated, and the simulation's water with them."));
   });
 
+  syncRun(false);
   $("btn-play").addEventListener("click", () => {
     state.running = !state.running;
     syncPlayButton();
@@ -3958,8 +4030,9 @@ function bindUI() {
   });
   $("btn-undo").addEventListener("click", performUndo);
   $("btn-redo").addEventListener("click", performRedo);
-  $("btn-reset").addEventListener("click", () => {
-    if (!state.sim) return;
+  $("btn-reset").addEventListener("click", async event => {
+    event.target.closest("details").open = false;
+    if (!state.sim || !await confirmRun()) return;
     state.selectedTown = null;
     state.selectedNode = null;
     state.selectedPoi = null;
@@ -3975,7 +4048,7 @@ function bindUI() {
     state.selectedPoi = null;
     closeAreaInfoCard();
     renderInspector(null);
-    postWorker({ type: "seedNaturalCradles", count: null, resetIfFull: true });
+    postWorker({ type: "seedNaturalCradles", count: null, resetIfFull: false });
   });
   $("tech-select").addEventListener("change", (e) => {
     if (state.sim) postWorker({ type: "setTechMode", mode: e.target.value });
@@ -4523,7 +4596,7 @@ function bindUI() {
     clampPan();
   });
 
-  mainCanvas.addEventListener("pointerup", (e) => {
+  mainCanvas.addEventListener("pointerup", async (e) => {
     if (state.paintingTerrain) {
       state.paintingTerrain = false;
       try { mainCanvas.releasePointerCapture(e.pointerId); } catch {}
@@ -4557,6 +4630,7 @@ function bindUI() {
       const newRy = Math.max(0.02, Math.min(0.98, rn.y0 + (midY / sim.H) * sh));
       const { lat, lon } = sim.pixelToLatLon(midX, midY);
 
+      if (!await confirmRun()) return;
       state.offscreenMult = 1;
       $("offscreen-select").value = "1";
       state.spanKm = newSpanKm;

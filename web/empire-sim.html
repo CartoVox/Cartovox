@@ -88,22 +88,38 @@
 <script src="embedded-page.js" defer></script>
 <script src="app-settings.js" defer></script><script src="interface-language.js" defer></script>
 </head>
-<body class="empire-sim-page">
+<body class="empire-sim-page" data-emp-tab="inspect">
   <header>
     <div class="brand" data-i18n="Empire Builder">Empire Builder</div>
     <div class="status" id="status-line" role="status" aria-live="polite"></div>
     <div class="header-actions">
       <button class="btn" id="btn-undo" disabled title="Undo (Ctrl+Z)" data-i18n-attrs="title" data-i18n="Undo">Undo</button>
       <button class="btn" id="btn-redo" disabled title="Redo (Ctrl+Y)" data-i18n-attrs="title" data-i18n="Redo">Redo</button>
-      <span id="year-readout" class="pill"></span>
-      <span id="sim-fps-readout" class="pill fps" title="Frames drawn per second and time per frame (F8 shows or hides this)" data-i18n-attrs="title">--</span>
-      <button class="btn go" id="btn-commit-lore" title="Save the run as Compendium pages and its places as map pins" data-i18n-attrs="title" data-i18n="Save to world">Save to world</button>
+      <span id="sim-fps-readout" hidden class="pill fps" title="Frames drawn per second and time per frame (F8 shows or hides this)" data-i18n-attrs="title">--</span>
+      <span class="run-only unsaved" data-i18n="Unsaved run">Unsaved run</span>
+      <details class="run-only run-menu">
+        <summary class="btn" data-i18n="Run">Run</summary>
+        <button class="btn full" id="btn-reset" data-i18n="Start again">Start again</button>
+      </details>
+      <button class="btn go" id="btn-commit-lore" title="Save the run as Compendium pages and its places as map pins" data-i18n-attrs="title" data-i18n="Save pages and pins">Save pages and pins</button>
       <a class="btn" href="/city-builder.html" data-i18n="City builder">City builder</a>
       <a class="btn" href="/?return=map" data-i18n="World map">World map</a>
     </div>
   </header>
 
   <aside>
+    <div class="group">
+      <h3 data-i18n="Tools">Tools</h3>
+      <div class="tool-grid run-tools">
+        <button class="btn" data-tool="capital" data-i18n="Place a capital">Place a capital</button>
+        <button class="btn" data-tool="rival" data-i18n="Add rival">Add rival</button>
+        <button class="btn" data-tool="planned" data-i18n="Planned city">Planned city</button>
+        <button class="btn" data-tool="shrine" data-i18n="Shrine">Shrine</button>
+        <button class="btn" data-tool="infra" data-i18n="Bridge or pass">Bridge or pass</button>
+        <button class="btn active" data-tool="inspect" data-i18n="Inspect">Inspect</button>
+      </div>
+      <button class="btn full seed" id="btn-seed-cradles" data-i18n="Seed natural cradles">Seed natural cradles</button>
+    </div>
     <div class="group">
       <h3 data-i18n="World and region">World and region</h3>
       <select id="world-select" aria-label="World" data-i18n-attrs="aria-label"></select>
@@ -139,19 +155,11 @@
       <div class="row">
         <canvas id="minimap-canvas" width="240" height="120" title="Click anywhere to move the region here" data-i18n-attrs="title"></canvas>
       </div>
+      <div class="extent-key"><span data-i18n="Visible area">Visible area</span>
+        <span data-i18n="Simulated area">Simulated area</span></div>
     </div>
 
-    <div class="group">
-      <h3 data-i18n="Tools">Tools</h3>
-      <div class="tool-grid">
-        <button class="btn" data-tool="capital" data-i18n="Place capital">Place capital</button>
-        <button class="btn" data-tool="rival" data-i18n="Add rival">Add rival</button>
-        <button class="btn" data-tool="planned" data-i18n="Planned city">Planned city</button>
-        <button class="btn" data-tool="shrine" data-i18n="Shrine">Shrine</button>
-        <button class="btn" data-tool="infra" data-i18n="Bridge or pass">Bridge or pass</button>
-        <button class="btn active" data-tool="inspect" data-i18n="Inspect">Inspect</button>
-      </div>
-      <button class="btn full seed" id="btn-seed-cradles" data-i18n="Seed natural cradles">Seed natural cradles</button>
+    <div class="group run-only">
       <button class="btn full" id="btn-tinker"></button>
       <div class="tinker-box" id="tinker-box">
         <div class="tinker-tabs">
@@ -228,10 +236,6 @@
 
     <div class="group">
       <h3 data-i18n="Simulation">Simulation</h3>
-      <div class="tool-grid">
-        <button class="btn primary" id="btn-play"></button>
-        <button class="btn" id="btn-step" data-i18n="Step 8 years">Step 8 years</button>
-      </div>
       <div class="row">
         <span class="muted" data-i18n="Technology limit">Technology limit</span>
         <select id="tech-select" aria-label="Technology limit" data-i18n-attrs="aria-label">
@@ -242,18 +246,7 @@
           <option value="3" data-i18n="Modern">Modern</option>
         </select>
       </div>
-      <div class="row">
-        <span class="muted" data-i18n="Speed">Speed</span>
-        <select id="speed-select" aria-label="Speed" data-i18n-attrs="aria-label">
-          <option value="0.15" data-i18n="0.15× crawl">0.15× crawl</option>
-          <option value="0.4" selected data-i18n="0.4× relaxed">0.4× relaxed</option>
-          <option value="1" data-i18n="1× normal">1× normal</option>
-          <option value="2" data-i18n="2× fast">2× fast</option>
-          <option value="4" data-i18n="4× very fast">4× very fast</option>
-          <option value="8" data-i18n="8× fastest">8× fastest</option>
-        </select>
-      </div>
-      <button class="btn full" id="btn-reset" data-i18n="Start again">Start again</button>
+
     </div>
 
     <div class="group">
@@ -342,6 +335,23 @@
     </div>
   </aside>
 
+  <div class="run-area">
+    <div class="run-bar">
+      <span class="run-instruction" data-i18n="Place a capital or seed natural cradles.">Place a capital or seed natural cradles.</span>
+      <div class="run-only run-playback">
+        <span id="year-readout" class="pill"></span>
+        <button class="btn primary" id="btn-play"></button>
+        <button class="btn" id="btn-step" data-i18n="Step 8 years">Step 8 years</button>
+        <select id="speed-select" aria-label="Speed" data-i18n-attrs="aria-label">
+          <option value="0.15" data-i18n="0.15× crawl">0.15× crawl</option>
+          <option value="0.4" selected data-i18n="0.4× relaxed">0.4× relaxed</option>
+          <option value="1" data-i18n="1× normal">1× normal</option>
+          <option value="2" data-i18n="2× fast">2× fast</option>
+          <option value="4" data-i18n="4× very fast">4× very fast</option>
+          <option value="8" data-i18n="8× fastest">8× fastest</option>
+        </select>
+      </div>
+    </div>
   <main>
     <canvas id="sim-canvas" width="768" height="768" aria-label="Empire simulation map" data-i18n-attrs="aria-label"></canvas>
     <div id="area-info-card"></div>
@@ -352,9 +362,15 @@
       <button class="btn" id="btn-zoom-reset" title="Fit the whole area" data-i18n-attrs="title" data-i18n="Fit">Fit</button>
     </div>
   </main>
+  </div>
 
   <aside class="right">
-    <div class="group">
+    <div class="run-tabs">
+      <button type="button" class="btn active" data-emp-tab="inspect" aria-pressed="true" data-i18n="Inspector">Inspector</button>
+      <button type="button" class="btn" data-emp-tab="empires" aria-pressed="false" data-i18n="Empires">Empires</button>
+      <button type="button" class="btn" data-emp-tab="chronicle" aria-pressed="false" data-i18n="Run chronicle">Run chronicle</button>
+    </div>
+    <div class="group" data-run-pane="inspect">
       <div class="panel-head">
         <h3 data-i18n="Inspector">Inspector</h3>
         <button class="btn small" id="btn-inspector-toggle" style="display:none;"></button>
@@ -366,7 +382,7 @@
 
     <div id="secession-prompt" style="display:none;"></div>
 
-    <div class="group">
+    <div class="group" data-run-pane="empires">
       <div class="panel-head">
         <h3 data-i18n="Empires and reach">Empires and reach</h3>
         <button class="btn small" id="btn-toggle-all-emps" style="display:none;"></button>
@@ -376,16 +392,28 @@
       </div>
     </div>
 
-    <div>
+    <div data-run-pane="chronicle">
       <div class="panel-head">
-        <h3 data-i18n="Chronicle">Chronicle</h3>
+        <h3 data-i18n="Run chronicle">Run chronicle</h3>
         <button class="btn small" id="btn-chronicle-popout" data-i18n="Open the full chronicle">Open the full chronicle</button>
       </div>
+      <p class="muted market-note" data-i18n="Markets are sampled in year 0 and every 10 years after that.">Markets are sampled in year 0 and every 10 years after that.</p>
       <div id="chronicle-feed" class="chronicle-feed">
         <div class="muted" data-i18n="Events, outbreaks and wars appear here.">Events, outbreaks and wars appear here.</div>
       </div>
     </div>
   </aside>
+
+  <dialog id="run-confirm" aria-labelledby="run-question">
+    <form method="dialog">
+      <h3 id="run-question"></h3>
+      <p data-i18n="Saving pages and pins keeps a record, but cannot restore a simulation.">Saving pages and pins keeps a record, but cannot restore a simulation.</p>
+      <div class="row">
+        <button class="btn" value="cancel" autofocus data-i18n="Cancel">Cancel</button>
+        <button id="run-proceed" class="btn primary" value="continue" data-i18n="Continue">Continue</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="chronicle-explorer" role="dialog" aria-label="Run chronicle" data-i18n-attrs="aria-label">
     <div class="exp-header" id="chronicle-exp-drag">
@@ -394,14 +422,14 @@
         <span class="pill" id="exp-summary-pill"></span>
       </div>
       <div class="header-actions">
-        <button class="btn go" id="btn-exp-commit" data-i18n="Save to world">Save to world</button>
+        <button class="btn go" id="btn-exp-commit" data-i18n="Save pages and pins">Save pages and pins</button>
         <button class="btn" id="btn-exp-csv" data-i18n="Export CSV">Export CSV</button>
         <button class="btn" id="btn-exp-json" data-i18n="Export JSON">Export JSON</button>
         <button class="btn" id="btn-exp-close" title="Close" aria-label="Close" data-i18n-attrs="title aria-label">×</button>
       </div>
     </div>
     <div class="exp-tabs">
-      <button class="btn active" id="exp-tab-log" data-i18n="Chronicle">Chronicle</button>
+      <button class="btn active" id="exp-tab-log" data-i18n="Run chronicle">Run chronicle</button>
       <button class="btn" id="exp-tab-trends" data-i18n="Markets and trends">Markets and trends</button>
       <span class="muted hint" id="exp-era-stats"></span>
     </div>

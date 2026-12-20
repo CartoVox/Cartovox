@@ -496,3 +496,46 @@ body.empire-sim-page {
   body.empire-sim-page { grid-template-columns: 232px minmax(0, 1fr) 232px; }
   .empire-sim-page aside { padding: 10px; gap: 10px; }
 }
+
+.empire-sim-page .run-playback #speed-select { width: auto; max-width: 100%; }
+
+@layer workspaces {
+  .empire-sim-page [hidden],
+  .empire-sim-page:not(.has-run) :is(.run-only, .run-tools [data-tool]:not([data-tool="capital"])),
+  .empire-sim-page.has-run .run-instruction,
+  .empire-sim-page .run-tabs { display: none !important; }
+  .empire-sim-page:not(.has-run) [data-tool="capital"] { grid-column: 1 / -1; }
+  .empire-sim-page .run-area {
+    display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0;
+  }
+  .empire-sim-page :is(.run-bar, .run-playback, .extent-key) {
+    display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: center; gap: var(--space-1) var(--space-2); font-size: var(--text-sm);
+  }
+  .empire-sim-page .run-bar { padding: 6px; background: var(--es-panel); }
+  .empire-sim-page .unsaved { color: var(--es-accent); }
+  .empire-sim-page .run-menu { position: relative; }
+  .empire-sim-page #btn-reset {
+    position: absolute; z-index: 10; top: 100%; right: 0; min-width: max-content;
+  }
+  .empire-sim-page .extent-key { font-size: var(--text-xs); }
+  .empire-sim-page .extent-key span::before {
+    content: ""; display: inline-block; width: 10px; height: 8px;
+    border: 2px solid var(--dock-ink); margin-right: var(--space-1);
+  }
+  .empire-sim-page .extent-key span:last-child::before { border-color: var(--es-accent); }
+  .empire-sim-page #run-confirm {
+    max-width: 24rem; background: var(--es-panel); color: var(--es-ink);
+    border: 1px solid var(--es-line-strong); border-radius: var(--r-md);
+  }
+  .empire-sim-page #run-confirm::backdrop { background: var(--overlay-scrim); }
+  .empire-sim-page .market-note { margin: var(--space-2) 0; }
+  @media (max-width: 1280px) {
+    .empire-sim-page .right .run-tabs {
+      display: flex !important; flex-wrap: wrap; gap: var(--space-1);
+    }
+    .empire-sim-page[data-emp-tab="inspect"] [data-run-pane]:not([data-run-pane="inspect"]),
+    .empire-sim-page[data-emp-tab="empires"] [data-run-pane]:not([data-run-pane="empires"]),
+    .empire-sim-page[data-emp-tab="chronicle"] [data-run-pane]:not([data-run-pane="chronicle"]) { display: none; }
+  }
+}

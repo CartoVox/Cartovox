@@ -127,6 +127,26 @@ def test_resume_from_journal_after_process_exit_pause_and_retry(tmp_path, monkey
         publication.finish(root, continuation='other', validated=passed)
 
 
+def test_failed_writer_reports_a_safe_reason_and_keeps_the_map(tmp_path, monkeypatch):
+    from world import publication, publication_work as work
+
+    root = tmp_path/'world'
+    map_files(root)
+    publication.map_ready(root, {'seed': 123})
+
+    def denied(*args):
+        raise PermissionError(str(root))
+
+    monkeypatch.setattr(work, '_products', denied)
+    work.status(root)
+    assert work._active[str(root)].done.wait(5)
+    progress = work.status(root)
+    assert progress['state'] == 'failed' and progress['error'] == 'access'
+    assert str(root) not in str(progress)
+    monkeypatch.setattr(work, '_products', lambda *args: passed())
+    assert work.wait(root)
+
+
 def test_demand_draw_is_single_flight_keyed_and_safe_after_eviction(tmp_path, monkeypatch):
     import json
     from concurrent.futures import ThreadPoolExecutor

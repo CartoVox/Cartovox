@@ -37,6 +37,7 @@
         // A cover brush also chooses the cover the next region takes.
         if (COVER_TOOLS.includes(tool)) state.regionCover = tool;
         state.tool = tool;
+        if (!pausing && TOOL_GROUPS[tool] !== 'annotate') state.lastDrawingTool = tool;
         if (TOOL_GROUPS[tool]) {
           state.group = TOOL_GROUPS[tool];
           state.groupTools = { ...(state.groupTools || {}), [state.group]: tool };

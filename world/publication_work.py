@@ -173,7 +173,7 @@ def map_first(directory, relocated=None, *, reporter=None):
                             run = _Run(session.build, checked=session.checked)
                             reporter.publication("ready", run.build, bool(session.checkpoint))
                             _publish(root, run, session.checkpoint, reporter=reporter)
-                            reporter.publication("result", run.state)
+                            reporter.publication("result", run.state, run.error)
                     finally:
                         if session.cleanup:
                             session.cleanup()
@@ -211,6 +211,7 @@ class _Run:
     stop: threading.Event = field(default_factory=threading.Event)
     done: threading.Event = field(default_factory=threading.Event)
     state: str = 'writing'
+    error: str = ''
     checked: LocalChecks | None = None
 
 
@@ -273,6 +274,7 @@ class SupervisedPublication:
     def __init__(self):
         self.build = self.root = self.run = None
         self.result = 'failed'
+        self.error = 'interrupted'
         self.leases = ExitStack()
 
     def reserve(self, build):
@@ -309,6 +311,7 @@ class SupervisedPublication:
             _reserved.discard(self.build)
             if self.run:
                 self.run.state = self.result
+                self.run.error = self.error
                 _ended(self.root, self.run)
 
 
@@ -326,7 +329,10 @@ def library_status(directory, action=None):
         if action == 'pause' and run.state == 'writing':
             run.stop.set()
             run.state = 'stopping'
-        return {'state': run.state, 'pending': list(run.pending)}
+        progress = {'state': run.state, 'pending': list(run.pending)}
+        if run.state == 'failed':
+            progress['error'] = run.error
+        return progress
 
 
 def needed(path):
@@ -406,7 +412,13 @@ def _publish(root, run, checkpoint, cleanup=None, *, reporter=None):
             _log.warning('Could not retain deposits for %s', root)
     except CancelledError:
         run.state = 'paused'
-    except Exception:
+    except Exception as exc:
+        import errno
+        # Send the UI a translatable reason, never local paths or a traceback.
+        run.error = ('space' if isinstance(exc, OSError) and exc.errno == errno.ENOSPC
+                     else 'access' if isinstance(exc, PermissionError)
+                     else 'checks' if isinstance(exc, ValueError)
+                     else 'write')
         _log.exception('Could not finish the library for %s', root)
         run.state = 'failed'
     else:

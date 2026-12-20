@@ -4721,6 +4721,52 @@ Pin homeland	Heimatland markieren	Placer le repère de la patrie	Marcar la patri
 This is a starting area, not the realm’s final borders. CartoVox chooses a suitable place within the gold outline.	Das ist ein Ausgangsgebiet, nicht die endgültigen Grenzen des Reichs. CartoVox wählt einen passenden Ort innerhalb des goldenen Umrisses.	C’est une zone de départ, pas les frontières définitives du royaume. CartoVox choisit un endroit adapté dans le contour doré.	Es una zona de partida, no las fronteras definitivas del reino. CartoVox elige un lugar adecuado dentro del contorno dorado.	É uma área de partida, não as fronteiras finais do reino. O CartoVox escolhe um local adequado dentro do contorno dourado.	To obszar początkowy, a nie ostateczne granice państwa. CartoVox wybiera odpowiednie miejsce w złotym obrysie.
 Use this homeland	Dieses Heimatland verwenden	Utiliser cette patrie	Usar esta patria	Usar esta pátria	Użyj tej ojczyzny
 Blank canvas · before any simulation	Leere Leinwand · vor jeder Simulation	Canevas vierge · avant toute simulation	Lienzo en blanco · antes de simular	Tela em branco · antes de simular	Puste płótno · przed symulacją
+Use this land	Dieses Land verwenden	Utiliser ces terres	Usar este terreno	Usar este terreno	Użyj tego lądu
+Use this land ({percent}% land)	Dieses Land verwenden ({percent} % Land)	Utiliser ces terres ({percent} % de terres)	Usar este terreno ({percent} % de tierra)	Usar este terreno ({percent} % de terra)	Użyj tego lądu ({percent}% lądu)
+Compare original and reading	Original und Auswertung vergleichen	Comparer l’original et la lecture	Comparar el original y la lectura	Comparar o original e a leitura	Porównaj oryginał z odczytem
+Wrap east-west	Ost und West verbinden	Relier est et ouest	Unir este y oeste	Ligar este e oeste	Połącz wschód i zachód
+Clear canvas	Leinwand leeren	Effacer le canevas	Borrar lienzo	Limpar tela	Wyczyść płótno
+Draft saved {time}	Entwurf gespeichert um {time}	Brouillon enregistré à {time}	Borrador guardado a las {time}	Rascunho guardado às {time}	Zapisano szkic o {time}
+Keep the drawing open until a copy is saved.	Zeichnung offen lassen, bis eine Kopie gespeichert ist.	Gardez le dessin ouvert jusqu’à l’enregistrement d’une copie.	Mantén el dibujo abierto hasta guardar una copia.	Mantenha o desenho aberto até guardar uma cópia.	Nie zamykaj rysunku do czasu zapisania kopii.
+Export image	Bild exportieren	Exporter l’image	Exportar imagen	Exportar imagem	Eksportuj obraz
+Brush settings	Pinseleinstellungen	Réglages du pinceau	Ajustes del pincel	Definições do pincel	Ustawienia pędzla
+Guide	Vorgabe	Guide	Guía	Guia	Wskazówka
+Return to drawing	Zurück zur Zeichnung	Retour au dessin	Volver al dibujo	Voltar ao desenho	Wróć do rysunku
+Changing the map or its coastline requires confirmation again.	Nach Änderungen an der Karte oder Küste erneut bestätigen.	Confirmez à nouveau après toute modification de la carte ou du littoral.	Confirma de nuevo si cambias el mapa o la costa.	Confirme novamente se alterar o mapa ou a costa.	Po zmianie mapy lub linii brzegowej potwierdź ponownie.
+Keep editing	Weiter bearbeiten	Continuer à modifier	Seguir editando	Continuar a editar	Edytuj dalej
+Fixed biome	Festes Biom	Biome imposé	Bioma fijo	Bioma fixo	Ustalony biom
+Clear outline	Umriss löschen	Effacer le contour	Borrar contorno	Limpar contorno	Wyczyść kontur
+Saving drawing…	Zeichnung wird gespeichert…	Enregistrement du dessin…	Guardando dibujo…	A guardar o desenho…	Zapisywanie rysunku…
+Save portable draft	Übertragbaren Entwurf speichern	Enregistrer un brouillon portable	Guardar borrador portátil	Guardar rascunho portátil	Zapisz przenośny szkic
+Fit belt	Band einpassen	Ajuster la bande	Ajustar la banda	Ajustar a faixa	Dopasuj pas
+Ringworld preview	Ringwelt-Vorschau	Aperçu de l’anneau	Vista del mundo anular	Pré-visualizar o anel	Podgląd pierścienia
+Undo close	Wieder öffnen	Rouvrir	Volver a abrir	Voltar a abrir	Otwórz ponownie
+Back to map	Zurück zur Karte	Retour à la carte	Volver al mapa	Voltar ao mapa	Wróć do mapy
+Reset curve	Kurve zurücksetzen	Réinitialiser la courbe	Restablecer curva	Repor curva	Przywróć krzywą
+Steeper land gets smaller simulation cells. This changes the ground, not just the picture.	An steilen Hängen werden die Simulationszellen kleiner. Dadurch ändert sich auch das Gelände selbst.	Les cellules de simulation sont plus petites sur les pentes raides. Le terrain lui-même change.	En las pendientes fuertes se usan celdas de simulación más pequeñas. Cambia el propio terreno.	Nas encostas íngremes, as células de simulação são menores. O próprio terreno muda.	Na stromych zboczach komórki symulacji są mniejsze. Zmienia się sam teren.
+Interpreted	Auswertung	Interprétation	Interpretación	Interpretação	Interpretacja
+Simulate here	Hier simulieren	Simuler ici	Simular aquí	Simular aqui	Symuluj tutaj
+Grow empires here · Empire Builder	Hier Reiche aufbauen · Reichssimulator	Bâtir des empires ici · Créateur d’empires	Crear imperios aquí · Constructor de imperios	Criar impérios aqui · Construtor de impérios	Rozwijaj tu imperia · Kreator imperiów
+Visible area	Sichtbarer Bereich	Zone visible	Área visible	Área visível	Widoczny obszar
+Place a capital	Hauptstadt setzen	Placer une capitale	Colocar una capital	Colocar uma capital	Umieść stolicę
+Place a capital or seed natural cradles.	Setze eine Hauptstadt oder säe natürliche Wiegen.	Placez une capitale ou créez des berceaux naturels.	Coloca una capital o siembra cunas naturales.	Coloque uma capital ou crie berços naturais.	Umieść stolicę lub utwórz naturalne kolebki.
+Empires	Imperien	Empires	Imperios	Impérios	Imperia
+Unsaved run	Ungespeicherter Lauf	Simulation non enregistrée	Simulación sin guardar	Simulação por guardar	Niezapisana symulacja
+Run chronicle	Chronik des Durchlaufs	Chronique de la simulation	Crónica de la simulación	Crónica da simulação	Kronika symulacji
+Markets are sampled in year 0 and every 10 years after that.	Marktdaten werden im Jahr 0 und danach alle 10 Jahre erfasst.	Les marchés sont relevés en l’an 0, puis tous les 10 ans.	Los mercados se registran en el año 0 y después cada 10 años.	Os mercados são registados no ano 0 e depois a cada 10 anos.	Dane rynkowe są zbierane w roku 0, a następnie co 10 lat.
+Saving pages and pins keeps a record, but cannot restore a simulation.	Gespeicherte Seiten und Stecknadeln dokumentieren den Lauf. Die Simulation lässt sich daraus nicht wiederherstellen.	Les pages et les repères conservent une trace, sans permettre de reprendre la simulation.	Guardar páginas y marcadores deja constancia de la simulación, pero no permite reanudarla.	Guardar páginas e marcadores deixa um registo, mas não permite retomar a simulação.	Zapisane strony i pinezki dokumentują przebieg symulacji, ale nie pozwalają jej wznowić.
+Leave this unsaved run?	Ungespeicherten Lauf verlassen?	Quitter cette simulation non enregistrée ?	¿Salir de la simulación sin guardar?	Sair da simulação sem guardar?	Opuścić niezapisaną symulację?
+Discard this run and start again?	Lauf verwerfen und neu beginnen?	Abandonner cette simulation et recommencer ?	¿Descartar la simulación y volver a empezar?	Descartar a simulação e começar de novo?	Odrzucić symulację i zacząć od nowa?
+Map saved	Karte gespeichert	Carte enregistrée	Mapa guardado	Mapa guardado	Mapa zapisana
+All files ready	Alle Dateien bereit	Tous les fichiers sont prêts	Todos los archivos listos	Todos os ficheiros prontos	Wszystkie pliki gotowe
+Not enough disk space	Nicht genug Speicherplatz	Espace disque insuffisant	Espacio en disco insuficiente	Espaço em disco insuficiente	Za mało miejsca na dysku
+Write permission denied	Keine Schreibberechtigung	Écriture non autorisée	Permiso de escritura denegado	Sem permissão de escrita	Brak uprawnień do zapisu
+Invalid publication data	Ungültige Ausgabedaten	Données de publication invalides	Datos de publicación no válidos	Dados de publicação inválidos	Nieprawidłowe dane publikacji
+Writer interrupted	Speichervorgang unterbrochen	Écriture interrompue	Escritura interrumpida	Escrita interrompida	Zapis przerwany
+Could not check progress	Fortschritt nicht abrufbar	Progression inaccessible	No se pudo consultar el progreso	Não foi possível verificar o progresso	Nie udało się sprawdzić postępu
+Last error	Letzter Fehler	Dernière erreur	Último error	Último erro	Ostatni błąd
+Writing failed	Schreiben fehlgeschlagen	Échec de l’écriture	Error de escritura	Falha na escrita	Zapis nie powiódł się
+The chart needs 2 samples and has {count}.	Das Diagramm braucht 2 Messwerte und hat {count}.	Le graphique nécessite 2 relevés et en a {count}.	El gráfico necesita 2 muestras y tiene {count}.	O gráfico precisa de 2 amostras e tem {count}.	Wykres wymaga 2 próbek. Zebrano {count}.
 Draw your world	Zeichne deine Welt	Dessinez votre monde	Dibuja tu mundo	Desenhe o seu mundo	Narysuj swój świat
 Islands	Inseln	Îles	Islas	Ilhas	Wyspy
 Fill land	Land füllen	Remplir de terre	Rellenar tierra	Preencher terra	Wypełnij lądem
@@ -30317,7 +30363,6 @@ World data, maps, writing and saved edits	Weltdaten, Karten, Texte und gespeiche
 Restore the file from Library → Import project backup.	Wiederherstellen über Bibliothek → Projektsicherung importieren.	Restaurez le fichier via Bibliothèque → Importer une sauvegarde de projet.	Restaura el archivo desde Biblioteca → Importar copia de seguridad del proyecto.	Restaura o ficheiro em Biblioteca → Importar cópia de segurança do projeto.	Przywróć plik przez Biblioteka → Importuj kopię zapasową projektu.
 {width} × {height} mm · {x} × {y} px · about {size} before compression	{width} × {height} mm · {x} × {y} px · ca. {size} vor der Komprimierung	{width} × {height} mm · {x} × {y} px · environ {size} avant compression	{width} × {height} mm · {x} × {y} px · unos {size} antes de comprimir	{width} × {height} mm · {x} × {y} px · cerca de {size} antes da compressão	{width} × {height} mm · {x} × {y} px · około {size} przed kompresją
 No matches	Keine Treffer	Aucun résultat	Sin resultados	Sem resultados	Brak wyników
-Back to map	Zurück zur Karte	Retour à la carte	Volver al mapa	Voltar ao mapa	Wróć do mapy
 Create from area	Aus Gebiet erstellen	Créer à partir d’une zone	Crear desde un área	Criar a partir de uma área	Utwórz z obszaru
 Integrity issues	Integritätsprobleme	Problèmes d’intégrité	Problemas de integridad	Problemas de integridade	Problemy ze spójnością
 Patterns to review	Zu prüfende Muster	Tendances à vérifier	Patrones por revisar	Padrões a rever	Wzorce do sprawdzenia
@@ -37221,7 +37266,6 @@ Find in chapter	Im Kapitel suchen	Rechercher dans le chapitre	Buscar en el capí
 Find setting	Einstellung suchen	Rechercher un réglage	Buscar ajuste	Procurar definição	Znajdź ustawienie
 Import files	Dateien importieren	Importer des fichiers	Importar archivos	Importar ficheiros	Importuj pliki
 Confirm	Bestätigen	Confirmer	Confirmar	Confirmar	Potwierdź
-Run chronicle	Chronik des Durchlaufs	Chronique de la simulation	Crónica de la simulación	Crónica da simulação	Kronika symulacji
 Back to What’s new	Zurück zu den Neuerungen	Revenir aux nouveautés	Volver a las novedades	Voltar às novidades	Wróć do nowości
 Back up world	Welt sichern	Sauvegarder le monde	Crear copia del mundo	Criar cópia de segurança do mundo	Utwórz kopię zapasową świata
 Export…	Exportieren…	Exporter…	Exportar…	Exportar…	Eksportuj…
