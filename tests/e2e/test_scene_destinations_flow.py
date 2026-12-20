@@ -234,7 +234,7 @@ def world_viewpoint_journey(atlas_page, tmp_path):
     marker.wait_for()
     saved = json.loads((atlas_page.server.world_dir / 'world_hotspots.json').read_text())
     assert saved['pins'][-1]['target']['kind'] == 'view' and saved['pins'][-1]['target']['view'] == 'bar'
-    marker.click()
+    marker.dblclick()
     card = page.locator('#lore-feature-card')
     world_url = page.url
     card.get_by_role('button', name='Open viewpoint', exact=True).click()

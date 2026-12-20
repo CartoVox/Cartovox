@@ -35,7 +35,7 @@ def test_edit_and_drag_a_place_of_power_and_undo(atlas_page):
     atlas_page.open_world_tool("#btn-lore-overlay")
     marker = page.locator('#lore-map-overlay [data-power-id="P1"]')
     expect(marker).to_be_visible()
-    marker.click()
+    marker.dblclick()
     card = page.locator("#lore-feature-card")
     assert not page.evaluate(SCAN, {"candidates": '[data-lore-action="power-edit"]', "userText": []})
     card.get_by_role("button", name="Edit", exact=True).click()

@@ -315,7 +315,7 @@ def test_a_hotspot_on_the_world_map_opens_what_it_names(atlas_page):
     saved = json.loads((world / 'world_hotspots.json').read_text())
     assert saved['pins'][0]['target'] == {'kind': 'article', 'title': 'The Salt Archive',
                                           'path': 'codex/The Salt Archive.md'}
-    marker.click()
+    marker.dblclick()
     card = page.locator('#lore-feature-card')
     card.get_by_text('Down the stairs behind the customs house.').wait_for()
     page.locator('#map-container').screenshot(path=str(artifact / f'card-{atlas_page.viewport["name"]}.png'))
