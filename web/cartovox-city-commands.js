@@ -44,7 +44,7 @@ import {intentSquareRing,squareFurniture} from './cartovox-city-squares.js';
 import {fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
 import {cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
 import {PLOT_COMMANDS,editPlot,ensurePeople,chunkPeople} from './cartovox-city-plots.js';
-import {compoundParts} from './cartovox-city-compounds.js';
+import {compoundParts,fitCompound} from './cartovox-city-compounds.js';
 const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** The commands apply() takes, by `type`. */
@@ -410,9 +410,41 @@ function changes(before,after){
 
 /* The buildings a placed landmark stands as: its one footprint, or the parts of the
    layout the author chose for a great house or a temple (cartovox-city-compounds.js). */
-function markShape(mark){
- const parts=compoundParts(mark,mark.size||({mansion:36,barracks:44}[mark.kind]||24));
+function markShape(mark,streets=[]){
+ const size=mark.size||({mansion:36,barracks:44}[mark.kind]||24);
+ // Fitted to the streets round it: no part of a great house or a temple stands on one.
+ const reach=size*1.6+20,box=[mark.point[0]-reach,mark.point[1]-reach,mark.point[0]+reach,mark.point[1]+reach];
+ const round=streets.filter(s=>meets(s.box,box));
+ if(!round.length){const parts=compoundParts(mark,size);return {parts,rings:parts.map(p=>p.ring)};}
+ let near=null,best=Infinity;
+ for(const s of round)for(let k=1;k<s.points.length;k++){
+  const a=s.points[k-1],b=s.points[k],d=distToSegment(mark.point,a,b);
+  if(d<best){
+   best=d;
+   const dx=b[0]-a[0],dy=b[1]-a[1],l=Det.hypot(dx,dy)||1,t=Math.max(0,Math.min(1,((mark.point[0]-a[0])*dx+(mark.point[1]-a[1])*dy)/(l*l)));
+   const q=[a[0]+dx*t,a[1]+dy*t],ax=mark.point[0]-q[0],ay=mark.point[1]-q[1],al=Det.hypot(ax,ay);
+   near={angle:Det.atan2(dy,dx),away:al>1e-6?[ax/al,ay/al]:[-dy/l,dx/l]};
+  }
+ }
+ const clear=ring=>{
+  const {x0,y0,x1,y1}=bbox(ring);
+  return round.every(s=>!meets(s.box,[x0-s.width,y0-s.width,x1+s.width,y1+s.width])||streetClearance(ring,{properties:{width:s.width},geometry:{coordinates:s.points}})>=.5);
+ };
+ const {parts}=fitCompound(mark,size,clear,near);
  return {parts,rings:parts.map(p=>p.ring)};
+}
+/* Every street of a city's chunks within `box` (frame metres): {points, width, box}. */
+function streetsIn(plan,chunks,box){
+ const out=[];
+ for(const d of plan.districts){
+  if(!meets(d.bbox,box)||!chunks.get(d.id))continue;
+  const c=decodeChunk(chunks.get(d.id));
+  for(let i=0;i<c.streets.count;i++){
+   const points=ringOf(c,'streets',i),{x0,y0,x1,y1}=bbox(points),width=c.streets.width[i]||5;
+   if(meets([x0-width,y0-width,x1+width,y1+width],box))out.push({points,width,box:[x0-width,y0-width,x1+width,y1+width]});
+  }
+ }
+ return out;
 }
 /* The water a district is filled round: standing water as drawn, and a river or canal
    drawn as a line as the strip of its own width, so a district planned again keeps its
@@ -557,7 +589,8 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
  const sites=delta.landmarks.map(({id,now})=>{
   const gone=placedIds(placements[id]).map(parseFeatureId).filter(Boolean);
   delete placements[id];
-  return {id,gone,...(now&&!isObjectMark(now)?{...markShape(now),owner:owner(now.point).id}:{rings:[]})};
+  const streets=now&&!isObjectMark(now)?streetsIn(plan,chunks,[now.point[0]-200,now.point[1]-200,now.point[0]+200,now.point[1]+200]):[];
+  return {id,gone,...(now&&!isObjectMark(now)?{...markShape(now,streets),owner:owner(now.point).id}:{rings:[]})};
  });
  for(const id of Object.values(placements).flatMap(placedIds))locks.add(id);
  const squares=intent.plazas.map(p=>({...p,ring:intentSquareRing(p)}));

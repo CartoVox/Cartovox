@@ -148,6 +148,45 @@ export function compoundParts(mark,size){
  return localParts(layout,s).map(part=>({...part,ring:part.ring.map(place)}));
 }
 
+/**
+ * A landmark's parts fitted to the ground it is placed on, so none stands on a street.
+ * `clear(ring)` says whether a footprint (frame metres) keeps off every street round it;
+ * `near`, when known, is the street nearest the place: {angle (radians, its line), away
+ * (a unit vector from it to the place)}. Tried at the author's size, angle and point
+ * first, then turned to the street's line and square to it, nudged a little off the
+ * street, and smaller (down to 0.42 of the size); the first try whose every part keeps
+ * clear is taken. When none does, the parts that keep clear at the author's size and
+ * angle are kept; when no part does, the main one at the smallest size that keeps clear,
+ * or, standing on the street whatever its size, the main one at its smallest.
+ * Returns {parts, scale, angle, shift: [dx, dy], dropped (parts left out)}.
+ */
+export function fitCompound(mark,size,clear,near=null){
+ const own=mark.angle||0,turns=[own];
+ if(near&&Number.isFinite(near.angle))for(const a of [near.angle,near.angle+Math.PI/2]){
+  const apart=(x,y)=>Math.abs(Det.atan2(Det.sin(x-y),Det.cos(x-y)));
+  // A turn half round is the same footprint the other way about.
+  if(turns.every(t=>apart(a,t)>Math.PI/180)&&apart(a,own)<Math.PI-1e-6)turns.push(a);
+ }
+ const shifts=[[0,0]];
+ if(near?.away)for(const k of [.15,.3,.5])shifts.push([near.away[0]*size*k,near.away[1]*size*k]);
+ const at=(scale,angle,[dx,dy])=>compoundParts({...mark,angle,point:[mark.point[0]+dx,mark.point[1]+dy]},size*scale);
+ const SCALES=[1,.85,.7,.55,.42,.32];
+ for(const scale of SCALES)for(const shift of shifts)for(const angle of turns){
+  const parts=at(scale,angle,shift);
+  if(parts.every(p=>clear(p.ring)))return {parts,scale,angle,shift,dropped:0};
+ }
+ const full=at(1,own,[0,0]),kept=full.filter(p=>clear(p.ring));
+ if(kept.length&&clear(full[0].ring))return {parts:kept,scale:1,angle:own,shift:[0,0],dropped:full.length-kept.length};
+ for(const scale of SCALES)for(const shift of shifts){
+  const main=at(scale,own,shift)[0];
+  if(clear(main.ring)){
+   const rest=at(scale,own,shift).slice(1).filter(p=>clear(p.ring));
+   return {parts:[main,...rest],scale,angle:own,shift,dropped:full.length-1-rest.length};
+  }
+ }
+ return {parts:[at(SCALES.at(-1),own,[0,0])[0]],scale:SCALES.at(-1),angle:own,shift:[0,0],dropped:full.length-1};
+}
+
 /** A layout's parts as an icon draws them: rings in a 24-unit box, the front at the foot. */
 export function layoutIcon(kind,layout){
  const parts=compoundParts({kind,layout,point:[0,0],angle:0},28);

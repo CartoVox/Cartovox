@@ -137,3 +137,59 @@ const {TOOL_KEYS}=await import('./web/city-editor.js');
 out([TOOL_KEYS.k,TOOL_KEYS.r,TOOL_KEYS.m]);
 """)
     assert result == ['lake', 'river', 'measure']
+
+# ---- 1.3.1 city limits: drawn water and the town already there -------------------------
+
+SHORE_PRELUDE = """
+const editor=await import('./web/city-editor.js');
+const {roundLake}=await import('./web/city-tools-water.js');
+const {streetClearance}=await import('./web/cartovox-settlement-locked-streets.js');
+const town=await city.generateCity(inputFor(3000));
+let d={...town,names:editor.namesTable(null)};
+const apply=async cmd=>{const r=await editor.applyCommand(d,cmd);d=r.doc;return r;};
+const chunks=()=>[...d.chunks].map(([k,raw])=>[k,doc.decodeChunk(raw)]);
+const ward=d.header.plan.districts.find(x=>x.type!=='network'),bb=ward.bbox;
+const segDist=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+const ringDist=(p,r)=>Math.min(...r.map((a,i)=>segDist(p,a,r[(i+1)%r.length])));
+// Street pieces (not bridges) whose line runs more than a metre into any drawn lake.
+const wetStreets=()=>{
+ const lakes=shore.drawnStanding(d.terrainFiles.water.bodies),wet=shore.waterTest(lakes.map(l=>l.polygon)),out=[];
+ for(const [k,c] of chunks()){const roles=c.enums['streets.role'];
+  for(let i=0;i<c.streets.count;i++){if(roles[c.streets.role[i]]==='bridge')continue;const l=doc.ringOf(c,'streets',i);
+   for(let j=1;j<l.length;j++)for(let t=.05;t<1;t+=.1){const p=[l[j-1][0]+(l[j][0]-l[j-1][0])*t,l[j-1][1]+(l[j][1]-l[j-1][1])*t],w=wet(p);
+    if(w>=0&&ringDist(p,lakes[w].polygon)>1){out.push([k,roles[c.streets.role[i]]]);j=l.length;break;}}}}
+ return out;
+};
+const streetOf=role=>{let best=null;for(const [k,c] of chunks()){const roles=c.enums['streets.role'];for(let i=0;i<c.streets.count;i++){if(roles[c.streets.role[i]]!==role)continue;const l=doc.ringOf(c,'streets',i);let len=0;for(let j=1;j<l.length;j++)len+=Math.hypot(l[j][0]-l[j-1][0],l[j][1]-l[j-1][1]);if(!best||len>best.len)best={l,len,k};}}return best;};
+"""
+
+
+def test_a_layout_is_fitted_off_the_streets_round_it():
+    result = run(SHORE_PRELUDE + """
+const comp=await import('./web/cartovox-city-compounds.js');
+// One street straight through where a courtyard house would stand.
+const street={properties:{width:8},geometry:{coordinates:[[0,-200],[0,200]]}};
+const clear=ring=>streetClearance(ring,street)>=.5;
+const fit=comp.fitCompound({kind:'mansion',layout:'courtyard',point:[14,0],angle:0},36,clear,{angle:Math.PI/2,away:[1,0]});
+const fitted=[fit.parts.length,fit.parts.every(p=>clear(p.ring)),fit.scale<1||fit.shift[0]>0];
+// In the town: a point a few metres off a street, and one in the middle of its widest block.
+let cramped=null,roomy=null,big=0;
+for(const [,c] of chunks()){
+ for(let i=0;i<c.streets.count&&!cramped;i++){const l=doc.ringOf(c,'streets',i);if(c.streets.width[i]>=5&&Math.hypot(l[1][0]-l[0][0],l[1][1]-l[0][1])>40){const a=l[0],b=l[1],L=Math.hypot(b[0]-a[0],b[1]-a[1]);cramped=[(a[0]+b[0])/2-(b[1]-a[1])/L*10,(a[1]+b[1])/2+(b[0]-a[0])/L*10];}}
+ for(let i=0;i<c.blocks.count;i++){const r=doc.ringOf(c,'blocks',i),A=Math.abs(r.reduce((s,p,j)=>{const q=r[(j+1)%r.length];return s+p[0]*q[1]-q[0]*p[1];},0)/2);if(A>big){big=A;roomy=[r.reduce((s,p)=>s+p[0],0)/r.length,r.reduce((s,p)=>s+p[1],0)/r.length];}}
+}
+const onStreets=async(point,layout)=>{
+ await apply({type:'intent.add',collection:'landmarks',item:{id:'m1',kind:'mansion',point,layout}});
+ const ids=[d.header.plan.placements.m1].flat(),rings=ids.map(id=>{const ref=doc.parseFeatureId(id),c=doc.decodeChunk(d.chunks.get(ref.district));return doc.ringOf(c,'buildings',c.buildings.serial.indexOf(ref.serial));});
+ let hits=0;
+ for(const [,c] of chunks())for(let i=0;i<c.streets.count;i++){const l=doc.ringOf(c,'streets',i);for(const r of rings)if(streetClearance(r,{properties:{width:c.streets.width[i]},geometry:{coordinates:l}})<0)hits++;}
+ await apply({type:'intent.remove',collection:'landmarks',id:'m1'});
+ return [ids.length,hits];
+};
+out([fitted,await onStreets(cramped,'courtyard'),await onStreets(cramped,'pavilions'),await onStreets(roomy,'courtyard')]);
+""")
+    fitted, cramped_court, cramped_pav, roomy = result
+    assert fitted == [4, True, True]
+    assert cramped_court[0] >= 1 and cramped_court[1] == 0
+    assert cramped_pav[0] >= 1 and cramped_pav[1] == 0
+    assert roomy == [4, 0]
