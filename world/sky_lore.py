@@ -643,7 +643,7 @@ def write_vault_pages(world_dir: str, *, pages_only: bool = False) -> List[str]:
     the chart alone: a world calendar save rewrites only the pages' years.
     Returns the files the folder holds; none for a world whose sky cannot
     be read."""
-    from .windows_safe import atomic_write_bytes
+    from .codex import finish_asset
     folder = os.path.join(world_dir, "codex", "_generated", VAULT_DIR)
     if not os.path.isdir(os.path.dirname(folder)):
         return []
@@ -691,7 +691,7 @@ def write_vault_pages(world_dir: str, *, pages_only: bool = False) -> List[str]:
                     continue
         except OSError:
             pass
-        atomic_write_bytes(target, body)
+        finish_asset(target, body)
     if receipt is not None:
         reuse, key = receipt
         reuse.record("sky chart", key, [relative])

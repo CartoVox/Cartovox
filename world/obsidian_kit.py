@@ -286,7 +286,7 @@ def write_kit(world_dir: str, *, fresh: bool = False) -> Dict[str, Any]:
     drawing changed since the kit last drew it, and a file the kit drew
     before and no longer draws (a deleted creature) is taken away."""
     from .manifest import atomic_write_json_if_changed, read_json, shared_reads
-    from .windows_safe import atomic_write_bytes
+    from .codex import finish_asset
     codex_dir = os.path.join(world_dir, "codex")
     generated_dir = os.path.join(codex_dir, "_generated")
     if not os.path.isdir(generated_dir):
@@ -314,7 +314,7 @@ def write_kit(world_dir: str, *, fresh: bool = False) -> Dict[str, Any]:
             # Drawn as it was: the file keeps its stamp (world/codex.py ``_page``).
             continue
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        atomic_write_bytes(target, body)
+        finish_asset(target, body)
         written.append(relative)
     for relative in sorted(set(before) - set(files)):
         target = _kit_path(generated_dir, relative)

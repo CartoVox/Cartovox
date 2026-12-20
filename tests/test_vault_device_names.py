@@ -147,3 +147,40 @@ def test_imports_and_player_vaults_keep_windows_names_too(tmp_path):
     assert _file_name("Aux", "Realm") == "Aux (Realm)"
     assert _file_name("Edge .") == "Edge"
     assert _file_name("Westreach", "Realm") == "Westreach"
+
+
+def test_page_collisions_follow_the_place_across_rank_changes():
+    from world.codex import _culture_page_targets
+    from world.division_pages import _page_names
+
+    rows = [{"id": ident, "name": "West", "primary_hearth": "Bay"}
+            for ident in ("b", "a")]
+    before = _culture_page_targets(rows)
+    after = _culture_page_targets(rows[::-1])
+    assert before["by_id"] == after["by_id"]
+    assert before["by_index"] == after["by_index"][::-1]
+    assert _page_names(rows, set()) == _page_names(rows[::-1], set())
+
+
+def test_a_renumbered_settlement_keeps_its_anchor_when_the_number_is_reused():
+    from world.codex import keep_city_page_ids
+
+    stats = {"names": {"cities": {"s1": "New", "s2": "Eastmere"}}}
+    keep_city_page_ids(stats, {}, {"cities": {"s2": "s1"}})
+    ids = stats["vault_city_ids"]
+    assert ids["s2"] == "s1" and ids["s1"] != "s1"
+    later = {"names": stats["names"]}
+    keep_city_page_ids(later, stats, {"cities": {"s1": "s1", "s2": "s2"}})
+    assert later["vault_city_ids"] == ids
+
+
+def test_relinked_pages_keep_their_stamps_through_a_second_save(tmp_path):
+    world = _renamed(tmp_path, realms={"realm_0": "Aux"}, cities={"C1": "Con"})
+    generated = world / "codex" / "_generated"
+
+    def stamps():
+        return {p: (p.stat().st_ino, p.stat().st_mtime_ns) for p in generated.rglob("*.md")}
+
+    before = stamps()
+    reapply_to_world(str(world))
+    assert stamps() == before

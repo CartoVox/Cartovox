@@ -31,7 +31,7 @@ from .names import resolve_hearth_display_names
 from .government_reading import markdown_lines as government_markdown_lines
 from .physiography import region_details
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
-from .windows_safe import rename_path, replacing, windows_safe_name
+from .windows_safe import atomic_write_bytes, rename_path, replacing, windows_safe_name
 
 
 def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any]) -> str:
@@ -56,28 +56,32 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     # changed (``_page``), and whatever this build did not write is taken
     # away after it (``_take_away_unwritten``), which leaves the folder as
     # emptying it first did.
-    _build.written, _build.made = set(), set()
-    try:
-        _draw_vault(out_dir, lore, stats, presentation, codex_dir, generated_dir)
-    finally:
-        _build.written = _build.made = None
+    # A page already on disk may include safe-name links, imported
+    # paragraphs and a lore index. Compare the finished page, never expose
+    # the intermediate version without those additions to a live vault.
+    with _finishing_pages():
+        _build.written, _build.made = set(), set()
+        try:
+            _draw_vault(out_dir, lore, stats, presentation, codex_dir, generated_dir)
+        finally:
+            _build.written = _build.made = None
 
-    # 13b. A page filed under another name than its own (a realm called Aux
-    #      is "Aux (realm)"): every link to it points at its file. Before the
-    #      author's vault edits, which were made on the pages as linked.
-    relink_folder(generated_dir, renamed_pages(generated_dir))
+        # 13b. A page filed under another name than its own (a realm called Aux
+        #      is "Aux (realm)"): every link to it points at its file. Before the
+        #      author's vault edits, which were made on the pages as linked.
+        relink_folder(generated_dir, renamed_pages(generated_dir))
 
-    # 14. Edits the author made to these pages in Obsidian and brought back
-    #     (world/vault_sync.py), laid on the pages just drawn. Last, so every
-    #     page they may touch exists.
-    from .vault_sync import apply_page_edits
-    apply_page_edits(out_dir)
+        # 14. Edits the author made to these pages in Obsidian and brought back
+        #     (world/vault_sync.py), laid on the pages just drawn. Last, so every
+        #     page they may touch exists.
+        from .vault_sync import apply_page_edits
+        apply_page_edits(out_dir)
 
-    # 15. The author's own lore by category, and the lore of the whole world
-    #     on the Overview (world/lore_scope.py). Nothing is written for a
-    #     world with none, which is every world as it is generated.
-    from .lore_scope import write_vault_index
-    write_vault_index(out_dir)
+        # 15. The author's own lore by category, and the lore of the whole world
+        #     on the Overview (world/lore_scope.py). Nothing is written for a
+        #     world with none, which is every world as it is generated.
+        from .lore_scope import write_vault_index
+        write_vault_index(out_dir)
 
     # 10. Save JSON database
     _write_lore(os.path.join(out_dir, "world_lore.json"), lore)
@@ -132,6 +136,47 @@ def _folder(path: str) -> None:
 
 
 @contextlib.contextmanager
+def _finishing_pages():
+    from .manifest import atomic_write_text_if_changed
+    previous = getattr(_build, "pending", None)
+    _build.pending = {}
+    try:
+        yield
+        for path, text in _build.pending.items():
+            # Imported deletions and stale-page cleanup take precedence.
+            if os.path.isfile(path):
+                atomic_write_text_if_changed(path, text)
+    finally:
+        _build.pending = previous
+
+
+def generated_text(path):
+    pending = getattr(_build, "pending", None)
+    if pending is not None and os.path.abspath(path) in pending:
+        return pending[os.path.abspath(path)]
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def finish_asset(path, body):
+    """Existing Markdown can still receive links, binary media is final."""
+    pending = getattr(_build, "pending", None)
+    if pending is not None and path.endswith(".md") and os.path.isfile(path):
+        pending[os.path.abspath(path)] = body.decode("utf-8")
+    else:
+        atomic_write_bytes(path, body)
+
+
+def finish_page(path, text):
+    from .manifest import atomic_write_text_if_changed
+    pending = getattr(_build, "pending", None)
+    if pending is not None and os.path.isfile(path):
+        pending[os.path.abspath(path)] = text
+    else:
+        atomic_write_text_if_changed(path, text)
+
+
+@contextlib.contextmanager
 def _page(path: str):
     """A generated page, written only when its text is not already the file's.
 
@@ -163,13 +208,11 @@ def _page(path: str):
                 return
     except (OSError, UnicodeDecodeError):
         pass
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(text)
-        handle.flush()
-        saved = os.fstat(handle.fileno())
-        written_stamp = (saved.st_size, saved.st_mtime_ns, saved.st_ctime_ns, saved.st_ino)
-    if stat_stamp(path) == written_stamp:
-        _remember_page(key, written_stamp, digest)
+    pending = getattr(_build, "pending", None)
+    if pending is not None and key.endswith(".md") and os.path.isfile(path):
+        pending[key] = text
+    else:
+        atomic_write_bytes(path, expected.encode("utf-8"))
 
 
 #: The division pages (world/division_pages.py) are written and filed alike.
@@ -199,8 +242,7 @@ def _copy_media(source: str, target: str) -> Tuple[int, str]:
     except OSError:
         pass
     if not same:
-        with open(target, "wb") as handle:
-            handle.write(data)
+        atomic_write_bytes(target, data)
     found = (len(data), hashlib.sha256(data).hexdigest())
     _MEDIA.pop(os.path.abspath(target), None)
     _MEDIA[os.path.abspath(target)] = ((stat_stamp(source), stat_stamp(target)), found)
@@ -255,11 +297,12 @@ def refresh_settlement_pages(world_dir, lore, stats):
     if not os.path.isdir(generated):
         return
     presentation = resolve_political_presentation(world_dir, lore, stats)
-    _draw_vault(world_dir, lore, stats, presentation, os.path.dirname(generated), generated,
-                cities_only=True)
-    relink_folder(os.path.join(generated, "cities"), renamed_pages(generated))
-    from .vault_sync import apply_page_edits
-    apply_page_edits(world_dir)
+    with _finishing_pages():
+        _draw_vault(world_dir, lore, stats, presentation, os.path.dirname(generated), generated,
+                    cities_only=True)
+        relink_folder(os.path.join(generated, "cities"), renamed_pages(generated))
+        from .vault_sync import apply_page_edits
+        apply_page_edits(world_dir)
 
 
 def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
@@ -351,7 +394,9 @@ def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
     points = _settlement_points(stats)
     blazons = {str(row.get("id")): row.get("blazon") for row in stats.get("arms") or []}
     realm_files: set = set()
-    for r in presentation["detailed_realms"]:
+    # Resolve slug collisions by permanent identity, never by presentation
+    # rank. A changed population should not exchange two pages' filenames.
+    for r in sorted(presentation["detailed_realms"], key=_page_order):
         arms_path = media.get(f"arms:{r.get('id')}")
         flag_path = media.get(f"flags:{r.get('id')}")
         _write_realm_file(
@@ -374,7 +419,7 @@ def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
 
     # 9. Places of Power files
     power_files: set = set()
-    for p in lore.get("places_of_power", []):
+    for p in sorted(lore.get("places_of_power", []), key=_page_order):
         _write_poi_file(poi_dir, p, power_files)
 
     # 10. Geography files
@@ -419,6 +464,8 @@ def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
         _note_written(os.path.join(generated_dir, VAULT_DIR, name))
 
     # 13b. What the last build wrote and this one did not.
+    from .lore_scope import VAULT_INDEX
+    _note_written(os.path.join(generated_dir, VAULT_INDEX))
     _take_away_unwritten(generated_dir)
 
 
@@ -724,9 +771,7 @@ def renamed_pages(generated_dir: str) -> Dict[str, str]:
             if not entry.endswith(".md") or not (stem.endswith(")") or re.search(r"_\d+$", stem)):
                 continue
             try:
-                with open(os.path.join(path, entry), encoding="utf-8") as handle:
-                    # A properties block comes first; the heading follows it.
-                    name = first_heading(handle.read(8192))
+                name = first_heading(generated_text(os.path.join(path, entry))[:8192])
             except (OSError, UnicodeDecodeError):
                 continue
             safe = page_stem(name, folder)
@@ -758,12 +803,10 @@ def relink(paths, renamed: Dict[str, str]) -> None:
     if not renamed:
         return
     for path in paths:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
+        text = generated_text(path)
         changed = relink_text(text, renamed)
         if changed != text:
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(changed)
+            finish_page(path, changed)
 
 
 def relink_folder(folder: str, renamed: Dict[str, str]) -> None:
@@ -856,15 +899,19 @@ def _settlement_land_pages(region_links: dict,
     return out
 
 
+def _page_order(record):
+    return str(record.get("id") or ""), str(record.get("name") or "")
+
+
 def _culture_page_targets(cultures: list) -> Dict[str, Any]:
     """Give each culture a stable, filesystem-distinct Obsidian page title."""
     base_keys = [(_slug(culture.get("name") or "") or "Culture").casefold()
                  for culture in cultures]
     counts = {key: base_keys.count(key) for key in set(base_keys)}
     used = set()
-    by_index = []
+    by_index = [None] * len(cultures)
     by_id = {}
-    for index, culture in enumerate(cultures, 1):
+    for index, culture in sorted(enumerate(cultures, 1), key=lambda item: _page_order(item[1])):
         name = str(culture.get("name") or f"Culture {index}").strip()
         hearth = str(culture.get("primary_hearth") or "").strip()
         identity = str(culture.get("id") or f"culture_{index}")
@@ -892,7 +939,7 @@ def _culture_page_targets(cultures: list) -> Dict[str, Any]:
                 target = f"{name} ({identity}-{suffix})"
                 suffix += 1
             used.add((_slug(target) or "").casefold())
-        by_index.append(target)
+        by_index[index - 1] = target
         by_id[identity] = target
     return {"by_index": by_index, "by_id": by_id}
 
@@ -1978,6 +2025,36 @@ def _known_for_lines(lore: dict, fid: str, *, catch_notes=None) -> list:
     return [f"**Known for**: {specialty_line(item)}" + (f" ({catch})" if catch else "")]
 
 
+def keep_city_page_ids(stats, previous, pairs):
+    """Carry Obsidian anchors with matched places when their indices move.
+
+    Only exceptions need saving. Reserve surviving pages' anchors before
+    allocating new ones, so a town taking an old number cannot take its notes.
+    Place references in the simulation still use the current numbers.
+    """
+    prior = (previous or {}).get("vault_city_ids") or {}
+    current = (stats.get("names") or {}).get("cities") or {}
+    if pairs is None:
+        if prior:
+            stats["vault_city_ids"] = {k: v for k, v in prior.items() if k in current}
+        return
+    matched = pairs.get("cities") or {}
+    anchors, used = {}, set()
+    for key in sorted(current, key=lambda k: (k not in matched, k)):
+        old = matched.get(key)
+        stem = prior.get(old, old) if old else key
+        ident = stem
+        suffix = 1
+        while ident in used:
+            suffix += 1
+            ident = f"{stem}-{suffix}"
+        used.add(ident)
+        if ident != key:
+            anchors[key] = ident
+    if anchors:
+        stats["vault_city_ids"] = anchors
+
+
 def _write_city_files(cities_dir: str, lore: dict, stats: dict,
                       culture_pages: Dict[str, Any],
                       settlement_lands: Dict[str, list[str]] | None = None,
@@ -1994,6 +2071,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
     """
     names = stats.get("names") or {}
     city_names = names.get("cities") or {}
+    page_ids = stats.get("vault_city_ids") or {}
     realms = lore.get("realms", [])
     settlement_lands = settlement_lands or {}
     from .settlement_faith import settlement_faiths
@@ -2044,7 +2122,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
 
         role = f"**Role**: Capital of [[{realm}]]" if realm else "**Role**: Capital hearth"
         lines = _page_properties(
-            "settlement", ident=cid, realm=f"[[{realm}]]" if realm else None,
+            "settlement", ident=page_ids.get(cid, cid), realm=f"[[{realm}]]" if realm else None,
             culture=_culture_link(culture, culture_target) if culture else None,
             role=roles.get(cid, "capital").lower(), location=(c.get("lat"), c.get("lon")))
         lines += [
@@ -2101,7 +2179,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         sid = f"s{i + 1}"
         name = city_names.get(sid) or f"Settlement {i + 1}"
         realm = capital_of.get(sid)
-        lines = _page_properties("settlement", ident=sid, realm=realm,
+        lines = _page_properties("settlement", ident=page_ids.get(sid, sid), realm=realm,
                                  role=roles.get(sid, "capital" if realm else "secondary centre").lower(),
                                  location=(c.get("lat"), c.get("lon")))
         lines += [
@@ -2145,7 +2223,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if tid not in described and not realm and tid not in roles:
             continue
         name = city_names.get(tid) or f"Town {i + 1}"
-        lines = _page_properties("settlement", ident=tid, realm=realm,
+        lines = _page_properties("settlement", ident=page_ids.get(tid, tid), realm=realm,
                                  role=roles.get(tid, "capital" if realm else "town").lower(),
                                  location=(c.get("lat"), c.get("lon")))
         lines += [

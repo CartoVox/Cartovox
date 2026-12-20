@@ -58,7 +58,7 @@ def _page_names(rows: Sequence[Mapping[str, Any]], taken: set) -> Dict[str, str]
     divisions (or a division and another vault page) share one."""
     from .codex import page_stem
     names: Dict[str, str] = {}
-    for row in rows:
+    for row in sorted(rows, key=lambda item: str(item["id"])):
         base = page_stem(str(row.get("name") or row["id"]), "divisions") or str(row["id"])
         name = base if base.casefold() not in taken else f"{base} ({row['id']})"
         taken.add(name.casefold())

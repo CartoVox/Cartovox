@@ -965,10 +965,8 @@ def write_vault_index(world_dir: str) -> bool:
         rows = []
     index_path = os.path.join(generated, VAULT_INDEX)
     overview_path = os.path.join(generated, "Overview.md")
-    written = ""
-    if os.path.isfile(overview_path):
-        with open(overview_path, encoding="utf-8") as handle:
-            written = handle.read()
+    from .codex import finish_page, generated_text
+    written = generated_text(overview_path) if os.path.isfile(overview_path) else ""
     # The block is always appended as "\n\n" + block, so cutting there gives
     # back the page exactly as the generator wrote it.
     overview = written.split("\n\n" + _OVERVIEW_START, 1)[0]
@@ -976,8 +974,7 @@ def write_vault_index(world_dir: str) -> bool:
         if os.path.isfile(index_path):
             os.remove(index_path)
         if overview != written:
-            with open(overview_path, "w", encoding="utf-8") as handle:
-                handle.write(overview)
+            finish_page(overview_path, overview)
         return False
     # Obsidian reads a page's tags from its properties: the index carries
     # every tag the author's pages do, so its tag pane finds them here.
@@ -1006,8 +1003,7 @@ def write_vault_index(world_dir: str) -> bool:
                      if tag.casefold() in {item.casefold() for item in row.get("tags") or []}]
             lines.append(f"- #{tag}: " + ", ".join(pages))
         lines.append("")
-    with open(index_path, "w", encoding="utf-8") as handle:
-        handle.write("\n".join(lines))
+    finish_page(index_path, "\n".join(lines))
     world_wide = [row for row in rows if row["scope"]["kind"] == "world"]
     if overview:
         block = [_OVERVIEW_START, "## Your lore", "",
@@ -1016,8 +1012,7 @@ def write_vault_index(world_dir: str) -> bool:
             block += ["", "### Across the whole world", ""]
             block += [f"- {_vault_link(row)} — {row['category_label'].lower()}" for row in world_wide]
         block.append(_OVERVIEW_END)
-        with open(overview_path, "w", encoding="utf-8") as handle:
-            handle.write(overview + "\n\n" + "\n".join(block) + "\n")
+        finish_page(overview_path, overview + "\n\n" + "\n".join(block) + "\n")
     # A realm called Aux is filed as "Aux (realm)" (world/codex.py).
     from .codex import relink, renamed_pages
     relink([path for path in (index_path, overview_path) if os.path.isfile(path)],

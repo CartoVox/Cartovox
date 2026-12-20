@@ -697,6 +697,7 @@ def apply_page_edits(world_dir: str) -> Dict[str, Any]:
 
 
 def _apply_page_edits(world_dir: str) -> Dict[str, Any]:
+    from .codex import finish_page, generated_text
     path = _state(world_dir, PAGE_EDITS)
     if not os.path.isfile(path):
         return {}
@@ -721,8 +722,7 @@ def _apply_page_edits(world_dir: str) -> Dict[str, Any]:
                     if not name.endswith(".md") or relative in claimed:
                         continue
                     fit: List[int] = []
-                    with open(os.path.join(folder, name), encoding="utf-8") as handle:
-                        page = _lines(handle.read())
+                    page = _lines(generated_text(os.path.join(folder, name)))
                     # The page that says it is the same place is that page.
                     if anchors and _page_anchor(page) in anchors:
                         best = relative
@@ -742,12 +742,11 @@ def _apply_page_edits(world_dir: str) -> Dict[str, Any]:
             claimed.add(best)
             target = os.path.join(generated, *best.split("/"))
             key = best
-        with open(target, encoding="utf-8") as handle:
-            drawn = handle.read()
+        drawn = generated_text(target)
         lines, unplaced, placed = patch(_lines(drawn), changes)
         text = _with_kept(lines, unplaced)
         if text != drawn:
-            _write_text(target, text)
+            finish_page(target, text)
         results[key] = {"waiting": False, "placed": placed, "kept": len(unplaced)}
     changed = False
     for old, new in rekeyed.items():
