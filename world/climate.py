@@ -2279,16 +2279,21 @@ class Climate:
                 "buoyancy": float(np.sqrt(stability)),
                 "rotation": np.hypot(self.f, WIND_FRICTION_RATE_S)}
 
+    def _wind_across(self):
+        """Clamped zonal metric shared by wind samples and the barrier pass."""
+        g = self.g
+        across = getattr(self, "_along_across", None)
+        if across is None or across.shape != g.lat2d.shape:
+            across = np.maximum(np.cos(g.lat2d), 0.1)
+            self._along_across = across
+        return across
+
     def _along_wind(self, field, heading_e, heading_n, step_km):
         """``field`` read ``step_km`` along each cell's heading, as a straight
         line on the ground, between the four cells around that point."""
         g = self.g
         step = step_km / g.radius_km
-        # The grid's own clamped cosine, the same every call: worked out once.
-        across = getattr(self, "_along_across", None)
-        if across is None or across.shape != g.lat2d.shape:
-            across = np.maximum(np.cos(g.lat2d), 0.1)
-            self._along_across = across
+        across = self._wind_across()
         # The compiled look-ahead (world/grid_kernel.py) is the expression below.
         compiled = grid_kernel.along_wind(field, g.lat2d, g.lon2d, across,
                                           heading_e, heading_n, step)
@@ -2325,7 +2330,7 @@ class Climate:
         # The low-level flow's speed is the moisture carrier's.
         climb = speed * MOISTURE_CARRIER_GAIN / buoyancy
         vapour_m = VAPOUR_SCALE_HEIGHT_KM * 1000.0
-        blocked = grid_kernel.blocking(g, envelope, heading_e, heading_n, climb,
+        blocked = grid_kernel.blocking(g, envelope, self._wind_across(), heading_e, heading_n, climb,
                                        barrier["rotation"], BLOCKING_LOOKAHEAD_KM,
                                        buoyancy, vapour_m)
         if blocked is None:

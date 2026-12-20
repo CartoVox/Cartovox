@@ -402,7 +402,7 @@ def self_check() -> Optional[str]:
     return None
 
 
-def blocking(grid, envelope, east, north, climb, rotation, distances, buoyancy, vapour):
+def blocking(grid, envelope, across, east, north, climb, rotation, distances, buoyancy, vapour):
     """Maximum blocked fraction across all look-aheads, in a single pass."""
     from .transport_kernel import _addresses, threads
 
@@ -410,7 +410,6 @@ def blocking(grid, envelope, east, north, climb, rotation, distances, buoyancy, 
     if fn is None:
         return None
     shape = (grid.h, grid.w)
-    across = np.maximum(np.cos(grid.lat2d), .1)
     planes = [np.ascontiguousarray(x) for x in (
         envelope, grid.lat2d, grid.lon2d, across, east, north, climb, rotation)]
     if any(a.shape != shape or a.dtype != np.float64 or not np.isfinite(a).all()
