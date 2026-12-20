@@ -1,0 +1,865 @@
+# Enochian: the source text CartoVox's shipped Enochian tongue is built from.
+#
+# tools/build_shipped_tongues.py reads this file and writes
+# assets/tongues/enochian.json. Edit this file, never the JSON.
+#
+# SOURCES (all public domain; nothing here is taken from a modern compiled
+# dictionary, glossary or pronunciation key):
+#
+#   * The Angelic Keys (Claves Angelicae): the eighteen Keys and the Call of
+#     the Thirty Aethyrs, in the angelic words and the English that John Dee
+#     and Edward Kelley recorded for them at Cracow, April to July 1584. The
+#     sessions are printed in Meric Casaubon, "A True & Faithful Relation of
+#     What Passed for Many Yeers Between Dr. John Dee ... and Some Spirits"
+#     (London, 1659); Dee's fair copy is "48 Claves Angelicae" (British
+#     Library Sloane MS 3191, 1584). Dee's spellings are kept; u and v are
+#     written as the sound needs them (v before a vowel, u otherwise).
+#   * The Keys as Aleister Crowley printed them in "Liber LXXXIV vel
+#     Chanokh", The Equinox vol. I nos. 7-8 (London, 1912), used only to
+#     confirm word order (its own Golden Dawn spellings are not used).
+#   * The thirty Aethyrs and their ninety-one governors: Dee's "Liber
+#     Scientiae, Auxilii et Victoriae Terrestris" (Sloane MS 3191, 1585).
+#   * The twenty-one letter names: Dee's "Liber Loagaeth" (Sloane MS 3189,
+#     1583).
+#   * The Heptarchic kings and princes and the spirits named in Dee's own
+#     diaries: "De Heptarchia Mystica" (Sloane MS 3191) and the spiritual
+#     diaries of 1582-1587 (Sloane MS 3188, Cotton Appendix XLVI, printed by
+#     Casaubon 1659).
+#
+# Every English gloss below is Dee's own English for the word in that place
+# (the angels gave the English word by word), or, for a name, a plain
+# description ("the 28th Aethyr"). A word whose English Dee wrote for a
+# whole phrase is glossed with the part of that English it carries; a word
+# whose share of the English is not clear from the text is left out.
+#
+# Transcribed by hand for CartoVox (December 2026). Proofread against a
+# facsimile of Casaubon 1659 before relying on a spelling.
+#
+# FORMAT
+#   @key <n>          the words of Key n, in order: "word = English"
+#   @aethyrs          "<n> NAME"
+#   @governors        "NAME: governor governor governor"
+#   @letters          "name = the letter it writes"
+#   @names            "name = description"
+# A line may end "  [pos]" where Dee's English makes the part of speech
+# plain; most lines leave it to the build tool's closed word lists.
+
+@key 1
+ol = I
+sonf = reign
+vorsg = over you
+goho = saith
+iad = God
+balt = of justice
+lansh = in power exalted
+calz = above the firmaments
+vonpho = of wrath
+sobra = in whose
+zol = hands
+ror = the sun
+i = is
+ta = as
+nazpsad = a sword
+graa = the moon
+malprg = a through-thrusting fire
+ds = which
+holq = measureth  [verb]
+qaa = your garments
+nothoa = in the midst
+zimz = of my vestures
+od = and  [conjunction]
+commah = trussed you together  [verb]
+nobloh = the palms
+zien = of my hands
+soba = whose
+thil = seats
+gnonp = I garnished
+prge = with the fire
+aldi = of gathering
+urbs = beautified  [verb]
+oboleh = your garments
+grsam = admiration
+casarm = to whom
+ohorela = I made a law
+caba = to govern  [verb]
+pir = the holy ones
+zonrensg = delivered you
+cab = a rod
+erm = with the ark
+iadnah = of knowledge
+pilah = moreover
+farzm = you lifted up your voices
+znrza = sware  [verb]
+adna = obedience
+gono = faith
+iadpil = to him
+hom = liveth  [verb]
+toh = triumpheth  [verb]
+ipam = is not
+lu = nor  [conjunction]
+ipamis = cannot be
+loholo = shineth  [verb]
+vep = as a flame
+zomd = in the midst
+poamal = of your palace
+bogpa = reigneth  [verb]
+aai = amongst you
+piap = the balance
+piamol = of righteousness
+vaoan = truth
+zacare = move  [verb]
+ca = therefore  [conjunction]
+zamran = shew yourselves  [verb]
+odo = open  [verb]
+cicle = the mysteries
+zorge = be friendly unto me
+lap = for  [conjunction]
+zirdo = I am
+noco = the servant
+mad = of the same your God
+hoath = the true worshipper
+iaida = of the Highest
+
+@key 2
+adgt = can
+vpaah = the wings
+zong = of the winds
+om = understand  [verb]
+faaip = your voices
+sald = of wonder
+viv = the second
+sobam = whom
+ialprg = the burning flames
+izazaz = have framed  [verb]
+piadph = within the depths of my jaws
+casarma = whom
+abramg = I have prepared
+talho = cups
+paracleda = for a wedding
+q = or  [conjunction]
+lorslq = the flowers
+turbs = in their beauty
+ooge = for the chamber
+baltoh = of righteousness
+givi = stronger
+chis = are  [verb]
+lusd = your feet
+orri = than the barren stone
+micalp = mightier
+bia = your voices
+ozongon = than the manifold winds
+noan = you are become
+trof = a building
+cors = such
+ge = is not
+oq = but  [conjunction]
+manin = in the mind
+iaidon = of the All-powerful
+torzu = arise  [verb]
+gohe = saith
+zacar = move  [verb]
+c = unto
+noqod = his servants
+micalzo = in power
+ozazm = make me
+urelp = a strong seething
+zir = I am
+ioiad = of him that liveth for ever
+
+@key 3
+micma = behold
+piad = your God
+comselh = a circle
+zien = on whose hands
+biab = stand  [verb]
+os = twelve  [numeral]
+londoh = kingdoms
+norz = six  [numeral]
+othil = the seats
+gigipah = of living breath
+vndl = the rest
+puim = sharp sickles
+mospleh = the horns
+teloch = of death
+quiin = wherein
+toltorg = the creatures of the earth
+m = except
+ozien = mine own hand
+brgda = sleep  [verb]
+torzul = shall rise
+ili = in the first
+eol = made  [verb]
+balzarg = stewards
+aala = placed you
+thiln = in seats
+netaab = of government
+dluga = giving
+vomsarg = unto every one of you
+lonsa = power
+capmiali = successively
+vors = over
+cla = 456  [numeral]
+homil = the true ages
+cocasb = of time
+fafen = to the intent that
+izizop = from the highest vessels
+miinoag = the corners
+de = of  [preposition]
+gnetaab = your governments
+vaun = you might work
+nanaeel = my power
+panpir = pouring down
+malpirgi = the fires of life and increase
+caosg = the earth
+pild = continually
+vnalah = the skirts
+vooan = truth
+dooiap = in the name
+goholor = lift up  [verb]
+gohus = I say
+amiran = yourselves
+iehusoz = his mercies
+cacacom = flourish  [verb]
+dooain = his name
+noar = is become
+micaolz = mighty
+aaiom = amongst us
+casarmg = in whom
+gohia = we say
+vniglag = descend  [verb]
+imvamar = apply yourselves
+pugo = unto
+plapli = the partakers
+ananael = of the secret wisdom
+qaan = of your creation
+
+@key 4
+othil = I have set
+lasdi = my feet
+babage = in the south
+dorpha = have looked about me
+gohol = saying
+gchisge = are not
+avavago = the thunders of increase
+cormp = numbered
+pd = 33  [numeral]
+dsonf = which reign
+vivdiv = in the second angle
+casarmi = under whom
+oali = I have placed
+mapm = 9639  [numeral]
+ag = none
+cormpo = hath yet numbered
+crp = but  [conjunction]
+croodzi = the second beginning of things
+vgeg = wax strong
+t = also
+capimali = successively
+capimaon = the number of time
+lonshin = their powers
+lo = the first
+torgu = arise  [verb]
+nor = you sons
+quasahi = of pleasure
+f = visit  [verb]
+caosga = the earth
+bagle = for  [conjunction]
+enay = the Lord
+apila = liveth  [verb]
+qaal = of the Creator
+obelisong = as pleasant deliverers
+restel = that you may praise him
+aaf = amongst
+normolap = the sons of men
+
+@key 5
+sapah = the mighty sounds
+zimii = have entered
+duiv = into the third angle
+noas = are become
+qanis = olives
+adroch = in the olive mount
+dorphal = looking with gladness
+faonts = dwelling
+piripsol = the brightness of the heavens
+blior = comforters
+amipzi = I fastened
+nazarth = pillars of gladness
+af = 19  [numeral]
+dlugar = gave them
+zizop = vessels
+zlida = to water  [verb]
+caosgi = the earth
+toltorgi = with her creatures
+esiasch = the brothers
+taviv = and second
+iaod = the beginning
+thild = of their own seats
+hubar = continual burning lamps
+peoal = 69636  [numeral]
+cormfa = numbers
+la = the first
+vls = the ends
+eca = therefore  [conjunction]
+niis = come  [verb]
+darbs = obey  [verb]
+qaas = your creation
+etharzi = in peace
+bliora = comfort
+iaial = conclude us
+ednas = receivers
+cicles = of your mysteries
+
+@key 6
+gah = the spirits
+s = of the fourth
+diu = angle
+em = nine  [numeral]
+pilzin = the firmaments of waters
+el = the first
+harg = hath planted
+mir = a torment
+babalon = to the wicked
+obloc = a garland
+samvelg = to the righteous
+dlugar = giving unto them
+malprg = fiery darts
+ar = to vanne
+acam = 7699  [numeral]
+canal = continual workmen
+sobol = whose
+zar = courses
+bliard = with comfort
+anetab = in government
+miam = continuance
+da = the third
+darsar = wherefore  [conjunction]
+solpeth = hearken  [verb]
+bien = unto my voice
+brita = I have talked of you
+zacam = I move you
+sobhaath = whose works
+trian = shall be
+luiahe = a song of honour
+ecrin = the praise
+qaaon = in your creation
+
+@key 7
+raas = the east
+isalman = is a house
+paradiz = of virgins
+oecrimi = singing praises
+aao = amongst
+ialpirgah = the flames of first glory
+butmon = hath opened his mouth
+inoas = they are become
+ni = 28  [numeral]
+paradial = living dwellings
+vgear = the strength
+chirlan = of man rejoiceth
+zonac = they are apparelled
+luciftian = with ornaments of brightness
+vaul = work  [verb]
+zirn = wonders
+tolhami = on all creatures
+d = the third
+es = the fourth
+vmadea = strong towers
+pibliar = places of comfort
+othilrit = the seats of mercy
+noquol = servants
+rit = of mercy
+qadah = unto the Creator
+omicaolz = be mighty
+papnor = this remembrance
+idlugam = is given
+lonshi = power
+vmplif = our strength
+vgegi = waxeth strong
+bigliad = in our comforter
+
+@key 8
+bazmelo = the midday
+piripson = the third heaven
+oln = made of
+nazavabh = hyacinth pillars
+ox = 26  [numeral]
+uran = the elders
+vgeg = become strong
+baltoha = for my own righteousness
+lolcis = bucklers
+abaivonin = to the stooping dragon
+aziagiar = like unto the harvest
+rior = of a widow
+irgil = how many
+paaox = remain  [verb]
+busd = in the glory
+caosgo = of the earth
+ipuran = shall not see
+teloah = death
+cacrg = until
+oi = this
+salman = house
+loncho = fall  [verb]
+vovina = the dragon
+carbaf = sink  [verb]
+niiso = come away  [verb]
+gohon = have spoken
+momao = the crowns
+siaion = of the temple
+mabza = the coat
+poilp = are divided
+ciaofi = to the terror
+bliors = to our comfort
+corsi = of such
+abramig = are prepared
+
+@key 9
+micaoli = a mighty
+bransg = guard
+prgel = of fire
+napta = with two-edged swords
+ialpor = flaming
+brin = have  [verb]
+efafafe = vials
+p = eight  [numeral]
+olani = two times
+obza = a half
+sobca = whose
+tatan = of wormwood
+tranan = of the marrow
+balye = of salt
+alar = have settled
+lusda = their feet
+soboln = in the west
+noquodi = their ministers
+cial = 9996  [numeral]
+vnal = these
+aldon = gather up
+mom = the moss
+las = rich
+ollor = man
+gnay = doth
+limlal = his treasure
+amma = cursed
+chiis = are they
+madrid = iniquities
+z = they
+ooanoan = in their eyes
+aviny = millstones
+drilpi = greater
+caosgin = than the earth
+butmoni = from their mouths
+parm = run  [verb]
+zumvi = seas
+cnila = of blood
+daziz = their heads
+ethamz = are covered
+achildao = with diamond
+mirc = upon  [preposition]
+ozol = their hands
+pidiai = marble
+collal = sleeves
+vlcinin = happy is he
+a = on
+vcim = they frown not
+chirlan = rejoiceth
+par = in them
+ip = not
+ofafafe = your vials
+icorsca = is such
+vnig = requireth
+
+@key 10
+coraxo = the thunders of judgement and wrath
+blans = are harboured
+lucal = in the north
+aziazor = in the likeness
+paeb = of an oak
+lilonon = branches
+virq = nests
+op = 22  [numeral]
+eophan = of lamentation
+raclir = weeping
+maasi = laid up
+ialpon = burn  [verb]
+dosig = night
+basgim = day
+oxex = vomit out
+siatris = of scorpions
+salbrox = live sulphur
+cynxir = mingled
+faboan = with poison
+const = the thunders
+daox = 5678  [numeral]
+cocasg = times
+oanio = a moment
+yor = roar  [verb]
+gizyax = earthquakes
+eors = a thousand  [numeral]
+plosi = as many
+molvi = surges
+pageip = rest not
+larag = neither
+droln = any
+matorb = echoing
+emna = herein
+patralx = rock
+yolci = bringeth forth
+matb = a thousand  [numeral]
+nomig = even as
+monons = the heart
+olora = of man
+angelard = his thoughts
+ohio = woe  [interjection]
+noib = yea
+caosgon = to the earth
+zirop = was
+chiso = shall be
+drilpa = great
+crip = but  [conjunction]
+nidali = your noises
+
+@key 11
+oxiayal = the mighty seat
+holdo = groaned
+zirom = there were
+o = five  [numeral]
+zildar = flew
+raasy = into the east
+vabzir = the eagle
+camliax = spake
+bahal = cried with a loud voice
+casarman = of whom
+ti = it
+soba = whose
+cormf = number
+ga = 31  [numeral]
+niisa = come away  [verb]
+noncp = for you
+
+@key 12
+nonci = O you
+babage = in the south
+ob = 28  [numeral]
+hubaio = the lanterns
+tibibp = of sorrow
+allar = bind up
+atraah = your girdles
+ef = visit us
+drix = bring down
+fafen = your train
+mian = 3663  [numeral]
+ovof = may be magnified
+vonph = wrath
+
+@key 13
+napeai = O you swords
+babagen = of the south
+vx = 42  [numeral]
+ooaona = eyes
+lring = to stir up
+doalim = of sin
+eolis = making
+ollog = men
+orsba = drunken
+affa = empty
+isro = the promise
+lonshitox = his power
+ivmd = is called
+grosb = a bitter sting
+
+@key 14
+noromi = O you sons
+bagie = of fury
+pasbs = the daughters
+oiad = of the just
+trint = sit  [verb]
+ol = 24  [numeral]
+dods = vexing
+tolham = all creatures
+homin = with age
+oroch = under you
+quar = 1636  [numeral]
+bial = the voice
+aisro = the promise
+tox = of him
+baltim = fury or extreme justice
+
+@key 15
+ils = O thou
+tabaan = the governor
+lialprt = of the first flame
+vpaahi = wings
+darg = 6739  [numeral]
+oado = weave  [verb]
+orscor = with dryness
+omax = knowest
+monasci = the great name
+baeovib = righteousness
+emetgis = the seal
+iaiadix = of honour
+
+@key 16
+vivialprt = second flame
+balt = of justice
+acroodzi = hast thy beginning
+bliorax = shalt comfort
+balit = the just
+insi = walkest
+lusdan = with feet
+emod = 8763  [numeral]
+tliob = separate creatures
+geh = art thou
+madzilodarp = the God of stretch-forth-and-conquer
+
+@key 17
+dialprt = third flame
+nanba = thorns
+zixlay = to stir up
+dodsih = vexation
+brint = hast
+taxs = 7336  [numeral]
+hubaro = living lamps
+tastax = going before
+ylsi = thee
+vonpo = wrath
+vnph = in anger
+daxil = thy loins
+toatar = hearken  [verb]
+
+@key 18
+olprt = light
+ialprt = burning flame
+busdir = the glory
+ovoars = unto the centre
+laiad = the secrets of truth
+eran = 6332  [numeral]
+brints = have
+cafafam = their abiding
+aqlo = in thy
+adohi = kingdom
+moz = joy
+maoffas = not to be measured
+bolp = be thou
+como = a window
+bliort = of comfort
+pambt = unto me
+
+@key 19
+madriax = O you heavens
+praf = dwell  [verb]
+saanir = the parts
+fisis = execute  [verb]
+balzizras = the judgement
+nonca = to you
+gohulim = it is said
+adoian = the face
+bliorb = of comfort
+luciftias = the brightness
+abraassa = provided
+noncf = you
+netaaib = the government
+tilb = her
+adphaht = unspeakable
+damploz = variety
+tooat = furnishing
+oma = understanding
+lrasd = to dispose
+tofglo = all things
+marb = according to
+yarry = the providence
+idoigo = of him that sitteth on the holy throne
+torzulp = rose up
+iaodaf = in the beginning
+tabaord = let her be governed
+christeos = let there be
+yrpoil = division
+tiobl = in her
+noaln = may be
+paid = always
+dodrmni = vexed
+zylna = in itself
+elzap = course
+parmgi = let it run
+piripsax = with the heavens
+qurlst = an handmaid
+booapis = to serve
+lnibm = one season
+ovcho = let it confound
+symp = another
+toltorn = creature
+lel = the same
+ton = all
+paombd = her members
+dilzmo = let them differ
+aspian = in their qualities
+parach = equal
+asymp = with another
+cordziz = the reasonable creatures
+dodpal = let them vex
+fifalz = weed out
+lsmnad = one another
+fargt = the dwelling places
+bams = let them forget
+omaoas = their names
+conisbra = the work of man
+avavox = his pomp
+tonug = let them be defaced
+orsca = buildings
+noasmi = let them become
+tabges = caves
+levithmong = beasts of the field
+vnchi = confound
+omp = understanding
+ors = darkness
+moooah = it repenteth me
+capimao = while
+ixomaxip = let her be known
+gosaa = a stranger
+baglen = because  [conjunction]
+pii = she is
+tianta = the bed
+babalond = harlot
+faorgt = the dwelling place
+madriiax = O you heavens
+oadriax = the lower heavens
+orocha = underneath
+aboapri = let them serve
+tabaori = govern  [verb]
+priaz = those
+artabas = that govern
+adrpan = cast down
+dobix = fall  [verb]
+yolcam = bring forth
+priazi = those
+arcoazior = that increase
+quasb = destroy  [verb]
+qting = the rotten
+ripir = no place
+paaoxt = let it remain
+sagacor = in one number
+vml = add  [verb]
+prdzar = diminish  [verb]
+aoiveae = the stars
+cormpt = be numbered
+aspt = before  [preposition]
+sibsi = the covenant
+butmona = of his mouth
+surzas = he hath sworn
+tia = unto us
+baltan = in his justice
+ozazma = make us
+iadnamad = of undefiled knowledge
+
+@aethyrs
+1 LIL
+2 ARN
+3 ZOM
+4 PAZ
+5 LIT
+6 MAZ
+7 DEO
+8 ZID
+9 ZIP
+10 ZAX
+11 ICH
+12 LOE
+13 ZIM
+14 VTA
+15 OXO
+16 LEA
+17 TAN
+18 ZEN
+19 POP
+20 CHR
+21 ASP
+22 LIN
+23 TOR
+24 NIA
+25 VTI
+26 DES
+27 ZAA
+28 BAG
+29 RII
+30 TEX
+
+@governors
+LIL: Occodon Pascomb Valgars
+ARN: Doagnis Pacasna Dialiva
+ZOM: Samapha Virooli Andispi
+PAZ: Thotanp Axziarg Pothnir
+LIT: Lazdixi Nocamal Tiarpax
+MAZ: Saxtomp Vavaamp Zirzird
+DEO: Opmacas Genadol Aspiaon
+ZID: Zamfres Todnaon Pristac
+ZIP: Oddiorg Cralpir Doanzin
+ZAX: Lexarph Comanan Tabitom
+ICH: Molpand Vsnarda Ponodol
+LOE: Tapamal Gedoons Ambriol
+ZIM: Gecaond Laparin Docepax
+VTA: Tedoond Vivipos Ooanamb
+OXO: Tahando Nociabi Tastoxo
+LEA: Cucarpt Lauacon Sochial
+TAN: Sigmorf Aydropt Tocarzi
+ZEN: Nabaomi Zafasai Yalpamb
+POP: Torzoxi Abaiond Omagrap
+CHR: Zildron Parziba Totocan
+ASP: Chirspa Toantom Vixpalg
+LIN: Ozidaia Paraoan Calzirg
+TOR: Ronoamb Onizimp Zaxanin
+NIA: Orcanir Chialps Soageel
+VTI: Mirzind Obvaors Ranglam
+DES: Pophand Nigrana Bazchim
+ZAA: Saziami Mathula Orpanib
+BAG: Labnixp Focisni Oxlopar
+RII: Vastrim Odraxti Gomziam
+TEX: Taoagla Gemnimb Advorpt Dozinal
+
+@letters
+un = A
+pa = B
+veh = C or K
+gal = D
+graph = E
+orth = F
+ged = G or J
+na = H
+gon = I, J or Y
+ur = L
+tal = M
+drux = N
+med = O
+mals = P
+ger = Q
+don = R
+fam = S
+gisg = T
+van = U or V
+pal = X
+ceph = Z
+
+@names
+madimi = a spirit who came to Dee and Kelley in the shape of a little girl
+nalvage = an angel who gave Dee and Kelley the Keys at Cracow
+ave = an angel of the Cracow sessions
+galvah = an angel of the 1583 sessions, who called herself the end
+il = a spirit of Dee's diaries
+murifri = a spirit of Dee's diaries
+mapsama = an angel of the Cracow sessions
+carmara = the king who ruled the Heptarchic angels
+baligon = Carmara's other name
+hagonel = a prince of the Heptarchic angels
+bobogel = a king of the Heptarchic angels
+babalel = a king of the Heptarchic angels
+bnaspol = a king of the Heptarchic angels
+bynepor = a king of the Heptarchic angels
+bnapsen = a king of the Heptarchic angels
+blumaza = a king of the Heptarchic angels
+bagenol = a prince of the Heptarchic angels
+befafes = a prince of the Heptarchic angels
+butmono = a prince of the Heptarchic angels
+bornogo = a prince of the Heptarchic angels
+bralges = a prince of the Heptarchic angels
+blisdon = a prince of the Heptarchic angels
+brorges = a prince of the Heptarchic angels

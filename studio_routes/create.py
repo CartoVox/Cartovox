@@ -69,9 +69,12 @@ def get_variation_controls() -> JsonResponse:
 
 def get_tongue_flavours() -> JsonResponse:
     """The sound systems a tongue can be blended from."""
+    from world.shipped_tongues import catalog as shipped_catalog
     from world.tongues import FLAVOUR_ALIASES, MAX_TONGUES, MAX_WEIGHT, flavour_catalog
     return JsonResponse({"flavours": flavour_catalog(), "aliases": FLAVOUR_ALIASES,
-                         "max_tongues": MAX_TONGUES, "max_weight": MAX_WEIGHT})
+                         "max_tongues": MAX_TONGUES, "max_weight": MAX_WEIGHT,
+                         # Languages CartoVox ships whole, added in one click.
+                         "shipped": shipped_catalog()})
 
 
 def post_tongue_preview(body: Mapping[str, Any]) -> JsonResponse:

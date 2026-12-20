@@ -242,6 +242,7 @@
     const onChange = typeof context.onChange === 'function' ? context.onChange : () => {};
     let flavours = [];
     let aliases = {};
+    let shipped = [];
     let initialized = false;
     let loaded = false;
     const previews = new Map();   // tongue id → { seed, timer, version, names }
@@ -297,6 +298,7 @@
         if (!response.ok) throw new Error(data.error || t('could not load flavours'));
         flavours = Array.isArray(data.flavours) ? data.flavours : [];
         aliases = data.aliases || {};
+        shipped = Array.isArray(data.shipped) ? data.shipped : [];
         loaded = true;
         render();
       } catch (error) {
@@ -441,8 +443,26 @@
         + `<datalist id="tongue-shape-presets">${SHAPE_PRESETS.map(shape => `<option value="${shape}"></option>`).join('')}</datalist>`;
       const add = doc.getElementById?.('btn-add-tongue');
       if (add) add.disabled = rows.length >= MAX_TONGUES;
+      renderShipped(rows);
       syncFamilySelects();
       rows.forEach(row => schedulePreview(row, false));
+    }
+
+    /* Languages CartoVox ships whole (world/shipped_tongues.py), such as
+       Enochian: one button each, gone once the brief has it. */
+    function renderShipped(rows = tongues()) {
+      const slot = doc.getElementById?.('brief-shipped-tongues');
+      if (!slot) return;
+      const have = new Set(rows.map(row => row.shipped).filter(Boolean));
+      slot.innerHTML = shipped.filter(row => !have.has(row.id)).map(row =>
+        `<button type="button" class="btn btn-ghost btn-sm" data-shipped-tongue="${escapeHtml(row.id)}"${rows.length >= MAX_TONGUES ? ' disabled' : ''}
+          title="${escapeHtml(t('Adds {tongue} to this world: {count} words with their meanings, sources and how to say them.', { tongue: row.name, count: row.roots }))}">${escapeHtml(t('Add {item}', { item: row.name }))}</button>`).join('');
+    }
+
+    function addShipped(id) {
+      const row = shipped.find(item => item.id === id);
+      if (!row || tongues().some(item => item.shipped === id)) return null;
+      return add({ id, name: row.name, flavours: { [id]: 3 }, shipped: id, one_voice: false });
     }
 
     /* The allowed / forbidden family lists offer the tongues too. */
@@ -776,6 +796,10 @@
       /* A new tongue speaks in one voice (world/tongues.py); a saved one keeps its words. */
       const tongue = { name: seed.name || '', flavours: seed.flavours || {}, samples: seed.samples || [], notes: seed.notes || '',
         one_voice: seed.one_voice ?? true };
+      if (seed.shipped) {
+        tongue.shipped = seed.shipped;
+        if (seed.id && !tongues().some(row => row.id === seed.id)) tongue.id = seed.id;
+      }
       if (tongue.notes && !Object.keys(tongue.flavours).length) tongue.flavours = flavoursFromText(tongue.notes, aliases);
       tongues().push(tongue);
       ensureId(tongue);
@@ -800,6 +824,10 @@
       });
       listen(doc.getElementById?.('btn-add-tongue'), 'click', () => add());
       listen(doc.getElementById?.('btn-define-tongue'), 'click', () => add());
+      listen(doc.getElementById?.('brief-shipped-tongues'), 'click', (event) => {
+        const button = event.target?.closest?.('[data-shipped-tongue]');
+        if (button) addShipped(button.dataset.shippedTongue);
+      });
       load();
       render();
       return controller;
@@ -812,7 +840,7 @@
       initialized = false;
     }
 
-    const controller = { init, render, add, load, destroy, syncFamilySelects,
+    const controller = { init, render, add, addShipped, load, destroy, syncFamilySelects,
       tongues: () => tongues().map(row => ({ ...row })) };
     return controller;
   }

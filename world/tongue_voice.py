@@ -159,6 +159,15 @@ def read_word(word: str, spec: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     """How one word is said in the tongue: its readable form, its IPA (the
     gazetteer's own, world/names.py pronounce) and which syllable is stressed."""
     from .names import pronounce, stress_index
+    from .shipped_tongues import reading
+    reader = reading(spec)
+    if reader:
+        # A shipped tongue's own reading (world/shipped_tongues.py).
+        say, ipa = reader[0](word)
+        parts = [part for part in ipa.strip("/").split(".") if part]
+        stressed = next((i for i, part in enumerate(parts) if part.startswith("ˈ")), 0)
+        return {"text": word, "say": say, "ipa": ipa, "syllables": reader[1](word),
+                "stressed": stressed}
     stress = str((spec or {}).get("stress") or "penultimate")
     syllables = word_syllables(word, spec)
     say, ipa = pronounce(word, stress, syllables=syllables)

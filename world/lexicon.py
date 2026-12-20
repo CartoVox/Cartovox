@@ -495,6 +495,8 @@ def _dictionary(spec: Mapping[str, Any], entries: Mapping[str, Mapping[str, Any]
                                        "form": str(root["borrowed"]["form"])}
             if role not in row["roles"]:
                 row["roles"].append(role)
+    if spec.get("shipped"):
+        _shipped_words(spec["shipped"], roots, entries)
     for key, entry in entries.items():
         if entry.get("added") and key not in roots:
             roots[key] = {"key": key, "form": entry.get("form") or key, "generated_form": None,
@@ -507,6 +509,40 @@ def _dictionary(spec: Mapping[str, Any], entries: Mapping[str, Mapping[str, Any]
                           "notes": entry.get("notes") or "",
                           "was": list(entry.get("was") or [])}
     return roots
+
+
+def _shipped_words(shipped: str, roots: Dict[str, Dict[str, Any]],
+                   entries: Mapping[str, Mapping[str, Any]]) -> None:
+    """A shipped tongue's whole dictionary (world/shipped_tongues.py): every
+    word with its source's own English, part of speech (blank where the
+    source does not make it plain) and where it comes from. A word no name
+    is built on has no role; the author's own added word of the same
+    spelling stays theirs."""
+    from .shipped_tongues import roots as shipped_roots
+    for word in shipped_roots(shipped):
+        key = word["form"]
+        entry = entries.get(key) or {}
+        row = roots.get(key)
+        if row is None:
+            if entry.get("added"):
+                continue
+            row = roots[key] = {
+                "key": key, "form": entry.get("form") or key, "generated_form": key,
+                "meaning": "", "generated_meaning": "", "roles": [], "tags": [],
+                "locked": bool(entry.get("locked")), "added": False,
+                "respelled": bool(entry.get("form")) and entry.get("form") != key,
+                "reglossed": "meaning" in entry,
+                "part_authored": bool(entry.get("part")),
+                "custom_part": entry.get("part") or "",
+                "notes": entry.get("notes") or "",
+                "was": list(entry.get("was") or []),
+            }
+        # The dictionary gives the source's whole English ("of justice"),
+        # where a name part reads its head ("justice").
+        row["generated_meaning"] = word["meaning"]
+        if "meaning" not in entry:
+            row["meaning"] = word["meaning"]
+        row["shipped"] = {"part": word.get("part") or "", "cite": word.get("cite") or ""}
 
 
 def part_of_speech(meaning: str, roles: Iterable[str], form: str = "") -> str:
@@ -529,6 +565,10 @@ def part_of_speech(meaning: str, roles: Iterable[str], form: str = "") -> str:
 
 def _say_single(form: str, spec: Mapping[str, Any]) -> Tuple[str, str]:
     from .names import pronounce
+    from .shipped_tongues import reading
+    reader = reading(spec)
+    if reader:
+        return reader[0](form)
     stress = spec.get("stress", "penultimate")
     sounds = spec.get("sounds")
     if sounds:
@@ -575,8 +615,13 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
     records = name_records(world_dir, names)
     tongues_meta = names.get("tongues") or {}
     out = []
+    spoken = spoken_families(names)
+    # A shipped tongue the author added reads as a dictionary before any
+    # place is named in it.
+    shipped_keys = [key for key, spec in world_specs.items()
+                    if spec.get("shipped") and key not in spoken]
     with installed_tongues(world_specs):
-        for family in spoken_families(names):
+        for family in spoken + shipped_keys:
             spec = base.get(family)
             if not spec:
                 continue
@@ -601,7 +646,12 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
             for row in roots.values():
                 row["say"], row["ipa"] = _say(row["form"], spec)
                 custom_part = row.pop("custom_part", "")
-                row["part"] = custom_part or part_of_speech(row["meaning"], row["roles"], row["form"])
+                if custom_part:
+                    row["part"] = custom_part
+                elif "shipped" in row:
+                    row["part"] = row["shipped"]["part"]
+                else:
+                    row["part"] = part_of_speech(row["meaning"], row["roles"], row["form"])
             rows = sorted(roots.values(), key=lambda row: (-len(row["uses"]), row["form"]))
             # The forms as the forge gives them, and as the tongue gives
             # them itself, for the endings fields' placeholders.
@@ -620,7 +670,10 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
                                    "changed": sum(1 for row in rows if row["added"] or row["respelled"]
                                                   or row["reglossed"] or row["locked"]
                                                   or row["notes"] or row["part_authored"])}})
+    from .shipped_tongues import catalog as shipped_catalog
+    present = [str(spec.get("shipped")) for spec in world_specs.values() if spec.get("shipped")]
     return {"families": out, "rules": naming_rules(world_dir),
+            "shipped": shipped_catalog(present),
             "roles": ROLE_WORDS,
             "limits": {"form": MAX_FORM_CHARS, "meaning": MAX_MEANING_CHARS,
                        "part": MAX_PART_CHARS, "notes": MAX_NOTES_CHARS}}
@@ -629,6 +682,38 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Changing a root
 # ---------------------------------------------------------------------------
+
+def add_shipped_tongue(world_dir: str, tongue_id: Any) -> Dict[str, Any]:
+    """Give the world a tongue CartoVox ships (world/shipped_tongues.py), in
+    one step: the tongue joins the World Brief's tongues, so realms can
+    speak it and the next names built in it sound like it, and its whole
+    dictionary reads in the Lexicon at once. Adding it twice changes nothing."""
+    from .manifest import load_world_brief, save_world_brief
+    from .shipped_tongues import data as shipped_data, is_shipped, tongue_record
+    from .tongues import MAX_TONGUES, key_for, slug
+    tongue_id = str(tongue_id or "").strip().lower()
+    if not is_shipped(tongue_id):
+        raise KeyError(Text("CartoVox does not ship a tongue called {tongue}", tongue=tongue_id))
+    brief = load_world_brief(world_dir) or {}
+    naming = brief.get("naming") if isinstance(brief.get("naming"), dict) else {}
+    tongues = [row for row in (naming.get("tongues") or []) if isinstance(row, Mapping)]
+    meta = shipped_data(tongue_id)
+    result = {"family": key_for(tongue_id), "label": meta["name"], "roots": len(meta["roots"])}
+    for row in tongues:
+        if row.get("shipped") == tongue_id:
+            return {**result, "family": key_for(slug(row.get("id") or row.get("name"))),
+                    "added": False}
+    if len(tongues) >= MAX_TONGUES:
+        raise ValueError(Text("A world has at most {count} tongues; remove one to add {tongue}",
+                              count=MAX_TONGUES, tongue=meta["name"]))
+    record = tongue_record(tongue_id)
+    taken = {slug(row.get("id") or row.get("name")) for row in tongues}
+    if record["id"] in taken:
+        record["id"] = next(f"{tongue_id}-{n}" for n in range(2, 99) if f"{tongue_id}-{n}" not in taken)
+    naming = {**naming, "tongues": [*tongues, record]}
+    save_world_brief(world_dir, {**brief, "naming": naming})
+    return {**result, "family": key_for(record["id"]), "added": True}
+
 
 def _family_spec(world_dir: str, family: str) -> Dict[str, Any]:
     base, _world = _base_specs(world_dir)
@@ -1841,7 +1926,10 @@ def _dictionary_page(view: Mapping[str, Any],
                     used += f" and {len(row['uses']) - 6} more"
             part_abbr = PARTS.get(row["part"], row["part"])
             note_tail = f" ({row['notes']})" if row.get("notes") else ""
-            lines.append(f"- **{row['form']}** {row['ipa']} *{part_abbr}* "
+            if row.get("shipped", {}).get("cite"):
+                note_tail += f" [{row['shipped']['cite']}]"
+            part_tail = f"*{part_abbr}* " if part_abbr else ""
+            lines.append(f"- **{row['form']}** {row['ipa']} {part_tail}"
                          f"{row['meaning'] or '—'}{note_tail}{used}")
         lines += ["", f"### {family['label']} by meaning", ""]
         index: Dict[str, List[str]] = {}

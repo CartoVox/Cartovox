@@ -431,12 +431,19 @@ def patch_lexicon(_world_id: str, world_dir: str, body: Body,
     names built on it are locked under their new spelling (``skip`` lists
     names to leave as they are), through :func:`lock_names`. ``import``
     previews or applies a CSV, TSV or JSON word list to one tongue.
+    ``shipped`` (with ``tongue``) adds a tongue CartoVox ships, such as
+    Enochian, to the world's tongues.
     """
     from world import lexicon
     body = body or {}
     action = str(body.get("action") or "").strip().lower()
     family = str(body.get("family") or "")
     try:
+        if action == "shipped":
+            # One click: a language CartoVox ships joins the world's tongues
+            # with its whole dictionary (world/shipped_tongues.py).
+            added = lexicon.add_shipped_tongue(world_dir, body.get("tongue"))
+            return JsonResponse({"shipped": added, "lexicon": lexicon.lexicon_view(world_dir)})
         if action == "import":
             text = body.get("text")
             if not isinstance(text, str):

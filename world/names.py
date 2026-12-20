@@ -1930,6 +1930,11 @@ class Language:
 
     def syllables(self, stem):
         """The stem's syllables, by the tongue's own letters when it has them."""
+        if self.spec.get("say"):
+            from .shipped_tongues import reading
+            reader = reading(self.spec)
+            if reader:
+                return reader[1](stem) or [str(stem).lower()]
         sounds = self.spec.get("sounds")
         if sounds:
             from .tongue_sounds import split_syllables
@@ -1942,6 +1947,12 @@ class Language:
         return _syllables(stem)
 
     def say(self, stem):
+        if self.spec.get("say"):
+            # A shipped tongue says its words its own way (world/shipped_tongues.py).
+            from .shipped_tongues import reading
+            reader = reading(self.spec)
+            if reader:
+                return reader[0](stem)
         if self.spec.get("sounds"):
             return pronounce(stem, self.stress, syllables=self.syllables(stem))
         return pronounce(stem, self.stress)

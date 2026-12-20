@@ -672,6 +672,11 @@ zaki|headland|land
 }
 from .naming_styles import MEANING_NOTE, STYLES as _NAMING_STYLES
 FLAVOURS.update(_NAMING_STYLES)
+# Shipped tongues (world/shipped_tongues.py) lend their sound as a flavour
+# too, learned from their own words, so a blend can take "a little Enochian".
+from . import shipped_tongues
+for _shipped_id in shipped_tongues.SHIPPED:
+    FLAVOURS[_shipped_id] = shipped_tongues.flavour(_shipped_id)
 FLAVOUR_IDS = tuple(FLAVOURS)
 
 #: Words an author may type in a theme sentence and mean a flavour by.
@@ -693,6 +698,7 @@ FLAVOUR_ALIASES = {
     "thai": "thai", "thai-inspired": "thai",
     "playful": "playful", "simlish": "playful", "simlish-like": "playful",
     "eldritch": "eldritch", "cthulhu": "eldritch", "cthulhu-like": "eldritch",
+    "enochian": "enochian",
 }
 
 #: Words for the styles added in Delta V9. They name a flavour an author
@@ -701,7 +707,7 @@ FLAVOUR_ALIASES = {
 #: "an eldritch, guttural tongue" keeps the names it already had.
 CHOSEN_ONLY_ALIASES = frozenset((
     "malay", "malay-inspired", "filipino", "tagalog", "tagalog-inspired", "thai", "thai-inspired",
-    "playful", "simlish", "simlish-like", "eldritch", "cthulhu", "cthulhu-like"))
+    "playful", "simlish", "simlish-like", "eldritch", "cthulhu", "cthulhu-like", "enochian"))
 
 _VOWEL = "aeiouy"
 
@@ -810,6 +816,10 @@ def normalise_tongue(raw: Any) -> Optional[Dict[str, Any]]:
     # a word from each. Off unless asked for, so a saved tongue keeps its words.
     if raw.get("one_voice") is True:
         out["one_voice"] = True
+    # A language CartoVox ships (world/shipped_tongues.py): its whole
+    # dictionary and its own way of being said come with it.
+    if shipped_tongues.is_shipped(raw.get("shipped")):
+        out["shipped"] = str(raw["shipped"])
     # The author's grammar sketch: word order, plurals, how a question is
     # asked. Read by people, not by the names: it travels to the tongue's
     # page and its dictionary.
@@ -1060,6 +1070,9 @@ def _build_own(tongue: Mapping[str, Any]) -> Dict[str, Any]:
         spec["article"] = FLAVOURS[dominant]["article"]
         spec["article_chance"] = FLAVOURS[dominant]["article_chance"]
     sounds = tongue.get("sounds")
+    shipped = tongue.get("shipped")
+    if shipped and not sounds_ready(sounds):
+        _speak_shipped(spec, tongue, shipped, weights)
     if sounds_ready(sounds):
         _spell_in_sounds(spec, tongue, sounds)
     elif tongue.get("one_voice") and len(ordered) > 1:
@@ -1071,6 +1084,23 @@ def _build_own(tongue: Mapping[str, Any]) -> Dict[str, Any]:
     if sounds and sounds.get("accent") and not writes_acute(sounds):
         spec["accent"] = True
     return spec
+
+
+def _speak_shipped(spec: Dict[str, Any], tongue: Mapping[str, Any], shipped: str,
+                   weights: Mapping[str, float]) -> None:
+    """A shipped tongue: every root its own flavour has when it speaks
+    nothing else (not a sample of thirty), its dictionary for the Lexicon,
+    and its own reader for how its words are said."""
+    if set(weights) == {shipped}:
+        own = _sample_morphemes(tongue["samples"])
+        for bank in ("prefixes", "stems", "suffixes"):
+            rows = _lex(shipped, bank)
+            known = {m["form"] for m in rows}
+            spec[bank] = rows + [m for m in own[bank] if m["form"] not in known]
+    meta = shipped_tongues.data(shipped)
+    spec["shipped"] = shipped
+    spec["say"] = shipped
+    spec["blurb"] = f"{tongue['name']}: {meta['blurb']}"
 
 
 def _flavour_spec(flavour: str) -> Dict[str, Any]:

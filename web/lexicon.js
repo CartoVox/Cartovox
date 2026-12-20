@@ -75,7 +75,9 @@
   function filterRoots(roots, { query = '', usedOnly = false } = {}) {
     const needle = String(query || '').trim().toLowerCase();
     return (roots || []).filter(row => {
-      if (usedOnly && !(row.uses || []).length && !row.added) return false;
+      // An added word, or a word of a shipped tongue's dictionary (Enochian), is the author's
+      // vocabulary whether or not a name uses it yet.
+      if (usedOnly && !(row.uses || []).length && !row.added && !row.shipped) return false;
       if (!needle) return true;
       const names = (row.uses || []).map(use => use.name).join(' ');
       return `${row.form} ${row.meaning} ${row.notes || ''} ${names}`.toLowerCase().includes(needle);
@@ -333,6 +335,22 @@
 
     /* ---- markup ---- */
 
+    /* A tongue CartoVox ships (world/shipped_tongues.py), such as Enochian:
+       one button adds it, its whole dictionary and its own pronunciation. */
+    function shippedButtons() {
+      return (ui.data?.shipped || []).filter(row => !row.added).map(row =>
+        `<button type="button" class="btn btn-ghost btn-sm" data-lexicon-shipped="${escapeHtml(row.id)}"${ui.busy ? ' disabled' : ''}
+          title="${escapeHtml(t('Adds {tongue} to this world: {count} words with their meanings, sources and how to say them.', { tongue: row.name, count: row.roots }))}">${escapeHtml(t('Add {item}', { item: row.name }))}</button>`).join('');
+    }
+
+    async function addShipped(id) {
+      const data = await change({ action: 'shipped', tongue: id }, (answer) => t(
+        '{tongue} added: {count} words in the Lexicon. Give it to a realm to name places in it.',
+        { tongue: answer.shipped?.label || id, count: answer.shipped?.roots ?? 0 }));
+      // Its words name nothing yet, so show them all.
+      if (data?.shipped?.family) { ui.family = data.shipped.family; ui.selected = null; ui.usedOnly = false; render(); }
+    }
+
     function voiceButton(row, current = family()) {
       return globalThis.CartoVoxTongueVoice?.buttonHtml?.({
         text: row.form,
@@ -351,7 +369,7 @@
               aria-label="${escapeHtml(title(row.form))}, ${escapeHtml(row.meaning)}">${escapeHtml(title(row.form))}</button>${marks}</td>
           <td class="lexicon-said" data-i18n-ignore>${voice}${row.ipa ? `<span title="${escapeHtml(row.ipa)}">${escapeHtml(row.say || '')}</span>` : escapeHtml(row.say || '')}</td>
           <td class="lexicon-part">${PARTS[row.part] ? `<span data-i18n="${PARTS[row.part]}">${PARTS[row.part]}</span>` : escapeHtml(row.part || '')}</td>
-          <td class="lexicon-meaning">${escapeHtml(row.meaning)}${row.notes ? `<span class="lexicon-row-note">${escapeHtml(row.notes)}</span>` : ''}</td>
+          <td class="lexicon-meaning">${escapeHtml(row.meaning)}${row.notes ? `<span class="lexicon-row-note">${escapeHtml(row.notes)}</span>` : ''}${row.shipped?.cite ? `<span class="lexicon-row-note" data-i18n-ignore>${escapeHtml(row.shipped.cite)}</span>` : ''}</td>
           <td class="lexicon-role">${escapeHtml(row.roles.map(role => (ROLE_SHORT[role] ? t(ROLE_SHORT[role]) : role)).join(' · '))}</td>
           <td class="lexicon-uses">${escapeHtml(usesLine(row.uses))}</td>
         </tr>`;
@@ -636,8 +654,9 @@
       }
       const families = ui.data.families || [];
       if (!families.length) {
-        target.innerHTML = `<div class="lexicon"><h1 data-i18n="Lexicon">Lexicon</h1>${rulesMarkup()}
-          <p class="side-note" data-i18n="This world has no named places yet, so no tongue to read.">This world has no named places yet, so no tongue to read.</p></div>`;
+        target.innerHTML = `<div class="lexicon" data-lexicon><h1 data-i18n="Lexicon">Lexicon</h1>${rulesMarkup()}
+          <p class="side-note" data-i18n="This world has no named places yet, so no tongue to read.">This world has no named places yet, so no tongue to read.</p>
+          <span class="lexicon-actions">${shippedButtons()}</span></div>`;
         ui.studioPending = false;
         mountRules();
         return;
@@ -666,6 +685,7 @@
             <span class="lexicon-actions">
               <button type="button" class="btn btn-ghost btn-sm" title="${escapeHtml(t('Enter a word and its meaning for this tongue.'))}" data-lexicon-action="new" data-i18n="Add a root">Add a root</button>
               <button type="button" class="btn btn-ghost btn-sm" title="${escapeHtml(t('Preview a word list before adding it to this tongue.'))}" data-lexicon-action="import-open" aria-expanded="${ui.importing ? 'true' : 'false'}" data-i18n="Import dictionary">Import dictionary</button>
+              ${shippedButtons()}
               <button type="button" class="btn btn-ghost btn-sm" title="${exportHelp}" data-lexicon-export="csv" data-i18n="Export CSV">Export CSV</button>
               <button type="button" class="btn btn-ghost btn-sm" title="${exportHelp}" data-lexicon-export="tsv" data-i18n="Export TSV">Export TSV</button>
               <button type="button" class="btn btn-ghost btn-sm" title="${exportHelp}" data-lexicon-export="json" data-i18n="Export JSON">Export JSON</button>
@@ -990,6 +1010,8 @@
         host()?.querySelector?.(`[data-lexicon-select="${key}"]`)?.focus?.();
         return;
       }
+      const shipped = event.target.closest('[data-lexicon-shipped]');
+      if (shipped) { addShipped(shipped.dataset.lexiconShipped); return; }
       const button = event.target.closest('[data-lexicon-action]');
       if (!button) return;
       const action = button.dataset.lexiconAction;

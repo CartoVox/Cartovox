@@ -1,0 +1,8537 @@
+{
+ "schema_version": 1,
+ "id": "enochian",
+ "name": "Enochian",
+ "blurb": "The angelic language John Dee and Edward Kelley recorded in 1583-1585: the words of the Angelic Keys with Dee's own English, the thirty Aethyrs and their governors, the letters and the angels of the diaries.",
+ "source": {
+  "short": "Dee and Kelley's Angelic Keys (1584), as printed by Casaubon (1659)",
+  "editions": [
+   "Meric Casaubon, A True & Faithful Relation of What Passed for Many Yeers Between Dr. John Dee ... and Some Spirits (London, 1659)",
+   "John Dee, 48 Claves Angelicae (British Library Sloane MS 3191, 1584)",
+   "John Dee, Liber Scientiae, Auxilii et Victoriae Terrestris (Sloane MS 3191, 1585)",
+   "John Dee, Liber Loagaeth (Sloane MS 3189, 1583)",
+   "John Dee, De Heptarchia Mystica (Sloane MS 3191) and the spiritual diaries of 1582-1587",
+   "Aleister Crowley, Liber LXXXIV vel Chanokh, The Equinox I.7-8 (London, 1912), for word order only"
+  ],
+  "licence": "Public domain: every source was printed or written before 1913.",
+  "file": "assets/tongues/enochian-source.txt"
+ },
+ "flavour": {
+  "label": "Enochian",
+  "blurb": "Dee's angelic tongue: z, q and v among open a and o vowels, as in Zacar, Madriax and Babalon.",
+  "stress": "penultimate",
+  "apostrophe": 0.0,
+  "joiners": [
+   "",
+   ""
+  ],
+  "max_cluster": 2,
+  "hard_cluster": 3,
+  "fill_vowels": [
+   "a",
+   "o",
+   "i"
+  ],
+  "min_len": 6,
+  "max_len": 14,
+  "patterns": [
+   [
+    "prefix",
+    "stem"
+   ],
+   [
+    "stem",
+    "suffix"
+   ],
+   [
+    "prefix",
+    "suffix"
+   ],
+   [
+    "stem",
+    "stem"
+   ],
+   [
+    "prefix",
+    "stem",
+    "suffix"
+   ]
+  ],
+  "generic": {
+   "range": [
+    "Mountains",
+    "Heights"
+   ],
+   "river": [
+    "River",
+    "Water"
+   ],
+   "sea": [
+    "Sea",
+    "Waters"
+   ],
+   "gulf": [
+    "Gulf",
+    "Bay"
+   ],
+   "bay": [
+    "Bay",
+    "Cove"
+   ],
+   "strait": [
+    "Strait",
+    "Narrows"
+   ],
+   "forest": [
+    "Forest",
+    "Wood"
+   ],
+   "desert": [
+    "Desert",
+    "Waste"
+   ],
+   "lake": [
+    "Lake",
+    "Mere"
+   ],
+   "realm": [
+    "Realm",
+    "Kingdom"
+   ]
+  },
+  "prefixes": [
+   [
+    "aala",
+    "placed you",
+    [
+     "land"
+    ]
+   ],
+   [
+    "adna",
+    "obedience",
+    [
+     "land"
+    ]
+   ],
+   [
+    "adohi",
+    "kingdom",
+    [
+     "power",
+     "land"
+    ]
+   ],
+   [
+    "adoian",
+    "face",
+    [
+     "land"
+    ]
+   ],
+   [
+    "adroch",
+    "olive mount",
+    [
+     "land"
+    ]
+   ],
+   [
+    "affa",
+    "empty",
+    [
+     "void"
+    ]
+   ],
+   [
+    "aisro",
+    "promise",
+    [
+     "land"
+    ]
+   ],
+   [
+    "amiran",
+    "yourselves",
+    [
+     "land"
+    ]
+   ],
+   [
+    "anetab",
+    "government",
+    [
+     "land"
+    ]
+   ],
+   [
+    "aspian",
+    "qualities",
+    [
+     "land"
+    ]
+   ],
+   [
+    "aviny",
+    "millstones",
+    [
+     "land"
+    ]
+   ],
+   [
+    "babage",
+    "south",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bagie",
+    "fury",
+    [
+     "land"
+    ]
+   ],
+   [
+    "balit",
+    "just",
+    [
+     "land"
+    ]
+   ],
+   [
+    "balt",
+    "justice",
+    [
+     "land"
+    ]
+   ],
+   [
+    "baltan",
+    "justice",
+    [
+     "land"
+    ]
+   ],
+   [
+    "baltim",
+    "fury or extreme justice",
+    [
+     "land"
+    ]
+   ],
+   [
+    "baltoh",
+    "righteousness",
+    [
+     "land"
+    ]
+   ],
+   [
+    "balye",
+    "salt",
+    [
+     "trade"
+    ]
+   ],
+   [
+    "basgim",
+    "day",
+    [
+     "sun"
+    ]
+   ],
+   [
+    "bial",
+    "voice",
+    [
+     "air"
+    ]
+   ],
+   [
+    "bliard",
+    "comfort",
+    [
+     "land"
+    ]
+   ],
+   [
+    "blior",
+    "comforters",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bliora",
+    "comfort",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bliorb",
+    "comfort",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bliort",
+    "comfort",
+    [
+     "land"
+    ]
+   ],
+   [
+    "busd",
+    "glory",
+    [
+     "land"
+    ]
+   ],
+   [
+    "busdir",
+    "glory",
+    [
+     "land"
+    ]
+   ],
+   [
+    "cab",
+    "rod",
+    [
+     "land"
+    ]
+   ],
+   [
+    "calz",
+    "above the firmaments",
+    [
+     "land"
+    ]
+   ],
+   [
+    "canal",
+    "continual workmen",
+    [
+     "land"
+    ]
+   ],
+   [
+    "caosg",
+    "earth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "caosga",
+    "earth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "caosgi",
+    "earth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "caosgo",
+    "earth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "cicle",
+    "mysteries",
+    [
+     "land"
+    ]
+   ],
+   [
+    "cicles",
+    "mysteries",
+    [
+     "land"
+    ]
+   ],
+   [
+    "cnila",
+    "blood",
+    [
+     "blood"
+    ]
+   ],
+   [
+    "cocasb",
+    "time",
+    [
+     "time"
+    ]
+   ],
+   [
+    "cocasg",
+    "times",
+    [
+     "time"
+    ]
+   ],
+   [
+    "collal",
+    "sleeves",
+    [
+     "land"
+    ]
+   ],
+   [
+    "como",
+    "window",
+    [
+     "land"
+    ]
+   ],
+   [
+    "coraxo",
+    "thunders of judgement and wrath",
+    [
+     "land"
+    ]
+   ],
+   [
+    "cors",
+    "such",
+    [
+     "land"
+    ]
+   ],
+   [
+    "corsi",
+    "such",
+    [
+     "land"
+    ]
+   ],
+   [
+    "diu",
+    "angle",
+    [
+     "land"
+    ]
+   ],
+   [
+    "doalim",
+    "sin",
+    [
+     "land"
+    ]
+   ],
+   [
+    "dodsih",
+    "vexation",
+    [
+     "land"
+    ]
+   ],
+   [
+    "dooiap",
+    "name",
+    [
+     "land"
+    ]
+   ],
+   [
+    "dosig",
+    "night",
+    [
+     "night"
+    ]
+   ],
+   [
+    "drilpa",
+    "great",
+    [
+     "power"
+    ]
+   ],
+   [
+    "droln",
+    "any",
+    [
+     "land"
+    ]
+   ],
+   [
+    "duiv",
+    "third angle",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ecrin",
+    "praise",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ednas",
+    "receivers",
+    [
+     "land"
+    ]
+   ],
+   [
+    "elzap",
+    "course",
+    [
+     "land"
+    ]
+   ],
+   [
+    "enay",
+    "Lord",
+    [
+     "power"
+    ]
+   ],
+   [
+    "eophan",
+    "lamentation",
+    [
+     "land"
+    ]
+   ],
+   [
+    "erm",
+    "ark",
+    [
+     "land"
+    ]
+   ],
+   [
+    "faboan",
+    "poison",
+    [
+     "land"
+    ]
+   ],
+   [
+    "fifalz",
+    "weed out",
+    [
+     "land"
+    ]
+   ],
+   [
+    "gah",
+    "spirits",
+    [
+     "sacred"
+    ]
+   ],
+   [
+    "geh",
+    "art thou",
+    [
+     "land"
+    ]
+   ],
+   [
+    "givi",
+    "stronger",
+    [
+     "land"
+    ]
+   ],
+   [
+    "gizyax",
+    "earthquakes",
+    [
+     "land"
+    ]
+   ],
+   [
+    "gnay",
+    "doth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "gono",
+    "faith",
+    [
+     "land"
+    ]
+   ],
+   [
+    "gosaa",
+    "stranger",
+    [
+     "land"
+    ]
+   ],
+   [
+    "graa",
+    "moon",
+    [
+     "sky"
+    ]
+   ],
+   [
+    "grosb",
+    "bitter sting",
+    [
+     "land"
+    ]
+   ],
+   [
+    "hoath",
+    "true worshipper",
+    [
+     "land"
+    ]
+   ],
+   [
+    "homil",
+    "true ages",
+    [
+     "time"
+    ]
+   ],
+   [
+    "homin",
+    "age",
+    [
+     "time"
+    ]
+   ],
+   [
+    "hubaio",
+    "lanterns",
+    [
+     "land"
+    ]
+   ],
+   [
+    "hubar",
+    "continual burning lamps",
+    [
+     "fire"
+    ]
+   ],
+   [
+    "iad",
+    "God",
+    [
+     "sacred"
+    ]
+   ],
+   [
+    "iadnah",
+    "knowledge",
+    [
+     "land"
+    ]
+   ],
+   [
+    "iaial",
+    "conclude us",
+    [
+     "land"
+    ]
+   ],
+   [
+    "iaidon",
+    "All-powerful",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ili",
+    "first",
+    [
+     "time"
+    ]
+   ],
+   [
+    "ipamis",
+    "cannot be",
+    [
+     "land"
+    ]
+   ],
+   [
+    "isro",
+    "promise",
+    [
+     "land"
+    ]
+   ],
+   [
+    "laiad",
+    "secrets of truth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "las",
+    "rich",
+    [
+     "land"
+    ]
+   ],
+   [
+    "lel",
+    "same",
+    [
+     "land"
+    ]
+   ],
+   [
+    "lnibm",
+    "one season",
+    [
+     "land"
+    ]
+   ],
+   [
+    "lolcis",
+    "bucklers",
+    [
+     "land"
+    ]
+   ],
+   [
+    "londoh",
+    "kingdoms",
+    [
+     "power",
+     "land"
+    ]
+   ],
+   [
+    "lonsa",
+    "power",
+    [
+     "power"
+    ]
+   ],
+   [
+    "lonshi",
+    "power",
+    [
+     "power"
+    ]
+   ],
+   [
+    "lucal",
+    "north",
+    [
+     "land"
+    ]
+   ],
+   [
+    "luiahe",
+    "song of honour",
+    [
+     "air"
+    ]
+   ],
+   [
+    "lusdan",
+    "feet",
+    [
+     "land"
+    ]
+   ],
+   [
+    "mabza",
+    "coat",
+    [
+     "land"
+    ]
+   ],
+   [
+    "mad",
+    "same your God",
+    [
+     "sacred"
+    ]
+   ],
+   [
+    "madrid",
+    "iniquities",
+    [
+     "land"
+    ]
+   ],
+   [
+    "manin",
+    "mind",
+    [
+     "land"
+    ]
+   ],
+   [
+    "miam",
+    "continuance",
+    [
+     "land"
+    ]
+   ],
+   [
+    "micalp",
+    "mightier",
+    [
+     "land"
+    ]
+   ],
+   [
+    "mir",
+    "torment",
+    [
+     "land"
+    ]
+   ],
+   [
+    "molvi",
+    "surges",
+    [
+     "land"
+    ]
+   ],
+   [
+    "mom",
+    "moss",
+    [
+     "land"
+    ]
+   ],
+   [
+    "momao",
+    "crowns",
+    [
+     "power"
+    ]
+   ],
+   [
+    "monons",
+    "heart",
+    [
+     "blood"
+    ]
+   ],
+   [
+    "moz",
+    "joy",
+    [
+     "land"
+    ]
+   ],
+   [
+    "nanba",
+    "thorns",
+    [
+     "plant"
+    ]
+   ],
+   [
+    "napta",
+    "two-edged swords",
+    [
+     "war"
+    ]
+   ],
+   [
+    "netaab",
+    "government",
+    [
+     "land"
+    ]
+   ],
+   [
+    "nobloh",
+    "palms",
+    [
+     "land"
+    ]
+   ],
+   [
+    "noco",
+    "servant",
+    [
+     "land"
+    ]
+   ],
+   [
+    "noib",
+    "yea",
+    [
+     "land"
+    ]
+   ],
+   [
+    "noquol",
+    "servants",
+    [
+     "land"
+    ]
+   ],
+   [
+    "nothoa",
+    "midst",
+    [
+     "land"
+    ]
+   ],
+   [
+    "oanio",
+    "moment",
+    [
+     "land"
+    ]
+   ],
+   [
+    "obloc",
+    "garland",
+    [
+     "land"
+    ]
+   ],
+   [
+    "obza",
+    "half",
+    [
+     "land"
+    ]
+   ],
+   [
+    "oiad",
+    "just",
+    [
+     "land"
+    ]
+   ],
+   [
+    "olani",
+    "two times",
+    [
+     "time"
+    ]
+   ],
+   [
+    "ollog",
+    "men",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ollor",
+    "man",
+    [
+     "land"
+    ]
+   ],
+   [
+    "olora",
+    "man",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ooaona",
+    "eyes",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ooge",
+    "chamber",
+    [
+     "land"
+    ]
+   ],
+   [
+    "oroch",
+    "under you",
+    [
+     "depths"
+    ]
+   ],
+   [
+    "orocha",
+    "underneath",
+    [
+     "land"
+    ]
+   ],
+   [
+    "orri",
+    "barren stone",
+    [
+     "dry",
+     "stone"
+    ]
+   ],
+   [
+    "ors",
+    "darkness",
+    [
+     "dark"
+    ]
+   ],
+   [
+    "othil",
+    "seats",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ozien",
+    "mine own hand",
+    [
+     "land"
+    ]
+   ],
+   [
+    "paeb",
+    "oak",
+    [
+     "plant"
+    ]
+   ],
+   [
+    "papnor",
+    "this remembrance",
+    [
+     "land"
+    ]
+   ],
+   [
+    "parach",
+    "equal",
+    [
+     "land"
+    ]
+   ],
+   [
+    "piadph",
+    "within the depths of my jaws",
+    [
+     "depths"
+    ]
+   ],
+   [
+    "piamol",
+    "righteousness",
+    [
+     "land"
+    ]
+   ],
+   [
+    "piap",
+    "balance",
+    [
+     "land"
+    ]
+   ],
+   [
+    "pidiai",
+    "marble",
+    [
+     "land"
+    ]
+   ],
+   [
+    "pilzin",
+    "firmaments of waters",
+    [
+     "water"
+    ]
+   ],
+   [
+    "pir",
+    "holy ones",
+    [
+     "sacred"
+    ]
+   ],
+   [
+    "plapli",
+    "partakers",
+    [
+     "land"
+    ]
+   ],
+   [
+    "poamal",
+    "palace",
+    [
+     "land"
+    ]
+   ],
+   [
+    "puim",
+    "sharp sickles",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qaal",
+    "Creator",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qaan",
+    "creation",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qaaon",
+    "creation",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qanis",
+    "olives",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qting",
+    "rotten",
+    [
+     "land"
+    ]
+   ],
+   [
+    "raas",
+    "east",
+    [
+     "land"
+    ]
+   ],
+   [
+    "raasy",
+    "east",
+    [
+     "land"
+    ]
+   ],
+   [
+    "rior",
+    "widow",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ripir",
+    "no place",
+    [
+     "land"
+    ]
+   ],
+   [
+    "rit",
+    "mercy",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ror",
+    "sun",
+    [
+     "sun"
+    ]
+   ],
+   [
+    "saanir",
+    "parts",
+    [
+     "land"
+    ]
+   ],
+   [
+    "sald",
+    "wonder",
+    [
+     "land"
+    ]
+   ],
+   [
+    "salman",
+    "house",
+    [
+     "land",
+     "craft"
+    ]
+   ],
+   [
+    "sapah",
+    "mighty sounds",
+    [
+     "power"
+    ]
+   ],
+   [
+    "siaion",
+    "temple",
+    [
+     "sacred"
+    ]
+   ],
+   [
+    "sibsi",
+    "covenant",
+    [
+     "land"
+    ]
+   ],
+   [
+    "sonf",
+    "reign",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tabaan",
+    "governor",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tabges",
+    "caves",
+    [
+     "depths"
+    ]
+   ],
+   [
+    "talho",
+    "cups",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tatan",
+    "wormwood",
+    [
+     "land"
+    ]
+   ],
+   [
+    "teloah",
+    "death",
+    [
+     "death"
+    ]
+   ],
+   [
+    "teloch",
+    "death",
+    [
+     "death"
+    ]
+   ],
+   [
+    "thil",
+    "seats",
+    [
+     "land"
+    ]
+   ],
+   [
+    "thild",
+    "seats",
+    [
+     "land"
+    ]
+   ],
+   [
+    "thiln",
+    "seats",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tibibp",
+    "sorrow",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tliob",
+    "separate creatures",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tranan",
+    "marrow",
+    [
+     "land"
+    ]
+   ],
+   [
+    "uran",
+    "elders",
+    [
+     "time"
+    ]
+   ],
+   [
+    "urelp",
+    "strong seething",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vabzir",
+    "eagle",
+    [
+     "sky",
+     "death"
+    ]
+   ],
+   [
+    "vaoan",
+    "truth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vgear",
+    "strength",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vgeg",
+    "wax strong",
+    [
+     "land"
+    ]
+   ],
+   [
+    "virq",
+    "nests",
+    [
+     "land"
+    ]
+   ],
+   [
+    "viv",
+    "second",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vivdiv",
+    "second angle",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vmadea",
+    "strong towers",
+    [
+     "stone"
+    ]
+   ],
+   [
+    "vnalah",
+    "skirts",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vonph",
+    "wrath",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vonpho",
+    "wrath",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vonpo",
+    "wrath",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vooan",
+    "truth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vovina",
+    "dragon",
+    [
+     "fire",
+     "void"
+    ]
+   ],
+   [
+    "vpaah",
+    "wings",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vpaahi",
+    "wings",
+    [
+     "land"
+    ]
+   ],
+   [
+    "yarry",
+    "providence",
+    [
+     "land"
+    ]
+   ],
+   [
+    "yrpoil",
+    "division",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zar",
+    "courses",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zien",
+    "hands",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zildar",
+    "flew",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zimz",
+    "vestures",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zirn",
+    "wonders",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zizop",
+    "vessels",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zol",
+    "hands",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zomd",
+    "midst",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zong",
+    "winds",
+    [
+     "air"
+    ]
+   ],
+   [
+    "zumvi",
+    "seas",
+    [
+     "water"
+    ]
+   ],
+   [
+    "zylna",
+    "itself",
+    [
+     "land"
+    ]
+   ]
+  ],
+  "stems": [
+   [
+    "aala",
+    "placed you",
+    [
+     "land"
+    ]
+   ],
+   [
+    "achildao",
+    "diamond",
+    [
+     "land"
+    ]
+   ],
+   [
+    "adna",
+    "obedience",
+    [
+     "land"
+    ]
+   ],
+   [
+    "adohi",
+    "kingdom",
+    [
+     "power",
+     "land"
+    ]
+   ],
+   [
+    "adoian",
+    "face",
+    [
+     "land"
+    ]
+   ],
+   [
+    "adphaht",
+    "unspeakable",
+    [
+     "land"
+    ]
+   ],
+   [
+    "adroch",
+    "olive mount",
+    [
+     "land"
+    ]
+   ],
+   [
+    "affa",
+    "empty",
+    [
+     "void"
+    ]
+   ],
+   [
+    "aisro",
+    "promise",
+    [
+     "land"
+    ]
+   ],
+   [
+    "amiran",
+    "yourselves",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ananael",
+    "secret wisdom",
+    [
+     "land"
+    ]
+   ],
+   [
+    "anetab",
+    "government",
+    [
+     "land"
+    ]
+   ],
+   [
+    "aoiveae",
+    "stars",
+    [
+     "sky"
+    ]
+   ],
+   [
+    "aspian",
+    "qualities",
+    [
+     "land"
+    ]
+   ],
+   [
+    "avavago",
+    "thunders of increase",
+    [
+     "land"
+    ]
+   ],
+   [
+    "aviny",
+    "millstones",
+    [
+     "land"
+    ]
+   ],
+   [
+    "aziazor",
+    "likeness",
+    [
+     "land"
+    ]
+   ],
+   [
+    "babage",
+    "south",
+    [
+     "land"
+    ]
+   ],
+   [
+    "babagen",
+    "south",
+    [
+     "land"
+    ]
+   ],
+   [
+    "babalond",
+    "harlot",
+    [
+     "land"
+    ]
+   ],
+   [
+    "baeovib",
+    "righteousness",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bagie",
+    "fury",
+    [
+     "land"
+    ]
+   ],
+   [
+    "balit",
+    "just",
+    [
+     "land"
+    ]
+   ],
+   [
+    "balt",
+    "justice",
+    [
+     "land"
+    ]
+   ],
+   [
+    "baltan",
+    "justice",
+    [
+     "land"
+    ]
+   ],
+   [
+    "baltim",
+    "fury or extreme justice",
+    [
+     "land"
+    ]
+   ],
+   [
+    "baltoh",
+    "righteousness",
+    [
+     "land"
+    ]
+   ],
+   [
+    "baltoha",
+    "righteousness",
+    [
+     "land"
+    ]
+   ],
+   [
+    "balye",
+    "salt",
+    [
+     "trade"
+    ]
+   ],
+   [
+    "balzarg",
+    "stewards",
+    [
+     "land"
+    ]
+   ],
+   [
+    "basgim",
+    "day",
+    [
+     "sun"
+    ]
+   ],
+   [
+    "bazmelo",
+    "midday",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bial",
+    "voice",
+    [
+     "air"
+    ]
+   ],
+   [
+    "bigliad",
+    "comforter",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bliard",
+    "comfort",
+    [
+     "land"
+    ]
+   ],
+   [
+    "blior",
+    "comforters",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bliora",
+    "comfort",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bliorax",
+    "shalt comfort",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bliorb",
+    "comfort",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bliort",
+    "comfort",
+    [
+     "land"
+    ]
+   ],
+   [
+    "busd",
+    "glory",
+    [
+     "land"
+    ]
+   ],
+   [
+    "busdir",
+    "glory",
+    [
+     "land"
+    ]
+   ],
+   [
+    "butmona",
+    "mouth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "butmoni",
+    "mouths",
+    [
+     "land"
+    ]
+   ],
+   [
+    "calz",
+    "above the firmaments",
+    [
+     "land"
+    ]
+   ],
+   [
+    "camliax",
+    "spake",
+    [
+     "land"
+    ]
+   ],
+   [
+    "canal",
+    "continual workmen",
+    [
+     "land"
+    ]
+   ],
+   [
+    "caosg",
+    "earth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "caosga",
+    "earth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "caosgi",
+    "earth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "caosgin",
+    "earth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "caosgo",
+    "earth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "capimao",
+    "while",
+    [
+     "land"
+    ]
+   ],
+   [
+    "capimaon",
+    "number of time",
+    [
+     "time"
+    ]
+   ],
+   [
+    "casarmi",
+    "under whom",
+    [
+     "depths"
+    ]
+   ],
+   [
+    "chirlan",
+    "man rejoiceth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "cicle",
+    "mysteries",
+    [
+     "land"
+    ]
+   ],
+   [
+    "cicles",
+    "mysteries",
+    [
+     "land"
+    ]
+   ],
+   [
+    "cnila",
+    "blood",
+    [
+     "blood"
+    ]
+   ],
+   [
+    "cocasb",
+    "time",
+    [
+     "time"
+    ]
+   ],
+   [
+    "cocasg",
+    "times",
+    [
+     "time"
+    ]
+   ],
+   [
+    "collal",
+    "sleeves",
+    [
+     "land"
+    ]
+   ],
+   [
+    "como",
+    "window",
+    [
+     "land"
+    ]
+   ],
+   [
+    "comselh",
+    "circle",
+    [
+     "land"
+    ]
+   ],
+   [
+    "coraxo",
+    "thunders of judgement and wrath",
+    [
+     "land"
+    ]
+   ],
+   [
+    "cors",
+    "such",
+    [
+     "land"
+    ]
+   ],
+   [
+    "corsi",
+    "such",
+    [
+     "land"
+    ]
+   ],
+   [
+    "croodzi",
+    "second beginning of things",
+    [
+     "land"
+    ]
+   ],
+   [
+    "doalim",
+    "sin",
+    [
+     "land"
+    ]
+   ],
+   [
+    "dodsih",
+    "vexation",
+    [
+     "land"
+    ]
+   ],
+   [
+    "dooiap",
+    "name",
+    [
+     "land"
+    ]
+   ],
+   [
+    "dosig",
+    "night",
+    [
+     "night"
+    ]
+   ],
+   [
+    "drilpa",
+    "great",
+    [
+     "power"
+    ]
+   ],
+   [
+    "droln",
+    "any",
+    [
+     "land"
+    ]
+   ],
+   [
+    "duiv",
+    "third angle",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ecrin",
+    "praise",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ednas",
+    "receivers",
+    [
+     "land"
+    ]
+   ],
+   [
+    "efafafe",
+    "vials",
+    [
+     "land"
+    ]
+   ],
+   [
+    "elzap",
+    "course",
+    [
+     "land"
+    ]
+   ],
+   [
+    "emetgis",
+    "seal",
+    [
+     "land"
+    ]
+   ],
+   [
+    "enay",
+    "Lord",
+    [
+     "power"
+    ]
+   ],
+   [
+    "eophan",
+    "lamentation",
+    [
+     "land"
+    ]
+   ],
+   [
+    "esiasch",
+    "brothers",
+    [
+     "land"
+    ]
+   ],
+   [
+    "etharzi",
+    "peace",
+    [
+     "land"
+    ]
+   ],
+   [
+    "faboan",
+    "poison",
+    [
+     "land"
+    ]
+   ],
+   [
+    "fifalz",
+    "weed out",
+    [
+     "land"
+    ]
+   ],
+   [
+    "givi",
+    "stronger",
+    [
+     "land"
+    ]
+   ],
+   [
+    "gizyax",
+    "earthquakes",
+    [
+     "land"
+    ]
+   ],
+   [
+    "gnay",
+    "doth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "gono",
+    "faith",
+    [
+     "land"
+    ]
+   ],
+   [
+    "gosaa",
+    "stranger",
+    [
+     "land"
+    ]
+   ],
+   [
+    "graa",
+    "moon",
+    [
+     "sky"
+    ]
+   ],
+   [
+    "grosb",
+    "bitter sting",
+    [
+     "land"
+    ]
+   ],
+   [
+    "hoath",
+    "true worshipper",
+    [
+     "land"
+    ]
+   ],
+   [
+    "homil",
+    "true ages",
+    [
+     "time"
+    ]
+   ],
+   [
+    "homin",
+    "age",
+    [
+     "time"
+    ]
+   ],
+   [
+    "hubaio",
+    "lanterns",
+    [
+     "land"
+    ]
+   ],
+   [
+    "hubar",
+    "continual burning lamps",
+    [
+     "fire"
+    ]
+   ],
+   [
+    "iadnah",
+    "knowledge",
+    [
+     "land"
+    ]
+   ],
+   [
+    "iadnamad",
+    "undefiled knowledge",
+    [
+     "land"
+    ]
+   ],
+   [
+    "iaiadix",
+    "honour",
+    [
+     "land"
+    ]
+   ],
+   [
+    "iaial",
+    "conclude us",
+    [
+     "land"
+    ]
+   ],
+   [
+    "iaidon",
+    "All-powerful",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ipamis",
+    "cannot be",
+    [
+     "land"
+    ]
+   ],
+   [
+    "isro",
+    "promise",
+    [
+     "land"
+    ]
+   ],
+   [
+    "laiad",
+    "secrets of truth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "lilonon",
+    "branches",
+    [
+     "land"
+    ]
+   ],
+   [
+    "lnibm",
+    "one season",
+    [
+     "land"
+    ]
+   ],
+   [
+    "lolcis",
+    "bucklers",
+    [
+     "land"
+    ]
+   ],
+   [
+    "londoh",
+    "kingdoms",
+    [
+     "power",
+     "land"
+    ]
+   ],
+   [
+    "lonsa",
+    "power",
+    [
+     "power"
+    ]
+   ],
+   [
+    "lonshi",
+    "power",
+    [
+     "power"
+    ]
+   ],
+   [
+    "lucal",
+    "north",
+    [
+     "land"
+    ]
+   ],
+   [
+    "luiahe",
+    "song of honour",
+    [
+     "air"
+    ]
+   ],
+   [
+    "lusdan",
+    "feet",
+    [
+     "land"
+    ]
+   ],
+   [
+    "mabza",
+    "coat",
+    [
+     "land"
+    ]
+   ],
+   [
+    "madrid",
+    "iniquities",
+    [
+     "land"
+    ]
+   ],
+   [
+    "malpirgi",
+    "fires of life and increase",
+    [
+     "fire"
+    ]
+   ],
+   [
+    "manin",
+    "mind",
+    [
+     "land"
+    ]
+   ],
+   [
+    "miam",
+    "continuance",
+    [
+     "land"
+    ]
+   ],
+   [
+    "micalp",
+    "mightier",
+    [
+     "land"
+    ]
+   ],
+   [
+    "micalzo",
+    "power",
+    [
+     "power"
+    ]
+   ],
+   [
+    "micaoli",
+    "mighty",
+    [
+     "power"
+    ]
+   ],
+   [
+    "micaolz",
+    "mighty",
+    [
+     "power"
+    ]
+   ],
+   [
+    "miinoag",
+    "corners",
+    [
+     "land"
+    ]
+   ],
+   [
+    "molvi",
+    "surges",
+    [
+     "land"
+    ]
+   ],
+   [
+    "momao",
+    "crowns",
+    [
+     "power"
+    ]
+   ],
+   [
+    "monasci",
+    "great name",
+    [
+     "power"
+    ]
+   ],
+   [
+    "monons",
+    "heart",
+    [
+     "blood"
+    ]
+   ],
+   [
+    "nanba",
+    "thorns",
+    [
+     "plant"
+    ]
+   ],
+   [
+    "napta",
+    "two-edged swords",
+    [
+     "war"
+    ]
+   ],
+   [
+    "nazarth",
+    "pillars of gladness",
+    [
+     "land"
+    ]
+   ],
+   [
+    "nazavabh",
+    "hyacinth pillars",
+    [
+     "land"
+    ]
+   ],
+   [
+    "netaab",
+    "government",
+    [
+     "land"
+    ]
+   ],
+   [
+    "netaaib",
+    "government",
+    [
+     "land"
+    ]
+   ],
+   [
+    "nobloh",
+    "palms",
+    [
+     "land"
+    ]
+   ],
+   [
+    "noco",
+    "servant",
+    [
+     "land"
+    ]
+   ],
+   [
+    "noib",
+    "yea",
+    [
+     "land"
+    ]
+   ],
+   [
+    "noquol",
+    "servants",
+    [
+     "land"
+    ]
+   ],
+   [
+    "normolap",
+    "sons of men",
+    [
+     "land"
+    ]
+   ],
+   [
+    "nothoa",
+    "midst",
+    [
+     "land"
+    ]
+   ],
+   [
+    "oadriax",
+    "lower heavens",
+    [
+     "sky"
+    ]
+   ],
+   [
+    "oanio",
+    "moment",
+    [
+     "land"
+    ]
+   ],
+   [
+    "obloc",
+    "garland",
+    [
+     "land"
+    ]
+   ],
+   [
+    "obza",
+    "half",
+    [
+     "land"
+    ]
+   ],
+   [
+    "oiad",
+    "just",
+    [
+     "land"
+    ]
+   ],
+   [
+    "olani",
+    "two times",
+    [
+     "time"
+    ]
+   ],
+   [
+    "ollog",
+    "men",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ollor",
+    "man",
+    [
+     "land"
+    ]
+   ],
+   [
+    "olora",
+    "man",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ooanoan",
+    "eyes",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ooaona",
+    "eyes",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ooge",
+    "chamber",
+    [
+     "land"
+    ]
+   ],
+   [
+    "oroch",
+    "under you",
+    [
+     "depths"
+    ]
+   ],
+   [
+    "orocha",
+    "underneath",
+    [
+     "land"
+    ]
+   ],
+   [
+    "orri",
+    "barren stone",
+    [
+     "dry",
+     "stone"
+    ]
+   ],
+   [
+    "othil",
+    "seats",
+    [
+     "land"
+    ]
+   ],
+   [
+    "othilrit",
+    "seats of mercy",
+    [
+     "land"
+    ]
+   ],
+   [
+    "oxiayal",
+    "mighty seat",
+    [
+     "power"
+    ]
+   ],
+   [
+    "ozien",
+    "mine own hand",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ozongon",
+    "manifold winds",
+    [
+     "air"
+    ]
+   ],
+   [
+    "paeb",
+    "oak",
+    [
+     "plant"
+    ]
+   ],
+   [
+    "papnor",
+    "this remembrance",
+    [
+     "land"
+    ]
+   ],
+   [
+    "parach",
+    "equal",
+    [
+     "land"
+    ]
+   ],
+   [
+    "paradiz",
+    "virgins",
+    [
+     "land"
+    ]
+   ],
+   [
+    "patralx",
+    "rock",
+    [
+     "stone"
+    ]
+   ],
+   [
+    "piadph",
+    "within the depths of my jaws",
+    [
+     "depths"
+    ]
+   ],
+   [
+    "piamol",
+    "righteousness",
+    [
+     "land"
+    ]
+   ],
+   [
+    "piap",
+    "balance",
+    [
+     "land"
+    ]
+   ],
+   [
+    "pibliar",
+    "places of comfort",
+    [
+     "land"
+    ]
+   ],
+   [
+    "pidiai",
+    "marble",
+    [
+     "land"
+    ]
+   ],
+   [
+    "pilzin",
+    "firmaments of waters",
+    [
+     "water"
+    ]
+   ],
+   [
+    "piripsax",
+    "heavens",
+    [
+     "sky"
+    ]
+   ],
+   [
+    "piripsol",
+    "brightness of the heavens",
+    [
+     "sky"
+    ]
+   ],
+   [
+    "piripson",
+    "third heaven",
+    [
+     "sky"
+    ]
+   ],
+   [
+    "plapli",
+    "partakers",
+    [
+     "land"
+    ]
+   ],
+   [
+    "poamal",
+    "palace",
+    [
+     "land"
+    ]
+   ],
+   [
+    "puim",
+    "sharp sickles",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qaal",
+    "Creator",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qaan",
+    "creation",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qaaon",
+    "creation",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qanis",
+    "olives",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qting",
+    "rotten",
+    [
+     "land"
+    ]
+   ],
+   [
+    "quasahi",
+    "pleasure",
+    [
+     "land"
+    ]
+   ],
+   [
+    "raas",
+    "east",
+    [
+     "land"
+    ]
+   ],
+   [
+    "raasy",
+    "east",
+    [
+     "land"
+    ]
+   ],
+   [
+    "rior",
+    "widow",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ripir",
+    "no place",
+    [
+     "land"
+    ]
+   ],
+   [
+    "saanir",
+    "parts",
+    [
+     "land"
+    ]
+   ],
+   [
+    "sagacor",
+    "one number",
+    [
+     "land"
+    ]
+   ],
+   [
+    "sald",
+    "wonder",
+    [
+     "land"
+    ]
+   ],
+   [
+    "salman",
+    "house",
+    [
+     "land",
+     "craft"
+    ]
+   ],
+   [
+    "sapah",
+    "mighty sounds",
+    [
+     "power"
+    ]
+   ],
+   [
+    "siaion",
+    "temple",
+    [
+     "sacred"
+    ]
+   ],
+   [
+    "siatris",
+    "scorpions",
+    [
+     "land"
+    ]
+   ],
+   [
+    "sibsi",
+    "covenant",
+    [
+     "land"
+    ]
+   ],
+   [
+    "sonf",
+    "reign",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tabaan",
+    "governor",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tabges",
+    "caves",
+    [
+     "depths"
+    ]
+   ],
+   [
+    "talho",
+    "cups",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tatan",
+    "wormwood",
+    [
+     "land"
+    ]
+   ],
+   [
+    "teloah",
+    "death",
+    [
+     "death"
+    ]
+   ],
+   [
+    "teloch",
+    "death",
+    [
+     "death"
+    ]
+   ],
+   [
+    "thil",
+    "seats",
+    [
+     "land"
+    ]
+   ],
+   [
+    "thild",
+    "seats",
+    [
+     "land"
+    ]
+   ],
+   [
+    "thiln",
+    "seats",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tibibp",
+    "sorrow",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tliob",
+    "separate creatures",
+    [
+     "land"
+    ]
+   ],
+   [
+    "toltorg",
+    "creatures of the earth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "toltorgi",
+    "creatures",
+    [
+     "land"
+    ]
+   ],
+   [
+    "toltorn",
+    "creature",
+    [
+     "land"
+    ]
+   ],
+   [
+    "torzulp",
+    "rose up",
+    [
+     "land"
+    ]
+   ],
+   [
+    "tranan",
+    "marrow",
+    [
+     "land"
+    ]
+   ],
+   [
+    "uran",
+    "elders",
+    [
+     "time"
+    ]
+   ],
+   [
+    "urelp",
+    "strong seething",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vabzir",
+    "eagle",
+    [
+     "sky",
+     "death"
+    ]
+   ],
+   [
+    "vaoan",
+    "truth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vgear",
+    "strength",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vgeg",
+    "wax strong",
+    [
+     "land"
+    ]
+   ],
+   [
+    "virq",
+    "nests",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vivdiv",
+    "second angle",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vmadea",
+    "strong towers",
+    [
+     "stone"
+    ]
+   ],
+   [
+    "vnalah",
+    "skirts",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vonph",
+    "wrath",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vonpho",
+    "wrath",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vonpo",
+    "wrath",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vooan",
+    "truth",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vovina",
+    "dragon",
+    [
+     "fire",
+     "void"
+    ]
+   ],
+   [
+    "vpaah",
+    "wings",
+    [
+     "land"
+    ]
+   ],
+   [
+    "vpaahi",
+    "wings",
+    [
+     "land"
+    ]
+   ],
+   [
+    "yarry",
+    "providence",
+    [
+     "land"
+    ]
+   ],
+   [
+    "yrpoil",
+    "division",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zien",
+    "hands",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zildar",
+    "flew",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zimz",
+    "vestures",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zirn",
+    "wonders",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zizop",
+    "vessels",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zomd",
+    "midst",
+    [
+     "land"
+    ]
+   ],
+   [
+    "zong",
+    "winds",
+    [
+     "air"
+    ]
+   ],
+   [
+    "zumvi",
+    "seas",
+    [
+     "water"
+    ]
+   ],
+   [
+    "zylna",
+    "itself",
+    [
+     "land"
+    ]
+   ]
+  ],
+  "suffixes": [
+   [
+    "adna",
+    "obedience",
+    [
+     "land"
+    ]
+   ],
+   [
+    "bial",
+    "voice",
+    [
+     "air"
+    ]
+   ],
+   [
+    "gah",
+    "spirits",
+    [
+     "sacred"
+    ]
+   ],
+   [
+    "iad",
+    "God",
+    [
+     "sacred"
+    ]
+   ],
+   [
+    "las",
+    "rich",
+    [
+     "land"
+    ]
+   ],
+   [
+    "mad",
+    "same your God",
+    [
+     "sacred"
+    ]
+   ],
+   [
+    "mir",
+    "torment",
+    [
+     "land"
+    ]
+   ],
+   [
+    "oiad",
+    "just",
+    [
+     "land"
+    ]
+   ],
+   [
+    "pir",
+    "holy ones",
+    [
+     "sacred"
+    ]
+   ],
+   [
+    "qaal",
+    "Creator",
+    [
+     "land"
+    ]
+   ],
+   [
+    "qaan",
+    "creation",
+    [
+     "land"
+    ]
+   ],
+   [
+    "raas",
+    "east",
+    [
+     "land"
+    ]
+   ],
+   [
+    "rior",
+    "widow",
+    [
+     "land"
+    ]
+   ],
+   [
+    "ror",
+    "sun",
+    [
+     "sun"
+    ]
+   ],
+   [
+    "uran",
+    "elders",
+    [
+     "time"
+    ]
+   ],
+   [
+    "arn",
+    "the 2nd Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "asp",
+    "the 21st Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "bag",
+    "the 28th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "deo",
+    "the 7th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "des",
+    "the 26th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "ich",
+    "the 11th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "lea",
+    "the 16th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "lil",
+    "the 1st Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "lin",
+    "the 22nd Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "lit",
+    "the 5th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "loe",
+    "the 12th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "maz",
+    "the 6th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "nia",
+    "the 24th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "oxo",
+    "the 15th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "paz",
+    "the 4th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "pop",
+    "the 19th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "rii",
+    "the 29th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "tan",
+    "the 17th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "tex",
+    "the 30th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "tor",
+    "the 23rd Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "vta",
+    "the 14th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "vti",
+    "the 25th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "zaa",
+    "the 27th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "zax",
+    "the 10th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "zen",
+    "the 18th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "zid",
+    "the 8th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "zim",
+    "the 13th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "zip",
+    "the 9th Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ],
+   [
+    "zom",
+    "the 3rd Aethyr",
+    [
+     "sky",
+     "sacred"
+    ]
+   ]
+  ],
+  "profile": {
+   "vowels": {
+    "a": 550,
+    "o": 376,
+    "i": 344,
+    "e": 90,
+    "u": 47
+   },
+   "consonant_runs": {
+    "0": 6,
+    "1": 287,
+    "2": 300,
+    "3": 49,
+    "4": 17
+   },
+   "endings": [
+    "an",
+    "al",
+    "or",
+    "on",
+    "ah",
+    "ad",
+    "ir",
+    "na",
+    "ch",
+    "as"
+   ],
+   "root_lengths": {
+    "p25": 5,
+    "p90": 7
+   }
+  }
+ },
+ "roots": [
+  {
+   "form": "a",
+   "meaning": "on",
+   "part": "preposition",
+   "cite": "Key 9"
+  },
+  {
+   "form": "aaf",
+   "meaning": "amongst",
+   "part": "preposition",
+   "cite": "Key 4"
+  },
+  {
+   "form": "aai",
+   "meaning": "amongst you",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "aaiom",
+   "meaning": "amongst us",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "aala",
+   "meaning": "placed you",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "aao",
+   "meaning": "amongst",
+   "part": "preposition",
+   "cite": "Key 7"
+  },
+  {
+   "form": "abaiond",
+   "meaning": "a governor of the 19th Aethyr (POP)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "abaivonin",
+   "meaning": "to the stooping dragon",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "aboapri",
+   "meaning": "let them serve",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "abraassa",
+   "meaning": "provided",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "abramg",
+   "meaning": "I have prepared",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "abramig",
+   "meaning": "are prepared",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "acam",
+   "meaning": "7699",
+   "part": "numeral",
+   "cite": "Key 6"
+  },
+  {
+   "form": "achildao",
+   "meaning": "with diamond",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "acroodzi",
+   "meaning": "hast thy beginning",
+   "part": "",
+   "cite": "Key 16"
+  },
+  {
+   "form": "adgt",
+   "meaning": "can",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "adna",
+   "meaning": "obedience",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "adohi",
+   "meaning": "kingdom",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "adoian",
+   "meaning": "the face",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "adphaht",
+   "meaning": "unspeakable",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "adroch",
+   "meaning": "in the olive mount",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "adrpan",
+   "meaning": "cast down",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "advorpt",
+   "meaning": "a governor of the 30th Aethyr (TEX)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "af",
+   "meaning": "19",
+   "part": "numeral",
+   "cite": "Key 5"
+  },
+  {
+   "form": "affa",
+   "meaning": "empty",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "ag",
+   "meaning": "none",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "aisro",
+   "meaning": "the promise",
+   "part": "noun",
+   "cite": "Key 14"
+  },
+  {
+   "form": "alar",
+   "meaning": "have settled",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "aldi",
+   "meaning": "of gathering",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "aldon",
+   "meaning": "gather up",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "allar",
+   "meaning": "bind up",
+   "part": "",
+   "cite": "Key 12"
+  },
+  {
+   "form": "ambriol",
+   "meaning": "a governor of the 12th Aethyr (LOE)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "amipzi",
+   "meaning": "I fastened",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "amiran",
+   "meaning": "yourselves",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "amma",
+   "meaning": "cursed",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "ananael",
+   "meaning": "of the secret wisdom",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "andispi",
+   "meaning": "a governor of the 3rd Aethyr (ZOM)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "anetab",
+   "meaning": "in government",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "angelard",
+   "meaning": "his thoughts",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "aoiveae",
+   "meaning": "the stars",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "apila",
+   "meaning": "liveth",
+   "part": "verb",
+   "cite": "Key 4"
+  },
+  {
+   "form": "aqlo",
+   "meaning": "in thy",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "ar",
+   "meaning": "to vanne",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "arcoazior",
+   "meaning": "that increase",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "arn",
+   "meaning": "the 2nd Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "artabas",
+   "meaning": "that govern",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "asp",
+   "meaning": "the 21st Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "aspian",
+   "meaning": "in their qualities",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "aspiaon",
+   "meaning": "a governor of the 7th Aethyr (DEO)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "aspt",
+   "meaning": "before",
+   "part": "preposition",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "asymp",
+   "meaning": "with another",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "atraah",
+   "meaning": "your girdles",
+   "part": "",
+   "cite": "Key 12"
+  },
+  {
+   "form": "avavago",
+   "meaning": "the thunders of increase",
+   "part": "noun",
+   "cite": "Key 4"
+  },
+  {
+   "form": "avavox",
+   "meaning": "his pomp",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "ave",
+   "meaning": "an angel of the Cracow sessions",
+   "part": "noun",
+   "cite": "Dee's diaries"
+  },
+  {
+   "form": "aviny",
+   "meaning": "millstones",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "axziarg",
+   "meaning": "a governor of the 4th Aethyr (PAZ)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "aydropt",
+   "meaning": "a governor of the 17th Aethyr (TAN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "aziagiar",
+   "meaning": "like unto the harvest",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "aziazor",
+   "meaning": "in the likeness",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "babage",
+   "meaning": "in the south",
+   "part": "",
+   "cite": "Keys 4, 12"
+  },
+  {
+   "form": "babagen",
+   "meaning": "of the south",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "babalel",
+   "meaning": "a king of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "babalon",
+   "meaning": "to the wicked",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "babalond",
+   "meaning": "harlot",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "baeovib",
+   "meaning": "righteousness",
+   "part": "",
+   "cite": "Key 15"
+  },
+  {
+   "form": "bag",
+   "meaning": "the 28th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "bagenol",
+   "meaning": "a prince of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "bagie",
+   "meaning": "of fury",
+   "part": "",
+   "cite": "Key 14"
+  },
+  {
+   "form": "bagle",
+   "meaning": "for",
+   "part": "conjunction",
+   "cite": "Key 4"
+  },
+  {
+   "form": "baglen",
+   "meaning": "because",
+   "part": "conjunction",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "bahal",
+   "meaning": "cried with a loud voice",
+   "part": "",
+   "cite": "Key 11"
+  },
+  {
+   "form": "baligon",
+   "meaning": "Carmara's other name",
+   "part": "noun",
+   "cite": "Dee's diaries"
+  },
+  {
+   "form": "balit",
+   "meaning": "the just",
+   "part": "noun",
+   "cite": "Key 16"
+  },
+  {
+   "form": "balt",
+   "meaning": "of justice",
+   "part": "",
+   "cite": "Keys 1, 16"
+  },
+  {
+   "form": "baltan",
+   "meaning": "in his justice",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "baltim",
+   "meaning": "fury or extreme justice",
+   "part": "",
+   "cite": "Key 14"
+  },
+  {
+   "form": "baltoh",
+   "meaning": "of righteousness",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "baltoha",
+   "meaning": "for my own righteousness",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "balye",
+   "meaning": "of salt",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "balzarg",
+   "meaning": "stewards",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "balzizras",
+   "meaning": "the judgement",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "bams",
+   "meaning": "let them forget",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "basgim",
+   "meaning": "day",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "bazchim",
+   "meaning": "a governor of the 26th Aethyr (DES)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "bazmelo",
+   "meaning": "the midday",
+   "part": "noun",
+   "cite": "Key 8"
+  },
+  {
+   "form": "befafes",
+   "meaning": "a prince of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "bia",
+   "meaning": "your voices",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "biab",
+   "meaning": "stand",
+   "part": "verb",
+   "cite": "Key 3"
+  },
+  {
+   "form": "bial",
+   "meaning": "the voice",
+   "part": "noun",
+   "cite": "Key 14"
+  },
+  {
+   "form": "bien",
+   "meaning": "unto my voice",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "bigliad",
+   "meaning": "in our comforter",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "blans",
+   "meaning": "are harboured",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "bliard",
+   "meaning": "with comfort",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "blior",
+   "meaning": "comforters",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "bliora",
+   "meaning": "comfort",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "bliorax",
+   "meaning": "shalt comfort",
+   "part": "",
+   "cite": "Key 16"
+  },
+  {
+   "form": "bliorb",
+   "meaning": "of comfort",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "bliors",
+   "meaning": "to our comfort",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "bliort",
+   "meaning": "of comfort",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "blisdon",
+   "meaning": "a prince of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "blumaza",
+   "meaning": "a king of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "bnapsen",
+   "meaning": "a king of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "bnaspol",
+   "meaning": "a king of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "bobogel",
+   "meaning": "a king of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "bogpa",
+   "meaning": "reigneth",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "bolp",
+   "meaning": "be thou",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "booapis",
+   "meaning": "to serve",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "bornogo",
+   "meaning": "a prince of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "bralges",
+   "meaning": "a prince of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "bransg",
+   "meaning": "guard",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "brgda",
+   "meaning": "sleep",
+   "part": "verb",
+   "cite": "Key 3"
+  },
+  {
+   "form": "brin",
+   "meaning": "have",
+   "part": "verb",
+   "cite": "Key 9"
+  },
+  {
+   "form": "brint",
+   "meaning": "hast",
+   "part": "",
+   "cite": "Key 17"
+  },
+  {
+   "form": "brints",
+   "meaning": "have",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "brita",
+   "meaning": "I have talked of you",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "brorges",
+   "meaning": "a prince of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "busd",
+   "meaning": "in the glory",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "busdir",
+   "meaning": "the glory",
+   "part": "noun",
+   "cite": "Key 18"
+  },
+  {
+   "form": "butmon",
+   "meaning": "hath opened his mouth",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "butmona",
+   "meaning": "of his mouth",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "butmoni",
+   "meaning": "from their mouths",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "butmono",
+   "meaning": "a prince of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "bynepor",
+   "meaning": "a king of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "c",
+   "meaning": "unto",
+   "part": "preposition",
+   "cite": "Key 2"
+  },
+  {
+   "form": "ca",
+   "meaning": "therefore",
+   "part": "conjunction",
+   "cite": "Key 1"
+  },
+  {
+   "form": "cab",
+   "meaning": "a rod",
+   "part": "noun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "caba",
+   "meaning": "to govern",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "cacacom",
+   "meaning": "flourish",
+   "part": "verb",
+   "cite": "Key 3"
+  },
+  {
+   "form": "cacrg",
+   "meaning": "until",
+   "part": "conjunction",
+   "cite": "Key 8"
+  },
+  {
+   "form": "cafafam",
+   "meaning": "their abiding",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "calz",
+   "meaning": "above the firmaments",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "calzirg",
+   "meaning": "a governor of the 22nd Aethyr (LIN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "camliax",
+   "meaning": "spake",
+   "part": "",
+   "cite": "Key 11"
+  },
+  {
+   "form": "canal",
+   "meaning": "continual workmen",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "caosg",
+   "meaning": "the earth",
+   "part": "noun",
+   "cite": "Key 3"
+  },
+  {
+   "form": "caosga",
+   "meaning": "the earth",
+   "part": "noun",
+   "cite": "Key 4"
+  },
+  {
+   "form": "caosgi",
+   "meaning": "the earth",
+   "part": "noun",
+   "cite": "Key 5"
+  },
+  {
+   "form": "caosgin",
+   "meaning": "than the earth",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "caosgo",
+   "meaning": "of the earth",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "caosgon",
+   "meaning": "to the earth",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "capimali",
+   "meaning": "successively",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "capimao",
+   "meaning": "while",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "capimaon",
+   "meaning": "the number of time",
+   "part": "noun",
+   "cite": "Key 4"
+  },
+  {
+   "form": "capmiali",
+   "meaning": "successively",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "carbaf",
+   "meaning": "sink",
+   "part": "verb",
+   "cite": "Key 8"
+  },
+  {
+   "form": "carmara",
+   "meaning": "the king who ruled the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "casarm",
+   "meaning": "to whom",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "casarma",
+   "meaning": "whom",
+   "part": "pronoun",
+   "cite": "Key 2"
+  },
+  {
+   "form": "casarman",
+   "meaning": "of whom",
+   "part": "",
+   "cite": "Key 11"
+  },
+  {
+   "form": "casarmg",
+   "meaning": "in whom",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "casarmi",
+   "meaning": "under whom",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "ceph",
+   "meaning": "the letter Z",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "chialps",
+   "meaning": "a governor of the 24th Aethyr (NIA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "chiis",
+   "meaning": "are they",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "chirlan",
+   "meaning": "of man rejoiceth / rejoiceth",
+   "part": "",
+   "cite": "Keys 7, 9"
+  },
+  {
+   "form": "chirspa",
+   "meaning": "a governor of the 21st Aethyr (ASP)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "chis",
+   "meaning": "are",
+   "part": "verb",
+   "cite": "Key 2"
+  },
+  {
+   "form": "chiso",
+   "meaning": "shall be",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "chr",
+   "meaning": "the 20th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "christeos",
+   "meaning": "let there be",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "cial",
+   "meaning": "9996",
+   "part": "numeral",
+   "cite": "Key 9"
+  },
+  {
+   "form": "ciaofi",
+   "meaning": "to the terror",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "cicle",
+   "meaning": "the mysteries",
+   "part": "noun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "cicles",
+   "meaning": "of your mysteries",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "cla",
+   "meaning": "456",
+   "part": "numeral",
+   "cite": "Key 3"
+  },
+  {
+   "form": "cnila",
+   "meaning": "of blood",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "cocasb",
+   "meaning": "of time",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "cocasg",
+   "meaning": "times",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "collal",
+   "meaning": "sleeves",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "comanan",
+   "meaning": "a governor of the 10th Aethyr (ZAX)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "commah",
+   "meaning": "trussed you together",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "como",
+   "meaning": "a window",
+   "part": "noun",
+   "cite": "Key 18"
+  },
+  {
+   "form": "comselh",
+   "meaning": "a circle",
+   "part": "noun",
+   "cite": "Key 3"
+  },
+  {
+   "form": "conisbra",
+   "meaning": "the work of man",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "const",
+   "meaning": "the thunders",
+   "part": "noun",
+   "cite": "Key 10"
+  },
+  {
+   "form": "coraxo",
+   "meaning": "the thunders of judgement and wrath",
+   "part": "noun",
+   "cite": "Key 10"
+  },
+  {
+   "form": "cordziz",
+   "meaning": "the reasonable creatures",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "cormf",
+   "meaning": "number",
+   "part": "",
+   "cite": "Key 11"
+  },
+  {
+   "form": "cormfa",
+   "meaning": "numbers",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "cormp",
+   "meaning": "numbered",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "cormpo",
+   "meaning": "hath yet numbered",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "cormpt",
+   "meaning": "be numbered",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "cors",
+   "meaning": "such",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "corsi",
+   "meaning": "of such",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "cralpir",
+   "meaning": "a governor of the 9th Aethyr (ZIP)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "crip",
+   "meaning": "but",
+   "part": "conjunction",
+   "cite": "Key 10"
+  },
+  {
+   "form": "croodzi",
+   "meaning": "the second beginning of things",
+   "part": "noun",
+   "cite": "Key 4"
+  },
+  {
+   "form": "crp",
+   "meaning": "but",
+   "part": "conjunction",
+   "cite": "Key 4"
+  },
+  {
+   "form": "cucarpt",
+   "meaning": "a governor of the 16th Aethyr (LEA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "cynxir",
+   "meaning": "mingled",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "d",
+   "meaning": "the third",
+   "part": "noun",
+   "cite": "Key 7"
+  },
+  {
+   "form": "da",
+   "meaning": "the third",
+   "part": "noun",
+   "cite": "Key 6"
+  },
+  {
+   "form": "damploz",
+   "meaning": "variety",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "daox",
+   "meaning": "5678",
+   "part": "numeral",
+   "cite": "Key 10"
+  },
+  {
+   "form": "darbs",
+   "meaning": "obey",
+   "part": "verb",
+   "cite": "Key 5"
+  },
+  {
+   "form": "darg",
+   "meaning": "6739",
+   "part": "numeral",
+   "cite": "Key 15"
+  },
+  {
+   "form": "darsar",
+   "meaning": "wherefore",
+   "part": "conjunction",
+   "cite": "Key 6"
+  },
+  {
+   "form": "daxil",
+   "meaning": "thy loins",
+   "part": "",
+   "cite": "Key 17"
+  },
+  {
+   "form": "daziz",
+   "meaning": "their heads",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "de",
+   "meaning": "of",
+   "part": "preposition",
+   "cite": "Key 3"
+  },
+  {
+   "form": "deo",
+   "meaning": "the 7th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "des",
+   "meaning": "the 26th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "dialiva",
+   "meaning": "a governor of the 2nd Aethyr (ARN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "dialprt",
+   "meaning": "third flame",
+   "part": "",
+   "cite": "Key 17"
+  },
+  {
+   "form": "dilzmo",
+   "meaning": "let them differ",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "diu",
+   "meaning": "angle",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "dluga",
+   "meaning": "giving",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "dlugar",
+   "meaning": "gave them / giving unto them",
+   "part": "",
+   "cite": "Keys 5, 6"
+  },
+  {
+   "form": "doagnis",
+   "meaning": "a governor of the 2nd Aethyr (ARN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "doalim",
+   "meaning": "of sin",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "doanzin",
+   "meaning": "a governor of the 9th Aethyr (ZIP)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "dobix",
+   "meaning": "fall",
+   "part": "verb",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "docepax",
+   "meaning": "a governor of the 13th Aethyr (ZIM)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "dodpal",
+   "meaning": "let them vex",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "dodrmni",
+   "meaning": "vexed",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "dods",
+   "meaning": "vexing",
+   "part": "",
+   "cite": "Key 14"
+  },
+  {
+   "form": "dodsih",
+   "meaning": "vexation",
+   "part": "",
+   "cite": "Key 17"
+  },
+  {
+   "form": "don",
+   "meaning": "the letter R",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "dooain",
+   "meaning": "his name",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "dooiap",
+   "meaning": "in the name",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "dorpha",
+   "meaning": "have looked about me",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "dorphal",
+   "meaning": "looking with gladness",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "dosig",
+   "meaning": "night",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "dozinal",
+   "meaning": "a governor of the 30th Aethyr (TEX)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "drilpa",
+   "meaning": "great",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "drilpi",
+   "meaning": "greater",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "drix",
+   "meaning": "bring down",
+   "part": "",
+   "cite": "Key 12"
+  },
+  {
+   "form": "droln",
+   "meaning": "any",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "drux",
+   "meaning": "the letter N",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "ds",
+   "meaning": "which",
+   "part": "pronoun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "dsonf",
+   "meaning": "which reign",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "duiv",
+   "meaning": "into the third angle",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "eca",
+   "meaning": "therefore",
+   "part": "conjunction",
+   "cite": "Key 5"
+  },
+  {
+   "form": "ecrin",
+   "meaning": "the praise",
+   "part": "noun",
+   "cite": "Key 6"
+  },
+  {
+   "form": "ednas",
+   "meaning": "receivers",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "ef",
+   "meaning": "visit us",
+   "part": "",
+   "cite": "Key 12"
+  },
+  {
+   "form": "efafafe",
+   "meaning": "vials",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "el",
+   "meaning": "the first",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "elzap",
+   "meaning": "course",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "em",
+   "meaning": "nine",
+   "part": "numeral",
+   "cite": "Key 6"
+  },
+  {
+   "form": "emetgis",
+   "meaning": "the seal",
+   "part": "noun",
+   "cite": "Key 15"
+  },
+  {
+   "form": "emna",
+   "meaning": "herein",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "emod",
+   "meaning": "8763",
+   "part": "numeral",
+   "cite": "Key 16"
+  },
+  {
+   "form": "enay",
+   "meaning": "the Lord",
+   "part": "noun",
+   "cite": "Key 4"
+  },
+  {
+   "form": "eol",
+   "meaning": "made",
+   "part": "verb",
+   "cite": "Key 3"
+  },
+  {
+   "form": "eolis",
+   "meaning": "making",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "eophan",
+   "meaning": "of lamentation",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "eors",
+   "meaning": "a thousand",
+   "part": "numeral",
+   "cite": "Key 10"
+  },
+  {
+   "form": "eran",
+   "meaning": "6332",
+   "part": "numeral",
+   "cite": "Key 18"
+  },
+  {
+   "form": "erm",
+   "meaning": "with the ark",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "es",
+   "meaning": "the fourth",
+   "part": "noun",
+   "cite": "Key 7"
+  },
+  {
+   "form": "esiasch",
+   "meaning": "the brothers",
+   "part": "noun",
+   "cite": "Key 5"
+  },
+  {
+   "form": "ethamz",
+   "meaning": "are covered",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "etharzi",
+   "meaning": "in peace",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "f",
+   "meaning": "visit",
+   "part": "verb",
+   "cite": "Key 4"
+  },
+  {
+   "form": "faaip",
+   "meaning": "your voices",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "faboan",
+   "meaning": "with poison",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "fafen",
+   "meaning": "to the intent that / your train",
+   "part": "",
+   "cite": "Keys 3, 12"
+  },
+  {
+   "form": "fam",
+   "meaning": "the letter S",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "faonts",
+   "meaning": "dwelling",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "faorgt",
+   "meaning": "the dwelling place",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "fargt",
+   "meaning": "the dwelling places",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "farzm",
+   "meaning": "you lifted up your voices",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "fifalz",
+   "meaning": "weed out",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "fisis",
+   "meaning": "execute",
+   "part": "verb",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "focisni",
+   "meaning": "a governor of the 28th Aethyr (BAG)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "ga",
+   "meaning": "31",
+   "part": "numeral",
+   "cite": "Key 11"
+  },
+  {
+   "form": "gah",
+   "meaning": "the spirits",
+   "part": "noun",
+   "cite": "Key 6"
+  },
+  {
+   "form": "gal",
+   "meaning": "the letter D",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "galvah",
+   "meaning": "an angel of the 1583 sessions, who called herself the end",
+   "part": "noun",
+   "cite": "Dee's diaries"
+  },
+  {
+   "form": "gchisge",
+   "meaning": "are not",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "ge",
+   "meaning": "is not",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "gecaond",
+   "meaning": "a governor of the 13th Aethyr (ZIM)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "ged",
+   "meaning": "the letter G or J",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "gedoons",
+   "meaning": "a governor of the 12th Aethyr (LOE)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "geh",
+   "meaning": "art thou",
+   "part": "",
+   "cite": "Key 16"
+  },
+  {
+   "form": "gemnimb",
+   "meaning": "a governor of the 30th Aethyr (TEX)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "genadol",
+   "meaning": "a governor of the 7th Aethyr (DEO)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "ger",
+   "meaning": "the letter Q",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "gigipah",
+   "meaning": "of living breath",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "gisg",
+   "meaning": "the letter T",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "givi",
+   "meaning": "stronger",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "gizyax",
+   "meaning": "earthquakes",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "gnay",
+   "meaning": "doth",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "gnetaab",
+   "meaning": "your governments",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "gnonp",
+   "meaning": "I garnished",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "gohe",
+   "meaning": "saith",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "gohia",
+   "meaning": "we say",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "goho",
+   "meaning": "saith",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "gohol",
+   "meaning": "saying",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "goholor",
+   "meaning": "lift up",
+   "part": "verb",
+   "cite": "Key 3"
+  },
+  {
+   "form": "gohon",
+   "meaning": "have spoken",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "gohulim",
+   "meaning": "it is said",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "gohus",
+   "meaning": "I say",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "gomziam",
+   "meaning": "a governor of the 29th Aethyr (RII)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "gon",
+   "meaning": "the letter I, J or Y",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "gono",
+   "meaning": "faith",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "gosaa",
+   "meaning": "a stranger",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "graa",
+   "meaning": "the moon",
+   "part": "noun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "graph",
+   "meaning": "the letter E",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "grosb",
+   "meaning": "a bitter sting",
+   "part": "noun",
+   "cite": "Key 13"
+  },
+  {
+   "form": "grsam",
+   "meaning": "admiration",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "hagonel",
+   "meaning": "a prince of the Heptarchic angels",
+   "part": "noun",
+   "cite": "De Heptarchia Mystica"
+  },
+  {
+   "form": "harg",
+   "meaning": "hath planted",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "hoath",
+   "meaning": "the true worshipper",
+   "part": "noun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "holdo",
+   "meaning": "groaned",
+   "part": "",
+   "cite": "Key 11"
+  },
+  {
+   "form": "holq",
+   "meaning": "measureth",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "hom",
+   "meaning": "liveth",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "homil",
+   "meaning": "the true ages",
+   "part": "noun",
+   "cite": "Key 3"
+  },
+  {
+   "form": "homin",
+   "meaning": "with age",
+   "part": "",
+   "cite": "Key 14"
+  },
+  {
+   "form": "hubaio",
+   "meaning": "the lanterns",
+   "part": "noun",
+   "cite": "Key 12"
+  },
+  {
+   "form": "hubar",
+   "meaning": "continual burning lamps",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "hubaro",
+   "meaning": "living lamps",
+   "part": "",
+   "cite": "Key 17"
+  },
+  {
+   "form": "i",
+   "meaning": "is",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "iad",
+   "meaning": "God",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "iadnah",
+   "meaning": "of knowledge",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "iadnamad",
+   "meaning": "of undefiled knowledge",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "iadpil",
+   "meaning": "to him",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "iaiadix",
+   "meaning": "of honour",
+   "part": "",
+   "cite": "Key 15"
+  },
+  {
+   "form": "iaial",
+   "meaning": "conclude us",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "iaida",
+   "meaning": "of the Highest",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "iaidon",
+   "meaning": "of the All-powerful",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "ialpirgah",
+   "meaning": "the flames of first glory",
+   "part": "noun",
+   "cite": "Key 7"
+  },
+  {
+   "form": "ialpon",
+   "meaning": "burn",
+   "part": "verb",
+   "cite": "Key 10"
+  },
+  {
+   "form": "ialpor",
+   "meaning": "flaming",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "ialprg",
+   "meaning": "the burning flames",
+   "part": "noun",
+   "cite": "Key 2"
+  },
+  {
+   "form": "ialprt",
+   "meaning": "burning flame",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "iaod",
+   "meaning": "the beginning",
+   "part": "noun",
+   "cite": "Key 5"
+  },
+  {
+   "form": "iaodaf",
+   "meaning": "in the beginning",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "ich",
+   "meaning": "the 11th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "icorsca",
+   "meaning": "is such",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "idlugam",
+   "meaning": "is given",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "idoigo",
+   "meaning": "of him that sitteth on the holy throne",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "iehusoz",
+   "meaning": "his mercies",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "il",
+   "meaning": "a spirit of Dee's diaries",
+   "part": "noun",
+   "cite": "Dee's diaries"
+  },
+  {
+   "form": "ili",
+   "meaning": "in the first",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "ils",
+   "meaning": "O thou",
+   "part": "pronoun",
+   "cite": "Key 15"
+  },
+  {
+   "form": "imvamar",
+   "meaning": "apply yourselves",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "inoas",
+   "meaning": "they are become",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "insi",
+   "meaning": "walkest",
+   "part": "",
+   "cite": "Key 16"
+  },
+  {
+   "form": "ioiad",
+   "meaning": "of him that liveth for ever",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "ip",
+   "meaning": "not",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "ipam",
+   "meaning": "is not",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "ipamis",
+   "meaning": "cannot be",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "ipuran",
+   "meaning": "shall not see",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "irgil",
+   "meaning": "how many",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "isalman",
+   "meaning": "is a house",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "isro",
+   "meaning": "the promise",
+   "part": "noun",
+   "cite": "Key 13"
+  },
+  {
+   "form": "ivmd",
+   "meaning": "is called",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "ixomaxip",
+   "meaning": "let her be known",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "izazaz",
+   "meaning": "have framed",
+   "part": "verb",
+   "cite": "Key 2"
+  },
+  {
+   "form": "izizop",
+   "meaning": "from the highest vessels",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "la",
+   "meaning": "the first",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "labnixp",
+   "meaning": "a governor of the 28th Aethyr (BAG)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "laiad",
+   "meaning": "the secrets of truth",
+   "part": "noun",
+   "cite": "Key 18"
+  },
+  {
+   "form": "lansh",
+   "meaning": "in power exalted",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "lap",
+   "meaning": "for",
+   "part": "conjunction",
+   "cite": "Key 1"
+  },
+  {
+   "form": "laparin",
+   "meaning": "a governor of the 13th Aethyr (ZIM)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "larag",
+   "meaning": "neither",
+   "part": "conjunction",
+   "cite": "Key 10"
+  },
+  {
+   "form": "las",
+   "meaning": "rich",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "lasdi",
+   "meaning": "my feet",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "lauacon",
+   "meaning": "a governor of the 16th Aethyr (LEA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "lazdixi",
+   "meaning": "a governor of the 5th Aethyr (LIT)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "lea",
+   "meaning": "the 16th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "lel",
+   "meaning": "the same",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "levithmong",
+   "meaning": "beasts of the field",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "lexarph",
+   "meaning": "a governor of the 10th Aethyr (ZAX)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "lialprt",
+   "meaning": "of the first flame",
+   "part": "",
+   "cite": "Key 15"
+  },
+  {
+   "form": "lil",
+   "meaning": "the 1st Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "lilonon",
+   "meaning": "branches",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "limlal",
+   "meaning": "his treasure",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "lin",
+   "meaning": "the 22nd Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "lit",
+   "meaning": "the 5th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "lnibm",
+   "meaning": "one season",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "lo",
+   "meaning": "the first",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "loe",
+   "meaning": "the 12th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "loholo",
+   "meaning": "shineth",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "lolcis",
+   "meaning": "bucklers",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "loncho",
+   "meaning": "fall",
+   "part": "verb",
+   "cite": "Key 8"
+  },
+  {
+   "form": "londoh",
+   "meaning": "kingdoms",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "lonsa",
+   "meaning": "power",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "lonshi",
+   "meaning": "power",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "lonshin",
+   "meaning": "their powers",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "lonshitox",
+   "meaning": "his power",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "lorslq",
+   "meaning": "the flowers",
+   "part": "noun",
+   "cite": "Key 2"
+  },
+  {
+   "form": "lrasd",
+   "meaning": "to dispose",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "lring",
+   "meaning": "to stir up",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "lsmnad",
+   "meaning": "one another",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "lu",
+   "meaning": "nor",
+   "part": "conjunction",
+   "cite": "Key 1"
+  },
+  {
+   "form": "lucal",
+   "meaning": "in the north",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "luciftian",
+   "meaning": "with ornaments of brightness",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "luciftias",
+   "meaning": "the brightness",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "luiahe",
+   "meaning": "a song of honour",
+   "part": "noun",
+   "cite": "Key 6"
+  },
+  {
+   "form": "lusd",
+   "meaning": "your feet",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "lusda",
+   "meaning": "their feet",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "lusdan",
+   "meaning": "with feet",
+   "part": "",
+   "cite": "Key 16"
+  },
+  {
+   "form": "m",
+   "meaning": "except",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "maasi",
+   "meaning": "laid up",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "mabza",
+   "meaning": "the coat",
+   "part": "noun",
+   "cite": "Key 8"
+  },
+  {
+   "form": "mad",
+   "meaning": "of the same your God",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "madimi",
+   "meaning": "a spirit who came to Dee and Kelley in the shape of a little girl",
+   "part": "noun",
+   "cite": "Dee's diaries"
+  },
+  {
+   "form": "madriax",
+   "meaning": "O you heavens",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "madrid",
+   "meaning": "iniquities",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "madriiax",
+   "meaning": "O you heavens",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "madzilodarp",
+   "meaning": "the God of stretch-forth-and-conquer",
+   "part": "noun",
+   "cite": "Key 16"
+  },
+  {
+   "form": "malpirgi",
+   "meaning": "the fires of life and increase",
+   "part": "noun",
+   "cite": "Key 3"
+  },
+  {
+   "form": "malprg",
+   "meaning": "a through-thrusting fire / fiery darts",
+   "part": "",
+   "cite": "Keys 1, 6"
+  },
+  {
+   "form": "mals",
+   "meaning": "the letter P",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "manin",
+   "meaning": "in the mind",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "maoffas",
+   "meaning": "not to be measured",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "mapm",
+   "meaning": "9639",
+   "part": "numeral",
+   "cite": "Key 4"
+  },
+  {
+   "form": "mapsama",
+   "meaning": "an angel of the Cracow sessions",
+   "part": "noun",
+   "cite": "Dee's diaries"
+  },
+  {
+   "form": "marb",
+   "meaning": "according to",
+   "part": "preposition",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "matb",
+   "meaning": "a thousand",
+   "part": "numeral",
+   "cite": "Key 10"
+  },
+  {
+   "form": "mathula",
+   "meaning": "a governor of the 27th Aethyr (ZAA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "matorb",
+   "meaning": "echoing",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "maz",
+   "meaning": "the 6th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "med",
+   "meaning": "the letter O",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "miam",
+   "meaning": "continuance",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "mian",
+   "meaning": "3663",
+   "part": "numeral",
+   "cite": "Key 12"
+  },
+  {
+   "form": "micalp",
+   "meaning": "mightier",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "micalzo",
+   "meaning": "in power",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "micaoli",
+   "meaning": "a mighty",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "micaolz",
+   "meaning": "mighty",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "micma",
+   "meaning": "behold",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "miinoag",
+   "meaning": "the corners",
+   "part": "noun",
+   "cite": "Key 3"
+  },
+  {
+   "form": "mir",
+   "meaning": "a torment",
+   "part": "noun",
+   "cite": "Key 6"
+  },
+  {
+   "form": "mirc",
+   "meaning": "upon",
+   "part": "preposition",
+   "cite": "Key 9"
+  },
+  {
+   "form": "mirzind",
+   "meaning": "a governor of the 25th Aethyr (VTI)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "molpand",
+   "meaning": "a governor of the 11th Aethyr (ICH)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "molvi",
+   "meaning": "surges",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "mom",
+   "meaning": "the moss",
+   "part": "noun",
+   "cite": "Key 9"
+  },
+  {
+   "form": "momao",
+   "meaning": "the crowns",
+   "part": "noun",
+   "cite": "Key 8"
+  },
+  {
+   "form": "monasci",
+   "meaning": "the great name",
+   "part": "noun",
+   "cite": "Key 15"
+  },
+  {
+   "form": "monons",
+   "meaning": "the heart",
+   "part": "noun",
+   "cite": "Key 10"
+  },
+  {
+   "form": "moooah",
+   "meaning": "it repenteth me",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "mospleh",
+   "meaning": "the horns",
+   "part": "noun",
+   "cite": "Key 3"
+  },
+  {
+   "form": "moz",
+   "meaning": "joy",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "murifri",
+   "meaning": "a spirit of Dee's diaries",
+   "part": "noun",
+   "cite": "Dee's diaries"
+  },
+  {
+   "form": "na",
+   "meaning": "the letter H",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "nabaomi",
+   "meaning": "a governor of the 18th Aethyr (ZEN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "nalvage",
+   "meaning": "an angel who gave Dee and Kelley the Keys at Cracow",
+   "part": "noun",
+   "cite": "Dee's diaries"
+  },
+  {
+   "form": "nanaeel",
+   "meaning": "my power",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "nanba",
+   "meaning": "thorns",
+   "part": "",
+   "cite": "Key 17"
+  },
+  {
+   "form": "napeai",
+   "meaning": "O you swords",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "napta",
+   "meaning": "with two-edged swords",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "nazarth",
+   "meaning": "pillars of gladness",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "nazavabh",
+   "meaning": "hyacinth pillars",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "nazpsad",
+   "meaning": "a sword",
+   "part": "noun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "netaab",
+   "meaning": "of government",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "netaaib",
+   "meaning": "the government",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "ni",
+   "meaning": "28",
+   "part": "numeral",
+   "cite": "Key 7"
+  },
+  {
+   "form": "nia",
+   "meaning": "the 24th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "nidali",
+   "meaning": "your noises",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "nigrana",
+   "meaning": "a governor of the 26th Aethyr (DES)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "niis",
+   "meaning": "come",
+   "part": "verb",
+   "cite": "Key 5"
+  },
+  {
+   "form": "niisa",
+   "meaning": "come away",
+   "part": "verb",
+   "cite": "Key 11"
+  },
+  {
+   "form": "niiso",
+   "meaning": "come away",
+   "part": "verb",
+   "cite": "Key 8"
+  },
+  {
+   "form": "noaln",
+   "meaning": "may be",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "noan",
+   "meaning": "you are become",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "noar",
+   "meaning": "is become",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "noas",
+   "meaning": "are become",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "noasmi",
+   "meaning": "let them become",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "nobloh",
+   "meaning": "the palms",
+   "part": "noun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "nocamal",
+   "meaning": "a governor of the 5th Aethyr (LIT)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "nociabi",
+   "meaning": "a governor of the 15th Aethyr (OXO)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "noco",
+   "meaning": "the servant",
+   "part": "noun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "noib",
+   "meaning": "yea",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "nomig",
+   "meaning": "even as",
+   "part": "conjunction",
+   "cite": "Key 10"
+  },
+  {
+   "form": "nonca",
+   "meaning": "to you",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "noncf",
+   "meaning": "you",
+   "part": "pronoun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "nonci",
+   "meaning": "O you",
+   "part": "pronoun",
+   "cite": "Key 12"
+  },
+  {
+   "form": "noncp",
+   "meaning": "for you",
+   "part": "",
+   "cite": "Key 11"
+  },
+  {
+   "form": "noqod",
+   "meaning": "his servants",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "noquodi",
+   "meaning": "their ministers",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "noquol",
+   "meaning": "servants",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "nor",
+   "meaning": "you sons",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "normolap",
+   "meaning": "the sons of men",
+   "part": "noun",
+   "cite": "Key 4"
+  },
+  {
+   "form": "noromi",
+   "meaning": "O you sons",
+   "part": "",
+   "cite": "Key 14"
+  },
+  {
+   "form": "norz",
+   "meaning": "six",
+   "part": "numeral",
+   "cite": "Key 3"
+  },
+  {
+   "form": "nothoa",
+   "meaning": "in the midst",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "o",
+   "meaning": "five",
+   "part": "numeral",
+   "cite": "Key 11"
+  },
+  {
+   "form": "oado",
+   "meaning": "weave",
+   "part": "verb",
+   "cite": "Key 15"
+  },
+  {
+   "form": "oadriax",
+   "meaning": "the lower heavens",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "oali",
+   "meaning": "I have placed",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "oanio",
+   "meaning": "a moment",
+   "part": "noun",
+   "cite": "Key 10"
+  },
+  {
+   "form": "ob",
+   "meaning": "28",
+   "part": "numeral",
+   "cite": "Key 12"
+  },
+  {
+   "form": "obelisong",
+   "meaning": "as pleasant deliverers",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "obloc",
+   "meaning": "a garland",
+   "part": "noun",
+   "cite": "Key 6"
+  },
+  {
+   "form": "oboleh",
+   "meaning": "your garments",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "obvaors",
+   "meaning": "a governor of the 25th Aethyr (VTI)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "obza",
+   "meaning": "a half",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "occodon",
+   "meaning": "a governor of the 1st Aethyr (LIL)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "od",
+   "meaning": "and",
+   "part": "conjunction",
+   "cite": "Key 1"
+  },
+  {
+   "form": "oddiorg",
+   "meaning": "a governor of the 9th Aethyr (ZIP)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "odo",
+   "meaning": "open",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "odraxti",
+   "meaning": "a governor of the 29th Aethyr (RII)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "oecrimi",
+   "meaning": "singing praises",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "ofafafe",
+   "meaning": "your vials",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "ohio",
+   "meaning": "woe",
+   "part": "interjection",
+   "cite": "Key 10"
+  },
+  {
+   "form": "ohorela",
+   "meaning": "I made a law",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "oi",
+   "meaning": "this",
+   "part": "pronoun",
+   "cite": "Key 8"
+  },
+  {
+   "form": "oiad",
+   "meaning": "of the just",
+   "part": "",
+   "cite": "Key 14"
+  },
+  {
+   "form": "ol",
+   "meaning": "I / 24",
+   "part": "",
+   "cite": "Keys 1, 14"
+  },
+  {
+   "form": "olani",
+   "meaning": "two times",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "ollog",
+   "meaning": "men",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "ollor",
+   "meaning": "man",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "oln",
+   "meaning": "made of",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "olora",
+   "meaning": "of man",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "olprt",
+   "meaning": "light",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "om",
+   "meaning": "understand",
+   "part": "verb",
+   "cite": "Key 2"
+  },
+  {
+   "form": "oma",
+   "meaning": "understanding",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "omagrap",
+   "meaning": "a governor of the 19th Aethyr (POP)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "omaoas",
+   "meaning": "their names",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "omax",
+   "meaning": "knowest",
+   "part": "",
+   "cite": "Key 15"
+  },
+  {
+   "form": "omicaolz",
+   "meaning": "be mighty",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "omp",
+   "meaning": "understanding",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "onizimp",
+   "meaning": "a governor of the 23rd Aethyr (TOR)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "ooanamb",
+   "meaning": "a governor of the 14th Aethyr (VTA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "ooanoan",
+   "meaning": "in their eyes",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "ooaona",
+   "meaning": "eyes",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "ooge",
+   "meaning": "for the chamber",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "op",
+   "meaning": "22",
+   "part": "numeral",
+   "cite": "Key 10"
+  },
+  {
+   "form": "opmacas",
+   "meaning": "a governor of the 7th Aethyr (DEO)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "oq",
+   "meaning": "but",
+   "part": "conjunction",
+   "cite": "Key 2"
+  },
+  {
+   "form": "orcanir",
+   "meaning": "a governor of the 24th Aethyr (NIA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "oroch",
+   "meaning": "under you",
+   "part": "",
+   "cite": "Key 14"
+  },
+  {
+   "form": "orocha",
+   "meaning": "underneath",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "orpanib",
+   "meaning": "a governor of the 27th Aethyr (ZAA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "orri",
+   "meaning": "than the barren stone",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "ors",
+   "meaning": "darkness",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "orsba",
+   "meaning": "drunken",
+   "part": "",
+   "cite": "Key 13"
+  },
+  {
+   "form": "orsca",
+   "meaning": "buildings",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "orscor",
+   "meaning": "with dryness",
+   "part": "",
+   "cite": "Key 15"
+  },
+  {
+   "form": "orth",
+   "meaning": "the letter F",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "os",
+   "meaning": "twelve",
+   "part": "numeral",
+   "cite": "Key 3"
+  },
+  {
+   "form": "othil",
+   "meaning": "the seats / I have set",
+   "part": "",
+   "cite": "Keys 3, 4"
+  },
+  {
+   "form": "othilrit",
+   "meaning": "the seats of mercy",
+   "part": "noun",
+   "cite": "Key 7"
+  },
+  {
+   "form": "ovcho",
+   "meaning": "let it confound",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "ovoars",
+   "meaning": "unto the centre",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "ovof",
+   "meaning": "may be magnified",
+   "part": "",
+   "cite": "Key 12"
+  },
+  {
+   "form": "ox",
+   "meaning": "26",
+   "part": "numeral",
+   "cite": "Key 8"
+  },
+  {
+   "form": "oxex",
+   "meaning": "vomit out",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "oxiayal",
+   "meaning": "the mighty seat",
+   "part": "noun",
+   "cite": "Key 11"
+  },
+  {
+   "form": "oxlopar",
+   "meaning": "a governor of the 28th Aethyr (BAG)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "oxo",
+   "meaning": "the 15th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "ozazm",
+   "meaning": "make me",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "ozazma",
+   "meaning": "make us",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "ozidaia",
+   "meaning": "a governor of the 22nd Aethyr (LIN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "ozien",
+   "meaning": "mine own hand",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "ozol",
+   "meaning": "their hands",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "ozongon",
+   "meaning": "than the manifold winds",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "p",
+   "meaning": "eight",
+   "part": "numeral",
+   "cite": "Key 9"
+  },
+  {
+   "form": "pa",
+   "meaning": "the letter B",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "paaox",
+   "meaning": "remain",
+   "part": "verb",
+   "cite": "Key 8"
+  },
+  {
+   "form": "paaoxt",
+   "meaning": "let it remain",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "pacasna",
+   "meaning": "a governor of the 2nd Aethyr (ARN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "paeb",
+   "meaning": "of an oak",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "pageip",
+   "meaning": "rest not",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "paid",
+   "meaning": "always",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "pal",
+   "meaning": "the letter X",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "pambt",
+   "meaning": "unto me",
+   "part": "",
+   "cite": "Key 18"
+  },
+  {
+   "form": "panpir",
+   "meaning": "pouring down",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "paombd",
+   "meaning": "her members",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "papnor",
+   "meaning": "this remembrance",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "par",
+   "meaning": "in them",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "parach",
+   "meaning": "equal",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "paracleda",
+   "meaning": "for a wedding",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "paradial",
+   "meaning": "living dwellings",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "paradiz",
+   "meaning": "of virgins",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "paraoan",
+   "meaning": "a governor of the 22nd Aethyr (LIN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "parm",
+   "meaning": "run",
+   "part": "verb",
+   "cite": "Key 9"
+  },
+  {
+   "form": "parmgi",
+   "meaning": "let it run",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "parziba",
+   "meaning": "a governor of the 20th Aethyr (CHR)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "pasbs",
+   "meaning": "the daughters",
+   "part": "noun",
+   "cite": "Key 14"
+  },
+  {
+   "form": "pascomb",
+   "meaning": "a governor of the 1st Aethyr (LIL)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "patralx",
+   "meaning": "rock",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "paz",
+   "meaning": "the 4th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "pd",
+   "meaning": "33",
+   "part": "numeral",
+   "cite": "Key 4"
+  },
+  {
+   "form": "peoal",
+   "meaning": "69636",
+   "part": "numeral",
+   "cite": "Key 5"
+  },
+  {
+   "form": "piad",
+   "meaning": "your God",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "piadph",
+   "meaning": "within the depths of my jaws",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "piamol",
+   "meaning": "of righteousness",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "piap",
+   "meaning": "the balance",
+   "part": "noun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "pibliar",
+   "meaning": "places of comfort",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "pidiai",
+   "meaning": "marble",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "pii",
+   "meaning": "she is",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "pilah",
+   "meaning": "moreover",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "pild",
+   "meaning": "continually",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "pilzin",
+   "meaning": "the firmaments of waters",
+   "part": "noun",
+   "cite": "Key 6"
+  },
+  {
+   "form": "pir",
+   "meaning": "the holy ones",
+   "part": "noun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "piripsax",
+   "meaning": "with the heavens",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "piripsol",
+   "meaning": "the brightness of the heavens",
+   "part": "noun",
+   "cite": "Key 5"
+  },
+  {
+   "form": "piripson",
+   "meaning": "the third heaven",
+   "part": "noun",
+   "cite": "Key 8"
+  },
+  {
+   "form": "plapli",
+   "meaning": "the partakers",
+   "part": "noun",
+   "cite": "Key 3"
+  },
+  {
+   "form": "plosi",
+   "meaning": "as many",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "poamal",
+   "meaning": "of your palace",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "poilp",
+   "meaning": "are divided",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "ponodol",
+   "meaning": "a governor of the 11th Aethyr (ICH)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "pop",
+   "meaning": "the 19th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "pophand",
+   "meaning": "a governor of the 26th Aethyr (DES)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "pothnir",
+   "meaning": "a governor of the 4th Aethyr (PAZ)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "praf",
+   "meaning": "dwell",
+   "part": "verb",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "prdzar",
+   "meaning": "diminish",
+   "part": "verb",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "prge",
+   "meaning": "with the fire",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "prgel",
+   "meaning": "of fire",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "priaz",
+   "meaning": "those",
+   "part": "pronoun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "priazi",
+   "meaning": "those",
+   "part": "pronoun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "pristac",
+   "meaning": "a governor of the 8th Aethyr (ZID)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "pugo",
+   "meaning": "unto",
+   "part": "preposition",
+   "cite": "Key 3"
+  },
+  {
+   "form": "puim",
+   "meaning": "sharp sickles",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "q",
+   "meaning": "or",
+   "part": "conjunction",
+   "cite": "Key 2"
+  },
+  {
+   "form": "qaa",
+   "meaning": "your garments",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "qaal",
+   "meaning": "of the Creator",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "qaan",
+   "meaning": "of your creation",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "qaaon",
+   "meaning": "in your creation",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "qaas",
+   "meaning": "your creation",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "qadah",
+   "meaning": "unto the Creator",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "qanis",
+   "meaning": "olives",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "qting",
+   "meaning": "the rotten",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "quar",
+   "meaning": "1636",
+   "part": "numeral",
+   "cite": "Key 14"
+  },
+  {
+   "form": "quasahi",
+   "meaning": "of pleasure",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "quasb",
+   "meaning": "destroy",
+   "part": "verb",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "quiin",
+   "meaning": "wherein",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "qurlst",
+   "meaning": "an handmaid",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "raas",
+   "meaning": "the east",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "raasy",
+   "meaning": "into the east",
+   "part": "",
+   "cite": "Key 11"
+  },
+  {
+   "form": "raclir",
+   "meaning": "weeping",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "ranglam",
+   "meaning": "a governor of the 25th Aethyr (VTI)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "restel",
+   "meaning": "that you may praise him",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "rii",
+   "meaning": "the 29th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "rior",
+   "meaning": "of a widow",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "ripir",
+   "meaning": "no place",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "rit",
+   "meaning": "of mercy",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "ronoamb",
+   "meaning": "a governor of the 23rd Aethyr (TOR)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "ror",
+   "meaning": "the sun",
+   "part": "noun",
+   "cite": "Key 1"
+  },
+  {
+   "form": "s",
+   "meaning": "of the fourth",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "saanir",
+   "meaning": "the parts",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "sagacor",
+   "meaning": "in one number",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "salbrox",
+   "meaning": "live sulphur",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "sald",
+   "meaning": "of wonder",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "salman",
+   "meaning": "house",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "samapha",
+   "meaning": "a governor of the 3rd Aethyr (ZOM)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "samvelg",
+   "meaning": "to the righteous",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "sapah",
+   "meaning": "the mighty sounds",
+   "part": "noun",
+   "cite": "Key 5"
+  },
+  {
+   "form": "saxtomp",
+   "meaning": "a governor of the 6th Aethyr (MAZ)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "saziami",
+   "meaning": "a governor of the 27th Aethyr (ZAA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "siaion",
+   "meaning": "of the temple",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "siatris",
+   "meaning": "of scorpions",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "sibsi",
+   "meaning": "the covenant",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "sigmorf",
+   "meaning": "a governor of the 17th Aethyr (TAN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "soageel",
+   "meaning": "a governor of the 24th Aethyr (NIA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "soba",
+   "meaning": "whose",
+   "part": "pronoun",
+   "cite": "Keys 1, 11"
+  },
+  {
+   "form": "sobam",
+   "meaning": "whom",
+   "part": "pronoun",
+   "cite": "Key 2"
+  },
+  {
+   "form": "sobca",
+   "meaning": "whose",
+   "part": "pronoun",
+   "cite": "Key 9"
+  },
+  {
+   "form": "sobhaath",
+   "meaning": "whose works",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "sobol",
+   "meaning": "whose",
+   "part": "pronoun",
+   "cite": "Key 6"
+  },
+  {
+   "form": "soboln",
+   "meaning": "in the west",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "sobra",
+   "meaning": "in whose",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "sochial",
+   "meaning": "a governor of the 16th Aethyr (LEA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "solpeth",
+   "meaning": "hearken",
+   "part": "verb",
+   "cite": "Key 6"
+  },
+  {
+   "form": "sonf",
+   "meaning": "reign",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "surzas",
+   "meaning": "he hath sworn",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "symp",
+   "meaning": "another",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "t",
+   "meaning": "also",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "ta",
+   "meaning": "as",
+   "part": "conjunction",
+   "cite": "Key 1"
+  },
+  {
+   "form": "tabaan",
+   "meaning": "the governor",
+   "part": "noun",
+   "cite": "Key 15"
+  },
+  {
+   "form": "tabaord",
+   "meaning": "let her be governed",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "tabaori",
+   "meaning": "govern",
+   "part": "verb",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "tabges",
+   "meaning": "caves",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "tabitom",
+   "meaning": "a governor of the 10th Aethyr (ZAX)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "tahando",
+   "meaning": "a governor of the 15th Aethyr (OXO)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "tal",
+   "meaning": "the letter M",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "talho",
+   "meaning": "cups",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "tan",
+   "meaning": "the 17th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "taoagla",
+   "meaning": "a governor of the 30th Aethyr (TEX)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "tapamal",
+   "meaning": "a governor of the 12th Aethyr (LOE)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "tastax",
+   "meaning": "going before",
+   "part": "",
+   "cite": "Key 17"
+  },
+  {
+   "form": "tastoxo",
+   "meaning": "a governor of the 15th Aethyr (OXO)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "tatan",
+   "meaning": "of wormwood",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "taviv",
+   "meaning": "and second",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "taxs",
+   "meaning": "7336",
+   "part": "numeral",
+   "cite": "Key 17"
+  },
+  {
+   "form": "tedoond",
+   "meaning": "a governor of the 14th Aethyr (VTA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "teloah",
+   "meaning": "death",
+   "part": "",
+   "cite": "Key 8"
+  },
+  {
+   "form": "teloch",
+   "meaning": "of death",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "tex",
+   "meaning": "the 30th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "thil",
+   "meaning": "seats",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "thild",
+   "meaning": "of their own seats",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "thiln",
+   "meaning": "in seats",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "thotanp",
+   "meaning": "a governor of the 4th Aethyr (PAZ)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "ti",
+   "meaning": "it",
+   "part": "pronoun",
+   "cite": "Key 11"
+  },
+  {
+   "form": "tia",
+   "meaning": "unto us",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "tianta",
+   "meaning": "the bed",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "tiarpax",
+   "meaning": "a governor of the 5th Aethyr (LIT)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "tibibp",
+   "meaning": "of sorrow",
+   "part": "",
+   "cite": "Key 12"
+  },
+  {
+   "form": "tilb",
+   "meaning": "her",
+   "part": "pronoun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "tiobl",
+   "meaning": "in her",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "tliob",
+   "meaning": "separate creatures",
+   "part": "",
+   "cite": "Key 16"
+  },
+  {
+   "form": "toantom",
+   "meaning": "a governor of the 21st Aethyr (ASP)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "toatar",
+   "meaning": "hearken",
+   "part": "verb",
+   "cite": "Key 17"
+  },
+  {
+   "form": "tocarzi",
+   "meaning": "a governor of the 17th Aethyr (TAN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "todnaon",
+   "meaning": "a governor of the 8th Aethyr (ZID)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "tofglo",
+   "meaning": "all things",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "toh",
+   "meaning": "triumpheth",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "tolham",
+   "meaning": "all creatures",
+   "part": "",
+   "cite": "Key 14"
+  },
+  {
+   "form": "tolhami",
+   "meaning": "on all creatures",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "toltorg",
+   "meaning": "the creatures of the earth",
+   "part": "noun",
+   "cite": "Key 3"
+  },
+  {
+   "form": "toltorgi",
+   "meaning": "with her creatures",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "toltorn",
+   "meaning": "creature",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "ton",
+   "meaning": "all",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "tonug",
+   "meaning": "let them be defaced",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "tooat",
+   "meaning": "furnishing",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "tor",
+   "meaning": "the 23rd Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "torgu",
+   "meaning": "arise",
+   "part": "verb",
+   "cite": "Key 4"
+  },
+  {
+   "form": "torzoxi",
+   "meaning": "a governor of the 19th Aethyr (POP)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "torzu",
+   "meaning": "arise",
+   "part": "verb",
+   "cite": "Key 2"
+  },
+  {
+   "form": "torzul",
+   "meaning": "shall rise",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "torzulp",
+   "meaning": "rose up",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "totocan",
+   "meaning": "a governor of the 20th Aethyr (CHR)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "tox",
+   "meaning": "of him",
+   "part": "",
+   "cite": "Key 14"
+  },
+  {
+   "form": "tranan",
+   "meaning": "of the marrow",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "trian",
+   "meaning": "shall be",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "trint",
+   "meaning": "sit",
+   "part": "verb",
+   "cite": "Key 14"
+  },
+  {
+   "form": "trof",
+   "meaning": "a building",
+   "part": "noun",
+   "cite": "Key 2"
+  },
+  {
+   "form": "turbs",
+   "meaning": "in their beauty",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "un",
+   "meaning": "the letter A",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "ur",
+   "meaning": "the letter L",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "uran",
+   "meaning": "the elders",
+   "part": "noun",
+   "cite": "Key 8"
+  },
+  {
+   "form": "urbs",
+   "meaning": "beautified",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "urelp",
+   "meaning": "a strong seething",
+   "part": "noun",
+   "cite": "Key 2"
+  },
+  {
+   "form": "vabzir",
+   "meaning": "the eagle",
+   "part": "noun",
+   "cite": "Key 11"
+  },
+  {
+   "form": "valgars",
+   "meaning": "a governor of the 1st Aethyr (LIL)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "van",
+   "meaning": "the letter U or V",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "vaoan",
+   "meaning": "truth",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "vastrim",
+   "meaning": "a governor of the 29th Aethyr (RII)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "vaul",
+   "meaning": "work",
+   "part": "verb",
+   "cite": "Key 7"
+  },
+  {
+   "form": "vaun",
+   "meaning": "you might work",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "vavaamp",
+   "meaning": "a governor of the 6th Aethyr (MAZ)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "vcim",
+   "meaning": "they frown not",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "veh",
+   "meaning": "the letter C or K",
+   "part": "noun",
+   "cite": "Liber Loagaeth"
+  },
+  {
+   "form": "vep",
+   "meaning": "as a flame",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "vgear",
+   "meaning": "the strength",
+   "part": "noun",
+   "cite": "Key 7"
+  },
+  {
+   "form": "vgeg",
+   "meaning": "wax strong / become strong",
+   "part": "",
+   "cite": "Keys 4, 8"
+  },
+  {
+   "form": "vgegi",
+   "meaning": "waxeth strong",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "virooli",
+   "meaning": "a governor of the 3rd Aethyr (ZOM)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "virq",
+   "meaning": "nests",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "viv",
+   "meaning": "the second",
+   "part": "noun",
+   "cite": "Key 2"
+  },
+  {
+   "form": "vivdiv",
+   "meaning": "in the second angle",
+   "part": "",
+   "cite": "Key 4"
+  },
+  {
+   "form": "vivialprt",
+   "meaning": "second flame",
+   "part": "",
+   "cite": "Key 16"
+  },
+  {
+   "form": "vivipos",
+   "meaning": "a governor of the 14th Aethyr (VTA)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "vixpalg",
+   "meaning": "a governor of the 21st Aethyr (ASP)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "vlcinin",
+   "meaning": "happy is he",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "vls",
+   "meaning": "the ends",
+   "part": "noun",
+   "cite": "Key 5"
+  },
+  {
+   "form": "vmadea",
+   "meaning": "strong towers",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "vml",
+   "meaning": "add",
+   "part": "verb",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "vmplif",
+   "meaning": "our strength",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "vnal",
+   "meaning": "these",
+   "part": "pronoun",
+   "cite": "Key 9"
+  },
+  {
+   "form": "vnalah",
+   "meaning": "the skirts",
+   "part": "noun",
+   "cite": "Key 3"
+  },
+  {
+   "form": "vnchi",
+   "meaning": "confound",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "vndl",
+   "meaning": "the rest",
+   "part": "noun",
+   "cite": "Key 3"
+  },
+  {
+   "form": "vnig",
+   "meaning": "requireth",
+   "part": "verb",
+   "cite": "Key 9"
+  },
+  {
+   "form": "vniglag",
+   "meaning": "descend",
+   "part": "verb",
+   "cite": "Key 3"
+  },
+  {
+   "form": "vnph",
+   "meaning": "in anger",
+   "part": "",
+   "cite": "Key 17"
+  },
+  {
+   "form": "vomsarg",
+   "meaning": "unto every one of you",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "vonph",
+   "meaning": "wrath",
+   "part": "",
+   "cite": "Key 12"
+  },
+  {
+   "form": "vonpho",
+   "meaning": "of wrath",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "vonpo",
+   "meaning": "wrath",
+   "part": "",
+   "cite": "Key 17"
+  },
+  {
+   "form": "vooan",
+   "meaning": "truth",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "vors",
+   "meaning": "over",
+   "part": "",
+   "cite": "Key 3"
+  },
+  {
+   "form": "vorsg",
+   "meaning": "over you",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "vovina",
+   "meaning": "the dragon",
+   "part": "noun",
+   "cite": "Key 8"
+  },
+  {
+   "form": "vpaah",
+   "meaning": "the wings",
+   "part": "noun",
+   "cite": "Key 2"
+  },
+  {
+   "form": "vpaahi",
+   "meaning": "wings",
+   "part": "",
+   "cite": "Key 15"
+  },
+  {
+   "form": "vsnarda",
+   "meaning": "a governor of the 11th Aethyr (ICH)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "vta",
+   "meaning": "the 14th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "vti",
+   "meaning": "the 25th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "vx",
+   "meaning": "42",
+   "part": "numeral",
+   "cite": "Key 13"
+  },
+  {
+   "form": "yalpamb",
+   "meaning": "a governor of the 18th Aethyr (ZEN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "yarry",
+   "meaning": "the providence",
+   "part": "noun",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "ylsi",
+   "meaning": "thee",
+   "part": "pronoun",
+   "cite": "Key 17"
+  },
+  {
+   "form": "yolcam",
+   "meaning": "bring forth",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "yolci",
+   "meaning": "bringeth forth",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "yor",
+   "meaning": "roar",
+   "part": "verb",
+   "cite": "Key 10"
+  },
+  {
+   "form": "yrpoil",
+   "meaning": "division",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  },
+  {
+   "form": "z",
+   "meaning": "they",
+   "part": "pronoun",
+   "cite": "Key 9"
+  },
+  {
+   "form": "zaa",
+   "meaning": "the 27th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zacam",
+   "meaning": "I move you",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "zacar",
+   "meaning": "move",
+   "part": "verb",
+   "cite": "Key 2"
+  },
+  {
+   "form": "zacare",
+   "meaning": "move",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "zafasai",
+   "meaning": "a governor of the 18th Aethyr (ZEN)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zamfres",
+   "meaning": "a governor of the 8th Aethyr (ZID)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zamran",
+   "meaning": "shew yourselves",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "zar",
+   "meaning": "courses",
+   "part": "",
+   "cite": "Key 6"
+  },
+  {
+   "form": "zax",
+   "meaning": "the 10th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zaxanin",
+   "meaning": "a governor of the 23rd Aethyr (TOR)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zen",
+   "meaning": "the 18th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zid",
+   "meaning": "the 8th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zien",
+   "meaning": "of my hands / on whose hands",
+   "part": "",
+   "cite": "Keys 1, 3"
+  },
+  {
+   "form": "zildar",
+   "meaning": "flew",
+   "part": "",
+   "cite": "Key 11"
+  },
+  {
+   "form": "zildron",
+   "meaning": "a governor of the 20th Aethyr (CHR)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zim",
+   "meaning": "the 13th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zimii",
+   "meaning": "have entered",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "zimz",
+   "meaning": "of my vestures",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "zip",
+   "meaning": "the 9th Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zir",
+   "meaning": "I am",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "zirdo",
+   "meaning": "I am",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "zirn",
+   "meaning": "wonders",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "zirom",
+   "meaning": "there were",
+   "part": "",
+   "cite": "Key 11"
+  },
+  {
+   "form": "zirop",
+   "meaning": "was",
+   "part": "",
+   "cite": "Key 10"
+  },
+  {
+   "form": "zirzird",
+   "meaning": "a governor of the 6th Aethyr (MAZ)",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zixlay",
+   "meaning": "to stir up",
+   "part": "",
+   "cite": "Key 17"
+  },
+  {
+   "form": "zizop",
+   "meaning": "vessels",
+   "part": "",
+   "cite": "Key 5"
+  },
+  {
+   "form": "zlida",
+   "meaning": "to water",
+   "part": "verb",
+   "cite": "Key 5"
+  },
+  {
+   "form": "znrza",
+   "meaning": "sware",
+   "part": "verb",
+   "cite": "Key 1"
+  },
+  {
+   "form": "zol",
+   "meaning": "hands",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "zom",
+   "meaning": "the 3rd Aethyr",
+   "part": "noun",
+   "cite": "Liber Scientiae"
+  },
+  {
+   "form": "zomd",
+   "meaning": "in the midst",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "zonac",
+   "meaning": "they are apparelled",
+   "part": "",
+   "cite": "Key 7"
+  },
+  {
+   "form": "zong",
+   "meaning": "of the winds",
+   "part": "",
+   "cite": "Key 2"
+  },
+  {
+   "form": "zonrensg",
+   "meaning": "delivered you",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "zorge",
+   "meaning": "be friendly unto me",
+   "part": "",
+   "cite": "Key 1"
+  },
+  {
+   "form": "zumvi",
+   "meaning": "seas",
+   "part": "",
+   "cite": "Key 9"
+  },
+  {
+   "form": "zylna",
+   "meaning": "in itself",
+   "part": "",
+   "cite": "Call of the Aethyrs"
+  }
+ ]
+}

@@ -115,6 +115,9 @@ analysis = Analysis(
         # The coated-paper CMYK profile Print (CMYK) atlases separate to and
         # embed, with its zlib licence (world/pdf_cmyk.py).
         (str(ROOT / "assets" / "icc"), "assets/icc"),
+        # Languages CartoVox ships whole (world/shipped_tongues.py); the
+        # public-domain source text beside each stays out of the bundle.
+        (str(ROOT / "assets" / "tongues" / "*.json"), "assets/tongues"),
         (str(ROOT / ".github" / "release-notes" / "*.txt"), ".github/release-notes"),
         # The licence terms a tester accepts, and the third-party inventory
         # incorporated into them by reference.  `GET /api/legal` serves both,
