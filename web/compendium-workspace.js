@@ -329,7 +329,7 @@
       const REALM_SECTIONS = new Set(['le-arms', 'le-diplomacy', 'le-regiments', 'le-markets']);
       function syncSections() {
         const prior = jump.value;
-        const blank = make('option'); blank.value = ''; blank.textContent = t('Choose a section…'); blank.disabled = true;
+        const blank = make('option'); blank.value = ''; blank.textContent = t('Choose a section'); blank.disabled = true;
         const options = [blank], categories = new Map(); targets.clear();
         for (const [category, name, anchor] of sections) {
           const node = doc.getElementById(anchor);

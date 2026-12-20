@@ -275,7 +275,7 @@
     }
 
     function syncMemberForm() {
-      fillSelect(memberSelect, t('Select member…'));
+      fillSelect(memberSelect, t('Select member'));
       if (selectedId && [...(memberSelect?.options || [])].some(o => o.value === selectedId)) {
         memberSelect.value = selectedId;
       } else {

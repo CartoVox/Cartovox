@@ -80,6 +80,7 @@ def test_suggestion_controls_fit_beside_the_wide_sidebar(atlas_page):
     launch.click()
     editor = page.locator("#lore-editor-body")
     expect(editor).to_be_visible()
+    expect(editor.locator(".lore-desk-jump option").first).to_have_text("Abschnitt wählen")
     expect(editor.locator("#le-redo")).to_be_in_viewport(ratio=0.99)
     assert editor.evaluate("""e => {
         const box = e.closest('.dossier-layout').getBoundingClientRect();

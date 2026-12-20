@@ -21,6 +21,7 @@ def test_dynasty_studio_add_members_calculate_heir_and_export_svg(atlas_page):
 
     dialog = page.locator("#dynasty-dialog")
     expect(dialog).to_be_visible()
+    expect(page.locator("#dynasty-member-select option").first).to_have_text("Select member")
 
     # Add ruler Aldric III and two children: Elara (elder daughter) and Corvin (younger son).
     page.locator("#dynasty-add-member").click()
