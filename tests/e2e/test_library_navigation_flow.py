@@ -138,7 +138,7 @@ def test_library_review_previews_the_update_and_enter_cancels(atlas_page):
     page = atlas_page.page
     preview = page.locator('#archive-grid article').first
     preview.locator('[data-card-more]').click()
-    review = preview.get_by_role('menuitem', name='Review update…', exact=True)
+    review = preview.get_by_role('menuitem', name='Review update', exact=True)
     with page.expect_response('**/version-update') as planned:
         review.click()
     assert planned.value.request.post_data_json == {'preview': True}

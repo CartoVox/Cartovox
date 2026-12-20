@@ -24472,7 +24472,7 @@
     "Review this timeline item before removing it.": "Diesen Zeitleisten-Eintrag vor dem Entfernen prüfen.",
     "Review this world’s sheets, names, continuity and open questions": "Blätter, Namen, Kontinuität und offene Fragen dieser Welt prüfen",
     "Review unavailable: {detail} No rebuild started.": "Prüfung nicht verfügbar: {detail} Kein Neuaufbau begonnen.",
-    "Review update…": "Aktualisierung prüfen…",
+    "Review update": "Aktualisierung prüfen",
     "Review visible Dropbox, iCloud or Syncthing copies before editing. Finish syncing before switching devices; offline writers cannot observe each other’s session markers.": "Prüfe sichtbare Dropbox-, iCloud- oder Syncthing-Kopien vor dem Bearbeiten. Schließe den Abgleich ab, bevor du das Gerät wechselst; offline Schreibende sehen die Sitzungsmarken der anderen nicht.",
     "Review what will be removed from this build before clearing the map.": "Vor dem Entfernen der Karte prüfen, was aus dieser Erstellung entfernt wird.",
     "Review which parts of the world will be rebuilt before committing the climate changes.": "Zeigt vor dem Übernehmen der Klimaänderungen, welche Teile der Welt neu berechnet werden.",

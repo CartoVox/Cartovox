@@ -104,7 +104,7 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     expect(cards).to_have_count(1 if count > 1 else 0)
     if count > 1:
         cards.first.locator('[data-card-more]').click()
-        expect(cards.first.get_by_role('menuitem', name='Review update…')).to_be_visible()
+        expect(cards.first.get_by_role('menuitem', name='Review update')).to_be_visible()
         page.keyboard.press('Escape')
     page.locator('#btn-open-project-trash').click()
     expect(page.locator('#trash-section')).to_have_attribute('open', '')

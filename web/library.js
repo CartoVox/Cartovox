@@ -616,7 +616,7 @@
         ['Last saved', when(world.updated_at) || unknown],
         ['Last built with', version(world.last_built_with)]);
       const reason = updateReason(world);
-      if (reason) rows.push(['Review update…', reason]);
+      if (reason) rows.push(['Review update', reason]);
       rows.push(['Seed', finite(world.seed) ? `#${world.seed}` : unknown]);
       // The folder it is saved in, named for it; Show folder opens it.
       if (world.id) rows.push(['Folder', world.id]);
@@ -795,7 +795,7 @@
       const version = menu && reason
         ? `<small>${escapeHtml(t('Made with {version}', {version: t(world.version_update.made_with)}))} · ${escapeHtml(reason)}</small>`
         : '';
-      return `<button ${menu ? 'role="menuitem" tabindex="-1" ' : ''}type="button" class="btn btn-ghost" data-tip="${escapeHtml(t('Review the update plan before rebuilding this world with the current version.'))}" data-ui-action="update-world-version" data-world-id="${escapeHtml(world.id)}"${reason ? ' disabled' : ''}>${escapeHtml(t('Review update…'))}${version}</button>`;
+      return `<button ${menu ? 'role="menuitem" tabindex="-1" ' : ''}type="button" class="btn btn-ghost" data-tip="${escapeHtml(t('Review the update plan before rebuilding this world with the current version.'))}" data-ui-action="update-world-version" data-world-id="${escapeHtml(world.id)}"${reason ? ' disabled' : ''}>${escapeHtml(t('Review update'))}${version}</button>`;
     }
 
     const drawer = () => doc?.getElementById?.('library-details');
