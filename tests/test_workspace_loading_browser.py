@@ -209,7 +209,8 @@ def test_canvas_modules_draw_and_restore_in_the_actual_browser(page):
       const restored=AtlasWorldCanvas.serializeDraft(editor.state.field,
         editor.state.width,editor.state.height);
       const ready=editor.state.surface?.width===editor.state.width;
-      editor.close();
+      // A drawn canvas saves its draft before it closes (0da76edb0).
+      await editor.close();
       return {ready,restored:original===restored,closed:!editor.state.open};
     }""")
     assert result == {"ready": True, "restored": True, "closed": True}
