@@ -158,13 +158,22 @@ def test_every_way_a_generation_ends_discards_the_fields():
     # the build to _build_generation, which owns the endings.
     entry = ast.get_source_segment(source, functions["run_generation"])
     assert entry.count("_build_generation(handle, spec)") == 2
-    body = ast.get_source_segment(source, functions["_build_generation"])
+    # _build_generation runs the steps and sends a cancel raised during setup
+    # (REGION-CANCEL) to the same _cancelled_generation the steps' own
+    # handler uses, which discards the fields first.
+    wrapper = ast.get_source_segment(source, functions["_build_generation"])
+    assert "_build_generation_steps(handle, spec)" in wrapper
+    assert wrapper.index("except GenerationCancelled") < wrapper.index("_cancelled_generation(")
+    cancel = ast.get_source_segment(source, functions["_cancelled_generation"])
+    assert cancel.index("_discard_live_fields(out_dir)") < cancel.index("handle.cancelled(")
+    body = ast.get_source_segment(source, functions["_build_generation_steps"])
     completed = body.index('update_manifest(out_dir, {"project_status": "completed"})')
     cancelled = body.index("except GenerationCancelled")
+    to_cancel = body.index("_cancelled_generation(", cancelled)
     failed = body.index("except Exception as exc:", cancelled)
     calls = [i for i in range(len(body)) if body.startswith("_discard_live_fields(out_dir)", i)]
-    assert len(calls) == 3
-    assert calls[0] < completed < cancelled < calls[1] < failed < calls[2]
+    assert len(calls) == 2
+    assert calls[0] < completed < cancelled < to_cancel < failed < calls[1]
 
 
 # --- a build worked on is the build nobody touched -----------------------------

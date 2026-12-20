@@ -189,7 +189,8 @@ def test_run_generation_turns_the_switch_on_before_the_build():
     # run_generation hands every build to _build_generation (after a Discover
     # era, when there is one), so the switch is checked where the build runs.
     assert "_build_generation(handle, spec)" in inspect.getsource(job_runners.run_generation)
-    source = inspect.getsource(job_runners._build_generation)
+    assert "_build_generation_steps(handle, spec)" in inspect.getsource(job_runners._build_generation)
+    source = inspect.getsource(job_runners._build_generation_steps)
     assert source.index("begin_world(out_dir)") < source.index("build_world(cfg")
 
 
