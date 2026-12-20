@@ -238,3 +238,35 @@ out({
     assert got['bpFace']['facade'][2] > got['bpFace']['facade'][0], got['bpFace']
     assert got['nightFace']['windowGlow'] is not None, got['nightFace']
     assert got['norseFace']['wall'] != got['planFace']['wall'], (got['norseFace'], got['planFace'])
+
+
+def test_a_plain_slope_rising_away_has_no_dark_speckle():
+    """A paved square on ground rising away from the camera climbs more than a row per
+    sample at high relief; the gap down to what is already drawn is that slope's own
+    top, never the dark cut side (which, outlined, left a grid of black squares)."""
+    got = run("""
+const oblique=await import('./web/cartovox-city-oblique.js');
+const w=120,h=120;
+const pixels=new Uint8ClampedArray(w*h*4);
+for(let i=0;i<w*h;i++)pixels.set([214,204,184,255],4*i);
+const ground=new Float32Array(w*h);
+// Higher to the north-west: rising away from the south-east camera at a 0.3 grade.
+for(let y=0;y<h;y++)for(let x=0;x<w;x++)ground[y*w+x]=.3*((w-x)+(h-y))/2;
+const sheet={width:w,height:h,mpp:1,pixels,ground,lift:new Uint16Array(w*h),eaves:new Uint16Array(w*h),
+ kind:new Uint8Array(w*h),liftScale:oblique.LIFT_SCALE,faces:oblique.faceColours('plan')};
+const share={};
+for(const relief of [2,5]){
+ const pic=oblique.projectCity(sheet,{camera:'isometric',corner:0,sun:315,shadows:false,relief});
+ const W=pic.width,H=pic.height,l=[];
+ for(let y=Math.floor(H*.3);y<H*.6;y++)for(let x=Math.floor(W*.35);x<W*.65;x++){
+  const p=4*(y*W+x);if(pic.rgba[p+3]>250)l.push(pic.rgba[p]+pic.rgba[p+1]+pic.rgba[p+2]);
+ }
+ const med=[...l].sort((a,b)=>a-b)[l.length>>1];
+ share[relief]={n:l.length,dark:l.filter(v=>v<med*.85).length/l.length};
+}
+out(share);
+""")
+    for relief, s in got.items():
+        assert s['n'] > 1000, got
+        # Before the fix: 23% of this square was dark speckle at relief 5.
+        assert s['dark'] < .01, (relief, got)

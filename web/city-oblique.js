@@ -8,7 +8,7 @@
 import {WorkerPool} from './cartovox-city-pool.js';
 import {
  faceColours,DEFAULT_PITCH,MAX_PITCH,SUPERSAMPLE,SKIES,SKY_IDS,
- ISO_CAMERA,LIFT_SCALE,isoBestCorner,isoCornerTurn,
+ ISO_CAMERA,LIFT_SCALE,isoBestCorner,isoCornerTurn,autoRelief,
 } from './cartovox-city-oblique.js';
 import {SEASONS,seasonOf,withSeason,styleFor} from './cartovox-city-art-styles.js';
 import {exportArea,saveBlob} from './city-export.js';
@@ -92,7 +92,7 @@ async function holdSheet(key,sheet,slot='preview'){
  * across the plan's diagonal), using the shared isometric camera and 3D cast shadows.
  */
 export async function exportIsometricPng(view,{
- area,side=4096,corner='auto',relief=2,raise=1,sky='none',labels=false,shadows=true,style=view.style,signal=null,
+ area,side=4096,corner='auto',relief=null,raise=1,sky='none',labels=false,shadows=true,style=view.style,signal=null,
 }={}){
  const started=performance.now();
  const [x,y,w,h]=view.header.frame.extent;
@@ -102,6 +102,8 @@ export async function exportIsometricPng(view,{
  const sun=view.light?.shadows===false?null:Number(view.light?.sun??315);
  const cast3d=!!shadows&&sun!==null;
  const drawn=await drawSheet(view,{area:target,side,labels,signal,style});
+ // The ground raised so its hills read on the block, unless the caller set it.
+ if(!Number.isFinite(relief))relief=autoRelief(drawn);
  const key=`iso-export|${style}|${side}|${Date.now()}`;
  await holdSheet(key,drawn,'save');
  const res=await cameraWorker().run('png',{key,camera:'isometric',corner,relief,raise,sky,sun,shadows:cast3d,over:SUPERSAMPLE});
@@ -170,6 +172,9 @@ export function openObliqueDialog(view,{opener=null,camera:initialCamera='obliqu
  const pitch=slider('city-oblique-pitch','Camera tilt',0,MAX_PITCH,1,DEFAULT_PITCH,'Tilt the camera from straight down to a low panorama');
  const turn=slider('city-oblique-turn','Camera turn',0,359,1,0,'Turn the city around its centre');
  const relief=slider('city-oblique-relief','Ground relief',1,10,.5,2,'Exaggerate terrain hills and valleys');
+ // The relief follows the city's own ground (autoRelief) until the author moves it.
+ let reliefSet=false;
+ relief.input.addEventListener('input',()=>{reliefSet=true;});
  const raise=slider('city-oblique-raise','Building height',1,3,.25,1,'Scale building, wall and tower heights');
  const shadowsBox=el('input',{type:'checkbox',id:'city-oblique-shadows',
   title:t('Cast 3D shadows from buildings, roofs and walls under the city’s sun'),'data-i18n-attrs':'title'});
@@ -326,6 +331,8 @@ export function openObliqueDialog(view,{opener=null,camera:initialCamera='obliqu
    const drawn=await drawSheet(view,{area:target,side,labels,signal:state.signal,style});
    if(state.closed||state.drawing!==drawing)return;
    const sheetMs=performance.now()-started;
+   if(!reliefSet)relief.input.value=String(autoRelief(drawn));
+   describe();
    await holdSheet(key,drawn);
    state.key=key;
    view.lastOblique={sheetMs:Math.round(sheetMs),sheet:[drawn.width,drawn.height],mpp:drawn.mpp,style};
