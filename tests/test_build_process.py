@@ -88,3 +88,17 @@ def test_temporary_rebuild_returns_to_publication_in_studio(tmp_path):
     result = tmp_path / "result"
     assert rebuild_copy(_copy, tmp_path, result) != os.getpid()
     assert result.read_text() == tmp_path.name
+
+
+def test_stop_withdraws_preview_even_if_the_child_reports_another_frame():
+    from world.jobs import Checkpoint, JobHandle, new_job
+    registry = JobRegistry(gate=MemoryGate())
+    registry.jobs["preview"] = new_job("preview", 1, "balanced", "", "", cancellable=True)
+    handle = JobHandle(registry, "preview", Checkpoint("preview", "generation", None))
+    handle.update(live_preview={"file": "previews/live-relief.png"})
+    assert registry.status_snapshot("preview", "", 0)["live_preview"]
+    assert registry.request_cancel("preview")[1] == 200
+    handle.update(live_preview={"file": "previews/live-climate.png"})
+    snapshot = registry.status_snapshot("preview", "", 0)
+    assert snapshot["status"] == "running" and snapshot["cancel_requested"]
+    assert "live_preview" not in snapshot

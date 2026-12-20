@@ -1215,6 +1215,11 @@ class JobRegistry:
             # nested record (outputs, memory, failure) meanwhile would tear
             # the read or fail it with "dictionary changed size".
             snapshot = _detached({key: value for key, value in job.items() if key != "logs"})
+            # The child can move an unfinished world to Trash before its
+            # final report reaches us. Even a frame still in flight when
+            # Stop was pressed may already be gone by the next poll.
+            if snapshot.get("cancel_requested"):
+                snapshot.pop("live_preview", None)
             logs = list(job.get("logs") or [])
             snapshot["log_total"] = len(logs)
             snapshot["logs"] = logs[since:] if since <= len(logs) else logs
