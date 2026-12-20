@@ -2079,10 +2079,19 @@ def post_generate(body: Body, context: Context,
         from world.low_memory import PROFILE, resolve
         cfg, _ = resolve(replace(CONFIG, height=grid[0], width=grid[1]), memory_profile)
         memory_bytes = int(memory_estimate(cfg, workers=1 if memory_profile == PROFILE else None)["estimate_bytes"])
+    # Only a client that watches publication can offer Stop and swap the map.
+    # Imports, kept eras and host planets have their own fixed source grids.
+    target = None
+    if (body.get("progressive") is True and tier in ("quick", "full")
+            and not (terrain or fit_memory or foundation_path or restore_faces
+                     or manifest_extras or discovering or workshop_shapes)):
+        from dataclasses import replace
+        target = spec
+        spec = replace(spec, tier="sketch", atlas=False, refine_to=tier)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset, first_line=opening,
         first_step=Text("Preparing the simulation…"),
-        runner=BuildTask(_run_generation, spec, promise, promise_extra),
+        runner=BuildTask(_run_generation, spec, promise, promise_extra), refinement=target,
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
         memory_estimate_bytes=memory_bytes, world_name=world_name or None,

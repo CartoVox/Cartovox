@@ -671,6 +671,8 @@ class JobLaunch:
     #: queued (web/job-presentation.js).
     subject: str | None = None
     world_name: str | None = None
+    # Optional target of a Sketch-first Studio generation.
+    refinement: Any = None
 
 
 def _report_finished(job: Mapping[str, Any], world_dir: Any) -> None:
@@ -1507,6 +1509,9 @@ class JobRegistry:
                 from .build_process import BuildTask, supervise
                 live = spec.world_dir if spec.kind not in {'version_update', 'rebuild_draft'} else None
                 if isinstance(spec.runner, BuildTask):
+                    if spec.refinement is not None:
+                        from .progressive import generate
+                        return generate(handle, spec, held)
                     supervise(handle, spec.runner, held, live=live)
                     return
                 from .publication_work import map_first

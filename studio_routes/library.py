@@ -440,7 +440,7 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     if world.get("record_part") == "head":
         from world.publication_work import status
         progress = status(world_dir)
-        if progress['state'] != 'complete':
+        if progress['state'] != 'complete' or progress.get('refining'):
             world['publication'] = progress
         world["folder"] = folder
         # The terrain editor's preview says which build made the world.

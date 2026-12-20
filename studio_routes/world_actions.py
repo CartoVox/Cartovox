@@ -45,7 +45,7 @@ def _world_route(pattern: str, suffix: str, adapter: RouteAdapter) -> WorldActio
 def post_publication(_world_id, world_dir, body, _context):
     from world.publication_work import status
     action = body.get('action')
-    if action not in ('pause', 'resume'):
+    if action not in ('pause', 'resume', 'stop-refining'):
         return JsonResponse(error_body(Text("Choose whether to pause or resume writing.")), 400)
     return JsonResponse(status(world_dir, action))
 

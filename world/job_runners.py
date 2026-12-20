@@ -68,6 +68,10 @@ class GenerationSpec:
     workshop_shapes: Mapping[str, Any] | None = None
     candidate_shape: Mapping[str, Any] | None = None
     candidate_setup: Mapping[str, Any] | None = None
+    # Two parts of one live generation, never read from request paths.
+    refine_to: str | None = None
+    refinement_root: str | None = None
+    recipe_point: Any = None
 
 
 def kept_era_ice_age(cfg: PlanetConfig, foundation_path: str,
@@ -358,8 +362,17 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     t0 = time.time()
     # The handle is read only when there is a line to log, so a brief
     # the composition refuses is refused before the job is touched.
-    cfg, resolved_brief, brief_messages, preset_name = compose_config(
-        spec, out_dir, lambda line: handle.log(line))
+    private = spec.refinement_root is not None
+    if private:
+        cfg, resolved_brief, brief_messages, preset_name = spec.recipe_point.resume(out_dir, seed)
+        if spec.tectonic_intent is not None:
+            atomic_write_json(os.path.join(out_dir, "tectonic_intent.json"), dict(spec.tectonic_intent))
+    else:
+        cfg, resolved_brief, brief_messages, preset_name = compose_config(
+            spec, out_dir, lambda line: handle.log(line))
+        if spec.refine_to:
+            from .stage_checkpoint import RecipePoint
+            handle.publication("recipe", RecipePoint(cfg, resolved_brief, preset_name))
     terrain_preparation = spec.terrain_preparation
     if spec.nation_brief is not None:
         from .nation_brief import ROSTER_FILE
@@ -443,7 +456,8 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     # switch and keeps its people's names.
     from .given_forms import begin_world
     begin_world(out_dir)
-    rebuild_index()
+    if not private:
+        rebuild_index()
     handle.checkpoint.world_dir = out_dir
     for message in brief_messages:
         handle.log(f"[brief:{message['level']}] {message['message']}")
@@ -472,7 +486,7 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                                 # Frames of the world as it is built. Carried on
                                 # the job the browser is already polling, so the
                                 # wait shows the world rather than only a bar.
-                                preview_callback=lambda frame: handle.update(
+                                preview_callback=None if private else lambda frame: handle.update(
                                     live_preview=frame),
                                 atlas_plan=atlas_options,
                                 atlas_stop_callback=handle.skip_atlas_requested,
@@ -494,7 +508,14 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         from .world_move import name_new_world
         display_name = spec.world_name or actual_name
         handle.update(world_name=display_name)
-        named = name_new_world(handle, os.path.dirname(out_dir), world_id, display_name)
+        if private:
+            # Relocate the saved inputs before S1 seals their digests.
+            from .rebuild_drafts import _relocate_config
+            _relocate_config(out_dir, out_dir, spec.refinement_root)
+            archive_cfg = dataclasses.replace(archive_cfg, out_dir=spec.refinement_root)
+            named = None
+        else:
+            named = name_new_world(handle, os.path.dirname(out_dir), world_id, display_name)
         if named:
             world_id, out_dir = named
             cfg = dataclasses.replace(cfg, out_dir=out_dir)
@@ -531,9 +552,12 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             "memory_profile": spec.memory_profile,
             "quality_adjustments": quality_adjustments,
         }
-        register_world(world_id, seed=seed, name=actual_name,
-                       preset=preset_name, stats=reg_stats,
-                       resolved_config=archive_cfg)
+        if private:
+            ensure_manifest(out_dir, name=actual_name, resolved_config=archive_cfg)
+        else:
+            register_world(world_id, seed=seed, name=actual_name,
+                           preset=preset_name, stats=reg_stats,
+                           resolved_config=archive_cfg)
         # A Create preset asked for a ruined or recovering home. The build
         # itself is unchanged; the sidecar, the ash palette and the ruins
         # are written onto the world that was just named.
@@ -606,7 +630,8 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             write_world_recipe(out_dir)
         except (OSError, ValueError, TypeError) as exc:
             handle.log(f"[recipe] could not write world_recipe.json: {exc}")
-        rebuild_index()
+        if not private:
+            rebuild_index()
         # The Atlas Edition: the bound book, asked for in Create, made once
         # the plates it binds are drawn. The world is already saved, so a
         # book that cannot be bound is logged, never a failed build.
@@ -621,20 +646,26 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                     log=handle.log)
         try:
             from .world_collection import ensure
-            ensure(out_dir, stats=reg_stats)
+            if not private:
+                ensure(out_dir, stats=reg_stats)
         except (OSError, ValueError) as exc:
             handle.log(f"[collection] Card will be recovered on the next Library visit: {exc}")
         handle.complete(
             Text("Finished in {seconds}s", seconds=Figure(time.time() - t0, ".1f")),
             outputs={"atlas_requested": atlas, "tier": spec.tier,
+                     **({"refining": spec.refine_to} if spec.refine_to else {}),
                      "atlas_render": stats.get("atlas_render") or {},
                      "atlas_edition": edition})
         # The map catalogue its first open waits for, kept while the author
         # reads the finished notice (world/kept_answers.py).
         from .kept_answers import warm_in_background
-        warm_in_background(os.path.basename(out_dir), out_dir)
+        if not private:
+            warm_in_background(os.path.basename(out_dir), out_dir)
     except GenerationCancelled as exc:
         _discard_live_fields(out_dir)
+        if private:
+            handle.cancelled(exc, Text("Cancelled."), str(exc))
+            return
         # A new world is built in its own opaque folder. Move the incomplete
         # folder to project-local trash so cancellation can never leave a
         # half-world in the Library; a region world's host planet is deleted
@@ -652,7 +683,7 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             "[cancelled] The run stopped at a safe pipeline boundary.")
     except Exception as exc:
         _discard_live_fields(out_dir)
-        if os.path.isdir(out_dir):
+        if not private and os.path.isdir(out_dir):
             try:
                 update_manifest(out_dir, {"project_status": "failed"})
                 rebuild_index()

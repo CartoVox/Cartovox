@@ -258,6 +258,11 @@ class SupervisedPublication:
 
 
 def status(directory, action=None):
+    from .progressive import status as with_refinement
+    return with_refinement(directory, library_status(directory, action), action)
+
+
+def library_status(directory, action=None):
     root = os.path.realpath(directory)
     with _lock:
         run = _start(root, retry=action == 'resume')

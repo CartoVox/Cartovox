@@ -322,6 +322,24 @@ LIGHT_ELEMENTS = 1024
 OUT_OF_BAND_BYTES = 16384
 
 
+@dataclasses.dataclass(frozen=True)
+class RecipePoint:
+    """The last reusable boundary when changing grid.
+
+    Even tectonics depends on cell count. Keep the compiled, pre-tier
+    settings and resolved brief on the live job's pipe, never reload a
+    pickle from the world. Each grid writes its own signed array points.
+    """
+    config: Any
+    brief: Any
+    preset: str
+
+    def resume(self, directory, seed):
+        if self.config.seed != seed:
+            raise CheckpointMiss("The recipe belongs to a different seed")
+        return dataclasses.replace(self.config, out_dir=directory), self.brief, [], self.preset
+
+
 class CheckpointMiss(BaseException):
     """The second half read something the checkpoint did not keep.
 

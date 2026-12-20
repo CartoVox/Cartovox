@@ -173,18 +173,18 @@ def _refresh(handle, signals, publication):
         signals[1] = bool(job.get("skip_remaining_atlas"))
 
 
-def supervise(handle, runner, held, *, live=None):
+def supervise(handle, runner, held, *, live=None, on_map=None):
     from .publication_work import SupervisedPublication
     publication = SupervisedPublication()
     try:
-        _supervise(handle, runner, held, live, publication)
+        _supervise(handle, runner, held, live, publication, on_map)
     finally:
         # A pipe failure, a cancelled task and a normal exit all drain
         # the child before any waiting Studio reader or retry can proceed.
         publication.close()
 
 
-def _supervise(handle, runner, held, live, publication):
+def _supervise(handle, runner, held, live, publication, on_map=None):
     from .render_cache import app_revision
     ctx = multiprocessing.get_context("spawn")
     # Frequent probes in numerical loops never wait for a pipe round trip.
@@ -194,7 +194,7 @@ def _supervise(handle, runner, held, live, publication):
     child = ctx.Process(target=_build, name="cartovox-build",
                         args=(worker, signals, runner, handle.world_id,
                               handle.checkpoint.world_dir, held, app_revision(), live))
-    terminal = None
+    recipe = terminal = None
     with parent, worker:
         child.start()
         worker.close()
@@ -214,12 +214,16 @@ def _supervise(handle, runner, held, live, publication):
                         terminal = (action, args, kwargs)
                     elif action == "publication":
                         event, *values = args
-                        if event == "reserve":
+                        if event == "recipe":
+                            recipe, = values
+                        elif event == "reserve":
                             publication.reserve(*values)
                         elif event == "ready":
                             if not terminal or terminal[0] != "complete":
                                 raise RuntimeError("No completed map to publish")
                             publication.ready(directory, *values)
+                            if on_map:
+                                on_map(directory, publication.build, recipe)
                             handle.complete(*terminal[1], **terminal[2], _publishing=True)
                         elif event == "product":
                             publication.product(*values)
