@@ -337,7 +337,10 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     # A world an older build made can be updated to this one; a copy an
     # update kept says whose previous version it is (world/version_update.py).
     from .version_update import kept_from, offer as version_offer
-    entry["version_update"] = (version_offer(world_dir, manifest=manifest)
+    from .build_stamp import read_stamp
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    entry["last_built_with"] = read_stamp(saved)
+    entry["version_update"] = (version_offer(world_dir, manifest=manifest, saved=saved)
                                if manifest else None)
     entry["kept_version"] = kept_from(manifest)
     # How long its builds took on the machine that made them, newest first;

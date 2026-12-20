@@ -130,6 +130,25 @@ def _shell(root: Path, world_id: str, name: str, config: dict, **manifest) -> Pa
     return folder
 
 
+def test_only_a_new_generation_records_the_creation_version(tmp_path, monkeypatch):
+    from world import build_stamp
+    from world.manifest import ensure_manifest, update_manifest
+
+    folder = str(tmp_path / "new")
+    original = current_stamp()
+    first = ensure_manifest(folder, project_status="generating")
+    assert first["created_with"] == original
+    monkeypatch.setattr(build_stamp, "current_stamp", lambda: {"release": "Later"})
+    update_manifest(folder, {"created_with": {}, "project_status": "completed"})
+    again = ensure_manifest(folder, project_status="generating")
+    assert again["created_with"] == original
+    assert again["created_at"] == first["created_at"]
+
+    legacy = str(tmp_path / "legacy")
+    ensure_manifest(legacy, project_status="completed")
+    assert "created_with" not in ensure_manifest(legacy, project_status="generating")
+
+
 def test_what_is_offered_and_to_whom(tmp_path):
     old = _shell(tmp_path, "world_old", "Ulnrond", _stamped(1))
     offer = version_update.offer(str(old))

@@ -1051,6 +1051,11 @@ def ensure_manifest(world_dir: str, *, world_id: Optional[str] = None,
         "tags": [],
         "notes": "",
     }
+    # Only the initial generation owns creation provenance. Adopting a
+    # legacy folder or re-publishing an existing world cannot establish it.
+    if project_status == "generating":
+        from .build_stamp import current_stamp
+        data["created_with"] = current_stamp()
     atomic_write_json(manifest_path(world_dir), data)
     return data
 
