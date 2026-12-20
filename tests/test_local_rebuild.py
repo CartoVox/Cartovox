@@ -1713,6 +1713,31 @@ def test_a_coast_moved_here_leaves_the_rock_elsewhere_as_it_was():
     assert np.array_equal(before[:, 40:], after[:, 40:])
 
 
+def test_warped_regions_keep_the_whole_noise_field_inside_their_reach(monkeypatch):
+    from world.fantasy import Fantasy
+    from world.sphere import Grid, Noise3D, smoothstep
+
+    grid = Grid(144, 72, 6371.)
+    fantasy = Fantasy.__new__(Fantasy)
+    fantasy.g = grid
+    fantasy.noise = Noise3D(43)
+    noise = fantasy.noise.fbm
+    counts = []
+
+    def count(xyz, *args, **kw):
+        counts.append(xyz.size // 3)
+        return noise(xyz, *args, **kw)
+
+    monkeypatch.setattr(fantasy.noise, "fbm", count)
+    # A polar site crossing the date line, and a narrow warped halo.
+    radius, warp = 900., 480.
+    dist = np.linalg.norm(grid.xyz - grid.xyz[3, -1], axis=-1) * grid.radius_km
+    full = dist + noise(grid.xyz, 4, 3., 2., .55, offset=42.) * warp
+    shaped = fantasy._warped_blob(dist.copy(), radius, warp, 4, 3., 42.)
+    assert 0 < counts[0] < dist.size // 4
+    np.testing.assert_array_equal(shaped, smoothstep(radius, radius * .35, full))
+
+
 def test_a_place_of_power_has_no_ghost_at_its_antipode():
     """A place's blob was measured in the tangent plane at its centre, which
     reads the far side of the planet as near it too: every place of power

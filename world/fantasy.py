@@ -124,11 +124,7 @@ class Fantasy:
         # rebuild that re-sited the place then moved).
         behind = np.einsum("ijk,k->ij", g.xyz, centre) <= 0.0
         dist = np.where(behind, np.inf, np.hypot(de, dn))
-        if noise_offset is None:
-            noise_offset = self.rng.uniform(0, 500)
-        dist = dist + self.noise.fbm(g.xyz, octaves, freq, 2.0, 0.55,
-                                     offset=noise_offset) * warp_km
-        return smoothstep(radius_km, radius_km * 0.35, dist)
+        return self._warped_blob(dist, radius_km, warp_km, octaves, freq, noise_offset)
 
     def _sheet_blob(self, anchor_xyz, radius_km, warp_km, wind, stretch, offset_km,
                     octaves, freq, noise_offset):
@@ -148,10 +144,21 @@ class Fantasy:
             ux, uy = wind[0] / wn, wind[1] / wn
             de, dn = (de * ux + dn * uy) / stretch, -de * uy + dn * ux
         dist = np.hypot(de, dn)
+        return self._warped_blob(dist, radius_km, warp_km, octaves, freq, noise_offset)
+
+    def _warped_blob(self, dist, radius_km, warp_km, octaves, freq, noise_offset):
         if noise_offset is None:
             noise_offset = self.rng.uniform(0, 500)
-        dist = dist + self.noise.fbm(g.xyz, octaves, freq, 2.0, 0.55,
-                                     offset=noise_offset) * warp_km
+        # Noise3D has two unit components per corner gradient. A corner
+        # dot product is bounded by 2, interpolation is convex and the
+        # gain is 1.4. The weighted octave mean has the same bound (2.8).
+        # Outside this conservative halo even the largest warp gives zero.
+        dist = np.asarray(dist, dtype=float)
+        near = dist <= radius_km + 3 * abs(warp_km)
+        if near.any():
+            xyz = self.g.xyz[near][:, None, :]
+            warp = self.noise.fbm(xyz, octaves, freq, 2.0, 0.55, offset=noise_offset)
+            dist[near] += warp[:, 0] * warp_km
         return smoothstep(radius_km, radius_km * 0.35, dist)
 
     def _wind_at(self, j, i):
