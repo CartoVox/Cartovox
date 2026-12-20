@@ -5,7 +5,7 @@
   'use strict';
   const t = (key, values) => root.AtlasInterfaceLanguage?.t(key, values) ?? key;
 
-  function mount({doc, state, formatBytes, source, tone, close, showHex, openLarge}) {
+  function mount({doc, state, formatBytes, source, tone, close, showHex, openLarge, openLayout, currentPreview}) {
     const node = id => doc.getElementById(id);
     const menu = node('export-dropdown-menu');
     const scroll = menu.querySelector('.export-menu-scroll');
@@ -54,12 +54,12 @@
       const orientation = select(fields, 'orientation', 'Orientation', [['landscape','Landscape'],['portrait','Portrait']]);
       const dpi = select(fields, 'dpi', 'Resolution', [[300,'300 dpi'],[150,'150 dpi'],[600,'600 dpi']]);
       const estimate = add(body, 'p');
-      let pixels;
+      let sheet;
       function plan() {
         const [w, h] = {a4:[297,210], a3:[420,297], letter:[279,216]}[paper.value];
         const [width,height] = orientation.value === 'portrait' ? [h,w] : [w,h];
         const px = mm => Math.round(mm / 25.4 * dpi.value);
-        pixels = px(w);
+        sheet = {width, height, pixels:px(w)};
         estimate.textContent = t('{width} × {height} mm · {x} × {y} px · about {size} before compression',
           {width,height,x:px(width),y:px(height),size:formatBytes(px(w)*px(h)*3)});
       }
@@ -69,9 +69,13 @@
       shortcut(quick, 'atlas-pdf-quick');
       add(body, 'h4', t('Layout'));
       const options = add(body, 'div', '', 'export-options');
-      const large = action(options, 'Large map', () => openLarge(pixels));
+      const layout = action(options, 'Vector map', () => openLayout(sheet));
+      layout.dataset.exportFormat = 'btn-dl-vector-map';
+      layout.dataset.tip = node(layout.dataset.exportFormat).dataset.tip;
+      const large = action(options, 'Large map', () => openLarge(sheet.pixels));
       large.dataset.exportFormat = 'btn-dl-large-map';
       large.dataset.tip = node(large.dataset.exportFormat).dataset.tip;
+      add(body, 'p', t('Vector map uses the paper dimensions. Large map uses the long side in pixels and keeps the map’s proportions.'));
       shortcut(options, 'sea-chart');
       shortcut(options, 'atlas-pdf');
     }
@@ -246,7 +250,7 @@
         const selected = source();
         image.alt = chip.getAttribute('aria-label') || chip.textContent.trim();
         if (chip.classList.contains('is-current')) {
-          image.src = node('active-map-img').currentSrc;
+          image.src = currentPreview() || node('active-map-img').currentSrc;
         } else if (selected) {
           const key = chip.dataset.projection;
           const route = key === 'web-mercator' ? 'mercator?' : 'projection?projection=' + encodeURIComponent(key) + '&';

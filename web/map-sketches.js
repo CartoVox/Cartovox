@@ -321,7 +321,13 @@
     function picture() {
       if (!include.checked || !current?.document) return null;
       const marks = projectedMarks(current.document.marks, geographic());
-      return (ctx, plate) => paint(ctx, marks, plate);
+      const alpha = Number(opacity?.value || 100) / 100;
+      return (ctx, plate) => {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        paint(ctx, marks, plate);
+        ctx.restore();
+      };
     }
 
     download.addEventListener('click', async () => {

@@ -888,6 +888,7 @@
         showOnlyTiles(canCover());
         layer.dataset.inkZoom = String(state.mapZoom || 1);
         layer.dataset.level = batch.level;
+        layer.dataset.cached = String(urls.length > 0 && urls.every(url => cache.has(url)));
         const columns = Number(view.resolution.simulation_dimensions?.width);
         state.mapViewportDrawing = { width: batch.width, height: batch.height,
           tileSize: 512, tiles: nodes.length, view: view.id, revision,

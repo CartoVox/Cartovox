@@ -405,6 +405,15 @@
           doc, state, formatBytes, source:exportSource, tone:toneQuery, close:closeMenu,
           showHex: plan => showHexSetup(null,{plan}),
           openLarge: pixels => openWorldLargeMap(null,pixels),
+          openLayout: ({width, height}) => {
+            if (!showVectorSetup()) return;
+            node('vector-map-size').value = 'custom';
+            node('vector-map-page-unit').value = 'mm';
+            node('vector-map-page-width').value = String(width);
+            node('vector-map-page-height').value = String(height);
+            renderVectorSetup();
+          },
+          currentPreview: () => context.viewPicture?.preview?.({grey:Boolean(toneQuery())}),
         });
         for (const fold of menu?.querySelectorAll?.('details[name="export-intent"]') || []) {
           listen(fold, 'toggle', () => {
@@ -954,8 +963,20 @@
               'It is in your Downloads folder, or wherever your system saves downloads.');
             return saved;
           } catch (error) {
-            announce('failed', 'Could not save the map as shown', error?.message || String(error),
+            const notice = announce('failed', 'Could not save the map as shown', error?.message || String(error),
               'Try again; if it keeps failing, report it from Help.');
+            if (notice?.firstElementChild) {
+              const retry = doc.createElement('button');
+              retry.type = 'button';
+              retry.className = 'btn btn-ghost btn-sm';
+              retry.textContent = t('Retry');
+              retry.dataset.tip = t('Save the map exactly as it is shown on screen.');
+              retry.onclick = () => {
+                notice.remove();
+                if (worldId === state.activeWorldId) saveOnScreen();
+              };
+              notice.firstElementChild.append(retry);
+            }
             return null;
           }
         });

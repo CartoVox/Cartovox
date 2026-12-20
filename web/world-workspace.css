@@ -229,7 +229,7 @@ body.world-workspace-ready[data-world-state="empty"] #app #tab-studio :is(
 :where(body.world-workspace-ready) #tab-studio .world-task-button .icon.world-task-away {
   width: 11px;
   height: 11px;
-  margin-left: calc(var(--space-1) * -1);
+  margin-left: 0;
   opacity: .7;
 }
 
@@ -3497,8 +3497,16 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
 #app #tab-studio .zoom-controls button { min-width: 32px; min-height: 32px; }
 #app #btn-zoom-reset::after { content: ' 0'; color: var(--dock-ink-3); font-size: var(--text-2xs); }
 #app #generated-map-library.choosing-layer > :is(.map-evidence-toolbar,.map-related,.map-category-bar,.layer-strip) { display: none; }
+/* Let each mode restore its own position without the browser anchoring to
+   the first visible layer as the question list changes height. */
+#app #generated-map-library { overflow-anchor: none; }
+#app #generated-map-library #map-tasks:not([open]),
+#app #generated-map-library #map-tasks[open] > summary,
 #app #generated-map-library #map-all-layers:not([hidden]) {
-  position: relative; z-index: 1; align-self: start; color: var(--dock-ink); width: calc(50% - 16px); margin: 0 0 0 var(--space-3); min-height: 32px;
+  position: sticky; top: var(--discovery-height, 0); z-index: 3; background-color: var(--dock-bg);
+}
+#app #generated-map-library #map-all-layers:not([hidden]) {
+  z-index: 4; align-self: start; color: var(--dock-ink); width: calc(50% - 16px); margin: 0 0 0 var(--space-3); min-height: 32px;
 }
 #app #generated-map-library #map-tasks:not([hidden]) { margin-top: -32px; padding-top: 0; }
 #app #generated-map-library #map-tasks > summary {

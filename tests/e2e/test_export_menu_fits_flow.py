@@ -122,7 +122,7 @@ def test_the_export_menu_fits_without_scrolling(atlas_page):
     expect(picker).to_have_value('btn-dl-robinson')
 
 
-@pytest.mark.viewports('desktop', 'compact', reason='intent selection and scrolling use the dock at both widths')
+@pytest.mark.viewports('desktop', 'compact', 'minimum', reason='intent selection and scrolling use the dock at both widths')
 def test_export_intents_preview_the_world_and_open_the_selected_format(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()

@@ -684,6 +684,9 @@
           note(preview, 'Preview distortion', 'summary');
           const choice = projection.cloneNode(true);
           choice.id = 'preview-projection';
+          choice.setAttribute('aria-label', t('Preview distortion'));
+          choice.setAttribute('data-i18n-aria-label', 'Preview distortion');
+          choice.dataset.tip = t('Choose a supported map projection.');
           choice.disabled = false;
           const canvas = element('canvas');
           canvas.width = 400;
@@ -759,8 +762,13 @@
           note(question,'Sharpening adds visual detail. It does not change the saved simulation.');
           const image = node('active-map-img');
           const update = () => {
-            if (question.open) status.textContent = node('map-zoom-level')?.textContent + ' · ' +
-              (node('map-detail-status')?.innerText || t(image?.naturalWidth && image.complete ? 'Loaded' : 'Loading…'));
+            if (!question.open) return;
+            const detailStatus = node('map-detail-status');
+            const cached = doc.querySelector('.map-sharp-layer[data-cached="true"]');
+            const current = !detailStatus?.classList.contains('hidden') && detailStatus?.innerText;
+            status.textContent = [node('map-zoom-level')?.textContent,
+              current || t(image?.naturalWidth && image.complete ? 'Loaded' : 'Loading…'),
+              cached && t('Visible tiles cached')].filter(Boolean).join(' · ');
           };
           listen(question,'toggle',update);
           listen(image,'load',update);
@@ -1667,9 +1675,9 @@
         // nothing (editor.js updateEditsBadge says how many).
         listen(node('edit-terrain'), 'click', () => node('btn-open-sculptor')?.click());
         listen(node('edit-artwork'), 'click', () => {
-          const panel = node('render-art-direction-panel');
-          panel?.scrollIntoView({block:'nearest'});
-          panel?.querySelector('button,select')?.focus();
+          const artwork = node('render-task-artwork');
+          artwork?.click();
+          artwork?.focus();
         });
         const syncSculptReturn = count => {
           const review = node('btn-apply-resimulate');

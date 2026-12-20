@@ -302,7 +302,7 @@
           <label class="continent-export-field"><span>${escapeHtml(t('Size'))}</span>
             <select id="large-map-size">${options(SIZES, current.size || '4k')}</select></label>
           <label class="continent-export-field" id="large-map-custom-field" hidden><span>${escapeHtml(t('Pixels on the long side'))}</span>
-            <input type="number" id="large-map-custom" min="${MIN_PX}" max="${MAX_PX}" step="256" value="12000"></label>
+            <input type="number" id="large-map-custom" min="${MIN_PX}" max="${MAX_PX}" step="1" value="12000"></label>
           <label class="continent-export-field"><span>${escapeHtml(t('View'))}</span>
             <select id="large-map-view">${options(viewOptions, current.view)}</select></label>
           <label class="continent-export-field" id="large-map-season-field" hidden><span>${escapeHtml(t('Season'))}</span>

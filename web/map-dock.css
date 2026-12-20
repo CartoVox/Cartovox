@@ -913,6 +913,7 @@ body.flat-world-open #app #tab-studio #world-planet.is-folded { display: none; }
 
 @layer workspaces {
 #app .map-property-scale[role="button"] { cursor: pointer; }
+#app #tab-studio #map-layer-legend .map-property-scale span { line-height: 1.4; }
 #app .scale-facts {
   margin: auto; padding: var(--space-4); color: var(--dock-ink); background: var(--dock-bg-panel);
   border: 1px solid var(--dock-line-strong); max-width: 400px; max-height: 70vh; overflow: auto;

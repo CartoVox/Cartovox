@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+import re
 from playwright.sync_api import expect
 
 from clipped_text import format_rows, scan
@@ -74,6 +75,13 @@ def test_climate_question_lists_its_views_and_opens_one(atlas_page):
     expect(tasks).to_be_visible()
     # Everything is the default depth: the shortlist waits folded, one line.
     assert tasks.evaluate("el => el.open") is False
+    drawer = page.locator("#generated-map-library")
+    saved = drawer.evaluate("el => {el.scrollTop = 480; return el.scrollTop}")
+    assert saved > 0
+    page.locator("#map-tasks > summary").click()
+    expect(drawer).to_have_class(re.compile(r"choosing-layer"))
+    page.locator("#map-all-layers").click()
+    assert drawer.evaluate("el => el.scrollTop") == saved
     page.locator("#map-tasks > summary").click()
     questions = page.locator("#map-task-row [data-map-task]")
     # Only questions this world answers with a view it has are offered (the

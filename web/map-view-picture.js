@@ -509,11 +509,7 @@
     /* Draw the map as shown and save it; `grey` is the Export menu's
        Greyscale. Resolves to the file name, or throws with a reason an
        author can act on. */
-    async function save({ grey = false } = {}) {
-      const described = describe();
-      if (!described) throw new Error(t('Open a whole-world map of a saved world first.'));
-      const { view } = described;
-      const { url } = pictureAddress(view);
+    function visibleLayers(described) {
       const grid = extras()?.gridDrawing?.() || null;
       const overlays = shownOverlays();
       if (projection()?.isAtlasProjection?.(described.projection)) {
@@ -524,6 +520,39 @@
         }
       }
       const sketches = context.sketches?.();
+      return {grid, overlays, sketches};
+    }
+
+    function finishPicture(canvas, ctx, view, {grid, overlays, sketches}, grey) {
+      const plate = plateIn(canvas.width, canvas.height, view.geo_frame, context.geometry);
+      if (grid) paintGrid(ctx, grid, plate, win, gridInk());
+      for (const svg of overlays) paintOverlay(ctx, svg, plate, win, doc);
+      if (sketches) sketches(ctx, plate);
+      if (grey) greyscale(ctx, canvas.width, canvas.height);
+    }
+
+    // Preview the visible layers from the decoded map. The full-resolution
+    // export still obtains its own picture at the export scale.
+    function preview({grey = false} = {}) {
+      const described = describe();
+      const base = node('active-map-img');
+      if (!described || !base?.naturalWidth) return '';
+      const canvas = doc.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = Math.max(1, Math.round(canvas.width * base.naturalHeight / base.naturalWidth));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(base, 0, 0, canvas.width, canvas.height);
+      finishPicture(canvas, ctx, described.view, visibleLayers(described), grey);
+      return canvas.toDataURL();
+    }
+
+    async function save({ grey = false } = {}) {
+      const described = describe();
+      if (!described) throw new Error(t('Open a whole-world map of a saved world first.'));
+      const { view } = described;
+      const { url } = pictureAddress(view);
+      const layers = visibleLayers(described);
+      const { grid, overlays } = layers;
       if (overlays.length) await doc.fonts?.ready;
       const base = await picture(url);
       const canvas = doc.createElement('canvas');
@@ -532,11 +561,7 @@
       const ctx = canvas.getContext('2d', grey ? { willReadFrequently: true } : undefined);
       ctx.drawImage(base, 0, 0);
       base.close?.();
-      const plate = plateIn(canvas.width, canvas.height, view.geo_frame, context.geometry);
-      if (grid) paintGrid(ctx, grid, plate, win, gridInk());
-      for (const svg of overlays) paintOverlay(ctx, svg, plate, win, doc);
-      if (sketches) sketches(ctx, plate);
-      if (grey) greyscale(ctx, canvas.width, canvas.height);
+      finishPicture(canvas, ctx, view, layers, grey);
       const world = state.activeWorldData?.name
         || node('active-world-title')?.textContent?.trim() || state.activeWorldId;
       const name = fileName([world, view.title || view.id, described.name, described.turned,
@@ -557,7 +582,7 @@
       return { lines: read(lines, GRID_INK.lines), major: read(major, GRID_INK.major) };
     }
 
-    return Object.freeze({ describe, pictureAddress, save });
+    return Object.freeze({ describe, pictureAddress, save, preview });
   }
 
   return {

@@ -157,3 +157,59 @@ def test_cell_handoffs_and_sky_preview(atlas_page):
     hour.press("End")
     page.locator("#sky-time-reset").click()
     expect(hour).to_have_value("0")
+
+
+def test_print_handoffs_and_backup_retry(atlas_page):
+    page = _open(atlas_page, "light")
+    for target in ("vector-map", "large-map"):
+        page.locator("#btn-export-dropdown").click()
+        page.locator("#export-intent-poster").click()
+        page.select_option("#export-paper", "a3")
+        page.select_option("#export-orientation", "portrait")
+        page.select_option("#export-dpi", "150")
+        page.locator(f'[data-export-format="btn-dl-{target}"]').click()
+        if target == "vector-map":
+            expect(page.locator("#vector-map-page-unit")).to_have_value("mm")
+            expect(page.locator("#vector-map-page-width")).to_have_value("297")
+            expect(page.locator("#vector-map-page-height")).to_have_value("420")
+            page.locator("#btn-vector-map-close").click()
+        else:
+            pixels = page.locator("#large-map-custom")
+            expect(pixels).to_have_value("2480")
+            assert pixels.evaluate("input => input.validity.valid")
+            page.locator("[data-large-map-close]").click()
+
+    # A server-side message in place of the archive must not be downloaded.
+    pattern = "**/export/project_backup?*"
+    page.route(pattern, lambda route: route.fulfill(json={"error": "Test backup unavailable"}), times=1)
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#export-intent-backup").click()
+    page.locator('[data-export-format="btn-dl-project-backup"]').click()
+    notice = page.locator(".interaction-notice").filter(has_text="Test backup unavailable")
+    with page.expect_download(timeout=60000) as download:
+        notice.get_by_role("button", name="Retry").click()
+    expect(notice).to_have_count(0)
+    assert download.value.path().stat().st_size > 0
+
+
+def test_world_tool_actions_keep_artwork_separate(atlas_page):
+    page = _open(atlas_page, "dark")
+    atlas_page.open_world_tool("world-sketch-toggle")
+    sketch = page.locator("#world-sketch-tools")
+    sketch.locator("[data-sketch-opacity]").fill("55")
+    expect(page.locator("#world-sketch-overlay")).to_have_css("opacity", "0.55")
+    expect(sketch.locator("[data-sketch-export]")).not_to_be_checked()
+    sketch.locator("[data-sketch-close]").click()
+
+    atlas_page.open_world_tool("btn-trade-flows")
+    page.locator("#trade-flows-summary").get_by_role("button", name="Trade routes").click()
+    expect(page.locator("#trade-tab-routes")).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Escape")
+
+    atlas_page.open_world_tool("btn-open-render")
+    expect(page.locator("#render-studio")).to_contain_text("Artwork only")
+    page.locator("#edit-artwork").click()
+    expect(page.locator("#render-task-artwork")).to_have_attribute("aria-selected", "true")
+    page.locator("#edit-terrain").click()
+    expect(page.locator("#editor-toolbar")).to_be_visible()
+    expect(page.locator("#btn-open-sculptor")).to_have_attribute("aria-expanded", "true")

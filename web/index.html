@@ -11052,19 +11052,19 @@
               <h1 data-i18n="World Library">World Library</h1>
             </div>
             <div class="library-head-actions">
-              <button id="library-new-world" data-tip="Choose how to begin" type="button" class="btn btn-ghost btn-sm" aria-haspopup="dialog" aria-controls="library-chooser"><span aria-hidden="true">+</span> <span data-i18n="New world">New world</span></button>
+              <button id="library-new-world" data-i18n-attrs="data-tip" data-tip="Choose how to begin" type="button" class="btn btn-ghost btn-sm" aria-haspopup="dialog" aria-controls="library-chooser"><span aria-hidden="true">+</span> <span data-i18n="New world">New world</span></button>
               <button type="button" class="btn btn-ghost btn-sm" data-open-shared data-i18n="Open a shared file" data-i18n-attrs="title" title="Choose a .cvxshare file">Open a shared file</button>
               <button id="btn-open-project-trash" type="button" class="btn btn-ghost btn-sm" aria-controls="trash-section" data-i18n-attrs="title" title="Review deleted worlds and restore the ones you want to keep."><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="Trash">Trash<span id="library-trash-count"></span></span></button>
               <button id="btn-update-all-worlds" data-i18n-attrs="title" title="Review the update plan for all eligible worlds." type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds" hidden><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="Update all">Update all</span></button>
             </div>
             <!-- Below Continue when there is a world to continue (library.js). -->
             <div class="btn-row library-actions" id="library-actions">
-              <button type="button" class="btn btn-ghost" id="library-show-studios" data-tip="Open a studio to work on a map or scene." popovertarget="library-studios"><svg class="icon"><use href="#i-library"/></svg><span data-i18n="Studios">Studios</span> ▾</button>
+              <button type="button" class="btn btn-ghost" id="library-show-studios" data-i18n-attrs="data-tip" data-tip="Open a studio to work on a map or scene." popovertarget="library-studios"><svg class="icon"><use href="#i-library"/></svg><span data-i18n="Studios">Studios</span> ▾</button>
               <div id="library-studios" class="library-popover" popover></div>
               <a class="btn btn-ghost" href="/scene-studio.html" data-i18n-attrs="title" title="Set up a blank scene in feet or metres, or bring a map image of your own."><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene Studio">Scene Studio</span></a>
               <a class="btn btn-ghost" href="/city-builder.html" data-i18n-attrs="title" title="The city builder grows streets, plots and buildings on the town’s own ground, rivers and roads. Open the town from the map, or start a blank one."><svg class="icon" aria-hidden="true"><use href="#i-sc-settlement"/></svg><span data-i18n="City builder">City builder</span></a>
               <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop="" data-i18n-attrs="title" title="Choose a saved scene to start or resume a table."><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Tabletop">Tabletop</span></button>
-              <button type="button" class="btn btn-ghost" id="library-show-saved" data-tip="Browse saved work by type." popovertarget="library-saved"><svg class="icon"><use href="#i-folder"/></svg><span data-i18n="Saved work">Saved work</span> ▾</button>
+              <button type="button" class="btn btn-ghost" id="library-show-saved" data-i18n-attrs="data-tip" data-tip="Browse saved work by type." popovertarget="library-saved"><svg class="icon"><use href="#i-folder"/></svg><span data-i18n="Saved work">Saved work</span> ▾</button>
               <div id="library-saved" class="library-popover" popover>
                 <h2 data-i18n="Saved work">Saved work</h2>
               <button id="btn-open-gallery" type="button" class="btn btn-ghost" data-i18n-attrs="title" title="Browse pictures of maps from your saved worlds."><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg><span data-i18n="Map gallery">Map gallery</span><span id="library-gallery-count"></span></button>
@@ -15345,7 +15345,7 @@
       <button class="btn btn-ghost btn-sm" type="button" data-sketch-undo data-i18n="Undo">Undo</button>
       <button class="btn btn-ghost btn-sm" type="button" data-sketch-redo data-i18n="Redo">Redo</button>
       <label><span data-i18n="Overlay opacity">Overlay opacity</span>
-        <input type="range" data-sketch-opacity data-tip="Fade the sketch without changing the map underneath." value="100" min="5" max="100" step="5"></label>
+        <input type="range" data-sketch-opacity data-i18n-attrs="data-tip" data-tip="Fade the sketch without changing the map underneath." value="100" min="5" max="100" step="5"></label>
       <label><input type="checkbox" data-sketch-show checked data-i18n-attrs="title" title="Show or hide the marks you have drawn on this map."> <span data-i18n="Show sketches">Show sketches</span></label>
       <label><input type="checkbox" data-sketch-export data-i18n-attrs="title" title="Include your drawn marks when saving a map picture."> <span data-i18n="Include sketches in picture exports">Include sketches in picture exports</span></label>
       <button class="btn btn-ghost btn-sm" type="button" data-sketch-picture data-i18n="Download picture" data-i18n-attrs="title" title="Save a picture of this map with your chosen sketch settings.">Download picture</button>

@@ -34,7 +34,11 @@ def test_saved_maps_open_without_search_and_keep_parent_navigation(atlas_page, t
     child = create_map(page, 'River district', 600, parent['id'])
     atlas_page.reload()
     atlas_page.open_fixture_world()
+    page.locator('#btn-zoom-in').click()
+    extent = '() => [state.mapZoom, state.mapPan.x, state.mapPan.y]'
+    before = page.evaluate(extent)
     open_child_maps(page, tmp_path / 'child-map-tools.png')
+    expect(page.locator('#region-project-new')).to_have_text('Create from area')
     expect(page.locator('#region-project-heading')).to_have_text('River district')
     library = page.locator('#region-project-library')
     expect(library).to_be_visible()
@@ -51,6 +55,7 @@ def test_saved_maps_open_without_search_and_keep_parent_navigation(atlas_page, t
     expect(page.locator('#region-project-heading')).to_have_text('Western reach')
     page.locator('#region-project-breadcrumbs').get_by_role('button', name='World', exact=True).click()
     expect(page.locator('#tab-studio')).to_be_visible()
+    assert page.evaluate(extent) == before
     open_child_maps(page)
     library.get_by_role('button', name='District draft', exact=True).click()
     expect(page.locator('#region-project-scenes')).to_have_attribute('href', f'/scene-studio.html?world_id=world_professionalization&region_id={child["id"]}')

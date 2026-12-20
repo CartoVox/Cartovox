@@ -245,12 +245,26 @@
         all.hidden = tasks.hidden;
         all.setAttribute('aria-pressed', String(!next));
         if (next === questions) return;
-        scroll[Number(questions)] = library.scrollTop;
+        // Closing a native details can shorten the scroll range before its
+        // toggle event fires. The scroll handler already kept that position.
+        if (!questions) scroll[0] = library.scrollTop;
         questions = next;
         library.classList.toggle('choosing-layer', next);
         library.scrollTop = scroll[Number(next)];
       }
       if (all?.setAttribute && library && tasks) {
+        const search = node('map-discovery');
+        if (win.ResizeObserver && search) {
+          const observer = new win.ResizeObserver(() => {
+            const height = win.getComputedStyle(search).position === 'sticky' ? search.offsetHeight : 0;
+            library.style.setProperty('--discovery-height', height + 'px');
+          });
+          observer.observe(search);
+          listeners.push(() => observer.disconnect());
+        }
+        listen(library, 'scroll', () => {
+          if (questions && tasks.open) scroll[1] = library.scrollTop;
+        });
         listen(all, 'click', () => { tasks.open = false; syncMode(); });
         listen(tasks, 'toggle', syncMode);
         if (globalThis.MutationObserver) {
