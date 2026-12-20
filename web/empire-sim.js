@@ -1077,6 +1077,9 @@ function mapStyleLabel(style) {
 
 async function loadRegion(lat, lon, rx = null, ry = null) {
   const seq = ++state.loadSeq;
+  // Until init is posted, clicks would go to the previous region or no worker at all.
+  const starters = document.querySelectorAll('#btn-seed-cradles, [data-tool="capital"]');
+  for (const button of starters) button.disabled = true;
   state.mapStyleSeq++;
   state.mapImageCache.clear();
   state.center = { lat, lon, rx: rx ?? state.center.rx ?? 0.5, ry: ry ?? state.center.ry ?? 0.5 };
@@ -1092,7 +1095,14 @@ async function loadRegion(lat, lon, rx = null, ry = null) {
     ? uiText("Loading the whole map…")
     : uiText("Cutting out {span} km ({size}×{size} cells)…", { span: fmt(state.simSpanKm), size: simSize }));
   const url = buildRegionApiUrl(lat, lon, state.mapStyle);
-  const payload = await fetchJson(url);
+  let payload;
+  try {
+    payload = await fetchJson(url);
+  } catch (error) {
+    if (seq !== state.loadSeq) return;
+    if (state.sim) for (const button of starters) button.disabled = false;
+    throw error;
+  }
   if (seq !== state.loadSeq) return; // drop stale response if slider moved again
 
   resizeCanvas();
@@ -1170,6 +1180,7 @@ async function loadRegion(lat, lon, rx = null, ry = null) {
   renderInspector(null);
   updateTelemetry();
   if (state.explorer.open) renderExplorer();
+  for (const button of starters) button.disabled = false;
   setStatus(uiText("Ready: {span} km · {cell} km per cell · deposits: {count}. Drag to move, scroll to zoom.", {
     span: fmt(payload.span_km),
     cell: fmt(payload.cell_km, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),

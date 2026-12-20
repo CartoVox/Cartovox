@@ -28,6 +28,17 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     world = atlas_page.server.data_root / "worlds" / FIXTURE_ID
     before = _hashes(world)
 
+    regions = []
+    def loading(route):
+        try:
+            regions.append(route.request.frame.evaluate("""() => [
+                document.getElementById('btn-seed-cradles').disabled,
+                document.querySelector('[data-tool=capital]').disabled,
+            ]"""))
+        finally:
+            route.continue_()
+
+    page.route("**/empire-region?*", loading, times=1)
     area = page.locator("#map-viewport")
     box = area.bounding_box()
     page.mouse.click(round(box["x"] + box["width"] * .5), round(box["y"] + box["height"] * .5), button="right")
@@ -39,6 +50,7 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     frame.wait_for_function("(document.getElementById('status-line').textContent || '').startsWith('Ready')",
                             timeout=60000)
 
+    assert regions == [[True, True]]
     expect(frame.locator("#btn-play")).to_be_hidden()
     expect(frame.locator('[data-tool="rival"]')).to_be_hidden()
     expect(frame.locator("#sim-fps-readout")).to_be_hidden()
