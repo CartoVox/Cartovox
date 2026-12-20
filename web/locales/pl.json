@@ -29540,6 +29540,7 @@
     "The climate it grows in (leave blank for any)": "Klimat, w którym rośnie (zostaw puste dla dowolnego)",
     "The climate model's tropical convergence belt follows the sun and shifts farther over land. A seasonal model guide, not observed storm tracks.": "Tropikalny pas konwergencji modelu klimatu podąża za słońcem i przesuwa się dalej nad lądem. Sezonowa wskazówka modelu, a nie obserwowane tory burz.",
     "The climate of one particular continent isn't something CartoVox can aim at yet: its latitude decides it. A placed climate (“a cold north”) steers part of the land.": "CartoVox nie potrafi jeszcze celować w klimat konkretnego kontynentu: decyduje o nim szerokość geograficzna. Umieszczony klimat („zimna północ”) kieruje częścią lądu.",
+    "The climate settles faster by measuring one repeating storm cycle. Rain, rivers and lakes may shift slightly.": "Klimat stabilizuje się szybciej dzięki pomiarowi jednego powtarzającego się cyklu burz. Opady, rzeki i jeziora mogą się nieznacznie zmienić.",
     "The climate takes {km} km to go from the ring's to the other extreme.": "Klimat potrzebuje {km} km, by przejść od klimatu pierścienia do drugiej skrajności.",
     "The climate type is the main thing that decides the biome.": "Typ klimatu to główna rzecz, która decyduje o biomie.",
     "The climates, seasons and tree line move to the new rings; the ground stays as it is.": "Klimaty, pory roku i granica lasu przesuwają się do nowych pierścieni; teren zostaje bez zmian.",

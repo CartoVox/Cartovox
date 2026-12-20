@@ -159,3 +159,25 @@ def test_released_accounting_leaves_every_season_field_the_world_reads():
         assert {key: season[key] for key in SEASON_READ if key in season} == kept[name]
     assert climate._last_moisture_diagnostic is None
     assert not hasattr(climate, "_last_moisture_state")
+
+
+def test_settled_soil_solve_counts_one_whole_cycle_at_full_season_weight(first):
+    grid, cfg, elevation, land, cold = first
+    inputs = dict(warm_start=cold.moisture_states(),
+                  land_evaporation=soil_water.climate_evaporation(grid, cfg, cold, land))
+    fast = _solve(grid, cfg, elevation, land, **inputs)
+    with worker_limit(1):
+        full = Climate(grid, cfg, elevation, land, counted_steps=36).run(**inputs)
+    for name in fast.seasons:
+        solve = fast.seasons[name]["moisture_solve"][0]
+        reference = full.seasons[name]["moisture_solve"][0]
+        assert solve["counted_steps"] == 6
+        assert solve["steps"] == solve["settled_at_step"] + 6
+        assert solve["last_cycle_change"] < solve["settle_tolerance"]
+        assert solve["represented_steps"] == reference["counted_steps"] == 36
+        assert solve["steps"] <= reference["steps"] - 30
+        raw = fast.seasons[name]["precip_raw"]
+        previous = full.seasons[name]["precip_raw"]
+        assert abs(raw.sum() / previous.sum() - 1) < .01
+    assert np.corrcoef(fast.precip_annual[land], full.precip_annual[land])[0, 1] > .999
+    assert fast.moisture_provenance["closure_relative"] < 1e-8

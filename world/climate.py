@@ -1096,11 +1096,15 @@ UPWELLING_STABLE_C = 5.0
 #: settled when one full cycle of the storm wander changes its moisture by
 #: less than this share (area-weighted, summed over the planet); the column's
 #: moisture lives about nine days, so from dry air that takes some 100 steps.
-#: Once settled the forcing repeats every cycle, so the rain is counted over
-#: whole cycles, ``MOISTURE_AVERAGE_STEPS`` of them, and the solve stops.
+#: Once settled the forcing repeats every cycle. A soil-fed warm solve
+#: samples the next cycle at the weight of MOISTURE_AVERAGE_STEPS. The
+#: remaining solves measure the complete interval.
 #: ``moisture_iterations`` is the most steps a solve may take: one that has
 #: not settled by then counts its last ``MOISTURE_AVERAGE_STEPS``.
-MOISTURE_SETTLE_TOLERANCE = 3.0e-4
+MOISTURE_SETTLE_TOLERANCE = 1.0e-3
+#: Dry starts, windows and explicit sampling budgets use the original
+#: stricter test. A soil-fed solve starts from the first solve's air.
+MOISTURE_INITIAL_TOLERANCE = 3.0e-4
 MOISTURE_AVERAGE_STEPS = 36
 #: A warm-started solve (a build's final pass, a quick look's second, a local
 #: rebuild's window) starts from air that settled under an earlier forcing,
@@ -3887,6 +3891,16 @@ class Climate:
             return op
 
         cycle = len(wander) if wander else 1
+        # The final soil-fed solve approaches a periodic orbit. Once the
+        # column changes by less than one part in a thousand over a whole
+        # unaltered cycle, measure the following cycle once. Still measure
+        # the entire requested interval if convergence never arrives.
+        periodic = (_initial is not None and _land_evaporation is not None
+                    and crop is None and self.counted_steps is None
+                    and average_steps == MOISTURE_AVERAGE_STEPS
+                    and average_steps % cycle == 0)
+        tolerance = MOISTURE_SETTLE_TOLERANCE if periodic else MOISTURE_INITIAL_TOLERANCE
+        sample_steps = average_steps
         settle_by = iterations - average_steps
         counting_from = None
         settled_at = None
@@ -3922,6 +3936,7 @@ class Climate:
                 # here, starting from the moisture now in it. The tracers keep
                 # what they carry, so the attribution of that moisture stands.
                 counting_from = it
+                reference = reference_tracers = last_drift = None
                 precip[:] = 0.0
                 for field in (*source_precip.values(), evaporation_source,
                               evapotranspiration_source):
@@ -4064,8 +4079,10 @@ class Climate:
                 if reference is not None:
                     change = (total(np.abs(q - reference))
                               / max(total(q), 1e-30))
-                    if change < MOISTURE_SETTLE_TOLERANCE:
+                    if change < tolerance:
                         settled_at = steps
+                        if periodic:
+                            sample_steps = cycle
                     elif extrapolate:
                         ahead, last_drift = self._settle_ahead(
                             source_q, reference_tracers, q - reference,
@@ -4078,7 +4095,7 @@ class Climate:
                     reference_tracers = {key: value.copy()
                                          for key, value in source_q.items()}
             elif counting_from is not None:
-                if steps - counting_from > average_steps - cycle:
+                if steps - counting_from > sample_steps - cycle:
                     # The last whole cycle's air, averaged: what a window
                     # holds around itself, since the air at any one step
                     # carries that step's storm wander.
@@ -4088,10 +4105,21 @@ class Climate:
                         else:
                             cycle_air[key] = value.copy()
                     cycle_steps += 1
-                if steps - counting_from >= average_steps:
+                if steps - counting_from >= sample_steps:
                     break
 
         budget["final_storage"] = total(q)
+        if sample_steps != average_steps:
+            # Seasons can converge at different times. Integrate the
+            # representative cycle at the same weight as the original
+            # interval, including both ends of its storage ledger. The
+            # saved air itself is a cycle mean and is never multiplied.
+            repeats = average_steps // sample_steps
+            for field in (precip, *source_precip.values(), evaporation_source,
+                          evapotranspiration_source):
+                field *= repeats
+            for key in budget:
+                budget[key] *= repeats
         if crop is not None:
             # Back on the planet's grid: the window's cells from this solve,
             # the rest from what the boundary carries.
@@ -4142,6 +4170,8 @@ class Climate:
                 "step_limit": iterations,
                 "settled_at_step": settled_at,
                 "counted_steps": steps - (counting_from or 0),
+                "represented_steps": average_steps,
+                "settle_tolerance": tolerance,
                 "last_cycle_change": change,
                 "warm_start": _initial is not None,
                 "end_phase": (phase + steps) % cycle,
@@ -5398,7 +5428,9 @@ class Climate:
                 "scope": "budget and closure cover the window only; the saved world holds elsewhere",
             },
             "solver": {
-                "settle_tolerance": MOISTURE_SETTLE_TOLERANCE,
+                "settle_tolerance": max(record["settle_tolerance"]
+                                        for s in self.seasons.values()
+                                        for record in s["moisture_solve"]),
                 "counted_steps_limit": moisture_average_steps(cfg.moisture_iterations),
                 "seasons": {name: season["moisture_solve"]
                             for name, season in self.seasons.items()},
