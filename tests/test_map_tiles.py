@@ -1627,3 +1627,54 @@ def test_a_reopened_sculpted_world_relights_only_the_affected_window(world, monk
     cold = load()
     for key in cold.light:
         np.testing.assert_array_equal(updated.light[key], cold.light[key])
+
+
+def test_unsampled_relief_keeps_only_the_unedited_window(world, monkeypatch):
+    """An unchanged coast skips sampling. A changed river still gets fresh ink."""
+    directory = str(world)
+
+    def pair(col):
+        return tuple(map_tiles.render_tile(directory, 'relief', 3, col, 3,
+                                            geography=ink).read_bytes() for ink in (False, True))
+
+    west, east = pair(1), pair(8)
+    archive = world / 'world_data.npz'
+    with np.load(archive, allow_pickle=False) as held:
+        fields = dict(held.items())
+    fields['elevation'][19:22, 7:10] += 300
+    np.savez_compressed(archive, **fields)
+    draw = map_tiles._draw
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(args[2]['x'])
+        return draw(*args, **kwargs)
+
+    monkeypatch.setattr(map_tiles, '_draw', counted)
+    assert pair(8) == east
+    assert not calls
+    assert pair(1) != west
+    assert calls == [map_tiles.TILE_SIZE]
+
+    pair(0)
+    # The next revision changes a neighbouring column across the seam.
+    # The halo must invalidate the edge but spare the opposite hemisphere.
+    calls.clear()
+    fields['canopy'][20, -1] = .5
+    np.savez_compressed(archive, **fields)
+
+    def new_river(paths, *_args):
+        paths.append({'kind': 'rivers', 'd': 'M5,5 L10,10'})
+
+    monkeypatch.setattr(map_tiles, 'river_paths', new_river)
+    image, ink = pair(8)
+    assert image == east[0]
+    assert json.loads(ink)['paths'][-1]['d'] == 'M5,5 L10,10'
+    assert not calls
+    changed = pair(0)
+    assert calls == [0]
+    # A cold render of that revision must agree down to the encoded bytes.
+    import shutil
+    shutil.rmtree(world / '.map-tiles')
+    assert pair(0) == changed
+    assert pair(8) == (image, ink)

@@ -31,6 +31,7 @@ from .map_appearance import SHELF_BREAK_M
 from .windows_safe import replace_file
 
 TILE_SIZE = 512
+TILE_HALO = 8
 #: Deep enough that a tile pixel is no larger than a Retina screen pixel at
 #: the map's deepest zoom (web/map-town-plans.js: two metres a pixel on an
 #: Earth-sized world is level 16 at a pixel ratio of 2). Past level 6 the
@@ -2061,15 +2062,32 @@ def river_paths(paths, source, bounds, projection, river_colour):
                           "width": weight, "kind": "rivers"})
 
 
+def _relief_river_colour(look):
+    from .map_appearance import ramp, ramp_stops, tint_steps, band_fill, band_ramp_stops
+    style = look["map_style"]
+    palette = look.get("planet_palette", planet_palette.EARTH)
+    water = ramp(np.array(-600 if style == "graphical" else -200), ramp_stops(style)[1])
+    if tint_steps(style):
+        water = band_fill(np.array([-1500.0]), band_ramp_stops(style)[1])[0]
+    river_colour = "#468fcc" if style == "classic" else "#{:02x}{:02x}{:02x}".format(*np.clip(water, 0, 255).astype(int))
+    if style == "satellite":
+        from .satellite import RIVER
+        river_colour = "#{:02x}{:02x}{:02x}".format(*RIVER[:3])
+    if palette != planet_palette.EARTH:
+        from PIL import ImageColor
+        river_colour = "#{:02x}{:02x}{:02x}".format(
+            *planet_palette.water_ink(ImageColor.getrgb(river_colour), palette))
+    return river_colour
+
+
 def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     from .render_studio import sample_continuous, sample_categorical, sample_mask
     from .render import render_relief
     from .sphere import Grid
     from .presentation import load_presentation
-    from .map_appearance import ramp, ramp_stops, tint_steps, band_fill, band_ramp_stops
 
     kept_png = None
-    halo = 8
+    halo = TILE_HALO
     size = (TILE_SIZE + halo * 2,) * 2
     scale = bounds["width"] / source.columns
     box = ((bounds["x"] - halo) / scale, (bounds["y"] - halo) / scale,
@@ -2373,13 +2391,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
             if not atlas_look:
                 image = _lit(image, source, grid, continuous, land, shown_lakes > 0, shallows,
                              ice=ice, directional=not satellite_look, light=light)
-        water = ramp(np.array(-600 if style == "graphical" else -200), ramp_stops(style)[1])
-        if tint_steps(style):
-            water = band_fill(np.array([-1500.0]), band_ramp_stops(style)[1])[0]
-        river_colour = "#468fcc" if style == "classic" else "#{:02x}{:02x}{:02x}".format(*np.clip(water, 0, 255).astype(int))
-        if satellite_look:
-            from .satellite import RIVER
-            river_colour = "#{:02x}{:02x}{:02x}".format(*RIVER[:3])
+        river_colour = _relief_river_colour(look)
     elif view in _tile_views.VIEWS:
         rgb = _tile_views.paint(source, view, options, {
             "z": z, "land": land, "grid": grid, "sx": sx, "sy": sy, "scale": scale,
@@ -2425,7 +2437,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         image = _lit(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB"),
                      source, grid, continuous, land, lake, shallows)
         river_colour = "#468fcc"
-    if palette != planet_palette.EARTH and view in {"relief", "biomes", "natural_colour"}:
+    if palette != planet_palette.EARTH and view in {"biomes", "natural_colour"}:
         from PIL import ImageColor
         river_colour = "#{:02x}{:02x}{:02x}".format(
             *planet_palette.water_ink(ImageColor.getrgb(river_colour), palette))
@@ -2789,12 +2801,111 @@ def warm_source(world_dir: str, levels=()) -> None:
         _runs_at(source, TILE_SIZE * 2 ** (int(level) + 1))
 
 
+def _relief_window(source, bounds, options):
+    """Fingerprint the cells reaching a tile *before* resampling any pixels.
+
+    Compare the finished fields, not the brush bounds. A river can change
+    sea-floor canyons, for instance, and a changed summit can shade its
+    neighbours. Other projections, measured and authored coasts and looks
+    with separate samplers use the later, sampled-pixel check in _draw.
+    """
+    from .map_appearance import coast_ripples
+    from .presentation import load_presentation
+    from .publication_reuse import fingerprint
+    from .render_cache import app_revision
+
+    if (options['projection'] != 'equirectangular' or source.walls is not None
+            or source.earth_coast is not None or source.observed_lake_bits is not None
+            or source.drawn_shapes):
+        return None
+    look = load_presentation(source.world_dir)
+    if look['map_style'] in ('satellite', 'shaded_atlas'):
+        return None
+    scale = bounds['width'] / source.columns
+    lines = coast_ripples(look['shallows'])
+    # Include the ripple overdraw, the bicubic downsampling support (two
+    # output pixels) and eight cells for warped class, sign and floor reads.
+    pad = TILE_HALO + (ripple_reach(lines) if lines else 0) + 2
+    def extent(axis):
+        start = bounds[axis]
+        return (math.floor((start - pad) / scale) - 8,
+                math.ceil((start + TILE_SIZE + pad) / scale) + 8)
+
+    left, right = extent('x')
+    top, bottom = extent('y')
+    # At distant zooms hashing many native cells costs more than sampling.
+    if (right - left) * (bottom - top) > TILE_SIZE ** 2:
+        return None
+    rows = slice(max(0, top), min(bottom, source.rows))
+    columns = np.arange(left, right) % source.columns
+
+    def window(field):
+        return None if field is None else np.take(field[rows], columns, axis=1)
+
+    floor = source.sea_detail
+    canyons = []
+    for canyon in floor.canyons:
+        x0, y0, x1, y1 = canyon['box']
+        if y1 >= top and y0 <= bottom and any(
+                x1 + shift >= left and x0 + shift <= right
+                for shift in (-source.columns, 0, source.columns)):
+            canyons.append((canyon['points'], canyon['width'], canyon['box']))
+    fields = (source.land_side, source.sea_side, source.coast_sign, source.shelf_reach,
+              source.saved_lake_sign, source.lake_sign, source.lake, source.below_datum_sign,
+              source.salt_pan, source.displayed.salt_pan, source.fan, source.ground_surface,
+              source.ice_thickness, source.frozen_sea, source.biome_id, source.canopy,
+              source.light['ambient'], source.light['valley'], *source.land_envelope,
+              floor.low, floor.high, floor.fall_x, floor.fall_y, floor.ridge, floor.igneous)
+    return fingerprint(('native-v1', VERSION, app_revision(), PIL_VERSION, np.__version__,
+                        bounds, options, source.columns, source.rows, source.radius_km,
+                        replace(source.cfg, out_dir=''), look['map_style'], look['shallows'],
+                        look.get('planet_palette'), canyons, [window(f) for f in fields]))
+
+
+def _kept_relief(receipt, png_path, key, source, bounds, options):
+    """Keep the land and coast together. Rivers cross windows, so always
+    read the new courses, even over entirely unchanged ground."""
+    try:
+        if receipt.is_symlink() or receipt.stat().st_size > 1024:
+            return None
+        saved = json.loads(receipt.read_bytes())
+        if saved.get('window') != key or not saved.get('footprint'):
+            return None
+        body = _verified_raster(saved, png_path, saved['footprint'])
+        if body is None:
+            return None
+        name = png_path.name.split('-', 1)[1]
+        ink = png_path.with_name(saved['revision'] + '-' + name).with_suffix('.json')
+        if ink.is_symlink() or ink.stat().st_size > 4 * 1024**2:
+            return None
+        data = ink.read_bytes()
+        if hashlib.sha256(data).hexdigest() != saved.get('geography'):
+            return None
+        geography = json.loads(data)
+        paths = [p for p in geography['paths'] if p['kind'] != 'rivers']
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        return None
+    if options['rivers']:
+        from .presentation import load_presentation
+        look = load_presentation(source.world_dir)
+        river_paths(paths, source, bounds, options['projection'], _relief_river_colour(look))
+    geography['paths'] = paths
+    return body, geography, saved['footprint']
+
+
 def _read_relief_raster(receipt, png_path, key):
     """Read the previous revision's picture only after verifying its bytes."""
     try:
         if receipt.is_symlink() or receipt.stat().st_size > 1024:
             return None
         saved = json.loads(receipt.read_bytes())
+        return _verified_raster(saved, png_path, key)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _verified_raster(saved, png_path, key):
+    try:
         stamp = saved.get("revision")
         if (saved.get("footprint") != key or not isinstance(stamp, str)
                 or len(stamp) != 24 or any(char not in "0123456789abcdef" for char in stamp)):
@@ -2824,7 +2935,7 @@ def _publish_tile_file(cache_dir, path, body):
 
 def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, json_path):
     receipt = cache_dir / (png_path.name.split("-", 1)[1] + ".footprint")
-    footprint = None
+    footprint = window = None
 
     def reuse_raster(key):
         nonlocal footprint
@@ -2853,7 +2964,12 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
                 from .flat_relief_tiles import draw
                 png, vectors = draw(source, bounds)
             elif view == "relief":
-                png, vectors = _draw(source, view, bounds, options, reuse_raster=reuse_raster)
+                window = _relief_window(source, bounds, options)
+                kept = window and _kept_relief(receipt, png_path, window, source, bounds, options)
+                if kept is None:
+                    png, vectors = _draw(source, view, bounds, options, reuse_raster=reuse_raster)
+                else:
+                    png, vectors, footprint = kept
             else:
                 png, vectors = _draw(source, view, bounds, options)
     if revision(world_dir, view) != stamp:
@@ -2865,9 +2981,11 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
                 del _SOURCES[key]
         raise TileChangedWhileDrawing("The world changed while the tile was drawing.")
     _publish_tile_file(cache_dir, png_path, png)
-    _publish_tile_file(cache_dir, json_path, json.dumps(vectors).encode())
+    ink = json.dumps(vectors).encode()
+    _publish_tile_file(cache_dir, json_path, ink)
     if footprint is not None:
-        row = {"revision": stamp, "footprint": footprint, "sha256": hashlib.sha256(png).hexdigest()}
+        row = {"revision": stamp, "footprint": footprint, "sha256": hashlib.sha256(png).hexdigest(),
+               "window": window, "geography": hashlib.sha256(ink).hexdigest()}
         try:
             _publish_tile_file(cache_dir, receipt, json.dumps(row).encode())
         except OSError:
