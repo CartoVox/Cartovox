@@ -1159,7 +1159,7 @@ export function eraStats(header){
 /* ---- keyboard ----------------------------------------------------------- */
 
 /** Tool shortcuts. Single letters, never with a modifier, never while typing in a field. */
-export const TOOL_KEYS={v:'select',d:'district',f:'fill',a:'arterial',w:'walls',p:'plaza',l:'landmark',t:'terrain'};
+export const TOOL_KEYS={v:'select',d:'district',f:'fill',a:'arterial',w:'walls',p:'plaza',l:'landmark',t:'terrain',k:'lake',r:'river',m:'measure'};
 
 /**
  * What a key press asks the builder for, or null. {kind: 'tool', tool} | {kind: 'undo'} |

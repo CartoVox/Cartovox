@@ -41,12 +41,15 @@ import {CITY_STYLES,CITY_STYLE_IDS,CITY_CULTURES,architecture} from './cartovox-
 import {cityLayers} from './city-layers-panel.js';
 import {resolveEras} from './cartovox-city-footprint.js';
 import {cityOverview} from './city-minimap.js';
-import {CityOverlay,vertexEdit,authorCommands} from './city-tools-overlay.js';
+import {CityOverlay,vertexEdit,authorCommands,transformRing,transformIntent} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
 import {createArterialTool} from './city-tools-arterial.js';
 import {createWallsTool} from './city-tools-walls.js';
 import {createPlazaTool,createLandmarkTool} from './city-tools-place.js';
 import {createTerrainTool} from './city-tools-terrain.js';
+import {createLakeTool,createRiverTool} from './city-tools-water.js';
+import {createMeasureTool} from './city-tools-measure.js';
+import {createObjectPanel} from './city-object-panel.js';
 import {purposeOf} from './city-purposes.js';
 import {followPremises,useColumns} from './cartovox-city-premises.js';
 import {boundServices} from './city-services.js';
@@ -429,7 +432,8 @@ function gazetteerAddress(id){
 
 const nameOf=id=>editor.doc?.names?.names?.[id]||'';
 const overlay=new CityOverlay(node('city-view'),{view,editor,featureShape,chunkOf,nameOf,ground:groundField,outline:()=>settings.districtMode==='outline'});
-Object.assign(view.input.adapter.commands,authorCommands({editor,view,run:runCommand,nextId,t}));
+const author=authorCommands({editor,view,run:runCommand,nextId,t});
+Object.assign(view.input.adapter.commands,author);
 view.input.adapter.selectionBox=()=>{
  const layer=overlay.layers.selection;
  if(!layer.childElementCount)return null;
@@ -465,6 +469,9 @@ const tools={
  plaza:createPlazaTool(toolContext),
  landmark:createLandmarkTool(toolContext),
  terrain:createTerrainTool(toolContext),
+ lake:createLakeTool(toolContext),
+ river:createRiverTool(toolContext),
+ measure:createMeasureTool(toolContext),
  plot:createPlotTool({...toolContext,lotAt,done:id=>{setTool('select');if(id&&featureShape(id))editor.select({kind:'feature',id});}}),
 };
 /* A plot edit that needs the map (a line to split along, the plot to join, an outline to
@@ -475,7 +482,7 @@ function plotMode(options){
  setTool('plot');
  overlay.drawDraft();
 }
-const TOOL_NAMES={select:()=>t('Select'),district:()=>t('Districts'),arterial:()=>t('Arterials'),walls:()=>t('Walls'),plaza:()=>t('Squares|town'),landmark:()=>t('Landmarks'),terrain:()=>t('Terrain'),plot:()=>t('Plot')};
+const TOOL_NAMES={select:()=>t('Select'),district:()=>t('Districts'),arterial:()=>t('Arterials'),walls:()=>t('Walls'),plaza:()=>t('Squares|town'),landmark:()=>t('Landmarks'),terrain:()=>t('Terrain'),lake:()=>t('Lake'),river:()=>t('River'),measure:()=>t('Measure'),plot:()=>t('Plot')};
 const TOOL_HINTS={
  select:()=>t('Click anything to inspect it, drawn water and ground too. Drag a square, a landmark, a selected point or selected ground to move it.'),
 };
@@ -483,7 +490,10 @@ const TOOL_HINTS={
 function setTool(id){
  if(!tools[id]&&id!=='select')return;
  tools[editor.tool]?.cancel?.();
+ tools[editor.tool]?.deactivate?.();
  editor.setTool(id);
+ tools[id]?.activate?.();
+ node('city-measure-toggle')?.setAttribute('aria-pressed',String(id==='measure'));
  if(state.doc){
   showSettings(false);
   activateTab(node(id==='select'?'city-tab-inspect':'city-tab-tool'),id!=='select');
@@ -606,6 +616,8 @@ function placeCandidates(){
 }
 const inspector=createInspector(node('city-inspector'),{...toolContext,state,save,regenerate:regenerateDistrict,featureDetails,groundAt,names:()=>editor.doc?.names?.names,
  stepInside:id=>panels.stepInside(id),streetMap:id=>panels.streetMap(id),featureShape,plotMode,placeCandidates});
+// Selected water's own panel, over the map beside the tools.
+createObjectPanel(document.querySelector('.city-stage'),{...toolContext,nameOf,commands:()=>author,canPaste:()=>author.canPaste()});
 const eras=createEraStrip(node('city-eras'),toolContext);
 const panels=createPanels({...toolContext,state,status,work,save,featureShape,renderEras:()=>eras.render()});
 const underground=createUnderground({...toolContext,state,status,work,chunkOf,panels,run:(command,label)=>runCommand(command,label)});
@@ -700,10 +712,40 @@ overlay.addEventListener('choose',({detail:{pick,point}})=>{
  editor.select({kind:pick.slice(0,at),id:pick.slice(at+1),point});
 });
 overlay.addEventListener('moving',({detail:{target,from,to}})=>overlay.showMove(target,to,from));
+/* Where a place lands when dragged by (dx, dy): a point, a shape, a line or a hill. */
+function movedPlace(collection,item,dx,dy){
+ if(collection==='terrainEdits')return movedTerrainEdit(item,dx,dy);
+ if(collection==='plazas'||collection==='landmarks')return {point:[Math.round((item.point[0]+dx)*10)/10,Math.round((item.point[1]+dy)*10)/10]};
+ if(collection==='districts'&&Array.isArray(item?.polygon))return transformIntent(item,dx,dy);
+ return null;
+}
+// Alt+drag: a copy of the place where it was dropped; the place itself stays.
+overlay.addEventListener('copied',({detail:{target,from,to}})=>{
+ const at=target.pick.indexOf(':'),collection=target.pick.slice(0,at),id=target.pick.slice(at+1);
+ const item=fullIntent(editor.doc.header.intent)[collection]?.find(x=>x.id===id);
+ const changes=item&&movedPlace(collection,item,to[0]-from[0],to[1]-from[1]);
+ if(changes)author.copyTo(collection,item,changes);
+ else overlay.draw();
+});
 overlay.addEventListener('moved',({detail:{target,from,to}})=>{
  const rounded=[Math.round(to[0]*10)/10,Math.round(to[1]*10)/10];
+ if(target.handle?.startsWith('xform|')){
+  // A lake's frame dragged: resized from a corner, stretched from a side, or turned.
+  const [,id,mode]=target.handle.split('|');
+  const item=fullIntent(editor.doc.header.intent).terrainEdits.find(x=>x.id===id);
+  if(!item?.polygon){overlay.draw();return;}
+  runCommand({type:'intent.set',collection:'terrainEdits',id,changes:{polygon:transformRing(item.polygon,mode,to)}},
+   mode==='rotate'?t('Turn a lake'):mode.length===2?t('Resize a lake'):t('Stretch a lake')).then(result=>{if(!result)overlay.draw();});
+  return;
+ }
  if(target.pick){
   const at=target.pick.indexOf(':'),collection=target.pick.slice(0,at),id=target.pick.slice(at+1);
+  if(collection==='districts'){
+   const item=fullIntent(editor.doc.header.intent).districts.find(x=>x.id===id),changes=movedPlace(collection,item,to[0]-from[0],to[1]-from[1]);
+   if(changes)runCommand({type:'intent.set',collection,id,changes},t('Move a district'));
+   else overlay.draw();
+   return;
+  }
   if(collection==='terrainEdits'){
    // The whole edit moves by the drag: a shape, a line, a hill, a flood's point.
    const changes=movedTerrainEdit(fullIntent(editor.doc.header.intent).terrainEdits.find(x=>x.id===id),to[0]-from[0],to[1]-from[1]);
@@ -774,6 +816,7 @@ function controls(){
  node('city-sketch').disabled=busy;
  node('city-open').disabled=busy||!node('city-saved').value;
  node('city-fit').disabled=!open;
+ node('city-measure-toggle').disabled=!open;
  node('city-undo').disabled=busy||!history.canUndo;
  node('city-redo').disabled=busy||!history.canRedo;
  node('city-generate').setAttribute('aria-busy',String(busy));
@@ -1993,6 +2036,8 @@ node('city-saved').addEventListener('change',controls);
 node('city-zoom-in').addEventListener('click',()=>view.zoomBy(1.5));
 node('city-zoom-out').addEventListener('click',()=>view.zoomBy(1/1.5));
 node('city-fit').addEventListener('click',()=>view.fit());
+node('city-measure-toggle').addEventListener('click',()=>setTool(editor.tool==='measure'?'select':'measure'));
+node('city-measure-close').addEventListener('click',()=>setTool('select'));
 node('city-undo').addEventListener('click',undo);
 node('city-redo').addEventListener('click',redo);
 for(const button of document.querySelectorAll('[data-tool]'))button.addEventListener('click',()=>setTool(button.dataset.tool));

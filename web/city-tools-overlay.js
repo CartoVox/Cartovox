@@ -16,6 +16,7 @@
  */
 import {DISTRICT_TYPE,ROAD_CLASS,LANDMARK_KIND,TERRAIN_OP,fullIntent,featureLocks,districtRing,insideRing,nearestOnLine,movedTerrainEdit} from './city-editor.js';
 import {wallOverWater} from './cartovox-city-art-works.js';
+import {LIQUID_INKS} from './cartovox-city-art-ground.js';
 import {openKeyholes} from './cartovox-city-terrain-edit.js';
 
 import {intentSquareRing} from './cartovox-city-squares.js';
@@ -138,7 +139,7 @@ export function snapVertex(p,previous,reach,targets){
 }
 
 const indexed=new WeakMap(),freePoints=new WeakSet();
-function* snapTargets(overlay,p,r,skip){
+export function* snapTargets(overlay,p,r,skip){
  const {header}=overlay.editor.doc;
  for(const wall of header.plan.walls||[])if(wall.id!==skip)yield {kind:'wall',points:wall.ring,closed:true};
  for(const wall of header.intent?.walls||[])if(wall.id!==skip&&Array.isArray(wall.circuit))yield {kind:'wall',points:wall.circuit,closed:true};
@@ -344,7 +345,7 @@ export class CityOverlay extends EventTarget{
   }
   if(!op)return;
   if(edit.polygon){
-   const colour=edit.op==='water'?INK.water:edit.op==='flatten'?INK.hill:INK.land;
+   const colour=edit.op==='water'?(LIQUID_INKS[edit.liquid]?.deep||INK.water):edit.op==='flatten'?INK.hill:INK.land;
    el('path',{d:pathOf(edit.polygon,true),class:`city-ov-terrain is-${edit.op}`,fill:colour,stroke:colour,'data-pick':pick},layer);
   }else if(edit.line){
    const d=pathOf(edit.line,false);
@@ -403,9 +404,14 @@ export class CityOverlay extends EventTarget{
    return;
   }
   const ring=item.polygon||item.points||item.line||(Array.isArray(item.circuit)?item.circuit:null);
+  // Drawn water's frame: resize from a corner, stretch from a side, turn from the knob.
+  const framed=sel.kind==='terrainEdits'&&item.op==='water'&&Array.isArray(item.polygon);
+  if(framed)this._frame(item);
   if(ring){
    const closed=sel.kind!=='arterials'&&!(sel.kind==='terrainEdits'&&item.line);
    outline(ring,closed);
+   // A painted shore has too many points to hold one by one: its frame reshapes it.
+   if(framed&&ring.length>24)return;
    // Handles: drag one to move that point.
    ring.forEach((p,i)=>{
     const g=this._marker(p,'city-ov-handle',layer);
@@ -435,6 +441,21 @@ export class CityOverlay extends EventTarget{
   }else if(item.centre)el('circle',{cx:item.centre[0],cy:item.centre[1],r:item.radius||0,class:'city-ov-body'+moves,'data-pick':pick},layer);
  }
 
+ /* The frame round selected water: eight resize grips and a turning knob above it. */
+ _frame(item){
+  const layer=this.layers.selection,[x0,y0,x1,y1]=ringBox(item.polygon),mx=(x0+x1)/2,my=(y0+y1)/2;
+  el('path',{d:pathOf([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],true),class:'city-ov-frame',stroke:INK.select,fill:'none'},layer);
+  const knob=[mx,y0-28*this.view.mpp];
+  el('path',{d:pathOf([[mx,y0],knob],false),class:'city-ov-frame',stroke:INK.select},layer);
+  const grips={nw:[x0,y0],n:[mx,y0],ne:[x1,y0],e:[x1,my],se:[x1,y1],s:[mx,y1],sw:[x0,y1],w:[x0,my],rotate:knob};
+  for(const [mode,p] of Object.entries(grips)){
+   const g=this._marker(p,`city-ov-handle city-ov-grip is-${mode}`,layer);
+   g.setAttribute('data-handle',`xform|${item.id}|${mode}`);
+   if(mode==='rotate')el('circle',{r:6},g);
+   else el('rect',{x:-5,y:-5,width:10,height:10},g);
+  }
+ }
+
  _marker(point,cls,parent){
   const g=el('g',{class:cls},parent);
   this.markers.push([g,point]);
@@ -460,7 +481,9 @@ export class CityOverlay extends EventTarget{
    g.setAttribute('transform',`translate(${draft.mark[0]} ${draft.mark[1]}) scale(${this.view.mpp})`);
    el('circle',{r:9},g);
   }
-  const pts=draft.hover?[...draft.points,draft.hover]:draft.points;
+  // The Measure tool's line: along the streets and walls its points hold to.
+  if(draft.line?.length>1)el('path',{d:pathOf(draft.line,false),class:'city-ov-measure',stroke:INK.draft,fill:'none'},layer);
+  const pts=draft.line?[]:draft.hover?[...draft.points,draft.hover]:draft.points;
   if(pts.length>1)el('path',{d:pathOf(pts,draft.closed&&pts.length>2),class:'city-ov-draft',stroke:INK.draft,fill:draft.closed?INK.draft:'none','fill-opacity':draft.closed?.12:0,'stroke-width':draft.width||null},layer);
   for(const p of draft.points){
    const g=el('g',{class:'city-ov-handle'},layer);
@@ -508,7 +531,9 @@ export class CityOverlay extends EventTarget{
    if(!this.tool&&!handle&&!pick)return;
    event.preventDefault();
    svg.setPointerCapture(event.pointerId);
-   this.drag={id:event.pointerId,sx,sy,lastX:sx,lastY:sy,moved:0,start:p,handle,pick,tool:!!this.tool};
+   // A tool that keeps the selection in hand (the Lake and River tools) lets its handles
+   // and its body be dragged as the Select tool does. Alt makes the drag a copy.
+   this.drag={id:event.pointerId,sx,sy,lastX:sx,lastY:sy,moved:0,start:p,handle,pick,tool:!!this.tool&&!(this.tool.movesSelection&&(handle||pick&&this._movable(pick))),alt:event.altKey};
    if(this.tool&&this.tool.dragDraws?.(event))this.drag.drawing=this.tool.dragStart(p)!==false;
   });
   svg.addEventListener('pointermove',event=>{
@@ -535,13 +560,16 @@ export class CityOverlay extends EventTarget{
    this.drag=null;
    const {sx,sy}=this._point(event),p=this.view.toFrame(sx,sy);
    if(event.type==='pointercancel'){if(drag.drawing)this.tool.dragCancel?.();this.draw();return;}
+   // A press that never moved is a click, to a tool that paints by dragging and places by clicking.
+   if(drag.drawing&&drag.moved<=TAP_PX&&this.tool.tapsWhenStill){this.tool.dragCancel?.();this.tool.tap(p,event);this.drawDraft();return;}
    if(drag.drawing){this.tool.dragEnd(p);this.drawDraft();return;}
    if(drag.moving){
-    this.dispatchEvent(new CustomEvent('moved',{detail:{target:drag.handle?{handle:drag.handle}:{pick:drag.pick},from:drag.start,to:drag.handle?this._snap(p,event,drag.handle):p}}));
+    const copy=drag.alt&&!drag.handle;
+    this.dispatchEvent(new CustomEvent(copy?'copied':'moved',{detail:{target:drag.handle?{handle:drag.handle}:{pick:drag.pick},from:drag.start,to:drag.handle?this._snap(p,event,drag.handle):p}}));
     return;
    }
    if(drag.moved>TAP_PX)return;
-   if(this.tool){this.tool.tap(this._snap(p,event),event);this.drawDraft();return;}
+   if(this.tool&&drag.tool){this.tool.tap(this._snap(p,event),event);this.drawDraft();return;}
    if(drag.pick)this.dispatchEvent(new CustomEvent('choose',{detail:{pick:drag.pick,point:p}}));
   };
   svg.addEventListener('pointerup',end);
@@ -550,15 +578,25 @@ export class CityOverlay extends EventTarget{
  }
  _movable(pick){
   if(/^(plazas|landmarks):/.test(pick))return true;
-  // A terrain edit moves once it is selected: a drag across unselected water pans.
+  // A terrain edit moves once it is selected: a drag across unselected water pans. So
+  // does a district the author painted.
   const sel=this.editor.selection;
+  if(sel?.kind==='districts'&&pick===`districts:${sel.id}`)return Array.isArray(this.editor.selected()?.polygon);
   return sel?.kind==='terrainEdits'&&pick===`terrainEdits:${sel.id}`&&!!movedTerrainEdit(this.editor.selected(),0,0);
  }
 
  /** Move a dragged marker on screen before the move is kept (no command yet). */
  showMove(target,to,from=null){
   // A selected terrain edit moves whole: its outline, its handles and its ground.
-  if(target.pick?.startsWith('terrainEdits:')&&from){
+  if(target.handle?.startsWith('xform|')&&from){
+   const [,id,mode]=target.handle.split('|'),item=this.editor.selected();
+   if(!item?.polygon||item.id!==id)return;
+   const ring=transformRing(item.polygon,mode,to);
+   for(const path of this.layers.selection.querySelectorAll('.city-ov-selected,.city-ov-body'))path.setAttribute('d',pathOf(ring,true));
+   for(const g of this.layers.selection.querySelectorAll('[data-handle^="xform|"]'))g.style.visibility='hidden';
+   return;
+  }
+  if((target.pick?.startsWith('terrainEdits:')||target.pick?.startsWith('districts:'))&&from){
    this.layers.selection.setAttribute('transform',`translate(${to[0]-from[0]} ${to[1]-from[1]})`);
    return;
   }
@@ -761,12 +799,13 @@ export const ui={
 // A point landmark has no orientation, and a round square has no corners.
 export function transformIntent(item, dx, dy, degrees=0){
  const rad=degrees*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
- const key=item.polygon?'polygon':item.points?'points':'circuit';
+ const key=item.polygon?'polygon':item.points?'points':item.line?'line':'circuit';
  const points=item[key];
- const [cx,cy]=item.point||centroid(points);
+ const [cx,cy]=item.point||item.centre||centroid(points);
  const round=n=>Math.round(n*100)/100;
  const move=([x,y])=>[round(cx+dx+(x-cx)*c-(y-cy)*s),round(cy+dy+(x-cx)*s+(y-cy)*c)];
  if(item.point)return {point:move(item.point),...(degrees?{angle:(item.angle||0)+rad}:{})};
+ if(item.centre&&!points)return {centre:move(item.centre)};
  return {[key]:points.map(move),...(Array.isArray(item.gates)?{gates:item.gates.map(move)}:{})};
 }
 
@@ -774,8 +813,11 @@ export function authorCommands({editor,view,run,nextId,t}){
  let clipboard=null,pastes=0;
  function authored(){
   const kind=editor.selection?.kind,item=editor.selected();
-  if(!item||!['districts','plazas','arterials','walls','landmarks'].includes(kind))return null;
+  if(!item||!['districts','plazas','arterials','walls','landmarks','terrainEdits'].includes(kind))return null;
   if(kind==='districts'&&!item.polygon)return null;
+  // Drawn ground that is a shape, a line or a point copies; a fill or a heightmap is
+  // the sheet's, not a place.
+  if(kind==='terrainEdits'&&!(item.polygon||item.line||item.centre))return null;
   if(kind==='walls'&&!Array.isArray(item.circuit)){
    const circuit=editRing(editor.doc.header,kind,item.id);
    return circuit?{kind,item:{...item,circuit}}:null;
@@ -789,12 +831,15 @@ export function authorCommands({editor,view,run,nextId,t}){
   pastes=0;
   return true;
  }
- async function insert(source,count){
+ async function insert(source,count,label){
   if(!source||!editor.doc)return;
   const {kind,item}=source,id=nextId(editor.doc.header,kind);
-  const offset=Math.max(12*view.mpp,item.size||0)*count;
+  // A copy of a lake or a district lands beside it, clear of it.
+  const shape=item.polygon||item.line;
+  const across=shape?(([x0,y0,x1,y1])=>Math.min(x1-x0,y1-y0)*.6)(ringBox(shape)):0;
+  const offset=Math.max(12*view.mpp,item.size||0,across)*count;
   const moved=transformIntent(item,offset,offset);
-  const result=await run({type:'intent.add',collection:kind,item:{...item,...moved,id}},t('Paste'));
+  const result=await run({type:'intent.add',collection:kind,item:{...item,...moved,id}},label);
   if(result)editor.select({kind,id});
  }
  function remove(){
@@ -809,6 +854,43 @@ export function authorCommands({editor,view,run,nextId,t}){
   return run({type:'intent.set',collection:kind,id:item.id,changes:transformIntent(item,dx,dy,degrees)},
    t(degrees?'Rotate selection':'Move'));
  }
- return {copy,remove,cut:()=>{if(copy())return remove();},paste:()=>insert(clipboard,++pastes),
-  duplicate:()=>insert(authored(),1),rotate:degrees=>change(0,0,degrees),nudge:(dx,dy)=>change(dx,dy,0)};
+ /* A copy of `source` (the selection) moved to where an Alt+drag dropped it. */
+ async function copyTo(kind,item,changes){
+  if(!editor.doc)return;
+  const id=nextId(editor.doc.header,kind);
+  const result=await run({type:'intent.add',collection:kind,item:{...structuredClone(item),...changes,id}},t('Copy a place'));
+  if(result)editor.select({kind,id});
+ }
+ const commands={copy,remove,cut:()=>{if(copy())return remove();},paste:()=>insert(clipboard,++pastes,t('Paste')),
+  duplicate:()=>insert(authored(),1,t('Duplicate')),rotate:degrees=>change(0,0,degrees),nudge:(dx,dy)=>change(dx,dy,0)};
+ // Not canvas commands (cartovox-canvas.js holds that list): the page's own.
+ Object.defineProperties(commands,{canPaste:{value:()=>!!clipboard},copyTo:{value:copyTo}});
+ return commands;
+}
+
+/* A ring's box: [x0, y0, x1, y1]. */
+export function ringBox(ring){
+ let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
+ for(const p of ring){if(p[0]<a)a=p[0];if(p[1]<b)b=p[1];if(p[0]>c)c=p[0];if(p[1]>d)d=p[1];}
+ return [a,b,c,d];
+}
+
+/**
+ * A ring resized, stretched or turned by one of its frame's grips dragged to `to`
+ * (frame metres): a corner scales from the opposite corner, a side stretches from the
+ * opposite side, `rotate` turns it about its middle. Never thinner than a metre, never
+ * turned inside out. Rounded to a tenth of a metre.
+ */
+export function transformRing(ring,mode,to){
+ const [x0,y0,x1,y1]=ringBox(ring),mx=(x0+x1)/2,my=(y0+y1)/2,r=v=>Math.round(v*10)/10;
+ if(mode==='rotate'){
+  const a=Math.atan2(to[1]-my,to[0]-mx)+Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+  return ring.map(([x,y])=>[r(mx+(x-mx)*c-(y-my)*s),r(my+(x-mx)*s+(y-my)*c)]);
+ }
+ const west=mode.includes('w'),east=mode.includes('e'),north=mode.includes('n'),south=mode.includes('s');
+ const ax=west?x1:x0,ay=north?y1:y0;
+ const span=(lo,hi,v,fromHigh)=>Math.max(1,fromHigh?v-lo:hi-v);
+ const sx=west||east?span(ax,ax,to[0],east)/Math.max(1e-6,x1-x0):1;
+ const sy=north||south?span(ay,ay,to[1],south)/Math.max(1e-6,y1-y0):1;
+ return ring.map(([x,y])=>[r(ax+(x-ax)*sx),r(ay+(y-ay)*sy)]);
 }

@@ -186,10 +186,13 @@
 <button type="button" class="city-tool" data-tool="plaza" aria-pressed="false" title="Place squares (P)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Squares|town">Squares</span><kbd aria-hidden="true">P</kbd></button>
 <button type="button" class="city-tool" data-tool="landmark" aria-pressed="false" title="Place landmarks (L)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Landmarks">Landmarks</span><kbd aria-hidden="true">L</kbd></button>
 <button type="button" class="city-tool" data-tool="terrain" aria-pressed="false" title="Shape the ground (T)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Terrain">Terrain</span><kbd aria-hidden="true">T</kbd></button>
+<button type="button" class="city-tool" data-tool="lake" aria-pressed="false" title="Paint lakes: water, lava, acid or magic (K)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Lakes">Lakes</span><kbd aria-hidden="true">K</kbd></button>
+<button type="button" class="city-tool" data-tool="river" aria-pressed="false" title="Draw rivers (R)" data-i18n-attrs="title"><span class="sr-only" data-i18n="Rivers">Rivers</span><kbd aria-hidden="true">R</kbd></button>
 </div>
 <div class="city-bar-group city-zoom" role="group" aria-label="Map zoom controls" data-i18n-attrs="aria-label">
-<button id="city-zoom-out" type="button" aria-label="Zoom out" title="Zoom out" data-i18n-attrs="aria-label title">−</button><button id="city-fit" type="button" disabled title="Show the whole city" data-i18n="Fit city" data-i18n-attrs="title">Fit city</button><button id="city-zoom-in" type="button" aria-label="Zoom in" title="Zoom in" data-i18n-attrs="aria-label title">+</button>
+<button id="city-zoom-out" type="button" aria-label="Zoom out" title="Zoom out" data-i18n-attrs="aria-label title">−</button><button id="city-fit" type="button" disabled title="Show the whole city" data-i18n="Fit city" data-i18n-attrs="title">Fit city</button><button id="city-zoom-in" type="button" aria-label="Zoom in" title="Zoom in" data-i18n-attrs="aria-label title">+</button><button id="city-measure-toggle" class="city-measure-toggle" type="button" aria-pressed="false" disabled aria-label="Measure" title="Measure distances in the city (M)" data-i18n-attrs="aria-label title"></button>
 </div>
+<section id="city-measure" class="city-measure" aria-labelledby="city-measure-title" hidden><div class="city-object-head"><h2 id="city-measure-title" data-i18n="Measure">Measure</h2><button id="city-measure-close" type="button" class="icon-btn city-icon-btn" aria-label="Close the measure" title="Close the measure (Escape twice)" data-i18n-attrs="aria-label title"></button></div><output id="city-measure-total" class="city-measure-total" aria-live="polite"></output><p id="city-measure-leg" class="city-note"></p></section>
 <div class="city-sheet-controls"><div class="city-stage-bar">
 
 <div class="city-bar-group" role="group" aria-label="History" data-i18n-attrs="aria-label">
@@ -292,6 +295,8 @@
 <dt><kbd>W</kbd></dt><dd data-i18n="Wall circuits and gates">Wall circuits and gates</dd>
 <dt><kbd>P</kbd> <kbd>L</kbd></dt><dd data-i18n="Place squares and landmarks">Place squares and landmarks</dd>
 <dt><kbd>T</kbd></dt><dd data-i18n="Shape the ground">Shape the ground</dd>
+<dt><kbd>K</kbd> <kbd>R</kbd></dt><dd data-i18n="Paint lakes and draw rivers">Paint lakes and draw rivers</dd>
+<dt><kbd>M</kbd></dt><dd data-i18n="Measure distances along streets and walls">Measure distances along streets and walls</dd>
 <dt><kbd>Enter</kbd></dt><dd data-i18n="Finish the shape you are drawing">Finish the shape you are drawing</dd>
 <dt><kbd>Backspace</kbd></dt><dd data-i18n="Take back the last point">Take back the last point</dd>
 <dt><kbd>Esc</kbd></dt><dd data-i18n="Stop drawing, then go back to selecting">Stop drawing, then go back to selecting</dd>
@@ -301,6 +306,9 @@
 <dl class="city-keys">
 <dt><kbd>V</kbd></dt><dd data-i18n="Select and move">Select and move</dd>
 <dt><kbd>Delete</kbd> <kbd>Backspace</kbd></dt><dd data-i18n="Delete what is selected">Delete what is selected</dd>
+<dt><kbd>Ctrl</kbd> <kbd>C</kbd> <kbd>Ctrl</kbd> <kbd>V</kbd></dt><dd data-i18n="Copy and paste a place: a landmark, a square, a district or a lake">Copy and paste a place: a landmark, a square, a district or a lake</dd>
+<dt><kbd>Ctrl</kbd> <kbd>D</kbd></dt><dd data-i18n="Duplicate what is selected">Duplicate what is selected</dd>
+<dt><kbd>Alt</kbd> + <span data-i18n="drag">drag</span></dt><dd data-i18n="Drag a copy of a place away, leaving it where it was">Drag a copy of a place away, leaving it where it was</dd>
 <dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd data-i18n="Undo">Undo</dd>
 <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></dt><dd data-i18n="Redo">Redo</dd>
 </dl>
