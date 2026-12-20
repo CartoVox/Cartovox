@@ -226,6 +226,17 @@ def bspline_taps(positions, n: int) -> list:
     return [(_mirror(i + k - 1, n), weights[k]) for k in range(4)]
 
 
+def bspline_taps_d2(positions, n: int) -> list:
+    """Second-derivative taps of the cubic B-spline at ``positions`` (the
+    Slope Detail Curve reads ground curvature with them; the Shaded atlas's
+    own light does not, see 780a570d8)."""
+    p = np.clip(np.asarray(positions, dtype=np.float64), 0, n - 1)
+    i = np.floor(p).astype(np.int64)
+    t = p - i
+    weights = (1.0 - t, 3.0 * t - 2.0, -3.0 * t + 1.0, t)
+    return [(_mirror(i + k - 1, n), weights[k]) for k in range(4)]
+
+
 def bspline_taps_d1(positions, n: int) -> list:
     """First-derivative taps of the cubic B-spline at ``positions``."""
     p = np.clip(np.asarray(positions, dtype=np.float64), 0, n - 1)
