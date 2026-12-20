@@ -67,7 +67,7 @@
       ['atlas', 'world', 'Atlas'], ['travel', 'world', 'Travel'],
       ['campaign', 'world', 'Campaign'], ['scenes', 'world', 'Scene Studio'],
       ['tabletop', 'world', 'GM table'], ['settlement', 'world', 'Settlement Studio'],
-      ['empire', 'world', 'Empire Simulator'],
+      ['empire', 'world', 'Empire Builder'],
       ['chronicle', 'write', 'Chronicle'], ['dossier', 'write', 'Compendium'],
       ['manuscript', 'write', 'Manuscript'],
     ];

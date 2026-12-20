@@ -97,7 +97,7 @@
       <button class="btn" id="btn-redo" disabled title="Redo (Ctrl+Y)" data-i18n-attrs="title" data-i18n="Redo">Redo</button>
       <span id="year-readout" class="pill"></span>
       <span id="sim-fps-readout" class="pill fps" title="Frames drawn per second and time per frame (F8 shows or hides this)" data-i18n-attrs="title">--</span>
-      <button class="btn go" id="btn-commit-lore" title="Save the run as Compendium pages and its places as map pins" data-i18n-attrs="title" data-i18n="Save to world…">Save to world…</button>
+      <button class="btn go" id="btn-commit-lore" title="Save the run as Compendium pages and its places as map pins" data-i18n-attrs="title" data-i18n="Save to world">Save to world</button>
       <a class="btn" href="/city-builder.html" data-i18n="City builder">City builder</a>
       <a class="btn" href="/?return=map" data-i18n="World map">World map</a>
     </div>
@@ -143,7 +143,7 @@
 
     <div class="group">
       <h3 data-i18n="Tools">Tools</h3>
-      <div class="btn-grid">
+      <div class="tool-grid">
         <button class="btn" data-tool="capital" data-i18n="Place capital">Place capital</button>
         <button class="btn" data-tool="rival" data-i18n="Add rival">Add rival</button>
         <button class="btn" data-tool="planned" data-i18n="Planned city">Planned city</button>
@@ -185,7 +185,7 @@
               <option value="900" data-i18n="Great river">Great river</option>
             </select>
           </div>
-          <div class="btn-grid hint">
+          <div class="tool-grid hint">
             <button class="btn" id="btn-new-river" data-i18n="Draw a river">Draw a river</button>
             <button class="btn" id="btn-finish-river" disabled data-i18n="Finish river">Finish river</button>
           </div>
@@ -228,7 +228,7 @@
 
     <div class="group">
       <h3 data-i18n="Simulation">Simulation</h3>
-      <div class="btn-grid">
+      <div class="tool-grid">
         <button class="btn primary" id="btn-play"></button>
         <button class="btn" id="btn-step" data-i18n="Step 8 years">Step 8 years</button>
       </div>
@@ -368,7 +368,7 @@
 
     <div class="group">
       <div class="panel-head">
-        <h3 data-i18n="Realms and reach">Realms and reach</h3>
+        <h3 data-i18n="Empires and reach">Empires and reach</h3>
         <button class="btn small" id="btn-toggle-all-emps" style="display:none;"></button>
       </div>
       <div id="empire-telemetry">
@@ -394,7 +394,7 @@
         <span class="pill" id="exp-summary-pill"></span>
       </div>
       <div class="header-actions">
-        <button class="btn go" id="btn-exp-commit" data-i18n="Save to world…">Save to world…</button>
+        <button class="btn go" id="btn-exp-commit" data-i18n="Save to world">Save to world</button>
         <button class="btn" id="btn-exp-csv" data-i18n="Export CSV">Export CSV</button>
         <button class="btn" id="btn-exp-json" data-i18n="Export JSON">Export JSON</button>
         <button class="btn" id="btn-exp-close" title="Close" aria-label="Close" data-i18n-attrs="title aria-label">×</button>
@@ -421,7 +421,7 @@
         <button class="btn" data-exp-kind="disaster" data-i18n="Disaster">Disaster</button>
       </div>
       <div class="exp-filters">
-        <select id="exp-emp-filter" aria-label="Realm" data-i18n-attrs="aria-label"><option value="all" data-i18n="All realms">All realms</option></select>
+        <select id="exp-emp-filter" aria-label="Empire" data-i18n-attrs="aria-label"><option value="all" data-i18n="All empires">All empires</option></select>
         <input id="exp-yr-min" type="number" placeholder="From year" aria-label="From year" data-i18n-attrs="placeholder aria-label">
         <input id="exp-yr-max" type="number" placeholder="To year" aria-label="To year" data-i18n-attrs="placeholder aria-label">
         <input id="exp-search" type="text" placeholder="Filter events, rulers, towns, works…" aria-label="Filter events" data-i18n-attrs="placeholder aria-label">

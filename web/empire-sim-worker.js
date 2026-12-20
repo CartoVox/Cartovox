@@ -19,15 +19,25 @@ async function loadLanguage(language) {
   }
   try {
     const response = await fetch(`/locales/${chosen}.json`);
-    if (!response.ok) throw new Error("catalog");
+    if (!response.ok) throw new TypeError();
     const source = await response.text();
-    if (source.length > 8 * 1024 * 1024) throw new Error("catalog");
+    if (source.length > 8 * 1024 * 1024) throw new RangeError();
     setEngineMessages(api.catalog(JSON.parse(source), chosen));
     loadedLanguage = chosen;
   } catch {
     setEngineMessages(null);
     loadedLanguage = "en";
   }
+}
+
+// The status line after a crisis from the Tinker, one whole sentence each.
+function crisisStarted(kind) {
+  if (kind === "plague") return uiText("Started a plague.");
+  if (kind === "drought") return uiText("Started a drought.");
+  if (kind === "bandit") return uiText("Started bandit raids.");
+  if (kind === "civil") return uiText("Started a civil war.");
+  if (kind === "rival") return uiText("Started a war between rivals.");
+  return uiText("Started a natural disaster.");
 }
 
 let sim = null;
@@ -142,7 +152,7 @@ async function handle(msg) {
       pushUndo();
       sim.reset();
       const tp = new Float32Array(sim.terrainPenalty);
-      emitFrame({ terrainPenalty: tp, statusMsg: "Simulation reset. Click land to place Capital." }, [tp.buffer], true);
+      emitFrame({ terrainPenalty: tp, statusMsg: uiText("Simulation reset. Click land to place a capital.") }, [tp.buffer], true);
       break;
     }
     case "undo": {
@@ -153,7 +163,7 @@ async function handle(msg) {
       rivers = sim.restoreSnapshot(snap);
       sim.areaResourcesDirty = true;
       const tp = new Float32Array(sim.terrainPenalty);
-      emitFrame({ resetRivers: rivers, terrainPenalty: tp, statusMsg: "Undid last action." }, [tp.buffer], true);
+      emitFrame({ resetRivers: rivers, terrainPenalty: tp, statusMsg: uiText("Undid the last action.") }, [tp.buffer], true);
       break;
     }
     case "redo": {
@@ -164,7 +174,7 @@ async function handle(msg) {
       rivers = sim.restoreSnapshot(snap);
       sim.areaResourcesDirty = true;
       const tp = new Float32Array(sim.terrainPenalty);
-      emitFrame({ resetRivers: rivers, terrainPenalty: tp, statusMsg: "Redid action." }, [tp.buffer], true);
+      emitFrame({ resetRivers: rivers, terrainPenalty: tp, statusMsg: uiText("Redid the action.") }, [tp.buffer], true);
       break;
     }
     case "addEmpire": {
@@ -177,20 +187,20 @@ async function handle(msg) {
     case "removeEmpire":
       pushUndo();
       sim.removeEmpire(msg.empId);
-      emitFrame({ statusMsg: "Deleted Capital and removed empire." });
+      emitFrame({ statusMsg: uiText("Deleted the capital and removed its empire.") });
       break;
     case "seedNaturalCradles": {
       pushUndo();
       if (msg.resetIfFull && sim.empires.length >= 6) sim.reset();
       const seeded = sim.seedNaturalCradles(msg.count ?? null);
-      emitFrame({ statusMsg: `Seeded ${seeded.length} natural civilization cradle${seeded.length === 1 ? "" : "s"}.` });
+      emitFrame({ statusMsg: uiText("Natural civilization cradles seeded: {count}", { count: seeded.length }) });
       break;
     }
     case "importVaultLandmarks": {
       pushUndo();
       const res = sim.importVaultLandmarks(msg.landmarks || [], msg.mode || "ruins");
       emitFrame({
-        statusMsg: `Imported prior vault sites: ${res.capitalsAdded} Capitals, ${res.ruinsAdded} Ruins.`,
+        statusMsg: uiText("Imported sites from earlier eras (capitals: {capitals}, ruins: {ruins}).", { capitals: res.capitalsAdded, ruins: res.ruinsAdded }),
       });
       break;
     }
@@ -207,7 +217,7 @@ async function handle(msg) {
     case "addResourceNode": {
       pushUndo();
       const node = sim.addResourceNode(msg.px, msg.py, msg.kind);
-      emitFrame({ selectedNodeId: node ? node.id : null, statusMsg: node ? `Placed ${node.label}.` : "" });
+      emitFrame({ selectedNodeId: node ? node.id : null, statusMsg: node ? uiText("Placed {resource}.", { resource: node.label }) : "" });
       break;
     }
     case "moveResourceNode":
@@ -228,15 +238,17 @@ async function handle(msg) {
       emitFrame({
         actionResult: ok && capTown ? { cmd: "moveCapital", empId: msg.empId, newGi: capTown.gi } : null,
         statusMsg: ok
-          ? `Relocated ${emp?.name || "Empire"} Capital${capTown?.name ? ` to ${capTown.name}` : ""}.`
-          : "Capital must be placed on land (not sea/lake).",
+          ? (capTown?.name
+            ? uiText("Moved the capital of {empire} to {town}.", { empire: emp?.name || uiText("Empire"), town: capTown.name })
+            : uiText("Moved the capital of {empire}.", { empire: emp?.name || uiText("Empire") }))
+          : uiText("A capital must be placed on land, not on sea or a lake."),
       });
       break;
     }
     case "removeResourceNode":
       pushUndo();
       sim.removeResourceNode(msg.nodeId);
-      emitFrame({ statusMsg: "Deleted resource node." });
+      emitFrame({ statusMsg: uiText("Deleted the resource node.") });
       break;
     case "rasterizeVectorRivers":
       if (msg.recordUndo) pushUndo();
@@ -252,12 +264,12 @@ async function handle(msg) {
     case "triggerDisaster":
       pushUndo();
       sim.triggerDisaster(msg.kind, msg.px, msg.py);
-      emitFrame({ statusMsg: `Triggered ${msg.kind} crisis!` });
+      emitFrame({ statusMsg: crisisStarted(msg.kind) });
       break;
     case "secedeTown": {
       pushUndo();
       const emp = sim.secedeTown(msg.townId, msg.opts || {});
-      emitFrame({ statusMsg: emp ? `Secession created ${emp.name}!` : "" });
+      emitFrame({ statusMsg: emp ? uiText("Secession created {empire}.", { empire: emp.name }) : "" });
       break;
     }
     case "dismissSecession":
@@ -267,28 +279,28 @@ async function handle(msg) {
     case "charterProvincialCapital":
       pushUndo();
       sim.charterProvincialCapital(msg.town || msg.townId);
-      emitFrame({ statusMsg: "Chartered Provincial Capital (regional unrest & overextension reduced)." });
+      emitFrame({ statusMsg: uiText("Chartered a provincial capital (regional unrest and overextension reduced).") });
       break;
     case "defectTown": {
       pushUndo();
-      const dest = sim.defectTownToEmpire(msg.town || msg.townId, msg.targetEmpId, { reason: "seceded to rival" });
-      emitFrame({ statusMsg: dest ? `Town defected to ${dest.name}.` : "No neighboring rival empire in reach to defect to." });
+      const dest = sim.defectTownToEmpire(msg.town || msg.townId, msg.targetEmpId, { reason: uiText("seceded to a rival") });
+      emitFrame({ statusMsg: dest ? uiText("Town defected to {empire}.", { empire: dest.name }) : uiText("No neighboring rival empire is in reach to defect to.") });
       break;
     }
     case "mergeEmpires": {
       pushUndo();
-      const merged = sim.mergeEmpires(msg.seniorId, msg.juniorId, { reason: "provincial federation" });
+      const merged = sim.mergeEmpires(msg.seniorId, msg.juniorId, { reason: uiText("provincial federation") });
       emitFrame({
         statusMsg: merged
-          ? `Unified into ${merged.name} (Provincial Capital chartered, empire slot freed).`
-          : "Unable to unify those empires.",
+          ? uiText("Unified into {empire} (provincial capital chartered, empire slot freed).", { empire: merged.name })
+          : uiText("Unable to unify those empires."),
       });
       break;
     }
     case "negotiateTownRelief":
       pushUndo();
       sim.negotiateTownRelief(msg.empId, msg.gi);
-      emitFrame({ statusMsg: "Granted Charter & relief; regional unrest lowered." });
+      emitFrame({ statusMsg: uiText("Granted a charter and relief; regional unrest lowered.") });
       break;
     case "resolveOrganization":
       pushUndo();
@@ -297,7 +309,7 @@ async function handle(msg) {
       break;
     case "renameEntity":
       sim.renameEntity(msg.entityId, msg.newName);
-      emitFrame({ statusMsg: `Renamed ${msg.entityId} to ${msg.newName}.` }, null, true);
+      emitFrame({ statusMsg: uiText("Renamed to {name}.", { name: msg.newName }) }, null, true);
       break;
     case "inspectCell": {
       const info = sim.inspectCell(msg.px, msg.py);

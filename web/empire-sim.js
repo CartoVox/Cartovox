@@ -18,6 +18,24 @@ const $ = (id) => document.getElementById(id);
 const interfaceLanguage = () => globalThis.__atlasInterfaceLanguage?.language?.() || "en";
 /** A number in the reader's figures. */
 const fmt = (value, options) => Number(value).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.() || undefined, options);
+/** A number with a fixed count of decimals, in the reader's figures. */
+const fixed = (value, digits = 1) => fmt(Number(value) || 0, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+/** A chronicle event kind as the reader sees it. */
+function kindLabel(kind) {
+  switch (kind) {
+    case "war": return uiText("War");
+    case "diplomacy": return uiText("Diplomacy");
+    case "governance": return uiText("Government");
+    case "organization": return uiText("Organisation");
+    case "poi": return uiText("Great work");
+    case "migration": return uiText("Migration");
+    case "conquest": return uiText("Conquest");
+    case "plague": return uiText("Plague");
+    case "drought": return uiText("Drought");
+    case "disaster": return uiText("Disaster");
+    default: return String(kind || "");
+  }
+}
 const PREFS_KEY = "cartovox.empire_sim.prefs.v1";
 
 function loadSavedPrefs() {
@@ -97,7 +115,7 @@ const state = {
   epoch: { calendarName: "Custom", eraAbbr: "AE", offset: 0 },
   calendars: [],
   pinnedEventKeys: new Set(),
-  vaultMeta: { vaults: [], existing_pins: 0, max_pins: 25000, regional_maps: {} },
+  vaultMeta: { vaults: [], existing_pins: 0, max_pins: 200, regional_maps: {} },
   chronicleCache: [],
   historySeriesCache: [],
   nameOverrides: {},
@@ -191,12 +209,74 @@ function decodeB64(b64, Ctor) {
 
 async function fetchJson(url) {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status} on ${url}`);
+  if (!res.ok) throw new Error(uiText("HTTP {status} from {url}", { status: res.status, url }));
   return res.json();
 }
 
 function setStatus(msg) {
   $("status-line").textContent = msg;
+}
+
+function syncPlayButton() {
+  const btn = $("btn-play");
+  if (btn) btn.textContent = state.running ? uiText("Pause") : uiText("Play");
+}
+
+function syncTinkerButton() {
+  const btn = $("btn-tinker");
+  if (btn) btn.textContent = state.tinkerMode ? uiText("Tinker mode: on") : uiText("Tinker mode: off");
+}
+
+/** The line under the area controls that says how much ground is simulated. */
+function domainReadoutText() {
+  const isWhole = state.offscreenMult === "whole";
+  const isOneKm = state.offscreenMult === "1km";
+  if (isWhole) return uiText("Simulated area: the whole map");
+  const span = isOneKm ? 768 : Math.min(14000, state.spanKm * state.offscreenMult);
+  const simSize = isOneKm ? 768 : Math.min(1024, Math.max(512, Math.round(span)));
+  const digits = isOneKm ? 1 : 2;
+  return uiText("Simulated area: {span} km ({cell} km per cell)", {
+    span: fmt(span),
+    cell: fmt(isOneKm ? 1 : span / simSize, { minimumFractionDigits: digits, maximumFractionDigits: digits }),
+  });
+}
+
+// The page's own words that the markup leaves empty: written at start-up and
+// again whenever the interface language changes.
+function syncStaticLabels() {
+  syncPlayButton();
+  syncTinkerButton();
+  const domEl = $("sim-domain-readout");
+  if (domEl) domEl.textContent = domainReadoutText();
+  const sim = state.sim;
+  const yearEl = $("year-readout");
+  if (yearEl && !sim) yearEl.textContent = uiText("Year {year} · towns: {count}", { year: fmt(0), count: fmt(0) });
+  const inspBtn = $("btn-inspector-toggle");
+  if (inspBtn) inspBtn.textContent = state.inspectorCollapsed ? uiText("Expand") : uiText("Collapse");
+  const allBtn = $("btn-toggle-all-emps");
+  if (allBtn && !sim?.empires?.length) allBtn.textContent = uiText("Collapse all");
+  const pill = $("exp-summary-pill");
+  if (pill && !sim) pill.textContent = uiText("Events: {shown} / {total} · ★ {pinned}", { shown: fmt(0), total: fmt(0), pinned: fmt(0) });
+  if (sim) {
+    refreshCommitModalCounts();
+  } else {
+    const zero = { count: 0 };
+    if ($("lbl-pin-capitals")) $("lbl-pin-capitals").textContent = uiText("Capitals ★ ({count})", zero);
+    if ($("lbl-pin-prov")) $("lbl-pin-prov").textContent = uiText("Provincial capitals ◈ ({count})", zero);
+    if ($("lbl-pin-pois")) $("lbl-pin-pois").textContent = uiText("Finished great works ✦ ({count})", zero);
+    if ($("lbl-pin-ruins")) $("lbl-pin-ruins").textContent = uiText("Notable ruins ☠ ({count})", zero);
+    if ($("lbl-pin-towns")) $("lbl-pin-towns").textContent = uiText("Towns of {min} people or more ({count})", { min: fmt(5000), count: 0 });
+    if ($("commit-ev-pinned-lbl")) $("commit-ev-pinned-lbl").textContent = uiText("Pinned events only ({count} ★)", zero);
+    if ($("commit-ev-all-lbl")) $("commit-ev-all-lbl").textContent = uiText("Every event the chronicle filter shows ({count})", zero);
+    const budgetEl = $("commit-pin-budget");
+    if (budgetEl) {
+      budgetEl.textContent = uiText("Pins: +{count} · {total} of {max}", {
+        count: 0,
+        total: state.vaultMeta?.existing_pins || 0,
+        max: state.vaultMeta?.max_pins || 200,
+      });
+    }
+  }
 }
 
 function sessionToken() {
@@ -210,9 +290,9 @@ function worldYear(simYr = 0) {
 function formatWorldYear(simYr, { includeSim = false } = {}) {
   const wy = worldYear(simYr);
   const era = String(state.epoch?.eraAbbr || "").trim();
-  const base = era ? `${wy.toLocaleString()} ${era}` : wy.toLocaleString();
+  const base = era ? `${fmt(wy)} ${era}` : fmt(wy);
   if (includeSim && (Number(state.epoch?.offset) || 0) !== 0) {
-    return `${base} (Sim ${Math.round(simYr || 0)})`;
+    return uiText("{year} (simulation year {sim})", { year: base, sim: fmt(Math.round(simYr || 0)) });
   }
   return base;
 }
@@ -334,14 +414,16 @@ function updatePriorVaultsBanner() {
   }
   const caps = matches.filter((m) => m.kind === "capital" || m.archetype === "planned_capital").length;
   row.style.display = "block";
-  sum.textContent = `${matches.length} prior landmark${matches.length === 1 ? "" : "s"} in viewport (≤ ${formatWorldYear(0)}${caps ? ` · ${caps} Capital${caps === 1 ? "" : "s"}` : ""})`;
+  sum.textContent = caps
+    ? uiText("Earlier landmarks in view: {count} (up to {year}) · capitals: {capitals}", { count: fmt(matches.length), year: formatWorldYear(0), capitals: fmt(caps) })
+    : uiText("Earlier landmarks in view: {count} (up to {year})", { count: fmt(matches.length), year: formatWorldYear(0) });
 }
 
 async function loadWorldCalendarAndVaults(worldId) {
   if (!worldId) return;
   const calSel = $("epoch-calendar-select");
   if (calSel) {
-    calSel.innerHTML = `<option value="custom">Custom Era</option>`;
+    calSel.innerHTML = `<option value="custom">${escapeHtml(uiText("Custom era"))}</option>`;
   }
   state.calendars = [];
   try {
@@ -357,7 +439,7 @@ async function loadWorldCalendarAndVaults(worldId) {
           const sy = Number(c.era?.start_year ?? 0) || 0;
           const opt = document.createElement("option");
           opt.value = String(c.id || cname);
-          opt.textContent = `${cname} (${abbr}, Yr ${sy})`;
+          opt.textContent = uiText("{name} ({era}, year {year})", { name: cname, era: abbr, year: sy });
           opt.dataset.calName = cname;
           opt.dataset.eraAbbr = abbr;
           opt.dataset.startYear = String(sy);
@@ -371,7 +453,7 @@ async function loadWorldCalendarAndVaults(worldId) {
 
   try {
     const lore = await fetchJson(`/api/worlds/${encodeURIComponent(worldId)}/empire-lore`);
-    state.vaultMeta = lore || { vaults: [], existing_pins: 0, max_pins: 25000, regional_maps: {}, calendar_eras: [] };
+    state.vaultMeta = lore || { vaults: [], existing_pins: 0, max_pins: 200, regional_maps: {}, calendar_eras: [] };
     const eras = Array.isArray(lore?.calendar_eras) ? lore.calendar_eras : [];
     if (eras.length > 0) {
       if (calSel) {
@@ -381,7 +463,7 @@ async function loadWorldCalendarAndVaults(worldId) {
           const offset = (Number(era.first) || 0) - (Number(era.start) || 0);
           const opt = document.createElement("option");
           opt.value = `era:${ename}`;
-          opt.textContent = `${ename} (${abbr}, offset ${offset})`;
+          opt.textContent = uiText("{name} ({era}, offset {offset})", { name: ename, era: abbr, offset });
           opt.dataset.calName = ename;
           opt.dataset.eraAbbr = abbr;
           opt.dataset.startYear = String(offset);
@@ -399,7 +481,7 @@ async function loadWorldCalendarAndVaults(worldId) {
       }
     }
   } catch {
-    state.vaultMeta = { vaults: [], existing_pins: 0, max_pins: 25000, regional_maps: {}, calendar_eras: [] };
+    state.vaultMeta = { vaults: [], existing_pins: 0, max_pins: 200, regional_maps: {}, calendar_eras: [] };
   }
   updatePriorVaultsBanner();
 }
@@ -408,6 +490,19 @@ async function init() {
   resizeCanvas();
   window.addEventListener("resize", resizeCanvas);
   bindUI();
+  setStatus(uiText("Starting…"));
+  syncStaticLabels();
+  window.addEventListener("atlas:interface-language-changed", () => {
+    syncStaticLabels();
+    updatePressureSliderLabels();
+    if (!state.sim) return;
+    updateTelemetry();
+    if (state.explorer.open) renderExplorer();
+    if (state.areaCard) renderAreaInfoCard();
+    if (state.selectedTown) renderInspector(state.selectedTown);
+    else if (state.selectedNode) renderNodeInspector(state.selectedNode);
+    else if (state.selectedPoi) renderPoiInspector(state.selectedPoi);
+  });
   const saved = loadSavedPrefs();
   const params = new URLSearchParams(window.location.search);
   const qWorld = params.get("world") || params.get("world_id");
@@ -478,7 +573,7 @@ async function init() {
     : (saved?.center && (!qWorld || qWorld === saved.worldId) ? saved.center : null);
   state.pendingSavedView = (!hasUrlCenter && saved?.view && (!qWorld || qWorld === saved.worldId)) ? saved.view : null;
 
-  setStatus("Loading saved worlds...");
+  setStatus(uiText("Loading saved worlds…"));
   try {
     const data = await fetchJson("/api/worlds");
     const list = Array.isArray(data) ? data : (data.worlds || []);
@@ -502,10 +597,10 @@ async function init() {
       state.regionId = initRegion;
       await selectWorld(firstId, initialCenter, initRegion);
     } else {
-      setStatus("No saved CartoVox worlds found.");
+      setStatus(uiText("No saved CartoVox worlds found."));
     }
   } catch (err) {
-    setStatus(`Failed to load worlds: ${err.message}`);
+    setStatus(uiText("Could not load the worlds: {message}", { message: err.message }));
   }
   requestAnimationFrame(loop);
 }
@@ -513,7 +608,7 @@ async function init() {
 async function selectWorld(worldId, overrideCenter = null, regionParam = "") {
   state.worldId = worldId;
   state.regionId = regionParam;
-  setStatus(`Loading overview for ${worldId}...`);
+  setStatus(uiText("Loading the overview of {world}…", { world: worldId }));
   const regQ = regionParam ? `?region=${encodeURIComponent(regionParam)}` : "";
   const ov = await fetchJson(`/api/worlds/${encodeURIComponent(worldId)}/empire-overview${regQ}`);
   state.overview = ov;
@@ -524,7 +619,7 @@ async function selectWorld(worldId, overrideCenter = null, regionParam = "") {
   const rSel = $("region-select");
   if (state.regions.length > 0) {
     rRow.style.display = "flex";
-    rSel.innerHTML = `<option value="world">World Map (Global)</option>` +
+    rSel.innerHTML = `<option value="world">${escapeHtml(uiText("World map (global)"))}</option>` +
       state.regions.map((r) => `<option value="${r.number}">${r.name} (${r.width}×${r.height})</option>`).join("");
     rSel.value = state.regionId;
   } else {
@@ -598,7 +693,7 @@ function ensureWorker() {
   const w = new Worker("./empire-sim-worker.js", { type: "module" });
   w.onmessage = handleWorkerMessage;
   w.onerror = (err) => {
-    setStatus(`Simulation worker error: ${err.message || err}`);
+    setStatus(uiText("Simulation worker error: {message}", { message: err.message || err }));
   };
   state.worker = w;
   return w;
@@ -627,8 +722,8 @@ function updatePressureSliderLabels() {
     const valEl = $(`${id}-val`);
     if (!el || !valEl) continue;
     const v = Number(el.value) || 0;
-    valEl.textContent = v <= 0 ? "Off" : `${v}%`;
-    valEl.style.color = v <= 0 ? "#6d788c" : v >= 150 ? "#ff8fa3" : v <= 60 ? "#80ed99" : "#c9d2e3";
+    valEl.textContent = v <= 0 ? uiText("Off") : `${v}%`;
+    valEl.style.color = v <= 0 ? "var(--es-ink-3)" : v >= 150 ? "var(--es-danger)" : v <= 60 ? "var(--es-ok)" : "var(--es-ink-2)";
   }
 }
 
@@ -879,8 +974,10 @@ function handleWorkerMessage(e) {
   if (f.actionResult?.cmd === "addEmpire") {
     const ar = f.actionResult;
     setStatus(ar.empName
-      ? `Placed ${ar.empName} Capital. Slime mold scouting resources...`
-      : (sim.empires.length >= MAX_EMPIRES ? `Maximum ${MAX_EMPIRES} empires reached — inspect a Capital to unify empires into a Provincial Federation and free a slot.` : "Place Capital on land (not sea/lake)."));
+      ? uiText("Placed the capital of {empire}. Scouts are looking for resources…", { empire: ar.empName })
+      : (sim.empires.length >= MAX_EMPIRES
+        ? uiText("All {count} empires are placed. Inspect a capital to unite empires into a federation and free a place.", { count: MAX_EMPIRES })
+        : uiText("Place the capital on land, not on sea or a lake.")));
   }
   if (f.statusMsg) setStatus(f.statusMsg);
 
@@ -918,17 +1015,17 @@ async function refreshMapStyleOnly() {
   if (style === "none") {
     state.mapImage = null;
     state.backdropImage = null;
-    setStatus("Switched base map to Sim Terrain Grid (civilizations & Chronicle preserved).");
+    setStatus(uiText("The base map is now the simulation's terrain grid. The empires and the chronicle are kept."));
     return;
   }
   const cached = state.mapImageCache.get(style);
   if (cached) {
     state.mapImage = cached.mapImage;
     state.backdropImage = cached.backdropImage;
-    setStatus(`Switched base map to ${style} (civilizations & Chronicle preserved).`);
+    setStatus(uiText("The base map is now {style}. The empires and the chronicle are kept.", { style: mapStyleLabel(style) }));
     return;
   }
-  setStatus(`Loading ${style} map layer (preserving active simulation)...`);
+  setStatus(uiText("Loading the {style} base map. The simulation keeps running…", { style: mapStyleLabel(style) }));
   try {
     const url = buildRegionApiUrl(state.center.lat, state.center.lon, style);
     const payload = await fetchJson(url);
@@ -956,10 +1053,16 @@ async function refreshMapStyleOnly() {
     state.mapImageCache.set(style, entry);
     state.mapImage = entry.mapImage;
     state.backdropImage = entry.backdropImage;
-    setStatus(`Switched base map to ${style} (civilizations & Chronicle preserved).`);
+    setStatus(uiText("The base map is now {style}. The empires and the chronicle are kept.", { style: mapStyleLabel(style) }));
   } catch (err) {
-    setStatus(`Failed to load ${style} layer: ${err.message}`);
+    setStatus(uiText("Could not load the {style} base map: {message}", { style: mapStyleLabel(style), message: err.message }));
   }
+}
+
+/** The base-map style's name as its menu shows it. */
+function mapStyleLabel(style) {
+  const opt = Array.from($("map-style-select")?.options || []).find((o) => o.value === style);
+  return opt?.textContent?.trim() || style;
 }
 
 async function loadRegion(lat, lon, rx = null, ry = null) {
@@ -973,15 +1076,11 @@ async function loadRegion(lat, lon, rx = null, ry = null) {
   // Automatically lock to exact 1.0 km/cell whenever simSpanKm <= 1024 km (or in 1km mode)
   const simSize = isWhole ? 768 : isOneKm ? 768 : Math.min(1024, Math.max(512, Math.round(state.simSpanKm)));
   const domEl = $("sim-domain-readout");
-  if (domEl) {
-    domEl.textContent = isWhole
-      ? "Simulated area: Whole Map"
-      : isOneKm
-        ? "Simulated area: 768 km (1.0 km/cell)"
-        : `Simulated area: ${state.simSpanKm.toLocaleString()} km (${(state.simSpanKm / simSize).toFixed(2)} km/cell)`;
-  }
+  if (domEl) domEl.textContent = domainReadoutText();
   drawMinimap();
-  setStatus(isWhole ? "Loading Whole Map simulation..." : `Cropping ${state.simSpanKm.toLocaleString()} km (${simSize}×${simSize})...`);
+  setStatus(isWhole
+    ? uiText("Loading the whole map…")
+    : uiText("Cutting out {span} km ({size}×{size} cells)…", { span: fmt(state.simSpanKm), size: simSize }));
   const url = buildRegionApiUrl(lat, lon, state.mapStyle);
   const payload = await fetchJson(url);
   if (seq !== state.loadSeq) return; // drop stale response if slider moved again
@@ -1059,7 +1158,11 @@ async function loadRegion(lat, lon, rx = null, ry = null) {
   renderInspector(null);
   updateTelemetry();
   if (state.explorer.open) renderExplorer();
-  setStatus(`Ready (${payload.span_km.toLocaleString()} km · ${payload.cell_km.toFixed(2)} km/cell · ${payload.nodes.length} deposits). Drag to pan, scroll to zoom.`);
+  setStatus(uiText("Ready: {span} km · {cell} km per cell · deposits: {count}. Drag to move, scroll to zoom.", {
+    span: fmt(payload.span_km),
+    cell: fmt(payload.cell_km, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    count: fmt(payload.nodes.length),
+  }));
 }
 
 function buildTerrainCache(sim) {
@@ -1520,7 +1623,7 @@ function render() {
       mainCtx.fillStyle = "#ffffff";
       mainCtx.textAlign = "left";
       mainCtx.fillText(
-        b.corner === "move" ? `Move Origin (${kmPreview.toLocaleString()} km)` : `${kmPreview.toLocaleString()} km`,
+        b.corner === "move" ? uiText("Move the area ({span} km)", { span: fmt(kmPreview) }) : `${fmt(kmPreview)} km`,
         b.x0 + 6 * uiScale,
         b.y0 - 6 * uiScale,
       );
@@ -1673,8 +1776,9 @@ function render() {
     mainCtx.font = `bold ${(8.0 * uiScale).toFixed(2)}px monospace`;
     mainCtx.fillStyle = "#b0b8c2";
     mainCtx.textAlign = "center";
+    const ruinLabel = uiText("Ruin");
     for (const r of sim.ruins) {
-      mainCtx.fillText("RUIN", r.x, r.y - rs - 2.5 * uiScale);
+      mainCtx.fillText(ruinLabel, r.x, r.y - rs - 2.5 * uiScale);
     }
     mainCtx.restore();
   }
@@ -1696,11 +1800,11 @@ function render() {
       mainCtx.font = `bold ${(9 * uiScale).toFixed(2)}px monospace`;
       mainCtx.fillStyle = "#f4a261";
       mainCtx.textAlign = "center";
-      mainCtx.fillText("DROUGHT", d.x, d.y - d.r - 3 * uiScale);
+      mainCtx.fillText(uiText("Drought"), d.x, d.y - d.r - 3 * uiScale);
     }
     for (const w of sim.pressures.wars) {
       const col = w.kind === "civil" ? "#ff758f" : w.kind === "bandit" ? "#f4a261" : "#ef476f";
-      const lbl = w.kind === "civil" ? "CIVIL WAR" : w.kind === "bandit" ? "BANDITS" : "WAR";
+      const lbl = w.kind === "civil" ? uiText("Civil war") : w.kind === "bandit" ? uiText("Bandits") : uiText("War");
       mainCtx.beginPath();
       mainCtx.arc(w.x, w.y, w.r * pulse, 0, Math.PI * 2);
       mainCtx.fillStyle = "rgba(239, 71, 111, 0.14)";
@@ -1726,7 +1830,7 @@ function render() {
       mainCtx.font = `bold ${(8.5 * uiScale).toFixed(2)}px monospace`;
       mainCtx.fillStyle = "#c9e265";
       mainCtx.textAlign = "center";
-      mainCtx.fillText("PLAGUE", pl.x, pl.y + 18 * uiScale);
+      mainCtx.fillText(uiText("Plague"), pl.x, pl.y + 18 * uiScale);
     }
     for (const ds of sim.pressures.disasters) {
       mainCtx.beginPath();
@@ -1737,7 +1841,10 @@ function render() {
       mainCtx.font = `bold ${(9 * uiScale).toFixed(2)}px monospace`;
       mainCtx.fillStyle = "#ffbf69";
       mainCtx.textAlign = "center";
-      mainCtx.fillText(String(ds.subKind || "DISASTER").toUpperCase(), ds.x, ds.y - ds.r - 3 * uiScale);
+      const disasterLabel = ds.subKind === "Flood" ? uiText("Flood")
+        : ds.subKind === "Wildfire" ? uiText("Wildfire")
+          : ds.subKind === "Quake" ? uiText("Earthquake") : uiText("Disaster");
+      mainCtx.fillText(disasterLabel, ds.x, ds.y - ds.r - 3 * uiScale);
     }
     if (sim.armies && sim.armies.length > 0) {
       for (const a of sim.armies) {
@@ -2023,15 +2130,18 @@ function openInlineRename(anchorEl, entityId, currentName) {
   inp.type = "text";
   inp.value = currentName || "";
   inp.maxLength = 48;
-  inp.style.cssText = "flex:1; min-width:90px; background:#0d1118; color:#e6ecf5; border:1px solid #f0b44c; border-radius:4px; padding:2px 6px; font-size:11.5px;";
+  inp.style.cssText = "flex:1; min-width:90px; background:var(--es-ground); color:var(--es-ink); border:1px solid var(--es-accent); border-radius:4px; padding:2px 6px; font-size:11.5px;";
+  inp.setAttribute("aria-label", uiText("New name"));
   const okBtn = document.createElement("button");
   okBtn.id = "inline-rename-save";
   okBtn.className = "btn primary";
-  okBtn.textContent = "Save";
+  okBtn.textContent = uiText("Save");
   okBtn.style.cssText = "padding:2px 7px; font-size:11px;";
   const cancelBtn = document.createElement("button");
   cancelBtn.className = "btn";
   cancelBtn.textContent = "×";
+  cancelBtn.title = uiText("Cancel");
+  cancelBtn.setAttribute("aria-label", uiText("Cancel"));
   cancelBtn.style.cssText = "padding:2px 6px; font-size:11px;";
   wrap.append(inp, okBtn, cancelBtn);
   const host = anchorEl.closest("#area-info-card") || anchorEl.closest(".emp-card") || anchorEl.parentElement;
@@ -2058,18 +2168,18 @@ function renderDecisionCountdownHtml(autoDecision, yearsLeft, durationYears, kin
   const dur = Math.max(1, Number(durationYears) || (kind === "secession" ? 28 : 32));
   const left = Math.max(0, Number(yearsLeft) || 0);
   const pct = Math.max(0, Math.min(100, Math.round((left / dur) * 100)));
-  let actLabel = "Suppress";
+  let actLabel = uiText("Suppress");
   let col = "#ff8fa3";
   if (kind === "secession") {
     if (autoDecision.action === "provincial") {
-      actLabel = "Provincial Capital";
+      actLabel = uiText("Provincial capital");
       col = "#4cc9f0";
     } else if (autoDecision.action === "grant") {
-      actLabel = "Autonomous State";
+      actLabel = uiText("Autonomous state");
       col = "#80ed99";
     }
   } else if (autoDecision.action === "integrate") {
-    actLabel = "Integrate";
+    actLabel = uiText("Integrate");
     col = "#80ed99";
   }
   const factors = Array.isArray(autoDecision.factors) && autoDecision.factors.length
@@ -2078,8 +2188,8 @@ function renderDecisionCountdownHtml(autoDecision, yearsLeft, durationYears, kin
   return `
     <div class="decision-timer">
       <div style="display:flex; justify-content:space-between; gap:4px; align-items:baseline;">
-        <span>${escapeHtml(autoDecision.bodyName || "Council")} → <strong style="color:${col}">${actLabel}</strong>${factors}</span>
-        <span style="font-family:monospace; color:#e6ebf4; flex-shrink:0;">${left}y</span>
+        <span>${escapeHtml(autoDecision.bodyName ? uiText(autoDecision.bodyName) : uiText("Council"))} → <strong style="color:${col}">${escapeHtml(actLabel)}</strong>${factors}</span>
+        <span style="font-family:monospace; color:var(--es-ink); flex-shrink:0;">${escapeHtml(uiText("{years} y", { years: left }))}</span>
       </div>
       <div class="decision-timer-track">
         <div class="decision-timer-fill" style="width:${pct}%; background:${col};"></div>
@@ -2092,20 +2202,20 @@ function updateTelemetry() {
   const sim = state.sim;
   if (!sim) return;
   const off = Number(state.epoch?.offset) || 0;
-  const yrStr = off !== 0 ? `Yr ${formatWorldYear(sim.year, { includeSim: true })}` : `Year ${sim.year}`;
-  $("year-readout").textContent = `${yrStr} · ${sim.settlements.length} Towns`;
+  const yrStr = off !== 0 ? formatWorldYear(sim.year, { includeSim: true }) : fmt(sim.year);
+  $("year-readout").textContent = uiText("Year {year} · towns: {count}", { year: yrStr, count: fmt(sim.settlements.length) });
   const box = $("empire-telemetry");
   const toggleAllBtn = $("btn-toggle-all-emps");
   if (sim.empires.length === 0) {
     if (toggleAllBtn) toggleAllBtn.style.display = "none";
-    box.innerHTML = `<div class="muted">Click any land cell on the map to place your starting Capital.</div>`;
+    box.innerHTML = `<div class="muted">${escapeHtml(uiText("Click land on the map to place your first capital."))}</div>`;
     renderChronicle();
     return;
   }
   const allCollapsed = sim.empires.every((e) => state.collapsedEmpires.has(e.entityId || `emp-${e.id}`));
   if (toggleAllBtn) {
     toggleAllBtn.style.display = "inline-block";
-    toggleAllBtn.textContent = allCollapsed ? "Expand All" : "Collapse All";
+    toggleAllBtn.textContent = allCollapsed ? uiText("Expand all") : uiText("Collapse all");
   }
   const allOrgs = sim.organizations || [];
   box.innerHTML = sim.empires.map((emp) => {
@@ -2128,21 +2238,21 @@ function updateTelemetry() {
         ? empOrgs.slice().sort((a, b) => (a.yearsLeft ?? 99) - (b.yearsLeft ?? 99))[0]
         : null;
       const orgAlertHtml = urgentOrg
-        ? `<button type="button" class="city-chip hot" data-focus-org="${escapeHtml(urgentOrg.id)}" title="${escapeHtml(urgentOrg.name)} (${urgentOrg.yearsLeft ?? 0}y left)">⚡ ${empOrgs.length} · ${urgentOrg.yearsLeft ?? 0}y</button>`
+        ? `<button type="button" class="city-chip hot" data-focus-org="${escapeHtml(urgentOrg.id)}" title="${escapeHtml(uiText("{name} ({years} years left)", { name: urgentOrg.name, years: urgentOrg.yearsLeft ?? 0 }))}">⚡ ${empOrgs.length} · ${escapeHtml(uiText("{years} y", { years: urgentOrg.yearsLeft ?? 0 }))}</button>`
         : "";
       return `
         <div class="emp-card collapsed" style="border-left: 3px solid ${emp.color}">
           <div class="emp-head">
             <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px;">
-              <button type="button" class="emp-collapse-btn" data-toggle-emp="${escapeHtml(empKey)}" title="Expand ${escapeHtml(emp.name)}">▸</button>
+              <button type="button" class="emp-collapse-btn" data-toggle-emp="${escapeHtml(empKey)}" title="${escapeHtml(uiText("Expand {name}", { name: emp.name }))}" aria-label="${escapeHtml(uiText("Expand {name}", { name: emp.name }))}">▸</button>
               <strong style="cursor:pointer;" data-toggle-emp="${escapeHtml(empKey)}">${escapeHtml(emp.name)}</strong>
-              <span class="pill" style="font-size:9.8px;">${escapeHtml(gov.name)}</span>
+              <span class="pill" style="font-size:9.8px;">${escapeHtml(uiText(gov.name))}</span>
               ${orgAlertHtml}
             </div>
             <div style="display:flex; gap:4px; align-items:center;">
-              <span class="pill" style="color:${colorOf(r.bottleneck ?? 1)}" title="Bottleneck supply ratio">${botPct}%</span>
-              <span class="pill" title="Capital Quality of Living">QoL ${(s.capitalQoL || 1).toFixed(2)}×</span>
-              <button class="btn" data-del-emp="${emp.id}" title="Delete ${escapeHtml(emp.name)}" style="padding:1px 6px; font-size:11px; color:#ff8fa3;">×</button>
+              <span class="pill" style="color:${colorOf(r.bottleneck ?? 1)}" title="${escapeHtml(uiText("Supply of the scarcest resource"))}">${botPct}%</span>
+              <span class="pill" title="${escapeHtml(uiText("Quality of life in the capital"))}">${escapeHtml(uiText("Quality of life {value}×", { value: fixed(s.capitalQoL || 1, 2) }))}</span>
+              <button class="btn" data-del-emp="${emp.id}" title="${escapeHtml(uiText("Delete {name}", { name: emp.name }))}" aria-label="${escapeHtml(uiText("Delete {name}", { name: emp.name }))}" style="padding:1px 6px; font-size:11px; color:var(--es-danger);">×</button>
             </div>
           </div>
         </div>
@@ -2151,65 +2261,65 @@ function updateTelemetry() {
 
     const rels = Array.isArray(emp.relations) ? emp.relations : [];
     const relHtml = rels.length
-      ? `<div style="margin-top:5px; display:flex; flex-direction:column; gap:2px; font-size:11px; border-top:1px solid #1b2230; padding-top:4px;">
+      ? `<div style="margin-top:5px; display:flex; flex-direction:column; gap:2px; font-size:11px; border-top:1px solid var(--es-line); padding-top:4px;">
           ${rels.map((rl) => {
             if (rl.contacted === false || rl.stance === "Unaware") {
               return `<div style="display:flex; justify-content:space-between;">
-                <span class="muted">vs ${escapeHtml(rl.name)}</span>
-                <strong style="color:#8b96aa">Unaware</strong>
+                <span class="muted">${escapeHtml(uiText("With {name}", { name: rl.name }))}</span>
+                <strong style="color:var(--es-ink-3)">${escapeHtml(uiText("Unaware"))}</strong>
               </div>`;
             }
             const rc = rl.warActive ? "#ef476f" : rl.score >= 15 ? "#80ed99" : rl.score <= -25 ? "#ef476f" : "#f4d35e";
             return `<div style="display:flex; justify-content:space-between;">
-              <span class="muted">vs ${escapeHtml(rl.name)}</span>
-              <strong style="color:${rc}">${rl.stance} (${rl.score > 0 ? "+" : ""}${Math.round(rl.score)})</strong>
+              <span class="muted">${escapeHtml(uiText("With {name}", { name: rl.name }))}</span>
+              <strong style="color:${rc}">${escapeHtml(uiText(rl.stance || "Neutral"))} (${rl.score > 0 ? "+" : ""}${Math.round(rl.score)})</strong>
             </div>`;
           }).join("")}
         </div>`
       : "";
     const rulerHtml = ruler ? `
-      <div style="font-size:10.8px; color:#c6d1e0; margin:3px 0 4px; padding:3px 5px; background:rgba(13,17,24,0.65); border-radius:4px;">
-        <div><strong>${escapeHtml(ruler.title)} ${escapeHtml(ruler.name)}</strong> (${escapeHtml(ruler.dynasty)}) · Yr ${ruler.startYear}+</div>
-        <div class="muted" style="font-size:10px;">${escapeHtml(gov.bodyName)} · ${(ruler.traits || []).map(escapeHtml).join(", ")}</div>
+      <div style="font-size:10.8px; color:var(--es-ink-2); margin:3px 0 4px; padding:3px 5px; background:var(--es-ground); border-radius:4px;">
+        <div><strong>${escapeHtml(uiText("{title} {name}", { title: ruler.title ? uiText(ruler.title) : "", name: ruler.name }))}</strong> ${escapeHtml(uiText("({dynasty}) · since year {year}", { dynasty: ruler.dynasty, year: ruler.startYear }))}</div>
+        <div class="muted" style="font-size:10px;">${escapeHtml(uiText(gov.bodyName))} · ${(ruler.traits || []).map((tr) => escapeHtml(uiText(tr))).join(", ")}</div>
       </div>
     ` : "";
     const ethosHtml = ethos.length ? `
       <div style="display:flex; flex-wrap:wrap; gap:3px; margin-bottom:4px;">
-        ${ethos.map((et) => `<span class="pill" style="font-size:9.5px; color:#c8d4e6;">${escapeHtml(et)}</span>`).join("")}
+        ${ethos.map((et) => `<span class="pill" style="font-size:9.5px; color:var(--es-ink-2);">${escapeHtml(uiText(et))}</span>`).join("")}
       </div>
     ` : "";
     const empTowns = sim.settlements.filter((t) => t.empireId === emp.id);
     const capTown = empTowns.find((t) => t.gi === emp.capital.gi) || null;
-    const capName = capTown?.name || "Capital";
+    const capName = capTown?.name || uiText("Capital");
     const hotspots = empTowns
       .filter((t) => t.gi !== emp.capital.gi && ((t.unrest || 0) >= 0.20 || (t.activePressures && t.activePressures.length > 0) || t.selfSufficient))
       .sort((a, b) => ((b.unrest || 0) + (b.activePressures?.length || 0) * 0.25) - ((a.unrest || 0) + (a.activePressures?.length || 0) * 0.25))
       .slice(0, 3);
     const citiesStripHtml = `
       <div style="display:flex; flex-wrap:wrap; gap:3px; margin-bottom:5px; align-items:center;">
-        <button type="button" class="city-chip${state.areaCard?.gi === emp.capital.gi ? " active" : ""}" data-focus-gi="${emp.capital.gi}" data-focus-emp="${emp.id}" title="Zoom to Capital & open regional situation card">★ ${escapeHtml(capName)}</button>
+        <button type="button" class="city-chip${state.areaCard?.gi === emp.capital.gi ? " active" : ""}" data-focus-gi="${emp.capital.gi}" data-focus-emp="${emp.id}" title="${escapeHtml(uiText("Zoom to the capital and open its regional card"))}">★ ${escapeHtml(capName)}</button>
         ${hotspots.map((ht) => {
           const badge = (ht.unrest || 0) >= 0.15 ? ` ${Math.round(ht.unrest * 100)}%` : " !";
-          return `<button type="button" class="city-chip hot${state.areaCard?.gi === ht.gi ? " active" : ""}" data-focus-gi="${ht.gi}" data-focus-emp="${emp.id}" title="Zoom to ${escapeHtml(ht.name)} & inspect regional unrest/crises">⌖ ${escapeHtml(ht.name)}${badge}</button>`;
+          return `<button type="button" class="city-chip hot${state.areaCard?.gi === ht.gi ? " active" : ""}" data-focus-gi="${ht.gi}" data-focus-emp="${emp.id}" title="${escapeHtml(uiText("Zoom to {name} and look at its unrest and crises", { name: ht.name }))}">⌖ ${escapeHtml(ht.name)}${badge}</button>`;
         }).join("")}
       </div>
     `;
     const orgsHtml = empOrgs.length ? `
-      <div style="margin-top:5px; border-top:1px solid #1b2230; padding-top:4px; display:flex; flex-direction:column; gap:5px;">
+      <div style="margin-top:5px; border-top:1px solid var(--es-line); padding-top:4px; display:flex; flex-direction:column; gap:5px;">
         ${empOrgs.map((o) => {
           const mTowns = Array.isArray(o.memberTowns) ? o.memberTowns : [];
           const sisterChips = mTowns.length > 1
             ? `<div style="display:flex; flex-wrap:wrap; gap:3px; margin-top:2px;">
-                ${mTowns.map((mt) => `<button type="button" class="city-chip${state.areaCard?.gi === mt.gi ? " active" : ""}" data-focus-gi="${mt.gi}" data-focus-emp="${emp.id}" data-focus-org-ref="${escapeHtml(o.id)}" title="Zoom to ${escapeHtml(mt.name)}">⌖ ${escapeHtml(mt.name)}</button>`).join("")}
+                ${mTowns.map((mt) => `<button type="button" class="city-chip${state.areaCard?.gi === mt.gi ? " active" : ""}" data-focus-gi="${mt.gi}" data-focus-emp="${emp.id}" data-focus-org-ref="${escapeHtml(o.id)}" title="${escapeHtml(uiText("Zoom to {name}", { name: mt.name }))}">⌖ ${escapeHtml(mt.name)}</button>`).join("")}
               </div>`
             : "";
           return `
             <div>
               <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:10.5px;">
-                <button type="button" class="city-link" data-focus-org="${escapeHtml(o.id)}" title="Click to zoom into ${escapeHtml(mTowns[0]?.name || "city")} & inspect regional situation">⌖ ${escapeHtml(o.name)}</button>
+                <button type="button" class="city-link" data-focus-org="${escapeHtml(o.id)}" title="${escapeHtml(mTowns[0]?.name ? uiText("Zoom to {name} and look at the region", { name: mTowns[0].name }) : uiText("Zoom to the town and look at the region"))}">⌖ ${escapeHtml(o.name)}</button>
                 <span style="display:flex; gap:3px; flex-shrink:0;">
-                  <button class="btn" data-org-id="${escapeHtml(o.id)}" data-org-act="integrate" style="padding:1px 5px; font-size:10px; color:#80ed99;">Integrate</button>
-                  <button class="btn" data-org-id="${escapeHtml(o.id)}" data-org-act="suppress" style="padding:1px 5px; font-size:10px; color:#ff8fa3;">Suppress</button>
+                  <button class="btn" data-org-id="${escapeHtml(o.id)}" data-org-act="integrate" style="padding:1px 5px; font-size:10px; color:var(--es-ok);">${escapeHtml(uiText("Integrate"))}</button>
+                  <button class="btn" data-org-id="${escapeHtml(o.id)}" data-org-act="suppress" style="padding:1px 5px; font-size:10px; color:var(--es-danger);">${escapeHtml(uiText("Suppress"))}</button>
                 </span>
               </div>
               ${sisterChips}
@@ -2223,16 +2333,16 @@ function updateTelemetry() {
       <div class="emp-card" style="border-left: 3px solid ${emp.color}">
         <div class="emp-head">
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:4px;">
-            <button type="button" class="emp-collapse-btn" data-toggle-emp="${escapeHtml(empKey)}" title="Collapse ${escapeHtml(emp.name)}">▾</button>
+            <button type="button" class="emp-collapse-btn" data-toggle-emp="${escapeHtml(empKey)}" title="${escapeHtml(uiText("Collapse {name}", { name: emp.name }))}" aria-label="${escapeHtml(uiText("Collapse {name}", { name: emp.name }))}">▾</button>
             <strong style="cursor:pointer;" data-toggle-emp="${escapeHtml(empKey)}">${escapeHtml(emp.name)}</strong>
-            <button class="btn" data-rename-entity="${escapeHtml(emp.entityId)}" data-rename-cur="${escapeHtml(emp.name)}" title="Rename Empire (updates history)" style="padding:0 5px; font-size:10px;">Rename</button>
-            <span class="pill" style="font-size:10px;">${escapeHtml(gov.name)}</span>
-            <span class="pill" style="font-size:10px;">${escapeHtml(emp.temperament || "Neutral")}</span>
+            <button class="btn" data-rename-entity="${escapeHtml(emp.entityId)}" data-rename-cur="${escapeHtml(emp.name)}" title="${escapeHtml(uiText("Rename the empire. The chronicle uses the new name."))}" style="padding:0 5px; font-size:10px;">${escapeHtml(uiText("Rename"))}</button>
+            <span class="pill" style="font-size:10px;">${escapeHtml(uiText(gov.name))}</span>
+            <span class="pill" style="font-size:10px;">${escapeHtml(emp.temperament ? uiText(emp.temperament) : uiText("Neutral"))}</span>
           </div>
           <div style="display:flex; gap:4px; align-items:center;">
-            <span class="pill" title="Capital Quality of Living">QoL ${(s.capitalQoL || 1).toFixed(2)}×</span>
-            <span class="pill">${tier.name}</span>
-            <button class="btn" data-del-emp="${emp.id}" title="Delete ${escapeHtml(emp.name)}" style="padding:1px 6px; font-size:11px; color:#ff8fa3;">×</button>
+            <span class="pill" title="${escapeHtml(uiText("Quality of life in the capital"))}">${escapeHtml(uiText("Quality of life {value}×", { value: fixed(s.capitalQoL || 1, 2) }))}</span>
+            <span class="pill">${escapeHtml(uiText(tier.name))}</span>
+            <button class="btn" data-del-emp="${emp.id}" title="${escapeHtml(uiText("Delete {name}", { name: emp.name }))}" aria-label="${escapeHtml(uiText("Delete {name}", { name: emp.name }))}" style="padding:1px 6px; font-size:11px; color:var(--es-danger);">×</button>
           </div>
         </div>
         ${rulerHtml}
@@ -2240,38 +2350,38 @@ function updateTelemetry() {
         ${citiesStripHtml}
         <div style="font-size:11px; margin-bottom:6px; display:flex; flex-direction:column; gap:2px;">
           <div style="display:flex; justify-content:space-between;">
-            <span class="muted">Food Sup/Dem</span>
+            <span class="muted">${escapeHtml(uiText("Food supply / demand"))}</span>
             <strong style="color:${colorOf(r.food)}">${sup.food} / ${dem.food} (${Math.round(r.food * 100)}%)</strong>
           </div>
           <div style="display:flex; justify-content:space-between;">
-            <span class="muted">Materials Sup/Dem</span>
+            <span class="muted">${escapeHtml(uiText("Materials supply / demand"))}</span>
             <strong style="color:${colorOf(r.materials)}">${sup.materials} / ${dem.materials} (${Math.round(r.materials * 100)}%)</strong>
           </div>
           <div style="display:flex; justify-content:space-between;">
-            <span class="muted">Fuel Sup/Dem</span>
+            <span class="muted">${escapeHtml(uiText("Fuel supply / demand"))}</span>
             <strong style="color:${colorOf(r.fuel)}">${sup.fuel} / ${dem.fuel} (${Math.round(r.fuel * 100)}%)</strong>
           </div>
           ${s.activeCharters && s.activeCharters.length ? `
-            <div style="margin-top:3px; color:#f6d365;">Chartering: <strong>${s.activeCharters.map(escapeHtml).join(" · ")}</strong></div>
+            <div style="margin-top:3px; color:#f6d365;">${escapeHtml(uiText("Seeking supplies: {list}", { list: s.activeCharters.join(" · ") }))}</div>
           ` : ""}
           ${s.activeArmies > 0 ? `
-            <div style="margin-top:3px; color:#ff8fa3;">Mobilized: <strong>${s.deployedSoldiers.toLocaleString()}</strong> (${s.activeArmies} ${s.activeArmies === 1 ? "army" : "armies"} · ${s.avgLaborPct}% labor)</div>
+            <div style="margin-top:3px; color:#ff8fa3;">${escapeHtml(uiText("Mobilised: {soldiers} · armies: {armies} · {labour}% of the workforce", { soldiers: fmt(s.deployedSoldiers), armies: fmt(s.activeArmies), labour: s.avgLaborPct }))}</div>
           ` : ""}
           ${s.tradePartners && s.tradePartners.length > 0 ? `
-            <div style="margin-top:3px; color:#80ed99;">Trade: <strong>${s.tradePartners.map(escapeHtml).join(" · ")}</strong></div>
+            <div style="margin-top:3px; color:#80ed99;">${escapeHtml(uiText("Trade: {list}", { list: s.tradePartners.join(" · ") }))}</div>
           ` : ""}
         </div>
         <div class="emp-grid">
-          <span>Grain: ${s.food.toFixed(1)}</span>
-          <span>Fish: ${s.fish.toFixed(1)}</span>
-          <span>Timber: ${s.timber.toFixed(1)}</span>
-          <span>Salt: ${s.salt.toFixed(1)}</span>
-          <span>Metal: ${s.metal.toFixed(1)}</span>
-          <span>Coal: ${s.coal.toFixed(1)}</span>
-          <span>Oil: ${s.oil.toFixed(1)}</span>
-          <span title="Trade value multiplier vs. self-sufficiency (${Math.round((s.selfSuff ?? 0) * 100)}% self-sufficient)">Gold: ${s.precious.toFixed(1)} (${(s.goldTradeMult ?? 1).toFixed(2)}×)</span>
-          <span>Upkeep: ${s.upkeep.toFixed(1)}</span>
-          <span>Reach: ~${s.reachKm} km</span>
+          <span>${escapeHtml(uiText("Grain: {value}", { value: fixed(s.food) }))}</span>
+          <span>${escapeHtml(uiText("Fish: {value}", { value: fixed(s.fish) }))}</span>
+          <span>${escapeHtml(uiText("Timber: {value}", { value: fixed(s.timber) }))}</span>
+          <span>${escapeHtml(uiText("Salt: {value}", { value: fixed(s.salt) }))}</span>
+          <span>${escapeHtml(uiText("Metal: {value}", { value: fixed(s.metal) }))}</span>
+          <span>${escapeHtml(uiText("Coal: {value}", { value: fixed(s.coal) }))}</span>
+          <span>${escapeHtml(uiText("Oil: {value}", { value: fixed(s.oil) }))}</span>
+          <span title="${escapeHtml(uiText("Trade value against self-sufficiency ({percent}% self-sufficient)", { percent: Math.round((s.selfSuff ?? 0) * 100) }))}">${escapeHtml(uiText("Gold: {value} ({mult}×)", { value: fixed(s.precious), mult: fixed(s.goldTradeMult ?? 1, 2) }))}</span>
+          <span>${escapeHtml(uiText("Upkeep: {value}", { value: fixed(s.upkeep) }))}</span>
+          <span>${escapeHtml(uiText("Reach: about {km} km", { km: fmt(s.reachKm) }))}</span>
         </div>
         ${orgsHtml}
         ${relHtml}
@@ -2343,12 +2453,12 @@ function renderChronicle() {
   if (!box || !sim) return;
   const list = sim.chronicle || [];
   if (list.length === 0) {
-    box.innerHTML = `<div class="muted">Historical events, outbreaks, and wars will appear here.</div>`;
+    box.innerHTML = `<div class="muted">${escapeHtml(uiText("Events, outbreaks and wars appear here as the years pass."))}</div>`;
     return;
   }
   box.innerHTML = list.slice(0, 8).map((ev, idx) => `
-    <div data-chron="${idx}" style="cursor:pointer; padding:3px 4px; border-bottom:1px solid #1b2230; color:${CHRONICLE_COLORS[ev.kind] || "#c7d1e4"};">
-      <strong>Yr ${formatWorldYear(ev.year)}</strong> · ${escapeHtml(ev.title)}
+    <div data-chron="${idx}" style="cursor:pointer; padding:3px 4px; border-bottom:1px solid var(--es-line); color:${CHRONICLE_COLORS[ev.kind] || "var(--es-ink-2)"};">
+      <strong>${escapeHtml(uiText("Year {year}", { year: formatWorldYear(ev.year) }))}</strong> · ${escapeHtml(ev.title)}
     </div>
   `).join("");
   for (const row of box.querySelectorAll("[data-chron]")) {
@@ -2419,7 +2529,7 @@ function renderExplorer() {
   const empSel = $("exp-emp-filter");
   if (empSel) {
     const curVal = state.explorer.empFilter || "all";
-    const opts = [`<option value="all">All Empires</option>`];
+    const opts = [`<option value="all">${escapeHtml(uiText("All empires"))}</option>`];
     for (const emp of sim.empires) {
       opts.push(`<option value="${emp.id}">${escapeHtml(emp.name)}</option>`);
     }
@@ -2430,8 +2540,13 @@ function renderExplorer() {
 
   const all = sim.chronicle || [];
   const filtered = getFilteredChronicle();
-  $("exp-summary-pill").textContent = `${filtered.length} / ${all.length} events · ${state.pinnedEventKeys.size} ★`;
-  $("exp-era-stats").textContent = `Yr ${formatWorldYear(sim.year, { includeSim: true })} · ${(sim.organizations || []).length} Orgs · ${(sim.pois || []).length} POIs · ${(sim.historySeries || []).length} samples`;
+  $("exp-summary-pill").textContent = uiText("Events: {shown} / {total} · ★ {pinned}", { shown: fmt(filtered.length), total: fmt(all.length), pinned: fmt(state.pinnedEventKeys.size) });
+  $("exp-era-stats").textContent = uiText("Year {year} · organisations: {orgs} · great works: {works} · samples: {samples}", {
+    year: formatWorldYear(sim.year, { includeSim: true }),
+    orgs: fmt((sim.organizations || []).length),
+    works: fmt((sim.pois || []).length),
+    samples: fmt((sim.historySeries || []).length),
+  });
 
   const isLog = state.explorer.tab === "log";
   $("exp-tab-log").classList.toggle("active", isLog);
@@ -2445,27 +2560,29 @@ function renderExplorer() {
     const hasYearFilter = ex.yrMin !== "" || ex.yrMax !== "";
     const focusYr = Number.isFinite(ex.focusYear) ? ex.focusYear : null;
     const filterBanner = hasYearFilter
-      ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:5px 8px; background:rgba(240,180,76,0.10); border-bottom:1px solid rgba(240,180,76,0.35); font-size:11px;">
-          <span style="color:#f6d365;">${focusYr != null ? `Focused around <strong>Yr ${focusYr}</strong> (` : ""}Years ${escapeHtml(ex.yrMin || "0")} – ${escapeHtml(ex.yrMax || String(sim.year))}${focusYr != null ? ")" : ""}</span>
+      ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:5px 8px; background:var(--es-raised); border-bottom:1px solid var(--es-line-strong); font-size:11px;">
+          <span style="color:var(--es-accent);">${escapeHtml(focusYr != null
+            ? uiText("Around year {year} (years {from} to {to})", { year: focusYr, from: ex.yrMin || "0", to: ex.yrMax || String(sim.year) })
+            : uiText("Years {from} to {to}", { from: ex.yrMin || "0", to: ex.yrMax || String(sim.year) }))}</span>
           <span style="display:flex; gap:4px;">
-            ${focusYr != null ? `<button class="btn" id="btn-exp-widen-yr" style="padding:1px 6px; font-size:10px;">Widen ±20y</button>` : ""}
-            <button class="btn" id="btn-exp-clear-yr" style="padding:1px 6px; font-size:10px;">All Years</button>
+            ${focusYr != null ? `<button class="btn" id="btn-exp-widen-yr" style="padding:1px 6px; font-size:10px;">${escapeHtml(uiText("Widen to ±20 years"))}</button>` : ""}
+            <button class="btn" id="btn-exp-clear-yr" style="padding:1px 6px; font-size:10px;">${escapeHtml(uiText("All years"))}</button>
           </span>
         </div>`
       : "";
     if (filtered.length === 0) {
-      listBox.innerHTML = `${filterBanner}<div class="muted" style="padding:14px; text-align:center;">No chronicle events recorded in this year window.</div>`;
+      listBox.innerHTML = `${filterBanner}<div class="muted" style="padding:14px; text-align:center;">${escapeHtml(uiText("No chronicle events in these years."))}</div>`;
     } else {
       listBox.innerHTML = filterBanner + filtered.slice(0, 400).map((ev, idx) => {
         const isFocus = focusYr != null && Math.abs(ev.year - focusYr) <= 1;
         const pKey = eventPinKey(ev);
         const isPinned = state.pinnedEventKeys.has(pKey);
         return `
-          <div data-exp-row="${idx}"${isFocus ? ` data-exp-focus="1"` : ""} style="display:flex; gap:8px; align-items:baseline; cursor:pointer; padding:5px 8px; border-bottom:1px solid #161d28; font-size:11.5px;${isFocus ? " background:rgba(240,180,76,0.12); border-left:2px solid #f0b44c;" : ""}">
-            <button type="button" data-pin-ev="${idx}" title="${isPinned ? "Unpin chronicle event" : "Pin event to permanent world lore"}" style="background:none; border:none; cursor:pointer; padding:0 2px; font-size:13px; color:${isPinned ? "#ffd166" : "#4b566b"};">${isPinned ? "★" : "☆"}</button>
-            <span style="min-width:68px; font-family:monospace; color:${isFocus ? "#f6d365" : "#8b96aa"};">Yr ${formatWorldYear(ev.year)}</span>
-            <span class="pill" style="min-width:74px; text-align:center; color:${CHRONICLE_COLORS[ev.kind] || "#c7d1e4"}; border-color:rgba(255,255,255,0.1);">${escapeHtml(ev.kind)}</span>
-            <span style="color:${CHRONICLE_COLORS[ev.kind] || "#e6ecf5"};">${escapeHtml(ev.title)}</span>
+          <div data-exp-row="${idx}"${isFocus ? ` data-exp-focus="1"` : ""} style="display:flex; gap:8px; align-items:baseline; cursor:pointer; padding:5px 8px; border-bottom:1px solid var(--es-line); font-size:11.5px;${isFocus ? " background:var(--es-raised); border-left:2px solid var(--es-accent);" : ""}">
+            <button type="button" data-pin-ev="${idx}" title="${escapeHtml(isPinned ? uiText("Unpin this event") : uiText("Pin this event to save it with the run"))}" aria-label="${escapeHtml(isPinned ? uiText("Unpin this event") : uiText("Pin this event to save it with the run"))}" style="background:none; border:none; cursor:pointer; padding:0 2px; font-size:13px; color:${isPinned ? "#ffd166" : "var(--es-ink-3)"};">${isPinned ? "★" : "☆"}</button>
+            <span style="min-width:68px; font-family:monospace; color:${isFocus ? "#f6d365" : "var(--es-ink-3)"};">${escapeHtml(uiText("Year {year}", { year: formatWorldYear(ev.year) }))}</span>
+            <span class="pill" style="min-width:74px; text-align:center; color:${CHRONICLE_COLORS[ev.kind] || "var(--es-ink-2)"}; border-color:var(--es-line);">${escapeHtml(kindLabel(ev.kind))}</span>
+            <span style="color:${CHRONICLE_COLORS[ev.kind] || "var(--es-ink)"};">${escapeHtml(ev.title)}</span>
           </div>
         `;
       }).join("");
@@ -2510,8 +2627,8 @@ function renderExplorer() {
   const prevPt = series.length >= 2 ? series[series.length - 2] : null;
 
   if (sim.empires.length === 0) {
-    tickerStrip.innerHTML = `<div class="muted">No active empires to chart.</div>`;
-    $("exp-chart-wrap").innerHTML = `<div class="muted" style="padding:24px; text-align:center;">Place a Capital or seed cradles to begin recording 10-year empire series.</div>`;
+    tickerStrip.innerHTML = `<div class="muted">${escapeHtml(uiText("No empires to chart yet."))}</div>`;
+    $("exp-chart-wrap").innerHTML = `<div class="muted" style="padding:24px; text-align:center;">${escapeHtml(uiText("Place a capital or seed cradles. The chart records each empire every 10 years."))}</div>`;
     return;
   }
 
@@ -2527,17 +2644,17 @@ function renderExplorer() {
       <div class="ticker-card" style="border-left:3px solid ${emp.color};">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <strong>${escapeHtml(emp.name)}</strong>
-          <span style="font-family:monospace; color:${up ? "#80ed99" : "#ef476f"};">${up ? "▲" : "▼"} ${Math.abs(pctDelta).toFixed(1)}%</span>
+          <span style="font-family:monospace; color:${up ? "#80ed99" : "#ef476f"};">${up ? "▲" : "▼"} ${fixed(Math.abs(pctDelta))}%</span>
         </div>
-        <div style="font-size:15px; font-weight:700; font-family:monospace; margin:2px 0;">${curIdx.toFixed(1)} <span class="muted" style="font-size:10px; font-weight:400;">IDX</span></div>
-        <div class="muted" style="font-size:10px;">${escapeHtml(gov.name)} · ${(curE?.pop || 0).toLocaleString()} pop · ${curE?.towns || 0} towns</div>
+        <div style="font-size:15px; font-weight:700; font-family:monospace; margin:2px 0;">${fixed(curIdx)} <span class="muted" style="font-size:10px; font-weight:400;">${escapeHtml(uiText("index"))}</span></div>
+        <div class="muted" style="font-size:10px;">${escapeHtml(uiText("{government} · population {pop} · towns: {towns}", { government: uiText(gov.name), pop: fmt(curE?.pop || 0), towns: fmt(curE?.towns || 0) }))}</div>
       </div>
     `;
   }).join("");
 
   const chartWrap = $("exp-chart-wrap");
   if (series.length < 2) {
-    chartWrap.innerHTML = `<div class="muted" style="padding:24px; text-align:center;">Collecting initial 10-year samples (need at least 2 points; currently ${series.length}).</div>`;
+    chartWrap.innerHTML = `<div class="muted" style="padding:24px; text-align:center;">${escapeHtml(uiText("Collecting the first samples, one every 10 years. The chart needs 2 and has {count}.", { count: series.length }))}</div>`;
     return;
   }
 
@@ -2574,30 +2691,30 @@ function renderExplorer() {
     }
     if (pts.length === 0) return "";
     const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-    const dots = pts.map((p) => `<circle class="exp-chart-dot" data-yr="${p.yr}" data-emp="${emp.id}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="${emp.color}" style="cursor:pointer;"><title>${escapeHtml(emp.name)} · Yr ${p.yr}: ${p.val.toFixed(2)} (click to inspect Yr ${p.yr} Chronicle)</title></circle>`).join("");
+    const dots = pts.map((p) => `<circle class="exp-chart-dot" data-yr="${p.yr}" data-emp="${emp.id}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="${emp.color}" style="cursor:pointer;"><title>${escapeHtml(uiText("{empire} · year {year}: {value}. Click to see the chronicle of that year.", { empire: emp.name, year: p.yr, value: fixed(p.val, 2) }))}</title></circle>`).join("");
     return `<path d="${d}" fill="none" stroke="${emp.color}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" />${dots}`;
   }).join("");
 
   const gridLines = [0, 0.25, 0.5, 0.75, 1.0].map((t) => {
     const y = padT + (1 - t) * plotH;
     const v = minVal + t * (maxVal - minVal);
-    const lbl = v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v >= 10 ? v.toFixed(0) : v.toFixed(2);
+    const lbl = v >= 1000 ? `${fixed(v / 1000)}k` : v >= 10 ? fixed(v, 0) : fixed(v, 2);
     return `
-      <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3,3" />
-      <text x="${padL - 6}" y="${(y + 3).toFixed(1)}" fill="#8b96aa" font-size="9.5" font-family="monospace" text-anchor="end">${lbl}</text>
+      <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--es-line)" stroke-dasharray="3,3" />
+      <text x="${padL - 6}" y="${(y + 3).toFixed(1)}" fill="var(--es-ink-3)" font-size="9.5" font-family="monospace" text-anchor="end">${lbl}</text>
     `;
   }).join("");
 
   chartWrap.innerHTML = `
-    <div class="muted" style="font-size:10.5px; margin-bottom:4px;">Click anywhere on the chart (or any empire dot) to jump to Chronicle events at that year.</div>
+    <div class="muted" style="font-size:10.5px; margin-bottom:4px;">${escapeHtml(uiText("Click the chart or an empire's dot to see the chronicle events of that year."))}</div>
     <svg id="exp-trends-svg" viewBox="0 0 ${W} ${H}" style="width:100%; height:260px; display:block; cursor:crosshair;">
       ${gridLines}
       ${linesSvg}
       <line id="exp-scrub-line" x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#f0b44c" stroke-width="1.2" stroke-dasharray="3,3" style="display:none; pointer-events:none;" />
       <text id="exp-scrub-lbl" x="${padL + 4}" y="${padT + 11}" fill="#f6d365" font-size="10" font-family="monospace" style="display:none; pointer-events:none;"></text>
-      <text x="${padL}" y="${H - 6}" fill="#8b96aa" font-size="9.5" font-family="monospace">Yr ${minYr}</text>
-      <text x="${(padL + W - padR) * 0.5}" y="${H - 6}" fill="#8b96aa" font-size="9.5" font-family="monospace" text-anchor="middle">Yr ${Math.round((minYr + maxYr) * 0.5)}</text>
-      <text x="${W - padR}" y="${H - 6}" fill="#8b96aa" font-size="9.5" font-family="monospace" text-anchor="end">Yr ${maxYr}</text>
+      <text x="${padL}" y="${H - 6}" fill="var(--es-ink-3)" font-size="9.5" font-family="monospace">${escapeHtml(uiText("Year {year}", { year: minYr }))}</text>
+      <text x="${(padL + W - padR) * 0.5}" y="${H - 6}" fill="var(--es-ink-3)" font-size="9.5" font-family="monospace" text-anchor="middle">${escapeHtml(uiText("Year {year}", { year: Math.round((minYr + maxYr) * 0.5) }))}</text>
+      <text x="${W - padR}" y="${H - 6}" fill="var(--es-ink-3)" font-size="9.5" font-family="monospace" text-anchor="end">${escapeHtml(uiText("Year {year}", { year: maxYr }))}</text>
     </svg>
   `;
 
@@ -2624,7 +2741,7 @@ function renderExplorer() {
         const alignRight = clampedX > W - 95;
         scrubLbl.setAttribute("x", (alignRight ? clampedX - 6 : clampedX + 6).toFixed(1));
         scrubLbl.setAttribute("text-anchor", alignRight ? "end" : "start");
-        scrubLbl.textContent = `Yr ${yr}`;
+        scrubLbl.textContent = uiText("Year {year}", { year: yr });
         scrubLbl.style.display = "block";
       }
     });
@@ -2684,25 +2801,35 @@ function renderSecessionPrompt() {
     return;
   }
   const s = cand.secession;
-  const candLabel = cand.name || cand.meta?.name || "Settlement";
+  const candLabel = cand.name || (cand.meta?.name ? uiText(cand.meta.name) : uiText("Settlement"));
   const rRel = s.autoDecision?.regionalRelation || s.regionalRelation || null;
-  const relCol = !rRel ? "#c9d2e3" : rRel.score >= 35 ? "#4cc9f0" : rRel.score >= 15 ? "#80ed99" : rRel.score >= -15 ? "#f4d35e" : "#ff8fa3";
+  const relCol = !rRel ? "var(--es-ink-2)" : rRel.score >= 35 ? "#4cc9f0" : rRel.score >= 15 ? "#80ed99" : rRel.score >= -15 ? "#f4d35e" : "#ff8fa3";
   const relLine = rRel
-    ? `<div style="font-size:11px; margin-bottom:4px;">Capital Relation: <strong style="color:${relCol}">${escapeHtml(rRel.stance)} (${rRel.score >= 0 ? "+" : ""}${rRel.score})</strong>${rRel.factors?.length ? ` · <span class="muted">${rRel.factors.slice(0, 2).map(escapeHtml).join(", ")}</span>` : ""}</div>`
+    ? `<div style="font-size:11px; margin-bottom:4px;">${escapeHtml(uiText("Relation with the capital:"))} <strong style="color:${relCol}">${escapeHtml(uiText(rRel.stance || "Strained"))} (${rRel.score >= 0 ? "+" : ""}${rRel.score})</strong>${rRel.factors?.length ? ` · <span class="muted">${rRel.factors.slice(0, 2).map(escapeHtml).join(", ")}</span>` : ""}</div>`
     : "";
   box.style.display = "block";
   box.innerHTML = `
     <div class="secession-card">
-      <div><strong>Regional Autonomy Check</strong></div>
+      <div><strong>${escapeHtml(uiText("A region asks for autonomy"))}</strong></div>
       <div style="margin:4px 0 5px;">
-        <button type="button" class="city-link" id="btn-secede-focus" title="Zoom to ${escapeHtml(candLabel)} & inspect regional situation" style="color:#ff8fa3; font-weight:700;">⌖ ${escapeHtml(candLabel)}</button> (${cand.population.toLocaleString()} pop, ${s.distanceKm} km from ${escapeHtml(s.parentName)}'s Capital) can sustain its own network with <strong>${s.count} downstream nodes</strong> (Food/Fish/Salt ${s.sustenance}, Timber/Metal ${s.materials}, Coal/Oil ${s.fuel}, Gold ${s.wealth}).
+        <button type="button" class="city-link" id="btn-secede-focus" title="${escapeHtml(uiText("Zoom to {name} and look at the region", { name: candLabel }))}" style="color:#ff8fa3; font-weight:700;">⌖ ${escapeHtml(candLabel)}</button>
+        <div>${escapeHtml(uiText("Population {pop}, {km} km from the capital of {empire}. It can support its own network with {count} resource sites downstream: food, fish and salt {food}, timber and metal {materials}, coal and oil {fuel}, gold {gold}.", {
+          pop: fmt(cand.population || 0),
+          km: fmt(s.distanceKm || 0),
+          empire: s.parentName,
+          count: s.count,
+          food: s.sustenance,
+          materials: s.materials,
+          fuel: s.fuel,
+          gold: s.wealth,
+        }))}</div>
       </div>
       ${relLine}
       ${renderDecisionCountdownHtml(s.autoDecision, s.yearsLeft, s.durationYears, "secession")}
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-top:6px;">
-        <button class="btn" id="btn-secede-provincial" title="Keep inside empire as a loyal Provincial Capital (35y Charter, +12% satisfaction, anchors nearby reach)" style="grid-column:1 / -1; border-color:#4cc9f0; color:#90e0ef; font-weight:600;">Charter Provincial Capital</button>
-        <button class="btn primary" id="btn-secede-accept" title="Grant full independence (+22 Cordial sister state)">Autonomous State</button>
-        <button class="btn" id="btn-secede-dismiss" title="Suppress local demand (raises Civil War risk)">Suppress</button>
+        <button class="btn" id="btn-secede-provincial" title="${escapeHtml(uiText("Keep it in the empire as a loyal provincial capital: a 35-year charter, +12% satisfaction, and it extends the empire's reach nearby."))}" style="grid-column:1 / -1; border-color:#4cc9f0; color:#90e0ef; font-weight:600;">${escapeHtml(uiText("Make it a provincial capital"))}</button>
+        <button class="btn primary" id="btn-secede-accept" title="${escapeHtml(uiText("Grant full independence. The new state starts cordial (+22)."))}">${escapeHtml(uiText("Autonomous state"))}</button>
+        <button class="btn" id="btn-secede-dismiss" title="${escapeHtml(uiText("Suppress the demand. This raises the risk of civil war."))}">${escapeHtml(uiText("Suppress"))}</button>
       </div>
     </div>
   `;
@@ -2800,14 +2927,20 @@ function renderAreaInfoCard() {
   const emp = sim.empires.find((e) => e.id === (town?.empireId ?? ac.empId)) || null;
   const gov = emp ? (GOVERNANCE_TYPES[emp.governance || "chiefdom"] || GOVERNANCE_TYPES.chiefdom) : null;
   const capTown = emp ? sim.settlements.find((t) => t.gi === emp.capital.gi) : null;
-  const capName = capTown?.name || "Capital";
+  const capName = capTown?.name || uiText("Capital");
   const distCapKm = emp ? Math.round(Math.hypot(x - emp.capital.x, y - emp.capital.y) * sim.cellKm) : 0;
 
   const entityId = town?.entityId || ruin?.entityId || `set-${gi}`;
-  const cityName = town?.name || ruin?.name || focus.orgMember?.name || `Settlement #${gi}`;
+  const cityName = town?.name || ruin?.name || focus.orgMember?.name || uiText("Settlement {number}", { number: gi });
   const badgeColor = town ? town.meta.color : "#5c6570";
-  const badgeCode = town ? town.meta.code : "RUIN";
-  const archName = town ? town.meta.name : (ruin ? `Abandoned ${ARCHETYPE_META[ruin.archetype]?.name || "Town"}` : "Frontier District");
+  const badgeCode = town ? town.meta.code : uiText("Ruin");
+  const archName = town
+    ? uiText(town.meta.name)
+    : (ruin
+      ? uiText("Abandoned: {kind}", { kind: ARCHETYPE_META[ruin.archetype]?.name ? uiText(ARCHETYPE_META[ruin.archetype].name) : uiText("Town") })
+      : uiText("Frontier district"));
+  // One line of the area card: a bold label and a plain sentence, both said whole.
+  const driver = (label, text, color = "") => `<strong${color ? ` style="color:${color};"` : ""}>${escapeHtml(label)}</strong> ${escapeHtml(text)}`;
 
   // Local organizations involving this town (or explicitly selected org)
   const localOrgs = (sim.organizations || []).filter((o) =>
@@ -2825,36 +2958,36 @@ function renderAreaInfoCard() {
     const empFood = emp?.stats?.ratios?.food ?? 1;
     if (satPct < 80) {
       if (localFood < 0.72 && conn < 0.55) {
-        drivers.push(`<strong>Isolated food deficit:</strong> local harvest covers ${Math.round(localFood * 100)}% of demand and weak trunk roads (${Math.round(conn * 100)}% link) limit relief.`);
+        drivers.push(driver(uiText("Isolated and short of food:"), uiText("the local harvest covers {food}% of demand, and weak roads ({link}% connected) limit relief.", { food: Math.round(localFood * 100), link: Math.round(conn * 100) })));
       } else if (localFood < 0.75) {
-        drivers.push(`<strong>Local harvest shortfall:</strong> local food output is ${Math.round(localFood * 100)}% of settlement demand.`);
+        drivers.push(driver(uiText("Poor local harvest:"), uiText("local food covers {food}% of the settlement's demand.", { food: Math.round(localFood * 100) })));
       } else if (empFood < 0.85) {
-        drivers.push(`<strong>Empire-wide food strain:</strong> imperial food supply is at ${Math.round(empFood * 100)}% of network demand.`);
+        drivers.push(driver(uiText("Food short across the empire:"), uiText("the empire's food supply covers {food}% of demand.", { food: Math.round(empFood * 100) })));
       }
     } else {
-      drivers.push(`<strong>Sustenance stable:</strong> ${satPct}% of local living & food needs met.`);
+      drivers.push(driver(uiText("Well supplied:"), uiText("{percent}% of local living and food needs are met.", { percent: satPct })));
     }
     if (town.mobilizedPop > 0) {
       const awayPct = Math.round((1 - (town.laborMult ?? 1)) * 100);
-      drivers.push(`<strong>War conscription drain:</strong> ${town.mobilizedPop.toLocaleString()} citizens deployed (${awayPct}% workforce absent).`);
+      drivers.push(driver(uiText("Drained by conscription:"), uiText("{soldiers} citizens are at war ({percent}% of the workforce is away).", { soldiers: fmt(town.mobilizedPop), percent: awayPct })));
     }
     if ((town.casualties || 0) > 0) {
-      drivers.push(`<strong>War losses:</strong> ~${town.casualties.toLocaleString()} recent military casualties mourning in town.`);
+      drivers.push(driver(uiText("War losses:"), uiText("the town mourns about {count} soldiers lost recently.", { count: fmt(town.casualties) })));
     }
     if ((town.suppressedCount || 0) > 0) {
-      drivers.push(`<strong>Crackdown memory:</strong> suppressed ${town.suppressedCount}× previously (heightens militant backlash).`);
+      drivers.push(driver(uiText("Remembers crackdowns:"), uiText("suppressed {count}× before, which makes militant backlash likelier.", { count: town.suppressedCount })));
     }
     if (town.isProvincialCapital) {
-      drivers.push(`<strong style="color:#4cc9f0;">Provincial Capital:</strong> anchors regional administration (reduces frontier overextension & grants +12% local satisfaction).`);
+      drivers.push(driver(uiText("Provincial capital:"), uiText("runs the region, which lowers the cost of overextension and adds 12% to local satisfaction."), "#4cc9f0"));
     }
     if ((town.pacifiedUntil || 0) > sim.year) {
-      drivers.push(`<strong>Municipal Charter active:</strong> pacified for ${town.pacifiedUntil - sim.year} more yrs (until Yr ${town.pacifiedUntil}).`);
+      drivers.push(driver(uiText("Town charter in force:"), uiText("calm for {years} more years (until year {year}).", { years: town.pacifiedUntil - sim.year, year: town.pacifiedUntil })));
     }
     if ((town.wilderness || 0) >= 0.45) {
-      drivers.push(`<strong>Untamed frontier:</strong> ${Math.round(town.wilderness * 100)}% wilderness hazard along surrounding routes.`);
+      drivers.push(driver(uiText("Untamed frontier:"), uiText("{percent}% wilderness danger along the roads around it.", { percent: Math.round(town.wilderness * 100) })));
     }
   } else if (ruin) {
-    drivers.push(`<strong>Abandoned Town Carcass:</strong> collapsed in Yr ${ruin.diedYear || sim.year} (peak ${Math.round(ruin.peakPop || 0).toLocaleString()} pop). Roadbeds cut resettlement threshold by 38%.`);
+    drivers.push(driver(uiText("Abandoned town:"), uiText("collapsed in year {year} (peak population {pop}). Its old roads make resettling 38% easier.", { year: ruin.diedYear || sim.year, pop: fmt(Math.round(ruin.peakPop || 0)) })));
   }
 
   // Nearby active wars, droughts, plagues, disasters & marching armies
@@ -2863,38 +2996,50 @@ function renderAreaInfoCard() {
     const d = Math.hypot(w.x - x, w.y - y);
     if (d <= Math.max(nearPx, (w.r || 30) * 1.4)) {
       const km = Math.round(d * sim.cellKm);
-      const lbl = w.kind === "civil" ? "Civil War" : w.kind === "bandit" ? "Bandit Raids" : "Rival War";
-      drivers.push(`<strong style="color:#ff8fa3;">Active ${lbl}:</strong> ${km <= 8 ? "directly engulfing this district" : `${km} km away`} (until ~Yr ${w.untilYear || sim.year}).`);
+      const lbl = w.kind === "civil" ? uiText("Civil war:") : w.kind === "bandit" ? uiText("Bandit raids:") : uiText("War with a rival:");
+      const until = w.untilYear || sim.year;
+      drivers.push(driver(lbl, km <= 8
+        ? uiText("fighting in this district (until about year {year}).", { year: until })
+        : uiText("{km} km away (until about year {year}).", { km: fmt(km), year: until }), "#ff8fa3"));
     }
   }
   for (const dr of pr.droughts || []) {
     const d = Math.hypot(dr.x - x, dr.y - y);
     if (d <= Math.max(nearPx, dr.r || 35)) {
-      drivers.push(`<strong style="color:#f4a261;">Regional Drought:</strong> depressing farmland yields (${d <= (dr.r || 35) ? "inside drought zone" : `${Math.round(d * sim.cellKm)} km away`}).`);
+      drivers.push(driver(uiText("Drought:"), d <= (dr.r || 35)
+        ? uiText("harvests are falling here, inside the drought.")
+        : uiText("harvests are falling {km} km away.", { km: fmt(Math.round(d * sim.cellKm)) }), "#f4a261"));
     }
   }
   for (const pl of pr.plagues || []) {
     const d = Math.hypot(pl.x - x, pl.y - y);
     if (d <= nearPx) {
-      drivers.push(`<strong style="color:#c9e265;">Plague Outbreak:</strong> active contagion ${d <= 15 ? "in town" : `${Math.round(d * sim.cellKm)} km away`}.`);
+      drivers.push(driver(uiText("Plague:"), d <= 15
+        ? uiText("spreading in the town.")
+        : uiText("spreading {km} km away.", { km: fmt(Math.round(d * sim.cellKm)) }), "#c9e265"));
     }
   }
   for (const ds of pr.disasters || []) {
     const d = Math.hypot(ds.x - x, ds.y - y);
     if (d <= Math.max(nearPx, ds.r || 30)) {
-      drivers.push(`<strong style="color:#ffbf69;">${escapeHtml(String(ds.subKind || "Natural Disaster"))}:</strong> disrupting regional infrastructure.`);
+      const dsLabel = ds.subKind === "Flood" ? uiText("Flood:")
+        : ds.subKind === "Wildfire" ? uiText("Wildfire:")
+          : ds.subKind === "Quake" ? uiText("Earthquake:") : uiText("Natural disaster:");
+      drivers.push(driver(dsLabel, uiText("roads and works in the region are disrupted."), "#ffbf69"));
     }
   }
   const nearArmies = (sim.armies || []).filter((a) => a.homeGi === gi || Math.hypot(a.x - x, a.y - y) <= nearPx);
   if (nearArmies.length > 0) {
     const fighting = nearArmies.filter((a) => a.state === "fighting").length;
     const totalTroops = nearArmies.reduce((s, a) => s + (a.strength || 0), 0);
-    drivers.push(`<strong>Military presence:</strong> ${nearArmies.length} ${nearArmies.length === 1 ? "force" : "forces"} (${totalTroops.toLocaleString()} troops${fighting ? `, ${fighting} in combat` : ""}) operating nearby.`);
+    drivers.push(driver(uiText("Armies nearby:"), fighting
+      ? uiText("forces: {count}, troops: {troops}, in combat: {fighting}.", { count: nearArmies.length, troops: fmt(totalTroops), fighting })
+      : uiText("forces: {count}, troops: {troops}.", { count: nearArmies.length, troops: fmt(totalTroops) })));
   }
   const activeMigs = (sim.migrations || []).filter((m) => m.originGi === gi || Math.hypot(m.x - x, m.y - y) <= nearPx || Math.hypot(m.targetX - x, m.targetY - y) <= 25);
   if (activeMigs.length > 0) {
     const sumM = activeMigs.reduce((s, m) => s + (m.migrants || 0), 0);
-    drivers.push(`<strong style="color:#56cfe1;">Mass Migration:</strong> ${activeMigs.length} pioneer ${activeMigs.length === 1 ? "caravan" : "caravans"} (${sumM.toLocaleString()} migrants) departing or settling in this region.`);
+    drivers.push(driver(uiText("Migration:"), uiText("pioneer caravans: {count}, carrying {migrants} people, leaving or settling in this region.", { count: activeMigs.length, migrants: fmt(sumM) }), "#56cfe1"));
   } else if (town && town.archetype !== "planned_capital") {
     const crowdR = Math.max(22, 115 / Math.max(0.5, sim.cellKm));
     let nearbyTowns = 0;
@@ -2902,15 +3047,18 @@ function renderAreaInfoCard() {
       if (ot.gi !== town.gi && Math.hypot(ot.x - town.x, ot.y - town.y) <= crowdR) nearbyTowns++;
     }
     if (nearbyTowns >= 3 && ((town.satisfaction ?? 1) < 0.78 || (town.unrest || 0) >= 0.35)) {
-      drivers.push(`<strong style="color:#56cfe1;">Overcrowding pressure:</strong> ${nearbyTowns} nearby towns with regional discontent — risk of mass migration to uncrowded frontiers.`);
+      drivers.push(driver(uiText("Crowded:"), uiText("{count} towns nearby and unrest in the region. People may leave for emptier frontiers.", { count: nearbyTowns }), "#56cfe1"));
     }
   }
   for (const p of localPois) {
     if (p.status === "building") {
-      const strain = p.vanity && (emp?.stats?.ratios?.bottleneck ?? 1) < 0.88 ? " — straining local labor (+unrest)" : "";
-      drivers.push(`<strong>Landmark under construction:</strong> ${escapeHtml(p.name)} (${Math.round((p.progress || 0) * 100)}%${strain}).`);
+      const strained = p.vanity && (emp?.stats?.ratios?.bottleneck ?? 1) < 0.88;
+      const progress = Math.round((p.progress || 0) * 100);
+      drivers.push(driver(uiText("Great work being built:"), strained
+        ? uiText("{name} ({percent}%). It strains local labour and raises unrest.", { name: p.name, percent: progress })
+        : uiText("{name} ({percent}%).", { name: p.name, percent: progress })));
     } else {
-      drivers.push(`<strong>Completed Landmark:</strong> ${escapeHtml(p.name)} (+8% local satisfaction).`);
+      drivers.push(driver(uiText("Great work finished:"), uiText("{name} (+8% local satisfaction).", { name: p.name })));
     }
   }
 
@@ -2921,8 +3069,10 @@ function renderAreaInfoCard() {
   const unrCol = unrVal >= 65 ? "#ef476f" : unrVal >= 25 ? "#f4a261" : "#80ed99";
   const pacLeft = town && (town.pacifiedUntil || 0) > sim.year ? town.pacifiedUntil - sim.year : 0;
   const supCnt = town?.suppressedCount || 0;
-  const standTxt = pacLeft > 0 ? `Charter (${pacLeft}y)` : supCnt > 0 ? `Suppressed ${supCnt}×` : "Normal";
-  const standCol = pacLeft > 0 ? "#80ed99" : supCnt > 0 ? "#ff8fa3" : "#c9d2e3";
+  const standTxt = pacLeft > 0
+    ? uiText("Charter ({years} y)", { years: pacLeft })
+    : supCnt > 0 ? uiText("Suppressed {count}×", { count: supCnt }) : uiText("Normal");
+  const standCol = pacLeft > 0 ? "#80ed99" : supCnt > 0 ? "#ff8fa3" : "var(--es-ink-2)";
 
   // Build Suppression vs Integration Decision Forecasts
   const orgCardsHtml = localOrgs.map((o) => {
@@ -2932,20 +3082,21 @@ function renderAreaInfoCard() {
       : (o.memberTownGis || []).map((mGi) => {
           const st = sim.settlements.find((t) => t.gi === mGi);
           const fb = giToFallbackPixel(sim, mGi);
-          return { gi: mGi, name: st?.name || `Town #${mGi}`, x: st?.x ?? fb.x, y: st?.y ?? fb.y };
+          return { gi: mGi, name: st?.name || uiText("Town {number}", { number: mGi }), x: st?.x ?? fb.x, y: st?.y ?? fb.y };
         });
 
-    let intEffect = `Clears unrest to <strong>0%</strong> & grants a <strong>25-yr Charter</strong> across ${mTowns.length} ${mTowns.length === 1 ? "town" : "towns"}.`;
+    const govName = gov?.name ? uiText(gov.name) : "—";
+    let intEffect = escapeHtml(uiText("Clears unrest to 0% and grants a 25-year charter in the member towns ({count}).", { count: mTowns.length }));
     if (o.type === "reformist_assembly" && emp?.governance === "autocracy") {
-      intEffect += ` <strong>Reforms regime:</strong> Autocracy → <strong>Federal Commonwealth</strong> (−35% overextension cost, +12% trade).`;
+      intEffect += ` ${escapeHtml(uiText("The government reforms from autocracy to a federal commonwealth (−35% overextension cost, +12% trade)."))}`;
     } else if (o.type === "free_guild" && emp?.governance === "chiefdom") {
-      intEffect += ` <strong>Charters regime:</strong> Chiefdom → <strong>Merchant Republic</strong> (+25% trade, elected Doges).`;
+      intEffect += ` ${escapeHtml(uiText("The chiefdom becomes a merchant republic (+25% trade, elected doges)."))}`;
     } else if (o.type === "free_guild") {
-      intEffect += ` Retains ${escapeHtml(gov?.name || "current")} rule (absorbs guild; standalone +14% local guild QoL boost ends once pacified).`;
+      intEffect += ` ${escapeHtml(uiText("Keeps the government ({government}) and absorbs the guild. The guild's own +14% quality of life ends once it is calm.", { government: govName }))}`;
     } else if (o.type === "peasant_commune") {
-      intEffect += ` Retains ${escapeHtml(gov?.name || "current")} rule (absorbs commune; removes −22% draft resistance & −40% famine buffer).`;
+      intEffect += ` ${escapeHtml(uiText("Keeps the government ({government}) and absorbs the commune. This removes its −22% resistance to the draft and its −40% famine buffer.", { government: govName }))}`;
     } else {
-      intEffect += ` Retains ${escapeHtml(gov?.name || "current")} rule and disarms underground peacefully.`;
+      intEffect += ` ${escapeHtml(uiText("Keeps the government ({government}) and disarms the movement peacefully.", { government: govName }))}`;
     }
 
     const memberLive = mTowns.map((mt) => {
@@ -2956,35 +3107,35 @@ function renderAreaInfoCard() {
     });
     const flashpoints = memberLive.filter((m) => m.nextPct >= 100 && m.dKm >= 95);
     const topJump = memberLive.slice().sort((a, b) => b.nextPct - a.nextPct)[0];
-    let supEffect = `Adds <strong>+45% unrest</strong> & <strong>+1 crackdown grudge</strong> across ${mTowns.length} ${mTowns.length === 1 ? "town" : "towns"} (breeds future Militant Brotherhoods).`;
+    let supEffect = escapeHtml(uiText("Adds 45% unrest and one more grudge in the member towns ({count}). Grudges breed militant brotherhoods later.", { count: mTowns.length }));
     if (o.type === "militant_brotherhood" && sim.pressureConfig?.civilWar && sim.pressureConfig?.intensity !== "off") {
-      supEffect += ` <strong style="color:#ff758f;">Triggers IMMEDIATE Civil War</strong> at ${escapeHtml(mTowns[0]?.name || cityName)} (+25% rebel militia strength)!`;
+      supEffect += ` <strong style="color:#ff758f;">${escapeHtml(uiText("Starts a civil war at once in {town} (+25% rebel strength).", { town: mTowns[0]?.name || cityName }))}</strong>`;
     } else if (flashpoints.length > 0) {
-      supEffect += ` <strong style="color:#ff758f;">High Civil War risk:</strong> pushes ${flashpoints.map((f) => escapeHtml(f.name)).join(", ")} to 100% rebellion threshold.`;
+      supEffect += ` <strong style="color:#ff758f;">${escapeHtml(uiText("High risk of civil war: {towns} would reach 100% unrest.", { towns: flashpoints.map((f) => f.name).join(", ") }))}</strong>`;
     } else if (topJump) {
-      supEffect += ` Pushes ${escapeHtml(topJump.name)} unrest from ${topJump.curPct}% → <strong>${topJump.nextPct}%</strong>.`;
+      supEffect += ` ${escapeHtml(uiText("Unrest in {town} rises from {from}% to {to}%.", { town: topJump.name, from: topJump.curPct, to: topJump.nextPct }))}`;
     }
 
     return `
       <div class="decision-box">
         <div style="display:flex; justify-content:space-between; align-items:baseline; gap:6px;">
           <strong style="color:#f4d35e;">${escapeHtml(o.name)}</strong>
-          <span class="muted" style="font-size:10px;">Since Yr ${o.formedYear}</span>
+          <span class="muted" style="font-size:10px;">${escapeHtml(uiText("Since year {year}", { year: o.formedYear }))}</span>
         </div>
-        <div class="muted" style="font-size:10.8px; margin-top:2px;">${escapeHtml(oMeta.desc || o.desc || "")}</div>
+        <div class="muted" style="font-size:10.8px; margin-top:2px;">${escapeHtml(oMeta.desc ? uiText(oMeta.desc) : (o.desc || ""))}</div>
         <div style="display:flex; flex-wrap:wrap; gap:3px; margin-top:5px;">
           ${mTowns.map((mt) => `<button type="button" class="city-chip${mt.gi === gi ? " active" : ""}" data-area-hop-gi="${mt.gi}" data-area-hop-org="${escapeHtml(o.id)}">⌖ ${escapeHtml(mt.name)}</button>`).join("")}
         </div>
         ${renderDecisionCountdownHtml(o.autoDecision, o.yearsLeft, o.durationYears, "org")}
         <div class="forecast-row forecast-int">
-          <strong style="color:#80ed99;">Integrate:</strong> ${intEffect}
+          <strong style="color:#80ed99;">${escapeHtml(uiText("Integrate:"))}</strong> ${intEffect}
         </div>
         <div class="forecast-row forecast-sup">
-          <strong style="color:#ff8fa3;">Suppress:</strong> ${supEffect}
+          <strong style="color:#ff8fa3;">${escapeHtml(uiText("Suppress:"))}</strong> ${supEffect}
         </div>
-        <div class="btn-grid" style="margin-top:6px;">
-          <button class="btn" data-area-org="${escapeHtml(o.id)}" data-area-act="integrate" style="border-color:#80ed99; color:#80ed99; font-weight:600;">Integrate</button>
-          <button class="btn" data-area-org="${escapeHtml(o.id)}" data-area-act="suppress" style="border-color:#ef476f; color:#ff8fa3; font-weight:600;">Suppress</button>
+        <div class="tool-grid" style="margin-top:6px;">
+          <button class="btn" data-area-org="${escapeHtml(o.id)}" data-area-act="integrate" style="border-color:#80ed99; color:#80ed99; font-weight:600;">${escapeHtml(uiText("Integrate"))}</button>
+          <button class="btn" data-area-org="${escapeHtml(o.id)}" data-area-act="suppress" style="border-color:#ef476f; color:#ff8fa3; font-weight:600;">${escapeHtml(uiText("Suppress"))}</button>
         </div>
       </div>
     `;
@@ -2993,8 +3144,8 @@ function renderAreaInfoCard() {
   const reliefHtml = (town && localOrgs.length === 0 && (town.unrest || 0) >= 0.15)
     ? `
       <div class="decision-box">
-        <div style="font-size:11px; color:#c9d2e3;">Regional unrest is at <strong>${unrVal}%</strong> (no organized movement yet). Granting early relief lowers unrest by <strong>55%</strong> and pacifies the city for <strong>20 years</strong>.</div>
-        <button class="btn full" id="btn-area-relief" style="margin-top:6px; border-color:#80ed99; color:#80ed99;">Negotiate Relief & Charter</button>
+        <div style="font-size:11px; color:var(--es-ink-2);">${escapeHtml(uiText("Unrest here is at {percent}%, with no organised movement yet. Early relief lowers unrest by 55% and keeps the town calm for 20 years.", { percent: unrVal }))}</div>
+        <button class="btn full" id="btn-area-relief" style="margin-top:6px; border-color:#80ed99; color:#80ed99;">${escapeHtml(uiText("Grant relief and a charter"))}</button>
       </div>
     `
     : "";
@@ -3005,16 +3156,16 @@ function renderAreaInfoCard() {
           ? sim.topSecessionCandidate.secession
           : town.secession;
         const rRel = activeSec?.autoDecision?.regionalRelation || activeSec?.regionalRelation || null;
-        const relCol = !rRel ? "#c9d2e3" : rRel.score >= 35 ? "#4cc9f0" : rRel.score >= 15 ? "#80ed99" : rRel.score >= -15 ? "#f4d35e" : "#ff8fa3";
+        const relCol = !rRel ? "var(--es-ink-2)" : rRel.score >= 35 ? "#4cc9f0" : rRel.score >= 15 ? "#80ed99" : rRel.score >= -15 ? "#f4d35e" : "#ff8fa3";
         return `
           <div class="decision-box" style="border-color:#ef476f;">
-            <div style="font-size:11px; color:#ffb3c1;"><strong>Regional Autonomy Hub:</strong> Controls ${town.secession.count} self-sustaining downstream nodes (${town.secession.distanceKm} km from Capital).</div>
-            ${rRel ? `<div style="font-size:11px; margin-top:3px;">Capital Relation: <strong style="color:${relCol}">${escapeHtml(rRel.stance)} (${rRel.score >= 0 ? "+" : ""}${rRel.score})</strong></div>` : ""}
+            <div style="font-size:11px; color:#ffb3c1;">${driver(uiText("Could stand alone:"), uiText("it controls {count} self-sufficient resource sites downstream, {km} km from the capital.", { count: town.secession.count, km: fmt(town.secession.distanceKm || 0) }))}</div>
+            ${rRel ? `<div style="font-size:11px; margin-top:3px;">${escapeHtml(uiText("Relation with the capital:"))} <strong style="color:${relCol}">${escapeHtml(uiText(rRel.stance || "Strained"))} (${rRel.score >= 0 ? "+" : ""}${rRel.score})</strong></div>` : ""}
             ${renderDecisionCountdownHtml(activeSec?.autoDecision, activeSec?.yearsLeft, activeSec?.durationYears, "secession")}
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-top:6px;">
-              <button class="btn" id="btn-area-sec-prov" style="grid-column:1 / -1; border-color:#4cc9f0; color:#90e0ef; font-weight:600;">Charter Provincial Capital</button>
-              <button class="btn primary" id="btn-area-sec-grant">Autonomous State</button>
-              <button class="btn" id="btn-area-sec-sup" style="color:#ff8fa3; border-color:#ef476f;">Suppress Bid</button>
+              <button class="btn" id="btn-area-sec-prov" style="grid-column:1 / -1; border-color:#4cc9f0; color:#90e0ef; font-weight:600;">${escapeHtml(uiText("Make it a provincial capital"))}</button>
+              <button class="btn primary" id="btn-area-sec-grant">${escapeHtml(uiText("Autonomous state"))}</button>
+              <button class="btn" id="btn-area-sec-sup" style="color:#ff8fa3; border-color:#ef476f;">${escapeHtml(uiText("Suppress the bid"))}</button>
             </div>
           </div>
         `;
@@ -3027,10 +3178,9 @@ function renderAreaInfoCard() {
         return `
           <div class="decision-box" style="border-color:#ff9f1c;">
             <div style="font-size:11px; color:#ffd166;">
-              <strong>Rival Defection Pressure:</strong> Unhappy frontier settlement within reach of
-              <strong style="color:${escapeHtml(dt.empColor || "#f0b44c")}">${escapeHtml(dt.empName || dt.name || "Rival Empire")}</strong> (${dt.distKm} km).
+              ${driver(uiText("A rival tempts it:"), uiText("an unhappy frontier settlement within reach of {empire} ({km} km).", { empire: dt.empName || dt.name || uiText("a rival empire"), km: fmt(dt.distKm || 0) }))}
             </div>
-            <button class="btn full" id="btn-area-defect" style="margin-top:6px; border-color:#ff9f1c; color:#ffd166;">Defect to ${escapeHtml(dt.empName || dt.name || "Rival Empire")}</button>
+            <button class="btn full" id="btn-area-defect" style="margin-top:6px; border-color:#ff9f1c; color:#ffd166;">${escapeHtml(uiText("Join {empire}", { empire: dt.empName || dt.name || uiText("a rival empire") }))}</button>
           </div>
         `;
       })()
@@ -3044,20 +3194,19 @@ function renderAreaInfoCard() {
           .map((o) => ({ emp: o, rel: relMap.get(o.id) || null }))
           .sort((a, b) => (b.rel?.score ?? -999) - (a.rel?.score ?? -999));
         const optsHtml = candidates.map(({ emp: o, rel }) => {
-          const st = rel ? (rel.contacted ? `${rel.stance} (${rel.score >= 0 ? "+" : ""}${rel.score})` : "Unaware") : "Neutral";
+          const st = rel ? (rel.contacted ? `${uiText(rel.stance || "Neutral")} (${rel.score >= 0 ? "+" : ""}${rel.score})` : uiText("Unaware")) : uiText("Neutral");
           return `<option value="${o.id}">${escapeHtml(o.name)} · ${escapeHtml(st)}</option>`;
         }).join("");
         return `
           <div class="decision-box" style="border-color:#4cc9f0;">
             <div style="font-size:11px; color:#90e0ef;">
-              <strong>Provincial Unification (${sim.empires.length}/${MAX_EMPIRES} slots):</strong>
-              Merge a neighbor's capital into ${escapeHtml(emp.name)} as a chartered Provincial Capital, adopting Federal governance and freeing an empire slot.
+              ${driver(uiText("Unite empires ({count} of {max} places used):", { count: sim.empires.length, max: MAX_EMPIRES }), uiText("join a neighbour's capital to {empire} as a provincial capital. The empire becomes a federation and a place is freed.", { empire: emp.name }))}
             </div>
             <div style="display:flex; gap:5px; margin-top:6px;">
-              <select id="sel-area-unify" style="flex:1; min-width:0; background:#0f1622; color:#dce6f7; border:1px solid #2b3b55; border-radius:4px; padding:4px 6px; font-size:11px;">
+              <select id="sel-area-unify" aria-label="${escapeHtml(uiText("Empire to unite with"))}" style="flex:1; min-width:0; background:var(--es-ground); color:var(--es-ink); border:1px solid var(--es-line-strong); border-radius:4px; padding:4px 6px; font-size:11px;">
                 ${optsHtml}
               </select>
-              <button class="btn" id="btn-area-unify" style="border-color:#4cc9f0; color:#90e0ef; white-space:nowrap;">Unify Provincial Empire</button>
+              <button class="btn" id="btn-area-unify" style="border-color:#4cc9f0; color:#90e0ef; white-space:nowrap;">${escapeHtml(uiText("Unite"))}</button>
             </div>
           </div>
         `;
@@ -3073,38 +3222,38 @@ function renderAreaInfoCard() {
 
   const histHtml = areaEvents.length
     ? areaEvents.map((ev, i) => `
-        <div data-area-ev="${i}" style="cursor:pointer; padding:3px 0; border-bottom:1px solid #171e2b; font-size:11px; color:${CHRONICLE_COLORS[ev.kind] || "#c7d1e4"};">
-          <strong>Yr ${ev.year}</strong> · ${escapeHtml(ev.title)}
+        <div data-area-ev="${i}" style="cursor:pointer; padding:3px 0; border-bottom:1px solid var(--es-line); font-size:11px; color:${CHRONICLE_COLORS[ev.kind] || "var(--es-ink-2)"};">
+          <strong>${escapeHtml(uiText("Year {year}", { year: ev.year }))}</strong> · ${escapeHtml(ev.title)}
         </div>
       `).join("")
-    : `<div class="muted" style="font-size:11px;">No major historical events recorded in this district yet.</div>`;
+    : `<div class="muted" style="font-size:11px;">${escapeHtml(uiText("Nothing of note has happened in this district yet."))}</div>`;
 
-  card.style.borderColor = emp?.color || "var(--gold)";
+  card.style.borderColor = emp?.color || "var(--es-accent)";
   card.classList.add("open");
   card.innerHTML = `
     <div style="display:flex; align-items:center; gap:6px;">
       <span class="badge" style="background:${badgeColor}">${escapeHtml(badgeCode)}</span>
-      <strong style="font-size:13.5px; color:#fff;">${escapeHtml(cityName)}</strong>
-      <button class="btn" id="btn-area-rename" style="padding:1px 6px; font-size:10px; margin-left:auto;">Rename</button>
-      <button class="btn" id="btn-area-close" title="Close regional card (Esc)" style="padding:1px 7px; font-size:12px;">×</button>
+      <strong style="font-size:13.5px; color:var(--es-ink);">${escapeHtml(cityName)}</strong>
+      <button class="btn" id="btn-area-rename" style="padding:1px 6px; font-size:10px; margin-left:auto;">${escapeHtml(uiText("Rename"))}</button>
+      <button class="btn" id="btn-area-close" title="${escapeHtml(uiText("Close the regional card (Esc)"))}" aria-label="${escapeHtml(uiText("Close the regional card (Esc)"))}" style="padding:1px 7px; font-size:12px;">×</button>
     </div>
     <div class="muted" style="font-size:10.8px; margin-top:2px;">
       ${emp ? `<strong style="color:${emp.color}">${escapeHtml(emp.name)}</strong> · ` : ""}${escapeHtml(archName)}
-      ${town ? ` · <strong>${town.population.toLocaleString()}</strong> pop (peak ${Math.round(town.peakPop || town.population).toLocaleString()})` : ""}
-      ${emp && town?.gi !== emp.capital.gi ? ` · ${distCapKm} km from ${escapeHtml(capName)}` : ""}
+      ${town ? ` · ${escapeHtml(uiText("population {pop} (peak {peak})", { pop: fmt(town.population), peak: fmt(Math.round(town.peakPop || town.population)) }))}` : ""}
+      ${emp && town?.gi !== emp.capital.gi ? ` · ${escapeHtml(uiText("{km} km from {capital}", { km: fmt(distCapKm), capital: capName }))}` : ""}
     </div>
 
     ${town ? `
       <div class="area-stat-grid">
-        <div class="area-stat"><span class="muted">Needs Met</span><strong style="color:${satCol}">${satVal}%</strong></div>
-        <div class="area-stat"><span class="muted">Unrest</span><strong style="color:${unrCol}">${unrVal}%</strong></div>
-        <div class="area-stat"><span class="muted">Workforce</span><strong>${Math.round((town.laborMult ?? 1) * 100)}%</strong></div>
-        <div class="area-stat"><span class="muted">Standing</span><strong style="color:${standCol}">${standTxt}</strong></div>
+        <div class="area-stat"><span class="muted">${escapeHtml(uiText("Needs met"))}</span><strong style="color:${satCol}">${satVal}%</strong></div>
+        <div class="area-stat"><span class="muted">${escapeHtml(uiText("Unrest"))}</span><strong style="color:${unrCol}">${unrVal}%</strong></div>
+        <div class="area-stat"><span class="muted">${escapeHtml(uiText("Workforce"))}</span><strong>${Math.round((town.laborMult ?? 1) * 100)}%</strong></div>
+        <div class="area-stat"><span class="muted">${escapeHtml(uiText("Standing"))}</span><strong style="color:${standCol}">${escapeHtml(standTxt)}</strong></div>
       </div>
     ` : ""}
 
     <div class="area-sec">
-      <div class="area-sec-title">What's Going On in This Area</div>
+      <div class="area-sec-title">${escapeHtml(uiText("What is happening here"))}</div>
       <ul class="area-bullets">
         ${drivers.map((d) => `<li>${d}</li>`).join("")}
       </ul>
@@ -3112,7 +3261,7 @@ function renderAreaInfoCard() {
 
     ${(orgCardsHtml || reliefHtml || secedeHtml || defectHtml || unionHtml) ? `
       <div class="area-sec">
-        <div class="area-sec-title">Integration vs. Suppression Forecast</div>
+        <div class="area-sec-title">${escapeHtml(uiText("Integrate or suppress: what would happen"))}</div>
         ${orgCardsHtml}
         ${reliefHtml}
         ${secedeHtml}
@@ -3122,7 +3271,7 @@ function renderAreaInfoCard() {
     ` : ""}
 
     <div class="area-sec">
-      <div class="area-sec-title">Recent Regional Chronicle</div>
+      <div class="area-sec-title">${escapeHtml(uiText("Recent events in the region"))}</div>
       <div>${histHtml}</div>
     </div>
   `;
@@ -3217,17 +3366,18 @@ function renderPopHistorySvg(history, peakPop, empId = null) {
   return `
     <div class="insp-note" style="margin:6px 0;">
       <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:3px;">
-        <strong>Population Trajectory</strong>
-        <span class="muted">Peak ${Math.round(maxPop).toLocaleString()}</span>
+        <strong>${escapeHtml(uiText("Population over time"))}</strong>
+        <span class="muted">${escapeHtml(uiText("Peak {pop}", { pop: fmt(Math.round(maxPop)) }))}</span>
       </div>
-      <svg class="pop-hist-svg" data-min-yr="${minYear}" data-max-yr="${maxYear}" data-emp-id="${empId != null ? empId : ""}" viewBox="0 0 ${W} ${H}" style="width:100%; height:68px; display:block; cursor:crosshair; background:rgba(10,13,18,0.55); border:1px solid rgba(255,255,255,0.08); border-radius:4px;" title="Click any year to jump to Chronicle events around that year">
+      <svg class="pop-hist-svg" data-min-yr="${minYear}" data-max-yr="${maxYear}" data-emp-id="${empId != null ? empId : ""}" viewBox="0 0 ${W} ${H}" style="width:100%; height:68px; display:block; cursor:crosshair; background:var(--es-ground); border:1px solid var(--es-line); border-radius:4px;" role="img" aria-label="${escapeHtml(uiText("Click a year to see the chronicle events around it."))}">
+        <title>${escapeHtml(uiText("Click a year to see the chronicle events around it."))}</title>
         <path d="${areaD}" fill="rgba(76, 201, 240, 0.16)" />
         <path d="${lineD}" fill="none" stroke="#4cc9f0" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
         <circle cx="${coords[coords.length - 1][0].toFixed(1)}" cy="${coords[coords.length - 1][1].toFixed(1)}" r="2.6" fill="#ffd166" />
         <line class="pop-scrub-line" x1="${padX}" y1="${padT}" x2="${padX}" y2="${baseY}" stroke="#f0b44c" stroke-width="1.1" stroke-dasharray="2,2" style="display:none; pointer-events:none;" />
         <text class="pop-scrub-lbl" x="${padX + 4}" y="${padT + 9}" fill="#f6d365" font-size="8.5" font-family="monospace" style="display:none; pointer-events:none;"></text>
-        <text x="${padX}" y="${H - 3}" fill="#8e9aa8" font-size="9" font-family="monospace">Yr ${minYear}</text>
-        <text x="${W - padX}" y="${H - 3}" fill="#8e9aa8" font-size="9" font-family="monospace" text-anchor="end">Yr ${pts[pts.length - 1].year} (${lastPop.toLocaleString()})</text>
+        <text x="${padX}" y="${H - 3}" fill="var(--es-ink-3)" font-size="9" font-family="monospace">${escapeHtml(uiText("Year {year}", { year: minYear }))}</text>
+        <text x="${W - padX}" y="${H - 3}" fill="var(--es-ink-3)" font-size="9" font-family="monospace" text-anchor="end">${escapeHtml(uiText("Year {year} ({pop})", { year: pts[pts.length - 1].year, pop: fmt(lastPop) }))}</text>
       </svg>
     </div>
   `;
@@ -3263,7 +3413,7 @@ function bindPopHistoryInteraction(container) {
       const right = cx > W - 56;
       scrubLbl.setAttribute("x", (right ? cx - 4 : cx + 4).toFixed(1));
       scrubLbl.setAttribute("text-anchor", right ? "end" : "start");
-      scrubLbl.textContent = `Yr ${yr}`;
+      scrubLbl.textContent = uiText("Year {year}", { year: yr });
       scrubLbl.style.display = "block";
     }
   });
@@ -3285,7 +3435,7 @@ function syncInspectorCollapseUI(hasTarget, expandOnSelect = false) {
   const btn = $("btn-inspector-toggle");
   if (btn) {
     btn.style.display = hasTarget ? "inline-block" : "none";
-    btn.textContent = state.inspectorCollapsed ? "Expand" : "Collapse";
+    btn.textContent = state.inspectorCollapsed ? uiText("Expand") : uiText("Collapse");
   }
   if (box) {
     box.style.display = (hasTarget && state.inspectorCollapsed) ? "none" : "block";
@@ -3296,17 +3446,19 @@ function renderRuinInspector(ruin) {
   const box = $("town-inspector");
   if (!ruin || !box) return;
   syncInspectorCollapseUI(true, true);
-  const meta = ARCHETYPE_META[ruin.archetype] || { code: "RUIN", name: ruin.archetype || "Town" };
-  const titleName = ruin.name ? `${escapeHtml(ruin.name)} (Abandoned ${meta.name})` : `Abandoned ${meta.name}`;
+  const kindName = ARCHETYPE_META[ruin.archetype]?.name ? uiText(ARCHETYPE_META[ruin.archetype].name) : uiText("Town");
+  const titleName = ruin.name
+    ? uiText("{name} (abandoned: {kind})", { name: ruin.name, kind: kindName })
+    : uiText("Abandoned: {kind}", { kind: kindName });
   box.innerHTML = `
     <div class="insp-title">
-      <span class="badge" style="background:#5c6570">RUIN</span>
-      <strong>${titleName}</strong>
+      <span class="badge" style="background:#5c6570">${escapeHtml(uiText("Ruin"))}</span>
+      <strong>${escapeHtml(titleName)}</strong>
     </div>
-    <p class="insp-reason">Town Carcass: existing ruins, cleared wells, and roadbeds cut resettlement flux threshold by 38% and grant +35% pioneer population when reclaimed.</p>
-    <div class="insp-kv"><span>Peak Population</span><strong>${Math.round(ruin.peakPop || 0).toLocaleString()}</strong></div>
-    <div class="insp-kv"><span>Lifespan</span><strong>Yr ${ruin.foundedYear || 0} → Yr ${ruin.diedYear || 0}</strong></div>
-    <div class="insp-kv"><span>Coords</span><strong>${ruin.lat}°, ${ruin.lon}°</strong></div>
+    <p class="insp-reason">${escapeHtml(uiText("Ruins: the standing walls, cleared wells and old roads make resettling 38% easier, and settlers who reclaim it start with 35% more people."))}</p>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Peak population"))}</span><strong>${fmt(Math.round(ruin.peakPop || 0))}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Lifespan|settlement"))}</span><strong>${escapeHtml(uiText("Year {from} → year {to}", { from: ruin.foundedYear || 0, to: ruin.diedYear || 0 }))}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Coordinates"))}</span><strong>${ruin.lat}°, ${ruin.lon}°</strong></div>
     ${renderPopHistorySvg(ruin.popHistory, ruin.peakPop, null)}
   `;
   bindPopHistoryInteraction(box);
@@ -3324,18 +3476,20 @@ function renderPoiInspector(poi) {
   const meta = POI_TYPES[poi.type] || { name: "Monument", ethos: "Civic", color: "#f6d365" };
   const owner = state.sim?.empires?.[poi.empId];
   const statusStr = poi.status === "completed"
-    ? `Completed Yr ${poi.completedYear}`
-    : `Under Construction (${Math.round((poi.progress || 0) * 100)}%)`;
+    ? uiText("Finished in year {year}", { year: poi.completedYear })
+    : uiText("Being built ({percent}%)", { percent: Math.round((poi.progress || 0) * 100) });
   box.innerHTML = `
     <div class="insp-title">
-      <span class="badge" style="background:${meta.color}; color:#0b0e14;">POI</span>
+      <span class="badge" style="background:${meta.color}; color:#0b0e14;">★</span>
       <strong>${escapeHtml(poi.name)}</strong>
-      <button class="btn" id="btn-poi-rename" style="padding:1px 6px; font-size:10px; margin-left:auto;">Rename</button>
+      <button class="btn" id="btn-poi-rename" style="padding:1px 6px; font-size:10px; margin-left:auto;">${escapeHtml(uiText("Rename"))}</button>
     </div>
-    <p class="insp-reason">${escapeHtml(meta.name)} (${escapeHtml(meta.ethos)} tradition${poi.vanity ? " · Vanity Project" : ""}).</p>
-    <div class="insp-kv"><span>Patron</span><strong>${owner ? escapeHtml(owner.name) : "Local"}</strong></div>
-    <div class="insp-kv"><span>Status</span><strong>${statusStr}</strong></div>
-    <div class="insp-kv"><span>Begun</span><strong>Yr ${poi.startedYear || 0}</strong></div>
+    <p class="insp-reason">${escapeHtml(poi.vanity
+      ? uiText("{kind} ({tradition} tradition · vanity project).", { kind: uiText(meta.name), tradition: uiText(meta.ethos) })
+      : uiText("{kind} ({tradition} tradition).", { kind: uiText(meta.name), tradition: uiText(meta.ethos) }))}</p>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Patron"))}</span><strong>${escapeHtml(owner ? owner.name : uiText("Local"))}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Status"))}</span><strong>${escapeHtml(statusStr)}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Begun"))}</span><strong>${escapeHtml(uiText("Year {year}", { year: poi.startedYear || 0 }))}</strong></div>
   `;
   $("btn-poi-rename")?.addEventListener("click", (ev) => {
     openInlineRename(ev.currentTarget, poi.id, poi.name);
@@ -3346,84 +3500,86 @@ function renderInspector(town) {
   const box = $("town-inspector");
   if (!town) {
     syncInspectorCollapseUI(false, false);
-    box.innerHTML = `<div class="muted">Use the Inspect tool and click any settlement, resource node, POI, or terrain cell to view its details.</div>`;
+    box.innerHTML = `<div class="muted">${escapeHtml(uiText("Choose the Inspect tool and click a settlement, a resource site, a great work or any ground to see its details."))}</div>`;
     return;
   }
   syncInspectorCollapseUI(true, !state.inspectorHasTarget);
-  const modeNames = ["Road", "River", "Sea", "Rail"];
+  const modeNames = [uiText("Road"), uiText("River"), uiText("Sea"), uiText("Rail")];
   const bearingsHtml = town.bearings.length
-    ? town.bearings.map((b) => `<span class="pill">${modeNames[b.mode]} ${b.deg}°</span>`).join(" ")
-    : `<span class="muted">Local feeder</span>`;
+    ? town.bearings.map((b) => `<span class="pill">${escapeHtml(modeNames[b.mode] || "")} ${b.deg}°</span>`).join(" ")
+    : `<span class="muted">${escapeHtml(uiText("Local road only"))}</span>`;
 
   const cbUrl = `/city-builder.html?world=${encodeURIComponent(state.worldId)}&lat=${town.lat}&lon=${town.lon}&archetype=${encodeURIComponent(town.archetype)}&tech=${encodeURIComponent(town.techTier.slug)}&pop=${town.population}`;
   const sup = town.supply || { mix: {}, diversity: 0, totalQty: 0, capabilities: [], capMult: 1 };
   const capsHtml = sup.capabilities.length
-    ? sup.capabilities.map((c) => `<span class="pill" style="border-color:#f0b44c; color:#f6d365;">${c}</span>`).join(" ")
-    : `<span class="muted">Basic settlement (needs more resource diversity)</span>`;
+    ? sup.capabilities.map((c) => `<span class="pill" style="border-color:#f0b44c; color:#f6d365;">${escapeHtml(c)}</span>`).join(" ")
+    : `<span class="muted">${escapeHtml(uiText("Basic settlement. It needs a wider mix of resources."))}</span>`;
   const m = sup.mix || {};
   const resBadges = [
-    ["Grain", m.grain, "#b5e48c"],
-    ["Fish", m.fish, "#4cc9f0"],
-    ["Timber", m.timber, "#40916c"],
-    ["Salt", m.salt, "#e9ecef"],
-    ["Metal", m.metal, "#e07a5f"],
-    ["Coal", m.coal, "#adb5bd"],
-    ["Oil", m.oil, "#c77dff"],
-    ["Gold", m.gold, "#ffd166"],
-  ].map(([lbl, val, col]) =>
-    `<span style="opacity:${val >= 0.04 ? 1 : 0.35};"><i class="dot" style="background:${col}"></i>${lbl}: ${(val || 0).toFixed(2)}</span>`
+    [uiText("Grain: {value}", { value: fixed(m.grain || 0, 2) }), m.grain, "#b5e48c"],
+    [uiText("Fish: {value}", { value: fixed(m.fish || 0, 2) }), m.fish, "#4cc9f0"],
+    [uiText("Timber: {value}", { value: fixed(m.timber || 0, 2) }), m.timber, "#40916c"],
+    [uiText("Salt: {value}", { value: fixed(m.salt || 0, 2) }), m.salt, "#e9ecef"],
+    [uiText("Metal: {value}", { value: fixed(m.metal || 0, 2) }), m.metal, "#e07a5f"],
+    [uiText("Coal: {value}", { value: fixed(m.coal || 0, 2) }), m.coal, "#adb5bd"],
+    [uiText("Oil: {value}", { value: fixed(m.oil || 0, 2) }), m.oil, "#c77dff"],
+    [uiText("Gold: {value}", { value: fixed(m.gold || 0, 2) }), m.gold, "#ffd166"],
+  ].map(([text, val, col]) =>
+    `<span style="opacity:${val >= 0.04 ? 1 : 0.35};"><i class="dot" style="background:${col}"></i>${escapeHtml(text)}</span>`
   ).join("");
 
   const entityId = town.entityId || `set-${town.gi}`;
-  const displayName = town.name || town.meta.name;
+  const displayName = town.name || uiText(town.meta.name);
   const localOrgs = (state.sim?.organizations || []).filter((o) => Array.isArray(o.memberTownGis) && o.memberTownGis.includes(town.gi));
   const localPois = (state.sim?.pois || []).filter((p) => p.gi === town.gi);
 
   box.innerHTML = `
     <div class="insp-title">
-      <span class="badge" style="background:${town.meta.color}">${town.meta.code}</span>
+      <span class="badge" style="background:${town.meta.color}">${escapeHtml(town.meta.code)}</span>
       <strong>${escapeHtml(displayName)}</strong>
-      <button class="btn" id="btn-town-rename" style="padding:1px 6px; font-size:10px; margin-left:auto;">Rename</button>
+      <button class="btn" id="btn-town-rename" style="padding:1px 6px; font-size:10px; margin-left:auto;">${escapeHtml(uiText("Rename"))}</button>
     </div>
-    <p class="insp-reason">${escapeHtml(town.meta.name)} · ${town.reason}</p>
-    <div class="insp-kv"><span>Population</span><strong>${town.population.toLocaleString()}</strong></div>
+    <p class="insp-reason">${escapeHtml(uiText(town.meta.name))} · ${escapeHtml(town.reason || "")}</p>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Population"))}</span><strong>${fmt(town.population)}</strong></div>
     ${town.mobilizedPop > 0 ? `
-      <div class="insp-kv"><span>Mobilized at War</span><strong style="color:#ff8fa3">${town.mobilizedPop.toLocaleString()} (${Math.round((1 - (town.laborMult ?? 1)) * 100)}% away)</strong></div>
-      <div class="insp-kv"><span>Workforce Output</span><strong style="color:#f4a261">${Math.round((town.laborMult ?? 1) * 100)}%</strong></div>
+      <div class="insp-kv"><span>${escapeHtml(uiText("At war"))}</span><strong style="color:#ff8fa3">${escapeHtml(uiText("{soldiers} ({percent}% away)", { soldiers: fmt(town.mobilizedPop), percent: Math.round((1 - (town.laborMult ?? 1)) * 100) }))}</strong></div>
+      <div class="insp-kv"><span>${escapeHtml(uiText("Workforce output"))}</span><strong style="color:#f4a261">${Math.round((town.laborMult ?? 1) * 100)}%</strong></div>
     ` : ""}
-    <div class="insp-kv"><span>Coords</span><strong>${town.lat}°, ${town.lon}°</strong></div>
-    <div class="insp-kv"><span>Tech Tier</span><strong>${town.techTier.name}</strong></div>
-    ${town.isProvincialCapital ? `<div class="insp-kv"><span>Role</span><strong style="color:#4cc9f0">Provincial Capital (+12% sat · anchors reach)</strong></div>` : ""}
-    ${town.lifecycle ? `<div class="insp-kv"><span>Status</span><strong>${town.lifecycle}</strong></div>` : ""}
-    ${town.activePressures && town.activePressures.length ? `<div class="insp-kv"><span>Active Crises</span><strong style="color:#ef476f">${town.activePressures.join(", ")}</strong></div>` : ""}
-    <div class="insp-kv"><span>Wilderness Danger</span><strong>${Math.round((town.wilderness || 0) * 100)}%</strong></div>
-    <div class="insp-kv"><span>Local Needs Met</span><strong style="color:${(town.satisfaction ?? 1) >= 0.85 ? "#80ed99" : (town.satisfaction ?? 1) >= 0.65 ? "#f4d35e" : "#ef476f"}">${Math.round((town.satisfaction ?? 1) * 100)}%</strong></div>
-    ${(town.unrest || 0) >= 0.05 ? `<div class="insp-kv"><span>Regional Unrest</span><strong style="color:${town.unrest >= 0.65 ? "#ef476f" : "#f4a261"}">${Math.round(town.unrest * 100)}%</strong></div>` : ""}
-    ${(town.unrest || 0) >= 0.15 ? `<button class="btn full" id="btn-insp-relief" style="margin:4px 0; border-color:#80ed99; color:#80ed99;">Negotiate Relief & Charter</button>` : ""}
+    <div class="insp-kv"><span>${escapeHtml(uiText("Coordinates"))}</span><strong>${town.lat}°, ${town.lon}°</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Technology"))}</span><strong>${escapeHtml(uiText(town.techTier.name))}</strong></div>
+    ${town.isProvincialCapital ? `<div class="insp-kv"><span>${escapeHtml(uiText("Role"))}</span><strong style="color:#4cc9f0">${escapeHtml(uiText("Provincial capital (+12% satisfaction, extends reach)"))}</strong></div>` : ""}
+    ${town.lifecycle ? `<div class="insp-kv"><span>${escapeHtml(uiText("Status"))}</span><strong>${escapeHtml(pressureLabel(town.lifecycle))}</strong></div>` : ""}
+    ${town.activePressures && town.activePressures.length ? `<div class="insp-kv"><span>${escapeHtml(uiText("Crises"))}</span><strong style="color:#ef476f">${escapeHtml(town.activePressures.map(pressureLabel).join(", "))}</strong></div>` : ""}
+    <div class="insp-kv"><span>${escapeHtml(uiText("Wilderness danger"))}</span><strong>${Math.round((town.wilderness || 0) * 100)}%</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Local needs met"))}</span><strong style="color:${(town.satisfaction ?? 1) >= 0.85 ? "#80ed99" : (town.satisfaction ?? 1) >= 0.65 ? "#f4d35e" : "#ef476f"}">${Math.round((town.satisfaction ?? 1) * 100)}%</strong></div>
+    ${(town.unrest || 0) >= 0.05 ? `<div class="insp-kv"><span>${escapeHtml(uiText("Unrest"))}</span><strong style="color:${town.unrest >= 0.65 ? "#ef476f" : "#f4a261"}">${Math.round(town.unrest * 100)}%</strong></div>` : ""}
+    ${(town.unrest || 0) >= 0.15 ? `<button class="btn full" id="btn-insp-relief" style="margin:4px 0; border-color:#80ed99; color:#80ed99;">${escapeHtml(uiText("Grant relief and a charter"))}</button>` : ""}
     ${localOrgs.length ? `
-      <div class="insp-note"><strong>Local Movements:</strong> ${localOrgs.map((o) => escapeHtml(o.name)).join(", ")}</div>
+      <div class="insp-note">${escapeHtml(uiText("Local movements: {list}", { list: localOrgs.map((o) => o.name).join(", ") }))}</div>
     ` : ""}
     ${localPois.length ? `
-      <div class="insp-note"><strong>Landmarks / POIs:</strong> ${localPois.map((p) => `${escapeHtml(p.name)} (${p.status === "completed" ? `Yr ${p.completedYear}` : `${Math.round((p.progress || 0) * 100)}%`})`).join(", ")}</div>
+      <div class="insp-note">${escapeHtml(uiText("Great works: {list}", { list: localPois.map((p) => (p.status === "completed"
+        ? uiText("{name} (year {year})", { name: p.name, year: p.completedYear })
+        : uiText("{name} ({percent}%)", { name: p.name, percent: Math.round((p.progress || 0) * 100) }))).join(", ") }))}</div>
     ` : ""}
     ${renderPopHistorySvg(town.popHistory, town.peakPop || town.population, town.empireId)}
-    <div class="insp-kv"><span>Living Std / Demand</span><strong>${(town.qolDemandMult || 1).toFixed(2)}× (from Capital QoL)</strong></div>
-    <div class="insp-kv"><span>Resource Diversity</span><strong>${sup.diversity} / 8 (${sup.capMult.toFixed(2)}×)</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Living standard / demand"))}</span><strong>${escapeHtml(uiText("{value}× (from the capital's quality of life)", { value: fixed(town.qolDemandMult || 1, 2) }))}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Resource variety"))}</span><strong>${sup.diversity} / 8 (${fixed(sup.capMult, 2)}×)</strong></div>
     <div class="insp-note">
-      <div style="margin-bottom:4px;"><strong>Local Network Supply (Qty ${sup.totalQty.toFixed(2)}):</strong></div>
+      <div style="margin-bottom:4px;"><strong>${escapeHtml(uiText("Supply from the local network (amount {amount}):", { amount: fixed(sup.totalQty, 2) }))}</strong></div>
       <div class="emp-grid">${resBadges}</div>
     </div>
-    <div class="insp-bearings"><strong>Unlocked Capabilities:</strong><div style="display:flex; flex-wrap:wrap; gap:4px;">${capsHtml}</div></div>
-    <div class="insp-note">${town.railNote}</div>
-    <div class="insp-bearings"><strong>Incoming Trunks:</strong><div>${bearingsHtml}</div></div>
+    <div class="insp-bearings"><strong>${escapeHtml(uiText("Unlocked trades:"))}</strong><div style="display:flex; flex-wrap:wrap; gap:4px;">${capsHtml}</div></div>
+    <div class="insp-note">${escapeHtml(town.railNote || "")}</div>
+    <div class="insp-bearings"><strong>${escapeHtml(uiText("Main routes in:"))}</strong><div>${bearingsHtml}</div></div>
     ${town.archetype === "planned_capital" && state.sim ? `
-      <button class="btn danger full" id="btn-insp-del-cap">Delete Capital</button>
+      <button class="btn danger full" id="btn-insp-del-cap">${escapeHtml(uiText("Delete the capital"))}</button>
     ` : ""}
     ${town.selfSufficient && state.sim && state.sim.empires.length < MAX_EMPIRES ? `
-      <button class="btn full" id="btn-insp-provincial" style="border-color:#4cc9f0; color:#90e0ef;">Charter as Provincial Capital</button>
-      <button class="btn danger full" id="btn-insp-secede">Grant Autonomous State (${town.secession.count} nodes)</button>
+      <button class="btn full" id="btn-insp-provincial" style="border-color:#4cc9f0; color:#90e0ef;">${escapeHtml(uiText("Make it a provincial capital"))}</button>
+      <button class="btn danger full" id="btn-insp-secede">${escapeHtml(uiText("Grant autonomy (resource sites: {count})", { count: town.secession.count }))}</button>
     ` : ""}
-    <a class="btn primary full" href="${cbUrl}" target="_blank" rel="noopener">Open in City Builder ↗</a>
+    <a class="btn primary full" href="${cbUrl}" target="_blank" rel="noopener">${escapeHtml(uiText("Open in the City Builder ↗"))}</a>
   `;
   bindPopHistoryInteraction(box);
   $("btn-town-rename")?.addEventListener("click", (ev) => {
@@ -3457,45 +3613,55 @@ function renderInspector(town) {
   }
 }
 
-const RES_META = {
-  food: { code: "GRN", color: "#80ed99", role: "Core renewable sustenance & network upkeep" },
-  fish: { code: "FSH", color: "#4cc9f0", role: "Renewable coastal sustenance" },
-  timber: { code: "TMB", color: "#40916c", role: "Renewable early fuel, ships & construction" },
-  salt: { code: "SLT", color: "#e9ecef", role: "Food preservation (boosts metabolic reach)" },
-  metal: { code: "MTL", color: "#e07a5f", role: "Tools, rails & industrial backbone" },
-  coal: { code: "COL", color: "#6c757d", role: "Steam fuel (unlocks Industrial railways)" },
-  oil: { code: "OIL", color: "#9d4edd", role: "Combustion fuel (unlocks Modern highways)" },
-  precious: { code: "GLD", color: "#ffd166", role: "Offsets network upkeep & drives boomtowns" },
-};
+/** A resource kind's badge, colour, name and role, in the reader's language. */
+function resMeta(kind) {
+  switch (kind) {
+    case "food": return { code: "GRN", color: "#80ed99", name: uiText("Grain|resource"), role: uiText("Renewable food that also pays for the network's upkeep") };
+    case "fish": return { code: "FSH", color: "#4cc9f0", name: uiText("Fish"), role: uiText("Renewable food from the coast") };
+    case "timber": return { code: "TMB", color: "#40916c", name: uiText("Timber"), role: uiText("Renewable early fuel, and wood for ships and building") };
+    case "salt": return { code: "SLT", color: "#e9ecef", name: uiText("Salt"), role: uiText("Keeps food from spoiling, so settlers reach further") };
+    case "metal": return { code: "MTL", color: "#e07a5f", name: uiText("Metal"), role: uiText("Tools, rails and the backbone of industry") };
+    case "coal": return { code: "COL", color: "#6c757d", name: uiText("Coal"), role: uiText("Steam fuel. It unlocks industrial railways") };
+    case "oil": return { code: "OIL", color: "#9d4edd", name: uiText("Oil"), role: uiText("Engine fuel. It unlocks modern highways") };
+    case "precious": return { code: "GLD", color: "#ffd166", name: uiText("Gold|resource"), role: uiText("Pays for the network's upkeep and drives boomtowns") };
+    default: return { code: "RES", color: "#ccc", name: String(kind || ""), role: uiText("Regional deposit") };
+  }
+}
+
+/** A crisis or lifecycle word from the engine, as the reader sees it. */
+function pressureLabel(word) {
+  if (word === "Quake") return uiText("Earthquake");
+  return uiText(String(word || ""));
+}
 
 function renderNodeInspector(node) {
   const sim = state.sim;
   const box = $("town-inspector");
   if (!node || !sim) return;
   syncInspectorCollapseUI(true, true);
-  const meta = RES_META[node.kind] || { code: "RES", color: "#ccc", role: "Regional deposit" };
+  const meta = resMeta(node.kind);
   const idx = node.y * sim.W + node.x;
   const elev = sim.elevation[idx];
-  const slopePct = (sim.slope[idx] / 10).toFixed(1);
+  const slopePct = fixed(sim.slope[idx] / 10, 1);
   const { lat, lon } = sim.pixelToLatLon(node.x, node.y);
   const ownerEmp = node.owner >= 0 ? sim.empires[node.owner] : null;
   const pctLeft = node.renewable
-    ? "Renewable (∞)"
-    : `${Math.round((node.reserve / Math.max(1, node.max_reserve)) * 100)}% (${Math.round(node.reserve)} / ${Math.round(node.max_reserve)})`;
+    ? uiText("Renewable (∞)")
+    : `${Math.round((node.reserve / Math.max(1, node.max_reserve)) * 100)}% (${fmt(Math.round(node.reserve))} / ${fmt(Math.round(node.max_reserve))})`;
 
   box.innerHTML = `
     <div class="insp-title">
-      <span class="badge" style="background:${meta.color}">${meta.code}</span>
-      <strong>${node.label}</strong>
+      <span class="badge" style="background:${meta.color}">${escapeHtml(meta.code)}</span>
+      <strong>${escapeHtml(node.label || "")}</strong>
     </div>
-    <p class="insp-reason">${meta.role}</p>
-    <div class="insp-kv"><span>Resource</span><strong>${node.kind.toUpperCase()}</strong></div>
-    <div class="insp-kv"><span>Richness</span><strong>${Math.round(node.richness * 100)}%</strong></div>
-    <div class="insp-kv"><span>Reserve</span><strong>${pctLeft}</strong></div>
-    <div class="insp-kv"><span>Controller</span><strong>${ownerEmp ? ownerEmp.name : "Untapped"}</strong></div>
-    <div class="insp-kv"><span>Extraction Flux</span><strong>${(node.recentFlux || 0).toFixed(2)}</strong></div>
-    <div class="insp-kv"><span>Elevation / Slope</span><strong>${elev} m · ${slopePct}%</strong></div>
-    <div class="insp-kv"><span>Coords</span><strong>${lat.toFixed(3)}°, ${lon.toFixed(3)}°</strong></div>
+    <p class="insp-reason">${escapeHtml(meta.role)}</p>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Resource"))}</span><strong>${escapeHtml(meta.name)}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Richness"))}</span><strong>${Math.round(node.richness * 100)}%</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Reserve"))}</span><strong>${escapeHtml(pctLeft)}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Held by"))}</span><strong>${escapeHtml(ownerEmp ? ownerEmp.name : uiText("Untapped"))}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Extraction"))}</span><strong>${fixed(node.recentFlux || 0, 2)}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Elevation / slope"))}</span><strong>${fmt(elev)} m · ${slopePct}%</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Coordinates"))}</span><strong>${lat.toFixed(3)}°, ${lon.toFixed(3)}°</strong></div>
   `;
 }
 
@@ -3509,35 +3675,38 @@ function renderCellInspectorData(info) {
   const box = $("town-inspector");
   if (!info || !box) return;
   syncInspectorCollapseUI(true, true);
-  const waterNames = ["Land", "Minor River", "Navigable River", "Lake", "Sea / Ocean"];
+  const waterNames = [uiText("Land"), uiText("Small river"), uiText("Navigable river"), uiText("Lake"), uiText("Sea or ocean")];
   const sup = info.supply || null;
   const m = sup ? sup.mix : null;
   const flowHtml = sup ? `
     <div class="insp-note">
-      <div style="margin-bottom:4px;"><strong>Network Flow Here (${sup.diversity}/8 · Qty ${sup.totalQty.toFixed(2)}):</strong></div>
+      <div style="margin-bottom:4px;"><strong>${escapeHtml(uiText("Network flow here ({variety}/8 · amount {amount}):", { variety: sup.diversity, amount: fixed(sup.totalQty, 2) }))}</strong></div>
       <div class="emp-grid">
-        <span>Grain: ${m.grain.toFixed(2)}</span><span>Fish: ${m.fish.toFixed(2)}</span>
-        <span>Timber: ${m.timber.toFixed(2)}</span><span>Salt: ${m.salt.toFixed(2)}</span>
-        <span>Metal: ${m.metal.toFixed(2)}</span><span>Coal: ${m.coal.toFixed(2)}</span>
-        <span>Oil: ${m.oil.toFixed(2)}</span><span>Gold: ${m.gold.toFixed(2)}</span>
+        <span>${escapeHtml(uiText("Grain: {value}", { value: fixed(m.grain, 2) }))}</span><span>${escapeHtml(uiText("Fish: {value}", { value: fixed(m.fish, 2) }))}</span>
+        <span>${escapeHtml(uiText("Timber: {value}", { value: fixed(m.timber, 2) }))}</span><span>${escapeHtml(uiText("Salt: {value}", { value: fixed(m.salt, 2) }))}</span>
+        <span>${escapeHtml(uiText("Metal: {value}", { value: fixed(m.metal, 2) }))}</span><span>${escapeHtml(uiText("Coal: {value}", { value: fixed(m.coal, 2) }))}</span>
+        <span>${escapeHtml(uiText("Oil: {value}", { value: fixed(m.oil, 2) }))}</span><span>${escapeHtml(uiText("Gold: {value}", { value: fixed(m.gold, 2) }))}</span>
       </div>
     </div>
   ` : "";
 
   box.innerHTML = `
     <div class="insp-title">
-      <span class="badge" style="background:#8b96aa">CELL</span>
-      <strong>${waterNames[info.waterCode] || "Terrain"}</strong>
+      <span class="badge" style="background:var(--es-ink-3)">⌖</span>
+      <strong>${escapeHtml(waterNames[info.waterCode] || uiText("Terrain"))}</strong>
     </div>
-    <div class="insp-kv"><span>Elevation / Slope</span><strong>${info.elev} m · ${info.slopePct}%</strong></div>
-    <div class="insp-kv"><span>Coords</span><strong>${info.lat.toFixed(3)}°, ${info.lon.toFixed(3)}°</strong></div>
-    <div class="insp-kv"><span>Farmland / Forest</span><strong>${info.foodPct}% / ${info.timberPct}%</strong></div>
-    <div class="insp-kv"><span>Wilderness Danger</span><strong>${info.wildPct}%</strong></div>
-    <div class="insp-kv"><span>Network</span><strong>${info.ctrlEmp ? `${escapeHtml(info.ctrlEmp)} · ${info.activeMode}` : "None"}</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Elevation / slope"))}</span><strong>${fmt(info.elev)} m · ${info.slopePct}%</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Coordinates"))}</span><strong>${info.lat.toFixed(3)}°, ${info.lon.toFixed(3)}°</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Farmland / forest"))}</span><strong>${info.foodPct}% / ${info.timberPct}%</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Wilderness danger"))}</span><strong>${info.wildPct}%</strong></div>
+    <div class="insp-kv"><span>${escapeHtml(uiText("Network"))}</span><strong>${info.ctrlEmp ? `${escapeHtml(info.ctrlEmp)} · ${escapeHtml(info.activeMode || "")}` : escapeHtml(uiText("None"))}</strong></div>
     ${flowHtml}
   `;
 }
 
+// Set by the hidden-frame check at the end of this file.
+let pausedWhileHidden = false;
+let frameIsHidden = false;
 let _fpsSince = performance.now();
 let _fpsFrames = 0;
 let _fpsShown = true;
@@ -3551,6 +3720,8 @@ window.addEventListener("keydown", (e) => {
 });
 
 function loop() {
+  // A hidden frame draws nothing (see frameHidden at the end of this file).
+  if (frameIsHidden) { requestAnimationFrame(loop); return; }
   const t0 = performance.now();
   stepCameraAnim();
   render();
@@ -3562,7 +3733,7 @@ function loop() {
       if (el) {
         const fps = Math.round((_fpsFrames * 1000) / elapsed);
         const avgMs = elapsed / Math.max(1, _fpsFrames);
-        el.textContent = `${fps} FPS · ${avgMs.toFixed(2)} ms`;
+        el.textContent = uiText("{fps} FPS · {ms} ms", { fps, ms: fixed(avgMs, 2) });
       }
     }
     _fpsSince = t0;
@@ -3670,7 +3841,7 @@ function bindUI() {
       state.tool = btn.dataset.tool;
       state.tinkerMode = false;
       $("btn-tinker").classList.remove("tinker-on");
-      $("btn-tinker").textContent = "Tinker Mode: OFF";
+      syncTinkerButton();
       $("tinker-box").classList.remove("open");
       for (const b of document.querySelectorAll("[data-tool]")) b.classList.toggle("active", b === btn);
     });
@@ -3679,15 +3850,15 @@ function bindUI() {
   $("btn-tinker").addEventListener("click", () => {
     state.tinkerMode = !state.tinkerMode;
     $("btn-tinker").classList.toggle("tinker-on", state.tinkerMode);
-    $("btn-tinker").textContent = state.tinkerMode ? "Tinker Mode: ON" : "Tinker Mode: OFF";
+    syncTinkerButton();
     $("tinker-box").classList.toggle("open", state.tinkerMode);
     if (state.tinkerMode) {
       for (const b of document.querySelectorAll("[data-tool]")) b.classList.remove("active");
-      setStatus("Tinker Mode ON: drag nodes to move, click map to place, right-click node to delete.");
+      setStatus(uiText("Tinker mode is on: drag deposits to move them, click the map to place one, right-click one to delete it."));
     } else {
       const activeBtn = document.querySelector(`[data-tool="${state.tool}"]`);
       if (activeBtn) activeBtn.classList.add("active");
-      setStatus("Tinker Mode OFF.");
+      setStatus(uiText("Tinker mode is off."));
     }
   });
   $("tinker-kind").addEventListener("change", (e) => {
@@ -3708,12 +3879,12 @@ function bindUI() {
     $("tinker-terrain-pane").style.display = sub === "terrain" ? "block" : "none";
     $("tinker-disasters-pane").style.display = sub === "disasters" ? "block" : "none";
     setStatus(sub === "rivers"
-      ? "River Tinker: drag blue dots to bend rivers, click a river to add a bend, right-click dot to delete."
+      ? uiText("Rivers: drag the blue dots to bend a river, click a river to add a bend, right-click a dot to delete it.")
       : sub === "terrain"
-        ? "Terrain Tinker: left-drag to paint multiplicative difficulty friction; right-drag or WASD to pan."
+        ? uiText("Terrain: drag to paint ground that is harder to cross. Right-drag or use WASD to move the map.")
         : sub === "disasters"
-          ? "Disasters Tinker: click any town or region to spark the selected crisis directly."
-          : "Node Tinker: drag nodes to move, click map to place, right-click node to delete.");
+          ? uiText("Crises: click a town or a region to start the chosen crisis there.")
+          : uiText("Deposits: drag a deposit to move it, click the map to place one, right-click one to delete it."));
   };
   $("tinker-tab-nodes").addEventListener("click", () => setTinkerSub("nodes"));
   $("tinker-tab-rivers").addEventListener("click", () => setTinkerSub("rivers"));
@@ -3738,7 +3909,7 @@ function bindUI() {
     state.rivers.push(rv);
     state.drawingRiver = rv;
     $("btn-finish-river").disabled = false;
-    setStatus("Click along the map to add vertices to your new river. Click Finish River when done.");
+    setStatus(uiText("Click along the map to draw the new river. Click Finish river when it is done."));
   });
   $("btn-finish-river").addEventListener("click", () => {
     if (state.drawingRiver && state.drawingRiver.pts.length < 2) {
@@ -3748,19 +3919,20 @@ function bindUI() {
     state.drawingRiver = null;
     $("btn-finish-river").disabled = true;
     if (state.sim) postWorker({ type: "rasterizeVectorRivers", rivers: state.rivers, recordUndo: true });
-    setStatus("Updated river vectors and simulation hydrology.");
+    setStatus(uiText("Rivers updated, and the simulation's water with them."));
   });
 
   $("btn-play").addEventListener("click", () => {
     state.running = !state.running;
-    $("btn-play").textContent = state.running ? "Pause" : "Play";
+    syncPlayButton();
     postWorker({ type: "setRunning", running: state.running });
   });
   $("btn-step").addEventListener("click", () => {
     if (!state.sim) return;
     state.running = false;
-    $("btn-play").textContent = "Play";
-    postWorker({ type: "stepN", n: 8 });
+    syncPlayButton();
+    // Six ticks make a year (EmpireSlimeSim.step): the button steps eight years.
+    postWorker({ type: "stepN", n: 48 });
   });
   $("btn-undo").addEventListener("click", performUndo);
   $("btn-redo").addEventListener("click", performRedo);
@@ -3953,7 +4125,7 @@ function bindUI() {
   $("epoch-calendar-select")?.addEventListener("change", (e) => {
     const opt = e.target.selectedOptions?.[0];
     if (opt && e.target.value !== "custom") {
-      state.epoch.calendarName = opt.dataset.calName || opt.textContent || "World Calendar";
+      state.epoch.calendarName = opt.dataset.calName || opt.textContent || uiText("World calendar");
       state.epoch.eraAbbr = opt.dataset.eraAbbr || "AE";
       state.epoch.offset = Number(opt.dataset.startYear) || 0;
       if ($("epoch-offset-input")) $("epoch-offset-input").value = String(state.epoch.offset);
@@ -4034,7 +4206,7 @@ function bindUI() {
           }
         }
         postWorker({ type: "rasterizeVectorRivers", rivers: state.rivers, recordUndo: true });
-        setStatus("Deleted river vertex and updated simulation hydrology.");
+        setStatus(uiText("River point deleted, and the simulation's water updated."));
       }
       return;
     }
@@ -4364,8 +4536,8 @@ function bindUI() {
       const joined = commitRiverSnap(snap, moved);
       postWorker({ type: "rasterizeVectorRivers", rivers: state.rivers, recordUndo: true });
       setStatus(joined
-        ? "Connected rivers into a unified confluence and updated simulation hydrology."
-        : "Reshaped river and updated simulation hydrology.");
+        ? uiText("The rivers now meet, and the simulation's water is updated.")
+        : uiText("River reshaped, and the simulation's water updated."));
       return;
     }
     if (state.draggingCapital && state.sim) {
@@ -4385,7 +4557,7 @@ function bindUI() {
       try { mainCanvas.releasePointerCapture(e.pointerId); } catch {}
       postWorker({ type: "moveResourceNode", nodeId: node.id, px: node.x, py: node.y, recordUndo: true });
       renderNodeInspector(node);
-      setStatus(`Moved ${node.label}.`);
+      setStatus(uiText("Moved {name}.", { name: node.label || "" }));
       return;
     }
     if (state.view.dragging) {
@@ -4447,8 +4619,8 @@ function bindUI() {
             postWorker({ type: "rasterizeVectorRivers", rivers: state.rivers, recordUndo: false });
           }
           setStatus(snap
-            ? `Connected new river into confluence (${state.drawingRiver.pts.length} pts). Click Finish River when done.`
-            : `Drawing river (${state.drawingRiver.pts.length} pts). Click Finish River when done.`);
+            ? uiText("The new river joins another (points: {count}). Click Finish river when it is done.", { count: state.drawingRiver.pts.length })
+            : uiText("Drawing a river (points: {count}). Click Finish river when it is done.", { count: state.drawingRiver.pts.length }));
           return;
         }
         // Click near any existing river segment to insert a new bend vertex
@@ -4469,7 +4641,7 @@ function bindUI() {
         if (best) {
           best.rv.pts.splice(best.insertAt, 0, [px, py]);
           postWorker({ type: "rasterizeVectorRivers", rivers: state.rivers, recordUndo: true });
-          setStatus("Inserted river bend vertex.");
+          setStatus(uiText("Added a bend to the river."));
         }
         return;
       }
@@ -4562,13 +4734,13 @@ function bindUI() {
       postWorker({ type: "addEmpire", px, py });
     } else if (state.tool === "planned") {
       postWorker({ type: "stampSite", px, py, kind: "planned" });
-      setStatus("Stamped Planned City (#7).");
+      setStatus(uiText("Placed a planned city."));
     } else if (state.tool === "shrine") {
       postWorker({ type: "stampSite", px, py, kind: "shrine" });
-      setStatus("Stamped Pilgrimage Shrine (#8).");
+      setStatus(uiText("Placed a pilgrimage shrine."));
     } else if (state.tool === "infra") {
       postWorker({ type: "addInfraCut", px, py });
-      setStatus("Built Bridge / Pass Cut (local friction reduced).");
+      setStatus(uiText("Built a bridge or pass. The ground here is easier to cross."));
     } else if (hitTown) {
       state.selectedTown = hitTown;
       state.selectedPoi = null;
@@ -4600,7 +4772,7 @@ function buildCommitPinBuckets() {
         pop: t.population || 0,
         peak_pop: t.peakPop || t.population || 0,
         founded_sim_year: t.foundedYear ?? 0,
-        note: `Capital of ${en} · ${(t.population || 0).toLocaleString()} pop`,
+        note: uiText("Capital of {empire} · population {pop}", { empire: en, pop: fmt(t.population || 0) }),
         gi: t.gi,
       };
     });
@@ -4619,7 +4791,7 @@ function buildCommitPinBuckets() {
         pop: t.population || 0,
         peak_pop: t.peakPop || t.population || 0,
         founded_sim_year: t.foundedYear ?? 0,
-        note: `Provincial Capital of ${en} · ${(t.population || 0).toLocaleString()} pop`,
+        note: uiText("Provincial capital of {empire} · population {pop}", { empire: en, pop: fmt(t.population || 0) }),
         gi: t.gi,
       };
     });
@@ -4640,7 +4812,7 @@ function buildCommitPinBuckets() {
         pop: 0,
         peak_pop: 0,
         founded_sim_year: p.startedYear ?? 0,
-        note: `${pMeta.name} (${en}, built ${formatWorldYear(p.completedYear ?? p.startedYear ?? 0)})`,
+        note: uiText("{kind} ({empire}, built in {year})", { kind: pMeta.name ? uiText(pMeta.name) : uiText("Wonder"), empire: en, year: formatWorldYear(p.completedYear ?? p.startedYear ?? 0) }),
         gi: `poi:${p.id}`,
       };
     });
@@ -4650,7 +4822,7 @@ function buildCommitPinBuckets() {
     .map((r) => {
       const ll = (Number.isFinite(r.lat) && Number.isFinite(r.lon)) ? { lat: r.lat, lon: r.lon } : pxToLatLon(sim, r.x, r.y);
       return {
-        name: r.name || "Ancient Ruins",
+        name: r.name || uiText("Ancient ruins"),
         kind: "ruin",
         archetype: r.archetype || "ruin",
         empire_name: "",
@@ -4660,7 +4832,7 @@ function buildCommitPinBuckets() {
         peak_pop: Math.round(r.peakPop || 0),
         founded_sim_year: r.foundedYear ?? 0,
         died_sim_year: r.diedYear ?? sim.year,
-        note: `Ruins (peak ${Math.round(r.peakPop || 0).toLocaleString()} pop, fell ${formatWorldYear(r.diedYear ?? sim.year)})`,
+        note: uiText("Ruins (peak population {pop}, fell in {year})", { pop: fmt(Math.round(r.peakPop || 0)), year: formatWorldYear(r.diedYear ?? sim.year) }),
         gi: `ruin:${r.id}`,
       };
     });
@@ -4669,7 +4841,7 @@ function buildCommitPinBuckets() {
     .filter((t) => t.archetype !== "planned_capital" && !t.isProvincialCapital && (t.population || 0) >= 5000)
     .map((t) => {
       const en = empNameById.get(t.empireId) || "Empire";
-      const archName = (ARCHETYPE_META[t.archetype]?.name) || t.archetype || "Town";
+      const archName = ARCHETYPE_META[t.archetype]?.name ? uiText(ARCHETYPE_META[t.archetype].name) : (t.archetype || uiText("Town"));
       return {
         name: t.name,
         kind: "settlement",
@@ -4680,7 +4852,7 @@ function buildCommitPinBuckets() {
         pop: t.population || 0,
         peak_pop: t.peakPop || t.population || 0,
         founded_sim_year: t.foundedYear ?? 0,
-        note: `${archName} of ${en} · ${(t.population || 0).toLocaleString()} pop`,
+        note: uiText("{kind} in {empire} · population {pop}", { kind: archName, empire: en, pop: fmt(t.population || 0) }),
         gi: t.gi,
       };
     });
@@ -4712,14 +4884,14 @@ function refreshCommitModalCounts() {
   const sim = state.sim;
   if (!sim) return;
   const { buckets, selected } = getSelectedCommitPins();
-  if ($("lbl-pin-capitals")) $("lbl-pin-capitals").textContent = `Capitals ★ (${buckets.capitals.length})`;
-  if ($("lbl-pin-prov")) $("lbl-pin-prov").textContent = `Provincial Capitals ◈ (${buckets.prov.length})`;
-  if ($("lbl-pin-pois")) $("lbl-pin-pois").textContent = `Completed Wonders ✦ (${buckets.pois.length})`;
-  if ($("lbl-pin-ruins")) $("lbl-pin-ruins").textContent = `Notable Ruins ☠ (${buckets.ruins.length})`;
-  if ($("lbl-pin-towns")) $("lbl-pin-towns").textContent = `All Major Towns ≥5k (${buckets.towns.length})`;
+  if ($("lbl-pin-capitals")) $("lbl-pin-capitals").textContent = uiText("Capitals ★ ({count})", { count: buckets.capitals.length });
+  if ($("lbl-pin-prov")) $("lbl-pin-prov").textContent = uiText("Provincial capitals ◈ ({count})", { count: buckets.prov.length });
+  if ($("lbl-pin-pois")) $("lbl-pin-pois").textContent = uiText("Finished great works ✦ ({count})", { count: buckets.pois.length });
+  if ($("lbl-pin-ruins")) $("lbl-pin-ruins").textContent = uiText("Notable ruins ☠ ({count})", { count: buckets.ruins.length });
+  if ($("lbl-pin-towns")) $("lbl-pin-towns").textContent = uiText("Towns of {min} people or more ({count})", { min: fmt(5000), count: buckets.towns.length });
 
   const existing = state.vaultMeta?.existing_pins || 0;
-  const maxPins = state.vaultMeta?.max_pins || 1000;
+  const maxPins = state.vaultMeta?.max_pins || 200;
   const rawSlug = String($("commit-title-input")?.value || "")
     .toLowerCase()
     .replace(/\s+/g, "-")
@@ -4734,25 +4906,31 @@ function refreshCommitModalCounts() {
   const budgetEl = $("commit-pin-budget");
   if (budgetEl) {
     budgetEl.textContent = existingVault
-      ? `↻ ${selected.length} pins (${totalAfter} / ${maxPins})`
-      : `+${selected.length} pins (${totalAfter} / ${maxPins})`;
-    budgetEl.style.color = totalAfter > maxPins ? "#ff758f" : "#c8f77c";
-    budgetEl.style.borderColor = totalAfter > maxPins ? "#ef476f" : "#3a5a2c";
+      ? uiText("Pins: ↻ {count} · {total} of {max}", { count: selected.length, total: totalAfter, max: maxPins })
+      : uiText("Pins: +{count} · {total} of {max}", { count: selected.length, total: totalAfter, max: maxPins });
+    budgetEl.style.color = totalAfter > maxPins ? "var(--es-danger)" : "var(--es-ok)";
+    budgetEl.style.borderColor = totalAfter > maxPins ? "var(--es-danger)" : "var(--es-line-strong)";
   }
 
   const allEvents = getFilteredChronicle();
   const pinnedEvents = (sim.chronicle || []).filter((ev) => state.pinnedEventKeys.has(eventPinKey(ev)));
-  if ($("commit-ev-pinned-lbl")) $("commit-ev-pinned-lbl").textContent = `Pinned Only (${pinnedEvents.length} ★)`;
-  if ($("commit-ev-all-lbl")) $("commit-ev-all-lbl").textContent = `All Filtered (${allEvents.length})`;
+  if ($("commit-ev-pinned-lbl")) $("commit-ev-pinned-lbl").textContent = uiText("Pinned events only ({count} ★)", { count: pinnedEvents.length });
+  if ($("commit-ev-all-lbl")) $("commit-ev-all-lbl").textContent = uiText("Every event the chronicle filter shows ({count})", { count: allEvents.length });
 
   if ($("commit-span-preview")) {
-    $("commit-span-preview").textContent = `Anchor: Sim Yr 0 = ${formatWorldYear(0)} (${state.epoch.calendarName || "Custom"}) · Span: ${formatWorldYear(0)} → ${formatWorldYear(sim.year)} (${sim.year} sim yrs)`;
+    const calName = !state.epoch.calendarName || state.epoch.calendarName === "Custom" ? uiText("Custom era") : state.epoch.calendarName;
+    $("commit-span-preview").textContent = uiText("Simulation year 0 is {start} ({calendar}). The run covers {start} to {end} ({years} simulated years).", {
+      start: formatWorldYear(0),
+      calendar: calName,
+      end: formatWorldYear(sim.year),
+      years: fmt(sim.year),
+    });
   }
 }
 
 async function openCommitLoreModal() {
   if (!state.sim || !state.worldId) {
-    setStatus("Load a world and run simulation before committing lore.");
+    setStatus(uiText("Load a world and run the simulation before saving it to the world."));
     return;
   }
   const modal = $("commit-lore-modal");
@@ -4769,20 +4947,20 @@ async function openCommitLoreModal() {
   const mapSel = $("commit-map-select");
   if (mapSel) {
     const rMaps = state.vaultMeta?.regional_maps || {};
-    mapSel.innerHTML = `<option value="">World Map (visible on World &amp; all Regions)</option>`;
+    mapSel.innerHTML = `<option value="">${escapeHtml(uiText("The world map and every regional map"))}</option>`;
     for (const [mid, mtitle] of Object.entries(rMaps)) {
       const opt = document.createElement("option");
       opt.value = mid;
-      opt.textContent = `Region Map: ${mtitle}`;
+      opt.textContent = uiText("Regional map: {name}", { name: mtitle });
       mapSel.appendChild(opt);
     }
   }
 
   const regionObj = state.regions.find((r) => String(r.number) === String(state.regionId));
-  const regLabel = regionObj ? regionObj.name : (state.overview?.world?.name || state.worldId || "Region");
+  const regLabel = regionObj ? regionObj.name : (state.overview?.world?.name || state.worldId || uiText("Region"));
   const titleEl = $("commit-title-input");
   if (titleEl && !titleEl.value.trim()) {
-    titleEl.value = `Vault ${regLabel} (${formatWorldYear(0)}–${formatWorldYear(state.sim.year)})`;
+    titleEl.value = uiText("Empires of {region} ({from} to {to})", { region: regLabel, from: formatWorldYear(0), to: formatWorldYear(state.sim.year) });
   }
   refreshCommitModalCounts();
   modal.style.display = "flex";
@@ -4798,7 +4976,7 @@ async function executeCommitToWorld() {
   if (!sim || !state.worldId) return;
   const msgEl = $("commit-result-msg");
   const btn = $("btn-commit-confirm");
-  const runTitle = String($("commit-title-input")?.value || "").trim() || `Vault ${state.worldId}`;
+  const runTitle = String($("commit-title-input")?.value || "").trim() || uiText("Empires of {region}", { region: state.worldId });
   const scopeRadio = document.querySelector('input[name="commit-ev-scope"]:checked')?.value || "filtered";
   const eventsRaw = scopeRadio === "pinned"
     ? (sim.chronicle || []).filter((ev) => state.pinnedEventKeys.has(eventPinKey(ev)))
@@ -4873,21 +5051,28 @@ async function executeCommitToWorld() {
     if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`);
     if (msgEl) {
       msgEl.style.display = "block";
-      msgEl.style.borderColor = "#3a5a2c";
-      msgEl.style.background = "rgba(158,240,26,0.10)";
-      msgEl.style.color = "#c8f77c";
-      msgEl.textContent = `Saved! Wrote ${out.empires_written} Empire pages, ${out.locations_written} Location pages (${out.pins_added} map pins · ${out.pins_total}/${out.max_pins} total) → ${out.chronicle_path}`;
+      msgEl.style.borderColor = "var(--es-ok)";
+      msgEl.style.background = "var(--es-raised)";
+      msgEl.style.color = "var(--es-ok)";
+      msgEl.textContent = uiText("Saved: empire pages {empires}, place pages {places}, new pins {pins} ({total} of {max} in the world). The chronicle is in {path}.", {
+        empires: out.empires_written,
+        places: out.locations_written,
+        pins: out.pins_added,
+        total: out.pins_total,
+        max: out.max_pins,
+        path: out.chronicle_path,
+      });
     }
-    setStatus(`Committed "${runTitle}" (${out.pins_added} map pins & Compendium wiki pages).`);
+    setStatus(uiText("Saved {title} to the world, with its Compendium pages. New pins: {pins}.", { title: runTitle, pins: out.pins_added }));
     await loadWorldCalendarAndVaults(state.worldId);
     refreshCommitModalCounts();
   } catch (err) {
     if (msgEl) {
       msgEl.style.display = "block";
-      msgEl.style.borderColor = "#ef476f";
-      msgEl.style.background = "rgba(239,71,111,0.12)";
-      msgEl.style.color = "#ff8fa3";
-      msgEl.textContent = `Commit failed: ${err.message}`;
+      msgEl.style.borderColor = "var(--es-danger)";
+      msgEl.style.background = "var(--es-raised)";
+      msgEl.style.color = "var(--es-danger)";
+      msgEl.textContent = uiText("Could not save to the world: {message}", { message: err.message });
     }
   } finally {
     if (btn) btn.disabled = false;
@@ -4899,7 +5084,6 @@ init();
 // The page stays loaded while the author works elsewhere in CartoVox
 // (web/embedded-pages.js keepAlive), so a running simulation pauses while its
 // frame is hidden and carries on when it is shown again.
-let pausedWhileHidden = false;
 function frameHidden() {
   if (document.hidden) return true;
   try {
@@ -4911,6 +5095,7 @@ function frameHidden() {
 }
 setInterval(() => {
   const hidden = frameHidden();
+  frameIsHidden = hidden;
   if (hidden && state.running && !pausedWhileHidden && state.worker) {
     pausedWhileHidden = true;
     postWorker({ type: "setRunning", running: false });

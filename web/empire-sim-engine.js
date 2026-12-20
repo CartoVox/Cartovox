@@ -618,7 +618,7 @@ export class EmpireSlimeSim {
     const aStamina = new Float32Array(numAgents);
 
     const entityId = `emp-${++this._empUid}`;
-    const regName = this.registerEntityName(entityId, "empire", palette.name);
+    const regName = this.registerEntityName(entityId, "empire", uiText(palette.name));
     const emp = {
       id,
       entityId,
@@ -743,7 +743,7 @@ export class EmpireSlimeSim {
 
     const townRef = `set-${newGi}`;
     this.registerEntityName(townRef, "settlement", this._genTownName(newGi));
-    this.logEvent("governance", `{emp} relocates capital to {town}`, x, y, {
+    this.logEvent("governance", uiText("{emp} relocates the capital to {town}"), x, y, {
       refs: { emp: emp.entityId, town: townRef },
       empireIds: [emp.id],
     });
@@ -994,7 +994,7 @@ export class EmpireSlimeSim {
       y,
       gi: this.toGraphIdx(x, y),
       archetype: kind === "shrine" ? "pilgrimage" : "planned_capital",
-      label: kind === "shrine" ? "Grand Shrine" : "Planned City",
+      label: kind === "shrine" ? uiText("Grand shrine") : uiText("Planned city"),
     };
     this.plannedSites.push(site);
     this.classifySettlements();
@@ -1022,14 +1022,14 @@ export class EmpireSlimeSim {
     const x = Math.max(3, Math.min(this.W - 4, Math.round(px)));
     const y = Math.max(3, Math.min(this.H - 4, Math.round(py)));
     const specs = {
-      food: { label: "Grain Breadbasket", renewable: true, reserve: 0 },
-      fish: { label: "Coastal Fishery", renewable: true, reserve: 0 },
-      timber: { label: "Timber Basin", renewable: true, reserve: 0 },
-      salt: { label: "Salt / Evaporite Basin", renewable: false, reserve: 2200 },
-      metal: { label: "Iron / Copper Vein", renewable: false, reserve: 1400 },
-      coal: { label: "Coal Seam", renewable: false, reserve: 1500 },
-      oil: { label: "Oil & Gas Field", renewable: false, reserve: 1500 },
-      precious: { label: "Gold / Gem Deposit", renewable: false, reserve: 750 },
+      food: { label: uiText("Grain breadbasket"), renewable: true, reserve: 0 },
+      fish: { label: uiText("Coastal fishery"), renewable: true, reserve: 0 },
+      timber: { label: uiText("Timber basin"), renewable: true, reserve: 0 },
+      salt: { label: uiText("Salt and evaporite basin"), renewable: false, reserve: 2200 },
+      metal: { label: uiText("Iron and copper vein"), renewable: false, reserve: 1400 },
+      coal: { label: uiText("Coal seam"), renewable: false, reserve: 1500 },
+      oil: { label: uiText("Oil and gas field"), renewable: false, reserve: 1500 },
+      precious: { label: uiText("Gold and gem deposit"), renewable: false, reserve: 750 },
     };
     const sp = specs[kind] || specs.food;
     const node = {
@@ -1475,7 +1475,7 @@ export class EmpireSlimeSim {
         else if (rel.score >= 35 && emp.temperament === "Hostile") emp.temperament = "Defensive";
       }
       if (reason && Math.abs(delta) >= 15 && empA && empB) {
-        this.logEvent("diplomacy", `{empA} & {empB}: ${reason} (${rel.score > 0 ? "+" : ""}${Math.round(rel.score)})`, empB.capital.x, empB.capital.y, {
+        this.logEvent("diplomacy", uiText("{empA} and {empB}: {reason} ({score})", { reason, score: `${rel.score > 0 ? "+" : ""}${Math.round(rel.score)}` }), empB.capital.x, empB.capital.y, {
           refs: { empA: empA.entityId, empB: empB.entityId },
           empireIds: [empA.id, empB.id],
         });
@@ -1537,11 +1537,15 @@ export class EmpireSlimeSim {
     rel.stance = this._stanceForScore(score, false, true);
 
     const context = (touchesA + touchesB > 0)
-      ? "scouts clash on frontier"
-      : (contestedNodes > 0 ? "rivals cross paths over rich deposits" : "scouts meet in unclaimed wilds");
+      ? uiText("scouts clash on the frontier")
+      : (contestedNodes > 0 ? uiText("rivals cross paths over rich deposits") : uiText("scouts meet in unclaimed wilds"));
     this.logEvent(
       "diplomacy",
-      `First Contact: {empA} & {empB} (${context}) → ${rel.stance} (${score > 0 ? "+" : ""}${score})`,
+      uiText("First contact: {empA} and {empB} ({context}) → {stance} ({score})", {
+        context,
+        stance: uiText(rel.stance),
+        score: `${score > 0 ? "+" : ""}${score}`,
+      }),
       cx,
       cy,
       {
@@ -1610,21 +1614,21 @@ export class EmpireSlimeSim {
       const target = nearestTown || { gi, x, y, meta: { name: "Region" } };
       if (!this.pressures.plagues.some((p) => p.gi === target.gi)) {
         this.pressures.plagues.push({ gi: target.gi, x: target.x, y: target.y, untilYear: this.year + 6, severity: 0.055 });
-        this.logEvent("plague", `Plague outbreak at ${target.meta.name}`, target.x, target.y);
+        this.logEvent("plague", uiText("Plague outbreak at {place}", { place: (target.name || uiText(target.meta.name)) }), target.x, target.y);
       }
     } else if (kind === "drought") {
       this.pressures.droughts.push({ x, y, r: 44, untilYear: this.year + 7, foodMult: 0.45 });
-      this.logEvent("drought", `Severe 7-yr drought strikes basin`, x, y);
+      this.logEvent("drought", uiText("Severe 7-year drought strikes the basin"), x, y);
     } else if (kind === "bandit") {
       this._addWar({ kind: "bandit", x, y, r: 28, untilYear: this.year + 6, frictionMult: 2.3, popDrain: 0.045, gi });
-      this.logEvent("war", `Bandit host fortifies border wilds`, x, y);
+      this.logEvent("war", uiText("Bandit host fortifies the border wilds"), x, y);
     } else if (kind === "civil") {
       const target = (nearestTown && nearestTown.archetype !== "planned_capital") ? nearestTown : null;
       const wx = target ? target.x : x;
       const wy = target ? target.y : y;
       const wgi = target ? target.gi : gi;
       this._addWar({ kind: "civil", x: wx, y: wy, r: 34, untilYear: this.year + 7, frictionMult: 2.8, popDrain: 0.055, gi: wgi, townId: target?.id, empId: target?.empireId ?? 0 });
-      this.logEvent("war", `Civil War erupts${target ? " around " + target.meta.name : ""}`, wx, wy);
+      this.logEvent("war", target ? uiText("Civil war erupts around {place}", { place: (target.name || uiText(target.meta.name)) }) : uiText("Civil war erupts"), wx, wy);
     } else if (kind === "rival") {
       if (this.empires.length >= 2) {
         const empA = this.empires[0];
@@ -1636,22 +1640,24 @@ export class EmpireSlimeSim {
           rel.firstContactYear = rel.firstContactYear ?? this.year;
           rel.warActive = true;
         }
-        this.adjustRelation(empA.id, empB.id, -50, "Border Conflict");
+        this.adjustRelation(empA.id, empB.id, -50, uiText("Border conflict"));
         if (rel) rel.stance = "At War";
         this._addWar({ kind: "rival", x, y, r: 46, untilYear: this.year + 9, frictionMult: 2.6, popDrain: 0.05, empA: empA.id, empB: empB.id, preWarScore });
-        this.logEvent("war", `Rival War: {empA} vs {empB}`, x, y, {
+        this.logEvent("war", uiText("Rival war: {empA} against {empB}"), x, y, {
           refs: { empA: empA.entityId, empB: empB.entityId },
           empireIds: [empA.id, empB.id],
         });
       } else {
         this._addWar({ kind: "bandit", x, y, r: 32, untilYear: this.year + 6, frictionMult: 2.4, popDrain: 0.045, gi });
-        this.logEvent("war", `Raider warband invades frontier`, x, y);
+        this.logEvent("war", uiText("Raider warband invades the frontier"), x, y);
       }
     } else {
       const wv = this.water[y * this.W + x];
       const subKind = (wv === 1 || wv === 2) ? "Flood" : (this.gTimber[gi] > 0.45 ? "Wildfire" : "Quake");
       this.pressures.disasters.push({ subKind, x, y, r: 26, untilYear: this.year + 3, timberHit: subKind === "Wildfire" });
-      this.logEvent("disaster", `${subKind} hits local corridor`, x, y);
+      this.logEvent("disaster", subKind === "Flood"
+        ? uiText("Flood hits the local corridor")
+        : subKind === "Wildfire" ? uiText("Wildfire hits the local corridor") : uiText("Earthquake hits the local corridor"), x, y);
     }
     this.classifySettlements();
   }
@@ -1837,12 +1843,12 @@ export class EmpireSlimeSim {
         this.civilRebellion.set(key, nextUnrest);
         const townRef = town.entityId || `set-${town.gi}`;
         this.registerEntityName(townRef, "settlement", town.name || this._genTownName(town.gi));
-        this.logEvent("war", `{town} refuses war levy (unmet needs & unpopular war)`, town.x, town.y, { refs: { town: townRef, emp: emp.entityId }, empireIds: [emp.id] });
+        this.logEvent("war", uiText("{town} refuses the war levy (unmet needs and an unpopular war)"), town.x, town.y, { refs: { town: townRef, emp: emp.entityId }, empireIds: [emp.id] });
         if (nextUnrest >= 1.0 && dCapKm >= 95 && this.pressureConfig?.civilWar && !this.pressures.wars.some((w) => w.gi === town.gi)) {
           this.civilRebellion.set(key, 0);
           emp.civilWarCount = (emp.civilWarCount || 0) + 1;
           this._addWar({ kind: "civil", x: town.x, y: town.y, r: 34, untilYear: this.year + 7, frictionMult: 2.8, popDrain: 0.055, gi: town.gi, townId: town.id, empId: emp.id });
-          this.logEvent("war", `Conscription mutiny! {town} rises in Civil War against {emp}`, town.x, town.y, { refs: { town: townRef, emp: emp.entityId }, empireIds: [emp.id] });
+          this.logEvent("war", uiText("Conscription mutiny: {town} rises in civil war against {emp}"), town.x, town.y, { refs: { town: townRef, emp: emp.entityId }, empireIds: [emp.id] });
         }
         return null;
       }
@@ -1864,7 +1870,7 @@ export class EmpireSlimeSim {
       kind,
       warId: war.id,
       homeGi: town.gi,
-      homeTownName: town.name || town.meta.name,
+      homeTownName: town.name || uiText(town.meta.name),
       originX: town.x,
       originY: town.y,
       x: town.x,
@@ -1938,7 +1944,7 @@ export class EmpireSlimeSim {
           kind: "bandit",
           warId: war.id,
           homeGi: -1,
-          homeTownName: "Frontier Wilds",
+          homeTownName: uiText("Frontier wilds"),
           originX: ox,
           originY: oy,
           x: ox,
@@ -2078,7 +2084,7 @@ export class EmpireSlimeSim {
     return best;
   }
 
-  defectTownToEmpire(townOrId, targetEmpOrId = null, { reason = "unrest" } = {}) {
+  defectTownToEmpire(townOrId, targetEmpOrId = null, { reason = uiText("unrest") } = {}) {
     const town = (typeof townOrId === "string")
       ? this.settlements.find((t) => t.id === townOrId)
       : (townOrId?.gi != null ? (this.settlements.find((t) => t.gi === townOrId.gi) || townOrId) : null);
@@ -2120,7 +2126,7 @@ export class EmpireSlimeSim {
 
     const townRef = town.entityId || `set-${town.gi}`;
     this.registerEntityName(townRef, "settlement", town.name || this._genTownName(town.gi));
-    this.logEvent("conquest", `{town} defects from {origin} to {target} (${reason})`, town.x, town.y, {
+    this.logEvent("conquest", uiText("{town} defects from {origin} to {target} ({reason})", { reason }), town.x, town.y, {
       refs: { town: townRef, origin: originEmp.entityId, target: targetEmp.entityId },
       empireIds: [originEmp.id, targetEmp.id],
     });
@@ -2128,7 +2134,7 @@ export class EmpireSlimeSim {
     return targetEmp;
   }
 
-  mergeEmpires(seniorId, juniorId, { reason = "provincial union" } = {}) {
+  mergeEmpires(seniorId, juniorId, { reason = uiText("provincial union") } = {}) {
     if (seniorId === juniorId) return null;
     const senior = this.empires.find((e) => e.id === seniorId);
     const junior = this.empires.find((e) => e.id === juniorId);
@@ -2189,7 +2195,7 @@ export class EmpireSlimeSim {
     this.registerEntityName(juniorCapRef, "settlement", this.getEntityName(juniorCapRef, this._genTownName(junior.capital.gi)));
     this.logEvent(
       "governance",
-      `{senior} and {junior} unify into a Provincial Empire ({juniorCap} becomes Provincial Capital — empire slot freed; ${reason})`,
+      uiText("{senior} and {junior} unify into a provincial empire ({juniorCap} becomes a provincial capital, freeing an empire slot; {reason})", { reason }),
       junior.capital.x,
       junior.capital.y,
       {
@@ -2229,7 +2235,7 @@ export class EmpireSlimeSim {
       const fbRef = fb.entityId || `set-${fb.gi}`;
       this.logEvent(
         "war",
-        `{winner} captures {loser}'s Capital! Court relocates to {fb}`,
+        uiText("{winner} captures the capital of {loser}; the court relocates to {fb}"),
         ox,
         oy,
         { refs: { winner: winnerEmp.entityId, loser: loserEmp.entityId, fb: fbRef }, empireIds: [winnerEmp.id, loserEmp.id] },
@@ -2282,8 +2288,8 @@ export class EmpireSlimeSim {
     this.logEvent(
       "war",
       winnerEmp
-        ? `{loser} collapses after Capital falls to {winner}!`
-        : `{loser} collapses under famine and internal decay!`,
+        ? uiText("{loser} collapses after its capital falls to {winner}")
+        : uiText("{loser} collapses under famine and internal decay"),
       ox,
       oy,
       { refs: winnerEmp ? { loser: loserEmp.entityId, winner: winnerEmp.entityId } : { loser: loserEmp.entityId }, empireIds: winnerEmp ? [loserEmp.id, winnerEmp.id] : [loserEmp.id] },
@@ -2378,7 +2384,7 @@ export class EmpireSlimeSim {
       const mid = added[0];
       this.logEvent(
         "diplomacy",
-        `Seeded ${added.length} natural civilization cradle${added.length === 1 ? "" : "s"}`,
+        uiText("Natural civilization cradles seeded: {count}", { count: added.length }),
         mid.capital.x,
         mid.capital.y,
       );
@@ -2459,7 +2465,7 @@ export class EmpireSlimeSim {
       if (firstPt) {
         this.logEvent(
           "diplomacy",
-          `Surveyed legacy from prior eras: ${capitalsAdded} pre-existing capital${capitalsAdded === 1 ? "" : "s"}, ${ruinsAdded} ancient ruin${ruinsAdded === 1 ? "" : "s"}`,
+          uiText("Surveyed the legacy of earlier eras (existing capitals: {capitals}, ancient ruins: {ruins})", { capitals: capitalsAdded, ruins: ruinsAdded }),
           firstPt.x,
           firstPt.y,
         );
@@ -2653,7 +2659,7 @@ export class EmpireSlimeSim {
               } else {
                 this._transferTerritory(winEmp, loseEmp, targetTown.x, targetTown.y, 32);
                 const tRef = targetTown.entityId || `set-${targetTown.gi}`;
-                this.logEvent("conquest", `{win} conquers {town} from {lose}!`, targetTown.x, targetTown.y, {
+                this.logEvent("conquest", uiText("{win} conquers {town} from {lose}"), targetTown.x, targetTown.y, {
                   refs: { win: winEmp.entityId, lose: loseEmp.entityId, town: tRef },
                   empireIds: [winEmp.id, loseEmp.id],
                 });
@@ -2702,7 +2708,7 @@ export class EmpireSlimeSim {
     };
   }
 
-  _endRulerReign(emp, newGovId = null, reason = "term ended", forceNewDynasty = false) {
+  _endRulerReign(emp, newGovId = null, reason = uiText("term ended"), forceNewDynasty = false) {
     const govId = newGovId || emp.governance || "chiefdom";
     const old = emp.ruler;
     if (old) {
@@ -2724,7 +2730,11 @@ export class EmpireSlimeSim {
     emp.ruler = this._createRuler(emp, govId, forceNewDynasty, forceNewDynasty ? null : old?.dynasty);
     this.logEvent(
       "governance",
-      `{ruler} (${emp.ruler.title}, ${emp.ruler.dynasty}) takes power in {emp} (${reason})`,
+      uiText("{ruler} ({title}, {dynasty}) takes power in {emp} ({reason})", {
+        title: uiText(emp.ruler.title),
+        dynasty: emp.ruler.dynasty,
+        reason,
+      }),
       emp.capital.x,
       emp.capital.y,
       { refs: { ruler: emp.ruler.id, emp: emp.entityId }, empireIds: [emp.id] },
@@ -2762,7 +2772,7 @@ export class EmpireSlimeSim {
       // 1) Scheduled succession / election
       if (this.year >= emp.ruler.expectedEndYear) {
         const g = emp.governance || "chiefdom";
-        const rsn = (g === "merchant_republic" || g === "federal_commonwealth") ? "elected mandate" : "succession";
+        const rsn = (g === "merchant_republic" || g === "federal_commonwealth") ? uiText("elected mandate") : uiText("succession");
         this._endRulerReign(emp, g, rsn, g === "merchant_republic" || g === "federal_commonwealth");
       }
 
@@ -2779,39 +2789,39 @@ export class EmpireSlimeSim {
 
       if (emp.governance === "chiefdom" && this.year >= 24 && empTowns.length >= 3) {
         if ((s.tradeIncome || 0) >= 0.12 || (ports >= 1 && (traits.includes("Merchant-Prince") || emp.ethos.includes("Maritime") || (s.selfSuff ?? 1) < 0.85))) {
-          nextGov = "merchant_republic"; reason = "rise of merchant guilds";
+          nextGov = "merchant_republic"; reason = uiText("rise of merchant guilds");
         } else if (empTowns.length >= 6 && (traits.includes("Reformer") || highUnrestCount >= 2)) {
-          nextGov = "federal_commonwealth"; reason = "constitutional covenant";
+          nextGov = "federal_commonwealth"; reason = uiText("constitutional covenant");
         } else if (emp.temperament === "Expansionist" || emp.temperament === "Hostile" || activeWars >= 1 || traits.includes("Belligerent") || traits.includes("Vain") || empTowns.length >= 7) {
-          nextGov = "autocracy"; reason = "wartime centralization";
+          nextGov = "autocracy"; reason = uiText("wartime centralization");
         } else if (traits.includes("Pious") && (emp.ethos.includes("Devout") || this.pois.some((p) => p.empId === emp.id && p.type === "great_sanctuary") || Math.random() < 0.35)) {
-          nextGov = "theocracy"; reason = "conclave consolidation";
+          nextGov = "theocracy"; reason = uiText("conclave consolidation");
         } else if (emp.techTier >= 1) {
-          nextGov = "autocracy"; reason = "court consolidation";
+          nextGov = "autocracy"; reason = uiText("court consolidation");
         }
       } else if (emp.governance === "autocracy") {
         if (emp.techTier >= 1 && (highUnrestCount >= 2 || this.organizations.some((o) => o.empId === emp.id && o.type === "reformist_assembly"))) {
-          nextGov = "federal_commonwealth"; reason = "constitutional reform";
+          nextGov = "federal_commonwealth"; reason = uiText("constitutional reform");
         } else if ((s.tradeIncome || 0) >= 0.25 && activeWars === 0 && (traits.includes("Reformer") || traits.includes("Merchant-Prince") || ports >= 2)) {
-          nextGov = "merchant_republic"; reason = "mercantile charter transition";
+          nextGov = "merchant_republic"; reason = uiText("mercantile charter transition");
         }
       } else if (emp.governance === "merchant_republic") {
         if (activeWars >= 2 && (s.ratios?.food ?? 1) < 0.78) {
-          nextGov = "autocracy"; reason = "emergency war dictatorship";
+          nextGov = "autocracy"; reason = uiText("emergency war dictatorship");
         } else if (empTowns.length >= 10 && emp.techTier >= 1) {
-          nextGov = "federal_commonwealth"; reason = "federal expansion";
+          nextGov = "federal_commonwealth"; reason = uiText("federal expansion");
         }
       } else if (emp.governance === "theocracy") {
         if ((emp.techTier >= 1 && (highUnrestCount >= 2 || empTowns.length >= 14 || traits.includes("Reformer"))) || ((s.tradeIncome || 0) >= 0.35 && emp.techTier >= 1)) {
-          nextGov = "federal_commonwealth"; reason = "secular civic reform";
+          nextGov = "federal_commonwealth"; reason = uiText("secular civic reform");
         } else if ((activeWars >= 2 || (emp.temperament === "Hostile" && activeWars >= 1)) && (traits.includes("Belligerent") || traits.includes("Vain"))) {
-          nextGov = "autocracy"; reason = "royal secularization";
+          nextGov = "autocracy"; reason = uiText("royal secularization");
         } else if (ports >= 2 && (traits.includes("Merchant-Prince") || (s.tradeIncome || 0) >= 0.25)) {
-          nextGov = "merchant_republic"; reason = "burgher charter";
+          nextGov = "merchant_republic"; reason = uiText("burgher charter");
         }
       } else if (emp.governance === "federal_commonwealth") {
         if ((s.ratios?.food ?? 1) < 0.62 && activeWars >= 2) {
-          nextGov = "autocracy"; reason = "crisis strongman seizure";
+          nextGov = "autocracy"; reason = uiText("crisis strongman seizure");
         }
       }
 
@@ -2851,21 +2861,21 @@ export class EmpireSlimeSim {
         const meta = ORG_TYPES[typeId];
         const orgId = `org-${++this._orgUid}`;
         const leadName = this.getEntityName(lead.entityId || `set-${lead.gi}`, this._genTownName(lead.gi));
-        const orgName = this.registerEntityName(orgId, "organization", `${leadName} ${meta.name}`);
+        const orgName = this.registerEntityName(orgId, "organization", uiText("{town} {organization}", { town: leadName, organization: uiText(meta.name) }));
         const durationYears = 32;
         this.organizations.push({
           id: orgId,
           empId: emp.id,
           type: typeId,
           name: orgName,
-          desc: meta.desc,
+          desc: uiText(meta.desc),
           formedYear: this.year,
           durationYears,
           expiresYear: this.year + durationYears,
           strength: 1.0,
           memberTownGis: restless.slice(0, 4).map((t) => t.gi),
         });
-        this.logEvent("organization", `{org} bands together across {emp} ({lead})`, lead.x, lead.y, {
+        this.logEvent("organization", uiText("{org} bands together across {emp} ({lead})"), lead.x, lead.y, {
           refs: { org: orgId, emp: emp.entityId, lead: lead.entityId || `set-${lead.gi}` },
           empireIds: [emp.id],
         });
@@ -2891,7 +2901,7 @@ export class EmpireSlimeSim {
           if (poi.type === "planned_hub" && !this.plannedSites.some((s) => s.gi === poi.gi)) {
             this.plannedSites.push({ id: poi.id, x: poi.x, y: poi.y, gi: poi.gi, archetype: "planned_capital" });
           }
-          this.logEvent("poi", `{emp} completes {poi} in {town}`, poi.x, poi.y, {
+          this.logEvent("poi", uiText("{emp} completes {poi} in {town}"), poi.x, poi.y, {
             refs: { emp: emp.entityId, poi: poi.id, town: `set-${poi.gi}` },
             empireIds: [emp.id],
           });
@@ -2931,7 +2941,7 @@ export class EmpireSlimeSim {
       const poiId = `poi-${++this._poiUid}`;
       const townRef = target.entityId || `set-${target.gi}`;
       const townName = this.registerEntityName(townRef, "settlement", target.name || this._genTownName(target.gi));
-      const poiName = this.registerEntityName(poiId, "poi", `${townName} ${meta.name}`);
+      const poiName = this.registerEntityName(poiId, "poi", uiText("{town} {wonder}", { town: townName, wonder: uiText(meta.name) }));
       this.pois.push({
         id: poiId,
         type: typeKey,
@@ -2948,7 +2958,7 @@ export class EmpireSlimeSim {
         completedYear: null,
       });
       emp.lastPoiYear = this.year;
-      this.logEvent("poi", `{emp} breaks ground on {poi} at {town}`, target.x, target.y, {
+      this.logEvent("poi", uiText("{emp} breaks ground on {poi} at {town}"), target.x, target.y, {
         refs: { emp: emp.entityId, poi: poiId, town: townRef },
         empireIds: [emp.id],
       });
@@ -2964,7 +2974,7 @@ export class EmpireSlimeSim {
     const townRef = `set-${gi}`;
     const pos = this.toPixelCoords(gi);
     this.registerEntityName(townRef, "settlement", this._genTownName(gi));
-    this.logEvent("governance", `{emp} grants Charter & relief to {town}`, pos.x, pos.y, {
+    this.logEvent("governance", uiText("{emp} grants a charter and relief to {town}"), pos.x, pos.y, {
       refs: { emp: emp.entityId, town: townRef },
       empireIds: [emp.id],
     });
@@ -2988,44 +2998,44 @@ export class EmpireSlimeSim {
     };
 
     // 1. Governance style baseline
-    if (govKey === "federal_commonwealth") add(0.42, gov.name);
-    else if (govKey === "merchant_republic") add(0.36, gov.name);
-    else if (govKey === "chiefdom") add(0.04, gov.name);
+    if (govKey === "federal_commonwealth") add(0.42, uiText(gov.name));
+    else if (govKey === "merchant_republic") add(0.36, uiText(gov.name));
+    else if (govKey === "chiefdom") add(0.04, uiText(gov.name));
     else if (govKey === "theocracy") {
-      if (org.type === "peasant_commune" && ethos.includes("Agrarian")) add(0.16, "Agrarian Conclave");
-      else add(-0.16, gov.name);
+      if (org.type === "peasant_commune" && ethos.includes("Agrarian")) add(0.16, uiText("Agrarian conclave"));
+      else add(-0.16, uiText(gov.name));
     } else if (govKey === "autocracy") {
-      add(org.type === "reformist_assembly" && !traits.includes("Reformer") ? -0.44 : -0.28, gov.name);
+      add(org.type === "reformist_assembly" && !traits.includes("Reformer") ? -0.44 : -0.28, uiText(gov.name));
     }
 
     // 2. Empire temperament
-    if (temp === "Mercantile") add(0.26, "Mercantile");
-    else if (temp === "Defensive") add(0.14, "Defensive");
-    else if (temp === "Opportunistic") add(0.06, "Opportunistic");
-    else if (temp === "Expansionist") add(-0.16, "Expansionist");
-    else if (temp === "Hostile") add(-0.32, "Hostile");
+    if (temp === "Mercantile") add(0.26, uiText("Mercantile"));
+    else if (temp === "Defensive") add(0.14, uiText("Defensive"));
+    else if (temp === "Opportunistic") add(0.06, uiText("Opportunistic"));
+    else if (temp === "Expansionist") add(-0.16, uiText("Expansionist"));
+    else if (temp === "Hostile") add(-0.32, uiText("Hostile"));
 
     // 3. Ruler outlook & cultural ethos
-    if (traits.includes("Reformer")) add(0.38, "Reformer");
-    if (traits.includes("Merchant-Prince")) add(0.22, "Merchant-Prince");
-    if (traits.includes("Builder")) add(0.10, "Builder");
-    if (traits.includes("Isolationist")) add(0.10, "Isolationist");
-    if (traits.includes("Vain")) add(-0.20, "Vain");
-    if (traits.includes("Belligerent")) add(-0.34, "Belligerent");
-    if (ethos.includes("Mercantile") && temp !== "Mercantile") add(0.12, "Mercantile ethos");
-    if (ethos.includes("Militaristic")) add(-0.18, "Militaristic");
+    if (traits.includes("Reformer")) add(0.38, uiText("Reformer"));
+    if (traits.includes("Merchant-Prince")) add(0.22, uiText("Merchant-Prince"));
+    if (traits.includes("Builder")) add(0.10, uiText("Builder"));
+    if (traits.includes("Isolationist")) add(0.10, uiText("Isolationist"));
+    if (traits.includes("Vain")) add(-0.20, uiText("Vain"));
+    if (traits.includes("Belligerent")) add(-0.34, uiText("Belligerent"));
+    if (ethos.includes("Mercantile") && temp !== "Mercantile") add(0.12, uiText("Mercantile ethos"));
+    if (ethos.includes("Militaristic")) add(-0.18, uiText("Militaristic"));
 
     // 4. Situational pragmatism & movement character
-    if (org.type === "free_guild") add(0.14, "Trade guild");
-    else if (org.type === "peasant_commune") add(0.06, "Agrarian commune");
-    else if (org.type === "militant_brotherhood") add(-0.24, "Armed underground");
+    if (org.type === "free_guild") add(0.14, uiText("Trade guild"));
+    else if (org.type === "peasant_commune") add(0.06, uiText("Agrarian commune"));
+    else if (org.type === "militant_brotherhood") add(-0.24, uiText("Armed underground"));
 
     const activeWars = this.pressures.wars.filter((w) => w.empA === emp.id || w.empB === emp.id || w.empId === emp.id).length;
     if (activeWars >= 1 && !(traits.includes("Belligerent") && temp === "Hostile")) {
-      add(0.20, "Avoid 2-front war");
+      add(0.20, uiText("Avoiding a war on two fronts"));
     }
     if ((emp.stats?.ratios?.food ?? 1) < 0.78) {
-      add(0.15, "Famine relief");
+      add(0.15, uiText("Famine relief"));
     }
 
     const score = +contribs.reduce((s, c) => s + c.w, 0).toFixed(2);
@@ -3047,51 +3057,51 @@ export class EmpireSlimeSim {
     const sat = town.satisfaction ?? 1.0;
     const satDelta = Math.round((sat - 0.82) * 85);
     score += satDelta;
-    if (sat >= 0.92) factors.push("Needs well met");
-    else if (sat < 0.74) factors.push("Unmet local needs");
+    if (sat >= 0.92) factors.push(uiText("Needs well met"));
+    else if (sat < 0.74) factors.push(uiText("Unmet local needs"));
 
     const unr = town.unrest || 0;
     if (unr > 0.05) {
       score -= Math.round(unr * 65);
-      if (unr >= 0.35) factors.push("High unrest");
+      if (unr >= 0.35) factors.push(uiText("High unrest"));
     }
 
     const supCnt = this.suppressedHubs.get(`${emp.id}:${town.gi}`) || 0;
     if (supCnt > 0) {
       score -= supCnt * 24;
-      factors.push(`Suppressed ${supCnt}×`);
+      factors.push(uiText("Suppressed {count}×", { count: supCnt }));
     }
 
     if ((this.pacifiedUntil.get(town.gi) || 0) > this.year) {
       score += 20;
-      factors.push("Active Charter");
+      factors.push(uiText("Active charter"));
     }
 
     const conn = town.connFactor ?? 0.6;
     if (conn >= 0.68) {
       score += 12;
-      factors.push("Strong trunk road");
+      factors.push(uiText("Strong trunk road"));
     } else if (conn < 0.35) {
       score -= 12;
-      factors.push("Weak capital link");
+      factors.push(uiText("Weak capital link"));
     }
 
     const dCapKm = town.secession?.distanceKm ?? Math.round(Math.hypot(town.x - emp.capital.x, town.y - emp.capital.y) * this.cellKm);
     const reachKm = emp.stats?.reachKm || 220;
     if (dCapKm > reachKm * 1.15) {
       score -= 18;
-      factors.push("Beyond capital reach");
+      factors.push(uiText("Beyond capital reach"));
     }
 
     const govKey = emp.governance || "chiefdom";
-    if (govKey === "federal_commonwealth") { score += 18; factors.push("Federal ties"); }
+    if (govKey === "federal_commonwealth") { score += 18; factors.push(uiText("Federal ties")); }
     else if (govKey === "merchant_republic") { score += 10; }
     else if (govKey === "autocracy") { score -= 8; }
 
     const localOrgs = this.organizations.filter((o) => o.empId === emp.id && o.memberTownGis.includes(town.gi));
     if (localOrgs.some((o) => o.type === "militant_brotherhood")) {
       score -= 26;
-      factors.push("Militant underground");
+      factors.push(uiText("Militant underground"));
     } else if (localOrgs.some((o) => o.type === "free_guild")) {
       score += 6;
     }
@@ -3117,42 +3127,42 @@ export class EmpireSlimeSim {
       if (Math.abs(w) >= 0.01) contribs.push({ w, label });
     };
 
-    if (govKey === "federal_commonwealth") add(0.26, gov.name);
-    else if (govKey === "merchant_republic") add(0.20, gov.name);
-    else if (govKey === "chiefdom") add(-0.06, gov.name);
-    else if (govKey === "theocracy") add(-0.24, gov.name);
-    else if (govKey === "autocracy") add(-0.36, gov.name);
+    if (govKey === "federal_commonwealth") add(0.26, uiText(gov.name));
+    else if (govKey === "merchant_republic") add(0.20, uiText(gov.name));
+    else if (govKey === "chiefdom") add(-0.06, uiText(gov.name));
+    else if (govKey === "theocracy") add(-0.24, uiText(gov.name));
+    else if (govKey === "autocracy") add(-0.36, uiText(gov.name));
 
-    if (temp === "Mercantile") add(0.24, "Mercantile");
-    else if (temp === "Defensive") add(0.08, "Defensive");
-    else if (temp === "Expansionist") add(-0.30, "Expansionist");
-    else if (temp === "Hostile") add(-0.36, "Hostile");
+    if (temp === "Mercantile") add(0.24, uiText("Mercantile"));
+    else if (temp === "Defensive") add(0.08, uiText("Defensive"));
+    else if (temp === "Expansionist") add(-0.30, uiText("Expansionist"));
+    else if (temp === "Hostile") add(-0.36, uiText("Hostile"));
 
-    if (ethos.includes("Insular")) add(0.12, "Insular");
-    if (ethos.includes("Militaristic")) add(-0.16, "Militaristic");
+    if (ethos.includes("Insular")) add(0.12, uiText("Insular"));
+    if (ethos.includes("Militaristic")) add(-0.16, uiText("Militaristic"));
 
-    if (traits.includes("Reformer")) add(0.24, "Reformer");
-    if (traits.includes("Isolationist")) add(0.22, "Isolationist");
-    if (traits.includes("Merchant-Prince")) add(0.18, "Merchant-Prince");
-    if (traits.includes("Vain")) add(-0.28, "Vain");
-    if (traits.includes("Belligerent")) add(-0.34, "Belligerent");
+    if (traits.includes("Reformer")) add(0.24, uiText("Reformer"));
+    if (traits.includes("Isolationist")) add(0.22, uiText("Isolationist"));
+    if (traits.includes("Merchant-Prince")) add(0.18, uiText("Merchant-Prince"));
+    if (traits.includes("Vain")) add(-0.28, uiText("Vain"));
+    if (traits.includes("Belligerent")) add(-0.34, uiText("Belligerent"));
 
     const dCapKm = town.secession?.distanceKm ?? Math.round(Math.hypot(town.x - emp.capital.x, town.y - emp.capital.y) * this.cellKm);
     const reachKm = emp.stats?.reachKm || 220;
-    if (dCapKm > reachKm * 1.15) add(0.24, "Beyond reach");
+    if (dCapKm > reachKm * 1.15) add(0.24, uiText("Beyond reach"));
 
     const activeWars = this.pressures.wars.filter((w) => w.empA === emp.id || w.empB === emp.id || w.empId === emp.id).length;
-    if (activeWars >= 1) add(0.18, "War strain");
-    if ((emp.stats?.ratios?.bottleneck ?? 1) < 0.80) add(0.14, "Supply strain");
+    if (activeWars >= 1) add(0.18, uiText("War strain"));
+    if ((emp.stats?.ratios?.bottleneck ?? 1) < 0.80) add(0.14, uiText("Supply strain"));
 
     const supCnt = this.suppressedHubs.get(`${emp.id}:${town.gi}`) || 0;
-    if (supCnt > 0) add(-0.22, "Prior bitterness");
+    if (supCnt > 0) add(-0.22, uiText("Prior bitterness"));
 
     const score = +contribs.reduce((s, c) => s + c.w, 0).toFixed(2);
     // If regional relationship with Capital is positive (Content/Loyal), the hub chooses to stay as a
     // chartered Provincial Capital unless an extreme hardline regime rejects any devolution outright.
     if (rel.score >= 15 && score >= -0.45) {
-      const provFactors = [`${rel.stance} (${rel.score >= 0 ? "+" : ""}${rel.score})`, gov.name];
+      const provFactors = [`${uiText(rel.stance)} (${rel.score >= 0 ? "+" : ""}${rel.score})`, uiText(gov.name)];
       if (rel.factors[0]) provFactors.push(rel.factors[0]);
       return { action: "provincial", bodyName: gov.bodyName, score, factors: provFactors.slice(0, 3), regionalRelation: rel };
     }
@@ -3163,7 +3173,7 @@ export class EmpireSlimeSim {
       .sort((a, b) => Math.abs(b.w) - Math.abs(a.w))
       .slice(0, 2)
       .map((c) => c.label);
-    aligned.unshift(`${rel.stance} (${rel.score >= 0 ? "+" : ""}${rel.score})`);
+    aligned.unshift(`${uiText(rel.stance)} (${rel.score >= 0 ? "+" : ""}${rel.score})`);
 
     return { action, bodyName: gov.bodyName, score, factors: aligned.slice(0, 3), regionalRelation: rel };
   }
@@ -3204,20 +3214,27 @@ export class EmpireSlimeSim {
     const org = this.organizations[idx];
     const emp = this.empires[org.empId];
     if (!emp) return false;
-    const rsnSuffix = opts.auto && opts.factors?.length ? ` (${opts.factors.slice(0, 2).join(" · ")})` : "";
-    const actorPrefix = opts.auto && opts.bodyName ? `${opts.bodyName} of {emp}` : `{emp}`;
+    // Whole sentences for each speaker: the governing body (with its
+    // reasons when the docket decided) or the empire itself.
+    const body = opts.auto && opts.bodyName ? uiText(opts.bodyName) : "";
+    const why = opts.auto && opts.factors?.length ? opts.factors.slice(0, 2).join(" · ") : "";
     if (action === "integrate") {
       for (const gi of org.memberTownGis) {
         this.civilRebellion.set(`${emp.id}:${gi}`, 0);
         this.pacifiedUntil.set(gi, this.year + 25);
       }
       if (org.type === "reformist_assembly" && (emp.governance === "autocracy" || emp.governance === "theocracy")) {
-        this._endRulerReign(emp, "federal_commonwealth", "civic integration", true);
+        this._endRulerReign(emp, "federal_commonwealth", uiText("civic integration"), true);
       } else if (org.type === "free_guild" && emp.governance === "chiefdom") {
-        this._endRulerReign(emp, "merchant_republic", "guild charter", true);
+        this._endRulerReign(emp, "merchant_republic", uiText("guild charter"), true);
       }
       this.organizations.splice(idx, 1);
-      this.logEvent("governance", `${actorPrefix} integrates {org} into civic body${rsnSuffix}`, emp.capital.x, emp.capital.y, {
+      const integrated = body
+        ? (why
+          ? uiText("{body} of {emp} integrates {org} into the civic body ({factors})", { body, factors: why })
+          : uiText("{body} of {emp} integrates {org} into the civic body", { body }))
+        : uiText("{emp} integrates {org} into the civic body");
+      this.logEvent("governance", integrated, emp.capital.x, emp.capital.y, {
         refs: { emp: emp.entityId, org: org.id },
         empireIds: [emp.id],
       });
@@ -3229,7 +3246,12 @@ export class EmpireSlimeSim {
       }
       const pos = this.toPixelCoords(org.memberTownGis[0] ?? emp.capital.gi);
       this.organizations.splice(idx, 1);
-      this.logEvent("war", `${actorPrefix} cracks down on {org}!${rsnSuffix}`, pos.x, pos.y, {
+      const crushed = body
+        ? (why
+          ? uiText("{body} of {emp} cracks down on {org} ({factors})", { body, factors: why })
+          : uiText("{body} of {emp} cracks down on {org}", { body }))
+        : uiText("{emp} cracks down on {org}");
+      this.logEvent("war", crushed, pos.x, pos.y, {
         refs: { emp: emp.entityId, org: org.id },
         empireIds: [emp.id],
       });
@@ -3329,7 +3351,7 @@ export class EmpireSlimeSim {
           rel.score = Math.max(-40, rel.score + 20);
           rel.stance = this._stanceForScore(rel.score, false);
         }
-        this.logEvent("diplomacy", `Truce signed (15-yr peace)`, w.x, w.y);
+        this.logEvent("diplomacy", uiText("Truce signed (15 years of peace)"), w.x, w.y);
       } else if (w.kind === "civil") {
         const emp = this.empires[w.empId ?? 0];
         const rebelTown = this.settlements.find((t) => t.gi === w.gi && t.empireId === (w.empId ?? 0));
@@ -3343,16 +3365,16 @@ export class EmpireSlimeSim {
           } else {
             const defTarget = this._findBestDefectionTarget(rebelTown, emp, { force: true });
             if (defTarget) {
-              this.defectTownToEmpire(rebelTown, defTarget, { reason: "rebel defection" });
+              this.defectTownToEmpire(rebelTown, defTarget, { reason: uiText("rebel defection") });
             } else {
-              this.logEvent("war", `Civil uprising quelled at {town}`, w.x, w.y, { refs: { town: `set-${w.gi}` }, empireIds: w.empId != null ? [w.empId] : [] });
+              this.logEvent("war", uiText("Civil uprising quelled at {town}"), w.x, w.y, { refs: { town: `set-${w.gi}` }, empireIds: w.empId != null ? [w.empId] : [] });
             }
           }
         } else {
-          this.logEvent("war", `Civil uprising quelled at {town}`, w.x, w.y, { refs: { town: `set-${w.gi}` }, empireIds: w.empId != null ? [w.empId] : [] });
+          this.logEvent("war", uiText("Civil uprising quelled at {town}"), w.x, w.y, { refs: { town: `set-${w.gi}` }, empireIds: w.empId != null ? [w.empId] : [] });
         }
       } else {
-        this.logEvent("war", `Border raiders dispersed`, w.x, w.y);
+        this.logEvent("war", uiText("Border raiders dispersed"), w.x, w.y);
       }
     }
     this.pressures.wars = activeWars;
@@ -3392,7 +3414,7 @@ export class EmpireSlimeSim {
             const imm = this.plagueImmunity.get(nb.to) || 0;
             if (nt && this.year >= imm && !this.pressures.plagues.some((q) => q.gi === nt.gi) && this.pressures.plagues.length < 5) {
               this.pressures.plagues.push({ gi: nt.gi, x: nt.x, y: nt.y, untilYear: this.year + 5, severity: +(0.05 * Math.min(1.5, 0.5 + 0.5 * disScale)).toFixed(3) });
-              this.logEvent("plague", `Plague spread via trade to ${nt.meta.name}`, nt.x, nt.y);
+              this.logEvent("plague", uiText("Plague spreads along trade routes to {place}", { place: (nt.name || uiText(nt.meta.name)) }), nt.x, nt.y);
               break;
             }
           }
@@ -3410,7 +3432,7 @@ export class EmpireSlimeSim {
             untilYear: this.year + 4 + Math.floor(Math.random() * 4),
             severity: +(0.058 * tierDrop * Math.min(1.55, 0.45 + 0.55 * disScale)).toFixed(3),
           });
-          this.logEvent("plague", `Plague outbreak in ${pick.meta.name} (${pick.population.toLocaleString()} pop)`, pick.x, pick.y);
+          this.logEvent("plague", uiText("Plague outbreak in {place} (population {population})", { place: (pick.name || uiText(pick.meta.name)), population: pick.population.toLocaleString() }), pick.x, pick.y);
         }
       }
     }
@@ -3430,7 +3452,7 @@ export class EmpireSlimeSim {
         const dur = Math.max(3, Math.round((4 + Math.floor(Math.random() * 5)) * (0.7 + 0.3 * famScale)));
         const foodMult = +Math.max(0.22, Math.min(0.75, 0.45 - (famScale - 1.0) * 0.18)).toFixed(2);
         this.pressures.droughts.push({ x: pos.x, y: pos.y, r: 36 + Math.floor(Math.random() * 24), untilYear: this.year + dur, foodMult });
-        this.logEvent("drought", `${dur}-yr Drought parches regional farmlands`, pos.x, pos.y);
+        this.logEvent("drought", uiText("{years}-year drought parches regional farmland", { years: dur }), pos.x, pos.y);
       }
     }
 
@@ -3476,7 +3498,7 @@ export class EmpireSlimeSim {
             this.civilRebellion.set(key, Math.max(0, cur - 0.55));
             this.pacifiedUntil.set(t.gi, this.year + 20);
             const tRef = t.entityId || `set-${t.gi}`;
-            this.logEvent("governance", `{emp} grants Municipal Charter to {town}, averting Civil War`, t.x, t.y, {
+            this.logEvent("governance", uiText("{emp} grants a municipal charter to {town}, averting civil war"), t.x, t.y, {
               refs: { emp: emp.entityId, town: tRef },
               empireIds: [emp.id],
             });
@@ -3488,12 +3510,12 @@ export class EmpireSlimeSim {
             emp.civilWarCount = (emp.civilWarCount || 0) + 1;
             this._addWar({ kind: "civil", x: t.x, y: t.y, r: 34, untilYear: this.year + 7, frictionMult: 2.8, popDrain: 0.055, gi: t.gi, townId: t.id, empId: emp.id });
             const tRef = t.entityId || `set-${t.gi}`;
-            this.logEvent("war", `Civil War! {town} rebels against {emp}`, t.x, t.y, {
+            this.logEvent("war", uiText("Civil war: {town} rebels against {emp}"), t.x, t.y, {
               refs: { town: tRef, emp: emp.entityId },
               empireIds: [emp.id],
             });
             if (emp.civilWarCount >= 2 && Math.random() < 0.45) {
-              this._endRulerReign(emp, emp.governance, "ousted in civil upheaval", true);
+              this._endRulerReign(emp, emp.governance, uiText("ousted in civil upheaval"), true);
             }
             break;
           }
@@ -3525,7 +3547,7 @@ export class EmpireSlimeSim {
       if (wildTowns.length > 0) {
         const pick = wildTowns[Math.floor(Math.random() * wildTowns.length)];
         this._addWar({ kind: "bandit", x: pick.x, y: pick.y, r: 28, untilYear: this.year + 5 + Math.floor(Math.random() * 4), frictionMult: 2.2, popDrain: 0.04, gi: pick.gi, empId: pick.empireId });
-        this.logEvent("war", `Bandit raids strike frontier around ${pick.meta.name}`, pick.x, pick.y);
+        this.logEvent("war", uiText("Bandit raids strike the frontier around {place}", { place: (pick.name || uiText(pick.meta.name)) }), pick.x, pick.y);
       }
     }
 
@@ -3640,7 +3662,7 @@ export class EmpireSlimeSim {
             empB: empB.id,
             preWarScore,
           });
-          this.logEvent("war", `Rival War! {empA} vs {empB}`, wx, wy, {
+          this.logEvent("war", uiText("Rival war: {empA} against {empB}"), wx, wy, {
             refs: { empA: empA.entityId, empB: empB.entityId },
             empireIds: [empA.id, empB.id],
           });
@@ -3659,7 +3681,10 @@ export class EmpireSlimeSim {
       const wv = this.gWater[pick.gi];
       const subKind = (wv === 1 || wv === 2) ? "Flood" : (this.gTimber[pick.gi] > 0.45 && this.gAridity[pick.gi] > 0.35 ? "Wildfire" : "Quake");
       this.pressures.disasters.push({ subKind, x: pick.x, y: pick.y, r: 24, untilYear: this.year + 3 });
-      this.logEvent("disaster", `${subKind} disrupts ${pick.meta.name}`, pick.x, pick.y);
+      const place = (pick.name || uiText(pick.meta.name));
+      this.logEvent("disaster", subKind === "Flood"
+        ? uiText("Flood disrupts {place}", { place })
+        : subKind === "Wildfire" ? uiText("Wildfire disrupts {place}", { place }) : uiText("Earthquake disrupts {place}", { place }), pick.x, pick.y);
     }
 
     // 9) Prolonged Starvation Collapse & Frontier Ethnogenesis
@@ -3690,7 +3715,7 @@ export class EmpireSlimeSim {
       if (bestPos) {
         const ne = this.addEmpire(bestPos.x, bestPos.y);
         if (ne) {
-          this.logEvent("diplomacy", `New frontier state emerges: {emp}`, bestPos.x, bestPos.y, {
+          this.logEvent("diplomacy", uiText("New frontier state emerges: {emp}"), bestPos.x, bestPos.y, {
             refs: { emp: ne.entityId },
             empireIds: [ne.id],
           });
@@ -3797,7 +3822,7 @@ export class EmpireSlimeSim {
         heading: Math.atan2(bestPos.y - t.y, bestPos.x - t.x),
         departedYear: this.year,
       });
-      this.logEvent("migration", `Mass exodus of ${migrants.toLocaleString()} departs crowded {town} ({emp})`, t.x, t.y, {
+      this.logEvent("migration", uiText("Mass exodus of {count} people departs crowded {town} ({emp})", { count: migrants.toLocaleString() }), t.x, t.y, {
         refs: { town: townRef, emp: emp.entityId },
         empireIds: [emp.id],
       });
@@ -3894,7 +3919,7 @@ export class EmpireSlimeSim {
               history: [{ year: this.year, pop: popSeed }],
             });
           }
-          this.logEvent("migration", `Pioneers from {originTown} found colony {child} at {destTown} (${m.migrants.toLocaleString()} pop)`, m.targetX, m.targetY, {
+          this.logEvent("migration", uiText("Pioneers from {originTown} found the colony {child} at {destTown} (population {population})", { population: m.migrants.toLocaleString() }), m.targetX, m.targetY, {
             refs: { originTown: m.originTownRef, child: newEmp.entityId, destTown: destRef },
             empireIds: originEmp ? [originEmp.id, newEmp.id] : [newEmp.id],
           });
@@ -3948,7 +3973,7 @@ export class EmpireSlimeSim {
           history: [{ year: this.year, pop: m.migrants }],
         });
       }
-      this.logEvent("migration", `${m.migrants.toLocaleString()} migrants from {originTown} settle {destTown}`, m.targetX, m.targetY, {
+      this.logEvent("migration", uiText("{count} migrants from {originTown} settle {destTown}", { count: m.migrants.toLocaleString() }), m.targetX, m.targetY, {
         refs: { originTown: m.originTownRef, destTown: destRef },
         empireIds: hostEmp ? [hostEmp.id] : [],
       });
@@ -3977,7 +4002,7 @@ export class EmpireSlimeSim {
       if (!target) continue;
       const prob = Math.min(0.42, 0.14 + unrest * 0.25);
       if (Math.random() <= prob) {
-        this.defectTownToEmpire(t, target, { reason: "unhappy border secession" });
+        this.defectTownToEmpire(t, target, { reason: uiText("unhappy border secession") });
         break;
       }
     }
@@ -4041,7 +4066,7 @@ export class EmpireSlimeSim {
 
     if (bestPair) {
       this.mergeEmpires(bestPair[0].id, bestPair[1].id, {
-        reason: atCap ? "regional federation" : "provincial union",
+        reason: atCap ? uiText("regional federation") : uiText("provincial union"),
       });
     }
   }
@@ -4082,7 +4107,7 @@ export class EmpireSlimeSim {
             rel.stance = this._stanceForScore(12, false, true);
             const mx = Math.round(0.5 * (empA.capital.x + empB.capital.x));
             const my = Math.round(0.5 * (empA.capital.y + empB.capital.y));
-            this.logEvent("diplomacy", `First Contact: {empA} & {empB} (maritime merchant vessels meet) → Cordial (+12)`, mx, my, {
+            this.logEvent("diplomacy", uiText("First contact: {empA} and {empB} (merchant ships meet at sea) → Cordial (+12)"), mx, my, {
               refs: { empA: empA.entityId, empB: empB.entityId },
               empireIds: [empA.id, empB.id],
             });
@@ -4807,9 +4832,9 @@ export class EmpireSlimeSim {
       fuel: fuelRatio < 0.90 ? Math.min(40, +(prevDef.fuel + 0.35).toFixed(1)) : Math.max(0, +(prevDef.fuel - 0.8).toFixed(1)),
     };
     const activeCharters = [];
-    if (foodRatio < 0.90) activeCharters.push(deficitAge.food >= 2 ? `Food (${Math.round(deficitAge.food)}y)` : "Food");
-    if (matRatio < 0.90) activeCharters.push(deficitAge.materials >= 2 ? `Materials (${Math.round(deficitAge.materials)}y)` : "Materials");
-    if (fuelRatio < 0.90) activeCharters.push(deficitAge.fuel >= 2 ? `Fuel (${Math.round(deficitAge.fuel)}y)` : "Fuel");
+    if (foodRatio < 0.90) activeCharters.push(deficitAge.food >= 2 ? uiText("Food ({years} y)", { years: Math.round(deficitAge.food) }) : uiText("Food"));
+    if (matRatio < 0.90) activeCharters.push(deficitAge.materials >= 2 ? uiText("Materials ({years} y)", { years: Math.round(deficitAge.materials) }) : uiText("Materials"));
+    if (fuelRatio < 0.90) activeCharters.push(deficitAge.fuel >= 2 ? uiText("Fuel ({years} y)", { years: Math.round(deficitAge.fuel) }) : uiText("Fuel"));
 
     emp.stats = {
       ...resTotals,
@@ -4941,35 +4966,35 @@ export class EmpireSlimeSim {
 
     const foodSup = mix.grain + mix.fish;
     if (foodSup >= 0.12) {
-      capabilities.push("Provisioned Market");
+      capabilities.push(uiText("Provisioned market"));
       capMult += 0.10;
     }
     if (mix.salt >= 0.05 && foodSup >= 0.12) {
-      capabilities.push("Salted Supply Depot");
+      capabilities.push(uiText("Salted supply depot"));
       capMult += 0.10;
     }
     if (mix.timber >= 0.12 && (this.gWater[gi] === 1 || this.gWater[gi] === 2 || this.gWater[gi] === 4)) {
-      capabilities.push("Shipyard & Wharf");
+      capabilities.push(uiText("Shipyard and wharf"));
       capMult += 0.12;
     }
     if (mix.metal >= 0.08 && (mix.timber + mix.coal) >= 0.12) {
-      capabilities.push("Ironworks & Tooling");
+      capabilities.push(uiText("Ironworks and tooling"));
       capMult += 0.18;
     }
     if (mix.coal >= 0.08 && mix.metal >= 0.08 && emp.techTier >= 1) {
-      capabilities.push("Steam Foundry");
+      capabilities.push(uiText("Steam foundry"));
       capMult += 0.24;
     }
     if (mix.oil >= 0.08 && mix.metal >= 0.08 && emp.techTier >= 2) {
-      capabilities.push("Motorized Logistics");
+      capabilities.push(uiText("Motorized logistics"));
       capMult += 0.28;
     }
     if (mix.gold >= 0.06 && diversity >= 4) {
-      capabilities.push("Merchant Guild & Mint");
+      capabilities.push(uiText("Merchant guild and mint"));
       capMult += 0.20;
     }
     if (diversity >= 6) {
-      capabilities.push("Cosmopolitan Hub");
+      capabilities.push(uiText("Cosmopolitan hub"));
       capMult += 0.22;
     }
 
@@ -5032,10 +5057,10 @@ export class EmpireSlimeSim {
 
       const railViable = tier.maxRailGrade > 0 && minGrade <= tier.maxRailGrade;
       const railNote = tier.maxRailGrade === 0
-        ? "Pre-Industrial: rail not yet unlocked"
+        ? uiText("Pre-industrial: rail not yet unlocked")
         : railViable
-          ? `Rail viable (min corridor grade ${(minGrade * 100).toFixed(1)}% ≤ ${(tier.maxRailGrade * 100).toFixed(1)}%)`
-          : `Rail suppressed by terrain (min corridor grade ${(minGrade * 100).toFixed(1)}% > ${(tier.maxRailGrade * 100).toFixed(1)}%)`;
+          ? uiText("Rail viable (gentlest corridor grade {grade}%, limit {limit}%)", { grade: (minGrade * 100).toFixed(1), limit: (tier.maxRailGrade * 100).toFixed(1) })
+          : uiText("Rail blocked by terrain (gentlest corridor grade {grade}% is steeper than the {limit}% limit)", { grade: (minGrade * 100).toFixed(1), limit: (tier.maxRailGrade * 100).toFixed(1) });
 
       // Local node supply profile (diversity & quantity directly drive capabilities & population!)
       const supply = this.getNodeSupplyProfile(gi, emp);
@@ -5062,13 +5087,13 @@ export class EmpireSlimeSim {
         const delta = pop - mem.pop;
         if (!lifecycle) {
           if (mem.archetype !== archetype && mem.archetype === "extraction" && archetype === "market_hub") {
-            lifecycle = "Pivoted (Cleared → Agrarian)";
+            lifecycle = uiText("Pivoted (cleared to farmland)");
           } else if (delta > Math.max(18, mem.pop * 0.012)) {
-            lifecycle = "Growing";
+            lifecycle = uiText("Growing");
           } else if (delta < -Math.max(18, mem.pop * 0.012)) {
-            lifecycle = "Declining";
+            lifecycle = uiText("Declining");
           } else {
-            lifecycle = "Stable";
+            lifecycle = uiText("Stable|growth");
           }
         }
         mem.pop = pop;
@@ -5090,7 +5115,7 @@ export class EmpireSlimeSim {
         if (reclaimedRuin) {
           this.ruins = this.ruins.filter((r) => r.id !== reclaimedRuin.id);
           initPop = Math.round(initPop * 1.35);
-          if (!lifecycle) lifecycle = "Rebuilt on Ruins";
+          if (!lifecycle) lifecycle = uiText("Rebuilt on ruins");
         }
         pop = initPop;
         this.townMemory.set(gi, {
@@ -5101,7 +5126,7 @@ export class EmpireSlimeSim {
           foundedYear: this.year,
           history: [{ year: this.year, pop }],
         });
-        if (!lifecycle) lifecycle = "Newly Founded";
+        if (!lifecycle) lifecycle = uiText("Newly founded");
       }
 
       const activeMem = this.townMemory.get(gi);
@@ -5140,7 +5165,7 @@ export class EmpireSlimeSim {
       if (shockDrag > 0 && archetype !== "planned_capital") {
         pop = Math.max(120, Math.round(pop * (1.0 - Math.min(0.18, shockDrag))));
         if (activeMem) activeMem.pop = pop;
-        lifecycle = townPressures[0];
+        lifecycle = uiText(townPressures[0]);
       }
 
       const mobilizedPop = this.getTownMobilized(gi);
@@ -5248,7 +5273,7 @@ export class EmpireSlimeSim {
 
     // 1. Capitals & User-Stamped Planned Cities / Shrines
     for (const emp of this.empires) {
-      addTown(emp.capital.gi, emp.id, "planned_capital", "Imperial Capital (primary logistics sink)");
+      addTown(emp.capital.gi, emp.id, "planned_capital", uiText("Imperial capital (where the supply network delivers)"));
     }
     for (const ps of this.plannedSites) {
       const memOwner = this.townMemory.get(ps.gi)?.ownerId;
@@ -5257,7 +5282,7 @@ export class EmpireSlimeSim {
         ps.gi,
         psEmpId,
         ps.archetype || "planned_hub",
-        ps.archetype === "pilgrimage" ? "User-stamped Pilgrimage Shrine" : "User-stamped Planned City",
+        ps.archetype === "pilgrimage" ? uiText("Pilgrimage shrine placed by you") : uiText("Planned city placed by you"),
       );
     }
 
@@ -5270,12 +5295,12 @@ export class EmpireSlimeSim {
         if (!emp.discovered.has(n.id) || n.renewable) continue;
         const gi = this.toGraphIdx(n.x, n.y);
         const frac = n.max_reserve > 0 ? n.reserve / n.max_reserve : 1;
-        const lifecycle = frac < 0.15 ? "Bust / Ghost Town" : n.recentFlux >= n.prevFlux * 0.95 ? "Boom" : "Mature";
+        const lifecycle = frac < 0.15 ? uiText("Bust, ghost town") : n.recentFlux >= n.prevFlux * 0.95 ? uiText("Boom|growth") : uiText("Mature|growth");
         addTown(
           gi,
           emp.id,
           "extraction",
-          `${n.label} (${Math.round(frac * 100)}% reserve left · ${lifecycle})`,
+          uiText("{resource} ({percent}% of the reserve left · {lifecycle})", { resource: n.label, percent: Math.round(frac * 100), lifecycle }),
           { lifecycle },
         );
       }
@@ -5341,24 +5366,24 @@ export class EmpireSlimeSim {
           if (r.pheromone[pIdx] > 0.12) nearRival = true;
         }
         if (nearRival) {
-          addTown(c.i, emp.id, "frontier", "Contested border between rival empires");
+          addTown(c.i, emp.id, "frontier", uiText("Contested border between rival empires"));
           continue;
         }
 
         // Break-of-Bulk (sea/river <-> land, or rail <-> mountain pass)
         if ((hasAny(c.hasSea, c.hasRiver) && (c.hasLand || c.hasRail)) || (c.hasRail && c.hasSteep)) {
           const why = c.hasSea
-            ? "Deepwater sea-to-land transshipment port"
+            ? uiText("Deepwater port where sea cargo meets the land routes")
             : c.hasRiver
-              ? "Navigable river-to-land wharf"
-              : "Railhead meeting steep mountain pass";
+              ? uiText("Navigable river wharf where barges meet the land routes")
+              : uiText("Railhead where the line meets a steep mountain pass");
           addTown(c.i, emp.id, "break_of_bulk", why);
           continue;
         }
 
         // Chokepoint / Bridgehead
         if (c.hasCrossing || (c.hasSteep && c.flux > 0.22)) {
-          addTown(c.i, emp.id, "chokepoint", c.hasCrossing ? "Fortified river bridgehead" : "Mountain pass toll chokepoint");
+          addTown(c.i, emp.id, "chokepoint", c.hasCrossing ? uiText("Fortified river bridgehead") : uiText("Mountain pass toll chokepoint"));
           continue;
         }
 
@@ -5369,7 +5394,7 @@ export class EmpireSlimeSim {
           const dy = y - emp.capital.y;
           const dot = dx * this.gWindU[emp.capital.gi] + dy * this.gWindV[emp.capital.gi];
           if (dot > 0 && c.flux > 0.18) {
-            addTown(c.i, emp.id, "processing", `Downwind industrial satellite (${Math.round(dCapKm)} km from Capital)`);
+            addTown(c.i, emp.id, "processing", uiText("Downwind industrial satellite ({distance} km from the capital)", { distance: Math.round(dCapKm) }));
             continue;
           }
         }
@@ -5388,10 +5413,10 @@ export class EmpireSlimeSim {
             emp.id,
             "market_hub",
             foodCharter
-              ? `Chartered farming satellite (Capital Food demand · ${Math.round(this.gFood[c.i] * 100)}% farmland)`
+              ? uiText("Chartered farming satellite (capital food demand · {percent}% farmland)", { percent: Math.round(this.gFood[c.i] * 100) })
               : c.deg >= 3
-                ? `Agrarian market hub (${c.deg} converging feeders · ${Math.round(this.gFood[c.i] * 100)}% fertility)`
-                : `Agrarian farming satellite (${Math.round(this.gFood[c.i] * 100)}% farmland · ${Math.round(dCapKm)} km from Capital)`,
+                ? uiText("Agrarian market hub (converging feeder roads: {count} · {percent}% fertility)", { count: c.deg, percent: Math.round(this.gFood[c.i] * 100) })
+                : uiText("Agrarian farming satellite ({percent}% farmland · {distance} km from the capital)", { percent: Math.round(this.gFood[c.i] * 100), distance: Math.round(dCapKm) }),
           );
           continue;
         }
@@ -5404,18 +5429,18 @@ export class EmpireSlimeSim {
             emp.id,
             isMill ? "processing" : "extraction",
             timberCharter
-              ? (isMill ? `Chartered sawmill town (Capital Timber/Fuel demand)` : `Chartered logging camp (Capital Timber/Fuel demand)`)
+              ? (isMill ? uiText("Chartered sawmill town (capital timber and fuel demand)") : uiText("Chartered logging camp (capital timber and fuel demand)"))
               : (isMill
-                ? `River-powered sawmill satellite (${Math.round(this.gTimber[c.i] * 100)}% forest canopy)`
-                : `Timber & logging satellite (${Math.round(this.gTimber[c.i] * 100)}% forest canopy)`),
-            { lifecycle: timberCharter ? "Chartered Boom" : "Steady Harvest" },
+                ? uiText("River-powered sawmill satellite ({percent}% forest canopy)", { percent: Math.round(this.gTimber[c.i] * 100) })
+                : uiText("Timber and logging satellite ({percent}% forest canopy)", { percent: Math.round(this.gTimber[c.i] * 100) })),
+            { lifecycle: timberCharter ? uiText("Chartered boom") : uiText("Steady harvest") },
           );
           continue;
         }
 
         // Waystation / Coaching along long trunks
         if (c.deg === 2 && c.flux > 0.24) {
-          addTown(c.i, emp.id, "waystation", "Highway staging post along active supply trunk");
+          addTown(c.i, emp.id, "waystation", uiText("Highway staging post along a busy supply trunk"));
         }
       }
     }
@@ -5425,7 +5450,7 @@ export class EmpireSlimeSim {
       if (!this.empires[pc.empId] || towns.some((t) => t.gi === pgi)) continue;
       const pMem = this.townMemory.get(pgi);
       const provArch = (pMem?.archetype && pMem.archetype !== "planned_capital") ? pMem.archetype : "market_hub";
-      addTown(pgi, pc.empId, provArch, "Chartered Provincial Capital (autonomous regional seat)", { allowDense: true });
+      addTown(pgi, pc.empId, provArch, uiText("Chartered provincial capital (autonomous regional seat)"), { allowDense: true });
     }
 
     // Preserve abandoned settlements as Town Carcasses so later expansion reclaims them more easily.
@@ -5584,10 +5609,13 @@ export class EmpireSlimeSim {
     this.pacifiedUntil.set(town.gi, Math.max(this.pacifiedUntil.get(town.gi) || 0, this.year + 35));
     const townRef = town.entityId || `set-${town.gi}`;
     this.registerEntityName(townRef, "settlement", town.name || this._genTownName(town.gi));
-    const rsn = opts.auto && opts.factors?.length ? ` (${opts.factors.slice(0, 2).join(" · ")})` : "";
-    const msg = opts.auto && opts.bodyName
-      ? `${opts.bodyName} of {emp} charters {town} as a Provincial Capital${rsn}`
-      : `{emp} charters {town} as a Provincial Capital`;
+    const why = opts.auto && opts.factors?.length ? opts.factors.slice(0, 2).join(" · ") : "";
+    const body = opts.auto && opts.bodyName ? uiText(opts.bodyName) : "";
+    const msg = body
+      ? (why
+        ? uiText("{body} of {emp} charters {town} as a provincial capital ({factors})", { body, factors: why })
+        : uiText("{body} of {emp} charters {town} as a provincial capital", { body }))
+      : uiText("{emp} charters {town} as a provincial capital");
     this.logEvent("governance", msg, town.x, town.y, {
       refs: { emp: emp.entityId, town: townRef },
       empireIds: [emp.id],
@@ -5609,10 +5637,13 @@ export class EmpireSlimeSim {
     const townRef = town.entityId || `set-${town.gi}`;
     const emp = town.empireId != null ? this.empires[town.empireId] : null;
     this.registerEntityName(townRef, "settlement", town.name || this._genTownName(town.gi));
-    const rsn = opts.auto && opts.factors?.length ? ` (${opts.factors.slice(0, 2).join(" · ")})` : "";
-    const msg = opts.auto && opts.bodyName && emp
-      ? `${opts.bodyName} of {emp} denies autonomy to {town}${rsn}`
-      : `Suppressed autonomy at {town} (unrest rises)`;
+    const why = opts.auto && opts.factors?.length ? opts.factors.slice(0, 2).join(" · ") : "";
+    const body = opts.auto && opts.bodyName && emp ? uiText(opts.bodyName) : "";
+    const msg = body
+      ? (why
+        ? uiText("{body} of {emp} denies autonomy to {town} ({factors})", { body, factors: why })
+        : uiText("{body} of {emp} denies autonomy to {town}", { body }))
+      : uiText("Autonomy suppressed at {town} (unrest rises)");
     this.logEvent("war", msg, town.x, town.y, {
       refs: emp ? { emp: emp.entityId, town: townRef } : { town: townRef },
       empireIds: town.empireId != null ? [town.empireId] : [],
@@ -5674,7 +5705,7 @@ export class EmpireSlimeSim {
       } else {
         rel.stance = "Bitter";
       }
-      this.logEvent("diplomacy", `Bitter secession! {town} ({child}) breaks from {parent} (-65)`, town.x, town.y, {
+      this.logEvent("diplomacy", uiText("Bitter secession: {town} ({child}) breaks from {parent} (-65)"), town.x, town.y, {
         refs: { town: townRef, child: newEmp.entityId, parent: parent.entityId },
         empireIds: [parent.id, newEmp.id],
       });
@@ -5682,10 +5713,13 @@ export class EmpireSlimeSim {
       rel.score = 22;
       rel.stance = "Cordial";
       newEmp.temperament = "Mercantile";
-      const rsn = auto && factors?.length ? ` (${factors.slice(0, 2).join(" · ")})` : "";
-      const grantMsg = auto && bodyName
-        ? `${bodyName} of {parent} grants peaceful autonomy to {child} (+22)${rsn}`
-        : `{parent} granted peaceful autonomy to {child} (+22)`;
+      const why = auto && factors?.length ? factors.slice(0, 2).join(" · ") : "";
+      const body = auto && bodyName ? uiText(bodyName) : "";
+      const grantMsg = body
+        ? (why
+          ? uiText("{body} of {parent} grants peaceful autonomy to {child} (+22) ({factors})", { body, factors: why })
+          : uiText("{body} of {parent} grants peaceful autonomy to {child} (+22)", { body }))
+        : uiText("{parent} grants peaceful autonomy to {child} (+22)");
       this.logEvent("diplomacy", grantMsg, town.x, town.y, {
         refs: { parent: parent.entityId, child: newEmp.entityId },
         empireIds: [parent.id, newEmp.id],
@@ -5739,9 +5773,9 @@ export class EmpireSlimeSim {
     const idx = y * this.W + x;
     const gi = this.toGraphIdx(x, y);
     const { lat, lon } = this.pixelToLatLon(x, y);
-    const modeNames = ["Road", "River Barge", "Sea Lane", "Rail"];
+    const modeNames = [uiText("Road"), uiText("River barge"), uiText("Sea lane"), uiText("Rail")];
     let bestD = 0;
-    let activeMode = "Unconnected";
+    let activeMode = uiText("Unconnected");
     let ctrlEmp = null;
     let ctrlEmpObj = null;
     for (const emp of this.empires) {

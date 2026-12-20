@@ -1,0 +1,173 @@
+"""The Empire Builder (web/empire-sim.*, studio_routes/empire_sim.py).
+
+Its read routes crop the saved world for the simulator; saving a run writes
+Compendium pages under codex/Empire Chronicles/, map pins in
+world_hotspots.json and the run registry in empire_vaults.json.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from studio_routes import empire_sim
+from studio_routes.empire_sim import (
+    REGISTRY_FILE, get_empire_lore, get_empire_overview, get_empire_region, post_empire_lore,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+
+
+@pytest.fixture
+def world(tmp_path):
+    root = tmp_path / "worlds" / "w"
+    root.mkdir(parents=True)
+    h, w = 90, 180
+    y, x = np.mgrid[0:h, 0:w]
+    elevation = (np.sin(x / 15) * 800 + np.cos(y / 9) * 600 - 100).astype(np.float32)
+    np.savez_compressed(root / "world_data.npz", elevation=elevation,
+                        farming_potential=np.clip(elevation / 1000, 0, 1).astype(np.float32),
+                        precip_annual=np.full((h, w), 800, np.float32))
+    empire_sim._WORLD_NPZ_CACHE.clear()
+    return root
+
+
+def _run(pins):
+    return {
+        "run_title": "Empires of the Vale", "region_label": "The Vale",
+        "epoch": {"calendar_name": "Reckoning", "era_abbr": "AR", "year_zero_offset": 100, "sim_year": 40},
+        "empires": [{"name": "Empire I", "pop": 5000, "towns": 3, "capital_name": "Ashford"}],
+        "events": [{"sim_year": 12, "kind": "war", "title": "Empire I wars on its rivals near Ashford"}],
+        "pins": pins,
+    }
+
+
+def _pin(index, name="Ashford"):
+    return {"name": name, "kind": "capital", "lat": 10.0 + index * 0.01, "lon": 20.0,
+            "empire_name": "Empire I", "pop": 4000, "founded_sim_year": 2}
+
+
+def test_the_read_routes_crop_the_saved_world(world):
+    overview = get_empire_overview("w", str(world), {}, {})
+    assert overview.status == 200 and overview.body["source_shape"] == [90, 180]
+    region = get_empire_region("w", str(world), {"lat": ["10"], "lon": ["20"], "span_km": ["800"],
+                                                 "size": ["512"]}, {})
+    assert region.status == 200
+    body = region.body
+    assert body["width"] == body["height"] == 512
+    assert len(np.frombuffer(__import__("base64").b64decode(body["elevation_i16_b64"]), np.int16)) == 512 * 512
+
+
+def test_the_field_cache_holds_one_world(world, tmp_path):
+    crop = {"lat": ["0"], "lon": ["0"], "span_km": ["800"], "size": ["512"]}
+    get_empire_region("w", str(world), crop, {})
+    other = tmp_path / "worlds" / "v"
+    other.mkdir()
+    np.savez_compressed(other / "world_data.npz", elevation=np.zeros((20, 40), np.float32))
+    get_empire_region("v", str(other), crop, {})
+    assert list(empire_sim._WORLD_NPZ_CACHE) == [str(other / "world_data.npz")]
+
+
+def test_saving_a_run_writes_pages_pins_and_the_registry(world):
+    answer = post_empire_lore("w", str(world), _run([_pin(0)]), {})
+    assert answer.status == 200, answer.body
+    assert answer.body["empires_written"] == 1 and answer.body["pins_added"] == 1
+    run = world / "codex" / "Empire Chronicles" / "empires-of-the-vale"
+    assert (run / "Chronicle.md").is_file() and (run / "Empires" / "Empire I.md").is_file()
+    assert (run / "Locations" / "Ashford.md").is_file()
+    registry = json.loads((world / REGISTRY_FILE).read_text())
+    assert registry["vaults"]["empires-of-the-vale"]["world_end"] == 140
+    pins = json.loads((world / "world_hotspots.json").read_text())["pins"]
+    assert [pin["target"]["path"] for pin in pins] == [
+        "codex/Empire Chronicles/empires-of-the-vale/Locations/Ashford.md"]
+    lore = get_empire_lore("w", str(world), {}, {}).body
+    assert lore["existing_pins"] == 1 and lore["max_pins"] == 200
+    assert not (world / "empire_vaults").exists()
+
+
+def test_saving_again_keeps_the_page_it_replaces_inside_the_world(world):
+    post_empire_lore("w", str(world), _run([_pin(0)]), {})
+    page = world / "codex" / "Empire Chronicles" / "empires-of-the-vale" / "Locations" / "Ashford.md"
+    page.write_text("The author's own notes.\n", encoding="utf-8")
+    answer = post_empire_lore("w", str(world), _run([_pin(0)]), {})
+    assert answer.status == 200
+    kept = world / "revisions" / "empire-chronicles" / "codex" / "Empire Chronicles" / \
+        "empires-of-the-vale" / "Locations" / "Ashford.md"
+    assert kept.read_text(encoding="utf-8") == "The author's own notes.\n"
+    assert not (world.parent / ".backups").exists()
+    # The same run replaces its own pins rather than adding to them.
+    assert len(json.loads((world / "world_hotspots.json").read_text())["pins"]) == 1
+
+
+def test_a_run_over_the_pin_cap_writes_nothing(world):
+    from world import world_hotspots
+    pins = [_pin(i, f"Town {i}") for i in range(world_hotspots.MAX_PINS + 1)]
+    answer = post_empire_lore("w", str(world), _run(pins), {})
+    assert answer.status == 400
+    assert answer.body["i18n"]["error"]["key"].startswith("Too many map pins")
+    assert not (world / "codex").exists() and not (world / REGISTRY_FILE).exists()
+
+
+def test_the_registry_is_kept_like_other_author_files():
+    from world.manifest import AUTHORITATIVE_FILES
+    from world.precommit_hold import NOT_RESTORED
+    from world.storage import AUTHORED_FILES
+    assert REGISTRY_FILE in AUTHORITATIVE_FILES and REGISTRY_FILE in NOT_RESTORED and REGISTRY_FILE in AUTHORED_FILES
+
+
+def test_the_events_journal_route_is_gone():
+    from studio_routes.flat_worlds import PASS_THROUGH
+    from studio_routes.world_actions import WORLD_ACTION_ROUTES
+    assert not hasattr(empire_sim, "post_empire_journal")
+    assert "empire-journal" not in PASS_THROUGH["world_actions"]
+    assert not any("empire-journal" in str(route) for route in WORLD_ACTION_ROUTES)
+
+
+def _catalog_keys():
+    with open(ROOT / "tools" / "localisation" / "messages.tsv", newline="", encoding="utf-8") as handle:
+        return {row[0] for row in csv.reader(handle, delimiter="\t")}
+
+
+def test_every_label_in_the_engine_tables_has_a_message():
+    # The tables are built before a catalog loads, so the page says their
+    # labels with uiText(value): each needs a row of its own.
+    source = (WEB / "empire-sim-engine.js").read_text(encoding="utf-8")
+    tables = source[:source.index("export class EmpireSlimeSim")]
+    labels = set(re.findall(r'\b(?:name|bodyName|rulerTitle|desc):\s*"([^"]+)"', tables))
+    traits = re.search(r"RULER_TRAITS\s*=\s*\[([^\]]*)\]", tables)
+    labels |= set(re.findall(r'"([^"]+)"', traits.group(1)))
+    assert len(labels) > 30
+    assert sorted(labels - _catalog_keys()) == []
+
+
+def test_the_simulator_says_its_text_through_the_catalog():
+    page = (WEB / "empire-sim.js").read_text(encoding="utf-8")
+    worker = (WEB / "empire-sim-worker.js").read_text(encoding="utf-8")
+    # `t` names a town all through these files; the translator is uiText.
+    assert not re.search(r"(?<![\w$.])t\(\s*['\"]", page + worker)
+    assert 'import "./interface-language.js";' in worker
+    assert "language: interfaceLanguage()" in page
+    html = (WEB / "empire-sim.html").read_text(encoding="utf-8")
+    assert "data-atlas-theme-bootstrap" in html and 'href="empire-sim.css"' in html
+    assert "fetch(" not in (WEB / "empire-sim-engine.js").read_text(encoding="utf-8")
+    assert not re.search(r"https?://", page + worker + html.replace("http://www.w3.org", ""))
+
+
+def test_the_worker_keeps_undo_within_a_memory_budget():
+    worker = (WEB / "empire-sim-worker.js").read_text(encoding="utf-8")
+    assert "UNDO_BYTES = 96 * 1024 * 1024" in worker
+    assert "undoStack.length > 25" not in worker
+
+
+def test_the_location_menu_opens_the_builder_on_the_continent_by_number():
+    menu = (WEB / "map-location-menu.js").read_text(encoding="utf-8")
+    assert "'Grow empires here'" in menu
+    assert "Number.isInteger(current?.number) ? `&region=${current.number}`" in menu
+    assert os.path.exists(WEB / "empire-sim.css")

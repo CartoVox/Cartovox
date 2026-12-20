@@ -88,6 +88,7 @@ STATE_OWNERSHIP = {
     "cartovox.cityExportChoices.v1": ("city-export.js", CLEAR, ""),
     "cartovox.canvasWheel.v1": ("cartovox-canvas.js", CLEAR, ""),
     "cartovox.cityLight.v1": ("city-view.js", CLEAR, ""),
+    "cartovox.empire_sim.prefs.v1": ("empire-sim.js", CLEAR, ""),
     "cartovox.polyhedralMapChoices.v1": ("map-exports.js", CLEAR, ""),
     "cartovox.hexcrawlChoices.v1": ("map-exports.js", CLEAR, ""),
     "cartovox.advancedGroup.v1": ("advanced-settings.js", CLEAR, ""),
