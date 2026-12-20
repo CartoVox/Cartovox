@@ -412,5 +412,15 @@ def test_world_estimate_prices_the_serial_tiers_and_only_reserves_extra_memory()
         assert reserve == studio - 550_000_000
 
 
+def test_cost_uses_the_last_moisture_solve_without_charging_for_the_old_curve():
+    tiers = [dict(per=16, patches=600)]
+    ordinary = dict(total=10.8, climate=7.3, climate_parts={"moisture": 6.8})
+    rebuilt = dict(total=40.8, climate=37.3, climate_parts={})
+    quote = wsd._world_cost(16200, tiers, 0, ordinary)
+    assert abs(quote[0] - 11.73) < 2
+    assert wsd._world_cost(16200, tiers, 0, rebuilt, 7.3) == quote
+    assert wsd._world_cost(16200, tiers, 0, rebuilt) == wsd._world_cost(16200, tiers, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

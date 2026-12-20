@@ -348,6 +348,7 @@ def _coast_mask_wrapped(mask: np.ndarray, *, wrap_x: bool = False, wrap_y: bool 
 # ---------------------------------------------------------------------------
 
 def _preview_inputs(world_dir: str) -> Dict[str, Any]:
+    from .manifest import read_json
     real_dir = os.path.realpath(world_dir)
     wd_path = os.path.join(real_dir, "world_data.npz")
     cfg_path = os.path.join(real_dir, "world_config.json")
@@ -394,7 +395,9 @@ def _preview_inputs(world_dir: str) -> Dict[str, Any]:
     valid = csd._land_valid_mask(elev, land, sea_level)
     slope = _steepest_slope_wrapped(elev, grid.cell_km, wrap_x=grid.wraps, wrap_y=grid.wraps_y)
     coast = _coast_mask_wrapped(land, wrap_x=grid.wraps, wrap_y=grid.wraps_y) | _coast_mask_wrapped(lake, wrap_x=grid.wraps, wrap_y=grid.wraps_y)
+    summary = read_json(os.path.join(real_dir, "flat_world.json"), {}) or {}
     payload = {
+        "timings": summary.get("timings_s") if isinstance(summary, Mapping) else None,
         "cfg": cfg_scaled,
         "cfg_dict": cfg_dict,
         "grid": grid,
@@ -444,7 +447,7 @@ def previous_world_info(world_dir: str) -> Dict[str, Any]:
     }
 
 
-def _world_cost(cells, tiers, resident):
+def _world_cost(cells, tiers, resident, timings=None, climate_seconds=None):
     """Flat simulation + publishing and the serial patch passes.
 
     The 255×64 and 624×104 builds spent 5.6 and 10.5 s outside the
@@ -452,6 +455,20 @@ def _world_cost(cells, tiers, resident):
     Only the extra working set has to fit in currently available RAM.
     """
     seconds = 4.0 + cells * .000100
+    # Moisture convergence can cost seconds even on a small sheet. Reuse
+    # its own measured solve. On a slope rebuild the flat build charges
+    # the entire terrain callback to climate, so replace that interval
+    # with only the timed simulation and price the new curve separately.
+    if isinstance(timings, Mapping):
+        try:
+            base = float(timings["total"])
+            if not timings.get("climate_parts"):
+                base += float(climate_seconds) - float(timings["climate"])
+            # Fall back for missing timings or a build on a very different machine.
+            if .5 * seconds <= base <= 3 * seconds:
+                seconds = base + cells * .000012
+        except (KeyError, TypeError, ValueError, OverflowError):
+            pass
     patch_ram = 0
     for tier in tiers:
         seconds += tier["patches"] * PATCH_SECONDS[tier["per"]]
@@ -523,11 +540,12 @@ def _estimate_world_from_preview(world_dir: str, inp: Mapping[str, Any],
     cells = grid.w * grid.h
     # The staged publication holds the world archives, lore, names and
     # maps as well as the grain. Compare like with like on subsequent runs.
-    macro_sim_bytes = cells * 430
+    macro_sim_bytes = cells * 450
     est_disk = steep_disk_bytes + macro_sim_bytes
     cur_rec = read_record(world_dir)
     current_disk = macro_sim_bytes + int(cur_rec.get("disk_bytes") or 0)
-    est_seconds, est_ram, additional = _world_cost(cells, tiers, current_rss_bytes())
+    est_seconds, est_ram, additional = _world_cost(
+        cells, tiers, current_rss_bytes(), inp.get("timings"), cur_rec.get("climate_seconds"))
     avail_ram = int(hw.get("avail_ram_bytes") or 0)
     return {
         "scope": "world",
@@ -1735,11 +1753,13 @@ def generate_world_slope_detail(
             _check_stop()
             progress(0.40, Text("Routing rivers over the finer ground…"))
             land_route = tec.land.copy()
+            climate_start = time.perf_counter()
             clim_route = flat_climate.simulate(
                 grid, cfg_stage, sun, z_route, land_route,
                 globe_biomes=tec.globe_biomes,
                 authored_ground=False,
             )
+            outcome["climate_seconds"] = round(time.perf_counter() - climate_start, 3)
             # Freeze the macro bed before fitting the splines. Feeding a
             # coarse canyon back into the slope used for meander placement
             # moved the ink away from the channel (and cut it twice).
@@ -1947,6 +1967,7 @@ def generate_world_slope_detail(
             },
             "slope_curve": clean_cfg,
             "disk_bytes": int(outcome["bytes"]),
+            "climate_seconds": outcome["climate_seconds"],
             "levels": outcome["levels"],
             "base": base_signature(stage),
         }
