@@ -203,7 +203,11 @@ body.create-workspace-ready {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  flex: 1 1 220px;
+  /* Include the translated title and both actions when deciding whether
+     this group needs a new row. At large type the actions alone can use
+     the old 220px basis and leave only one letter per line. */
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
   margin-left: auto;

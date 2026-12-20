@@ -1233,6 +1233,12 @@ def test_ux_planets_advanced_and_comparison(atlas_page, language, candidate_pack
     sweep = ReviewSweep(atlas_page, language)
     page = atlas_page.page
     sweep.create()
+    sweep.check("create-route", "#create-route-title", "#create-route-title")
+    # A title squeezed into a one-letter column still passes a clipping
+    # check, but pushes the entire brief below the sticky step bar.
+    lines = page.locator("#create-route-title").evaluate(
+        "el => el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight)")
+    assert 0 < lines <= 3.1, lines
     page.locator("#brief-tab-planet").click()
     sweep.check("planet-shortlist", "#planet-show-all", "#planet-pills strong")
     assert page.locator("#planet-pills button:visible").count() == 5
