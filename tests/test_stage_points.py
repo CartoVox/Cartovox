@@ -104,3 +104,26 @@ def test_local_publish_removes_unreachable_bundles_without_touching_other_files(
     steps.invalidate(ctx.out_dir)
     steps.publish(ctx)
     assert list(folder.iterdir()) == [extra]
+
+
+def test_storage_cleanup_evicts_bundles_and_their_index_together(tmp_path, monkeypatch):
+    from world import storage
+    from world.manifest import ensure_manifest
+
+    worlds = tmp_path / "worlds"
+    ctx = _ctx(worlds, monkeypatch)
+    world = worlds / "world_store"
+    world.mkdir(parents=True)
+    ctx.out_dir = str(world)
+    ensure_manifest(ctx.out_dir, world_id=world.name, seed=1, project_status="completed")
+    archive = world / "world_data.npz"
+    archive.write_bytes(b"canonical")
+    steps.capture(ctx, "tec", SimpleNamespace(field=np.arange(12000)))
+    steps.publish(ctx)
+    assert steps._index(ctx)
+    plan = storage.plan_cleanup(str(worlds))
+    assert {row["path"] for row in plan["entries"]} == {
+        f.relative_to(world).as_posix() for f in steps._folder(ctx).iterdir()}
+    assert storage.apply_cleanup(plan, str(worlds))["failed_files"] == 0
+    assert steps._index(ctx) == {}
+    assert archive.read_bytes() == b"canonical"
