@@ -321,15 +321,24 @@ def test_the_library_says_what_its_island_counts_count():
     script = """
       const library = require(MODULE);
       const hero = { innerHTML: '', hidden: true, querySelectorAll: () => [] };
+      // The figures are in World details since the Library brought records
+      // together (1d0ddfe0f), not on the hero.
+      const drawer = { innerHTML: '', hidden: true, dataset: {}, scrollTop: 0,
+        querySelector: () => null, querySelectorAll: () => [], replaceChildren() {} };
+      const nodes = { 'library-continue': hero, 'library-details': drawer };
+      const world = { id: 'd', name: 'D', ready: true, updated_at: 1, stats: {
+        continent_count: 5, island_count: 1, listed_island_count: 13,
+        island_min_area_km2: 40000, listed_min_area_km2: 8000 } };
+      const state = {};
       const controller = library.create({
-        document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
-        state: {}, elements: { archiveGrid: { innerHTML: '', querySelectorAll: () => [] } },
+        document: { getElementById: id => nodes[id] || null, dispatchEvent() {} },
+        state, elements: { archiveGrid: { innerHTML: '', querySelectorAll: () => [] } },
         value: v => Number(v).toLocaleString('en-GB'), displayUnit: (kind, v) => `${Number(v).toLocaleString('en-GB')} km²`,
       });
-      controller.render([{ id: 'd', name: 'D', ready: true, updated_at: 1, stats: {
-        continent_count: 5, island_count: 1, listed_island_count: 13,
-        island_min_area_km2: 40000, listed_min_area_km2: 8000 } }]);
-      process.stdout.write(JSON.stringify(hero.innerHTML));
+      controller.render([world]);
+      state.savedWorlds = state.savedWorlds || [world];
+      controller.showDetails('d');
+      process.stdout.write(JSON.stringify(drawer.innerHTML));
     """.replace("MODULE", json.dumps(module))
     out = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
