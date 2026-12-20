@@ -70,6 +70,7 @@ from . import region_maps as rm
 #: 10: planar traced shores, independent of the height used for shading.
 #: 11: States and Counties filled from the world's divisions (they read all
 #: undivided before: world/field_source.py RegionFieldSource).
+#: 12: the Shaded atlas's close-zoom relief without Voronoi facets.
 VERSION = 12
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the

@@ -238,15 +238,6 @@ def bspline_taps_d1(positions, n: int) -> list:
     return [(_mirror(i + k - 1, n), weights[k]) for k in range(4)]
 
 
-def bspline_taps_d2(positions, n: int) -> list:
-    """Second-derivative taps of the cubic B-spline at ``positions``."""
-    p = np.clip(np.asarray(positions, dtype=np.float64), 0, n - 1)
-    i = np.floor(p).astype(np.int64)
-    t = p - i
-    weights = (1.0 - t, 3.0 * t - 2.0, -3.0 * t + 1.0, t)
-    return [(_mirror(i + k - 1, n), weights[k]) for k in range(4)]
-
-
 def bspline_grid(coefficients: np.ndarray, rows, cols) -> np.ndarray:
     """The surface at the grid ``rows`` x ``cols`` (1-D each)."""
     from .continent_views import _cubic_read
@@ -560,14 +551,37 @@ def facets(rows: np.ndarray, cols: np.ndarray, scale: float, elev: np.ndarray,
     return np.clip(folded, -1.0, 1.0).astype(np.float32)
 
 
+def _sample_c1(field: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    """``field`` between its cells with smoothstep weights: continuous in
+    value and slope. The facet height and the summit pin multiply the
+    relief, and a plain bilinear read's kink at every cell centre drew
+    straight, grid-aligned lines in the light at close zoom."""
+    h, w = field.shape
+    r = np.clip(np.asarray(rows, dtype=np.float64), 0, h - 1)
+    c = np.clip(np.asarray(cols, dtype=np.float64), 0, w - 1)
+    r0 = np.minimum(np.floor(r).astype(np.int64), max(h - 2, 0))
+    c0 = np.minimum(np.floor(c).astype(np.int64), max(w - 2, 0))
+    r1, c1 = np.minimum(r0 + 1, h - 1), np.minimum(c0 + 1, w - 1)
+    fr = np.clip(r - r0, 0.0, 1.0).astype(np.float32)
+    fc = np.clip(c - c0, 0.0, 1.0).astype(np.float32)
+    fr = (fr * fr * (3.0 - 2.0 * fr))[:, None]
+    fc = (fc * fc * (3.0 - 2.0 * fc))[None, :]
+    f = np.asarray(field, dtype=np.float32)
+    top = f[r0[:, None], c0[None, :]] * (1 - fc) + f[r0[:, None], c1[None, :]] * fc
+    bottom = f[r1[:, None], c0[None, :]] * (1 - fc) + f[r1[:, None], c1[None, :]] * fc
+    return top * (1 - fr) + bottom * fr
+
+
 def pixel_light(coefficients: np.ndarray, packed: np.ndarray, rows: np.ndarray,
                 cols: np.ndarray, scale: float, cell_km: float,
                 at: Optional[tuple] = None) -> np.ndarray:
     """The light at a tile's pixels (cell positions ``rows`` x ``cols`` on
     the window ``coefficients`` and ``packed`` cover, ``at`` the same on
     the whole map): the exact B-spline surface of the carved cells with
-    analytic divide sharpening and Voronoi-free sub-cell spurs on it, lit at
-    the pixels."""
+    Voronoi-free sub-cell spurs on it, lit at the pixels. (The fork's
+    curvature "spine lift" is left out: the B-spline's second derivative
+    kinks at every cell, and lifting on it drew straight grid lines and
+    worm-like grooves across rolling ground at close zoom.)"""
     from .continent_views import _cubic_read, sample
     rows = np.asarray(rows, dtype=np.float64)
     cols = np.asarray(cols, dtype=np.float64)
@@ -581,25 +595,13 @@ def pixel_light(coefficients: np.ndarray, packed: np.ndarray, rows: np.ndarray,
     h, w = coefficients.shape
     tr0, tc0 = bspline_taps(hr, h), bspline_taps(hc, w)
     z = _cubic_read(coefficients, tr0, tc0)
-    amp = sample(packed[..., 0], hr, hc)
+    amp = _sample_c1(packed[..., 0], hr, hc)
     if np.any(amp > 0):
         tr1, tc1 = bspline_taps_d1(hr, h), bspline_taps_d1(hc, w)
         zr = _cubic_read(coefficients, tr1, tc0)
         zc = _cubic_read(coefficients, tr0, tc1)
-        spine_fade = float(np.clip((scale - 1.5) / 2.0, 0.0, 1.0))
-        if spine_fade > 0.0:
-            tr2, tc2 = bspline_taps_d2(hr, h), bspline_taps_d2(hc, w)
-            zrr = _cubic_read(coefficients, tr2, tc0)
-            zcc = _cubic_read(coefficients, tr0, tc2)
-            zrc = _cubic_read(coefficients, tr1, tc1)
-            lam_max = np.maximum(0.0, 0.5 * (-(zrr + zcc) + np.hypot(zrr - zcc, 2.0 * zrc)))
-            c_target = 0.62 * lam_max
-            s_reg = np.sqrt(zr * zr + zc * zc + (0.04 * lam_max + 0.4) ** 2)
-            spine_lift = 1.20 * (np.maximum(c_target - s_reg, 0.0) ** 2) / (c_target + 1.0)
-            amp_gate = np.clip(amp / 14.0, 0.0, 1.0)
-            z = z + spine_fade * amp_gate * np.minimum(spine_lift, 1.45 * amp)
         ridge = facets(ar, ac, scale, sample(packed[..., 2], hr, hc),
-                       sample(packed[..., 1], hr, hc), slope_r=zr, slope_c=zc)
+                       _sample_c1(packed[..., 1], hr, hc), slope_r=zr, slope_c=zc)
         if ridge is not None:
             z = z + ridge * amp
     px_m = float(cell_km) * 1000.0 / scale
@@ -666,7 +668,8 @@ def colour_relief(values: Mapping[str, np.ndarray], land: np.ndarray, *, shallow
 #: carry it, so a tile drawn before a change is never served after it.
 #: 1: the World map carved (:func:`world_pack`), lit by the look's own sun
 #: on its tiles as on its sheet, the valleys and the deep floor read from
-#: the World's cells.
+#: the World's cells. 3: summits pinned by a single softening pass and
+#: carving thresholds scaled to the cell size (:func:`carve`).
 WORLD_VERSION = 3
 #: Rows of a World grid carved at once (:func:`world_pack`): a band and its
 #: :data:`CARVE_REACH` margins, so a large World needs no whole-grid copies.
