@@ -2061,7 +2061,7 @@
       if (doc.getElementById('tab-archive')?.classList.contains('active')) {
         const count = worlds().length;
         text = !count ? '' : count === 1 ? uiText('1 world')
-          : uiText('{count} worlds').replace('{count}', String(count));
+          : uiText('{count} worlds', {count});
       }
       if (text === lastMetaText) return;
       lastMetaText = text;

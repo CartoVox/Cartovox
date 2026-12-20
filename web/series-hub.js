@@ -211,7 +211,8 @@
         if (!ser) {
           const p = doc.createElement('p');
           p.className = 'side-note';
-          p.textContent = t('No series yet. Create one above to link worlds that share a setting.');
+          p.textContent = t('No series yet. Create one above to link worlds that share a setting.')
+            + ' ' + t('A series connects worlds with routes. The collection keeps world cards and backups.');
           cardsHost.append(p);
         } else if (!members.length) {
           const p = doc.createElement('p');

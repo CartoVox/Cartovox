@@ -743,15 +743,9 @@
        the shelf's heading otherwise. They are moved, never copied: their ids
        and listeners stay with them. */
     function libraryActions() { return doc?.getElementById?.('library-actions') || null; }
-    function libraryHead() { return doc?.getElementById?.('tab-archive')?.querySelector?.('.page-head') || null; }
-
     function renderContinue(worlds) {
       const section = doc?.getElementById?.('library-continue');
       if (!section) return;
-      // Rescue the actions before the hero is redrawn underneath them.
-      const actions = libraryActions();
-      const head = libraryHead();
-      if (actions && head && section.contains?.(actions)) head.appendChild(actions);
       const world = continueWorld(worlds);
       if (!world) {
         section.hidden = true;
@@ -783,8 +777,7 @@
             <button type="button" class="btn btn-primary" data-tip="Open this saved world in the World workspace." data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Resume'))}</button>
             <button type="button" class="btn btn-ghost" data-world-details="${worldId}" aria-controls="library-details">${escapeHtml(t('Details'))}</button>
           </div>
-        </div>
-        <div class="library-continue-more" id="library-continue-more"></div>`;
+        </div>`;
       section.hidden = false;
       wireThumbFallbacks(section);
     }
@@ -799,7 +792,10 @@
     function updateButton(world, menu = false) {
       if (!world.version_update || isPending(world)) return '';
       const reason = updateReason(world);
-      return `<button ${menu ? 'role="menuitem" tabindex="-1" ' : ''}type="button" class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${escapeHtml(world.id)}"${reason ? ' disabled' : ''}>${escapeHtml(t('Review update…'))}</button>`;
+      const version = menu && reason
+        ? `<small>${escapeHtml(t('Made with {version}', {version: t(world.version_update.made_with)}))} · ${escapeHtml(reason)}</small>`
+        : '';
+      return `<button ${menu ? 'role="menuitem" tabindex="-1" ' : ''}type="button" class="btn btn-ghost" data-tip="${escapeHtml(t('Review the update plan before rebuilding this world with the current version.'))}" data-ui-action="update-world-version" data-world-id="${escapeHtml(world.id)}"${reason ? ' disabled' : ''}>${escapeHtml(t('Review update…'))}${version}</button>`;
     }
 
     const drawer = () => doc?.getElementById?.('library-details');
@@ -924,7 +920,10 @@
 
     function onShelfToggle(event) {
       if (event.newState !== 'open') return;
-      const panel = event.target;
+      showShelfMenu(event.target);
+    }
+
+    function showShelfMenu(panel) {
       const anchor = libraryActions().querySelector(`[popovertarget="${panel.id}"]`);
       const rect = anchor.getBoundingClientRect();
       panel.style.left = Math.min(rect.left, doc.defaultView.innerWidth - panel.offsetWidth - 12) + 'px';
@@ -957,7 +956,7 @@
     }
 
     function onLibraryKey(event) {
-      if (event.key === 'Escape' && !event.defaultPrevented && closeDetails()) event.preventDefault();
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.target.closest('.card-more-menu, .library-popover') && closeDetails()) event.preventDefault();
     }
 
     function arrangeLibrary(worlds) {
@@ -1762,6 +1761,7 @@
         const empty = doc.createElement('p');
         empty.className = 'collection-empty';
         empty.textContent = t('No cards match this view. A world gets its card when it finishes building or importing; an older world gets one the first time you change it.');
+        if (!collectionCards.length) empty.textContent += ' ' + t('A series connects worlds with routes. The collection keeps world cards and backups.');
         grid.append(empty);
       }
       grid.querySelectorAll('button').forEach(button => { button.disabled = collectionBusy; });
@@ -2126,6 +2126,8 @@
       language: () => {
         if (Array.isArray(state.savedWorlds) && doc?.getElementById?.('tab-archive')?.dataset?.libraryState === 'ready') {
           render(state.savedWorlds);
+          const popup = libraryActions()?.querySelector?.('.library-popover:popover-open');
+          if (popup) showShelfMenu(popup);
         }
       },
       refresh: () => trackWork(loadTrash, {

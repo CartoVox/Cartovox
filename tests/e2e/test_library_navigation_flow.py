@@ -33,7 +33,11 @@ def test_one_back_recovers_a_deep_row_and_its_details(shelf):
         'available': False, 'reason': 'The original map is missing.', 'made_with': 'Delta V4'})
     page.route('**/api/worlds', lambda route: route.fulfill(json={'worlds': worlds}))
     picture = Path(__file__).resolve().parents[2] / 'web/assets/create/plate-world.webp'
-    page.route('**/api/worlds/journey-*/**', lambda route: route.fulfill(path=picture))
+    for path in ('card-picture?*', 'cover?*', 'file/**'):
+        page.route('**/api/worlds/journey-*/' + path, lambda route: route.fulfill(path=picture))
+    warm = f'{shelf.server.url}/api/worlds/{FIXTURE_ID}/maps?part=warm'
+    page.route('**/api/worlds/journey-*/maps?part=warm',
+               lambda route: route.fulfill(response=route.fetch(url=warm)))
     shelf.reload()
     page.locator('#library-sort').select_option('name')
     cards = page.locator('#archive-grid article')
@@ -42,6 +46,9 @@ def test_one_back_recovers_a_deep_row_and_its_details(shelf):
     expect(cards).to_have_count(100)
     cards.last.locator('.card-media-open').press('Home')
     title = first.locator('.card-title')
+    page.evaluate("window.__atlasInterfaceLanguage.set('de')")
+    expect(page.locator(".sheet-meta")).to_have_text("100 Welten")
+    page.evaluate("window.__atlasInterfaceLanguage.set('en')")
     assert title.evaluate('el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1')
     before = first.bounding_box()
     first.hover()
@@ -124,3 +131,22 @@ def test_tools_and_place_results_leave_the_world_in_view(shelf):
             page.keyboard.press('Alt+ArrowLeft')
         expect(menu).to_be_hidden()
         page.locator('#tab-studio.active').wait_for()
+
+
+@pytest.mark.viewports('minimum', 'desktop', reason='Cancel remains reachable above the fold')
+def test_library_review_previews_the_update_and_enter_cancels(atlas_page):
+    page = atlas_page.page
+    preview = page.locator('#archive-grid article').first
+    preview.locator('[data-card-more]').click()
+    review = preview.get_by_role('menuitem', name='Review update…', exact=True)
+    with page.expect_response('**/version-update') as planned:
+        review.click()
+    assert planned.value.request.post_data_json == {'preview': True}
+    modal = page.locator('#text-input-modal')
+    expect(modal.locator('.modal-foot').get_by_role('button', name='Cancel')).to_be_focused()
+    expect(modal.locator('details')).not_to_have_attribute('open', '')
+    expect(modal.locator('summary')).to_have_text('Technical changes')
+    expect(modal.locator('.modal-foot .btn-primary')).to_be_in_viewport(ratio=1)
+    page.keyboard.press('Enter')
+    expect(modal).to_be_hidden()
+    expect(page.locator('#library-version-updates')).to_be_hidden()

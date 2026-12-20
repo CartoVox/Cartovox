@@ -58,10 +58,10 @@
   content: ''; position: absolute; inset: var(--space-2);
   border: 1px solid color-mix(in srgb, var(--dock-accent-hi) 54%, transparent);
 }
-#app .library-continue-lead { display: grid; gap: var(--space-2); max-width: max(45%, min(340px, 100%)); min-width: 0; }
+#app .library-continue-lead { display: grid; gap: var(--space-2); max-width: 55%; min-width: 0; }
 #app .library-continue-lead .eyebrow { color: var(--dock-accent-hi); letter-spacing: .16em; }
 #app .library-continue-body h2 {
-  margin: 0; font: 530 clamp(var(--text-4xl), 4vw, var(--text-6xl))/1.05 var(--serif);
+  margin: 0; font: 530 clamp(var(--text-4xl), 3.6vw, var(--text-6xl))/1.05 var(--serif);
   color: var(--dock-ink); overflow-wrap: anywhere; text-wrap: balance;
 }
 #app .library-continue-when { margin: 0; color: var(--dock-ink); font-size: var(--text-base); }
@@ -73,6 +73,7 @@
 #app .library-continue-actions .btn-primary::after { content: '↗'; font-size: var(--text-lg); }
 #app .library-continue-actions .btn-ghost { background: var(--map-scrim-strong); color: var(--dock-ink); border: 1px solid var(--dock-ink-3); }
 #app .library-continue-actions .btn:hover { outline: 1px solid var(--dock-ink); }
+#app .library-continue-more:empty { display: none; }
 #app .library-continue-more { min-width: 0; padding-block: var(--space-1); }
 #app #library-details {
   position: fixed; z-index: 100; inset: 0 0 0 auto; width: min(460px, 50vw); overflow: auto;
@@ -185,13 +186,13 @@
   margin: 0;
   font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3);
 }
-#app :is(.world-card .card-record, .library-build-history) > summary {
+#app .library-build-history > summary {
   width: fit-content;
   color: var(--ink-2);
   font-size: var(--text-sm);
   cursor: pointer;
 }
-#app :is(.world-card .card-record, .library-build-history)[open] > summary {
+#app .library-build-history[open] > summary {
   margin-block-end: var(--space-1);
 }
 /* A figure a first build has not measured yet: quieter than a measurement. */
@@ -611,33 +612,6 @@
 }
 }
 
-/* Keep the returning author's shelf in view: the six routes share one row,
-   the four shapes behind World shapes. Each visible route gets a
-   content-sized column; a hidden route takes no space at Essentials depth. */
-@media (min-width: 1201px) {
-@layer workspaces {
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-actions {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: auto;
-    gap: var(--space-1);
-  }
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-card {
-    grid-template-columns: 20px minmax(0, auto);
-    padding-inline: var(--space-2);
-  }
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-card::after {
-    display: none;
-  }
-}
-}
-
-@media (max-width: 1099px) {
-@layer workspaces {
-  #app .home-hero.is-compact .home-start-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-}
-
 @media (max-width: 899px) {
 @layer workspaces {
   #app .library-continue { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3); }
@@ -795,6 +769,8 @@
   background: var(--sheet-2); border: 1px solid var(--rule); box-shadow: var(--shadow-3);
 }
 #app #archive-grid .card-more-menu [role="menuitem"] { flex: none; }
+#app #archive-grid .card-more-menu [role="menuitem"]:disabled { flex-direction: column; align-items: start; }
+#app #archive-grid .card-more-menu small { color: var(--ink-2); overflow-wrap: anywhere; }
 #app #archive-grid .card-more-menu hr { margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--rule); }
 #app #archive-grid .card-more-menu [data-ui-action="delete-world"] { color: var(--danger); }
 #app #archive-grid.is-list .card-actions .btn { flex: none; white-space: normal; height: auto; overflow-wrap: anywhere; max-width: 100%; }
@@ -807,8 +783,6 @@
 }
 
 @layer workspaces {
-#app #library-continue-name { font-size: clamp(var(--text-4xl), 3.6vw, var(--text-6xl)); }
-#app .library-continue-lead { max-width: 55%; }
 #app #library-actions { gap: var(--space-1); }
 #app #library-actions > .btn { padding-inline: 10px; }
 #app #library-actions [popovertarget] { color: var(--accent); font-weight: 600; }

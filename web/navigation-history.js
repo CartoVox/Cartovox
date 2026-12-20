@@ -242,7 +242,7 @@
     function owner(node) { return node?.closest('dialog,[role="dialog"],.tab-view'); }
     doc.addEventListener('input', event => {
       const scope = owner(event.target);
-      if (scope?.id === 'tab-archive' || scope?.id === 'tab-discover') return;
+      if (event.target.closest('#library-shelf-tools, #tab-discover')) return;
       if (scope && event.isTrusted && event.target.matches('textarea,input:not([type="search"]),select,[contenteditable]')) editedFields.add(event.target);
     }, true);
 
@@ -318,7 +318,7 @@
           actions.renderActiveCodexView();
         }
       }
-      if (route.tab === 'explorer') {
+      if (route.tab === 'explorer' && !route.dialog) {
         if (route.question) {
           const earth = byId('create-start-earth');
           actions.openCreateRouteChooser(route.question === 'path' ? '' : route.question);
@@ -351,6 +351,12 @@
     }
 
     function dismissMenu() {
+      const popup = doc.querySelector('.library-popover:popover-open');
+      if (popup) {
+        popup.hidePopover();
+        doc.querySelector(`[popovertarget="${popup.id}"]`)?.focus({preventScroll:true});
+        return true;
+      }
       const scope = topDialog() || doc.querySelector('.tab-view.active');
       const menu = [...(scope?.querySelectorAll('details[open]') || [])].reverse()
         .find(item => visible(item) && item.querySelector(':scope > .map-dock-popover, :scope > summary[aria-haspopup], :scope > [role="menu"]'));

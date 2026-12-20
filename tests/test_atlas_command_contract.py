@@ -488,7 +488,7 @@ def test_the_top_bar_shows_the_workspace_focus_and_changes_it_in_one_choice(play
         select = page.locator('#focus-switch')
         assert select.get_attribute('aria-label') == 'Workspace focus'
         assert [o.strip() for o in select.locator('option').all_inner_texts()] == [
-            'Everything', 'Novelist', 'Game master', 'Cartographer', 'Worldbuilder',
+            'Focus · All', 'Novelist', 'Game master', 'Cartographer', 'Worldbuilder',
             'Novelist + Game master', 'Novelist + Cartographer', 'Novelist + Worldbuilder',
             'Game master + Cartographer', 'Game master + Worldbuilder', 'Cartographer + Worldbuilder']
         assert select.input_value() == 'everything'
