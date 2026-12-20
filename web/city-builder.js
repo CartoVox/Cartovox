@@ -236,7 +236,14 @@ globalThis.CartoVoxCanvasDesk.editing(view.input,{
   }};
  }
 });
-editor.onProgress=({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));};
+// The districts being filled, while they are: once the change is made the line says what
+// was done, whoever ran it (the Inspector, the eras, the lake panel run the editor
+// directly), and an edit that failed leaves it Ready, not on "Filling districts: 1 of 1".
+let filling=null;
+const fillingShown=()=>filling!==null&&node('city-status').textContent===filling;
+editor.onProgress=({stage,done,total})=>{if(stage==='fill')status(filling=t('Filling districts: {done} of {total}',{done,total}));};
+editor.addEventListener('change',({detail:{label}})=>{if(fillingShown())say(label?t('{change}.',{change:label}):t('Ready.'));filling=null;});
+editor.addEventListener('idle',()=>setTimeout(()=>{if(fillingShown())status(t('Ready.'));filling=null;},0));
 
 const LOD_NAMES={overview:()=>t('Overview'),blocks:()=>t('Blocks'),buildings:()=>t('Buildings'),full:()=>t('Full detail')};
 

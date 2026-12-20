@@ -243,6 +243,9 @@ def test_a_great_house_and_a_temple_switch_layouts(atlas_page, tmp_path):
     assert page.evaluate(f'{BUILDER}.state.doc.header.plan.placements.m1.length') >= 3
     assert labels(page)[-1] == 'Change the layout'
     idle(page)
+    # The Inspector runs the editor itself: the status line says what was done, not
+    # "Filling districts: 1 of 1" as it did before 1.3.1.
+    page.wait_for_function("document.getElementById('city-status').textContent==='Change the layout.'")
     page.evaluate(f"{BUILDER}.editor.select({{kind:'landmarks',id:'m2'}})")
     row = page.locator('#city-inspector .city-layouts')
     assert row.locator('button').count() == 6

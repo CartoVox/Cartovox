@@ -1014,6 +1014,7 @@ function previewHeader(doc,command){
  *  'select'    {selection}
  *  'tool'      {tool}
  *  'preview'   {}              the edit being planned is shown (`showing`), or no longer is
+ *  'idle'      {}              the engine has finished with a command, made or not
  * A selection is {kind: 'district'|'planned'|'arterials'|'walls'|'plazas'|'landmarks'|
  * 'terrainEdits'|'eras'|'feature', id, …}, or null.
  */
@@ -1084,7 +1085,7 @@ export class CityEditor extends EventTarget{
  async _apply(command){
   this.busy=true;
   try{return await applyCommand(this.doc,command,{runner:this.runner,generate:this.generate,onProgress:this.onProgress});}
-  finally{this.busy=false;}
+  finally{this.busy=false;this._emit('idle',{});}
  }
  _after(result,label){
   this.doc=result.doc;
