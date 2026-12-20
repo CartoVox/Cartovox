@@ -24,6 +24,11 @@ def _prepare(atlas_page):
 def _check(page, sheet, path):
     expect(sheet).to_be_visible()
     page.screenshot(path=str(path))
+    # The sheet follows the page theme, even though map instruments stay navy by day.
+    assert sheet.evaluate("""el => {
+      const rgb = getComputedStyle(el).backgroundColor.match(/\\d+/g).map(Number);
+      return (rgb[0] > 128) === (document.documentElement.dataset.appTheme === 'atlas-light');
+    }""")
     box = sheet.bounding_box()
     planet = page.locator("#world-planet")
     if planet.is_visible():
