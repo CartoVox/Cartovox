@@ -1934,6 +1934,18 @@ def _authored_deposits(world_dir, fields, seed, radius_km):
     return records, outcomes
 
 
+def warm_placement(members, cfg, routing):
+    """Prime the in-process placement memo without reading last turn's files."""
+    from .manifest import _MadeWhenRead
+    arrays = _MadeWhenRead(members)
+    fields = {name: arrays[name] for name in FIELDS if name in members}
+    _placed(fields, seed=int(cfg.seed), radius_km=float(cfg.radius_km),
+            abundance=float(cfg.resource_abundance or 1.0),
+            distributaries=[(row["cell"], row["arm"])
+                             for row in (routing or {}).get("distributary_splits") or []],
+            mountain_bias=float(cfg.resource_mountain_bias or 0.0))
+
+
 def build(world_dir: str) -> Dict[str, Any]:
     """Place, reach and name every deposit of a saved world (uncached)."""
     path = os.path.join(world_dir, "world_data.npz")

@@ -440,3 +440,28 @@ def test_the_new_minerals_are_named_explained_and_translated_and_sell_nothing():
         assert markets.DEPOSIT_GOODS[mineral] is None
     assert deposits.MINERAL_IDS[-len(ECONOMY):] == ECONOMY
     assert deposits.RULES_VERSION == 12
+
+
+def test_early_placement_is_reused_only_for_identical_saved_fields(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    world = _world(tmp_path)
+    calls = []
+    place = deposits.place
+
+    def recorded(fields, **kwargs):
+        calls.append(kwargs)
+        return place(fields, **kwargs)
+
+    monkeypatch.setattr(deposits, "place", recorded)
+    monkeypatch.setattr(deposits, "_PLACED", {})
+    cfg = SimpleNamespace(seed=991, radius_km=6100, resource_abundance=1, resource_mountain_bias=0)
+    fields = _fields()
+    deposits.warm_placement({**fields, "land": lambda: fields["land"]}, cfg, None)
+    assert len(calls) == 1
+    deposits.build(str(world))
+    assert len(calls) == 1
+    fields["elevation"] = fields["elevation"] + 3
+    np.savez_compressed(world / "world_data.npz", **fields)
+    deposits.build(str(world))
+    assert len(calls) == 2

@@ -3413,6 +3413,20 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         except Exception as exc:  # a cache must never cost a rebuild
             step(f"  the simulated world was not kept for the next rebuild: {exc}")
 
+    # Placement needs only the archive fields and the delta arms, which
+    # are final here. Run it beside naming. Pricing still reads the saved
+    # archive and the finished roads, and only reuses an exact field match.
+    archive = None
+    placements = None
+    if local_map and not resumed:
+        from .deposits import warm_placement
+        from .generation_performance import artwork_workers, current_limit
+        room = int(cfg.width) * int(cfg.height) * 1600
+        if current_limit() > 1 and artwork_workers(2, room) > 1:
+            archive = _archive_members(cfg, sim)
+            placements = _drawn_beside(ctx, warm_placement, archive, cfg,
+                                        getattr(hyd, "lake_routing", None), room=room)
+
     # Inject custom Story Pins into fantasy regions
     custom_pois = overrides_data.get("custom_pois", [])
     custom_pois = enabled_operations(custom_pois)
@@ -3980,7 +3994,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # a tester saw edits take five minutes to appear and "flicker in and out
     # of existence" as they panned.
     if not resumed:
-        _write_simulation_record(ctx, sim)
+        _write_simulation_record(ctx, sim, archive)
+        del archive
 
     from .transport_facts import write_transport_source
     write_transport_source(out_dir, settle, grid, named)
@@ -4113,6 +4128,10 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         # No half-priced summary on disk. Deferred builds above still need
         # their first readable summary before they release the map.
         from .manifest import pending_summary
+        if placements is not None:
+            # A speculative miss (including a memory failure) is harmless.
+            # The mandatory pass below still propagates a real pricing error.
+            placements(quiet=True)
         with pending_summary(o, stats):
             _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
                           author_lore, float(cfg.radius_km), _held_market_counts(ctx))
@@ -5180,9 +5199,8 @@ def _held_market_counts(ctx: SimpleNamespace) -> Optional[Dict[str, Any]]:
     return json.loads(json.dumps(counts)) if isinstance(counts, Mapping) else None
 
 
-def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None:
-    """The numerical archive and the three reports that describe the simulation."""
-    o, cfg = ctx.out_dir, ctx.cfg
+def _archive_members(cfg: PlanetConfig, sim: SimpleNamespace) -> dict:
+    """The archive's values and lazy conversions, shared with placement."""
     tec, clim, glacial, hyd = sim.tec, sim.clim, sim.glacial, sim.hyd
     elev, land, biome_id = sim.elev, sim.land, sim.biome_id
     canopy, aridity = sim.canopy, sim.aridity
@@ -5232,8 +5250,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
         # A member given as ``lambda: ...`` is made each time the archive's
         # checks, writer and index read it, and let go after: the float32
         # copies are not all held at once (manifest._MadeWhenRead).
-        atomic_savez_compressed(
-            f"{o}/world_data.npz", wait_for_readers=True,
+        return dict(
             **({"island_families": np.frombuffer(json.dumps(sim.published["island_families"],
                                                             separators=(",", ":")).encode(), dtype=np.uint8)}
                if sim.published.get("island_families") else {}),
@@ -5374,6 +5391,17 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             dune_sand_thickness_m=lambda: sim.dunes["dune_sand_thickness_m"].astype(np.float32),
             dune_height_m=lambda: sim.dunes["dune_height_m"].astype(np.float32),
         )
+
+    return {}
+
+
+def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace, archive=None) -> None:
+    """The numerical archive and the three reports that describe the simulation."""
+    o, cfg = ctx.out_dir, ctx.cfg
+    physiography, aquifers, domestication = sim.physiography, sim.aquifers, sim.domestication
+    if cfg.save_npz:
+        atomic_savez_compressed(f"{o}/world_data.npz", wait_for_readers=True,
+                                **(archive if archive is not None else _archive_members(cfg, sim)))
 
     # The three reports the endpoints serve. Left unwritten they did not
     # disappear — they stayed on disk describing the terrain the author had
