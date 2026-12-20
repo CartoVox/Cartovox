@@ -1021,7 +1021,7 @@ class DesktopShell:
 
     def update_menu(self, change: dict) -> None:
         if self.menu_bar is not None:
-            self.menu_bar.update(change.get("labels"), change.get("recent"))
+            self.menu_bar.update(change.get("labels"), change.get("recent"), change.get("context"))
 
     def open_paths(self, paths, *, notify: bool = True) -> int:
         """Keep each project file for the page, then tell the page (which

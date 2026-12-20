@@ -142,7 +142,15 @@
     refreshVisibility();
     const img = el('tok-preview');
     if (!img) return;
-    const url = previewUrl(currentSpec(), 256);
+    const spec = currentSpec();
+    const player = el('token-composer-dialog')?.querySelector?.('[data-token-proof="player"][aria-pressed="true"]');
+    // Both views use the exported art, including its actual portrait crop.
+    // The GM also sees the private name used to file the token.
+    const note = el('tok-proof-note');
+    if (note) note.textContent = player
+      ? (spec.banner_text ? t('Visible banner: {text}', {text: spec.banner_text}) : t('No name banner'))
+      : t('Private name: {name}', {name: spec.name});
+    const url = previewUrl(spec, 256);
     if (url) img.src = url;
   }
 
@@ -412,6 +420,16 @@
     if (!dlg) return;
     wired = true;
 
+    for (const button of dlg.querySelectorAll?.('[data-token-proof]') || []) {
+      button.addEventListener('click', () => {
+        for (const choice of dlg.querySelectorAll('[data-token-proof]')) {
+          choice.setAttribute('aria-pressed', String(choice === button));
+          choice.classList.toggle('btn-secondary', choice === button);
+          choice.classList.toggle('btn-ghost', choice !== button);
+        }
+        updatePreview();
+      });
+    }
     el('tok-close')?.addEventListener('click', () => dlg.close());
     el('tok-new')?.addEventListener('click', () => {
       applySpecToForm({ id: '', name: t('New token'), content: 'monogram', monogram: 'CV', ring: 'gold', size_px: 256 });

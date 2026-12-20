@@ -49,6 +49,11 @@
             Performance
           </button>
           <button type="button" class="app-settings-tab"
+                  data-settings-section="editing"
+                  aria-controls="settings-panel-editing" data-i18n="Editing &amp; recovery">
+            Editing &amp; recovery
+          </button>
+          <button type="button" class="app-settings-tab"
                   data-settings-section="data"
                   aria-controls="settings-panel-data" data-i18n="Data &amp; privacy">
             Data &amp; privacy
@@ -159,6 +164,16 @@
                   </span>
                 </label>
               </div>
+            <div class="settings-specimen">
+                <div><small data-sample-name></small><h4 data-i18n="Meridian">Meridian</h4></div>
+                <div class="settings-height-key" role="img" aria-label="Map legend" data-i18n-attrs="aria-label">
+                  <span>−2,800 m</span><span>1,750 m</span>
+                </div>
+                <div class="settings-options">
+                  <button type="button" class="btn btn-ghost btn-sm" data-sample-layers aria-pressed="false" data-i18n="Map layers">Map layers</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-sample-map aria-pressed="false" data-i18n="Open map">Open map</button>
+                </div>
+              </div>
             </fieldset>
 
             <fieldset class="settings-field">
@@ -171,44 +186,6 @@
                 <label class="settings-option">
                   <input type="radio" name="ui-density" value="compact">
                   <span data-i18n="Compact">Compact</span>
-                </label>
-              </div>
-            </fieldset>
-
-            <fieldset class="settings-field">
-              <legend data-i18n="Ringworld map">Ringworld map</legend>
-              <p class="settings-hint" data-i18n="Drag or scroll sideways to follow the belt through any number of laps.">Drag or scroll sideways to follow the belt through any number of laps.</p>
-              <div class="settings-options">
-                <label class="settings-option"><input type="radio" name="ringworld-loop" value="off"><span data-i18n="Single sheet">Single sheet</span></label>
-                <label class="settings-option"><input type="radio" name="ringworld-loop" value="on"><span data-i18n="Continuous loop">Continuous loop</span></label>
-              </div>
-            </fieldset>
-
-            <fieldset class="settings-field">
-              <legend data-i18n="Display units">Display units</legend>
-              <p class="settings-hint" data-keep-note data-i18n="Exports, map artwork and saved data stay metric.">Exports, map artwork and saved data stay metric.</p>
-              <div class="settings-options">
-                <label class="settings-option">
-                  <input type="radio" name="unit-system" value="metric">
-                  <span data-i18n="Metric · km, m, °C">Metric · km, m, °C</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="unit-system" value="imperial">
-                  <span data-i18n="Imperial · mi, ft, °F">Imperial · mi, ft, °F</span>
-                </label>
-              </div>
-            </fieldset>
-
-            <fieldset class="settings-field">
-              <legend data-i18n="Explanations">Explanations</legend>
-              <div class="settings-options">
-                <label class="settings-option">
-                  <input type="radio" name="explanations" value="folded">
-                  <span data-i18n="On hover">On hover</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="explanations" value="always">
-                  <span data-i18n="Always show">Always show</span>
                 </label>
               </div>
             </fieldset>
@@ -265,11 +242,24 @@
                 </label>
                 <div id="custom-theme-picker-presets" class="custom-theme-picker-presets"
                      role="group" aria-label="Preset colours" data-i18n-attrs="aria-label"></div>
+                <div class="settings-ink-proof">
+                  <b data-i18n="Meridian">Meridian</b>
+                  <span class="settings-height-key" data-i18n="Map legend">Map legend</span>
+                  <label class="settings-focus-proof">
+                    <span data-i18n="Text size">Text size</span>
+                    <input type="text" value="Aa" size="2" readonly>
+                  </label>
+                </div>
                 <div class="custom-theme-picker-foot">
                   <input type="text" id="custom-theme-picker-hex" class="custom-theme-hex"
                          maxlength="7" spellcheck="false" placeholder="#rrggbb" aria-label="Hex value" data-i18n-attrs="aria-label">
                   <button type="button" class="btn btn-ghost btn-sm" data-theme-picker-system
                           title="Your system's colour dialog" data-i18n="System picker" data-i18n-attrs="title">System picker</button>
+                </div>
+                <div class="settings-options">
+                  <button type="button" class="btn btn-ghost btn-sm" data-picker-reset data-i18n="Reset colour">Reset colour</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-picker-cancel data-i18n="Cancel">Cancel</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-theme-picker-apply data-i18n="Apply">Apply</button>
                 </div>
               </div>
               <div class="settings-options">
@@ -316,6 +306,16 @@
                   <input type="radio" name="text-scale" value="1.25"><span>125%</span>
                 </label>
               </div>
+              <div class="settings-specimen">
+                <div><small data-sample-name></small><h4 data-i18n="Meridian">Meridian</h4></div>
+                <div class="settings-height-key" role="img" aria-label="Map legend" data-i18n-attrs="aria-label">
+                  <span>−2,800 m</span><span>1,750 m</span>
+                </div>
+                <div class="settings-options">
+                  <button type="button" class="btn btn-ghost btn-sm" data-sample-layers aria-pressed="false" data-i18n="Map layers">Map layers</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-sample-map aria-pressed="false" data-i18n="Open map">Open map</button>
+                </div>
+              </div>
               <div class="settings-sample">
                 <div>
                   <h4 data-i18n="Map legend">Map legend</h4>
@@ -348,6 +348,32 @@
             </fieldset>
 
             <fieldset class="settings-field">
+              <legend data-i18n="All sounds">All sounds</legend>
+              <p class="settings-hint" data-i18n="Off silences everything CartoVox plays: the title screen, the tabletop's ambience and names said aloud.">Off silences everything CartoVox plays: the title screen, the tabletop's ambience and names said aloud.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="sounds" value="on"><span data-i18n="On">On</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="sounds" value="off"><span data-i18n="Off">Off</span>
+                </label>
+              </div>
+            </fieldset>
+            <fieldset class="settings-field">
+              <legend data-i18n="Explanations">Explanations</legend>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="explanations" value="folded">
+                  <span data-i18n="On hover">On hover</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="explanations" value="always">
+                  <span data-i18n="Always show">Always show</span>
+                </label>
+              </div>
+              <p class="settings-hint" data-keep-note data-i18n="Choose Always show to read explanations without hovering.">Choose Always show to read explanations without hovering.</p>
+            </fieldset>
+            <fieldset class="settings-field">
               <legend data-i18n="Keyboard">Keyboard</legend>
               <p class="settings-hint" data-i18n="Every key CartoVox answers to, grouped by where it works. Press ? at any time.">Every key CartoVox answers to, grouped by where it works. Press ? at any time.</p>
               <button type="button" class="btn btn-ghost btn-sm" data-open-shortcuts data-i18n="Show keyboard shortcuts" data-i18n-attrs="title" title="See which keys open tools and navigate between workspaces.">Show keyboard shortcuts</button>
@@ -365,8 +391,12 @@
             <h3 id="settings-heading-workspace" data-i18n="Workspace &amp; layout">Workspace &amp; layout</h3>
 
             <fieldset class="settings-field">
-              <legend data-i18n="Startup destination">Startup destination</legend>
+              <legend  data-i18n="When CartoVox opens">When CartoVox opens</legend>
+              <p class="settings-hint" data-keep-note id="startup-remembered"></p>
               <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="startup" value="start"><span data-i18n="Start screen">Start screen</span>
+                </label>
                 <label class="settings-option">
                   <input type="radio" name="startup" value="library"><span data-i18n="Library">Library</span>
                 </label>
@@ -375,19 +405,6 @@
                 </label>
                 <label class="settings-option">
                   <input type="radio" name="startup" value="resume"><span data-i18n="Resume last">Resume last</span>
-                </label>
-              </div>
-            </fieldset>
-
-            <fieldset class="settings-field">
-              <legend data-i18n="Start with the title screen">Start with the title screen</legend>
-              <p class="settings-hint" data-i18n="Your last world turning behind a short menu, each time CartoVox opens. Off opens on the startup destination.">Your last world turning behind a short menu, each time CartoVox opens. Off opens on the startup destination.</p>
-              <div class="settings-options">
-                <label class="settings-option">
-                  <input type="radio" name="title-screen" value="on"><span data-i18n="On">On</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="title-screen" value="off"><span data-i18n="Off">Off</span>
                 </label>
               </div>
             </fieldset>
@@ -405,19 +422,6 @@
             </fieldset>
 
             <fieldset class="settings-field">
-              <legend data-i18n="All sounds">All sounds</legend>
-              <p class="settings-hint" data-i18n="Off silences everything CartoVox plays: the title screen, the tabletop's ambience and names said aloud.">Off silences everything CartoVox plays: the title screen, the tabletop's ambience and names said aloud.</p>
-              <div class="settings-options">
-                <label class="settings-option">
-                  <input type="radio" name="sounds" value="on"><span data-i18n="On">On</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="sounds" value="off"><span data-i18n="Off">Off</span>
-                </label>
-              </div>
-            </fieldset>
-
-            <fieldset class="settings-field">
               <legend data-i18n="Tools shown">Tools shown</legend>
               <p class="settings-hint" data-i18n-html="Essentials tucks the specialist labs and analytical maps behind {c1}. Every map is still made.">Essentials tucks the specialist labs and
                 analytical maps behind <em data-i18n="More">More</em>. Every map is still made.</p>
@@ -429,11 +433,7 @@
                   <input type="radio" name="surface" value="everything"><span data-i18n="Everything">Everything</span>
                 </label>
               </div>
-            </fieldset>
-
-            <!-- Workspace focus (workspace-focus.js): orders, never hides. -->
-            <fieldset class="settings-field">
-              <legend data-i18n="Workspace focus">Workspace focus</legend>
+              <h4 class="settings-subhead" data-i18n="Workspace focus">Workspace focus</h4>
               <p class="settings-hint" data-i18n="Puts one kind of work first: its tools, exports and sections lead, and the rest wait behind Other tools. Nothing is hidden or turned off.">Puts one kind of work first: its tools, exports and sections lead, and the rest wait behind Other tools. Nothing is hidden or turned off.</p>
               <div class="settings-options">
                 <label class="settings-option">
@@ -470,6 +470,7 @@
                   <input type="radio" name="workspace-focus" value="cartographer+worldbuilder"><span data-i18n="Cartographer + Worldbuilder">Cartographer + Worldbuilder</span>
                 </label>
               </div>
+              <p id="settings-tool-preview" role="status" class="settings-hint" data-keep-note></p>
             </fieldset>
 
             <fieldset class="settings-field">
@@ -516,6 +517,12 @@
               <label for="customise-first-view" data-i18n="First view">First view</label>
               <select id="customise-first-view" data-i18n-attrs="title" title="Choose the view that opens when you enter this workspace."></select>
             </div>
+            <div class="settings-field">
+              <label for="customise-search" data-i18n="Find a tool">Find a tool</label>
+              <input type="search" id="customise-search" autocomplete="off">
+              <button type="button" class="btn btn-ghost btn-sm" data-reset-workspace data-i18n="Reset this workspace">Reset this workspace</button>
+              <p class="settings-hint" data-keep-note data-i18n="Show changes visibility. Pin adds a shortcut. Workspace focus changes the order.">Show changes visibility. Pin adds a shortcut. Workspace focus changes the order.</p>
+            </div>
             <div id="customise-surfaces"></div>
             <p id="customise-status" class="settings-hint" aria-live="polite"></p>
             <section class="settings-field" aria-labelledby="arrange-heading" data-setting-text="Map workspace layout">
@@ -545,6 +552,10 @@
                    data-settings-panel="creation"
                    aria-labelledby="settings-heading-creation" hidden>
             <h3 id="settings-heading-creation" data-i18n="Creation defaults">Creation defaults</h3>
+            <div class="settings-field">
+              <h4 class="settings-subhead" data-i18n="Applies to new worlds">Applies to new worlds</h4>
+              <button type="button" class="btn btn-ghost btn-sm" data-copy-brief data-i18n="Copy from current brief">Copy from current brief</button>
+            </div>
             <!-- These are the controls Create already owns, shown here rather
                  than copied. Editing either surface moves the same record. -->
             <p class="settings-hint app-settings-callout" data-keep-note data-i18n="Defaults for new generation runs; built worlds are never changed.">
@@ -641,6 +652,16 @@
                    data-settings-panel="performance"
                    aria-labelledby="settings-heading-performance" hidden>
             <h3 id="settings-heading-performance" data-i18n="Performance">Performance</h3>
+            <fieldset class="settings-field">
+              <legend data-i18n="Performance preset">Performance preset</legend>
+              <div class="settings-options">
+                <button type="button" class="btn btn-ghost btn-sm" data-pace="adaptive" data-i18n="Adaptive">Adaptive</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-pace="quiet" data-i18n="Quiet">Quiet</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-pace="balanced" data-i18n="Balanced">Balanced</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-pace="unleashed" data-i18n="Unleashed">Unleashed</button>
+              </div>
+              <p class="settings-hint" data-keep-note data-i18n="Cores and memory apply to the next build. Priority changes may need a restart. Map pace changes immediately.">Cores and memory apply to the next build. Priority changes may need a restart. Map pace changes immediately.</p>
+            </fieldset>
             <fieldset class="settings-field" id="this-computer">
               <legend data-i18n="This computer">This computer</legend>
               <dl class="computer-facts"></dl>
@@ -657,6 +678,7 @@
               <p id="computer-profile-status" class="settings-hint" role="status"
                  data-i18n="Reading this computer…">Reading this computer…</p>
             </fieldset>
+            <h4 class="settings-subhead" data-i18n="Advanced overrides">Advanced overrides</h4>
             <fieldset class="settings-field" id="settings-gpu">
               <legend data-i18n="GPU acceleration">GPU acceleration</legend>
               <select id="settings-gpu-backend" aria-label="GPU acceleration" data-i18n-attrs="aria-label" aria-describedby="settings-gpu-precision settings-gpu-note" disabled hidden>
@@ -721,26 +743,30 @@
               <p class="settings-hint" id="settings-map-pace-note" data-keep-note data-i18n="Adaptive follows free memory and uses every core. Quiet uses one core and the smallest caches. Balanced uses half the cores. Unleashed uses every core and the largest caches. A world is the same at any pace.">Adaptive follows free memory and uses every core. Quiet uses one core and the smallest caches. Balanced uses half the cores. Unleashed uses every core and the largest caches. A world is the same at any pace.</p>
             </fieldset>
 
-            <fieldset class="settings-field" id="settings-undo-depth">
-              <legend data-i18n="Undo steps editors remember">Undo steps editors remember</legend>
+            <h4 class="settings-subhead" data-i18n="World view">World view</h4>
+            <fieldset class="settings-field">
+              <legend data-i18n="Ringworld map">Ringworld map</legend>
+              <p class="settings-hint" data-i18n="Drag or scroll sideways to follow the belt through any number of laps.">Drag or scroll sideways to follow the belt through any number of laps.</p>
               <div class="settings-options">
-                <label class="settings-option"><input type="radio" name="undo-depth" value="light"><span data-i18n="Fewer">Fewer</span></label>
-                <label class="settings-option"><input type="radio" name="undo-depth" value="standard"><span data-i18n="Standard">Standard</span></label>
-                <label class="settings-option"><input type="radio" name="undo-depth" value="deep"><span data-i18n="Many more">Many more</span></label>
+                <label class="settings-option"><input type="radio" name="ringworld-loop" value="off"><span data-i18n="Single sheet">Single sheet</span></label>
+                <label class="settings-option"><input type="radio" name="ringworld-loop" value="on"><span data-i18n="Continuous loop">Continuous loop</span></label>
               </div>
-              <p class="settings-hint" data-keep-note data-i18n="Fewer keeps half the steps in each editor and uses less memory. Many more keeps four times as many, so you can go further back, and uses more memory and disk for the history kept between sessions.">Fewer keeps half the steps in each editor and uses less memory. Many more keeps four times as many, so you can go further back, and uses more memory and disk for the history kept between sessions.</p>
             </fieldset>
-
-            <fieldset class="settings-field" id="settings-writing-save">
-              <legend data-i18n="Save your writing">Save your writing</legend>
+            <h4 class="settings-subhead" data-i18n="Measurements">Measurements</h4>
+            <fieldset class="settings-field">
+              <legend data-i18n="Display units">Display units</legend>
+              <p class="settings-hint" data-keep-note data-i18n="Exports, map artwork and saved data stay metric.">Exports, map artwork and saved data stay metric.</p>
               <div class="settings-options">
-                <label class="settings-option"><input type="radio" name="writing-save" value="typing"><span data-i18n="As you type">As you type</span></label>
-                <label class="settings-option"><input type="radio" name="writing-save" value="pause"><span data-i18n="Every 10 seconds">Every 10 seconds</span></label>
-                <label class="settings-option"><input type="radio" name="writing-save" value="minute"><span data-i18n="Every minute">Every minute</span></label>
+                <label class="settings-option">
+                  <input type="radio" name="unit-system" value="metric">
+                  <span data-i18n="Metric · km, m, °C">Metric · km, m, °C</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="unit-system" value="imperial">
+                  <span data-i18n="Imperial · mi, ft, °F">Imperial · mi, ft, °F</span>
+                </label>
               </div>
-              <p class="settings-hint" data-keep-note data-i18n="The Manuscript saves a moment after you stop typing. Less often means fewer writes, which suits a slow or network drive; if CartoVox stops unexpectedly you could lose that much typing. It always saves when you switch away or close.">The Manuscript saves a moment after you stop typing. Less often means fewer writes, which suits a slow or network drive; if CartoVox stops unexpectedly you could lose that much typing. It always saves when you switch away or close.</p>
             </fieldset>
-
             <fieldset class="settings-field" id="settings-map-detail-default">
               <legend data-i18n="Map detail when a map opens">Map detail when a map opens</legend>
               <div class="settings-options">
@@ -795,6 +821,28 @@
             </button>
           </section>
 
+          <section id="settings-panel-editing" class="app-settings-panel" data-settings-panel="editing" aria-labelledby="settings-heading-editing" hidden>
+            <h3 id="settings-heading-editing" data-i18n="Editing &amp; recovery">Editing &amp; recovery</h3>
+            <fieldset class="settings-field" id="settings-undo-depth">
+              <legend data-i18n="Undo steps editors remember">Undo steps editors remember</legend>
+              <div class="settings-options">
+                <label class="settings-option"><input type="radio" name="undo-depth" value="light"><span data-i18n="Fewer">Fewer</span></label>
+                <label class="settings-option"><input type="radio" name="undo-depth" value="standard"><span data-i18n="Standard">Standard</span></label>
+                <label class="settings-option"><input type="radio" name="undo-depth" value="deep"><span data-i18n="Many more">Many more</span></label>
+              </div>
+              <p class="settings-hint" data-keep-note data-i18n="Fewer keeps half the steps in each editor and uses less memory. Many more keeps four times as many, so you can go further back, and uses more memory and disk for the history kept between sessions.">Fewer keeps half the steps in each editor and uses less memory. Many more keeps four times as many, so you can go further back, and uses more memory and disk for the history kept between sessions.</p>
+            </fieldset>
+            <fieldset class="settings-field" id="settings-writing-save">
+              <legend data-i18n="Save your writing">Save your writing</legend>
+              <div class="settings-options">
+                <label class="settings-option"><input type="radio" name="writing-save" value="typing"><span data-i18n="As you type">As you type</span></label>
+                <label class="settings-option"><input type="radio" name="writing-save" value="pause"><span data-i18n="Every 10 seconds">Every 10 seconds</span></label>
+                <label class="settings-option"><input type="radio" name="writing-save" value="minute"><span data-i18n="Every minute">Every minute</span></label>
+              </div>
+              <p class="settings-hint" data-keep-note data-i18n="The Manuscript saves a moment after you stop typing. Less often means fewer writes, which suits a slow or network drive; if CartoVox stops unexpectedly you could lose that much typing. It always saves when you switch away or close.">The Manuscript saves a moment after you stop typing. Less often means fewer writes, which suits a slow or network drive; if CartoVox stops unexpectedly you could lose that much typing. It always saves when you switch away or close.</p>
+            </fieldset>
+            <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-section="editing" data-i18n="Restore defaults">Restore defaults</button>
+          </section>
           <section id="settings-panel-data" class="app-settings-panel"
                    data-settings-panel="data"
                    aria-labelledby="settings-heading-data" hidden>
@@ -890,6 +938,7 @@
             <details id="storage-disclosure" class="settings-field storage-disclosure">
               <summary data-i18n="Storage and display cache">Storage and display cache</summary>
               <p class="settings-hint" data-keep-note data-i18n="Only the rebuildable display cache can be removed.">Only the rebuildable display cache can be removed.</p>
+              <p id="storage-measured" class="settings-hint" data-keep-note></p>
               <p id="storage-library-total" class="settings-hint" data-keep-note></p>
               <div id="storage-breakdown" class="settings-paths"></div>
               <p id="storage-cache-note" class="settings-hint" data-keep-note></p>
@@ -927,7 +976,6 @@
               <p id="storage-status" class="settings-hint" role="status"
                  aria-live="polite"></p>
             </details>
-
 
             <fieldset class="settings-field">
               <legend data-i18n="Undo history between sessions">Undo history between sessions</legend>
@@ -971,6 +1019,12 @@
               <p id="settings-diagnostics-feedback" class="settings-hint"
                  role="status" aria-live="polite"></p>
             </fieldset>
+            <div class="settings-field">
+              <h4 class="settings-subhead" data-i18n="Reset all app settings">Reset all app settings</h4>
+              <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-all data-i18n="Review reset" data-i18n-attrs="title" title="Review which preferences and local diagnostics will be cleared before resetting.">
+                Review reset
+              </button>
+            </div>
           </section>
 
           <section id="settings-panel-updates" class="app-settings-panel"
@@ -1149,6 +1203,8 @@
                      aria-labelledby="release-notes-title" hidden>
               <p id="release-notes-meta" class="release-notes-meta"></p>
               <h4 id="release-notes-title"></h4>
+              <button type="button" class="btn btn-secondary btn-sm" id="release-notes-tour"
+                      data-open-whats-new data-i18n="What’s new" hidden>What’s new</button>
               <div id="release-notes-body" class="release-notes-body"></div>
             </article>
           </section>
@@ -1156,9 +1212,6 @@
       </div>
 
       <footer class="app-settings-foot">
-        <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-all data-i18n="Review reset" data-i18n-attrs="title" title="Review which preferences and local diagnostics will be cleared before resetting.">
-          Review reset
-        </button>
         <span id="app-settings-status" class="app-settings-status"
               role="status" aria-live="polite" data-panel-status data-i18n="Saved automatically">Saved automatically</span>
       </footer>

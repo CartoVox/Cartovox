@@ -23,6 +23,13 @@
     if (!cores || !coresNote || !priority || !priorityNote || !pace || !paceNote || bound.has(cores)) return;
     bound.add(cores);
     let state = null;
+    const presets = document.querySelectorAll('[data-pace]');
+    const preset = key => ({map_pace:key, build_cores:null, memory_allowance_gb:null,
+      build_priority:key === 'quiet' ? 'background' : 'normal'});
+    presets.forEach(button => {
+      button.disabled = true;
+      button.addEventListener('click', () => send(preset(button.dataset.pace), paceNote, t('The pace setting was not saved')));
+    });
 
     function fill(value) {
       state = value;
@@ -55,18 +62,25 @@
       }
       pace.value = value.map_pace || 'adaptive';
       paceNote.textContent = t(paceHint);
+      presets.forEach(button => {
+        const key = button.dataset.pace;
+        button.disabled = Boolean(value.cores_override);
+        button.setAttribute('aria-pressed', String(key === pace.value && !value.build_cores &&
+          !value.memory_allowance_gb && priority.value === preset(key).build_priority));
+      });
     }
 
     async function send(body, note, failed) {
       cores.disabled = priority.disabled = pace.disabled = true;
       if (quiet) quiet.disabled = true;
+      presets.forEach(button => { button.disabled = true; });
       note.textContent = t('Saving…');
       try {
         const response = await fetch('/api/performance', {
           method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
         const value = await response.json();
         if (!response.ok) throw Error(value.error || failed);
-        fill(value);
+        window.dispatchEvent(new CustomEvent('cartovox:performance-changed', {detail:value}));
       } catch (error) {
         if (state) fill(state);
         note.textContent = error.message;

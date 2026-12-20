@@ -337,8 +337,26 @@
           { world: false }),
       };
 
+      function offerReturn() {
+        if (!doc.createElement || !doc.body?.append) return;
+        const bar = doc.createElement('div');
+        bar.id = 'whats-new-return';
+        for (const label of ['Back to What’s new', 'Dismiss']) {
+          const button = doc.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-secondary btn-sm';
+          button.textContent = t(label);
+          button.addEventListener('click', () => {
+            bar.remove();
+            if (label !== 'Dismiss') setOpen(true);
+          });
+          bar.append(button);
+        }
+        doc.body.append(bar);
+      }
       function showMe() {
         const feature = current();
+        offerReturn();
         if (feature.needsWorld && !hasWorld()) {
           setOpen(false, { restore: false });
           onOwnWorlds();
@@ -363,6 +381,7 @@
         modal.classList.toggle('hidden', !open);
         modal.setAttribute('aria-hidden', String(!open));
         if (open) {
+          node('whats-new-return')?.remove();
           if (!wasOpen) returnFocus = doc.activeElement || null;
           markSeen();
           render();

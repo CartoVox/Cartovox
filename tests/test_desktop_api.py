@@ -299,7 +299,7 @@ def test_players_view_opens_only_a_scene_page_on_this_server(tmp_path):
 
     assert api.open_players_view(scene, "composition") == {"ok": True}
     assert opened == [(f"http://127.0.0.1:1/scene-player.html?scene={scene}&document=composition",
-                       "CartoVox · players' view")]
+                       "CartoVox · Scene · Players")]
     # Anything but a scene id and a saved map id is refused before a window opens.
     for bad in [("https://example.com", "composition"), (scene, "../x"), (scene + "&x=1", "composition")]:
         assert api.open_players_view(*bad)["ok"] is False
@@ -312,11 +312,14 @@ def test_native_tabletop_opens_a_separate_allowlisted_window(tmp_path):
     api = DesktopApi(make_session(tmp_path), window_opener=lambda url, title: opened.append((url, title)))
     scene = 'scene_' + 'a' * 32
     assert api.open_tabletop(scene)['ok']
+    assert opened[-1][1] == "CartoVox · Tabletop · GM"
+    api.sync_shell({"labels": {"Tabletop · Players": "Table virtuelle · Joueurs"}})
     assert urlparse(opened[-1][0]).path == '/tabletop.html'
     assert parse_qs(urlparse(opened[-1][0]).query)['scene'] == [scene]
     # A scene with no world leaves world_id out rather than sending it empty.
     assert 'world_id=' not in opened[-1][0] and 'channel=' not in opened[-1][0]
     assert api.open_tabletop(scene, 'composition', True)['ok']
+    assert opened[-1][1] == 'CartoVox · Table virtuelle · Joueurs'
     assert parse_qs(urlparse(opened[-1][0]).query)['players'] == ['1']
     assert api.open_tabletop()['ok']
     for args in [('https://example.com',), (scene, '../outside'), ('', 'composition', True), (scene, 'composition', 'yes')]:

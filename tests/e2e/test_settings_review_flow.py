@@ -24,9 +24,21 @@ def test_density_preview_and_reset_have_separate_safe_exits(atlas_page):
     page.locator('[data-settings-section="appearance"]').click()
     page.locator('input[name="ui-density"][value="comfortable"]').check()
     expect(density).to_have_value("comfortable")
+    sample = page.locator("#settings-panel-appearance .settings-specimen")
+    expect(sample.locator("[data-sample-name]")).to_contain_text("125%")
+    for button in sample.locator("button").all():
+        button.click()
+        expect(button).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#app-settings")).to_be_visible()
     page.locator('[data-theme-action="create"]').click()
     swatch = page.locator("[data-theme-pick]").first
     swatch.click()
+    colour = page.locator("#custom-theme-picker-hex")
+    initial = colour.input_value()
+    colour.fill("#513252")
+    page.locator("[data-picker-cancel]").click()
+    swatch.click()
+    expect(colour).to_have_value(initial)
     expect(page.locator("#custom-theme-picker-hue")).to_be_focused()
     page.keyboard.press("Escape")
     expect(swatch).to_be_focused()
@@ -39,6 +51,7 @@ def test_density_preview_and_reset_have_separate_safe_exits(atlas_page):
         localStorage.setItem('cartovox.worldCanvasDraft', 'private draft');
         localStorage.setItem('cartovox.recipes.v1', 'named recipe');
     }""")
+    page.locator('[data-settings-section="data"]').click()
     review = page.locator("[data-settings-reset-all]")
     review.click()
     modal = page.locator("#text-input-modal")
@@ -81,12 +94,23 @@ def test_localised_reset_and_every_settings_section_fit(atlas_page):
         page.locator('[data-settings-section="appearance"]').click()
         page.locator("#interface-language").select_option(lang)
         expect(page.locator("html")).to_have_attribute("lang", lang)
+        if not page.locator("#custom-theme-editor").is_visible():
+            page.locator('[data-theme-action="create"]').click()
+        page.locator("[data-theme-pick]").first.click()
+        assert page.locator("#custom-theme-picker").evaluate("""picker => {
+            const sheet = document.querySelector('#settings-panel-appearance').parentNode.getBoundingClientRect();
+            const rect = picker.getBoundingClientRect();
+            return rect.bottom <= sheet.bottom + 1 && picker.scrollWidth <= picker.clientWidth + 1;
+        }"""), lang
+        page.locator("[data-theme-picker-apply]").click()
+        page.locator('[data-theme-action="cancel"]').click()
         for tab in page.locator("[data-settings-section]").all():
             tab.click()
             panel = page.locator("#" + tab.get_attribute("aria-controls"))
             expect(panel).to_be_visible()
             assert panel.evaluate("e => e.parentNode.scrollWidth <= e.parentNode.clientWidth + 1"), (
                 lang, panel.get_attribute("id"))
+        page.locator('[data-settings-section="data"]').click()
         page.locator("[data-settings-reset-all]").click()
         expect(page.locator("#settings-reset-review")).to_be_visible()
         assert page.locator("#text-input-form").evaluate("""form => {
@@ -161,6 +185,60 @@ def test_failed_save_and_partial_reset_do_not_claim_success(atlas_page):
     page.locator('[name="text-scale"][value="1.1"]').check()
     status = page.locator("#app-settings-status")
     expect(status).to_contain_text("could not be saved")
+    page.locator('[data-settings-section="data"]').click()
     page.locator("[data-settings-reset-all]").click()
     page.locator("#text-input-submit").click()
     expect(status).to_contain_text("could not be cleared")
+
+
+def test_startup_choices_preserve_the_destination_and_brief_copy_is_reviewed(atlas_page):
+    page = atlas_page.page
+    page.keyboard.press("Control+k")
+    page.locator(".cmdk-input").fill("Find setting")
+    page.locator('[data-cmd-id="act:find-setting"]').click()
+    expect(page.locator("#app-settings-find")).to_be_focused()
+    page.locator('[data-settings-section="workspace"]').click()
+    page.locator('input[name="startup"][value="create"]').check()
+    page.locator('input[name="startup"][value="start"]').check()
+    expect(page.locator("#startup-remembered")).to_contain_text("Create")
+    workspace = page.evaluate("atlasAppSettings.get().workspace")
+    assert workspace["titleScreen"] and workspace["startup"] == "create"
+    page.locator('input[name="workspace-focus"][value="novelist"]').check()
+    expect(page.locator("#settings-tool-preview")).to_contain_text("Lore overlay")
+    page.locator('[data-settings-section="creation"]').click()
+    page.locator("[data-copy-brief]").click()
+    review = page.locator("#text-input-modal")
+    expect(review).to_contain_text("Simulation detail")
+    expect(review.locator(".modal-foot [data-cancel-text-input]")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(review).to_be_hidden()
+    page.locator('[data-settings-section="performance"]').click()
+    expect(page.locator("[data-pace=adaptive]")).to_be_enabled()
+    expect(page.locator('[name="writing-save"]').first).not_to_be_visible()
+    page.locator('[data-settings-section="editing"]').click()
+    expect(page.locator("#settings-writing-save")).to_be_visible()
+    expect(page.locator("#settings-undo-depth")).to_be_visible()
+
+
+def test_chapter_search_and_shortcuts_are_scoped_to_writing(atlas_page):
+    from world.manuscript import create_book, create_chapter
+
+    page, world = atlas_page.page, atlas_page.server.world_dir
+    book = "Islands " + atlas_page.viewport["name"]
+    create_book(str(world), book)
+    create_chapter(str(world), book, "Arrival", markdown="North of the archipelago.\n")
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "manuscript")
+    page.locator("#manuscript-book-select").select_option(book)
+    expect(page.locator("#manuscript-title")).to_contain_text("Arrival")
+    page.keyboard.press("Control+k")
+    page.locator(".cmdk-input").fill("Find in chapter")
+    page.locator('[data-cmd-id="act:find-chapter"]').click()
+    expect(page.locator("#manuscript-replace-find")).to_be_focused()
+    page.locator("#manuscript-replace-find").fill("North")
+    page.locator("#manuscript-find-next").click()
+    page.keyboard.press("Control+/")
+    page.locator("#shortcut-query").fill("save")
+    expect(page.locator("[data-shortcuts] kbd")).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(page.locator("#manuscript-shortcuts-dialog")).to_be_hidden()

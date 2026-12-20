@@ -63,10 +63,17 @@
     (function () {
       'use strict';
       var failed = false;
+      var file = '';
       function showFailure() {
         var dialog = document.getElementById('atlas-startup-error');
         if (!failed || !dialog || dialog.open) return;
         document.documentElement.removeAttribute('data-scene-world-return');
+        var script = document.getElementById('startup-script');
+        if (file && script) {
+          script.hidden = false;
+          document.getElementById('startup-file').textContent = file;
+          document.getElementById('atlas-startup-error-detail').hidden = true;
+        }
         dialog.showModal();
         document.getElementById('atlas-startup-reload').focus();
       }
@@ -88,6 +95,9 @@
         // Ignore images and other optional resources. A missing script or an
         // uncaught exception before initialization finishes is a boot fault.
         if (event instanceof ErrorEvent && isBenign(event)) return;
+        if (!failed && event.target && event.target.tagName === 'SCRIPT') {
+          file = String(event.target.src || '').split(/[?#]/)[0].split('/').pop();
+        }
         if ((event.target && event.target.tagName === 'SCRIPT')
             || event instanceof ErrorEvent) fail();
       }
@@ -365,7 +375,9 @@
   <dialog id="atlas-startup-error" aria-labelledby="atlas-startup-error-title"
           aria-describedby="atlas-startup-error-detail">
     <h1 id="atlas-startup-error-title" data-i18n="CartoVox could not finish loading">CartoVox could not finish loading</h1>
+    <p id="startup-script" hidden><span data-i18n="An interface file did not load.">An interface file did not load.</span> <code id="startup-file"></code></p>
     <p id="atlas-startup-error-detail" data-i18n="Reload to try again.">Reload to try again.</p>
+    <p data-i18n="If this happens again, include the app logs with your report.">If this happens again, include the app logs with your report.</p>
     <p data-i18n="Reloading does not delete your saved worlds.">Reloading does not delete your saved worlds.</p>
     <button id="atlas-startup-reload" type="button" autofocus data-i18n="Reload CartoVox" data-i18n-attrs="title" title="Reload the app to retry the interrupted startup.">Reload CartoVox</button>
   </dialog>
@@ -10915,6 +10927,9 @@
           <button type="button" id="manuscript-shortcuts-close" class="icon-btn" data-panel-close
                   aria-label="Close keyboard shortcuts" data-i18n-attrs="aria-label">&times;</button>
         </header>
+        <label><span data-i18n="Find a shortcut">Find a shortcut</span>
+          <input type="text" inputmode="search" id="shortcut-query" autocomplete="off">
+        </label>
         <table><tbody data-shortcuts></tbody></table>
       </dialog>
       <dialog id="manuscript-insert-dialog" class="ms-insert-dialog" aria-labelledby="manuscript-insert-title">
@@ -10924,6 +10939,7 @@
                   data-panel-close-for="manuscript-insert-cancel"
                   aria-label="Close map and caption" data-i18n-attrs="aria-label">&times;</button>
         </header>
+        <p id="insert-chapter"></p>
         <div id="manuscript-figure-fields">
           <img id="manuscript-figure-preview" alt="Selected map preview" data-i18n-attrs="alt">
           <label><span data-i18n="Caption">Caption</span><textarea id="manuscript-caption" rows="3" maxlength="1000" placeholder="Caption" data-i18n-attrs="placeholder"></textarea></label>
@@ -11206,6 +11222,13 @@
           <img id="gallery-lightbox-img" src="" alt="" decoding="async">
         </figure>
         <div class="gallery-lightbox-actions">
+          <label><span data-i18n="Zoom">Zoom</span>
+            <select id="gallery-zoom">
+              <option value="1" data-i18n="Fit">Fit</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+          </label>
           <button id="btn-gallery-open-atlas" type="button" class="btn btn-primary btn-sm" data-i18n="Open in Atlas">Open in Atlas</button>
           <button id="btn-gallery-open-world" type="button" class="btn btn-ghost btn-sm" data-i18n="Open the world">Open the world</button>
           <a id="gallery-lightbox-full" class="btn btn-ghost btn-sm" href="#" target="_blank" data-i18n="Original" data-i18n-attrs="title" title="Open the full-size map picture in a separate tab.">
@@ -11454,6 +11477,12 @@
           <section id="atlas-pdf-plan" class="atlas-pdf-plan" aria-live="polite">
             <strong id="atlas-pdf-plan-title" data-i18n="Reading the saved plates…">Reading the saved plates…</strong>
             <p id="atlas-pdf-plan-summary"></p>
+            <figure id="atlas-pdf-example" hidden>
+              <img id="atlas-pdf-example-image" alt="">
+              <figcaption><label><span data-i18n="Page preview">Page preview</span>
+                <select id="atlas-pdf-example-page"></select>
+              </label></figcaption>
+            </figure>
             <dl>
               <div><dt data-i18n="Included sheets">Included sheets</dt><dd id="atlas-pdf-plan-sheets">—</dd></div>
               <div><dt data-i18n="Expected file">Expected file</dt><dd id="atlas-pdf-plan-size">—</dd></div>
@@ -11846,6 +11875,7 @@
             <legend data-i18n="On the sheet">On the sheet</legend>
               <label data-i18n="Polar caps, with the gores stopping at 70°"><input type="checkbox" id="globe-gores-caps"> Polar caps, with the gores stopping at 70°</label>
           </fieldset>
+          <canvas id="globe-gores-seams" width="560" height="88" aria-hidden="true" hidden></canvas>
           <p id="globe-gores-note" class="side-note" data-keep-note></p>
         </div>
         <div class="modal-foot">
@@ -11938,34 +11968,6 @@
                   aria-label="Close print setup" data-i18n-attrs="aria-label">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
-          <div class="atlas-pdf-fields">
-            <label><span data-i18n="Shape">Shape</span>
-              <select id="print-stl-shape">
-                <option value="flat" selected data-i18n="Flat map on a base">Flat map on a base</option>
-                <option value="globe" data-i18n="Globe">Globe</option>
-              </select>
-            </label>
-            <label><span data-i18n="Sea">Sea</span>
-              <select id="print-stl-sea">
-                <option value="flat" selected data-i18n="Smooth sea">Smooth sea</option>
-                <option value="floor" data-i18n="Carved sea floor">Carved sea floor</option>
-              </select>
-            </label>
-            <label><span data-i18n="Detail">Detail</span>
-              <select id="print-stl-detail">
-                <option value="preview" data-i18n="Preview (256 across)">Preview (256 across)</option>
-                <option value="quarter" data-i18n="Quarter of the grid">Quarter of the grid</option>
-                <option value="half" selected data-i18n="Half of the grid">Half of the grid</option>
-                <option value="full" data-i18n="Every cell">Every cell</option>
-              </select>
-            </label>
-            <label><span data-i18n="File">File</span>
-              <select id="print-stl-format">
-                <option value="stl" selected>STL</option>
-                <option value="obj">OBJ</option>
-              </select>
-            </label>
-          </div>
           <div id="print-stl-flat-fields" class="atlas-pdf-fields">
             <label><span data-i18n="Width, mm">Width, mm</span>
               <input id="print-stl-width" type="number" min="50" max="500" step="0.001" value="200"
@@ -12009,6 +12011,34 @@
               <select id="print-stl-split">
                 <option value="whole" selected data-i18n="Whole globe">Whole globe</option>
                 <option value="halves" data-i18n="Two halves">Two halves</option>
+              </select>
+            </label>
+          </div>
+          <div class="atlas-pdf-fields">
+            <label><span data-i18n="Shape">Shape</span>
+              <select id="print-stl-shape">
+                <option value="flat" selected data-i18n="Flat map on a base">Flat map on a base</option>
+                <option value="globe" data-i18n="Globe">Globe</option>
+              </select>
+            </label>
+            <label><span data-i18n="Sea">Sea</span>
+              <select id="print-stl-sea">
+                <option value="flat" selected data-i18n="Smooth sea">Smooth sea</option>
+                <option value="floor" data-i18n="Carved sea floor">Carved sea floor</option>
+              </select>
+            </label>
+            <label><span data-i18n="Detail">Detail</span>
+              <select id="print-stl-detail">
+                <option value="preview" data-i18n="Preview (256 across)">Preview (256 across)</option>
+                <option value="quarter" data-i18n="Quarter of the grid">Quarter of the grid</option>
+                <option value="half" selected data-i18n="Half of the grid">Half of the grid</option>
+                <option value="full" data-i18n="Every cell">Every cell</option>
+              </select>
+            </label>
+            <label><span data-i18n="File">File</span>
+              <select id="print-stl-format">
+                <option value="stl" selected>STL</option>
+                <option value="obj">OBJ</option>
               </select>
             </label>
           </div>
@@ -13177,7 +13207,7 @@
       <button type="button" class="close-modal usage-consent-close" data-usage-consent="not_now"
               aria-label="Close" data-i18n-attrs="aria-label">&times;</button>
       <h2 id="usage-consent-title" class="usage-consent-title" data-i18n="Help improve CartoVox?">Help improve CartoVox?</h2>
-      <p id="usage-consent-what" class="usage-consent-text" data-i18n="Send anonymous usage reports: which tools you use, how long builds take and what goes wrong. Never your worlds, names, writing, file paths or anything you type. Reports are off unless you say yes, and you can turn them off at any time in Settings › Data &amp; privacy.">Send anonymous usage reports: which tools you use, how long builds
+      <p id="usage-consent-what" class="usage-consent-text" data-i18n="Send anonymous usage reports to CartoVox: which tools you use, how long builds take and what goes wrong. Never your worlds, names, writing, file paths or anything you type. Reports are off unless you say yes, and you can turn them off at any time in Settings › Data &amp; privacy.">Send anonymous usage reports to CartoVox: which tools you use, how long builds
         take and what goes wrong. Never your worlds, names, writing, file paths or anything you
         type. Reports are off unless you say yes, and you can turn them off at any time in
         Settings › Data &amp; privacy.</p>
@@ -13186,8 +13216,8 @@
       <div class="usage-consent-actions">
         <button type="button" class="btn btn-ghost btn-sm" data-usage-consent="show"
                 aria-controls="usage-consent-preview" aria-expanded="false" data-i18n="Show me what's sent">Show me what's sent</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-usage-consent="not_now" data-i18n="Not now">Not now</button>
-        <button type="button" class="btn btn-primary btn-sm" data-usage-consent="yes" data-i18n="Send usage reports">Send usage reports</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-usage-consent="not_now" data-i18n="Not now">Not now</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-usage-consent="yes" data-i18n="Send usage reports">Send usage reports</button>
       </div>
     </section>
 
@@ -13891,12 +13921,12 @@
               aria-label="Close World Bible" data-i18n-attrs="aria-label">&times;</button>
     </header>
     <form id="world-bible-form" class="flat-world-form">
+      <label class="world-bible-check"><input id="world-bible-players" type="checkbox"><span data-i18n="Player edition">Player edition</span></label>
+        <p class="side-note" data-keep-note data-i18n="The player edition uses the active campaign’s public maps, revealed places and published news.">The player edition uses the active campaign’s public maps, revealed places and published news.</p>
       <label><span data-i18n="Format">Format</span>
         <select id="world-bible-format"><option value="pdf">PDF</option><option value="epub">EPUB</option></select>
       </label>
-      <label class="world-bible-check"><input id="world-bible-players" type="checkbox"><span data-i18n="Player edition">Player edition</span></label>
       <div class="flat-world-actions">
-        <p class="side-note" data-keep-note data-i18n="The player edition uses the active campaign’s public maps, revealed places and published news.">The player edition uses the active campaign’s public maps, revealed places and published news.</p>
         <button type="submit" class="btn btn-primary" id="world-bible-download" data-i18n="Download World Bible">Download World Bible</button>
       </div>
     </form>
@@ -13907,6 +13937,12 @@
       <button type="button" id="export-layers-close" class="icon-btn" data-panel-close
               aria-label="Close" data-i18n-attrs="aria-label">&times;</button>
     </header>
+    <div class="transfer-modes" role="group" aria-labelledby="import-export-title">
+      <button type="button" class="btn btn-secondary" data-transfer="import" aria-controls="transfer-import" aria-pressed="false" data-i18n="Import">Import</button>
+      <button type="button" class="btn btn-primary" data-transfer="export" aria-controls="transfer-export" aria-pressed="true" data-i18n="Export">Export</button>
+    </div>
+    <div id="transfer-import" hidden></div>
+    <div id="transfer-export">
     <p class="side-note" data-keep-note data-i18n="Tick what this export should include. A destination selects the layers. Export writes the same files as before.">Tick what this export should include. A destination selects the layers. Export writes the same files as before.</p>
     <fieldset id="import-export-ring-row" hidden>
       <legend data-i18n="Ring to export">Ring to export</legend>
@@ -14017,6 +14053,7 @@
     <p class="side-note" data-keep-note data-i18n="Heavy exports still ask for a size and quote time and memory before they start. When several of them are ticked, Export opens the first one.">Heavy exports still ask for a size and quote time and memory before they start. When several of them are ticked, Export opens the first one.</p>
     <div class="modal-actions">
       <button type="submit" form="export-layers-form" id="export-layers-download" class="btn btn-primary" data-i18n="Export" disabled data-i18n-attrs="title" title="Prepare the selected layers and additional formats for download.">Export</button>
+    </div>
     </div>
     <button type="button" id="import-export-world-recipe" data-ui-action="export-world-recipe" hidden data-i18n="Export">Export</button>
   </dialog>
@@ -14147,6 +14184,7 @@
       <button type="button" class="icon-btn" id="world-website-close" data-panel-close
               aria-label="Close World website" data-i18n-attrs="aria-label">&times;</button>
     </header>
+    <p class="side-note" data-keep-note data-i18n="This creates a ZIP for your computer. Nothing is published online.">This creates a ZIP for your computer. Nothing is published online.</p>
     <form id="world-website-form" class="flat-world-form">
       <label><span data-i18n="Site theme">Site theme</span>
         <select id="world-website-theme">
@@ -14308,7 +14346,8 @@
       <header class="modal-head"><h2 id="author-fonts-dialog-title" data-i18n="Your fonts">Your fonts</h2>
         <button type="button" class="close-modal" id="author-fonts-dialog-close" data-panel-close aria-label="Close Your fonts" data-i18n-attrs="aria-label">&times;</button>
       </header>
-      <div id="author-fonts-dialog-body" class="modal-body"></div>
+      <p class="side-note" data-keep-note data-i18n="Fonts are local. Import the same font on another computer to keep the lettering.">Fonts are local. Import the same font on another computer to keep the lettering.</p>
+    <div id="author-fonts-dialog-body" class="modal-body"></div>
     </div>
   </div>
   <dialog id="cover-builder-dialog" class="pub-dialog is-wide" aria-labelledby="cover-builder-title">
@@ -14543,9 +14582,14 @@
         </div>
       </div>
       <div class="tok-preview-col">
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary btn-sm" data-token-proof="gm" aria-pressed="true" data-i18n="GM">GM</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-token-proof="player" aria-pressed="false" data-i18n="Player">Player</button>
+        </div>
         <div class="tok-stage">
           <img id="tok-preview" class="tok-preview-img" width="220" height="220" alt="Token preview" data-i18n-attrs="alt">
         </div>
+        <p id="tok-proof-note" class="side-note" data-keep-note></p>
         <div class="tok-print-row">
           <label><span data-i18n="Print diameter">Print diameter</span><select id="tok-print-mm"></select></label>
           <label><span data-i18n="Copies">Copies</span><input id="tok-print-copies" type="number" min="1" max="12" value="1"></label>
@@ -14626,7 +14670,7 @@
       <label for="saved-map-name" data-i18n="Name this view">Name this view</label>
       <div class="saved-map-form-row">
         <input id="saved-map-name" maxlength="80" placeholder="The northern kingdoms" required autocomplete="off"/ data-i18n-attrs="placeholder">
-        <button id="saved-map-save" data-i18n-attrs="data-tip" data-tip="Keep this named view with the world." class="btn btn-primary btn-sm" type="submit" data-i18n="Save this view">Save this view</button>
+        <button id="saved-map-save" data-i18n-attrs="data-tip" data-tip="Keep this named view with the world." class="btn btn-primary btn-sm" type="submit" data-i18n="Save as new">Save as new</button>
         <button id="saved-map-cancel" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="Cancel">Cancel</button>
       </div>
     </form>

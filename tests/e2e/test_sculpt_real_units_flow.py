@@ -18,6 +18,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.viewports("desktop")]
 
 def imperial(page):
     page.locator("#app-settings-launcher").click()
+    page.locator('[data-settings-section="performance"]').click()
     page.locator('label:has(input[name="unit-system"][value="imperial"])').click()
     page.locator("[data-app-settings-close]").click()
     expect(page.locator("html")).to_have_attribute("data-unit-system", "imperial")

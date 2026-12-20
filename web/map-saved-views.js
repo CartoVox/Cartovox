@@ -24,17 +24,24 @@
     }
     function status(message) { node('saved-map-status').textContent = message; }
     function current(token) { return token === generation && world === state.activeWorldId && dialog().open; }
+    function viewDetails(view) {
+      const projection = view.map?.projection || view.presentation?.projection;
+      const choice = Array.from(node('map-projection-select')?.options || [])
+        .find(option => option.value === projection);
+      const zoom = Math.round((view.map || view.camera).zoom * 100) + '%';
+      return [view.layer_title, choice?.textContent || projection, zoom].filter(Boolean).join(' · ');
+    }
     function render() {
       disable('saved-map-save', busy || !data);
       disable('saved-map-name', busy || !data);
       disable('saved-map-reload', busy || !world);
-      node('saved-map-save').textContent = renaming ? t('Save name') : t('Save this view');
+      node('saved-map-save').textContent = renaming ? t('Save name') : t('Save as new');
       node('saved-map-cancel').hidden = !renaming;
       node('saved-map-list').innerHTML = (data?.views || []).map(view => `
         <article class="saved-map-entry" data-saved-view="${escape(view.id)}">
           <button type="button" class="saved-map-open" data-view-action="open" ${busy ? 'disabled' : ''}>
             <svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg>
-            <span><strong>${escape(view.name)}</strong><small>${escape(view.layer_title)} · ${Math.round((view.map ? view.map.zoom : view.camera.zoom) * 100)}%</small></span>
+            <span><strong>${escape(view.name)}</strong><small>${escape(viewDetails(view))}</small></span>
             <span aria-hidden="true">↗</span>
           </button>
           <div class="saved-map-entry-actions">

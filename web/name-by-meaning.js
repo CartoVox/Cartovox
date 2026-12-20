@@ -242,6 +242,16 @@
       }
     }
 
+    async function copyName(button, name) {
+      const status = button.closest('article').querySelector('[role="status"]');
+      try {
+        await doc.defaultView.navigator.clipboard.writeText(name);
+        status.textContent = t('Name copied');
+      } catch (_) {
+        status.textContent = t('Name not copied');
+      }
+    }
+
     function render() {
       const panel = modal();
       if (!panel || !open) return;
@@ -276,6 +286,8 @@
           ${candidate.taken ? `<p class="name-meaning-warn">${escapeHtml(t('Already the name of another place in this world.'))}</p>` : ''}
           ${!candidate.taken && candidate.like ? `<p class="name-meaning-warn">${escapeHtml(t('Sounds like {name}, already in this world.', { name: candidate.like }))}</p>` : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-name-meaning-use="${index}"${busy || candidate.taken ? ' disabled' : ''}>${escapeHtml(selection ? t('Put in name field') : open.preview ? t('Preview') : t('Use this name'))}<span class="sr-only"> ${escapeHtml(candidate.name)}</span></button>
+          <button type="button" class="btn btn-ghost btn-sm" data-copy-name="${index}">${escapeHtml(t('Copy'))}<span class="sr-only"> ${escapeHtml(candidate.name)}</span></button>
+          <span role="status"></span>
         </article>`).join('');
       panel.querySelector('#name-meaning-results').innerHTML = `
         ${notes(result).map(line => `<p class="side-note">${escapeHtml(line)}</p>`).join('')}
@@ -288,6 +300,12 @@
       if (!panel || !panel.contains(event.target)) return;
       if (event.target.closest('[data-name-meaning-close]')) close();
       if (event.target.closest('#name-meaning-generate')) find('', true);
+      const copy = event.target.closest('[data-copy-name]');
+      if (copy) {
+        const candidate = result?.candidates?.[Number(copy.dataset.copyName)];
+        if (candidate) copyName(copy, candidate.name);
+        return;
+      }
       const pick = event.target.closest('[data-name-meaning-use]');
       if (pick) use(Number(pick.dataset.nameMeaningUse));
     });

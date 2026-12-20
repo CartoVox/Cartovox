@@ -623,6 +623,7 @@
         listen(node('atlas-pdf-edges'), 'change', loadPdfPlan);
         listen(node('atlas-pdf-colour'), 'change', loadPdfPlan);
         listen(node('atlas-pdf-older'), 'change', loadPdfPlan);
+        listen(node('atlas-pdf-example-page'), 'change', drawPdfPage);
         listen(node('btn-atlas-pdf-review'), 'click', loadPdfPlan);
         listen(node('btn-atlas-pdf-refresh'), 'click', () => startConfiguredPdf(null, true));
         listen(node('btn-atlas-pdf-stop'), 'click', stopPdfExport);
@@ -2280,6 +2281,32 @@
         return query;
       }
 
+      function drawSeams(plan) {
+        const canvas = node('globe-gores-seams');
+        if (!canvas) return;
+        canvas.hidden = !plan;
+        if (!plan) return;
+        const pen = canvas.getContext('2d');
+        const width = canvas.width / plan.gores;
+        pen.clearRect(0, 0, canvas.width, canvas.height);
+        pen.strokeStyle = getComputedStyle(canvas).color;
+        pen.lineWidth = 2;
+        for (let index = 0; index < plan.gores; index += 1) {
+          const centre = width * (index + 0.5);
+          pen.beginPath();
+          for (const side of [1, -1]) {
+            const pole = plan.caps ? 70 : 90;
+            for (let i = -pole; i <= pole; i += 2) {
+              const lat = i * side;
+              pen.lineTo(centre + side * (width / 2 - 2) * Math.cos(lat * Math.PI / 180),
+                canvas.height / 2 + lat / 90 * (canvas.height / 2 - 2));
+            }
+          }
+          pen.closePath();
+          pen.stroke();
+        }
+      }
+
       function goreNote(plan, choices) {
         if (!choices.source) return t('This map view cannot be drawn on the gores; choose another map.');
         if (!plan) return '';
@@ -2302,6 +2329,7 @@
           button.textContent = t('Download {format}', { format: choices.format.toUpperCase() });
           button.disabled = !choices.source;
         }
+        drawSeams(null);
         const note = node('globe-gores-note');
         if (note) note.textContent = goreNote(null, choices);
         const worldId = node('globe-gores-modal')?.dataset?.worldId || state.activeWorldId;
@@ -2313,6 +2341,12 @@
           const plan = response.ok ? await response.json() : null;
           // A later change asked again; its answer is the one to show.
           if (asked !== gorePlanAsked) return choices;
+          drawSeams(plan);
+          if (plan?.gores && plan?.circumference_mm && note) {
+            const width = decimalText((plan.circumference_mm / plan.gores).toFixed(1));
+            note.textContent = goreNote(plan, choices) + ' ' + t('Width at the equator: {width} mm per gore.', {width});
+            return { ...choices, plan };
+          }
           if (note) note.textContent = goreNote(plan, choices);
           return { ...choices, plan };
         } catch (_error) {
@@ -3614,8 +3648,36 @@
         pdfTimer = null;
       }
 
+      function drawPdfPage() {
+        const select = node('atlas-pdf-example-page');
+        const figure = node('atlas-pdf-example');
+        if (!select || !figure) return;
+        const plate = pdfPlan?.density?.plates?.[select.selectedIndex];
+        const worldId = node('atlas-pdf-modal')?.dataset?.worldId || state.activeWorldId;
+        figure.hidden = !plate || !worldId;
+        if (figure.hidden) return;
+        const image = node('atlas-pdf-example-image');
+        const [w, h] = pdfPlan.page_mm;
+        image.style.aspectRatio = plate.pixels[0] >= plate.pixels[1] ? h / w : w / h;
+        const path = ['plates', plate.file].map(encodeURIComponent).join('/');
+        const rev = encodeURIComponent(pdfPlan.source_fingerprint || '');
+        image.src = `/api/worlds/${encodeURIComponent(worldId)}/plate-preview/${path}?w=360&rev=${rev}`;
+      }
+
       function renderPdfPlan(plan) {
         pdfPlan = plan;
+        const pages = node('atlas-pdf-example-page');
+        if (pages) {
+          const previous = pages.selectedIndex;
+          const numbers = new Map(plan.plate_numerals?.map(row => [row.file, row.page]));
+          pages.replaceChildren(...(plan.density?.plates || []).map(row => {
+            const option = doc.createElement('option');
+            option.textContent = [numbers.get(row.file), row.title || row.file].filter(Boolean).join(' · ');
+            return option;
+          }));
+          if (previous >= 0 && previous < pages.options.length) pages.selectedIndex = previous;
+          drawPdfPage();
+        }
         const hasPlates = plan.available ?? Boolean(plan.plates);
         const fresh = node('atlas-pdf-freshness');
         if (fresh) fresh.textContent = plan.freshness?.message || '';
@@ -3694,6 +3756,8 @@
         const worldId = modal?.dataset?.worldId || state.activeWorldId;
         if (!worldId) return null;
         const version = ++pdfPlanVersion;
+        const example = node('atlas-pdf-example');
+        if (example) example.hidden = true;
         const { page, labelled, edges, colour, allowOlder } = pdfOptions();
         if (modal) modal.dataset.interactionState = 'loading';
         const button = node('btn-atlas-pdf-export');

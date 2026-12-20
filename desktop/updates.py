@@ -132,6 +132,7 @@ class DesktopUpdates:
             return {
                 "available": self.asset_key is not None, "automatic": self.automatic,
                 "phase": self.phase, "manual": self.manual, "running_version": self.version,
+                "checked_at": self.prefs.get("checked_at"),
                 "version": release.version if release else None,
                 "received": self.received, "size": asset.size if asset else 0,
                 "can_restart": self.can_restart, "message": message.message() if message else None,

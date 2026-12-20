@@ -61,7 +61,7 @@ def test_a_sections_name_finds_all_of_it(settings):
     assert shown_panels(settings) == ["accessibility"]
     visible = settings.evaluate("""() => [...document.querySelectorAll(
       '#settings-panel-accessibility .settings-field')].filter(f => f.getClientRects().length).length""")
-    assert visible == 3
+    assert visible == 5  # Text, motion, sound, explanations and shortcuts.
 
 
 def test_no_match_says_so(settings):

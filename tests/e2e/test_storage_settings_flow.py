@@ -22,6 +22,7 @@ def test_storage_report_preview_and_retention_work_in_lazy_settings(atlas_page):
 
     dialog.locator('#storage-disclosure summary').click()
     expect(dialog.locator('#storage-library-total')).to_contain_text(re.compile(r'^Library: .+ free of '))
+    expect(dialog.locator('#storage-measured')).to_contain_text('Measured ')
     expect(dialog.locator('#storage-breakdown .storage-row').first).to_be_visible()
     expect(dialog.locator('#storage-cache-note')).to_contain_text('rebuildable display cache')
     assert dialog.locator('#storage-cache-max-mb').input_value()

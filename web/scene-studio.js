@@ -488,6 +488,12 @@ let renderStudioDomain;
       dialog.querySelector('h2').textContent = options.title || t('Continue?');
       dialog.querySelector('p').textContent = options.description || '';
       dialog.querySelector('[value="confirm"]').textContent = options.confirmLabel || t('Continue');
+      if (state.activeWorldId && !node('scene-editor').hidden) {
+        const objects = renderStudioDomain?.payload()?.appearance?.objects;
+        const name = node('scene-title').textContent;
+        if (objects) dialog.querySelector('p').textContent += ' ' +
+          t('{name} · Objects in scene: {count}', {name, count: objects.length});
+      }
       dialog.returnValue = '';
       dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {once: true});
       dialog.showModal();

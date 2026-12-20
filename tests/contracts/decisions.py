@@ -829,6 +829,8 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "name:input:title-screen|occurrence:1": "Start screen is now one of four choices in When CartoVox opens.",
+    "name:input:title-screen|occurrence:2": "Choosing Library, Create or Resume bypasses the start screen.",
     "data:button:data-title-action=example": "Phase 2 removes the dedicated Example world offer. Discover provides curated starts and existing saves remain in Library.",
     'GET /api/worlds/{world_id}/planet-terrain3d': "TS1: the title screen no longer zooms into Explore in 3D; the planet terrain3d payload served only that descent.",
     "data:a:data-view=charts": "1.2 navigation consolidation (UF20, 2026-12-09): World charts, World facts and the Physical dossier are one World reference page in Write, with a contents list to each section; the separate charts page is gone and the merged page is essential.",

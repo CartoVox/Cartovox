@@ -78,6 +78,7 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
     frame.locator("#sim-canvas").click()
     expect(frame.locator("#status-line")).to_have_text("Banditenüberfälle ausgelöst.")
     frame.locator("#btn-chronicle-popout").click()
+    expect(frame.locator("#chronicle-explorer .exp-title")).to_have_text("Chronik des Durchlaufs")
     frame.locator("#exp-search").fill("Krieg")
     expect(frame.locator("#exp-log-list .pill").first).to_have_text("Krieg")
     expect(frame.locator("#exp-log-list")).to_contain_text("Eine Plündererbande")
@@ -85,7 +86,7 @@ def test_empire_builder_opens_runs_a_few_years_and_closes(atlas_page, viewport):
         frame.locator("#btn-exp-csv").click()
     with download.value.path().open(encoding="utf-8-sig") as stream:
         header, row = list(csv.reader(stream))[:2]
-    assert header == ["Jahr", "Art", "Titel", "X-Koordinate", "Y-Koordinate", "Reichs-IDs"]
+    assert header == ["Jahr", "Art", "Titel", "X-Koordinate", "Y-Koordinate", "Imperium-IDs"]
     assert row[1] == "Krieg"
     expect(frame.locator("#btn-exp-close")).to_be_in_viewport(ratio=0.99)
     frame.locator("#btn-exp-close").click()

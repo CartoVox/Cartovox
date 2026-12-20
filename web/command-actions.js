@@ -360,7 +360,24 @@
         hint: 'What CartoVox said, newest first',
         keywords: 'notifications notices history toasts log errors',
         run: () => showMessages(true) },
-      { id: 'set:appearance', group: 'Settings', label: 'Appearance', hint: 'Theme, density, units', run: settingsTab('appearance') },
+      { id: 'act:import-files', group: 'World', label: 'Import files', needsWorld: true,
+        run: async () => {
+          await go('studio');
+          win.AtlasImportExport?.open({mode: 'import'});
+        } },
+      { id: 'act:find-setting', group: 'Settings', label: 'Find setting',
+        run: async () => {
+          await settingsTab('appearance')();
+          doc.getElementById('app-settings-find')?.focus();
+        } },
+      { id: 'act:find-chapter', group: 'Write', label: 'Find in chapter', needsWorld: true,
+        run: async () => {
+          await go('manuscript');
+          doc.querySelector('[data-side-tab="search"]')?.click();
+          doc.getElementById('manuscript-replace-find')?.focus();
+        } },
+      { id: 'set:editing', group: 'Settings', label: 'Editing & recovery', run: settingsTab('editing') },
+      { id: 'set:appearance', group: 'Settings', label: 'Appearance', hint: 'Theme', run: settingsTab('appearance') },
       { id: 'set:accessibility', group: 'Settings', label: 'Accessibility', run: settingsTab('accessibility') },
       { id: 'set:workspace', group: 'Settings', label: 'Workspace & layout', run: settingsTab('workspace') },
       { id: 'set:creation', group: 'Settings', label: 'Creation defaults', run: settingsTab('creation') },

@@ -116,9 +116,42 @@
 
   doc.getElementById('import-export-ring-select')?.addEventListener('change', syncFormats);
 
+  // Keep one set of controls. In particular, an import must not submit
+  // the layer form or drop its selection while switching between modes.
+  function switchMode(mode) {
+    const host = dialog();
+    for (const button of host.querySelectorAll('[data-transfer]')) {
+      const active = button.dataset.transfer === mode;
+      button.classList.toggle('btn-primary', active);
+      button.classList.toggle('btn-secondary', !active);
+      button.setAttribute('aria-pressed', String(active));
+      doc.getElementById(button.getAttribute('aria-controls')).hidden = !active;
+    }
+  }
+
+  function prepareImports(host) {
+    const inputs = doc.getElementById('transfer-import');
+    if (!inputs || inputs.childElementCount) return;
+    for (const button of host.querySelectorAll('[data-import-target], [data-import-selector]')) {
+      const row = button.closest('.import-export-kind');
+      const entry = doc.createElement('div');
+      entry.className = 'import-export-kind';
+      entry.dataset.importKind = row.querySelector('[data-kind]').dataset.kind;
+      if (row.dataset.importSurface) entry.dataset.importSurface = row.dataset.importSurface;
+      const caption = row.querySelector('label span').cloneNode(true);
+      entry.append(caption, button);
+      inputs.append(entry);
+    }
+    for (const button of host.querySelectorAll('[data-transfer]')) {
+      button.addEventListener('click', () => switchMode(button.dataset.transfer));
+    }
+  }
+
   function open(options = {}) {
     const host = dialog();
     if (!host || host.open) return;
+    prepareImports(host);
+    switchMode(options.mode === 'import' ? 'import' : 'export');
     syncRingSystem();
     const note = doc.getElementById('import-export-why-rebuild');
     if (note) {
@@ -172,7 +205,7 @@
     host?.close();
     queueMicrotask(() => {
       const row = button.closest('.import-export-kind');
-      const kind = row?.querySelector('[data-kind]')?.dataset.kind;
+      const kind = row?.dataset.importKind;
       if (kind === 'lexicon' || kind === 'manuscript') root.AtlasImportExportDestination(kind === 'lexicon' ? kind : 'chapter-import');
       else {
         // Open the native file chooser while this click still has user
@@ -180,7 +213,19 @@
         // original import form, even when the author started on the map.
         if (button.dataset.importTarget) doc.getElementById(button.dataset.importTarget)?.click();
         else doc.querySelector(button.dataset.importSelector)?.click();
-        if (row?.dataset.importSurface) root.AtlasImportExportDestination(row.dataset.importSurface);
+        if (row?.dataset.importSurface) {
+          const destination = row.dataset.importSurface;
+          // The first-run chooser sits over Advanced. As with a palette
+          // deep link, keep the current brief and expose the retry form.
+          if (destination === 'recipes') {
+            Promise.resolve(root.switchTab('explorer')).then(() => {
+              if (doc.getElementById('create-start')?.getClientRects().length) {
+                doc.getElementById('create-start-skip')?.click();
+              }
+              return root.AtlasImportExportDestination(destination);
+            });
+          } else root.AtlasImportExportDestination(destination);
+        }
       }
     });
   });

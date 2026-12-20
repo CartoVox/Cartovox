@@ -204,6 +204,7 @@
     "GET /api/worlds/{world_id}/places/{path}/city-site",
     "GET /api/worlds/{world_id}/planet-whatif",
     "GET /api/worlds/{world_id}/plate-motions",
+    "GET /api/worlds/{world_id}/plate-preview/{path}",
     "GET /api/worlds/{world_id}/plates",
     "GET /api/worlds/{world_id}/props",
     "GET /api/worlds/{world_id}/reading",

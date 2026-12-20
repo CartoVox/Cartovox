@@ -58,6 +58,13 @@ def test_a_name_is_found_by_what_it_means_and_kept_with_that_meaning(atlas_page,
     expect(first).to_contain_text("for “wolf”")
     expect(dialog).to_contain_text("has nothing for “north”")
     chosen = first.locator("h3").inner_text()
+    # Exercise the copy action without writing the tester's clipboard.
+    page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
+        value: {writeText: async value => {window.copiedName = value}}, configurable: true
+    })""")
+    first.locator("[data-copy-name]").click()
+    expect(first.get_by_role("status")).to_have_text("Name copied")
+    assert page.evaluate("window.copiedName") == chosen
     roots = first.locator("p").nth(1).inner_text()
     assert roots.startswith(("Varg ‘wolf’", "Ulf ‘wolf")), roots
     dialog.locator(".modal-content").screenshot(path=str(tmp_path / "name-by-meaning.png"))

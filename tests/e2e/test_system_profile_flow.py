@@ -81,7 +81,9 @@ def test_system_profile_search_review_cancel_and_apply(atlas_page):
 
     suggest.click()
     expect(review).to_be_visible()
+    page.locator('[data-settings-section="editing"]').click()
     page.locator('label.settings-option:has(input[name="undo-depth"][value="deep"])').click()
+    page.locator('[data-settings-section="performance"]').click()
     machine["build_cores"] = 3
     page.locator("#computer-apply").click()
     expect(review).to_be_hidden()

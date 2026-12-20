@@ -226,7 +226,7 @@ def test_start_with_the_title_screen_is_a_setting(atlas_page):
     # Settings opens over the menu and closes back to it.
     page.locator('#title-settings [data-open-app-settings-section="appearance"]').click()
     page.locator('[data-settings-section="workspace"]').click()
-    expect(page.locator('input[name="title-screen"][value="off"]')).to_be_checked()
+    expect(page.locator('input[name="startup"][value="library"]')).to_be_checked()
     page.keyboard.press("Escape")
     page.locator("#app-settings").wait_for(state="hidden")
     expect(page.locator("#title-screen")).to_be_visible()
@@ -237,7 +237,7 @@ def test_start_with_the_title_screen_is_a_setting(atlas_page):
     expect(page.locator("#title-screen")).to_be_hidden()
 
     page.evaluate("window.atlasAppSettingsSurface.open('workspace')")
-    page.locator('input[name="title-screen"][value="on"]').check()
+    page.locator('input[name="startup"][value="start"]').check()
     assert page.evaluate("atlasAppSettings.get().workspace.titleScreen") is True
     page.keyboard.press("Escape")
     launch(atlas_page)

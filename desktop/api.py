@@ -108,6 +108,7 @@ class DesktopApi:
         # Keep the lifecycle object out of pywebview's recursively exposed JS
         # surface; only the allowlisted methods on this bridge are public.
         self._session = session
+        self._menu_words = {}
         self._path_opener = path_opener or _open_folder
         self._url_opener = url_opener or (
             lambda url: bool(webbrowser.open(url, new=2))
@@ -447,9 +448,16 @@ class DesktopApi:
         record = getattr(self._session, "run_record", None)
         if record is not None:
             record.note(world, str(state.get("work") or ""))
+        self._menu_words = app_menu.clean_labels(state.get("labels"))
         if self._shell_update is not None:
-            self._shell_update({"labels": app_menu.clean_labels(state.get("labels")),
-                                "recent": app_menu.clean_recent(state.get("recent"))})
+            change = {"labels": self._menu_words,
+                      "recent": app_menu.clean_recent(state.get("recent"))}
+            context = state.get("menu_context")
+            if isinstance(context, dict):
+                edit = str(context.get("edit") or "")
+                change["context"] = {"world": bool(world), "tutorial": context.get("tutorial") is True,
+                                     "edit": edit if edit in app_menu.EDIT_LABELS else ""}
+            self._shell_update(change)
         return {"ok": True}
 
     def zoom_page(self, action: str) -> dict:
@@ -494,6 +502,10 @@ class DesktopApi:
         notice = watch.take_notice() if watch is not None else None
         return {"ok": True, "notice": notice}
 
+    def _window_title(self, role):
+        # AppKit populates the Window menu from each native window's title.
+        return f"{APP_DISPLAY_NAME} · {self._menu_words.get(role, role)}"
+
     def open_players_view(self, scene_id: str, document: str = "composition") -> dict:
         """Open a scene's players' view (its fog of war) in a second window.
 
@@ -506,7 +518,7 @@ class DesktopApi:
         try:
             self._window_opener(
                 f"{self._session.url}/scene-player.html?scene={scene_id}&document={document}",
-                f"{APP_DISPLAY_NAME} · players' view")
+                self._window_title("Scene · Players"))
             return {"ok": True}
         except BaseException as exc:
             logging.getLogger(LOGGER_NAME).exception("Could not open the players' view")
@@ -633,7 +645,7 @@ class DesktopApi:
         if floor is not None: params['floor'] = floor
         query = urlencode(params)
         url = f'{self._session.url}/tabletop.html?{query}'
-        title = f"{APP_DISPLAY_NAME} · {'tabletop players' if players else 'Tabletop'}"
+        title = self._window_title("Tabletop · Players" if players else "Tabletop · GM")
         try:
             if self._window_opener is _open_window:
                 import webview

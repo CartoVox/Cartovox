@@ -34,7 +34,12 @@ def test_layer_zip_opens_the_page_on_files(atlas_page):
     expect(dialog.locator('[data-layer-preset="files"]')).to_have_attribute("aria-pressed", "true")
     expect(dialog.locator('input[name="layer"][value="heightmap"]')).to_be_checked()
     expect(dialog.locator("#import-export-why-layers")).to_be_visible()
+    expect(dialog.locator('[data-import-target="btn-import-project"]')).to_be_hidden()
+    dialog.locator('[data-transfer="import"]').click()
     expect(dialog.locator('[data-import-target="btn-import-project"]')).to_be_visible()
+    expect(dialog.locator("#export-layers-download")).to_be_hidden()
+    dialog.locator('[data-transfer="export"]').click()
+    expect(dialog.locator('input[name="layer"][value="heightmap"]')).to_be_checked()
     dialog.locator('[data-layer-preset="tabletop"]').click()
     expect(dialog.locator('input[name="layer"][value="heightmap"]')).not_to_be_checked()
     expect(dialog.locator('input[name="layer"][value="land"]')).to_be_checked()
@@ -80,6 +85,7 @@ def test_writing_manuscript_atlas_seasonal_arms_and_recipe_open_pre_ticked(atlas
     page.locator("#btn-open-import-export-manuscript").click()
     dialog = _expect_open(page, ["manuscript"])
     expect(dialog.locator("#import-export-why-book")).to_be_visible()
+    dialog.locator('[data-transfer="import"]').click()
     expect(dialog.locator('[data-import-target="manuscript-import-book"]')).to_be_visible()
     dialog.locator("#export-layers-close").click()
 
@@ -101,6 +107,8 @@ def test_writing_manuscript_atlas_seasonal_arms_and_recipe_open_pre_ticked(atlas
     dialog.locator("#export-layers-close").click()
 
     atlas_page.open_workspace("create", "explorer")
+    if page.locator("#create-start").is_visible():
+        page.locator("#create-start-skip").click()
     page.locator("#brief-tab-advanced").click()
     recipes = page.locator('#settings-group-nav [data-settings-group-link="recipes"]')
     if recipes.is_visible():
@@ -118,6 +126,7 @@ def test_picture_import_from_world_opens_the_selected_realm_designer(atlas_page)
         atlas_page.open_workspace("world", "atlas")
         page.locator("#btn-open-import-export-atlas").click()
         dialog = page.locator("#import-export-page")
+        dialog.locator('[data-transfer="import"]').click()
         dialog.locator(f'[data-import-target="btn-open-{door}"]').click()
         expect(dialog).to_be_hidden()
         expect(page.locator("#tab-dossier")).to_have_class(re.compile(r"\bactive\b"))
@@ -149,8 +158,9 @@ def test_import_page_opens_the_lexicon_and_book_import_from_world(atlas_page):
     for kind in ("lexicon", "manuscript"):
         atlas_page.open_workspace("world", "atlas")
         page.locator("#btn-open-import-export-atlas").click()
-        row = page.locator("#import-export-page .import-export-kind").filter(
-            has=page.locator(f'[data-kind="{kind}"]'))
+        dialog = page.locator("#import-export-page")
+        dialog.locator('[data-transfer="import"]').click()
+        row = dialog.locator(f'[data-import-kind="{kind}"]')
         if kind == "lexicon":
             row.get_by_role("button").click()
             expect(page.locator("#tab-dossier")).to_be_visible()
@@ -220,7 +230,8 @@ def test_file_imports_show_their_status_and_retry_controls_from_world(atlas_page
         atlas_page.open_workspace("world", "atlas")
         page.locator("#btn-open-import-export-atlas").click()
         dialog = page.locator("#import-export-page")
-        row = dialog.locator(".import-export-kind").filter(has=page.locator(f'[data-kind="{kind}"]'))
+        dialog.locator('[data-transfer="import"]').click()
+        row = dialog.locator(f'[data-import-kind="{kind}"]')
         with page.expect_file_chooser() as chooser:
             row.get_by_role("button").click()
         if kind == "recipe":

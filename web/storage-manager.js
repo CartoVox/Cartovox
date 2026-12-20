@@ -115,6 +115,9 @@
         host.appendChild(line);
       });
       const disk = report.disk || {};
+      const measured = element('storage-measured');
+      if (measured) measured.textContent = t('Measured {time}', {
+        time: new Date().toLocaleString(doc.documentElement?.lang || undefined) });
       const total = element('storage-library-total');
       if (total) {
         total.textContent = t('Library: {size}', { size: formatBytes(report.library_bytes, formatting) })

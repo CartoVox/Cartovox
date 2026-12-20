@@ -27,6 +27,9 @@ def test_pdf_plan_options_progress_and_download_form_one_flow(atlas_page,
     expect(page.locator('#atlas-pdf-limitations')).to_contain_text('sRGB')
     expect(page.locator('#btn-atlas-pdf-export')).to_be_enabled()
 
+    preview = page.locator('#atlas-pdf-example-image')
+    expect(preview).to_be_visible()
+    preview.evaluate('image => image.decode()')
     page.locator('#atlas-pdf-page').select_option('a3')
     expect(page.locator('#atlas-pdf-plan-title')).to_contain_text('A3')
     page.locator('#atlas-pdf-labels').select_option('unlabelled')
@@ -34,6 +37,8 @@ def test_pdf_plan_options_progress_and_download_form_one_flow(atlas_page,
         'without labels')
     expect(page.locator('#btn-atlas-pdf-export')).to_be_enabled()
 
+    assert 'unlabelled' in preview.get_attribute('src')
+    preview.evaluate('image => image.decode()')
     with page.expect_download(timeout=30_000) as download:
         page.locator('#btn-atlas-pdf-export').click()
     target = Path(tmp_path) / download.value.suggested_filename

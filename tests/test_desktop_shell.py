@@ -340,3 +340,42 @@ def test_ctrl_or_cmd_plus_minus_and_zero_zoom_the_page_and_the_palette_lists_the
     assert result["rows"] == [["zoom:in", "View", "Zoom In", "Ctrl++"],
                               ["zoom:out", "View", "Zoom Out", "Ctrl+−"],
                               ["zoom:reset", "View", "Actual Size", "Ctrl+0"]]
+
+
+def test_menu_tracks_open_world_tutorial_and_editor_without_renaming_authored_worlds():
+    entries = {row["action"]: row for _, entries in app_menu.MENU for row in entries if row}
+    for action, flag in (("page:menu:backup", "world"), ("page:menu:export", "world"),
+                         ("page:act:tutorial-resume", "tutorial")):
+        assert app_menu.contextual_item(entries[action], {}) is None
+        assert app_menu.contextual_item(entries[action], {flag: True}) == entries[action]
+    undo = entries["sel:undo:"]
+    assert app_menu.contextual_item(undo, {}) == undo
+    assert app_menu.contextual_item(undo, {"edit": "drawing"})["action"] == "page:menu:drawing:undo"
+    assert app_menu.contextual_item(entries["sel:redo:"], {"edit": "canvas"}) is None
+    assert app_menu.contextual_item(undo, {"edit": "terrain"})["label"] == "Undo terrain edit"
+    recent = [{"id": "a", "name": "North"}, {"id": "b", "name": "North"}]
+    assert app_menu.clean_recent(recent) == [
+        {"id": "a", "name": "North — a"}, {"id": "b", "name": "North — b"}]
+    assert recent[0]["name"] == "North"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_native_undo_rechecks_focus_before_dispatch():
+    result = _node("""
+      const clicks = [];
+      const doc = {
+        getElementById(id) {
+          if (id === 'btn-undo-edit') return {getClientRects: () => [1], click: () => clicks.push(id)};
+        },
+      };
+      const app = shell.create({ document: doc, window: {} });
+      doc.activeElement = {isContentEditable: true};
+      app.run('menu:terrain:undo');
+      doc.activeElement = {matches: () => true};
+      app.run('menu:terrain:undo');
+      doc.activeElement = null;
+      app.run('menu:drawing:undo');
+      app.run('menu:terrain:undo');
+      return clicks;
+    """)
+    assert result == ["btn-undo-edit"]

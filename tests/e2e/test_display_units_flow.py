@@ -56,6 +56,7 @@ def test_display_units_follow_settings_across_world_continent_region_and_weather
     expect(legend).to_contain_text("°C")
 
     page.locator("#app-settings-launcher").click()
+    page.locator('[data-settings-section="performance"]').click()
     page.locator('label:has(input[name="unit-system"][value="imperial"])').click()
     page.locator("[data-app-settings-close]").click()
     expect(page.locator("html")).to_have_attribute("data-unit-system", "imperial")

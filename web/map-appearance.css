@@ -600,3 +600,37 @@
 .near-visible .btn span:first-child { overflow-wrap: anywhere; white-space: normal; }
 .near-visible .btn span:last-child { text-align: end; }
 }
+
+@layer components {
+  .transfer-modes { display: flex; gap: var(--space-2); }
+  #transfer-import:not([hidden]), #transfer-export:not([hidden]) {
+    display: grid;
+    gap: var(--space-3);
+  }
+  #transfer-import .import-export-kind {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    padding-block: var(--space-2);
+    border-block-end: 1px solid var(--line);
+  }
+}
+
+@layer components {
+  #atlas-pdf-example:not([hidden]) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin: 0;
+  }
+  #atlas-pdf-example img {
+    width: 120px;
+    padding: var(--space-2);
+    background: white;
+    object-fit: contain;
+    border: 1px solid var(--line-strong);
+  }
+  #atlas-pdf-example figcaption { flex: 1 1 180px; min-width: 0; }
+  #atlas-pdf-example select { display: block; width: 100%; }
+  #globe-gores-seams { width: 100%; height: auto; color: var(--accent); }
+}

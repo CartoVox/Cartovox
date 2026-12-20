@@ -56,6 +56,8 @@
       const index = releases.findIndex(note => note.version === select.value);
       const note = releases[index];
       article.hidden = !note;
+      const tour = doc.getElementById('release-notes-tour');
+      if (tour) tour.hidden = note?.status !== 'current';
       older.disabled = index < 0 || index >= releases.length - 1;
       newer.disabled = index <= 0;
       if (!note) return;

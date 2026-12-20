@@ -148,6 +148,19 @@
         .filter(Boolean).join(' · ');
       return detail ? `${title} (${detail})` : title;
     }
+    const editButtons = {
+      canvas: ['world-canvas-undo'],
+      drawing: ['history-undo', 'history-redo'],
+      terrain: ['btn-undo-edit', 'btn-redo-edit'],
+    };
+    function editor() {
+      const focus = doc.activeElement;
+      if (focus?.isContentEditable || focus?.matches?.('input, textarea, select')) return '';
+      return Object.keys(editButtons).find(key => {
+        const button = doc.getElementById(editButtons[key][0]);
+        return button?.getClientRects?.().length && !button.closest?.('[inert]');
+      }) || '';
+    }
     function sync() {
       const state = appState();
       const id = state.activeWorldId || null;
@@ -157,6 +170,7 @@
         work: currentWork(),
         recent: recentWorlds(state.savedWorlds),
         labels: menuWords(),
+        menu_context: { edit: editor(), tutorial: doc.querySelector?.('[data-resume-tutorial]')?.hidden === false },
         language: doc.documentElement?.lang,
       };
       const signature = JSON.stringify(payload);
@@ -168,6 +182,16 @@
     /* --- what the menu bar asks for --------------------------------------- */
     function run(action) {
       const id = String(action || '');
+      if (id === 'menu:start') return doc.getElementById('rail-start')?.click();
+      if (id === 'menu:backup' || id === 'menu:export') {
+        if (!appState().activeWorldId) return;
+        return doc.getElementById(id === 'menu:backup' ? 'btn-dl-project-backup' : 'btn-dl-layer-zip')?.click();
+      }
+      const edit = /^menu:(canvas|drawing|terrain):(undo|redo)$/.exec(id);
+      if (edit) {
+        if (editor() !== edit[1]) return;
+        return doc.getElementById(editButtons[edit[1]][Number(edit[2] === 'redo')])?.click();
+      }
       if (id === 'menu:settings') return doc.getElementById('app-settings-launcher')?.click();
       if (id === 'menu:check-updates') return checkUpdates();
       if (id === 'menu:new-world') {
@@ -582,7 +606,10 @@
       const ready = state.phase === 'ready';
       const offer = state.version && ['offer', 'error'].includes(state.phase);
       const busy = ['waiting', 'checking', 'downloading', 'saving', 'closing'].includes(state.phase);
-      const words = [state.version ? updateTitle(state.version) : '', updateWords(state)].filter(Boolean).join(' ');
+      const checked = state.checked_at ? fill(t('Last checked {time}'), {
+        time: new Date(state.checked_at * 1000).toLocaleString(doc.documentElement?.lang || undefined),
+      }) : t('No checks yet');
+      const words = [state.version ? updateTitle(state.version) : '', updateWords(state), checked].filter(Boolean).join(' ');
       if (status.textContent !== words) status.textContent = words;
       box.querySelector('#desktop-updates-automatic').checked = state.automatic;
       const progress = box.querySelector('#desktop-updates-progress');
@@ -977,12 +1004,14 @@
       win.addEventListener('keydown', onZoomKey, true);
       call('zoom_page', 'restore');
       sync();
+      if (english.length) doc.addEventListener?.('focusin', sync);
       syncTimer = win.setInterval(sync, SYNC_MS);
       await importOpened();
       await offerDisplayNotice();
       await offerRecovery();
     }
     function dispose() {
+      doc.removeEventListener?.('focusin', sync);
       win.removeEventListener('cartovox:download-saved', onSaved);
       win.removeEventListener('atlas:settings-mounted', mountSettings);
       win.removeEventListener('atlas:interface-language-changed', onUpdateState);

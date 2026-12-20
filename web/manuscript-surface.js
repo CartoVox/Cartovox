@@ -1519,6 +1519,8 @@
       const selection = editorView.state.selection;
       insertTarget = { kind, existing, path, world: view.worldId, chapter: view.chapter.chapter,
         book: view.bookId, from: selection.from, to: selection.to };
+      const target = el('insert-chapter');
+      if (target) target.textContent = view.chapter.title || view.chapter.chapter;
       el('manuscript-insert-title').textContent = kind === 'figure' ? t('Map and caption') : t('Insert or edit link');
       el('manuscript-figure-fields').hidden = kind !== 'figure';
       el('manuscript-link-fields').hidden = kind !== 'link';

@@ -17,6 +17,7 @@ def test_destructive_settings_reset_uses_the_atlas_confirmation(atlas_page):
     page.locator("#app-settings-launcher").click()
     settings = page.locator("#app-settings")
     settings.wait_for(state="visible")
+    page.locator('[data-settings-section="data"]').click()
     settings.locator("[data-settings-reset-all]").scroll_into_view_if_needed()
     settings.locator("[data-settings-reset-all]").click()
 

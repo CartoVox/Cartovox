@@ -239,3 +239,15 @@
     border-color: var(--accent);
   }
 }
+
+@layer components {
+  #whats-new-return {
+    position: fixed;
+    inset-block-end: var(--space-3);
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+    display: flex;
+    gap: var(--space-2);
+  }
+}

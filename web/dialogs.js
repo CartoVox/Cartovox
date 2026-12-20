@@ -289,9 +289,9 @@ function setupTextInputModal() {
   return controller;
 }
 
-function requestConfirmation({ title, description, confirmLabel = 'Continue',
+function requestConfirmation({ title, description, confirmLabel = title || 'Confirm',
                               eyebrow = 'Confirm', alternativeLabel = '', content = null,
-                              wide = false, actionHelp = null, focusCancel = false,
+                              wide = false, actionHelp = null, focusCancel = true,
                               separateAlternative = false }) {
   // The app styles every other surface itself; these were the last native
   // dialogs. A native confirm() also cannot be styled, cannot carry the
@@ -337,7 +337,7 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   liftOverNativeDialog(opener);
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
-  const cancel = focusCancel && elements.textInputModal.querySelector('.modal-foot [data-cancel-text-input]');
+  const cancel = focusCancel && elements.textInputModal.querySelector?.('.modal-foot [data-cancel-text-input]');
   focusWhenShown(cancel || elements.textInputSubmit);
   return new Promise(resolve => {
     textInputResolver = value => {

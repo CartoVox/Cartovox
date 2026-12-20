@@ -928,11 +928,12 @@
     ];
 
     const OWNS = {
-      appearance: { appearance: ['theme', 'density', 'units', 'language', 'ringworldLoop'] },
-      accessibility: { appearance: ['textScale', 'motion'] },
+      appearance: { appearance: ['theme', 'density', 'language'] },
+      accessibility: { appearance: ['textScale', 'motion', 'explanations'], workspace: ['sounds'] },
       workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
-                               'surface', 'candidateResultsFolded', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
-      performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail', 'gpuMap', 'frameRate', 'panSmoothing'] },
+                               'surface', 'candidateResultsFolded', 'focus', 'titleScreen', 'titleSounds'] },
+      editing: { workspace: ['undoDepth', 'writingSave'] },
+      performance: { appearance: ['units', 'ringworldLoop'], workspace: ['mapDetail', 'gpuMap', 'frameRate', 'panSmoothing'] },
       // Your defaults (M3). Create's own record is reset by the surface,
       // through the controls Create owns.
       defaults: { defaults: Object.keys(DEFAULT_GROUPS) },
@@ -944,7 +945,7 @@
       const groups = new Set();
       const baseline = defaults();
       const labels = { appearance: 'Appearance', accessibility: 'Accessibility',
-        workspace: 'Workspace & layout', performance: 'Performance', defaults: 'Your defaults' };
+        workspace: 'Workspace & layout', performance: 'Performance', editing: 'Editing & recovery', defaults: 'Your defaults' };
       for (const [name, sections] of Object.entries(OWNS)) {
         for (const [section, fields] of Object.entries(sections)) {
           if (fields.some(field => current[section][field] !== baseline[section][field])) {

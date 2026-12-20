@@ -40,6 +40,8 @@ import sys
 import threading
 from typing import Callable, Iterable, Optional
 
+from desktop.version import APP_VERSION
+
 LOGGER_NAME = "cartovox.desktop"
 SEPARATOR = None
 RECENT = "recent"
@@ -58,6 +60,7 @@ MENU = (
     ("CartoVox", (
         item("About CartoVox", "shell:about"),
         SEPARATOR,
+        item("Start screen", "page:menu:start"),
         item("Settings…", "page:menu:settings", ","),
         SEPARATOR,
         item("Services", "services"),
@@ -77,6 +80,8 @@ MENU = (
         item("Draw a World", "page:act:draw"),
         item("Import Project Backup…", "shell:open-project"),
         SEPARATOR,
+        item("Back up world", "page:menu:backup"),
+        item("Export…", "page:menu:export"),
         item("Show Worlds Folder", "shell:worlds-folder"),
         SEPARATOR,
         item("Close Window", "sel:performClose:", "w"),
@@ -92,17 +97,18 @@ MENU = (
     )),
     ("View", (
         item("Command Palette…", "page:menu:palette", "k"),
-        item("Start Screen", "page:act:start-screen", "h", "cmd+shift"),
+        item("Start screen", "page:act:start-screen", "h", "cmd+shift"),
         SEPARATOR,
         item("Create", "page:menu:workspace:create", "1"),
         item("World", "page:menu:workspace:world", "2"),
         item("Write", "page:menu:workspace:write", "3"),
         item("Library", "page:menu:workspace:home", "4"),
+        item("Discover", "page:menu:workspace:discover"),
         item("Make", "page:menu:workspace:make", "5"),
         SEPARATOR,
-        item("Zoom In", "shell:zoom-in", "="),
-        item("Zoom Out", "shell:zoom-out", "-"),
-        item("Actual Size", "shell:zoom-reset", "0"),
+        item("Interface zoom in", "shell:zoom-in", "="),
+        item("Interface zoom out", "shell:zoom-out", "-"),
+        item("Interface zoom 100%", "shell:zoom-reset", "0"),
         SEPARATOR,
         item("Enter Full Screen", "sel:toggleFullScreen:", "f", "cmd+ctrl"),
     )),
@@ -117,7 +123,7 @@ MENU = (
         item("Take the Tool Tour", "page:act:tour"),
         item("Your First World in Ten Minutes", "page:act:tutorial"),
         item("Resume the Tutorial", "page:act:tutorial-resume"),
-        item("What’s New in CartoVox 1.3", "page:act:whats-new"),
+        item("What’s new in CartoVox {version}", "page:act:whats-new"),
         item("Keyboard Shortcuts", "page:act:keys"),
         SEPARATOR,
         item("Check for updates", "page:menu:check-updates"),
@@ -133,9 +139,36 @@ ZOOM_STEPS = (0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0)
 ZOOM_ACTIONS = {"shell:zoom-in": 1, "shell:zoom-out": -1, "shell:zoom-reset": 0}
 
 
+EDIT_LABELS = {
+    "terrain": ("Undo terrain edit", "Redo terrain edit"),
+    "drawing": ("Undo drawing edit", "Redo drawing edit"),
+    "canvas": ("Undo stroke",),
+}
+
+
+def contextual_item(entry, state):
+    """Only send a keystroke to the page when a specific editor owns it."""
+    if entry is None:
+        return None
+    action = entry["action"]
+    if action in ("page:menu:backup", "page:menu:export") and not state.get("world"):
+        return None
+    if action == "page:act:tutorial-resume" and not state.get("tutorial"):
+        return None
+    target = state.get("edit")
+    if target in EDIT_LABELS and action in ("sel:undo:", "sel:redo:"):
+        index = int(action == "sel:redo:")
+        if index >= len(EDIT_LABELS[target]):
+            return None
+        return {**entry, "label": EDIT_LABELS[target][index],
+                "action": f"page:menu:{target}:{action[4:-1]}"}
+    return entry
+
+
 def labels() -> list[str]:
     """Every English label in the bar, for the page to translate."""
-    found = []
+    found = ["Scene · Players", "Tabletop · Players", "Tabletop · GM"]
+    found.extend(label for pair in EDIT_LABELS.values() for label in pair)
     for title, items in MENU:
         found.append(title)
         found.extend(entry["label"] for entry in items if entry)
@@ -162,6 +195,10 @@ def clean_recent(recent: Iterable) -> list[dict]:
         rows.append({"id": world_id, "name": name})
         if len(rows) == MAX_RECENT:
             break
+    names = [row["name"].casefold() for row in rows]
+    for row in rows:
+        if names.count(row["name"].casefold()) > 1:
+            row["name"] += " — " + row["id"]
     return rows
 
 
@@ -194,16 +231,20 @@ class MacMenuBar:
         self._updates = updates
         self._labels: dict[str, str] = {}
         self._recent: list[dict] = []
+        self._context = {}
         self._target = None
         self._signature = None
 
-    def update(self, labels_: Optional[dict] = None, recent: Optional[list] = None) -> None:
+    def update(self, labels_: Optional[dict] = None, recent: Optional[list] = None,
+               context: Optional[dict] = None) -> None:
         """Rebuild with new translations or recent worlds, if either changed."""
         if labels_ is not None:
             self._labels = clean_labels(labels_)
         if recent is not None:
             self._recent = clean_recent(recent)
-        signature = (tuple(sorted(self._labels.items())),
+        if context is not None:
+            self._context = context
+        signature = (tuple(sorted(self._context.items())), tuple(sorted(self._labels.items())),
                      tuple((row["id"], row["name"]) for row in self._recent))
         if signature == self._signature:
             return
@@ -242,7 +283,9 @@ class MacMenuBar:
                 holder.setSubmenu_(menu)
                 bar.addItem_(holder)
                 for entry in items:
-                    self._add(AppKit, app, menu, entry)
+                    selected = contextual_item(entry, self._context)
+                    if entry is None or selected:
+                        self._add(AppKit, app, menu, selected)
                 if title == "Window":
                     app.setWindowsMenu_(menu)
                 elif title == "Help":
@@ -255,7 +298,9 @@ class MacMenuBar:
         if entry is SEPARATOR:
             menu.addItem_(AppKit.NSMenuItem.separatorItem())
             return
-        title, action = self._text(entry["label"]), entry["action"]
+        action = entry["action"]
+        title = (entry["label"] if action.startswith("page:world:") else
+                 self._text(entry["label"]).replace("{version}", APP_VERSION))
         if action == "page:menu:check-updates" and not self._updates:
             return
         if action == "services":

@@ -1060,7 +1060,12 @@
       const clock = log.hours.some(Boolean)
         ? t('Most words are written at {hour}:00', { hour: busiest })
         : t('The clock fills in as you write');
-      setHtml(body, `<p class="ms-session-line" role="status">${escapeHtml(sitting)} · ${escapeHtml(streak)}</p>
+      const goal = goals();
+      const progress = goal.daily_words ? t('{done} of {goal} words today', {
+        done: deviceNumber(Number(goal.log?.[today()] || 0) + view.todayWritten),
+        goal: deviceNumber(goal.daily_words),
+      }) : '';
+      setHtml(body, `${progress ? '<strong>' + escapeHtml(progress) + '</strong>' : ''}<p class="ms-session-line" role="status">${escapeHtml(sitting)} · ${escapeHtml(streak)}</p>
         <h4>${escapeHtml(t('Words per day, by book'))}</h4>
         <div class="ms-session-table"><table><thead><tr><th scope="col">${escapeHtml(t('Day'))}</th>${heads}<th scope="col">${escapeHtml(t('Total'))}</th></tr></thead><tbody>${rows}</tbody></table></div>
         <h4>${escapeHtml(t('Time of day'))}</h4>
@@ -1395,14 +1400,26 @@
       const dialog = el(ids.shortcutsDialog);
       const body = dialog?.querySelector?.('[data-shortcuts]');
       // Built after the page's translation pass, so each line is translated here.
-      if (body) body.innerHTML = SHORTCUTS.map(([keys, what]) => `<tr><td><kbd>${escapeHtml(keys)}</kbd></td><td>${escapeHtml(t(what))}</td></tr>`).join('');
+      if (!body) return;
+      const term = (el('shortcut-query')?.value || '').trim().toLocaleLowerCase();
+      const groups = [['Binder', [9]], ['Text', [0, 1, 3, 6, 7, 8, 12, 13, 14]], ['Panels', [2, 4, 5, 10, 11]]];
+      body.innerHTML = groups.map(([name, indexes]) => {
+        const heading = t(name);
+        const rows = indexes.map(index => SHORTCUTS[index]).filter(([keys, what]) =>
+          [heading, keys, t(what)].some(word => word.toLocaleLowerCase().includes(term)));
+        return !rows.length ? '' : `<tr><th colspan="2">${escapeHtml(heading)}</th></tr>`
+          + rows.map(([keys, what]) => `<tr><td><kbd>${escapeHtml(keys)}</kbd></td><td>${escapeHtml(t(what))}</td></tr>`).join('');
+      }).join('') || `<tr><td>${escapeHtml(t('No results'))}</td></tr>`;
     }
 
     function openShortcuts() {
       const dialog = el(ids.shortcutsDialog);
       if (!dialog?.showModal) return false;
+      const query = el('shortcut-query');
+      if (query) query.value = '';
       renderShortcuts();
       dialog.showModal();
+      query?.focus?.();
       return true;
     }
 
@@ -1572,6 +1589,8 @@
       listen(el(ids.bookDeadline), 'change', event => { setBookGoal({ deadline: event?.target?.value }); });
       listen(el(ids.bookDays), 'change', onWritingDay);
       listen(el(ids.shortcutsOpen), 'click', () => { openShortcuts(); });
+      listen(el('shortcut-query'), 'input', renderShortcuts);
+      listen(el(ids.shortcutsDialog), 'close', () => editor.surface?.focus?.());
       listen(el(ids.shortcutsClose), 'click', () => { el(ids.shortcutsDialog)?.close?.(); });
       listen(document, 'keydown', onShortcut);
     }

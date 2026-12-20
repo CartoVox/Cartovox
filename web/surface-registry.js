@@ -240,7 +240,7 @@
     // App settings pages (web/app-settings.html).
     for (const [key, label, extra = {}] of [['appearance', 'Appearance'],
       ['workspace', 'Workspace & layout'], ['customise', 'Customise'], ['accessibility', 'Accessibility'], ['creation', 'Creation defaults'],
-      ['performance', 'Performance'], ['data', 'Data & privacy'],
+      ['performance', 'Performance'], ['editing', 'Editing & recovery'], ['data', 'Data & privacy'],
       ['updates', 'Updates & support'], ['releases', 'Release notes'],
       ['desktop-support', 'Desktop support', { element: 'desktop-support', needs: ['desktop'] }]]) {
       add('setting', key, null, label, { element: `settings-panel-${key}`, ...extra });

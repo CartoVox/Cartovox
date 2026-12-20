@@ -123,7 +123,25 @@
       return holder;
     }
 
-    let opened = new Set(['view', 'tool']);
+    const search = doc.getElementById('customise-search');
+    const fold = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+    function filter() {
+      const query = fold(search.value.trim());
+      let hits = 0;
+      for (const row of body.querySelectorAll('li')) {
+        row.hidden = !fold(row.dataset.words).includes(query);
+        if (!row.hidden) hits++;
+      }
+      if (note) note.textContent = hits ? '' : t('No setting matches.');
+    }
+    search.addEventListener('input', filter);
+
+    function location(row) {
+      const path = [];
+      for (let item = row; item; item = registry.get(item.parent)) path.unshift(t(item.label));
+      if (row.kind === 'setting') path.unshift(t('App settings'));
+      return path.join(' → ');
+    }
     function render() {
       const preferences = controller.get().workspace;
       const profile = normalise(preferences.customise);
@@ -144,39 +162,36 @@
       const rows = settings ? registry.ofKind('setting')
         : registry.ENTRIES.filter(row => row.kind !== 'workspace' && workspaceOf(row) === selected);
       if (selected === 'world') rows.push(...mapRows(maps()));
-      const seen = new Set();
-      const sections = [];
+      const section = el('div');
+      section.className = 'customise-group';
+      const list = el('ul');
       for (const row of rows) {
-        const kind = row.kind === 'map' ? 'maps' : row.kind;
-        if (seen.has(kind)) continue;
-        seen.add(kind);
-        const section = el('details');
-        section.className = 'customise-group';
-        section.dataset.customiseGroup = kind;
-        section.open = opened.has(kind);
-        section.append(el('summary', t(groups[kind])));
-        const list = el('ul');
-        for (const child of rows.filter(item => (item.kind === 'map' ? 'maps' : item.kind) === kind)) {
-          if (child.kind === 'maps') continue;
-          const line = el('li');
-          const name = el('span', t(child.label));
-          const controls = el('div');
-          controls.className = 'customise-row-controls';
-          if (canHide(child)) controls.append(checkbox(child, 'show', !hidden(child, preferences.surface, profile)));
-          if (canPin(child)) controls.append(checkbox(child, 'pin', profile.pins.includes(child.id)));
-          line.append(name, controls);
-          list.append(line);
-        }
-        if (!list.children.length && kind === 'maps') {
-          section.append(el('p', t('Open a world to customise its map list.')));
-        } else section.append(list);
-        sections.push(section);
+        if (row.kind === 'maps') continue;
+        const line = el('li');
+        const info = el('div');
+        const state = t(hidden(row, preferences.surface, profile) ? 'Hidden' : 'Visible');
+        const path = location(row);
+        line.dataset.words = [path, t(groups[row.kind]), state].join(' ');
+        info.append(el('strong', t(row.label)), el('small', t(groups[row.kind]) + ' · ' + state));
+        const where = el('details');
+        where.append(el('summary', t('Show where this lives')), el('p', path));
+        info.append(where);
+        const controls = el('div');
+        controls.className = 'customise-row-controls';
+        if (canHide(row)) controls.append(checkbox(row, 'show', !hidden(row, preferences.surface, profile)));
+        if (canPin(row)) controls.append(checkbox(row, 'pin', profile.pins.includes(row.id)));
+        line.append(info, controls);
+        list.append(line);
       }
-      body.replaceChildren(...sections);
+      section.append(list);
+      if (selected === 'world' && !rows.some(row => row.kind === 'map')) {
+        section.append(el('p', t('Open a world to customise its map list.')));
+      }
+      body.replaceChildren(section);
+      filter();
     }
 
     function save(profile, updates = {}) {
-      opened = new Set([...body.querySelectorAll('details[open]')].map(node => node.dataset.customiseGroup));
       const active = doc.activeElement;
       const activeId = active?.dataset.customisePin || active?.dataset.customiseShow;
       const key = active?.dataset.customisePin ? 'pin' : 'show';
@@ -190,7 +205,7 @@
     panel.addEventListener('change', event => {
       const input = event.target;
       if (input === scope) {
-        opened = new Set(['view', 'tool', 'setting']);
+        search.value = '';
         render();
         return;
       }
@@ -208,6 +223,17 @@
       save(profile);
     });
     panel.addEventListener('click', event => {
+      if (event.target.closest('[data-reset-workspace]')) {
+        const profile = normalise(controller.get().workspace.customise);
+        const belongs = id => scope.value === 'settings'
+          ? entry(id)?.kind === 'setting' : workspaceOf(entry(id)) === scope.value;
+        for (const id of Object.keys(profile.visibility)) if (belongs(id)) delete profile.visibility[id];
+        profile.pins = profile.pins.filter(id => !belongs(id));
+        delete profile.firstViews[scope.value];
+        search.value = '';
+        save(profile);
+        return;
+      }
       const button = event.target.closest('[data-customise-preset], [data-customise-reset]');
       if (!button) return;
       const value = button.hasAttribute('data-customise-reset') ? 'everything' : preset.value;

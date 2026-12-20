@@ -382,6 +382,16 @@
 
     /* --- the lightbox ---------------------------------------------------- */
 
+    function zoomImage() {
+      const image = el('gallery-lightbox-img');
+      if (!image?.style) return;
+      const zoom = Number(el('gallery-zoom')?.value || 1);
+      image.style.maxWidth = zoom === 1 ? '' : 'none';
+      image.style.maxHeight = zoom === 1 ? '' : 'none';
+      image.style.width = zoom === 1 ? '' : zoom * 100 + '%';
+      image.parentElement?.scrollTo?.(0, 0);
+    }
+
     function openLightbox(index) {
       const item = visible[Number(index)];
       const dialog = el('gallery-lightbox');
@@ -391,6 +401,8 @@
       const title = el('gallery-lightbox-title');
       const meta = el('gallery-lightbox-meta');
       const full = el('gallery-lightbox-full');
+      if (el('gallery-zoom')) el('gallery-zoom').value = '1';
+      zoomImage();
       if (image) {
         // The 720-wide preview, not the 4800-wide sheet: the lightbox is a
         // look, and the Atlas tab and the Original link are the real thing.
@@ -473,6 +485,14 @@
       listen(el('btn-gallery-open-atlas'), 'click', () => { openInAtlas(); });
       listen(el('btn-gallery-open-world'), 'click', () => { openWorldMap(); });
       listen(el('btn-gallery-close'), 'click', () => { closeLightbox(); });
+      listen(el('gallery-zoom'), 'change', zoomImage);
+      listen(el('gallery-lightbox'), 'keydown', event => {
+        if (event.target === el('gallery-zoom') || !current) return;
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        openLightbox((visible.indexOf(current) + step + visible.length) % visible.length);
+      });
       listen(el('gallery-lightbox'), 'close', () => { current = null; });
       return controller;
     }

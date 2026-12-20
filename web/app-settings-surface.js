@@ -69,9 +69,10 @@
       const cost = doc.getElementById('settings-generation-cost');
       const atlas = doc.getElementById('header-atlas');
       if (cost) {
-        cost.textContent = atlas && atlas.checked
+        const estimate = doc.getElementById('create-build-time')?.textContent.trim();
+        cost.textContent = estimate || (atlas && atlas.checked
           ? t('The atlas is the slowest stage: often 20+ minutes.')
-          : t('Plates can be added later without re-simulating.');
+          : t('Plates can be added later without re-simulating.'));
       }
     }
 
@@ -175,7 +176,8 @@
       loadAppInfo();
     });
     context.addEventListener?.('atlas:interface-language-changed', () => {
-      syncRenderer();
+      if (isOpen()) syncControls();
+      else syncRenderer();
       if (appInfo) renderAbout();
     });
 
@@ -562,7 +564,7 @@
     /* The in-app picker: one popover for whichever token's swatch was
        pressed. Sliders, presets and its hex field all write through
        applyDraftColour, so the preview and the row stay in step. */
-    let pickerKey = null;
+    let pickerKey = null, originalColour;
     function pickerNode() { return doc.getElementById('custom-theme-picker'); }
 
     function openPicker(key, anchor) {
@@ -570,6 +572,7 @@
       const editor = doc.getElementById('custom-theme-editor');
       if (!picker || !editor || !draft || !CUSTOM_THEME_TOKENS.includes(key)) return false;
       pickerKey = key;
+      originalColour = draft.tokens[key];
       const title = doc.getElementById('custom-theme-picker-token');
       if (title) title.textContent = key.replace(/^--/, '');
       const presets = doc.getElementById('custom-theme-picker-presets');
@@ -696,6 +699,55 @@
     }
     context.addEventListener?.('atlas:map-renderer', syncRenderer);
 
+    // Create owns these defaults. Preview the actual fields and compare
+    // with the last saved options before asking Create to persist them.
+    async function copyBrief() {
+      let saved;
+      try { saved = JSON.parse(storage?.getItem('cartovox.generationOptions') || '{}'); }
+      catch (_) { saved = {}; }
+      const preview = doc.createElement('ul');
+      const expected = {};
+      for (const [name, spec] of Object.entries(GENERATION_BINDINGS)) {
+        const source = boundSource(doc, spec);
+        const control = dialog.querySelector(`[name="${name}"]`);
+        if (!control || !source) continue;
+        const key = name.slice(4).replace(/-(.)/g, (_, c) => c.toUpperCase());
+        const label = t(GENERATION_DEFAULTS[name][1]);
+        const display = value => typeof value === 'boolean' ? t(value ? 'On' : 'Off')
+          : [...control.options || []].find(o => o.value === value)?.textContent || value;
+        const next = source.type === 'checkbox' ? source.checked : source.value;
+        expected[key] = next;
+        const before = saved?.[key] ?? GENERATION_DEFAULTS[name][0];
+        const line = doc.createElement('li');
+        line.textContent = label + ' · ' + (before != null && before !== next
+          ? display(before) + ' → ' : '') + display(next);
+        preview.append(line);
+      }
+      const confirm = context.AtlasEditorBridge?.requestConfirmation;
+      if (!await confirm?.({title: 'Copy from current brief', description: t('Applies to new worlds'),
+        content: preview, confirmLabel: 'Apply', focusCancel: true})) return;
+      doc.getElementById('header-atlas')?.dispatchEvent(new context.Event('change', {bubbles:true}));
+      syncGenerationControls();
+      try {
+        const result = JSON.parse(storage.getItem('cartovox.generationOptions'));
+        if (Object.entries(expected).every(([key, value]) => result?.[key] === value)) {
+          say(t('Saved for new generation runs'));
+          return;
+        }
+      } catch (_) { /* local storage can be unavailable */ }
+      say(t('Changes apply here but could not be saved. Check local storage and try again.'));
+    }
+
+    dialog.addEventListener('click', event => {
+      if (event.target.closest('[data-copy-brief]')) copyBrief();
+      const action = event.target.closest('[data-sample-layers], [data-sample-map]');
+      if (!action) return;
+      const on = action.getAttribute('aria-pressed') !== 'true';
+      action.setAttribute('aria-pressed', String(on));
+      action.closest('.settings-specimen').classList.toggle(
+        action.hasAttribute('data-sample-map') ? 'sample-open' : 'sample-lines', on);
+    });
+
     function syncControls() {
       syncRenderer();
       renderMiniatures();
@@ -706,6 +758,12 @@
         if (input) input.checked = true;
       };
       set('app-theme', prefs.appearance.theme);
+      const name = dialog.querySelector(`[data-theme-preview="${controller.resolvedTheme()}"] strong`)?.textContent;
+      const densityName = t(prefs.appearance.density === 'compact' ? 'Compact' : 'Comfortable');
+      dialog.querySelectorAll('[data-sample-name]').forEach(line => {
+        line.textContent = [customThemes.find(item => item.id === appliedCustomId)?.name || name,
+          densityName, Math.round(prefs.appearance.textScale * 100) + '%'].filter(Boolean).join(' · ');
+      });
       const language=doc.getElementById('interface-language');
       if(language) language.value=prefs.appearance.language;
       set('ui-density', prefs.appearance.density);
@@ -716,11 +774,21 @@
       set('unit-system', prefs.appearance.units);
       set('ringworld-loop', prefs.appearance.ringworldLoop ? 'on' : 'off');
       set('explanations', prefs.appearance.explanations);
-      set('startup', prefs.workspace.startup);
+      set('startup', prefs.workspace.titleScreen ? 'start' : prefs.workspace.startup);
+      const startup = dialog.querySelector(`input[name="startup"][value="${prefs.workspace.startup}"]`);
+      doc.getElementById('startup-remembered').textContent =
+        t('Remembered destination: {name}', {name: startup?.nextElementSibling?.textContent || ''});
+      const plan = context.AtlasWorkspaceFocus?.plan(prefs.workspace.focus);
+      const tools = context.AtlasSurfaceRegistry?.ofKind('tool') || [];
+      const visible = tools.filter(tool => !customiseModel.hidden(tool, prefs.workspace.surface, prefs.workspace.customise));
+      const first = plan ? plan.tools.map(key => visible.find(row => row.key === key)).filter(Boolean) : visible;
+      const preview = doc.getElementById('settings-tool-preview');
+      const other = plan && visible.find(row => !plan.tools.includes(row.key));
+      preview.textContent = [t(plan?.heading || 'Tools'), ...first.slice(0, 3).map(row => t(row.label)),
+        ...(other ? [t('Other tools') + ' → ' + t(other.label)] : [])].join(' · ');
       set('remember-tabs', prefs.workspace.rememberWorkspaceTabs ? 'on' : 'off');
       set('surface', prefs.workspace.surface);
       set('workspace-focus', prefs.workspace.focus);
-      set('title-screen', prefs.workspace.titleScreen ? 'on' : 'off');
       set('title-sounds', prefs.workspace.titleSounds ? 'on' : 'off');
       set('sounds', prefs.workspace.sounds ? 'on' : 'off');
       set('undo-depth', prefs.workspace.undoDepth);
@@ -750,7 +818,7 @@
     const find = doc.getElementById('app-settings-find');
     const findCount = doc.getElementById('app-settings-find-count');
     const noMatches = doc.getElementById('app-settings-no-matches');
-    const SEARCHED = ['appearance', 'accessibility', 'workspace', 'customise', 'creation', 'performance', 'data', 'updates'];
+    const SEARCHED = ['appearance', 'accessibility', 'workspace', 'customise', 'creation', 'performance', 'editing', 'data', 'updates'];
     const folded = value => String(value || '').normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
     let shownSection = 'appearance';
@@ -791,7 +859,11 @@
             // A section's own name finds all of it ("accessibility").
             const descriptions = Array.from(field.querySelectorAll('option[data-i18n-attrs~="title"]'),
               option => option.title || option.dataset.tip || '').join(' ');
-            const words = `${heading} ${folded(field.textContent)} ${folded(descriptions)}`;
+            // A sample is a live result. Its changing theme name must
+            // never cause a search for that name to surface Text size.
+            const text = Array.from(field.childNodes).filter(child =>
+              !child.classList?.contains('settings-specimen')).map(child => child.textContent).join(' ');
+            const words = `${heading} ${folded(text)} ${folded(descriptions)}`;
             const hit = terms.every(term => words.includes(term));
             field.classList.toggle('is-find-miss', !hit);
             if (hit && !field.closest('[hidden], .hidden')) matches += 1;
@@ -939,6 +1011,7 @@
         appliedCustomId = null;
         closeDraft();
       }
+      if (event.target.closest('#release-notes-tour')) { close(); return; }
       const section = event.target.closest('[data-settings-section]');
       if (section) { showSection(section.dataset.settingsSection); return; }
       if (event.target.closest('[data-app-settings-close]')) { close(); return; }
@@ -962,10 +1035,11 @@
         syncControls();
         // Not confirmed: it resets the few choices on this page, and says which.
         const RESTORED = {
-          appearance: t('Appearance defaults restored: theme, density and units.'),
+          appearance: t('Appearance') + ' · ' + t('Saved automatically'),
           accessibility: t('Accessibility defaults restored: text size and motion.'),
           workspace: t('Workspace defaults restored: startup destination, title screen, how much to show and remembered sections.'),
-          performance: t('Performance defaults restored: memory, cores, priority, undo steps, saving and map detail. GPU acceleration is unchanged.'),
+          performance: t('Performance') + ' · ' + t('Saved automatically'),
+          editing: t('Editing & recovery') + ' · ' + t('Saved automatically'),
           defaults: t('Your defaults restored: vector maps, map look and new world choices.'),
         };
         // The machine's own settings live with the local server
@@ -1014,7 +1088,16 @@
         doc.querySelector(`[data-theme-token="${pickerKey}"]`)?.click?.();
         return;
       }
-      if (event.target.closest('[data-theme-picker-close]')) {
+      if (pickerKey && event.target.closest('[data-picker-reset]')) {
+        applyDraftColour(pickerKey, baseTokensFor(draft.base)[pickerKey] || originalColour);
+        return;
+      }
+      if (pickerKey && event.target.closest('[data-picker-cancel], [data-theme-picker-close]')) {
+        applyDraftColour(pickerKey, originalColour);
+        closePicker(true);
+        return;
+      }
+      if (event.target.closest('[data-theme-picker-apply]')) {
         closePicker(true);
         return;
       }
@@ -1052,8 +1135,8 @@
         row('Cannot be undone', warning).className = 'settings-reset-warning';
         content.append(t('Export a profile to keep your preferences. It does not include drafts, themes, biomes or diagnostics.'));
         result = await confirm({
-          eyebrow: 'Reset app preferences', title, description, content, wide: true,
-          confirmLabel: 'Reset app settings', alternativeLabel: 'Export profile', separateAlternative: true, focusCancel: true,
+          eyebrow: t('Reset app preferences'), title, description, content, wide: true,
+          confirmLabel: t('Reset app settings'), alternativeLabel: t('Export profile'), separateAlternative: true, focusCancel: true,
         });
       } else {
         result = context.confirm?.([t(title), summary, warning, description].join('\n\n'));
@@ -1206,6 +1289,7 @@
     };
     dialog.addEventListener('keydown', event => {
       if (event.key === 'Escape' && pickerKey) {
+        applyDraftColour(pickerKey, originalColour);
         event.preventDefault();
         event.stopPropagation();
         closePicker(true);
@@ -1276,12 +1360,12 @@
         'ringworld-loop': () => ({ appearance: { ringworldLoop: input.value === 'on' } }),
         'unit-system': () => ({ appearance: { units: input.value } }),
         explanations: () => ({ appearance: { explanations: input.value } }),
-        'startup': () => ({ workspace: { startup: input.value } }),
+        'startup': () => ({ workspace: input.value === 'start'
+          ? {titleScreen: true} : {titleScreen: false, startup: input.value} }),
         'surface': () => ({ workspace: { surface: input.value } }),
         'workspace-focus': () => ({ workspace: { focus: input.value } }),
         'remember-tabs': () => ({
           workspace: { rememberWorkspaceTabs: input.value === 'on' } }),
-        'title-screen': () => ({ workspace: { titleScreen: input.value === 'on' } }),
         'title-sounds': () => ({ workspace: { titleSounds: input.value === 'on' } }),
         'sounds': () => ({ workspace: { sounds: input.value === 'on' } }),
         'undo-depth': () => ({ workspace: { undoDepth: input.value } }),
@@ -1292,7 +1376,7 @@
         'pan-smoothing': () => ({ workspace: { panSmoothing: input.value } }),
       }[input.name];
       if (!changes) return;
-      const applied = controller.set(changes());
+      controller.set(changes());
       // Turning remembering off ignores the saved sections rather than
       // destroying them, so turning it back on restores what was there.
       if (input.name === 'remember-tabs' && input.value === 'off') {
@@ -1300,8 +1384,7 @@
       }
       syncControls();
       say(input.name === 'startup'
-        ? t('CartoVox will open on {destination}', { destination: applied.workspace.startup === 'resume'
-          ? t('the destination you were last using') : input.value })
+        ? t('CartoVox will open on {destination}', { destination: input.nextElementSibling.textContent })
         : t('Saved automatically'));
     });
 
@@ -1350,7 +1433,7 @@
     // The system may resolve differently while the dialog is open.
     context.addEventListener?.(CHANGE_EVENT, () => { if (isOpen()) syncControls(); });
     context.matchMedia?.('(prefers-color-scheme: light)')?.addEventListener?.('change', () => {
-      if (isOpen()) renderMiniatures();
+      if (isOpen()) syncControls();
     });
 
     syncControls();
