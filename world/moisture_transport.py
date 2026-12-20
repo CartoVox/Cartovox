@@ -176,7 +176,7 @@ def weighted_exchange(grid, strength, offsets, weight, extra_variance=None):
         variance = (np.asarray(extra_variance, dtype=float) if variance is None
                     else variance + extra_variance)
 
-    def mix(field):
+    def mix_one(field):
         out = np.asarray(field, dtype=float)
         for o, cx, cy, retain in terms:
             if out.ndim == 2 and transport_kernel.exchange_usable(out.size):
@@ -202,11 +202,16 @@ def weighted_exchange(grid, strength, offsets, weight, extra_variance=None):
                 mixed = transport_kernel.exchange_offset_many(outs, cx, cy,
                                                               retain, area, o)
                 if mixed is None:
-                    return [mix(field) for field in fields]
+                    return [mix_one(field) for field in fields]
                 outs = mixed
             return [_apart(_isotropic(out, field, variance), field)
                     for out, field in zip(outs, fields)]
-        return [mix(field) for field in fields]
+        return [mix_one(field) for field in fields]
+
+    # Both entry points call the scalar implementation. A back-reference
+    # from .many to its owner would keep the arrays alive until cyclic GC.
+    def mix(field):
+        return mix_one(field)
 
     mix.many = mix_many
     mix.mixing = (terms, variance)
@@ -440,7 +445,7 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
                            weights=(np.asarray(field, dtype=float)*grid.cell_area_km2).ravel(),
                            minlength=len(area))/area
 
-    def apply(field):
+    def apply_one(field):
         if not np.any(field):
             return np.zeros_like(field, dtype=float)
         if grouped is not None:
@@ -480,7 +485,12 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
                 for index, moved in zip(live, advanced):
                     out[index] = moved
                 return out
-        return [apply(field) for field in fields]
+        return [apply_one(field) for field in fields]
+    # Both entry points call the scalar implementation. A back-reference
+    # from .many to its owner would keep the arrays alive until cyclic GC.
+    def apply(field):
+        return apply_one(field)
+
     apply.diagnostics = diagnostics
     apply.many = apply_many
     # The oriented carrier graph itself, for a solve on part of the planet

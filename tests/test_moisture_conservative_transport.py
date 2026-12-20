@@ -126,3 +126,30 @@ def test_registered_rain_shadow_follows_wind_and_ridge_causally(direction):
     assert windward > leeward
     assert windward > flat_windward
     assert leeward < flat_leeward
+
+
+def test_discarded_flow_and_exchange_release_their_planes_without_a_gc_pass():
+    """A native season packs six carriers. Their double edges and mixing
+    planes must go away immediately, even if cyclic GC has not run."""
+    import gc
+    import sys
+    import weakref
+    from world.moisture_transport import weighted_exchange
+
+    if sys.implementation.name != "cpython":
+        pytest.skip("immediate release relies on reference counting")
+    g = Grid(64, 32, 6100)
+    u, v = np.random.default_rng(25).normal(size=(2, g.h, g.w))
+    flow = projected_sampler(g, u, v, 30000.)
+    mix = weighted_exchange(g, .45, (8, 4, 2, 1), np.ones_like(u))
+    edges = weakref.ref(flow.flow["volume"])
+    weights = weakref.ref(mix.mixing[0][0][1])
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        del flow, mix
+        assert edges() is None
+        assert weights() is None
+    finally:
+        if enabled:
+            gc.enable()
