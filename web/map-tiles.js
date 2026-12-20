@@ -865,7 +865,7 @@
           // screen, and whether class edges were drawn between cells.
           cellPixels: columns > 0 ? fitted.width / columns : null,
           zoom: state.mapZoom || 1, shownZoom: state.mapZoom || 1,
-          classEdges: useGpu ? view.id === 'biomes' :
+          classEdges: useGpu ? ground.classEdges :
             urls.map(url => cache.get(url)?.geography?.class_edges).find(Boolean) || null };
         state.mapDetailPending = false;
         if (camera === movedCamera) announceNativeDrawing(view.id, batch.zoom);

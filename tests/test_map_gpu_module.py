@@ -51,6 +51,7 @@ def _run(world, scenario):
       samples = times.slice();
       try {
         const grid = await gpu.prepare('tile','v1','relief');
+        assert.equal(grid.classEdges, false);
         return gpu.draw({width,height,offset:0,tiles:[{left:0,top:0,width:1,height:1}]},
                         'equal-earth',grid.width,{width},1);
       } catch (error) {

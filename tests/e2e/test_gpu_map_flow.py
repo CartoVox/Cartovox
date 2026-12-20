@@ -210,6 +210,8 @@ def test_themes_and_planet_colours_use_their_own_fields(atlas_page):
         active = page.evaluate("AtlasMapGpu.active()")
         if os.environ.get("ATLAS_REQUIRE_GPU_MAP") == "1":
             assert active == 'gpu', view
+        if active == "gpu":
+            assert page.evaluate("state.mapViewportDrawing.classEdges") == (view in {"biomes", "marine_zones"})
         _choose(page, 'off')
         expected = _ground(page)
         assert page.evaluate("AtlasMapGpu.active()") == 'off'

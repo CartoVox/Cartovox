@@ -777,7 +777,7 @@
       grids.delete(view);
       if (retained.length) grids.set(view, {endpoint, revision, choices, blocks:new Map(retained)});
       if (grids.size > 2) grids.delete(grids.keys().next().value);
-      return {width, ink: first.meta.ink};
+      return {width, ink: first.meta.ink, classEdges: first.meta.style === 'biomes'};
     }
 
     function prepare(endpoint, revision, view, choices = '') {
