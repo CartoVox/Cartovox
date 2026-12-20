@@ -57,7 +57,23 @@ def _save_call(relative_path: str) -> tuple[ast.Module, ast.Call]:
         raise AssertionError(
             f"{relative_path} has {len(calls)} archive write calls; "
             "the expression scanner needs one authoritative saved archive")
-    return tree, calls[0]
+    call = calls[0]
+    # The writer may take its members whole from `_archive_members(cfg, sim)`
+    # (placement reads the same dict first, 6ec811b56); its fields are then
+    # the `return dict(...)` of that function.
+    if any(keyword.arg is None and "_archive_members(" in ast.unparse(keyword.value)
+           for keyword in call.keywords):
+        members = [node for node in ast.walk(tree)
+                   if isinstance(node, ast.FunctionDef) and node.name == "_archive_members"]
+        returns = [node.value for node in ast.walk(members[0])
+                   if isinstance(node, ast.Return) and isinstance(node.value, ast.Call)
+                   and isinstance(node.value.func, ast.Name) and node.value.func.id == "dict"]
+        if len(members) != 1 or len(returns) != 1:
+            raise AssertionError(
+                f"{relative_path}: _archive_members needs one `return dict(...)` "
+                "for the expression scanner to read")
+        call = returns[0]
+    return tree, call
 
 
 def _assigned_dict_keys(tree: ast.AST, variable: str) -> set[str]:

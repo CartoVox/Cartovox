@@ -138,7 +138,9 @@ def test_rebuilding_the_browser_fixture_keeps_its_existing_archive_readable(tmp_
 def test_the_pipeline_writes_the_archive_through_the_atomic_helper():
     source = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
     assert 'np.savez_compressed(\n            f"{o}/world_data.npz"' not in source
-    assert 'atomic_savez_compressed(\n            f"{o}/world_data.npz"' in source
+    assert 'atomic_savez_compressed(f"{o}/world_data.npz"' in source
+    assert 'savez_compressed(f"{o}/world_data.npz"' not in source.replace(
+        'atomic_savez_compressed(f"{o}/world_data.npz"', "")
 
 
 # --- 2. the seed is the world's --------------------------------------------
