@@ -796,6 +796,14 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         hold.close()
 
     try:
+        from .live_preview import emitter
+        emit_preview = emitter(world_dir, preview_callback, fields=False, prefix="rebuild")
+        if (local and preview_callback is not None and original_cfg.world_shape == "globe"
+                and datum_migration is None and not require_whole_ground):
+            # Show an additive brush while the rollback copy and signed
+            # checkpoints are read. The ordinary relief frame follows after
+            # erosion and routing. Both use the same ordered picture queue.
+            emit_preview("relief", brush=overrides_data, append=merge_existing)
         publication_started = publication.begin(world_dir)
         from .markets import world_goods
         # The author's tongues and their own market goods are the world's
@@ -810,7 +818,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 name_continuity=name_continuity, precommit_hold=hold,
                 reuse_checkpoint=reuse_checkpoint, datum_migration=datum_migration,
                 local=local, build_kind=build_kind, repair_attempts=repair_attempts,
-                preview_callback=preview_callback, require_whole_ground=require_whole_ground,
+                emit_preview=emit_preview, require_whole_ground=require_whole_ground,
                 basin_repair=basin_repair)
     except BaseException:
         if not committed:
@@ -1118,7 +1126,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                local: bool = False,
                                build_kind: str = "whole_rebuild",
                                repair_attempts: Sequence[Mapping[str, Any]] = (),
-                               preview_callback=None,
+                               emit_preview=None,
                                require_whole_ground: bool = False,
                                basin_repair: Mapping[str, Any] | None = None) -> Dict[str, Any]:
     """
@@ -1246,13 +1254,11 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         if recipe_coasts.SOURCES in overrides_data:
             recipe_coasts.mark_adopted(out_dir, overrides_data[recipe_coasts.SOURCES])
 
-    from .live_preview import emitter as _preview_emitter
     ctx = SimpleNamespace(
         generation=False, atlas_request=_rebuild_atlas_request(out_dir, previous_summary),
         # The same provisional pictures a new world shows, without the
         # packed fields its build workbench works on.
-        emit_preview=_preview_emitter(out_dir, preview_callback, fields=False,
-                                      prefix="rebuild"),
+        emit_preview=emit_preview,
         local_paths=None,
         world_id=world_id, seed=seed, preset=preset, out_dir=out_dir, cfg=cfg,
         grid=grid, overrides_data=overrides_data,

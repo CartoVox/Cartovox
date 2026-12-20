@@ -220,3 +220,23 @@ def test_a_prose_only_region_truthfully_previews_no_terrain_change(tmp_path):
         region_briefs=regions)
     assert response["operation_count"] == 0
     assert response["summary"]["affected_cells"] == 0
+
+
+def test_first_rebuild_picture_draws_only_the_pending_brush(tmp_path):
+    from world.sculpt_preview import brush_picture
+
+    world = _world(tmp_path)
+    old = dict(_operations()[0], id="old", radius_km=800)
+    new = dict(old, id="new", lon=40, lat=15)
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [old]}))
+
+    def picture(*ops, append=False):
+        return brush_picture(str(world), {"elevation_nudges": list(ops)}, append, "equirectangular")
+
+    expected = preview_world(str(world), world.name, [new])["terrain_preview"]
+    pixels = np.asarray(Image.open(io.BytesIO(base64.b64decode(expected.split(",")[1]))))
+    np.testing.assert_array_equal(np.asarray(picture(new, append=True)), pixels)
+    np.testing.assert_array_equal(np.asarray(picture(old, new)), pixels)
+    assert picture(new) is None
+    assert picture(old) is None
+    assert picture(dict(old, delta_m=50), new) is None

@@ -320,8 +320,31 @@ def _overlay_data_url(delta: np.ndarray, projection: str = "equirectangular") ->
     return _png_data_url(_present_image(image, projection))
 
 
-def _terrain_preview_data_url(grid: Grid, elevation: np.ndarray,
-                              projection: str = "equirectangular") -> str:
+def brush_picture(world_dir, incoming, append, projection):
+    """Show newly painted strokes without applying any saved height twice."""
+    from .edit_schema import enabled_operations, normalise_overrides
+    from .override import get_world_overrides
+    edits = normalise_overrides(incoming)
+    operations = edits["elevation_nudges"]
+    if append and edits["region_briefs"]:
+        return None
+    if not append:
+        stored = get_world_overrides(world_dir)
+        before = stored["elevation_nudges"]
+        if operations[:len(before)] != before or edits["region_briefs"] != stored["region_briefs"]:
+            return None
+        operations = operations[len(before):]
+    operations = enabled_operations(operations)
+    if not operations or any(op.get("mode") not in ("stroke", "delta")
+                             or op.get("tool") in MEASURED_TOOLS for op in operations):
+        return None
+    grid, elevation, delta = calculate_delta(world_dir, operations)
+    if not delta.any():
+        return None
+    return _terrain_preview(grid, elevation + delta, projection)
+
+
+def _terrain_preview(grid: Grid, elevation: np.ndarray, projection: str) -> Image.Image:
     """Render the pending elevation as a bounded, map-like relief image.
 
     The delta overlay answers *where and by how much* a brush acts.  It does
@@ -343,7 +366,12 @@ def _terrain_preview_data_url(grid: Grid, elevation: np.ndarray,
 
     image = render_fast_relief(
         preview_grid, preview_elevation, land_mask(preview_grid, preview_elevation))
-    return _png_data_url(_present_image(image, projection))
+    return _present_image(image, projection)
+
+
+def _terrain_preview_data_url(grid: Grid, elevation: np.ndarray,
+                              projection: str = "equirectangular") -> str:
+    return _png_data_url(_terrain_preview(grid, elevation, projection))
 
 
 def preview_world(

@@ -70,6 +70,9 @@ from .windows_safe import atomic_write_bytes, replacing
 #: Where frames are written inside the world folder. The directory is already
 #: used for seed thumbnails, and is not part of the saved scientific record.
 PREVIEW_DIRNAME = "previews"
+# Separate URLs let the viewer cross-fade from the provisional stroke to
+# the repaired relief even though both belong to the same progress stage.
+BRUSH_PICTURE = "rebuild-brush.png"
 
 #: Stage -> the file it writes and what to call it while it is on screen,
 #: in the order a build reaches them. The map stage writes nothing: its file
@@ -221,6 +224,8 @@ def discard_pictures(world_dir: str, prefix: str = "rebuild") -> None:
     except OSError:
         return
     names = {picture_name(stage, prefix) for stage in FRAMES} - {None}
+    if prefix == "rebuild":
+        names.add(BRUSH_PICTURE)
     for name in names:
         # A write cut short leaves its temporary file (temporary_beside).
         for entry in present:
@@ -749,6 +754,11 @@ class _Emitter:
             # A world not drawn on the globe's sheet (a region's or a disc's
             # tiles, a flat world's plane) draws its own picture.
             return self.draw(stage, values)
+        if self.prefix == "rebuild" and stage == "relief" and "brush" in values:
+            from .sculpt_preview import brush_picture
+            image = brush_picture(world_dir, values["brush"], values["append"],
+                                  _look(world_dir)["projection"])
+            return _write(world_dir, BRUSH_PICTURE, image) if image is not None else None
         if values.get("elevation") is not None:
             drawn["elevation"] = np.array(values["elevation"], dtype=np.float32)
         if stage == "relief":

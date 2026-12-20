@@ -149,11 +149,13 @@ def test_a_small_peak_is_reviewed_and_rebuilt_locally(atlas_page):
             route.continue_()
 
     page.route("**/resimulate", check_start, times=1)
-    # The repaired terrain is visible while publication is still running.
-    with page.expect_response("**/previews/rebuild-relief.png*", timeout=600_000) as frame:
-        with page.expect_response("**/resimulate", timeout=120_000):
-            page.locator("#text-input-submit").click()
-    assert frame.value.ok and frame.value.body().startswith(b"\x89PNG")
+    # The brush appears before erosion, then the repaired terrain replaces it.
+    with page.expect_response("**/previews/rebuild-relief.png*", timeout=600_000) as relief:
+        with page.expect_response("**/previews/rebuild-brush.png*", timeout=120_000) as brush:
+            with page.expect_response("**/resimulate", timeout=120_000):
+                page.locator("#text-input-submit").click()
+        assert brush.value.ok and brush.value.body().startswith(b"\x89PNG")
+    assert relief.value.ok and relief.value.body().startswith(b"\x89PNG")
     assert submissions and submissions[0]["rebuild_scope"] == "local"
 
     def solved_locally():

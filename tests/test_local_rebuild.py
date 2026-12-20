@@ -1782,6 +1782,9 @@ def test_live_local_rebuild_prices_goods_once_before_validation(worlds, monkeypa
         _rebuild(worlds.built, target, worlds.edits, True, stats=stats, preview=frames.append)
         assert calls == [str(target)]
     assert publication_work.wait(str(target))
+    assert [frame["file"] for frame in frames[:2]] == [
+        "previews/rebuild-brush.png", "previews/rebuild-relief.png"]
+    assert not list((target / "previews").glob("rebuild-*.png"))
     assert checks == [str(target)]
     assert calls == [str(target)]
     assert stats["rebuilt"] == "local"
