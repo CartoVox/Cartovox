@@ -55,6 +55,10 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Create: six candidate maps you can compare side by side, a planet shortlist, an Advanced view that shows only what you changed, a region ruler and live diagrams.
 - Start screen: "Write in" your last world, separate Discord and bug report buttons, and Locate for a last world that was moved.
 
+- The isometric city now stands on a terrain block with rock layers on its sides, and the sea shows its depth where it meets the edge.
+- One sun lights the isometric city: sunlit walls are warm, shaded walls cool, hills are shaded, and shadows are on and correct from the first picture.
+- City water fades from pale shallows to deep blue with soft depth lines; churches raise spires, stadiums rise in tiers, and trees stand up.
+
 ## Fixes
 - Hovering a tool in the City Builder, Scene Studio, Tabletop or Empire Builder now shows what it does and its shortcut, in the same tooltip as the rest of the app.
 - Make now looks like the rest of CartoVox: the Library's page width and ruled headings, the app's type sizes, and its one selected style.
