@@ -5126,7 +5126,7 @@ CVX_EXPORT void cvx_tile_accumulate_kept(const int64_t *order, int64_t count,
  * their sum. Windows and saves with unresolved water use the general
  * tracer API above. The carrier and mixing scratch are binary32, while
  * forcing, precipitation, source records and area totals stay binary64.
- * The caller owns all buffers. Each barrier is a completed run_bands. */
+ * The caller owns all buffers. */
 typedef struct { float sea, soil; } cvx_air;
 typedef struct {
     int h, w, n, steps, reach;
@@ -5342,6 +5342,101 @@ static int cvx_air_total(const void *data, int64_t first, int64_t last) {
     return 0;
 }
 
+/* Reuse the same workers for all passes of this step. Each owns one band
+ * and a private cursor (a/b swaps). All see the previous pass before
+ * reading their neighbours. The caller holds the gate while recruiting,
+ * so a failed thread creation just reduces the final team size. */
+typedef struct {
+    cvx_weather initial;
+    const float *const *mix;
+    const int32_t *offsets;
+    const double *spread;
+    int size, waiting, phase, failure;
+    fenv_t env;
+#if defined(_WIN32)
+    SRWLOCK lock;
+    CONDITION_VARIABLE ready;
+#else
+    pthread_mutex_t lock;
+    pthread_cond_t ready;
+#endif
+} cvx_team;
+
+typedef struct { cvx_team *team; int index; } cvx_member;
+
+#if defined(_WIN32)
+#define CVX_ENTER(t) AcquireSRWLockExclusive(&(t)->lock)
+#define CVX_LEAVE(t) ReleaseSRWLockExclusive(&(t)->lock)
+#define CVX_WAKE(t) WakeAllConditionVariable(&(t)->ready)
+#define CVX_WAIT(t) SleepConditionVariableSRW(&(t)->ready, &(t)->lock, INFINITE, 0)
+#else
+#define CVX_ENTER(t) pthread_mutex_lock(&(t)->lock)
+#define CVX_LEAVE(t) pthread_mutex_unlock(&(t)->lock)
+#define CVX_WAKE(t) pthread_cond_broadcast(&(t)->ready)
+#define CVX_WAIT(t) pthread_cond_wait(&(t)->ready, &(t)->lock)
+#endif
+
+static int cvx_finish_pass(cvx_team *t, int status) {
+    if (t->size == 1) return status;
+    CVX_ENTER(t);
+    const int phase = t->phase;
+    if (status) t->failure = status;
+    if (++t->waiting == t->size) {
+        t->waiting = 0;
+        ++t->phase;
+        CVX_WAKE(t);
+    } else {
+        while (phase == t->phase) CVX_WAIT(t);
+    }
+    int result = t->failure;
+    CVX_LEAVE(t);
+    return result;
+}
+
+static int cvx_weather_work(cvx_team *t, int i) {
+    cvx_weather s = t->initial;
+    int first = (int)((int64_t)s.n*i/t->size), last = (int)((int64_t)s.n*(i+1)/t->size);
+    int top = s.h*i/t->size, bottom = s.h*(i+1)/t->size;
+    cvx_collect_air(&s, first, last);
+    cvx_finish_pass(t, 0);
+    int status = cvx_finish_pass(t, cvx_advect_air(&s, first, last));
+    if (status) return status; /* still only scratch, safe to fall back */
+    cvx_condense_air(&s, top, bottom);
+    cvx_finish_pass(t, 0);
+    for (int j = 0; j < 8; ++j) {
+        s.offset = t->offsets[j];
+        s.links = t->mix[j];
+        cvx_mix_air(&s, top, bottom);
+        cvx_air *tmp = s.a; s.a = s.b; s.b = tmp;
+        if (j == 2 || j == 6) {
+            /* Spread reuses the previous input, so neighbours must be done
+             * reading it. The following two passes touch local rows only. */
+            cvx_finish_pass(t, 0);
+            s.spread = t->spread + (j == 2 ? 0 : s.h*CVX_HEAT);
+            cvx_spread_air(&s, top, bottom);
+            tmp = s.a; s.a = s.b; s.b = tmp;
+            s.offset = j == 2 ? -1 : -2;
+            cvx_air_total(&s, top, bottom);
+        }
+        if (j < 7) cvx_finish_pass(t, 0);
+    }
+    return cvx_air_total(&s, top, bottom);
+}
+
+#if defined(_WIN32)
+static DWORD WINAPI cvx_weather_main(LPVOID data) {
+#else
+static void *cvx_weather_main(void *data) {
+#endif
+    cvx_member *m = (cvx_member *)data;
+    cvx_team *t = m->team;
+    CVX_ENTER(t);
+    CVX_LEAVE(t);
+    fesetenv(&t->env);
+    cvx_weather_work(t, m->index);
+    return 0;
+}
+
 CVX_EXPORT int cvx_weather_step_v1(
         int h, int w, int threads, int n, int steps, int reach,
         const int32_t *starts, const int32_t *donor, const int32_t *cells, const int32_t *members,
@@ -5351,26 +5446,58 @@ CVX_EXPORT int cvx_weather_step_v1(
     if (w < 32 || h < 2 || n < 1 || steps < 1 || reach < 0) return 1;
     cvx_weather s = {h,w,n,steps,reach,starts,donor,cells,members,fraction,keep,
                      planes,scratch,scratch+h*w,scratch+2*h*w,NULL,NULL,0,totals};
-    int64_t band = 1 + CVX_MIN_BAND_CELLS/w;
-    cvx_run_bands(cvx_collect_air, &s, n, threads, CVX_MIN_BAND_CELLS);
-    int status = cvx_run_bands(cvx_advect_air, &s, n, threads, CVX_MIN_BAND_CELLS);
-    if (status) return status; /* no state has changed yet */
-    cvx_run_bands(cvx_condense_air, &s, h, threads, band);
-    for (int j = 0; j < 8; ++j) {
-        s.offset = offsets[j];
-        s.links = mix[j];
-        cvx_run_bands(cvx_mix_air, &s, h, threads, band);
-        cvx_air *tmp = s.a; s.a = s.b; s.b = tmp;
-        if (j == 2 || j == 6) {
-            s.spread = spread + (j == 2 ? 0 : h*CVX_HEAT);
-            cvx_run_bands(cvx_spread_air, &s, h, threads, band);
-            tmp = s.a; s.a = s.b; s.b = tmp;
-            s.offset = j == 2 ? -1 : -2;
-            cvx_run_bands(cvx_air_total, &s, h, threads, band);
-        }
+    cvx_team t = {0};
+    t.initial = s;
+    t.mix = mix;
+    t.spread = spread;
+    t.offsets = offsets;
+    t.size = 1;
+    if (threads > CVX_MAX_THREADS) threads = CVX_MAX_THREADS;
+    if (threads > n/CVX_MIN_BAND_CELLS) threads = n/CVX_MIN_BAND_CELLS;
+    if (threads <= 1) return cvx_weather_work(&t, 0);
+    cvx_member crew[CVX_MAX_THREADS];
+#if defined(_WIN32)
+    HANDLE handles[CVX_MAX_THREADS];
+    InitializeSRWLock(&t.lock);
+    InitializeConditionVariable(&t.ready);
+#else
+    pthread_t handles[CVX_MAX_THREADS];
+    if (pthread_mutex_init(&t.lock, NULL)) return cvx_weather_work(&t, 0);
+    if (pthread_cond_init(&t.ready, NULL)) {
+        pthread_mutex_destroy(&t.lock);
+        return cvx_weather_work(&t, 0);
     }
-    cvx_run_bands(cvx_air_total, &s, h, threads, band);
-    return 0;
+#endif
+    fegetenv(&t.env);
+    CVX_ENTER(&t);
+    while (t.size < threads) {
+        int i = t.size;
+        crew[i].team = &t;
+        crew[i].index = i;
+#if defined(_WIN32)
+        handles[i] = CreateThread(NULL, 0, cvx_weather_main, &crew[i], 0, NULL);
+        if (!handles[i]) break;
+#else
+        if (pthread_create(&handles[i], NULL, cvx_weather_main, &crew[i])) break;
+#endif
+        ++t.size;
+    }
+    CVX_LEAVE(&t);
+    int status = cvx_weather_work(&t, 0);
+    for (int i = 1; i < t.size; ++i) {
+#if defined(_WIN32)
+        WaitForSingleObject(handles[i], INFINITE);
+        CloseHandle(handles[i]);
+#else
+        pthread_join(handles[i], NULL);
+#endif
+    }
+#if !defined(_WIN32)
+    pthread_cond_destroy(&t.ready);
+    pthread_mutex_destroy(&t.lock);
+#endif
+    return status;
+
 }
 
 /* Keep the look-ahead samples in registers. Flat or descending terrain

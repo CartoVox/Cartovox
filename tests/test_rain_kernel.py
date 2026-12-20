@@ -170,3 +170,36 @@ def test_native_weather_carries_both_sources_and_closes_the_ledger(monkeypatch):
         ledger = got._last_moisture_diagnostic["budget"]
         assert abs(ledger["closure_residual"]) < ledger["precipitation"] * 1e-10
         assert abs(ledger["numerical_transport_adjustment"]) < ledger["precipitation"] * 1e-5
+
+
+def test_worker_team_keeps_the_same_rain_across_band_boundaries(monkeypatch):
+    from world import transport_kernel as tk
+
+    if not hasattr(tk._load(), "cvx_weather_step_v1"):
+        pytest.skip("whole-step transport is not built")
+    monkeypatch.setattr(tk, "MIN_CELLS", 1)
+    w, h = 288, 144
+    cfg = replace(CONFIG, width=w, height=h, seed=47, moisture_iterations=6,
+                  storm_wander_ms=0.)
+    grid = Grid(w, h, cfg.radius_km)
+    elevation = Noise3D(cfg.seed).fbm(grid.xyz, 3) * 2000.
+    temp = np.full_like(elevation, 19.)
+    winds = 11*np.cos(grid.lat2d), 7*np.sin(grid.lon2d)
+    taken = []
+    advance = tk.WeatherStep.advance
+
+    def checked(step, *args):
+        result = advance(step, *args)
+        assert result is not None
+        taken.append(tk.threads())
+        return result
+
+    monkeypatch.setattr(tk.WeatherStep, "advance", checked)
+
+    def solve(n):
+        monkeypatch.setenv("ATLAS_TRANSPORT_THREADS", str(n))
+        climate = Climate(grid, cfg, elevation, elevation > 0.)
+        return climate.precipitation(*winds, temp, temp)
+
+    np.testing.assert_array_equal(solve(1), solve(3))
+    assert set(taken) == {1, 3}
