@@ -7,6 +7,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 from dataclasses import replace
 
 import numpy as np
@@ -156,7 +157,18 @@ class TestWorldSlopeDetail(unittest.TestCase):
             "rivers_enabled": True,
             "rivers_per": 4,
         }
-        res = wsd.generate_world_slope_detail(self.world_dir, cfg)
+        # Capture the spline controls at carve time and after reopening
+        # the published world, before draw-time unwrapping for the seam.
+        paths = []
+        route = frt.routed_reaches
+
+        def capture(*args, **kwargs):
+            reaches = route(*args, **kwargs)
+            paths.append([np.array(r["geometry_xy"]) for r in reaches])
+            return reaches
+
+        with patch.object(frt, "routed_reaches", capture):
+            res = wsd.generate_world_slope_detail(self.world_dir, cfg)
         self.assertGreater(res["total_patches"], 0)
         self.assertTrue(os.path.isfile(wsd.record_path(self.world_dir)))
         self.assertTrue(os.path.isfile(os.path.join(self.world_dir, "world_data.npz")))
@@ -182,7 +194,11 @@ class TestWorldSlopeDetail(unittest.TestCase):
         self.assertEqual(craters, 0)
 
         # Verify world_steep tile rendering activates at close zoom.
-        src = frt.source(self.world_dir)
+        with patch.object(frt, "routed_reaches", capture):
+            src = frt.source(self.world_dir)
+        self.assertEqual(len(paths[0]), len(paths[-1]))
+        for built, drawn in zip(paths[0], paths[-1]):
+            np.testing.assert_array_equal(built, drawn)
         self.assertIsNotNone(src.world_slope)
         png, meta = frt.draw(src, {
             "x": 0, "y": 0,
@@ -305,6 +321,46 @@ class TestWorldSlopeDetail(unittest.TestCase):
         np.savez(os.path.join(self.world_dir, "world_data.npz"), elevation=np.ones((4, 4), np.float32))
         self.assertFalse(wsd._base_matches(self.world_dir, base))
         self.assertFalse(wsd._base_matches(self.world_dir, None))
+
+
+def test_canyon_follows_svg_quadratic_without_extending_to_the_next_receiver():
+    grid = PlanarGrid(8, 8, 10.0, edge="ring")
+    points = np.array([[1.5, 1.5], [5.5, 1.5], [5.5, 5.5]])
+    reach = dict(path=[9, 13, 45], geometry_xy=points, mean_discharge_m3s=400)
+    z = np.full((8, 8), 1400, dtype='f')
+    index = wsd._build_world_canyon_segments([reach], z, grid, 0)
+    # The SVG goes Q5.5,1.5 5.5,3.5. At t=.5 it crosses (4.5,2).
+    x, y = index['c0'] + .5, index['r0'] + .5
+    assert np.hypot(x - 4.5, y - 2).min() < .06
+    assert np.hypot(x - 5.5, y - 1.5).min() > .5
+    assert index['d0'][0] == 0
+    assert index['d1'][-1] > 200
+    # Neither a dry plain nor a lake gets a gouge.
+    plain = wsd._build_world_canyon_segments([reach], z * .04, grid, 0)
+    assert not plain['d1'].any()
+    bed = np.repeat(np.repeat(z, 16, 0), 16, 1)
+    lake = np.zeros_like(bed, bool)
+    lake[31:33, 71:73] = True
+    out, _ = wsd._carve_compound_canyons_on_patch(bed, np.ones_like(lake), lake, 0, 0, 16, 10, 42, index)
+    assert np.all(out[lake] == bed[lake])
+    assert out[33, 72] < 1250
+
+
+def test_cross_seam_channel_incises_both_edges_and_scales_with_flow():
+    grid = PlanarGrid(8, 8, 10.0, edge="ring")
+    reach = dict(path=[30, 31, 24, 25], upstream_reaches=[1])
+    z = np.full((8, 8), 1100, dtype='f')
+    bed = np.full((128, 128), 1100, dtype='f')
+    land = np.ones_like(bed, bool)
+    results = []
+    for flow in (2, 1200):
+        idx = wsd._build_world_canyon_segments([reach], z, grid, 0, np.full_like(z, flow))
+        out, river = wsd._carve_compound_canyons_on_patch(bed, land, ~land, 0, 0, 16, 10, 2, idx)
+        assert river[:, 0].any() and river[:, -1].any()
+        assert not river[:, 64].any()
+        assert abs(out[56, 0] - out[56, -1]) < 30
+        results.append((idx['wv1'].mean(), bed.min() - out.min()))
+    assert np.all(np.array(results[1]) > results[0])
 
 
 if __name__ == "__main__":

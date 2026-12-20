@@ -58,11 +58,11 @@ def _reaches(world_dir, land, lake, *, elevation=None, sheet=None):
         cell_km=cell_km, wraps=wraps)
 
 
-def drawn_courses(reaches, cols, rows, *, land=None, lake=None, elevation=None,
+def routed_reaches(reaches, cols, rows, *, land=None, lake=None, elevation=None,
                   receiver=None, wraps=(False, False), cell_km=(1.0, 1.0),
                   meander_scale=1.0, seed=0):
-    """Each reach as the course the globe's rivers take (world/river_course.py),
-    eased and splined through its routed cells, with its drawn width.
+    """Shared by the map and slope carving. Each reach as the course the globe's rivers take (world/river_course.py),
+    eased and splined through its routed cells, including its bends.
 
     Drawn through the cell centres instead, a flat sheet's rivers were D8
     wiring at zoom: straight legs with 45 and 90 degree corners (world
@@ -77,6 +77,12 @@ def drawn_courses(reaches, cols, rows, *, land=None, lake=None, elevation=None,
                             receiver=receiver, dlon_km=np.full((rows, cols), float(cell_km[0])),
                             dlat_km=float(cell_km[1]), meander_scale=float(meander_scale),
                             seed=int(seed), planar=(bool(wraps[0]), bool(wraps[1])))
+    return reaches
+
+
+def drawn_courses(reaches, cols, rows, *, wraps=(False, False), **kwargs):
+    """The routed courses with their stroke widths and secondary threads."""
+    reaches = routed_reaches(reaches, cols, rows, wraps=wraps, **kwargs)
     courses = []
     for reach in reaches:
         cells = np.asarray(reach['path'], dtype=np.int64)
@@ -184,6 +190,26 @@ def _atlas_sheet(src, land):
         curv=fields["curv"], deep=fields["deep"], exaggeration=world_exaggeration(km_y))
 
 
+def quadratic_joins(points):
+    """SVG Q controls and ends. M starts at the first point, L finishes the reach."""
+    return points[1:-1], .5 * (points[1:-1] + points[2:])
+
+
+def river_centreline(points):
+    """Flatten the map's actual quadratic joins to within 1/8 of a 64x cell."""
+    if len(points) < 3:
+        return points
+    control, end = quadratic_joins(points)
+    start = np.vstack((points[:1], end[:-1]))
+    # Max distance from a quadratic to its chord at equal t is |A-2B+C|/4.
+    bend = np.linalg.norm(start - 2 * control + end, axis=1)
+    steps = np.maximum(1, np.ceil(np.sqrt(128 * bend)).astype(int))
+    i = np.repeat(np.arange(len(steps)), steps)
+    t = (1 - (np.arange(len(i)) - np.repeat(np.cumsum(steps) - steps, steps)) / steps[i])[:, None]
+    curve = t*t*start[i] + 2*t*(1-t)*control[i] + (1-t)**2*end[i]
+    return np.vstack((curve, end[-1], points[-1]))
+
+
 def _rivers(src, scale, origin):
     """Quadratic joins through the saved bends, endpoints fixed at confluences."""
     if not src.courses:
@@ -201,8 +227,7 @@ def _rivers(src, scale, origin):
                 points, width = src.courses[index]
                 p = (points + shift) * scale - origin
                 path = [f'M{p[0, 0]:.2f},{p[0, 1]:.2f}']
-                for bend, following in zip(p[1:-1], p[2:]):
-                    x, y = (bend + following) * .5
+                for bend, (x, y) in zip(*quadratic_joins(p)):
                     path.append(f'Q{bend[0]:.2f},{bend[1]:.2f} {x:.2f},{y:.2f}')
                 path.append(f'L{p[-1, 0]:.2f},{p[-1, 1]:.2f}')
                 paths.append(dict(kind='rivers', colour=ink,

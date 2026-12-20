@@ -264,6 +264,20 @@ def river_reaches(river, downstream, drainage_km2, discharge_m3s, *,
 # The plan
 # ---------------------------------------------------------------------------
 
+def sheet_reaches(fields, grid, cfg):
+    """Same saved-precision inputs for the atlas and the slope carver."""
+    land = np.asarray(fields["land"], dtype=bool)
+    cell_km = float(getattr(grid, "cell_km", 10.0)) if grid is not None else 10.0
+    wraps = (bool(getattr(grid, "wraps", False)), bool(getattr(grid, "wraps_y", False))) if grid is not None else (False, False)
+    return river_reaches(
+        np.asarray(fields["is_river"], dtype=bool) & land, fields["channel_receiver"],
+        fields["drainage_km2"], fields["discharge_mean_m3s"],
+        elevation=fields.get("elevation"), land=land,
+        discharge_min_m3s=fields.get("discharge_min_m3s"),
+        discharge_peak_m3s=fields.get("discharge_peak_m3s"),
+        cell_km=cell_km, wraps=wraps, cfg=cfg)
+
+
 def write_source(out_dir: str, fields: Mapping[str, np.ndarray], peoples,
                  *, grid=None, cfg=None) -> str:
     """``atlas_source.json`` for a flat world: its traced reaches and the
@@ -271,17 +285,8 @@ def write_source(out_dir: str, fields: Mapping[str, np.ndarray], peoples,
     them (world/deferred_atlas.py ``write_atlas_source``)."""
     from types import SimpleNamespace
     from .deferred_atlas import write_atlas_source
-    land = np.asarray(fields["land"], dtype=bool)
-    cell_km = float(getattr(grid, "cell_km", 10.0)) if grid is not None else 10.0
-    wraps = (bool(getattr(grid, "wraps", False)), bool(getattr(grid, "wraps_y", False))) if grid is not None else (False, False)
     hydrology = SimpleNamespace(
-        river_reaches=river_reaches(
-            np.asarray(fields["is_river"], dtype=bool) & land, fields["channel_receiver"],
-            fields["drainage_km2"], fields["discharge_mean_m3s"],
-            elevation=fields.get("elevation"), land=land,
-            discharge_min_m3s=fields.get("discharge_min_m3s"),
-            discharge_peak_m3s=fields.get("discharge_peak_m3s"),
-            cell_km=cell_km, wraps=wraps, cfg=cfg),
+        river_reaches=sheet_reaches(fields, grid, cfg),
         deltas=[], lake_nodes=[])
     return write_atlas_source(out_dir, hydrology, peoples.civ, peoples.settle, peoples.fant)
 

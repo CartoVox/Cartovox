@@ -18,10 +18,9 @@ from fluvial carving:
 3. Stage-2 post-grain hydrology & wandering vector river splines
    (``flat_sun`` + ``flat_climate`` + ``flat_atlas.river_reaches`` +
    ``river_course.courses_for_reaches``) -> dynamic plateau canyon promotion
-   (evaluating the XY curve on incised canyon wall slopes) -> wide compound
-   terraced cliff-bench-cliff & dendritic side-ravine canyon carving
-   (purely erosive ``np.minimum``, zero damming, zero beading), downsampled
-   back onto the macro sheet.
+   (evaluating the XY curve on incised canyon wall slopes) -> tapered incisions and
+   side ravines in the detail tiers. The saved routing surface stays fixed
+   so the rivers the map computes later follow those same bends.
 4. Stage-3 full World re-simulation (``flat_climate`` with
    ``authored_ground=True``, ``flat_ground``, ``flat_regions``,
    ``flat_peoples`` keeping surviving places, ``flat_publish``, ``flat_atlas``,
@@ -693,6 +692,34 @@ def estimate_world_curve(world_dir: str, config: Mapping[str, Any]) -> Dict[str,
 # Sub-Nyquist crater-free 2x subdivision kernel (smooth conservation)
 # ---------------------------------------------------------------------------
 
+def _sheet_noise(y, x, frequency, seed, period):
+    """Join the triangular noise across a wrapped axis over two wavelengths."""
+    from .shaded_atlas import _tri_octave
+
+    def blend(a, length):
+        if not length:
+            return None
+        span = min(length, 2 / frequency)
+        if a.max() < length - .5 - span:
+            return None
+        t = np.clip((a + .5 - length + span) / span, 0, 1).astype(np.float32)
+        return t * t * (3 - 2 * t)
+
+    h, w = period
+    fx, fy = blend(x, w), blend(y, h)
+
+    def row(r):
+        value = _tri_octave(r, x, frequency, seed)
+        if fx is not None:
+            value += fx * (_tri_octave(r, x - w, frequency, seed) - value)
+        return value
+
+    result = row(y)
+    if fy is not None:
+        result += fy * (row(y - h) - result)
+    return result
+
+
 def _refine_world_patch(
     p_elev: np.ndarray, p_land: np.ndarray, p_lake: np.ndarray,
     p_valid: np.ndarray, p_coast: np.ndarray,
@@ -875,16 +902,19 @@ def _build_world_canyon_segments(
     z_base: np.ndarray,
     grid: Any,
     sea_level_m: float,
-    downstream: Optional[np.ndarray] = None,
+    discharge: Optional[np.ndarray] = None,
 ) -> Dict[str, Any]:
-    """Build spatially bucketed, wrap-safe hydraulic canyon segments from
-    ``courses_for_reaches`` polylines with smooth headwater tapers, continuous
-    confluence/outlet overlap, downstream monotone thalwegs, and wall steepness."""
+    """Follow the map stroke through the last join, including across the seam.
+    A reach already ends at its junction. Appending another receiver would
+    cut a straight shortcut across the next reach's bend."""
+    from .flat_relief_tiles import river_centreline
     h, w = int(grid.h), int(grid.w)
     base_cell_km = float(grid.cell_km)
     wrap_x = bool(grid.wraps)
     wrap_y = bool(grid.wraps_y)
-    down_flat = None if downstream is None else np.asarray(downstream, dtype=np.int64).reshape(-1)
+    slope = _steepest_slope_wrapped(z_base, base_cell_km, wrap_x=wrap_x, wrap_y=wrap_y)
+    slope = _soften_wrapped(slope, 2, wrap_x=wrap_x, wrap_y=wrap_y)
+    flow = None if discharge is None else discharge.ravel()
 
     r0_l: List[float] = []
     c0_l: List[float] = []
@@ -913,44 +943,33 @@ def _build_world_canyon_segments(
             pts_a = np.column_stack((path_c % w, path_c // w)).astype(np.float64) + 0.5
         else:
             pts_a = np.asarray(pts, dtype=np.float64).copy()
-            if wrap_x:
-                pts_a[:, 0] = np.unwrap(pts_a[:, 0], period=w)
-            if wrap_y:
-                pts_a[:, 1] = np.unwrap(pts_a[:, 1], period=h)
-
-        # Extend tributary endpoint onto its downstream receiver cell center so zero
-        # caterpillar gaps occur at confluences or lake outlets.
-        if path_c.size > 0 and down_flat is not None:
-            last_c = int(path_c[-1])
-            if 0 <= last_c < down_flat.size:
-                rec_c = int(down_flat[last_c])
-                if 0 <= rec_c < h * w and rec_c != last_c:
-                    rx_t = float(rec_c % w) + 0.5
-                    ry_t = float(rec_c // w) + 0.5
-                    if wrap_x:
-                        rx_t += w * round((float(pts_a[-1, 0]) - rx_t) / w)
-                    if wrap_y:
-                        ry_t += h * round((float(pts_a[-1, 1]) - ry_t) / h)
-                    if math.hypot(rx_t - float(pts_a[-1, 0]), ry_t - float(pts_a[-1, 1])) > 0.25:
-                        pts_a = np.vstack([pts_a, [rx_t, ry_t]])
-                        path_c = np.append(path_c, rec_c)
-
-        cs = pts_a[:, 0] - 0.5
-        rs = pts_a[:, 1] - 0.5
-        q_m = float(rch.get("max_discharge_m3s") or rch.get("mean_discharge_m3s") or 20.0)
-        is_headwater = (not bool(rch.get("upstream_reaches"))) and (q_m < 45.0)
+        if wrap_x:
+            pts_a[:, 0] = np.unwrap(pts_a[:, 0], period=w)
+        if wrap_y:
+            pts_a[:, 1] = np.unwrap(pts_a[:, 1], period=h)
+        cs, rs = (river_centreline(pts_a) - 0.5).T
         ds_km = np.hypot(np.diff(rs), np.diff(cs)) * base_cell_km
         s_km = np.concatenate(([0.0], np.cumsum(ds_km)))
-        hw_t = np.clip(s_km / 45.0, 0.0, 1.0) if is_headwater else np.ones_like(s_km)
-        hw_fade = hw_t * hw_t * (3.0 - 2.0 * hw_t)
+        hw_t = np.clip(s_km / max(8.0, 1.25 * base_cell_km), 0, 1)
+        hw_fade = np.ones_like(hw_t) if rch.get("upstream_reaches") else hw_t**2 * (3 - 2 * hw_t)
 
-        z_plat = np.atleast_1d(_bilinear_sample_wrapped(z_base, rs, cs, wrap_x=wrap_x, wrap_y=wrap_y)).astype(np.float64)
-        q_fac = 0.35 + 0.65 * float(np.clip(math.log1p(max(0.0, q_m)) / 7.5, 0.15, 1.0))
-        inc_target = hw_fade * np.clip(0.58 * np.maximum(0.0, z_plat - (sea_level_m + 65.0)) * q_fac, 4.0, 950.0)
-        zb = np.where(z_plat > sea_level_m + 1.0, np.maximum(sea_level_m + 0.5, z_plat - inc_target), z_plat)
-        for i in range(1, zb.size):
-            if zb[i] > zb[i - 1]:
-                zb[i] = zb[i - 1]
+        def sample(field):
+            return _bilinear_sample_wrapped(field, rs, cs, wrap_x=wrap_x, wrap_y=wrap_y).astype(float)
+
+        z_plat = sample(z_base)
+        q = float(rch.get("max_discharge_m3s") or rch.get("mean_discharge_m3s") or 20.0)
+        if flow is not None and path_c.size > 1:
+            # The last cell belongs to the river we join, or the sea.
+            q = np.interp(s_km, np.linspace(0, s_km[-1], len(path_c))[:-1], flow[path_c[:-1]])
+        q_fac = np.clip(np.log1p(np.maximum(q, 0)) / 7.5, .05, 1)
+        grade = np.clip(sample(slope) / 2.5, 0, 1)
+        # Gentle high plateaux still cut gorges. Broad lowland reaches lose
+        # the gorge even when the upstream thalweg is much lower.
+        upland = np.clip((z_plat - sea_level_m - 90) / 700, 0, 1)
+        fade = hw_fade * upland**2 * (3 - 2 * upland)
+        strength = (.3 + .7 * q_fac) * (.62 + .38 * grade)
+        target = fade * strength * np.clip(.62 * (z_plat - sea_level_m), 0, 920)
+        zb = np.minimum.accumulate(z_plat - target)
         r_idx = len(prepared)
         if rch.get("id") is not None:
             id_to_idx[rch.get("id")] = r_idx
@@ -969,7 +988,7 @@ def _build_world_canyon_segments(
                 cell_to_reaches.setdefault(cell_id, []).append((r_idx, hit_v))
         prepared.append({
             "rs": rs, "cs": cs, "z_plat": z_plat, "hw_fade": hw_fade,
-            "q_m": q_m, "zb": zb,
+            "flow": q_fac, "grade": grade, "target": target, "zb": zb,
             "end_cell": int(path_c[-1]) if path_c.size > 0 else -1,
             "downstream_reach": rch.get("downstream_reach"),
         })
@@ -1003,16 +1022,21 @@ def _build_world_canyon_segments(
                     if zb_v[j] > zb_v[j - 1]:
                         zb_v[j] = zb_v[j - 1]
 
+    def shifts(a, b, period, pad):
+        if not period:
+            return (0,)
+        first = math.ceil((-.5 - max(a, b) - pad) / period)
+        last = math.floor((period - .5 - min(a, b) + pad) / period)
+        return [i * period for i in range(first, last + 1)]
+
     for item in prepared:
         rs, cs = item["rs"], item["cs"]
-        z_plat, hw_fade, q_m, zb = item["z_plat"], item["hw_fade"], item["q_m"], item["zb"]
-        depth = np.maximum(0.0, z_plat - zb)
-        w_chan = float(np.clip(0.16 + 0.052 * (max(q_m, 0.05) ** 0.42), 0.16, 1.8))
-        w_val = (0.25 + 0.75 * hw_fade) * np.clip(
-            w_chan * 2.0 + 11.5 * (depth / 1000.0) * (0.65 + 0.35 * min(1.0, math.log1p(max(0.0, q_m)) / 7.5)),
-            0.9, 11.5,
-        )
-        wc_arr = w_chan * (0.20 + 0.80 * hw_fade)
+        zb, q, grade = item["zb"], item["flow"], item["grade"]
+        depth = np.minimum(item["z_plat"] - zb, 1.25 * item["target"])
+        w_chan = .14 + 1.1 * q**2
+        w_val = (.45 + .55 * item["hw_fade"]) * np.clip(
+            (.65 + 2 * q + .012 * depth) * (1.1 - .25 * grade), .6, 15)
+        wc_arr = np.broadcast_to(w_chan, depth.shape)
 
         for i in range(zb.size - 1):
             wv_max = float(max(w_val[i], w_val[i + 1]))
@@ -1021,28 +1045,23 @@ def _build_world_canyon_segments(
             wall_deg = math.degrees(math.atan2(d_max, max(wv_max - 0.5 * wc_avg, 0.2) * 1000.0))
             c_a, c_b = float(cs[i]), float(cs[i + 1])
             r_a, r_b = float(rs[i]), float(rs[i + 1])
-            if wrap_x:
-                # Re-center segment into [0, w) and duplicate when straddling the wrap seam.
-                mid_c = 0.5 * (c_a + c_b)
-                shift = math.floor(mid_c / w) * w
-                c_a -= shift
-                c_b -= shift
-                copies = [0.0]
-                pad_c = (wv_max * 1.55) / base_cell_km + 0.1
-                if min(c_a, c_b) - pad_c < 0.0:
-                    copies.append(float(w))
-                if max(c_a, c_b) + pad_c >= float(w):
-                    copies.append(-float(w))
-            else:
-                copies = [0.0]
-            for dx in copies:
-                r0_l.append(r_a); c0_l.append(c_a + dx)
-                r1_l.append(r_b); c1_l.append(c_b + dx)
-                zb0_l.append(float(zb[i])); zb1_l.append(float(zb[i + 1]))
-                wv0_l.append(float(w_val[i])); wv1_l.append(float(w_val[i + 1]))
-                wc0_l.append(float(wc_arr[i])); wc1_l.append(float(wc_arr[i + 1]))
-                d0_l.append(float(depth[i])); d1_l.append(float(depth[i + 1]))
-                wd_l.append(wall_deg)
+            pad = wv_max * 1.55 / base_cell_km + .5
+
+            for dy in shifts(r_a, r_b, h if wrap_y else 0, pad):
+                for dx in shifts(c_a, c_b, w if wrap_x else 0, pad):
+                    r0_l.append(r_a + dy)
+                    c0_l.append(c_a + dx)
+                    r1_l.append(r_b + dy)
+                    c1_l.append(c_b + dx)
+                    zb0_l.append(float(zb[i]))
+                    zb1_l.append(float(zb[i + 1]))
+                    wv0_l.append(float(w_val[i]))
+                    wv1_l.append(float(w_val[i + 1]))
+                    wc0_l.append(float(wc_arr[i]))
+                    wc1_l.append(float(wc_arr[i + 1]))
+                    d0_l.append(float(depth[i]))
+                    d1_l.append(float(depth[i + 1]))
+                    wd_l.append(wall_deg)
 
     if not r0_l:
         return {"buckets": {}, "segment_count": 0, "wall_deg": np.zeros(0, dtype=np.float32)}
@@ -1076,6 +1095,7 @@ def _build_world_canyon_segments(
         "wall_deg": wd_a,
         "buckets": {k: np.asarray(v, dtype=np.int32) for k, v in buckets.items()},
         "segment_count": int(r0_a.size),
+        "period": (h if wrap_y else 0, w if wrap_x else 0),
     }
 
 
@@ -1084,8 +1104,7 @@ def _carve_compound_canyons_on_patch(
     r0: int, c0: int, per: int, base_cell_km: float,
     seed: int, canyon_idx: Mapping[str, Any],
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Carve compound cliff-bench-cliff + dendritic side-ravine canyons on one
-    patch using purely erosive ``np.minimum`` (zero damming, zero beading)."""
+    """Sweep tapered valley sections along the spline, lowering dry ground only."""
     buckets = canyon_idx.get("buckets") or {}
     if not buckets:
         return elev, np.zeros_like(land)
@@ -1103,94 +1122,61 @@ def _carve_compound_canyons_on_patch(
     if not parts:
         return elev, np.zeros_like(land)
 
-    from . import shaded_atlas as sa
-    seg_ids = np.unique(np.concatenate(parts))
-    child_km = base_cell_km / float(per)
-    gy_std = (r0 + np.arange(ph, dtype=np.float64) + 0.5) / float(per) - 0.5
-    gx_std = (c0 + np.arange(pw, dtype=np.float64) + 0.5) / float(per) - 0.5
-    gy_p, gx_p = gy_std[:, None], gx_std[None, :]
-    py_2d, px_2d = gy_p.astype(np.float32), gx_p.astype(np.float32)
-
-    # Sweeping amphitheater & headland-buttress frequencies (3.6-7.6 km wavelengths)
-    # for clean Grand-Canyon walls with zero Nyquist coral pitting.
-    rim_w1 = sa._tri_octave(gy_p, gx_p, 1.15, seed + 0x711)
-    rim_w2 = sa._tri_octave(gy_p, gx_p, 2.45, seed + 0x823)
-    spur_w = sa._tri_octave(gy_p, gx_p, 4.2, seed + 0x935)
-    wall_mod = np.clip(1.0 + 0.26 * (0.65 * rim_w1 + 0.35 * rim_w2) + 0.14 * spur_w,
-                       0.68, 1.45).astype(np.float32)
-
-    sr0_a, sc0_a = canyon_idx["r0"], canyon_idx["c0"]
-    sr1_a, sc1_a = canyon_idx["r1"], canyon_idx["c1"]
-    szb0, szb1 = canyon_idx["zb0"], canyon_idx["zb1"]
-    swv0, swv1 = canyon_idx["wv0"], canyon_idx["wv1"]
-    swc0, swc1 = canyon_idx["wc0"], canyon_idx["wc1"]
-    sd0, sd1 = canyon_idx["d0"], canyon_idx["d1"]
-    cell_km_f = np.float32(base_cell_km)
-
-    u_min = np.full((ph, pw), 1.0, dtype=np.float32)
-    d_min_km = np.full((ph, pw), np.inf, dtype=np.float32)
-    wc_sel_min = np.full((ph, pw), 0.16, dtype=np.float32)
-    di_sel_min = np.zeros((ph, pw), dtype=np.float32)
-    zb_num = np.zeros((ph, pw), dtype=np.float32)
-    zb_den = np.zeros((ph, pw), dtype=np.float32)
-    rr_i = np.arange(ph)[:, None]
-    cc_i = np.arange(pw)[None, :]
-
-    for start in range(0, seg_ids.size, 24):
-        ids = seg_ids[start:start + 24]
-        ar = sr0_a[ids][:, None, None]
-        ac = sc0_a[ids][:, None, None]
-        abr = sr1_a[ids][:, None, None] - ar
-        abc = sc1_a[ids][:, None, None] - ac
-        L2 = abr * abr + abc * abc + np.float32(1e-12)
-        apr = py_2d[None, :, :] - ar
-        apc = px_2d[None, :, :] - ac
-        t = np.clip((apr * abr + apc * abc) / L2, np.float32(0.0), np.float32(1.0))
-        dist_km = np.sqrt((apr - t * abr) ** 2 + (apc - t * abc) ** 2) * cell_km_f
-        wv = swv0[ids][:, None, None] + t * (swv1[ids] - swv0[ids])[:, None, None]
-        wc = swc0[ids][:, None, None] + t * (swc1[ids] - swc0[ids])[:, None, None]
-        zb = szb0[ids][:, None, None] + t * (szb1[ids] - szb0[ids])[:, None, None]
-        di = sd0[ids][:, None, None] + t * (sd1[ids] - sd0[ids])[:, None, None]
-        w_eff = np.maximum(wv * wall_mod[None, :, :], np.float32(1.25 * child_km))
-        dist_eff = np.maximum(np.float32(0.0), dist_km - np.maximum(np.float32(0.32 * child_km), np.float32(0.45) * wc))
-        u_e = np.clip(dist_eff / w_eff, np.float32(0.0), np.float32(1.0))
-        inside = u_e < np.float32(1.0)
-        if not inside.any():
-            continue
-        one_minus = np.float32(1.0) - u_e * u_e
-        wt = np.where(inside, one_minus * one_minus, np.float32(0.0))
-        zb_num += np.sum(wt * zb, axis=0)
-        zb_den += np.sum(wt, axis=0)
-        arg_u = np.argmin(u_e, axis=0)
-        u_best = u_e[arg_u, rr_i, cc_i]
-        d_best = dist_km[arg_u, rr_i, cc_i]
-        wc_b = wc[arg_u, rr_i, cc_i]
-        di_b = di[arg_u, rr_i, cc_i]
-        better = u_best < u_min
-        u_min = np.where(better, u_best, u_min)
-        di_sel_min = np.where(better, di_b, di_sel_min)
-        closer = d_best < d_min_km
-        d_min_km = np.where(closer, d_best, d_min_km)
-        wc_sel_min = np.where(closer, wc_b, wc_sel_min)
-
-    active = land & (~lake) & (u_min < np.float32(1.0)) & (zb_den > np.float32(0.0))
-    if not active.any():
+    ids = np.unique(np.concatenate(parts))
+    cell = base_cell_km / per
+    # Work only on the pixels touched by each short chord. A full patch
+    # times every spline leg is particularly costly on the coarsest tier.
+    a, b = canyon_idx["r0"][ids], canyon_idx["c0"][ids]
+    c, d = canyon_idx["r1"][ids], canyon_idx["c1"][ids]
+    pad = np.maximum(1.55 * np.maximum(canyon_idx["wv0"][ids], canyon_idx["wv1"][ids]) / cell, 1.5)
+    y0 = np.maximum(0, np.floor((np.minimum(a, c) + .5) * per - .5 - r0 - pad)).astype(int)
+    x0 = np.maximum(0, np.floor((np.minimum(b, d) + .5) * per - .5 - c0 - pad)).astype(int)
+    y1 = np.minimum(ph, np.ceil((np.maximum(a, c) + .5) * per + .5 - r0 + pad)).astype(int)
+    x1 = np.minimum(pw, np.ceil((np.maximum(b, d) + .5) * per + .5 - c0 + pad)).astype(int)
+    count = np.maximum(0, y1 - y0) * np.maximum(0, x1 - x0)
+    if not count.any():
         return elev, np.zeros_like(land)
-    zb_b = np.where(zb_den > np.float32(0.0), zb_num / np.maximum(zb_den, np.float32(1e-12)), elev)
-    # Strictly monotone stepped stratum profile modulated by buttress/alcove convexity.
-    u = np.clip(u_min, np.float32(0.0), np.float32(1.0))
-    p_wall = np.clip(np.float32(1.05) - np.float32(0.22) * spur_w, np.float32(0.82), np.float32(1.28)).astype(np.float32)
-    u_m = np.power(u, p_wall)
-    canyon_gate = np.clip((di_sel_min - np.float32(100.0)) / np.float32(240.0), np.float32(0.0), np.float32(1.0))
-    base_prof = np.float32(3.0) * u_m * u_m - np.float32(2.0) * u_m * u_m * u_m
-    bench_step = np.float32(0.075) * canyon_gate * np.sin(np.float32(2.0 * math.pi) * u_m)
-    phi = np.clip(base_prof + bench_step, np.float32(0.0), np.float32(1.0))
-    z_canyon = zb_b + phi * np.maximum(np.float32(0.0), elev - zb_b)
-    out_elev = np.where(active & (elev > zb_b), np.minimum(elev, z_canyon), elev).astype(np.float32)
-    riv_mask = land & (~lake) & (d_min_km <= np.maximum(np.float32(0.55 * child_km), np.float32(0.35) * wc_sel_min))
-    out_elev = _cap_one_cell_upland_pits(out_elev, land, lake | riv_mask, 0.0,
-                                         wrap_x=False, wrap_y=False, passes=2)
-    return out_elev, riv_mask
+
+    gy = (r0 + np.arange(ph)[:, None] + .5) / per - .5
+    gx = (c0 + np.arange(pw)[None, :] + .5) / per - .5
+    period = canyon_idx["period"]
+    # Fold the flanks along irregular tributary gullies. Their influence
+    # goes to zero at the bed. No displacement of the channel itself.
+    flank = _sheet_noise(gy, gx, .85, seed + 0x711, period)
+    gullies = _sheet_noise(gy, gx, 2.6, seed + 0x935, period)
+    spread = np.clip(1 + .48 * flank + .36 * np.exp(-24 * gullies**2), .65, 1.55)
+    cut = np.zeros_like(elev, dtype=np.float32)
+    river = np.zeros_like(land)
+    for start in range(0, len(ids), 256):
+        batch = count[start:start + 256]
+        i = np.repeat(np.arange(start, start + len(batch)), batch)
+        offset = np.arange(len(i)) - np.repeat(np.cumsum(batch) - batch, batch)
+        row, col = np.divmod(offset, x1[i] - x0[i])
+        row += y0[i]
+        col += x0[i]
+        sid = ids[i]
+        dr, dc = c[i] - a[i], d[i] - b[i]
+        ry, cx = gy[row, 0] - a[i], gx[0, col] - b[i]
+        t = np.clip((ry * dr + cx * dc) / (dr*dr + dc*dc + 1e-12), 0, 1)
+        distance = np.hypot(ry - t * dr, cx - t * dc) * base_cell_km
+
+        def along(name):
+            return (1 - t) * canyon_idx[name + "0"][sid] + t * canyon_idx[name + "1"][sid]
+
+        radius = along("wv") * spread[row, col]
+        width = np.maximum(radius, 1.5 * cell)
+        u = np.minimum(distance / width, 1)
+        # A rounded V with a soft toe, attenuated below the cell size.
+        # Take the deepest continuous incision at joins, independent of
+        # vertex density. Summing point samples leaves a necklace of pits.
+        profile = (1 - u)**2 * (1 + .5 * u) * (radius / width)
+        depth = np.minimum(np.maximum(elev[row, col] - along("zb"), 0), along("d"))
+        np.maximum.at(cut, (row, col), depth * profile)
+        wet = distance <= np.maximum(.55 * cell, .35 * along("wc"))
+        river[row[wet], col[wet]] = True
+
+    dry = land & ~lake
+    return np.where(dry, elev - cut, elev).astype(np.float32), river & dry
 
 
 # ---------------------------------------------------------------------------
@@ -1557,7 +1543,8 @@ def generate_world_slope_detail(
     require_supported_world(world_dir)
     from . import flat_atlas, flat_climate, flat_hydrology, flat_world
     from .manifest import atomic_write_json
-    from .river_course import courses_for_reaches
+    from .flat_relief_tiles import routed_reaches
+    from .planar_grid import sheet_of
 
     progress = progress or (lambda _f, _label: None)
     stop = stop or (lambda: False)
@@ -1746,24 +1733,28 @@ def generate_world_slope_detail(
                 globe_biomes=tec.globe_biomes,
                 authored_ground=False,
             )
-            reaches = [dict(r) for r in flat_atlas.river_reaches(
-                clim_route.river & land_route & ~clim_route.lake, clim_route.downstream,
-                clim_route.water.drainage_km2, clim_route.water.discharge_mean_m3s,
-                elevation=z_route, land=land_route,
-                discharge_min_m3s=clim_route.water.discharge_min_m3s,
-                discharge_peak_m3s=clim_route.water.discharge_peak_m3s,
-                cell_km=std_cell_km, wraps=(wrap_x, wrap_y),
-            ) if len(r.get("path", ())) >= 2]
-            courses_for_reaches(
-                reaches, grid.w, grid.h, land=land_route, lake=clim_route.lake, elevation=z_route,
-                receiver=clim_route.downstream, dlon_km=np.full((grid.h, grid.w), std_cell_km),
-                dlat_km=std_cell_km, meander_scale=float(cfg.channel_meander_scale or 1.0),
-                seed=int(cfg.seed), planar=(wrap_x, wrap_y),
-            )
-
-            canyon_idx = _build_world_canyon_segments(
-                reaches, z_route, grid, sea_level, downstream=clim_route.downstream,
-            ) if rivers_enabled else {"buckets": {}, "segment_count": 0}
+            # Freeze the macro bed before fitting the splines. Feeding a
+            # coarse canyon back into the slope used for meander placement
+            # moved the ink away from the channel (and cut it twice).
+            tec.elevation = _cap_one_cell_upland_pits(
+                z_route, tec.land, clim_route.lake | clim_route.river, sea_level,
+                wrap_x=wrap_x, wrap_y=wrap_y, passes=3)
+            reaches = []
+            canyon_idx = {"segment_count": 0}
+            if rivers_enabled:
+                fields = flat_world.river_fields(clim_route.water)
+                fields.update(land=tec.land, elevation=tec.elevation, is_river=clim_route.river,
+                              discharge_mean_m3s=clim_route.discharge_m3s.astype(np.float32))
+                sheet = sheet_of(cfg_dict)
+                reaches = routed_reaches(
+                    flat_atlas.sheet_reaches(fields, grid, cfg), grid.w, grid.h,
+                    land=tec.land, lake=clim_route.lake, elevation=tec.elevation,
+                    receiver=fields["channel_receiver"], wraps=(wrap_x, wrap_y),
+                    cell_km=(sheet.width_km / grid.w, sheet.height_km / grid.h),
+                    meander_scale=float(cfg.channel_meander_scale or 1.0), seed=int(cfg.seed))
+                canyon_idx = _build_world_canyon_segments(
+                    reaches, tec.elevation, grid, sea_level, discharge=fields["discharge_mean_m3s"])
+                del fields
             log(f"[world-slope] Stage 2 routed {len(reaches)} river reaches -> {canyon_idx['segment_count']} canyon segments")
 
             # Dynamic canyon promotion: promote flat-plateau river corridors to the curve's target tier.
@@ -1788,7 +1779,7 @@ def generate_world_slope_detail(
                     need: set = set()
                     for sid in hits.tolist():
                         wv_max = float(max(swv0_a[sid], swv1_a[sid]))
-                        pad_c = (wv_max * 1.55) / std_cell_km + 0.15
+                        pad_c = (wv_max * 1.55) / std_cell_km + 0.5
                         ra = max(0, int(math.floor((min(float(sr0_a[sid]), float(sr1_a[sid])) - pad_c) * per / PATCH_CELLS)))
                         rb = min(n_py - 1, int(math.floor((max(float(sr0_a[sid]), float(sr1_a[sid])) + pad_c) * per / PATCH_CELLS)))
                         ca = max(0, int(math.floor((min(float(sc0_a[sid]), float(sc1_a[sid])) - pad_c) * per / PATCH_CELLS)))
@@ -1823,8 +1814,6 @@ def generate_world_slope_detail(
             new_levels: Dict[str, Any] = {}
             total_patches_built = 0
             total_bytes_built = 0
-            finest_macro_sum = np.zeros((grid.h, grid.w), dtype=np.float64)
-            finest_macro_cnt = np.zeros((grid.h, grid.w), dtype=np.float64)
             patches_per_chunk = CHUNK_CELLS // PATCH_CELLS
 
             for k in range(1, max_oct + 1):
@@ -1877,18 +1866,6 @@ def generate_world_slope_detail(
                             )
                         else:
                             pe_out, prv_out = pe, np.zeros_like(pl)
-                        # Record finest canyon incision onto macro sheet via lower-envelope blend.
-                        if k == 1 or prv_out.any():
-                            mr0, mc0 = r0 // per, c0 // per
-                            mr1 = min(grid.h, (r0 + pe_out.shape[0] + per - 1) // per)
-                            mc1 = min(grid.w, (c0 + pe_out.shape[1] + per - 1) // per)
-                            if k == 1:
-                                ch_m = min(pe_out.shape[0] // 2, grid.h - mr0)
-                                cw_m = min(pe_out.shape[1] // 2, grid.w - mc0)
-                                if ch_m > 0 and cw_m > 0:
-                                    blk = pe_out[:ch_m * 2, :cw_m * 2].reshape(ch_m, 2, cw_m, 2).mean(axis=(1, 3))
-                                    finest_macro_sum[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += blk
-                                    finest_macro_cnt[mr0:mr0 + ch_m, mc0:mc0 + cw_m] += 1.0
                         ds = (slice(r0 - cr0, r0 - cr0 + pe_out.shape[0]),
                               slice(c0 - cc0, c0 - cc0 + pe_out.shape[1]))
                         c_elev[ds] = pe_out
@@ -1927,14 +1904,6 @@ def generate_world_slope_detail(
                 }
                 # Release RAM for lower tiers now that chunks are flushed cleanly to disk.
                 tier_patches[k] = {}
-
-            # Update macro elevation with incised canyon terrain while keeping zero 1-cell non-river craters.
-            has_macro = finest_macro_cnt > 0.0
-            tec.elevation = np.where(has_macro, finest_macro_sum / np.maximum(finest_macro_cnt, 1.0), z_route).astype(np.float32)
-            tec.elevation = _cap_one_cell_upland_pits(
-                tec.elevation, tec.land, clim_route.lake | clim_route.river, sea_level,
-                wrap_x=wrap_x, wrap_y=wrap_y, passes=3,
-            )
 
             # ------------------------------------------------------------------
             # Stage 3: Reuse single authoritative hydrology & lapse-adjust temps
