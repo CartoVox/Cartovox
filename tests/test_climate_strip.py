@@ -42,6 +42,20 @@ def test_wind_crosses_the_dateline_in_world_kilometres(native):
                                        atol=1e-11, rtol=0.)
 
 
+def test_barrier_lookahead_agrees_with_its_eight_samples_on_the_strip(monkeypatch):
+    grid, cfg, z, land = _island()
+    air = Climate(grid, cfg, z, land)
+    crop, _ = climate_strip.strip_around(grid, cfg, air, ClimateWindow((60, 88), (231, 249)))
+    rng = np.random.default_rng(404)
+    z[land] = rng.uniform(0., 3500., land.sum())
+    local = climate_strip._StripClimate(crop, cfg, z, land, air)
+    inputs = [rng.normal(size=local.elev.shape) for _ in range(4)]
+    actual = local._mountain_blocking(*inputs)
+    monkeypatch.setattr(grid_kernel, "blocking", lambda *args: None)
+    reference = local._mountain_blocking(*inputs)
+    np.testing.assert_allclose(actual, reference, atol=1e-12, rtol=1e-12)
+
+
 def test_polar_wide_fixed_sun_and_missing_distance_keep_global_drivers():
     g, cfg, z, _ = _island()
     saved = SimpleNamespace(dist_to_sea=z)
