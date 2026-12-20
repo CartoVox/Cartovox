@@ -281,9 +281,6 @@
     padding-inline: var(--space-1) var(--space-5);
   }
   @media (min-width: 900px) and (max-width: 1099px) {
-    .tabletop-head {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.15fr) auto minmax(0, 2fr) minmax(0, 1.5fr);
-    }
     #tabletop-monitor .eyebrow { letter-spacing: normal; }
   }
 }
