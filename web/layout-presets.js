@@ -148,6 +148,7 @@
     'region:travel-heading': 'Journey heading',
     'region:travel-assumptions': 'Journey: route assumptions',
     'region:travel-itinerary': 'Journey: stops on the way',
+    'region:travel-export': 'Journey: export',
     'region:region-project-heading': 'Regional project heading',
     'region:region-words': 'Region: your own words',
     'region:region-orbit': 'Region: star and orbit',
@@ -189,6 +190,7 @@
     'region:lore-editor': 'Lore editor',
     'region:chronicle-heading': 'Chronicle heading',
     'region:chronicle-date-views': 'Chronicle: event views',
+    'region:chronicle-calendar': 'Chronicle: world calendar',
     'region:trade-panel': 'Chronicle: trade & empire growth',
     // Library.
     'region:gallery-heading': 'Map gallery heading',
