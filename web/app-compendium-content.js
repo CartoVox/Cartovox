@@ -249,6 +249,8 @@
         return window.AtlasCodexBrowser.create({
           document,
           state,
+          loadWritingDesk: tab => tab === 'manuscript'
+            ? actions.loadManuscript({force: true}) : actions.loadHistoricalMap({force: true}),
           continueWorld: () => services.libraryDomain.continueSummary(),
           openForWriting: id => actions.loadWorldIntoStudio(id, { fresh: true, restoreTab: false }),
           elements: {

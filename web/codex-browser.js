@@ -436,45 +436,16 @@
       else drawActiveCodexView();
     }
 
-    function showWorldChoice(opening) {
-      const page = elements.dossierContent;
-      if (opening) {
-        const name = state.savedWorlds?.find(world => world.id === opening)?.name;
-        const label = name ? t('Opening {name}…', { name }) : t('Opening world…');
-        page.innerHTML = `<div class="write-welcome" data-write-opening role="status">${escapeHtml(label)}</div>`;
-        return;
-      }
-      const last = context.continueWorld();
-      const label = key => escapeHtml(t(key));
-      page.innerHTML = `
-        <section class="write-welcome" aria-labelledby="write-question">
-          <div class="eyebrow">${label('Write')} &nbsp; / &nbsp; ${label('Compendium')}</div>
-          <h1 id="write-question">${label('Which world are you writing in?')}</h1>
-          <p>${label('Your notes, timeline and manuscript stay with the world you choose.')}</p>
-          ${last ? `<div class="write-recent">
-            ${last.thumbnail ? `<img src="${escapeHtml(last.thumbnail)}" alt="">` : ''}
-            <div><div class="eyebrow">${label('Last opened')}</div><strong>${escapeHtml(last.name)}</strong></div>
-            <button type="button" class="btn btn-primary" data-write-open data-tip="${label('Open this world in the Compendium.')}">${label('Write in this world')} <span aria-hidden="true">→</span></button>
-          </div>` : ''}
-          <div class="btn-row">
-            <button type="button" class="btn ${last ? 'btn-ghost' : 'btn-primary'}" data-write-library
-              data-tip="${label('Open the Library and show your saved worlds.')}">${label('Open Library')}</button>
-            <button type="button" class="btn btn-ghost" data-write-new
-              data-tip="${label('Choose how to begin')}">${label('New world')}</button>
-          </div>
-        </section>`;
-      const image = page.querySelector('img');
-      if (image) image.addEventListener('error', () => image.remove(), { once: true });
-      page.querySelector('[data-write-library]').onclick = () => switchTab('archive');
-      page.querySelector('[data-write-new]').onclick = () => switchTab('explorer');
-      const resume = page.querySelector('[data-write-open]');
-      if (resume) resume.onclick = async () => {
-        showWorldChoice(last.id);
-        try { await context.openForWriting(last.id); }
-        finally {
-          if (page.querySelector('[data-write-opening]')) renderActiveCodexView();
-        }
-      };
+    let desks;
+    function chooseWorld(tab) {
+      if (!context.continueWorld || !globalThis.AtlasWriteWorldChoice) return false;
+      desks ||= globalThis.AtlasWriteWorldChoice.create({
+        ...context, escapeHtml, loadDesk: dest => {
+          if (dest === 'dossier') renderActiveCodexView();
+          else context.loadWritingDesk(dest);
+        },
+      });
+      return desks.choose(tab);
     }
 
     function drawActiveCodexView() {
@@ -488,16 +459,7 @@
       const world = state.activeWorldData;
       const lore = world?.lore || null;
       const dossier = world?.dossier_markdown || null;
-      // A background startup preload isn't a selection. An explicit open,
-      // however, can show its map well before the writing has arrived.
-      const opening = state.openingWorldId !== state.quietWorldId && state.openingWorldId;
-      const waiting = opening && (opening !== state.activeWorldId || (!lore && !dossier));
-      const choosing = Boolean(context.continueWorld && (waiting || !state.activeWorldId || state.quietWorldId === state.activeWorldId));
-      elements.dossierContent?.closest?.('.dossier-layout')?.classList.toggle('is-choosing-world', choosing);
-      if (choosing) {
-        showWorldChoice(waiting ? opening : null);
-        return;
-      }
+      if (chooseWorld('dossier')) return;
 
       // The trade pages read the markets and the trade, which the world
       // record leaves out; they are read the first time one opens.
@@ -923,6 +885,8 @@
     }
 
     function dispose() {
+      desks?.dispose();
+      desks = null;
       while (ownedListeners.length) {
         const listener = ownedListeners.pop();
         listener.target.removeEventListener?.(
@@ -933,6 +897,7 @@
 
     const controller = Object.freeze({
       init: setupCodexBrowser,
+      chooseWorld,
       render: renderActiveCodexView,
       dispose,
       openArticle: openCodexArticle,

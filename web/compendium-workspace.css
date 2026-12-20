@@ -13,22 +13,17 @@
 .compendium-current-section { flex: 1 1 auto; color: var(--ink-3); font-size: var(--text-sm); }
 .compendium-desk > #dossier-content { flex: 1 1 auto; }
 
-/* An empty desk has no sections to search or print yet. Keep the usual
-   reading pane and restore the original sidebar as soon as a world opens. */
-#app #tab-dossier[data-compendium-ready] .dossier-layout.is-choosing-world {
-  grid-template-columns: minmax(0, 1fr);
-}
-#app #tab-dossier .is-choosing-world :is(.side-panel, .compendium-page-tools) { display: none; }
-#app #tab-dossier .is-choosing-world #dossier-content {
-  display: flex;
+/* Keep the editor mounted, including any pending save, while choosing. */
+#app .tab-view.write-awaiting-world.active { display: flex; }
+#app .write-awaiting-world > :not(.write-choice) { display: none; }
+.write-choice {
+  width: 100%; min-height: 0; overflow: auto; display: flex;
   padding: clamp(20px, 5vw, 64px);
 }
-#app #tab-dossier #dossier-content > .write-welcome {
-  width: min(100%, 700px);
-  margin: auto;
-  overflow-wrap: anywhere;
+.write-choice .write-welcome {
+  width: min(100%, 700px); margin: auto; overflow-wrap: anywhere;
 }
-#app #tab-dossier .write-welcome h1 { margin: var(--space-3) 0; font-family: var(--serif); }
+.write-choice h1 { margin: var(--space-3) 0; font-family: var(--serif); }
 .write-welcome .btn-row { margin-top: var(--space-4); flex-wrap: wrap; }
 .write-recent {
   display: flex;

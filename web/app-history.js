@@ -282,6 +282,7 @@
       }
 
       async function loadHistoricalMap(options = {}) {
+        if (services.codexBrowserDomain?.chooseWorld?.('chronicle')) return;
         return services.chronicleDomain.load(options);
       }
 
@@ -294,6 +295,7 @@
       }
 
       async function loadManuscript(options = {}) {
+        if (services.codexBrowserDomain?.chooseWorld?.('manuscript')) return;
         return services.manuscriptDomain.load(options);
       }
 

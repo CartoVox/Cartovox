@@ -354,6 +354,7 @@ LAYOUT = frozenset({
     "test_world_tool_readings.py",
     "test_workspace_focus_flow.py",
     "test_write_flow.py",
+    "test_write_desk_flow.py",
     "test_create_brief_entry_flow.py",
     "test_ringworld_steps_flow.py",
     "test_map_tile_progress_flow.py",
