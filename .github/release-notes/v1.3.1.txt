@@ -59,6 +59,11 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - One sun lights the isometric city: sunlit walls are warm, shaded walls cool, hills are shaded, and shadows are on and correct from the first picture.
 - City water fades from pale shallows to deep blue with soft depth lines; churches raise spires, stadiums rise in tiers, and trees stand up.
 
+- City builder: paint lakes of water, lava, acid or magic, set their depth, sand banks and docks, and draw rivers your streets bridge.
+- City builder: measure along streets, walls and shores (M).
+- City builder: copy, paste, duplicate and Alt+drag places.
+- City builder: choose from six layouts for great houses and temples.
+
 ## Fixes
 - Hovering a tool in the City Builder, Scene Studio, Tabletop or Empire Builder now shows what it does and its shortcut, in the same tooltip as the rest of the app.
 - Make now looks like the rest of CartoVox: the Library's page width and ruled headings, the app's type sizes, and its one selected style.
