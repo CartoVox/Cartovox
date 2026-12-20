@@ -104,6 +104,18 @@ def test_a_hollow_in_a_lake_brings_in_the_lake(world):
     assert any("lake" in reason for reason in result.report["components"]["water"]["reasons"])
 
 
+def test_a_wide_high_barrier_cannot_hold_the_climate_beyond_the_plume(world):
+    # The same height on a single coarse cell still uses the window.
+    assert _influence(world, _hill(27, 103, delta=1500., radius=60.)).local
+    ridge = _hill(27, 103, delta=1500., radius=180.)
+    ridge["elevation_nudges"][0].update(
+        mode="stroke", tool="raise",
+        path=[dict(lat=_lat(r), lon=_lon(103)) for r in (24, 30)])
+    result = _influence(world, ridge)
+    assert "climate_barrier" in {row["code"] for row in result.report["blockers"]}
+    assert not result.local
+
+
 def test_climate_reaches_downwind_to_the_decay_length_and_no_farther(world):
     result = _influence(world, _hill(27, 45, radius=60.0))
     grid = Grid(W, H, RADIUS)

@@ -60,6 +60,11 @@ CLIMATE_DECAY_KM = 1200.0
 WANDER_DEG = 20.0
 #: A height change smaller than this moves nothing the climate reads.
 CLIMATE_MIN_HEIGHT_M = 8.0
+#: A kilometre of lift or removal over roughly 300 km by 300 km can
+#: redirect the storm track past the old winds' plume. Require several
+#: samples so one coarse cell does not count as a resolved mountain range.
+BARRIER_CHANGE_M = 1000.0
+BARRIER_AREA_KM2 = 100_000.0
 #: Towns this many cells outside the footprint can still score differently.
 SETTLEMENT_MARGIN_CELLS = 2
 #: A local rebuild carries a footprint below this share of the land.
@@ -532,8 +537,11 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         reasons["water"].append(f"a new river line's valley on {int(valleys.sum())} cells")
 
     # Climate: the lapse rate on the changed cells, rain and its shadow downwind.
-    climate_seeds = (np.abs(np.maximum(new_elevation, 0.0) - np.maximum(elevation, 0.0))
-                     >= CLIMATE_MIN_HEIGHT_M) | valleys
+    relief_change = np.abs(np.maximum(new_elevation, 0.0) - np.maximum(elevation, 0.0))
+    barrier = relief_change >= BARRIER_CHANGE_M
+    if np.count_nonzero(barrier) >= 4 and grid.cell_area_km2[barrier].sum() >= BARRIER_AREA_KM2:
+        block("climate_barrier", Text("this change in relief can shift rain far beyond the edited area"))
+    climate_seeds = (relief_change >= CLIMATE_MIN_HEIGHT_M) | valleys
     climate = np.zeros(shape, dtype=bool)
     if climate_seeds.any():
         temperature = _dilate(height | valleys, 2)
