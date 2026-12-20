@@ -22,6 +22,7 @@ import os
 import re
 import secrets
 import socketserver
+import sys
 import tempfile
 import threading
 import time
@@ -1623,6 +1624,15 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
     # default backlog of five pending connections turned that burst into
     # ERR_CONNECTION_RESET for whichever asset arrived last.
     request_queue_size = 128
+
+    def handle_error(self, request, client_address):
+        # A browser that drops an idle keep-alive connection (a closed tab, a
+        # reload) is not an error; printing a traceback for it made the
+        # terminal look like the server had crashed.
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError,
+                                          ConnectionAbortedError)):
+            return
+        super().handle_error(request, client_address)
 
 
 def create_server(port=8080, host="127.0.0.1"):
