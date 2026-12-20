@@ -3281,7 +3281,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     _flush_pictures(ctx.out_dir)
     ctx.drawn_beside = []
     try:
-        return _publish(ctx, sim)
+        from .population import publication_references
+        with publication_references():
+            return _publish(ctx, sim)
     finally:
         # Work drawn on a worker beside the rest (the city plans) is done
         # before this returns or fails: nothing writes into the world after.

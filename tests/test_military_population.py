@@ -287,3 +287,32 @@ def test_population_fingerprint_follows_numeric_inputs_not_names_or_armies():
 def test_old_import_without_seed_keeps_explicit_legacy_suggestions(tmp_path):
     np.savez_compressed(tmp_path/'world_data.npz', land=np.ones((4,8), bool), realm=np.zeros((4,8), np.int16))
     assert population.saved_reference(str(tmp_path), {}, {}) is None
+
+
+def test_publication_reuses_only_the_same_population_inputs(monkeypatch):
+    from world import history_ground
+
+    state = agrarian_world()
+    build = history_ground.build_ground
+    calls = []
+
+    def recorded(*args):
+        calls.append(1)
+        return build(*args)
+
+    monkeypatch.setattr(history_ground, "build_ground", recorded)
+    raster = np.zeros_like(state["arrays"]["land"], dtype=np.int32)
+    provinces = (raster, [{"id": "a"}, {"id": "b"}])
+    with population.publication_references():
+        first = population.world_reference(state, provinces)
+        first["realms"].clear()
+        assert population.world_reference(state, provinces)["realms"]
+        assert len(calls) == 1
+        raster[:] = 1
+        population.world_reference(state, provinces)
+        assert len(calls) == 2
+        state["arrays"]["elevation"] = state["arrays"]["elevation"] + 1
+        population.world_reference(state, provinces)
+        assert len(calls) == 3
+    population.world_reference(state, provinces)
+    assert len(calls) == 4

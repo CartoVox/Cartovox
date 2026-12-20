@@ -1,6 +1,9 @@
 """A shared agrarian reference population, not a census or a historical claim."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
 import os
 
 import numpy as np
@@ -91,6 +94,23 @@ def province_residents(world, ground, residents, provinces):
     return {str(row['id']): float(total[index]) for index, row in enumerate(rows)}
 
 
+_PUBLISHED = ContextVar("publication_population", default=None)
+
+
+@contextmanager
+def publication_references():
+    """Keep an independent computed answer only for this publication.
+
+    Military validation must still reconstruct its inputs from the saved
+    world. Never take a previous answer from a summary or a lore record.
+    """
+    token = _PUBLISHED.set({})
+    try:
+        yield
+    finally:
+        _PUBLISHED.reset(token)
+
+
 def world_reference(world, provinces=None):
     """Realm reference residents from exactly the ground used to start history.
 
@@ -110,10 +130,16 @@ def world_reference(world, provinces=None):
         return {'version': 1, 'method': 'no_inhabitable_ground', 'units': 'reference residents',
                 'realms': {}, 'reference_residents': 0., 'model': dict(MODEL),
                 'source_fingerprint': source_fingerprint(world)}
+    fingerprint = source_fingerprint(world)
+    memo = _PUBLISHED.get()
+    if memo is not None:
+        key = (fingerprint, _provinces_key(provinces))
+        if key in memo:
+            return deepcopy(memo[key])
     ground = build_ground(world, int(seed))
     residents, evidence = reference_population(ground)
     out = {'version': 1, 'method': 'shared_history_reference', 'units': 'reference residents',
-           'source_fingerprint': source_fingerprint(world), 'ground_version': ground.evidence['version'],
+           'source_fingerprint': fingerprint, 'ground_version': ground.evidence['version'],
            'realms': {row['id']: float(residents[ground.initial_owner == row['value']].sum())
                       for row in ground.realms},
            'reference_residents': float(residents.sum()),
@@ -123,6 +149,8 @@ def world_reference(world, provinces=None):
     if split is not None:
         out['provinces'] = split
         out['province_basis'] = PROVINCE_BASIS
+    if memo is not None:
+        memo[key] = deepcopy(out)
     return out
 
 
@@ -231,7 +259,6 @@ def saved_provinces(world_dir):
 def saved_reference(world_dir, summary, lore):
     """Refresh from saved ground; missing optional archives retain a labelled snapshot."""
     from pathlib import Path
-    from copy import deepcopy
     import numpy as np
     from .history_ground import read_world
     archive = Path(world_dir) / 'world_data.npz'
