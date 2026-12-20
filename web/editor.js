@@ -8236,11 +8236,16 @@ class MapEditor {
 
   /** Refit every overlay for a new zoom, without drawing it again. */
   fitOverlays() {
-    const plate = this.plateRect();
-    if (!plate) return;
+    // Each overlay fits itself when shown. Most map moves have no Sculpt
+    // picture at all, so defer the layout read until the first visible one.
+    let plate;
     for (const id of ['sculpt-map-overlay', 'sculpt-delta-overlay', 'sculpt-result-overlay',
       'feature-selection-overlay', 'settlement-fit-overlay', 'sculpt-landmark-overlay']) {
-      this.fitOverlay(document.getElementById(id), plate);
+      const overlay = document.getElementById(id);
+      if (!overlay || overlay.classList.contains('hidden')) continue;
+      plate ??= this.plateRect();
+      if (!plate) return;
+      this.fitOverlay(overlay, plate);
     }
     this.scheduleBrushCursor();
   }

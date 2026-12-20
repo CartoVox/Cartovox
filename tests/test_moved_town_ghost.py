@@ -206,3 +206,21 @@ def test_discard_lets_go_of_the_selection_and_redraws_the_map():
     assert "this.refreshLandmarks();" in handler
     # The picture is never held apart from its edit again.
     assert "featureActionOverlay" not in EDITOR
+
+
+def test_moving_the_map_only_measures_the_plate_for_visible_sculpt_pictures():
+    result = _run_editor('''
+      let reads = 0;
+      const fitted = [];
+      editor.plateRect = () => { reads++; return {width: 720, height: 360}; };
+      editor.fitOverlay = node => { if (node) fitted.push(node.id); };
+      editor.fitOverlays();
+      out.idle = reads;
+      nodes['feature-selection-overlay'].classList.remove('hidden');
+      nodes['sculpt-map-overlay'].classList.remove('hidden');
+      editor.fitOverlays();
+      out.shown = reads;
+      out.fitted = fitted;
+    ''')
+    assert result == {"idle": 0, "shown": 1,
+                      "fitted": ["sculpt-map-overlay", "feature-selection-overlay"]}
