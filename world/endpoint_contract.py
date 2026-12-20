@@ -510,7 +510,7 @@ READ_COMPUTE_SUFFIXES = (
     "/render-studio/plan", "/sculpt-preview", "/sculpt-measure", "/sculpt-quick-look",
     "/sculpt-review", "/continent-sculpt", "/region-sculpt", "/refined-sculpt-height",
     "/tester-report/preview", "/travel/route", "/travel/roll", "/travel/itinerary",
-    "/weather-year/route",
+    "/weather-year/route", "/lexicon/rename/preview",
 )
 JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",

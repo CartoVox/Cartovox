@@ -19,6 +19,9 @@ uses, or change one. This is that dictionary, per world:
   themselves, or one whose root the glue wore past recognition, is left and
   says why;
 * an **added** root joins the tongue's dictionary for every later name;
+* **renaming every generated name** in a tongue redraws them from its current
+  roots, including added and imported ones, and applies the whole preview as
+  one change; names the author chose or locked are left alone;
 * a **locked** root is in every dialect of its tongue on every rebuild, and
   cannot be respelled, re-glossed or removed until it is unlocked;
 * a built-in tongue's **given-name forms** -- the endings its feminine,
@@ -37,6 +40,7 @@ from __future__ import annotations
 
 import copy
 import csv
+import hashlib
 import io
 import json
 import os
@@ -65,6 +69,20 @@ DUPLICATE_MODES = ("update", "skip", "merge")
 #: Name buckets a respelling renames through the locked name choice; natural
 #: regions go through the region renames instead.
 REGION_BUCKET = "physiography"
+REGION_RENAME_BUCKET = "regions"
+#: Bulk-redraw preview statuses (the UI translates these codes itself).
+RENAME_STATUSES = ("ok", "unchanged", "skipped:author-chosen", "skipped:locked", "collision")
+#: How many fresh draws a generated name may try before it is reported as a collision.
+MAX_RENAME_DRAWS = 40
+_RENAME_STATE_FILES = ("lexicon.json", "name_choices.json", "lore_overrides.json",
+                       "world_summary.json", "physiography.json", "name_registry.json",
+                       "world.json", "world_config.json")
+
+
+class Conflict(ValueError):
+    """A preview is out of date; the caller must preview again."""
+
+
 _VOWELS = "aeiouy"
 _JOINERS = "'- "
 #: Meanings that describe rather than name: the adjectives of a dictionary.
@@ -224,6 +242,16 @@ def load(world_dir: str) -> Dict[str, Any]:
     for entity, row in (raw.get("names") or {}).items():
         if isinstance(row, Mapping) and row.get("name") and row.get("stem"):
             out["names"][str(entity)] = {"name": str(row["name"]), "stem": str(row["stem"])}
+    redrawn = {}
+    for family, block in (raw.get("redrawn") or {}).items():
+        if not isinstance(block, Mapping):
+            continue
+        names = {str(entity): str(row["name"]) for entity, row in (block.get("names") or {}).items()
+                 if isinstance(row, Mapping) and row.get("name")}
+        if names:
+            redrawn[str(family)] = {"signature": str(block.get("signature") or ""), "names": names}
+    if redrawn:
+        out["redrawn"] = redrawn
     return out
 
 
@@ -231,9 +259,16 @@ def save(world_dir: str, data: Mapping[str, Any]) -> None:
     families_out = {family: {"roots": dict(block.get("roots") or {})}
                     for family, block in (data.get("families") or {}).items()
                     if (block or {}).get("roots")}
-    atomic_write_json(os.path.join(world_dir, LEXICON_FILE),
-                      {"schema_version": SCHEMA_VERSION, "families": families_out,
-                       "names": dict(data.get("names") or {})})
+    payload: Dict[str, Any] = {"schema_version": SCHEMA_VERSION, "families": families_out,
+                               "names": dict(data.get("names") or {})}
+    redrawn = {family: {"signature": str(block.get("signature") or ""),
+                        "names": {str(entity): {"name": str(name)}
+                                  for entity, name in (block.get("names") or {}).items() if name}}
+               for family, block in (data.get("redrawn") or {}).items()
+               if isinstance(block, Mapping) and block.get("names")}
+    if redrawn:
+        payload["redrawn"] = redrawn
+    atomic_write_json(os.path.join(world_dir, LEXICON_FILE), payload)
 
 
 def families(world_dir: str) -> Dict[str, Dict[str, Dict[str, Any]]]:
@@ -598,7 +633,7 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
 def _family_spec(world_dir: str, family: str) -> Dict[str, Any]:
     base, _world = _base_specs(world_dir)
     if family not in base:
-        raise KeyError(f"This world has no tongue called {family!r}")
+        raise KeyError(Text("This world has no tongue called {tongue}", tongue=family))
     return base[family]
 
 
@@ -801,14 +836,20 @@ def respell_plan(world_dir: str, family: str, key: str, form: Any) -> Dict[str, 
             row.update(status="clash", note=f"{new_name} is already a name in this world")
             continue
         planned.add(new_name.casefold())
-    return {"family": family, "root": key, "from": root["form"], "to": new_form,
+    plan = {"family": family, "root": key, "from": root["form"], "to": new_form,
             "renames": renames,
             "counts": {status: sum(1 for row in renames if row["status"] == status)
                        for status in ("ok", "same", "yours", "worn", "clash", "world")}}
+    plan["plan_token"] = _state_digest(world_dir, {
+        "action": "respell", "family": family, "root": key, "from": root["form"],
+        "to": new_form,
+        "renames": [[row["id"], row["name"], row["to"], row["status"]] for row in renames],
+    })
+    return plan
 
 
 def respell(world_dir: str, family: str, key: str, form: Any,
-            skip: Iterable[str] = ()) -> Dict[str, Any]:
+            skip: Iterable[str] = (), plan_token: Any = None) -> Dict[str, Any]:
     """Respell a root and say which names to rename; the caller applies them.
 
     Returns the plan, the name choices to lock (``selections``, each with
@@ -816,6 +857,9 @@ def respell(world_dir: str, family: str, key: str, form: Any,
     """
     from .naming import load_name_choices
     plan = respell_plan(world_dir, family, key, form)
+    if plan_token is not None and plan_token != plan.get("plan_token"):
+        raise Conflict(Text("The tongue or its names changed since this preview. "
+                            "Preview the renames again."))
     choices = (load_name_choices(world_dir).get("entities") or {})
     data = load(world_dir)
     entries = data["families"].setdefault(family, {"roots": {}})["roots"]
@@ -850,6 +894,337 @@ def respell(world_dir: str, family: str, key: str, form: Any,
         data["names"][row["id"]] = {"name": row["to"], "stem": row["stem"]}
     save(world_dir, data)
     return {**plan, "selections": selections, "regions": regions}
+
+
+# ---------------------------------------------------------------------------
+# Renaming every generated name in one tongue
+# ---------------------------------------------------------------------------
+
+def _state_digest(world_dir: str, payload: Any) -> str:
+    digest = hashlib.sha256()
+    digest.update(json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                             default=str).encode("utf-8"))
+    for name in _RENAME_STATE_FILES:
+        digest.update(b"\0" + name.encode("utf-8") + b"\0")
+        try:
+            with open(os.path.join(world_dir, name), "rb") as handle:
+                while True:
+                    block = handle.read(1 << 20)
+                    if not block:
+                        break
+                    digest.update(block)
+        except FileNotFoundError:
+            digest.update(b"missing")
+    return digest.hexdigest()
+
+
+def _rename_state_digest(world_dir: str, family: str, rows: List[Mapping[str, Any]]) -> str:
+    return _state_digest(world_dir, {
+        "action": "rename",
+        "family": family,
+        "rows": [[row.get("id"), row.get("bucket"), row.get("key"), row.get("kind"),
+                  row.get("status"), row.get("name"), row.get("to")] for row in rows],
+    })
+
+
+def _rename_skip_status(record: Mapping[str, Any], choices: Mapping[str, Any],
+                        renames: Mapping[str, Any]) -> str:
+    bucket, key = str(record.get("bucket") or ""), str(record.get("key") or "")
+    current = str(record.get("name") or "")
+    generated = str(record.get("generated") or "")
+    choice = choices.get(str(record.get("id") or "")) or {}
+    if not isinstance(choice, Mapping):
+        choice = {}
+    respelled = bool(choice.get("respelled_generated"))
+    if bucket == "world":
+        override = renames.get("world")
+    elif bucket == REGION_BUCKET:
+        override = (renames.get(REGION_RENAME_BUCKET) or {}).get(key) \
+            if isinstance(renames.get(REGION_RENAME_BUCKET), Mapping) else None
+    else:
+        override = (renames.get(bucket) or {}).get(key) \
+            if isinstance(renames.get(bucket), Mapping) else None
+    override = str(override or "")
+    selected = str(choice.get("selected") or "")
+    authored = bool(record.get("renamed")) or (
+        not respelled and (
+            (selected and selected != generated)
+            or (generated and current != generated)
+            or (override and override != generated)
+        )
+    )
+    if authored:
+        return "skipped:author-chosen"
+    if choice.get("locked"):
+        return "skipped:locked"
+    return ""
+
+
+def _rename_existing_names(world_dir: str, records: Iterable[Mapping[str, Any]]) -> set:
+    taken: set = set()
+
+    def add(value: Any) -> None:
+        if isinstance(value, str) and value.strip():
+            taken.add(value.casefold())
+
+    for record in records:
+        add(record.get("name"))
+    registry = read_json(os.path.join(world_dir, "name_registry.json"), {}) or {}
+    for row in registry.get("records") or []:
+        if isinstance(row, Mapping):
+            add(row.get("canonical"))
+    names = _names(world_dir)
+    for bucket in ("world", "continents", "oceans", "waters", "ranges", "rivers",
+                   "rivers_far", "lakes", "deserts", "cities", "realms", "powers",
+                   "cultures", "demonyms", "peoples", "built", "peaks"):
+        value = names.get(bucket)
+        if isinstance(value, Mapping):
+            for item in value.values():
+                add(item)
+        else:
+            add(value)
+    report = read_json(os.path.join(world_dir, "physiography.json"), {}) or {}
+    for row in report.get("regions") or []:
+        if isinstance(row, Mapping):
+            add(row.get("name"))
+    return taken
+
+
+def _rename_family_signature(world_dir: str, family: str) -> str:
+    base, _world = _base_specs(world_dir)
+    entries = families(world_dir).get(family, {})
+    payload = json.dumps({"family": family, "entries": entries,
+                          "spec": base.get(family, {})},
+                         sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _redraw_plan(world_dir: str, family: str) -> Tuple[Dict[str, Any], Dict[str, Dict[str, Any]]]:
+    from .manifest import load_manifest
+    from .naming import load_name_choices
+    family = str(family or "").strip()
+    if not family:
+        raise ValueError(Text("Choose a tongue to rename names with"))
+    _family_spec(world_dir, family)
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = summary.get("names") if isinstance(summary, Mapping) else None
+    records = name_records(world_dir, names if isinstance(names, Mapping) else None)
+    family_records = [record for record in records if record.get("lang") == family]
+    choices = load_name_choices(world_dir).get("entities") or {}
+    overrides = read_json(os.path.join(world_dir, "lore_overrides.json"), {}) or {}
+    renames = overrides.get("renames") if isinstance(overrides, Mapping) else {}
+    renames = renames if isinstance(renames, Mapping) else {}
+    skip_status: Dict[str, str] = {}
+    active: List[Dict[str, Any]] = []
+    for record in family_records:
+        status = _rename_skip_status(record, choices, renames)
+        skip_status[record["id"]] = status
+        if not status:
+            active.append(record)
+    data = load(world_dir)
+    stored = (data.get("redrawn") or {}).get(family) or {}
+    stored_names = stored.get("names") if isinstance(stored, Mapping) else {}
+    stored_names = stored_names if isinstance(stored_names, Mapping) else {}
+    stored_current = bool(stored_names) and stored.get("signature") == _rename_family_signature(world_dir, family)
+    outcomes: Dict[str, Dict[str, Any]] = {}
+    redraw_active: List[Dict[str, Any]] = []
+    for record in active:
+        if stored_current and str(stored_names.get(record["id"]) or "") == record["name"]:
+            outcomes[record["id"]] = {
+                "status": "unchanged", "to": record["name"], "new_record": None,
+                "note": Text("The new name is the same as the current name."),
+            }
+        else:
+            redraw_active.append(record)
+    taken = _rename_existing_names(world_dir, records)
+    fresh: Dict[str, Dict[str, Any]] = {}
+    claimed = set()
+    seed = (load_manifest(world_dir) or {}).get("seed")
+    if seed is None:
+        seed = (read_json(os.path.join(world_dir, "world_config.json"), {}) or {}).get("seed")
+    try:
+        seed = int(seed or 0)
+    except (TypeError, ValueError):
+        seed = 0
+    from .names import Language, _stable_hash, installed_tongues
+    from .tongues import specs_from_world_dir
+    import numpy as np
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        try:
+            language = Language(family, seed)
+        except KeyError as exc:
+            raise KeyError(Text("This world has no tongue called {tongue}", tongue=family)) from exc
+        ordered = sorted(redraw_active, key=lambda row: (str(row.get("bucket") or ""),
+                                                         str(row.get("key") or ""), str(row.get("id") or "")))
+        for record in ordered:
+            kind = str(record.get("kind") or record.get("bucket") or "continent")
+            rng = np.random.default_rng(_stable_hash(("lexicon-rename", family, record["id"])) % (2 ** 63))
+            chosen = None
+            rejected: List[str] = []
+            own = record["name"].casefold()
+            for _attempt in range(MAX_RENAME_DRAWS):
+                draft = language.draft(rng, kind)
+                candidate = str(draft[0] or "")
+                if not candidate:
+                    continue
+                folded = candidate.casefold()
+                if folded == own and own not in claimed:
+                    chosen = ("unchanged", candidate, draft)
+                    claimed.add(own)
+                    break
+                if folded in taken or folded in claimed:
+                    rejected.append(candidate)
+                    continue
+                chosen = ("ok", candidate, draft)
+                taken.add(folded)
+                break
+            if chosen is None:
+                proposal = rejected[-1] if rejected else None
+                outcomes[record["id"]] = {
+                    "status": "collision", "to": proposal, "new_record": None,
+                    "note": Text("Every new name tried is already used in this world."),
+                }
+                continue
+            status, candidate, draft = chosen
+            made = language.record(kind, draft)
+            if status == "unchanged":
+                to = record["name"]
+            else:
+                to = candidate
+            fresh[record["id"]] = made
+            outcomes[record["id"]] = {
+                "status": status, "to": to, "new_record": made,
+                "note": Text("The new name is the same as the current name.") if status == "unchanged" else "",
+            }
+
+    rows: List[Dict[str, Any]] = []
+    for record in family_records:
+        ident = record["id"]
+        skipped = skip_status.get(ident) or ""
+        if skipped:
+            status = skipped
+            to = None
+            made = None
+            note = (Text("You chose this name; it is left as it is.")
+                    if skipped == "skipped:author-chosen"
+                    else Text("This name is locked; it is left as it is."))
+        else:
+            outcome = outcomes[ident]
+            status = outcome["status"]
+            to = outcome["to"]
+            made = outcome.get("new_record")
+            note = outcome.get("note") or ""
+        rows.append({
+            "id": ident, "bucket": record["bucket"], "key": record["key"],
+            "kind": record.get("kind") or record["bucket"],
+            "name": record["name"], "to": to,
+            "old_name": record["name"], "new_name": to,
+            "old": record["name"], "new": to,
+            "status": status,
+            "gloss": record.get("gloss") or "",
+            "new_gloss": (made.get("gloss") if isinstance(made, Mapping)
+                          else (record.get("gloss") or "")),
+            "stem": (made.get("stem") if isinstance(made, Mapping)
+                     else record.get("stem")),
+            "note": note,
+        })
+    counts = {status: sum(1 for row in rows if row["status"] == status)
+              for status in RENAME_STATUSES}
+    plan: Dict[str, Any] = {
+        "family": family,
+        "rows": rows,
+        "renames": rows,
+        "counts": counts,
+    }
+    plan["plan_token"] = _rename_state_digest(world_dir, family, rows)
+    return plan, fresh
+
+
+def rename_plan(world_dir: str, family: str) -> Dict[str, Any]:
+    """Preview redrawing every generated name in one tongue with its current roots."""
+    plan, _fresh = _redraw_plan(world_dir, family)
+    return plan
+
+
+def rename_apply(world_dir: str, family: str, plan_token: Any) -> Dict[str, Any]:
+    """Apply a previewed bulk rename as one recorded change."""
+    plan, fresh = _redraw_plan(world_dir, family)
+    if not isinstance(plan_token, str) or not plan_token or plan_token != plan["plan_token"]:
+        raise Conflict(Text("The tongue or its names changed since this preview. "
+                            "Preview the renames again."))
+    ok_rows = [row for row in plan["rows"] if row["status"] == "ok"]
+    if not ok_rows:
+        return {"family": plan["family"], "plan": plan, "renamed": 0, "applied": [],
+                "counts": plan["counts"], "lore_changes": {}, "incomplete": []}
+
+    summary_path = os.path.join(world_dir, "world_summary.json")
+    summary = read_json(summary_path, {}) or {}
+    if not isinstance(summary, dict):
+        summary = {}
+    names = summary.get("names")
+    names = copy.deepcopy(names) if isinstance(names, dict) else copy.deepcopy(_names(world_dir))
+    etymologies = names.setdefault("etymology", {})
+    for row in ok_rows:
+        made = fresh.get(row["id"])
+        if not isinstance(made, Mapping):
+            continue
+        etymologies.setdefault(row["bucket"], {})[row["key"]] = copy.deepcopy(dict(made))
+    summary["names"] = names
+    atomic_write_json(summary_path, summary)
+
+    from .lore_override import get_lore_overrides, reapply_to_world, save_lore_overrides
+    overrides = get_lore_overrides(world_dir)
+    renames = overrides.setdefault("renames", {})
+    for row in ok_rows:
+        bucket, key, to = row["bucket"], row["key"], row["to"]
+        if bucket == "world":
+            renames["world"] = to
+        elif bucket == REGION_BUCKET:
+            renames.setdefault(REGION_RENAME_BUCKET, {})[key] = to
+        else:
+            renames.setdefault(bucket, {})[key] = to
+    save_lore_overrides(world_dir, overrides)
+
+    try:
+        from .nations import follow_rename
+        for row in ok_rows:
+            if row["id"].startswith(("realms:C", "cities:C")):
+                follow_rename(world_dir, row["id"], row["to"])
+    except (OSError, TypeError, ValueError) as exc:
+        print(f"Warning: the realm roster did not follow a rename: {exc}")
+
+    from .manager import invalidate_search_index, lore_changes
+    before = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    incomplete: List[str] = []
+    lore = reapply_to_world(world_dir, incomplete=incomplete)
+    changes = lore_changes(before, lore)
+    data = load(world_dir)
+    redrawn = data.setdefault("redrawn", {})
+    redrawn[plan["family"]] = {
+        "signature": _rename_family_signature(world_dir, plan["family"]),
+        "names": {row["id"]: (row["to"] if row["status"] == "ok" else row["name"])
+                  for row in plan["rows"]
+                  if row["status"] in ("ok", "unchanged")},
+    }
+    save(world_dir, data)
+    from .manifest import record_revision
+    from .names import family_label, installed_tongues
+    from .tongues import specs_from_world_dir
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        label = family_label(plan["family"])
+    count = len(ok_rows)
+    record_revision(
+        world_dir, kind="name_choice",
+        label=Text("Renamed {count} generated names with {tongue}", count=count, tongue=label),
+        resolved_config=read_json(os.path.join(world_dir, "world_config.json"), {}),
+        extra={"name_count": count},
+    )
+    invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
+    return {
+        "family": plan["family"], "plan": plan, "renamed": count,
+        "applied": [{"id": row["id"], "to": row["to"]} for row in ok_rows],
+        "counts": plan["counts"], "lore_changes": changes, "incomplete": incomplete,
+    }
 
 
 # ---------------------------------------------------------------------------

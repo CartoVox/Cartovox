@@ -221,6 +221,127 @@ def test_respelling_previews_then_renames_every_name_on_the_root(world):
     assert restored >= len(ok) * 0.8, (restored, len(ok))
 
 
+def _rename_through_the_route(path, family, *, token=None):
+    from studio_routes.world_actions import dispatch_world_action_route
+    world_id = os.path.basename(path)
+    root = os.path.dirname(path)
+    preview = dispatch_world_action_route(
+        f"/api/worlds/{world_id}/lexicon/rename/preview",
+        body={"family": family}, worlds_root=root)
+    if token is None:
+        return preview
+    return dispatch_world_action_route(
+        f"/api/worlds/{world_id}/lexicon/rename/apply",
+        body={"family": family, "plan_token": token}, worlds_root=root)
+
+
+def test_bulk_rename_preview_lists_generated_names_and_skips_authored_and_locked(world):
+    from studio_routes.world_mutations import lock_names
+    from world.naming import choose_name
+
+    path = str(_copy(world, "rename_preview"))
+    family = lexicon.lexicon_view(path)["families"][0]["id"]
+    lexicon.edit(path, {"action": "add", "family": family, "form": "vora",
+                        "meaning": "bright river", "role": "stem"})
+    records = [row for row in lexicon.name_records(path) if row["lang"] == family]
+    author_city = next(row for row in records if row["bucket"] == "cities")
+    locked_realm = next(row for row in records
+                        if row["bucket"] == "realms" and row["id"] != author_city["id"])
+    lock_names(path, [{"entity_id": author_city["id"], "selected": "Authorsholm"}])
+    choose_name(path, locked_realm["id"], locked_realm["name"], locked=True)
+    watched = ("lexicon.json", "world_summary.json", "lore_overrides.json",
+               "name_choices.json", "physiography.json")
+    before = {name: (Path(path) / name).read_bytes() for name in watched}
+
+    response = _rename_through_the_route(path, family)
+    assert response.status == 200, response.body
+    plan = response.body["plan"]
+    assert response.body["plan_token"] == plan["plan_token"]
+    rows = {row["id"]: row for row in plan["rows"]}
+    assert rows[author_city["id"]]["status"] == "skipped:author-chosen"
+    assert rows[author_city["id"]]["to"] is None
+    assert rows[locked_realm["id"]]["status"] == "skipped:locked"
+    assert rows[locked_realm["id"]]["to"] is None
+    assert {"cities", "physiography", "rivers", "peaks", "realms"} <= {
+        row["bucket"] for row in plan["rows"]}
+    ok = [row for row in plan["rows"] if row["status"] == "ok"]
+    assert len(ok) == plan["counts"]["ok"] > 100
+    assert all(row["name"] != row["to"] and row["kind"] and row["id"] for row in ok)
+    assert {name: (Path(path) / name).read_bytes() for name in watched} == before
+
+
+def test_bulk_rename_apply_renames_the_previewed_set_as_one_change(world):
+    path = str(_copy(world, "rename_apply"))
+    family = lexicon.lexicon_view(path)["families"][0]["id"]
+    lexicon.edit(path, {"action": "add", "family": family, "form": "vora",
+                        "meaning": "bright river", "role": "stem"})
+    before_lore = (Path(path) / "world_lore.json").read_text()
+    revisions_dir = Path(path) / "revisions"
+    revisions_before = len(list(revisions_dir.iterdir())) if revisions_dir.exists() else 0
+    preview = _rename_through_the_route(path, family).body["plan"]
+    ok = [row for row in preview["rows"] if row["status"] == "ok"]
+    assert ok
+    response = _rename_through_the_route(path, family, token=preview["plan_token"])
+    assert response.status == 200, response.body
+    assert response.body["renamed"] == len(ok)
+    assert response.body["incomplete"] == []
+    revisions_after = len(list(revisions_dir.iterdir())) if revisions_dir.exists() else 0
+    assert revisions_after == revisions_before + 1
+    after_records = {row["id"]: row for row in lexicon.name_records(path)}
+    for row in preview["rows"]:
+        want = row["to"] if row["status"] == "ok" else row["name"]
+        assert after_records[row["id"]]["name"] == want
+        if row["status"] == "ok":
+            assert after_records[row["id"]]["generated"] == row["to"]
+    regions = {row["id"]: row["name"] for row in json.loads(
+        (Path(path) / "physiography.json").read_text())["regions"]}
+    for row in ok:
+        if row["bucket"] == "physiography":
+            assert regions[row["key"]] == row["to"]
+    after_lore = (Path(path) / "world_lore.json").read_text()
+    linked = [row for row in ok if row["bucket"] in ("cities", "realms", "continents")
+              and row["name"] in before_lore]
+    assert linked
+    assert any(row["to"] in after_lore for row in linked)
+
+    again = _rename_through_the_route(path, family).body["plan"]
+    assert again["counts"]["ok"] == 0 and again["counts"]["collision"] == 0
+    assert again["counts"]["unchanged"] == len(ok)
+    again_rows = {row["id"]: row for row in again["rows"]}
+    assert all(again_rows[row["id"]]["status"] == "unchanged" for row in ok)
+    stale = _rename_through_the_route(path, family, token=preview["plan_token"])
+    assert stale.status == 409
+
+
+def test_bulk_rename_apply_refuses_missing_and_stale_previews(world):
+    path = str(_copy(world, "rename_stale"))
+    family = lexicon.lexicon_view(path)["families"][0]["id"]
+    preview = lexicon.rename_plan(path, family)
+    missing = _rename_through_the_route(path, family, token="")
+    assert missing.status == 409
+    lexicon.edit(path, {"action": "add", "family": family, "form": "vora",
+                        "meaning": "bright river", "role": "stem"})
+    stale = _rename_through_the_route(path, family, token=preview["plan_token"])
+    assert stale.status == 409
+    assert "changed" in stale.body["error"] or "Preview" in stale.body["error"]
+
+
+def test_a_ten_thousand_root_tongue_previews_bulk_renames_quickly(world):
+    import time
+    path = str(_copy(world, "rename_10k"))
+    family = lexicon.lexicon_view(path)["families"][0]["id"]
+    letters = "bdfgklmnprstvz"
+    vowels = "aeiou"
+    words = [a + b + c + d + e for a in letters for b in vowels
+             for c in letters for d in vowels for e in "nlr"][:lexicon.MAX_IMPORT_ROWS]
+    lexicon.apply_import(path, family, "\n".join(f"{word} = meaning of {word}" for word in words))
+    started = time.perf_counter()
+    plan = lexicon.rename_plan(path, family)
+    elapsed = time.perf_counter() - started
+    assert len(plan["rows"]) > 100 and plan["counts"]["ok"] > 100
+    assert elapsed < 2.0, elapsed
+
+
 def test_a_name_the_author_chose_is_left_as_it_is(world):
     path = str(_copy(world, "yours"))
     family, root = _busiest(lexicon.lexicon_view(path))

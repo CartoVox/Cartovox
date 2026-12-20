@@ -1155,6 +1155,8 @@
     "POST /api/worlds/{world_id}/large-map/oblique": {"service": "world.large_maps", "side_effect": "derived-artifact-write"},
     "POST /api/worlds/{world_id}/large-map/preview": {"service": "world.large_maps", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/large-map/sheet": {"service": "world.large_maps", "side_effect": "local-project-mutation"},
+    "POST /api/worlds/{world_id}/lexicon/rename/apply": {"service": "world.lexicon", "side_effect": "local-project-mutation"},
+    "POST /api/worlds/{world_id}/lexicon/rename/preview": {"service": "world.lexicon", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/lore-import": {"service": "world.lore_import", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/map-documents": {"service": "world.map_documents", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/map-sketches": {"service": "world.map_sketches", "side_effect": "local-project-mutation"},

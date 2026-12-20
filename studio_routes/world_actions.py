@@ -63,6 +63,52 @@ def post_flags_preview(_world_id: str, _world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def post_lexicon_rename_preview(_world_id: str, world_dir: str, body: Body,
+                                 _context: Context) -> JsonResponse:
+    """Preview renaming every generated name in a tongue with its current roots."""
+    from world import lexicon
+    from world.ui_text import Text
+    try:
+        family = str((body or {}).get("family") or (body or {}).get("tongue") or "").strip()
+        plan = lexicon.rename_plan(world_dir, family)
+        return JsonResponse(sidecars({"plan": plan, "plan_token": plan["plan_token"]}))
+    except lexicon.Conflict as exc:
+        return JsonResponse(error_body(exc), 409)
+    except KeyError as exc:
+        detail = exc.args[0] if exc.args else exc
+        if isinstance(detail, Text):
+            return JsonResponse(error_body(detail), 404)
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def post_lexicon_rename_apply(_world_id: str, world_dir: str, body: Body,
+                               _context: Context) -> JsonResponse:
+    """Apply a previewed bulk rename of one tongue's generated names."""
+    from world import lexicon
+    from world.ui_text import Text
+    try:
+        family = str((body or {}).get("family") or (body or {}).get("tongue") or "").strip()
+        token = (body or {}).get("plan_token")
+        if token is None:
+            token = (body or {}).get("token")
+        result = lexicon.rename_apply(world_dir, family, token)
+        result["lexicon"] = lexicon.lexicon_view(world_dir)
+        from world.naming import names_revision
+        result["revision"] = names_revision(world_dir)
+        return JsonResponse(sidecars(result))
+    except lexicon.Conflict as exc:
+        return JsonResponse(error_body(exc), 409)
+    except KeyError as exc:
+        detail = exc.args[0] if exc.args else exc
+        if isinstance(detail, Text):
+            return JsonResponse(error_body(detail), 404)
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def post_arms_preview(_world_id: str, _world_dir: str, body: Body,
                       _context: Context) -> RouteResponse:
     """Draw an author's arms design, or say which rule it breaks.
@@ -2099,6 +2145,10 @@ WORLD_ACTION_ROUTES = (
     _world_route("/api/worlds/{world_id}/region-maps", "region-maps", post_region_maps),
     _world_route("/api/worlds/{world_id}/region-world/candidates", "region-world/candidates",
                  post_region_world_candidates),
+    _world_route("/api/worlds/{world_id}/lexicon/rename/preview", "lexicon/rename/preview",
+                 post_lexicon_rename_preview),
+    _world_route("/api/worlds/{world_id}/lexicon/rename/apply", "lexicon/rename/apply",
+                 post_lexicon_rename_apply),
     _world_route("/api/worlds/{world_id}/lore-import", "lore-import", post_lore_import),
     _world_route("/api/worlds/{world_id}/arms/preview", "arms/preview", post_arms_preview),
     _world_route("/api/worlds/{world_id}/arms/import", "arms/import", post_arms_import),

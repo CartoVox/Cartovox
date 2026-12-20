@@ -464,7 +464,8 @@ def patch_lexicon(_world_id: str, world_dir: str, body: Body,
             skip = body.get("skip") or []
             if not isinstance(skip, list):
                 return JsonResponse({"error": "skip must be a list of names"}, 400)
-            plan = lexicon.respell(world_dir, family, body.get("root"), body.get("form"), skip)
+            plan = lexicon.respell(world_dir, family, body.get("root"), body.get("form"), skip,
+                                   plan_token=body.get("plan_token"))
             renamed = None
             if plan["selections"] or plan["regions"]:
                 renamed = lock_names(
@@ -480,6 +481,8 @@ def patch_lexicon(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"change": change, "lexicon": lexicon.lexicon_view(world_dir)})
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
+    except lexicon.Conflict as exc:
+        return JsonResponse(error_body(exc), 409)
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:

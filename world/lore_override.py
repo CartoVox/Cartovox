@@ -694,11 +694,13 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
 
     # --- geographic features live in the names dict --------------------
     if names is not None:
-        for bucket in ("continents", "oceans", "waters", "ranges", "rivers",
-                       "lakes", "deserts"):
+        for bucket in ("continents", "oceans", "waters", "ranges", "peaks", "rivers",
+                       "rivers_far", "lakes", "deserts", "built"):
             source = bucket
             for key, new in (renames.get(bucket) or {}).items():
                 src = names.get(source, {})
+                if not isinstance(src, dict):
+                    continue
                 target = None
                 if str(key) in src:
                     target = str(key)
@@ -714,6 +716,10 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
                 if old and str(new) != old:
                     src[target] = str(new)
                     subs[old] = str(new)
+        built = names.get("built") if isinstance(names.get("built"), dict) else {}
+        for site in names.get("built_sites") or []:
+            if isinstance(site, dict) and isinstance(built.get(site.get("id")), str):
+                site["name"] = built[site["id"]]
 
     return subs
 
