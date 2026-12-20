@@ -264,3 +264,28 @@ out([fitted,await onStreets(cramped,'courtyard'),await onStreets(cramped,'pavili
     assert cramped_court[0] >= 1 and cramped_court[1] == 0
     assert cramped_pav[0] >= 1 and cramped_pav[1] == 0
     assert roomy == [4, 0]
+
+
+def test_undo_takes_a_lake_resize_and_turn_back_exactly_and_a_drawn_river_cuts_the_ground():
+    result = run(SHORE_PRELUDE + """
+const o=await import('./web/city-tools-overlay.js');
+const key=x=>JSON.stringify(x.header)+[...x.chunks].map(([k,v])=>k+Array.from(v).join(',')).join('|')+JSON.stringify(x.terrainFiles.water)+Array.from(x.terrainFiles.height).join(',');
+await apply({type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'water',kind:'lake',polygon:roundLake([bb[2],bb[1]],80,0),depth_m:6,spread:.5,docks:true}});
+const start=key(d),ring=d.header.intent.terrainEdits[0].polygon,box=o.ringBox(ring);
+const steps=[];
+for(const polygon of [o.transformRing(ring,'se',[box[2]+40,box[3]+30]),o.transformRing(ring,'rotate',[box[2]+60,(box[1]+box[3])/2])]){
+ const before=key(d),r=await apply({type:'intent.set',collection:'terrainEdits',id:'t1',changes:{polygon}}),after=key(d);
+ const undone=(await editor.applyCommand(d,r.inverse)).doc;
+ steps.push([before!==after,key(undone)===before]);
+ d=undone;
+}
+// A river drawn across the town: its bed lies below its banks, and its water is the
+// field's, which the tilted view reads.
+const c=[(bb[0]+bb[2])/2,(bb[1]+bb[3])/2];
+await apply({type:'intent.add',collection:'terrainEdits',item:{id:'t2',op:'river',line:[[c[0]-30,c[1]-500],[c[0],c[1]],[c[0]-20,c[1]+500]],width_m:24}});
+const river=d.terrain.water.find(b=>b.id==='t2');
+out([steps,key(d)!==start,river.source,river.centreline.length>=2,d.terrain.heightAt(c)<d.terrain.heightAt([c[0]+90,c[1]])-1,d.terrain.isWet(c)]);
+""")
+    steps, changed, source, line, carved, wet = result
+    assert steps == [[True, True], [True, True]]
+    assert changed and source == 'authored' and line and carved and wet
