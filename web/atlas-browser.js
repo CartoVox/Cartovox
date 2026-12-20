@@ -410,8 +410,8 @@
 
     function sheetBadgeHtml(sheet) {
       const freshness = sheetFreshness(sheet);
-      if (!REVIEW_STATUS.includes(freshness?.status)) return '';
-      return `<small class="atlas-sheet-badge" title="${escapeHtml(freshness.reason ? t(freshness.reason) : '')}">${escapeHtml(t(FRESHNESS_LABEL[freshness.status]))}</small>`;
+      if (!FRESHNESS_LABEL[freshness?.status]) return '';
+      return `<small class="atlas-sheet-badge" data-freshness="${freshness.status}" title="${escapeHtml(freshness.reason ? t(freshness.reason) : '')}">${escapeHtml(t(FRESHNESS_LABEL[freshness.status]))}</small>`;
     }
 
     function showSheetStatus(sheet) {
@@ -420,6 +420,8 @@
       const refresh = doc.getElementById?.('atlas-sheet-refresh');
       const freshness = sheet && sheetFreshness(sheet);
       const status = FRESHNESS_LABEL[freshness?.status];
+      const redraw = doc.getElementById?.('atlas-sheet-redraw');
+      if (redraw) redraw.hidden = !sheetView.canRefresh || !sheet?.source || !needsReview(sheet);
       if (notice) {
         notice.hidden = !status;
         notice.dataset.freshness = freshness?.status || '';
@@ -741,6 +743,7 @@
       try {
         const data = await trackWork(async () => {
           const response = await request(`/api/worlds/${worldId}/plates`);
+          if (response.ok === false) throw new Error(t('Could not load plates.'));
           return response.json();
         }, { region: [list, styles, packs], notice: false });
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
@@ -867,6 +870,11 @@
           renderSheetBar();
           applySheetFilter();
         });
+        listenForRender(doc.getElementById('atlas-sheet-redraw'), 'click', () => {
+          const sheet = sheetView.sheets.find(row => row.source === sheetView.current);
+          if (!sheet?.source || !needsReview(sheet) || !sheetView.canRefresh || worldId !== state.activeWorldId) return;
+          redrawAtlasPlates([sheet.source.replace(/\.[a-z0-9]+$/i, '').replace(/-unlabelled$/, '')]);
+        });
         listenForRender(doc.getElementById('atlas-sheet-refresh'), 'click', () => {
           const sheet = sheetView.sheets.find(row => row.source === sheetView.current);
           if (!sheet || !needsReview(sheet) || !sheetView.canRefresh) return;
@@ -961,8 +969,13 @@
         if (state.pendingAtlasPlate?.worldId === worldId) state.pendingAtlasPlate = null;
       } catch (error) {
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
-        removeListeners(renderListeners);
         logError('Failed to load plates:', error);
+        // A failed re-read must leave this world's previous shelf operable.
+        if (sheetView.worldId === worldId && sheetView.sheets.length) {
+          context.announceInteraction?.('failed', t('Could not load plates.'), error.message);
+          return;
+        }
+        removeListeners(renderListeners);
         list.innerHTML = '<div class="empty-state"><p data-i18n="Could not load plates.">Could not load plates.</p></div>';
       }
       const regionShown = await loadRegionPlates(worldId, version, !sheetAsked);
@@ -1301,11 +1314,23 @@
       const kindNode = doc.getElementById('atlas-plate-kind');
       const fullLink = doc.getElementById('atlas-open-full');
       if (image) {
+        // Re-lettering or redrawing a sheet keeps the reader's position.
+        // The same filename in a different world is a different sheet.
+        const sheet = options.sketchKey && JSON.stringify([state.activeWorldId, options.sketchKey]);
+        const viewport = doc.getElementById('atlas-plate-scroll') || doc.getElementById('atlas-viewport');
+        const keep = sheet && sheet === atlasView.sheet && viewport && atlasView.zoom
+          ? { left: viewport.scrollLeft, top: viewport.scrollTop, width: atlasView.naturalW * atlasView.zoom } : null;
+        atlasView.sheet = sheet;
         detailLayer()?.clear();
         image.onload = () => {
           atlasView.naturalW = image.naturalWidth || 0;
           atlasView.naturalH = image.naturalHeight || 0;
-          fitAtlasPlate();
+          if (keep && atlasView.naturalW) {
+            atlasView.zoom = keep.width / atlasView.naturalW;
+            applyAtlasZoom();
+            viewport.scrollLeft = keep.left;
+            viewport.scrollTop = keep.top;
+          } else fitAtlasPlate();
           updatePoster();
           // Its closer levels, read once the plate's own size is known.
           detailLayer()?.show(url, atlasView.naturalW, atlasView.naturalH)
@@ -1539,7 +1564,11 @@
         doc.getElementById('atlas-generate-regions').checked=true;
         syncSubjectControls();
       });
-      listen(win,'keydown',event=>{if(event.key==='Escape' && state.atlasRectangleArmed)cancelRectangle();});
+      listen(win, 'keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || !state.atlasRectangleArmed) return;
+        event.preventDefault?.();
+        cancelRectangle();
+      });
       listen(doc.getElementById('atlas-generate-form'), 'submit', event => {
         event.preventDefault();
         const atlasOptions = {

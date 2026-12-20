@@ -68,21 +68,6 @@
         });
       }
 
-      function composeExampleWorldDomain() {
-        return window.CartoVoxExampleWorld.create({
-          document,
-          fetch: (...args) => window.fetch(...args),
-          openWorld: (worldId, options) => loadWorldIntoStudio(worldId, { fresh: true, ...options }),
-          startJob: (worldId, options) => services.generationRunnerDomain.attach(worldId, options),
-          reviewUnusable: () => {
-            actions.switchTab('archive');
-            loadArchive();
-          },
-          setTimeout: (...args) => window.setTimeout(...args),
-          clearTimeout: (...args) => window.clearTimeout(...args),
-        });
-      }
-
       function composeStorageManagerDomain() {
         return window.AtlasStorageManager.create({
           document,
@@ -258,6 +243,12 @@
           if (pendingOpen === open) {
             pendingOpen = null;
             state.openingWorldId = null;
+            // Settle a Write visit made during the map-first open, including
+            // a failed read. Leave a page the author is already editing alone.
+            if (elements.dossierContent?.querySelector('[data-write-opening]')
+                && document.getElementById('tab-dossier')?.classList.contains('active')) {
+              actions.renderActiveCodexView();
+            }
           }
         });
         pendingOpen = open;
@@ -736,7 +727,6 @@
       return {
         composeLibraryDomain,
         composeGalleryDomain,
-        composeExampleWorldDomain,
         composeStorageManagerDomain,
         renderQuickstartCard,
         loadArchive,

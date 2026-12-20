@@ -111,7 +111,7 @@
       choices: 'choices',
     });
     const STEP_NAMES = Object.freeze({
-      describe: 'Describe', candidates: 'Candidates',
+      describe: 'Describe', candidates: 'Choose a map',
       build: 'Build', map: 'Import or draw', review: 'Coastline',
       placement: 'On the planet', guides: 'Guide layers', details: "Your map's details",
       choices: 'Candidates',
@@ -545,16 +545,6 @@
         host.style.setProperty(
           '--create-strip-h',
           `${Math.ceil(contract.getBoundingClientRect().height)}px`);
-        // The route chooser stands exactly over "Your world so far".
-        const side = node('brief-reading');
-        const box = side?.getBoundingClientRect?.();
-        if (box && box.width) {
-          const origin = host.getBoundingClientRect();
-          host.style.setProperty('--create-side-x', `${Math.round(box.left - origin.left)}px`);
-          host.style.setProperty('--create-side-y', `${Math.round(box.top - origin.top)}px`);
-          host.style.setProperty('--create-side-w', `${Math.round(box.width)}px`);
-          host.style.setProperty('--create-side-h', `${Math.round(box.height)}px`);
-        }
       }
 
       /* Steps ------------------------------------------------------------- */
@@ -931,7 +921,7 @@
          the brief heading. An earlier search's candidates stay one
          click on, on the step bar. A remembered route still loading is
          waited for, so it cannot answer over this one. */
-      async function startAtFirstStep() {
+      async function startAtFirstStep({ section = 'planet' } = {}) {
         for (let tries = 0; tab()?.dataset.createRouteState === 'loading' && tries < 50; tries += 1) {
           await new Promise(resolve => win.setTimeout(resolve, 100));
         }
@@ -942,7 +932,7 @@
         views.own = STEPS.own[0];
         doorsSummoned = null;
         const state = tab()?.dataset.createRouteState;
-        if (tab()?.dataset.createPath !== 'generate' || state === 'asking') {
+        if (tab()?.dataset.createPath !== 'generate' && state !== 'manual') {
           const answerRoute = win.AtlasEditorBridge?.answerCreateRoute;
           if (typeof answerRoute === 'function') {
             beginSwitch('generate');
@@ -954,7 +944,7 @@
         }
         syncSegments();
         renderSteps();
-        showBriefSection('planet');
+        showBriefSection(section);
         focusStage(STAGE_OF[views.search]);
         return true;
       }
@@ -976,6 +966,8 @@
       function revealStageOf(target, options = {}) {
         const stage = target?.closest?.('#create-foundry .create-stage');
         if (!stage) return false;
+        // Palette and tutorial links may target a brief hidden by the picker.
+        if (tab()?.dataset.createRouteState === 'asking') node('create-start-skip')?.click();
         const name = stage.dataset.createStage;
         // A brief control lives in one of the brief's sections: that one.
         const section = target.closest?.('.brief-section');
@@ -1309,7 +1301,7 @@
          door's action opens the pair on this sheet. */
       function claimNextAction(next) {
         if (next?.element === 'create-describe-title') {
-          startAtFirstStep();
+          startAtFirstStep({ section: 'story' });
           return true;
         }
         const kind = DOOR_ELEMENTS[next?.element];
@@ -1373,6 +1365,9 @@
       function showBriefSection(name, options = {}) {
         if (!BRIEF_SECTIONS.includes(name) || !briefSectionNamed(name)) return false;
         const changed = briefSection !== name;
+        for (const entry of doc.querySelectorAll?.('[data-brief-entry]') || []) {
+          entry.setAttribute('aria-pressed', String((entry.dataset.briefEntry === 'story') === (name === 'story')));
+        }
         briefSection = name;
         for (const tabButton of briefTabs()) {
           const selected = tabButton.dataset.briefSection === name;
@@ -1614,7 +1609,7 @@
         }
         const next = node('btn-create-to-candidates');
         if (next) {
-          const label = count.words ? 'Next: search candidates →' : 'Search with these settings';
+          const label = count.words ? 'Find matching worlds' : 'Search with these settings';
           if (next.dataset.i18n !== label) next.dataset.i18n = label;
           const text = t(label);
           if (next.textContent !== text) next.textContent = text;
@@ -1804,7 +1799,6 @@
         if (win.ResizeObserver) {
           stripObserver = new win.ResizeObserver(measureStrip);
           stripObserver.observe(node('create-contract'));
-          if (node('brief-reading')) stripObserver.observe(node('brief-reading'));
         }
         listen(win, 'resize', measureStrip);
         // Built before the reader's language loaded, the strip's and the

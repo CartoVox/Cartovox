@@ -103,6 +103,17 @@ window.AtlasSceneWorkspace = {init() {
     // The room key (16011c962) downloads beside the tabletop export; left
     // where the markup has it, it stood above the scene's own header.
     node('scene-room-key'), editor.querySelector('.scene-backup-help')]);
+  // Keep the paper selector common to both editions. Move the original
+  // buttons so keyboard shortcuts and export handlers stay attached.
+  const roomKey = exportPanel.querySelector('#scene-room-key');
+  const copies = document.createElement('div');
+  copies.className = 'btn-row';
+  copies.append(...roomKey.querySelectorAll('[id^="scene-room-key-players"]'));
+  roomKey.append(marked(document.createElement('h3'), 'Player exports'), copies);
+  roomKey.querySelector('#scene-room-key-md').parentElement.before(marked(document.createElement('h3'), 'Game master'));
+  const share = backupRow.querySelector('#scene-discover-share');
+  exportRow.append(share);
+  backupRow.before(marked(document.createElement('h3'), 'Project backups · GM only'));
   const recipes = exportPanel.querySelector('.render-recipes');
   wrap('scene-reusable-recipes', 'Reusable scene recipes', [recipes]);
   composition.append(exportPanel);

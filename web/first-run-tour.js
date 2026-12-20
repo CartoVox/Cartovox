@@ -1,61 +1,7 @@
-/* CartoVox first-run tour.
-
-   What this replaced: a modal field guide of 1,587 words in twenty paragraphs
-   with no pictures, opened automatically on the first launch of each version.
-   It was the worst possible first impression of a product whose entire value is
-   visual, and the one thing a newcomer needed -- a finished world to look at --
-   was not in it.
-
-   The guide itself is still good and still here, reached from Help, from the
-   footer and from the first-world card. It stopped being the greeting; it did
-   not stop being the manual.
-
-   Six panels, each one drawing and two sentences, following the order the work
-   actually happens in. The last panel hands over the example world rather than
-   describing it; its button carries `data-example-world-action`, so
-   `example-world.js` owns the label, the cost and the click, and this module
-   never learns what state that world is in.
-
-   The six drawings that replaced it were inline SVG, on the reasoning that a
-   drawing follows the theme, downloads free and cannot go stale against a
-   redesigned screenshot. A tester read the result as machine generated, and
-   they were right about the worst of it: the panel promising an atlas that
-   "looks like a published fantasy map" was illustrating that promise with a
-   zigzag inside a rectangle, on a first run whose whole job is to show what
-   the product makes.
-
-   Four panels carry real world renders and two show actual interface controls.
-   Delta V9 recaptures Describe and the build choices from stepped Create.
-   tools/build_tour_art.py frames their complete control captures without the
-   old fixed crop coordinates. World plates keep their saved geography.
-
-   The last panel used to offer exactly one way forward: build the example
-   world. A tester who wanted to close the tour, or to start their own world,
-   had nothing to press -- the close control was positioned against the
-   viewport, outside the sheet. Now `tour-own` closes the tour and hands the
-   reader to Create through `onOwnWorld`, and the sheet itself is a card of
-   840px, not a 1180px spread that swallowed a laptop screen.
-
-   Delta V5: the first panel stopped describing the product and started
-   demonstrating it. It is the example world's biome map, and a click on its
-   land answers "why is it wet (or dry) here?" with what the cell inspector
-   says about that place -- rainfall against its latitude, the strongest
-   measured cause, where the air came from. The readings are baked by
-   tools/build_tour_why.py into tour/why.json, fetched as the welcome opens
-   (about 10 ms from the local server), so a first run never waits. "A dry
-   place" and "a wet place" are the guided and keyboard way in.
-
-   1.0: the welcome stopped being a second greeting. A newcomer met the title
-   screen, then a six-panel modal over a dimmed Library, then the example's
-   build, then the Library again. Now the welcome is one card on the title
-   screen itself (#title-welcome in index.html, title-screen.css): the map
-   to ask why, three short sentences that say what panels two to five said,
-   and the three ways on that are always in view -- build the example world,
-   start my own world, or the guided first world -- with its close beside
-   them. Its markup is static and the head's bootstrap shows it from first
-   paint for a newcomer (data-title-welcome), so nothing pops in; this
-   module binds it, answers the map and remembers that it was seen. Leaving
-   the title screen by any door counts as seen. */
+/* The climate walkthrough is available from Help on the title screen.
+   The readings in tour/why.json are baked by tools/build_tour_why.py.
+   Opening the map is optional, so version tracking for release notes
+   must also work when the walkthrough has never been opened. */
 (function attachCartoVoxFirstRunTour(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -515,7 +461,7 @@
           return false;
         }
         version = name;
-        if (dismissed) {
+        if (dismissed || context.onDemand) {
           // Already closed, or the title screen already left, before the
           // version was known: that was seeing it.
           markSeen();
@@ -557,8 +503,6 @@
             if (at) ask(at.fx, at.fy);
             return;
           }
-          /* The example's plate opens it, as its button does; the button
-             belongs to example-world.js, which owns its label and click. */
           if (event.target?.closest?.('[data-tour-example-plate]')) {
             node('tour-example')?.click();
             return;
@@ -572,10 +516,7 @@
             onOwnWorld();
             return;
           }
-          /* The example's button belongs to `example-world.js`, and the
-             guided tutorial's to app-help.js; the welcome only counts as
-             seen. The title screen decides whether it leaves with them. */
-          if (event.target?.closest?.('[data-example-world-action]')
+          if (event.target?.closest?.('#tour-example')
               || event.target?.closest?.('[data-start-tutorial]')) {
             setOpen(false);
           }

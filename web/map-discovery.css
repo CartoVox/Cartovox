@@ -192,7 +192,7 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
 @media (min-width: 1201px) {
   #app .context-nav-slot > .focus-switch {
     display: inline-flex; align-items: center; gap: 6px; flex: none;
-    height: 28px; margin-inline-end: var(--space-2); padding: 0;
+    height: var(--compact-target); margin-inline-end: var(--space-2); padding: 0;
     color: var(--ink-3);
   }
 }
@@ -201,7 +201,7 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
   -webkit-mask: var(--icn-focus) center / contain no-repeat; mask: var(--icn-focus) center / contain no-repeat;
 }
 #app .focus-switch > select {
-  width: auto; min-width: 0; height: 28px; min-height: 0;
+  width: auto; min-width: 0; height: var(--compact-target); min-height: var(--compact-target);
   padding: 0 var(--space-5) 0 var(--space-2);
   border: 1px solid var(--rule-2); border-radius: 0;
   background-color: transparent; color: var(--ink-2);
@@ -216,12 +216,13 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
 }
 /* Folded to its icon where the bar is short of room (fitFocusSwitch). */
 #app .focus-switch.is-compact {
-  justify-content: center; width: 28px;
+  justify-content: center; width: var(--compact-target);
   border: 1px solid var(--rule-2);
 }
 #app .focus-switch.is-compact > select {
   position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
 }
+#app .focus-switch.is-compact:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
 #app .focus-switch.is-compact:hover { border-color: var(--ink-3); color: var(--ink); }
 #app .focus-switch > select:hover { border-color: var(--ink-3); color: var(--ink); }
 #app[data-focus] .focus-switch { color: var(--accent); }

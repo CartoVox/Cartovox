@@ -11725,6 +11725,7 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 #btn-climate-lab { --icn: var(--icn-lab); }
 #btn-weather-year { --icn: var(--icn-weather); }
 #btn-cataclysm-lab { --icn: var(--icn-cataclysm); }
+#btn-ruin-home { --icn: var(--icn-ruined-home); }
 #btn-contagion-map { --icn: var(--icn-contagion); }
 #btn-day-night { --icn: var(--icn-daynight); }
 #btn-director-audit { --icn: var(--icn-tectonics); }

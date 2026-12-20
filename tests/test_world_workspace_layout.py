@@ -208,6 +208,10 @@ def test_a_put_away_tool_takes_its_line_and_an_empty_heading_with_it(page, mode)
     However a tile is put away, its line and an emptied heading follow, and
     the columns share what is left."""
     page.locator("#map-tools-menu > summary").click()
+    # The disclosure opens before the toggle listener balances the columns.
+    page.wait_for_function("""() => document.querySelectorAll(
+        '#map-tools-menu .world-tool-column:not([hidden])').length === 3""")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     before = page.evaluate(TOOL_SECTIONS)
     closer = next(row for row in before if row["title"] == "Closer maps")
     # No tile carries a line of its own: every tool explains itself on hover

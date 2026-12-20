@@ -249,6 +249,8 @@
         return window.AtlasCodexBrowser.create({
           document,
           state,
+          continueWorld: () => services.libraryDomain.continueSummary(),
+          openForWriting: id => actions.loadWorldIntoStudio(id, { fresh: true, restoreTab: false }),
           elements: {
             dossierContent: elements.dossierContent,
             codexSearchInput: elements.codexSearchInput,

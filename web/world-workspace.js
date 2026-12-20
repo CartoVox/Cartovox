@@ -399,8 +399,10 @@
           setActiveTask(null);
           return;
         }
+        endPick();
         if (panelIsOpen('map-measure-panel')) {
-          node('btn-measure-done')?.click();
+          if (win.AtlasEditorBridge?.setMapMeasureEnabled) win.AtlasEditorBridge.setMapMeasureEnabled(false, {pause: true});
+          else node('btn-measure-done')?.click();
         }
         clearPanels();
         hideToolsMenu();
@@ -426,11 +428,44 @@
          did when the Tools task was selected from the old rail. This runs
          before the tool's own controller so a workbench never opens beside
          a drawer it is about to replace. */
+      // Ask the original toggle to release the map. Its owner restores the
+      // cursor, any prior preview and the previous view-specific readout.
+      const pickControls = [];
+      let releasing = false;
+      function activePick() {
+        const outline = node('hotspot-area-draw');
+        if (outline?.getAttribute('aria-pressed') === 'true' && outline.closest('#tab-studio')) return outline;
+        return pickControls.find(button => button.getAttribute('aria-pressed') === 'true');
+      }
+      function endPick() {
+        const button = activePick();
+        if (!button || releasing || button.disabled) return false;
+        releasing = true;
+        try { button.click(); } finally { releasing = false; }
+        return activePick() !== button;
+      }
+
+      function bindTool(control) {
+        const command = win.AtlasCommand?.mapCommand?.(control.id, control);
+        if (command) {
+          control.dataset.mapCommand = command.commandId;
+          if (command.mode) pickControls.push(control);
+        }
+        control.classList.add('world-task-action');
+        restoreFocusToTools(control);
+      }
+
       function handleActionChoice(event) {
+        if (releasing) return;
         const control = event.target.closest?.('button, a');
         if (!control || !toolList?.contains(control)) return;
         // "More tools" opens nothing: it shows more of this menu.
         if (control.hasAttribute?.('data-depth-more') || control.hasAttribute?.('data-focus-more')) return;
+        const picking = activePick();
+        if (picking && picking !== control) endPick();
+        if (pickControls.includes(control) && win.AtlasEditorBridge?.state?.mapMeasureEnabled) {
+          win.AtlasEditorBridge.setMapMeasureEnabled(false, {pause: true});
+        }
         userActionRevision += 1;
         clearPanels(control);
         setWorldPanel(false);
@@ -759,9 +794,8 @@
           toolColumns[0].appendChild(section);
           groupSections.push({ section, ids: group.ids });
           for (const control of controls) {
-            control.classList.add('world-task-action');
             section.appendChild(control);
-            restoreFocusToTools(control);
+            bindTool(control);
             const note = TOOL_NOTES[control.id];
             if (note) {
               // The tile's own tip already says it to a screen reader.
@@ -777,9 +811,8 @@
         if (footed.length) {
           const foot = element('div', 'world-tool-footer');
           for (const control of footed) {
-            control.classList.add('world-task-action');
             foot.appendChild(control);
-            restoreFocusToTools(control);
+            bindTool(control);
           }
           toolList.appendChild(foot);
         }
@@ -1023,6 +1056,32 @@
           if (control) line.appendChild(control);
         }
         readout.appendChild(line);
+        if (pickControls.length && win.MutationObserver) {
+          const exit = element('button', 'btn btn-ghost btn-sm map-mode-exit');
+          exit.type = 'button';
+          exit.setAttribute('aria-keyshortcuts', 'Escape');
+          exit.setAttribute('aria-describedby', 'map-mouse-coords');
+          line.append(exit);
+          const syncPick = () => {
+            const current = pickControls.find(button => button.getAttribute('aria-pressed') === 'true');
+            exit.hidden = !current;
+            line.classList.toggle('has-map-mode', Boolean(current));
+            if (!current) return;
+            const done = current.id === 'btn-turn-world';
+            // Hotspot and Atlas already include Escape in the instruction.
+            const hasKey = ['btn-add-hotspot', 'btn-atlas-rectangle'].includes(current.id);
+            exit.textContent = t(done ? 'Done' : 'Cancel') + (hasKey ? '' : ' · ' + t('Esc'));
+            exit.dataset.tip = t(win.AtlasCommand.mapCommand(current.id, current).mode);
+          };
+          listen(exit, 'click', () => {
+            if (endPick()) toolMenu?.querySelector('summary')?.focus({preventScroll: true});
+          });
+          const watchPick = new win.MutationObserver(syncPick);
+          for (const button of pickControls) watchPick.observe(button, {attributes:true, attributeFilter:['aria-pressed']});
+          observers.push(watchPick);
+          listen(win, 'atlas:interface-language-changed', syncPick);
+          syncPick();
+        }
         /* "Hover for coordinates" asks for a pointer a touch screen does
            not have: marked here, it stands down on coarse pointers
            (world-workspace.css), while coordinates, readings and a tool's
@@ -1457,6 +1516,9 @@
         if (active || !buildShell()) return controller;
         active = true;
         listen(doc, 'click', event => {
+          if (event.target.closest?.('[data-measure-draft="resume"], #btn-open-sculptor')) endPick();
+        }, true);
+        listen(doc, 'click', event => {
           const shortcut = event.target.closest?.('[data-terrain-workshop]');
           if (!shortcut) return;
           const id = {erosion: 'erosion-lab-panel', coasts: 'coast-lab-panel',
@@ -1512,6 +1574,7 @@
         observer = null;
         readoutObserver?.disconnect?.();
         readoutObserver = null;
+        pickControls.length = 0;
         rail?.remove?.();
         clearToolsCue();
         toolMenu?.classList.remove('is-active');
@@ -1525,6 +1588,7 @@
         selectTask,
         setActiveTask,
         syncFromPanels,
+        activePick, endPick,
         panelIsOpen,
         activeTask: () => activeTask,
         isInitialized: () => active,

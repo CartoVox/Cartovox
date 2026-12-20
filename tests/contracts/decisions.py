@@ -554,6 +554,12 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "label:summary:Profile": (
+        "label:summary:Apply profile", "Distinguish applying a profile from the separate profile management action."),
+    "data:button:data-open-app-settings-section=appearance;data-title-action=settings": (
+        "data:button:data-title-action=settings", "Start now groups App settings with startup, sounds and profiles."),
+    "data:button:data-open-manual=;data-title-action=help": (
+        "data:button:data-title-action=help", "Help and guides opens a chooser including the manual, tours and support."),
     "label:summary:Start from a world…": (
         "label:summary:Age my world",
         "1.1.5 bug hunt: Deep Time's Age my world fold is named for the feature; a label never ends in an ellipsis.",
@@ -823,6 +829,7 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "data:button:data-title-action=example": "Phase 2 removes the dedicated Example world offer. Discover provides curated starts and existing saves remain in Library.",
     'GET /api/worlds/{world_id}/planet-terrain3d': "TS1: the title screen no longer zooms into Explore in 3D; the planet terrain3d payload served only that descent.",
     "data:a:data-view=charts": "1.2 navigation consolidation (UF20, 2026-12-09): World charts, World facts and the Physical dossier are one World reference page in Write, with a contents list to each section; the separate charts page is gone and the merged page is essential.",
     "data:a:data-view=descriptions": (

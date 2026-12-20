@@ -759,6 +759,10 @@ function controls(){
  node('city-cancel').hidden=!busy;
  node('city-roll-seed').disabled=busy;
  node('city-save').disabled=busy||!planned;
+ const saveState=node('city-save-state');
+ saveState.hidden=!planned;
+ saveState.dataset.saveState=state.saved?'saved':'pending';
+ saveState.textContent=planned?[state.doc.header.name,state.saved?t('Saved'):t('Changes not saved yet')].filter(Boolean).join(' · '):'';
  node('city-sketch').disabled=busy;
  node('city-open').disabled=busy||!node('city-saved').value;
  node('city-fit').disabled=!open;

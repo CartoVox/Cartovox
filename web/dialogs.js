@@ -156,9 +156,13 @@ function alternativeControl() {
   return document.getElementById?.('text-input-alternative') || null;
 }
 
-function showAlternative(label) {
+function showAlternative(label, separate = false) {
   const button = alternativeControl();
   if (!button) return;
+  // A separate action (e.g. exporting before reset) precedes the
+  // Cancel / Confirm pair in both visual order and keyboard order.
+  if (separate) button.parentElement.prepend(button);
+  else if (button.nextElementSibling !== elements.textInputSubmit) elements.textInputSubmit.before?.(button);
   button.textContent = said(label);
   button.classList.toggle('hidden', !label);
 }
@@ -167,10 +171,10 @@ function showAlternative(label) {
 // facts and its folded details. The caller builds it; it goes when the
 // dialog closes.
 let extraContent = null;
-function showContent(content) {
+function showContent(content, after = elements.textInputDescription) {
   extraContent?.remove?.();
   extraContent = content || null;
-  if (extraContent) elements.textInputDescription.after?.(extraContent);
+  if (extraContent) after.after?.(extraContent);
   // A caller's block with an id is part of what the dialog says (an
   // update's list of changes), so a screen reader reads it with the
   // description rather than only the lead line.
@@ -287,7 +291,8 @@ function setupTextInputModal() {
 
 function requestConfirmation({ title, description, confirmLabel = 'Continue',
                               eyebrow = 'Confirm', alternativeLabel = '', content = null,
-                              wide = false, actionHelp = null }) {
+                              wide = false, actionHelp = null, focusCancel = false,
+                              separateAlternative = false }) {
   // The app styles every other surface itself; these were the last native
   // dialogs. A native confirm() also cannot be styled, cannot carry the
   // app's own copy formatting, and blocks assistive and automated use — a
@@ -324,7 +329,7 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   showSecond(null);
   showAssist(null);
   showSuggestions(null);
-  showAlternative(alternativeLabel);
+  showAlternative(alternativeLabel, separateAlternative);
   showContent(content);
   // A confirmation that lists things (an update's generator changes) is
   // wider and taller, so the list reads without scrolling on a laptop.
@@ -332,7 +337,8 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   liftOverNativeDialog(opener);
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
-  focusWhenShown(elements.textInputSubmit);
+  const cancel = focusCancel && elements.textInputModal.querySelector('.modal-foot [data-cancel-text-input]');
+  focusWhenShown(cancel || elements.textInputSubmit);
   return new Promise(resolve => {
     textInputResolver = value => {
       for (const button of helpButtons.keys()) button.removeAttribute('data-tip');
@@ -361,7 +367,7 @@ function focusWhenShown(control, select = false) {
 }
 
 function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false, second = null, assist = null,
-                            suggestions = null }) {
+                            suggestions = null, content = null }) {
   if (!elements.textInputModal) return Promise.resolve(null);
   const opener = textInputOpener();
   if (textInputResolver) closeTextInputModal(null);
@@ -378,6 +384,7 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
   const control = multiline ? elements.textInputTextarea : elements.textInputValue;
   control.value = initial || '';
   showSecond(second);
+  showContent(content, control);
   showAssist(assist);
   showSuggestions(suggestions, control);
   showAlternative('');

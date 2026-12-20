@@ -439,3 +439,46 @@ def test_panel_menu_fits_every_desktop_size_language_and_theme(atlas_page):
                                'map-panel-menu', 'editor-toolbar', 'sculpt-'))]
                 assert not clipped, (language, theme, width, format_rows(clipped))
                 page.keyboard.press('Escape')
+
+
+@pytest.mark.viewports('desktop', reason='restore a large window on a smaller display and use the panel from the keyboard')
+def test_panel_options_traverse_resize_and_reset_only_this_panel(atlas_page):
+    page = atlas_page.page
+    page.evaluate("""() => localStorage.setItem('cartovox.mapPanels', JSON.stringify({
+      'editor-toolbar': {dock:'floating', x:5000, y:-2000, size:{w:1480,h:1000}},
+      'weather-year-panel': {dock:'left', padding:'compact'}
+    }))""")
+    page.set_viewport_size({'width': 960, 'height': 640})
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool('btn-open-sculptor')
+    panel = page.locator('#editor-toolbar')
+    expect(panel).to_have_attribute('data-panel-dock', 'floating')
+    for item in (panel, _grip(panel), panel.locator('.map-panel-resize')):
+        expect(item).to_be_in_viewport(ratio=.99)
+    menu = _open_menu(page, panel, 'enter')
+    page.keyboard.press('ArrowRight')
+    expect(menu.get_by_role('menuitemradio', name='Small window')).to_be_focused()
+    page.keyboard.press('ArrowLeft')
+    expect(menu.get_by_role('menuitemradio', name='Left', exact=True)).to_be_focused()
+    page.keyboard.press('End')
+    expect(menu.locator('input[data-panel-opacity]')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(menu).to_be_hidden()
+    expect(_grip(panel)).to_be_focused()
+    _choose(page, panel, 'Small window')
+    resize = panel.locator('.map-panel-resize')
+    assert resize.evaluate('el => el.tabIndex') == 0
+    resize.focus()
+    before = panel.bounding_box()['width']
+    page.keyboard.press('ArrowRight')
+    assert panel.bounding_box()['width'] > before
+    page.keyboard.press('ArrowLeft')
+    assert abs(panel.bounding_box()['width'] - before) <= 1
+    _choose(page, panel, 'Lock panel', role='menuitemcheckbox')
+    assert resize.evaluate('el => el.tabIndex') == -1
+    _choose(page, panel, 'Reset this panel', role='menuitem')
+    expect(panel).to_have_attribute('data-panel-locked', 'false')
+    saved = page.evaluate("JSON.parse(localStorage.getItem('cartovox.mapPanels')).workspaces.world")
+    assert 'editor-toolbar' not in saved
+    assert saved['weather-year-panel'] == {'dock': 'left', 'padding': 'compact'}

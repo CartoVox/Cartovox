@@ -445,7 +445,8 @@
       });
       doc.addEventListener('keydown', event => {
         if (event.key !== 'Escape') return;
-        if (placingOnCloser) event.preventDefault();
+        if (event.defaultPrevented || event.target?.closest?.('.map-panel-menu, dialog[open]')) return;
+        if (placingOnCloser || drawing || armed) event.preventDefault();
         if (drawing) { setDrawing(false); if (draft) render(); status('Outline paused. Add points to carry on, or save.'); }
         else if (armed) setArmed(false);
       }, true);

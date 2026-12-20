@@ -316,6 +316,20 @@
                   <input type="radio" name="text-scale" value="1.25"><span>125%</span>
                 </label>
               </div>
+              <div class="settings-sample">
+                <div>
+                  <h4 data-i18n="Map legend">Map legend</h4>
+                  <span data-i18n="River">River</span>
+                  <span data-i18n="Boundary">Boundary</span>
+                </div>
+                <label>
+                  <span data-i18n="Interface density">Interface density</span>
+                  <select name="ui-density" data-i18n-attrs="title" title="Change spacing throughout CartoVox.">
+                    <option value="comfortable" data-i18n="Comfortable">Comfortable</option>
+                    <option value="compact" data-i18n="Compact">Compact</option>
+                  </select>
+                </label>
+              </div>
             </fieldset>
 
             <fieldset class="settings-field">
@@ -1142,10 +1156,10 @@
       </div>
 
       <footer class="app-settings-foot">
+        <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-all data-i18n="Review reset…" data-i18n-attrs="title" title="Review which preferences and local diagnostics will be cleared before resetting.">
+          Review reset…
+        </button>
         <span id="app-settings-status" class="app-settings-status"
               role="status" aria-live="polite" data-panel-status data-i18n="Saved automatically">Saved automatically</span>
-        <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-all data-i18n="Reset all app settings" data-i18n-attrs="title" title="Review which preferences and local diagnostics will be cleared before resetting.">
-          Reset all app settings
-        </button>
       </footer>
     </aside>

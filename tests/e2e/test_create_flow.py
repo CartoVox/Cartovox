@@ -25,7 +25,7 @@ def test_every_create_start_door_displays_artwork(atlas_page):
         expect(card).to_be_visible()
         assert card.evaluate("card => card.dataset.routeDoor || card.dataset.routeChoice") == door
         assert card.evaluate("""async (card, door) => {
-            const asset = 'start-' + door.replace('_', '-') + '.jpg';
+            const asset = door === 'draw' ? 'assets/create/door-draw.webp' : 'start-' + door.replace('_', '-') + '.jpg';
             const background = getComputedStyle(card, '::before').backgroundImage;
             if (!background.endsWith('/' + asset + '")')) return false;
             const picture = new Image();
@@ -75,7 +75,7 @@ def test_forward_actions_take_both_create_routes_to_build(atlas_page):
 
     story_box(page).fill("Islands surround a warm inland sea.")
     search = forward("#create-stage-describe > .create-stage-foot #btn-create-to-candidates",
-                     "Next: search candidates →", sticky=True)
+                     "Find matching worlds", sticky=True)
     search.click()
     pick = page.locator("#seed-grid .candidate-card .candidate-pick").first
     pick.click(timeout=90_000)
@@ -148,7 +148,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.get_by_role(
         "button", name="Generate a world").click()
     page.locator("#create-start-question").filter(
-        has_text="What is this world for?").wait_for(
+        has_text="What are you making?").wait_for(
             state="visible")
     page.get_by_role(
         "button", name="Writing and world building").click()
@@ -420,9 +420,8 @@ def test_a_library_start_card_opens_create_on_its_route(atlas_page):
     page.locator("#tab-archive [data-open-import]").click()
     page.locator("#tab-explorer.active").wait_for(state="visible")
     page.locator("#create-start-question").filter(
-        has_text="What is this world for?").wait_for(state="visible")
-    assert page.locator("#create-start-note").inner_text().startswith(
-        "Import a map.")
+        has_text="What are you making?").wait_for(state="visible")
+    expect(page.locator("#create-start-eyebrow")).to_have_text("Import a map")
     page.get_by_role("button", name="Running a game").click()
     page.locator("#tab-explorer[data-create-path='import']").wait_for(
         state="attached")
@@ -700,3 +699,63 @@ def test_fit_to_my_memory_names_the_grid_and_peak_before_building(atlas_page):
     expect(page.locator("#create-build-output")).to_contain_text("360 × 180")
     expect(page.locator("#btn-generate-full")).to_have_text(
         "Create fit-to-memory world")
+
+
+@pytest.mark.viewports('desktop', 'minimum', 'compact', reason='Start and the short-window layout')
+def test_creation_picker_back_and_resume_protect_the_brief(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace('create', 'explorer')
+    picker = page.locator('#create-start')
+    expect(picker).to_be_visible()
+    assert picker.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+    page.locator('#create-start-earth').click()
+    expect(page.locator('#create-earth-card')).to_be_visible()
+    page.locator('#app-back').click()
+    expect(page.locator('#create-earth-card')).to_be_hidden()
+    generate = page.locator('[data-route-choice="generate"]')
+    generate.click()
+    page.locator('#app-back').click()
+    expect(generate).to_be_visible()
+    generate.click()
+    for option in ('campaign', 'atlas', 'climate', 'texture_base', 'writing'):
+        expect(picker.locator(f'[data-route-choice="{option}"]')).to_be_visible()
+    page.locator('#create-start-skip').click()
+    story = page.locator('#brief-thesis')
+    story.fill('A warm sea with distant islands.')
+    page.locator('#create-step-start').click()
+    expect(story).to_be_hidden()
+    page.locator('[data-route-choice="draw"]').click()
+    page.keyboard.press('Escape')
+    expect(generate).to_be_visible()
+    page.locator('#create-start-resume').click()
+    expect(story).to_have_value('A warm sea with distant islands.')
+    expect(story).to_be_visible()
+    page.locator('#create-change-purpose').click()
+    page.locator('[data-route-choice="climate"]').click()
+    expect(page.locator('#tab-explorer')).to_have_attribute('data-create-purpose', 'climate')
+    expect(story).to_have_value('A warm sea with distant islands.')
+    page.locator('#create-route-change').click()
+    page.locator('#create-start-discover').click()
+    expect(page.locator('#tab-discover')).to_be_visible()
+    page.locator('#app-back').click()
+    expect(generate).to_be_visible()
+    page.locator('#create-start-title').click()
+    expect(page.locator('#title-screen')).to_be_visible()
+    expect(page.locator('#generation-modal')).to_be_hidden()
+
+
+@pytest.mark.viewports('desktop', reason='a standard setup keeps the chosen map source across reloads')
+@pytest.mark.parametrize('source', ['import', 'draw'])
+def test_standard_setup_remembers_the_map_source_without_assigning_a_purpose(atlas_page, source):
+    page = atlas_page.page
+    atlas_page.open_workspace('create', 'explorer')
+    page.locator(f'[data-route-choice="{source}"]').click()
+    page.locator('#create-start-skip').click()
+    for reloaded in (False, True):
+        if reloaded:
+            atlas_page.reload()
+            atlas_page.open_workspace('create', 'explorer')
+        expect(page.locator('#tab-explorer')).to_have_attribute('data-create-path', source)
+        expect(page.locator('#tab-explorer')).to_have_attribute('data-create-purpose', '')
+        expect(page.locator('#create-route-title')).to_contain_text('Set up by hand')
+        expect(page.locator('#create-start')).to_be_hidden()

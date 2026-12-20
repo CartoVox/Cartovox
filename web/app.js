@@ -172,7 +172,6 @@ Object.defineProperties(appServices, {
   embeddedPagesDomain: { get: () => embeddedPagesDomain },
   savedMapViewsDomain: { get: () => savedMapViewsDomain },
   galleryDomain: { get: () => galleryDomain },
-  exampleWorldDomain: { get: () => exampleWorldDomain },
   planetClassificationDomain: { get: () => planetClassificationDomain },
   celestialSettingsDomain: { get: () => celestialSettingsDomain, set: value => { celestialSettingsDomain = value; } },
   advancedSettingsDomain: { get: () => advancedSettingsDomain },
@@ -475,11 +474,6 @@ const embeddedPagesDomain = appActions.composeEmbeddedPagesDomain();
 const galleryDomain = appActions.composeGalleryDomain();
 galleryDomain.init();
 
-/* The example world lives on the Create screen's first-world card, which is
-   already hidden once a library has anything in it. */
-const exampleWorldDomain = appActions.composeExampleWorldDomain();
-exampleWorldDomain.init();
-
 const planetClassificationDomain = appActions.composePlanetClassificationDomain();
 
 /* Create's sheet -- the description, plates, realms, tongues, candidates and
@@ -752,15 +746,18 @@ const desktopIntegrationDomain = appActions.composeDesktopIntegrationDomain();
 
 /* What CartoVox opens on (title-screen.js), over the Library, until the
    author chooses a way in. Its planet and tips load later, as `title`. A
-   newcomer's welcome is a card on it (first-run-tour.js), and its example
-   world opens from there (example-world.js). */
+   climate reading is available from Help. */
 const titleScreenDomain = window.CartoVoxTitleScreen.create({
   document, window, localStorage, sessionStorage, switchTab,
   activeTab: () => document.querySelector('.tab-view.active')?.id.replace(/^tab-/, '') || 'archive',
   continueWorld: () => libraryDomain.continueSummary(),
   activeWorldId: () => state.activeWorldId || null,
   openWorld: (worldId, control) => loadWorldIntoStudio(worldId, { control, fresh: true }),
-  startCreate: () => window.AtlasCreateWorkspaceController?.startAtFirstStep?.(),
+  startCreate: async () => {
+    await createRoutingDomain.ensure();
+    if (document.getElementById('tab-explorer')?.classList.contains('active')) appActions.openCreateRouteChooser();
+  },
+  showWelcome: () => firstRunTourDomain.setOpen(true),
   loadBackdrop: () => workspaceAssets.ensure('title'),
   ensurePlanet: () => workspaceAssets.ensure('planet'),
   ensureScripts: group => workspaceAssets.ensure(group),
@@ -783,8 +780,6 @@ const titleScreenDomain = window.CartoVoxTitleScreen.create({
     }
   },
   preferences: () => window.atlasAppSettings,
-  exampleState: () => exampleWorldDomain.state(),
-  openExample: () => exampleWorldDomain.activate(),
 }).init();
 
 const worldPanelDomain = appActions.composeWorldPanelDomain();
@@ -883,9 +878,24 @@ for (const card of document.querySelectorAll('[data-earth-card]')) {
 {
   const earthButton = document.getElementById('btn-create-earth');
   const earthCard = document.getElementById('create-earth-card');
-  const showEarth = open => {
+  // One Earth editor, two entry points. Returning to the picker must not
+  // answer either workflow question or overwrite the existing draft.
+  const startEarth = document.getElementById('create-start-earth');
+  const picker = document.getElementById('create-start');
+  const describe = earthCard?.parentElement;
+  const next = earthCard?.nextElementSibling;
+  const showEarth = (open, fromStart = false) => {
     if (!earthButton || !earthCard) return;
+    if (open && fromStart) {
+      picker.querySelector('.create-start-foot').before(earthCard);
+      picker.classList.add('showing-earth');
+      picker.scrollTop = 0;
+    } else if (picker?.contains(earthCard)) {
+      picker.classList.remove('showing-earth');
+      describe.insertBefore(earthCard, next);
+    }
     earthCard.hidden = !open;
+    startEarth?.setAttribute('aria-expanded', String(open && fromStart));
     earthButton.setAttribute('aria-expanded', String(open));
     if (open) {
       import('./real-earth.js').then(module => module.wire(earthCard));
@@ -893,12 +903,23 @@ for (const card of document.querySelectorAll('[data-earth-card]')) {
       firstChoice?.focus();
     }
   };
+  startEarth?.addEventListener('click', () => showEarth(!picker.contains(earthCard), true));
   earthButton?.addEventListener('click', () => showEarth(earthCard.hidden));
+  picker?.addEventListener('click', event => {
+    if (picker.contains(earthCard) && event.target.closest('.create-start-foot button:not(#create-start-earth)')) showEarth(false);
+  }, true);
+  picker?.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !picker.contains(earthCard)) return;
+    event.stopPropagation();
+    showEarth(false);
+    startEarth.focus();
+  });
   earthCard?.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     event.stopPropagation();
+    const origin = picker?.contains(earthCard) ? startEarth : earthButton;
     showEarth(false);
-    earthButton.focus();
+    origin.focus();
   });
   document.getElementById('btn-create-surprise')?.addEventListener('click', () => showEarth(false));
 }

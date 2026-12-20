@@ -73,11 +73,9 @@ def test_the_head_decides_the_title_screen_before_first_paint():
 
 
 @pytest.mark.skipif(not NODE, reason="Node runs the head bootstrap")
-def test_a_newcomer_opens_on_the_title_screen_with_its_welcome_card():
-    """1.0: one first-run path. The welcome is a card on the title screen
-    from the first frame, never a modal after it."""
+def test_a_newcomer_opens_on_the_menu_without_a_covering_card():
     first = _decide(newcomer=True)
-    assert first["attributes"] == {"data-title-screen": "shown", "data-title-welcome": "shown"}
+    assert first["attributes"] == {"data-title-screen": "shown"}
     # No title screen (turned off, or seen this window): no card either.
     assert _decide(session={"cartovox.titleScreenSeen": "1"}, newcomer=True)["attributes"] == {}
 

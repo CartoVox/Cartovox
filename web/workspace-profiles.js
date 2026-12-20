@@ -273,6 +273,9 @@
       } catch (error) {
         const failure = error.message || t('The profile could not be read.');
         importStatus(failure);
+        // Export can also start in the reset review, outside Customise.
+        const status = doc.getElementById('app-settings-status');
+        if (source === 'export' && status) status.textContent = failure;
         doc.getElementById('title-profile-status').textContent = failure;
       } finally { busy = false; }
     }

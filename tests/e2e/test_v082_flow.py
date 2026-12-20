@@ -14,11 +14,10 @@ def open_create(atlas_page):
     if page.locator('#create-start').is_visible():
         page.get_by_role('button', name='Generate a world').click()
         page.get_by_role('button', name='Writing and world building').click()
-        # A new brief opens on Planet. Let the route finish before a journey
-        # takes the Import/Draw door or attaches its file.
-        page.wait_for_function(
-            "document.getElementById('tab-explorer')?.dataset.briefSection === 'planet' "
-            "&& document.activeElement?.id === 'create-describe-title'", timeout=10_000)
+        # Let the selected route finish before switching to a different editor.
+        page.locator('#brief-tab-story[aria-selected="true"]').wait_for(state="visible")
+        page.locator('#btn-brief-set').click()
+        page.locator('#brief-tab-planet[aria-selected="true"]').wait_for(state="visible")
     return page
 
 

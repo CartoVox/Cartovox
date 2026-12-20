@@ -42,7 +42,10 @@
     )).filter(node => !node.disabled && node.getClientRects().length);
 
     function say(message) {
-      if (status) status.textContent = message;
+      if (!status) return;
+      const unsaved = controller.hasUnsavedChanges?.();
+      status.classList.toggle('is-error', Boolean(unsaved));
+      status.textContent = unsaved ? t('Changes apply here but could not be saved. Check local storage and try again.') : message;
     }
     // A message in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => context.AtlasInterfaceLanguage?.t(key, values)
@@ -275,12 +278,21 @@
       // `showSection` is this surface's own panel switch, hoisted above; the
       // `controller` passed to mountSurface is the preferences API and does
       // not carry it.
-      bind('btn-view-eula', () => { show('eula'); showSection('legal'); });
-      bind('btn-view-third-party',
-        () => { show('third-party-notices'); showSection('legal'); });
+      let returnButton;
+      const openDocument = name => event => {
+        returnButton = event.currentTarget;
+        show(name);
+        showSection('legal');
+        doc.getElementById('legal-close')?.focus();
+      };
+      bind('btn-view-eula', openDocument('eula'));
+      bind('btn-view-third-party', openDocument('third-party-notices'));
       bind('legal-switch-eula', () => show('eula'));
       bind('legal-switch-third-party', () => show('third-party-notices'));
-      bind('legal-close', () => showSection('updates'));
+      bind('legal-close', () => {
+        showSection('updates');
+        returnButton?.focus();
+      });
 
       return { show, summarise, current: () => current };
     })();
@@ -590,10 +602,12 @@
       return true;
     }
 
-    function closePicker() {
+    function closePicker(restoreFocus = false) {
+      const key = pickerKey;
       const picker = pickerNode();
       if (picker) picker.hidden = true;
       pickerKey = null;
+      if (restoreFocus && key) dialog.querySelector(`[data-theme-pick="${key}"]`)?.focus();
     }
 
     function syncPicker(colour) {
@@ -695,6 +709,8 @@
       const language=doc.getElementById('interface-language');
       if(language) language.value=prefs.appearance.language;
       set('ui-density', prefs.appearance.density);
+      const density = dialog.querySelector('select[name="ui-density"]');
+      if (density) density.value = prefs.appearance.density;
       set('text-scale', String(prefs.appearance.textScale));
       set('ui-motion', prefs.appearance.motion);
       set('unit-system', prefs.appearance.units);
@@ -738,6 +754,12 @@
     const folded = value => String(value || '').normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
     let shownSection = 'appearance';
+    const panels = dialog.querySelector('.app-settings-panels');
+    const scrollPositions = new Map();
+    let searching = false;
+    function rememberPosition() {
+      if (panels && !searching && isOpen()) scrollPositions.set(shownSection, panels.scrollTop);
+    }
 
     function clearFind() {
       dialog.classList.remove('is-finding');
@@ -751,6 +773,9 @@
       const terms = folded(find?.value).trim().split(/\s+/).filter(Boolean);
       clearFind();
       if (!terms.length) { showSection(shownSection); return; }
+      rememberPosition();
+      searching = true;
+      if (panels) panels.scrollTop = 0;
       dialog.classList.add('is-finding');
       let count = 0;
       dialog.querySelectorAll('[data-settings-panel]').forEach(panel => {
@@ -833,6 +858,8 @@
     });
 
     function showSection(name) {
+      rememberPosition();
+      searching = false;
       if (find?.value) { find.value = ''; clearFind(); }
       shownSection = name;
       if (name === 'releases') releaseNotes?.load();
@@ -851,6 +878,7 @@
       dialog.querySelectorAll('[data-settings-panel]').forEach(panel => {
         panel.hidden = panel.dataset.settingsPanel !== name;
       });
+      if (panels) panels.scrollTop = scrollPositions.get(name) || 0;
       if (context.CustomEvent) {
         context.dispatchEvent?.(new context.CustomEvent('atlas:settings-section-shown', { detail: name }));
       }
@@ -867,7 +895,7 @@
       // click does not always move focus, so the element to give focus back to
       // has to be the one that actually opened this. Opening by shortcut falls
       // back to whatever was focused, which is the right answer there.
-      lastLauncher = source || doc.activeElement;
+      if (!isOpen()) lastLauncher = source || doc.activeElement;
       dialog.hidden = false;
       if (backdrop) backdrop.hidden = false;
       doc.body.classList.add('app-settings-open');
@@ -887,6 +915,7 @@
       if (!isOpen()) return;
       // The dialog opens again on its sections, not on a search left behind.
       if (find?.value) showSection(shownSection);
+      closePicker();
       dialog.hidden = true;
       if (backdrop) backdrop.hidden = true;
       doc.body.classList.remove('app-settings-open');
@@ -896,7 +925,7 @@
         && lastLauncher.getClientRects().length;
       const target = usable ? lastLauncher
         : launchers().find(l => l.getClientRects().length);
-      if (target && typeof target.focus === 'function') target.focus();
+      if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
     }
 
     if (!lazyManaged) launchers().forEach(launcher => launcher.addEventListener('click', () => {
@@ -986,7 +1015,7 @@
         return;
       }
       if (event.target.closest('[data-theme-picker-close]')) {
-        closePicker();
+        closePicker(true);
         return;
       }
       if (pickerKey && !event.target.closest('#custom-theme-picker')) closePicker();
@@ -995,23 +1024,56 @@
         return;
       }
       if (event.target.closest('[data-settings-reset-all]')) {
-        const atlasConfirm = context.AtlasEditorBridge?.requestConfirmation;
-        const ok = typeof atlasConfirm === 'function'
-          ? await atlasConfirm({
-              eyebrow: 'Reset app preferences',
-              title: 'Reset every app setting on this computer?',
-              description: t('This restores the theme, display units, text size, density, motion, layout, collapsed panels, remembered tabs, generation defaults, and the optional diagnostics choice. What Create remembers for the next world is cleared. Any recorded local diagnostics are deleted. Your worlds, maps, lore, saved history, named recipes and project backups will not be deleted.'),
-              confirmLabel: 'Reset app settings',
-            })
-          : typeof context.confirm !== 'function' || context.confirm(
-              `${t('Reset every app setting on this computer?')}\n\n`
-              + t('Any recorded local diagnostics are deleted. Your worlds, maps, lore, saved history and project backups will not be deleted.'));
-        if (!ok) return;
-        controller.resetAll();
-        syncControls();
-        say(t('All app settings reset. No world was changed.'));
+        await reviewReset();
       }
     });
+
+    async function reviewReset() {
+      const title = 'Reset every app setting on this computer?';
+      const description = t('Your worlds, maps, lore, saved history, named recipes and project backups will not be deleted.');
+      const warning = t('Reset also deletes local Create drafts, custom themes, custom biomes and recorded diagnostics.');
+      const groups = controller.resetGroups();
+      const summary = groups === null ? t('App settings')
+        : groups.length ? groups.map(name => t(name)).join(' · ') : t('No saved changes');
+      const confirm = context.AtlasEditorBridge?.requestConfirmation;
+      let result;
+      if (typeof confirm === 'function') {
+        const content = doc.createElement('div');
+        content.id = 'settings-reset-review';
+        const row = (heading, text) => {
+          const line = doc.createElement('div');
+          const label = doc.createElement('strong');
+          label.textContent = t(heading);
+          line.append(label, text);
+          content.append(line);
+          return line;
+        };
+        row('Saved choices to reset', summary);
+        row('Cannot be undone', warning).className = 'settings-reset-warning';
+        content.append(t('Export a profile to keep your preferences. It does not include drafts, themes, biomes or diagnostics.'));
+        result = await confirm({
+          eyebrow: 'Reset app preferences', title, description, content, wide: true,
+          confirmLabel: 'Reset app settings', alternativeLabel: 'Export profile', separateAlternative: true, focusCancel: true,
+        });
+      } else {
+        result = context.confirm?.([t(title), summary, warning, description].join('\n\n'));
+      }
+      if (result === 'alternative') {
+        dialog.querySelector('[data-profile-action="export"]').click();
+        return;
+      }
+      if (result !== true) return;
+      let failed = false;
+      controller.resetAll(() => { failed = true; });
+      appliedCustomId = null;
+      closeDraft();
+      customThemes = readCustomThemes(storage);
+      renderThemeList();
+      syncControls();
+      say(failed ? t('Some settings could not be cleared. Check local storage and review the reset again.')
+        : t('All app settings reset. No world was changed.'));
+      if (failed) status?.classList.add('is-error');
+    }
 
     function handleThemeAction(action, id) {
       const found = customThemes.find(theme => theme.id === id);
@@ -1143,7 +1205,11 @@
       return true;
     };
     dialog.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && pickerKey) { closePicker(); event.stopPropagation?.(); }
+      if (event.key === 'Escape' && pickerKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        closePicker(true);
+      }
     });
 
     dialog.addEventListener('input', event => {
@@ -1250,13 +1316,19 @@
     });
 
     doc.addEventListener('keydown', event => {
+      if (event.defaultPrevented || dialog.inert || doc.querySelector('dialog:modal')) return;
       if (!lazyManaged && (event.metaKey || event.ctrlKey) && event.key === ',') {
         event.preventDefault();
         if (isOpen()) close(); else open();
         return;
       }
       if (!isOpen()) return;
-      if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (shownSection === 'legal' && !searching) doc.getElementById('legal-close')?.click();
+        else close();
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && (event.key === 'f' || event.key === 'F') && find) {
         event.preventDefault();
         find.focus();

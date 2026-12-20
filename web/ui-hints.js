@@ -517,6 +517,18 @@
       let top = box.bottom + 8;
       if (top + height > viewportH - 8) top = box.top - height - 8;
       if (top < 8) top = 8;
+      // Leave neighbouring tools legible while a row is hovered or focused.
+      // A narrow window can still use the usual above/below placement.
+      const tools = element.closest?.('#map-tools-menu .map-dock-tool-list');
+      if (tools) {
+        const menu = tools.getBoundingClientRect();
+        const before = menu.left - width - 8;
+        const after = menu.right + 8;
+        if (before >= 8 || after + width <= viewportW - 8) {
+          left = before >= 8 ? before : after;
+          top = Math.max(8, Math.min(box.top + (box.height - height) / 2, viewportH - height - 8));
+        }
+      }
       tip.style.left = `${Math.round(left)}px`;
       tip.style.top = `${Math.round(top)}px`;
     }
@@ -604,6 +616,9 @@
       }
       const target = node.closest('[data-tip], [data-tip-name], .hint-mark, [data-panel-close], '
         + '[aria-description], [aria-describedby], button, a, summary, [role=tab], [role=button], input, select, option, textarea, label');
+      // A dialog's description is its visible body. Hovering the body
+      // must not turn the whole document into a tooltip over itself.
+      if (target?.matches('dialog, [role="dialog"]') && !target.hasAttribute('data-tip')) return null;
       if (target?.matches('label') && !target.hasAttribute('data-tip')) {
         const control = target.control;
         if (control?.hasAttribute('title')) convertTitle(control);

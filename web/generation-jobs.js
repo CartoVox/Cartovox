@@ -294,6 +294,14 @@
       body?.classList.toggle('quiet-generation', quiet);
 
       el.open.textContent = copy.openLabel;
+      // A completed job may open a map, an atlas, a campaign or a file.
+      // ui-hints translates these keys when the control is read.
+      el.open.dataset.tip = copy.file ? 'Save a local copy of the linked file.'
+        : copy.destination === 'atlas' ? 'Open this sheet in the atlas reader.'
+        : copy.destination === 'campaign' ? 'Download the player atlas from the campaign.'
+        : 'Open the finished world in the Map workspace.';
+      el.details.dataset.tip = 'Show the build steps, elapsed time and any warnings.';
+      el.dismiss.dataset.tip = 'Hide this message without deleting any saved work.';
       // A queued job says what it waits behind and how long, not "0%".
       const waiting = presentation.queueText?.(job, formatting.duration) || null;
       // A finished job's last step often repeats its title ("Continent map

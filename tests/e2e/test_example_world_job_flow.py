@@ -6,7 +6,7 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
-def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
+def test_discover_replaces_example_offer_and_legacy_jobs_reattach_after_reload(
         atlas_page):
     from playwright.sync_api import expect
 
@@ -16,17 +16,6 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
 
     page.route("**/api/worlds", lambda route: route.fulfill(
         json={"worlds": []}))
-
-    def example(route):
-        if route.request.method == "POST":
-            started["value"] = True
-            route.fulfill(json={"status": "started", "world_id": world_id})
-            return
-        route.fulfill(json={
-            "status": "building" if started["value"] else "absent",
-            "world_id": world_id if started["value"] else None,
-            "cost": {"seconds": [80, 300], "estimated_mb": 275},
-        })
 
     def active(route):
         running = []
@@ -39,7 +28,6 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
             })
         route.fulfill(json={"running": running, "finished": []})
 
-    page.route("**/api/example-world", example)
     page.route("**/api/generate/active", active)
     hold_next_poll = {"value": False}
     held_polls = []
@@ -68,15 +56,20 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
     finally:
         atlas_page.failures.ignore_navigation_aborts = False
     page.locator("#tab-archive.active").wait_for(state="visible")
-    offer = page.locator("#archive-grid [data-example-world-action]")
-    offer.wait_for(state="visible")
-    expect(offer).to_have_text("Build the example world")
+    offer = page.locator('#archive-grid [data-open-workspace="discover"]')
+    expect(offer).to_be_visible()
+    expect(page.locator('[data-example-world-action]')).to_have_count(0)
     offer.click()
-
+    expect(page.locator('#tab-discover')).to_be_visible()
+    # Legacy saves and in-progress builds still have their normal job controls.
+    started["value"] = True
+    atlas_page.failures.ignore_navigation_aborts = True
+    try:
+        page.reload(wait_until="domcontentloaded")
+    finally:
+        atlas_page.failures.ignore_navigation_aborts = False
+    page.locator('#btn-dock-details').click()
     expect(page.locator("#generation-modal")).to_be_visible()
-    expect(page.locator("#generation-dock")).to_be_visible()
-    expect(page.locator("#generation-subtitle")).to_contain_text(
-        "Example world")
     expect(page.locator("#generation-step-text")).to_have_text(
         "Carving example coastlines", timeout=5_000)
     expect(page.locator("#dock-step")).to_have_text(
@@ -109,9 +102,8 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
     expect(page.locator("#generation-dock")).to_be_visible(timeout=5_000)
     expect(page.locator("#dock-step")).to_have_text(
         "Carving example coastlines")
-    expect(page.locator("#archive-grid [data-example-world-action]")).to_have_text(
-        "View build progress")
-    page.locator("#archive-grid [data-example-world-action]").click()
+    expect(page.locator('#archive-grid [data-open-workspace="discover"]')).to_be_visible()
+    page.locator('#btn-dock-details').click()
     expect(page.locator("#generation-modal")).to_be_visible()
     expect(page.locator("#generation-dock")).to_contain_text("Carving example coastlines")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

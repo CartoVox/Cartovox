@@ -20,6 +20,7 @@
           workflow: window.AtlasCreateWorkflow,
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
+          leaveImportDraft: () => actions.leaveImportForGenerate(),
           Event: window.Event,
           window,
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
@@ -91,8 +92,8 @@
         return services.createRoutingDomain.renderSkippedRoute();
       }
 
-      function openCreateRouteChooser() {
-        return services.createRoutingDomain.openCreateRouteChooser();
+      function openCreateRouteChooser(...args) {
+        return services.createRoutingDomain.openCreateRouteChooser(...args);
       }
 
       function skipCreateRoute() {

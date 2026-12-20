@@ -281,6 +281,7 @@
       if (panel.dataset.panelDock === 'floating' && Number.isFinite(p.opacity)) panel.style.opacity = String(p.opacity);
       else panel.style.opacity = '';
       if (e.resize) {
+        e.resize.tabIndex = p.locked || p.folded || phone() ? -1 : 0;
         e.resize.classList.toggle('is-disabled', Boolean(p.locked));
         e.resize.setAttribute('aria-disabled', String(Boolean(p.locked)));
         e.resize.dataset.tip = t(p.locked ? 'Unlock the panel to resize it'
@@ -510,7 +511,7 @@
         // middle of the map, which stays free to click until it is resized.
         const start = e.home === 'floating';
         const unsized = !Number.isFinite(p.size?.w);
-        const w = Math.min(lane.width, floatWidth(e), start && unsized ? Math.floor(free.width / 2 - 2 * GAP) : Infinity);
+        const w = Math.max(1, Math.min(lane.width, floatWidth(e), start && unsized ? Math.floor(free.width / 2 - 2 * GAP) : Infinity));
         let h = Math.min(lane.height, p.size?.h || (e.instrument || e.ambient ? 180 : 450));
         if (p.folded) h = Math.min(h, Math.max(44, e.head.offsetHeight));
         const legacy = !p.dock && e.legacyHome;
@@ -715,7 +716,7 @@
         item.append(check);
       }
       item.dataset.panelMenuAction = action;
-      if (options.checked !== undefined) item.setAttribute('aria-checked', String(Boolean(options.checked)));
+      if (options.radio || options.check) item.setAttribute('aria-checked', String(Boolean(options.checked)));
       return item;
     }
     function buildPanelMenu(e) {
@@ -734,12 +735,26 @@
         runPanelMenuAction(e, action);
       });
       menu.addEventListener('keydown', event => {
-        if (event.target.matches?.('input')) return;
+        // The opacity slider owns its adjustment keys. Escape and Tab
+        // still leave the menu, and Shift+Tab returns to the grip.
+        if (event.target.matches?.('input') && !['Escape', 'Tab'].includes(event.key)) return;
         const items = panelMenuItems(menu);
         const at = items.indexOf(doc.activeElement);
         let next = null;
         if (event.key === 'ArrowDown') next = items[(at + 1 + items.length) % items.length];
         else if (event.key === 'ArrowUp') next = items[(at - 1 + items.length) % items.length];
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          const current = items[at]?.getBoundingClientRect();
+          if (!current) return;
+          const direction = event.key === 'ArrowRight' ? 1 : -1;
+          let closest = Infinity;
+          for (const item of items) {
+            const bounds = item.getBoundingClientRect();
+            if ((bounds.left - current.left) * direction < current.width / 2) continue;
+            const distance = Math.abs(bounds.top - current.top);
+            if (distance < closest) { next = item; closest = distance; }
+          }
+        }
         else if (event.key === 'Home') next = items[0];
         else if (event.key === 'End') next = items[items.length - 1];
         else if (event.key === 'Escape') {
@@ -747,7 +762,11 @@
         } else if (event.key === 'Tab') {
           closePanelMenu(true); return;
         }
-        if (next) { event.preventDefault(); next.focus({preventScroll:true}); }
+        if (next) {
+          event.preventDefault();
+          next.focus({preventScroll:true});
+          next.scrollIntoView({block: 'nearest', inline: 'nearest'});
+        }
       });
       menu.addEventListener('input', event => {
         if (event.target.matches?.('input[data-panel-opacity]')) {
@@ -806,7 +825,7 @@
       windowSection.append(menuItem(t('Compact padding'), 'padding:compact',
         {radio:true, checked: p.padding === 'compact'}));
       windowSection.append(menuItem(t('Comfortable padding'), 'padding:comfortable',
-        {radio:true, checked: p.padding === 'comfortable'}));
+        {radio:true, checked: (p.padding || 'comfortable') === 'comfortable'}));
       windowSection.append(menuItem(t('Wrap text'), 'text:wrap',
         {radio:true, checked: (p.text || 'wrap') === 'wrap'}));
       windowSection.append(menuItem(t('Scroll text'), 'text:scroll',
@@ -816,6 +835,7 @@
         {check:true, checked: Boolean(p.locked)}));
       panelSection.append(menuItem(t('Keep open'), 'toggle:keepOpen',
         {check:true, checked: Boolean(p.keepOpen)}));
+      panelSection.append(menuItem(t('Reset this panel'), 'reset-panel'));
       if (side === 'floating') {
         const row = doc.createElement('label'); row.className = 'map-panel-menu-range';
         const name = doc.createElement('span'); name.textContent = t('Opacity');
@@ -829,6 +849,16 @@
     }
     function runPanelMenuAction(e, action) {
       if (action === 'reset') { closePanelMenu(true); home(e); return; }
+      if (action === 'reset-panel') {
+        closePanelMenu(true);
+        leaveEnlargedWeather(e);
+        if (win.pinnedWorldPanel?.() === e.key) win.pinWorldPanel?.(null);
+        delete places[e.key];
+        e.keepTried = false;
+        foldState(e);
+        store(); sync(); e.onChange?.(); announcePosition(e);
+        return;
+      }
       if (action.startsWith('dock:')) {
         const [, dock, slot] = action.split(':');
         closePanelMenu(true);
@@ -892,6 +922,7 @@
       menu.style.left = `${Math.round(left)}px`;
       menu.style.top = `${Math.round(top)}px`;
       menu.style.visibility = '';
+      menu.scrollTop = 0;
       if (focusMenu) menu.querySelector('[role^="menuitem"]')?.focus({preventScroll:true});
       const outside = ev => {
         if (!menu.contains(ev.target) && !e.grip.contains(ev.target)) {
@@ -943,7 +974,7 @@
       const resize = doc.createElement('button');
       resize.type = 'button';
       resize.className = 'icon-btn map-panel-resize';
-      resize.tabIndex = -1;
+      resize.tabIndex = 0;
       resize.setAttribute('aria-label', t('Resize this panel'));
       resize.dataset.tip = t("Drag to set this panel's width and height, or use the arrow keys");
       resize.dataset.i18nAttrs = 'aria-label data-tip';
@@ -1087,7 +1118,12 @@
           w = Math.max(220, box.width + (ev.key === 'ArrowRight' ? step : ev.key === 'ArrowLeft' ? -step : 0));
           h = Math.max(120, box.height + (ev.key === 'ArrowDown' ? step : ev.key === 'ArrowUp' ? -step : 0));
         }
-        save(e, {size: {w: Math.round(w), h: Math.round(h)}});
+        if (!area) return;
+        const width = clamp(w, 220, Math.max(220, area.width - 16));
+        const height = clamp(h, 120, Math.max(120, area.height - 16));
+        save(e, {size: {w: Math.round(width), h: Math.round(height)}});
+        const resized = panel.getBoundingClientRect();
+        status.textContent = label(e) + ' · ' + Math.round(resized.width) + ' × ' + Math.round(resized.height);
       });
       observer?.observe(panel); watch?.observe(panel, {attributes:true, attributeOldValue:true, attributeFilter:['hidden','class','open']});
       queue(); return e;
@@ -1107,7 +1143,10 @@
     });
     if (layout) observer.observe(layout);
     if (studio) watch.observe(studio, {attributes:true, attributeOldValue:true, attributeFilter:['class','hidden']});
-    win.addEventListener('resize', queue);
+    win.addEventListener('resize', () => {
+      if (openMenu) closePanelMenu(true);
+      queue();
+    });
     win.addEventListener('atlas:map-chrome-moved', queue);
     win.visualViewport?.addEventListener('resize', queue);
     win.visualViewport?.addEventListener('scroll', queue);

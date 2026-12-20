@@ -439,7 +439,7 @@ def test_a_focus_tour_shows_each_place_itself_and_next_back_and_skip_never_trap(
 
 def test_a_focus_tour_step_without_a_world_offers_one_and_goes_on_when_it_opens():
     out = _run(FOCUS_CARD + """
-      // No world saved: nothing to go to, so Build the example world is the
+      // No world saved: nothing to go to, so Discover is the
       // way on and Go to my worlds stands down.
       tutorial.start('focus-novelist');
       out.noneHidden = card['guided-tutorial-show'].classList.contains('hidden');
@@ -459,7 +459,7 @@ def test_a_focus_tour_step_without_a_world_offers_one_and_goes_on_when_it_opens(
       out.exampleAfter = card['guided-tutorial-example'].classList.contains('hidden');
     """)
     assert out["noneHidden"] and out["visited"] == []
-    assert out["text"].startswith("This step shows a place in a world")
+    assert "Library" in out["text"] and "Discover" in out["text"]
     assert out["show"] == "Go to my worlds" and not out["showHidden"] and out["example"]
     assert out["asked"] == ["archive"]
     assert out["opened"] == ["archive", "dossier"] and out["exampleAfter"]
@@ -492,9 +492,9 @@ def test_the_search_step_points_at_the_chooser_until_it_is_answered():
     """)
     path, purpose, answered = data["rows"]
     assert path["targets"][0] == '#create-start-choices [data-route-choice="generate"]'
-    assert path["waiting"] == "First choose Generate a world on the right."
+    assert path["waiting"] == "Choose Generate a world."
     assert purpose["targets"] == ["#create-start-choices"]
-    assert purpose["waiting"] == "Then choose what this world is for, or Skip."
+    assert purpose["waiting"] == "Choose a starting setup for this world."
     assert "#btn-create-to-candidates" in answered["targets"] and answered["waiting"] == ""
     for language in ("de", "fr", "es", "pt", "pl"):
         messages = json.loads((WEB / "locales" / f"{language}.json").read_text(encoding="utf-8"))["messages"]

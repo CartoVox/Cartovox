@@ -181,7 +181,7 @@
         }
         if (note) {
           note.textContent = blocked
-            ? t('This one works on a saved world. Open one from the Library, or build the example world there.')
+            ? t('Open a world from the Library or choose one in Discover to continue.')
             : '';
         }
       }

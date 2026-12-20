@@ -216,8 +216,8 @@
   function versionUpdateDialog(plan, batch = null, doc = globalThis.document) {
     const content = versionUpdateContent(plan, batch, doc);
     return content
-      ? { description: versionUpdateParts(plan, batch).lead, content, wide: true }
-      : { description: versionUpdateText(plan, batch), wide: true };
+      ? { description: versionUpdateParts(plan, batch).lead, content, wide: true, focusCancel: true }
+      : { description: versionUpdateText(plan, batch), wide: true, focusCancel: true };
   }
 
   function create(context = {}) {
@@ -330,12 +330,7 @@
     function renderQuickstartCard() {
       const card = doc?.getElementById('quickstart-card');
       if (!card) return;
-      // Someone whose only world is the example has not built one yet, so the
-      // first-world card stays until a world of their own exists. It also
-      // keeps the example reachable from Create once it is ready.
-      card.hidden = (state.savedWorlds || [])
-        .some(world => !world?.manifest?.example_world);
-      doc?.dispatchEvent?.(new CustomEvent('cartovox:example-world-mount'));
+      card.hidden = Boolean(state.savedWorlds?.length);
     }
 
     /* A failed run keeps what went wrong in its checkpoint, so the card can
@@ -718,6 +713,7 @@
         id: world.id,
         name: world.name || world.id,
         saved: saved ? t('Last saved {when}', { when: saved }) : statusLabelFor(world),
+        thumbnail: world.card ? cardUrl(world, 720) : earlierPicture(world),
         shape,
         map: shape === 'globe' ? file('01_relief.png?globe=1') : '',
         fallback: shape === 'globe' ? file('02_biomes.png?globe=1') : '',
@@ -857,16 +853,12 @@
             </picture>
             <div class="library-example-copy">
               <p class="library-example-title">${escapeHtml(t('No worlds yet.'))}</p>
-              <p class="library-example-lede">${escapeHtml(t('A finished world to look around'))}</p>
-              <button type="button" class="btn btn-primary"
-                      data-example-world-action data-i18n="Build the example world">Build the example world</button>
-              <p class="side-note" data-example-world-note aria-live="polite"></p>
+              <p class="library-example-lede">${escapeHtml(t('Curated worlds to build in one click'))}</p>
+              <button type="button" class="btn btn-primary" data-open-workspace="discover" data-i18n="Browse Discover"
+                      title="${escapeHtml(t('Curated worlds to build in one click'))}">${escapeHtml(t('Browse Discover'))}</button>
             </div>
           </div>
         `;
-        // The offer was just drawn into fresh markup; ask its owner to fill in
-        // the label and the cost rather than leaving a blank button behind.
-        doc?.dispatchEvent?.(new CustomEvent('cartovox:example-world-mount'));
         return;
       }
       if (!worlds.length) {

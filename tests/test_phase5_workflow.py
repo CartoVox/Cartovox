@@ -138,7 +138,7 @@ def test_a_region_or_a_disc_is_not_asked_a_purpose_it_ignores():
 def test_question_and_surface_models_keep_dense_controls_out_of_first_run():
     result = _run_workflow("""
         const catalog = {
-          paths: [{id: 'generate'}], purposes: [{id: 'writing'}],
+          paths: [{id: 'generate', name: 'Generate a world'}], purposes: [{id: 'writing'}],
           note: 'Every value stays editable.',
         };
         const resolved = {
@@ -153,7 +153,7 @@ def test_question_and_surface_models_keep_dense_controls_out_of_first_run():
         };
         process.stdout.write(JSON.stringify({
           pathQuestion: workflow.questionModel({stage: 'path'}, catalog),
-          purposeQuestion: workflow.questionModel({stage: 'purpose'}, catalog),
+          purposeQuestion: workflow.questionModel({stage: 'purpose', path: 'generate'}, catalog),
           loading: workflow.surfaceModel('loading'),
           asking: workflow.surfaceModel('asking'),
           manual: workflow.surfaceModel('manual'),
@@ -162,12 +162,10 @@ def test_question_and_surface_models_keep_dense_controls_out_of_first_run():
     """)
     assert result["pathQuestion"]["question"] == "How do you want to begin?"
     assert result["pathQuestion"]["backVisible"] is False
-    assert result["purposeQuestion"]["question"] == "What is this world for?"
+    assert result["purposeQuestion"]["question"] == "What are you making?"
     assert result["purposeQuestion"]["backVisible"] is True
-    # Named apart from Tools shown and Panel arrangement (design audit
-    # 2026-10-01): the purpose question is "Build output" wherever it shows.
-    assert result["purposeQuestion"]["eyebrow"] == "Build output"
-    assert "Tools shown" in result["purposeQuestion"]["note"]
+    assert result["purposeQuestion"]["eyebrow"] == "Generate a world"
+    assert result["purposeQuestion"]["note"] == "Choose a starting setup for this world."
     assert result["pathQuestion"]["eyebrow"] == "Start a world"
     assert result["loading"]["unavailable"] == {
         "start": True, "route": True, "checklist": True,

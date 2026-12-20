@@ -32,6 +32,7 @@
 #app #atlas-sheet-review[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-hi); }
 #app .atlas-thumb .atlas-sheet-review-badge { grid-column: 2; line-height: 1.4; }
 #app .atlas-thumb .atlas-sheet-review-badge:empty { display: none; }
+#app .atlas-sheet-badge[data-freshness="current"] { color: inherit; }
 #app .atlas-sheet-badge { color: var(--warning); font: 500 var(--text-xs)/1.4 var(--sans); }
 #app .atlas-sheet-empty { font-size: var(--text-sm); color: var(--ink-2); line-height: 1.5; }
 #app .atlas-sheet-status {
@@ -44,7 +45,7 @@
 #app .atlas-sheet-status[data-freshness="older"],
 #app .atlas-sheet-status[data-freshness="unknown"] { border-left: 3px solid var(--warning); }
 #app .atlas-sheet-status[hidden], #app #atlas-sheet-review[hidden],
-#app #atlas-sheet-refresh[hidden] { display: none; }
+#app #atlas-sheet-redraw[hidden], #app #atlas-sheet-refresh[hidden] { display: none; }
 
 /* One lettering switch, beside the plate it changes. Disabled, not hidden,
    on a sheet drawn in one lettering only, so nothing in the head moves. */

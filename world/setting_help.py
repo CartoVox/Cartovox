@@ -183,6 +183,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "earth_coast": "render",
     # The Shaded atlas look (FK-2).
     "shaded_atlas": "render",
+    "data_sheets": "render",
+    # World Map slope cells carve channels on the saved terrain.
+    "world_slope_detail": "hydrology",
     "observed_water": "hydrology",
     # A doughnut planet's size, density and spin: its gravity, day and
     # sunlight round the tube (docs/design/torus-worlds.md).

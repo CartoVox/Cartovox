@@ -4166,7 +4166,12 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   text-transform: uppercase;
   font-stretch: 88%;
 }
-#app #tab-studio #world-planet .panel-head .icon-btn { width: 22px; height: 22px; border: 0; border-radius: 0; color: var(--dock-ink-3); }
+#app #tab-studio #world-planet .panel-head { padding-block: 0; }
+#app #tab-studio #world-planet .panel-head .btn-row { gap: 0; flex: none; }
+#app #tab-studio #world-planet .panel-head .icon-btn {
+  width: var(--compact-target); height: var(--compact-target); flex: none;
+  border: 0; border-radius: 0; color: var(--dock-ink-3);
+}
 #app #tab-studio #world-planet .panel-head .icon-btn:hover,
 #app #tab-studio #world-planet .panel-head .icon-btn[aria-pressed="true"] { background: transparent; color: var(--dock-accent); }
 #app #tab-studio #world-planet .panel-head .icon-btn .icon { width: 13px; height: 13px; }

@@ -72,11 +72,11 @@ def test_the_menu_is_driven_from_the_keyboard_and_esc_goes_to_the_library(atlas_
     page.keyboard.press("ArrowUp")
     assert focused(page) == "continue"
     page.keyboard.press("ArrowUp")
-    assert focused(page) == "discord", "the menu wraps round"
+    assert focused(page) == "help", "the menu wraps round"
     page.keyboard.press("Home")
     assert focused(page) == "continue"
     page.keyboard.press("End")
-    assert focused(page) == "discord"
+    assert focused(page) == "help"
 
     # The backdrop arrives after the menu works: tips, and the planet
     # wherever this browser can draw WebGL 2.
@@ -176,10 +176,9 @@ def test_the_globe_still_pauses_after_the_fade_and_returns_on_context_loss(atlas
 @pytest.mark.parametrize("path", ["generate", "region", "draw"])
 @pytest.mark.parametrize("entry", ["title", "library"])
 def test_new_world_opens_the_first_step_of_its_path(atlas_page, path, entry):
-    """Never the route or the step an earlier session left on: whichever way
-    in was used last, and with an earlier candidate search and a map review
-    both remembered, New world opens Generate's brief -- from its first
-    section, with the settings in view."""
+    """New world offers every path. Library's explicit Generate goes directly to the brief."""
+    from playwright.sync_api import expect
+
     page = atlas_page.page
     page.evaluate("""(path) => {
       localStorage.setItem('cartovox.createRoute', JSON.stringify({path, purpose: 'campaign'}));
@@ -190,6 +189,10 @@ def test_new_world_opens_the_first_step_of_its_path(atlas_page, path, entry):
         page = launch(atlas_page)
         page.locator('[data-title-action="new"]').click()
         wait_until_left(page)
+        expect(page.locator("#create-start-resume")).to_be_visible()
+        assert page.evaluate("JSON.parse(localStorage.getItem('cartovox.createRoute')).path") == path
+        page.locator('[data-route-choice="generate"]').click()
+        page.locator('[data-route-choice="campaign"]').click()
     else:
         atlas_page.reload()
         page.locator('#tab-archive [data-create-choice="generate"]').click()
@@ -201,9 +204,8 @@ def test_new_world_opens_the_first_step_of_its_path(atlas_page, path, entry):
     page.wait_for_function("""() =>
       AtlasCreateWorkspaceController.currentStep() === 'describe'
       && !document.querySelector('#create-foundry [data-create-stage="describe"]').hidden""")
-    page.wait_for_function("document.activeElement?.id === 'create-describe-title'")
-    assert page.evaluate(
-        "document.getElementById('tab-explorer').dataset.briefSection") == "planet"
+    section = "story" if entry == "title" else "planet"
+    expect(page.locator("#brief-tab-" + section)).to_have_attribute("aria-selected", "true")
     # The purpose given before is kept; only the way in changed.
     assert page.evaluate(
         "JSON.parse(localStorage.getItem('cartovox.createRoute'))") == {
@@ -215,12 +217,13 @@ def test_start_with_the_title_screen_is_a_setting(atlas_page):
     from playwright.sync_api import expect
 
     page = launch(atlas_page)
+    page.locator('[data-title-action="settings"]').click()
     start = page.locator("#title-screen-start")
     expect(start).to_be_checked()
     start.uncheck()
     assert page.evaluate("atlasAppSettings.get().workspace.titleScreen") is False
     # Settings opens over the menu and closes back to it.
-    page.locator('[data-title-action="settings"]').click()
+    page.locator('#title-settings [data-open-app-settings-section="appearance"]').click()
     page.locator('[data-settings-section="workspace"]').click()
     expect(page.locator('input[name="title-screen"][value="off"]')).to_be_checked()
     page.keyboard.press("Escape")
@@ -277,15 +280,18 @@ def test_a_game_controller_moves_and_opens_and_sounds_play_only_when_asked_for(a
     wait_until_left(page)
 
 
-def test_a_first_launch_opens_on_the_welcome_card_and_the_example_door(atlas_page):
+def test_a_first_launch_leads_with_new_and_keeps_the_climate_card_in_help(atlas_page):
     from playwright.sync_api import expect
 
     page = launch(atlas_page, first_run=True)
     welcome = page.locator("#title-welcome")
+    expect(welcome).to_be_hidden()
+    expect(page.locator('[data-title-action="new"]')).to_be_focused()
+    expect(page.locator('[data-title-action="example"],[data-example-world-action]')).to_have_count(0)
+    expect(page.locator("#app-back")).to_be_hidden()
+    page.locator('[data-title-action="help"]').click()
+    page.locator('[data-title-welcome-open]').click()
     expect(welcome).to_be_visible()
-    # One first-run path: the example is the first door, and nothing opens
-    # over the Library afterwards.
-    expect(page.locator('[data-title-action="example"]')).to_be_visible()
     for way in ("#tour-example", "#tour-own", '#title-welcome [data-start-tutorial="first-world"]',
                 "#title-welcome-close"):
         expect(page.locator(way)).to_be_visible()
@@ -297,7 +303,8 @@ def test_a_first_launch_opens_on_the_welcome_card_and_the_example_door(atlas_pag
         "document.getElementById('title-screen').contains(document.activeElement)")
 
     # Its own path, Start my own world, goes on from the title screen.
-    launch(atlas_page, first_run=True)
+    page.locator('[data-title-action="help"]').click()
+    page.locator('[data-title-welcome-open]').click()
     expect(welcome).to_be_visible()
     page.locator("#tour-own").click()
     page.locator("#tab-explorer.active").wait_for(state="visible")
@@ -466,3 +473,41 @@ def test_reduced_motion_keeps_the_title_planet_still(atlas_page):
         assert page.evaluate(moving) == {"globe": False, "running": [], "still": "none"}
     page.keyboard.press("Escape")
     wait_until_left(page)
+
+
+@pytest.mark.viewports('desktop', reason='the menu, its subdialogs and the return targets')
+def test_start_options_remain_reachable_from_keyboard_and_back(atlas_page):
+    from playwright.sync_api import expect
+
+    page = launch(atlas_page, reduced=True)
+    help_button = page.locator('[data-title-action="help"]')
+    help_button.click()
+    expect(page.locator('#title-open-tutorial')).to_be_visible()
+    expect(page.locator('#title-open-tools')).to_be_visible()
+    expect(page.locator('#title-help a[target="_blank"]')).to_have_attribute('href', re.compile('https://discord.gg/'))
+    page.locator('#title-tip-toggle').click()
+    tip = page.locator('#title-tip-text')
+    expect(tip).not_to_be_empty()
+    first = tip.inner_text()
+    page.locator('#title-tip-next').click()
+    expect(tip).not_to_have_text(first)
+    page.locator('#title-tip-hide').click()
+    page.locator('#title-help #app-back').click()
+    expect(help_button).to_be_focused()
+    page.keyboard.press('Enter')
+    page.locator('#title-open-manual').click()
+    expect(page.locator('#manual-modal')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page.locator('#manual-modal')).to_be_hidden()
+    page.locator('[data-title-action="settings"]').click()
+    sound = page.locator('#title-screen-sounds')
+    sound.check()
+    assert page.evaluate("atlasAppSettings.get().workspace.titleSounds")
+    sound.uncheck()
+    page.locator('#title-import-settings').click()
+    expect(page.locator('#app-settings [data-profile-action="import"]')).to_be_in_viewport()
+    page.keyboard.press('Escape')
+    expect(page.locator('#app-settings')).to_be_hidden()
+    page.locator('[data-title-action="help"]').click()
+    page.locator('#title-open-tools').click()
+    expect(page.locator('#capability-tour')).to_be_visible()

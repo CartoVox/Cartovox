@@ -169,15 +169,15 @@ def _current(page):
 # --------------------------------------------------------------------------
 
 
-def test_the_step_bar_names_three_steps_and_marks_the_current_one(page):
+def test_the_step_bar_names_four_steps_and_marks_the_current_one(page):
     steps = page.locator("#create-steps")
     assert steps.evaluate("el => el.closest('.create-strip-row')?.id") == "create-strip"
     assert page.locator('#create-steps [data-steps-for="search"]').is_visible()
     assert not page.locator('#create-steps [data-steps-for="own"]').is_visible()
     names = page.locator('#create-steps [data-steps-for="search"] .create-step-name').all_inner_texts()
-    assert names == ["Describe", "Candidates", "Build"]
+    assert names == ["Start", "Describe", "Choose a map", "Build"]
     numbers = page.locator('#create-steps [data-steps-for="search"] .create-step-num').all_inner_texts()
-    assert numbers == ["1", "2", "3"]
+    assert numbers == ["1", "2", "3", "4"]
     assert _current(page) == ["describe"]
     style = steps.evaluate("""el => { const s = getComputedStyle(el);
       return { border: s.borderTopWidth, background: s.backgroundColor }; }""")
@@ -187,7 +187,7 @@ def test_the_step_bar_names_three_steps_and_marks_the_current_one(page):
     brass = page.evaluate("""() => [...document.querySelectorAll('#create-steps .create-step-num')]
       .map(num => getComputedStyle(num).color)""")
     assert len(set(brass)) >= 2
-    assert brass.count(brass[0]) == 1
+    assert brass.count(brass[1]) == 1
 
 
 def test_a_step_ahead_of_the_work_is_inert_and_says_why(page):
@@ -233,7 +233,7 @@ def test_each_step_opens_its_own_stage_and_going_back_keeps_everything(page):
         page.locator(f"#create-step-{step}").click()
         assert _shown_stage(page) == [step]
         assert _current(page) == [step]
-    assert page.locator("#btn-create-back-build").inner_text() == "← Candidates"
+    assert page.locator("#btn-create-back-build").inner_text() == "← Choose a map"
     # A step that stops being reachable gives way to the nearest one before.
     _publish(page, "describe candidates", progress="choose")
     assert _shown_stage(page) == ["candidates"]
@@ -383,7 +383,7 @@ def test_build_is_one_sheet_with_generate_at_its_foot(page):
     # the action bar; the stage itself never scrolls.
     assert page.locator("#create-stage-build").get_attribute("class").split().count("create-framed") == 1
     main, side = _rect(page, ".create-build-preview"), _rect(page, ".create-build-side")
-    assert side["x"] > main["x"] + main["width"]
+    assert main["x"] > side["x"] + side["width"]
     assert abs(side["y"] - main["y"]) < 1
     for selector in ("#create-world-seed", "#create-contract-inputs", "#create-build-time",
                      "#composer-options", "#create-cost-details"):
@@ -423,7 +423,7 @@ def test_build_is_one_sheet_with_generate_at_its_foot(page):
     before = _rect(page, ".create-choose-map")
     page.evaluate("() => { document.getElementById('create-build-run').hidden = false; }")
     run = _rect(page, "#create-build-run")
-    assert run["x"] > before["x"] + before["width"]
+    assert run["x"] + run["width"] < before["x"]
     assert _rect(page, ".create-choose-map") == before
 
 
@@ -543,24 +543,17 @@ def test_import_or_draw_then_its_map_pages_then_build(page):
 # The route chooser, the doors and the guide
 # --------------------------------------------------------------------------
 
-def test_the_chooser_is_a_card_over_the_stage_and_the_brief_stays_live(page):
+def test_the_chooser_owns_the_sheet_without_losing_the_brief(page):
+    page.locator("#btn-brief-write").click()
+    page.locator("#brief-thesis").fill("A warm inner sea.")
     page.locator("#create-route-change").click()
     _frames(page)
-    start = _rect(page, "#create-start")
-    # A new brief opens on Planet (RD11): the brief beside the chooser is
-    # the section on screen, and the story is a click away.
-    thesis = _rect(page, "#brief-section-planet")
-    strip = _rect(page, "#create-contract")
     assert page.locator("#create-start").is_visible()
-    assert start["x"] >= thesis["x"] + thesis["width"] / 2, "the brief stays in view"
-    assert start["y"] >= strip["y"] + strip["height"]
-    page.locator("#btn-brief-write").click()
-    assert page.locator("#brief-thesis").is_visible()
-    page.locator("#brief-thesis").fill("A warm inner sea.")
+    assert page.locator("#create-contract").is_hidden()
+    assert page.locator("#brief-thesis").is_hidden()
+    page.locator('[data-route-choice="generate"]').click()
+    page.locator('[data-route-choice="campaign"]').click()
     assert page.locator("#brief-thesis").input_value() == "A warm inner sea."
-    # A segment for one route is the whole answer: no purpose card, the
-    # route resolves.
-    page.locator('.create-route-segment[data-create-segment="generate"]').click()
     assert page.locator("#tab-explorer").get_attribute("data-create-path") == "generate"
     assert page.locator("#tab-explorer").get_attribute("data-create-purpose") == "campaign"
     assert not page.locator("#create-start").is_visible()
@@ -579,7 +572,8 @@ def test_a_segment_switch_never_flashes_the_chooser(page):
         "el => getComputedStyle(el).opacity") == "1"
     page.evaluate("document.getElementById('tab-explorer').classList.remove('create-route-switching')")
     assert page.locator("#create-start").is_visible()
-    page.locator('.create-route-segment[data-create-segment="generate"]').click()
+    page.locator('[data-route-choice="generate"]').click()
+    page.locator('[data-route-choice="campaign"]').click()
     assert not page.locator("#tab-explorer").evaluate("el => el.classList.contains('create-route-switching')")
 
 
@@ -1010,8 +1004,8 @@ def test_the_two_ways_in_sit_on_the_sheet_inset(browser, width):
         title = _rect(page, "#create-describe-title")
         new_brief = _rect(page, "#btn-reset-create-defaults")
         assert abs(write["x"] - title["x"]) <= 1, (write, title)
-        assert abs((write_set["x"] + write_set["width"])
-                   - (new_brief["x"] + new_brief["width"])) <= 1, (write_set, new_brief)
+        assert 0 < write_set["x"] - write["x"] - write["width"] <= 32
+        assert write_set["x"] + write_set["width"] <= new_brief["x"] + new_brief["width"]
     finally:
         page.close()
 

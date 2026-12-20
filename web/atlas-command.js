@@ -123,7 +123,50 @@
     ['btn-place-finder', 'Find places', null, 'named places geography shortlist'],
     ['btn-tool-sheet', 'Tool sheet', null, 'all map tools'],
     ['btn-map-views', 'Saved views', null, 'bookmarks saved map views'],
-  ]);
+    // These used to be discovered only after Tools had mounted. Keep their
+    // menu: IDs as aliases for native calls and previously used commands.
+    ['btn-add-hotspot', 'Hotspot', null, 'link this place pin scene article chapter'],
+    ['btn-continents', 'Continents & regions', null, 'continents and regions local maps'],
+    ['btn-atlas-rectangle', 'Atlas plate frame', null, 'frame an area corners'],
+    ['btn-saved-child-maps', 'Working maps', null, 'saved child maps submaps'],
+    ['btn-turn-world', 'Turn view', null, 'turn the world rotate meridian'],
+    ['btn-open-voxels', '3D terrain', null, 'landscape voxel model planet'],
+    ['btn-flat-explore3d', 'Explore in 3D', null, 'fly over in 3D flat world'],
+    ['btn-ringworld-arch', 'View the Arch', null, 'look up at the arch ringworld'],
+    ['world-sketch-toggle', 'Sketches', null, 'sketch drawing overlay'],
+    ['btn-vector-editor', 'Edit vectors', null, 'vector editor bezier nodes'],
+    ['btn-contagion-map', 'Contagion map', null, 'spread map diffusion'],
+  ].map(Object.freeze));
+
+  // The button is still the sole owner of its state and click behaviour.
+  // Consult it at use time: a different map can change the available tools.
+  const PICK_MODES = Object.freeze({
+    'btn-add-hotspot': 'Hotspot',
+    'btn-atlas-rectangle': 'Atlas plate frame',
+    'btn-turn-world': 'Turn view',
+    'btn-region-lens': 'Area preview',
+    'btn-climate-explain': 'Explain climate',
+  });
+  const TOOL_INDEX = new Map(MAP_TOOLS.map(([id, label, shortcut, keywords]) => [id, Object.freeze({
+    id, label, shortcut, keywords: keywords || '', mode: PICK_MODES[id] || '',
+    previousId: 'menu:' + id, commandId: 'tool:' + id,
+  })]));
+  function mapCommand(id, button) {
+    const item = TOOL_INDEX.get(id);
+    if (!item) return null;
+    const caption = button?.dataset?.i18n || button?.getAttribute?.('aria-label');
+    const alias = globalThis.AtlasSurfaceRegistry?.get?.(item.commandId)?.label;
+    const aliases = [...new Set([item.label.split(':')[0], caption, alias].filter(Boolean))];
+    const available = Boolean(button && !button.disabled && !button.hidden
+      && button.getAttribute('aria-disabled') !== 'true' && !button.classList.contains('hidden'));
+    const panel = button?.getAttribute?.('aria-controls')?.split(/\s+/)[0];
+    const scope = globalThis.AtlasWorldWorkspace?.TOOL_SCOPES?.[panel]?.kind
+      || (id === 'btn-vector-editor' || id === 'world-sketch-toggle' ? 'drawing' : 'view');
+    const destination = id === 'btn-political-hierarchy' ? 'dossier'
+      : id === 'btn-saved-child-maps' ? 'region-project' : panel || 'studio';
+    return { ...item, aliases, available, scope, destination, effect: button?.dataset?.keyBase
+      || button?.getAttribute?.('data-tip') || button?.getAttribute?.('title') || '' };
+  }
 
   /* The author's own map keys (the shortcut sheet rebinds them), saved on
      this computer as {toolId: key}; '' means the tool has no key. Only keys
@@ -580,17 +623,41 @@
       }));
     }
 
+    function triggerTool(id) {
+      const button = doc.getElementById(id);
+      if (!mapCommand(id, button)?.available) return false;
+      const depth = win.AtlasSurfaceDepth?.instance;
+      if (depth?.hidesTool?.(id)) depth.revealEntry('tool:' + id);
+      button.click();
+      return true;
+    }
+
+    async function openTool(id) {
+      // A cold World workspace may need to load scripts and construct its
+      // buttons. Never race that work with an arbitrary timer.
+      await go('studio');
+      return triggerTool(id);
+    }
+
     function toolCommands() {
-      return MAP_TOOLS.map(([id, label, , keywords]) => ({
-        id: `tool:${id}`, group: 'Map tool', label,
-        hint: [uiText('World · Map'), keyOf.get(id) ? `Key ${keyOf.get(id).toUpperCase()}` : ''].filter(Boolean).join(' · '),
-        keywords: keywords || '',
-        // "Coast Lab: what the sea did to the coasts" is the Coast Lab.
-        aliases: [label.split(':')[0], ...aliasesOf(`tool:${id}`).flatMap(key => [key, uiText(key)])], feature: true,
-        purpose: purposeOf(doc.getElementById(id)).replace(/\s+·\s+key \S+$/, ''),
-        needsWorld: true,
-        run: () => { go('studio'); after(() => click(id), 80); },
-      }));
+      return MAP_TOOLS.flatMap(([id]) => {
+        const button = doc.getElementById(id);
+        const tool = mapCommand(id, button);
+        // Only a mounted map can say which tools its shape supports.
+        // A tool merely tucked into More or Other tools stays searchable.
+        if (button?.classList.contains('world-task-action') && !tool.available) return [];
+        const key = keyOf.get(id);
+        const aliases = [...tool.aliases, ...aliasesOf(tool.commandId)];
+        return [{
+          id: tool.commandId, previousId: tool.previousId, group: 'Map tool', label: tool.label,
+          hint: [uiText('World · Map'), uiText(win.AtlasWorldWorkspace?.SCOPE_NAMES?.[tool.scope] || ''), key ? 'Key ' + key.toUpperCase() : ''].filter(Boolean).join(' · '),
+          keywords: tool.keywords,
+          aliases: [...new Set(aliases.flatMap(name => [name, uiText(name)]))], feature: true,
+          purpose: tool.effect.replace(/\s+·\s+key \S+$/, ''),
+          needsWorld: true,
+          run: () => openTool(id),
+        }];
+      });
     }
 
     // Studios, Sculptor tools and Make guides (command-features.js).
@@ -1590,10 +1657,7 @@
       const key = event.key.toLowerCase();
       const tool = key && [...keyOf].find(([, used]) => used === key);
       if (!tool) return;
-      const button = doc.getElementById(tool[0]);
-      if (!button || button.disabled) return;
-      event.preventDefault();
-      button.click();
+      if (triggerTool(tool[0])) event.preventDefault();
     }
 
     function decorateTooltips() {
@@ -2061,13 +2125,17 @@
     async function run(id) {
       await ensureFeatures();
       all = catalogue();
-      return all.find(cmd => cmd.id === id || cmd.previousId === id)?.run?.();
+      const command = all.find(cmd => cmd.id === id || cmd.previousId === id);
+      if (command) return command.run();
+      // A native or saved command can arrive before the world mounts.
+      const tool = /^(?:menu|tool):(.+)$/.exec(id);
+      if (tool && TOOL_INDEX.has(tool[1])) return openTool(tool[1]);
     }
 
     return Object.freeze({ init, dispose, open: openPalette, close: closePalette, catalogue, find, run, showCheat, showMessages });
   }
 
-  const api = { create: createApi, score, rank, normal, MAP_TOOLS, KEY_STORE, mapKeys, bindKey };
+  const api = { create: createApi, score, rank, normal, MAP_TOOLS, mapCommand, KEY_STORE, mapKeys, bindKey };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

@@ -205,13 +205,15 @@ def test_opening_earth_from_start_puts_away_the_route_choices_until_closed(atlas
     atlas_page.open_workspace('create', 'explorer')
     page = atlas_page.page
     chooser = page.locator('#create-start')
-    earth = page.locator('#btn-create-earth')
     expect(chooser).to_be_visible()
+    earth = page.locator('#create-start-earth')
     earth.click()
     expect(page.locator('#create-earth-card')).to_be_visible()
-    expect(chooser).to_be_hidden()
+    expect(earth).to_have_accessible_name("← Back")
+    expect(chooser.locator("#create-start-choices")).to_be_hidden()
     expect(page.locator('#brief-tab-planet')).to_be_hidden()
     earth.click()
+    expect(earth).to_have_accessible_name("Start with Earth")
     expect(chooser).to_be_visible()
     expect(chooser.locator('[data-route-choice=generate]')).to_be_visible()
 

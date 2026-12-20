@@ -386,16 +386,15 @@ def test_starting_your_own_world_lands_on_the_brief():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_the_example_button_belongs_to_the_module_that_owns_that_world():
-    """The welcome never learns whether the world exists; it only counts as
-    seen once the reader has acted."""
-    assert "data-example-world-action" in INDEX
-    assert "example_world" not in TOUR.lower().replace("example-world.js", "")
+def test_the_welcome_links_to_discover_without_a_separate_example_offer():
+    assert "data-example-world-action" not in INDEX
+    assert 'id="tour-example"' in INDEX
+    assert 'data-open-workspace="discover"' in INDEX.split('id="tour-example"', 1)[1].split('>', 1)[0]
     result = _run("""
       controller.init();
       controller.offer('0.8.4');
       nodes['title-welcome'].fire('click', { target: {
-        closest: selector => selector === '[data-example-world-action]'
+        closest: selector => selector === '#tour-example'
           ? nodes['tour-example'] : null } });
       process.stdout.write(JSON.stringify({ open: controller.isOpen() }));
     """)

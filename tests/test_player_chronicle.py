@@ -52,6 +52,14 @@ def test_the_booklet_leaves_out_gm_only_events_and_secret_blocks(tmp_path):
     assert "The public tremor" in text and "dragon" not in text
 
 
+def test_blank_player_title_never_copies_the_gm_profile_name(tmp_path, monkeypatch):
+    profile = {"id": "c1", "name": "GM secret destination", "player_title": ""}
+    monkeypatch.setattr(player_chronicle, "_campaign", lambda *args: profile)
+    book = player_chronicle.contents(_world(tmp_path), "c1")
+    assert "GM secret destination" not in player_chronicle.markdown(book)
+    assert book["campaign_name"] == ""
+
+
 def test_a_campaign_hides_its_unrevealed_play_events():
     campaign = {"id": "campaign_1", "battles": [{"id": "b1", "player_visible": False}],
                 "living": {"revealed": []}}

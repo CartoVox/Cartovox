@@ -123,7 +123,11 @@
           selectMapView: view => services.mapCatalogDomain.selectMapView(view),
           edition: window.CartoVoxFirstRunTour?.WHATS_NEW_EDITION,
           onOwnWorlds: () => switchTab('archive'),
-          markSeen: () => window.CartoVoxFirstRunTour?.markWhatsNewSeen(localStorage),
+          markSeen: () => {
+            window.CartoVoxFirstRunTour?.markWhatsNewSeen(localStorage);
+            const pill = document.querySelector('.title-chip-new');
+            if (pill) pill.hidden = true;
+          },
           // Its opener has gone (the update card) or is hidden (the manual):
           // the title menu, or the rail's Help, has the keys.
           focusFallback: () => {
@@ -141,8 +145,11 @@
           document,
           window,
           storage: localStorage,
-          /* "Start my own world": the brief is where that begins. */
-          onOwnWorld: () => switchTab('explorer'),
+          onDemand: true,
+          onOwnWorld: async () => {
+            await switchTab('explorer');
+            actions.openCreateRouteChooser?.();
+          },
           /* After an update, the small card; it offers What's new when this
              version has a tour the author has not seen. */
           onUpdated: (previous, version, { tour } = {}) => services.workspaceAssets.ensure('update-card')

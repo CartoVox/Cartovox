@@ -14,13 +14,8 @@
    the author switches workspaces -- and Continue goes back to the world and
    the workspace it was opened from.
 
-   1.0: a newcomer's first run is this one screen. The welcome is a card on
-   it (first-run-tour.js binds #title-welcome; the head's bootstrap shows it
-   from first paint), and the menu's first door is the example world, which
-   opens straight from here: built already or shipped built, it opens under
-   the menu and the menu leaves as its map shows, so nothing else greets the
-   author on the way. Only a copy that must build the example first leaves
-   at once, for the build to be watched. */
+   Help keeps the interactive climate reading and tips available on demand.
+   Discover owns curated starts. A saved world always leads with Continue. */
 (function attach(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -103,6 +98,12 @@
     }
 
     function move(step) {
+      const dialog = optionsDialog();
+      if (dialog) {
+        const stops = optionStops(dialog);
+        stops[(stops.indexOf(doc.activeElement) + step + stops.length) % stops.length]?.focus();
+        return;
+      }
       const list = items();
       if (!list.length) return;
       const index = list.indexOf(current);
@@ -118,6 +119,7 @@
     function leave() {
       if (!shown()) return;
       try { session?.setItem(SEEN_KEY, '1'); } catch (_error) { /* shown again after a reload */ }
+      optionsDialog()?.close();
       emit('leave');
       if (screen.contains(doc.activeElement)) doc.activeElement.blur();
       root.setAttribute('data-title-screen', 'leaving');
@@ -134,6 +136,8 @@
       if (!screen || shown()) return;
       win.clearTimeout(leaving);
       leaving = 0;
+      const close = screen.querySelector('.title-close');
+      if (close) close.hidden = false;
       returnTo = { tab: context.activeTab(), world: context.activeWorldId?.() || null };
       if (summary !== undefined) summary = context.continueWorld();
       touched = false;
@@ -292,22 +296,9 @@
       win.requestAnimationFrame(() => win.requestAnimationFrame(() => { art.src = ART; }));
     }
 
-    /* The example world's door: the first one for a newcomer, and there
-       for anyone with no world to continue. Continue already is the
-       example once it has been opened. */
-    function renderExample() {
-      const item = screen.querySelector('[data-title-action="example"]');
-      if (!item) return;
-      const wasHidden = item.hidden;
-      item.hidden = !(welcoming() || summary === null);
-      if (item.hidden && current === item) select(items()[0], screen.contains(doc.activeElement));
-      else if (wasHidden && !item.hidden && !touched && !summary) select(items()[0], screen.contains(doc.activeElement));
-    }
-
     function renderContinue() {
       const item = screen.querySelector('[data-title-action="continue"]');
       const note = doc.getElementById('title-continue-when');
-      renderExample();
       if (summary === undefined) {
         // Before the list: offered when a world was open last time.
         item.hidden = !context.localStorage?.getItem('fantasymap.activeWorldId');
@@ -342,9 +333,7 @@
       if (context.activeTab() === 'studio') leave();
     }
 
-    /* New world begins: Create on Generate's brief, whatever way in was
-       used last, never the candidates an earlier search left on screen.
-       Once Create is showing: its workspace may still be loading. */
+    /* The workspace can still be loading when New world is chosen. */
     function startCreate() {
       const tab = doc.getElementById('tab-explorer');
       if (!tab) return;
@@ -363,70 +352,51 @@
       win.setTimeout(() => observer.disconnect(), 10000);
     }
 
-    /* Whether the example opens in place: built already. Then the menu
-       stays, saying so, until its map shows (watchNavigation leaves); a
-       build leaves at once for its progress. */
-    function exampleOpensHere() {
-      return context.exampleState?.()?.status === 'ready';
+    const optionsDialog = () => doc.getElementById('title-help')?.open
+      ? doc.getElementById('title-help')
+      : doc.getElementById('title-settings')?.open ? doc.getElementById('title-settings') : null;
+
+    function optionStops(dialog) {
+      return [...dialog.querySelectorAll('a[href],button:not(:disabled),input,summary')]
+        .filter(node => node.getClientRects().length);
     }
 
-    /* The example's door says it is opening until the work is done: the
-       map shows and the menu leaves, or a notice says why it could not. */
-    function markOpening(done) {
-      // A fast first click can open the World tab before atlas:ready starts
-      // watching navigation. This explicit choice already has a destination.
-      const studio = doc.getElementById('tab-studio');
-      const opened = () => {
-        const id = context.exampleState?.()?.world_id;
-        if (id && context.activeWorldId?.() === id && context.activeTab() === 'studio') leave();
-      };
-      if (studio && win.MutationObserver) {
-        const navigation = new win.MutationObserver(opened);
-        navigation.observe(studio, { attributes: true, attributeFilter: ['class'] });
-        Promise.resolve(done).finally(() => { navigation.disconnect(); opened(); }).catch(() => {});
+    function handleOptions(event) {
+      const target = event.target;
+      const dialog = target.closest('.title-options');
+      if (!dialog) return;
+      if (target.closest('[data-title-action="discord"]') && bridge()?.open_feedback_page) {
+        event.preventDefault();
+        bridge().open_feedback_page();
       }
-      const item = screen.querySelector('[data-title-action="example"]');
-      const note = item?.querySelector('.title-item-note');
-      if (!item || item.hidden || item.getAttribute('aria-busy') === 'true') return;
-      const said = note?.textContent;
-      select(item, screen.contains(doc.activeElement));
-      item.setAttribute('aria-busy', 'true');
-      if (note) note.textContent = t('Opening the example world…');
-      Promise.resolve(done).catch(() => {}).finally(() => {
-        item.removeAttribute('aria-busy');
-        if (note && said !== undefined) note.textContent = said;
-      });
-    }
-
-    function openExample() {
-      if (!exampleOpensHere()) {
-        context.openExample?.();
-        leave();
-        return;
+      if (target.closest('[data-panel-close],[data-open-app-settings-section],[data-open-manual]')) dialog.close();
+      if (target.closest('#title-import-settings')) {
+        dialog.close();
+        win.atlasAppSettingsSurface.open('customise', current).then(() => {
+          doc.querySelector('[data-profile-action="import"]')?.focus();
+        });
       }
-      markOpening(context.openExample?.());
-    }
-
-    /* The welcome's own button is example-world.js's: it says when it is
-       done. */
-    function exampleSettled() {
-      return new Promise(resolve => {
-        doc.addEventListener('cartovox:example-world-settled', resolve, { once: true });
-      });
+      if (target.closest('[data-title-welcome-open]')) {
+        dialog.close();
+        context.showWelcome();
+        doc.getElementById('title-welcome-close')?.focus();
+      }
+      if (target.closest('[data-start-tutorial],[data-start-capability-tour]')) {
+        if (target.closest('[data-start-capability-tour]') && context.activeTab() === 'explorer') library();
+        else leave();
+      }
     }
 
     function activate(item, event) {
       emit('activate', item);
       const kind = action(item);
       if (kind === 'continue') resume();
-      else if (kind === 'example') openExample();
-      else if (kind === 'library') library();
+      else if (kind === 'settings' || kind === 'help') {
+        syncStartOption();
+        doc.getElementById('title-' + kind).showModal();
+      } else if (kind === 'library') library();
       else if (kind === 'quit') bridge()?.quit_app?.();
-      else if (kind === 'discord' && bridge()?.open_feedback_page) {
-        // The desktop window hands the invite to the system browser.
-        event?.preventDefault();
-        bridge().open_feedback_page();
-      } else if (['new', 'write', 'make', 'discover'].includes(kind)) {
+      else if (['new', 'write', 'make', 'discover'].includes(kind)) {
         // Their data-open-workspace opens the workspace (dashboard-shell.js).
         leave();
         if (kind === 'new') win.setTimeout(startCreate, 0);
@@ -441,12 +411,18 @@
       // (the welcome, Settings, the manual) opened over it.
       const target = event.target;
       if (target !== doc.body && target !== root && !screen.contains(target)) return;
-      const profiles = target.closest?.('#title-profiles');
-      if (profiles && event.key !== 'Tab') {
-        if (profiles.open && event.key === 'Escape') {
-          profiles.open = false;
-          profiles.querySelector('summary')?.focus();
+      const options = optionsDialog();
+      if (options) {
+        if (event.key === 'Escape') {
           event.preventDefault();
+          const profiles = doc.getElementById('title-profiles');
+          if (profiles?.open) {
+            profiles.open = false;
+            profiles.querySelector('summary')?.focus();
+          } else options.close();
+        } else if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+          event.preventDefault();
+          move(event.key === 'ArrowDown' ? 1 : -1);
         }
         return;
       }
@@ -523,6 +499,8 @@
       const box = doc.getElementById('title-screen-start');
       const prefs = context.preferences()?.get?.();
       if (box && prefs) box.checked = prefs.workspace.titleScreen !== false;
+      const sounds = doc.getElementById('title-screen-sounds');
+      if (sounds && prefs) sounds.checked = Boolean(prefs.workspace.titleSounds);
     }
 
     /* The planet and the rest arrive once the Library beneath has painted
@@ -551,12 +529,12 @@
         event.preventDefault();
         show();
       });
+      const tour = win.CartoVoxFirstRunTour;
+      const news = screen.querySelector('.title-chip-new');
+      try {
+        if (news && tour) news.hidden = context.localStorage?.getItem(tour.WHATS_NEW_KEY) === tour.WHATS_NEW_EDITION;
+      } catch (_error) { /* With storage blocked the release remains accessible. */ }
       watchLibrary();
-      // The welcome coming or going moves the example's door with it.
-      if (typeof win.MutationObserver === 'function') {
-        new win.MutationObserver(renderExample)
-          .observe(root, { attributes: true, attributeFilter: ['data-title-welcome'] });
-      }
       win.addEventListener('cartovox:world-opened', noteOpened);
       // Continue's saved line is written in the language of the moment it
       // was read (its data-i18n is removed for the date): a language chosen
@@ -574,11 +552,12 @@
       win.addEventListener('pywebviewready', syncQuit);
       screen.addEventListener('pointerdown', settle);
       screen.addEventListener('click', event => {
+        if (event.target.closest('.title-options')) { handleOptions(event); return; }
         const item = event.target.closest('.title-item');
         if (item) {
           select(item, false);
           activate(item, event);
-        } else if (event.target.closest('[data-panel-close]') && !welcomeCard()?.contains(event.target)) library();
+        } else if (event.target.closest('.title-close')) library();
       });
       screen.addEventListener('pointermove', event => {
         const item = event.target.closest('.title-item');
@@ -592,16 +571,12 @@
         else if (event.target.classList.contains('title-item')) select(event.target, false);
       });
       doc.addEventListener('keydown', onKey);
-      // The welcome's own ways on go on from the title screen: Start my own
-      // world and the guided first world leave it; the example leaves it
-      // only when it must be built, and otherwise opens under it. Its close
-      // comes back to the menu.
       doc.addEventListener('click', event => {
-        if (event.target.closest?.('#tour-own, #title-welcome [data-start-tutorial]')) leave();
-        else if (event.target.closest?.('#title-welcome [data-example-world-action]')) {
-          if (exampleOpensHere()) markOpening(exampleSettled());
-          else leave();
-        }
+        if (event.target.closest?.('#tour-own, #tour-example, #title-welcome [data-start-tutorial]')) leave();
+      });
+      win.addEventListener('atlas:preferences-changed', syncStartOption);
+      doc.getElementById('title-screen-sounds')?.addEventListener('change', event => {
+        context.preferences()?.set?.({ workspace: { titleSounds: event.target.checked } });
       });
       doc.getElementById('title-screen-start')?.addEventListener('change', event => {
         context.preferences()?.set?.({ workspace: { titleScreen: event.target.checked } });
@@ -628,7 +603,8 @@
     const controller = Object.freeze({
       init, leave, library, select, show, focusMenu, isShown: shown,
       move: step => { settle(); move(step); },
-      activate: () => { settle(); current?.click(); },
+      activate: () => { settle(); (optionsDialog() ? doc.activeElement : current)?.click(); },
+      back: () => optionsDialog() ? optionsDialog().close() : library(),
       world: () => summary,
       on: hook => hooks.add(hook),
       ensurePlanet: () => context.ensurePlanet(),

@@ -210,11 +210,6 @@
         if (off || window.sessionStorage.getItem('cartovox.titleScreenSeen')
             || new URLSearchParams(location.search).get('scene_world')) return;
         root.setAttribute('data-title-screen', 'shown');
-        // Someone new: the welcome is a card on this screen from the first
-        // frame (first-run-tour.js binds it), not a second greeting after it.
-        if (!window.localStorage.getItem('cartovox.tourSeenVersion.v1')) {
-          root.setAttribute('data-title-welcome', 'shown');
-        }
       } catch (_error) { /* no storage: no title screen, the Library as before */ }
     }());
   </script>
@@ -519,7 +514,7 @@
       </h1>
       <p class="title-tagline" data-i18n="simulated worlds, drawn by hand">simulated worlds, drawn by hand</p>
       <!-- The close every panel has, in the corner: to the Library, as Esc. -->
-      <button type="button" class="title-close" data-panel-close aria-label="Close title screen" data-i18n-attrs="title aria-label" title="Browse and reopen your saved worlds.">×</button>
+      <button type="button" class="title-close" hidden data-panel-close aria-label="Close title screen" data-i18n-attrs="title aria-label" title="Browse and reopen your saved worlds.">×</button>
     </header>
     <div class="title-stage">
       <div class="title-stars"></div>
@@ -555,15 +550,9 @@
           <span class="title-continue-world" id="title-continue-world" data-i18n-ignore></span>
           <span class="title-item-note" id="title-continue-when" role="status" data-i18n="Opening the library…">Opening the library…</span>
         </button>
-        <!-- A finished world to look around: a newcomer's first door, and
-             there for anyone with no world to continue (title-screen.js). -->
-        <button type="button" class="title-item title-example" data-title-action="example" hidden data-i18n-attrs="title" title="A finished world to look around">
-          <span class="title-item-label" data-i18n="Example world">Example world</span>
-          <span class="title-item-note" data-i18n="A finished world to look around">A finished world to look around</span>
-        </button>
-        <button type="button" class="title-item" data-title-action="new" data-open-workspace="create" data-i18n-attrs="title" title="Describe it, then choose from candidates">
+        <button type="button" class="title-item" data-title-action="new" data-open-workspace="create" data-i18n-attrs="title" title="Generate, import or draw a world.">
           <span class="title-item-label" data-i18n="New world">New world</span>
-          <span class="title-item-note" data-i18n="Describe it, then choose from candidates">Describe it, then choose from candidates</span>
+          <span class="title-item-note" data-i18n="Generate, import or draw a world.">Generate, import or draw a world.</span>
         </button>
         <button type="button" class="title-item" data-title-action="library" data-i18n-attrs="title" title="Every world you have saved">
           <span class="title-item-label" data-i18n="Library">Library</span>
@@ -581,29 +570,21 @@
           <span class="title-item-label" data-i18n="Make">Make</span>
           <span class="title-item-note" data-i18n="Guides for the table and finished maps">Guides for the table and finished maps</span>
         </button>
-        <button type="button" class="title-item" data-title-action="settings" data-open-app-settings-section="appearance" data-i18n-attrs="title" title="Theme, language, motion and sound">
+        <button type="button" class="title-item" data-title-action="settings" aria-haspopup="dialog" aria-controls="title-settings" data-i18n-attrs="title" title="Theme, language, motion and sound">
           <span class="title-item-label" data-i18n="Settings">Settings</span>
           <span class="title-item-note" data-i18n="Theme, language, motion and sound">Theme, language, motion and sound</span>
         </button>
-        <button type="button" class="title-item" data-title-action="help" data-open-manual data-i18n-attrs="title" title="The five-minute manual and the tool tour">
+        <button type="button" class="title-item" data-title-action="help" aria-haspopup="dialog" aria-controls="title-help" data-i18n-attrs="title" title="The five-minute manual and the tool tour">
           <span class="title-item-label" data-i18n="Help &amp; guides">Help &amp; guides</span>
           <span class="title-item-note" data-i18n="The five-minute manual and the tool tour">The five-minute manual and the tool tour</span>
         </button>
-        <a class="title-item" data-title-action="discord" href="https://discord.gg/Y5aRPkk8g2" target="_blank" rel="noopener noreferrer" data-i18n-attrs="title" title="Support, requests and new builds">
-          <span class="title-item-label" data-i18n="Discord · Report a bug">Discord · Report a bug</span>
-          <span class="title-item-note" data-i18n="Support, requests and new builds">Support, requests and new builds</span>
-        </a>
         <button type="button" class="title-item" data-title-action="quit" hidden data-i18n-attrs="title" title="Close CartoVox">
           <span class="title-item-label" data-i18n="Quit">Quit</span>
           <span class="title-item-note" data-i18n="Close CartoVox">Close CartoVox</span>
         </button>
       </nav>
     </div>
-    <!-- The welcome (first-run-tour.js): one card on this screen, shown to
-         someone new from the first frame (the head's bootstrap). The example
-         world's map to click and ask why, three sentences, and its three
-         ways on always in view beside its close. Leaving the title screen
-         by any door counts as having seen it. -->
+    <!-- The interactive climate reading remains available in Help. -->
     <aside class="title-welcome" id="title-welcome" aria-labelledby="title-welcome-heading"
            data-panel="floating" data-panel-escape="own">
       <div class="title-welcome-head">
@@ -634,12 +615,11 @@
         </div>
         <div class="title-welcome-actions">
           <button type="button" id="tour-example" class="btn btn-primary btn-sm"
-                  data-example-world-action data-i18n="Build the example world" data-i18n-attrs="title" title="A finished world to look around">Build the example world</button>
+                  data-open-workspace="discover" data-i18n="Browse Discover" data-i18n-attrs="title" title="Curated worlds to build in one click">Browse Discover</button>
           <button type="button" id="tour-own" class="btn btn-secondary btn-sm" data-i18n="Start my own world" data-i18n-attrs="title" title="Describe it, then choose from candidates">Start my own world</button>
           <button type="button" class="text-btn title-welcome-guided" data-start-tutorial="first-world"
                   data-i18n="New here? Your first world in ten minutes" data-i18n-attrs="title" title="A guided tutorial on the real controls">New here? Your first world in ten minutes</button>
         </div>
-        <p class="title-welcome-note" id="tour-example-note" data-example-world-note aria-live="polite"></p>
         <!-- Offered once (first-run-tour.js): the same Tools shown setting
              App settings carries. Answering is optional; leaving it is
              Everything. -->
@@ -681,15 +661,33 @@
         <span class="title-welcome-plate-caption" data-i18n="The same world, drawn as an atlas plate">The same world, drawn as an atlas plate</span>
       </button>
     </aside>
-    <footer class="title-foot">
-      <!-- Two small chips on the menu's side, never over the planet: What's
-           new, named for the running release once the notes arrive
-           (title-backdrop.js; the card is whats-new.js), and the tips, closed until asked for
-           and then one line at a time (title-backdrop.js). Open or closed,
-           the choice is remembered. -->
-      <div class="title-chips">
-        <button type="button" class="title-chip title-chip-new" data-open-whats-new
-                data-i18n="What’s new" data-i18n-attrs="title" title="The features this release brings, each with Show me">What’s new</button>
+    <dialog id="title-settings" class="title-options" aria-labelledby="title-settings-heading">
+      <header>
+        <h2 id="title-settings-heading" data-i18n="Settings">Settings</h2>
+        <button type="button" class="btn btn-ghost" id="title-settings-close" data-panel-close aria-label="Close" data-i18n-attrs="aria-label">×</button>
+      </header>
+      <div class="title-options-list">
+        <details id="title-profiles" class="title-profiles">
+          <summary data-i18n="Apply profile">Apply profile</summary>
+          <div></div>
+        </details>
+        <p id="title-profile-status" class="title-profile-status" aria-live="polite"></p>
+        <label class="title-start-option"><input type="checkbox" id="title-screen-start" checked data-i18n-attrs="title" title="Your last world turning behind a short menu, each time CartoVox opens. Off opens on the startup destination."> <span data-i18n="Start with the title screen">Start with the title screen</span></label>
+        <label class="title-start-option"><input type="checkbox" id="title-screen-sounds" title="Title screen sounds" data-i18n-attrs="title"> <span data-i18n="Title screen sounds">Title screen sounds</span></label>
+        <button type="button" class="btn btn-secondary" id="title-import-settings" title="Save your workspace, appearance, defaults and build settings to a profile file." data-i18n-attrs="title" data-i18n="Profiles">Profiles</button>
+        <button type="button" class="btn btn-secondary" data-open-app-settings-section="appearance" data-i18n="App settings" title="Theme, language, motion and sound" data-i18n-attrs="title">App settings</button>
+      </div>
+    </dialog>
+    <dialog id="title-help" class="title-options" aria-labelledby="title-help-heading">
+      <header>
+        <h2 id="title-help-heading" data-i18n="Help &amp; guides">Help &amp; guides</h2>
+        <button type="button" class="btn btn-ghost" id="title-help-close" data-panel-close aria-label="Close" data-i18n-attrs="aria-label">×</button>
+      </header>
+      <div class="title-options-list">
+        <button type="button" class="btn btn-secondary" id="title-open-manual" data-open-manual data-i18n="Open the 5-minute manual">Open the 5-minute manual</button>
+        <button type="button" class="btn btn-secondary" id="title-open-tutorial" data-start-tutorial="first-world" data-i18n="Your first world in ten minutes" title="A guided tutorial on the real controls" data-i18n-attrs="title">Your first world in ten minutes</button>
+        <button type="button" class="btn btn-secondary" id="title-open-tools" data-start-capability-tour data-i18n="Take the tool tour" title="A guided tutorial on the real controls" data-i18n-attrs="title">Take the tool tour</button>
+        <button type="button" class="btn btn-secondary" data-title-welcome-open data-i18n="Double-click a place. Ask it why." title="Welcome to CartoVox" data-i18n-attrs="title">Double-click a place. Ask it why.</button>
         <div class="title-tip" id="title-tip" hidden>
           <button type="button" class="title-chip title-tip-toggle" id="title-tip-toggle"
                   aria-expanded="false" aria-controls="title-tip-line" data-i18n="Tips" data-i18n-attrs="title" title="Show or hide tips about using CartoVox.">Tips</button>
@@ -700,6 +698,13 @@
             <button type="button" class="title-tip-hide" id="title-tip-hide" aria-label="Close tips" data-i18n-attrs="title aria-label" title="Close the tip and remember this choice for the next visit."><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
           </p>
         </div>
+        <a class="btn btn-ghost" data-title-action="discord" href="https://discord.gg/Y5aRPkk8g2" target="_blank" rel="noopener noreferrer" data-i18n-attrs="title" title="Support, requests and new builds"><span data-i18n="Discord · Report a bug">Discord · Report a bug</span> ↗</a>
+      </div>
+    </dialog>
+    <footer class="title-foot">
+      <div class="title-chips">
+        <button type="button" class="title-chip title-chip-new" data-open-whats-new
+                data-i18n="What’s new" data-i18n-attrs="title" title="The features this release brings, each with Show me">What’s new</button>
       </div>
       <div class="title-foot-end">
         <p class="title-keys" aria-hidden="true">
@@ -711,15 +716,6 @@
         <button type="button" class="title-postcard" id="title-postcard" hidden
                 data-tip="The planet as it turns behind the menu, at 4K on a starfield" data-i18n-attrs="data-tip"><svg class="icon"
                 aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Planet picture">Planet picture</span></button>
-        <!-- Profiles (workspace-profiles.js) sit with the other utilities
-             here, not under the menu, so the update line stays in view on a
-             phone without scrolling. -->
-        <details id="title-profiles" class="title-profiles">
-          <summary data-i18n="Profile">Profile</summary>
-          <div></div>
-        </details>
-        <p id="title-profile-status" class="title-profile-status" aria-live="polite"></p>
-        <label class="title-start-option"><input type="checkbox" id="title-screen-start" checked data-i18n-attrs="title" title="Your last world turning behind a short menu, each time CartoVox opens. Off opens on the startup destination."> <span data-i18n="Start with the title screen">Start with the title screen</span></label>
         <span class="title-version" id="title-version" data-i18n-ignore></span>
       </div>
     </footer>
@@ -742,8 +738,8 @@
             <img src="app-icon-192.png" alt="">
           </span>
         </button>
-        <button type="button" id="app-back" class="icon-btn" aria-label="Back" title="Return to the previous view in this session."
-                data-i18n-attrs="aria-label title" aria-keyshortcuts="Alt+ArrowLeft" disabled>
+        <button type="button" id="app-back" class="icon-btn" aria-label="Back"
+                data-i18n-attrs="aria-label" aria-keyshortcuts="Alt+ArrowLeft" disabled>
           <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         </button>
       </div>
@@ -1013,10 +1009,8 @@
         <button type="button" id="guided-tutorial-end" class="btn btn-ghost btn-sm hidden" data-i18n="Skip" data-i18n-attrs="title" title="Close at any time. Help and the command palette resume where you left off.">Skip</button>
         <button type="button" id="guided-tutorial-done" class="btn btn-primary btn-sm hidden" data-i18n="Close" data-i18n-attrs="title" title="Close the guide to keep working in this tool.">Close</button>
       </div>
-      <!-- A step that needs a world, with none open: build the example here
-           (example-world.js owns this button's label and click). -->
       <button type="button" id="guided-tutorial-example" class="btn btn-secondary btn-sm guided-tutorial-example hidden"
-              data-example-world-action data-i18n="Build the example world">Build the example world</button>
+              data-open-workspace="discover" data-i18n="Browse Discover" title="Curated worlds to build in one click" data-i18n-attrs="title">Browse Discover</button>
       <p id="guided-tutorial-status" class="guided-tutorial-status" role="status" aria-live="polite"></p>
       <small id="guided-tutorial-note" class="guided-tutorial-note" data-i18n="Close at any time. Help and the command palette resume where you left off.">Close at any time. Help and the command palette resume where you left off.</small>
     </aside>
@@ -1048,17 +1042,23 @@
              had seen CartoVox kept asking whether it could import a map or
              explain its winds, because they could not find either. -->
         <div id="create-start" class="create-start hidden" aria-live="polite">
+          <div class="create-start-inner">
           <div class="create-start-head">
             <span class="eyebrow" id="create-start-eyebrow" data-i18n="Start a world">Start a world</span>
-            <h2 id="create-start-question" data-i18n="How do you want to begin?">How do you want to begin?</h2>
-            <p id="create-start-note" class="side-note"></p>
+            <h2 id="create-start-question" tabindex="-1" data-i18n="How do you want to begin?">How do you want to begin?</h2>
+            <p id="create-start-note" data-keep-note class="side-note"></p>
           </div>
           <div id="create-start-choices" class="create-start-choices"></div>
           <div class="create-start-foot">
+            <button type="button" id="create-start-title" class="btn btn-ghost btn-sm" data-open-start-screen data-i18n="Start menu" title="Return to the title screen" data-i18n-attrs="title">Start menu</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="create-start-resume" hidden data-i18n="Resume brief" title="Return to your current creation settings." data-i18n-attrs="title">Resume brief</button>
             <button type="button" id="create-start-back"
                     class="btn btn-ghost btn-sm hidden" data-i18n="← Back" data-i18n-attrs="title" title="Return to the list of ways to start a world.">← Back</button>
             <button type="button" id="create-start-skip"
                     class="btn btn-ghost btn-sm" data-i18n="Skip — I know what I want" data-i18n-attrs="title" title="Skip the questions and go directly to the creation controls.">Skip — I know what I want</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="create-start-earth" aria-expanded="false" aria-controls="create-earth-card" title="Real Earth" data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n="Start with Earth">Start with Earth</span><span data-i18n="← Back">← Back</span></button>
+            <button type="button" id="create-start-discover" class="btn btn-secondary btn-sm" data-open-workspace="discover" title="Curated worlds to build in one click" data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg><span data-i18n="Browse Discover">Browse Discover</span></button>
+          </div>
           </div>
         </div>
 
@@ -1094,14 +1094,15 @@
                on hover. -->
           <nav id="create-steps" class="create-steps" aria-label="Create steps" data-i18n-attrs="aria-label">
             <ol class="create-steps-list" data-steps-for="search">
+              <li><button type="button" id="create-step-start" class="create-step-start" title="Change how this world starts and what it is for" data-i18n-attrs="title"><span class="create-step-num">1</span><span class="create-step-name" data-i18n="Start">Start</span></button></li>
               <li data-create-step="describe"><button type="button" id="create-step-describe"
-                  class="create-step" data-create-go="describe"><span class="create-step-num">1</span><span
+                  class="create-step" data-create-go="describe"><span class="create-step-num">2</span><span
                   class="create-step-name" data-i18n="Describe">Describe</span></button></li>
               <li data-create-step="candidates"><button type="button" id="create-step-candidates"
-                  class="create-step" data-create-go="candidates"><span class="create-step-num">2</span><span
-                  class="create-step-name" data-i18n="Candidates">Candidates</span></button></li>
+                  class="create-step" data-create-go="candidates"><span class="create-step-num">3</span><span
+                  class="create-step-name" data-i18n="Choose a map">Choose a map</span></button></li>
               <li data-create-step="build"><button type="button" id="create-step-build"
-                  class="create-step" data-create-go="build"><span class="create-step-num">3</span><span
+                  class="create-step" data-create-go="build"><span class="create-step-num">4</span><span
                   class="create-step-name" data-i18n="Build">Build</span></button></li>
             </ol>
             <!-- Import/Draw: the map, then one page per decision about it --
@@ -1504,15 +1505,7 @@
               <p data-i18n="Describe it, set it yourself, or both.">Describe it, set it yourself, or both.</p>
               <!-- What Surprise me rolled (create-surprise.js). -->
               <p id="create-surprise-note" class="create-surprise-note" role="status" aria-live="polite"></p>
-              <!-- Search waits for the purpose question beside the brief;
-                   its dimmed buttons said nothing about why they did not
-                   answer, so newcomers typed a brief and clicked in vain. -->
-              <p class="create-asking-hint" data-asking="path" data-i18n="To search, first choose how to begin, on the right.">To search, first choose how to begin, on the right.</p>
-              <p class="create-asking-hint" data-asking="purpose" data-i18n="To search, first choose what this world is for, on the right.">To search, first choose what this world is for, on the right.</p>
             </div>
-            <!-- Owner 9 Dec: Real Earth lives here, beside Surprise me, and nowhere else.
-                 Its own group, because the actions row is inert while Create asks how
-                 to begin, and Real Earth needs no answer to that. -->
             <div class="create-stage-tools create-earth-tools">
               <button type="button" id="btn-create-earth" class="btn btn-ghost btn-sm"
                       aria-expanded="false" aria-controls="create-earth-card"
@@ -1656,12 +1649,10 @@
                 </div>
                 <div class="quickstart-actions">
                   <button type="button" id="btn-example-world"
-                          data-example-world-action
-                          class="btn btn-ghost btn-sm" data-i18n="Build the example world">Build the example world</button>
+                          data-open-workspace="discover" title="Curated worlds to build in one click" data-i18n-attrs="title"
+                          class="btn btn-ghost btn-sm" data-i18n="Browse Discover">Browse Discover</button>
                   <button type="button" class="text-btn" data-open-manual data-i18n="Open the 5-minute manual">Open the 5-minute manual</button>
                 </div>
-                <p id="example-world-note" class="side-note"
-                   data-example-world-note aria-live="polite"></p>
               </div>
             </section>
 
@@ -2302,6 +2293,7 @@
           </aside>
           </div>
           <div class="create-stage-foot create-describe-foot">
+            <button type="button" id="create-change-purpose" class="text-btn" data-i18n="Change purpose" title="Choose a starting setup for this world." data-i18n-attrs="title">Change purpose</button>
             <button type="button" id="btn-create-back-describe" class="text-btn create-stage-back"
                     data-create-back hidden data-i18n="← Back">← Back</button>
             <button type="button" id="btn-create-to-candidates" class="btn btn-primary create-stage-next"
@@ -2517,7 +2509,7 @@
               <section id="import-workshop" class="import-workshop hidden" aria-label="Map interpretation" tabindex="-1" data-i18n-attrs="aria-label"></section>
             </div>
             <header class="create-stage-head candidate-stage-head">
-              <h2 id="create-candidates-title" tabindex="-1" data-i18n="Candidates">Candidates</h2>
+              <h2 id="create-candidates-title" tabindex="-1" data-i18n="Choose a map">Choose a map</h2>
               <p id="candidate-search-summary" class="candidate-rail-count" role="status"></p>
               <p id="candidate-search-seed" class="candidate-rail-count" hidden
                  title="The seed used to find this shortlist. Repeating it also needs the same world settings, search depth and taste preferences." data-i18n-attrs="title"></p>
@@ -2658,16 +2650,6 @@
                 <div id="candidate-peek" class="candidate-peek" aria-hidden="true" hidden></div>
               </div>
               <aside class="candidate-rail create-frame-side create-frame-pane" aria-label="Chosen world and shortlist" data-i18n-attrs="aria-label">
-                <!-- The spread: every card placed by the two figures that
-                     differ most across the set; a dot chooses its card. -->
-                <figure id="candidate-spread" class="candidate-spread" hidden>
-                  <div id="candidate-spread-plot" class="candidate-spread-plot"
-                       role="radiogroup" aria-labelledby="candidate-spread-y candidate-spread-x"></div>
-                  <figcaption class="candidate-spread-axes">
-                    <span id="candidate-spread-y" class="candidate-spread-y"></span>
-                    <span id="candidate-spread-x" class="candidate-spread-x"></span>
-                  </figcaption>
-                </figure>
                 <div class="candidate-rail-group candidate-rail-actions">
                   <button type="button" id="btn-roll-similar" class="btn btn-ghost btn-sm candidate-rail-action"
                           data-tip="Keep this world's seed, explore the selected terrain dimensions, and rank the requested variations. Each choice keeps its own settings. Time depends on trial depth and detail." data-i18n-attrs="data-tip"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg> <span id="candidate-variations-label" data-i18n="Find 24 variations">Find 24 variations</span></button>
@@ -2681,8 +2663,7 @@
                   </span>
                   <div id="candidate-taste-summary" class="candidate-taste-summary" aria-live="polite"></div>
                 </div>
-                <!-- The chosen world, whole: or, before one is chosen, what
-                     the set spans. -->
+                <!-- The selected world, or a summary of the set until one is chosen. -->
                 <section id="candidate-detail" class="candidate-detail"
                          data-detail="set" aria-labelledby="candidate-detail-name">
                   <div class="candidate-detail-map">
@@ -2707,6 +2688,16 @@
                   <ul id="candidate-detail-stories" class="create-choose-stories"></ul>
                   <p id="candidate-detail-note" class="create-choose-note" hidden></p>
                 </section>
+                <!-- The spread: every card placed by the two figures that
+                     differ most across the set; a dot chooses its card. -->
+                <figure id="candidate-spread" class="candidate-spread" hidden>
+                  <div id="candidate-spread-plot" class="candidate-spread-plot"
+                       role="radiogroup" aria-labelledby="candidate-spread-y candidate-spread-x"></div>
+                  <figcaption class="candidate-spread-axes">
+                    <span id="candidate-spread-y" class="candidate-spread-y"></span>
+                    <span id="candidate-spread-x" class="candidate-spread-x"></span>
+                  </figcaption>
+                </figure>
               </aside>
             </div>
             <div class="create-stage-foot">
@@ -2717,8 +2708,7 @@
                       data-create-go="build" data-i18n="Next: Build →">Next: Build →</button>
             </div>
           </div>
-          <!-- Step 3 · Preview and build. Review the chosen world on the
-               left and configure its saved output on the right. The same
+          <!-- Build. Choose detail beside the map and its figures. The same
                controls serve a candidate, a known seed, or an imported map. -->
           <div id="create-stage-build" role="region" class="create-stage create-stage-build create-framed"
                data-create-stage="build" aria-labelledby="create-build-lead" hidden>
@@ -2782,41 +2772,6 @@
               </div>
             </dialog>
             <div id="create-build-details" class="create-frame create-build-sheet">
-              <div id="create-choose" class="create-choose create-frame-main create-frame-pane create-build-preview" data-choose-kind="seed" data-preview="none" role="region" tabindex="0" aria-labelledby="create-choose-title">
-                <h3 id="create-choose-title" class="sr-only" data-i18n="Your seed">Your seed</h3>
-                <div class="create-choose-main">
-                  <figure class="create-choose-map">
-                    <figcaption id="shape-build-version" hidden></figcaption>
-                    <img id="shape-build-image" alt="" hidden>
-                    <img id="create-choose-image" alt="" hidden>
-                    <img id="create-choose-sharp" class="create-choose-sharp" alt="" hidden>
-                    <figcaption id="create-choose-empty" class="create-choose-empty" data-i18n="Preview the seed to see its map">Preview the seed to see its map</figcaption>
-                    <p id="create-choose-preview-state" class="create-choose-preview-state" role="status"></p>
-                  </figure>
-                  <!-- The world's neighbours: the rest of its set, to swap to
-                       without going back. -->
-                  <section id="create-choose-neighbours" class="create-choose-neighbours"
-                           aria-labelledby="create-choose-neighbours-title" hidden>
-                    <h3 id="create-choose-neighbours-title" class="create-choose-neighbours-title" data-i18n="Other matches">Other matches</h3>
-                    <div id="create-choose-strip" class="create-choose-strip"
-                         role="radiogroup" aria-labelledby="create-choose-neighbours-title"></div>
-                  </section>
-                </div>
-                <div class="create-preview-context">
-                  <div id="create-choose-globe" class="create-choose-globe" hidden>
-                    <canvas id="create-choose-globe-canvas" role="img" aria-label="Globe of this map"
-                            data-i18n-attrs="aria-label"></canvas>
-                    <!-- The World map's Planet picture, of the planet this one is. -->
-                    <button type="button" id="create-choose-postcard" class="create-choose-postcard"
-                            aria-label="Save a planet picture" data-i18n-attrs="aria-label data-tip"
-                            data-tip="The planet as this globe shows it, turned and lit as it is, at 4K on a starfield"><svg
-                            class="icon" aria-hidden="true"><use href="#i-download"/></svg></button>
-                  </div>
-                  <ul id="create-choose-checks" class="create-choose-checks" aria-label="Fit against the brief" data-i18n-attrs="aria-label"></ul>
-                  <ul id="create-choose-stories" class="create-choose-stories"></ul>
-                  <p id="create-choose-note" class="create-choose-note" hidden></p>
-                </div>
-              </div>
               <aside class="create-frame-side create-frame-pane create-build-side" aria-label="World and build options" data-i18n-attrs="aria-label">
                 <!-- The build under way: the same job the dock follows,
                      shown here while this step is on screen. -->
@@ -2871,7 +2826,6 @@
                 </div>
                 <label class="side-note" data-i18n="Surprise me: build from a new random seed instead, and add its card to your collection."><input id="collection-discover" type="checkbox" data-i18n-attrs="title" title="Surprise me: build from a new random seed instead, and add its card to your collection."> Surprise me: build from a new random seed instead, and add its card to your collection.</label>
                 <small id="create-chosen-settings-note" hidden data-i18n="This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.">This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.</small>
-                <dl id="create-choose-figures" class="create-choose-figures"></dl>
                 <div class="create-build-main">
                   <!-- What to make: one choice. The tier radios and the atlas
                        switch stay the saved state; this is how an author sets
@@ -2881,7 +2835,7 @@
                        size; then it is that world's own close-up
                        (candidate-view.js paintTierArt). -->
                   <fieldset id="create-make" class="create-make">
-                    <legend data-tip="Any world can be rebuilt finer later" data-i18n-attrs="data-tip" data-i18n="What to make">What to make</legend>
+                    <legend data-tip="Any world can be rebuilt finer later" data-i18n-attrs="data-tip" data-i18n="Choose build detail">Choose build detail</legend>
                     <label class="create-make-option">
                       <input type="radio" name="create-make" id="create-make-sketch" value="sketch" data-i18n-attrs="title" title="Sketch resolution — a fast look, blocky coastlines.">
                       <span class="create-make-art"><img src="assets/create/make-sketch.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-sketch-light.webp" alt="" width="400" height="200" loading="lazy"></span>
@@ -3139,6 +3093,42 @@
                   <div id="create-build-review" class="create-build-review" aria-live="polite"></div>
                 </details>
               </aside>
+              <div id="create-choose" class="create-choose create-frame-main create-frame-pane create-build-preview" data-choose-kind="seed" data-preview="none" role="region" tabindex="0" aria-labelledby="create-choose-title">
+                <h3 id="create-choose-title" class="sr-only" data-i18n="Your seed">Your seed</h3>
+                <div class="create-choose-main">
+                  <figure class="create-choose-map">
+                    <figcaption id="shape-build-version" hidden></figcaption>
+                    <img id="shape-build-image" alt="" hidden>
+                    <img id="create-choose-image" alt="" hidden>
+                    <img id="create-choose-sharp" class="create-choose-sharp" alt="" hidden>
+                    <figcaption id="create-choose-empty" class="create-choose-empty" data-i18n="Preview the seed to see its map">Preview the seed to see its map</figcaption>
+                    <p id="create-choose-preview-state" class="create-choose-preview-state" role="status"></p>
+                  </figure>
+                  <!-- The world's neighbours: the rest of its set, to swap to
+                       without going back. -->
+                  <section id="create-choose-neighbours" class="create-choose-neighbours"
+                           aria-labelledby="create-choose-neighbours-title" hidden>
+                    <h3 id="create-choose-neighbours-title" class="create-choose-neighbours-title" data-i18n="Other matches">Other matches</h3>
+                    <div id="create-choose-strip" class="create-choose-strip"
+                         role="radiogroup" aria-labelledby="create-choose-neighbours-title"></div>
+                  </section>
+                </div>
+                <dl id="create-choose-figures" class="create-choose-figures"></dl>
+                <div class="create-preview-context">
+                  <div id="create-choose-globe" class="create-choose-globe" hidden>
+                    <canvas id="create-choose-globe-canvas" role="img" aria-label="Globe of this map"
+                            data-i18n-attrs="aria-label"></canvas>
+                    <!-- The World map's Planet picture, of the planet this one is. -->
+                    <button type="button" id="create-choose-postcard" class="create-choose-postcard"
+                            aria-label="Save a planet picture" data-i18n-attrs="aria-label data-tip"
+                            data-tip="The planet as this globe shows it, turned and lit as it is, at 4K on a starfield"><svg
+                            class="icon" aria-hidden="true"><use href="#i-download"/></svg></button>
+                  </div>
+                  <ul id="create-choose-checks" class="create-choose-checks" aria-label="Fit against the brief" data-i18n-attrs="aria-label"></ul>
+                  <ul id="create-choose-stories" class="create-choose-stories"></ul>
+                  <p id="create-choose-note" class="create-choose-note" hidden></p>
+                </div>
+              </div>
             </div>
             <div class="create-stage-foot create-build-foot">
               <button type="button" id="btn-create-back-build" class="text-btn create-stage-back"
@@ -7471,6 +7461,18 @@
                 <p id="regions-status" class="side-note regions-status" role="status"
                    aria-live="polite" data-panel-status></p>
               </aside>
+              <div class="map-measure-paused" hidden>
+                <div role="status">
+                  <strong data-i18n="Measurement paused">Measurement paused</strong>
+                  <div><span data-paused-count></span> ·
+                    <span data-i18n="Click the map to inspect a place.">Click the map to inspect a place.</span>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-measure-draft="resume"
+                        data-i18n="Resume" data-i18n-attrs="data-tip" data-tip="Continue measuring from the last point.">Resume</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-measure-draft="discard"
+                        data-i18n="Discard" data-i18n-attrs="data-tip" data-tip="Clear only the unfinished measurement.">Discard</button>
+              </div>
               <section id="map-measure-panel" class="map-measure-panel hidden"
                        aria-label="Map measurement" aria-live="polite" data-i18n-attrs="aria-label">
                 <div class="map-measure-copy">
@@ -8654,6 +8656,7 @@
             </div>
             <div id="atlas-sheet-status" class="atlas-sheet-status" role="status" aria-live="polite" hidden>
               <p id="atlas-sheet-status-text"></p>
+              <button type="button" id="atlas-sheet-redraw" class="btn btn-secondary btn-sm" hidden data-i18n="Redraw this plate">Redraw this plate</button>
               <button type="button" id="atlas-sheet-refresh" class="btn btn-ghost btn-sm" hidden data-i18n="Refresh atlas labels">Refresh atlas labels</button>
             </div>
             <div id="plate-sketch-tools" class="sketch-dock"></div>
@@ -8790,7 +8793,10 @@
             <header class="page-head compact">
               <div>
                 <span class="eyebrow" data-i18n="Story-scale route">Story-scale route</span>
-                <h1 id="travel-title" data-i18n="No journey selected">No journey selected</h1>
+                <div class="travel-route-head">
+                  <h1 id="travel-title" data-i18n="No journey selected">No journey selected</h1>
+                  <button type="button" id="travel-edit-route" class="btn btn-ghost btn-sm" hidden data-i18n="Edit route">Edit route</button>
+                </div>
                 <p id="travel-subtitle"></p>
                 <p id="travel-region-note" class="travel-status" role="status"></p>
               </div>
@@ -8856,8 +8862,14 @@
                 <div class="travel-next-actions" role="group" aria-label="Use this journey" data-i18n-attrs="aria-label">
                   <button type="button" id="travel-write-scene" class="btn btn-primary btn-sm" data-travel-write-scene disabled data-i18n="Write a scene at the destination" data-i18n-attrs="title" title="Start a scene in the manuscript at this journey’s destination.">Write a scene at the destination</button>
                   <button type="button" id="travel-save-campaign" class="btn btn-ghost btn-sm" disabled data-i18n="Save journey to campaign" data-i18n-attrs="title" title="Keep this route and its weather timeline in the campaign.">Save journey to campaign</button>
-                  <button type="button" id="travel-download-csv" class="btn btn-ghost btn-sm" data-travel-journal-csv disabled data-i18n="Download the journey (CSV)" data-i18n-attrs="title" title="Save the journey details as a table for a spreadsheet.">Download the journey (CSV)</button>
-                  <button type="button" id="travel-download-gpx" class="btn btn-ghost btn-sm" data-travel-journal-gpx disabled data-i18n="Download the route (GPX)" data-i18n-attrs="title" title="Save the calculated route as a GPX track.">Download the route (GPX)</button>
+                  <details id="travel-export">
+                    <summary class="btn btn-ghost btn-sm" data-i18n="Export journey">Export journey</summary>
+                    <div class="travel-export-files">
+                      <button type="button" id="travel-download-csv" class="btn btn-ghost btn-sm" data-travel-journal-csv disabled data-i18n="Download the journey (CSV)" data-i18n-attrs="title" title="Save the journey details as a table for a spreadsheet.">Download the journey (CSV)</button>
+                      <button type="button" id="travel-download-gpx" class="btn btn-ghost btn-sm" data-travel-journal-gpx disabled data-i18n="Download the route (GPX)" data-i18n-attrs="title" title="Save the calculated route as a GPX track.">Download the route (GPX)</button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="travel-export-itinerary" hidden disabled data-i18n="Download the itinerary (Markdown)">Download the itinerary (Markdown)</button>
+                    </div>
+                  </details>
                 </div>
                 <nav class="travel-report-nav" aria-label="Journey reports" data-i18n-attrs="aria-label">
                   <span data-i18n="Explore">Explore</span>
@@ -9026,7 +9038,7 @@
           <div class="campaign-stage">
             <header class="page-head compact campaign-head">
               <div>
-                <span class="eyebrow" data-i18n="Campaign">Campaign</span>
+                <span id="campaign-audience" hidden></span>
                 <h1 id="campaign-title" data-i18n-ignore>No campaign selected</h1>
                 <p id="campaign-summary"></p>
               </div>
@@ -9049,6 +9061,7 @@
                 <details id="campaign-invitation" class="campaign-export-menu">
                   <summary class="btn btn-ghost" data-i18n="Invite players">Invite players</summary>
                   <div class="campaign-export-options campaign-invite-options">
+                    <p class="campaign-audience-summary" data-i18n-ignore></p>
                     <p class="side-note" data-i18n="Share a live player handout. Players act from their own devices only as you allow; saved reveals and campaign changes update automatically.">Share a live player handout. Players act from their own devices only as you allow; saved reveals and campaign changes update automatically.</p>
                     <label id="campaign-invite-connection-row" data-depth="advanced"><span id="campaign-invite-connection-label" data-i18n="Connection">Connection</span><select id="campaign-invite-connection" aria-labelledby="campaign-invite-connection-label"><option value="lan" data-i18n="Local network">Local network</option><option value="vpn" data-i18n="Tailscale or another VPN">Tailscale or another VPN</option><option value="proxy" data-i18n="Your own HTTPS web server">Your own HTTPS web server</option></select></label>
                     <div id="campaign-invite-vpn" hidden>
@@ -9098,6 +9111,7 @@
                 <details id="campaign-player-exports" class="campaign-export-menu">
                   <summary class="btn btn-ghost" data-i18n="Player exports">Player exports</summary>
                   <div class="campaign-export-options">
+                    <p class="campaign-audience-summary" data-i18n-ignore></p>
                     <button type="button" id="campaign-handout" class="btn btn-ghost" disabled
                             title="One offline page: the player map and what it reveals" data-i18n="Player handout" data-i18n-attrs="title">Player handout</button>
                     <button type="button" id="campaign-vault" class="btn btn-ghost" disabled
@@ -10085,7 +10099,7 @@
                   <span class="manuscript-save-state save-state" id="manuscript-status" data-i18n-attrs="data-tip" data-tip="CartoVox saves as you write. If a save fails, keep this window open and try again." role="status" aria-live="polite"></span>
                 </div>
                 <div class="manuscript-tools">
-                  <button type="button" id="manuscript-source-return" class="btn btn-ghost btn-sm hidden" data-i18n="Return to source view">Return to source view</button>
+                  <button type="button" id="manuscript-source-return" class="btn btn-ghost btn-sm hidden" data-i18n-ignore>Return to source view</button>
                   <button type="button" id="manuscript-save" class="btn btn-ghost btn-sm" disabled title="Save updates this chapter in place; earlier wording stays in its versions." data-i18n="Save" data-i18n-attrs="title">Save</button>
                 </div>
               </header>
@@ -13185,7 +13199,7 @@
           </div>
           <p class="manual-intro" data-i18n="Preview candidates first; spend the long build on a seed you like."><strong data-i18n="CartoVox is a desktop instrument.">CartoVox is a desktop instrument.</strong>
              Preview candidates first; spend the long build on a seed you like.</p>
-          <p class="manual-pictures-note" data-i18n="The pictures are of Eofordal, the example world: build it from the Library to see each one for yourself.">The pictures are of Eofordal, the example world: build it from the Library to see each one for yourself.</p>
+          <p class="manual-pictures-note" data-i18n="These maps show Eofordal. Browse Discover to find worlds you can build.">These maps show Eofordal. Browse Discover to find worlds you can build.</p>
 
           <!-- Help opens on its pictures (re-audit 2, #19): each card scrolls to
                its chapter below (workspace-navigation.js). -->
@@ -15103,7 +15117,6 @@
   <script src="river-source-trace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="create-presets.js" defer></script>
   <script src="create-generation-controls.js" defer></script>
-  <script src="example-world.js" defer></script>
   <script src="first-run-tour.js" defer></script>
   <script src="guided-tutorial.js" defer type="application/x-cartovox-workspace" data-workspace-asset="tutorial"></script>
   <script src="whats-new.js" defer type="application/x-cartovox-workspace" data-workspace-asset="whats-new"></script>

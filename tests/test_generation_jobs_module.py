@@ -357,12 +357,16 @@ def test_a_finished_large_map_is_downloaded_from_the_dock_not_opened_as_a_world(
         controller.render({world_id: 'w', kind: 'large_map_export', status: 'completed',
                            progress: 100, elapsed: 30, outputs: {large_map: file}});
         const label = ids['btn-dock-open'].textContent;
+        const tips = ['open','details','dismiss'].map(key => ids['btn-dock-' + key].dataset.tip);
         const says = ids['dock-reassurance'].textContent;
         handlers['btn-dock-open']();
-        return {label, says, clicked, opened,
+        return {label, tips, says, clicked, opened,
                 shown: !ids['generation-dock'].classList.contains('hidden')};
     """)
     assert result["label"] == "Download"
+    assert result["tips"] == ["Save a local copy of the linked file.",
+                              "Show the build steps, elapsed time and any warnings.",
+                              "Hide this message without deleting any saved work."]
     assert result["says"] == "Download it here, or again from Export › Large map on the same map."
     assert result["clicked"] == [{"href": "/api/worlds/w/large-map/download?id=lm_0123456789abcdef",
                                   "download": "w - Disc - Physical relief 4096 px.png"}]

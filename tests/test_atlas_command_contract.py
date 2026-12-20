@@ -542,3 +542,34 @@ def test_words_authors_use_find_the_tools_that_own_them(palette):
     palette.locator('.cmdk-input').fill('check for updates')
     palette.keyboard.press('Enter')
     assert palette.evaluate('window.openedSettings') == 'updates'
+
+
+def test_map_commands_follow_the_same_buttons_even_from_old_menu_ids(palette):
+    """Simulate a slow World activation, not a build or an editor action."""
+    out = palette.evaluate("""async () => {
+      const palette = AtlasCommand.instance;
+      const series = AtlasCommand.MAP_TOOLS.map(([id]) => id);
+      const results = [];
+      window.switchTab = async tab => {
+        if (tab !== 'studio') throw Error(tab);
+        if (!results.length) await new Promise(resolve => setTimeout(resolve, 140));
+        for (const id of series) {
+          if (document.getElementById(id)) continue;
+          const button = document.createElement('button');
+          button.id = id;
+          button.addEventListener('click', () => results.push(id));
+          document.body.append(button);
+        }
+      };
+      for (const id of series) {
+        await palette.run('menu:' + id);
+        await palette.run('tool:' + id);
+      }
+      const lab = document.getElementById('btn-climate-lab');
+      lab.disabled = true;
+      await palette.run('menu:btn-climate-lab');
+      const names = series.flatMap(id => [id, id]);
+      return {results, names};
+    }""")
+    assert len(out['names']) >= 100
+    assert out['results'] == out['names']

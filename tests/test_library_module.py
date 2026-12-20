@@ -270,7 +270,8 @@ def test_the_example_picture_belongs_only_to_an_empty_library():
       return {empty, filtered: grid.innerHTML};
     """)
     assert 'src="help/world.webp"' in result["empty"]
-    assert 'data-example-world-action' in result["empty"]
+    assert 'data-open-workspace="discover"' in result["empty"]
+    assert 'data-example-world-action' not in result["empty"]
     assert 'No worlds match this view.' in result["filtered"]
     assert 'help/world.webp' not in result["filtered"]
     assert 'data-example-world-action' not in result["filtered"]

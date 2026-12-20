@@ -139,7 +139,7 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 .app-settings-find::before {
   content: '';
   position: absolute;
-  top: calc(var(--control-h-sm) / 2 - 7px);
+  top: calc(var(--dialog-control-h) / 2 - 7px);
   left: 9px;
   width: 14px;
   height: 14px;
@@ -649,4 +649,74 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   }
   #computer-review ul { padding-inline-start: var(--space-4); }
   #computer-review li { margin-block: var(--space-1); }
+}
+
+@layer overrides {
+  #app .app-settings :is(.settings-option, .app-settings-tab, .app-settings-find input, .settings-sample select) {
+    min-height: var(--dialog-control-h);
+    font-size: var(--text-md);
+  }
+  #app .app-settings-tab { flex-shrink: 0; }
+  #app .app-settings-tab.is-current { box-shadow: inset 3px 0 var(--accent); font-weight: 600; }
+  #app .app-settings :is(.settings-option, .settings-option > *, .settings-sample > *) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  #app .settings-option input:is([type="radio"], [type="checkbox"]) { flex: none; }
+  #app .app-settings :is(.settings-field, .app-settings-panels, .app-settings-rail) {
+    min-width: 0;
+    overscroll-behavior: contain;
+  }
+  #app .app-settings :is(.settings-field legend, .app-settings-status) { overflow-wrap: anywhere; }
+  #app .app-settings-status { font-size: var(--text-sm); text-align: end; }
+  #app .app-settings-status.is-error { color: var(--danger); font-weight: 600; }
+  #app .app-settings-foot [data-settings-reset-all] {
+    flex: none;
+    max-width: 50%;
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: var(--space-1);
+    color: var(--ink-2);
+  }
+  #app .app-settings-foot [data-settings-reset-all]:hover { color: var(--ink); background: var(--bg-hover); }
+  .settings-sample {
+    margin-top: var(--space-3);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+    padding: var(--space-3) var(--space-4);
+    background: var(--bg-sunken);
+    border: 1px solid var(--line);
+  }
+  .settings-sample h4 { font: 500 var(--text-lg)/1.25 var(--display); margin: 0 0 var(--space-2); }
+  .settings-sample label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+  .settings-sample div span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-inline-end: var(--space-4);
+    font-size: var(--text-md);
+  }
+  .settings-sample div span::before { content: ''; width: 28px; border-top: 3px solid var(--accent); }
+  .settings-sample div span + span::before { border-top: 2px dashed var(--ink-2); }
+
+  #settings-reset-review { font-size: var(--text-lg); line-height: 1.5; display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
+  #settings-reset-review strong { display: block; }
+  .settings-reset-warning {
+    padding: var(--space-3) var(--space-4);
+    background: color-mix(in srgb, var(--danger) 7%, transparent);
+    border-inline-start: 3px solid var(--danger);
+  }
+  #text-input-modal[aria-describedby~="settings-reset-review"] #text-input-alternative { margin-inline-end: auto; }
+  #text-input-modal[aria-describedby~="settings-reset-review"] #text-input-submit {
+    background: var(--danger);
+    color: var(--bg-raised);
+    border-color: var(--danger);
+    box-shadow: none;
+    font-weight: 600;
+  }
+  #text-input-modal[aria-describedby~="settings-reset-review"] #text-input-submit:hover { text-decoration: underline; }
 }

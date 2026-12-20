@@ -92,30 +92,18 @@
     const path = (catalog.paths || []).find(row => row.id === state.path);
     return {
       rows: (askingPurpose ? catalog.purposes : catalog.paths) || [],
-      /* The purpose question is named "Build output" wherever it appears:
-         it decides what a build produces. It is not Tools shown (how much
-         of CartoVox is on screen) nor Panel arrangement (which panels are
-         prominent); both of those live in Layout. */
-      eyebrow: askingPurpose ? t('Build output') : t('Start a world'),
+      eyebrow: askingPurpose ? t(path?.name || 'Build output') : t('Start a world'),
       question: askingPurpose
-        ? t('What is this world for?')
+        ? t('What are you making?')
         : t('How do you want to begin?'),
-      // The catalog's path names are messages too (world/workflows.py).
-      note: askingPurpose
-        ? (path?.name ? `${t(path.name)}. ` : '')
-          + t('Sets what a build makes; App settings › Tools shown sets what is shown.')
-        : '',
+      note: askingPurpose ? t('Choose a starting setup for this world.') : '',
       backVisible: askingPurpose,
     };
   }
 
   function surfaceModel(mode, resolved = null) {
     const resolvedSurface = resolved?.create_surface || {};
-    // Asking is no longer a screen of its own: the two questions sit as a
-    // band above the brief, which stays live beneath them with its manual
-    // defaults, so the first screen is the whole desk rather than an empty
-    // sheet with four plates on it. Choosing an answer still resolves the
-    // route and re-lays the surface.
+    // Keep the brief mounted while the starting choices own the screen.
     const flags = mode === 'manual' || mode === 'asking' ? {
       show_generation_toolbar: true,
       show_candidate_search: true,
@@ -148,8 +136,8 @@
         start: !asking,
         route: asking || loading,
         checklist: asking || loading || !flags.show_checklist,
-        workspace: loading || !flags.show_generation_toolbar,
-        foundry: loading || !flags.show_candidate_search,
+        workspace: asking || loading || !flags.show_generation_toolbar,
+        foundry: asking || loading || !flags.show_candidate_search,
       },
       nationBrief: {
         visible: nationBriefVisible,

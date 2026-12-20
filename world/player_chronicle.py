@@ -167,7 +167,7 @@ def contents(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any
     manifest = load_manifest(world_dir) or {}
     return {"world": str(manifest.get("name") or "The world"),
             "campaign": str(campaign.get("id") or "") if campaign else "",
-            "campaign_name": str(campaign.get("player_title") or campaign.get("name") or "") if campaign else "",
+            "campaign_name": str(campaign.get("player_title") or "").strip() if campaign else "",
             "eras": eras}
 
 

@@ -47,6 +47,7 @@
       const ownedListeners = [];
       let initialized = false;
       let manualReturnFocus = null;
+      let manualBeforeSearch = null;
       let navigationIntent = 0;
       const primaryTransitions = new WeakMap();
 
@@ -293,6 +294,16 @@
         if (!input || typeof modal.querySelectorAll !== 'function') return 0;
         if (input.value !== query) input.value = query;
         const terms = foldText(query).trim().split(/\s+/).filter(Boolean);
+        const body = modal.querySelector('.manual-body');
+        if (terms.length && body) {
+          if (!manualBeforeSearch) {
+            manualBeforeSearch = {
+              top: body.scrollTop,
+              groups: [...body.querySelectorAll('.manual-more, .manual-task-index')].map(group => [group, group.open]),
+            };
+          }
+          body.scrollTop = 0;
+        }
         const blocks = Array.from(modal.querySelectorAll(MANUAL_BLOCKS));
         const shown = blocks.filter(block => {
           const hit = terms.every(term => foldText(block.textContent).includes(term));
@@ -320,6 +331,11 @@
             : !shown.length ? uiT('Nothing in the manual mentions that.')
               : shown.length === 1 ? uiT('1 section found')
                 : uiT('{count} sections found', { count: shown.length });
+        }
+        if (!terms.length && manualBeforeSearch) {
+          for (const [group, open] of manualBeforeSearch.groups) group.open = open;
+          body.scrollTop = manualBeforeSearch.top;
+          manualBeforeSearch = null;
         }
         return terms.length ? shown.length : blocks.length;
       }
@@ -372,7 +388,7 @@
           if (event.target === modal) setManualOpen(false);
         });
         listen(doc, 'keydown', event => {
-          if (event.key === 'Escape'
+          if (event.key === 'Escape' && !event.defaultPrevented && !modal.inert
               && !modal.classList.contains('hidden')) {
             setManualOpen(false);
           }

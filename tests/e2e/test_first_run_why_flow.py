@@ -18,6 +18,8 @@ def _welcome(atlas_page):
     atlas_page.as_newcomer()
     page.evaluate("() => sessionStorage.removeItem('cartovox.titleScreenSeen')")
     atlas_page.reload()
+    page.locator('[data-title-action="help"]').click()
+    page.locator('[data-title-welcome-open]').click()
     page.locator("#title-welcome").wait_for(state="visible")
     # The readings are baked; the buttons wake as soon as they have arrived.
     page.wait_for_function(

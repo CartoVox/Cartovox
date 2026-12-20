@@ -56,15 +56,14 @@ def test_the_welcome_and_the_manual_give_focus_back_on_escape(atlas_page):
     assert help_button is not None
     _escape_returns_focus(page, help_button, "#manual-modal",
                           lambda panel: expect(panel).to_have_class("modal hidden"))
-    # The welcome is a card on the title screen (1.0): offered, it puts the
-    # title screen back; Esc closes the card first and the menu has the keys.
-    # It is the newcomer's card (1.0.2): an author who has run any build
-    # before, or has worlds saved, is never offered it, so this reopens with
-    # an empty Library and no seen version.
+    # The climate card is now opened on demand from Help & guides.
     atlas_page.as_newcomer()
+    page.evaluate("sessionStorage.removeItem('cartovox.titleScreenSeen')")
     atlas_page.reload()
-    page.evaluate("() => firstRunTourDomain.offer('e2e-panel-contract')")
     welcome = page.locator("#title-welcome")
+    expect(welcome).to_be_hidden()
+    page.locator('[data-title-action="help"]').click()
+    page.locator('[data-title-welcome-open]').click()
     expect(welcome).to_be_visible()
     expect(welcome.get_by_role("button", name="Close welcome", exact=True)).to_be_visible()
     welcome.get_by_role("button", name="Start my own world", exact=True).focus()
@@ -161,6 +160,8 @@ def test_map_overview_layers_and_planet_have_reachable_close_controls(atlas_page
     # At laptop widths it is folded; the close must still be available.
     close = page.locator('#btn-close-planet')
     expect(close).to_be_visible()
+    box = close.bounding_box()
+    assert min(box['width'], box['height']) >= 32
     assert close.evaluate('''el => {
       const r = el.getBoundingClientRect();
       return r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight

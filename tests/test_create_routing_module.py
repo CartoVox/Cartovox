@@ -256,7 +256,7 @@ def test_route_listeners_and_domestication_cleanup_share_disposable_owner():
     assert result["detailHidden"] is False
     assert result["why"] == "Hide explanation"
     assert "brief" in result["calls"] and "override" in result["calls"]
-    assert result["listenerCount"] == 6
+    assert result["listenerCount"] == 7
     assert result["after"] == 0
 
 

@@ -935,7 +935,7 @@
         if (!readout) return;
         // An armed Area preview or climate explain says its own instruction
         // there; a World render (resetTurn) must not put the resting hint back.
-        if (showAtlasRectangleHint() || state.mapMeasureEnabled
+        if (showAtlasRectangleHint() || context.hotspotsArmed?.() || state.mapMeasureEnabled
           || state.regionLensArmed || state.climateExplainArmed) return;
         const centre = Math.round(wrap?.centre?.() || 0);
         let at = centre
@@ -1103,7 +1103,9 @@
           return;
         }
         if (!elements.mapMouseCoords) return;
-        if (showAtlasRectangleHint()) return;
+        // Hotspot placement and outline drawing each own a different prompt.
+        // Keep it, and Turn's current meridian, when the pointer moves.
+        if (showAtlasRectangleHint() || context.hotspotsArmed?.() || state.mapTurnArmed) return;
         if (state.climateExplainArmed) {
           elements.mapMouseCoords.textContent =
             t('Choose a map cell to explain its climate');

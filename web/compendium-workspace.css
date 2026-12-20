@@ -12,6 +12,36 @@
 .compendium-page-tools .search-field { margin: 0; flex: 1 1 220px; max-width: 340px; }
 .compendium-current-section { flex: 1 1 auto; color: var(--ink-3); font-size: var(--text-sm); }
 .compendium-desk > #dossier-content { flex: 1 1 auto; }
+
+/* An empty desk has no sections to search or print yet. Keep the usual
+   reading pane and restore the original sidebar as soon as a world opens. */
+#app #tab-dossier[data-compendium-ready] .dossier-layout.is-choosing-world {
+  grid-template-columns: minmax(0, 1fr);
+}
+#app #tab-dossier .is-choosing-world :is(.side-panel, .compendium-page-tools) { display: none; }
+#app #tab-dossier .is-choosing-world #dossier-content {
+  display: flex;
+  padding: clamp(20px, 5vw, 64px);
+}
+#app #tab-dossier #dossier-content > .write-welcome {
+  width: min(100%, 700px);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+#app #tab-dossier .write-welcome h1 { margin: var(--space-3) 0; font-family: var(--serif); }
+.write-welcome .btn-row { margin-top: var(--space-4); flex-wrap: wrap; }
+.write-recent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  border-block: 1px solid var(--line);
+  margin-top: var(--space-5);
+  padding-block: var(--space-4);
+}
+.write-recent > div { flex: 1 1 12rem; min-width: 0; }
+.write-recent strong { display: block; margin-top: var(--space-2); font-size: var(--text-xl); }
+.write-recent img { width: min(156px, 100%); aspect-ratio: 2; object-fit: cover; }
 .compendium-section > summary { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 .compendium-section > summary .codex-nav-heading { flex: 1; margin: 0; }
 .compendium-section-count { font: var(--text-xs)/1 var(--mono); color: var(--ink-3); }

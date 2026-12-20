@@ -242,6 +242,7 @@
     let solveVersion = 0;
     let solving = false;
     let solvedInputs = null;
+    let suggestion = null;
 
     function travelElements() {
       return {
@@ -1296,6 +1297,15 @@
       const result = state.travelResult;
       const changed = Boolean(result && solvedInputs && solvedInputs !== routeInputKey());
       const ready = Boolean(result && !solving && !changed);
+      const heading = doc.getElementById('travel-result-heading');
+      if (heading) heading.textContent = result && suggestion === result ? t('Suggested route') : t('Journey result');
+      const edit = doc.getElementById('travel-edit-route');
+      if (edit) edit.hidden = !result;
+      const itinerary = doc.getElementById('travel-export-itinerary');
+      if (itinerary) {
+        itinerary.hidden = !result?.itinerary || !result.markdown;
+        itinerary.disabled = !ready;
+      }
       [el.saveCampaign, el.writeScene].forEach(control => { if (control) control.disabled = !ready; });
       [el.downloadCsv, el.downloadGpx].forEach(control => {
         if (control) control.disabled = !ready || !result?.journal?.length;
@@ -1319,6 +1329,7 @@
       solveVersion += 1;
       solving = false;
       solvedInputs = null;
+      suggestion = null;
       state.travelResult = null;
       pendingFit = null;
       const el = travelElements();
@@ -1749,13 +1760,50 @@
       foot.parentElement?.classList.toggle('profile-shown', !foot.hidden);
     }
 
+    // Keep only the inputs and camera in the manuscript bookmark. In the
+    // same session leave the solved journey, weather and journal untouched.
+    function journeyBookmark() {
+      if (!state.travelResult || solvedInputs !== routeInputKey()) return null;
+      const {start_id: from, end_id: to, ...inputs} = routeInputs();
+      const box = travelElements().map?.getBoundingClientRect();
+      const camera = box?.width && box.height
+        ? { scale: view.scale, x: view.x / box.width, y: view.y / box.height } : null;
+      return {from, to, ...inputs, scope: travelScope(), camera};
+    }
+
+    async function resumeJourney(bookmark) {
+      const world = state.activeWorldId;
+      const current = journeyBookmark();
+      const {camera, ...route} = bookmark;
+      if (!current || Object.keys(route).some(key => JSON.stringify(route[key]) !== JSON.stringify(current[key]))) {
+        if (!await showTravelJourney(route)) return false;
+      }
+      if (world !== state.activeWorldId || !state.travelResult) return false;
+      desk?.shown();
+      const box = travelElements().map?.getBoundingClientRect();
+      if (camera && box?.width && box.height && [camera.scale, camera.x, camera.y].every(Number.isFinite)) {
+        pendingFit = null;
+        // This camera already uses the post-layout width. Do not apply
+        // the result column's pending ResizeObserver ratio a second time.
+        desk?.measure(box.width);
+        view.scale = camera.scale;
+        view.x = camera.x * box.width;
+        view.y = camera.y * box.height;
+        clampTravelView();
+        applyTravelView(false);
+      }
+      return true;
+    }
+
     /* A journey another workspace asks to see -- the Manuscript's "Show the
        route" -- solved between two settlements by their ids. */
     async function showTravelJourney(route = {}) {
       const from = String(route.from || '');
       const to = String(route.to || '');
-      if (!from || !to || from === to || !state.activeWorldId) return false;
-      state.travelInclude = [from, to];
+      const stops = Array.isArray(route.stops) ? route.stops.slice(0, 6) : [];
+      const world = state.activeWorldId;
+      if (!from || !to || (from === to && !stops.length) || !world) return false;
+      state.travelInclude = [from, to, ...stops.map(stop => stop.id)];
       const initial = travelElements();
       if (initial.year) initial.year.value = route.year ?? '';
       if (initial.setOut) initial.setOut.value = route.departure_day ?? '';
@@ -1777,15 +1825,20 @@
       } else {
         await loadTravelLab();
       }
+      if (world !== state.activeWorldId || state.travelCatalog?.worldId !== world) return false;
       const el = travelElements();
       const places = state.travelCatalog?.places || [];
-      if (!el.start || !el.end || !places.some(place => place.id === from) || !places.some(place => place.id === to)) {
+      if (!el.start || !el.end || ![from, to, ...stops.map(stop => stop.id)].every(id => places.some(place => place.id === id))) {
         if (el.note) el.note.textContent = t('These two places are not travel endpoints in this world.');
         return false;
       }
       clearStops();
       el.start.value = from;
       el.end.value = to;
+      if (stops.length && el.stops && !regionCatalog()) {
+        el.stops.innerHTML = stops.map(stopRow).join('');
+        if (el.addStop) el.addStop.disabled = stops.length >= 6;
+      }
       refreshTravelModes();
       const wanted = [...(el.mode?.options || [])].find(option => option.value === route.mode && !option.disabled);
       if (route.mode && !wanted) {
@@ -1795,8 +1848,11 @@
       if (wanted) el.mode.value = wanted.value;
       for (const key of ['season', 'profile']) if (route[key] && el[key]) el[key].value = route[key];
       if (route.party_size && el.partySize) el.partySize.value = route.party_size;
+      syncRimSpeed();
+      if (el.rimSpeed && route.rim_kmh) el.rimSpeed.value = route.rim_kmh;
+      const previous = state.travelResult;
       await solveTravelRoute();
-      return true;
+      return Boolean(state.travelResult && previous !== state.travelResult && world === state.activeWorldId);
     }
 
     async function showTravelRouteChoice(index) {
@@ -2352,6 +2408,7 @@
         }
         await calendarRead;
         if (version !== solveVersion) return;
+        suggestion = options.suggested ? result : null;
         if (result.itinerary) renderItinerary(result);
         else renderTravelRoute(result);
         if (el.note && !wildSuggestion) {
@@ -2411,7 +2468,7 @@
         const reroll = event.target.closest('[data-travel-road-reroll]');
         if (reroll) { rollRoad({ day: Number(reroll.dataset.travelRoadReroll) }); return; }
         if (event.target.closest('[data-travel-road-md]')) { downloadRoad(); return; }
-        if (event.target.closest('[data-travel-itinerary-md]')) { downloadItinerary(); return; }
+        if (event.target.closest('[data-travel-itinerary-md], #travel-export-itinerary')) { if (syncResultState()) downloadItinerary(); return; }
         const button = event.target.closest('[data-travel-choice]');
         if (button && !solving) showTravelRouteChoice(Number(button.dataset.travelChoice));
       },
@@ -2492,6 +2549,7 @@
       const overview = doc.getElementById('travel-overview');
       const setup = doc.getElementById('travel-setup');
       const setupToggle = doc.getElementById('travel-setup-toggle');
+      const edit = doc.getElementById('travel-edit-route');
       const resultToggle = doc.getElementById('travel-result-toggle');
       const resultClose = doc.getElementById('travel-result-close');
       const canvas = doc.getElementById('travel-map-canvas');
@@ -2512,6 +2570,12 @@
         if (open && narrow.matches) resultOpen = false;
         sync();
       };
+      const onEdit = () => {
+        if (!setupOpen()) onSetup();
+        const start = travelElements().start;
+        start?.scrollIntoView?.({block: 'nearest'});
+        start?.focus?.({preventScroll: true});
+      };
       const onResult = () => {
         resultOpen = !resultOpen;
         if (resultOpen && narrow.matches) openSetup(false);
@@ -2529,6 +2593,7 @@
         if (narrow.matches && setupOpen()) openSetup(false);
         sync();
       };
+      edit?.addEventListener('click', onEdit);
       setupToggle?.addEventListener('click', onSetup);
       resultToggle?.addEventListener('click', onResult);
       resultClose?.addEventListener('click', onClose);
@@ -2563,7 +2628,9 @@
       sync();
       return {
         shown: shownJourney,
+        measure(next) { width = next; },
         dispose() {
+          edit?.removeEventListener('click', onEdit);
           setupToggle?.removeEventListener('click', onSetup);
           resultToggle?.removeEventListener('click', onResult);
           resultClose?.removeEventListener('click', onClose);
@@ -2685,6 +2752,13 @@
       elevationChart: travelElevationChart,
       showRouteChoice: showTravelRouteChoice,
       showJourney: showTravelJourney,
+      journeyBookmark, resumeJourney,
+      acceptJourney(result) {
+        if (suggestion && suggestion === result) {
+          suggestion = null;
+          syncResultState();
+        }
+      },
       planJourney,
       setPicking,
       pickAt,

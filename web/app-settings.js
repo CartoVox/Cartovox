@@ -927,7 +927,61 @@
       'cartovox.ringSystemDefaultView.v1',
     ];
 
+    const OWNS = {
+      appearance: { appearance: ['theme', 'density', 'units', 'language', 'ringworldLoop'] },
+      accessibility: { appearance: ['textScale', 'motion'] },
+      workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
+                               'surface', 'candidateResultsFolded', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
+      performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail', 'gpuMap', 'frameRate', 'panSmoothing'] },
+      // Your defaults (M3). Create's own record is reset by the surface,
+      // through the controls Create owns.
+      defaults: { defaults: Object.keys(DEFAULT_GROUPS) },
+    };
+
+    // Preview only groups touched by this reset. Inspect the very same keys
+    // resetAll removes, never the contents of a draft or a diagnostic log.
+    function resetGroups() {
+      const groups = new Set();
+      const baseline = defaults();
+      const labels = { appearance: 'Appearance', accessibility: 'Accessibility',
+        workspace: 'Workspace & layout', performance: 'Performance', defaults: 'Your defaults' };
+      for (const [name, sections] of Object.entries(OWNS)) {
+        for (const [section, fields] of Object.entries(sections)) {
+          if (fields.some(field => current[section][field] !== baseline[section][field])) {
+            groups.add(labels[name]);
+          }
+        }
+      }
+      if (current.appearance.explanations !== baseline.appearance.explanations) groups.add('Explanations');
+      if (JSON.stringify(current.workspace.customise) !== JSON.stringify(baseline.workspace.customise)) {
+        groups.add('Customise');
+      }
+      if (current.workspace.recentProfiles?.length) groups.add('Workspace & layout');
+      const categories = [
+        [/^customThemes/, 'Custom themes'],
+        [/^localDiagnostics/, 'Optional local diagnostics'],
+        [/^(generation|creation|create|worldBrief|nationBrief|planetProfile|settingsDraft|tectonicIntent|candidateWorkspace|worldCanvas|customBiomes)/, 'Create'],
+        [/^(capabilityTour|untriedTools|tourSeen|toolsShown|focusTour|whatsNew|titleTips|tutorial|desktopWelcome)/, 'Help'],
+        [/^libraryView/, 'Library'],
+        [/^manuscript/, 'Write'],
+        [/^(map|continent|satellite|city|vectorMap|largeMap|polyhedral|hex|worldPlanet|sculpt|submap|region|ringSystem|panSmoothing)/, 'Map'],
+      ];
+      try {
+        for (const key of RESET_KEYS) {
+          if (key === STORAGE_KEY || storage?.getItem(key) == null) continue;
+          const local = key.slice(key.indexOf('.') + 1);
+          groups.add(categories.find(([pattern]) => pattern.test(local))?.[1] || 'Workspace & layout');
+        }
+      } catch (_error) {
+        // Storage can be disabled. Do not present a partial list as complete.
+        return null;
+      }
+      return [...groups];
+    }
+
     const controller = {
+      resetGroups,
+      hasUnsavedChanges: () => Boolean(retry),
       get() { return normalize(current); },
       readProfileCreation: () => profileCreation(doc),
       defaultProfileCreation: () => profileCreation(doc, null, true),
@@ -968,16 +1022,6 @@
          the two shapes line up — an assumption that would have made "Restore
          accessibility defaults" a button that did nothing. */
       resetSection(name) {
-        const OWNS = {
-          appearance: { appearance: ['theme', 'density', 'units', 'language', 'ringworldLoop'] },
-          accessibility: { appearance: ['textScale', 'motion'] },
-          workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
-                                   'surface', 'candidateResultsFolded', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
-          performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail', 'gpuMap', 'frameRate', 'panSmoothing'] },
-          // Your defaults (M3). Create's own record is reset by the surface,
-          // through the controls Create owns.
-          defaults: { defaults: Object.keys(DEFAULT_GROUPS) },
-        };
         const owned = OWNS[name];
         if (!owned) return controller.get();
         const next = normalize(current);
@@ -991,12 +1035,16 @@
         announce(apply());
         return controller.get();
       },
-      resetAll() {
+      resetAll(onFailure) {
+        // Report a partial reset. A deferred removal might erase a new
+        // draft created after this confirmation.
+        let failed = !storage;
         RESET_KEYS.forEach(key => {
-          try { if (storage) storage.removeItem(key); }
-          catch (_error) { /* a reset that cannot persist still applies now */ }
+          try { storage?.removeItem(key); }
+          catch (_error) { failed = true; }
         });
         retry = null;
+        if (failed && typeof onFailure === 'function') onFailure();
         current = defaults();
         announce(apply(), true);
         return controller.get();
@@ -1101,6 +1149,7 @@
     doc.addEventListener('keydown', event => {
       if ((event.metaKey || event.ctrlKey) && event.key === ',') {
         event.preventDefault();
+        if (doc.getElementById('app-settings')?.inert || doc.querySelector('dialog:modal')) return;
         if (proxy.isOpen() || pending) proxy.close(); else proxy.open();
       } else if (event.key === 'Escape' && pending) {
         event.preventDefault(); proxy.close();

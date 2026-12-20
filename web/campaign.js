@@ -858,7 +858,7 @@ async function loadCampaigns(options = {}) {
 
 async function ensureActiveCampaign() {
   if (activeCampaign()) return activeCampaign();
-  await campaignCommand({ action: 'create', name: 'First campaign' });
+  await campaignCommand({ action: 'create', name: t('First campaign') });
   if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
   return activeCampaign();
 }
@@ -1370,12 +1370,43 @@ function renderCampaignStudio() {
   return Helpers.keepFocus(scope, drawCampaignStudio);
 }
 
+// The profile name belongs to the GM, including when the player title is blank.
+function playerTitle(campaign) {
+  return campaign.player_title?.trim() || t('The known world');
+}
+
+function showCampaignAudience(campaign) {
+  const label = document.getElementById('campaign-audience');
+  if (label) {
+    label.hidden = !campaign;
+    label.textContent = state.campaignPlayerMode ? t('Player preview') : t('GM view');
+  }
+  if (!campaign) return;
+  // Counting visible places can involve a fog test for every feature.
+  // Only do it while a sharing menu is actually open.
+  const summaries = document.querySelectorAll?.('.campaign-export-menu[open] .campaign-audience-summary');
+  if (!summaries?.length) return;
+  // A preview must never give away the size of a hidden collection.
+  const places = state.loreMapData?.features || [];
+  const start = campaign.starting_place;
+  const visible = places.filter(place => campaignFeatureIsVisible(place, campaign)).length
+    + (start && !places.some(place => place.id === start.id) && campaignFeatureIsVisible(start, campaign) ? 1 : 0);
+  const fog = globalThis.AtlasCampaignFog;
+  const measure = fog?.measureFor(state.activeWorldData?.summary, state.loreMapData?.planet);
+  const counts = t('Player map · Places {places} · Journeys {tracks} · Notes {notes}', {
+    places: visible, tracks: (campaign.tracks || []).filter(row => row.player_visible).length,
+    notes: (campaign.player_notes || []).filter(row => !fog || fog.visible(campaign.fog, row.lon, row.lat, measure)).length,
+  });
+  for (const summary of summaries) summary.textContent = counts;
+}
+
 function drawCampaignStudio() {
   const el = campaignElements();
   const campaign = activeCampaign();
   drawInvitation();
   renderCampaignTemplates();
   const recoveredDraft = renderCampaignEditor(campaign);
+  showCampaignAudience(campaign);
   el.playerControls?.classList.toggle('hidden', !campaign);
   // Open tabletop links the table it opens to this campaign (tabletop.js).
   const tabletop = document.getElementById('campaign-open-tabletop');
@@ -1404,7 +1435,7 @@ function drawCampaignStudio() {
     document.dispatchEvent(new CustomEvent('atlas:campaign-rendered'));
     return;
   }
-  el.title.textContent = campaign.player_title || campaign.name;
+  el.title.textContent = playerTitle(campaign);
   el.playerSummary.textContent = campaign.player_summary || '';
   // A region world's players see the region's sheet in its own views.
   const region = campaignRegion();
@@ -1544,7 +1575,7 @@ async function downloadPlayerHandout() {
       notice: { title: t('Still building the player handout'),
         detail: t('The page is written from every layer the players can see. It is still being built.') },
     });
-    Helpers.saveBlob(blob, `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player handout')}.html`, { document });
+    Helpers.saveBlob(blob, `${Helpers.safeFilename(playerTitle(campaign))}.html`, { document });
     setCampaignStatus(t('Player handout downloaded: only the places, journeys and regions this campaign shows players.'));
   } catch (error) {
     setCampaignStatus(error.message, true);
@@ -1558,7 +1589,7 @@ async function downloadPlayerHandout() {
    and only a first one, or one after the campaign's player rules changed,
    starts the job. */
 function playerAtlasName(campaign) {
-  return `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player')} — player atlas.pdf`;
+  return `${Helpers.safeFilename(playerTitle(campaign))} — player atlas.pdf`;
 }
 
 function playerAtlasUrl(worldId, campaign, partial = false) {
@@ -1603,7 +1634,7 @@ function followPlayerAtlas(campaign, worldId, jobId) {
   startJob(jobId, {
     kind: 'player_atlas',
     startText: t('Reading what the players know…'),
-    subtitle: `${campaign.player_title || campaign.name} · ${t('player atlas')}`,
+    subtitle: `${playerTitle(campaign)} · ${t('player atlas')}`,
     doneText: t('The player atlas is drawn.'),
     onComplete: data => offerPlayerAtlas(campaign, worldId, data?.outputs?.player_atlas || {}),
   });
@@ -1656,7 +1687,7 @@ async function downloadTokenSheet() {
       notice: { title: t('Still drawing the token sheet'),
         detail: t('Every realm’s arms are drawn at print size. It is still being laid out.') },
     });
-    Helpers.saveBlob(blob, `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player')} — ${every ? 'tokens, every character' : 'tokens'}.pdf`, { document });
+    Helpers.saveBlob(blob, `${Helpers.safeFilename(playerTitle(campaign))} — ${every ? 'tokens, every character' : 'tokens'}.pdf`, { document });
     setCampaignStatus(every
       ? t('Token sheet downloaded with every character, including ones players have not met: keep it off the table.')
       : t('Token sheet downloaded.'));
@@ -1685,7 +1716,7 @@ async function downloadPlayerVault() {
       notice: { title: t('Still writing the player vault'),
         detail: t('Every player-visible article is written into the vault. It is still being packed.') },
     });
-    Helpers.saveBlob(blob, `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player')} — player vault.zip`, { document });
+    Helpers.saveBlob(blob, `${Helpers.safeFilename(playerTitle(campaign))} — player vault.zip`, { document });
     setCampaignStatus(t('Player vault downloaded: the geography, and only the places this campaign shows players, without story material.'));
   } catch (error) {
     setCampaignStatus(error.message, true);
@@ -1707,6 +1738,7 @@ function setCampaignPlayerMode(enabled, options = {}) {
   el.tokenSheetOption?.classList.toggle('hidden', state.campaignPlayerMode);
   el.exitPresent?.classList.toggle('hidden', !state.campaignPlayerMode);
   if (!state.campaignPlayerMode) setCampaignPlayerUnavailable('');
+  showCampaignAudience(activeCampaign());
   renderCampaignMap();
   renderCampaignLinks(activeCampaign());
   document.dispatchEvent(new CustomEvent('atlas:campaign-rendered'));
@@ -2162,23 +2194,63 @@ function openPropsStudio(event) {
   globalThis.AtlasPropsStudio?.open({ document, worldId: state.activeWorldId, kind: 'broadsheet' });
 }
 
+function journeyVisibility(name) {
+  const panel = document.createElement?.('div');
+  if (!panel?.append) return null;
+  panel.id = 'journey-visibility';
+  const scope = document.createElement('strong');
+  const label = document.createElement('label');
+  const share = document.createElement('input');
+  const help = document.createElement('span');
+  share.type = 'checkbox';
+  share.id = 'journey-share';
+  share.setAttribute('aria-describedby', 'journey-share-help');
+  label.append(share, t('Share with players'));
+  help.id = 'journey-share-help';
+  scope.setAttribute('role', 'status');
+  const update = () => {
+    scope.textContent = [share.checked ? t('Player view') : t('GM only'), name].join(' · ');
+    help.textContent = share.checked
+      ? t('Players can see the journey name, route and destination. GM notes stay private.')
+      : t('Only you can see this journey. To share it later, turn on Players under Known journeys.');
+  };
+  share.addEventListener('change', update);
+  update();
+  panel.append(scope, label, help);
+  return {panel, share};
+}
+
 async function saveTravelRouteToCampaign() {
   const worldId = state.activeWorldId;
   const result = state.travelResult;
   if (!result?.route?.coordinates?.length) return;
+  const report = message => {
+    const notice = document.getElementById('travel-result-state');
+    if (notice) { notice.textContent = message; notice.hidden = false; }
+    setCampaignStatus(message, true);
+  };
   try {
-    const campaign = await ensureActiveCampaign();
+    if (!state.campaignData || state.campaignData.map_only
+        || (state.campaignData.worldId && state.campaignData.worldId !== worldId)) {
+      await loadCampaigns();
+      if (worldId !== state.activeWorldId || result !== state.travelResult) return;
+      if (state.campaignData?.worldId !== worldId) throw new Error(t('Could not load campaigns'));
+    }
+    // Cancelling the title prompt must not create an empty campaign.
+    const target = activeCampaign();
+    const visibility = journeyVisibility(target?.name || t('First campaign'));
     const suggested = `${result.start.name} to ${result.end.name}`;
     const title = await requestTextInput({
-      title: t('Save journey to campaign'),
-      description: t('The route becomes an authored overlay. You can adjust its gold handles in Campaign.'),
-      initial: suggested, confirmLabel: t('Save journey'),
+      title: t('Save journey to campaign'), description: t('Journey name'),
+      content: visibility?.panel, initial: suggested, confirmLabel: t('Save journey'),
     });
     if (!title) return;
-    if (state.activeWorldId !== worldId || state.travelResult !== result) {
-      setCampaignStatus(t("The journey changed. Save the current route again."), true);
+    if (state.activeWorldId !== worldId || state.travelResult !== result || activeCampaign()?.id !== target?.id) {
+      report(t('The journey changed. Save the current route again.'));
       return;
     }
+    const campaign = target || await ensureActiveCampaign();
+    if (state.activeWorldId !== worldId || state.travelResult !== result || !campaign) return;
     const weather = state.travelWeatherRoute === result
       ? trackWeatherFromRoute(state.travelWeather) : null;
     // The rolled road (Travel's "Roll the road"), so the session sheet
@@ -2202,7 +2274,7 @@ async function saveTravelRouteToCampaign() {
         days,
         title,
         coordinates: result.route.coordinates,
-        player_visible: true,
+        player_visible: visibility?.share.checked === true,
         source: 'travel_lab',
         notes: `${result.mode_label}, ${result.season_label}, ${result.profile_label || 'balanced'} objective; ${deviceNumber(Math.round(result.distance_km))} km; about ${result.travel_days} days.`
           + (weather ? ` Leaves ${weather.departure_date}; ${weather.verdict} weather, about ${weather.adjusted_days} days.` : ''),
@@ -2211,13 +2283,14 @@ async function saveTravelRouteToCampaign() {
       },
     }, { busy: { control: document.getElementById('travel-save-campaign'), working: t('Saving…') } });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    context.journeySaved?.(result);
     switchTab('campaign');
     setCampaignStatus(weather
       ? t('Journey saved with its weather timeline. Drag its gold handles to revise the presented path.')
       : t('Journey saved. Drag its gold handles to revise the presented path.'));
     const track = (saved?.campaigns || []).find(row => row.id === campaign.id)?.tracks?.at(-1);
     if (days > 0 && track) await arriveOnTrack(track);
-  } catch (error) { setCampaignStatus(error.message, true); }
+  } catch (error) { report(error.message); }
 }
 
 /* The party makes the journey: the campaign's clock moves on by its days,
@@ -2330,6 +2403,7 @@ function setupCampaignStudio() {
     listen(menu, 'toggle', () => {
       if (menu.open) {
         for (const other of exportMenus) if (other !== menu) other.open = false;
+        showCampaignAudience(activeCampaign());
         fitExportMenu(menu);
       }
     });

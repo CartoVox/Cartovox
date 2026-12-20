@@ -250,6 +250,8 @@
   /* --- density ---------------------------------------------------------- */
   /* Two control tiers only: primary controls and the smaller controls that
      live inside panels and sub-menus. */
+  --dialog-control-h: 36px;
+  --compact-target: 32px;
   --control-h:    32px;
   --control-h-sm: 28px;
   --space-1: 4px;
@@ -332,11 +334,16 @@
 /* Compact trims chrome, never content, and never below the 44px touch target
    the plan requires on phone layouts. */
 :root[data-ui-density="compact"] {
+  --dialog-control-h: var(--compact-target);
   --control-h: 32px;
   --control-h-sm: 30px;
   --space-3: 10px;
   --space-4: 14px;
   --space-5: 18px;
+}
+
+@media (pointer: coarse), (max-width: 620px) {
+  :root, :root[data-ui-density="compact"] { --dialog-control-h: 44px; }
 }
 
 /* Reduced motion (the setting, or the system's own preference through the
@@ -982,4 +989,53 @@
   animation: cv-arrive-right var(--dur-2) var(--ease);
 }
 #app .map-dock-popover { animation: cv-arrive-up var(--dur-2) var(--ease); }
+}
+
+@layer overrides {
+  /* Settings, the manual and shared questions can grow with their copy.
+     Map toolbars keep their own measurements. */
+  #app :is(.app-settings, .manual-content, .text-input-content) .btn {
+    height: auto;
+    min-height: var(--dialog-control-h);
+    max-width: 100%;
+    padding-block: var(--space-1);
+    font: 500 var(--text-md)/1.35 var(--sans);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #app :is(.manual-content, .text-input-content) :is(.modal-head, .modal-foot) {
+    flex-shrink: 0;
+    gap: var(--space-2);
+    overflow-wrap: anywhere;
+  }
+  #app :is(.app-settings-head, .manual-content .modal-head, .text-input-content .modal-head)
+    :is(.icon-btn, .close-modal) {
+    flex: none;
+    min-width: var(--dialog-control-h);
+    min-height: var(--dialog-control-h);
+  }
+  #app :is(.app-settings, .manual-content, .text-input-content) :is(button, summary, select, a, input[type="search"]):focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--bg-raised);
+  }
+  #app :is(.manual-content, .text-input-content) .modal-body {
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+  /* Offset destinations, not the sticky field itself. Scroll padding on
+     the pane moved the reader back a line when the field took focus. */
+  #app .manual-body > :not(.manual-find),
+  #app .manual-body :is(.manual-section, article, li, button, summary, a) {
+    scroll-margin-block-start: calc(var(--dialog-control-h) + 2 * var(--space-3) + var(--space-2));
+  }
+  #app .manual-find input { min-height: var(--dialog-control-h); min-width: 0; font-size: var(--text-md); }
+  #app .manual-find::before { top: calc(var(--space-3) + var(--dialog-control-h) / 2 - 7px); }
+  #app .manual-body .btn-row { flex-wrap: wrap; }
+  #app .manual-body :is(summary, .manual-chapter-note) { font-size: var(--text-md); }
+  #app .manual-body summary { min-height: var(--dialog-control-h); }
+  #app .manual-body :is(.manual-chapter-title, .manual-chapter-note, p) { overflow-wrap: anywhere; }
+  #app .text-input-body { grid-template-columns: minmax(0, 1fr); }
+  #app #text-input-description { font-size: var(--text-lg); line-height: 1.5; }
+  #app .tour-why-try .text-btn { min-height: var(--dialog-control-h); padding-inline: var(--space-1); }
 }

@@ -126,6 +126,7 @@
       const listeners = [];
       let initialized = false;
       let notice = '';
+      let pausedDraft = null;
       // The saved measurements' markup, kept while only the draft's pointer
       // moves, and the list's, kept until something in it changes.
       let savedLayers = null;
@@ -171,6 +172,7 @@
         listen(doc, 'cartovox:projection-changed', handleLensChange);
         listen(doc, 'cartovox:map-turned', handleLensChange);
         listen(doc, 'cartovox:map-moved', handleMapMoved);
+        listen(doc.defaultView, 'atlas:interface-language-changed', renderPausedDraft);
         return controller;
       }
 
@@ -182,6 +184,7 @@
             entry.type, entry.handler, entry.options);
         }
         if (state.mapMeasureEnabled) setEnabled(false);
+        if (pausedDraft) setPausedDraft(null);
         projectStore?.dispose();
       }
 
@@ -192,6 +195,7 @@
       function ensureWorld() {
         const worldId = state.activeWorldId || null;
         if (state.mapMeasurementsWorldId === worldId) return;
+        if (pausedDraft) setPausedDraft(null);
         state.mapMeasurementsWorldId = worldId;
         state.mapMeasureSelectedId = null;
         tools?.clear();
@@ -920,7 +924,25 @@
         state.mapMeasureDraftMeta = null;
       }
 
-      function setEnabled(enabled) {
+      // Back leaves an unfinished route in memory on this sheet only.
+      // Keep it out of both the live pointer state and the saved list.
+      function setPausedDraft(draft) {
+        if (draft === pausedDraft) return;
+        pausedDraft = draft;
+        renderPausedDraft();
+      }
+
+      function renderPausedDraft() {
+        const strip = doc.querySelector?.('.map-measure-paused');
+        if (!strip) return;
+        strip.hidden = !pausedDraft;
+        if (!pausedDraft) return;
+        const count = pausedDraft.points.length;
+        strip.querySelector('[data-paused-count]').textContent =
+          t(count === 1 ? '{count} point' : '{count} points', { count });
+      }
+
+      function setEnabled(enabled, { pause = false } = {}) {
         const next = Boolean(
           enabled && state.activeWorldId && activePlanetRadiusKm());
         if (next && state.regionLensArmed) {
@@ -936,7 +958,19 @@
         // The draft is the only thing putting the tool away discards; saved
         // measurements stay with their world for the next time it is open.
         if (!next || !state.mapMeasureEnabled) {
+          const resume = next && pausedDraft?.world === state.activeWorldId ? pausedDraft : null;
+          // Other tools also release Measure while arming. A second release
+          // must not erase the draft that the first one just put aside.
+          if (next || state.mapMeasureEnabled) {
+            setPausedDraft(pause && !next && state.mapMeasurePoints?.length
+              ? { world: state.activeWorldId, points: state.mapMeasurePoints, meta: state.mapMeasureDraftMeta }
+              : null);
+          }
           resetDraft();
+          if (resume) {
+            state.mapMeasurePoints = resume.points;
+            state.mapMeasureDraftMeta = resume.meta;
+          }
           state.mapMeasureSelectedId = null;
           state.mapMeasureReopenable = null;
           state.mapMeasureSightArmed = false;
@@ -945,7 +979,7 @@
         state.mapMeasureEnabled = next;
         if (next && !currentMapCanMeasure()) context.selectMapView?.('relief');
         if (elements.mapMouseCoords) {
-          elements.mapMouseCoords.textContent = next
+          elements.mapMouseCoords.textContent = next && !state.mapMeasurePoints?.length
             ? t('Click the map to set the measurement start')
             : defaultMapMouseHint();
         }
@@ -1026,7 +1060,13 @@
         const button = event.target?.closest?.('button');
         if (!button) return;
         if (button.id === 'btn-map-measure') handleToggle();
-        else if (button.id === 'btn-measure-undo') undoLastPoint();
+        else if (button.dataset?.measureDraft === 'resume' && pausedDraft) {
+          setEnabled(true);
+          elements.btnMeasureUndo?.focus?.({ preventScroll: true });
+        } else if (button.dataset?.measureDraft === 'discard') {
+          setPausedDraft(null);
+          doc.querySelector?.('#map-tools-menu > summary')?.focus?.({ preventScroll: true });
+        } else if (button.id === 'btn-measure-undo') undoLastPoint();
         else if (button.id === 'btn-measure-clear') clearPoints();
         else if (button.id === 'btn-measure-close') closeShape();
         else if (button.id === 'btn-measure-finish') finishPath();
@@ -1140,8 +1180,9 @@
       }
 
       function handleKeydown(event) {
-        if (!state.mapMeasureEnabled) return;
+        if (!state.mapMeasureEnabled || event.defaultPrevented) return;
         if (doc.querySelector?.('.modal-overlay:not(.hidden)')) return;
+        if (event.target?.closest?.('.map-panel-menu, .map-panel-grip, .map-panel-resize')) return;
         if (event.key === 'Enter') {
           if (!typingTarget(event)) finishPath();
           return;

@@ -785,7 +785,7 @@
         title.move(direction);
       }
       edge('open', button(0) || button(9), () => title.activate());
-      edge('back', button(1), () => title.library());
+      edge('back', button(1), () => title.back());
       polling = win.requestAnimationFrame(poll);
     }
     const listen = () => { if (!polling) polling = win.requestAnimationFrame(poll); };

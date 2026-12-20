@@ -168,6 +168,8 @@ def test_every_tool_says_what_it_operates_on():
     assert kinds.pop("climate-lab-panel") == "world"
     # Regions of your own save at once and change what the world's regions are (1.0).
     assert kinds.pop("regions-panel") == "world"
+    # Applying the slope detail curve rebuilds the saved world map.
+    assert kinds.pop("slope-detail-panel") == "world"
     assert set(kinds.values()) == {"view"}
     # A view says nothing: that it changes nothing is plain (cut pass).
     assert result["names"] == {"world": "Edits the world",
@@ -218,7 +220,8 @@ def test_every_tool_says_what_it_operates_on():
     # UF21 merged the old Climate tile into the Climate Lab's one place.
     # 1.2 adds Ruined home to Simulation.
     assert "btn-ruin-home" in result["grouped"]
-    assert len(set(result["grouped"])) == result["tools"] == 33
+    assert "btn-slope-detail" in result["grouped"]
+    assert len(set(result["grouped"])) == result["tools"] == 34
     # Closer maps after Inspect and Artwork after Viewing, so the three
     # columns hold ten tiles each (owner, 27 Nov).
     assert result["groups"] == ["Inspect", "Closer maps", "Viewing", "Artwork",

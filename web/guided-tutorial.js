@@ -84,7 +84,10 @@
           title: 'Describe a world',
           text: 'In Create, write a sentence or two about the world you want under Your world in a few sentences. Three words are enough to start.',
           tab: 'explorer',
-          targets: ['#brief-thesis', '#create-start-choices'],
+          targets: probe => probe.createAsking?.() === 'path'
+            ? ['#create-start-choices [data-route-choice="generate"]'] : ['#brief-thesis', '#create-start-choices'],
+          waiting: probe => probe.createAsking?.() === 'path' ? 'Choose Generate a world.'
+            : probe.createAsking?.() === 'purpose' ? 'Choose a starting setup for this world.' : '',
           begin: probe => ({ text: probe.value('#brief-thesis') }),
           done: (probe, memory) => {
             const text = probe.value('#brief-thesis');
@@ -94,7 +97,7 @@
         {
           id: 'candidate',
           title: 'Pick a candidate',
-          text: 'Choose Search candidates. When the worlds come back, click the one you like and choose Continue.',
+          text: 'Choose Find matching worlds. Pick a map, then choose Next to review it before building.',
           tab: 'explorer',
           /* Search candidates waits on the chooser beside the brief, which
              this card used to sit over while asking for a search that could
@@ -112,15 +115,15 @@
           done: probe => probe.createView() === 'build',
           waiting: probe => {
             const asking = probe.createAsking();
-            if (asking === 'path') return 'First choose Generate a world on the right.';
-            if (asking === 'purpose') return 'Then choose what this world is for, or Skip.';
+            if (asking === 'path') return 'Choose Generate a world.';
+            if (asking === 'purpose') return 'Choose a starting setup for this world.';
             return probe.state()?.isScanning ? 'Finding candidates…' : '';
           },
         },
         {
           id: 'sketch',
           title: 'Build a Sketch world',
-          text: 'Under What to make, choose Sketch world, then Create Sketch world. A Sketch takes about 15 seconds.',
+          text: 'Choose Sketch world, then Create Sketch world. A Sketch takes about 15 seconds.',
           tab: 'explorer',
           targets: probe => (probe.checked('#create-make-sketch')
             ? ['#btn-generate-full'] : ['#create-make-sketch', '#create-make']),
@@ -414,7 +417,7 @@
        says what it is for in a sentence. Next goes on and Skip leaves it.
        No step is ever done by itself, and the place is not kept: started
        again, it starts from its first step. Every step works on the world
-       that is open; with none, it says so and offers the example world. */
+       that is open. If none is open, the tour says so. */
     const NEVER = () => false;
 
     const FOCUS_NOVELIST = Object.freeze({
@@ -878,7 +881,7 @@
         if (!current) return [];
         if (current.needsWorld && !hasWorld()) {
           return ['#btn-dock-open', '#archive-grid [data-ui-action="open-world"]',
-                  '#archive-grid [data-example-world-action]'];
+                  '#archive-grid [data-open-workspace="discover"]'];
         }
         const rows = typeof current.targets === 'function' ? current.targets(probe) : current.targets;
         return Array.isArray(rows) ? rows : [];
@@ -1055,7 +1058,7 @@
             { number: index + 1, count: tutorial.steps.length }));
           setText('guided-tutorial-title', t(current.title));
           setText('guided-tutorial-text', needsWorld
-            ? t('This step shows a place in a world. Build the example world, or open one of yours from the Library, and the tour goes on there.')
+            ? t('Open a world from the Library or choose one in Discover to continue.')
             : t(current.text));
           setText('guided-tutorial-status', '');
         } else {
@@ -1080,24 +1083,14 @@
         const show = node('guided-tutorial-show');
         if (show) show.textContent = tour && needsWorld ? t('Go to my worlds') : t('Show me');
         // With no worlds saved there is nothing to go to: the card offers
-        // Build the example world instead, as the one way on.
+        // Discover instead.
         const nowhere = tour && needsWorld && !probe.worldIds().length;
         show?.classList.toggle('hidden', finished || (tour && !needsWorld) || nowhere);
         node('guided-tutorial-skip')?.classList.toggle('hidden', finished || tour);
         node('guided-tutorial-next')?.classList.toggle('hidden', finished || !tour);
         node('guided-tutorial-end')?.classList.toggle('hidden', finished || !tour);
         node('guided-tutorial-done')?.classList.toggle('hidden', !finished);
-        const example = node('guided-tutorial-example');
-        const offerExample = tour && needsWorld;
-        if (example && offerExample && example.classList.contains('hidden')) {
-          // example-world.js says what this button does now (build or open).
-          example.classList.remove('hidden');
-          if (typeof win.CustomEvent === 'function') {
-            doc.dispatchEvent?.(new win.CustomEvent('cartovox:example-world-mount'));
-          }
-        } else if (example && !offerExample) {
-          example.classList.add('hidden');
-        }
+        node('guided-tutorial-example')?.classList.toggle('hidden', !(tour && needsWorld));
         setText('guided-tutorial-note', t(tour
           ? 'About a minute. Close or skip at any time; Help and the command palette start it again.'
           : 'Close at any time. Help and the command palette resume where you left off.'));

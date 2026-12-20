@@ -27,6 +27,7 @@
           document,
           annotations: window.AtlasMapAnnotations,
           state,
+          journeySaved: result => services.travelDomain.acceptJourney(result),
           fetch: (...args) => window.fetch(...args),
           storage: localStorage,
           dateStamp: value => Formatting.dateStamp(value),

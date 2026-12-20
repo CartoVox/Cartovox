@@ -83,6 +83,7 @@ def test_import_confirms_before_applying_and_remembers_only_allowed_settings(atl
     atlas_page.failures.ignore_navigation_aborts = True
     launch(atlas_page, reduced=True)
     atlas_page.failures.ignore_navigation_aborts = False
+    page.locator('[data-title-action="settings"]').click()
     page.locator("#title-profiles summary").click()
     expect(page.locator('#title-profiles [data-profile-choice="recent:0"]')).to_have_text("Reading desk")
     expect(page.locator('#title-profiles [data-profile-choice="starter:lightweight"]')).to_be_visible()

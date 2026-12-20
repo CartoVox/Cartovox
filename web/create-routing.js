@@ -39,6 +39,10 @@
       let initialized = false;
       let loadVersion = 0;
       let loadTimer = null;
+      // Revisiting Start is reversible. Keep the exact active surface until
+      // the user commits to a different route, including manual settings.
+      let draft = null;
+      let revision = 0;
 
       // Node tests have no window; the task simply runs there.
       const trackWork = (task, options) => Helpers.trackWork(task, options);
@@ -116,7 +120,11 @@
         elements.tab.dataset.createRouteState = surface.mode;
         elements.tab.dataset.createPath = surface.pathId;
         elements.tab.dataset.createPurpose = surface.purposeId;
-        if (!surface.asking) delete elements.tab.dataset.createAskingPath;
+        if (!surface.asking) {
+          delete elements.tab.dataset.createAskingPath;
+          // A direct jump to a control can bypass the picker's own Back button.
+          if (elements.start?.classList?.contains?.('showing-earth')) node('create-start-earth')?.click();
+        }
         elements.tab.dataset.createShowToolbar = String(
           !!flags.show_generation_toolbar);
         elements.tab.dataset.createShowFoundry = String(
@@ -203,7 +211,7 @@
             if (restoration.action === 'skip') {
               renderSkippedRoute();
             } else if (restoration.action === 'resolve') {
-              await applyCreateRoute({ silent: true, isCurrent: current });
+              await applyCreateRoute({ silent: true, isCurrent: current, keepSettings: route.purpose === null });
             } else {
               renderCreateRoute();
             }
@@ -249,36 +257,57 @@
         elements.start.classList.remove('hidden');
         elements.route?.classList.add('hidden');
         if (elements.eyebrow) elements.eyebrow.textContent = question.eyebrow;
+        elements.question.removeAttribute?.('data-i18n');
+        elements.eyebrow?.removeAttribute?.('data-i18n');
         elements.question.textContent = question.question;
         elements.note.textContent = question.note;
+        const resume = node('create-start-resume');
+        if (resume) resume.hidden = !draft;
+        const skip = elements.skip;
+        skip.removeAttribute?.('data-i18n');
+        skip.textContent = question.backVisible ? t('Use standard settings') : t('Skip — I know what I want');
         elements.back.classList.toggle('hidden', !question.backVisible);
         // The path already chosen while its purpose is asked, so the strip
         // can show that route as the one being set up.
         elements.tab.dataset.createAskingPath = question.backVisible
           ? String(route.path || '') : '';
-        // Four ways in are four cards; five purposes are a list, which has
-        // no orphaned fifth card on a row of its own.
         elements.tab.dataset.createQuestion = elements.start.dataset.createQuestion = question.backVisible
           ? 'purpose' : 'path';
         // Marked, so a language chosen after they are drawn says them too.
         // The ways in follow the list Create's strip is drawn from.
         const rows = question.backVisible ? question.rows : startCards(question.rows);
-        const cards = rows.map(row => {
+        const cards = rows.map((row, index) => {
+          const other = !question.backVisible && index >= 4;
+          const heading = other && index === 4
+            ? `<h3 class="eyebrow">${escapeHtml(t('World shapes & other starts'))}</h3>` : '';
+          const name = other ? ({flat: 'Flat world', deep_time: 'Deep Time'})[row.id] || row.name : row.name;
           const door = row.door
             ? `data-route-door="${escapeHtml(row.id)}" ${row.depth ? `data-depth="${escapeHtml(row.depth)}"` : ''}`
             : `data-route-choice="${escapeHtml(row.id)}"`;
           return `
-          <button type="button" class="create-choice" data-tip="${escapeHtml(t(row.summary))}" ${door}>
-            <strong data-i18n="${escapeHtml(row.name)}">${escapeHtml(t(row.name))}</strong>
+          ${heading}<button type="button" class="create-choice" ${other ? 'data-other-start' : ''} data-tip="${escapeHtml(t(row.summary))}" ${door}>
+            <strong data-i18n="${escapeHtml(name)}">${escapeHtml(t(name))}</strong>
             <span data-i18n="${escapeHtml(row.summary)}">${escapeHtml(t(row.summary))}</span>
             ${row.detail ? `<em data-i18n="${escapeHtml(row.detail)}">${escapeHtml(t(row.detail))}</em>` : ''}
           </button>`;
         });
         elements.choices.innerHTML = cards.join('');
+        if (question.backVisible) {
+          skip.insertAdjacentHTML?.('afterbegin', '<svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>');
+          elements.choices.append?.(skip);
+        } else {
+          node('create-start-earth')?.before(skip);
+        }
+        elements.start.scrollTop = 0;
+        if (elements.tab.classList?.contains('active')) {
+          elements.tab.scrollTop = 0;
+          elements.question.focus?.({ preventScroll: true });
+        }
       }
 
       async function applyCreateRoute(options = {}) {
         const elements = createRouteElements();
+        const request = ++revision;
         const params = new URLSearchParams({
           path: route.path || '',
           purpose: route.purpose || '',
@@ -290,7 +319,7 @@
         } catch (_error) {
           resolved = null;
         }
-        if (options.isCurrent && !options.isCurrent()) return null;
+        if (request !== revision || (options.isCurrent && !options.isCurrent())) return null;
         if (!resolved) {
           if (options.silent) {
             elements.start?.classList.add('hidden');
@@ -303,16 +332,19 @@
           return null;
         }
 
-        saveRoute({ path: route.path, purpose: route.purpose });
+        if (options.keepSettings) {
+          resolved = { ...resolved, purpose: { id: '', name: 'Set up by hand' },
+            explanation: [t('Nothing has been set for you: check the gear and Advanced settings.')] };
+        }
         const controls = workflow.resolvedControls(
           resolved, { silent: options.silent });
         const atlasToggle = node('header-atlas');
-        if (atlasToggle && atlasToggle.checked !== controls.atlas) {
+        if (!options.keepSettings && atlasToggle && atlasToggle.checked !== controls.atlas) {
           atlasToggle.checked = controls.atlas;
           atlasToggle.dispatchEvent(new EventClass(
             'change', { bubbles: true }));
         }
-        if (!options.silent) {
+        if (!options.silent && !options.keepSettings) {
           const tierRadio = doc?.querySelector?.(
             `input[name="header-tier"][value="${controls.tier}"]`);
           if (tierRadio && !tierRadio.checked) {
@@ -322,11 +354,13 @@
           }
         }
         context.syncGenerationAction?.();
-        if (Object.keys(resolved.overrides || {}).length) {
+        if (!options.keepSettings && Object.keys(resolved.overrides || {}).length) {
           await context.loadSettingsSchema?.({ values: resolved.overrides });
         }
 
-        if (options.isCurrent && !options.isCurrent()) return null;
+        if (request !== revision || (options.isCurrent && !options.isCurrent())) return null;
+        draft = null;
+        saveRoute({ path: route.path, purpose: route.purpose });
         elements.start?.classList.add('hidden');
         elements.route?.classList.remove('hidden');
         setCreateRouteSurface('resolved', resolved);
@@ -347,6 +381,7 @@
           const next = resolved.next_action;
           defer(() => {
             // A shell that hosts the next action on this sheet keeps it here.
+            if (request !== revision) return;
             if (context.claimCreateNextAction?.(next, resolved) === true) return;
             context.switchTab?.(next.tab);
             context.revealControl?.(next.element);
@@ -365,6 +400,7 @@
       /* The route's title is live text, not a data-i18n node: say it again
          in the language the author just switched to (it stayed English). */
       function resayRoute() {
+        if (route.surfaceMode === 'asking') { renderCreateRoute(); return; }
         const title = createRouteElements().title;
         if (!title) return;
         if (route.surfaceMode === 'resolved' && route.resolved?.path) {
@@ -387,10 +423,32 @@
         context.renderCreateContractInputs?.();
       }
 
-      function openCreateRouteChooser() {
-        saveRoute(null);
-        Object.assign(route, workflow.changeRoute(route));
+      function openCreateRouteChooser(path = '') {
+        if (!route.catalog) return false;
+        revision++;
+        if (['manual', 'resolved'].includes(route.surfaceMode)) {
+          draft = { path: route.path, purpose: route.purpose, stage: route.stage,
+            mode: route.surfaceMode, resolved: route.resolved };
+        }
+        Object.assign(route, path ? { path, purpose: null, stage: 'purpose' } : workflow.changeRoute(route));
         renderCreateRoute();
+        return true;
+      }
+
+      function resumeDraft() {
+        if (!draft) return false;
+        const { mode, resolved, ...saved } = draft;
+        revision++;
+        draft = null;
+        Object.assign(route, saved);
+        const elements = createRouteElements();
+        elements.start.classList.add('hidden');
+        elements.route?.classList.remove('hidden');
+        setCreateRouteSurface(mode, resolved);
+        resayRoute();
+        context.renderCreateContractInputs?.();
+        elements.change?.focus?.();
+        return true;
       }
 
       function openSearchPurpose() {
@@ -403,6 +461,8 @@
       }
 
       function skipCreateRoute() {
+        revision++;
+        draft = null;
         Object.assign(route, workflow.skipRoute());
         saveRoute({ path: route.path, purpose: route.purpose });
         renderSkippedRoute();
@@ -412,7 +472,7 @@
       /* Answer the route's current question from elsewhere in the desk.
          Only a question still being asked is answered: a resolved or
          skipped route is the author's, and a card click never resets it. */
-      async function chooseRoute(choice) {
+      async function chooseRoute(choice, button = null) {
         if (!choice || route.surfaceMode !== 'asking') return false;
         const transition = workflow.chooseRoute(
           route, String(choice), { purpose: readSavedRoute()?.purpose });
@@ -421,8 +481,16 @@
           renderCreateRoute();
           return true;
         }
-        await applyCreateRoute();
-        return true;
+        const apply = async () => {
+          if (route.path === 'generate' && state.terrainImportUpload
+              && !await context.leaveImportDraft?.()) return null;
+          return applyCreateRoute();
+        };
+        const result = button ? await trackWork(apply, {control: button, notice: false}) : await apply();
+        // A failed one-click path still shows the path question.
+        if (!result && route.surfaceMode === 'asking'
+            && node('create-start')?.dataset.createQuestion === 'path') route.stage = 'path';
+        return Boolean(result);
       }
 
       function setupCreateRoute() {
@@ -449,24 +517,43 @@
           }
           const button = event.target.closest?.('[data-route-choice]');
           if (!button) return;
-          const transition = workflow.chooseRoute(
-            route, button.dataset.routeChoice, { purpose: readSavedRoute()?.purpose });
-          Object.assign(route, transition.state);
-          if (!transition.resolve) {
-            renderCreateRoute();
-            return;
-          }
-          // The last answer asks the server to resolve the route before the
-          // sheet changes; the choice pressed spins meanwhile.
-          await trackWork(() => applyCreateRoute(), { control: button, notice: false });
+          await chooseRoute(button.dataset.routeChoice, button);
         });
         listen(elements.back, 'click', () => {
+          revision++;
           Object.assign(route, workflow.backRoute(route));
           renderCreateRoute();
         });
         listen(context.window, 'atlas:interface-language-changed', resayRoute);
-        listen(elements.skip, 'click', skipCreateRoute);
-        listen(elements.change, 'click', openCreateRouteChooser);
+        const workspace = () => globalThis.AtlasCreateWorkspaceController;
+        const start = () => openCreateRouteChooser();
+        const manual = async () => {
+          if (state.terrainImportUpload && !await context.leaveImportDraft?.()) return;
+          skipCreateRoute();
+          return workspace()?.startAtFirstStep?.({ section: 'story' });
+        };
+        listen(elements.skip, 'click', () => {
+          // Skipping the purpose must not turn an import or a drawing into Generate.
+          if (route.stage === 'purpose' && route.path !== 'generate') {
+            // A blank purpose requests the path's mechanics without recording
+            // the server's fallback campaign as the author's choice.
+            route.purpose = null;
+            return trackWork(() => applyCreateRoute({ keepSettings: true }), {control: elements.skip, notice: false});
+          }
+          return manual();
+        });
+        listen(node('create-start-resume'), 'click', resumeDraft);
+        listen(node('create-step-start'), 'click', start);
+        listen(node('create-change-purpose'), 'click', () => openCreateRouteChooser('generate'));
+        listen(elements.change, 'click', start);
+        listen(elements.tab, 'keydown', event => {
+          if (event.key !== 'Escape' || event.defaultPrevented || route.surfaceMode !== 'asking'
+              || !elements.start.contains(event.target)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (route.stage === 'purpose') elements.back.click();
+          else if (!resumeDraft()) elements.start.querySelector('[data-open-start-screen]')?.click();
+        });
         listen(elements.tab, 'click', event => {
           if (route.surfaceMode === 'asking' && event.target.closest?.('li[data-create-step] > button')) {
             skipCreateRoute();
@@ -489,6 +576,7 @@
       }
 
       function dispose() {
+        revision++;
         removeListeners.splice(0).forEach(remove => remove());
         loadVersion += 1;
         pendingTimers.forEach(timer => cancel(timer));
@@ -514,6 +602,7 @@
         renderSkippedRoute,
         resayRoute,
         openCreateRouteChooser,
+        resumeDraft,
         openSearchPurpose,
         skipCreateRoute,
         setupCreateRoute,

@@ -557,6 +557,12 @@
       if (!status) return;
       status.textContent = saveStatusLabel(view.status, view.statusDetail, { draftKept: view.draftKept });
       status.dataset.state = view.status;
+      const book = store.currentBook();
+      if (book && view.chapter) {
+        const scope = [book.title || book.id, view.chapter.title || view.chapter.chapter].filter(Boolean).join(' · ');
+        status.setAttribute?.('data-tip', [scope, status.textContent].filter(Boolean).join(' · '));
+        status.setAttribute?.('aria-label', [scope, status.textContent].filter(Boolean).join(' · '));
+      }
       const save_ = el(ids.save);
       if (save_) save_.disabled = !store.isDirty() || view.saving || Boolean(view.conflict);
     }
@@ -776,7 +782,14 @@
     }
 
     function render() {
-      document.getElementById?.('manuscript-source-return')?.classList?.toggle('hidden', !view.returnSource);
+      const back = document.getElementById?.('manuscript-source-return');
+      if (back) {
+        const source = view.returnSource?.tab;
+        const destination = {travel: t('Travel'), chronicle: t('Chronicle'), studio: t('Map'),
+          'region-project': t('Working map'), dossier: t('Compendium')}[source];
+        back.classList?.toggle('hidden', !view.returnSource);
+        back.textContent = destination ? t('Back to {name}', {name: destination}) : t('Return to source view');
+      }
       binder.renderBooks();
       binder.renderChapters();
       renderEditor();

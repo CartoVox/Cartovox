@@ -90,6 +90,17 @@ def label_of(page, selector):
     return page.eval_on_selector(selector, "node => node.getAttribute('aria-label')")
 
 
+def test_update_notes_are_a_dialog_description_only_and_controls_keep_their_help(page):
+    assert page.evaluate("""() => {
+      const panel = document.createElement('div');
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-describedby', 'notes');
+      panel.innerHTML = '<p id="notes">Changes in this version</p><button data-tip="Keep reading">More</button>';
+      document.body.appendChild(panel);
+      return [...panel.children].map(node => AtlasUiHints.instance.explanationFor(node));
+    }""") == ['', 'Keep reading']
+
+
 def test_new_candidate_explains_itself_before_the_mutation_observer_runs(page):
     # Insert and read in one browser task, as soon as a workshop renders its cards.
     readings = page.evaluate("""() => {

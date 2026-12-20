@@ -341,6 +341,36 @@ def test_finish_keeps_the_route_on_the_map_and_starts_a_new_one():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_paused_points_are_for_this_world_only_and_discard_leaves_saved_routes_alone():
+    result = _run(GEOMETRY + """
+      const storage=memoryStorage();
+      const state={...baseState,mapMeasureEnabled:true};
+      const controller=make(state,{storage});
+      const point=lon=>controller.addPoint({lat:0,lon});
+      point(1); point(3); controller.finishPath();
+      point(10); point(20);
+      controller.setEnabled(false,{pause:true});
+      point(30);
+      const disabled=state.mapMeasurePoints.length;
+      controller.setEnabled(true);
+      const resumed=state.mapMeasurePoints.map(p=>p.lon);
+      controller.setEnabled(false,{pause:true});
+      click('',{measureDraft:'discard'});
+      controller.setEnabled(true);
+      const discarded=state.mapMeasurePoints.length;
+      const savedCount=controller.measurements().length;
+      point(50);
+      controller.setEnabled(false,{pause:true});
+      state.activeWorldId='world-b';
+      controller.setEnabled(true);
+      process.stdout.write(JSON.stringify({disabled,resumed,discarded,saved:savedCount,
+        otherWorld:state.mapMeasurePoints.length}));
+    """)
+    assert result == {"disabled": 0, "resumed": [10, 20], "discarded": 0,
+                      "saved": 1, "otherWorld": 0}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_an_unfinished_route_is_never_saved():
     result = _run(GEOMETRY + """
       const storage=memoryStorage();

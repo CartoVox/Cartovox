@@ -110,12 +110,19 @@
           document, state, manuscript:services.manuscriptDomain, fetch:(...args) => window.fetch(...args), escapeHtml: actions.escapeHtml,
           captureSource:() => ({worldId:state.activeWorldId,
             tab:document.querySelector('.tab-view.active')?.id.replace(/^tab-/, '') || 'studio',
+            journey:document.getElementById('tab-travel')?.classList.contains('active')
+              ? services.travelDomain.journeyBookmark() : null,
             layer:state.activeLayer, zoom:state.mapZoom, pan:{...state.mapPan},
             regionId:state.regionalProjectData?.active_id || null,
             childView:services.regionalProjectsDomain.active()?.view || 'relief',
             childScroll:{left:document.getElementById('region-project-map')?.scrollLeft || 0,
                          top:document.getElementById('region-project-map')?.scrollTop || 0}}),
-          openManuscript:() => actions.switchTab('manuscript'),
+          openManuscript:() => {
+            if (document.getElementById('tab-travel')?.classList.contains('active')) {
+              services.travelDomain.acceptJourney(state.travelResult);
+            }
+            actions.switchTab('manuscript');
+          },
           returnToSource:async source => {
             try {
               const response = await fetch(`/api/worlds/${encodeURIComponent(source.worldId)}`);
@@ -129,6 +136,18 @@
                 if (opened && state.activeWorldId === source.worldId) await actions.switchTab('chronicle');
                 return opened;
               }
+              if (source.tab === 'travel') {
+                // Suppress the automatic example route after a reload.
+                if (source.journey && !state.travelResult) {
+                  state.travelInclude = [source.journey.from, source.journey.to];
+                }
+                await actions.switchTab('travel');
+                if (state.activeWorldId !== source.worldId || !document.getElementById('tab-travel')?.classList.contains('active')) return false;
+                if (source.journey && !await services.travelDomain.resumeJourney(source.journey)) {
+                  throw new Error(t('Could not solve that journey'));
+                }
+                return true;
+              }
               if (source.tab === 'region-project') {
                 await services.regionalProjectsDomain.load({force:true});
                 if (!state.regionalProjectData?.projects.some(row => row.id === source.regionId)) throw new Error(t('The source working map is unavailable. Its reference is kept; no other working map was selected.'));
@@ -137,7 +156,7 @@
                 if (source.childView && state.regionalProjectData.views.some(row => row.id === source.childView)) project.view = source.childView;
                 services.regionalProjectsDomain.render();
               }
-              actions.switchTab(['studio','region-project','travel','lore','gazetteer'].includes(source.tab) ? source.tab : 'studio');
+              actions.switchTab(['studio','region-project','dossier','lore','gazetteer'].includes(source.tab) ? source.tab : 'studio');
               if (source.layer && state.mapCatalog?.some(row => row.id === source.layer)) actions.selectMapView(source.layer);
               state.mapZoom = Math.max(1, Math.min(16, Number(source.zoom) || 1));
               state.mapPan = {x:Number(source.pan?.x) || 0, y:Number(source.pan?.y) || 0};
