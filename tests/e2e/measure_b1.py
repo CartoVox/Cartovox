@@ -48,14 +48,20 @@ def test_open_and_pan(atlas_page, pixel_ratio):
     assert mode in ('auto', 'on', 'off')
     page.evaluate('(gpuMap)=>atlasAppSettings.set({workspace:{gpuMap}})', mode)
     page.evaluate('performance.clearResourceTimings();performance.setResourceTimingBufferSize(2000)')
+    page.evaluate('performance.mark("b1-open")')
     before = _server()
     start = time.perf_counter()
     atlas_page.open_fixture_world(map_timeout=120_000)
     page.wait_for_function(READY, timeout=120_000)
     opened = time.perf_counter()
     stats = page.evaluate("""() => {
-      const tiles=performance.getEntriesByType('resource').filter(e=>e.name.includes('/map-tile?'));
+      const entries=performance.getEntriesByType('resource');
+      const start=performance.getEntriesByName('b1-open').at(-1).startTime;
+      const tiles=entries.filter(e=>e.name.includes('/map-tile?'));
+      const preview=entries.find(e=>e.name===document.querySelector('#active-map-img').currentSrc);
+      const timing=e=>e && [Math.round(e.startTime-start),Math.round(e.duration),e.encodedBodySize];
       return {requests:tiles.length, bytes:tiles.reduce((n,t)=>n+t.encodedBodySize,0),
+        firstTile:timing(tiles[0]), preview:timing(preview), renderer:AtlasMapGpu.active(),
         sample:document.querySelector('.map-gpu-ground')?.dataset.sampleMs, grid:state.mapViewportDrawing};
     }""")
     print('OPEN', mode, opened - start, stats, _server() - before, flush=True)

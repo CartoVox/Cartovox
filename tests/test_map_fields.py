@@ -219,3 +219,32 @@ def test_filtered_map_projects_its_graticule_without_rivers(world, projection):
     picture = map_tiles.render_tile(str(world), "biomes", 0, 0, 0, geography=True, **opts)
     lines = [p for p in json.loads(picture.read_bytes())["paths"] if p["kind"] == "graticule"]
     assert lines and json.loads(ink.read_bytes())["paths"] == lines
+
+
+def test_available_properties_keep_separate_legends_and_validity(tmp_path):
+    from tests.professionalization_world import build_professionalization_world
+    from world import map_field_themes, map_tile_views
+    from world.upsample import SCALED_VIEW_REGISTRY
+
+    world = str(build_professionalization_world(tmp_path))
+    for view in sorted(map_field_themes.VIEWS):
+        if not map_tiles.capability("test", world, view):
+            continue
+        choices = SCALED_VIEW_REGISTRY.get(view, {}).get("variants") or [{}]
+        paths = set()
+        for choice in choices:
+            path = map_fields.render(world, "fields", view, 0, 0, 0, variant=choice.get("key"))
+            assert path and path not in paths, (view, choice)
+            paths.add(path)
+            meta, samples = decode(path.read_bytes())
+            assert len(samples) == 14
+            if view in map_tile_views.MEASURE_MAPS:
+                assert len(meta["legend"]) == 256 * 4
+                assert set(np.unique(samples[12])) <= {0, 255}
+    def gradient(name):
+        path = map_fields.render(world, "fields", "temperature", 0, 0, 0, palette=name)
+        return decode(path.read_bytes())
+    blue, a = gradient("Blues")
+    magma, b = gradient("magma")
+    assert blue["legend"] != magma["legend"]
+    assert np.array_equal(a, b)
