@@ -21,6 +21,9 @@ def run_app_sections(sections: dict[str, str], script: str, *, initialize: str =
     declarations = []
     for name, section in sections.items():
         assert name.isidentifier(), 'The owner alias must be a JavaScript identifier'
+        if section == 'library':
+            # These probes stub workspaceAssets.ensure('world').
+            declarations.append("webModule('world-opening.js');")
         module = ROOT / "web" / f"app-{section}.js"
         declarations.append(f'const {name}=require({json.dumps(str(module))}).create(environment);'
                             f'Object.assign(actions,{name});')

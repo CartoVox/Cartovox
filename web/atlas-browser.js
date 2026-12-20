@@ -358,10 +358,10 @@
             </select>
           </label>` : ''}
           ${render.on_demand ? `
-            <label class="atlas-deferred-lettering" for="deferred-atlas-plate"
-                   data-tip="${escapeHtml(t('Choose one saved frame to draw without waiting for the other plates.'))}">
+            <label class="atlas-deferred-lettering" for="deferred-atlas-plate">
               <span>${escapeHtml(t('Atlas plate'))}</span>
-              <select id="deferred-atlas-plate">${deferred.map(plate =>
+              <select id="deferred-atlas-plate"
+                      data-tip="${escapeHtml(t('Choose one saved frame to draw without waiting for the other plates.'))}">${deferred.map(plate =>
                 `<option value="${escapeHtml(plate.file)}">${escapeHtml(plate.title || plate.file)}</option>`).join('')}</select>
             </label>
             <button type="button" class="btn btn-primary btn-sm" id="btn-open-deferred-plate"

@@ -19,9 +19,15 @@ def test_map_before_library_then_first_view_export_and_rebuild(tmp_path, monkeyp
     cfg = replace(CONFIG, seed=7, width=96, height=48, out_dir=str(root),
                   moisture_iterations=20, current_iterations=40, erosion_passes=1,
                   n_cradles=4, n_secondary=6, n_towns=40)
+    labels = []
     with publication_work.map_first(root):
-        build_world(cfg, atlas_enabled=True, atlas_plan={'include_world': True,
+        build_world(cfg, atlas_enabled=True,
+                    progress_callback=lambda _fraction, label: labels.append(label),
+                    atlas_plan={'include_world': True,
                     'include_continents': False, 'include_regions': False})
+        assert "Preparing data maps for first use" in labels
+        assert "Saving political boundaries" in labels
+        assert "Rendering the atlas plates" not in labels
         assert publication.recover(root)['map_ready']
         assert build_opening_map_catalog('probe', str(root))['views'][0]['available']
         assert not (root/'codex'/'_generated').is_dir()

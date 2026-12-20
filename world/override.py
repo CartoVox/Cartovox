@@ -913,8 +913,7 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
     # ctx.build_kind is the estimate's family from here on; the manifest's
     # name for this build stays in ctx.world_build_kind.
     ctx.build_kind = "generation"
-    prog = Progress(FULL_PIPELINE, progress_callback, skip=skip,
-                    cancel_check=cancel_callback, prior=_build_prior(ctx, skip))
+    prog = _build_progress(ctx, FULL_PIPELINE, skip, progress_callback, cancel_callback)
     step, build_timings = build_reporters(prog, t_start, log_callback)
     ctx.prog, ctx.step, ctx.build_timings = prog, step, build_timings
     step(f"seed {cfg.seed} — grid {cfg.width}x{cfg.height} "
@@ -949,6 +948,24 @@ def _source_kind(ctx: SimpleNamespace) -> str:
                    if key != "schema_version")
     return "authored" if authored or (read_json(os.path.join(
         ctx.out_dir, "nation_brief.json"), {}) or {}).get("realms") else "procedural"
+
+
+def _opens_on_map(ctx):
+    from .publication_work import enabled
+    return ctx.cfg.save_json and ctx.cfg.save_npz and enabled(ctx.out_dir)
+
+
+def _build_progress(ctx, pipeline, skip, progress_callback, cancel_callback):
+    # Plate drawing can account for two thirds of an eager build's bar.
+    # Neither that work nor the library writers hold up the Studio now.
+    if _opens_on_map(ctx):
+        if "plates" not in skip:
+            skip = (*skip, "plates")
+        labels = {"maps": Text("Preparing data maps for first use"),
+                  "handbooks": Text("Saving political boundaries")}
+        pipeline = [(key, labels.get(key, label), weight) for key, label, weight in pipeline]
+    return Progress(pipeline, progress_callback, skip=skip,
+                    cancel_check=cancel_callback, prior=_build_prior(ctx, skip))
 
 
 def _build_prior(ctx: SimpleNamespace, skip: Sequence[str]):
@@ -1293,8 +1310,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # expected to draw again (``_plates_planned``).
     ctx.planned_influence = influence
 
-    prog = Progress(RESIM_PIPELINE, progress_callback, skip=skip,
-                    cancel_check=cancel_callback, prior=_build_prior(ctx, skip))
+    prog = _build_progress(ctx, RESIM_PIPELINE, skip, progress_callback, cancel_callback)
 
     step, build_timings = build_reporters(prog, t_start, log_callback)
     ctx.prog, ctx.step, ctx.build_timings = prog, step, build_timings
@@ -3329,7 +3345,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     from . import publication_work
     resumed = bool(sim.resumed)
     out_dir = o = ctx.out_dir
-    early = bool(ctx.cfg.save_json and ctx.cfg.save_npz and publication_work.enabled(o))
+    early = _opens_on_map(ctx)
     world_id, seed, preset = ctx.world_id, ctx.seed, ctx.preset
     cfg, grid, t_start = ctx.cfg, ctx.grid, ctx.t_start
     step, prog, build_timings = ctx.step, ctx.prog, ctx.build_timings
@@ -3686,9 +3702,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             print(f"Warning: drawn borders were not evaluated: {exc}")
     # Deferred publication rendering must describe this revision, not the
     # pre-sculpt world. Keep the lightweight linework/point source current
-    # even when no illustrated plate exists yet. A new world built without an
-    # atlas skips it: it adds about a quarter to a world that may only be a
-    # sketch, and its first rebuild writes it.
+    # even when no illustrated plate exists yet. The Studio also reads
+    # this source for the data maps drawn on first view.
     request = ctx.atlas_request
     if early and request["draw"]:
         request["later"] = True
@@ -3932,9 +3947,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         _write_simulation_record(ctx, sim)
 
 
-    # The realms' arms are known now; their pictures are drawn on worker
-    # threads while the city plans and data maps are (heraldry.write takes
-    # them, design for design).
     from .transport_facts import write_transport_source
     write_transport_source(out_dir, settle, grid, named)
 

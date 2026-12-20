@@ -169,7 +169,12 @@ def _start(root, checkpoint=None, cleanup=None, *, retry=False):
         return None
     if run and run.build == record['build_id'] and not retry:
         return run
-    run = _Run(record['build_id'], ['goods', 'arms', 'cities', 'vault', 'books', 'checks'])
+    pending = ['goods', 'arms', 'vault', 'books', 'checks']
+    if record['remaining'].get('cities'):
+        pending.insert(2, 'cities')
+    if checkpoint:
+        pending.append('checkpoint')
+    run = _Run(record['build_id'], pending)
     _active[root] = run
     _queue.submit(_publish, root, record, run, checkpoint, cleanup)
     return run
@@ -181,7 +186,7 @@ def status(directory, action=None):
         run = _start(root, retry=action == 'resume')
         if not run:
             return {'state': 'complete'}
-        if action == 'pause' and not run.done.is_set():
+        if action == 'pause' and run.state == 'writing':
             run.stop.set()
             run.state = 'stopping'
         return {'state': run.state, 'pending': list(run.pending)}
@@ -202,7 +207,9 @@ def needed(path):
         'town-plans', 'town-plan', 'town-services', 'manuscript', 'gazetteer', 'city-plans',
         'book-map', 'continent-atlas', 'player-atlas', 'region-atlas', 'plate-poster',
         'plate-preview', 'plate-zoom', 'generated-lore', 'lore-detail',
-        'trade-flows', 'checks', 'handbooks', 'markets', 'goods', 'worldbook',
+        'trade-flows', 'price-list', 'foodways', 'coinage', 'settlement-catalog',
+        'settlement-context', 'tags', 'relations-graph', 'family-tree', 'omni-search',
+        'checks', 'handbooks', 'markets', 'goods', 'worldbook',
         'realm-dashboard', 'atlas', 'author-pages', 'places', 'lore', 'economy',
     }
 

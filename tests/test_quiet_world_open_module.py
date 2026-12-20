@@ -42,6 +42,7 @@ globalThis.localStorage = {setItem() {}, getItem: () => null, removeItem() {}};
 const states = require(%(states)s);
 globalThis.AtlasInteractionState = states;
 const library = require(%(library)s);
+require(%(opening)s);
 
 const realNow = Date.now;
 let offset = 0;
@@ -193,7 +194,8 @@ return {covers, quietBar, revealedBar, afterEnd, gone};
 
 
 def _run(name):
-    script = HARNESS % {"states": json.dumps(str(STATES)), "library": json.dumps(str(LIBRARY))}
+    script = HARNESS % {"states": json.dumps(str(STATES)), "library": json.dumps(str(LIBRARY)),
+                        "opening": json.dumps(str(ROOT / "web" / "world-opening.js"))}
     script += "(async () => {\n" + SCENARIOS[name] + "\n})().then(found => {"
     script += " process.stdout.write(JSON.stringify(found)); process.exit(0); })"
     script += ".catch(error => { process.stderr.write(String(error.stack)); process.exit(1); });"
