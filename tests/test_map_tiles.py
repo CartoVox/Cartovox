@@ -1598,3 +1598,32 @@ def test_a_retina_zoom_is_drawn_for_fewer_pixels_until_the_map_rests():
         "zoomed": [[], 0], "zoomedRefine": True,
         "rested": [[3], 77], "restedRefine": False,
         "types": ["image/png", "image/webp"]}
+
+
+def test_a_reopened_sculpted_world_relights_only_the_affected_window(world, monkeypatch):
+    from world import relief_light
+
+    def load():
+        return map_tiles._source(str(world), map_tiles.revision(str(world)))
+
+    previous = load()
+    path = world / "world_data.npz"
+    with np.load(path) as source:
+        fields = dict(source)
+    fields["elevation"][21, 19] += 400.
+    np.savez_compressed(path, **fields)
+    sizes = []
+    full = relief_light.cell_terms
+
+    def measured(z, *args):
+        sizes.append(z.size)
+        return full(z, *args)
+
+    monkeypatch.setattr(relief_light, "cell_terms", measured)
+    updated = load()
+    assert len(sizes) == 1 and sizes[0] < fields["land"].size // 4
+    assert not np.array_equal(previous.light["ambient"], updated.light["ambient"])
+    map_tiles._SOURCES.clear()
+    cold = load()
+    for key in cold.light:
+        np.testing.assert_array_equal(updated.light[key], cold.light[key])

@@ -461,8 +461,18 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
     lit_ground = np.where(coast_cells, source.land_side, source.sea_side)
     if source.ice_thickness is not None:
         lit_ground = lit_ground + np.where(coast_cells, np.maximum(source.ice_thickness, 0.0), 0.0)
-    source.light = relief_light.cell_terms(
-        lit_ground, coast_cells, np.maximum(2 * math.pi * source.radius_km / source.columns * np.cos(latitude), 1e-3), dlat_km)
+    # Only the previous revision of this same grid can supply the light.
+    # Keep its inputs beside the existing one-world cache, never on disk.
+    previous = None
+    lit_ground = np.asarray(lit_ground, dtype=np.float32)
+    if lit_ground.size <= 1024 * 1024:
+        for (root, _), old in _SOURCES.items():
+            if (root == key[0] and getattr(old, "radius_km", None) == source.radius_km
+                    and hasattr(old, "light_inputs")):
+                previous = (*old.light_inputs, old.light)
+        source.light_inputs = (lit_ground, coast_cells)
+    km_x = np.maximum(2 * math.pi * source.radius_km / source.columns * np.cos(latitude), 1e-3)
+    source.light = relief_light.map_terms(lit_ground, coast_cells, km_x, dlat_km, previous)
     # Keep one world only: native fields can be large on ordinary laptops.
     _SOURCES.clear()
     _SOURCES[key] = source

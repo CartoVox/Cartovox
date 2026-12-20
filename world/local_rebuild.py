@@ -1369,6 +1369,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                 ForestReadings(16 * 1024 * 1024), ForestReadings(32 * 1024 * 1024),
                 ForestReadings(16 * 1024 * 1024))
 
+    # Compare against the signed point, including changes from wear, ice
+    # and cuts outside the painted stroke. Cropped solves own their halo.
+    from .terrain_updates import SavedDrainage
+    prior = getattr(saved, "water_readings", None)
+    saved_drainage = SavedDrainage(grid, saved, drainage_routing) if prior is not None else None
+
     def hydrology(height, ground_land, climate, built, readings=None):
         # The water a full rebuild settles and routes (override.make_hydrology).
         # The rock's permeability is scaled by the shields of the continental
@@ -1381,6 +1387,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             terrain_protection=wear_protection)
         water.delta_requests = [{**row, "mask": row["mask"].copy()}
                                 for row in requested_deltas]
+        if prior is not None:
+            water.local_descent = (old_elev, prior[0])
         water.built_deltas = built
         water.estuary_mouths = estuaries
         water.course_memo = course_memo(ctx)
@@ -1829,6 +1837,23 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
              f"the edit's sand, coast and air reach ({deposits_record['cells_built_again']} "
              "built again); every other stands as the sea built it")
         laid = deposit_edited = deposit_saved = None
+    def final_water(height):
+        water = hydrology(height, land, clim, built_deltas)
+        if saved_drainage is not None:
+            water.local_drainage_routing = saved_drainage
+        return water
+
+    # The late outlet test needs the same lakes as the final routing.
+    # Take the depression inventory first so the retained lake records have
+    # their basin ids. A cut invalidates this solve, even a one-cell cut.
+    settled = None
+
+    def settle_final(height):
+        nonlocal settled
+        settled = final_water(height)
+        settled.fill_depressions()
+        return settled.settle_lakes()
+
     if within is not None:
         # The second outlet pass a full rebuild makes, on its final rain
         # (world/override.py), made here on the window's: a lake the edit's
@@ -1842,12 +1867,13 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                 late_protected |= np.asarray(change) != 0
         late = incise_outlets(
             grid, cfg, elev, land,
-            lambda height: hydrology(height, land, clim, built_deltas).settle_lakes(),
+            settle_final,
             protected=late_protected, glacial=glacial, graben=graben,
             already_cut=incision < 0.0, within=within)
         outlets_record["after_climate"] = late.report
         outlets_record["lakes_reached"] += late.report["lakes_considered"]
         if late.report["cut_cells"]:
+            settled = None
             elev = np.where(late.change_m < 0.0, late.elevation, elev).astype(
                 np.float32).astype(np.float64)
             incision = incision + late.change_m
@@ -1863,7 +1889,13 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # 3. Water, routed again on the edited ground without erosion.
     step("hydrology: routing the edited ground and its rain, without erosion",
          phase="hydrology")
-    hyd = hydrology(elev, land, clim, built_deltas).run(erosion_passes=0)
+    if settled is None:
+        hyd = final_water(elev).run(erosion_passes=0)
+    else:
+        hyd = settled
+        hyd.trace_rivers()
+    if prior is not None:
+        del hyd.local_descent
     # Reuse belongs to the outlet passes, not the published hydrology or
     # its checkpoint. Release it before the remaining ground stages peak.
     del hyd.local_soil_readings, hyd.local_lake_readings

@@ -2243,7 +2243,9 @@ def capture_terrain(ctx: SimpleNamespace, terrain: SimpleNamespace) -> Capture:
                                if isinstance(season, Mapping) else season
                                for name, season in seasons.items()}
         stages[id(obj)] = (obj, kept, dropped)
+    from .terrain_updates import retain
     world = {name: getattr(terrain, name) for name in TERRAIN_STAGES + TERRAIN_WORLD}
+    world["water_readings"] = retain(terrain)
     world.update({name: getattr(terrain, name) for name in SIGNATURE_GROUND_FIELDS if hasattr(terrain, name)})
     stream = io.BytesIO()
     pickler = _Pickler(stream, ctx, stages, round_floats=True)

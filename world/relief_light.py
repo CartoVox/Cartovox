@@ -138,6 +138,40 @@ def cell_terms(elevation: np.ndarray, land: np.ndarray, km_x, km_y: float, *,
             "valley": _smooth(valley.astype(np.float32), TERM_SMOOTHING_CELLS, wrap)}
 
 
+def map_terms(elevation, land, km_x, km_y, previous=None):
+    """Relight the changed native map cells, including their horizon halo.
+
+    The map source has one cell width per row. Its inputs include ice and
+    the extended shore, so even a change away from the brush is picked up.
+    Keep the previous arrays intact for tiles still using the old revision.
+    """
+    if previous is None:
+        return cell_terms(elevation, land, km_x, km_y)
+    old_z, old_land, terms = previous
+    if old_z.shape != elevation.shape:
+        return cell_terms(elevation, land, km_x, km_y)
+    changed = (elevation != old_z) | (land != old_land)
+    if not changed.any():
+        return terms
+    from .local_crop import Crop
+    reach = max(1, SKY_STEPS) + max(1, math.ceil(3 * TERM_SMOOTHING_CELLS))
+    bounds = Crop.bounds(changed, 2 * reach)
+    if bounds is None:
+        return cell_terms(elevation, land, km_x, km_y)
+    top, bottom, cols = bounds
+    rows = slice(top, bottom)
+    patch = cell_terms(elevation[rows, cols], land[rows, cols], km_x[rows], km_y)
+    # At real boundaries the normal solver already applies the right rule.
+    # At an artificial edge only the inner values have a complete stencil.
+    y = slice(reach if top else 0, -reach if bottom < land.shape[0] else None)
+    x = slice(reach, -reach) if len(cols) < land.shape[1] else slice(None)
+    result = {}
+    for name, values in patch.items():
+        result[name] = terms[name].copy()
+        result[name][rows][y, cols[x]] = values[y, x]
+    return result
+
+
 def relief(lit: np.ndarray, ambient=None, valley=None) -> np.ndarray:
     """The ground's light against flat open ground: 0 on a plain, below 0
     in shade, hollows and valleys, above 0 on lit slopes."""

@@ -136,6 +136,12 @@ class Crop:
     def around(cls, grid: Grid, mask: np.ndarray, halo: int = HALO_CELLS) -> Optional["Crop"]:
         """The crop holding ``mask`` and ``halo`` cells round it, or None when
         it would be more than :data:`MAX_SHARE` of the world."""
+        bounds = cls.bounds(mask, halo)
+        return None if bounds is None else cls(grid, *bounds)
+
+    @staticmethod
+    def bounds(mask: np.ndarray, halo: int):
+        """Row bounds and wrapped columns, also usable without building a grid."""
         mask = np.asarray(mask, dtype=bool)
         height, width = mask.shape
         rows = np.flatnonzero(mask.any(axis=1))
@@ -168,7 +174,7 @@ class Crop:
             cols = (first - halo + np.arange(count, dtype=np.int64)) % width
         if (row1 - row0) * cols.size > MAX_SHARE * height * width:
             return None
-        return cls(grid, row0, row1, cols)
+        return row0, row1, cols
 
     # -- the world's fields, on the crop -----------------------------------
 

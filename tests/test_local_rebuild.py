@@ -1776,3 +1776,55 @@ def test_live_local_rebuild_prices_goods_once_before_validation(worlds, monkeypa
     assert publication_work.wait(str(target))
     assert calls == [str(target)]
     assert stats["rebuilt"] == "local"
+
+
+def test_stroke_updates_match_whole_field_solvers_on_both_sides_of_the_brush(
+        worlds, tmp_path, monkeypatch):
+    """Use a real signed point. Exercise a painted segment rather than a ridge."""
+    from world import local_rebuild, terrain_updates
+    from world.terrain_metrics import maximum_descent
+    from world.surface_flow import forest_accumulate
+
+    lat, lon = _ridge_site(worlds.built)
+    edits = {"elevation_nudges": [
+        {"id": "stroke_test", "mode": "stroke", "tool": "raise", "radius_km": 180.,
+         "delta_m": 120., "strength": 1., "path": [
+             {"lat": lat, "lon": lon}, {"lat": lat, "lon": lon + 1.875}]}]}
+    slope, drainage = terrain_updates.descent, terrain_updates.SavedDrainage.accumulate
+    checked = []
+
+    def descent(grid, elevation, old, prior):
+        updated = slope(grid, elevation, old, prior)
+        moved = elevation != old
+        halo = moved | grid.neighbors8(moved).any(axis=0)
+        np.testing.assert_array_equal(updated[~halo], prior[~halo])
+        np.testing.assert_array_equal(updated, maximum_descent(grid, elevation))
+        if moved.any():
+            checked.append("slope")
+        return updated
+
+    def area(self, down, sources):
+        updated = drainage(self, down, sources)
+        np.testing.assert_array_equal(updated, forest_accumulate(down, sources))
+        checked.append("area")
+        return updated
+
+    with monkeypatch.context() as patch:
+        patch.setattr(terrain_updates, "descent", descent)
+        patch.setattr(terrain_updates.SavedDrainage, "accumulate", area)
+        updated, log, _ = _rebuild(worlds.built, tmp_path / "updated", edits, True)
+    assert set(checked) == {"slope", "area"}, log
+    assert "simulating the whole world" not in log
+    original = local_rebuild.saved_ground
+
+    def without_readings(*args):
+        saved = original(*args)
+        saved.water_readings = None
+        return saved
+
+    monkeypatch.setattr(local_rebuild, "saved_ground", without_readings)
+    reference, _, _ = _rebuild(worlds.built, tmp_path / "reference", edits, True)
+    with np.load(updated / "world_data.npz") as a, np.load(reference / "world_data.npz") as b:
+        assert set(a.files) == set(b.files)
+        for key in a.files:
+            np.testing.assert_array_equal(a[key], b[key], err_msg=key)

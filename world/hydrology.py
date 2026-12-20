@@ -623,14 +623,20 @@ class Hydrology:
         """
         g = self.g
         # Physical step length differs N-S vs E-W and with latitude.
-        step = np.empty((8,) + self.land.shape)
-        for k in range(8):
-            de = D8_DX[k] * g.dlon_km
-            dn = D8_DY[k] * g.dlat_km
-            step[k] = np.hypot(de, dn)
-        self.step_len = step
+        # Native cell widths vary only by latitude. Do not allocate eight
+        # full world planes on every pass over the same rows.
+        widths = np.broadcast_to(g.dlon_km, self.land.shape)
+        if np.array_equal(widths, np.broadcast_to(widths[:, :1], widths.shape)):
+            widths = widths[:, :1]
+        step = np.hypot(D8_DX[:, None, None] * widths, D8_DY[:, None, None] * g.dlat_km)
+        self.step_len = np.broadcast_to(step, (8,) + self.land.shape)
         from .terrain_metrics import maximum_descent, MODEL_VERSION
-        self.max_slope = maximum_descent(g, self.elev)
+        prior = getattr(self, "local_descent", None)
+        if prior is None:
+            self.max_slope = maximum_descent(g, self.elev)
+        else:
+            from .terrain_updates import descent
+            self.max_slope = descent(g, self.elev, *prior)
         self.terrain_slope_m_m = self.max_slope
         self.terrain_slope_model_version = MODEL_VERSION
         return self.max_slope
