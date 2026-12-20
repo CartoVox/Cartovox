@@ -1494,12 +1494,14 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
                 season: Optional[str] = None, rev: Optional[str] = None,
                 variant: Optional[str] = None, choices=None,
                 biome_tint: Optional[tuple] = None,
-                canopy_opacity: Optional[int] = None) -> bytes:
+                canopy_opacity: Optional[int] = None, fields_only: bool = False) -> Optional[bytes]:
     """One tile of a view as PNG bytes: the views here by their own rules,
     every other catalogue view and style by the World map's painters
     (world/continent_catalog.py). ``choices`` are the World map key's
     (continent_catalog.Choices); the views here honour its class filter.
     ``canopy_opacity`` (percent) is the Tree canopy's alone."""
+    if fields_only and view != "relief":
+        return None
     from PIL import Image
     record = _record(world_dir, number)
     rev = rev or revision(world_dir, number, record)
@@ -1522,6 +1524,9 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         from . import tree_canopy
         canopy_opacity = tree_canopy.parse_opacity(canopy_opacity)
         key = key + (("tree_canopy", tree_canopy.VERSION, canopy_opacity),)
+    if fields_only:
+        from . import map_fields
+        key += ("fields", map_fields.VERSION)
     hit = _cached(key)
     if hit is not None:
         return hit
@@ -1574,6 +1579,13 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         # The crowns are placed by position on the frame (world/tree_canopy.py).
         sampled["_canopy_at"] = (rows, cols, window["scale"],
                                  tree_canopy.seed(world_dir, ("continent", int(number))))
+    outside = ((rows < -0.5) | (rows > frame.h - 0.5))[:, None] | \
+              ((cols < -0.5) | (cols > frame.w - 0.5))[None, :]
+    if fields_only:
+        if "_airless" in sampled and np.any(sampled["_airless"]):
+            return None
+        body = map_fields.sampled_block(sampled, land, outside, style, shallows, window["scale"], x, y)
+        return _keep(key, body)
     if satellite:
         rgb = satellite_colour(sampled, land)
     else:
@@ -1585,8 +1597,6 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
             rgb = hide_classes(world_dir, view, rgb, sampled[class_field(view)], land,
                                sampled["_shade"], include)
     # Pixels past the frame's edge are left clear.
-    outside = ((rows < -0.5) | (rows > frame.h - 0.5))[:, None] | \
-              ((cols < -0.5) | (cols > frame.w - 0.5))[None, :]
     alpha = np.where(outside, 0, 255).astype(np.uint8)
     image = Image.fromarray(np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), alpha]), "RGBA")
     buffer = io.BytesIO()

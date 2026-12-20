@@ -610,11 +610,13 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
                 season: Optional[str] = None, rev: Optional[str] = None,
                 variant: Optional[str] = None, choices=None,
                 biome_tint: Optional[tuple] = None,
-                canopy_opacity: Optional[int] = None) -> bytes:
+                canopy_opacity: Optional[int] = None, fields_only: bool = False) -> Optional[bytes]:
     """One tile of a view as PNG bytes: the continent views' own rules, or
     for every other catalogue view and style the World map's painters
     (world/continent_catalog.py), with the World map key's ``choices``.
     ``canopy_opacity`` (percent) is the Tree canopy's alone."""
+    if fields_only and view != "relief":
+        return None
     from PIL import Image
     from .presentation import look
     plan, _record = _plan(world_dir, rid, level)
@@ -626,6 +628,8 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     satellite = view == "relief" and style == "satellite"
     include = choices.include if choices is not None and view in cv.CLASS_FILTERS else None
     disc = _disc(world_dir, rid)
+    if fields_only and disc:
+        return None
     detail = finer(world_dir, rid, level)
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, style, shallows,
            include, disc and disc.get("edge"), detail and detail["revision"], z, x, y)
@@ -636,6 +640,9 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
         from . import tree_canopy
         canopy_opacity = tree_canopy.parse_opacity(canopy_opacity)
         key = key + (("tree_canopy", tree_canopy.VERSION, canopy_opacity),)
+    if fields_only:
+        from . import map_fields
+        key += ("fields", map_fields.VERSION)
     hit = _cached(key)
     if hit is not None:
         return hit
@@ -670,6 +677,13 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
         # The crowns are placed by position on the frame (world/tree_canopy.py).
         sampled["_canopy_at"] = (rows, cols, window["scale"],
                                  tree_canopy.seed(world_dir, ("region", rid)))
+    h, w = finest.frame.h, finest.frame.w
+    outside = ((rows < -0.5) | (rows > h - 0.5))[:, None] | ((cols < -0.5) | (cols > w - 0.5))[None, :]
+    if fields_only:
+        if "_airless" in sampled and np.any(sampled["_airless"]):
+            return None
+        body = map_fields.sampled_block(sampled, land, outside, style, shallows, window["scale"], x, y)
+        return _remember(key, body)
     if satellite:
         rgb = cv.satellite_colour(sampled, land)
     else:
@@ -681,8 +695,6 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
             rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
                                   sampled["_shade"], include)
     rgb = disc_edge(disc, finest.frame, rows, cols, window["scale"], rgb)
-    h, w = finest.frame.h, finest.frame.w
-    outside = ((rows < -0.5) | (rows > h - 0.5))[:, None] | ((cols < -0.5) | (cols > w - 0.5))[None, :]
     alpha = np.where(outside, 0, 255).astype(np.uint8)
     image = Image.fromarray(np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), alpha]), "RGBA")
     buffer = io.BytesIO()

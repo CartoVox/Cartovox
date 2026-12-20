@@ -1217,12 +1217,12 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
     from world.map_tiles import StaleTileRevision, TileChangedWhileDrawing, render_tile
     try:
         kind = query_value(query, "kind", "terrain")
-        if kind not in {"terrain", "geography", "bundle", "fields", "ink"}:
+        if kind not in {"terrain", "geography", "bundle", "fields", "ink", "streams"}:
             raise ValueError("unknown map tile kind")
         include = query_value(query, "include")
         selected = None if include is None else ([] if include == "_none" else include.split(","))
         def draw() -> Path | None:
-            if kind in {"fields", "ink"}:
+            if kind in {"fields", "ink", "streams"}:
                 from world import map_fields
                 return map_fields.render(
                     world_dir, kind, query_value(query, "view", "relief"),
@@ -1255,7 +1255,7 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
         if path is None:
             return BinaryResponse(b"", "application/octet-stream", status=204, cache_control="no-store")
         etag = f'"{path.stem}-{kind}"'
-        if kind in {"fields", "ink"}:
+        if kind in {"fields", "ink", "streams"}:
             return FileResponse(str(path), content_type="application/octet-stream" if kind == "fields"
                                 else "application/json", cache_control=cache, etag=etag)
         if kind == "bundle":

@@ -244,9 +244,14 @@ def get_region_tile(_world_id: str, world_dir: str, query: Query) -> RouteRespon
         return BinaryResponse(body, "image/png", cache_control=cache)
     from world.biome_tints import parse as biome_tint
     body = render_tile(world_dir, rid, level, view, z, x, y, season=season, rev=rev,
+                       fields_only=kind == "fields",
                        variant=variant, choices=choices,
                        biome_tint=biome_tint(query_value(query, "bt")),
                        canopy_opacity=query_value(query, "co"))
+    if kind == "fields":
+        if body is None:
+            return BinaryResponse(b"", "application/octet-stream", status=204, cache_control="no-store")
+        return BinaryResponse(body, "application/octet-stream", cache_control=cache)
     return BinaryResponse(body, "image/png", cache_control=cache)
 
 
