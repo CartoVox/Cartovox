@@ -63,6 +63,9 @@ MAX_COARSE_STRETCH = 4.5
 
 #: The fields already drawn on each grid (``wander_field``), dropped with it.
 _KEPT: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+#: Fewer points than this (a river line's few hundred) are drawn in NumPy:
+#: the compiled call (world/hydro_kernel.py) pays for itself on planes.
+_KERNEL_POINTS = 2048
 
 
 def wander_field(grid, seed: int, stream: int = 0):
@@ -118,6 +121,12 @@ def wander_at(points: np.ndarray, cell_km: float, seed: int, stream: int = 0):
     if not carried.any():
         return None
     points = np.asarray(points, dtype=float).reshape(-1, 3)
+    if points.shape[0] >= _KERNEL_POINTS:
+        from . import hydro_kernel
+        field = hydro_kernel.waves(points, directions[carried],
+                                   2.0 * math.pi / wavelengths[carried], phases[carried])
+        if field is not None:
+            return field
     total = np.zeros(points.shape[0])
     for direction, wavelength, phase in zip(directions[carried], wavelengths[carried],
                                             phases[carried]):
@@ -334,6 +343,25 @@ def flat_grain(points: np.ndarray, cell_km: float, seed: int) -> np.ndarray:
             total += weight * field
             weights += weight
     return total / weights if weights else total
+
+
+def _grid_flat_grain(grid, cell_km: float, seed: int) -> np.ndarray:
+    """:func:`flat_grain` at every cell of ``grid``, kept with the grid like
+    :func:`wander_field`'s fields: every lake settle of a build reads the
+    same grain."""
+    key = ("flat_grain", int(seed), float(cell_km), float(grid.radius_km), int(grid.h),
+           int(grid.w), tuple(FLAT_GRAIN_OCTAVES), tuple(WAVELENGTH_KM), int(WAVES),
+           float(MIN_CELLS_PER_WAVE), float(MAX_COARSE_STRETCH))
+    try:
+        kept = _KEPT.setdefault(grid, {})
+    except TypeError:
+        kept = {}
+    if key not in kept:
+        points = np.asarray(grid.xyz, dtype=float).reshape(-1, 3) * float(grid.radius_km)
+        grain = flat_grain(points, cell_km, seed)
+        grain.flags.writeable = False
+        kept[key] = grain
+    return kept[key]
 
 
 def cell_dither(rows, cols, seed: int) -> np.ndarray:
@@ -611,6 +639,10 @@ def valley_width_field(elevation, land, cell_km: float = 1.0, *,
         bank_m = max(VALLEY_BANK_M, VALLEY_BANK_SLOPE * max(float(cell_km), 0.0) * 1000.0)
     else:
         bank_m = float(bank_m)
+    from . import hydro_kernel
+    compiled = hydro_kernel.valley_width(z, mask, bank_m, radius, wraps_x, wraps_y)
+    if compiled is not None:
+        return compiled
     # Pad once so shifted lookups are simple slices with zero wrap artefacts.
     pad_y = radius
     pad_x = radius
@@ -798,8 +830,7 @@ def wander_flats(grid, heads, land, adjacent, distance, seed: int, down, flat_ma
         if swing is None:
             swing = planar_wander_field(grid, int(seed), 0).ravel()
     else:
-        points = np.asarray(grid.xyz, dtype=float).reshape(-1, 3) * float(grid.radius_km)
-        grain = flat_grain(points, cell_km, int(seed))
+        grain = _grid_flat_grain(grid, cell_km, int(seed))
         if swing is None:
             wf = wander_field(grid, int(seed), 0)
             swing = None if wf is None else wf.ravel()

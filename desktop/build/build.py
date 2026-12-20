@@ -102,15 +102,18 @@ def build_transport_kernel(output_dir: Path | None = None) -> Path | None:
     global TRANSPORT_KERNEL_NOTE, TRANSPORT_KERNEL_THREADS
     from world.transport_kernel import library_name
     source = ROOT / "native" / "atlas_transport" / "atlas_transport.c"
+    # Hydrology's loops (world/hydro_kernel.py) are a second source file of
+    # the same library, so it ships, loads and is checked as one.
+    sources = [source, source.parent / "atlas_hydrology.c"]
     output_dir = Path(output_dir) if output_dir is not None else source.parent
     output_dir.mkdir(parents=True, exist_ok=True)
     library = output_dir / library_name()
     library.unlink(missing_ok=True)
     try:
         if sys.platform.startswith("win"):
-            failure = _compile_transport_kernel_msvc(source, library)
+            failure = _compile_transport_kernel_msvc(sources, library)
         else:
-            failure = _compile_transport_kernel_cc(source, library)
+            failure = _compile_transport_kernel_cc(sources, library)
         if failure is None:
             check = _check_transport_kernel(library)
             if not check.get("ok"):
@@ -134,7 +137,7 @@ def build_transport_kernel(output_dir: Path | None = None) -> Path | None:
     return library
 
 
-def _compile_transport_kernel_cc(source: Path, library: Path) -> str | None:
+def _compile_transport_kernel_cc(sources: list[Path], library: Path) -> str | None:
     """macOS and Linux: the system ``cc``. Returns why not, or None."""
     if sys.platform == "darwin":
         # Without an explicit floor the library declares the build host's own
@@ -142,21 +145,21 @@ def _compile_transport_kernel_cc(source: Path, library: Path) -> str | None:
         command = ["cc", "-O3", "-fPIC", "-dynamiclib", "-ffp-contract=off",
                    "-arch", platform.machine(),
                    f"-mmacosx-version-min={MACOS_MINIMUM_VERSION}",
-                   "-o", str(library), str(source)]
+                   "-o", str(library), *map(str, sources)]
     else:
         # -pthread: the kernel starts its own threads, and before glibc 2.34
         # pthread_create lived in a library of its own. -lm: the river walks
         # call nextafter and fma, and the ground readings fma, which glibc
         # keeps in libm.
         command = ["cc", "-O3", "-fPIC", "-shared", "-pthread", "-ffp-contract=off",
-                   "-o", str(library), str(source), "-lm"]
+                   "-o", str(library), *map(str, sources), "-lm"]
     if shutil.which(command[0]) is None:
         return f"no {command[0]} on this host"
     run(command)
     return None
 
 
-def _compile_transport_kernel_msvc(source: Path, library: Path) -> str | None:
+def _compile_transport_kernel_msvc(sources: list[Path], library: Path) -> str | None:
     """Windows: the Microsoft C++ compiler, found the way the allocator's is.
 
     An ordinary PowerShell has no ``cl`` on PATH. ``pip install
@@ -179,7 +182,7 @@ def _compile_transport_kernel_msvc(source: Path, library: Path) -> str | None:
     compiler.force = True
     with tempfile.TemporaryDirectory(prefix="cartovox-transport-") as scratch:
         # /fp:precise is MSVC's default and never contracts to FMA; say it.
-        objects = compiler.compile([str(source)], output_dir=scratch,
+        objects = compiler.compile([str(source) for source in sources], output_dir=scratch,
                                    extra_preargs=["/fp:precise"])
         compiler.link_shared_object(
             objects, str(library),

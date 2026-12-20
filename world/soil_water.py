@@ -490,6 +490,16 @@ def bucket(liquid_mm, pet_mm, capacity_mm=FIELD_CAPACITY_MM, *, saturated=True,
     # season's surplus. The saturated bucket solves its step exactly
     # (:func:`_saturated_steps`), and its runoff is the surplus.
     if saturated:
+        from . import hydro_kernel
+        compiled = hydro_kernel.soil_bucket(liquid, pet, capacity, store, steps,
+                                            settle_mm, max_years)
+        if compiled is not None:
+            aet, surplus, held, years_of = compiled
+            if cell_years is not None:
+                cell_years[...] = years_of
+            years = max(1, int(years_of.max(initial=0)))
+            deficit = np.maximum(pet * steps - aet, 0.0)
+            return aet, deficit, surplus, held / steps / capacity, years
         stepper = _saturated_steps(liquid, pet, capacity)
     else:
         gain = np.maximum(liquid - pet, 0.0)

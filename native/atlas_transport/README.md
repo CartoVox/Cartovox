@@ -571,3 +571,27 @@ reductions and operation order. Distances accept signed row and column strides
 so a counted continent can sample its grid directly. This version requires a
 fresh native library. The deterministic signature and accuracy checks live in
 `tests/test_tectonic_math.py`.
+
+## Hydrology's planes (PERF-S7, CartoVox 1.3.1)
+
+`atlas_hydrology.c` is a second source file of the same library (the build
+compiles both into one `cartovox_transport`), kept apart so the climate work
+in `atlas_transport.c` and the hydrology never edit the same lines.
+`world/hydro_kernel.py` loads it (`cvx_hydro_version`, now 1) and keeps the
+NumPy as the fallback, call by call; `ATLAS_HYDRO_KERNEL=0` turns it off.
+
+- `cvx_hydro_valley_width`: `channel_wander.valley_width_field`, one walk per
+  land cell that stops at the first wall, instead of eight whole-plane passes
+  of eight steps. Comparisons only: exactly the NumPy's widths.
+- `cvx_hydro_waves`: `channel_wander.wander_at`'s plane waves and erf, for
+  planes of 2,048 points or more (a river line's few hundred stay in NumPy).
+  Within 1e-13 of the NumPy (the C library's `cos`).
+- `cvx_hydro_soil_bucket`: `soil_water.bucket`'s saturated year, one cell at a
+  time. A cell's year depends only on its own water, demand and store, so each
+  cell stops when it settles instead of running until the slowest cell in the
+  world does. Same years per cell; aet, surplus and store within 1e-12 mm.
+
+All three split their rows or cells over `generation_performance.kernel_threads`
+(the S3 core budget); every band writes only its own cells, so the thread count
+never changes a number. Each lake settle reads all three, and a build settles
+the lakes several times.

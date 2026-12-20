@@ -1601,7 +1601,8 @@ def test_the_transport_kernel_is_built_for_the_declared_macos_floor(tmp_path, mo
     from desktop.version import MACOS_MINIMUM_VERSION
     native = tmp_path / "native" / "atlas_transport"
     native.mkdir(parents=True)
-    shutil.copy2(ROOT / "native" / "atlas_transport" / "atlas_transport.c", native)
+    for name in ("atlas_transport.c", "atlas_hydrology.c"):
+        shutil.copy2(ROOT / "native" / "atlas_transport" / name, native)
     monkeypatch.setattr(desktop_build, "ROOT", tmp_path)
 
     library = desktop_build.build_transport_kernel()
@@ -1615,7 +1616,8 @@ def _kernel_checkout(tmp_path, monkeypatch):
     """A checkout holding only the kernel source, as build_transport_kernel sees it."""
     native = tmp_path / "native" / "atlas_transport"
     native.mkdir(parents=True)
-    shutil.copy2(ROOT / "native" / "atlas_transport" / "atlas_transport.c", native)
+    for name in ("atlas_transport.c", "atlas_hydrology.c"):
+        shutil.copy2(ROOT / "native" / "atlas_transport" / name, native)
     monkeypatch.setattr(desktop_build, "ROOT", tmp_path)
     return native
 
@@ -1675,7 +1677,8 @@ def test_the_windows_kernel_is_built_with_the_msvc_setuptools_finds(tmp_path, mo
 
     assert library == out / "cartovox_transport.dll" and library.read_bytes() == b"MZ kernel"
     sources, scratch, flags = seen["compile"]
-    assert sources == [str(tmp_path / "native" / "atlas_transport" / "atlas_transport.c")]
+    assert sources == [str(tmp_path / "native" / "atlas_transport" / name)
+                       for name in ("atlas_transport.c", "atlas_hydrology.c")]
     assert "/fp:precise" in flags
     objects, output, link_flags, forced = seen["link"]
     assert output == str(library) and forced
@@ -1685,7 +1688,7 @@ def test_the_windows_kernel_is_built_with_the_msvc_setuptools_finds(tmp_path, mo
     assert Path(implib[len("/IMPLIB:"):]).parent == Path(scratch)
     assert not Path(scratch).exists()
     assert sorted(p.name for p in tmp_path.rglob("*") if p.is_file()) == [
-        "atlas_transport.c", "cartovox_transport.dll"]
+        "atlas_hydrology.c", "atlas_transport.c", "cartovox_transport.dll"]
 
 
 def test_the_kernel_source_exports_every_entry_point_on_windows():
@@ -1782,7 +1785,8 @@ _KERNEL_WARNINGS = ["-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Wvla", "-Wco
 
 @pytest.mark.skipif(shutil.which("cc") is None, reason="needs a C compiler")
 @pytest.mark.parametrize("windows", [False, True], ids=["host", "windows-branch"])
-def test_the_kernel_source_compiles_warning_free_and_on_the_windows_branch(tmp_path, windows):
+@pytest.mark.parametrize("source", ["atlas_transport.c", "atlas_hydrology.c"])
+def test_the_kernel_source_compiles_warning_free_and_on_the_windows_branch(tmp_path, windows, source):
     """No MSVC runs here, so the _WIN32 branch is compiled by this host's cc
     against a <windows.h> carrying the real header's troublesome macros: a
     variable once called `near` compiled everywhere but Windows, where the
@@ -1792,7 +1796,7 @@ def test_the_kernel_source_compiles_warning_free_and_on_the_windows_branch(tmp_p
     if windows:
         (tmp_path / "windows.h").write_text(_WINDOWS_H_STUB)
         command += ["-D_WIN32", "-D__declspec(x)=", f"-I{tmp_path}"]
-    command.append(str(ROOT / "native" / "atlas_transport" / "atlas_transport.c"))
+    command.append(str(ROOT / "native" / "atlas_transport" / source))
     result = subprocess.run(command, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr[-2000:]
 

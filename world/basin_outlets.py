@@ -507,7 +507,7 @@ def _cut(ctx, z, settled, cut_before, records, counts):
                      + float(ctx.deposition[sill].max()))
             if young > 0.0:
                 floors["glacial"] = floor_z + young
-        if (ctx.graben >= 0).any():
+        if ctx.has_graben:
             rift_level = _rift_level(cells, z, ctx.area, ctx.graben)
             if rift_level is not None:
                 floors["rift"] = rift_level
@@ -628,7 +628,7 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
                                                shape).ravel(),
                           sea_level=float(getattr(cfg, "sea_level_m", 0.0)),
                           erosion=None, deposition=None,
-                          graben=np.full(z.size, -1, dtype=np.int64),
+                          graben=np.full(z.size, -1, dtype=np.int64), has_graben=False,
                           within=(None if within is None
                                   else np.asarray(within, dtype=bool).ravel()))
     ctx.adjacent = neighbours(grid)
@@ -645,6 +645,8 @@ def incise(grid, cfg, elevation, land, settle, *, protected=None,
                                     dtype=float).ravel()
     if graben is not None:
         ctx.graben = np.where(ctx.land, np.asarray(graben, dtype=np.int64).ravel(), -1)
+    # Asked at every cut; the grabens do not change while the outlets cut.
+    ctx.has_graben = bool((ctx.graben >= 0).any())
 
     records = []
     counts = {}
