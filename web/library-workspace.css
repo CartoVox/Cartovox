@@ -895,7 +895,9 @@
   #app .collection-card { justify-self: center; }
   #app .collection-card-actions .icon-btn { width: 44px; height: 44px; }
 }
+}
 
+@layer workspaces {
 /* The marker after the Library cards built so far (library.js
    buildMoreCards): a full row, one pixel tall, that builds the next cards
    as it scrolls near. */
