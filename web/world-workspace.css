@@ -2765,7 +2765,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   padding: var(--space-2); line-height: 1.3;
 }
 #app #tab-studio .map-split-label-right { margin-left: auto; }
-#app #tab-studio .map-split-pick { min-width: 0; max-width: 100%; flex: 1 1 140px; }
+/* As wide as its longest map name ("Köppen climate classification" was
+   cut to 162 px), wrapping to a row of its own before it would shrink. */
+#app #tab-studio .map-split-pick { min-width: 0; max-width: 100%; flex: 0 0 auto; }
 #app #tab-studio .map-split-close { position: static; flex: none; margin-left: auto; }
 #app #tab-studio :is(.map-hd-card, .map-real-detail) {
   top: calc(var(--world-drawer-top) + var(--map-resolution-clearance, 0px) + 8px);

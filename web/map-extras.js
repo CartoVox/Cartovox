@@ -1147,7 +1147,7 @@
       watchCard(split.labels);
       const left = make('span', 'map-split-label map-split-label-left');
       const rightWrap = make('div', 'map-split-label map-split-label-right');
-      const rightCaption = make('span', null, { text: 'Compare with' });
+      const rightCaption = make('span', null, { text: t('Compare with'), 'data-i18n': 'Compare with' });
       split.pick = make('select', 'map-split-pick', { 'aria-label': t('Second map view') });
       rightWrap.append(rightCaption, split.pick);
       /* Split at a divider, or stacked over the whole map. */
@@ -1156,7 +1156,7 @@
         const button = make('button', 'map-split-mode', {
           type: 'button', 'data-split-mode': mode,
           'data-tip': mode === 'split' ? 'Side by side at a divider' : 'Drawn over the whole map, see-through',
-          text: mode === 'split' ? 'Split' : 'Stack',
+          text: mode === 'split' ? t('Split') : t('Stack'), 'data-i18n': mode === 'split' ? 'Split' : 'Stack',
         });
         button.addEventListener('click', event => {
           event.stopPropagation();
@@ -1180,7 +1180,7 @@
         split.multiply = Boolean(event.target.checked);
         syncSplit();
       });
-      multiplyLabel.append(multiply, make('span', null, { text: 'Multiply' }));
+      multiplyLabel.append(multiply, make('span', null, { text: t('Multiply'), 'data-i18n': 'Multiply' }));
       split.stackControls.append(opacity, multiplyLabel);
       const closeSplit = make('button', 'map-split-close', { type: 'button', 'aria-label': t('Close split view'), 'data-tip': 'Close the split view', 'data-panel-close': '', text: '×' });
       closeSplit.addEventListener('click', () => setSplit(false));
@@ -1227,7 +1227,7 @@
       const current = appState().activeLayer || null;
       split.pick.replaceChildren();
       views.forEach(view => {
-        const option = make('option', null, { value: view.id, text: view.title || view.id });
+        const option = make('option', null, { value: view.id, text: view.title ? t(view.title) : view.id });
         split.pick.appendChild(option);
       });
       if (!split.view || !views.some(view => view.id === split.view)) {

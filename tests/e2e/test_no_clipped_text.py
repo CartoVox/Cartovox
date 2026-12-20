@@ -1328,3 +1328,31 @@ def test_render_studio_keeps_room_to_work_at_the_minimum_window_in_german(atlas_
     page.locator(".render-document-details > summary").click()
     sweep.check("render-documents", ".render-document-details > summary")
     assert not sweep.rows, format_rows(sweep.rows)
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="the split card at 1440 x 900 and 960 x 640")
+def test_split_view_menu_shows_every_map_name_whole_in_german(atlas_page):
+    """The second-map menu shrank to 162 px and cut "Köppen climate
+    classific..." (20 Dec); its card and map names stayed English in German.
+    Every map name, chosen, shows whole, in the reader's language."""
+    sweep = ReviewSweep(atlas_page, "de")
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    menu = page.locator("#map-view-menu")
+    if menu.get_attribute("open") is None:
+        menu.locator("summary").first.click()
+    page.locator("#btn-map-split").click()
+    if menu.get_attribute("open") is not None:
+        menu.locator("summary").first.click()
+    pick = page.locator("select.map-split-pick")
+    pick.wait_for(state="visible")
+    card = page.locator(".map-split-labels")
+    assert "Vergleichen mit" in card.inner_text()
+    assert page.locator('[data-split-mode="stack"]').inner_text() == "Überlagern"
+    names = pick.evaluate("s => [...s.options].map(o => o.textContent)")
+    assert "Physisches Relief" in names or "Biome" in names, names
+    longest = pick.evaluate("""s => [...s.options].reduce((a, o) =>
+      o.textContent.length > a.textContent.length ? o : a).value""")
+    pick.select_option(longest)
+    sweep.check("split-longest", "select.map-split-pick")
+    assert not sweep.rows, format_rows(sweep.rows)
