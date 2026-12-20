@@ -233,8 +233,10 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     assert "Height" in reading and "Temperature" in reading
     assert "world cell it lies in" in reading.lower()
 
-    # Esc: back to the world exactly where it was.
+    # Esc: back to the world exactly where it was. The first Esc clears the
+    # place the double-click selected (a click selects, a double-click opens).
     page.locator("#continent-canvas").focus()
+    page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     page.wait_for_function("() => document.getElementById('continent-stage').hidden")
     assert not page.evaluate("AtlasContinentMaps.instance.isOpen()")

@@ -111,7 +111,7 @@ def _click_label(page, label):
     """Click a drawn name where it is drawn: on its mark, if it has one."""
     box = page.locator("#continent-canvas").bounding_box()
     target = label["boxes"][-1]
-    page.mouse.click(box["x"] + (target[0] + target[2]) / 2, box["y"] + (target[1] + target[3]) / 2)
+    page.mouse.dblclick(box["x"] + (target[0] + target[2]) / 2, box["y"] + (target[1] + target[3]) / 2)
 
 
 def _read(page, path):
@@ -281,6 +281,9 @@ def test_a_continents_names_are_drawn_opened_found_and_focused(atlas_page):
         "() => AtlasContinentMaps.instance.current().view !== 'relief'")
 
     page.locator("#continent-canvas").focus()
+    # The first Esc clears the place the double-click selected; the next
+    # puts the focus card away.
+    page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     page.wait_for_function("() => document.getElementById('continent-focus').hidden"
                            " && !document.getElementById('continent-stage').dataset.focus")
@@ -614,7 +617,7 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
     at = world_point(capital['lat'], capital['lon'])
     hover(at)
     expect(readout).to_contain_text(capital['name'])
-    page.mouse.click(at['x'], at['y'])
+    page.mouse.dblclick(at['x'], at['y'])
     expect(page.locator('#lore-feature-name')).to_have_text(capital['name'])
     page.locator('#btn-close-lore-feature').click()
 
@@ -689,7 +692,7 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
             y = bounds['y'] + sheet['y'] + projected['y'] * sheet['height']
             page.mouse.move(x, y)
             expect(readout).to_contain_text(projected['name'])
-            page.mouse.click(x, y)
+            page.mouse.dblclick(x, y)
             expect(page.locator('#continent-dossier')).to_have_attribute('data-feature', projected['id'])
             close_on_top(page, '#continent-dossier [data-continent-close]')
 
