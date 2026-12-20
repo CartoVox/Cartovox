@@ -174,7 +174,8 @@
     let viewStart = 0;
     let viewSpan = 100;
     let highlightIds = new Set();
-    let selectedId = '';
+    let selectedId = '', selectionWorld = '';
+    let loadVersion = 0;
     const expandedLanes = new Set();
     const selectionEl = doc.getElementById('mt-selection');
 
@@ -469,13 +470,18 @@
     function renderSelection() {
       if (!selectionEl) return;
       const item = (data.items || []).find(row => row.id === selectedId);
-      if (!item) { selectionEl.hidden = true; selectionEl.replaceChildren(); return; }
+      if (!item || !enabledLanes.has(item.lane)) { selectionEl.hidden = true; selectionEl.replaceChildren(); return; }
       const named = id => (data.items || []).find(row => row.id === id)?.title;
       const before = (data.links || []).filter(link => link.target === item.id).map(link => named(link.source)).filter(Boolean);
       const after = (data.links || []).filter(link => link.source === item.id).map(link => named(link.target)).filter(Boolean);
       const parts = [`<strong>${esc(item.title)}</strong> · ${esc(yearsText(item))}`];
       if (before.length) parts.push(`<span>${esc(t('Because of'))}: ${esc(before.join(' · '))}</span>`);
       if (after.length) parts.push(`<span>${esc(t('What it led to'))}: ${esc(after.join(' · '))}</span>`);
+      // Chronicle reads whole years. Keep its current branch and leave the
+      // written date alone when a chapter starts part-way through a year.
+      if (Number.isFinite(item.start_year)) {
+        parts.push(`<button type="button" class="btn btn-ghost btn-sm" data-mt-year="${Math.floor(item.start_year)}">${esc(t('Open in Chronicle'))}</button>`);
+      }
       selectionEl.innerHTML = parts.join(' ');
       selectionEl.hidden = false;
     }
@@ -505,6 +511,13 @@
     async function load() {
       const worldId = activeWorldId();
       if (!worldId) return;
+      const version = ++loadVersion;
+      if (selectionWorld !== worldId) {
+        selectedId = '';
+        selectionWorld = worldId;
+        renderSelection();
+        svg?.replaceChildren();
+      }
       if (statusEl) statusEl.textContent = t('Loading multi-track timeline…');
       try {
         // The axis and the spans write their years in the world's calendar.
@@ -512,6 +525,7 @@
         const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/multitrack-timeline`);
         const body = await res.json();
         await calendarRead;
+        if (version !== loadVersion || activeWorldId() !== worldId) return;
         if (!res.ok) throw new Error(body.error || t('Could not load timeline.'));
         data = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
         if (!(data.items || []).some(row => row.id === selectedId)) selectedId = '';

@@ -7422,7 +7422,13 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 #trade-trend line { stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .trade-layer path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .trade-layer circle { stroke: var(--bg-panel); stroke-width: .75; vector-effect: non-scaling-stroke; }
-.chronicle-history-settings { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: var(--space-2); }
+.chronicle-history-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.chronicle-history-settings > label { flex: 1 1 6rem; min-width: 0; }
+.chronicle-history-settings > label:last-child { flex: 2 1 10rem; }
 .chronicle-history-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .chronicle-history-progress { --history-progress: 0%; height: 4px; overflow: hidden; border-radius: 2px; background: var(--line); visibility: hidden; }
 .chronicle-history-progress.is-running { visibility: visible; }
@@ -12311,7 +12317,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .mt-lower { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
 .mt-card { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised); }
 .mt-card h4 { margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
-.mt-link-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); }
+.mt-link-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.mt-link-form select { grid-column: 1 / -1; min-width: 0; }
+.mt-link-form input { min-width: 0; }
+.mt-link-form .btn { height: auto; white-space: normal; overflow-wrap: anywhere; }
 .mt-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .mt-issue-btn { text-align: left; white-space: normal; color: var(--danger); }
 .ms-chip small { color: var(--ink-3); font-size: var(--text-2xs); }

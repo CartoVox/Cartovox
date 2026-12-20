@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from playwright.sync_api import expect
 
@@ -10,6 +12,12 @@ pytestmark = pytest.mark.e2e
 
 def test_multitrack_timeline_opens_zooms_and_toggles_swimlanes(atlas_page):
     page = atlas_page.page
+    history = {"schema_version": 1, "active_era_id": "early", "eras": [{
+        "id": "early", "title": "Early", "start_year": 0, "end_year": 40, "events": [
+            {"id": "fair", "title": "First Fair", "year": 5, "type": "politics",
+             "geometry": {"type": "point", "coordinates": [0, 0]}},
+        ]}]}
+    (atlas_page.server.world_dir / "historical_map.json").write_text(json.dumps(history))
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "chronicle")
 
@@ -29,6 +37,20 @@ def test_multitrack_timeline_opens_zooms_and_toggles_swimlanes(atlas_page):
     # SVG timeline renders swimlanes and responds to scale changes (millennia -> days) and zoom.
     svg = page.locator("#mt-svg")
     expect(svg).to_be_visible()
+    fair = svg.locator('[data-mt-item="ev:fair"]')
+    fair.press("Enter")
+    selected = page.locator("#mt-selection")
+    expect(selected).to_contain_text("First Fair")
+    lane = page.locator('input[data-mt-lane-toggle="realms"]')
+    lane.uncheck()
+    expect(selected).to_be_hidden()
+    lane.check()
+    selected.locator("[data-mt-year]").click()
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#chronicle-scale")).to_have_value("year")
+    expect(page.locator("#chronicle-timeline")).to_have_value("5")
+    trigger.click()
+    expect(selected).to_contain_text("First Fair")
     page.locator("#mt-scale").select_option("millennia")
     expect(svg).to_contain_text("Realms")
     page.locator("#mt-scale").select_option("days")

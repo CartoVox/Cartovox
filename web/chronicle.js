@@ -2199,6 +2199,26 @@ function setupChronicle() {
     el.timeline.value = String(next);
     el.timeline.dispatchEvent(new Event('input'));
   }));
+  listen(document.getElementById('mt-selection'), 'click', async event => {
+    const jump = event.target.closest('[data-mt-year]');
+    if (!jump) return;
+    const dialog = jump.closest('dialog');
+    const year = Number(jump.dataset.mtYear);
+    const branch = state.historicalMapData?.branch_id || 'canon';
+    jump.disabled = true;
+    try {
+      if (await openYear(year, branch)) {
+        dialog.close();
+        el.timeline.focus();
+      }
+    } catch (error) {
+      // Books can have dates beyond the mapped eras. Never quietly clamp
+      // such a date to a different year on the map.
+      document.getElementById('mt-status').textContent = error.message;
+    } finally {
+      jump.disabled = false;
+    }
+  });
   listen(el.timeline, 'input', () => {
     stopChroniclePlayback();
     syncChronicleSteps();
