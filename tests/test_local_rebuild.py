@@ -526,6 +526,33 @@ def test_ground_worn_under_a_drowned_valley_outside_the_edited_basins_rebuilds_t
             "drowned outside the edited basins); simulating the whole world") in said, said
 
 
+def test_roundoff_below_the_read_height_does_not_reopen_a_distant_valley(
+        worlds, tmp_path, monkeypatch):
+    """A one-ulp wear difference vanishes before routing at archive precision.
+    The same valley worn 0.1 m in the test above must still force a full solve.
+    """
+    from world import local_rebuild
+    form = _fields(worlds.built, "coastal_form_m")["coastal_form_m"]
+    away = np.argwhere((form != 0) & ~worlds.influence.masks["water"])
+    assert away.size
+    cell = tuple(away[0])
+    wear = local_rebuild.wear
+
+    def rounded(*args, **kwargs):
+        before, record, cut = wear(*args, **kwargs)
+        before = before.copy()
+        changed = np.nextafter(before[cell], -np.inf)
+        assert changed != before[cell] and np.float32(changed) == np.float32(before[cell])
+        before[cell] = changed
+        return before, record, cut
+
+    monkeypatch.setattr(local_rebuild, "wear", rounded)
+    stats = {}
+    world, log, _ = _rebuild(worlds.built, tmp_path / "rounded", worlds.edits, True, stats=stats)
+    assert stats["rebuilt"] == "local", log
+    assert _fields(world, "coastal_form_m")["coastal_form_m"][cell] == form[cell]
+
+
 def _delta_site(world: Path):
     """A land cell three cells in from the largest delta's river mouth."""
     summary = json.loads((world / "world_summary.json").read_text())

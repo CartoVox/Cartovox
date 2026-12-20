@@ -1421,7 +1421,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # The saved arms of the sea within reach of the ground moved so far are
     # drowned again below, so the outlet passes do not keep them; every other
     # stands as the sea left it.
-    moved = (delta != 0) | (before != saved_before) | changed
+    # Always count explicit edits and every changed routing height. Also
+    # guard ground hidden by the repair (e.g. under a drowned valley), at
+    # the same millimetre tolerance as take_moved_ground below. Comparing
+    # the two raw erosion results bitwise reopened distant mouths over
+    # micrometres of arithmetic noise even when routing read identical beds.
+    moved = (delta != 0) | (np.abs(before - saved_before) > 1e-3) | changed
     still_formed = formed & ~drowned_reach(grid, formed, moved, masks["water"], reach)[1]
     held, within = incised, None
     restored = np.zeros(land.shape, dtype=bool)
