@@ -1,7 +1,7 @@
 {
  "kind": "cartovox-discover-catalogue",
  "schema_version": 1,
- "generator_epoch": 249,
+ "generator_epoch": 253,
  "worlds": [
   {
    "id": "supercontinent",
@@ -114,21 +114,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6765,
+     "value": 6769,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 289.3,
-    "measured_bytes": 426972919
+    "measured_seconds": 25.9,
+    "measured_bytes": 382697935
    },
    "previews": {
     "globe": "supercontinent/globe.webp",
@@ -248,21 +248,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6977,
+     "value": 6997,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 266.0,
-    "measured_bytes": 421080515
+    "measured_seconds": 20.8,
+    "measured_bytes": 370843460
    },
    "previews": {
     "globe": "shattered-archipelago/globe.webp",
@@ -382,21 +382,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 7169,
+     "value": 7175,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 278.5,
-    "measured_bytes": 436687225
+    "measured_seconds": 21.2,
+    "measured_bytes": 390621869
    },
    "previews": {
     "globe": "ice-age/globe.webp",
@@ -526,15 +526,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 156.7,
-    "measured_bytes": 387197363
+    "measured_seconds": 33.9,
+    "measured_bytes": 354262121
    },
    "previews": {
     "globe": "desert-planet/globe.webp",
@@ -666,15 +666,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 225.9,
-    "measured_bytes": 321029132
+    "measured_seconds": 16.5,
+    "measured_bytes": 282272414
    },
    "previews": {
     "globe": "waterworld/globe.webp",
@@ -791,7 +791,7 @@
     },
     {
      "label": "Land",
-     "value": 30.2,
+     "value": 30.1,
      "unit": "%"
     },
     {
@@ -802,15 +802,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 200.5,
-    "measured_bytes": 378252778
+    "measured_seconds": 19.0,
+    "measured_bytes": 334647327
    },
    "previews": {
     "globe": "tidally-locked/globe.webp",
@@ -932,21 +932,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6665,
+     "value": 6672,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 238.2,
-    "measured_bytes": 349049674
+    "measured_seconds": 17.2,
+    "measured_bytes": 305528326
    },
    "previews": {
     "globe": "snowball/globe.webp",
@@ -1075,15 +1075,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      48611520,
      99123840
     ],
-    "measured_seconds": 61.4,
-    "measured_bytes": 59964624
+    "measured_seconds": 16.9,
+    "measured_bytes": 59164774
    },
    "previews": {
     "globe": "flat-world/globe.webp",
@@ -1204,21 +1204,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 7210,
+     "value": 7242,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 265.7,
-    "measured_bytes": 466138910
+    "measured_seconds": 26.2,
+    "measured_bytes": 424413762
    },
    "previews": {
     "globe": "tilted-seasons/globe.webp",
@@ -1342,21 +1342,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6728,
+     "value": 6727,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 259.5,
-    "measured_bytes": 441746119
+    "measured_seconds": 29.6,
+    "measured_bytes": 395364353
    },
    "previews": {
     "globe": "exomoon/globe.webp",
@@ -1476,21 +1476,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6984,
+     "value": 6994,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 240.3,
-    "measured_bytes": 477573471
+    "measured_seconds": 23.2,
+    "measured_bytes": 432963279
    },
    "previews": {
     "globe": "rift-valleys/globe.webp",
@@ -1611,21 +1611,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 4749,
+     "value": 4750,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 208.1,
-    "measured_bytes": 404952139
+    "measured_seconds": 19.2,
+    "measured_bytes": 356968071
    },
    "previews": {
     "globe": "tepui-karst/globe.webp",
@@ -1746,21 +1746,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 7138,
+     "value": 7137,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 248.5,
-    "measured_bytes": 454446009
+    "measured_seconds": 22.9,
+    "measured_bytes": 401486123
    },
    "previews": {
     "globe": "fjord-coast/globe.webp",
@@ -1880,21 +1880,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 15102,
+     "value": 15101,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 227.3,
-    "measured_bytes": 412841325
+    "measured_seconds": 22.5,
+    "measured_bytes": 359923209
    },
    "previews": {
     "globe": "volcanic-arc/globe.webp",
@@ -2015,21 +2015,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 8859,
+     "value": 8876,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 209.9,
-    "measured_bytes": 428084166
+    "measured_seconds": 21.7,
+    "measured_bytes": 387785947
    },
    "previews": {
     "globe": "canyon-plateau/globe.webp",
@@ -2149,21 +2149,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6911,
+     "value": 6905,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 229.6,
-    "measured_bytes": 495231263
+    "measured_seconds": 24.9,
+    "measured_bytes": 447060015
    },
    "previews": {
     "globe": "inland-sea/globe.webp",
@@ -2284,21 +2284,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6286,
+     "value": 6290,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 179.0,
-    "measured_bytes": 395054217
+    "measured_seconds": 20.8,
+    "measured_bytes": 354639435
    },
    "previews": {
     "globe": "monsoon-tropics/globe.webp",
@@ -2418,21 +2418,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6618,
+     "value": 6636,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 178.2,
-    "measured_bytes": 447029982
+    "measured_seconds": 22.9,
+    "measured_bytes": 405553543
    },
    "previews": {
     "globe": "twin-worlds/globe.webp",
@@ -2555,21 +2555,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 8476,
+     "value": 8478,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 204.3,
-    "measured_bytes": 429611915
+    "measured_seconds": 22.1,
+    "measured_bytes": 380358953
    },
    "previews": {
     "globe": "freak/globe.webp",
@@ -2689,21 +2689,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6139,
+     "value": 6150,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 249.2,
-    "measured_bytes": 390710262
+    "measured_seconds": 22.0,
+    "measured_bytes": 344897246
    },
    "previews": {
     "globe": "long-day/globe.webp",
@@ -2823,21 +2823,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6747,
+     "value": 6745,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 225.2,
-    "measured_bytes": 464654416
+    "measured_seconds": 26.7,
+    "measured_bytes": 417323309
    },
    "previews": {
     "globe": "great-moon/globe.webp",
@@ -2959,21 +2959,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6847,
+     "value": 6846,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 269.6,
-    "measured_bytes": 404415710
+    "measured_seconds": 23.8,
+    "measured_bytes": 362227396
    },
    "previews": {
     "globe": "rust-world/globe.webp",
@@ -3099,15 +3099,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 204.6,
-    "measured_bytes": 439727434
+    "measured_seconds": 23.2,
+    "measured_bytes": 392705404
    },
    "previews": {
     "globe": "drowned-continents/globe.webp",
@@ -3232,21 +3232,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6587,
+     "value": 6582,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 238.9,
-    "measured_bytes": 455186161
+    "measured_seconds": 25.1,
+    "measured_bytes": 414747561
    },
    "previews": {
     "globe": "ringed-world/globe.webp",
@@ -3371,21 +3371,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6058,
+     "value": 6059,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 220.8,
-    "measured_bytes": 415580064
+    "measured_seconds": 22.3,
+    "measured_bytes": 370963644
    },
    "previews": {
     "globe": "two-suns/globe.webp",
@@ -3515,15 +3515,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 208.5,
-    "measured_bytes": 433302427
+    "measured_seconds": 23.0,
+    "measured_bytes": 389832413
    },
    "previews": {
     "globe": "hothouse/globe.webp",
@@ -3650,15 +3650,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 218.8,
-    "measured_bytes": 438165464
+    "measured_seconds": 22.3,
+    "measured_bytes": 392769601
    },
    "previews": {
     "globe": "cold-steppe/globe.webp",
@@ -3785,21 +3785,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 5833,
+     "value": 5866,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 200.9,
-    "measured_bytes": 362652568
+    "measured_seconds": 23.7,
+    "measured_bytes": 321422428
    },
    "previews": {
     "globe": "hotspot-chains/globe.webp",
@@ -3925,21 +3925,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6718,
+     "value": 6717,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 197.3,
-    "measured_bytes": 450559084
+    "measured_seconds": 23.6,
+    "measured_bytes": 401634655
    },
    "previews": {
     "globe": "great-rivers/globe.webp",
@@ -4062,21 +4062,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 3126,
+     "value": 3127,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 166.0,
-    "measured_bytes": 425940812
+    "measured_seconds": 22.4,
+    "measured_bytes": 378831387
    },
    "previews": {
     "globe": "worn-world/globe.webp",
@@ -4198,21 +4198,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6527,
+     "value": 6528,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 210.5,
-    "measured_bytes": 449450483
+    "measured_seconds": 25.4,
+    "measured_bytes": 403326176
    },
    "previews": {
     "globe": "retrograde/globe.webp",
@@ -4333,21 +4333,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6729,
+     "value": 6770,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 187.7,
-    "measured_bytes": 388710566
+    "measured_seconds": 21.5,
+    "measured_bytes": 340711649
    },
    "previews": {
     "globe": "spice-islands/globe.webp",
@@ -4476,15 +4476,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 193.2,
-    "measured_bytes": 443388098
+    "measured_seconds": 23.7,
+    "measured_bytes": 400036282
    },
    "previews": {
     "globe": "super-earth/globe.webp",
@@ -4609,21 +4609,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 7349,
+     "value": 7348,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 201.6,
-    "measured_bytes": 432883764
+    "measured_seconds": 23.3,
+    "measured_bytes": 383610678
    },
    "previews": {
     "globe": "lake-country/globe.webp",
@@ -4746,21 +4746,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6525,
+     "value": 6549,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 191.8,
-    "measured_bytes": 324458461
+    "measured_seconds": 23.6,
+    "measured_bytes": 287509402
    },
    "previews": {
     "globe": "no-seasons/globe.webp",
@@ -4880,21 +4880,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6779,
+     "value": 6778,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 207.0,
-    "measured_bytes": 425578864
+    "measured_seconds": 23.1,
+    "measured_bytes": 381641557
    },
    "previews": {
     "globe": "high-magic/globe.webp",
@@ -5052,21 +5052,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6298,
+     "value": 6439,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 170.2,
-    "measured_bytes": 452129065
+    "measured_seconds": 24.9,
+    "measured_bytes": 409244946
    },
    "previews": {
     "globe": "mountain-spine/globe.webp",
@@ -5203,15 +5203,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 246.2,
-    "measured_bytes": 544222714
+    "measured_seconds": 35.1,
+    "measured_bytes": 490505749
    },
    "previews": {
     "globe": "brass-meridian/globe.webp",
@@ -5345,15 +5345,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 168.6,
-    "measured_bytes": 371006191
+    "measured_seconds": 20.1,
+    "measured_bytes": 327037626
    },
    "previews": {
     "globe": "boiling-necklace/globe.webp",
@@ -5480,21 +5480,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6789,
+     "value": 6814,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 196.5,
-    "measured_bytes": 459750567
+    "measured_seconds": 30.3,
+    "measured_bytes": 414962539
    },
    "previews": {
     "globe": "solstice-fords/globe.webp",
@@ -5622,21 +5622,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 8770,
+     "value": 8790,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 239.4,
-    "measured_bytes": 574976026
+    "measured_seconds": 35.9,
+    "measured_bytes": 516751469
    },
    "previews": {
     "globe": "basin-stairs/globe.webp",
@@ -5765,15 +5765,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 160.4,
-    "measured_bytes": 417632331
+    "measured_seconds": 21.5,
+    "measured_bytes": 369273620
    },
    "previews": {
     "globe": "ebb-countries/globe.webp",
@@ -5897,21 +5897,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 5954,
+     "value": 5948,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 213.0,
-    "measured_bytes": 388604182
+    "measured_seconds": 21.7,
+    "measured_bytes": 346642675
    },
    "previews": {
     "globe": "backward-monsoon/globe.webp",
@@ -6037,21 +6037,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6971,
+     "value": 6989,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 281.7,
-    "measured_bytes": 448553850
+    "measured_seconds": 27.6,
+    "measured_bytes": 391586565
    },
    "previews": {
     "globe": "under-the-giant/globe.webp",
@@ -6175,21 +6175,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6814,
+     "value": 6812,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 206.5,
-    "measured_bytes": 534663978
+    "measured_seconds": 31.5,
+    "measured_bytes": 481301330
    },
    "previews": {
     "globe": "ember-littoral/globe.webp",
@@ -6313,21 +6313,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6728,
+     "value": 6729,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 202.8,
-    "measured_bytes": 393868224
+    "measured_seconds": 21.7,
+    "measured_bytes": 348112764
    },
    "previews": {
     "globe": "long-dawn/globe.webp",
@@ -6461,15 +6461,15 @@
    ],
    "estimate": {
     "seconds": [
-     30,
-     105
+     45,
+     195
     ],
     "bytes": [
      163954880,
      387482240
     ],
-    "measured_seconds": 200.5,
-    "measured_bytes": 418204977
+    "measured_seconds": 22.6,
+    "measured_bytes": 375532276
    },
    "previews": {
     "globe": "weight-of-water/globe.webp",
@@ -6590,21 +6590,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6282,
+     "value": 6291,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
      15,
-     45
+     60
     ],
     "bytes": [
      95797440,
      203981440
     ],
-    "measured_seconds": 33.3,
-    "measured_bytes": 196023130
+    "measured_seconds": 11.2,
+    "measured_bytes": 168150716
    },
    "previews": {
     "globe": "three-moon-coast/globe.webp",
@@ -6633,7 +6633,7 @@
   },
   {
    "id": "after-the-rift",
-   "name": "Vulthorixen",
+   "name": "Uzbadoth",
    "pitch": "Walk the coast left by 200 million years of plate motion.",
    "special": "Build the last era of a Deep Time run, then use Age my world to see where its plates go next.",
    "tags": [
@@ -6645,7 +6645,7 @@
    "recipe": {
     "kind": "cartovox-world-recipe",
     "schema_version": 1,
-    "world_name": "Vulthorixen",
+    "world_name": "Uzbadoth",
     "seed": 76288,
     "preset": "rifted",
     "tier": "sketch",
@@ -6728,36 +6728,36 @@
    "traits": [
     {
      "label": "Continents",
-     "value": 4,
+     "value": 2,
      "unit": ""
     },
     {
      "label": "Islands",
-     "value": 43,
+     "value": 48,
      "unit": ""
     },
     {
      "label": "Land",
-     "value": 35.9,
+     "value": 33.1,
      "unit": "%"
     },
     {
      "label": "Highest peak",
-     "value": 7503,
+     "value": 5844,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
      15,
-     45
+     60
     ],
     "bytes": [
      95797440,
      203981440
     ],
-    "measured_seconds": 38.9,
-    "measured_bytes": 142411264
+    "measured_seconds": 12.0,
+    "measured_bytes": 111229958
    },
    "previews": {
     "globe": "after-the-rift/globe.webp",
@@ -6881,21 +6881,21 @@
     },
     {
      "label": "Highest peak",
-     "value": 6178,
+     "value": 6186,
      "unit": " m"
     }
    ],
    "estimate": {
     "seconds": [
      15,
-     45
+     60
     ],
     "bytes": [
      95797440,
      203981440
     ],
-    "measured_seconds": 37.4,
-    "measured_bytes": 221259373
+    "measured_seconds": 10.8,
+    "measured_bytes": 183248441
    },
    "previews": {
     "globe": "strait-atlas/globe.webp",
@@ -6934,8 +6934,8 @@
     "globe": "the-salt-marches/globe.webp",
     "card": "the-salt-marches/card.webp"
    },
-   "measured_bytes": 226896590,
-   "measured_seconds": 78.5
+   "measured_bytes": 188198933,
+   "measured_seconds": 40.1
   },
   {
    "kind": "region",
@@ -6966,8 +6966,8 @@
     "globe": "the-fjordmark/globe.webp",
     "card": "the-fjordmark/card.webp"
    },
-   "measured_seconds": 100.1,
-   "measured_bytes": 252461993
+   "measured_seconds": 46.3,
+   "measured_bytes": 213217116
   },
   {
    "kind": "region",
@@ -6999,8 +6999,8 @@
     "globe": "the-reedmouth/globe.webp",
     "card": "the-reedmouth/card.webp"
    },
-   "measured_seconds": 100.7,
-   "measured_bytes": 234722064
+   "measured_seconds": 47.3,
+   "measured_bytes": 202284793
   },
   {
    "kind": "region",
@@ -7031,8 +7031,8 @@
     "globe": "the-ochre-waste/globe.webp",
     "card": "the-ochre-waste/card.webp"
    },
-   "measured_seconds": 98.6,
-   "measured_bytes": 269397673
+   "measured_seconds": 48.4,
+   "measured_bytes": 235153781
   },
   {
    "kind": "region",
@@ -7061,8 +7061,8 @@
     "globe": "the-cinnamon-isles/globe.webp",
     "card": "the-cinnamon-isles/card.webp"
    },
-   "measured_seconds": 100.1,
-   "measured_bytes": 227613408
+   "measured_seconds": 44.5,
+   "measured_bytes": 193310072
   },
   {
    "kind": "region",
@@ -7093,8 +7093,8 @@
     "globe": "the-long-water/globe.webp",
     "card": "the-long-water/card.webp"
    },
-   "measured_seconds": 117.6,
-   "measured_bytes": 266997021
+   "measured_seconds": 58.2,
+   "measured_bytes": 229886325
   },
   {
    "kind": "disc",
@@ -7117,8 +7117,8 @@
     "globe": "the-gilded-rim/globe.webp",
     "card": "the-gilded-rim/card.webp"
    },
-   "measured_bytes": 725611477,
-   "measured_seconds": 142.6
+   "measured_bytes": 696571963,
+   "measured_seconds": 47.5
   },
   {
    "kind": "disc",
@@ -7146,8 +7146,8 @@
     "globe": "the-ember-hearth/globe.webp",
     "card": "the-ember-hearth/card.webp"
    },
-   "measured_seconds": 134.2,
-   "measured_bytes": 687279758
+   "measured_seconds": 41.7,
+   "measured_bytes": 658499850
   },
   {
    "kind": "disc",
@@ -7176,8 +7176,8 @@
     "globe": "the-summer-ring/globe.webp",
     "card": "the-summer-ring/card.webp"
    },
-   "measured_seconds": 147.6,
-   "measured_bytes": 731943917
+   "measured_seconds": 44.6,
+   "measured_bytes": 702157970
   },
   {
    "kind": "disc",
@@ -7206,8 +7206,8 @@
     "globe": "the-frost-girdle/globe.webp",
     "card": "the-frost-girdle/card.webp"
    },
-   "measured_seconds": 145.3,
-   "measured_bytes": 720291456
+   "measured_seconds": 41.9,
+   "measured_bytes": 693760818
   },
   {
    "kind": "disc",
@@ -7235,8 +7235,8 @@
     "globe": "the-pale-cap/globe.webp",
     "card": "the-pale-cap/card.webp"
    },
-   "measured_seconds": 110.9,
-   "measured_bytes": 503940948
+   "measured_seconds": 32.0,
+   "measured_bytes": 480360592
   },
   {
    "kind": "disc",
@@ -7264,8 +7264,8 @@
     "globe": "lampwick/globe.webp",
     "card": "lampwick/card.webp"
    },
-   "measured_seconds": 90.2,
-   "measured_bytes": 364726857
+   "measured_seconds": 27.0,
+   "measured_bytes": 342692929
   },
   {
    "kind": "flat",
@@ -7290,8 +7290,8 @@
     "globe": "the-lantern-sea/globe.webp",
     "card": "the-lantern-sea/card.webp"
    },
-   "measured_bytes": 33778636,
-   "measured_seconds": 13.5
+   "measured_bytes": 34175597,
+   "measured_seconds": 9.2
   },
   {
    "kind": "flat",
@@ -7318,8 +7318,8 @@
     "globe": "the-worlds-wall/globe.webp",
     "card": "the-worlds-wall/card.webp"
    },
-   "measured_seconds": 18.5,
-   "measured_bytes": 42095489
+   "measured_seconds": 11.3,
+   "measured_bytes": 41397998
   },
   {
    "kind": "flat",
@@ -7345,8 +7345,8 @@
     "globe": "the-twin-lamps/globe.webp",
     "card": "the-twin-lamps/card.webp"
    },
-   "measured_seconds": 15.4,
-   "measured_bytes": 40244970
+   "measured_seconds": 11.2,
+   "measured_bytes": 39347410
   },
   {
    "kind": "flat",
@@ -7373,8 +7373,8 @@
     "globe": "the-still-noon/globe.webp",
     "card": "the-still-noon/card.webp"
    },
-   "measured_seconds": 13.5,
-   "measured_bytes": 32679146
+   "measured_seconds": 10.3,
+   "measured_bytes": 33276838
   },
   {
    "kind": "flat",
@@ -7401,8 +7401,8 @@
     "globe": "the-wrapping-sea/globe.webp",
     "card": "the-wrapping-sea/card.webp"
    },
-   "measured_seconds": 15.4,
-   "measured_bytes": 38511239
+   "measured_seconds": 11.2,
+   "measured_bytes": 38802534
   },
   {
    "kind": "flat",
@@ -7428,8 +7428,8 @@
     "globe": "the-dry-sheet/globe.webp",
     "card": "the-dry-sheet/card.webp"
    },
-   "measured_seconds": 23.6,
-   "measured_bytes": 65970737
+   "measured_seconds": 14.3,
+   "measured_bytes": 66908641
   },
   {
    "kind": "city",
@@ -7444,7 +7444,7 @@
     "farming": "forest"
    },
    "picture": "assets/discover/willow-ford/map.webp",
-   "measured_seconds": 3.6
+   "measured_seconds": 0.9
   },
   {
    "kind": "city",
@@ -7459,7 +7459,7 @@
     "farming": "cold"
    },
    "picture": "assets/discover/skerryhaven/map.webp",
-   "measured_seconds": 1.2
+   "measured_seconds": 1.0
   },
   {
    "kind": "city",
@@ -7474,7 +7474,7 @@
     "farming": "mediterranean"
    },
    "picture": "assets/discover/corvanta/map.webp",
-   "measured_seconds": 2.1
+   "measured_seconds": 1.5
   },
   {
    "kind": "city",
@@ -7489,7 +7489,7 @@
     "farming": "desert"
    },
    "picture": "assets/discover/tamsa-wells/map.webp",
-   "measured_seconds": 1.1
+   "measured_seconds": 0.8
   },
   {
    "kind": "city",
@@ -7504,7 +7504,7 @@
     "farming": "steppe"
    },
    "picture": "assets/discover/ashkel/map.webp",
-   "measured_seconds": 1.1
+   "measured_seconds": 0.8
   },
   {
    "kind": "city",
@@ -7519,7 +7519,7 @@
     "farming": "temperate"
    },
    "picture": "assets/discover/aurenmark/map.webp",
-   "measured_seconds": 2.4
+   "measured_seconds": 1.7
   },
   {
    "kind": "dungeon",
@@ -7533,7 +7533,7 @@
     "seed": 318
    },
    "picture": "assets/discover/the-watchtower/map.webp",
-   "measured_seconds": 0.4
+   "measured_seconds": 0.6
   },
   {
    "kind": "dungeon",
@@ -7547,7 +7547,7 @@
     "seed": 51407
    },
    "picture": "assets/discover/castle-greyhallow/map.webp",
-   "measured_seconds": 0.6
+   "measured_seconds": 0.4
   },
   {
    "kind": "dungeon",
@@ -7561,7 +7561,7 @@
     "seed": 66019
    },
    "picture": "assets/discover/the-bone-galleries/map.webp",
-   "measured_seconds": 0.3
+   "measured_seconds": 0.2
   },
   {
    "kind": "dungeon",
@@ -7575,7 +7575,7 @@
     "seed": 30872
    },
    "picture": "assets/discover/blackvein-mine/map.webp",
-   "measured_seconds": 0.4
+   "measured_seconds": 0.3
   },
   {
    "kind": "dungeon",
@@ -7603,7 +7603,7 @@
     "seed": 81655
    },
    "picture": "assets/discover/the-drowned-temple/map.webp",
-   "measured_seconds": 1.1
+   "measured_seconds": 0.7
   },
   {
    "kind": "ship",
@@ -7617,7 +7617,7 @@
     "seed": 241
    },
    "picture": "assets/discover/the-grey-kestrel/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "ship",
@@ -7631,7 +7631,7 @@
     "seed": 712044
    },
    "picture": "assets/discover/the-sovereigns-mercy/map.webp",
-   "measured_seconds": 0.3
+   "measured_seconds": 0.2
   },
   {
    "kind": "ship",
@@ -7645,7 +7645,7 @@
     "seed": 40391
    },
    "picture": "assets/discover/wave-wolf/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "ship",
@@ -7659,7 +7659,7 @@
     "seed": 18826
    },
    "picture": "assets/discover/the-patient-heron/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "ship",
@@ -7685,7 +7685,7 @@
     "scene": "assets/discover/the-sunken-vault/scene.json"
    },
    "picture": "assets/discover/the-sunken-vault/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "scene",
@@ -7697,7 +7697,7 @@
     "scene": "assets/discover/the-drowned-lantern/scene.json"
    },
    "picture": "assets/discover/the-drowned-lantern/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "scene",
@@ -7709,7 +7709,7 @@
     "scene": "assets/discover/st-orrins-ruin/scene.json"
    },
    "picture": "assets/discover/st-orrins-ruin/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "scene",
@@ -7733,7 +7733,7 @@
     "scene": "assets/discover/gull-quay/scene.json"
    },
    "picture": "assets/discover/gull-quay/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "scene",
@@ -7745,7 +7745,7 @@
     "scene": "assets/discover/the-hall-of-crowns/scene.json"
    },
    "picture": "assets/discover/the-hall-of-crowns/map.webp",
-   "measured_seconds": 0.3
+   "measured_seconds": 0.2
   },
   {
    "kind": "tabletop",
@@ -7775,7 +7775,7 @@
     }
    },
    "picture": "assets/discover/the-harbour-watch/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "tabletop",
@@ -7857,7 +7857,7 @@
     }
    },
    "picture": "assets/discover/the-last-gate/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "tabletop",
@@ -7898,7 +7898,7 @@
     }
    },
    "picture": "assets/discover/the-gilded-ledger/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "tabletop",
@@ -7933,7 +7933,7 @@
     }
    },
    "picture": "assets/discover/the-wolfpine-trail/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "tabletop",
@@ -7974,7 +7974,7 @@
     }
    },
    "picture": "assets/discover/the-velvet-court/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "style",
@@ -8081,8 +8081,8 @@
     "plate": "bellglass-strait/plate.webp",
     "card": "bellglass-strait/card.webp"
    },
-   "measured_seconds": 9.4,
-   "measured_bytes": 20811995
+   "measured_seconds": 7.1,
+   "measured_bytes": 20903060
   },
   {
    "id": "the-wick-road",
@@ -8109,8 +8109,8 @@
     "plate": "the-wick-road/plate.webp",
     "card": "the-wick-road/card.webp"
    },
-   "measured_seconds": 14.5,
-   "measured_bytes": 43069755
+   "measured_seconds": 9.2,
+   "measured_bytes": 43499205
   },
   {
    "id": "pond-of-doors",
@@ -8137,8 +8137,8 @@
     "plate": "pond-of-doors/plate.webp",
     "card": "pond-of-doors/card.webp"
    },
-   "measured_seconds": 11.4,
-   "measured_bytes": 20531031
+   "measured_seconds": 8.2,
+   "measured_bytes": 19586944
   },
   {
    "id": "the-four-returns",
@@ -8165,8 +8165,8 @@
     "plate": "the-four-returns/plate.webp",
     "card": "the-four-returns/card.webp"
    },
-   "measured_seconds": 21.7,
-   "measured_bytes": 54703715
+   "measured_seconds": 17.3,
+   "measured_bytes": 55973914
   },
   {
    "id": "ashen-teeth",
@@ -8198,8 +8198,8 @@
     "plate": "ashen-teeth/plate.webp",
     "card": "ashen-teeth/card.webp"
    },
-   "measured_seconds": 76.7,
-   "measured_bytes": 226335345
+   "measured_seconds": 42.6,
+   "measured_bytes": 198035521
   },
   {
    "id": "floodplain-moot",
@@ -8231,8 +8231,8 @@
     "plate": "floodplain-moot/plate.webp",
     "card": "floodplain-moot/card.webp"
    },
-   "measured_seconds": 90.8,
-   "measured_bytes": 225756042
+   "measured_seconds": 43.3,
+   "measured_bytes": 191608784
   },
   {
    "id": "glasswater-isles",
@@ -8264,8 +8264,8 @@
     "plate": "glasswater-isles/plate.webp",
     "card": "glasswater-isles/card.webp"
    },
-   "measured_seconds": 87.4,
-   "measured_bytes": 216139314
+   "measured_seconds": 39.2,
+   "measured_bytes": 189955739
   },
   {
    "id": "the-lotus-crown",
@@ -8297,8 +8297,8 @@
     "plate": "the-lotus-crown/plate.webp",
     "card": "the-lotus-crown/card.webp"
    },
-   "measured_seconds": 94.5,
-   "measured_bytes": 234555364
+   "measured_seconds": 43.6,
+   "measured_bytes": 200596179
   },
   {
    "id": "the-lantern-crown",
@@ -8326,8 +8326,8 @@
     "plate": "the-lantern-crown/plate.webp",
     "card": "the-lantern-crown/card.webp"
    },
-   "measured_seconds": 311.5,
-   "measured_bytes": 873959077
+   "measured_seconds": 52.7,
+   "measured_bytes": 837545695
   },
   {
    "id": "wheel-of-rain",
@@ -8356,8 +8356,8 @@
     "plate": "wheel-of-rain/plate.webp",
     "card": "wheel-of-rain/card.webp"
    },
-   "measured_seconds": 400.4,
-   "measured_bytes": 1154578873
+   "measured_seconds": 70.3,
+   "measured_bytes": 1113938458
   },
   {
    "id": "the-long-white-mile",
@@ -8385,8 +8385,8 @@
     "plate": "the-long-white-mile/plate.webp",
     "card": "the-long-white-mile/card.webp"
    },
-   "measured_seconds": 207.0,
-   "measured_bytes": 862460717
+   "measured_seconds": 54.8,
+   "measured_bytes": 831480017
   },
   {
    "id": "copper-navel",
@@ -8415,8 +8415,8 @@
     "plate": "copper-navel/plate.webp",
     "card": "copper-navel/card.webp"
    },
-   "measured_seconds": 129.9,
-   "measured_bytes": 677677259
+   "measured_seconds": 38.6,
+   "measured_bytes": 650056577
   },
   {
    "id": "mintwater",
@@ -8431,7 +8431,7 @@
     "farming": "mediterranean"
    },
    "picture": "assets/discover/mintwater/map.webp",
-   "measured_seconds": 1.8
+   "measured_seconds": 1.4
   },
   {
    "id": "white-kettle",
@@ -8446,7 +8446,7 @@
     "farming": "steppe"
    },
    "picture": "assets/discover/white-kettle/map.webp",
-   "measured_seconds": 1.2
+   "measured_seconds": 0.9
   },
   {
    "id": "cinder-keys",
@@ -8461,7 +8461,7 @@
     "farming": "tropical"
    },
    "picture": "assets/discover/cinder-keys/map.webp",
-   "measured_seconds": 2.0
+   "measured_seconds": 1.6
   },
   {
    "id": "the-needle-post",
@@ -8476,7 +8476,7 @@
     "farming": "cold"
    },
    "picture": "assets/discover/the-needle-post/map.webp",
-   "measured_seconds": 1.0
+   "measured_seconds": 0.9
   },
   {
    "id": "nine-locks-below",
@@ -8504,7 +8504,7 @@
     "kind": "temple"
    },
    "picture": "assets/discover/the-quiet-choir/map.webp",
-   "measured_seconds": 1.3
+   "measured_seconds": 0.9
   },
   {
    "id": "the-chalk-descent",
@@ -8518,7 +8518,7 @@
     "kind": "mine"
    },
    "picture": "assets/discover/the-chalk-descent/map.webp",
-   "measured_seconds": 0.4
+   "measured_seconds": 0.3
   },
   {
    "id": "the-widows-stair",
@@ -8532,7 +8532,7 @@
     "kind": "tower"
    },
    "picture": "assets/discover/the-widows-stair/map.webp",
-   "measured_seconds": 0.4
+   "measured_seconds": 0.3
   },
   {
    "id": "the-ochre-ferry",
@@ -8546,7 +8546,7 @@
     "kind": "barge"
    },
    "picture": "assets/discover/the-ochre-ferry/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "id": "the-waxwing-packet",
@@ -8560,7 +8560,7 @@
     "kind": "caravel"
    },
    "picture": "assets/discover/the-waxwing-packet/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "id": "the-brass-dowry",
@@ -8710,7 +8710,7 @@
     }
    },
    "picture": "assets/discover/midnight-auction/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "id": "last-well-camp",
@@ -8770,7 +8770,7 @@
     }
    },
    "picture": "assets/discover/the-buried-signal/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "id": "style-juniper-ledger",
@@ -9995,8 +9995,8 @@
     "globe": "the-lamplit-hoop/globe.webp",
     "card": "the-lamplit-hoop/card.webp"
    },
-   "measured_seconds": 13.4,
-   "measured_bytes": 45474995
+   "measured_seconds": 9.2,
+   "measured_bytes": 45624748
   },
   {
    "id": "the-orchard-drum",
@@ -10028,8 +10028,8 @@
     "globe": "the-orchard-drum/globe.webp",
     "card": "the-orchard-drum/card.webp"
    },
-   "measured_seconds": 11.5,
-   "measured_bytes": 20888405
+   "measured_seconds": 9.3,
+   "measured_bytes": 20322669
   },
   {
    "id": "the-hollow-crown",
@@ -10057,8 +10057,8 @@
     "globe": "the-hollow-crown/globe.webp",
     "card": "the-hollow-crown/card.webp"
    },
-   "measured_seconds": 25.0,
-   "measured_bytes": 53218637
+   "measured_seconds": 21.7,
+   "measured_bytes": 53497868
   },
   {
    "id": "six-straits",
@@ -10084,8 +10084,8 @@
     "globe": "six-straits/globe.webp",
     "card": "six-straits/card.webp"
    },
-   "measured_seconds": 13.4,
-   "measured_bytes": 50660799
+   "measured_seconds": 10.3,
+   "measured_bytes": 50826289
   },
   {
    "id": "inward-sea",
@@ -10112,8 +10112,8 @@
     "globe": "inward-sea/globe.webp",
     "card": "inward-sea/card.webp"
    },
-   "measured_seconds": 27.6,
-   "measured_bytes": 66675022
+   "measured_seconds": 21.3,
+   "measured_bytes": 65423616
   },
   {
    "id": "twinlight-basin",
@@ -10140,8 +10140,8 @@
     "globe": "twinlight-basin/globe.webp",
     "card": "twinlight-basin/card.webp"
    },
-   "measured_seconds": 16.5,
-   "measured_bytes": 40685043
+   "measured_seconds": 11.2,
+   "measured_bytes": 41048241
   },
   {
    "id": "other-side-of-winter",
@@ -10170,8 +10170,8 @@
     "globe": "other-side-of-winter/globe.webp",
     "card": "other-side-of-winter/card.webp"
    },
-   "measured_seconds": 233.1,
-   "measured_bytes": 1291643433
+   "measured_seconds": 68.9,
+   "measured_bytes": 1259426509
   }
  ]
 }
