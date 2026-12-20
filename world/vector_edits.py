@@ -207,6 +207,33 @@ def _recalculate_population(ring: Sequence[Sequence[float]],
     return max(enclosed_pop, int(round(new_area_km2 * 4.5)))
 
 
+def _ridge_crest_guides(world_dir: str, max_points: int = 4000) -> List[Dict[str, Any]]:
+    """Mountain-crest snap guides from the world's ridge skeleton, longest ranges first."""
+    doc = read_json(os.path.join(world_dir, "ridge_skeleton.json"), {}) or {}
+    systems = [row for row in (doc.get("systems") or ()) if isinstance(row, Mapping)]
+    systems.sort(key=lambda row: -float(row.get("length_km") or 0.0))
+    guides: List[Dict[str, Any]] = []
+    used = 0
+    for system in systems:
+        for index, line in enumerate(system.get("centerlines") or (), 1):
+            if not isinstance(line, list):
+                continue
+            points = [[round(float(p[0]), 4), round(float(p[1]), 4)] for p in line
+                      if isinstance(p, (list, tuple)) and len(p) >= 2]
+            if len(points) < 2:
+                continue
+            if used + len(points) > max_points:
+                return guides
+            used += len(points)
+            guides.append({
+                "id": f"crest:ridge-{system.get('id')}-{index}",
+                "kind": "mountain_crest",
+                "name": "Mountain crest",
+                "points": points,
+            })
+    return guides
+
+
 def _extract_world_vectors(world_dir: str) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], float]:
     """Read editable borders, coasts, rivers, roads, sea lanes and snap guides from a world."""
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
@@ -322,24 +349,13 @@ def _extract_world_vectors(world_dir: str) -> Tuple[List[Dict[str, Any]], List[D
                             "base_area_km2": spherical_polygon_area_km2(nodes, radius_km),
                             "base_population": 0,
                         })
-                # Extract high-elevation mountain ridge crests as snap guides.
-                h, w = elev.shape
-                step_r = max(1, h // 90)
-                sub = elev[::step_r, ::step_r]
-                sh, sw = sub.shape
-                thresh = float(np.nanpercentile(sub[sub > 0], 88)) if np.any(sub > 0) else 2000.0
-                ridge_pts = []
-                for r in range(sh):
-                    cols = np.where(sub[r] >= thresh)[0]
-                    if len(cols) >= 2:
-                        c0, c1 = int(cols[0]), int(cols[-1])
-                        lat = round(90.0 - (r + 0.5) * 180.0 / sh, 3)
-                        ridge_pts.append([round(-180.0 + (c0 + 0.5) * 360.0 / sw, 3), lat])
-                        ridge_pts.append([round(-180.0 + (c1 + 0.5) * 360.0 / sw, 3), lat])
-                if len(ridge_pts) >= 2:
-                    snap_guides.append({"id": "crest:highlands", "kind": "mountain_crest", "name": "Highland Crest", "points": ridge_pts[:40]})
         except Exception:  # noqa: BLE001
             pass
+
+    # Mountain crests are the solved ridge centerlines (ridge_skeleton.json).
+    # The old guide joined the first and last high cell of every row, which
+    # drew one zigzag between unrelated ranges right across the map.
+    snap_guides.extend(_ridge_crest_guides(world_dir))
 
     for idx, row in enumerate((lore.get("mountain_ranges") or ())[:16], 1):
         if isinstance(row, Mapping) and isinstance(row.get("points"), list) and len(row["points"]) >= 2:

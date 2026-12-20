@@ -1193,6 +1193,10 @@ RETIRED: dict[str, str] = {
     "id:btn-close-climate-adjust": (
         "UF21 (2026-12-09): the merged Climate place has one close button, "
         "#btn-close-climate-lab; the old panel's close went with its panel."),
+    "id:btn-tool-sheet": (
+        "Owner (2026-12-20): the World strip's Tool sheet copied the dock's "
+        "Tools menu, which already lists every map tool by task; the strip "
+        "keeps Submaps and the Tools menu is the one list."),
 }
 
 

@@ -413,7 +413,6 @@
     "btn-toggle-planet": "MODE:view",
     "btn-toggle-spin": "NESTED:globe-panel",
     "btn-toggle-world-panel": "PERSISTENT",
-    "btn-tool-sheet": "PERSISTENT",
     "btn-trade-flows": "MODE:tools",
     "btn-tree-group-add": "MODE:render",
     "btn-tree-group-remove": "MODE:render",

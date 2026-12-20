@@ -43,6 +43,14 @@
     return [Number(lon.toFixed(4)), Number(lat.toFixed(4))];
   }
 
+  // A neighbour on the far side of the date line is measured the short way
+  // round, so a handle beside the map edge stays beside its node.
+  function nearLon(lon, ref) {
+    if (lon - ref > 180) return lon - 360;
+    if (ref - lon > 180) return lon + 360;
+    return lon;
+  }
+
   function computeHandles(nodes, closed) {
     const n = nodes.length;
     const handles = [];
@@ -50,7 +58,7 @@
       const prev = closed ? nodes[(i - 1 + n) % n] : nodes[Math.max(0, i - 1)];
       const curr = nodes[i];
       const next = closed ? nodes[(i + 1) % n] : nodes[Math.min(n - 1, i + 1)];
-      const dx = (next[0] - prev[0]) * 0.2;
+      const dx = (nearLon(next[0], curr[0]) - nearLon(prev[0], curr[0])) * 0.2;
       const dy = (next[1] - prev[1]) * 0.2;
       handles.push({
         in: [curr[0] - dx, curr[1] - dy],
@@ -60,8 +68,47 @@
     return handles;
   }
 
+  // A line that leaves one side of the map comes back on the other. Cut it
+  // at the edge (latitude interpolated the short way round) so no segment is
+  // drawn straight across the whole map.
+  function splitAtEdge(nodes, closed) {
+    const n = nodes.length;
+    const jumps = [];
+    const count = closed ? n : n - 1;
+    for (let i = 0; i < count; i += 1) {
+      if (Math.abs(nodes[(i + 1) % n][0] - nodes[i][0]) > 180) jumps.push(i);
+    }
+    if (!jumps.length) return [{ nodes, closed }];
+    const start = closed ? (jumps[0] + 1) % n : 0;
+    const runs = [];
+    let run = [nodes[start]];
+    for (let k = 0; k < count; k += 1) {
+      const i = (start + k) % n;
+      const a = nodes[i];
+      const b = nodes[(i + 1) % n];
+      if (Math.abs(b[0] - a[0]) > 180) {
+        const edge = a[0] > b[0] ? 180 : -180;
+        const far = nearLon(b[0], a[0]);
+        const share = far === a[0] ? 0 : (edge - a[0]) / (far - a[0]);
+        const lat = a[1] + share * (b[1] - a[1]);
+        run.push([edge, lat]);
+        runs.push({ nodes: run, closed: false });
+        run = [[-edge, lat]];
+      }
+      run.push(b);
+    }
+    // A ring's last piece runs from the edge back to where the first began.
+    if (closed) runs[0].nodes = run.slice(0, -1).concat(runs[0].nodes);
+    else runs.push({ nodes: run, closed: false });
+    return runs.filter(piece => piece.nodes.length >= 2);
+  }
+
   function bezierPathD(nodes, closed) {
     if (!nodes || nodes.length < 2) return '';
+    const pieces = splitAtEdge(nodes, closed);
+    if (pieces.length > 1 || pieces[0].nodes !== nodes) {
+      return pieces.map(piece => bezierPathD(piece.nodes, piece.closed)).filter(Boolean).join(' ');
+    }
     const handles = computeHandles(nodes, closed);
     const pts = nodes.map(p => toSvg(p[0], p[1]));
     const hSvg = handles.map(h => ({ in: toSvg(h.in[0], h.in[1]), out: toSvg(h.out[0], h.out[1]) }));
@@ -219,10 +266,13 @@
         `<rect class="vec-ocean-bg" x="0" y="0" width="${W}" height="${H}"/>`,
       ];
 
-      // Draw snap guides (rivers & mountain crests)
-      for (const g of data.snap_guides || []) {
-        const d = bezierPathD(g.points, false);
-        if (d) parts.push(`<path class="vec-guide is-${esc(g.kind)}" d="${d}"><title>${esc(g.name)}</title></path>`);
+      // Snap guides (rivers & mountain crests) only help while a border is
+      // being edited with snapping on; before a layer is chosen nothing draws.
+      if (snapCb?.checked && ['all', 'realm_border', 'province_border'].includes(filter)) {
+        for (const g of data.snap_guides || []) {
+          const d = bezierPathD(g.points, false);
+          if (d) parts.push(`<path class="vec-guide is-${esc(g.kind)}" d="${d}"><title>${esc(t(g.name))}</title></path>`);
+        }
       }
 
       // Draw all editable features
@@ -376,7 +426,7 @@
           lon = hit.lon;
           lat = hit.lat;
           if (snapStatusEl) {
-            snapStatusEl.textContent = t('Snapped to {name}', { name: hit.name || hit.kind });
+            snapStatusEl.textContent = t('Snapped to {name}', { name: t(hit.name || hit.kind) });
           }
         } else if (snapStatusEl) {
           snapStatusEl.textContent = '';
@@ -403,6 +453,7 @@
     });
     closeBtn?.addEventListener('click', () => dialog.close());
     kindFilter?.addEventListener('change', () => { syncFeatureSelect(); render(); });
+    snapCb?.addEventListener('change', render);
     featureSel?.addEventListener('change', () => {
       selectedId = featureSel.value;
       draftNodes = null;
@@ -459,5 +510,5 @@
     saveBtn?.addEventListener('click', () => persistCurrent('save'));
   }
 
-  return { init, bezierPathD, snapToGuides };
+  return { init, bezierPathD, splitAtEdge, snapToGuides };
 }));

@@ -1591,10 +1591,7 @@
         if (savedViews) savedTools.appendChild(savedViews);
         if (finder) savedTools.appendChild(finder);
         if (node('finder-return')) savedTools.appendChild(node('finder-return'));
-        for (const id of ['btn-submaps', 'btn-tool-sheet']) {
-          const entry = node(id);
-          if (entry) savedTools.appendChild(entry);
-        }
+        if (node('btn-submaps')) savedTools.appendChild(node('btn-submaps'));
         const chronicle = node('btn-map-chronicle');
         if (chronicle) savedTools.appendChild(chronicle);
         rail.appendChild(savedTools);

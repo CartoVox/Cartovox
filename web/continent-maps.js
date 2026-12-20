@@ -7628,6 +7628,8 @@
       disc: () => (open?.info.disc || null),
       focused: () => open?.focus?.id || null,
       showPanel, hidePanel, openLargeMap, openPlates, closePlates, reload, refreshDetail,
+      /* The Continents panel's Generate, for the Submaps sheet's rows. */
+      generateContinent: number => generate(number),
       sculpt: () => sculpt(),
       living: () => livingLayer?.state() || null,
       legendView, refreshChoices, captureMap, capturePicture, projectGlobePicture, restoreMap, viewCentre,

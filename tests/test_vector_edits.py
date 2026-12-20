@@ -149,3 +149,22 @@ def test_vector_edits_follow_the_place_across_rebuilds(tmp_path):
     realm = next(f for f in after["features"] if f["id"] == "realm:r99")
     assert realm["edited"] is True
     assert realm["nodes"][1][0] == pytest.approx(18.0, abs=1e-3)
+
+
+def test_mountain_crest_guides_follow_the_ridge_skeleton(tmp_path):
+    """Crest guides are the solved ridge centerlines, not one zigzag joining
+    the first and last high cell of every row across the whole map."""
+    world_dir = _seed_world(tmp_path)
+    with open(os.path.join(world_dir, "ridge_skeleton.json"), "w", encoding="utf-8") as fh:
+        json.dump({"systems": [
+            {"id": 2, "length_km": 300.0, "centerlines": [[[40.0, 10.0], [41.0, 11.0]]]},
+            {"id": 1, "length_km": 900.0, "centerlines": [[[20.0, 5.0], [21.0, 6.0], [22.0, 6.5]], [[9.0, 9.0]]]},
+        ]}, fh)
+    guides = ve._ridge_crest_guides(world_dir)
+    assert [g["id"] for g in guides] == ["crest:ridge-1-1", "crest:ridge-2-1"]
+    assert guides[0]["points"] == [[20.0, 5.0], [21.0, 6.0], [22.0, 6.5]]
+    assert {g["name"] for g in guides} == {"Mountain crest"}
+    assert ve._ridge_crest_guides(world_dir, max_points=4) == guides[:1]
+    body = get_vector_edits("vec_world", world_dir, {}, {}).body
+    ids = {g["id"] for g in body["snap_guides"]}
+    assert {"crest:ridge-1-1", "crest:m1"} <= ids and "crest:highlands" not in ids

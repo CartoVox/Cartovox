@@ -168,7 +168,7 @@ LEXICON_RENAME_TEXT = (".lexicon-rename strong, .lexicon-rename-summary, "
 
 
 def _scan_map_sheets(sweep: Sweep) -> None:
-    """Submaps list and Tool sheet, opened from the World task strip."""
+    """Submaps list, opened from the World task strip."""
     page = sweep.page
     show_tasks(page)
     sheet = page.locator("#world-map-sheet")
@@ -181,11 +181,6 @@ def _scan_map_sheets(sweep: Sweep) -> None:
         && content.textContent.trim());
     }""")
     sweep.scan("submaps-list", SHEET_TEXT)
-    page.keyboard.press("Escape")
-    sheet.wait_for(state="hidden")
-    page.locator("#world-task-rail #btn-tool-sheet").click()
-    page.locator("#world-map-sheet.tool-sheet").wait_for(state="visible")
-    sweep.scan("tool-sheet", SHEET_TEXT)
     page.keyboard.press("Escape")
     sheet.wait_for(state="hidden")
 
@@ -926,7 +921,7 @@ def test_no_button_option_or_label_is_cut_off(atlas_page):
 @pytest.mark.viewports("desktop", "minimum",
                        reason="1.3.1 surfaces at 1440 x 900 and 960 x 640")
 def test_1_3_1_surfaces_keep_their_words_in_german_and_polish(atlas_page):
-    """Settings Performance, the refinement strip, Submaps, Tool sheet and
+    """Settings Performance, the refinement strip, Submaps and
     Lexicon rename preview, in the two longest languages, light and dark."""
     width, height = ((1440, 900) if atlas_page.viewport["name"] == "desktop"
                      else (960, 640))

@@ -121,7 +121,6 @@
     ['btn-zoom-out', 'Zoom out', '-'],
     ['btn-zoom-reset', 'Fit and recentre the world', '0', 'actual size reset zoom'],
     ['btn-place-finder', 'Find places', null, 'named places geography shortlist'],
-    ['btn-tool-sheet', 'Tool sheet', null, 'all map tools'],
     ['btn-map-views', 'Saved views', null, 'bookmarks saved map views'],
     // These used to be discovered only after Tools had mounted. Keep their
     // menu: IDs as aliases for native calls and previously used commands.

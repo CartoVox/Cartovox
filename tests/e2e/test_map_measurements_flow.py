@@ -156,8 +156,13 @@ def test_two_measurements_stay_drawn_and_survive_a_reload(atlas_page):
     expect(tags).to_have_count(1)
     expect(overlay.locator('g.measure-tag[data-measure-id="m2"]')).to_have_count(1)
 
-    # Done puts the tool away; the finished route stays with the world.
-    page.locator("#btn-measure-done").click()
+    # Its × puts the tool away, as every map tool window's does (no Done
+    # beside it); the finished route stays with the world.
+    close = page.locator("#map-measure-panel .map-measure-copy #btn-measure-done")
+    expect(close).to_have_text("×")
+    expect(close).to_have_attribute("data-panel-close", "")
+    expect(page.locator("#map-measure-panel").get_by_role("button", name="Done", exact=True)).to_have_count(0)
+    close.click()
     expect(panel).to_be_hidden()
 
     atlas_page.reload()

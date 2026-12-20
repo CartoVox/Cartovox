@@ -1,5 +1,7 @@
-/* Shortcuts on the movable World task strip. The original map tools still
-   own their actions, shortcuts, scope, visibility and disabled states. */
+/* Submaps, on the movable World task strip: every continent and region map
+   of the open world, each opened -- or generated -- from its own row. The
+   Tools menu is the one list of map tools; the Tool sheet that copied it
+   was retired (owner, 20 Dec). */
 (function worldMapSheets() {
   'use strict';
 
@@ -33,7 +35,6 @@
   const t = key => window.AtlasInterfaceLanguage?.t(key) ?? key;
   const world = () => window.AtlasHelpers.appState().activeWorldId;
   const maps = byId('btn-submaps');
-  const tools = byId('btn-tool-sheet');
   function make(tag, text = '') {
     const element = document.createElement(tag);
     element.textContent = text;
@@ -62,9 +63,8 @@
     if (!opener) return;
     const area = byId('map-viewport').getBoundingClientRect();
     const rail = byId('world-task-rail').getBoundingClientRect();
-    const width = Math.min(area.width - 16, opener === maps ? 420 : 970);
-    const left = opener === maps ? Math.min(rail.left, area.right - width - 8)
-      : area.left + (area.width - width) / 2;
+    const width = Math.min(area.width - 16, 460);
+    const left = Math.min(rail.left, area.right - width - 8);
     const obstacles = pieces.map(id => byId(id)?.getBoundingClientRect())
       .filter(box => box?.height && box.right > left && box.left < left + width);
     const band = freeBand(area.top, area.bottom, obstacles);
@@ -100,32 +100,6 @@
     return button;
   }
 
-  function showTools() {
-    const { TOOL_GROUPS, TOOL_FOOTER } = window.AtlasWorldWorkspace;
-    content.replaceChildren();
-    for (const group of TOOL_GROUPS) {
-      const ids = group.title === 'Artwork' ? ['btn-open-sculptor', ...group.ids] : group.ids;
-      const buttons = ids.map(id => shortcut(byId(id))).filter(Boolean);
-      if (!buttons.length) continue;
-      const section = make('section');
-      section.append(make('h3', t(group.title)), ...buttons);
-      content.append(section);
-    }
-    for (const id of TOOL_FOOTER) {
-      const report = shortcut(byId(id));
-      if (report) header.insertBefore(report, dismiss);
-    }
-    const more = document.querySelector('[data-depth-more="tools"]');
-    if (more) {
-      const toggle = make('button', more.textContent);
-      toggle.onclick = () => {
-        more.click();
-        open(tools);
-      };
-      header.insertBefore(toggle, dismiss);
-    }
-  }
-
   async function showMaps(signal) {
     const id = world();
     const viewer = window.AtlasContinentMaps.instance;
@@ -142,15 +116,27 @@
     ]);
     if (signal.aborted || world() !== id) return;
     content.replaceChildren();
-    function row(name, detail, status, action) {
+    const run = action => () => {
+      close();
+      if (world() === id) action();
+    };
+    // A built map opens from its whole row. One not built yet keeps its row
+    // as a label and offers the Continents panel's own Generate beside it.
+    function row(name, detail, status, action, build) {
       const item = make(action ? 'button' : 'div');
       item.className = 'map-sheet-row';
       item.dataset.status = status;
       item.append(make('strong', name), make('span', detail));
-      if (action) item.onclick = () => {
-        close();
-        if (world() === id) action();
-      };
+      if (action) item.onclick = run(action);
+      if (!action && build) {
+        item.classList.add('can-generate');
+        const generate = make('button', build.label);
+        generate.className = 'btn btn-primary btn-sm map-sheet-generate';
+        generate.dataset.tip = build.tip;
+        generate.setAttribute('aria-label', `${build.label} · ${name}`);
+        generate.onclick = run(build.run);
+        item.append(generate);
+      }
       content.append(item);
     }
     if (!land) content.append(make('p', t('The continents could not be read.')));
@@ -158,8 +144,10 @@
     for (const entry of land?.continents || []) {
       const card = window.AtlasContinentMaps.cardModel(entry);
       const cell = regions.cellText(entry.levels.standard.cell_km);
+      const build = card.actions.find(action => action.action === 'generate' && action.primary);
       row(card.name, [cell, card.statusLabel].join(' · '), card.status,
-        card.actions.some(action => action.action === 'open') && (() => viewer.openContinent(card.number)));
+        card.actions.some(action => action.action === 'open') && (() => viewer.openContinent(card.number)),
+        build && { ...build, run: () => viewer.generateContinent(card.number) });
     }
     if (!areas) content.append(make('p', t('The region maps could not be read.')));
     if (areas?.regions?.length) content.append(make('h3', t('Region maps')));
@@ -171,7 +159,10 @@
     }
     if (!content.childElementCount) content.append(make('p', t('No submaps yet.')));
     const manage = shortcut(byId('btn-continents'));
-    if (manage) content.append(manage);
+    if (manage) {
+      manage.className = 'btn btn-secondary btn-sm map-sheet-manage';
+      content.append(manage);
+    }
   }
 
   function open(button) {
@@ -179,14 +170,12 @@
     opener = button;
     opener.setAttribute('aria-expanded', 'true');
     sheet.hidden = false;
-    sheet.classList.toggle('tool-sheet', button === tools);
-    title.textContent = t(button === tools ? 'Tool sheet' : 'Submaps');
+    title.textContent = t('Submaps');
     dismiss.textContent = t('Close');
     dismiss.dataset.tip = t('Dismiss this list and return to the map.');
     header.replaceChildren(title, dismiss);
     request = new AbortController();
-    if (button === tools) showTools();
-    else showMaps(request.signal);
+    showMaps(request.signal);
     content.scrollTop = 0;
     place();
     for (const id of [...pieces, 'map-viewport']) {
@@ -196,7 +185,7 @@
     dismiss.focus({ preventScroll: true });
   }
 
-  for (const button of [maps, tools]) button.onclick = () => opener === button ? close() : open(button);
+  maps.onclick = () => opener === maps ? close() : open(maps);
   dismiss.onclick = () => close();
   document.addEventListener('pointerdown', event => {
     if (opener && !sheet.contains(event.target) && !opener.contains(event.target)) close(false);

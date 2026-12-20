@@ -3877,10 +3877,6 @@
                         aria-expanded="false" aria-controls="world-map-sheet" title="Continents &amp; regions" data-i18n-attrs="title">
                   <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Submaps">Submaps</span>
                 </button>
-                <button id="btn-tool-sheet" class="world-task-button" type="button"
-                        aria-expanded="false" aria-controls="world-map-sheet" title="Browse all map tools by task." data-i18n-attrs="title">
-                  <svg class="icon" aria-hidden="true"><use href="#i-view-cards"/></svg><span data-i18n="Tool sheet">Tool sheet</span>
-                </button>
                 <!-- The one button here that leaves the World: it opens Write ›
                      Chronicle, and its arrow and tip say so (UI audit 2.10). -->
                 <button id="btn-map-chronicle" class="world-task-button" type="button" data-open-tab="chronicle" aria-controls="tab-chronicle" aria-label="Chronicle" title="Opens the Chronicle in Write" data-i18n-attrs="aria-label title">
@@ -7602,6 +7598,9 @@
                   <span class="measure-live" data-i18n="Still measuring · Esc to pause">Still measuring · Esc to pause</span>
                   <strong id="map-measure-total" data-i18n="Click the map to set the start">Click the map to set the start</strong>
                   <span id="map-measure-detail" data-i18n="Uses this saved world&#x27;s planet radius.">Uses this saved world's planet radius.</span>
+                  <!-- One × like every other map tool window (owner, 20 Dec). -->
+                  <button id="btn-measure-done" class="icon-btn" type="button" data-panel-close
+                          aria-label="Close measuring" title="Put the measuring tool away" data-i18n-attrs="aria-label title">×</button>
                 </div>
                 <div class="map-measure-actions">
                   <button id="btn-measure-undo" class="btn btn-ghost btn-sm"
@@ -7618,8 +7617,6 @@
                   <button id="btn-measure-instruments" class="btn btn-ghost btn-sm" type="button"
                           aria-expanded="false" aria-controls="map-measure-instruments"
                           data-i18n="Profile and view">Profile and view</button>
-                  <button id="btn-measure-done" class="btn btn-ghost btn-sm"
-                          type="button" title="Put the measuring tool away" data-i18n="Done" data-i18n-attrs="title">Done</button>
                 </div>
                 <!-- Finished measurements stay on the map, each in its own
                      colour, until they are deleted (map-measurement.js). -->
@@ -14924,7 +14921,7 @@
     </header>
     <div class="voxel-layout">
       <div class="voxel-stage" id="voxel-stage">
-        <canvas id="voxel-canvas" tabindex="0" role="img" aria-label="Interactive 3D terrain. Arrow keys orbit, plus and minus zoom, Shift and arrow keys pan. Press Home to reset and Enter to inspect the centre." aria-describedby="voxel-controls-help" data-i18n-attrs="aria-label"></canvas>
+        <canvas id="voxel-canvas" tabindex="0" role="img" aria-label="Interactive 3D terrain. Arrow keys orbit, plus and minus zoom, Shift and arrow keys pan. Press Home to reset and Enter to inspect the centre." data-i18n-attrs="aria-label"></canvas>
         <span class="voxel-crosshair" aria-hidden="true"></span>
         <div class="voxel-status" id="voxel-status" role="status" aria-live="polite" data-i18n="Loading saved terrain…">Loading saved terrain…</div>
         <div class="voxel-stage-actions">
