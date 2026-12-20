@@ -211,4 +211,6 @@ def test_the_route_answers_a_zip_and_no_pin_cap_was_raised(world, tmp_path):
     assert answer.download_name.endswith("_lore_wiki.zip")
     pages, _infos = _zip_pages(answer.body)
     assert any(path.startswith("Royaumes/") for path in pages)
-    assert history_pins.MAX_PINS == 200 and world_hotspots.MAX_PINS == 200
+    # The wiki raised no cap; hotspots went to 25,000 with view culling
+    # (a2c6c35c6), on their own.
+    assert history_pins.MAX_PINS == 200 and world_hotspots.MAX_PINS == 25000
