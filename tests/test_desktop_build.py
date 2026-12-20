@@ -1775,6 +1775,16 @@ DWORD WaitForSingleObject(HANDLE, DWORD);
 int CloseHandle(HANDLE);
 typedef long long LONG64;
 LONG64 InterlockedIncrement64(volatile LONG64 *);
+typedef int BOOL;
+typedef unsigned long ULONG;
+typedef struct { void *Ptr; } SRWLOCK, *PSRWLOCK;
+typedef struct { void *Ptr; } CONDITION_VARIABLE, *PCONDITION_VARIABLE;
+void InitializeSRWLock(PSRWLOCK);
+void AcquireSRWLockExclusive(PSRWLOCK);
+void ReleaseSRWLockExclusive(PSRWLOCK);
+void InitializeConditionVariable(PCONDITION_VARIABLE);
+BOOL SleepConditionVariableSRW(PCONDITION_VARIABLE, PSRWLOCK, DWORD, ULONG);
+void WakeAllConditionVariable(PCONDITION_VARIABLE);
 """
 
 #: Warnings that catch what MSVC rejects (VLAs, extensions) or reads
