@@ -209,6 +209,7 @@ def weighted_exchange(grid, strength, offsets, weight, extra_variance=None):
         return [mix(field) for field in fields]
 
     mix.many = mix_many
+    mix.mixing = (terms, variance)
     return mix
 
 
@@ -268,8 +269,10 @@ def _reduced_geometry(grid):
     east_mask = cells != east_to
     src = np.r_[cells[east_mask], cells[:-1].ravel()]
     dst = np.r_[east_to[east_mask], cells[1:].ravel()]
-    pairs, inverse = np.unique(np.stack([src, dst], axis=1), axis=0,
-                               return_inverse=True)
+    # Encode each directed pair in one integer. Sorting these keys keeps
+    # the same lexicographic order without NumPy's structured record sort.
+    pairs, inverse = np.unique(src.astype(np.int64)*len(area) + dst, return_inverse=True)
+    src, dst = np.divmod(pairs, len(area))
     membership = np.bincount(cells.ravel(), minlength=len(area))
     diagnostics = {
         'native_cell_count': h*w,
@@ -279,7 +282,7 @@ def _reduced_geometry(grid):
         'minimum_native_zonal_to_meridional_aspect': float(ratio.min()),
         'grouping_aspect_threshold': .5,
     }
-    cached = (cells, area, pairs[:, 0], pairs[:, 1], inverse, east_mask,
+    cached = (cells, area, src, dst, inverse, east_mask,
               diagnostics)
     grid._moisture_reduced_geometry = cached
     return cached
@@ -484,5 +487,6 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
     # (world/climate_window.py), which keeps the edges that feed its cells.
     apply.flow = {'cells': cells, 'area': area, 'donor': donor,
                   'receiver': receiver, 'starts': starts, 'volume': volume, 'keep': keep,
-                  'substeps': substeps, 'pace': pace}
+                  'substeps': substeps, 'pace': pace,
+                  'reach': reach if grouped is not None else None}
     return apply

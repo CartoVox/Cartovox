@@ -5118,3 +5118,254 @@ CVX_EXPORT void cvx_tile_accumulate_kept(const int64_t *order, int64_t count,
         if (target >= 0 && value > 0.0) accumulation[target] += value;
     }
 }
+
+/* Whole-world moisture. Only the two live sources travel: humidity is
+ * their sum. Windows and saves with unresolved water use the general
+ * tracer API above. The carrier and mixing scratch are binary32, while
+ * forcing, precipitation, source records and area totals stay binary64.
+ * The caller owns all buffers. Each barrier is a completed run_bands. */
+typedef struct { float sea, soil; } cvx_air;
+typedef struct {
+    int h, w, n, steps, reach;
+    const int32_t *starts, *donor, *cells, *members;
+    const float *fraction, *keep;
+    double *const *p;
+    cvx_air *a, *b, *c;
+    const float *links;
+    const double *spread;
+    int offset;
+    double *totals;
+} cvx_weather;
+
+/* The reduced grid combines adjacent cells within one row, all with
+ * the same area, in raster order. */
+static int cvx_collect_air(const void *data, int64_t first, int64_t last) {
+    const cvx_weather *s = (const cvx_weather *)data;
+    const double *sea = s->p[12], *soil = s->p[13];
+    for (int64_t j = first; j < last; ++j) {
+        int i = s->members[j], end = s->members[j+1];
+        double x = sea[i], y = soil[i];
+        for (int k = i+1; k < end; ++k) {
+            x += sea[k];
+            y += soil[k];
+        }
+        s->a[j].sea = (float)(x / (end-i));
+        s->a[j].soil = (float)(y / (end-i));
+    }
+    return 0;
+}
+
+/* Cache wavefront as in cvx_block_band. Keep two private planes so the
+ * substeps need no cross-thread barrier. No division in the inner loop. */
+static int cvx_advect_air(const void *data, int64_t first, int64_t last) {
+    const cvx_weather *s = (const cvx_weather *)data;
+    const int64_t halo = (int64_t)(s->steps-1) * s->reach;
+    const int64_t lo = first > halo ? first-halo : 0;
+    const int64_t hi = last+halo < s->n ? last+halo : s->n;
+    const int64_t chunk = CVX_WAVE_CELLS;
+    const int64_t lag = (s->reach+chunk-1)/chunk;
+    const int64_t blocks = (hi-lo+chunk-1)/chunk;
+    cvx_air *scratch = (cvx_air *)malloc((size_t)(2*(hi-lo)) * sizeof(cvx_air));
+    if (!scratch) return 2;
+    for (int64_t b = 0; b < blocks+(s->steps-1)*lag; ++b) {
+        for (int t = 0; t < s->steps; ++t) {
+            const int64_t block = b - t*lag;
+            if (block < 0 || block >= blocks) continue;
+            const int64_t extra = (int64_t)(s->steps-1-t) * s->reach;
+            int64_t begin = lo + block*chunk, end = begin+chunk;
+            if (begin < first-extra) begin = first-extra;
+            if (end > last+extra) end = last+extra;
+            if (end > hi) end = hi;
+            const cvx_air *src = t ? scratch + ((t-1)%2)*(hi-lo) : s->a;
+            cvx_air *dst = t+1 == s->steps ? s->b : scratch + (t%2)*(hi-lo);
+            const int base = t ? (int)lo : 0;
+            const int out = t+1 == s->steps ? 0 : (int)lo;
+            for (int j = (int)begin; j < end; ++j) {
+                float x = s->keep[j]*src[j-base].sea;
+                float y = s->keep[j]*src[j-base].soil;
+                for (int e = s->starts[j]; e < s->starts[j+1]; ++e) {
+                    const cvx_air a = src[s->donor[e]-base];
+                    x += s->fraction[e]*a.sea;
+                    y += s->fraction[e]*a.soil;
+                }
+                dst[j-out].sea = x;
+                dst[j-out].soil = y;
+            }
+        }
+    }
+    free(scratch);
+    return 0;
+}
+
+/* p[0:12] = area, sea saturation/uptake, ice saturation/uptake, base,
+ * cap, front, storm, slope, recycling, store. p[12:] = air sources,
+ * total rain, source rains, evaporation, transpiration, dry fraction,
+ * accumulated ground rain, total humidity. */
+static int cvx_condense_air(const void *data, int64_t first, int64_t last) {
+    const cvx_weather *s = (const cvx_weather *)data;
+    double *const *p = s->p;
+    for (int64_t r = first; r < last; ++r) {
+        double before = 0, moved = 0, evaporated = 0, fallen = 0, given = 0;
+        const double area = p[0][r*s->w];
+        for (int i = (int)r*s->w; i < (r+1)*s->w; ++i) {
+            const cvx_air air = s->b[s->cells[i]];
+            double q = (double)air.sea + air.soil;
+            before += p[12][i] + p[13][i];
+            moved += q;
+            const double evap = p[2][i]*fmax(0, p[1][i]-q) + p[4][i]*fmax(0, p[3][i]-q);
+            q += evap;
+            const double wet = fmin(1, q / p[7][i]);
+            const double dry = p[19] ? p[19][i] : 1.0;
+            const double lift = (p[5][i] + .30*fmax(0, q-p[6][i]) + wet*p[8][i])*dry;
+            const double frac = 1 - (1-fmin(.9, fmax(0, lift)))*exp(-p[9][i]*dry*wet);
+            const double rain = frac*q;
+            const double back = rain*p[10][i] + (p[11] ? p[11][i] : 0);
+            p[14][i] += rain;
+            p[15][i] += frac*(air.sea + evap);
+            p[16][i] += frac*air.soil;
+            p[17][i] += evap;
+            p[18][i] += back;
+            p[20][i] += rain;
+            s->c[i].sea = (float)((air.sea + evap)*(1-frac));
+            s->c[i].soil = (float)(air.soil*(1-frac));
+            s->a[i].sea = (float)back;
+            s->a[i].soil = 0;
+            evaporated += evap;
+            fallen += rain;
+            given += back;
+        }
+        double *m = s->totals + r*7;
+        m[0] = before*area; m[1] = moved*area; m[2] = evaporated*area;
+        m[3] = fallen*area; m[4] = given*area;
+    }
+    return 0;
+}
+
+/* Pre-normalised east, west, south and north link coefficients. Taking
+ * differences preserves constant planes, even in the polar rows. */
+static int cvx_mix_air(const void *data, int64_t first, int64_t last) {
+    const cvx_weather *s = (const cvx_weather *)data;
+    const int w = s->w, o = s->offset;
+    for (int r = (int)first; r < last; ++r) {
+        const int up = r >= o ? -o*w : 0;
+        const int down = r+o < s->h ? o*w : 0;
+        for (int x = 0; x < w; ++x) {
+            const int i = r*w+x;
+            const float *v = s->links + 4*i;
+            const cvx_air a = s->a[i], e = s->a[i+(x+o<w ? o : o-w)];
+            const cvx_air b = s->a[i+(x<o ? w-o : -o)];
+            const cvx_air u = s->a[i+up], d = s->a[i+down];
+#define CVX_DIFFUSE(k) (a.k + (v[0]*(e.k-a.k) + v[1]*(b.k-a.k)) + (v[2]*(d.k-a.k) + v[3]*(u.k-a.k)))
+            s->b[i].sea = CVX_DIFFUSE(sea);
+            s->b[i].soil = CVX_DIFFUSE(soil);
+#undef CVX_DIFFUSE
+        }
+    }
+    return 0;
+}
+
+/* The discrete row heat kernel, kept to 14 neighbours each way. Broad
+ * high-latitude kernels use three periodic running sums of the same
+ * combined variance. Fractional end weights avoid jumps between rows. */
+#define CVX_HEAT 16
+static void cvx_blur_row(const cvx_air *in, cvx_air *out, int w, int radius, double edge) {
+    double x = 0, y = 0;
+    const double norm = 1.0/(2*radius+1+2*edge);
+    for (int k = -radius; k <= radius; ++k) {
+        const cvx_air a = in[k<0 ? k+w : k];
+        x += a.sea; y += a.soil;
+    }
+    int l = w-radius-1, r = (radius+1)%w;
+    for (int i = 0; i < w; ++i) {
+        const cvx_air a = in[l], b = in[r];
+        out[i].sea = (float)((x+edge*((double)a.sea+b.sea))*norm);
+        out[i].soil = (float)((y+edge*((double)a.soil+b.soil))*norm);
+        if (++l == w) l = 0;
+        x += (double)b.sea-in[l].sea;
+        y += (double)b.soil-in[l].soil;
+        if (++r == w) r = 0;
+    }
+}
+
+static int cvx_spread_air(const void *data, int64_t first, int64_t last) {
+    const cvx_weather *s = (const cvx_weather *)data;
+    const int w = s->w;
+    for (int row = (int)first; row < last; ++row) {
+        const int base = row*w;
+        const double *k = s->spread + row*CVX_HEAT;
+        cvx_air *in = s->a + base, *out = s->b + base;
+        int radius = (int)k[0];
+        if (radius < 0) {
+            cvx_blur_row(in, out, w, -radius, k[1]);
+            cvx_blur_row(out, in, w, -radius, k[1]);
+            cvx_blur_row(in, out, w, -radius, k[1]);
+        } else {
+            for (int i = 0; i < w; ++i) {
+                const cvx_air a = in[i];
+                float x = a.sea, y = a.soil;
+                for (int j = 1; j <= radius; ++j) {
+                    const cvx_air l = in[i<j ? w+i-j : i-j];
+                    const cvx_air r = in[i+j<w ? i+j : i+j-w];
+                    x += (float)k[j]*((l.sea-a.sea)+(r.sea-a.sea));
+                    y += (float)k[j]*((l.soil-a.soil)+(r.soil-a.soil));
+                }
+                out[i].sea = x;
+                out[i].soil = y;
+            }
+        }
+    }
+    return 0;
+}
+
+static int cvx_air_total(const void *data, int64_t first, int64_t last) {
+    const cvx_weather *s = (const cvx_weather *)data;
+    for (int r = (int)first; r < last; ++r) {
+        double q = 0;
+        for (int i = r*s->w; i < (r+1)*s->w; ++i) {
+            if (s->offset == -1) {
+                s->a[i].soil = s->a[i].sea + s->c[i].soil;
+                s->a[i].sea = s->c[i].sea;
+            } else if (s->offset == -2) {
+                q += (double)s->a[i].sea+s->a[i].soil;
+            } else {
+                s->p[12][i] = s->a[i].sea;
+                s->p[13][i] = s->a[i].soil;
+                q += (s->p[21][i] = s->p[12][i]+s->p[13][i]);
+            }
+        }
+        if (s->offset != -1)
+            s->totals[r*7 + (s->offset == -2 ? 5 : 6)] = q*s->p[0][r*s->w];
+    }
+    return 0;
+}
+
+CVX_EXPORT int cvx_weather_step_v1(
+        int h, int w, int threads, int n, int steps, int reach,
+        const int32_t *starts, const int32_t *donor, const int32_t *cells, const int32_t *members,
+        const float *fraction, const float *keep, double *const *planes,
+        cvx_air *scratch, const float *const *mix, const int32_t *offsets,
+        const double *spread, double *totals) {
+    if (w < 32 || h < 2 || n < 1 || steps < 1 || reach < 0) return 1;
+    cvx_weather s = {h,w,n,steps,reach,starts,donor,cells,members,fraction,keep,
+                     planes,scratch,scratch+h*w,scratch+2*h*w,NULL,NULL,0,totals};
+    int64_t band = 1 + CVX_MIN_BAND_CELLS/w;
+    cvx_run_bands(cvx_collect_air, &s, n, threads, CVX_MIN_BAND_CELLS);
+    int status = cvx_run_bands(cvx_advect_air, &s, n, threads, CVX_MIN_BAND_CELLS);
+    if (status) return status; /* no state has changed yet */
+    cvx_run_bands(cvx_condense_air, &s, h, threads, band);
+    for (int j = 0; j < 8; ++j) {
+        s.offset = offsets[j];
+        s.links = mix[j];
+        cvx_run_bands(cvx_mix_air, &s, h, threads, band);
+        cvx_air *tmp = s.a; s.a = s.b; s.b = tmp;
+        if (j == 2 || j == 6) {
+            s.spread = spread + (j == 2 ? 0 : h*CVX_HEAT);
+            cvx_run_bands(cvx_spread_air, &s, h, threads, band);
+            tmp = s.a; s.a = s.b; s.b = tmp;
+            s.offset = j == 2 ? -1 : -2;
+            cvx_run_bands(cvx_air_total, &s, h, threads, band);
+        }
+    }
+    cvx_run_bands(cvx_air_total, &s, h, threads, band);
+    return 0;
+}

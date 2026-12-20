@@ -24,10 +24,9 @@ from pathlib import Path
 
 MAX_WORKERS = 4
 MAX_PUBLICATION_WORKERS = 8
-#: The most threads one compiled transport call splits into. Measured on an
-#: Apple M5 Pro (18 cores): a lone Full season gains little beyond eight,
-#: where it is waiting on memory rather than arithmetic.
-MAX_KERNEL_THREADS = 8
+#: The fused step packs two tracers into one double's worth of traffic.
+#: Still split the build's foreground cores between concurrent seasons.
+MAX_KERNEL_THREADS = 16
 # What each season beyond the first holds: scratch planes, source tracers,
 # its six cached flows (the kernel's receiver-grouped edges are a flow's only
 # copy, with or without the kernel, world/moisture_transport.py) and a share

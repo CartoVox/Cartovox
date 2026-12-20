@@ -143,3 +143,30 @@ def test_a_window_solved_with_the_kernel_is_numpys(monkeypatch):
     got, want = _fields(compiled), _fields(reference)
     assert got.keys() == want.keys()
     assert [key for key in got if got[key] != want[key]] == []
+
+
+def test_native_weather_carries_both_sources_and_closes_the_ledger(monkeypatch):
+    from world import transport_kernel as tk
+
+    if not hasattr(tk._load(), "cvx_weather_step_v1"):
+        pytest.skip("whole-step transport is not built")
+    monkeypatch.setattr(tk, "MIN_CELLS", 1)
+    used = []
+    advance = tk.WeatherStep.advance
+
+    def checked(step, *args):
+        result = advance(step, *args)
+        used.append((result is not None, step.fixed[11] is not None))
+        return result
+
+    monkeypatch.setattr(tk.WeatherStep, "advance", checked)
+    fast = _two_solves()
+    assert used and all(ok for ok, _ in used) and any(store for _, store in used)
+    monkeypatch.setattr(tk.WeatherStep, "prepare", lambda *args: None)
+    for got, want in zip(fast, _two_solves()):
+        assert np.corrcoef(got.precip_annual.ravel(), want.precip_annual.ravel())[0, 1] > .99999
+        for season in got.seasons.values():
+            assert np.all(season["precip_raw"] >= 0)
+        ledger = got._last_moisture_diagnostic["budget"]
+        assert abs(ledger["closure_residual"]) < ledger["precipitation"] * 1e-10
+        assert abs(ledger["numerical_transport_adjustment"]) < ledger["precipitation"] * 1e-5

@@ -7,8 +7,8 @@ interpreter lock, so the season workers take turns. The compiled kernel below
 performs the same arithmetic with the carrier's incoming edges grouped by
 receiver, which turns each cell's bin into one sequential run. It reproduces
 the NumPy reference **bit for bit** (tests/test_moisture_transport_kernel.py) and
-releases the interpreter lock, so an ordinary run keeps its numbers and gains
-the machine's cores. Each call also splits its cells into bands over several
+releases the interpreter lock. The separate whole-step WeatherStep below
+uses mixed precision and a bounded approximation for broad polar spreads. Each call also splits its cells into bands over several
 threads (``threads()``); every cell is computed by the same instructions in the
 same order whatever the count, so one thread and many give the same bytes.
 
@@ -261,7 +261,7 @@ def status() -> dict[str, Any]:
         _load()
     return {"requested": enabled(), "available": _library is not None,
             "usable": usable(MIN_CELLS) if _library is not None else False,
-            "precision": "float64, identical to the NumPy reference",
+            "precision": "float64 with float32 weather transport scratch",
             "minimum_cells": MIN_CELLS,
             "threads": threads(),
             "environment_override": ENV in os.environ,
@@ -296,7 +296,7 @@ def applied() -> int:
 def build_line(used: bool) -> str:
     """The generation log's line on how this build's moisture moved."""
     if used:
-        return "climate transport: compiled kernel, same numbers as the NumPy path"
+        return "climate transport: compiled kernel"
     if not enabled():
         why = f"the kernel is off ({ENV}=0)"
     elif _load() is None:
@@ -697,3 +697,140 @@ def exchange_offset_many(sources, cx: np.ndarray, cy: Optional[np.ndarray],
             ctypes.ArgumentError, OverflowError) as exc:
         _discard(f"a call failed, using the reference path ({exc})")
         return None
+
+
+def _heat_rows(width, variance):
+    """Compact exact heat taps or a three-box plan with equal second moment.
+
+    At the poles cap each box at one full turn (the row mean). For the
+    normal narrow kernels retain all neighbours with weight above 1e-8.
+    """
+    out = np.zeros((len(variance), 16))
+    wave = 1 - np.cos(2*np.pi*np.arange(width//2 + 1)/width)
+    taps = np.fft.irfft(np.exp(-variance[:, None]*wave), n=width, axis=1)
+    out[:, 1:15] = taps[:, 1:15]
+    out[:, 0] = (out[:, 1:15] > 1e-8).sum(axis=1)
+    for row in np.flatnonzero(taps[:, 15] > 1e-8):
+        v = variance[row] / 3
+        # A uniform box [-r,r] has variance r(r+1)/3. Add equal
+        # fractions of the cells at ±(r+1) to reach v continuously.
+        r = int((np.sqrt(1 + 12*v) - 1) / 2)
+        if r >= (width - 1)//2:
+            r, edge = (width - 1)//2, .5 if width % 2 == 0 else 0.
+        else:
+            edge = (2*r+1)*(v-r*(r+1)/3) / (2*((r+1)**2-v))
+        out[row, :2] = -r, edge
+    return out
+
+
+class WeatherStep:
+    """One native call per step of a closed planet, including row diffusion.
+
+    Only ocean and soil carry water from a dry start. A window, a legacy
+    boundary with unresolved moisture, or a non-zonal grid stays on the
+    general path. No missing tracer is inferred from a total.
+    """
+
+    @classmethod
+    def prepare(cls, grid, rain, eddy, tracers):
+        if (rain is None or not usable(grid.w * grid.h) or grid.w < 32
+                or tuple(tracers) != ("ocean", "recycled", "unresolved")
+                or np.any(tracers["unresolved"]) or not hasattr(eddy, "mixing")
+                or not hasattr(_load(), "cvx_weather_step_v1")):
+            return None
+        terms, variance = eddy.mixing
+        area = grid.cell_area_km2
+        if (len(terms) != 4 or variance is None or any(o >= grid.w for o, *_ in terms)
+                or not np.all(area == area[:, :1])):
+            return None
+        return cls(grid, rain, terms, variance)
+
+    def __init__(self, grid, rain, terms, variance):
+        from .moisture_transport import _exchange_terms, zonal_variance
+
+        fn = _load().cvx_weather_step_v1
+        fn.restype = ctypes.c_int
+        fn.argtypes = [ctypes.c_int]*6 + [ctypes.c_void_p]*12
+        self.fn = fn
+        self.shape = (grid.h, grid.w)
+        area = rain._area
+        ice = np.zeros_like(area)
+        rate = np.zeros_like(area)
+        ice.flat[rain._iced] = rain._ice_qsat
+        rate.flat[rain._iced] = rain._ice_rate
+        f = rain._fixed
+        self.fixed = [area, f["qsat_sea"], f["sea_uptake"]*rain._rate, ice, rate,
+                      f["base_lift"], f["qsat_cap"], f["front_capacity"], f["storm_lift"],
+                      f["slope_lift"], f["land_recycle"], rain._land_store]
+        self.heat = _heat_rows(grid.w, np.concatenate((
+            zonal_variance(grid, .55, (1,))*3, variance)))
+
+        def links(term):
+            o, cx, cy, _ = term
+            out = np.zeros((*self.shape, 4), np.float32)
+            out[..., 0] = cx / area
+            out[..., 1] = np.roll(out[..., 0], o, axis=1)
+            if cy is not None:
+                out[:-o, :, 2] = cy / area[:-o]
+                out[o:, :, 3] = cy / area[o:]
+            return out
+
+        recycle = links((1, *_exchange_terms(grid, .55, 1)))
+        smooth = links((1, *_exchange_terms(grid, .10, 1)))
+        self.links = [recycle]*3 + list(map(links, terms)) + [smooth]
+        self.offsets = np.array([1]*3 + [t[0] for t in terms] + [1], np.int32)
+        self.scratch = np.empty((3, *self.shape, 2), np.float32)
+        self.ledger = np.empty((grid.h, 7))
+        self.cells = None
+        self.flows = {}
+
+    def _flow(self, op):
+        if op not in self.flows:
+            flow = op.flow
+            starts, donor, area = flow["starts"], flow["donor"], flow["area"]
+            if starts is None:
+                return None
+            if self.cells is None:
+                self.cells = np.ascontiguousarray(flow["cells"], dtype=np.int32)
+                # The reduced grid numbers consecutive runs of cells.
+                self.members = np.searchsorted(self.cells.ravel(), np.arange(len(area)+1)).astype(np.int32)
+            fraction = (flow["volume"] / np.repeat(area, np.diff(starts))).astype(np.float32)
+            self.flows[op] = (len(area), flow["substeps"], flow["reach"],
+                              starts, donor, fraction, flow["keep"].astype(np.float32))
+        return self.flows[op]
+
+    def advance(self, op, air, sources, rain, evap, transpired, dry, ground_rain, budget):
+        global _applied
+        flow = self._flow(op)
+        if flow is None:
+            return None
+        count, steps, reach, starts, donor, fraction, keep = flow
+        if np.isscalar(ground_rain):
+            ground_rain = np.zeros(self.shape)
+        q = np.empty(self.shape)
+        planes = self.fixed + [air["ocean"], air["recycled"], rain, sources["ocean"],
+                               sources["recycled"], evap, transpired,
+                               None if np.isscalar(dry) else dry, ground_rain, q]
+        if any(a is not None and (a.dtype != np.float64 or a.shape != self.shape
+                                  or not a.flags.c_contiguous) for a in planes):
+            return None
+        ptrs = (ctypes.c_void_p * len(planes))(*(None if a is None else a.ctypes.data for a in planes))
+        status = self.fn(*self.shape, threads(), count, steps, reach,
+                         starts.ctypes.data, donor.ctypes.data, self.cells.ctypes.data,
+                         self.members.ctypes.data, fraction.ctypes.data, keep.ctypes.data,
+                         ptrs, self.scratch.ctypes.data, _addresses(self.links),
+                         self.offsets.ctypes.data, self.heat.ctypes.data, self.ledger.ctypes.data)
+        if status:
+            return None
+        _applied += 2
+        before, moved, evaporated, fallen, given, mixed, end = self.ledger.sum(axis=0)
+        budget["ocean_evaporation"] += evaporated
+        budget["precipitation"] += fallen
+        budget["recycled_evapotranspiration"] += given
+        for name, drift in (("advection", moved-before),
+                            ("eddy_mix", mixed-(moved+evaporated-fallen+given)),
+                            ("grid_smooth", end-mixed)):
+            budget["numerical_transport_adjustment"] += drift
+            budget[f"transport_{name}_signed"] += drift
+            budget[f"transport_{name}_gross_absolute"] += abs(drift)
+        return q, ground_rain

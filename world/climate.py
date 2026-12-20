@@ -3804,6 +3804,9 @@ class Climate:
             land_store=laid(land_store), rate=cfg.evaporation_rate, iced=iced,
             ice_qsat=ice_qsat, ice_rate=ice_rate)
 
+        from .transport_kernel import WeatherStep
+        native = None if crop is not None else WeatherStep.prepare(g, fused, eddy_mix, source_q)
+
         def grid_smooth(field):
             return exchange_mix(domain, field, 0.10, isotropic=False)
         # The tracers are smoothed together, each exactly as alone.
@@ -3877,62 +3880,107 @@ class Climate:
                     prepared_flows[state] = crop.sampler(
                         prepared_flows[state], boundary_tracers)
                     prepared_flows[state].window = True
-            transport(prepared_flows[state], "advection")
-
-            # The evaporation, lifts and rain below, cell by cell in the
-            # kernel with the same arithmetic, when it takes the step.
-            rained = None if fused is None else fused.rain(
-                q, list(source_q.values()), [source_precip[key] for key in source_q],
-                precip, evaporation_source, evapotranspiration_source, ground_keep,
-                ground_rain)
-            returned = None
-            if rained is not None:
-                q, p, returned, evaporated, fallen, ground_rain = rained
-                budget["ocean_evaporation"] += evaporated
-                budget["precipitation"] += fallen
+            flow = prepared_flows[state]
+            advanced = None
+            if native is not None and hasattr(flow, "flow"):
+                pace_transport(0)
+                advanced = native.advance(flow, source_q, source_precip, precip,
+                                          evaporation_source, evapotranspiration_source,
+                                          ground_keep, ground_rain, budget)
+            if advanced is not None:
+                q, ground_rain = advanced
+                pace_transport(1)
             else:
-                # Evaporation from the sea surface
-                evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * sea_uptake
-                if iced.size:
-                    # ``flat`` writes through whatever the planes' memory order
-                    # (a window's cropped planes need not be C-ordered).
-                    evap.flat[iced] += np.maximum(ice_qsat - q.flat[iced],
-                                                  0.0) * ice_rate
-                q = q + evap
-                source_q["ocean"] += evap
-                evaporation_source += evap
-                budget["ocean_evaporation"] += total(evap)
+                transport(prepared_flows[state], "advection")
 
-                # Uplift terms. Rain needs air to rise: over flat open ocean with
-                # no convergence there is little forcing, so parcels keep their
-                # moisture and carry it to the coast instead of dumping it at sea.
-                # Backstop saturation, against the smoothed capacity. The ceiling is
-                # generous because the moisture in transit sits in a deep column,
-                # not in a thin film at the surface temperature.
-                lift = base_lift + np.maximum(q - qsat_cap, 0.0) * 0.30
-                # A front rains in proportion to how near saturation it finds the
-                # air: over a storm-track sea, fully; in the dry lee of a range
-                # the westerlies have already wrung out, barely, so a storm track
-                # keeps its rain shadows.
-                saturation = np.clip(q / front_capacity, 0.0, 1.0)
-                lift = lift + storm_lift * saturation
-                # Over dry ground part of it evaporates on the way down and stays
-                # in the passing air.
-                lift = lift * ground_keep
-                # Air climbing a slope condenses as it climbs, as near saturation
-                # as a front needs it, and never more than it holds
-                # (``SLOPE_CONDENSATION``).
-                rain_fraction = 1.0 - (1.0 - np.clip(lift, 0.0, 0.9)) * np.exp(
-                    -slope_lift * ground_keep * saturation)
-                p = q * rain_fraction
-                for key in source_q:
-                    part = source_q[key] * rain_fraction
-                    source_precip[key] += part
-                    source_q[key] *= 1-rain_fraction
-                q = q - p
-                precip += p
-                budget["precipitation"] += total(p)
-                ground_rain = ground_rain + p
+                # The evaporation, lifts and rain below, cell by cell in the
+                # kernel with the same arithmetic, when it takes the step.
+                rained = None if fused is None else fused.rain(
+                    q, list(source_q.values()), [source_precip[key] for key in source_q],
+                    precip, evaporation_source, evapotranspiration_source, ground_keep,
+                    ground_rain)
+                returned = None
+                if rained is not None:
+                    q, p, returned, evaporated, fallen, ground_rain = rained
+                    budget["ocean_evaporation"] += evaporated
+                    budget["precipitation"] += fallen
+                else:
+                    # Evaporation from the sea surface
+                    evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * sea_uptake
+                    if iced.size:
+                        # ``flat`` writes through whatever the planes' memory order
+                        # (a window's cropped planes need not be C-ordered).
+                        evap.flat[iced] += np.maximum(ice_qsat - q.flat[iced],
+                                                      0.0) * ice_rate
+                    q = q + evap
+                    source_q["ocean"] += evap
+                    evaporation_source += evap
+                    budget["ocean_evaporation"] += total(evap)
+
+                    # Uplift terms. Rain needs air to rise: over flat open ocean with
+                    # no convergence there is little forcing, so parcels keep their
+                    # moisture and carry it to the coast instead of dumping it at sea.
+                    # Backstop saturation, against the smoothed capacity. The ceiling is
+                    # generous because the moisture in transit sits in a deep column,
+                    # not in a thin film at the surface temperature.
+                    lift = base_lift + np.maximum(q - qsat_cap, 0.0) * 0.30
+                    # A front rains in proportion to how near saturation it finds the
+                    # air: over a storm-track sea, fully; in the dry lee of a range
+                    # the westerlies have already wrung out, barely, so a storm track
+                    # keeps its rain shadows.
+                    saturation = np.clip(q / front_capacity, 0.0, 1.0)
+                    lift = lift + storm_lift * saturation
+                    # Over dry ground part of it evaporates on the way down and stays
+                    # in the passing air.
+                    lift = lift * ground_keep
+                    # Air climbing a slope condenses as it climbs, as near saturation
+                    # as a front needs it, and never more than it holds
+                    # (``SLOPE_CONDENSATION``).
+                    rain_fraction = 1.0 - (1.0 - np.clip(lift, 0.0, 0.9)) * np.exp(
+                        -slope_lift * ground_keep * saturation)
+                    p = q * rain_fraction
+                    for key in source_q:
+                        part = source_q[key] * rain_fraction
+                        source_precip[key] += part
+                        source_q[key] *= 1-rain_fraction
+                    q = q - p
+                    precip += p
+                    budget["precipitation"] += total(p)
+                    ground_rain = ground_rain + p
+                # Continental moisture recycling. A large share of what falls on
+                # vegetated land transpires straight back into the passing air and
+                # rains again further inland. Without this term every continental
+                # interior turns to desert a few hundred km from the coast, which
+                # is exactly what the first run produced.
+                # Transpired moisture is returned to the *boundary layer*, which is
+                # well mixed, so it is spread before it can rain again. Returning it
+                # to the same cell makes recycling a point-wise positive feedback --
+                # wetter cell, more moisture, wetter still -- and coupling that to
+                # advection produces Turing-style banding right across every
+                # continent at the scale of the mixing length.
+                if returned is None:
+                    returned = p * land_recycle
+                    if land_store is not None:
+                        returned = returned + land_store
+                    # Record the land source before boundary-layer mixing spreads
+                    # it across cell boundaries. Mixing conserves the declared
+                    # source mass.
+                    evapotranspiration_source += returned
+                # Three passes at 0.55, spread east-west once for all three.
+                returned = exchange_mix(domain, returned, 1 - (1 - .55) ** 3, (1, 1, 1))
+                given = None if fused is None else fused.give_back(
+                    q, returned, source_q["recycled"])
+                if given is None:
+                    q = q + returned
+                    source_q["recycled"] += returned
+                    budget["recycled_evapotranspiration"] += total(returned)
+                else:
+                    q, recycled, known[1] = given
+                    known[0] = q
+                    budget["recycled_evapotranspiration"] += recycled
+
+                transport(eddy_mix, "eddy_mix")
+                transport(grid_smooth, "grid_smooth")
             # The ground's rain over the last whole wander cycle (the first
             # step's until one has passed), and how dry that leaves it.
             ground_steps += 1
@@ -3944,40 +3992,6 @@ class Climate:
                     ground_scale = scale_read
                 ground_rain, ground_steps = 0.0, 0
 
-            # Continental moisture recycling. A large share of what falls on
-            # vegetated land transpires straight back into the passing air and
-            # rains again further inland. Without this term every continental
-            # interior turns to desert a few hundred km from the coast, which
-            # is exactly what the first run produced.
-            # Transpired moisture is returned to the *boundary layer*, which is
-            # well mixed, so it is spread before it can rain again. Returning it
-            # to the same cell makes recycling a point-wise positive feedback --
-            # wetter cell, more moisture, wetter still -- and coupling that to
-            # advection produces Turing-style banding right across every
-            # continent at the scale of the mixing length.
-            if returned is None:
-                returned = p * land_recycle
-                if land_store is not None:
-                    returned = returned + land_store
-                # Record the land source before boundary-layer mixing spreads
-                # it across cell boundaries. Mixing conserves the declared
-                # source mass.
-                evapotranspiration_source += returned
-            # Three passes at 0.55, spread east-west once for all three.
-            returned = exchange_mix(domain, returned, 1 - (1 - .55) ** 3, (1, 1, 1))
-            given = None if fused is None else fused.give_back(
-                q, returned, source_q["recycled"])
-            if given is None:
-                q = q + returned
-                source_q["recycled"] += returned
-                budget["recycled_evapotranspiration"] += total(returned)
-            else:
-                q, recycled, known[1] = given
-                known[0] = q
-                budget["recycled_evapotranspiration"] += recycled
-
-            transport(eddy_mix, "eddy_mix")
-            transport(grid_smooth, "grid_smooth")
             steps = it + 1
             if crop is not None:
                 # Around the window the air is the saved world's, every step.
