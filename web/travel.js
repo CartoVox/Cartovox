@@ -1292,6 +1292,37 @@
       return JSON.stringify([state.activeWorldId, routeInputs()]);
     }
 
+    function selectReport(id) {
+      const tabs = doc.querySelectorAll?.('.travel-report-nav [data-travel-report]') || [];
+      for (const tab of tabs) {
+        const panel = doc.getElementById(tab.dataset.travelReport);
+        // Region and multi-leg results don't have a supplies report.
+        tab.hidden = !panel;
+        if (!panel) continue;
+        const active = panel.id === id;
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-controls', panel.id);
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', tab.id);
+        panel.hidden = !active;
+      }
+    }
+
+    function reportKeys(event) {
+      const tab = event.target.closest('[data-travel-report]');
+      if (!tab) return;
+      const tabs = [...tab.parentNode.querySelectorAll('button:not([hidden]):enabled')];
+      const i = tabs.indexOf(tab);
+      const index = {ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1}[event.key];
+      if (index === undefined || !tabs.length) return;
+      event.preventDefault();
+      const next = tabs[(index + tabs.length) % tabs.length];
+      selectReport(next.dataset.travelReport);
+      next.focus();
+    }
+
     function syncResultState() {
       const el = travelElements();
       const result = state.travelResult;
@@ -2153,6 +2184,7 @@
         </section>`;
       setMapFoot(elevation ? elevationPanel(elevation) : '', result);
       syncResultState();
+      selectReport('travel-weather');
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
       loadRouteWeather();
     }
@@ -2259,6 +2291,7 @@
         ${journalMarkup(result.journal)}`;
       setMapFoot('');
       syncResultState();
+      selectReport('travel-route-details');
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
       if (el.departure && Number(result.departure_day) >= 1) el.departure.value = String(Math.round(Number(result.departure_day) - 1));
       loadRouteWeather();
@@ -2416,6 +2449,7 @@
         ${journalHtml}`;
       setMapFoot(isShip ? '' : elevationPanel(elevation), result);
       syncResultState();
+      selectReport('travel-route-details');
       // The result column, beside the map, and the page below it, start at the top.
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
       el.overview?.closest?.('.travel-stage')?.scrollTo?.({ top: 0 });
@@ -2552,6 +2586,7 @@
       results: event => {
         const report = event.target.closest('[data-travel-report]');
         if (report) {
+          selectReport(report.dataset.travelReport);
           const target = doc.getElementById(report.dataset.travelReport);
           target?.scrollIntoView?.({ block: 'start' });
           target?.focus?.({ preventScroll: true });
@@ -2761,6 +2796,7 @@
       el.solve?.addEventListener('click', handlers.solve);
       el.saveCampaign?.addEventListener('click', handlers.saveCampaign);
       el.results?.addEventListener('click', handlers.results);
+      el.results?.addEventListener('keydown', reportKeys);
       el.report?.addEventListener('click', handlers.results);
       el.report?.addEventListener('change', handlers.reportChange);
       el.swap?.addEventListener('click', handlers.swap);
@@ -2806,6 +2842,7 @@
       el.solve?.removeEventListener('click', handlers.solve);
       el.saveCampaign?.removeEventListener('click', handlers.saveCampaign);
       el.results?.removeEventListener('click', handlers.results);
+      el.results?.removeEventListener('keydown', reportKeys);
       el.report?.removeEventListener('click', handlers.results);
       el.report?.removeEventListener('change', handlers.reportChange);
       el.swap?.removeEventListener('click', handlers.swap);

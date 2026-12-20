@@ -291,6 +291,7 @@ def test_travel_lifecycle_registers_once_and_disposes_owned_listeners():
             ("travel-solve", "click"),
             ("travel-save-campaign", "click"),
             ("travel-results", "click"),
+            ("travel-results", "keydown"),
             ("travel-swap", "click"),
         )],
         *[["remove", id_, event] for id_, event in (
@@ -299,6 +300,7 @@ def test_travel_lifecycle_registers_once_and_disposes_owned_listeners():
             ("travel-solve", "click"),
             ("travel-save-campaign", "click"),
             ("travel-results", "click"),
+            ("travel-results", "keydown"),
             ("travel-swap", "click"),
         )],
     ]
