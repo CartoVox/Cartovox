@@ -52,6 +52,13 @@ body.campaign-player-presenting #app .campaign-head { padding-top: var(--space-4
 .campaign-author-tools > .campaign-editor:not(.hidden) { border-bottom: 1px solid var(--line); }
 .campaign-author-tools > #campaign-open-tabletop { margin-top: var(--space-3); }
 /* A creature's range picture on its bestiary page. */
+#codex-bestiary-editor h4 { margin-block: var(--space-3) var(--space-1); }
+#codex-bestiary-preview { margin-block: var(--space-2); overflow-wrap: anywhere; }
+#codex-bestiary-preview article {
+  padding: var(--space-3);
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+}
 .bestiary-range { margin: 0 0 var(--space-2); }
 .bestiary-range img { display: block; inline-size: 100%; block-size: auto; border: 1px solid var(--line); }
 .bestiary-range figcaption { color: var(--ink-2); font-size: var(--text-sm); overflow-wrap: anywhere; }

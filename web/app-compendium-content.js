@@ -114,6 +114,7 @@
             fetch: (...args) => window.fetch(...args),
             escapeHtml: actions.escapeHtml,
             openSpecies: id => services.gazetteerDomain.show(`species:${id}`),
+            previewCreature: (target, row) => services.speciesBrowserDomain.previewCreature(target, row),
             instance: 'codex',
           });
           if (!host.childElementCount) bestiary.mount(null, host);

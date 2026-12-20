@@ -86,6 +86,11 @@ def test_species_and_creatures_tab_lists_searches_and_edits(atlas_page):
     editor = page.locator("#codex-creature-editor")
     expect(editor).to_be_visible()
     expect(page.locator("#codex-bestiary-name")).to_have_value("Fen hound")
+    page.locator("#codex-bestiary-preview summary").click()
+    draft = page.locator("#codex-bestiary-preview article")
+    expect(draft.locator("h1")).to_have_text("Fen hound")
+    page.locator("#codex-bestiary-description").fill("Reeds and rain")
+    expect(draft).to_contain_text("Reeds and rain")
     page.locator("#codex-creature-editor-close").click()
     expect(editor).to_be_hidden()
     for name, before in unchanged.items():

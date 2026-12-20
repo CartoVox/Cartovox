@@ -21,7 +21,7 @@
   const PROFILES = {'': 'From its lair', quadruped: 'Four-legged', winged: 'Winged', serpentine: 'Serpentine', finned: 'Finned'};
   const LAIRS = {'': 'No lair', cave: 'A cave', crag: 'A high crag', forest: 'Deep forest', water: 'Rivers and lakes'};
 
-  function create({document: doc, state, fetch: request, escapeHtml: escape, openSpecies, instance = ''}) {
+  function create({document: doc, state, fetch: request, escapeHtml: escape, openSpecies, previewCreature, instance = ''}) {
     let panel, world = null, data = null, selected = '', busy = false, embedded = false;
     const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
@@ -65,6 +65,7 @@
         data.species = detail.species;
         renderSpecies();
       });
+      if (previewCreature) node('editor').addEventListener('input', readDraft);
       node('select').addEventListener('change', () => { selected = node('select').value; renderEditor(); });
       node('new').addEventListener('click', () => { selected = ''; renderEditor(true); });
       panel.addEventListener('click', event => {
@@ -106,23 +107,35 @@
       const biomes = (data?.biomes || []).map(item => `<option value="${escape(item.id)}"${value.biomes.includes(item.id) ? ' selected' : ''}>${escape(t(item.name))}</option>`).join('');
       const page = row ? `<figure class="bestiary-range"><img src="${escape(url('/range?id=' + encodeURIComponent(row.id) + '&r=' + data.revision))}" alt="${escape(t('Where {name} lives', {name: row.name}))}" width="360" height="180">
           <figcaption>${escape(t('{share}% of the land', {share: decimalText((row.range_share * 100).toFixed(1))}))}${row.realms?.length ? ' · ' + escape(t('Met in {realms}', {realms: row.realms.join(', ')})) : ''}${row.lairs?.length ? ' · ' + escape(t('Lairs: {lairs}', {lairs: row.lairs.join(', ')})) : ''}</figcaption></figure>` : '';
+      const heading = label => previewCreature ? `<h4>${escape(t(label))}</h4>` : '';
       editor.innerHTML = `${page}
+        ${heading('Details')}
         ${field('name', 'Name', value.name, 'maxlength="80" required')}
         <label>${escape(t('Description'))} <textarea id="${nodeId('description')}" rows="3" maxlength="4000">${escape(value.description)}</textarea></label>
+        ${heading('Stats')}
         <label>${escape(t('Stat line, one per row as Name: value (any rules system)'))} <textarea id="${nodeId('stats')}" rows="3" maxlength="6000" placeholder="${escape(t('Armour: 14'))}">${escape((value.stats || []).map(row => `${row.name}: ${row.value}`).join('\n'))}</textarea></label>
         <div class="btn-row"><label>${escape(t('Danger'))} <select id="${nodeId('danger')}">${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${value.danger === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
           <label>${escape(t('Lair'))} <select id="${nodeId('lair')}">${Object.entries(LAIRS).map(([key, label]) => `<option value="${key}"${value.lair === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label></div>
         <label>${escape(t('Printed silhouette'))} <select id="${nodeId('profile')}">${Object.entries(PROFILES).map(([key, label]) => `<option value="${key}"${(value.profile || '') === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label>
+        ${heading('Habitat')}
         ${limits}
         ${field('sea_km_max', 'Strays at most this far from the sea, km', value.sea_km_max, 'type="number" min="0" max="5000" step="0.001"')}
         <label>${escape(t('Biomes it keeps to (none: any)'))} <select id="${nodeId('biomes')}" multiple size="5">${biomes}</select></label>
         <label><input id="${nodeId('near_volcanoes')}" type="checkbox"${value.near_volcanoes ? ' checked' : ''}> ${escape(t('Keeps near volcanoes'))}</label>
         <label><input id="${nodeId('near_power')}" type="checkbox"${value.near_power ? ' checked' : ''}> ${escape(t('Keeps near places of power'))}</label>
+        ${previewCreature ? `<details id="${nodeId('preview')}"><summary>${escape(t('Preview'))}</summary><article></article></details>` : ''}
         <div class="btn-row"><button type="button" id="${nodeId('save')}" class="btn btn-secondary btn-sm">${escape(t('Save creature'))}</button>
           ${row ? `<button type="button" id="${nodeId('delete')}" class="btn btn-ghost btn-sm">${escape(t('Delete creature'))}</button>` : ''}
+          ${row && previewCreature && (globalThis.AtlasPropsStudio || globalThis.AtlasTokenComposer) ? '</div>' + heading('Links') + '<div class="btn-row">' : ''}
           ${row && globalThis.AtlasPropsStudio ? `<button type="button" class="btn btn-ghost btn-sm" data-bestiary-prop="field_plate">${escape(t('Field plate'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-bestiary-prop="wanted">${escape(t('Wanted poster'))}</button>` : ''}
           ${row && globalThis.AtlasTokenComposer ? `<button type="button" class="btn btn-ghost btn-sm" data-bestiary-token="1">${escape(t('Token & medallion'))}</button>` : ''}</div>`;
+      if (previewCreature) node('preview').addEventListener('toggle', readDraft);
+    }
+
+    function readDraft() {
+      const preview = node('preview');
+      if (preview?.open) previewCreature(preview.querySelector('article'), draft());
     }
 
     function display() {

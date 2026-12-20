@@ -345,12 +345,12 @@
       return holder;
     }
 
-    function renderCreature(page, row) {
-      page.append(backButton());
+    function renderCreature(page, row, preview = false) {
+      if (!preview) page.append(backButton());
       const head = el('header', 'land-detail-head');
       head.append(el('p', 'eyebrow', t('Creature')), el('h1', '', row.name));
       page.append(head);
-      page.append(detailActions([[t('Edit creature'), 'data-species-edit-creature', row.id]]));
+      if (!preview) page.append(detailActions([[t('Edit creature'), 'data-species-edit-creature', row.id]]));
       if (row.description) page.append(noteParagraphs(row.description));
       if (Number.isFinite(Number(row.range_share))) {
         const figure = el('figure', 'bestiary-range');
@@ -520,7 +520,14 @@
       initialized = false;
     }
 
-    const controller = Object.freeze({ init, render, dispose, load, refresh: forgot });
+    // A draft has no calculated range yet. Render the written parts with the
+    // actual article renderer, without map links or a nested Edit button.
+    function previewCreature(target, draft) {
+      target.replaceChildren();
+      renderCreature(target, draft, true);
+    }
+
+    const controller = Object.freeze({ init, render, dispose, load, refresh: forgot, previewCreature });
     return controller;
   }
 
