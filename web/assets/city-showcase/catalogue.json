@@ -1,0 +1,241 @@
+{
+ "kind": "cartovox-city-showcase",
+ "schema_version": 1,
+ "cities": [
+  {
+   "id": "porto-lumen",
+   "name": "Porto Lumen",
+   "about": "A sun-baked harbour town folded round a sheltered bay. Fishing boats and grain ships tie up along the quays, vines and olive groves climb the slopes behind, and the temples look out to sea.",
+   "build": {
+    "site": "bay",
+    "people": 6000,
+    "seed": 2207,
+    "farming": "mediterranean",
+    "culture": "",
+    "style": "as-grown",
+    "look": "verdigris"
+   },
+   "city": "assets/city-showcase/porto-lumen/city.json",
+   "picture": "assets/city-showcase/porto-lumen/picture.webp",
+   "facts": {
+    "width_m": 1277,
+    "height_m": 1022,
+    "area_km2": 1.305,
+    "grid": {
+     "cols": 600,
+     "rows": 600,
+     "cell_m": 5
+    },
+    "water_share": 0.282,
+    "rivers": 0,
+    "plan_style": null,
+    "culture": null,
+    "look": "Verdigris",
+    "people": 6000,
+    "buildings": 848,
+    "streets_m": 10903,
+    "bridges": 0,
+    "places": {
+     "count": 4,
+     "names": [
+      "Seladolen Temple",
+      "Market place",
+      "Sirilion Wharf",
+      "Dolenarim's Temple"
+     ]
+    },
+    "districts": [
+     {
+      "label": "Ward",
+      "count": 5
+     }
+    ],
+    "fields": 639
+   }
+  },
+  {
+   "id": "marrowford",
+   "name": "Marrowford",
+   "about": "A market town grown on a river where the old roads meet. Drovers bring their herds in on market day, the oldest streets keep to the inner ring, and the fields run down to the water meadows.",
+   "build": {
+    "site": "river-crossing",
+    "people": 3500,
+    "seed": 5150,
+    "farming": "temperate",
+    "culture": "",
+    "style": "as-grown",
+    "look": "madder"
+   },
+   "city": "assets/city-showcase/marrowford/city.json",
+   "picture": "assets/city-showcase/marrowford/picture.webp",
+   "facts": {
+    "width_m": 1434,
+    "height_m": 1116,
+    "area_km2": 1.6,
+    "grid": {
+     "cols": 600,
+     "rows": 600,
+     "cell_m": 5
+    },
+    "water_share": 0.011,
+    "rivers": 1,
+    "plan_style": null,
+    "culture": null,
+    "look": "Madder",
+    "people": 3500,
+    "buildings": 968,
+    "streets_m": 16434,
+    "bridges": 0,
+    "places": {
+     "count": 9,
+     "names": [
+      "Eoforgardr Temple",
+      "Skuggascaer Gate",
+      "Skirwicescaer Temple",
+      "Wicestad Gate",
+      "Shrine of Fordebrenn",
+      "Askerik's Temple",
+      "Temple of Jokuloy",
+      "Wicford Gate"
+     ]
+    },
+    "districts": [
+     {
+      "label": "Old town",
+      "count": 3
+     },
+     {
+      "label": "Residential",
+      "count": 3
+     }
+    ],
+    "fields": 704
+   }
+  },
+  {
+   "id": "highcairn",
+   "name": "Highcairn",
+   "about": "A fortress town on a hill, closed inside a star of bastions and a wet moat, with its citadel in one corner. The garrison drills in the square, and the farms spread over the slopes below the walls.",
+   "build": {
+    "site": "hill",
+    "people": 4000,
+    "seed": 3318,
+    "farming": "temperate",
+    "culture": "",
+    "style": "star-fort",
+    "look": "slate"
+   },
+   "city": "assets/city-showcase/highcairn/city.json",
+   "picture": "assets/city-showcase/highcairn/picture.webp",
+   "facts": {
+    "width_m": 1518,
+    "height_m": 1307,
+    "area_km2": 1.984,
+    "grid": {
+     "cols": 600,
+     "rows": 600,
+     "cell_m": 5
+    },
+    "water_share": 0.009,
+    "rivers": 1,
+    "plan_style": "Star fort",
+    "culture": null,
+    "look": "Slate",
+    "people": 4000,
+    "buildings": 471,
+    "streets_m": 13409,
+    "bridges": 4,
+    "places": {
+     "count": 9,
+     "names": [
+      "Highcairn Castle",
+      "Stormajokul Temple",
+      "Fordoy Gate",
+      "Eldrogardr Gate",
+      "Market place",
+      "Stormeofordal Market",
+      "Sumaroy Temple",
+      "Mearhefjordr Gate"
+     ]
+    },
+    "districts": [
+     {
+      "label": "Old town",
+      "count": 4
+     },
+     {
+      "label": "Slums",
+      "count": 3
+     },
+     {
+      "label": "Churchyard",
+      "count": 2
+     },
+     {
+      "label": "Town green",
+      "count": 1
+     },
+     {
+      "label": "Town square",
+      "count": 1
+     }
+    ],
+    "fields": 1094
+   }
+  },
+  {
+   "id": "skelvik",
+   "name": "Skelvik",
+   "about": "A cold fishing village at the head of a fjord. Its boats work the grey water from the thaw to the first ice, its fields are few and thin, and the smokehouses stand closest to the shore.",
+   "build": {
+    "site": "fjord",
+    "people": 900,
+    "seed": 4410,
+    "farming": "cold",
+    "culture": "norse",
+    "style": "as-grown",
+    "look": "lichen"
+   },
+   "city": "assets/city-showcase/skelvik/city.json",
+   "picture": "assets/city-showcase/skelvik/picture.webp",
+   "facts": {
+    "width_m": 810,
+    "height_m": 912,
+    "area_km2": 0.739,
+    "grid": {
+     "cols": 600,
+     "rows": 600,
+     "cell_m": 5
+    },
+    "water_share": 0.056,
+    "rivers": 0,
+    "plan_style": null,
+    "culture": "Norse",
+    "look": "Lichen",
+    "people": 677,
+    "buildings": 53,
+    "streets_m": 3698,
+    "bridges": 0,
+    "places": {
+     "count": 7,
+     "names": [
+      "Knarrefjordr Shrine",
+      "Shrine of Knarrewic",
+      "Hereblod's Cross",
+      "Hildagardr Market",
+      "Jarlablod's Temple",
+      "Market place",
+      "Bjorneheimr Staithe"
+     ]
+    },
+    "districts": [
+     {
+      "label": "Old town",
+      "count": 4
+     }
+    ],
+    "fields": 364
+   }
+  }
+ ]
+}

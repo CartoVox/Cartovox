@@ -834,6 +834,8 @@
 #app .library-studio-open .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
 #app .library-studio-open:is(:hover, :focus-visible) { background: var(--bg-hover); }
 #app .library-studio-open::after { content: '↗'; margin-inline-start: auto; color: var(--ink-3); font-size: var(--text-md); }
+#app #library-studios .library-studio-showcase { display: flex; align-items: center; gap: var(--space-2); }
+#app .library-studio-showcase .icon { flex: none; width: 1.1em; height: 1.1em; color: var(--accent); }
 #app #library-saved { width: 340px; }
 #app #library-saved .btn span:last-child { margin-left: auto; }
 #app #library-saved p { margin-top: var(--space-3); color: var(--ink-2); font-size: var(--text-sm); }

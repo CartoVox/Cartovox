@@ -590,6 +590,16 @@ export function applyIntent(header,command,names=null){
    if(!name)throw Error(t('A city needs a name.'));
    before.name=header.name;next.name=name;
   }
+  if('about' in changes){
+   // "About this city": a few lines kept with the author's settings, which every replan
+   // carries; an empty description leaves no trace in the header.
+   const about=String(changes.about??'').replace(/\r\n?/g,'\n').trim().slice(0,1000);
+   before.about=header.author?.about??'';
+   const author={...(header.author||{})};
+   if(about)author.about=about;else delete author.about;
+   next.author=author;
+   if(!Object.keys(author).length)delete next.author;
+  }
   let districts=[];
   if('population' in changes){
    const people=Math.round(Number(changes.population));

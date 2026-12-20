@@ -17,6 +17,7 @@ import {posterLayout} from './cartovox-city-tiles.js';
 import {styleFor,letterBoost} from './cartovox-city-art-styles.js';
 import {legendEntries} from './city-view.js';
 import {animationFormat} from './city-animate.js';
+import {cityAbout} from './city-about.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
@@ -198,7 +199,7 @@ export async function exportSvg(view,{area,mpp,show={},print={}}){
  const {width,height}=pngSize(area,mpp);
  const furniture=await furnitureFor(view,area,width,height,mpp,show,Math.max(1,Math.min(width,height)/1100));
  const {svg}=await view.pool.run('svg',{area,width,height,style:view.style,furniture,avoid:furnitureAvoid(furniture,area,mpp),
-  title:view.header.name||'',textScale:exportText(width,height,print,view.style)},{priority:5});
+  title:view.header.name||'',description:cityAbout(view.header),textScale:exportText(width,height,print,view.style)},{priority:5});
  return {parts:[svg],type:'image/svg+xml',ext:'svg',width,height};
 }
 
@@ -211,7 +212,7 @@ export async function exportPdf(view,{area,paper='A3',landscape=true,cols=1,rows
  const ops=await furnitureFor(view,area,mw,mh,mppPt,show,Math.max(PX_PT,Math.min(mw,mh)/1100));
  const furniture=ops.map(op=>shift(op,left,top));
  const {bytes}=await view.pool.run('pdf',{area,sheet,margin,cols,rows,style:view.style,furniture,avoid:furnitureAvoid(ops,area,mppPt),
-  title:view.header.name||''},{priority:5});
+  title:view.header.name||'',description:cityAbout(view.header)},{priority:5});
  return {parts:[bytes],type:'application/pdf',ext:'pdf',pages:cols*rows};
 }
 
@@ -283,7 +284,7 @@ export async function exportVtt(view,{area,grid='5ft',signal={cancels:new Set()}
 /** GeoJSON of `area`: water, blocks, streets and buildings with their ids and names. */
 export async function exportGeojson(view,{area}){
  const collection=await view.pool.run('features',{box:area,doors:false,classes:['buildings','streets','blocks']},{priority:5});
- const head=JSON.stringify({type:'FeatureCollection',name:view.header.name||'City',crs_note:'Metres in the city frame: x east, y south, origin at the town centre.'}).slice(0,-1)+',"features":[';
+ const head=JSON.stringify({type:'FeatureCollection',name:view.header.name||'City',...(cityAbout(view.header)?{description:cityAbout(view.header)}:{}),crs_note:'Metres in the city frame: x east, y south, origin at the town centre.'}).slice(0,-1)+',"features":[';
  const parts=[head];
  collection.features.forEach((f,k)=>parts.push((k?',':'')+JSON.stringify(f)));
  parts.push(']}\n');

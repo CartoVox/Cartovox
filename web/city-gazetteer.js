@@ -12,6 +12,7 @@
 import {TRADE_LABELS,entryMatches} from './cartovox-city-gazetteer.js';
 import {isSketch,isCastleDoc} from './city-editor.js';
 import {parseFeatureId} from './cartovox-city-doc.js';
+import {cityAbout} from './city-about.js';
 
 /** What each kind of entry is called in the list. */
 export const KIND_LABELS={street:'Street',square:'Square',market:'Market place',bridge:'Bridge',gate:'Gate',harbour:'Harbour',water:'Water',
@@ -49,8 +50,10 @@ export function entryDetail(entry,t,number){
 }
 
 /** The gazetteer as Markdown: a heading for the city, one section a kind, one line an entry. */
-export function gazetteerMarkdown(result,cityName,t,number){
+export function gazetteerMarkdown(result,cityName,t,number,about=''){
  const out=[`# ${t('{name}: gazetteer',{name:cityName})}`,''];
+ // "About this city", the author's own lines, as they wrote them.
+ if(about)out.push(...about.split('\n').map(line=>line?`> ${mdEscape(line)}`:'>'),'');
  out.push(t('{count} streets and places, {addresses} numbered buildings. Squares are the reference grid’s: columns A, B, C from the west, rows 1, 2, 3 from the north, {cell} m a side.',
   {count:number(result.entries.length),addresses:number(result.addresses),cell:number(result.grid.cell)}),'');
  for(const kind of Object.keys(SECTION_LABELS)){
@@ -155,13 +158,13 @@ export function createGazetteer(ctx){
    if(!answer)return;
    const name=`${safeName(doc.header.name)} (${t('Gazetteer')})`;
    if(kind==='csv')saveBlob(new Blob(['﻿'+gazetteerCsv(answer,t)],{type:'text/csv'}),`${name}.csv`);
-   else saveBlob(new Blob([gazetteerMarkdown(answer,doc.header.name,t,number)],{type:'text/markdown'}),`${name}.md`);
+   else saveBlob(new Blob([gazetteerMarkdown(answer,doc.header.name,t,number,cityAbout(doc.header))],{type:'text/markdown'}),`${name}.md`);
    ctx.status(t('Saved {name}.',{name:`${name}.${kind}`}));
   });
  }
  /** The Markdown kept with a save (gazetteer.md), or null when it could not be read. */
  async function forSave(){
-  try{const answer=await read();return answer?gazetteerMarkdown(answer,editor.doc.header.name,t,number):null;}
+  try{const answer=await read();return answer?gazetteerMarkdown(answer,editor.doc.header.name,t,number,cityAbout(editor.doc.header)):null;}
   catch{return null;}
  }
  /** Open the panel searched for one name and fly to it: the entry of that title whose line is

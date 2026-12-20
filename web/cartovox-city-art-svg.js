@@ -90,7 +90,7 @@ if(SYMBOL_NAMES.some(name=>!SYMBOL_PATHS[name]))throw Error('Every symbol needs 
  * metres). pageOps are drawn on top in page pixels (furniture). Resolves to a string; with
  * `fragment`, only its defs and drawing, with no paper, for another SVG to carry.
  */
-export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff',pageOps=[],title='',fragment=false}){
+export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff',pageOps=[],title='',description='',fragment=false}){
  const scale=width/(box[2]-box[0]);
  const frameMap={x:x=>(x-box[0])*scale,y:y=>(y-box[1])*scale},pageMap={x:x=>x,y:y=>y};
  const defs=[],body=[],patternIds=new Map();
@@ -201,5 +201,5 @@ export async function opsToSvg(ops,{box,width,height,style='plan',paper='#ffffff
  // A fragment: the drawing alone, no paper under it, for another SVG to carry.
  if(fragment)return `<defs>${defs.join('')}</defs>${body.join('')}`;
  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`+
-  (title?`<title>${escapeXml(title)}</title>`:'')+`<defs>${defs.join('')}</defs><rect width="${width}" height="${height}" fill="${paper}"/>${body.join('')}</svg>\n`;
+  (title?`<title>${escapeXml(title)}</title>`:'')+(description?`<desc>${escapeXml(description)}</desc>`:'')+`<defs>${defs.join('')}</defs><rect width="${width}" height="${height}" fill="${paper}"/>${body.join('')}</svg>\n`;
 }

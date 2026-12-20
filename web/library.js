@@ -980,6 +980,8 @@
         <h3><button type="button" class="library-studio-open"${key === 'table' ? ' id="library-open-tabletop" data-open-tabletop=""' : ` data-studio-href="${path}"`}
                 data-tip="${escapeHtml(t(tip))}"><svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg><span>${escapeHtml(t(title))}</span></button></h3>
         <button type="button" class="btn btn-ghost" data-studio-href="${path}?start=new">${escapeHtml(t('New'))} · ${escapeHtml(t('Standalone'))}</button>
+        ${key === 'city' ? `<button type="button" class="btn btn-ghost library-studio-showcase" data-studio-href="${path}?showcase=1"
+                data-tip="${escapeHtml(t('Finished example cities: look them over and open a copy to edit'))}"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><span>${escapeHtml(t('Showcase'))}</span></button>` : ''}
         <h4>${escapeHtml(t('Recent'))}</h4>
         <div data-recent="${key}">…</div>
       </section>`).join('');

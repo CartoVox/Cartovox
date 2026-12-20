@@ -392,7 +392,7 @@ async function writeOps(doc,w,ops,{toPage,k,cm,style,sans,fallback}){
  * left, box (frame metres the map shows), ops (frame), pageOps (in points from the top
  * left), pageOffset ([x, y] of this page on a poster)}. Resolves to an array of byte parts.
  */
-export async function opsToPdf(pages,{style='plan',title='',sans=false}={}){
+export async function opsToPdf(pages,{style='plan',title='',description='',sans=false}={}){
  const doc=new PdfDocument();
  const catalog=doc.reserve(),tree=doc.reserve();
  const needsFallback=pages.some(page=>[...(page.ops||[]),...(page.pageOps||[])]
@@ -426,7 +426,7 @@ export async function opsToPdf(pages,{style='plan',title='',sans=false}={}){
  }
  doc.set(tree,`<< /Type /Pages /Kids [${kids.map(id=>`${id} 0 R`).join(' ')}] /Count ${kids.length} >>`);
  doc.set(catalog,`<< /Type /Catalog /Pages ${tree} 0 R >>`);
- const info=doc.add(`<< /Title (${winAnsi(title||'City')}) /Producer (CartoVox) >>`);
+ const info=doc.add(`<< /Title (${winAnsi(title||'City')})${description?` /Subject (${winAnsi(description)})`:''} /Producer (CartoVox) >>`);
  // Image objects were added before their length was known: fill it in now.
  for(const o of doc.objects)if(o.stream&&o.dict.includes('/Length __'))o.dict=o.dict.replace('/Length __',`/Length ${o.stream.length}`);
  return doc.bytes(catalog,info);

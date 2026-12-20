@@ -230,6 +230,8 @@ node_modules/
 # Discover's pictures, four per world (globe, map, plate, card); tools/build_discover_catalogue.py.
 !web/assets/discover/*/*.webp
 !web/assets/discover/*/*.cvxstyle
+# The City builder's Showcase pictures, one per shipped city; tools/build_city_showcase.py.
+!web/assets/city-showcase/*/*.webp
 
 # Visual regression baselines are evidence, not artefacts: keep them.
 !tests/e2e/baselines/**/*.png

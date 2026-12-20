@@ -154,6 +154,8 @@ export const LIMITS={
  chunkBytes:64*1024*1024,
  districts:4096,
  name:80,
+ // "About this city": a few lines the author writes (author.about).
+ about:1000,
 };
 
 const DTYPES={u8:Uint8Array,u16:Uint16Array,i16:Int16Array,u32:Uint32Array,i32:Int32Array,f32:Float32Array};
@@ -500,6 +502,7 @@ export function validateHeader(header){
  if(header.author!==undefined&&!isObject(header.author))throw Error(uiText('A city\'s author settings are an object.'));
  if(header.author?.locks!==undefined&&!Array.isArray(header.author.locks))throw Error(uiText('Locked features are a list of ids.'));
  validateTownLettering(header.author);validateKeyPlaces(header.author);
+ if(header.author?.about!==undefined&&(typeof header.author.about!=='string'||header.author.about.length>LIMITS.about))throw Error(uiText('A city’s description is at most {count} characters.',{count:shownNumber(LIMITS.about)}));
  if(!isObject(header.intent))throw Error(uiText('A city carries its intent.'));
  const plan=header.plan;
  // A sketch (drawn ground and intent, not yet planned) has no districts.

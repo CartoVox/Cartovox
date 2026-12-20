@@ -62,6 +62,8 @@ import {createGazetteer,addressText} from './city-gazetteer.js';
 import {chunkPeople} from './cartovox-city-plots.js';
 import {sayNote} from './cartovox-settlement-notes.js';
 import {townShortfall} from './cartovox-city-commands.js';
+import {createAbout} from './city-about.js';
+import {createShowcase} from './city-showcase.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
@@ -622,6 +624,7 @@ const eras=createEraStrip(node('city-eras'),toolContext);
 const panels=createPanels({...toolContext,state,status,work,save,featureShape,renderEras:()=>eras.render()});
 const underground=createUnderground({...toolContext,state,status,work,chunkOf,panels,run:(command,label)=>runCommand(command,label)});
 const gazetteer=createGazetteer({...toolContext,state,status,work});
+const about=createAbout({node,t,run:runCommand,doc:()=>editor.doc});
 
 function renderHistory(){
  const list=node('city-history');
@@ -833,6 +836,7 @@ function controls(){
  node('city-discover-share').disabled=busy||!open||sketch;
  for(const button of document.querySelectorAll('[data-tool]'))button.disabled=!open||(castle&&button.dataset.tool!=='select');
  node('city-plan').hidden=!planned;
+ about.render({planned,busy});
  node('city-castle-plan').hidden=!castle;
  node('city-castle-replan').disabled=busy;
  node('city-castle-options').hidden=node('city-kind').value!=='castle';
@@ -1195,6 +1199,8 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null,pal
    engine.trim();
    if(sketch?.header.author)doc.header.author=structuredClone(sketch.header.author);
    if(sketch)doc.names=sketch.names;
+   // "About this city" is the author's, whatever the plan: a new plan keeps it.
+   if(from?.header.author?.about&&!doc.header.author?.about)doc.header.author={...doc.header.author,about:from.header.author.about};
    if(from?.header.author?.buildings){
     doc.header.author={...doc.header.author,buildings:structuredClone(from.header.author.buildings)};
     await followPremises(from,doc,doc.header.plan.districts.map(d=>d.id));
@@ -2032,6 +2038,24 @@ node('city-discover-share').addEventListener('click',async event=>{
  },trigger);
 });
 node('city-open').addEventListener('click',()=>{if(node('city-saved').value)open(node('city-saved').value);});
+/* The Showcase's finished cities: "Open a copy" saves the reader's own standalone copy
+   and opens it (city-showcase.js). */
+const showcase=createShowcase({node,t,number,openCopy:async entry=>{
+ if(state.doc&&!state.saved&&!confirm(t('Your changes to {name} are not saved. Open the copy and leave them?',{name:state.doc.header.name})))return false;
+ const response=await fetch('/'+entry.city);
+ if(!response.ok)throw Error(t('The showcase could not be read.'));
+ const saved=await fetch('/api/cities',{method:'POST',headers:{'Content-Type':'application/json',
+  'X-Atlas-Session':document.querySelector('meta[name="atlas-session-token"]')?.content||''},
+  body:JSON.stringify(await response.json())});
+ const result=await saved.json().catch(()=>({}));
+ if(!saved.ok)throw Error(result.error||t('The server answered {status}.',{status:saved.status}));
+ const id=result.document.id;
+ // The copy is a standalone city: a page opened for a world's place opens it on its own.
+ if(state.worldId){location.assign('/city-builder.html?'+new URLSearchParams({city:id}));return true;}
+ await refreshSaved(id);
+ return open(id);
+}});
+node('city-showcase-open').addEventListener('click',()=>showcase.show());
 node('city-saved').addEventListener('change',controls);
 node('city-zoom-in').addEventListener('click',()=>view.zoomBy(1.5));
 node('city-zoom-out').addEventListener('click',()=>view.zoomBy(1/1.5));
@@ -2162,6 +2186,8 @@ depthCount();
 controls();
 // A direct link can load its document or site while the list is reading.
 const savedList=refreshSaved(params.get('city')||state.placeId);
+// The Library's Studios menu opens the Showcase (?showcase, or ?showcase=<id> at one city).
+if(params.has('showcase'))showcase.show(params.get('showcase')&&params.get('showcase')!=='1'?params.get('showcase'):null);
 if(params.get('townsmith')==='1'&&!state.worldId)await openStoredTownsmith();
 else if(params.get('discover')&&!state.worldId){
  const catalogue=await (await fetch('/api/discover')).json();

@@ -60,6 +60,8 @@ GAZETTEER_FILE = 'gazetteer.md'
 MAX_GAZETTEER_BYTES = 4 * 1024 * 1024
 MAX_TERRAIN_SIDE = 8192
 MAX_NAME = 80
+#: "About this city": the few lines the author writes (author.about).
+MAX_ABOUT = 1000
 BASE_FILE = 'terrain/base.i16.gz'
 
 DTYPES = {'u8': np.uint8, 'u16': np.uint16, 'i16': np.int16,
@@ -208,6 +210,9 @@ def validate_header(header: Any) -> dict:
     if isinstance(author, dict):
         _validate_town_lettering(author)
         _validate_key_places(author)
+        about = author.get('about')
+        if about is not None and not (isinstance(about, str) and len(about) <= MAX_ABOUT):
+            raise ValueError(f"A city's description is at most {MAX_ABOUT:,} characters")
     if author and 'buildings' in author:
         from .city_uses import validate_buildings
         validate_buildings(author['buildings'])

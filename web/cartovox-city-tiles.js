@@ -292,10 +292,10 @@ export function legendFor(view,area,mpp,style){
 }
 
 /** An area as an SVG document of `width` × `height` pixels, furniture on top. */
-export async function areaSvg(view,{area,width,height,style='plan',furniture=[],avoid=[],title='',textScale=1}){
+export async function areaSvg(view,{area,width,height,style='plan',furniture=[],avoid=[],title='',description='',textScale=1}){
  const mpp=(area[2]-area[0])/width;
  const {ops}=opsForBox(view,area,mpp,style,{labelMpp:mpp,avoid,textScale});
- return opsToSvg(ops,{box:area,width,height,style,paper:styleFor(style).paper,pageOps:furniture,title});
+ return opsToSvg(ops,{box:area,width,height,style,paper:styleFor(style).paper,pageOps:furniture,title,description});
 }
 
 /** The map's place on a sheet or poster: points per metre and the map's size. */
@@ -336,7 +336,7 @@ export function printDetailMpp(view,area,k){
  * grown from the screen's so a street capital holds its millimetre size; the detail is
  * chosen for a 300 dpi print (printDetailMpp).
  */
-export async function areaPdf(view,{area,sheet,margin=28,cols=1,rows=1,style='plan',furniture=[],avoid=[],title='',extraPages=[]}){
+export async function areaPdf(view,{area,sheet,margin=28,cols=1,rows=1,style='plan',furniture=[],avoid=[],title='',description='',extraPages=[]}){
  const {inner,k,map}=posterLayout(area,{sheet,margin,cols,rows}),[left,top]=map;
  const mpp=PX_PT/k,lodMpp=printDetailMpp(view,area,k);
  const pages=[];
@@ -352,7 +352,7 @@ export async function areaPdf(view,{area,sheet,margin=28,cols=1,rows=1,style='pl
  }
  // Pages of text after the map (a city key, a street directory): furniture only, in points.
  for(const page of extraPages)pages.push({size:page.size||sheet,map:[0,0,1,1],box:[0,0,1,1],ops:[],pageOps:page.ops||[]});
- return opsToPdf(pages,{style,title,sans:styleFor(style).type.pdf==='sans'});
+ return opsToPdf(pages,{style,title,description,sans:styleFor(style).type.pdf==='sans'});
 }
 
 function ringOf(t,i,ox,oy){

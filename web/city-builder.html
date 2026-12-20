@@ -79,7 +79,7 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="studio-rail.css"><link rel="stylesheet" href="canvas-desk.css"><link rel="stylesheet" href="society.css"><link rel="stylesheet" href="city-builder.css"><link rel="stylesheet" href="ui-tip.css"></head><body class="settlement-page city-builder-page" data-no-hints>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="studio-rail.css"><link rel="stylesheet" href="canvas-desk.css"><link rel="stylesheet" href="society.css"><link rel="stylesheet" href="city-builder.css"><link rel="stylesheet" href="city-showcase.css"><link rel="stylesheet" href="ui-tip.css"></head><body class="settlement-page city-builder-page" data-no-hints>
 <main class="city-builder" data-city-builder data-surface="everything">
 <nav class="city-app-rail" aria-label="CartoVox">
 <a href="/" class="city-rail-library"><span data-i18n="Library">Library</span></a>
@@ -144,6 +144,7 @@
 <section class="city-saved" aria-labelledby="city-saved-title"><h2 id="city-saved-title" data-i18n="Saved cities">Saved cities</h2>
 <label data-i18n="Saved city">Saved city<select id="city-saved"></select></label>
 <div class="city-actions"><button id="city-open" class="btn btn-ghost" type="button" disabled data-i18n="Open">Open</button><button id="city-discover-share" class="btn btn-ghost" type="button" disabled data-i18n="Share to Discover">Share to Discover</button></div>
+<button id="city-showcase-open" class="btn btn-ghost city-showcase-button" type="button" aria-haspopup="dialog" aria-controls="city-showcase" title="Finished example cities: look them over and open a copy to edit" data-i18n="Showcase" data-i18n-attrs="title">Showcase</button>
 </section>
 
 <section id="city-plan" class="city-plan" aria-labelledby="city-plan-title" hidden><h2 id="city-plan-title" data-i18n="Plan">Plan</h2>
@@ -156,6 +157,11 @@
 <div class="city-actions"><button id="city-castle-replan" class="btn btn-secondary" type="button" data-i18n="Plan the castle again">Plan the castle again</button></div>
 </div>
 <label data-i18n="People in this city">People in this city<span class="city-inline"><input id="city-target" type="number" min="1" max="2000000" step="1"><button id="city-target-apply" class="btn btn-ghost" type="button" data-i18n="Use">Use</button></span></label>
+</section>
+<section id="city-about" class="city-about" aria-labelledby="city-about-title" hidden><h2 id="city-about-title" data-i18n="About this city">About this city</h2>
+<label data-i18n="Name">Name<input id="city-about-name" maxlength="80" autocomplete="off" title="The city’s name, on its map, its exports and the Library" data-i18n-attrs="title"></label>
+<label data-i18n="Description">Description<textarea id="city-about-text" rows="4" maxlength="1000" aria-describedby="city-about-count" placeholder="A few lines on the place: who lives here, what they trade, what it is known for." title="A few lines on the city, saved with it and carried by its exports and shares" data-i18n-attrs="placeholder title"></textarea></label>
+<small id="city-about-count" class="city-note" aria-live="polite"></small>
 </section>
 <section class="city-stats-panel" aria-labelledby="city-stats-title"><h2 id="city-stats-title" data-i18n="Statistics">Statistics</h2><dl id="city-stats" class="city-stats"></dl>
 <div id="city-rebalance" hidden><p id="city-rebalance-note" class="city-note" aria-live="polite"></p><div class="city-actions"><button id="city-rebalance-apply" class="btn btn-secondary" type="button" data-i18n="Rebalance the town">Rebalance the town</button></div></div>
@@ -312,6 +318,23 @@
 <dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd data-i18n="Undo">Undo</dd>
 <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></dt><dd data-i18n="Redo">Redo</dd>
 </dl>
+</dialog>
+<dialog id="city-showcase" class="city-dialog city-showcase" aria-labelledby="city-showcase-title">
+<div class="city-dialog-head"><h2 id="city-showcase-title" data-i18n="Showcase">Showcase</h2><span id="city-showcase-count" class="city-note" data-i18n-live></span><button type="button" class="icon-btn" data-panel-close aria-label="Close the showcase" title="Close the showcase" data-i18n-attrs="aria-label title">×</button></div>
+<div class="city-showcase-body">
+<figure class="city-showcase-figure"><img id="city-showcase-picture" alt="" width="720" height="576" decoding="async">
+<button id="city-showcase-prev" class="icon-btn city-showcase-step" type="button" aria-label="Previous city" title="Previous city (←)" data-i18n-attrs="aria-label title"><span aria-hidden="true">‹</span></button>
+<button id="city-showcase-next" class="icon-btn city-showcase-step" type="button" aria-label="Next city" title="Next city (→)" data-i18n-attrs="aria-label title"><span aria-hidden="true">›</span></button></figure>
+<div class="city-showcase-text">
+<h3 id="city-showcase-name"></h3>
+<p id="city-showcase-about" class="city-showcase-about"></p>
+<h4 data-i18n="The map">The map</h4>
+<dl id="city-showcase-map" class="city-stats city-showcase-facts"></dl>
+<h4 data-i18n="The town">The town</h4>
+<dl id="city-showcase-town" class="city-stats city-showcase-facts"></dl>
+</div></div>
+<div class="city-showcase-foot"><button id="city-showcase-copy" class="btn btn-primary city-showcase-copy" type="button" title="Opens a copy for you to edit, kept with your saved cities." data-i18n="Open a copy" data-i18n-attrs="title">Open a copy</button><small class="city-note" data-i18n="Opens a copy for you to edit, kept with your saved cities.">Opens a copy for you to edit, kept with your saved cities.</small>
+<p id="city-showcase-note" class="city-note" role="status"></p></div>
 </dialog>
 </main><script src="canvas-menu.js"></script><script src="canvas-desk.js"></script><script src="close-saves.js"></script>
 <script src="embedded-page.js"></script><script src="modal-focus.js"></script><script src="units.js"></script><script src="app-settings.js"></script><script src="interface-language.js"></script><script src="ui-hints.js"></script><script type="module" src="city-builder.js"></script></body></html>
