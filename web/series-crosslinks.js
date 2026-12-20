@@ -17,9 +17,9 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
-  function activeWorldId() {
+  function activeWorld() {
     const held = typeof state !== 'undefined' ? state : globalThis.state; // eslint-disable-line no-undef
-    return held?.activeWorldId || '';
+    return {id: held?.activeWorldId, name: held?.activeWorldData?.name || held?.activeWorldId};
   }
 
   function init(doc) {
@@ -35,22 +35,35 @@
 
     closeBtn?.addEventListener('click', () => dialog.close());
 
-    async function openTarget(target) {
-      const worldId = activeWorldId();
+    let origin;
+    let request = 0;
+    dialog.addEventListener('close', () => {
+      request++;
+      if (origin?.isConnected) origin.focus({preventScroll: true});
+      origin = null;
+    });
+
+    async function openTarget(target, link = doc.activeElement) {
+      const {id: worldId, name} = activeWorld();
       if (!worldId || !target || !String(target).includes('::')) return;
-      if (worldBadge) worldBadge.textContent = '';
+      const token = ++request;
+      origin = link;
+      const record = link?.closest?.('article')?.querySelector('h1,h2,h3')?.textContent.trim();
+      const source = [name, record].filter(Boolean).join(' · ');
+      if (worldBadge) worldBadge.textContent = source;
       if (titleEl) titleEl.textContent = target;
       if (bodyEl) bodyEl.textContent = t('Loading linked world page…');
       if (!dialog.open) dialog.showModal();
       try {
         const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/series/resolve?target=${encodeURIComponent(target)}`);
         const data = await res.json();
+        if (request !== token || activeWorld().id !== worldId) return;
         if (!res.ok || !data.resolved) {
           if (bodyEl) bodyEl.textContent = data.reason || data.error || t('Linked page could not be found in this series.');
           return;
         }
         if (worldBadge) {
-          worldBadge.textContent = t('{world} · {series}', {
+          worldBadge.textContent = source + ' → ' + t('{world} · {series}', {
             world: data.world_name || data.world_id,
             series: data.series_name || '',
           });
@@ -58,6 +71,7 @@
         if (titleEl) titleEl.textContent = `${data.title}${data.kind ? ` (${data.kind})` : ''}`;
         if (bodyEl) bodyEl.textContent = data.markdown || data.summary || t('No notes written on this page yet.');
       } catch (err) {
+        if (request !== token || activeWorld().id !== worldId) return;
         if (bodyEl) bodyEl.textContent = err.message || t('Could not load linked world page.');
       }
     }
@@ -71,7 +85,7 @@
         || '';
       if (target.includes('::')) {
         e.preventDefault();
-        openTarget(target);
+        openTarget(target, link);
       }
     });
 

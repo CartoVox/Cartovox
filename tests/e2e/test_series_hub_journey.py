@@ -47,3 +47,26 @@ def test_series_hub_create_link_world_and_export_svg(atlas_page):
 
     page.locator("#series-hub-close").click()
     expect(dialog).not_to_be_visible()
+
+
+def test_linked_page_shows_both_worlds_and_returns_to_the_source(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    # A linked article and a peer response, without modifying either world.
+    page.route("**/series/resolve?*", lambda route: route.fulfill(json={
+        "resolved": True, "world_name": "Islands", "series_name": "Tides",
+        "title": "Harbour", "markdown": "The harbour at dusk.",
+    }))
+    page.evaluate("""() => {
+        const source = document.createElement("article");
+        source.style.cssText = "position:fixed;top:80px;left:90px;z-index:20000;background:white";
+        source.innerHTML = '<h2>Coastal roads</h2><button data-series-link="Islands::Harbour">Harbour</button>';
+        document.body.append(source);
+    }""")
+    link = page.locator('[data-series-link="Islands::Harbour"]')
+    link.click()
+    sheet = page.locator("#series-crosslink-dialog")
+    expect(sheet).to_contain_text("Coastal roads → Islands · Tides")
+    expect(sheet).to_contain_text("The harbour at dusk.")
+    page.keyboard.press("Escape")
+    expect(link).to_be_focused()
