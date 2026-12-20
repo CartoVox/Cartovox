@@ -553,6 +553,35 @@ def shield_scale(tectonics, land) -> float:
     return np.nanpercentile(np.maximum(craton[crust], 0.0), 85) if crust.any() else 1.0
 
 
+class SourceMemo:
+    """One build's climate-only source planes, for its next settle on the
+    same climate (PERF-S7c, ``Hydrology._climate_planes``).
+
+    It keeps one entry, keyed on the very objects it was drawn from (the
+    climate, land, ice, configuration and annual fields): any other object
+    misses. Only a build that knows nothing changes those objects in place
+    between two settles gives one out (world/override.py: the second outlet
+    pass and the final routing).
+    """
+
+    def __init__(self):
+        self._key = None
+        self._planes = None
+
+    def take(self, key):
+        """The planes drawn from exactly these objects, given up: one later
+        settle reads them, and they are not held past it."""
+        held = self._key
+        if held is None or len(held) != len(key) or any(a is not b for a, b in zip(held, key)):
+            return None
+        planes = self._planes
+        self._key = self._planes = None
+        return planes
+
+    def put(self, key, planes):
+        self._key, self._planes = key, planes
+
+
 class Hydrology:
     def __init__(self, grid: Grid, cfg, elevation, land, precip_mm, temp_c,
                  climate=None, glaciation=None, tectonics=None, terrain_protection=None,
@@ -700,9 +729,21 @@ class Hydrology:
         self.substrate_permeability = permeability
         return permeability
 
-    def _seasonal_runoff(self):
-        """Return per-season runoff depths whose sum is one climatological year."""
+    def _climate_planes(self):
+        """The sources' planes that read only the climate, the land and the ice.
 
+        A build's last two settles (the second outlet pass and the final
+        routing) share one climate and one land on ground that differs only
+        by the second pass's cuts; with a :class:`SourceMemo` from the build
+        (world/override.py) the second reads the first's planes instead of
+        drawing them again (PERF-S7c). They are the same numbers either way.
+        """
+        memo = getattr(self, "source_memo", None)
+        key = (self.climate, self.land, self.glaciation, self.cfg, self.precip, self.temp)
+        if memo is not None:
+            held = memo.take(key)
+            if held is not None:
+                return held
         cfg = self.cfg
         climate = self.climate
         if climate is not None and getattr(climate, "seasons", None):
@@ -722,58 +763,91 @@ class Hydrology:
             precip = np.asarray(self.precip, dtype=float)[None, :, :]
             temperature = np.asarray(self.temp, dtype=float)[None, :, :]
             weights = np.array([1.0], dtype=float)
-
-        permeability = self._substrate_permeability()
         cold = np.clip((-np.asarray(self.temp, dtype=float) - 1.0) / 12.0, 0.0, 1.0)
-        self.permafrost_fraction = np.where(self.land, cold, 0.0)
-        from .soil_water import canopy_interception
-        self.vegetation_interception = canopy_interception(cfg, self.precip, self.temp)
-        if getattr(self, 'sealed_runoff_schema', None) == 1:
-            self.vegetation_interception = np.where(self.sealed, 0., self.vegetation_interception)
-
+        from .soil_water import canopy_interception, _inputs as soil_inputs
+        interception = canopy_interception(cfg, self.precip, self.temp)
         glacial_intensity = np.asarray(
             getattr(self.glaciation, "intensity", np.zeros(self.land.shape)),
             dtype=float)
-        runoff = np.zeros_like(precip, dtype=float)
-        recharge_record = np.zeros_like(precip, dtype=float)
-        melt_record = np.zeros_like(precip, dtype=float)
+        from .snow_cycle import minimum_snow_cycle
+        durations = weights[:, None, None]
+        p_depth = np.maximum(precip, 0.) * durations
+        snow_fraction = np.clip((2. - temperature) / 6., 0., 1.)
+        melt_capacity = (np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.)
+                         * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days)
+                         * durations)
+        snow = minimum_snow_cycle(p_depth * snow_fraction, melt_capacity)
+        from .snow_reflection import seasonal_reflection
+        reflection = np.where(self.land[None], seasonal_reflection(
+            p_depth * snow_fraction, melt_capacity, snow.initial_storage_mm), 0.)
+        # The annual lake-area proxy must receive the same rain-and-melt
+        # partition as land hydrology, before terrestrial losses. This is the
+        # degree-day land-snow proxy, not lake ice/energy or glacier melt.
+        rain = p_depth * (1. - snow_fraction)
+        liquid = np.where(self.land[None], rain + snow.melt_mm, 0.)
+        glacier = np.stack([
+            float(cfg.glacier_melt_mm_yr) * glacial_intensity
+            * np.clip((temperature[index] + 5.0) / 15.0, 0.0, 1.0) * weight
+            for index, weight in enumerate(weights)])
+        seasons_climate = climate if climate is not None and getattr(climate, "seasons", None) \
+            else SimpleNamespace(seasons={"annual": {"precip_mm": precip[0],
+                                                     "temperature": temperature[0]}},
+                                 season_weights=weights)
+        planes = SimpleNamespace(
+            names=names, shape=precip.shape, weights=weights,
+            permafrost=np.where(self.land, cold, 0.0), interception=interception,
+            rain=rain, melt=snow.melt_mm,
+            reflection=reflection, liquid=liquid, liquid_annual=liquid.sum(axis=0),
+            glacier=glacier, seasons_climate=seasons_climate,
+            soil=soil_inputs(self.g, cfg, seasons_climate, self.land),
+            snowpack_initial=np.where(self.land, snow.initial_storage_mm, 0.),
+            snowpack=np.where(self.land, snow.final_storage_mm, 0.),
+            accumulation=np.where(self.land, snow.accumulation_mm_year, 0.))
+        # Read, never written: a settle that wrote one would raise rather than
+        # hand the next settle changed numbers.
+        for value in (*vars(planes).values(), *planes.soil):
+            if isinstance(value, np.ndarray):
+                value.setflags(write=False)
+        if memo is not None:
+            memo.put(key, planes)
+        return planes
+
+    def _seasonal_runoff(self):
+        """Return per-season runoff depths whose sum is one climatological year."""
+
+        cfg = self.cfg
+        planes = self._climate_planes()
+        names, weights = planes.names, planes.weights
+
+        permeability = self._substrate_permeability()
+        # Each settle owns what it publishes; the memo's planes stay as drawn.
+        self.permafrost_fraction = planes.permafrost.copy()
+        self.vegetation_interception = planes.interception.copy()
+        if getattr(self, 'sealed_runoff_schema', None) == 1:
+            self.vegetation_interception = np.where(self.sealed, 0., self.vegetation_interception)
+
+        runoff = np.zeros(planes.shape, dtype=float)
+        recharge_record = np.zeros(planes.shape, dtype=float)
+        melt_record = np.zeros(planes.shape, dtype=float)
         if getattr(self, 'sealed_runoff_schema', None) == 1:
             from .built_ground import URBAN_LOSS_FRACTION
             self.sealed_glacier_melt_mm_yr = np.zeros(self.land.shape, dtype=float)
             self.sealed_urban_loss_mm_yr = np.zeros(self.land.shape, dtype=float)
 
-        from .snow_cycle import minimum_snow_cycle, MODEL_VERSION as SNOW_VERSION
-        durations = weights[:, None, None]
-        p_depth = np.maximum(precip, 0.) * durations
-        snow_fraction = np.clip((2. - temperature) / 6., 0., 1.)
-        snow = minimum_snow_cycle(
-            p_depth * snow_fraction,
-            np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.)
-            * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days) * durations)
-        from .snow_reflection import seasonal_reflection, MODEL_VERSION as REFLECTION_VERSION
+        from .snow_cycle import MODEL_VERSION as SNOW_VERSION
+        from .snow_reflection import MODEL_VERSION as REFLECTION_VERSION
         self.snow_reflection_model_version = REFLECTION_VERSION
         self.snow_reflection_season_names = names
-        self.snow_reflection_seasonal_fraction = np.where(self.land[None], seasonal_reflection(
-            p_depth * snow_fraction,
-            np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.)
-            * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days) * durations,
-            snow.initial_storage_mm), 0.)
-        # The annual lake-area proxy must receive the same rain-and-melt
-        # partition as land hydrology, before terrestrial losses. This is the
-        # degree-day land-snow proxy, not lake ice/energy or glacier melt.
+        self.snow_reflection_seasonal_fraction = planes.reflection.copy()
         self.surface_liquid_season_names = names
-        self.surface_liquid_seasonal_mm = np.where(
-            self.land[None], p_depth * (1. - snow_fraction) + snow.melt_mm, 0.)
-        self.surface_liquid_annual_mm = self.surface_liquid_seasonal_mm.sum(axis=0)
+        self.surface_liquid_seasonal_mm = planes.liquid.copy()
+        self.surface_liquid_annual_mm = planes.liquid_annual.copy()
         self.surface_liquid_schema = 1
         # One land water balance feeds the rivers and the biomes: the soil's
         # seasons in order (world/soil_water.py), on this ground. What it
         # passes on is the runoff; a share of the part that went through the
         # soil recharges the groundwater, which returns it as baseflow.
-        glacier = np.stack([
-            float(cfg.glacier_melt_mm_yr) * glacial_intensity
-            * np.clip((temperature[index] + 5.0) / 15.0, 0.0, 1.0) * weight
-            for index, weight in enumerate(weights)])
+        glacier = planes.glacier
         natural_glacier = glacier
         source_melt = None
         author_sources = getattr(self, "author_river_sources", None)
@@ -786,25 +860,22 @@ class Hydrology:
             glacier = glacier + source_water
         infiltrability = np.clip(permeability * float(cfg.runoff_infiltration_scale), 0.0, 1.0)
         from .soil_water import solve as solve_soil_water
-        seasons_climate = climate if climate is not None and getattr(climate, "seasons", None) \
-            else SimpleNamespace(seasons={"annual": {"precip_mm": precip[0],
-                                                     "temperature": temperature[0]}},
-                                 season_weights=weights)
         self.soil_water = water = solve_soil_water(
-            self.g, cfg, seasons_climate, self.land, infiltrability=infiltrability,
+            self.g, cfg, planes.seasons_climate, self.land, infiltrability=infiltrability,
             interception=self.vegetation_interception, glacier_melt_mm=glacier,
             sealed=self.sealed,
-            bucket_readings=getattr(self, "local_soil_readings", None))
+            bucket_readings=getattr(self, "local_soil_readings", None),
+            inputs=planes.soil)
         recharge_share = float(cfg.groundwater_baseflow_fraction) * np.clip(
             infiltrability / RECHARGE_INFILTRABILITY, 0.0, 1.0)
         for index in range(len(weights)):
-            melt = snow.melt_mm[index]
+            melt = planes.melt[index]
             glacier_melt = glacier[index]
             yielded = water.season("surplus_mm", index)
             recharge = np.maximum(yielded - water.season("quick_mm", index), 0.0) * recharge_share
             seasonal = yielded - recharge
             if getattr(self, 'sealed_runoff_schema', None) == 1:
-                liquid = p_depth[index] * (1. - snow_fraction[index]) + melt + glacier_melt
+                liquid = planes.rain[index] + melt + glacier_melt
                 # Every liquid source is handed to the drain, once, less the
                 # urban loss (puddles that dry, leaking pipes). Snow that has
                 # not melted remains in the shared snow-cycle storage.
@@ -829,9 +900,9 @@ class Hydrology:
         self.runoff_seasonal_mm = runoff
         self.runoff_annual_mm = runoff.sum(axis=0)
         self.snow_model_version = SNOW_VERSION
-        self.snowpack_initial_mm = np.where(self.land, snow.initial_storage_mm, 0.)
-        self.snowpack_mm = np.where(self.land, snow.final_storage_mm, 0.)
-        self.snow_accumulation_mm_yr = np.where(self.land, snow.accumulation_mm_year, 0.)
+        self.snowpack_initial_mm = planes.snowpack_initial.copy()
+        self.snowpack_mm = planes.snowpack.copy()
+        self.snow_accumulation_mm_yr = planes.accumulation.copy()
         self.groundwater_storage_mm = groundwater.final_storage_mm
         self.snowmelt_fraction = np.divide(
             melt_record.sum(axis=0), np.maximum(self.runoff_annual_mm, 1e-9),

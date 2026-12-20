@@ -93,7 +93,8 @@ def test_the_hydrology_source_exports_its_entry_points_on_windows():
     assert f"#define CVX_HYDRO_VERSION {hk.VERSION}" in source
     for entry in ("int cvx_hydro_version(void)", "int cvx_hydro_waves(",
                   "int cvx_hydro_valley_width(", "int cvx_hydro_soil_bucket(",
-                  "int cvx_hydro_headings("):
+                  "int cvx_hydro_headings(", "int cvx_hydro_snow_reflection(",
+                  "int cvx_hydro_descent("):
         assert f"CVH_EXPORT {entry}" in source
 
 
@@ -108,3 +109,65 @@ def test_headings_are_exactly_the_numpys():
     with hk.python_only():
         reference = st.heading_sectors(grid, de, dn)
     np.testing.assert_array_equal(st.heading_sectors(grid, de, dn), reference)
+
+
+def _bits(values):
+    return np.ascontiguousarray(values, dtype=np.float64).view(np.uint64)
+
+
+@compiled
+def test_snow_reflection_is_exactly_the_numpys():
+    from world.snow_reflection import seasonal_reflection
+    rng = np.random.default_rng(7)
+    shape = (4, 60, 90)
+    snowfall = np.maximum(rng.normal(40.0, 80.0, shape), 0.0)
+    capacity = np.maximum(rng.normal(60.0, 90.0, shape), 0.0)
+    # Ties, no change, an empty store and stores across the 10-200 mm ramp.
+    snowfall[:, :5] = capacity[:, :5]
+    snowfall[:, 5:8] = 0.0
+    capacity[:, 5:8] = 0.0
+    initial = rng.choice([0.0, 10.0, 105.0, 200.0, 350.0], shape[1:])
+    for start in (initial, 0.0):
+        with hk.python_only():
+            reference = seasonal_reflection(snowfall, capacity, start)
+        native = seasonal_reflection(snowfall, capacity, start)
+        assert not native.flags.writeable
+        np.testing.assert_array_equal(_bits(native), _bits(reference))
+
+
+@compiled
+def test_snow_reflection_refuses_what_the_numpy_refuses():
+    from world.snow_reflection import seasonal_reflection
+    snowfall = np.ones((4, 3, 3))
+    snowfall[2, 1, 1] = -1.0
+    with pytest.raises(ValueError):
+        seasonal_reflection(snowfall, np.ones((4, 3, 3)), 0.0)
+    assert hk.snow_reflection(snowfall, np.ones((4, 3, 3)), 0.0) is None
+
+
+@compiled
+def test_native_drainage_is_exactly_the_numpys():
+    from world.depression_hierarchy import native_drainage
+    grid = Grid(240, 120, 6371.0)
+    rng = np.random.default_rng(3)
+    z = np.round(rng.normal(0.0, 40.0, (120, 240)).cumsum(axis=1), -1)
+    land = z > 0.0
+    with hk.python_only():
+        reference = native_drainage(grid, z, land)
+    native = native_drainage(grid, z, land)
+    for field in ("receiver", "flat_distance", "order"):
+        np.testing.assert_array_equal(getattr(native, field), getattr(reference, field))
+
+
+def test_the_hierarchy_without_the_compiled_sweep_is_the_same(monkeypatch):
+    from world import depression_hierarchy as dh, flood_kernel
+    grid = Grid(120, 60, 6371.0)
+    z = np.random.default_rng(5).normal(0.0, 50.0, (60, 120)).cumsum(axis=0)
+    z = z - np.median(z)
+    land = z > 0.0
+    swept = dh.build_hierarchy(grid, z, land)
+    monkeypatch.setattr(flood_kernel, "hierarchy_sweep", lambda *args: None)
+    walked = dh.build_hierarchy(grid, z, land)
+    np.testing.assert_array_equal(swept.owner, walked.owner)
+    assert swept.nodes == walked.nodes
+    assert swept.junctions == walked.junctions

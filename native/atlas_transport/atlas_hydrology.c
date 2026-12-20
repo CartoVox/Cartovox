@@ -16,6 +16,10 @@
  *   cvx_hydro_soil_bucket   world/soil_water.bucket's saturated year
  *   cvx_hydro_headings      world/surface_topology.heading_sectors: the
  *                           downhill heading as a fractional neighbour
+ *   cvx_hydro_snow_reflection  world/snow_reflection.seasonal_reflection:
+ *                           each season's mean white cover, exactly
+ *   cvx_hydro_descent       world/depression_hierarchy.native_drainage: the
+ *                           steepest descending neighbour, exactly
  *
  * The valley widths are integers of comparisons and reproduce the NumPy
  * exactly. The waves call the C library's cos and exp, which differ from
@@ -51,7 +55,7 @@
 
 /* world/hydro_kernel.py VERSION: raise both together when an entry point's
  * arguments or meaning change. */
-#define CVX_HYDRO_VERSION 2
+#define CVX_HYDRO_VERSION 3
 #define CVH_MAX_THREADS 32
 #define CVH_MAX_WAVES 64
 
@@ -474,5 +478,135 @@ CVH_EXPORT int cvx_hydro_headings(const double *de, const double *dn, const doub
     if (n < 0) return 1;
     a.de = de; a.dn = dn; a.dlon = dlon; a.dlat = dlat; a.out = out;
     cvh_run(cvh_heading_band, &a, n, threads, 8192);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Seasonal snow reflection (world/snow_reflection.seasonal_reflection and
+ * mean_reflection, PERF-S7c). Only + - * / and comparisons, in the NumPy's
+ * order, so the numbers are the NumPy's to the bit, signed zeros included:
+ * np.clip keeps x unless it is strictly outside, np.minimum and np.maximum
+ * give their second argument on a tie. Any value the NumPy would refuse
+ * (negative, not finite, an overflowing store) refuses the whole call, and
+ * the NumPy then raises its own error. */
+
+typedef struct {
+    const double *snow, *capacity, *initial;
+    int64_t seasons, cells;
+    double root;            /* 2 * sqrt(3), as the NumPy forms it */
+    double *out;
+    volatile int bad;
+} cvh_reflect_args;
+
+static double cvh_min2(double a, double b) { return a < b ? a : b; }
+static double cvh_max2(double a, double b) { return a > b ? a : b; }
+
+static double cvh_cubic(double t) {
+    t = cvh_clip(t, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+static double cvh_mean_reflection(double initial, double delta, double root) {
+    const double u = (initial - 10.0) / 190.0, v = delta / 190.0;
+    const double lower = v != 0.0 ? -u / v : 0.0;
+    const double upper = v != 0.0 ? (1.0 - u) / v : 0.0;
+    const double left = cvh_clip(cvh_min2(lower, upper), 0.0, 1.0);
+    const double right = cvh_clip(cvh_max2(lower, upper), 0.0, 1.0);
+    const double width = right - left;
+    const double middle = u + v * (left + right) / 2.0;
+    const double offset = v * width / root;
+    const double transition = width * (cvh_cubic(middle - offset)
+                                       + cvh_cubic(middle + offset)) / 2.0;
+    const double full = v > 0.0 ? 1.0 - cvh_clip(upper, 0.0, 1.0) : cvh_clip(upper, 0.0, 1.0);
+    if (v == 0.0) return cvh_cubic((initial - 10.0) / 190.0);
+    return cvh_clip(transition + full, 0.0, 1.0);
+}
+
+static void cvh_reflect_band(const void *data, int64_t begin, int64_t end) {
+    cvh_reflect_args *a = (cvh_reflect_args *)data;
+    const int64_t n = a->cells;
+    int64_t i, k;
+    for (i = begin; i < end; ++i) {
+        double state = a->initial[i];
+        if (!isfinite(state) || state < 0.0) { a->bad = 1; return; }
+        for (k = 0; k < a->seasons; ++k) {
+            const double inflow = a->snow[k * n + i], potential = a->capacity[k * n + i];
+            double delta, charged;
+            if (!isfinite(inflow) || !isfinite(potential) || inflow < 0.0 || potential < 0.0) {
+                a->bad = 1; return;
+            }
+            delta = inflow - potential;
+            if (!isfinite(state) || !isfinite(delta) || !isfinite(state + delta)) {
+                a->bad = 1; return;
+            }
+            a->out[k * n + i] = cvh_mean_reflection(state, delta, a->root);
+            charged = state + inflow;
+            if (!isfinite(charged)) { a->bad = 1; return; }
+            state = charged - cvh_min2(charged, potential);
+        }
+    }
+}
+
+CVH_EXPORT int cvx_hydro_snow_reflection(const double *snow, const double *capacity,
+                                         const double *initial, int64_t seasons,
+                                         int64_t cells, double *out, int threads) {
+    cvh_reflect_args a;
+    if (seasons < 1 || cells < 0) return 1;
+    a.snow = snow; a.capacity = capacity; a.initial = initial;
+    a.seasons = seasons; a.cells = cells; a.out = out; a.bad = 0;
+    a.root = 2.0 * sqrt(3.0);
+    cvh_run(cvh_reflect_band, &a, cells, threads, 8192);
+    return a.bad ? 2 : 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* The native drainage's descent (world/depression_hierarchy.native_drainage,
+ * PERF-S7c): each land cell's receiver is the neighbour of greatest
+ * drop / max(step, 1e-9) among those strictly lower, the first such on a
+ * tie as np.argmax takes it; -1 where none is lower or off land. */
+
+typedef struct {
+    const int64_t *neighbours;  /* (degree, cells) */
+    const double *height, *distance;  /* distance (degree, cells) */
+    const uint8_t *land;
+    int64_t degree, cells;
+    int64_t *receiver;
+} cvh_descent_args;
+
+static void cvh_descent_band(const void *data, int64_t begin, int64_t end) {
+    const cvh_descent_args *a = (const cvh_descent_args *)data;
+    const int64_t n = a->cells;
+    int64_t i, k;
+    for (i = begin; i < end; ++i) {
+        const double h = a->height[i];
+        double best = -INFINITY;
+        int64_t found = -1;
+        if (a->land[i]) {
+            for (k = 0; k < a->degree; ++k) {
+                const int64_t j = a->neighbours[k * n + i];
+                const double drop = h - a->height[j];
+                if (drop > 0.0) {
+                    const double d = a->distance[k * n + i];
+                    const double slope = drop / (d > 1e-9 ? d : 1e-9);
+                    if (slope > best) { best = slope; found = j; }
+                }
+            }
+            if (!isfinite(best)) found = -1;
+        }
+        a->receiver[i] = found;
+    }
+}
+
+CVH_EXPORT int cvx_hydro_descent(const int64_t *neighbours, int64_t degree, int64_t cells,
+                                 const double *height, const double *distance,
+                                 const uint8_t *land, int64_t *receiver, int threads) {
+    cvh_descent_args a;
+    int64_t i;
+    if (degree < 1 || cells < 0) return 1;
+    for (i = 0; i < degree * cells; ++i)
+        if (neighbours[i] < 0 || neighbours[i] >= cells) return 1;
+    a.neighbours = neighbours; a.height = height; a.distance = distance; a.land = land;
+    a.degree = degree; a.cells = cells; a.receiver = receiver;
+    cvh_run(cvh_descent_band, &a, cells, threads, 8192);
     return 0;
 }

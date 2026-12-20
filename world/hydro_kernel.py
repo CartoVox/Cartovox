@@ -13,7 +13,10 @@ S3 core budget).
 Absence is never an error: without the library, with one built from older
 source, or for any call it refuses, the NumPy runs. The valley widths are
 exact; the waves and the soil agree with the NumPy to the C library's last
-bit or so (its cos, tanh, expm1).
+bit or so (its cos, tanh, expm1). Since PERF-S7c the library also carries
+the seasonal snow reflection (world/snow_reflection.seasonal_reflection) and
+the native drainage's steepest descent
+(world/depression_hierarchy.native_drainage), both exact.
 For measurement:
 
     ATLAS_HYDRO_KERNEL=0     always draw in NumPy
@@ -32,7 +35,7 @@ import numpy as np
 ENV = "ATLAS_HYDRO_KERNEL"
 
 #: ``CVX_HYDRO_VERSION`` in native/atlas_transport/atlas_hydrology.c.
-VERSION = 2
+VERSION = 3
 #: ``CVH_MAX_WAVES`` there.
 MAX_WAVES = 64
 
@@ -91,6 +94,12 @@ def _load() -> Any:
                     pointer, pointer, pointer, pointer, size, size, ctypes.c_int,
                     ctypes.c_double, ctypes.c_int, pointer, pointer, pointer, pointer,
                     ctypes.c_int]
+                library.cvx_hydro_snow_reflection.restype = ctypes.c_int
+                library.cvx_hydro_snow_reflection.argtypes = [
+                    pointer, pointer, pointer, size, size, pointer, ctypes.c_int]
+                library.cvx_hydro_descent.restype = ctypes.c_int
+                library.cvx_hydro_descent.argtypes = [
+                    pointer, size, size, pointer, pointer, pointer, pointer, ctypes.c_int]
                 if library.cvx_hydro_version() != VERSION:
                     library = None
         except (OSError, AttributeError, ValueError, TypeError):
@@ -215,3 +224,58 @@ def headings(de: np.ndarray, dn: np.ndarray, dlon, dlat) -> Optional[np.ndarray]
                                   _threads()):
         return None
     return out.reshape(shape)
+
+
+def snow_reflection(snowfall: np.ndarray, capacity: np.ndarray,
+                    initial: np.ndarray) -> Optional[np.ndarray]:
+    """snow_reflection.seasonal_reflection's season means, (season, ...)
+    float64, exactly; None when the kernel does not take the call, or for
+    any value the NumPy refuses (it then raises its own error)."""
+    library = _load()
+    if library is None:
+        return None
+    snow = np.ascontiguousarray(snowfall, dtype=np.float64)
+    if snow.ndim < 1 or snow.shape[0] < 1 or np.shape(capacity) != snow.shape:
+        return None
+    seasons, plane = snow.shape[0], snow.shape[1:]
+    cells = int(np.prod(plane, dtype=np.int64))
+    capacity = np.ascontiguousarray(capacity, dtype=np.float64)
+    start = np.asarray(initial, dtype=np.float64)
+    if start.shape not in ((), plane):
+        return None
+    start = np.ascontiguousarray(np.broadcast_to(start, plane)).reshape(cells)
+    out = np.empty(snow.shape, dtype=np.float64)
+    if library.cvx_hydro_snow_reflection(snow.ctypes.data, capacity.ctypes.data,
+                                         start.ctypes.data, seasons, cells,
+                                         out.ctypes.data, _threads()):
+        return None
+    return out
+
+
+def descent(neighbours: np.ndarray, height: np.ndarray, distance: np.ndarray,
+            land: np.ndarray) -> Optional[np.ndarray]:
+    """native_drainage's receivers before its flats: each land cell's
+    steepest strictly lower neighbour, -1 for none; None when the kernel
+    does not take the call."""
+    library = _load()
+    if library is None:
+        return None
+    neighbours = np.ascontiguousarray(neighbours, dtype=np.int64)
+    if neighbours.ndim != 2:
+        return None
+    degree, cells = neighbours.shape
+    height = np.ascontiguousarray(height, dtype=np.float64).reshape(-1)
+    mask = np.ascontiguousarray(land, dtype=np.uint8).reshape(-1)
+    if height.size != cells or mask.size != cells:
+        return None
+    try:
+        distance = np.ascontiguousarray(np.broadcast_to(distance, (degree, cells)),
+                                        dtype=np.float64)
+    except ValueError:
+        return None
+    receiver = np.empty(cells, dtype=np.int64)
+    if library.cvx_hydro_descent(neighbours.ctypes.data, degree, cells, height.ctypes.data,
+                                 distance.ctypes.data, mask.ctypes.data,
+                                 receiver.ctypes.data, _threads()):
+        return None
+    return receiver

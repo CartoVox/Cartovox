@@ -577,7 +577,7 @@ fresh native library. The deterministic signature and accuracy checks live in
 `atlas_hydrology.c` is a second source file of the same library (the build
 compiles both into one `cartovox_transport`), kept apart so the climate work
 in `atlas_transport.c` and the hydrology never edit the same lines.
-`world/hydro_kernel.py` loads it (`cvx_hydro_version`, now 2) and keeps the
+`world/hydro_kernel.py` loads it (`cvx_hydro_version`, now 3) and keeps the
 NumPy as the fallback, call by call; `ATLAS_HYDRO_KERNEL=0` turns it off.
 
 - `cvx_hydro_valley_width`: `channel_wander.valley_width_field`, one walk per
@@ -596,7 +596,17 @@ NumPy as the fallback, call by call; `ATLAS_HYDRO_KERNEL=0` turns it off.
   or more. atan2, a floored mod and a clip in the NumPy's order: exactly the
   NumPy's numbers.
 
-All four split their rows or cells over `generation_performance.kernel_threads`
+- `cvx_hydro_snow_reflection` (S7c): `snow_reflection.seasonal_reflection`,
+  each season's mean white cover over the snow store's straight-line year.
+  Only `+ - * /` and comparisons in the NumPy's order, with NumPy's tie rules
+  for `clip`, `minimum` and `maximum`: exactly the NumPy's numbers, signed
+  zeros included. Anything the NumPy refuses (negative or non-finite stores)
+  is refused, and the NumPy raises its own error. 0.33 s to 0.01 s at Full.
+- `cvx_hydro_descent` (S7c): `depression_hierarchy.native_drainage`'s
+  steepest strictly lower neighbour, the first on a tie as `np.argmax` takes
+  it. Exactly the NumPy's receivers.
+
+All six split their rows or cells over `generation_performance.kernel_threads`
 (the S3 core budget); every band writes only its own cells, so the thread count
 never changes a number. Each lake settle reads all three, and a build settles
 the lakes several times.

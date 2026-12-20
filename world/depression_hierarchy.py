@@ -9,8 +9,10 @@ See docs/scientific-evidence/world-trust-depression-hierarchy-2026-10-09/.
 from __future__ import annotations
 
 from array import array as typed_array
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 import math
+import operator
 
 import numpy as np
 
@@ -41,11 +43,65 @@ class SpillJunction:
     contacts: tuple[tuple[int, int, int], ...]
 
 
+class SpillJunctions(Sequence):
+    """The compiled sweep's junctions, each a :class:`SpillJunction` when read.
+
+    A Full world's sweep closes about half a million junctions and its lakes
+    name a few thousand; making every record up front took longer than the
+    sweep itself (PERF-S7c). The records are the ones the Python sweep makes,
+    value for value, and compare equal to a tuple of them.
+    """
+    __slots__ = ("_level", "_start", "_contact")
+
+    def __init__(self, level, start, contact):
+        self._level = np.asarray(level, dtype=np.float64)
+        self._start = np.asarray(start, dtype=np.int64)
+        self._contact = np.asarray(contact, dtype=np.int64).reshape(-1, 3)
+        for array in (self._level, self._start, self._contact):
+            array.setflags(write=False)
+
+    def __len__(self):
+        return int(self._level.size)
+
+    def _record(self, index):
+        begin, end = int(self._start[index]), int(self._start[index + 1])
+        return SpillJunction(float(self._level[index]),
+                             tuple(tuple(row) for row in self._contact[begin:end].tolist()))
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return tuple(self._record(j) for j in range(*index.indices(len(self))))
+        index = operator.index(index)
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError("junction index out of range")
+        return self._record(index)
+
+    def __iter__(self):
+        for index in range(len(self)):
+            yield self._record(index)
+
+    def __eq__(self, other):
+        if isinstance(other, SpillJunctions):
+            return (np.array_equal(self._level, other._level)
+                    and np.array_equal(self._start, other._start)
+                    and np.array_equal(self._contact, other._contact))
+        if isinstance(other, (tuple, list)):
+            return len(self) == len(other) and all(a == b for a, b in zip(self, other))
+        return NotImplemented
+
+    __hash__ = None
+
+    def __repr__(self):
+        return f"SpillJunctions({len(self)})"
+
+
 @dataclass(frozen=True)
 class DepressionHierarchy:
     nodes: tuple[Depression, ...]  # node id i is nodes[i-1]; 0 is not a lake
     owner: np.ndarray  # own-cell partition, not cumulative subtree membership
-    junctions: tuple[SpillJunction, ...]
+    junctions: Sequence[SpillJunction]  # a tuple, or SpillJunctions from the compiled sweep
     _cell_order: np.ndarray = field(repr=False, compare=False)
     _start: np.ndarray = field(repr=False, compare=False)
     _stop: np.ndarray = field(repr=False, compare=False)
@@ -101,12 +157,18 @@ def native_drainage(grid, elevation, land, *, ocean_level_m=0., adjacent=None, p
     if paved is not None:
         descent = np.where(paved, surface_neighbours(grid), neighbours)
     distance = step_lengths_m(grid, descent)
-    drop = height[None, :] - height[descent]
-    slope = np.where(drop > 0, drop / np.maximum(distance, 1e-9), -np.inf)
-    direction = slope.argmax(axis=0)
-    descending = np.isfinite(slope[direction, np.arange(count)]) & land_flat
-    receiver = np.full(count, -1, dtype=np.int64)
-    receiver[descending] = descent[direction[descending], np.flatnonzero(descending)]
+    # The same steepest descent compiled, exact (world/hydro_kernel.py).
+    from . import hydro_kernel
+    receiver = hydro_kernel.descent(descent, height, distance, land_flat)
+    if receiver is not None:
+        descending = receiver >= 0
+    else:
+        drop = height[None, :] - height[descent]
+        slope = np.where(drop > 0, drop / np.maximum(distance, 1e-9), -np.inf)
+        direction = slope.argmax(axis=0)
+        descending = np.isfinite(slope[direction, np.arange(count)]) & land_flat
+        receiver = np.full(count, -1, dtype=np.int64)
+        receiver[descending] = descent[direction[descending], np.flatnonzero(descending)]
     if paved is not None:
         cells = np.flatnonzero(paved & ~descending)
         near = descent[:, cells]
@@ -204,15 +266,7 @@ def _height_sweep(height, land_flat, areas, neighbours, shape):
     # flat typed arrays (Python scalars on access, no NumPy scalar per read).
     # Same arithmetic, same order, same results as whole-array bookkeeping.
     degree = neighbours.shape[0]
-    adjacent_of = typed_array('q', np.ascontiguousarray(neighbours.T, dtype=np.int64).tobytes())
-    heights = typed_array('d', np.ascontiguousarray(height, dtype=np.float64).tobytes())
-    cell_area = typed_array('d', np.ascontiguousarray(areas, dtype=np.float64).tobytes())
-    is_land = land_flat.astype(np.uint8).tobytes()
     active = bytearray((~land_flat).astype(np.uint8).tobytes())
-    tree = typed_array('q', bytes(8 * count))
-    component_area = typed_array('d', bytes(8 * count))
-    component_moment = typed_array('d', bytes(8 * count))
-    owned = typed_array('q', bytes(8 * count))
     records = []; junctions = []
     ocean = np.flatnonzero(~land_flat)
     # Every cell its own component, and the whole sea one.
@@ -249,12 +303,23 @@ def _height_sweep(height, land_flat, areas, neighbours, shape):
         np.frombuffer(union, dtype=np.int64), np.frombuffer(active, dtype=np.uint8))
     if swept is not None:
         records, junction_rows, union_after, tree_after, area_after, owned_after = swept
-        junctions = [SpillJunction(level, contacts) for level, contacts in junction_rows]
+        junctions = SpillJunctions(*junction_rows)
         union = typed_array('q', union_after.tobytes())
         tree = typed_array('q', tree_after.tobytes())
         component_area = typed_array('d', area_after.tobytes())
         owned = typed_array('q', owned_after.tobytes())
         indices = indices[:0]
+    else:
+        # Only the loop below reads these (PERF-S7c: the neighbour table
+        # alone is a quarter of a gigabyte at Full).
+        adjacent_of = typed_array('q', np.ascontiguousarray(neighbours.T, dtype=np.int64).tobytes())
+        heights = typed_array('d', np.ascontiguousarray(height, dtype=np.float64).tobytes())
+        component_moment = typed_array('d', bytes(8 * count))
+        cell_area = typed_array('d', np.ascontiguousarray(areas, dtype=np.float64).tobytes())
+        is_land = land_flat.astype(np.uint8).tobytes()
+        tree = typed_array('q', bytes(8 * count))
+        component_area = typed_array('d', bytes(8 * count))
+        owned = typed_array('q', bytes(8 * count))
     for start in indices.tolist():
         if active[start]:
             continue
@@ -367,4 +432,5 @@ def _height_sweep(height, land_flat, areas, neighbours, shape):
     for array in (owner, cell_order, starts, stops):
         array.setflags(write=False)
     return DepressionHierarchy(tuple(Depression(**row) for row in records), owner,
-                               tuple(junctions), cell_order, starts, stops)
+                               junctions if isinstance(junctions, SpillJunctions)
+                               else tuple(junctions), cell_order, starts, stops)

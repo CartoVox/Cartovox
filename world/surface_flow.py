@@ -161,7 +161,10 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
     # Prove the reused order for every live branch, including native flat
     # fallback. A wrong external forest cannot silently corrupt accumulation.
     order = np.asarray(native.order, dtype=np.int64).copy()
-    if order.shape != (count,) or not np.array_equal(np.sort(order), cells):
+    # A permutation of the cells: every index in range, each exactly once
+    # (counted, not sorted: PERF-S7c).
+    if (order.shape != (count,) or (count and (order.min() < 0 or order.max() >= count))
+            or not np.all(np.bincount(order, minlength=count) == 1)):
         raise ValueError('Native flow order must contain every cell exactly once')
     rank = np.empty(count, dtype=np.int64); rank[order] = cells
     for receiver, weight in zip(receivers, weights):

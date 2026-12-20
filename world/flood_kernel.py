@@ -362,7 +362,8 @@ def hierarchy_sweep(neighbours, heights, cell_area, land, order, union, active):
     ``land`` the flat planes; ``union`` and ``active`` the sweep's starting
     union parents and active flags. Returns (records, junctions, union,
     tree, component_area, owned), the records as the sweep's dicts and the
-    junctions as (level, contacts) pairs, or None when the kernel does not
+    junctions as the arrays (level, contact start, contact rows) that
+    ``depression_hierarchy.SpillJunctions`` reads, or None when the kernel does not
     take the call (the caller then sweeps in Python from its own state).
     """
     library = _load()
@@ -416,8 +417,8 @@ def hierarchy_sweep(neighbours, heights, cell_area, land, order, union, active):
         areas = _copied(found.area, n, np.float64).tolist()
         capacity = _copied(found.capacity, n, np.float64).tolist()
         child = _copied(found.child, int(found.children), np.int64).tolist()
-        level = _copied(found.level, int(found.junctions), np.float64).tolist()
-        contact_start = _copied(found.contact_start, int(found.junctions) + 1, np.int64).tolist()
+        level = _copied(found.level, int(found.junctions), np.float64)
+        contact_start = _copied(found.contact_start, int(found.junctions) + 1, np.int64)
         contact = _copied(found.contact, int(found.contacts), np.int64, 3)
     finally:
         library.cvx_hierarchy_free(result)
@@ -427,9 +428,10 @@ def hierarchy_sweep(neighbours, heights, cell_area, land, order, union, active):
                     spill_from=spill_from[i], spill_to=spill_to[i], area_m2=areas[i],
                     capacity_m3=capacity[i] if closed[i] else None, junction=junction[i])
                for i in range(n)]
-    rows = list(zip(*contact.T.tolist())) if len(contact) else []
-    junctions = [(level[j], tuple(rows[contact_start[j]:contact_start[j + 1]]))
-                 for j in range(len(level))]
+    # The junctions stay as the sweep's arrays (PERF-S7c): a Full world has
+    # half a million, of which its lakes name a few thousand, and making each
+    # a record took longer than the sweep (depression_hierarchy.SpillJunctions).
+    junctions = (level, contact_start, contact.reshape(-1, 3))
     return records, junctions, union, tree, area, owned
 
 

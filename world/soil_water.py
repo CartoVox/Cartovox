@@ -754,7 +754,8 @@ def _bucket_on_cells(liquid, demand, land, readings):
 
 
 def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
-          glacier_melt_mm=None, sealed=None, forest=None, bucket_readings=None) -> SoilWater:
+          glacier_melt_mm=None, sealed=None, forest=None, bucket_readings=None,
+          inputs=None) -> SoilWater:
     """The settled soil-water year on ``land``.
 
     The hydrology (world/hydrology.py) passes its ground, on the grid: the
@@ -766,15 +767,21 @@ def solve(grid, cfg, climate, land, *, infiltrability=None, interception=None,
     sets the cover's demand (:func:`cover_alpha`); :func:`forest_share` of
     ``climate`` unless given. The canopy's interception is part of that
     demand, as a tower's whole flux holds it: it evaporates first and the
-    soil meets what demand it leaves. ``bucket_readings`` is a bounded
+    soil meets what demand it leaves. ``inputs`` is :func:`_inputs`' answer
+    for this ``climate`` and ``land`` (no ``forest``), when the caller holds
+    it already. ``bucket_readings`` is a bounded
     caller-owned cache for repeated solves; only exact seasonal bucket
     inputs are reusable, never an assumed unchanged geographical footprint.
     """
     from .allocator import release_freed_blocks
     land = np.asarray(land, dtype=bool)
-    names, weights, rain, melt, pet, temperature, full_temperature = _inputs(
-        grid, cfg, climate, land, None if forest is None
-        else np.asarray(forest, dtype=float)[land])
+    # ``inputs`` is :func:`_inputs`' own answer for this climate and land,
+    # drawn by the caller for an earlier solve (world/hydrology.py,
+    # PERF-S7c); only read below.
+    names, weights, rain, melt, pet, temperature, full_temperature = (
+        inputs if inputs is not None else _inputs(
+            grid, cfg, climate, land, None if forest is None
+            else np.asarray(forest, dtype=float)[land]))
     # The canopy's share of the rain evaporates first, within the demand.
     caught = (np.zeros_like(rain) if interception is None
               else np.minimum(rain * np.asarray(interception, dtype=float)[land], pet))

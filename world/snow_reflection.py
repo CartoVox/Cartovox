@@ -54,6 +54,13 @@ def mean_reflection(initial, potential_change):
 def seasonal_reflection(snowfall_mm, melt_capacity_mm, initial_storage_mm):
     """Return owned, read-only season means from an explicit snow starting state."""
     from .snow_cycle import _inputs, advance_snow
+    from . import hydro_kernel
+    # The same loop compiled, exact (PERF-S7c); it refuses whatever the
+    # NumPy below would raise on.
+    compiled = hydro_kernel.snow_reflection(snowfall_mm, melt_capacity_mm, initial_storage_mm)
+    if compiled is not None:
+        compiled.setflags(write=False)
+        return compiled
     snowfall, capacity = _inputs(snowfall_mm, melt_capacity_mm)
     # Reuse the finite-state shape/nonnegativity checks without changing their law.
     state = advance_snow(snowfall[:1], capacity[:1], initial_storage_mm).initial_storage_mm.copy()

@@ -2149,11 +2149,12 @@ def _simulate_water(ctx, point):
     built_deltas = []
     estuary_mouths = []
 
-    def make_hydrology(height, climate, *, final=False):
+    def make_hydrology(height, climate, *, final=False, sources=None):
         water = Hydrology(
             grid, cfg, height, land, climate.precip_annual, climate.temp_annual,
             climate=climate, glaciation=glacial, tectonics=tec, sealed=sealed_ground,
             terrain_protection=wear_protection)
+        water.source_memo = sources
         if terrain_import is not None:
             water.authored_land_mask = terrain_import.authored_land
         water.delta_requests = delta_requests
@@ -2420,8 +2421,14 @@ def _simulate_water(ctx, point):
             late_protected |= np.asarray(coastal_forms_change) != 0
         if coastal_deposits is not None and coastal_deposits["change_m"] is not None:
             late_protected |= np.asarray(coastal_deposits["change_m"]) != 0
+        # This pass and the final routing settle on one climate, land and
+        # ice, which nothing between them changes: the second reads the
+        # first's climate-only source planes (PERF-S7c, hydrology.SourceMemo).
+        from .hydrology import SourceMemo
+        final_sources = SourceMemo()
         late = incise_outlets(
-            grid, cfg, elev, land, lambda ground: make_hydrology(ground, clim).settle_lakes(),
+            grid, cfg, elev, land,
+            lambda ground: make_hydrology(ground, clim, sources=final_sources).settle_lakes(),
             protected=late_protected, glacial=glacial, graben=graben,
             already_cut=outlet_change < 0.0)
         terrain_repair["outlet_incision_after_climate"] = late.report
@@ -2435,7 +2442,8 @@ def _simulate_water(ctx, point):
             late_outlet_change = late.change_m
         late = None
         step("hydrology: routing final rainfall without further terrain erosion")
-        hyd = make_hydrology(elev, clim, final=True).run(erosion_passes=0)
+        hyd = make_hydrology(elev, clim, final=True, sources=final_sources).run(erosion_passes=0)
+        final_sources = None
         if not np.array_equal(elev, hyd.elev):
             raise ValueError("Final hydrology changed the terrain used by climate")
     elif has_authored_lakes:
