@@ -63,6 +63,7 @@ NOT_RESTORED = frozenset({
     "atlas_label_edits.json",
     "atlas_plate_edits.json",
     "home_fate.json",
+    "empire_vaults.json",
 })
 
 

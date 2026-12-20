@@ -1,0 +1,490 @@
+/* The Empire Builder (web/empire-sim.html): a slime-mold empire simulator
+   over a cropped region of the saved world. It is a map instrument, so it
+   takes the map dock's palette (--dock-*), which stays dark in every theme:
+   the simulator's own colours (realms, roads, deposits, hazards) are drawn
+   for a dark ground and keep their meaning in a light theme. */
+
+.empire-sim-page {
+  --es-ground: var(--dock-bg-sunken);
+  --es-panel: var(--dock-bg);
+  --es-raised: var(--dock-bg-raised);
+  --es-hover: var(--dock-bg-hover);
+  --es-active: var(--dock-bg-active);
+  --es-line: var(--dock-line);
+  --es-line-strong: var(--dock-line-strong);
+  --es-ink: var(--dock-ink);
+  --es-ink-2: var(--dock-ink-2);
+  --es-ink-3: var(--dock-ink-3);
+  --es-accent: var(--dock-accent);
+  --es-accent-dim: var(--dock-accent-dim);
+  --es-accent-line: var(--dock-accent-line);
+  --es-danger: var(--dock-danger);
+  --es-ok: var(--dock-ok);
+  --es-info: var(--dock-info);
+  --es-inverse: var(--dock-ink-inverse);
+}
+
+.empire-sim-page * { box-sizing: border-box; }
+
+body.empire-sim-page {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--text-sm);
+  background: var(--es-ground);
+  color: var(--es-ink);
+  display: grid;
+  grid-template-columns: minmax(232px, 290px) minmax(0, 1fr) minmax(232px, 290px);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  overflow: hidden;
+}
+
+.empire-sim-page header {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: 46px;
+  padding: var(--space-1) var(--space-3);
+  background: var(--es-panel);
+  border-bottom: 1px solid var(--es-line-strong);
+  font-size: var(--text-sm);
+}
+.empire-sim-page header .brand {
+  font-weight: 700;
+  color: var(--es-accent);
+  white-space: nowrap;
+}
+.empire-sim-page header .status {
+  flex: 1 1 200px;
+  min-width: 0;
+  color: var(--es-ink-3);
+}
+.empire-sim-page header .header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.empire-sim-page aside {
+  background: var(--es-panel);
+  border-right: 1px solid var(--es-line-strong);
+  padding: var(--space-3);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+.empire-sim-page aside.right { border-right: none; border-left: 1px solid var(--es-line-strong); }
+.empire-sim-page main {
+  display: block;
+  background: var(--map-canvas);
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  min-width: 0;
+}
+.empire-sim-page #sim-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  background: var(--map-canvas);
+}
+.empire-sim-page #sim-canvas.grabbing { cursor: grabbing; }
+.empire-sim-page #minimap-canvas {
+  width: 100%;
+  height: 124px;
+  border: 1px solid var(--es-line-strong);
+  border-radius: var(--r);
+  cursor: pointer;
+  display: block;
+}
+.empire-sim-page h3 {
+  margin: 0 0 var(--space-2);
+  font-family: var(--sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--es-ink-3);
+}
+.empire-sim-page .group { border-bottom: 1px solid var(--es-line-strong); padding-bottom: 10px; }
+.empire-sim-page select,
+.empire-sim-page input[type="range"],
+.empire-sim-page input[type="text"],
+.empire-sim-page input[type="number"] {
+  max-width: 100%;
+  background: var(--es-ground);
+  color: var(--es-ink);
+  border: 1px solid var(--es-line-strong);
+  border-radius: var(--r);
+  padding: var(--space-1) 6px;
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.empire-sim-page select,
+.empire-sim-page input[type="range"] { width: 100%; }
+.empire-sim-page .row select { width: auto; flex: 0 1 60%; min-width: 0; }
+.empire-sim-page .field-short { width: 92px; text-align: right; }
+.empire-sim-page .btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.empire-sim-page .btn {
+  background: var(--es-raised);
+  color: var(--es-ink);
+  border: 1px solid var(--es-line-strong);
+  border-radius: var(--r);
+  padding: 6px var(--space-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  display: inline-block;
+  min-height: 0;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+.empire-sim-page .btn:hover { border-color: var(--es-accent); background: var(--es-hover); }
+.empire-sim-page .btn:disabled { opacity: 0.5; cursor: default; }
+.empire-sim-page .btn.active,
+.empire-sim-page .btn.primary {
+  background: var(--es-accent);
+  color: var(--es-inverse);
+  font-weight: 600;
+  border-color: var(--es-accent);
+}
+.empire-sim-page .btn.small { padding: 2px 6px; font-size: var(--text-2xs); }
+.empire-sim-page .btn.go { border-color: color-mix(in srgb, var(--es-ok) 70%, transparent); color: var(--es-ok); }
+.empire-sim-page .btn.go.primary { background: var(--es-ok); color: var(--es-inverse); }
+.empire-sim-page .btn.seed { border-color: color-mix(in srgb, var(--es-info) 70%, transparent); color: var(--es-info); }
+.empire-sim-page .btn.full { width: 100%; margin-top: var(--space-2); }
+.empire-sim-page .row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.empire-sim-page .row > .muted { min-width: 0; }
+.empire-sim-page .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }
+.empire-sim-page .checks label { display: flex; align-items: center; gap: 4px; cursor: pointer; min-width: 0; }
+.empire-sim-page .muted { color: var(--es-ink-3); line-height: 1.4; }
+.empire-sim-page .hint { font-size: var(--text-xs); margin-top: 6px; }
+.empire-sim-page .emp-card {
+  background: var(--es-ground);
+  border: 1px solid var(--es-line-strong);
+  border-radius: var(--r);
+  padding: var(--space-2);
+  margin-bottom: 6px;
+}
+.empire-sim-page .emp-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+.empire-sim-page .emp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; font-size: var(--text-xs); color: var(--es-ink-2); }
+.empire-sim-page .pill {
+  background: var(--es-raised);
+  border: 1px solid var(--es-line-strong);
+  border-radius: 10px;
+  padding: 1px 6px;
+  font-size: var(--text-2xs);
+}
+.empire-sim-page .pill.fps { color: var(--es-ok); font-variant-numeric: tabular-nums; }
+.empire-sim-page .insp-title { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); margin-bottom: 6px; }
+.empire-sim-page .badge { color: var(--es-inverse); font-weight: 700; font-size: var(--text-2xs); padding: 2px 6px; border-radius: var(--r); }
+.empire-sim-page .insp-reason { margin: 0 0 var(--space-2); color: var(--es-ink-2); line-height: 1.35; }
+.empire-sim-page .insp-kv { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--es-line); }
+.empire-sim-page .insp-note {
+  margin: var(--space-2) 0;
+  padding: 6px var(--space-2);
+  background: var(--es-ground);
+  border-radius: var(--r);
+  font-size: var(--text-xs);
+  color: var(--es-ink-2);
+}
+.empire-sim-page .insp-bearings { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.empire-sim-page .secession-card {
+  background: color-mix(in srgb, var(--es-danger) 12%, transparent);
+  border: 1px solid var(--es-danger);
+  border-radius: var(--r);
+  padding: var(--space-2);
+  margin-bottom: 10px;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+.empire-sim-page .secession-card strong { color: var(--es-danger); }
+.empire-sim-page .btn.danger { background: var(--es-danger); color: var(--es-inverse); border-color: var(--es-danger); font-weight: 600; }
+.empire-sim-page .btn.tinker-on { background: var(--es-info); color: var(--es-inverse); border-color: var(--es-info); font-weight: 600; }
+.empire-sim-page .tinker-box {
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  background: color-mix(in srgb, var(--es-info) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--es-info) 60%, transparent);
+  border-radius: var(--r);
+  display: none;
+}
+.empire-sim-page .tinker-box.open { display: block; }
+.empire-sim-page .tinker-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
+.empire-sim-page .legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: var(--text-xs); color: var(--es-ink-3); margin-top: var(--space-2); }
+.empire-sim-page .legend .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+.empire-sim-page .legend .dot.plains { background: #b5e48c; }
+.empire-sim-page .legend .dot.forests { background: #2d9d5c; }
+.empire-sim-page .legend .dot.fisheries { background: #4cc9f0; }
+.empire-sim-page .legend .dot.salt { background: #e9ecef; }
+.empire-sim-page .legend .dot.metal { background: #e07a5f; }
+.empire-sim-page .legend .dot.coal { background: #495057; border: 1px solid #dee2e6; }
+.empire-sim-page .legend .dot.oil { background: #9d4edd; }
+.empire-sim-page .legend .dot.gold { background: #ffd166; }
+.empire-sim-page .zoom-hud {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  background: var(--dock-surface);
+  border: 1px solid var(--es-line-strong);
+  border-radius: var(--r);
+  padding: 4px 6px;
+  font-size: var(--text-xs);
+}
+.empire-sim-page .zoom-hud .btn { padding: 2px var(--space-2); font-size: var(--text-sm); }
+.empire-sim-page #zoom-readout { min-width: 44px; text-align: center; color: var(--es-ink-3); font-variant-numeric: tabular-nums; }
+.empire-sim-page #chronicle-explorer {
+  position: fixed;
+  top: 64px;
+  left: min(310px, 10vw);
+  width: min(860px, calc(100vw - 40px));
+  height: min(640px, calc(100vh - 90px));
+  min-width: min(520px, calc(100vw - 20px));
+  min-height: 360px;
+  background: var(--es-panel);
+  border: 1px solid var(--es-accent-line);
+  border-radius: var(--r);
+  box-shadow: 0 18px 50px color-mix(in srgb, var(--shadow-ink) 70%, transparent);
+  display: none;
+  flex-direction: column;
+  z-index: 40;
+  resize: both;
+  overflow: hidden;
+}
+.empire-sim-page #chronicle-explorer.open { display: flex; }
+.empire-sim-page .exp-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--es-raised);
+  border-bottom: 1px solid var(--es-line-strong);
+  cursor: move;
+  user-select: none;
+}
+.empire-sim-page .exp-header .exp-title { color: var(--es-accent); font-size: var(--text-base); }
+.empire-sim-page .exp-header .btn { padding: 2px var(--space-2); font-size: var(--text-xs); }
+.empire-sim-page .exp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--es-ground);
+  border-bottom: 1px solid var(--es-line-strong);
+  align-items: center;
+}
+.empire-sim-page .exp-body { flex: 1; overflow-y: auto; padding: 10px var(--space-3); font-size: var(--text-sm); }
+.empire-sim-page .exp-filters { display: grid; grid-template-columns: minmax(0, 145px) 80px 80px minmax(0, 1fr); gap: 6px; margin-bottom: var(--space-2); }
+.empire-sim-page .exp-log-list {
+  max-height: 430px;
+  overflow-y: auto;
+  border: 1px solid var(--es-line-strong);
+  border-radius: var(--r);
+  background: var(--es-ground);
+}
+.empire-sim-page .exp-chart-wrap {
+  background: var(--es-ground);
+  border: 1px solid var(--es-line-strong);
+  border-radius: var(--r);
+  padding: 10px;
+  position: relative;
+}
+.empire-sim-page .ticker-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.empire-sim-page .ticker-card { background: var(--es-ground); border: 1px solid var(--es-line-strong); border-radius: var(--r); padding: 6px var(--space-2); }
+.empire-sim-page .filter-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: var(--space-2); }
+.empire-sim-page .filter-pills .btn { padding: 2px 6px; font-size: var(--text-xs); }
+.empire-sim-page .city-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: var(--es-accent);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--es-accent-line);
+  text-underline-offset: 2px;
+}
+.empire-sim-page .city-link:hover { color: var(--dock-accent-hi); text-decoration-color: var(--dock-accent-hi); }
+.empire-sim-page .city-chip {
+  background: var(--es-raised);
+  border: 1px solid var(--es-line-strong);
+  border-radius: 10px;
+  padding: 1px 6px;
+  font-size: var(--text-2xs);
+  color: var(--es-ink-2);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.empire-sim-page .city-chip:hover { border-color: var(--es-accent); color: var(--es-ink); }
+.empire-sim-page .city-chip.hot { border-color: color-mix(in srgb, var(--es-danger) 55%, transparent); color: var(--es-danger); }
+.empire-sim-page .city-chip.active { border-color: var(--es-accent); background: var(--es-accent-dim); color: var(--es-ink); }
+.empire-sim-page #area-info-card {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: min(340px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  overflow-y: auto;
+  background: var(--dock-panel);
+  border: 1px solid var(--es-accent-line);
+  border-radius: var(--r);
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--shadow-ink) 65%, transparent);
+  padding: 10px;
+  font-size: var(--text-xs);
+  z-index: 25;
+  display: none;
+}
+.empire-sim-page #area-info-card.open { display: block; }
+.empire-sim-page .area-sec { margin-top: var(--space-2); padding-top: 6px; border-top: 1px solid var(--es-line-strong); }
+.empire-sim-page .area-sec-title {
+  font-size: var(--text-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--es-ink-3);
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+.empire-sim-page .area-stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+.empire-sim-page .area-stat {
+  background: var(--es-ground);
+  border: 1px solid var(--es-line);
+  border-radius: var(--r);
+  padding: 4px 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+}
+.empire-sim-page .area-bullets { margin: 4px 0 0; padding-left: 14px; color: var(--es-ink-2); line-height: 1.38; }
+.empire-sim-page .area-bullets li { margin-bottom: 2px; }
+.empire-sim-page .decision-box {
+  background: var(--es-ground);
+  border: 1px solid var(--es-line-strong);
+  border-radius: var(--r);
+  padding: 6px var(--space-2);
+  margin-top: 6px;
+}
+.empire-sim-page .forecast-row { margin-top: 4px; padding: 4px 6px; border-radius: var(--r); font-size: var(--text-xs); line-height: 1.35; }
+.empire-sim-page .forecast-int { background: color-mix(in srgb, var(--es-ok) 8%, transparent); border-left: 2px solid var(--es-ok); }
+.empire-sim-page .forecast-sup { background: color-mix(in srgb, var(--es-danger) 9%, transparent); border-left: 2px solid var(--es-danger); }
+.empire-sim-page .emp-collapse-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--es-ink-3);
+  cursor: pointer;
+  padding: 0 4px;
+  border-radius: var(--r);
+  font-size: var(--text-xs);
+  line-height: 1.2;
+}
+.empire-sim-page .emp-collapse-btn:hover { color: var(--es-accent); border-color: var(--es-line-strong); }
+.empire-sim-page .emp-card.collapsed { padding: 6px var(--space-2); }
+.empire-sim-page .emp-card.collapsed .emp-head { margin-bottom: 0; }
+.empire-sim-page .decision-timer { margin-top: 2px; font-size: var(--text-2xs); color: var(--es-ink-3); }
+.empire-sim-page .decision-timer-track { height: 3px; background: var(--es-raised); border-radius: 2px; overflow: hidden; margin-top: 2px; }
+.empire-sim-page .decision-timer-fill { height: 100%; border-radius: 2px; transition: width 0.18s linear; }
+.empire-sim-page .press-sliders { display: flex; flex-direction: column; gap: 4px; }
+.empire-sim-page .press-slider-row {
+  display: grid;
+  grid-template-columns: minmax(0, 92px) minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+}
+.empire-sim-page .press-slider-row input[type="range"] { padding: 0; height: 14px; accent-color: var(--es-accent); }
+.empire-sim-page .press-val { text-align: right; font-family: var(--mono); font-size: var(--text-2xs); color: var(--es-ink-3); }
+.empire-sim-page .prior-vaults { margin-top: var(--space-2); padding-top: 6px; border-top: 1px solid var(--es-line-strong); }
+.empire-sim-page .prior-vaults-actions { display: flex; gap: 4px; }
+.empire-sim-page .prior-vaults-actions select { flex: 1; font-size: var(--text-xs); }
+.empire-sim-page .chronicle-feed { max-height: 140px; overflow-y: auto; font-size: var(--text-xs); }
+.empire-sim-page .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+.empire-sim-page .panel-head h3 { margin: 0; }
+
+/* The commit dialog. */
+.empire-sim-page #commit-lore-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  background: var(--map-scrim-thin);
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+.empire-sim-page .commit-card {
+  width: min(560px, 95vw);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: var(--es-panel);
+  border: 1px solid var(--es-line-strong);
+  border-radius: var(--r);
+  box-shadow: 0 20px 52px color-mix(in srgb, var(--shadow-ink) 75%, transparent);
+}
+.empire-sim-page .commit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 10px 14px;
+  background: var(--es-raised);
+  border-bottom: 1px solid var(--es-line-strong);
+}
+.empire-sim-page .commit-head strong { color: var(--es-ok); font-size: var(--text-base); }
+.empire-sim-page .commit-body { padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: 10px; font-size: var(--text-sm); }
+.empire-sim-page .commit-body label.muted { display: block; font-size: var(--text-xs); margin-bottom: 2px; }
+.empire-sim-page .commit-body input[type="text"] { width: 100%; padding: 6px var(--space-2); }
+.empire-sim-page .commit-box {
+  background: var(--es-ground);
+  padding: 6px 10px;
+  border-radius: var(--r);
+  border: 1px solid var(--es-line);
+  font-size: var(--text-xs);
+}
+.empire-sim-page .commit-pins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
+.empire-sim-page .commit-pins label { cursor: pointer; }
+.empire-sim-page .commit-pins .wide { grid-column: 1 / -1; }
+.empire-sim-page .commit-scope { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.empire-sim-page .commit-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: 2px; }
+.empire-sim-page #commit-result-msg {
+  display: none;
+  padding: 6px var(--space-2);
+  border-radius: var(--r);
+  font-size: var(--text-xs);
+  border: 1px solid color-mix(in srgb, var(--es-ok) 40%, transparent);
+  background: color-mix(in srgb, var(--es-ok) 8%, transparent);
+  color: var(--es-ok);
+}
+
+/* The smallest supported window (960 x 640) leaves the map a fair share. */
+@media (max-width: 1280px) {
+  body.empire-sim-page { grid-template-columns: 232px minmax(0, 1fr) 232px; }
+  .empire-sim-page aside { padding: 10px; gap: 10px; }
+}

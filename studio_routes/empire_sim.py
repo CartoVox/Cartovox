@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import base64
 import datetime
-import glob
 import io
 import json
 import math
@@ -113,7 +112,7 @@ _WORLD_NPZ_CACHE_KEYS = (
 
 
 def _load_world_npz_cached(npz_path: str) -> dict[str, np.ndarray]:
-    """2-entry (npz_path, mtime) in-memory cache so span/pan reloads hit RAM."""
+    """1-entry (npz_path, mtime) in-memory cache so span/pan reloads hit RAM."""
     mtime = os.path.getmtime(npz_path)
     cached = _WORLD_NPZ_CACHE.get(npz_path)
     if cached is not None and cached[0] == mtime:
@@ -123,8 +122,9 @@ def _load_world_npz_cached(npz_path: str) -> dict[str, np.ndarray]:
         for k in _WORLD_NPZ_CACHE_KEYS:
             if k in npz.files:
                 data[k] = np.asarray(npz[k])
-    if len(_WORLD_NPZ_CACHE) >= 2:
-        _WORLD_NPZ_CACHE.pop(next(iter(_WORLD_NPZ_CACHE)))
+    # One world at a time: a large world's fields are hundreds of MB, and a
+    # second entry would hold them for the life of the server on an 8 GB Mac.
+    _WORLD_NPZ_CACHE.clear()
     _WORLD_NPZ_CACHE[npz_path] = (mtime, data)
     return data
 
@@ -1356,31 +1356,33 @@ def _safe_slug(text: Any, fallback: str = "vault-run", limit: int = 56) -> str:
     return cleaned or fallback
 
 
-def _world_backup_path(path: str, world_dir: str) -> str:
-    abs_world = os.path.abspath(world_dir)
-    data_dir = os.path.dirname(abs_world)
-    world_id = os.path.basename(abs_world)
-    rel = os.path.relpath(os.path.abspath(path), abs_world)
-    return os.path.join(data_dir, ".backups", world_id, rel + ".bak")
+#: The committed runs: one authored file per world (world/storage.py
+#: AUTHORED_FILES, world/manifest.py AUTHORITATIVE_FILES, NOT_RESTORED).
+REGISTRY_FILE = "empire_vaults.json"
+#: Where a Compendium page a re-commit replaces is kept, inside the world
+#: (world/storage.py counts ``revisions`` as safety copies).
+_BACKUP_DIR = os.path.join("revisions", "empire-chronicles")
 
 
-def _rotate_write_text(path: str, content: str, *, world_dir: str | None = None) -> None:
+def _write_text(path: str, content: str, *, world_dir: str) -> None:
+    """Write a page atomically; a changed page it replaces is kept first under
+    the world's revisions, so an author's edits to a re-committed run survive."""
+    from world.windows_safe import atomic_write_text
+
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path):
-        if world_dir is not None:
-            bpath = _world_backup_path(path, world_dir)
-        else:
-            bpath = path + ".bak"
-        os.makedirs(os.path.dirname(bpath), exist_ok=True)
-        shutil.copy2(path, bpath)
-    tmp = f"{path}.tmp.{os.getpid()}"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        fh.write(content)
-    os.replace(tmp, path)
-
-
-def _rotate_write_json(path: str, obj: Any, *, world_dir: str | None = None) -> None:
-    _rotate_write_text(path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n", world_dir=world_dir)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                unchanged = fh.read() == content
+        except (OSError, UnicodeDecodeError):
+            unchanged = False
+        if unchanged:
+            return
+        rel = os.path.relpath(os.path.abspath(path), os.path.abspath(world_dir))
+        backup = os.path.join(world_dir, _BACKUP_DIR, rel)
+        os.makedirs(os.path.dirname(backup), exist_ok=True)
+        shutil.copy2(path, backup)
+    atomic_write_text(path, content)
 
 
 def _fmt_world_yr(year: int, era_abbr: str) -> str:
@@ -1391,33 +1393,18 @@ def _chron_root(world_dir: str) -> str:
     return os.path.join(world_dir, "codex", "Empire Chronicles")
 
 
-def _vault_root(world_dir: str) -> str:
-    return os.path.join(world_dir, "empire_vaults")
-
-
 def _vault_registry_path(world_dir: str) -> str:
-    return os.path.join(_vault_root(world_dir), "vault_registry.json")
+    return os.path.join(world_dir, REGISTRY_FILE)
 
 
 def _load_vault_registry(world_dir: str) -> dict[str, Any]:
-    reg_path = _vault_registry_path(world_dir)
-    legacy_path = os.path.join(_chron_root(world_dir), "_vault_registry.json")
-    src = reg_path if os.path.exists(reg_path) else (legacy_path if os.path.exists(legacy_path) else None)
-    if src is None:
-        return {"version": 1, "vaults": {}}
     try:
-        with open(src, encoding="utf-8") as fh:
+        with open(_vault_registry_path(world_dir), encoding="utf-8") as fh:
             data = json.load(fh)
-        if isinstance(data, dict) and isinstance(data.get("vaults"), dict):
-            if src == legacy_path:
-                _rotate_write_json(reg_path, data, world_dir=world_dir)
-                try:
-                    os.remove(legacy_path)
-                except OSError:
-                    pass
-            return data
     except (OSError, ValueError):
-        pass
+        return {"version": 1, "vaults": {}}
+    if isinstance(data, dict) and isinstance(data.get("vaults"), dict):
+        return data
     return {"version": 1, "vaults": {}}
 
 
@@ -1455,51 +1442,6 @@ def get_empire_lore(
     })
 
 
-def post_empire_journal(
-    _world_id: str,
-    world_dir: str,
-    body: Mapping[str, Any],
-    _context: Mapping[str, Any],
-) -> JsonResponse:
-    """Append individual Empire Sim events to an append-only events.jsonl journal outside codex/."""
-    from world.ui_text import error_body
-
-    try:
-        if not isinstance(body, Mapping):
-            raise ValueError("Journal payload must be a JSON object")
-        run_id = _safe_slug(body.get("run_id") or "default-run", fallback="default-run", limit=64)
-        region_label = str(body.get("region_label") or "World Region").strip()[:120]
-        sim_year = max(0, int(body.get("sim_year") or 0))
-        events = body.get("events") if isinstance(body.get("events"), list) else []
-
-        run_dir = os.path.join(_vault_root(world_dir), "runs", run_id)
-        os.makedirs(run_dir, exist_ok=True)
-        jsonl_path = os.path.join(run_dir, "events.jsonl")
-        saved = 0
-        if events:
-            with open(jsonl_path, "a", encoding="utf-8") as fh:
-                for ev in events:
-                    if not isinstance(ev, Mapping):
-                        continue
-                    fh.write(json.dumps(ev, ensure_ascii=False) + "\n")
-                    saved += 1
-
-        meta_path = os.path.join(run_dir, "meta.json")
-        meta = {
-            "run_id": run_id,
-            "region_label": region_label,
-            "sim_year": sim_year,
-            "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-        }
-        tmp = f"{meta_path}.tmp.{os.getpid()}"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
-        os.replace(tmp, meta_path)
-        return JsonResponse({"ok": True, "run_id": run_id, "saved": saved})
-    except (OSError, TypeError, ValueError) as exc:
-        return JsonResponse(error_body(exc), 400)
-
-
 def post_empire_lore(
     _world_id: str,
     world_dir: str,
@@ -1509,11 +1451,11 @@ def post_empire_lore(
     """Persist an Empire Sim vault run as granular Compendium wiki pages + map hotspot pins."""
     from world import world_hotspots
     from world.manager import invalidate_search_index
-    from world.ui_text import error_body
+    from world.ui_text import Text, error_body
 
     try:
         if not isinstance(body, Mapping):
-            raise ValueError("Commit payload must be a JSON object")
+            raise ValueError(Text("The Empire Builder sent nothing to save."))
 
         run_title = str(body.get("run_title") or "Regional Vault Chronicle").strip()[:160]
         if not run_title:
@@ -1529,7 +1471,7 @@ def post_empire_lore(
             year_zero_offset = int(epoch.get("year_zero_offset") or 0)
             sim_year = max(0, int(epoch.get("sim_year") or 0))
         except (TypeError, ValueError) as exc:
-            raise ValueError("Invalid World Calendar offset or year") from exc
+            raise ValueError(Text("The calendar year to save from is not a whole number.")) from exc
         world_start = year_zero_offset
         world_end = year_zero_offset + sim_year
         committed_at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
@@ -1537,6 +1479,15 @@ def post_empire_lore(
         raw_empires = body.get("empires") if isinstance(body.get("empires"), list) else []
         raw_events = body.get("events") if isinstance(body.get("events"), list) else []
         raw_pins = body.get("pins") if isinstance(body.get("pins"), list) else []
+
+        # The pin budget is checked before any page is written, so a run that
+        # cannot be pinned leaves the Compendium as it was.
+        before_pins = world_hotspots.read_file(world_dir).get("pins") or []
+        prefix = f"esim_{run_slug[:48]}_"
+        kept_count = sum(1 for p in before_pins if not str(p.get("id", "")).startswith(prefix))
+        if kept_count + sum(1 for p in raw_pins if isinstance(p, Mapping)) > world_hotspots.MAX_PINS:
+            raise ValueError(Text("Too many map pins: a world keeps at most {limit}. Choose fewer places to pin.",
+                                  limit=world_hotspots.MAX_PINS))
 
         chron_root = _chron_root(world_dir)
         run_dir = os.path.join(chron_root, run_slug)
@@ -1627,7 +1578,7 @@ def post_empire_lore(
                 *(ev_lines or ["- *No specific events recorded.*"]),
                 "",
             ]
-            _rotate_write_text(os.path.join(emp_dir, f"{stem}.md"), "\n".join(md_lines), world_dir=world_dir)
+            _write_text(os.path.join(emp_dir, f"{stem}.md"), "\n".join(md_lines), world_dir=world_dir)
 
         # 2) Write individual Location pages & prepare hotspot pins
         used_loc_stems: set[str] = set()
@@ -1635,7 +1586,7 @@ def post_empire_lore(
         new_pins: list[dict[str, Any]] = []
         valid_maps = world_hotspots.regional_maps(world_dir)
         if map_id and map_id not in valid_maps:
-            raise ValueError(f"Unknown regional map id: {map_id}")
+            raise ValueError(Text("That regional map is not in this world. Reload hotspots and try again."))
 
         for idx, pin in enumerate(raw_pins):
             if not isinstance(pin, Mapping):
@@ -1710,7 +1661,7 @@ def post_empire_lore(
                 *(loc_ev_lines or ["- *Recorded as part of broader regional development.*"]),
                 "",
             ]
-            _rotate_write_text(os.path.join(loc_dir, f"{stem}.md"), "\n".join(loc_md), world_dir=world_dir)
+            _write_text(os.path.join(loc_dir, f"{stem}.md"), "\n".join(loc_md), world_dir=world_dir)
 
             location_entries.append({
                 "name": loc_name,
@@ -1792,9 +1743,9 @@ def post_empire_lore(
             *(annals_lines or ["- *No chronicle events committed.*"]),
             "",
         ]
-        _rotate_write_text(os.path.join(run_dir, "Chronicle.md"), "\n".join(chron_md), world_dir=world_dir)
+        _write_text(os.path.join(run_dir, "Chronicle.md"), "\n".join(chron_md), world_dir=world_dir)
 
-        # 4) Update empire_vaults/vault_registry.json & regenerate _Vault_Timeline.md
+        # 4) Update empire_vaults.json & regenerate _Vault_Timeline.md
         reg = _load_vault_registry(world_dir)
         reg["vaults"][run_slug] = {
             "run_slug": run_slug,
@@ -1813,7 +1764,8 @@ def post_empire_lore(
             "committed_at": committed_at,
             "landmarks": location_entries,
         }
-        _rotate_write_json(_vault_registry_path(world_dir), reg, world_dir=world_dir)
+        from world.manifest import atomic_write_json
+        atomic_write_json(_vault_registry_path(world_dir), reg)
 
         ordered_vaults = sorted(
             reg["vaults"].values(),
@@ -1842,17 +1794,12 @@ def post_empire_lore(
                 f"| [[{v.get('chronicle_path', '')}|Open Annals]] |"
             )
         tl_lines.append("")
-        _rotate_write_text(os.path.join(chron_root, "_Vault_Timeline.md"), "\n".join(tl_lines), world_dir=world_dir)
+        _write_text(os.path.join(chron_root, "_Vault_Timeline.md"), "\n".join(tl_lines), world_dir=world_dir)
 
         # 5) Commit map hotspot pins idempotently after Markdown files exist on disk
         before = world_hotspots.read_file(world_dir)
-        prefix = f"esim_{run_slug[:48]}_"
         kept_pins = [p for p in (before.get("pins") or []) if not str(p.get("id", "")).startswith(prefix)]
         merged_pins = kept_pins + new_pins
-        if len(merged_pins) > world_hotspots.MAX_PINS:
-            raise ValueError(
-                f"Cannot add {len(new_pins)} pins: total {len(merged_pins)} exceeds limit of {world_hotspots.MAX_PINS} pins."
-            )
         world_hotspots.save(world_dir, {"revision": before["revision"], "pins": merged_pins})
         invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
 

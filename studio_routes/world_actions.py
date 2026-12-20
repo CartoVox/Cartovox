@@ -12,7 +12,7 @@ import tempfile
 from typing import Any
 import zipfile
 
-from studio_routes.empire_sim import post_empire_journal, post_empire_lore
+from studio_routes.empire_sim import post_empire_lore
 from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse, RouteResponse, error_text,
 )
@@ -2229,7 +2229,6 @@ WORLD_ACTION_ROUTES = (
                  post_region_sculpt),
     _world_route("/api/worlds/{world_id}/home-fate", "home-fate", post_home_fate),
     _world_route("/api/worlds/{world_id}/empire-lore", "empire-lore", post_empire_lore),
-    _world_route("/api/worlds/{world_id}/empire-journal", "empire-journal", post_empire_journal),
 )
 
 

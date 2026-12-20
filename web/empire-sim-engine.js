@@ -8,6 +8,23 @@
  * Output:  Emergent settlements classified into the 9 CartoVox settlement archetypes.
  */
 
+// Interface text (web/interface-language.js). On the page the live catalog
+// says a message; in the simulation worker, the catalog the worker loaded
+// (setEngineMessages). It is called uiText, never t: t names a town all
+// through this engine. Names in the tables below stay English keys and are
+// said with uiText() where they are shown (tests/test_empire_sim.py checks
+// each has a message), because the tables are built before a catalog loads.
+let engineMessages = null;
+export function setEngineMessages(messages) { engineMessages = messages || null; }
+export function uiText(key, values = {}) {
+  const live = globalThis.__atlasInterfaceLanguage;
+  if (live) return live.t(key, values);
+  const api = globalThis.AtlasInterfaceLanguage;
+  if (api && engineMessages) return api.message(engineMessages, key, values);
+  return String(key).replace(/\|[a-z][a-z0-9-]*$/, "")
+    .replace(/\{(\w+)\}/g, (whole, name) => (name in values ? String(values[name]) : whole));
+}
+
 export const TECH_TIERS = [
   { id: 0, slug: "pre_industrial", name: "Pre-Industrial", maxRailGrade: 0.0, seaCost: 0.32, riverCost: 0.24, roadSlopeScale: 55.0, baseFriction: 1.15 },
   { id: 1, slug: "early_industrial", name: "Early Industrial", maxRailGrade: 0.015, seaCost: 0.22, riverCost: 0.22, roadSlopeScale: 42.0, baseFriction: 0.90 },

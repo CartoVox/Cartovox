@@ -10,9 +10,14 @@ import {
   ORG_TYPES,
   POI_TYPES,
   TECH_TIERS,
+  uiText,
 } from "./empire-sim-engine.js";
 
 const $ = (id) => document.getElementById(id);
+/** The interface language the page speaks (web/interface-language.js). */
+const interfaceLanguage = () => globalThis.__atlasInterfaceLanguage?.language?.() || "en";
+/** A number in the reader's figures. */
+const fmt = (value, options) => Number(value).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.() || undefined, options);
 const PREFS_KEY = "cartovox.empire_sim.prefs.v1";
 
 function loadSavedPrefs() {
@@ -97,8 +102,6 @@ const state = {
   historySeriesCache: [],
   nameOverrides: {},
   runId: `run-${Date.now().toString(36)}`,
-  journalQueue: [],
-  journalTimer: 0,
   worker: null,
   roadsCanvas: null,
   roadSegments: null,
@@ -235,41 +238,12 @@ function formatEventTitle(ev, overrides = state.nameOverrides) {
   });
 }
 
+// A new run starts a new chronicle. Nothing is written to the world until
+// the author saves the run (post_empire_lore).
 function resetEmpireRunJournal() {
-  if (state.journalQueue.length > 0) flushEmpireJournal(true);
   state.runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   state.chronicleCache = [];
   state.historySeriesCache = [];
-  state.journalQueue = [];
-}
-
-function flushEmpireJournal(immediate = false) {
-  if (state.journalTimer) {
-    clearTimeout(state.journalTimer);
-    state.journalTimer = 0;
-  }
-  if (!state.worldId || state.journalQueue.length === 0) return;
-  if (!immediate) {
-    state.journalTimer = setTimeout(() => flushEmpireJournal(true), 1500);
-    return;
-  }
-  const batch = state.journalQueue.splice(0);
-  if (batch.length === 0) return;
-  const body = JSON.stringify({
-    run_id: state.runId,
-    region_label: state.activeRegionName || state.sim?.region_name || "World Region",
-    sim_year: Math.round(state.sim?.year || 0),
-    events: batch,
-  });
-  fetch(`/api/worlds/${encodeURIComponent(state.worldId)}/empire-journal`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Atlas-Session": sessionToken(),
-    },
-    body,
-    keepalive: true,
-  }).catch(() => {});
 }
 
 function pxToLatLon(sim, px, py) {
@@ -433,7 +407,6 @@ async function loadWorldCalendarAndVaults(worldId) {
 async function init() {
   resizeCanvas();
   window.addEventListener("resize", resizeCanvas);
-  window.addEventListener("pagehide", () => flushEmpireJournal(true));
   bindUI();
   const saved = loadSavedPrefs();
   const params = new URLSearchParams(window.location.search);
@@ -773,6 +746,10 @@ function buildRoadsCache() {
 function handleWorkerMessage(e) {
   const msg = e.data;
   if (!msg) return;
+  if (msg.type === "workerError") {
+    setStatus(uiText("The simulation stopped: {reason}", { reason: msg.message || "" }));
+    return;
+  }
   if (msg.type === "inspectCellResult") {
     if (msg.reqId === state.cellInspectReq && msg.info) {
       renderCellInspectorData(msg.info);
@@ -811,9 +788,7 @@ function handleWorkerMessage(e) {
   } else if (Array.isArray(f.newEvents) && f.newEvents.length > 0) {
     for (const ev of f.newEvents) {
       state.chronicleCache.unshift(ev);
-      state.journalQueue.push(ev);
     }
-    flushEmpireJournal(false);
   }
   if (Array.isArray(f.historySeries)) {
     state.historySeriesCache = f.historySeries;
@@ -1068,6 +1043,7 @@ async function loadRegion(lat, lon, rx = null, ry = null) {
   resetEmpireRunJournal();
   postWorker({
     type: "init",
+    language: interfaceLanguage(),
     regionPayload: payload,
     rivers: state.rivers,
     boundShape: state.boundShape,
@@ -3778,7 +3754,6 @@ function bindUI() {
   $("btn-play").addEventListener("click", () => {
     state.running = !state.running;
     $("btn-play").textContent = state.running ? "Pause" : "Play";
-    if (!state.running) flushEmpireJournal(true);
     postWorker({ type: "setRunning", running: state.running });
   });
   $("btn-step").addEventListener("click", () => {
@@ -4920,3 +4895,27 @@ async function executeCommitToWorld() {
 }
 
 init();
+
+// The page stays loaded while the author works elsewhere in CartoVox
+// (web/embedded-pages.js keepAlive), so a running simulation pauses while its
+// frame is hidden and carries on when it is shown again.
+let pausedWhileHidden = false;
+function frameHidden() {
+  if (document.hidden) return true;
+  try {
+    const host = window.frameElement;
+    return Boolean(host && host.getClientRects().length === 0);
+  } catch {
+    return false;
+  }
+}
+setInterval(() => {
+  const hidden = frameHidden();
+  if (hidden && state.running && !pausedWhileHidden && state.worker) {
+    pausedWhileHidden = true;
+    postWorker({ type: "setRunning", running: false });
+  } else if (!hidden && pausedWhileHidden) {
+    pausedWhileHidden = false;
+    if (state.running) postWorker({ type: "setRunning", running: true });
+  }
+}, 1000);

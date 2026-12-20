@@ -90,6 +90,8 @@ AUTHORED_FILES = frozenset({
     "home_fate.json",
     # The author's choices for the maps of moons and planets (world/body_maps.py).
     "body_maps.json",
+    # The Empire Builder's committed runs (studio_routes/empire_sim.py).
+    "empire_vaults.json",
 })
 # ``cities`` holds the author's city documents (world/city_document.py), one
 # folder per place; they travel in the world's backup. ``render_sheets`` holds

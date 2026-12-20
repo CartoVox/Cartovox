@@ -1,769 +1,494 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__" />
-  <title>Empire Builder (Slime Mold) · CartoVox</title>
-  <script src="embedded-page.js"></script>
-  <style>
-    :root {
-      --bg: #0c0f15;
-      --panel: #131822;
-      --border: #252e3f;
-      --gold: #f0b44c;
-      --text: #e6ebf4;
-      --muted: #8b96aa;
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
+<meta name="theme-color" content="#0d0f15">
+<title data-i18n="Empire Builder · CartoVox">Empire Builder · CartoVox</title>
+  <script data-atlas-theme-bootstrap>
+  // First-paint appearance, before a single stylesheet is fetched.
+  //
+  // This is inline on purpose. A <script src> here would add a blocking
+  // round trip inside exactly the window the bootstrap exists to protect,
+  // which is self-defeating even on a local origin. The cost is that the
+  // whitelists below restate the ones in app-settings.js; the parity is held
+  // by a test rather than by a shared import, because there is no way to
+  // import anything this early.
+  //
+  // Nothing here may throw. A preferences record is a convenience, and no
+  // failure to read one is a reason CartoVox cannot open.
+  (function () {
+    'use strict';
+    var KEY = 'cartovox.appPreferences.v1';
+    var THEMES = ['atlas-dark', 'atlas-light', 'system', 'cartovox-dark', 'parchment-light', 'abyssal-cartographer', 'ember-forge', 'sage-observatory'];
+    var DENSITIES = ['comfortable', 'compact'];
+    var TEXT_SCALES = [1, 1.1, 1.25];
+    var MOTIONS = ['system', 'reduced'];
+    var UNIT_SYSTEMS = ['metric', 'imperial'];
+    var EXPLANATIONS = ['folded', 'always'];
+    var THEME_COLORS = {
+      'atlas-dark': '#0d0f15', 'atlas-light': '#f6efdf', 'cartovox-dark': '#131417',
+      'parchment-light': '#f4ece0', 'abyssal-cartographer': '#061820', 'ember-forge': '#191511', 'sage-observatory': '#f0ead8'
+    };
+    function pick(allowed, value, fallback) {
+      for (var i = 0; i < allowed.length; i += 1) {
+        if (allowed[i] === value) return allowed[i];
+        if (typeof allowed[i] === 'number' && typeof value === 'number'
+            && isFinite(value) && Math.abs(allowed[i] - value) < 1e-6) {
+          return allowed[i];
+        }
+      }
+      return fallback;
     }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      display: grid;
-      grid-template-columns: 290px 1fr 290px;
-      grid-template-rows: 46px 1fr;
-      height: 100vh;
-      overflow: hidden;
+    function media(queryText) {
+      try {
+        return window.matchMedia ? window.matchMedia(queryText) : null;
+      } catch (_error) { return null; }
     }
-    header {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 16px;
-      background: #0f131c;
-      border-bottom: 1px solid var(--border);
-      font-size: 13px;
-    }
-    header .brand { font-weight: 700; color: var(--gold); letter-spacing: 0.4px; }
-    header .status { color: var(--muted); }
-    aside {
-      background: var(--panel);
-      border-right: 1px solid var(--border);
-      padding: 12px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      font-size: 12.5px;
-    }
-    aside.right { border-right: none; border-left: 1px solid var(--border); }
-    main {
-      display: block;
-      background: #07090d;
-      position: relative;
-      padding: 0;
-      overflow: hidden;
-    }
-    #sim-canvas {
-      width: 100%;
-      height: 100%;
-      display: block;
-      cursor: grab;
-      background: #07090d;
-    }
-    #sim-canvas.grabbing { cursor: grabbing; }
-    #minimap-canvas {
-      width: 100%;
-      height: 124px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      cursor: pointer;
-      display: block;
-    }
-    h3 {
-      margin: 0 0 6px;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
-      color: var(--muted);
-    }
-    .group { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
-    select, input[type="range"] {
-      width: 100%;
-      background: #0d1118;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 5px 7px;
-      font-size: 12px;
-    }
-    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .btn {
-      background: #1b2230;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 6px 8px;
-      font-size: 12px;
-      cursor: pointer;
-      text-align: center;
-      text-decoration: none;
-      display: inline-block;
-    }
-    .btn:hover { border-color: var(--gold); }
-    .btn.active, .btn.primary { background: var(--gold); color: #11151d; font-weight: 600; border-color: var(--gold); }
-    .btn.full { width: 100%; margin-top: 8px; }
-    .row { display: flex; gap: 6px; align-items: center; justify-content: space-between; margin-top: 6px; }
-    .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-    .checks label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
-    .muted { color: var(--muted); line-height: 1.4; }
-    .emp-card { background: #0e131b; border: 1px solid var(--border); border-radius: 4px; padding: 8px; margin-bottom: 6px; }
-    .emp-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .emp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; font-size: 11.5px; color: #c9d2e3; }
-    .pill { background: #1e2636; border: 1px solid var(--border); border-radius: 10px; padding: 1px 7px; font-size: 10.5px; }
-    .insp-title { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 6px; }
-    .badge { color: #0c0f15; font-weight: 700; font-size: 10px; padding: 2px 6px; border-radius: 4px; }
-    .insp-reason { margin: 0 0 8px; color: #c7d1e4; line-height: 1.35; }
-    .insp-kv { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid #1b2230; }
-    .insp-note { margin: 8px 0; padding: 6px 8px; background: #0e131b; border-radius: 4px; font-size: 11.5px; color: #b7c4db; }
-    .insp-bearings { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
-    .secession-card {
-      background: rgba(239, 71, 111, 0.12);
-      border: 1px solid #ef476f;
-      border-radius: 6px;
-      padding: 9px;
-      margin-bottom: 10px;
-      font-size: 12px;
-      line-height: 1.4;
-    }
-    .secession-card strong { color: #ff8fa3; }
-    .btn.danger { background: #ef476f; color: #fff; border-color: #ef476f; font-weight: 600; }
-    .btn.tinker-on { background: #9d4edd; color: #fff; border-color: #c77dff; font-weight: 600; }
-    .tinker-box {
-      margin-top: 8px;
-      padding: 8px;
-      background: rgba(157, 78, 221, 0.12);
-      border: 1px solid #9d4edd;
-      border-radius: 5px;
-      display: none;
-    }
-    .tinker-box.open { display: block; }
-    .legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; color: var(--muted); }
-    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 3px; }
-    .zoom-hud {
-      position: absolute;
-      right: 20px;
-      bottom: 20px;
-      display: flex;
-      gap: 4px;
-      align-items: center;
-      background: rgba(15, 19, 28, 0.88);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 4px 6px;
-      font-size: 11.5px;
-      backdrop-filter: blur(4px);
-    }
-    .zoom-hud .btn { padding: 3px 8px; font-size: 12px; }
-    #zoom-readout { min-width: 44px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
-    #chronicle-explorer {
-      position: fixed;
-      top: 64px;
-      left: 310px;
-      width: min(860px, calc(100vw - 340px));
-      height: min(640px, calc(100vh - 90px));
-      min-width: 520px;
-      min-height: 360px;
-      background: #101520;
-      border: 1px solid var(--gold);
-      border-radius: 8px;
-      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7);
-      display: none;
-      flex-direction: column;
-      z-index: 40;
-      resize: both;
-      overflow: hidden;
-    }
-    #chronicle-explorer.open { display: flex; }
-    .exp-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 8px 12px;
-      background: #161d2b;
-      border-bottom: 1px solid var(--border);
-      cursor: move;
-      user-select: none;
-    }
-    .exp-tabs {
-      display: flex;
-      gap: 6px;
-      padding: 8px 12px;
-      background: #0d1119;
-      border-bottom: 1px solid var(--border);
-      align-items: center;
-    }
-    .exp-body { flex: 1; overflow-y: auto; padding: 10px 12px; font-size: 12px; }
-    .ticker-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 6px; margin-bottom: 10px; }
-    .ticker-card { background: #0b0f17; border: 1px solid var(--border); border-radius: 5px; padding: 6px 8px; }
-    .filter-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-    .filter-pills .btn { padding: 3px 7px; font-size: 11px; }
-    .city-link {
-      background: transparent;
-      border: none;
-      padding: 0;
-      margin: 0;
-      color: #f4d35e;
-      font: inherit;
-      cursor: pointer;
-      text-align: left;
-      text-decoration: underline;
-      text-decoration-color: rgba(244, 211, 94, 0.45);
-      text-underline-offset: 2px;
-    }
-    .city-link:hover { color: #fff3b0; text-decoration-color: #fff3b0; }
-    .city-chip {
-      background: #171e2c;
-      border: 1px solid #2b364b;
-      border-radius: 10px;
-      padding: 1px 6px;
-      font-size: 10px;
-      color: #d5dfef;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
-    }
-    .city-chip:hover { border-color: var(--gold); color: #fff; }
-    .city-chip.hot { border-color: rgba(239, 71, 111, 0.55); color: #ffb3c1; }
-    .city-chip.active { border-color: var(--gold); background: rgba(240, 180, 76, 0.18); color: #fff; }
-    #area-info-card {
-      position: absolute;
-      top: 14px;
-      left: 14px;
-      width: min(340px, calc(100% - 28px));
-      max-height: calc(100% - 28px);
-      overflow-y: auto;
-      background: rgba(15, 20, 30, 0.94);
-      border: 1px solid var(--gold);
-      border-radius: 8px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
-      backdrop-filter: blur(6px);
-      padding: 10px 11px;
-      font-size: 11.8px;
-      z-index: 25;
-      display: none;
-    }
-    #area-info-card.open { display: block; }
-    .area-sec {
-      margin-top: 8px;
-      padding-top: 7px;
-      border-top: 1px solid #20293a;
-    }
-    .area-sec-title {
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.7px;
-      color: var(--muted);
-      margin-bottom: 4px;
-      font-weight: 700;
-    }
-    .area-stat-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 4px;
-      margin-top: 6px;
-    }
-    .area-stat {
-      background: #0b0f17;
-      border: 1px solid #1e2636;
-      border-radius: 4px;
-      padding: 4px 6px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-    }
-    .area-bullets {
-      margin: 4px 0 0;
-      padding-left: 15px;
-      color: #cfd8e8;
-      line-height: 1.38;
-    }
-    .area-bullets li { margin-bottom: 3px; }
-    .decision-box {
-      background: #0b0f17;
-      border: 1px solid #253044;
-      border-radius: 5px;
-      padding: 7px 8px;
-      margin-top: 6px;
-    }
-    .forecast-row {
-      margin-top: 5px;
-      padding: 5px 6px;
-      border-radius: 4px;
-      font-size: 11px;
-      line-height: 1.35;
-    }
-    .forecast-int { background: rgba(128, 237, 153, 0.08); border-left: 2px solid #80ed99; }
-    .forecast-sup { background: rgba(239, 71, 111, 0.09); border-left: 2px solid #ef476f; }
-    .emp-collapse-btn {
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--muted);
-      cursor: pointer;
-      padding: 0 4px;
-      border-radius: 3px;
-      font-size: 11px;
-      line-height: 1.2;
-    }
-    .emp-collapse-btn:hover { color: var(--gold); border-color: var(--border); }
-    .emp-card.collapsed { padding: 6px 8px; }
-    .emp-card.collapsed .emp-head { margin-bottom: 0; }
-    .decision-timer {
-      margin-top: 3px;
-      font-size: 10px;
-      color: var(--muted);
-    }
-    .decision-timer-track {
-      height: 3px;
-      background: #1a2232;
-      border-radius: 2px;
-      overflow: hidden;
-      margin-top: 2px;
-    }
-    .decision-timer-fill {
-      height: 100%;
-      border-radius: 2px;
-      transition: width 0.18s linear;
-    }
-    .press-sliders {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .press-slider-row {
-      display: grid;
-      grid-template-columns: 92px 1fr 34px;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-    }
-    .press-slider-row input[type="range"] {
-      padding: 0;
-      height: 14px;
-      accent-color: var(--gold);
-    }
-    .press-val {
-      text-align: right;
-      font-family: monospace;
-      font-size: 10.5px;
-      color: var(--muted);
-    }
-  </style>
+    var appearance = {};
+    try {
+      var raw = window.localStorage.getItem(KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object' && parsed.appearance
+          && typeof parsed.appearance === 'object') {
+        appearance = parsed.appearance;
+      }
+    } catch (_error) { appearance = {}; }
+
+    var choice = pick(THEMES, appearance.theme, 'system');
+    var light = media('(prefers-color-scheme: light)');
+    var resolved = choice === 'system'
+      ? (light && light.matches ? 'atlas-light' : 'atlas-dark')
+      : choice;
+    var reduce = media('(prefers-reduced-motion: reduce)');
+    var motion = pick(MOTIONS, appearance.motion, 'system');
+
+    var root = document.documentElement;
+    root.setAttribute('data-app-theme', resolved);
+    root.setAttribute('data-theme-choice', choice);
+    root.setAttribute('data-ui-density',
+      pick(DENSITIES, appearance.density, 'comfortable'));
+    root.setAttribute('data-text-scale',
+      String(pick(TEXT_SCALES, appearance.textScale, 1)));
+    root.setAttribute('data-motion',
+      (motion === 'reduced' || (reduce && reduce.matches))
+        ? 'reduced' : 'full');
+    root.setAttribute('data-unit-system',
+      pick(UNIT_SYSTEMS, appearance.units, 'metric'));
+    root.setAttribute('data-explanations',
+      pick(EXPLANATIONS, appearance.explanations, 'folded'));
+    root.style.colorScheme = (resolved === 'atlas-light' || resolved === 'parchment-light'
+      || resolved === 'sage-observatory') ? 'light' : 'dark';
+    try {
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', THEME_COLORS[resolved]);
+    } catch (_error) { /* the meta tag is cosmetic */ }
+  }());
+</script>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="empire-sim.css">
+<script src="embedded-page.js" defer></script>
+<script src="app-settings.js" defer></script><script src="interface-language.js" defer></script>
 </head>
-<body>
+<body class="empire-sim-page">
   <header>
-    <div class="brand">CARTOVOX · REGIONAL EMPIRE BUILDER (HYBRID SLIME MOLD)</div>
-    <div class="status" id="status-line">Initializing...</div>
-    <div style="display:flex; gap:8px; align-items:center;">
-      <button class="btn" id="btn-undo" disabled title="Undo (Ctrl+Z)">↶ Undo</button>
-      <button class="btn" id="btn-redo" disabled title="Redo (Ctrl+Y)">↷ Redo</button>
-      <span id="year-readout" class="pill">Year 0 · 0 Towns</span>
-      <span id="sim-fps-readout" class="pill" style="color:#9ef01a; border-color:rgba(158,240,26,0.35); font-variant-numeric:tabular-nums;" title="Uncapped render FPS & frame time (press F8 to toggle)">-- FPS</span>
-      <button class="btn" id="btn-commit-lore" style="border-color:#9ef01a; color:#c8f77c;" title="Save Chronicle wiki pages & transfer locations as map pins">★ Commit Lore & Pins</button>
-      <a class="btn" href="/city-builder.html">City Builder</a>
-      <a class="btn" href="/?return=map">World Map</a>
+    <div class="brand" data-i18n="Empire Builder">Empire Builder</div>
+    <div class="status" id="status-line" role="status" aria-live="polite"></div>
+    <div class="header-actions">
+      <button class="btn" id="btn-undo" disabled title="Undo (Ctrl+Z)" data-i18n-attrs="title" data-i18n="Undo">Undo</button>
+      <button class="btn" id="btn-redo" disabled title="Redo (Ctrl+Y)" data-i18n-attrs="title" data-i18n="Redo">Redo</button>
+      <span id="year-readout" class="pill"></span>
+      <span id="sim-fps-readout" class="pill fps" title="Frames drawn per second and time per frame (F8 shows or hides this)" data-i18n-attrs="title">--</span>
+      <button class="btn go" id="btn-commit-lore" title="Save the run as Compendium pages and its places as map pins" data-i18n-attrs="title" data-i18n="Save to world…">Save to world…</button>
+      <a class="btn" href="/city-builder.html" data-i18n="City builder">City builder</a>
+      <a class="btn" href="/?return=map" data-i18n="World map">World map</a>
     </div>
   </header>
 
   <aside>
     <div class="group">
-      <h3>World & Region</h3>
-      <select id="world-select"></select>
+      <h3 data-i18n="World and region">World and region</h3>
+      <select id="world-select" aria-label="World" data-i18n-attrs="aria-label"></select>
       <div class="row" id="region-row" style="display:none;">
-        <span class="muted">Map Source</span>
-        <select id="region-select" style="width:155px;"></select>
+        <span class="muted" data-i18n="Map source">Map source</span>
+        <select id="region-select" aria-label="Map source" data-i18n-attrs="aria-label"></select>
       </div>
       <div class="row">
-        <span class="muted">Viewport Span</span>
+        <span class="muted" data-i18n="Viewport span">Viewport span</span>
         <span id="span-val">800 km</span>
       </div>
-      <input id="span-slider" type="range" min="200" max="2400" step="100" value="800" />
+      <input id="span-slider" type="range" min="200" max="2400" step="100" value="800" aria-label="Viewport span" data-i18n-attrs="aria-label">
       <div class="row">
-        <span class="muted">Off-Screen Sim</span>
-        <select id="offscreen-select" style="width:145px;">
-          <option value="1km">1 km/cell (768 km)</option>
-          <option value="1">1× (Viewport only)</option>
-          <option value="2" selected>2× Off-Screen</option>
-          <option value="4">4× Off-Screen</option>
-          <option value="8">8× Off-Screen</option>
-          <option value="16">16× Off-Screen</option>
-          <option value="whole">Whole Map</option>
+        <span class="muted" data-i18n="Simulated area">Simulated area</span>
+        <select id="offscreen-select" aria-label="Simulated area" data-i18n-attrs="aria-label">
+          <option value="1km" data-i18n="1 km per cell (768 km)">1 km per cell (768 km)</option>
+          <option value="1" data-i18n="1× (view only)">1× (view only)</option>
+          <option value="2" selected data-i18n="2× the view">2× the view</option>
+          <option value="4" data-i18n="4× the view">4× the view</option>
+          <option value="8" data-i18n="8× the view">8× the view</option>
+          <option value="16" data-i18n="16× the view">16× the view</option>
+          <option value="whole" data-i18n="Whole map">Whole map</option>
         </select>
       </div>
       <div class="row">
-        <span class="muted">Sim Shape</span>
-        <select id="bound-shape-select" style="width:145px;">
-          <option value="square" selected>Square Box</option>
-          <option value="circle">Circle Radius</option>
+        <span class="muted" data-i18n="Shape">Shape</span>
+        <select id="bound-shape-select" aria-label="Shape" data-i18n-attrs="aria-label">
+          <option value="square" selected data-i18n="Square">Square</option>
+          <option value="circle" data-i18n="Circle">Circle</option>
         </select>
       </div>
-      <div class="muted" id="sim-domain-readout" style="font-size:11px; margin-top:4px;">Simulated area: 1,600 km</div>
-      <div style="margin-top:6px;">
-        <canvas id="minimap-canvas" width="240" height="120" title="Click anywhere to recenter region"></canvas>
+      <div class="muted hint" id="sim-domain-readout"></div>
+      <div class="row">
+        <canvas id="minimap-canvas" width="240" height="120" title="Click anywhere to move the region here" data-i18n-attrs="title"></canvas>
       </div>
     </div>
 
     <div class="group">
-      <h3>Interactive Tools</h3>
+      <h3 data-i18n="Tools">Tools</h3>
       <div class="btn-grid">
-        <button class="btn" data-tool="capital">Place Capital</button>
-        <button class="btn" data-tool="rival">Add Rival</button>
-        <button class="btn" data-tool="planned">Planned City</button>
-        <button class="btn" data-tool="shrine">Shrine</button>
-        <button class="btn" data-tool="infra">Bridge / Cut</button>
-        <button class="btn active" data-tool="inspect">Inspect</button>
+        <button class="btn" data-tool="capital" data-i18n="Place capital">Place capital</button>
+        <button class="btn" data-tool="rival" data-i18n="Add rival">Add rival</button>
+        <button class="btn" data-tool="planned" data-i18n="Planned city">Planned city</button>
+        <button class="btn" data-tool="shrine" data-i18n="Shrine">Shrine</button>
+        <button class="btn" data-tool="infra" data-i18n="Bridge or pass">Bridge or pass</button>
+        <button class="btn active" data-tool="inspect" data-i18n="Inspect">Inspect</button>
       </div>
-      <button class="btn full" id="btn-seed-cradles" style="margin-top:6px; border-color:#4ea8de; color:#a8dadc;">Seed Natural Cradles</button>
-      <button class="btn full" id="btn-tinker">Tinker Mode: OFF</button>
+      <button class="btn full seed" id="btn-seed-cradles" data-i18n="Seed natural cradles">Seed natural cradles</button>
+      <button class="btn full" id="btn-tinker"></button>
       <div class="tinker-box" id="tinker-box">
-        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; margin-bottom:6px;">
-          <button class="btn active" id="tinker-tab-nodes">Nodes</button>
-          <button class="btn" id="tinker-tab-rivers">Rivers</button>
-          <button class="btn" id="tinker-tab-terrain">Terrain</button>
-          <button class="btn" id="tinker-tab-disasters">Disasters</button>
+        <div class="tinker-tabs">
+          <button class="btn active" id="tinker-tab-nodes" data-i18n="Deposits">Deposits</button>
+          <button class="btn" id="tinker-tab-rivers" data-i18n="Rivers">Rivers</button>
+          <button class="btn" id="tinker-tab-terrain" data-i18n="Terrain">Terrain</button>
+          <button class="btn" id="tinker-tab-disasters" data-i18n="Crises">Crises</button>
         </div>
         <div id="tinker-nodes-pane">
-          <div class="row" style="margin-top:0;">
-            <span class="muted">Place Node</span>
-            <select id="tinker-kind" style="width:140px;">
-              <option value="food">Grain (Food)</option>
-              <option value="fish">Coastal Fishery</option>
-              <option value="timber">Timber Basin</option>
-              <option value="salt">Salt Basin</option>
-              <option value="metal" selected>Iron / Copper</option>
-              <option value="coal">Coal Seam</option>
-              <option value="oil">Oil & Gas</option>
-              <option value="precious">Gold / Gems</option>
+          <div class="row">
+            <span class="muted" data-i18n="Place">Place</span>
+            <select id="tinker-kind" aria-label="Deposit to place" data-i18n-attrs="aria-label">
+              <option value="food" data-i18n="Grain (food)">Grain (food)</option>
+              <option value="fish" data-i18n="Coastal fishery">Coastal fishery</option>
+              <option value="timber" data-i18n="Timber">Timber</option>
+              <option value="salt" data-i18n="Salt basin">Salt basin</option>
+              <option value="metal" selected data-i18n="Iron and copper">Iron and copper</option>
+              <option value="coal" data-i18n="Coal seam">Coal seam</option>
+              <option value="oil" data-i18n="Oil and gas">Oil and gas</option>
+              <option value="precious" data-i18n="Gold and gems">Gold and gems</option>
             </select>
           </div>
-          <div class="muted" style="font-size:11px; margin-top:6px;">
-            Drag node to move · Click map to place · Right-click node to delete
-          </div>
+          <div class="muted hint" data-i18n="Drag a deposit to move it. Click the map to place one. Right-click a deposit to delete it.">Drag a deposit to move it. Click the map to place one. Right-click a deposit to delete it.</div>
         </div>
         <div id="tinker-rivers-pane" style="display:none;">
-          <div class="row" style="margin-top:0;">
-            <span class="muted">River Size</span>
-            <select id="tinker-river-size" style="width:140px;">
-              <option value="40">Creek / Tributary</option>
-              <option value="220" selected>Navigable River</option>
-              <option value="900">Great Trunk River</option>
+          <div class="row">
+            <span class="muted" data-i18n="River size">River size</span>
+            <select id="tinker-river-size" aria-label="River size" data-i18n-attrs="aria-label">
+              <option value="40" data-i18n="Creek">Creek</option>
+              <option value="220" selected data-i18n="Navigable river">Navigable river</option>
+              <option value="900" data-i18n="Great river">Great river</option>
             </select>
           </div>
-          <div class="btn-grid" style="margin-top:6px;">
-            <button class="btn" id="btn-new-river">Draw New River</button>
-            <button class="btn" id="btn-finish-river" disabled>Finish River</button>
+          <div class="btn-grid hint">
+            <button class="btn" id="btn-new-river" data-i18n="Draw a river">Draw a river</button>
+            <button class="btn" id="btn-finish-river" disabled data-i18n="Finish river">Finish river</button>
           </div>
-          <div class="muted" style="font-size:11px; margin-top:6px;">
-            Drag blue dots to reshape · Click river to add bend · Right-click dot to delete
-          </div>
+          <div class="muted hint" data-i18n="Drag the blue points to reshape. Click a river to add a bend. Right-click a point to delete it.">Drag the blue points to reshape. Click a river to add a bend. Right-click a point to delete it.</div>
         </div>
         <div id="tinker-terrain-pane" style="display:none;">
-          <div class="row" style="margin-top:0;">
-            <span class="muted">Difficulty</span>
-            <select id="tinker-terrain-mult" style="width:145px;">
-              <option value="2.5">Marsh / Rough (2.5×)</option>
-              <option value="4" selected>Mire / Jungle (4×)</option>
-              <option value="8">Hostile Wastes (8×)</option>
-              <option value="25">Impassable (25×)</option>
-              <option value="1">Eraser (Clear → 1×)</option>
+          <div class="row">
+            <span class="muted" data-i18n="Difficulty">Difficulty</span>
+            <select id="tinker-terrain-mult" aria-label="Difficulty" data-i18n-attrs="aria-label">
+              <option value="2.5" data-i18n="Marsh or rough (2.5×)">Marsh or rough (2.5×)</option>
+              <option value="4" selected data-i18n="Mire or jungle (4×)">Mire or jungle (4×)</option>
+              <option value="8" data-i18n="Hostile waste (8×)">Hostile waste (8×)</option>
+              <option value="25" data-i18n="Impassable (25×)">Impassable (25×)</option>
+              <option value="1" data-i18n="Eraser (back to 1×)">Eraser (back to 1×)</option>
             </select>
           </div>
           <div class="row">
-            <span class="muted">Brush Size</span>
+            <span class="muted" data-i18n="Brush size">Brush size</span>
             <span id="tinker-brush-val">20 px</span>
           </div>
-          <input id="tinker-brush-size" type="range" min="6" max="54" step="2" value="20" />
-          <div class="muted" style="font-size:11px; margin-top:6px;">
-            Left-drag to paint multiplicative friction · Right-drag or WASD to pan
-          </div>
+          <input id="tinker-brush-size" type="range" min="6" max="54" step="2" value="20" aria-label="Brush size" data-i18n-attrs="aria-label">
+          <div class="muted hint" data-i18n="Drag to make ground harder to cross. Right-drag or WASD to pan.">Drag to make ground harder to cross. Right-drag or WASD to pan.</div>
         </div>
         <div id="tinker-disasters-pane" style="display:none;">
-          <div class="row" style="margin-top:0;">
-            <span class="muted">Trigger Crisis</span>
-            <select id="tinker-disaster-kind" style="width:145px;">
-              <option value="plague" selected>Plague Outbreak</option>
-              <option value="drought">Drought / Famine</option>
-              <option value="bandit">Bandit Raids</option>
-              <option value="civil">Civil War</option>
-              <option value="rival">Rival War</option>
-              <option value="disaster">Natural Disaster</option>
+          <div class="row">
+            <span class="muted" data-i18n="Crisis">Crisis</span>
+            <select id="tinker-disaster-kind" aria-label="Crisis" data-i18n-attrs="aria-label">
+              <option value="plague" selected data-i18n="Plague">Plague</option>
+              <option value="drought" data-i18n="Drought and famine">Drought and famine</option>
+              <option value="bandit" data-i18n="Bandit raids">Bandit raids</option>
+              <option value="civil" data-i18n="Civil war">Civil war</option>
+              <option value="rival" data-i18n="War with a rival">War with a rival</option>
+              <option value="disaster" data-i18n="Natural disaster">Natural disaster</option>
             </select>
           </div>
-          <div class="muted" style="font-size:11px; margin-top:6px;">
-            Click any town or region on the map to spark this crisis directly.
-          </div>
+          <div class="muted hint" data-i18n="Click a town or a region on the map to start this crisis there.">Click a town or a region on the map to start this crisis there.</div>
         </div>
       </div>
     </div>
 
     <div class="group">
-      <h3>Simulation</h3>
+      <h3 data-i18n="Simulation">Simulation</h3>
       <div class="btn-grid">
-        <button class="btn primary" id="btn-play">Pause</button>
-        <button class="btn" id="btn-step">Step +8</button>
+        <button class="btn primary" id="btn-play"></button>
+        <button class="btn" id="btn-step" data-i18n="Step 8 years">Step 8 years</button>
       </div>
       <div class="row">
-        <span class="muted">Tech Ceiling</span>
-        <select id="tech-select" style="width:145px;">
-          <option value="auto" selected>Uncapped (Auto)</option>
-          <option value="0">Max: Pre-Industrial</option>
-          <option value="1">Max: Early Industrial</option>
-          <option value="2">Max: Industrial</option>
-          <option value="3">Max: Modern</option>
+        <span class="muted" data-i18n="Technology limit">Technology limit</span>
+        <select id="tech-select" aria-label="Technology limit" data-i18n-attrs="aria-label">
+          <option value="auto" selected data-i18n="None (automatic)">None (automatic)</option>
+          <option value="0" data-i18n="Pre-industrial">Pre-industrial</option>
+          <option value="1" data-i18n="Early industrial">Early industrial</option>
+          <option value="2" data-i18n="Industrial">Industrial</option>
+          <option value="3" data-i18n="Modern">Modern</option>
         </select>
       </div>
       <div class="row">
-        <span class="muted">Speed</span>
-        <select id="speed-select" style="width:145px;">
-          <option value="0.15">0.15× Crawl</option>
-          <option value="0.4" selected>0.4× Relaxed (20%)</option>
-          <option value="1">1× Normal</option>
-          <option value="2">2× Fast</option>
-          <option value="4">4× Turbo</option>
-          <option value="8">8× Hyper</option>
+        <span class="muted" data-i18n="Speed">Speed</span>
+        <select id="speed-select" aria-label="Speed" data-i18n-attrs="aria-label">
+          <option value="0.15" data-i18n="0.15× crawl">0.15× crawl</option>
+          <option value="0.4" selected data-i18n="0.4× relaxed">0.4× relaxed</option>
+          <option value="1" data-i18n="1× normal">1× normal</option>
+          <option value="2" data-i18n="2× fast">2× fast</option>
+          <option value="4" data-i18n="4× very fast">4× very fast</option>
+          <option value="8" data-i18n="8× fastest">8× fastest</option>
         </select>
       </div>
-      <button class="btn full" id="btn-reset">Reset Mold</button>
+      <button class="btn full" id="btn-reset" data-i18n="Start again">Start again</button>
     </div>
 
     <div class="group">
-      <h3>World Calendar & Vault Epoch</h3>
-      <div class="row" style="margin-top:0;">
-        <span class="muted">Calendar</span>
-        <select id="epoch-calendar-select" style="width:155px;">
-          <option value="custom">Custom Era</option>
+      <h3 data-i18n="Calendar">Calendar</h3>
+      <div class="row">
+        <span class="muted" data-i18n="Calendar">Calendar</span>
+        <select id="epoch-calendar-select" aria-label="Calendar" data-i18n-attrs="aria-label">
+          <option value="custom" data-i18n="Own era">Own era</option>
         </select>
       </div>
       <div class="row">
-        <span class="muted">Sim Yr 0 = World Yr</span>
-        <input id="epoch-offset-input" type="number" step="10" value="0" style="width:92px; background:#0d1118; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:3px 6px; font-size:11.5px; text-align:right;" />
+        <span class="muted" data-i18n="Year 0 of the run is world year">Year 0 of the run is world year</span>
+        <input id="epoch-offset-input" class="field-short" type="number" step="10" value="0" aria-label="Year 0 of the run is world year" data-i18n-attrs="aria-label">
       </div>
       <div class="row">
-        <span class="muted">Era Suffix</span>
-        <input id="epoch-era-input" type="text" maxlength="16" value="AE" placeholder="AE" style="width:92px; background:#0d1118; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:3px 6px; font-size:11.5px; text-align:right;" />
+        <span class="muted" data-i18n="Era suffix">Era suffix</span>
+        <input id="epoch-era-input" class="field-short" type="text" maxlength="16" value="AE" placeholder="AE" aria-label="Era suffix" data-i18n-attrs="aria-label">
       </div>
-      <div id="prior-vaults-row" style="display:none; margin-top:8px; padding-top:7px; border-top:1px solid #1e2636;">
-        <div id="prior-vaults-summary" class="muted" style="font-size:11px; margin-bottom:5px;">0 prior landmarks in viewport</div>
-        <div style="display:flex; gap:5px;">
-          <select id="import-vault-mode" style="flex:1; font-size:11px;">
-            <option value="ruins">Import as Ruins</option>
-            <option value="capitals">Import Capitals + Ruins</option>
+      <div id="prior-vaults-row" class="prior-vaults" style="display:none;">
+        <div id="prior-vaults-summary" class="muted hint"></div>
+        <div class="prior-vaults-actions">
+          <select id="import-vault-mode" aria-label="How to bring earlier runs in" data-i18n-attrs="aria-label">
+            <option value="ruins" data-i18n="As ruins">As ruins</option>
+            <option value="capitals" data-i18n="Capitals and ruins">Capitals and ruins</option>
           </select>
-          <button class="btn" id="btn-import-vaults" style="border-color:#4cc9f0; color:#90e0ef; white-space:nowrap;">Seed Prior</button>
+          <button class="btn seed" id="btn-import-vaults" data-i18n="Bring in">Bring in</button>
         </div>
       </div>
     </div>
 
     <div class="group">
-      <h3>Environmental Pressures</h3>
-      <div class="row" style="margin-top:0; margin-bottom:7px;">
-        <span class="muted">Preset</span>
-        <select id="pressure-intensity" style="width:145px;">
-          <option value="off">Off (0%)</option>
-          <option value="mild">Mild (55%)</option>
-          <option value="historical" selected>Historical (100%)</option>
-          <option value="harsh">Harsh (165%)</option>
-          <option value="custom">Custom</option>
+      <h3 data-i18n="Pressures">Pressures</h3>
+      <div class="row">
+        <span class="muted" data-i18n="Preset">Preset</span>
+        <select id="pressure-intensity" aria-label="Preset" data-i18n-attrs="aria-label">
+          <option value="off" data-i18n="Off (0%)">Off (0%)</option>
+          <option value="mild" data-i18n="Mild (55%)">Mild (55%)</option>
+          <option value="historical" selected data-i18n="Historical (100%)">Historical (100%)</option>
+          <option value="harsh" data-i18n="Harsh (165%)">Harsh (165%)</option>
+          <option value="custom" data-i18n="Custom">Custom</option>
         </select>
       </div>
-      <div class="press-sliders">
-        <div class="press-slider-row"><span>Disease</span><input type="range" id="press-disease" min="0" max="200" step="5" value="100" /><span class="press-val" id="press-disease-val">100%</span></div>
-        <div class="press-slider-row"><span>Famine</span><input type="range" id="press-famine" min="0" max="200" step="5" value="100" /><span class="press-val" id="press-famine-val">100%</span></div>
-        <div class="press-slider-row"><span>Civil War</span><input type="range" id="press-civil" min="0" max="200" step="5" value="100" /><span class="press-val" id="press-civil-val">100%</span></div>
-        <div class="press-slider-row"><span>Bandits</span><input type="range" id="press-bandit" min="0" max="200" step="5" value="100" /><span class="press-val" id="press-bandit-val">100%</span></div>
-        <div class="press-slider-row"><span>Rival War</span><input type="range" id="press-rival" min="0" max="200" step="5" value="100" /><span class="press-val" id="press-rival-val">100%</span></div>
-        <div class="press-slider-row"><span>Wilderness</span><input type="range" id="press-wilderness" min="0" max="200" step="5" value="100" /><span class="press-val" id="press-wilderness-val">100%</span></div>
-        <div class="press-slider-row"><span>Disasters</span><input type="range" id="press-disasters" min="0" max="200" step="5" value="100" /><span class="press-val" id="press-disasters-val">100%</span></div>
-        <div class="press-slider-row"><span>Frontier States</span><input type="range" id="press-ethnogenesis" min="0" max="200" step="5" value="100" /><span class="press-val" id="press-ethnogenesis-val">100%</span></div>
+      <div class="press-sliders hint">
+        <div class="press-slider-row"><span data-i18n="Disease">Disease</span><input type="range" id="press-disease" min="0" max="200" step="5" value="100" aria-label="Disease" data-i18n-attrs="aria-label"><span class="press-val" id="press-disease-val">100%</span></div>
+        <div class="press-slider-row"><span data-i18n="Famine">Famine</span><input type="range" id="press-famine" min="0" max="200" step="5" value="100" aria-label="Famine" data-i18n-attrs="aria-label"><span class="press-val" id="press-famine-val">100%</span></div>
+        <div class="press-slider-row"><span data-i18n="Civil war">Civil war</span><input type="range" id="press-civil" min="0" max="200" step="5" value="100" aria-label="Civil war" data-i18n-attrs="aria-label"><span class="press-val" id="press-civil-val">100%</span></div>
+        <div class="press-slider-row"><span data-i18n="Bandits">Bandits</span><input type="range" id="press-bandit" min="0" max="200" step="5" value="100" aria-label="Bandits" data-i18n-attrs="aria-label"><span class="press-val" id="press-bandit-val">100%</span></div>
+        <div class="press-slider-row"><span data-i18n="Rival wars">Rival wars</span><input type="range" id="press-rival" min="0" max="200" step="5" value="100" aria-label="Rival wars" data-i18n-attrs="aria-label"><span class="press-val" id="press-rival-val">100%</span></div>
+        <div class="press-slider-row"><span data-i18n="Wilderness">Wilderness</span><input type="range" id="press-wilderness" min="0" max="200" step="5" value="100" aria-label="Wilderness" data-i18n-attrs="aria-label"><span class="press-val" id="press-wilderness-val">100%</span></div>
+        <div class="press-slider-row"><span data-i18n="Disasters">Disasters</span><input type="range" id="press-disasters" min="0" max="200" step="5" value="100" aria-label="Disasters" data-i18n-attrs="aria-label"><span class="press-val" id="press-disasters-val">100%</span></div>
+        <div class="press-slider-row"><span data-i18n="Frontier states">Frontier states</span><input type="range" id="press-ethnogenesis" min="0" max="200" step="5" value="100" aria-label="Frontier states" data-i18n-attrs="aria-label"><span class="press-val" id="press-ethnogenesis-val">100%</span></div>
       </div>
     </div>
 
     <div>
-      <h3>Map Layers</h3>
-      <div class="row" style="margin-bottom:6px; margin-top:0;">
-        <span class="muted">Base Map</span>
-        <select id="map-style-select" style="width:145px;">
-          <option value="relief" selected>CartoVox Relief</option>
-          <option value="biomes">CartoVox Biomes</option>
-          <option value="resources">CartoVox Resources</option>
-          <option value="none">Sim Terrain Grid</option>
+      <h3 data-i18n="Map layers">Map layers</h3>
+      <div class="row">
+        <span class="muted" data-i18n="Base map">Base map</span>
+        <select id="map-style-select" aria-label="Base map" data-i18n-attrs="aria-label">
+          <option value="relief" selected data-i18n="Relief">Relief</option>
+          <option value="biomes" data-i18n="Biomes">Biomes</option>
+          <option value="resources" data-i18n="Resources">Resources</option>
+          <option value="none" data-i18n="Simulation grid">Simulation grid</option>
         </select>
       </div>
-      <div class="checks">
-        <label><input type="checkbox" id="layer-resources" checked /> Deposits</label>
-        <label><input type="checkbox" id="layer-farmland" checked /> Farmland</label>
-        <label><input type="checkbox" id="layer-forests" checked /> Forests</label>
-        <label><input type="checkbox" id="layer-fisheries" checked /> Fisheries</label>
-        <label><input type="checkbox" id="layer-pheromone" /> Scout Mold</label>
-        <label><input type="checkbox" id="layer-trunks" checked /> Roads & Trade</label>
-        <label><input type="checkbox" id="layer-towns" checked /> Towns</label>
-        <label><input type="checkbox" id="layer-pressures" checked /> Pressures</label>
+      <div class="checks hint">
+        <label><input type="checkbox" id="layer-resources" checked> <span data-i18n="Deposits">Deposits</span></label>
+        <label><input type="checkbox" id="layer-farmland" checked> <span data-i18n="Farmland">Farmland</span></label>
+        <label><input type="checkbox" id="layer-forests" checked> <span data-i18n="Forests">Forests</span></label>
+        <label><input type="checkbox" id="layer-fisheries" checked> <span data-i18n="Fisheries">Fisheries</span></label>
+        <label><input type="checkbox" id="layer-pheromone"> <span data-i18n="Scout mold">Scout mold</span></label>
+        <label><input type="checkbox" id="layer-trunks" checked> <span data-i18n="Roads and trade">Roads and trade</span></label>
+        <label><input type="checkbox" id="layer-towns" checked> <span data-i18n="Towns">Towns</span></label>
+        <label><input type="checkbox" id="layer-pressures" checked> <span data-i18n="Pressures">Pressures</span></label>
       </div>
-      <div class="legend" style="margin-top:8px;">
-        <span><i class="dot" style="background:#b5e48c"></i>Plains</span>
-        <span><i class="dot" style="background:#2d9d5c"></i>Forests</span>
-        <span><i class="dot" style="background:#4cc9f0"></i>Fisheries</span>
-        <span><i class="dot" style="background:#e9ecef"></i>Salt</span>
-        <span><i class="dot" style="background:#e07a5f"></i>Metal</span>
-        <span><i class="dot" style="background:#495057; border:1px solid #dee2e6"></i>Coal</span>
-        <span><i class="dot" style="background:#9d4edd"></i>Oil</span>
-        <span><i class="dot" style="background:#ffd166"></i>Gold</span>
+      <div class="legend">
+        <span><i class="dot plains"></i><span data-i18n="Plains">Plains</span></span>
+        <span><i class="dot forests"></i><span data-i18n="Forests">Forests</span></span>
+        <span><i class="dot fisheries"></i><span data-i18n="Fisheries">Fisheries</span></span>
+        <span><i class="dot salt"></i><span data-i18n="Salt">Salt</span></span>
+        <span><i class="dot metal"></i><span data-i18n="Metal">Metal</span></span>
+        <span><i class="dot coal"></i><span data-i18n="Coal">Coal</span></span>
+        <span><i class="dot oil"></i><span data-i18n="Oil">Oil</span></span>
+        <span><i class="dot gold"></i><span data-i18n="Gold">Gold</span></span>
       </div>
     </div>
   </aside>
 
   <main>
-    <canvas id="sim-canvas" width="768" height="768"></canvas>
+    <canvas id="sim-canvas" width="768" height="768" aria-label="Empire simulation map" data-i18n-attrs="aria-label"></canvas>
     <div id="area-info-card"></div>
-    <div class="zoom-hud" title="Scroll to zoom, drag to pan">
-      <button class="btn" id="btn-zoom-out" title="Zoom out">−</button>
+    <div class="zoom-hud" title="Scroll to zoom, drag to pan" data-i18n-attrs="title">
+      <button class="btn" id="btn-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
       <span id="zoom-readout">100%</span>
-      <button class="btn" id="btn-zoom-in" title="Zoom in">+</button>
-      <button class="btn" id="btn-zoom-reset" title="Reset view">Fit</button>
+      <button class="btn" id="btn-zoom-in" title="Zoom in" aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
+      <button class="btn" id="btn-zoom-reset" title="Fit the whole area" data-i18n-attrs="title" data-i18n="Fit">Fit</button>
     </div>
   </main>
 
   <aside class="right">
     <div class="group">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <h3 style="margin:0;">Inspector</h3>
-        <button class="btn" id="btn-inspector-toggle" style="padding:2px 7px; font-size:10.5px; display:none;">Collapse</button>
+      <div class="panel-head">
+        <h3 data-i18n="Inspector">Inspector</h3>
+        <button class="btn small" id="btn-inspector-toggle" style="display:none;"></button>
       </div>
       <div id="town-inspector">
-        <div class="muted">Use the Inspect tool and click any settlement, resource node, or terrain cell to view its details.</div>
+        <div class="muted" data-i18n="Use Inspect and click a town, a deposit or the ground to see its details.">Use Inspect and click a town, a deposit or the ground to see its details.</div>
       </div>
     </div>
 
     <div id="secession-prompt" style="display:none;"></div>
 
     <div class="group">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <h3 style="margin:0;">Empire Logistics & Reach</h3>
-        <button class="btn" id="btn-toggle-all-emps" style="padding:2px 7px; font-size:10.5px; display:none;">Collapse All</button>
+      <div class="panel-head">
+        <h3 data-i18n="Realms and reach">Realms and reach</h3>
+        <button class="btn small" id="btn-toggle-all-emps" style="display:none;"></button>
       </div>
       <div id="empire-telemetry">
-        <div class="muted">Click any land cell on the map to place your starting Capital.</div>
+        <div class="muted" data-i18n="Click any land on the map to place the first capital.">Click any land on the map to place the first capital.</div>
       </div>
     </div>
 
     <div>
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-        <h3 style="margin:0;">Chronicle</h3>
-        <button class="btn" id="btn-chronicle-popout" style="padding:2px 7px; font-size:10.5px;">Pop Out ↗</button>
+      <div class="panel-head">
+        <h3 data-i18n="Chronicle">Chronicle</h3>
+        <button class="btn small" id="btn-chronicle-popout" data-i18n="Open the full chronicle">Open the full chronicle</button>
       </div>
-      <div id="chronicle-feed" style="max-height:140px; overflow-y:auto; font-size:11.5px;">
-        <div class="muted">Historical events, outbreaks, and wars will appear here.</div>
+      <div id="chronicle-feed" class="chronicle-feed">
+        <div class="muted" data-i18n="Events, outbreaks and wars appear here.">Events, outbreaks and wars appear here.</div>
       </div>
     </div>
   </aside>
 
-  <div id="chronicle-explorer">
+  <div id="chronicle-explorer" role="dialog" aria-label="Chronicle and markets" data-i18n-attrs="aria-label">
     <div class="exp-header" id="chronicle-exp-drag">
       <div>
-        <strong style="color:var(--gold); font-size:13px;">LONG-FORM CHRONICLE & EMPIRE MARKET EXPLORER</strong>
-        <span class="pill" id="exp-summary-pill" style="margin-left:8px;">0 events</span>
+        <strong class="exp-title" data-i18n="Chronicle and markets">Chronicle and markets</strong>
+        <span class="pill" id="exp-summary-pill"></span>
       </div>
-      <div style="display:flex; gap:6px; align-items:center;">
-        <button class="btn" id="btn-exp-commit" style="padding:3px 8px; font-size:11px; border-color:#9ef01a; color:#c8f77c;">★ Commit to World</button>
-        <button class="btn" id="btn-exp-csv" style="padding:3px 8px; font-size:11px;">Export CSV</button>
-        <button class="btn" id="btn-exp-json" style="padding:3px 8px; font-size:11px;">Export JSON</button>
-        <button class="btn" id="btn-exp-close" style="padding:3px 8px; font-size:12px;">×</button>
+      <div class="header-actions">
+        <button class="btn go" id="btn-exp-commit" data-i18n="Save to world…">Save to world…</button>
+        <button class="btn" id="btn-exp-csv" data-i18n="Export CSV">Export CSV</button>
+        <button class="btn" id="btn-exp-json" data-i18n="Export JSON">Export JSON</button>
+        <button class="btn" id="btn-exp-close" title="Close" aria-label="Close" data-i18n-attrs="title aria-label">×</button>
       </div>
     </div>
     <div class="exp-tabs">
-      <button class="btn active" id="exp-tab-log">Chronicle Log</button>
-      <button class="btn" id="exp-tab-trends">Empire Market & Trends</button>
-      <span class="muted" id="exp-era-stats" style="margin-left:auto; font-size:11px;"></span>
+      <button class="btn active" id="exp-tab-log" data-i18n="Chronicle">Chronicle</button>
+      <button class="btn" id="exp-tab-trends" data-i18n="Markets and trends">Markets and trends</button>
+      <span class="muted hint" id="exp-era-stats"></span>
     </div>
     <div class="exp-body" id="exp-pane-log">
       <div class="filter-pills" id="exp-kind-filters">
-        <button class="btn active" data-exp-kind="all">All</button>
-        <button class="btn" data-exp-kind="pinned" style="color:#ffd166;">★ Pinned</button>
-        <button class="btn" data-exp-kind="war">War</button>
-        <button class="btn" data-exp-kind="diplomacy">Diplomacy</button>
-        <button class="btn" data-exp-kind="governance">Governance</button>
-        <button class="btn" data-exp-kind="organization">Organizations</button>
-        <button class="btn" data-exp-kind="poi">POIs</button>
-        <button class="btn" data-exp-kind="migration">Migrations</button>
-        <button class="btn" data-exp-kind="conquest">Conquest</button>
-        <button class="btn" data-exp-kind="plague">Plague</button>
-        <button class="btn" data-exp-kind="drought">Drought</button>
-        <button class="btn" data-exp-kind="disaster">Disaster</button>
+        <button class="btn active" data-exp-kind="all" data-i18n="All">All</button>
+        <button class="btn" data-exp-kind="pinned" data-i18n="Pinned">Pinned</button>
+        <button class="btn" data-exp-kind="war" data-i18n="War">War</button>
+        <button class="btn" data-exp-kind="diplomacy" data-i18n="Diplomacy">Diplomacy</button>
+        <button class="btn" data-exp-kind="governance" data-i18n="Government">Government</button>
+        <button class="btn" data-exp-kind="organization" data-i18n="Organisations">Organisations</button>
+        <button class="btn" data-exp-kind="poi" data-i18n="Great works">Great works</button>
+        <button class="btn" data-exp-kind="migration" data-i18n="Migrations">Migrations</button>
+        <button class="btn" data-exp-kind="conquest" data-i18n="Conquest">Conquest</button>
+        <button class="btn" data-exp-kind="plague" data-i18n="Plague">Plague</button>
+        <button class="btn" data-exp-kind="drought" data-i18n="Drought">Drought</button>
+        <button class="btn" data-exp-kind="disaster" data-i18n="Disaster">Disaster</button>
       </div>
-      <div style="display:grid; grid-template-columns:145px 80px 80px 1fr; gap:6px; margin-bottom:8px;">
-        <select id="exp-emp-filter"><option value="all">All Empires</option></select>
-        <input id="exp-yr-min" type="number" placeholder="Yr Min" style="background:#0d1118; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:4px 6px; font-size:11.5px;" />
-        <input id="exp-yr-max" type="number" placeholder="Yr Max" style="background:#0d1118; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:4px 6px; font-size:11.5px;" />
-        <input id="exp-search" type="text" placeholder="Filter events, rulers, towns, POIs..." style="background:#0d1118; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:4px 8px; font-size:11.5px;" />
+      <div class="exp-filters">
+        <select id="exp-emp-filter" aria-label="Realm" data-i18n-attrs="aria-label"><option value="all" data-i18n="All realms">All realms</option></select>
+        <input id="exp-yr-min" type="number" placeholder="From year" aria-label="From year" data-i18n-attrs="placeholder aria-label">
+        <input id="exp-yr-max" type="number" placeholder="To year" aria-label="To year" data-i18n-attrs="placeholder aria-label">
+        <input id="exp-search" type="text" placeholder="Filter events, rulers, towns, works…" aria-label="Filter events" data-i18n-attrs="placeholder aria-label">
       </div>
-      <div id="exp-log-list" style="max-height:430px; overflow-y:auto; border:1px solid var(--border); border-radius:4px; background:#0b0e14;"></div>
+      <div id="exp-log-list" class="exp-log-list"></div>
     </div>
     <div class="exp-body" id="exp-pane-trends" style="display:none;">
       <div class="ticker-strip" id="exp-ticker-strip"></div>
-      <div class="row" style="margin-top:0; margin-bottom:8px;">
-        <span class="muted">Chart Metric</span>
-        <select id="exp-metric-select" style="width:220px;">
-          <option value="econIndex" selected>Economic Market Index</option>
-          <option value="pop">Total Population</option>
-          <option value="towns">Settlement Count</option>
-          <option value="foodRatio">Food Supply Ratio</option>
-          <option value="matRatio">Materials Supply Ratio</option>
-          <option value="tradeIncome">Trade Income</option>
-          <option value="avgUnrest">Average Regional Unrest</option>
-          <option value="deployed">Mobilized Troops</option>
+      <div class="row">
+        <span class="muted" data-i18n="Chart">Chart</span>
+        <select id="exp-metric-select" aria-label="Chart" data-i18n-attrs="aria-label">
+          <option value="econIndex" selected data-i18n="Market index">Market index</option>
+          <option value="pop" data-i18n="Population">Population</option>
+          <option value="towns" data-i18n="Settlements">Settlements</option>
+          <option value="foodRatio" data-i18n="Food supply">Food supply</option>
+          <option value="matRatio" data-i18n="Materials supply">Materials supply</option>
+          <option value="tradeIncome" data-i18n="Trade income">Trade income</option>
+          <option value="avgUnrest" data-i18n="Average unrest">Average unrest</option>
+          <option value="deployed" data-i18n="Troops in the field">Troops in the field</option>
         </select>
       </div>
-      <div id="exp-chart-wrap" style="background:#0b0e14; border:1px solid var(--border); border-radius:6px; padding:10px; position:relative;"></div>
+      <div id="exp-chart-wrap" class="exp-chart-wrap hint"></div>
     </div>
   </div>
 
-  <div id="commit-lore-modal" style="display:none; position:fixed; inset:0; z-index:220; background:rgba(7,9,14,0.72); align-items:center; justify-content:center; padding:16px;">
-    <div style="width:min(520px, 95vw); background:#111722; border:1px solid #314059; border-radius:8px; box-shadow:0 20px 52px rgba(0,0,0,0.75); overflow:hidden;">
-      <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:#0d121b; border-bottom:1px solid #253044;">
-        <strong style="color:#9ef01a; font-size:13px;">COMMIT SEED VAULT TO COMPENDIUM &amp; MAP PINS</strong>
-        <button class="btn" id="btn-commit-close" style="padding:2px 8px;">×</button>
+  <div id="commit-lore-modal" role="dialog" aria-modal="true" aria-label="Save the run to the world" data-i18n-attrs="aria-label">
+    <div class="commit-card">
+      <div class="commit-head">
+        <strong data-i18n="Save the run to the world">Save the run to the world</strong>
+        <button class="btn" id="btn-commit-close" title="Close" aria-label="Close" data-i18n-attrs="title aria-label">×</button>
       </div>
-      <div style="padding:13px 15px; display:flex; flex-direction:column; gap:10px; font-size:12px;">
+      <div class="commit-body">
         <div>
-          <label class="muted" style="display:block; font-size:11px; margin-bottom:3px;">Vault / Era Title <span style="opacity:0.75;">(same title updates existing vault; new title archives a separate era)</span></label>
-          <input id="commit-title-input" type="text" maxlength="140" style="width:100%; background:#0b0e15; color:var(--text); border:1px solid var(--border); border-radius:4px; padding:6px 8px; font-size:12px;" />
+          <label class="muted" for="commit-title-input" data-i18n="Title of the run. The same title updates that run; a new title keeps both.">Title of the run. The same title updates that run; a new title keeps both.</label>
+          <input id="commit-title-input" type="text" maxlength="140">
         </div>
-        <div id="commit-span-preview" class="muted" style="font-size:11px; background:#0c1018; padding:6px 9px; border-radius:4px; border:1px solid #1f2838;"></div>
+        <div id="commit-span-preview" class="muted commit-box"></div>
         <div>
-          <div class="muted" style="font-size:11px; margin-bottom:4px;">Chronicle Events to Commit</div>
-          <div style="display:flex; gap:14px;">
-            <label style="cursor:pointer;"><input type="radio" name="commit-ev-scope" value="pinned" /> <span id="commit-ev-pinned-lbl">Pinned Only (0 ★)</span></label>
-            <label style="cursor:pointer;"><input type="radio" name="commit-ev-scope" value="filtered" checked /> <span id="commit-ev-all-lbl">All Filtered (0)</span></label>
+          <div class="muted hint" data-i18n="Chronicle events to save">Chronicle events to save</div>
+          <div class="commit-scope">
+            <label><input type="radio" name="commit-ev-scope" value="pinned"> <span id="commit-ev-pinned-lbl"></span></label>
+            <label><input type="radio" name="commit-ev-scope" value="filtered" checked> <span id="commit-ev-all-lbl"></span></label>
           </div>
         </div>
         <div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <span class="muted" style="font-size:11px;">Locations to Transfer as Map Pins</span>
-            <span id="commit-pin-budget" class="pill" style="font-size:10.5px;">Pins: 0 / 1000</span>
+          <div class="panel-head">
+            <span class="muted hint" data-i18n="Places to pin on the map">Places to pin on the map</span>
+            <span id="commit-pin-budget" class="pill"></span>
           </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px 10px; background:#0c1018; padding:8px; border-radius:4px; border:1px solid #1f2838;">
-            <label style="cursor:pointer;"><input type="checkbox" id="pin-cat-capitals" checked /> <span id="lbl-pin-capitals">Capitals ★ (0)</span></label>
-            <label style="cursor:pointer;"><input type="checkbox" id="pin-cat-prov" checked /> <span id="lbl-pin-prov">Provincial Capitals ◈ (0)</span></label>
-            <label style="cursor:pointer;"><input type="checkbox" id="pin-cat-pois" checked /> <span id="lbl-pin-pois">Completed Wonders ✦ (0)</span></label>
-            <label style="cursor:pointer;"><input type="checkbox" id="pin-cat-ruins" checked /> <span id="lbl-pin-ruins">Notable Ruins ☠ (0)</span></label>
-            <label style="cursor:pointer; grid-column:1 / -1;"><input type="checkbox" id="pin-cat-towns" /> <span id="lbl-pin-towns">All Major Towns ≥5k (0)</span></label>
+          <div class="commit-pins commit-box">
+            <label><input type="checkbox" id="pin-cat-capitals" checked> <span id="lbl-pin-capitals"></span></label>
+            <label><input type="checkbox" id="pin-cat-prov" checked> <span id="lbl-pin-prov"></span></label>
+            <label><input type="checkbox" id="pin-cat-pois" checked> <span id="lbl-pin-pois"></span></label>
+            <label><input type="checkbox" id="pin-cat-ruins" checked> <span id="lbl-pin-ruins"></span></label>
+            <label class="wide"><input type="checkbox" id="pin-cat-towns"> <span id="lbl-pin-towns"></span></label>
           </div>
         </div>
-        <div class="row" style="margin:0;">
-          <span class="muted">Target Map Scope</span>
-          <select id="commit-map-select" style="width:230px;">
-            <option value="">World Map (visible on World &amp; all Regions)</option>
+        <div class="row">
+          <span class="muted" data-i18n="Pins appear on">Pins appear on</span>
+          <select id="commit-map-select" aria-label="Pins appear on" data-i18n-attrs="aria-label">
+            <option value="" data-i18n="The world map and every regional map">The world map and every regional map</option>
           </select>
         </div>
-        <div id="commit-result-msg" style="display:none; padding:7px 9px; border-radius:4px; font-size:11.5px; border:1px solid #2b442b; background:rgba(158,240,26,0.08); color:#c8f77c;"></div>
-        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:2px;">
-          <button class="btn" id="btn-commit-cancel">Cancel</button>
-          <button class="btn primary" id="btn-commit-confirm" style="background:#9ef01a; color:#0b0f14;">Commit Wiki Pages &amp; Map Pins</button>
+        <div id="commit-result-msg"></div>
+        <div class="commit-actions">
+          <button class="btn" id="btn-commit-cancel" data-i18n="Cancel">Cancel</button>
+          <button class="btn go primary" id="btn-commit-confirm" data-i18n="Save pages and pins">Save pages and pins</button>
         </div>
       </div>
     </div>

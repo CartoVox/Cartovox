@@ -2,7 +2,33 @@
  * Web Worker simulation loop for CartoVox Regional Empire Builder.
  * Keeps Physarum conductance & geopolitics decoupled from the 60fps canvas UI thread.
  */
-import { EmpireSlimeSim } from "./empire-sim-engine.js";
+import "./interface-language.js";
+import { EmpireSlimeSim, setEngineMessages, uiText } from "./empire-sim-engine.js";
+
+// The interface language the page speaks, loaded here once so the chronicle
+// the engine writes reads in it (web/interface-language.js catalog()).
+let loadedLanguage = "en";
+async function loadLanguage(language) {
+  const api = globalThis.AtlasInterfaceLanguage;
+  const chosen = api ? api.normalize(language) : "en";
+  if (chosen === loadedLanguage) return;
+  if (chosen === "en" || !api) {
+    setEngineMessages(null);
+    loadedLanguage = "en";
+    return;
+  }
+  try {
+    const response = await fetch(`/locales/${chosen}.json`);
+    if (!response.ok) throw new Error("catalog");
+    const source = await response.text();
+    if (source.length > 8 * 1024 * 1024) throw new Error("catalog");
+    setEngineMessages(api.catalog(JSON.parse(source), chosen));
+    loadedLanguage = chosen;
+  } catch {
+    setEngineMessages(null);
+    loadedLanguage = "en";
+  }
+}
 
 let sim = null;
 let rivers = [];
@@ -14,10 +40,24 @@ let lastEmitMs = 0;
 const undoStack = [];
 const redoStack = [];
 
+// Undo keeps up to 25 steps within a memory budget: a snapshot holds two
+// full-grid float layers (8 MB at 1024 x 1024), and the worker shares the
+// author's memory with the rest of CartoVox on 8 GB machines.
+const UNDO_STEPS = 25;
+const UNDO_BYTES = 96 * 1024 * 1024;
+const snapshotBytes = (snap) => (snap.infraMods?.byteLength || 0) + (snap.terrainPenalty?.byteLength || 0)
+  + 256 * ((snap.chronicle?.length || 0) + (snap.historySeries?.length || 0));
+function keepWithinBudget(stack) {
+  let total = stack.reduce((sum, snap) => sum + snapshotBytes(snap), 0);
+  while (stack.length > 1 && (stack.length > UNDO_STEPS || total > UNDO_BYTES)) {
+    total -= snapshotBytes(stack.shift());
+  }
+}
+
 function pushUndo() {
   if (!sim) return;
   undoStack.push(sim.captureSnapshot(rivers));
-  if (undoStack.length > 25) undoStack.shift();
+  keepWithinBudget(undoStack);
   redoStack.length = 0;
 }
 
@@ -32,11 +72,21 @@ function emitFrame(extra = null, extraTransfer = null, fullSync = false) {
   self.postMessage({ type: "stateFrame", payload }, transfer);
 }
 
+// Messages are handled one after another, so an init that waits for its
+// language still comes before the commands sent after it.
+let queue = Promise.resolve();
 self.onmessage = (e) => {
   const msg = e.data || {};
+  queue = queue.then(() => handle(msg)).catch((err) => {
+    self.postMessage({ type: "workerError", message: String(err?.message || err) });
+  });
+};
+
+async function handle(msg) {
   const cmd = msg.type;
 
   if (cmd === "init") {
+    await loadLanguage(msg.language);
     sim = new EmpireSlimeSim(msg.regionPayload);
     rivers = Array.isArray(msg.rivers) ? msg.rivers : [];
     if (rivers.length > 0) sim.rasterizeVectorRivers(rivers);
@@ -98,6 +148,7 @@ self.onmessage = (e) => {
     case "undo": {
       if (undoStack.length === 0) break;
       redoStack.push(sim.captureSnapshot(rivers));
+      keepWithinBudget(redoStack);
       const snap = undoStack.pop();
       rivers = sim.restoreSnapshot(snap);
       sim.areaResourcesDirty = true;
@@ -108,6 +159,7 @@ self.onmessage = (e) => {
     case "redo": {
       if (redoStack.length === 0) break;
       undoStack.push(sim.captureSnapshot(rivers));
+      keepWithinBudget(undoStack);
       const snap = redoStack.pop();
       rivers = sim.restoreSnapshot(snap);
       sim.areaResourcesDirty = true;
@@ -168,7 +220,7 @@ self.onmessage = (e) => {
       const ok = sim.moveCapital(msg.empId, msg.px, msg.py);
       if (ok && prevSnap) {
         undoStack.push(prevSnap);
-        if (undoStack.length > 25) undoStack.shift();
+        keepWithinBudget(undoStack);
         redoStack.length = 0;
       }
       const emp = sim.empires.find((e) => e.id === msg.empId);
@@ -253,7 +305,7 @@ self.onmessage = (e) => {
       break;
     }
   }
-};
+}
 
 setInterval(() => {
   if (!sim || !running || sim.empires.length === 0) return;

@@ -123,6 +123,9 @@ AUTHORITATIVE_FILES = (
     "atlas_label_edits.json",
     # And to the plates themselves (world/atlas_plate_edits.py).
     "atlas_plate_edits.json",
+    # The Empire Builder's committed runs (studio_routes/empire_sim.py); their
+    # Compendium pages live under codex/Empire Chronicles/.
+    "empire_vaults.json",
 )
 
 
