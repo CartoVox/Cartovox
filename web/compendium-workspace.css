@@ -290,13 +290,15 @@
   padding: var(--space-3) 0; border-top: 1px solid var(--rule); background: var(--sheet);
 }
 .realm-design-actions { margin: 0; }
-/* The footer stays in view while the author works above it: where there
-   is room, the downloads share the actions' row so it covers one row less
-   of the emblem fields, and a field tabbed or scrolled to stops clear of
-   it instead of under it. */
-@media (min-width: 621px) {
-  .realm-design-footer { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .realm-design-footer .realm-design-status { grid-column: 1 / -1; }
+/* Size each set of actions from its labels. A long download label must
+   never take the space needed by Save, Randomise and Import. */
+#le-flags .realm-design-footer { display: flex; flex-wrap: wrap; align-items: center; }
+#le-flags .realm-design-footer > * { flex: 1 1 auto; }
+#le-flags .realm-design-status { flex-basis: 100%; }
+/* With the scaled rail and multi-line header, pinning the wrapped footer
+   can leave no visible room for the fields between them. */
+@container (max-width: 1099px) {
+  #le-flags .realm-design-footer { position: static; }
 }
 .lore-editor-body:is(.has-arms, .flag-open) { scroll-padding-bottom: calc(var(--control-h) * 2 + var(--space-5) * 2); }
 .realm-design .btn-row { gap: var(--space-2); flex-wrap: wrap; }

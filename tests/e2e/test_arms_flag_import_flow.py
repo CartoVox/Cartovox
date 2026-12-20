@@ -158,3 +158,32 @@ def test_a_towns_imported_arms_are_kept_and_given_back(atlas_page, tmp_path):
     assert town not in (overrides.get('arms_images') or {}).get('places', {})
     assert town not in (overrides.get('arms') or {}).get('places', {})
     assert b'data:image/png;base64,' not in (world / 'arms' / 'places' / f'{town}.svg').read_bytes()
+
+
+@pytest.mark.viewports("minimum", "desktop", reason="Translated flag controls wrap beside the Compendium rail")
+def test_flag_actions_leave_room_for_downloads_and_return_to_the_realm(atlas_page):
+    page = atlas_page.page
+    page.set_viewport_size(dict(width=960, height=640) if atlas_page.viewport["name"] == "minimum"
+                           else dict(width=1440, height=900))
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de', textScale:1.25}})")
+    article = open_gazetteer_entry(page, "realms:C2", "Eastmark")
+    launch = article.locator('[data-record-studio="flags"]')
+    launch.click()
+    page.locator("#le-flag-random").click()
+    assert page.locator("#le-flags .realm-design-footer").evaluate("""footer => {
+        const actions = footer.querySelector('.realm-design-actions');
+        const downloads = footer.querySelector('.realm-design-exports').getBoundingClientRect();
+        return [...actions.querySelectorAll('button')].every(b => {
+            const rect = b.getBoundingClientRect();
+            return rect.right <= downloads.left || rect.bottom <= downloads.top;
+        });
+    }""")
+    with page.expect_file_chooser() as chooser:
+        page.locator("#le-flag-import").click()
+    chooser.value.set_files([])
+    page.locator("#le-flag-keep").click()
+    expect(page.locator("#le-flag-keep")).to_be_hidden(timeout=20000)
+    expect(launch).to_be_visible()
+    expect(article.locator("header h3").first).to_contain_text("Eastmark")
