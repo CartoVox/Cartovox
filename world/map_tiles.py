@@ -2869,6 +2869,10 @@ def _kept_relief(receipt, png_path, key, source, bounds, options):
         if receipt.is_symlink() or receipt.stat().st_size > 1024:
             return None
         saved = json.loads(receipt.read_bytes())
+        # A forced redraw of this same revision (for example to repair
+        # missing ink) still visits the bounded, cross-layer ground cache.
+        if saved.get('revision') == png_path.name.partition('-')[0]:
+            return None
         if saved.get('window') != key or not saved.get('footprint'):
             return None
         body = _verified_raster(saved, png_path, saved['footprint'])
