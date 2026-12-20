@@ -691,6 +691,7 @@
       set('undo-depth', prefs.workspace.undoDepth);
       set('writing-save', prefs.workspace.writingSave);
       set('map-detail-default', prefs.workspace.mapDetail);
+      set('gpu-map', prefs.workspace.gpuMap);
       set('frame-rate', prefs.workspace.frameRate ? 'on' : 'off');
       set('pan-smoothing', prefs.workspace.panSmoothing);
       syncGenerationControls();
@@ -1201,6 +1202,7 @@
         'undo-depth': () => ({ workspace: { undoDepth: input.value } }),
         'writing-save': () => ({ workspace: { writingSave: input.value } }),
         'map-detail-default': () => ({ workspace: { mapDetail: input.value } }),
+        'gpu-map': () => ({ workspace: { gpuMap: input.value } }),
         'frame-rate': () => ({ workspace: { frameRate: input.value === 'on' } }),
         'pan-smoothing': () => ({ workspace: { panSmoothing: input.value } }),
       }[input.name];

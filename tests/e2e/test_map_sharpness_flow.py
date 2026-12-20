@@ -52,8 +52,12 @@ def test_open_zoom_pan_turn_and_reopen_are_sharp(atlas_page, tmp_path, pixel_rat
     assert alignment < 1.5
     original = page.locator('#active-map-img').get_attribute('src')
     assert page.evaluate('devicePixelRatio') == pixel_ratio
-    assert page.locator('.map-sharp-layer svg path').count() > 0
-    assert page.locator('.map-sharp-layer svg path').first.get_attribute('vector-effect') == 'non-scaling-stroke'
+    # The GPU draws the shore itself. Rivers on both paths, and
+    # coasts on picture tiles, retain their screen-width SVG strokes.
+    if not page.locator('.map-gpu-ground').count():
+        assert page.locator('.map-sharp-layer svg path').count() > 0
+    assert page.evaluate('''Array.from(document.querySelectorAll('.map-sharp-layer svg path'))
+      .every(p=>p.getAttribute('vector-effect') === 'non-scaling-stroke')''')
     page.locator('#map-viewport').screenshot(path=str(tmp_path / f'opening-dpr{pixel_ratio}.png'))
     page.evaluate('state.mapZoom = 6; updateMapTransform()')
     page.wait_for_function(READY, timeout=90_000)

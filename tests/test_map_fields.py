@@ -14,7 +14,7 @@ from world import map_fields, map_tiles
 def decode(body):
     end = 4 + int.from_bytes(body[:4], "big")
     meta = json.loads(body[4:end])
-    return meta, np.frombuffer(zlib.decompress(body[end:]), dtype=np.uint8).reshape(12, meta["h"], meta["w"])
+    return meta, np.frombuffer(zlib.decompress(body[end:]), dtype=np.uint8).reshape(10, meta["h"], meta["w"])
 
 
 def test_native_blocks_meet_exactly_and_carry_both_coast_heights(world, monkeypatch):
@@ -25,13 +25,13 @@ def test_native_blocks_meet_exactly_and_carry_both_coast_heights(world, monkeypa
         blocks = []
         for x in range(3):
             meta, block = decode(map_fields.encode(source, x, y))
-            assert (meta["x"], meta["y"], meta["version"]) == (x, y, 1)
+            assert (meta["x"], meta["y"], meta["version"]) == (x, y, map_fields.VERSION)
             blocks.append(block)
         rows.append(np.concatenate(blocks, axis=2))
     fields = np.concatenate(rows, axis=1).astype(int)
     for index, height in [(0, source.land_side), (2, source.sea_side)]:
         np.testing.assert_allclose(fields[index] * 256 + fields[index+1] - 32768, height, atol=.501)
-    assert np.array_equal(fields[10], source.biome_id)
+    assert np.array_equal(fields[8], source.biome_id)
     assert np.array_equal(fields[4] > 128, source.coast_sign > 0)
     assert np.array_equal(fields[5] > 128, source.lake_sign > 0)
 
@@ -65,3 +65,17 @@ def test_gpu_and_picture_rivers_are_identical(world, projection):
     ink = paths("ink")
     assert not list((world / ".map-tiles").glob("*.webp"))
     assert ink == [path for path in paths("geography") if path["kind"] == "rivers"]
+
+
+def test_changed_world_cannot_publish_a_block(world, monkeypatch):
+    original = map_fields.encode
+
+    def change_during_upload(*args):
+        result = original(*args)
+        monkeypatch.setattr(map_tiles, "revision", lambda *_: "newer")
+        return result
+
+    monkeypatch.setattr(map_fields, "encode", change_during_upload)
+    with pytest.raises(map_tiles.TileChangedWhileDrawing):
+        map_fields.render(str(world), "fields", "relief", 0, 0, 0)
+    assert not list((world / ".map-tiles").glob("*.bin"))

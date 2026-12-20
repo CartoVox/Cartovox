@@ -240,6 +240,7 @@
       mapDetail: 'auto',
       // The frame-rate meter (F8), off until asked for (web/frame-rate.js).
       frameRate: false,
+      gpuMap: 'auto',
       // Smoothing while a continent or region map moves (web/pan-smoothing.js).
       panSmoothing: 'auto',
     }),
@@ -267,6 +268,7 @@
     'workspace.undoDepth': Object.freeze(['standard', 'light', 'deep']),
     'workspace.writingSave': Object.freeze(['typing', 'pause', 'minute']),
     'workspace.mapDetail': Object.freeze(['auto', 'original', 'sharpest']),
+    'workspace.gpuMap': Object.freeze(['auto', 'on', 'off']),
     'workspace.frameRate': Object.freeze([false, true]),
     'workspace.panSmoothing': Object.freeze(['auto', 'smooth', 'fast']),
   });
@@ -971,7 +973,7 @@
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
                                    'surface', 'candidateResultsFolded', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
-          performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail', 'frameRate', 'panSmoothing'] },
+          performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail', 'gpuMap', 'frameRate', 'panSmoothing'] },
           // Your defaults (M3). Create's own record is reset by the surface,
           // through the controls Create owns.
           defaults: { defaults: Object.keys(DEFAULT_GROUPS) },

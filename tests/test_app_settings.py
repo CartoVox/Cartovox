@@ -545,7 +545,7 @@ class PreferenceSchemaTests(unittest.TestCase):
                           "focus": "gm", "titleScreen": False,
                           "titleSounds": True, "sounds": False, "undoDepth": "deep",
                           "writingSave": "pause", "mapDetail": "sharpest", "frameRate": True,
-                          "panSmoothing": "fast",
+                          "gpuMap": "off", "panSmoothing": "fast",
                           "customise": {"visibility": {"tool:btn-climate-lab": False},
                                         "pins": ["tool:btn-map-measure"],
                                         "firstViews": {"world": "atlas"}}},

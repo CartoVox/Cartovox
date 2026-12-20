@@ -220,6 +220,12 @@
     const later = (callback, ms) => (win?.setTimeout || setTimeout)(callback, ms);
     const stopLater = id => (win?.clearTimeout || clearTimeout)(id);
     let progress = null;
+    const gpu = win?.AtlasMapGpu?.create(context, () => {
+      if (!disposed && layer && context.currentMapView()?.id === 'relief') {
+        activeKey = '';
+        render();
+      }
+    });
 
     function progressNode() {
       const existing = node('map-tile-progress');
@@ -289,6 +295,7 @@
     }
 
     function clear() {
+      gpu?.cancel();
       endProgress();
       showOnlyTiles(false);
       token++;
@@ -308,11 +315,11 @@
     }
 
     function dispose() {
-      disposed = true; clear();
+      disposed = true; clear(); gpu?.dispose();
       node('map-tile-progress')?.remove?.();
       doc.removeEventListener?.('cartovox:map-moved', restoreFitPreview);
       doc.removeEventListener?.('cartovox:map-turned', turnSheet);
-      for (const entry of cache.values()) context.URL.revokeObjectURL(entry.url);
+      for (const entry of cache.values()) if (entry.url) context.URL.revokeObjectURL(entry.url);
       cache.clear(); cacheBytes = 0;
     }
 
@@ -320,7 +327,7 @@
       for (const [key, entry] of cache) {
         if (cacheBytes <= CACHE_BYTES) break;
         if (keep.has(key)) continue;
-        context.URL.revokeObjectURL(entry.url);
+        if (entry.url) context.URL.revokeObjectURL(entry.url);
         cacheBytes -= entry.bytes; cache.delete(key);
       }
     }
@@ -333,6 +340,7 @@
       if (landed) throw Object.assign(new Error(), { revision: landed });
       if (responses.some(response => !response.ok)) throw Error('Map detail unavailable');
       const [raster, vectors] = responses;
+      if (url.endsWith('&kind=ink')) return [null, await raster.json()];
       if (!bundled) return Promise.all([raster.blob(), vectors.json()]);
       if (raster.status === 204) {
         return readTile(url.slice(0, -'&kind=bundle'.length), signal, revision, false);
@@ -362,12 +370,12 @@
       job.promise = (async () => {
         const [blob, geography] = await readTile(url, signal, revision, bundled);
         if (signal.aborted) throw Error('Map request replaced');
-        const entry = { url: context.URL.createObjectURL(blob),
+        const entry = { url: blob ? context.URL.createObjectURL(blob) : null,
           // Budget decoded RGBA pixels as well as held compressed data.
-          geography, bytes: 516 * 516 * 4 + blob.size + JSON.stringify(geography).length * 2 };
+          geography, bytes: (blob ? 516 * 516 * 4 + blob.size : 0) + JSON.stringify(geography).length * 2 };
         // A batch can contain the same wrapped tile twice. Keep one URL.
         if (cache.has(url)) {
-          context.URL.revokeObjectURL(entry.url);
+          if (entry.url) context.URL.revokeObjectURL(entry.url);
           return cache.get(url);
         }
         cache.set(url, entry); cacheBytes += entry.bytes;
@@ -409,9 +417,11 @@
       Object.assign(div.style, { left: `${tile.left * 100}%`, top: `${tile.top * 100}%`,
         width: `${tile.width * 100}%`, height: `${tile.height * 100}%` });
       // Decoded before it is shown, so a tile never appears half drawn.
-      const decoded = doc.createElement('img');
-      decoded.src = entry.url;
-      if (decoded.decode) await decoded.decode();
+      const decoded = entry.url && doc.createElement('img');
+      if (decoded) {
+        decoded.src = entry.url;
+        if (decoded.decode) await decoded.decode();
+      }
       const svg = doc.createElementNS(SVG, 'svg');
       svg.setAttribute('viewBox', '0 0 512 512');
       svg.setAttribute('preserveAspectRatio', 'none');
@@ -425,15 +435,17 @@
       // whole pixels there while the SVG's paths kept their fractions: the
       // coast's ink sat up to six screen pixels off its land. In one SVG
       // they share one transform.
-      const image = doc.createElementNS(SVG, 'image');
-      image.setAttribute('href', entry.url);
-      image.setAttribute('x', String(-bleed));
-      image.setAttribute('y', String(-bleed));
-      image.setAttribute('width', String(512 + 2 * bleed));
-      image.setAttribute('height', String(512 + 2 * bleed));
-      image.setAttribute('preserveAspectRatio', 'none');
-      image.dataset.mapTilePicture = '';
-      svg.appendChild(image);
+      if (entry.url) {
+        const image = doc.createElementNS(SVG, 'image');
+        image.setAttribute('href', entry.url);
+        image.setAttribute('x', String(-bleed));
+        image.setAttribute('y', String(-bleed));
+        image.setAttribute('width', String(512 + 2 * bleed));
+        image.setAttribute('height', String(512 + 2 * bleed));
+        image.setAttribute('preserveAspectRatio', 'none');
+        image.dataset.mapTilePicture = '';
+        svg.appendChild(image);
+      }
       // The ink stays inside its own tile, or a coast crossing the seam is
       // inked twice where the pictures overlap.
       const ink = doc.createElementNS(SVG, 'svg');
@@ -625,6 +637,8 @@
       if (layer.dataset.inkZoom !== String(state.mapZoom || 1)) ink(layer);
       const cap = view.resolution.tiles;
       const revision = revisionOf(view);
+      const fieldKey = cap.endpoint + ':' + revision;
+      const useGpu = gpu?.enabled(view, projectionId, fieldKey);
       const camera = movedCamera;
       const imageSource = image.currentSrc;
       const canCover = () => fullFit && camera === movedCamera && state.mapZoom === 1
@@ -642,7 +656,7 @@
       const addresses = within => within.tiles.map(tile => {
         const next = new URLSearchParams(params); next.set('level', within.level);
         next.set('x', tile.x); next.set('y', tile.y);
-        if (cap.bundle) next.set('kind', 'bundle');
+        if (cap.bundle) next.set('kind', useGpu ? 'ink' : 'bundle');
         return `${cap.endpoint}?${next}`;
       });
       const urls = addresses(batch);
@@ -687,7 +701,7 @@
       // first and shows within a moment, then the full level over it.
       const shownLevel = group && groupView === view.id ? groups.get(group)?.level ?? -1 : -1;
       let coarse = null;
-      if (batch.level >= 4 && batch.level - 2 > shownLevel) {
+      if (!useGpu && batch.level >= 4 && batch.level - 2 > shownLevel) {
         coarse = visibleTiles({ ...choosing, dpr: levelDpr / 4, maxLevel: batch.level - 2 });
         if (!coarse?.tiles.length || coarse.level >= batch.level) coarse = null;
       }
@@ -697,7 +711,7 @@
       // Tiles are shown as they come, over what is on screen, except for a
       // curved map's whole fit, which replaces the preview only complete
       // (two coverings of the limb's edge pixels draw a darker rim).
-      const progressive = !fullFit;
+      const progressive = !fullFit && !useGpu;
       const layerUp = () => { if (layer.parentNode !== stage) stage.appendChild(layer); };
       const groupFor = (within, rank) => {
         const element = doc.createElement('div'); element.className = 'map-sharp-group';
@@ -782,6 +796,10 @@
         }
       }
       try {
+        // Upload native fields once per revision. Never publish river
+        // ink alone, or mix picture and field tiles across one batch.
+        const nativeWidth = useGpu && await gpu.prepare(cap.endpoint, revision);
+        if (!live()) return true;
         // Bundles use a single connection. Keep the browser's six HTTP/1
         // slots busy while the server bounds native drawing independently.
         const workers = Math.min(cap.bundle ? 6 : 4, jobs.length);
@@ -791,6 +809,7 @@
           return true;
         }
         endProgress(mine);
+        if (useGpu) ready.appendChild(gpu.draw(batch, projectionId, nativeWidth, fitted, dpr));
         ready.append(...nodes.map(tile => tile.node));
         if (nodes.some(tile => tile.flow.length)) ready.appendChild(weatherInk(batch, nodes));
         // Drawn while they loaded, perhaps at a zoom that has since moved on.
@@ -809,7 +828,7 @@
         // Drawn at the screen's own pixels: pans at this zoom stay so.
         if (!quickKey) { settledZoom = batch.zoom || 1; settledView = view.id; }
         backingCamera = camera;
-        fitPictures = fullFit ? nodes : null;
+        fitPictures = fullFit && !useGpu ? nodes : null;
         fitRasterKey = '';
         // Two partially covered pixels at the same limb combine to more
         // coverage than the projected world has. Paint only the decoded
@@ -852,6 +871,10 @@
         if (error?.revision && error.revision !== revision) {
           // The tiles on screen stay until the new revision's are ready.
           moved.set(view.id, { from: cap.revision, to: error.revision });
+          return render(view);
+        }
+        if (useGpu) {
+          gpu.reject(fieldKey);
           return render(view);
         }
         // The tiles already on screen stay: they are whole, laid on the

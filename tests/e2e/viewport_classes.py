@@ -557,6 +557,7 @@ LOGIC = frozenset({
     "test_map_paint_flow.py",
     "test_map_presentation_handover_flow.py",
     "test_map_sharpen_flow.py",
+    "test_gpu_map_flow.py",
     "test_map_sharpness_flow.py",
     "test_map_structures_flow.py",
     "test_map_switch_cache_flow.py",
