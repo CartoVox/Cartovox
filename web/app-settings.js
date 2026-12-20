@@ -864,6 +864,7 @@
       'cartovox.vectorMapChoices.v1',
       'cartovox.largeMapChoices.v1',
       'cartovox.cityExportChoices.v1',
+      'cartovox.exportChoices.v1',
       'cartovox.canvasWheel.v1',
       'cartovox.cityLight.v1',
       'cartovox.empire_sim.prefs.v1',
