@@ -613,6 +613,9 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
                 page.reload(wait_until="domcontentloaded")
             finally:
                 atlas_page.failures.ignore_navigation_aborts = False
+            # The tour is opt-in even for a new Library.
+            page.locator('[data-title-action="help"]').click()
+            page.locator('[data-title-welcome-open]').click()
             page.locator("#title-welcome").wait_for(state="visible")
             sweep.scan("welcome")
             page.wait_for_function(
