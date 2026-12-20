@@ -683,12 +683,17 @@ def _ux_panel(app, surface, review_audit=None):
 
 
 @pytest.fixture
-def review_audit(request, subtests):
+def review_audit(request):
+    from contextlib import nullcontext
+
     directory = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts/e2e'))
     node = re.sub(r'[^a-zA-Z0-9_.-]+', '-', request.node.nodeid)
-    # Keep auditing sibling states if one of them has a violation.
+    # The release runner (pytest 9) can report failures for several sibling
+    # views. Source installs on pytest 8 stop at the first failed assertion.
+    subtests = request.getfixturevalue('subtests') if pytest.version_tuple >= (9,) else None
+
     def check(page, name):
-        with subtests.test(view=name):
+        with subtests.test(view=name) if subtests else nullcontext():
             # Wait for the colours to settle, without waiting on decorative loops.
             page.wait_for_function("""() => document.fonts.status === 'loaded' &&
               !document.getAnimations().some(a => a instanceof CSSTransition && a.playState === 'running')""")
