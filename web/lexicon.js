@@ -53,6 +53,21 @@
     missing_meaning: 'missing meaning',
     limit_reached: 'tongue root limit reached',
   });
+  const RENAME_PAGE = 500;
+  const RENAME_KIND_LABELS = Object.freeze({
+    city: 'City', realm: 'Realm', continent: 'Continent', world: 'World',
+    ocean: 'Sea', sea: 'Sea', bay: 'Bay', gulf: 'Gulf', strait: 'Strait',
+    sound: 'Sound', cove: 'Cove', river: 'River', lake: 'Lake', range: 'Range',
+    peak: 'Peak', desert: 'Desert', forest: 'Forest', bog: 'Bog', marsh: 'Marsh',
+    swamp: 'Swamp', power: 'Place of power', built: 'Built island',
+  });
+  const RENAME_STATUS_WORDS = Object.freeze({
+    ok: 'will be renamed',
+    unchanged: 'unchanged',
+    'skipped:author-chosen': 'skipped because you chose the name',
+    'skipped:locked': 'locked',
+    collision: 'collision',
+  });
 
   /* Pure helpers, testable without a page. */
 
@@ -163,6 +178,47 @@
     });
   }
 
+  function renameKindLabel(kind) {
+    const key = RENAME_KIND_LABELS[String(kind || '').toLowerCase()];
+    return key ? t(key) : title(kind);
+  }
+
+  function renameStatusLabel(status) {
+    const key = RENAME_STATUS_WORDS[String(status || '')];
+    return key ? t(key) : String(status || '');
+  }
+
+  function renameGroups(rows) {
+    const groups = [];
+    const byKind = new Map();
+    for (const row of rows || []) {
+      const kind = String(row.kind || row.bucket || 'place');
+      let group = byKind.get(kind);
+      if (!group) {
+        group = { kind, rows: [], counts: { ok: 0, unchanged: 0, 'skipped:author-chosen': 0,
+          'skipped:locked': 0, collision: 0 } };
+        byKind.set(kind, group);
+        groups.push(group);
+      }
+      group.rows.push(row);
+      if (Object.hasOwn(group.counts, row.status)) group.counts[row.status] += 1;
+    }
+    return groups;
+  }
+
+  function renameSummary(plan) {
+    const rows = plan?.rows || plan?.renames || [];
+    const counts = plan?.counts || {};
+    return t('{total} names · {ok} to rename · {unchanged} unchanged · {chosen} chosen · {locked} locked · {collision} collisions', {
+      total: rows.length,
+      ok: counts.ok || 0,
+      unchanged: counts.unchanged || 0,
+      chosen: counts['skipped:author-chosen'] || 0,
+      locked: counts['skipped:locked'] || 0,
+      collision: counts.collision || 0,
+    });
+  }
+
   function priceText(price) {
     if (!price) return '';
     const time = price.seconds ? ` ${t('About {seconds} s.', { seconds: price.seconds })}` : '';
@@ -188,6 +244,7 @@
       importing: false, importText: '', importFilename: '',
       importFormat: 'auto', importDuplicates: 'update', importPlan: null,
       visibleLimit: VISIBLE_LIMIT, importPreviewLimit: IMPORT_PREVIEW_LIMIT,
+      rename: null, renameLimit: RENAME_PAGE, building: false,
       // The Compendium's Studios › Tongue studio: open the studio once drawn.
       studioPending: false,
     };
@@ -212,6 +269,27 @@
     function setStatus(text, error = false) {
       ui.status = text || '';
       ui.statusError = Boolean(error);
+    }
+
+    function buildRunning() {
+      return Boolean(ui.building || state.isGenerating);
+    }
+
+    function focusAction(action) {
+      host()?.querySelector?.(`[data-lexicon-action="${action}"]`)?.focus?.();
+    }
+
+    function currentRename() {
+      return ui.rename && ui.rename.family === family()?.id ? ui.rename : null;
+    }
+
+    function onBuildStatus(event) {
+      const status = String(event?.detail?.status || '');
+      if (!status) return;
+      const running = status === 'running' || status === 'queued';
+      if (ui.building === running) return;
+      ui.building = running;
+      if (host()?.querySelector?.('[data-lexicon]')) render();
     }
 
     async function load(force = false) {
@@ -239,6 +317,7 @@
       if (ui.world !== id) {
         ui.family = null; ui.selected = null; ui.plan = null; ui.adding = false;
         ui.importing = false; ui.importText = ''; ui.importFilename = ''; ui.importPlan = null;
+        ui.rename = null; ui.renameLimit = RENAME_PAGE; ui.building = false;
         ui.rules = null; setStatus('');
       }
       ui.world = id;
@@ -345,6 +424,69 @@
           </div>
           ${statusLine()}
         </aside>`;
+    }
+
+    function renameMarkup(current) {
+      const pending = currentRename();
+      const busy = ui.busy || buildRunning();
+      const button = `<button type="button" class="btn btn-ghost btn-sm lexicon-rename-open" data-lexicon-action="rename-preview"
+          aria-expanded="${pending ? 'true' : 'false'}"${busy ? ' disabled' : ''} data-disabled-hint="${escapeHtml(t('Wait for the build to finish.'))}"
+          data-i18n="Rename generated names with this tongue">Rename generated names with this tongue</button>`;
+      if (!pending) {
+        return `<section class="lexicon-rename" data-lexicon-rename>
+            <div class="lexicon-rename-bar">
+              <div><strong data-i18n="Rename generated names with this tongue">Rename generated names with this tongue</strong>
+                <p class="side-note" data-i18n="Redraw every generated name in this tongue from its current roots. Names you chose or locked stay.">Redraw every generated name in this tongue from its current roots. Names you chose or locked stay.</p></div>
+              ${button}
+            </div>
+          </section>`;
+      }
+      const plan = pending.plan || {};
+      const rows = plan.rows || plan.renames || [];
+      const groups = renameGroups(rows);
+      const visible = rows.slice(0, ui.renameLimit);
+      const visibleSet = new Set(visible);
+      const visibleByKind = new Map();
+      for (const group of groups) {
+        const shown = group.rows.filter(row => visibleSet.has(row));
+        if (shown.length) visibleByKind.set(group.kind, shown);
+      }
+      const okCount = (plan.counts || {}).ok || 0;
+      const groupMarkup = groups.filter(group => visibleByKind.has(group.kind)).map(group => {
+        const shown = visibleByKind.get(group.kind);
+        const items = shown.map(row => {
+          const oldName = String(row.old_name ?? row.name ?? '');
+          const newName = row.new_name ?? row.to;
+          const status = String(row.status || '');
+          return `<li class="lexicon-rename-row is-${escapeHtml(status.replace(/[^a-z-]+/gi, '-'))}" data-lexicon-rename-row="${escapeHtml(row.id)}" data-lexicon-rename-status="${escapeHtml(status)}" data-lexicon-rename-kind="${escapeHtml(group.kind)}">
+              <span class="lexicon-rename-old">${escapeHtml(oldName)}</span>
+              <span class="lexicon-rename-arrow" aria-hidden="true">→</span>
+              <span class="lexicon-rename-new">${escapeHtml(newName ?? '—')}</span>
+              <span class="lexicon-rename-badge">${escapeHtml(renameStatusLabel(status))}</span>
+            </li>`;
+        }).join('');
+        return `<section class="lexicon-rename-group" data-lexicon-rename-group="${escapeHtml(group.kind)}">
+            <h4>${escapeHtml(renameKindLabel(group.kind))} <span class="lexicon-rename-count">(${group.rows.length})</span></h4>
+            <ul class="lexicon-rename-list">${items}</ul>
+          </section>`;
+      }).join('');
+      return `<section class="lexicon-rename" data-lexicon-rename>
+          <div class="lexicon-rename-bar">
+            <div><strong data-i18n="Rename generated names with this tongue">Rename generated names with this tongue</strong>
+              <p class="side-note" data-i18n="Redraw every generated name in this tongue from its current roots. Names you chose or locked stay.">Redraw every generated name in this tongue from its current roots. Names you chose or locked stay.</p></div>
+            ${button}
+          </div>
+          <section class="lexicon-rename-panel" data-lexicon-rename-panel aria-label="${escapeHtml(t('Rename generated names with this tongue'))}">
+            <h3>${escapeHtml(current.label)}</h3>
+            <p class="side-note lexicon-rename-summary" role="status" aria-live="polite">${escapeHtml(renameSummary(plan))}</p>
+            <div class="lexicon-rename-groups">${groupMarkup || `<p class="side-note" data-i18n="No generated names use this tongue.">No generated names use this tongue.</p>`}</div>
+            ${rows.length > ui.renameLimit ? `<p class="side-note" data-keep-note>${escapeHtml(t('Showing {shown} of {count}.', { shown: ui.renameLimit, count: rows.length }))} <button type="button" class="text-btn" data-lexicon-action="rename-show-more" data-i18n="Show more">Show more</button></p>` : ''}
+            <div class="brief-actions lexicon-rename-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="rename-apply"${busy || !okCount ? ' disabled' : ''} data-i18n="Apply">Apply</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="rename-cancel"${busy ? ' disabled' : ''} data-i18n="Cancel">Cancel</button>
+            </div>
+          </section>
+        </section>`;
     }
 
     /* The tongue's given-name forms: what each form ends in, written over
@@ -537,6 +679,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-tongue-studio="${escapeHtml(current.id)}" data-tongue-studio-world="${escapeHtml(worldId())}" data-tongue-studio-label="${escapeHtml(current.label)}" data-i18n="Font, signs and grammar">Font, signs and grammar</button>` : ''}
             <span class="side-note">${escapeHtml(t('{names} names · {used} roots in use', { names: current.counts.names, used: current.counts.used }))}${current.counts.changed ? ` · ${escapeHtml(t('{count} changed by you', { count: current.counts.changed }))}` : ''}</span>
           </div>
+          ${renameMarkup(current)}
           ${importMarkup(current)}
           ${formsMarkup(current)}
           <div class="lexicon-layout">
@@ -673,6 +816,76 @@
         }));
     }
 
+    function renameError(data, fallback) {
+      return new Error(globalThis.AtlasInterfaceLanguage?.say?.(data?.i18n?.error, data?.error)
+        || data?.error || t(fallback));
+    }
+
+    async function previewRename() {
+      const current = family();
+      const id = worldId();
+      if (!id || !current || ui.busy) return;
+      if (buildRunning()) { setStatus(t('Wait for the build to finish.'), true); render(); return; }
+      ui.busy = true;
+      render();
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(id)}/lexicon/rename/preview`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ family: current.id }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw renameError(data, 'the lexicon was not changed');
+        ui.rename = { family: current.id, plan: data.plan, token: data.plan_token || data.plan?.plan_token };
+        ui.renameLimit = RENAME_PAGE;
+        setStatus(renameSummary(data.plan));
+      } catch (error) {
+        ui.rename = null;
+        setStatus(String(error?.message || error), true);
+      } finally {
+        ui.busy = false;
+        render();
+        focusAction('rename-preview');
+      }
+    }
+
+    async function applyRename() {
+      const current = family();
+      const pending = currentRename();
+      if (!current || !pending || ui.busy) return;
+      if (buildRunning()) { setStatus(t('Wait for the build to finish.'), true); render(); return; }
+      const applying = ((pending.plan?.rows || pending.plan?.renames || [])
+        .filter(row => row.status === 'ok')).length;
+      if (!applying) return;
+      ui.busy = true;
+      render();
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId())}/lexicon/rename/apply`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ family: current.id, plan_token: pending.token }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw renameError(data, 'the lexicon was not changed');
+        if (data.lexicon) { ui.data = data.lexicon; }
+        const count = Number(data.renamed ?? applying);
+        ui.rename = null;
+        ui.renameLimit = RENAME_PAGE;
+        ui.selected = null;
+        const renamedLine = count === 1 ? t('Renamed 1 name') : t('Renamed {count} names', { count });
+        setStatus(renamedLine);
+        announce('completed', renamedLine,
+          t('The names and their dossiers are updated; saved atlas labels refresh automatically.'));
+        await context.refreshWorldData?.();
+        return data;
+      } catch (error) {
+        setStatus(String(error?.message || error), true);
+        return null;
+      } finally {
+        ui.busy = false;
+        render();
+        focusAction('rename-preview');
+      }
+    }
+
     async function preview() {
       const row = selectedRoot();
       if (!row || ui.busy) return;
@@ -788,6 +1001,14 @@
       if (action === 'import-apply') { applyImport(); return; }
       if (action === 'show-more') { ui.visibleLimit += 500; render(); return; }
       if (action === 'import-show-more') { ui.importPreviewLimit += 500; render(); return; }
+      if (action === 'rename-preview') { previewRename(); return; }
+      if (action === 'rename-apply') { applyRename(); return; }
+      if (action === 'rename-cancel') {
+        ui.rename = null; ui.renameLimit = RENAME_PAGE; setStatus(''); render(); focusAction('rename-preview'); return;
+      }
+      if (action === 'rename-show-more') {
+        ui.renameLimit += RENAME_PAGE; render(); focusAction('rename-show-more'); return;
+      }
       if (action === 'cancel-add') { ui.adding = false; render(); return; }
       if (action === 'cancel-preview') { ui.plan = null; setStatus(''); render(); return; }
       if (action === 'preview') { preview(); return; }
@@ -867,7 +1088,7 @@
 
     function onChange(event) {
       const select = event.target?.closest?.('[data-lexicon-family]');
-      if (select) { ui.family = select.value; ui.selected = null; ui.plan = null; ui.importPlan = null; ui.adding = false; ui.visibleLimit = VISIBLE_LIMIT; setStatus(''); render(); return; }
+      if (select) { ui.family = select.value; ui.selected = null; ui.plan = null; ui.importPlan = null; ui.rename = null; ui.renameLimit = RENAME_PAGE; ui.adding = false; ui.visibleLimit = VISIBLE_LIMIT; setStatus(''); render(); return; }
       const fileInput = event.target?.closest?.('[data-lexicon-import-file]');
       if (fileInput) {
         const file = fileInput.files?.[0];
@@ -929,6 +1150,7 @@
       listen(target, 'input', onInput);
       listen(target, 'change', onChange);
       listen(target, 'toggle', onToggle, true);
+      listen(doc, 'cartovox:build-status', onBuildStatus);
       return controller;
     }
 
@@ -951,6 +1173,7 @@
   return {
     create, filterRoots, flags, usesLine, priceText, title, endingsText, formsBody,
     partLabel, importActionLabel, importRowDetail, importSummaryLine,
-    VISIBLE_LIMIT, IMPORT_PREVIEW_LIMIT,
+    renameKindLabel, renameStatusLabel, renameGroups, renameSummary,
+    VISIBLE_LIMIT, IMPORT_PREVIEW_LIMIT, RENAME_PAGE,
   };
 }));

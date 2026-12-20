@@ -9,6 +9,7 @@ renaming its names after showing each one.
 """
 import json
 
+from clipped_text import format_rows, scan
 from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
@@ -73,6 +74,115 @@ def _seed_vahlen_names(world):
     }}
     summary["name_registry"] = write_name_registry(str(world), names, 20260830)
     atomic_write_json(str(world / "world_summary.json"), summary)
+
+
+def _seed_author_choice(world, entity_id="cities:s1", name="Eastmere"):
+    from world.manifest import atomic_write_json
+    from world.naming import choose_name, write_name_registry
+
+    choose_name(str(world), entity_id, name, locked=True)
+    summary = json.loads((world / "world_summary.json").read_text())
+    summary["names"]["cities"]["s1"] = name
+    summary["name_registry"] = write_name_registry(str(world), summary["names"], 20260830)
+    atomic_write_json(str(world / "world_summary.json"), summary)
+
+
+def test_bulk_rename_preview_applies_to_map_and_keeps_an_author_chosen_name(atlas_page):
+    page = atlas_page.page
+    world = atlas_page.server.data_root / "worlds" / WORLD_ID
+    _seed_vahlen_names(world)
+    _seed_author_choice(world)
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    open_compendium_section(page, "lexicon")
+
+    lexicon = page.locator("[data-lexicon]")
+    lexicon.get_by_role("button", name="Add a root").click()
+    detail = lexicon.locator(".lexicon-detail")
+    detail.locator('[data-lexicon-new="form"]').fill("vora")
+    detail.locator('[data-lexicon-new="meaning"]').fill("bright river")
+    detail.get_by_role("button", name="Add root", exact=True).click()
+    expect(lexicon.locator(".lexicon-status")).to_contain_text("Vora added to Vahlen")
+
+    rename = lexicon.locator('[data-lexicon-action="rename-preview"]')
+    expect(rename).to_be_enabled()
+    rename.focus()
+    with page.expect_response(lambda r: r.url.endswith("/lexicon/rename/preview")
+                              and r.request.method == "POST") as previewed:
+        page.keyboard.press("Enter")
+    assert previewed.value.status == 200
+    panel = lexicon.locator("[data-lexicon-rename-panel]")
+    expect(panel).to_be_visible()
+    group = panel.locator('[data-lexicon-rename-group="city"]')
+    expect(group.locator("h4")).to_contain_text("City (2)")
+    changed = panel.locator('[data-lexicon-rename-row="cities:C1"]')
+    kept = panel.locator('[data-lexicon-rename-row="cities:s1"]')
+    expect(changed).to_contain_text("Steinhav")
+    expect(changed).to_contain_text("will be renamed")
+    expect(kept).to_contain_text("Eastmere")
+    expect(kept).to_contain_text("skipped because you chose the name")
+    new_name = changed.locator(".lexicon-rename-new").inner_text().strip()
+    assert new_name and new_name not in ("Steinhav", "Eastmere")
+
+    apply = panel.locator('[data-lexicon-action="rename-apply"]')
+    expect(apply).to_be_enabled()
+    apply.focus()
+    with page.expect_response(lambda r: r.url.endswith("/lexicon/rename/apply")
+                              and r.request.method == "POST") as applied:
+        page.keyboard.press("Enter")
+    assert applied.value.status == 200
+    expect(lexicon.locator(".lexicon-status")).to_contain_text("Renamed 1 name")
+    expect(lexicon.locator('[data-lexicon-row="vora"]')).to_be_visible()
+    summary = json.loads((world / "world_summary.json").read_text())
+    assert summary["names"]["cities"]["C1"] == new_name
+    assert summary["names"]["cities"]["s1"] == "Eastmere"
+    atlas_page.finish_label_refresh()
+
+    atlas_page.open_workspace("world", "studio")
+    atlas_page.wait_for_map_ready()
+    for _ in range(14):
+        if page.evaluate("""() => {
+          const layer = document.getElementById('map-name-layer');
+          return Boolean(layer && !layer.classList.contains('hidden')
+            && Number(layer.dataset.zoom) >= 2
+            && layer.querySelector('g.map-name[data-name="place:C1"]'));
+        }"""):
+            break
+        page.locator("#btn-zoom-in").click()
+        page.wait_for_timeout(250)
+    page.wait_for_function("""() => {
+      const layer = document.getElementById('map-name-layer');
+      return Boolean(layer && !layer.classList.contains('hidden')
+        && Number(layer.dataset.zoom) >= 2
+        && layer.querySelector('g.map-name[data-name="place:C1"]'));
+    }""", timeout=30_000)
+    expect(page.locator('#map-name-layer g.map-name[data-name="place:C1"]')).to_contain_text(new_name)
+    expect(page.locator('#map-name-layer g.map-name[data-name="place:s1"]')).to_contain_text("Eastmere")
+
+
+@pytest.mark.viewports("minimum", reason="the German rename preview must fit 960x640")
+def test_bulk_rename_preview_reads_whole_in_german_at_960(atlas_page):
+    page = atlas_page.page
+    world = atlas_page.server.data_root / "worlds" / WORLD_ID
+    _seed_vahlen_names(world)
+    _seed_author_choice(world)
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    atlas_page.reload()
+    page.wait_for_function("document.documentElement.lang === 'de'")
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    open_compendium_section(page, "lexicon")
+    lexicon = page.locator("[data-lexicon]")
+    button = lexicon.locator('[data-lexicon-action="rename-preview"]')
+    expect(button).to_contain_text("Erzeugte Namen mit dieser Sprache umbenennen")
+    button.click()
+    panel = lexicon.locator("[data-lexicon-rename-panel]")
+    expect(panel).to_be_visible()
+    expect(panel).to_contain_text("übersprungen, weil du den Namen gewählt hast")
+    assert page.locator("#dossier-content").evaluate(
+        "el => el.scrollWidth <= el.clientWidth + 1")
+    clipped = [row for row in scan(page) if "lexicon-rename" in row["selector"]]
+    assert not clipped, format_rows(clipped)
 
 
 def test_the_lexicon_shows_a_roots_names_changes_its_meaning_and_respells_it(atlas_page, tmp_path):

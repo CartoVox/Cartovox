@@ -118,6 +118,38 @@ def test_the_lexicon_filters_roots_and_says_what_was_changed():
     assert "a setting changed" in out["whole"]
 
 
+def test_lexicon_rename_helpers_group_rows_with_statuses_and_counts():
+    out = _node("""
+      const L = require('./web/lexicon.js');
+      const rows = [
+        { id: 'cities:C1', kind: 'city', name: 'Steinhav', to: 'Vora', status: 'ok' },
+        { id: 'cities:s1', kind: 'city', name: 'Varghav', to: null, status: 'skipped:author-chosen' },
+        { id: 'rivers:R1', kind: 'river', name: 'Hav', to: 'Hav', status: 'unchanged' },
+        { id: 'peaks:S1', kind: 'peak', name: 'Peak', to: null, status: 'collision' },
+      ];
+      const groups = L.renameGroups(rows);
+      console.log(JSON.stringify({
+        page: L.RENAME_PAGE,
+        groups: groups.map(group => ({ kind: group.kind, rows: group.rows.length, counts: group.counts })),
+        ok: L.renameStatusLabel('ok'),
+        chosen: L.renameStatusLabel('skipped:author-chosen'),
+        locked: L.renameStatusLabel('skipped:locked'),
+        collision: L.renameStatusLabel('collision'),
+        kind: L.renameKindLabel('city'),
+        summary: L.renameSummary({ rows, counts: { ok: 1, unchanged: 1, 'skipped:author-chosen': 1,
+          'skipped:locked': 0, collision: 1 } }),
+      }));
+    """)
+    assert out["page"] == 500
+    assert [group["kind"] for group in out["groups"]] == ["city", "river", "peak"]
+    assert out["groups"][0]["rows"] == 2 and out["groups"][0]["counts"]["ok"] == 1
+    assert out["ok"] == "will be renamed"
+    assert out["chosen"] == "skipped because you chose the name"
+    assert out["locked"] == "locked" and out["collision"] == "collision"
+    assert out["kind"] == "City"
+    assert "4 names" in out["summary"] and "1 to rename" in out["summary"]
+
+
 def test_lexicon_renders_speaker_buttons_on_roots():
     out = _node("""
       globalThis.CartoVoxTongueVoice = require('./web/tongue-voice.js');

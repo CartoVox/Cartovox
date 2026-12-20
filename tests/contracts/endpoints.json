@@ -385,6 +385,8 @@
     "POST /api/worlds/{world_id}/home-fate",
     "POST /api/worlds/{world_id}/lake-suggestions",
     "POST /api/worlds/{world_id}/large-map/preview",
+    "POST /api/worlds/{world_id}/lexicon/rename/apply",
+    "POST /api/worlds/{world_id}/lexicon/rename/preview",
     "POST /api/worlds/{world_id}/lore-import",
     "POST /api/worlds/{world_id}/map-documents",
     "POST /api/worlds/{world_id}/naming-families",
