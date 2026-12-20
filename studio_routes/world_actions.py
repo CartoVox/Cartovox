@@ -2067,7 +2067,7 @@ def post_world_slope_curve(
             return JsonResponse(wsd.estimate_world_curve(world_dir, payload))
         if action == "swap_previous":
             return JsonResponse(wsd.swap_previous_world_detail(world_dir))
-        return JsonResponse(error_body(Text("Unknown world slope curve action.")), 400)
+        return JsonResponse(error_body(Text("Unknown slope curve action.")), 400)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (KeyError, ValueError) as exc:

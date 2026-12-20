@@ -977,7 +977,7 @@
 #app #tab-studio :is(#generated-map-library:not(.is-panel-collapsed), #editor-toolbar[open], #render-studio[open],
   .cell-inspector:not(.hidden), #nations-panel:not(.hidden), #regions-panel:not(.hidden),
   #world-facts-panel:not(.hidden), #continents-panel:not(.hidden), #planet-advisor-panel:not(.hidden),
-  #climate-lab-panel:not(.hidden), #weather-year-panel:not(.hidden), #coast-lab-panel:not(.hidden),
+  #climate-lab-panel:not(.hidden), #weather-year-panel:not(.hidden), #coast-lab-panel:not(.hidden), #slope-detail-panel:not(.hidden),
   #erosion-lab-panel:not(.hidden), #climate-adjust-panel:not(.hidden), #world-planet:not(.is-folded)) {
   animation: cv-arrive-right var(--dur-2) var(--ease);
 }

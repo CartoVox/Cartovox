@@ -844,6 +844,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   #nations-panel,
   #world-facts-panel,
   #continents-panel,
+  #slope-detail-panel,
   #regions-panel
 ) {
   position: absolute;
@@ -916,6 +917,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   #nations-panel,
   #world-facts-panel,
   #continents-panel,
+  #slope-detail-panel,
   #regions-panel
 ).hidden { display: none; }
 
@@ -1754,7 +1756,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 /* Wide tools remain usable in the same drawer instead of asking the whole
    viewport to grow around them. */
 :where(body.world-workspace-ready) #tab-studio :is(
-  #weather-year-panel, #director-audit-panel, #erosion-lab-panel, #coast-lab-panel,
+  #weather-year-panel, #director-audit-panel, #erosion-lab-panel, #coast-lab-panel, #slope-detail-panel,
   #cataclysm-lab-panel, #home-fate-panel, #planet-advisor-panel, #nations-panel, #editor-toolbar, #render-studio
 ) * { max-width: 100%; box-sizing: border-box; }
 
@@ -1833,6 +1835,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     #nations-panel,
     #world-facts-panel,
     #continents-panel,
+    #slope-detail-panel,
     #regions-panel
   ) {
     top: auto;
@@ -2369,6 +2372,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
       #nations-panel,
       #world-facts-panel,
       #continents-panel,
+      #slope-detail-panel,
       #regions-panel
     ):not(.is-world-pinned) {
     /* A pinned Sculpt folded to its rail is narrower (sculpt-workspace.css). */

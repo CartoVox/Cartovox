@@ -1697,7 +1697,7 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
             is_shore_tier = shoreline_enabled and (per <= shoreline_per)
             is_river_tier = use_spline_rivers and (per <= rivers_per)
             progress(0.05 + 0.88 * ((k - 1) / max_oct),
-                     Text("Building {cell} detail tier…",
+                     Text("Adding {cell} ground…",
                           cell=(f"{tier_cell_km:.1f} km" if tier_cell_km >= 1.0 else f"{int(round(tier_cell_km * 1000))} m")))
 
             # Determine active 64x64 micro-patches at tier k.
@@ -1905,7 +1905,7 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
                 if (ci + 1) % 8 == 0 or ci + 1 == len(chunk_list):
                     frac = ((k - 1) + (ci + 1) / max(1, len(chunk_list))) / max_oct
                     progress(0.05 + 0.88 * frac,
-                             Text("Building {cell} detail: {done}/{total} chunks",
+                             Text("Adding {cell} ground: {done} of {total} chunks",
                                   cell=(f"{tier_cell_km:.1f} km" if tier_cell_km >= 1.0 else f"{int(round(tier_cell_km * 1000))} m"),
                                   done=ci + 1, total=len(chunk_list)))
 
@@ -1962,14 +1962,14 @@ def run_job(handle, world_dir: str, number: int, config: Mapping[str, Any]) -> N
             progress=handle.progress, stop=handle.stop_requested, log=handle.log,
         )
     except (GenerationCancelled, cg.GenerationStopped) as exc:
-        handle.cancelled(exc, Text("Slope detail cancelled; active map unchanged"),
+        handle.cancelled(exc, Text("Slope detail stopped; the map is unchanged"),
                          "[slope-detail] cancelled; staging discarded")
         return
     except Exception as exc:
         handle.fail(exc, Text("Slope detail failed: {error}", error=str(exc)))
         return
     handle.complete(
-        Text("Slope detail ready ({patches} patches in {secs}s)",
+        Text("Slope detail ready ({patches} patches in {secs} s)",
              patches=result["total_patches"], secs=result["seconds"]),
         outputs=result,
     )

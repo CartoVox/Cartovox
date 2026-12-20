@@ -319,7 +319,6 @@
   <link rel="stylesheet" href="/pin-icons.css">
   <link rel="stylesheet" href="/world-tour.css">
   <link rel="stylesheet" href="/map-dock.css">
-  <link rel="stylesheet" href="/slope-detail-curve.css">
   <!-- The World map is a fixed creative workspace: a task rail, one bounded
        workbench, and a stable canvas. Loaded after the legacy map chrome so
        it can re-home those controls without changing their controllers. -->
@@ -331,6 +330,7 @@
   <link rel="stylesheet" href="/continent-maps.css">
   <link rel="stylesheet" href="/region-worlds.css">
   <link rel="stylesheet" href="/coast-lab.css">
+  <link rel="stylesheet" href="/slope-detail-curve.css">
   <link rel="stylesheet" href="/cataclysm-lab.css">
   <link rel="stylesheet" href="/story-canvas.css">
   <link rel="stylesheet" href="/sculpt-workspace.css">
@@ -6652,6 +6652,88 @@
                   <p id="coast-lab-status" data-i18n-live class="side-note" role="status" aria-live="polite" data-panel-status></p>
                 </div>
               </section>
+              <!-- The Slope Detail Curve (slope-detail-curve.js): on a flat
+                   world or a single ringworld, a curve of cell size against
+                   slope rebuilds the world map with finer cells where the
+                   ground is steep, on the coasts and in carved canyons, or
+                   adds the same grain to one continent map. The version it
+                   replaces is kept for a one-click swap back. -->
+              <section id="slope-detail-panel" data-panel="floating" class="slope-detail-panel hidden world-tool-drawer"
+                       aria-label="Slope Detail Curve" data-i18n-attrs="aria-label">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow" data-i18n="Slope Detail Curve">Slope Detail Curve</span>
+                    <strong data-i18n="Finer cells where the ground is steep">Finer cells where the ground is steep</strong></div>
+                  <button type="button" id="btn-close-slope-detail" class="icon-btn" data-panel-close
+                          aria-label="Close Slope Detail Curve" data-i18n-attrs="aria-label">×</button>
+                </div>
+                <div id="slope-detail-body" class="world-drawer-body slope-detail-body">
+                  <p class="side-note" data-i18n="Draw how fine the cells become as the ground gets steeper. Flat land keeps its cells; cliffs, coasts and canyons get finer ones.">Draw how fine the cells become as the ground gets steeper. Flat land keeps its cells; cliffs, coasts and canyons get finer ones.</p>
+                  <div class="slope-detail-row">
+                    <label class="slope-detail-field"><span data-i18n="Map">Map</span>
+                      <select id="slope-detail-scope" aria-label="Map to refine" data-i18n-attrs="aria-label"></select>
+                    </label>
+                    <label class="slope-detail-field"><span data-i18n="Finest cells">Finest cells</span>
+                      <select id="slope-detail-floor" data-i18n-attrs="title" title="The smallest cell the curve may reach. Finer cells take more memory, disk and time."></select>
+                    </label>
+                  </div>
+                  <p id="slope-detail-machine" class="side-note" data-keep-note></p>
+                  <div class="slope-detail-row">
+                    <label class="slope-detail-field"><span data-i18n="Curve">Curve</span>
+                      <select id="slope-detail-preset">
+                        <option value="custom" data-i18n="Your curve">Your curve</option>
+                        <option value="optimal" data-i18n="Fitted to this computer">Fitted to this computer</option>
+                        <option value="cliffs" data-i18n="Cliffs and peaks only">Cliffs and peaks only</option>
+                        <option value="ucurve" data-i18n="Coasts and peaks">Coasts and peaks</option>
+                        <option value="uniform" data-i18n="Four times finer everywhere">Four times finer everywhere</option>
+                      </select>
+                    </label>
+                    <label id="slope-detail-keep-row" class="slope-detail-check" data-i18n-attrs="title" title="Keep the Fine and Finest tiles this continent already has instead of replacing them">
+                      <input type="checkbox" id="slope-detail-keep">
+                      <span data-i18n="Keep built finer tiles">Keep built finer tiles</span>
+                    </label>
+                  </div>
+                  <div class="slope-detail-graph">
+                    <canvas id="slope-detail-canvas" tabindex="0"
+                            aria-label="Curve of cell size against slope. Click to add a point, drag a point to move it, double-click a point to remove it."
+                            data-i18n-attrs="aria-label"></canvas>
+                    <p class="side-note slope-detail-hint"><span data-i18n="Click adds a point, drag moves it, double-click removes it.">Click adds a point, drag moves it, double-click removes it.</span>
+                      <output id="slope-detail-readout"></output></p>
+                  </div>
+                  <div class="slope-detail-row">
+                    <label class="slope-detail-check">
+                      <input type="checkbox" id="slope-detail-shore" checked>
+                      <span data-i18n="Finer coasts">Finer coasts</span>
+                    </label>
+                    <label class="slope-detail-field"><span data-i18n="Coast cells">Coast cells</span>
+                      <select id="slope-detail-shore-per"></select>
+                    </label>
+                  </div>
+                  <div class="slope-detail-row">
+                    <label class="slope-detail-check">
+                      <input type="checkbox" id="slope-detail-rivers" checked>
+                      <span id="slope-detail-rivers-label" data-i18n="Carve canyons along rivers">Carve canyons along rivers</span>
+                    </label>
+                    <label class="slope-detail-field"><span data-i18n="River cells">River cells</span>
+                      <select id="slope-detail-river-per"></select>
+                    </label>
+                  </div>
+                  <dl class="slope-detail-stats">
+                    <div><dt data-i18n="On disk">On disk</dt><dd id="slope-detail-disk">—</dd></div>
+                    <div><dt data-i18n="Memory">Memory</dt><dd id="slope-detail-ram">—</dd></div>
+                    <div><dt data-i18n="Time">Time</dt><dd id="slope-detail-time">—</dd></div>
+                  </dl>
+                  <p id="slope-detail-tiers" class="side-note" data-keep-note></p>
+                  <p id="slope-detail-warning" class="side-note slope-detail-warning hidden" data-keep-note></p>
+                  <div class="brief-actions">
+                    <button type="button" id="btn-slope-detail-swap" class="btn btn-ghost btn-sm" disabled
+                            title="Swap the map with the version before the last rebuild, and back again"
+                            data-i18n="Swap with previous" data-i18n-attrs="title">Swap with previous</button>
+                    <button type="button" id="btn-slope-detail-run" class="btn btn-primary btn-sm" data-i18n="Rebuild the world map">Rebuild the world map</button>
+                  </div>
+                  <p id="slope-detail-note" class="side-note" data-keep-note></p>
+                  <p id="slope-detail-status" data-i18n-live class="side-note" role="status" aria-live="polite" data-panel-status></p>
+                </div>
+              </section>
               <!-- The Cataclysm Lab (cataclysm-lab.js): an eruption (drawn
                    live by cataclysm-scene.js), an impact, a great quake or a
                    rising sea played over the saved world under a time scrubber. Nothing changes until the
@@ -8203,6 +8285,9 @@
                   <button id="btn-continents" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="continents-panel"
                           title="Finer maps of a continent or any region you draw, simulated again and kept with the world" data-i18n="Continents &amp; regions" data-i18n-attrs="title">Continents &amp; regions</button>
+                  <button id="btn-slope-detail" class="hud-action" type="button" hidden
+                          aria-pressed="false" aria-controls="slope-detail-panel"
+                          title="Finer cells where the ground is steep, on the coasts and along canyons, on a flat world or ringworld" data-i18n="Slope detail" data-i18n-attrs="title">Slope detail</button>
                   <button id="btn-planet-advisor" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="planet-advisor-panel"
                           title="Could this world exist? Plates, rivers and climate cross-checked" data-i18n="Advisor" data-i18n-attrs="title">Advisor</button>
@@ -14804,6 +14889,7 @@
   <script src="flat-world-3d.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="ring-system-view.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="torus-map.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="slope-detail-curve.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="prose-analysis.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-text.js" defer></script>
   <script src="manuscript-store.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
@@ -15180,7 +15266,6 @@
   <!-- Town plans at their true size, once a town reads (world/town_plans.py). -->
   <script src="map-town-plans.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-dock.js" defer></script>
-  <script src="slope-detail-curve.js" defer></script>
   <script src="world-workspace.js" defer></script>
   <script src="create-workspace.js" defer></script>
   <!-- The Write and Compendium shells rehome their tabs' controls when

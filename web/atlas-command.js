@@ -81,6 +81,8 @@
     ['btn-erosion-lab', 'Erosion Lab', 'e'],
     ['btn-coast-lab', 'Coast Lab: what the sea did to the coasts', null,
       'coast coastline shore sea waves wear erosion bays capes cliffs fjords estuary depth bathymetry sea level cross-section'],
+    ['btn-slope-detail', 'Slope Detail Curve: finer cells where the ground is steep', null,
+      'slope detail curve finer cells steep cliffs canyons gorges coasts shoreline resolution grain flat world ringworld'],
     ['btn-cataclysm-lab', 'Cataclysm Lab', null,
       'disaster cataclysm volcano supervolcano eruption ash volcanic winter asteroid meteor impact crater earthquake quake megathrust tsunami flood sea level rise'],
     ['btn-ruin-home', 'Ruined home', null,

@@ -7455,6 +7455,8 @@
       current: () => (open ? { number: open.number, region: open.region, level: open.level, home: open.home,
         view: open.view, season: open.season, projection: open.projection, disc: open.info.disc || null } : null),
       setProjection,
+      /* Read the open continent's finer tiles again (slope-detail-curve.js, after its job). */
+      refreshDetail: () => (open && !open.region ? refreshDetail() : null),
       camera: () => (open ? { ...open.camera, frame: { width: open.info.frame.width, height: open.info.frame.height } } : null),
       /* The locator card as last drawn (locatorGeometry): its CSS size and the world picture's rectangles. */
       locator: () => (locatorBox ? { width: locatorBox.width, height: locatorBox.height, sheet: locatorBox.sheet,

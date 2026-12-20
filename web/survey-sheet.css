@@ -2069,14 +2069,14 @@ body.cmdk-open > .ui-tip { display: none; }
   #app #tab-studio #map-viewport :is(.cell-inspector, .lore-overlay-panel, .lore-feature-card,
     .region-explorer, .climate-lab-panel, .weather-year-panel, .director-audit-panel,
     .erosion-lab-panel, .coast-lab-panel, .cataclysm-lab-panel, .home-fate-panel, .planet-advisor-panel, .nations-panel, .world-facts-panel, .continents-panel,
-    .regions-panel) {
+    .slope-detail-panel, .regions-panel) {
     max-height: calc(100% - 62px - var(--world-bar-clearance, 106px));
     overflow-y: auto; overscroll-behavior: contain;
   }
   #app #tab-studio #map-viewport.has-timeline :is(.cell-inspector, .lore-overlay-panel, .lore-feature-card,
     .region-explorer, .climate-lab-panel, .weather-year-panel, .director-audit-panel,
     .erosion-lab-panel, .coast-lab-panel, .cataclysm-lab-panel, .home-fate-panel, .planet-advisor-panel, .nations-panel, .world-facts-panel, .continents-panel,
-    .regions-panel) {
+    .slope-detail-panel, .regions-panel) {
     max-height: calc(100% - 62px - var(--world-bar-clearance, 106px) - var(--map-timeline-clearance, 174px) + 12px);
   }
   /* The resolution claim sits beside the scale key, out of the map. */

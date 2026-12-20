@@ -327,6 +327,10 @@ WORLD = {
         # What the sea did to the coasts (coast-lab.js); its try sliders,
         # legend, counts and cross-section are drawn by script.
         "#coast-lab-panel": "NESTED:btn-coast-lab",
+        # The Slope Detail Curve (slope-detail-curve.js), on a flat world or
+        # single ringworld: its curve is a canvas and its choices are filled
+        # from the world's profile; the rebuild is a job.
+        "#slope-detail-panel": "NESTED:btn-slope-detail",
         # An eruption, impact, quake or rising sea played over the world
         # (cataclysm-lab.js); its controls and reading are drawn by script.
         "#cataclysm-lab-panel": "NESTED:btn-cataclysm-lab",

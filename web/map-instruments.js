@@ -34,6 +34,7 @@
     { id: 'director-audit-panel', label: 'Tectonics', control: 'btn-director-audit' },
     { id: 'erosion-lab-panel', label: 'Erosion Lab', control: 'btn-erosion-lab' },
     { id: 'coast-lab-panel', label: 'Coast Lab', control: 'btn-coast-lab' },
+    { id: 'slope-detail-panel', label: 'Slope detail', control: 'btn-slope-detail' },
     { id: 'cataclysm-lab-panel', label: 'Cataclysm Lab', control: 'btn-cataclysm-lab' },
     { id: 'home-fate-panel', label: 'Ruined home', control: 'btn-ruin-home' },
     { id: 'planet-advisor-panel', label: 'Advisor', control: 'btn-planet-advisor' },

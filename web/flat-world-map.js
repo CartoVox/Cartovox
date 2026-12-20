@@ -1323,6 +1323,7 @@
       win.AtlasMapScale?.instance?.schedule?.();
       win.AtlasFlatWorld3d?.instance?.worldOpened?.(world, card);
       win.AtlasTorusMap?.instance?.worldOpened?.(world, card);
+      win.AtlasSlopeDetailCurve?.instance?.worldOpened?.(world, card);
     }
 
     function onSystemViewClosed() {

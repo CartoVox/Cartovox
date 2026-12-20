@@ -81,11 +81,11 @@ def test_every_place_essentials_holds_back_ends_in_a_more_entry(page):
     assert sorted(entries) == sorted([
         # Tools: six from the audit, plus the Coast Lab (db802710) and the
         # Cataclysm Lab (1.0.2), less the Climate Lab, merged into the one
-        # Climate place in Essentials (UF21), plus Ruined home. Compendium: five from the audit;
+        # Climate place in Essentials (UF21), plus Ruined home and the Slope Detail Curve. Compendium: five from the audit;
         # UF20 merged World charts, World facts and the Physical dossier into
         # one essential World reference page, so the two held-back reference
         # sections left this list and the page itself is not held back.
-        ["tools", "More tools · 8", True],
+        ["tools", "More tools · 9", True],
         ["view", "More view controls · 1", True],
         ["codex", "More sections · 5", True],
     ])

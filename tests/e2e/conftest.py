@@ -280,7 +280,7 @@ class AtlasBrowserPage:
         "btn-erosion-lab", "btn-planet-advisor", "btn-nations", "btn-political-hierarchy",
         "btn-world-facts", "btn-coast-lab", "btn-cataclysm-lab", "btn-ruin-home", "btn-contagion-map", "btn-day-night", "btn-continents", "btn-regions",
         "btn-name-forge", "btn-trade-flows", "world-sketch-toggle", "btn-vector-editor",
-        "btn-flat-explore3d", "btn-ringworld-arch",
+        "btn-flat-explore3d", "btn-ringworld-arch", "btn-slope-detail",
     )
 
     def open_world_tool(self, selector: str):

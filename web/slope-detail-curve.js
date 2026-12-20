@@ -1,50 +1,67 @@
-(() => {
+/* The Slope Detail Curve (Tools › Closer maps › Slope detail), on a flat
+   world, a doughnut world or a single ringworld.
+
+   The author draws a curve of cell size against slope (a monotone PCHIP in
+   log2 of the cell, the server's world/continent_slope_detail.py
+   eval_pchip_log2) over the world's slope histogram, picks the finest cell,
+   the coast and river cells, and sees the disk, memory and time it costs.
+
+   * The world map: POST /api/worlds/<id>/world-slope-detail rebuilds the
+     whole world with finer cells where the ground is steep, on the coasts
+     and in carved canyons (world/world_slope_detail.py). It is a whole flat
+     rebuild, followed in the build window like any other; the version it
+     replaced is kept for Swap with previous until the world is rebuilt some
+     other way.
+   * A continent map: POST /api/worlds/<id>/continents/<n>/slope-detail adds
+     the same grain to that continent's finer tiles only.
+
+   Estimates and the swap are POST /api/worlds/<id>/world-slope-curve and
+   /continent-slope-curve; the profile is their GET. The panel is the map's
+   floating tool drawer like the Coast Lab, opened from its Tools button,
+   which flat-world-map.js shows only on a world the rebuild supports. */
+(function attachAtlasSlopeDetailCurve(root, factory) {
   'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasSlopeDetailCurve = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function slopeDetailCurveModule() {
+  'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
 
   const CURVE_MAX_DEG = 40;
-  const PAD = { left: 48, right: 14, top: 14, bottom: 26 };
+  const PAD = Object.freeze({ left: 52, right: 12, top: 10, bottom: 24 });
+  const SLOPE_KINDS = Object.freeze(['world_slope_detail', 'continent_slope_detail']);
 
-  function fmtBytes(bytes) {
-    const n = Number(bytes) || 0;
-    if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`;
-    if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`;
-    if (n >= 1024) return `${(n / 1024).toFixed(0)} KB`;
-    return `${Math.round(n)} B`;
+  function bytesText(bytes) {
+    const value = Number(bytes) || 0;
+    if (value >= 1024 ** 3) return `${localeNumber(value / 1024 ** 3, { maximumFractionDigits: 1 })} GB`;
+    if (value >= 1024 ** 2) return `${localeNumber(value / 1024 ** 2, { maximumFractionDigits: value >= 100 * 1024 ** 2 ? 0 : 1 })} MB`;
+    return `${localeNumber(value / 1024, { maximumFractionDigits: 0 })} KB`;
   }
 
-  function fmtCell(km) {
-    const v = Number(km) || 0;
-    if (v >= 1.0) return `${v.toFixed(v >= 10 ? 1 : 2).replace(/\.00$/, '')} km`;
-    return `${Math.round(v * 1000)} m`;
+  function cellText(km) {
+    const value = Number(km) || 0;
+    const Units = globalThis.AtlasUnits;
+    if (value >= 1) {
+      const digits = value >= 10 ? 1 : 2;
+      return Units ? Units.format('distance-km', value, { digits })
+        : `${localeNumber(value, { maximumFractionDigits: digits })} km`;
+    }
+    return Units ? Units.format('length-m', value * 1000, { digits: 0 })
+      : `${localeNumber(Math.round(value * 1000))} m`;
   }
 
-  function activeWorldId() {
-    return globalThis.AtlasHelpers?.appState?.()?.activeWorldId
-      || window.appState?.()?.activeWorldId
-      || window.state?.activeWorldId
-      || null;
+  function secondsText(seconds) {
+    const value = Math.max(1, Math.round(Number(seconds) || 0));
+    if (value < 90) return t('about {count} s', { count: value });
+    return t('about {count} min', { count: Math.round(value / 60) });
   }
 
-  function postHeaders() {
-    const token = document.querySelector('meta[name="atlas-session-token"]')?.content || '';
-    return token
-      ? { 'Content-Type': 'application/json', 'X-Atlas-Session': token }
-      : { 'Content-Type': 'application/json' };
-  }
-
-  function openContinentNumber() {
-    const cur = window.AtlasContinentMaps?.instance?.current?.();
-    if (cur && !cur.region && Number(cur.number) > 0) return Number(cur.number);
-    return null;
-  }
-
-  function isStudioVisible() {
-    if (document.documentElement.getAttribute('data-title-screen') === 'shown') return false;
-    const studio = document.getElementById('tab-studio');
-    return Boolean(studio && !studio.classList.contains('hidden') && !studio.hidden);
-  }
-
-  // Fritsch-Carlson monotone PCHIP spline evaluated in log2(std / cell).
+  // Fritsch-Carlson monotone PCHIP evaluated in log2(standard / cell), as the
+  // server's eval_pchip_log2 reads the same knots.
   function pchipSlopes(xs, ys) {
     const n = xs.length;
     const m = new Array(n).fill(0);
@@ -77,1083 +94,764 @@
 
   function evalPchipLog2(knots, slopeDeg, stdKm, minKm) {
     const sorted = [...knots].sort((a, b) => a[0] - b[0]);
+    if (!sorted.length) return 0;
     const xs = sorted.map(k => k[0]);
     const ys = sorted.map(k => Math.log2(Math.max(1e-6, stdKm) / Math.max(1e-6, k[1])));
     const maxOct = Math.log2(Math.max(1e-6, stdKm) / Math.max(1e-6, minKm));
-    if (slopeDeg <= xs[0]) return Math.min(maxOct, Math.max(0, ys[0]));
-    if (slopeDeg >= xs[xs.length - 1]) return Math.min(maxOct, Math.max(0, ys[ys.length - 1]));
+    const clamp = v => Math.min(maxOct, Math.max(0, v));
+    if (slopeDeg <= xs[0]) return clamp(ys[0]);
+    if (slopeDeg >= xs[xs.length - 1]) return clamp(ys[ys.length - 1]);
     const ms = pchipSlopes(xs, ys);
     let idx = 0;
     for (let i = 0; i < xs.length - 1; i++) {
       if (slopeDeg >= xs[i] && slopeDeg <= xs[i + 1]) { idx = i; break; }
     }
     const h = Math.max(1e-9, xs[idx + 1] - xs[idx]);
-    const t = (slopeDeg - xs[idx]) / h;
-    const t2 = t * t;
-    const t3 = t2 * t;
-    const val = (2 * t3 - 3 * t2 + 1) * ys[idx]
-      + (t3 - 2 * t2 + t) * h * ms[idx]
-      + (-2 * t3 + 3 * t2) * ys[idx + 1]
-      + (t3 - t2) * h * ms[idx + 1];
-    return Math.min(maxOct, Math.max(0, val));
+    const s = (slopeDeg - xs[idx]) / h;
+    const s2 = s * s;
+    const s3 = s2 * s;
+    return clamp((2 * s3 - 3 * s2 + 1) * ys[idx] + (s3 - 2 * s2 + s) * h * ms[idx]
+      + (-2 * s3 + 3 * s2) * ys[idx + 1] + (s3 - s2) * h * ms[idx + 1]);
   }
 
-  const state = {
-    worldId: null,
-    scope: 'world',
-    number: 1,
-    profile: null,
-    knots: [],
-    maxPer: 16,
-    shorelineEnabled: true,
-    shorelinePer: 8,
-    riversEnabled: true,
-    riversPer: 8,
-    keepExistingBase: false,
-    estimate: null,
-    dragIndex: -1,
-    hoverDeg: null,
-    hoverKm: null,
-    estTimer: 0,
-    jobId: null,
-    jobPoll: 0,
-  };
-
-  let card = null;
-  let canvas = null;
-  let ctx = null;
-  let toolButton = null;
-
-  function buildCard() {
-    if (card) return card;
-    card = document.createElement('section');
-    card.id = 'slope-detail-card';
-    card.hidden = true;
-    card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-label', 'Slope Detail Curve');
-    card.innerHTML = `
-      <header class="sdc-header" id="sdc-drag-handle">
-        <div class="sdc-title-group">
-          <span class="sdc-title">Slope Detail Curve</span>
-          <span class="sdc-badge">Ringworld</span>
-        </div>
-        <button type="button" class="sdc-close" id="sdc-close" title="Close (Esc)">×</button>
-      </header>
-      <div class="sdc-body">
-        <div class="sdc-row sdc-row-between">
-          <label class="sdc-field">
-            <span>Scope</span>
-            <select class="sdc-select" id="sdc-continent"></select>
-            <button type="button" class="sdc-btn sdc-btn-sm" id="sdc-open-map" title="Open this map">Open map</button>
-          </label>
-          <label class="sdc-field">
-            <span>Floor</span>
-            <select class="sdc-select" id="sdc-floor"></select>
-          </label>
-        </div>
-
-        <div class="sdc-hw-bar">
-          <span class="sdc-hw-text" id="sdc-hw-text">Detecting hardware…</span>
-          <button type="button" class="sdc-btn sdc-btn-sm" id="sdc-autofit">Auto-Fit</button>
-        </div>
-
-        <div class="sdc-row sdc-row-between">
-          <label class="sdc-field">
-            <span>Preset</span>
-            <select class="sdc-select" id="sdc-preset">
-              <option value="custom">Custom curve</option>
-              <option value="optimal">Hardware Optimal</option>
-              <option value="cliffs">Alpine Cliffs Only</option>
-              <option value="ucurve">Coasts + Peaks (U-Curve)</option>
-              <option value="uniform2k">Uniform ~2.2 km</option>
-            </select>
-          </label>
-          <label class="sdc-check" title="Keep already-built heavy 512x512 Fine/Finest tiles instead of pruning flat terrain">
-            <input type="checkbox" id="sdc-keep-base">
-            <span>Keep base tiles</span>
-          </label>
-        </div>
-
-        <div class="sdc-canvas-wrap">
-          <canvas id="sdc-canvas" width="398" height="214"></canvas>
-          <div class="sdc-canvas-hint">
-            <span>Click to add · Drag to shape · Right/dbl-click removes</span>
-            <span id="sdc-hover-readout">—</span>
-          </div>
-        </div>
-
-        <div class="sdc-row sdc-row-between">
-          <label class="sdc-check">
-            <input type="checkbox" id="sdc-shore-enabled" checked>
-            <span>Refine shoreline ribbon</span>
-          </label>
-          <label class="sdc-field">
-            <span>Target</span>
-            <select class="sdc-select" id="sdc-shore-per"></select>
-          </label>
-        </div>
-
-        <div class="sdc-row sdc-row-between">
-          <label class="sdc-check" title="Route rivers after terrain grain, dynamically promote canyon walls, and carve compound terraced gorges">
-            <input type="checkbox" id="sdc-river-enabled" checked>
-            <span id="sdc-river-label">Post-grain canyon &amp; river erosion</span>
-          </label>
-          <label class="sdc-field">
-            <span>Target</span>
-            <select class="sdc-select" id="sdc-river-per"></select>
-          </label>
-        </div>
-
-        <div class="sdc-preview">
-          <div class="sdc-stats">
-            <div class="sdc-stat">
-              <div class="sdc-stat-label">Disk Est.</div>
-              <div class="sdc-stat-val" id="sdc-stat-disk">—</div>
-            </div>
-            <div class="sdc-stat">
-              <div class="sdc-stat-label">Peak RAM</div>
-              <div class="sdc-stat-val" id="sdc-stat-ram">—</div>
-            </div>
-            <div class="sdc-stat">
-              <div class="sdc-stat-label">Build Time</div>
-              <div class="sdc-stat-val" id="sdc-stat-time">—</div>
-            </div>
-          </div>
-          <div class="sdc-tiers" id="sdc-tiers"></div>
-          <div class="sdc-warning" id="sdc-warning" hidden></div>
-        </div>
-
-        <div class="sdc-progress" id="sdc-progress" hidden>
-          <div class="sdc-progress-track"><div class="sdc-progress-fill" id="sdc-progress-fill"></div></div>
-          <div class="sdc-status" id="sdc-status">Preparing…</div>
-        </div>
-
-        <div class="sdc-actions">
-          <button type="button" class="sdc-btn" id="sdc-swap" disabled title="Instantly swap between the current build and the previous snapshot">Swap Previous</button>
-          <div class="sdc-row">
-            <button type="button" class="sdc-btn" id="sdc-cancel" hidden>Cancel</button>
-            <button type="button" class="sdc-btn sdc-btn-primary" id="sdc-run">Rebuild World Map</button>
-          </div>
-        </div>
-        <div class="sdc-note" id="sdc-note">Regeneration builds on an out-of-tree copy and swaps atomically so you can always revert in one click.</div>
-      </div>
-    `;
-    document.body.appendChild(card);
-
-    canvas = card.querySelector('#sdc-canvas');
-    ctx = canvas.getContext('2d');
-    wireCardEvents();
-    wireDrag();
-    return card;
-  }
-
-  function wireDrag() {
-    const handle = card.querySelector('#sdc-drag-handle');
-    let startX = 0, startY = 0, origLeft = 0, origTop = 0, dragging = false;
-    handle.addEventListener('pointerdown', e => {
-      if (e.target.closest('button')) return;
-      dragging = true;
-      const r = card.getBoundingClientRect();
-      startX = e.clientX;
-      startY = e.clientY;
-      origLeft = r.left;
-      origTop = r.top;
-      card.style.right = 'auto';
-      card.style.left = `${origLeft}px`;
-      card.style.top = `${origTop}px`;
-      handle.setPointerCapture?.(e.pointerId);
-    });
-    handle.addEventListener('pointermove', e => {
-      if (!dragging) return;
-      const left = Math.max(8, Math.min(window.innerWidth - 120, origLeft + e.clientX - startX));
-      const top = Math.max(8, Math.min(window.innerHeight - 60, origTop + e.clientY - startY));
-      card.style.left = `${left}px`;
-      card.style.top = `${top}px`;
-    });
-    const end = () => { dragging = false; };
-    handle.addEventListener('pointerup', end);
-    handle.addEventListener('pointercancel', end);
-  }
-
-  function canvasDims() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const cssW = 398;
-    const cssH = 214;
-    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-      canvas.width = Math.round(cssW * dpr);
-      canvas.height = Math.round(cssH * dpr);
-      canvas.style.width = `${cssW}px`;
-      canvas.style.height = `${cssH}px`;
-    }
-    return { w: cssW, h: cssH, dpr };
-  }
-
-  function plotRect(w, h) {
-    return { x: PAD.left, y: PAD.top, w: w - PAD.left - PAD.right, h: h - PAD.top - PAD.bottom };
-  }
-
-  function toPlot(deg, cellKm, rect, stdKm, minKm) {
-    const maxOct = Math.max(1, Math.log2(stdKm / minKm));
-    const oct = Math.min(maxOct, Math.max(0, Math.log2(stdKm / Math.max(1e-6, cellKm))));
-    const px = rect.x + (Math.min(CURVE_MAX_DEG, Math.max(0, deg)) / CURVE_MAX_DEG) * rect.w;
-    // Higher resolution (larger oct) at bottom of Y axis so pulling down = sharper cells.
-    const py = rect.y + (oct / maxOct) * rect.h;
-    return { px, py };
-  }
-
-  function fromPlot(px, py, rect, stdKm, minKm) {
-    const maxOct = Math.max(1, Math.log2(stdKm / minKm));
-    const deg = Math.min(CURVE_MAX_DEG, Math.max(0, ((px - rect.x) / rect.w) * CURVE_MAX_DEG));
-    const oct = Math.min(maxOct, Math.max(0, ((py - rect.y) / rect.h) * maxOct));
-    const cellKm = stdKm / (2 ** oct);
-    return { deg, cellKm };
-  }
-
-  function drawGraph() {
-    if (!ctx || !state.profile) return;
-    const { w, h, dpr } = canvasDims();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-
-    const rect = plotRect(w, h);
-    const stdKm = Number(state.profile.std_cell_km) || 8.8;
-    const minKm = stdKm / state.maxPer;
-    const maxOct = Math.max(1, Math.round(Math.log2(state.maxPer)));
-
-    // Background grid.
-    ctx.fillStyle = '#0d1118';
-    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-
-    // Horizontal dyadic rungs.
-    ctx.font = '10px system-ui, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    for (let k = 0; k <= maxOct; k++) {
-      const y = rect.y + (k / maxOct) * rect.h;
-      ctx.strokeStyle = k === 0 || k === maxOct ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.08)';
-      ctx.setLineDash(k === 0 || k === maxOct ? [] : [3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(rect.x, y);
-      ctx.lineTo(rect.x + rect.w, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#9aa6ba';
-      ctx.fillText(fmtCell(stdKm / (2 ** k)), rect.x - 6, y);
-    }
-
-    // Vertical slope gridlines.
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    for (const deg of [0, 5, 10, 15, 20, 30, 40]) {
-      const x = rect.x + (deg / CURVE_MAX_DEG) * rect.w;
-      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
-      ctx.beginPath();
-      ctx.moveTo(x, rect.y);
-      ctx.lineTo(x, rect.y + rect.h);
-      ctx.stroke();
-      ctx.fillStyle = '#8b97ab';
-      ctx.fillText(`${deg}°`, x, rect.y + rect.h + 5);
-    }
-
-    // Slope histogram backdrop (log-scaled projected envelope).
-    const hist = state.profile.histogram?.projected || state.profile.histogram?.bins || [];
-    const stepDeg = Number(state.profile.histogram?.step_deg) || 0.5;
-    if (hist.length) {
-      let maxLog = 1;
-      for (const v of hist) maxLog = Math.max(maxLog, Math.log10(1 + Math.max(0, v)));
-      ctx.fillStyle = 'rgba(104, 168, 255, 0.20)';
-      ctx.beginPath();
-      ctx.moveTo(rect.x, rect.y + rect.h);
-      for (let i = 0; i < hist.length; i++) {
-        const deg = i * stepDeg;
-        if (deg > CURVE_MAX_DEG) break;
-        const x = rect.x + (deg / CURVE_MAX_DEG) * rect.w;
-        const frac = Math.log10(1 + Math.max(0, hist[i])) / maxLog;
-        const y = rect.y + rect.h - frac * rect.h * 0.85;
-        ctx.lineTo(x, y);
-      }
-      ctx.lineTo(rect.x + rect.w, rect.y + rect.h);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Shoreline ribbon guide line.
-    if (state.shorelineEnabled) {
-      const sy = toPlot(0, stdKm / state.shorelinePer, rect, stdKm, minKm).py;
-      ctx.strokeStyle = 'rgba(86, 214, 214, 0.45)';
-      ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      ctx.moveTo(rect.x, sy);
-      ctx.lineTo(rect.x + rect.w, sy);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    // Shaded area under curve (higher resolution zone).
-    const samples = 140;
-    ctx.beginPath();
-    for (let i = 0; i <= samples; i++) {
-      const deg = (i / samples) * CURVE_MAX_DEG;
-      const oct = evalPchipLog2(state.knots, deg, stdKm, minKm);
-      const x = rect.x + (deg / CURVE_MAX_DEG) * rect.w;
-      const y = rect.y + (oct / maxOct) * rect.h;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = '#ffd666';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    ctx.lineTo(rect.x + rect.w, rect.y);
-    ctx.lineTo(rect.x, rect.y);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(255, 214, 102, 0.08)';
-    ctx.fill();
-
-    // Knots.
-    state.knots.forEach((k, idx) => {
-      const { px, py } = toPlot(k[0], k[1], rect, stdKm, minKm);
-      ctx.beginPath();
-      ctx.arc(px, py, idx === state.dragIndex ? 6.5 : 5, 0, Math.PI * 2);
-      ctx.fillStyle = idx === state.dragIndex ? '#fff2be' : '#ffd666';
-      ctx.fill();
-      ctx.strokeStyle = '#141820';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    });
-  }
-
-  function findKnotNear(px, py) {
-    if (!state.profile) return -1;
-    const { w, h } = canvasDims();
-    const rect = plotRect(w, h);
-    const stdKm = Number(state.profile.std_cell_km) || 8.8;
-    const minKm = stdKm / state.maxPer;
-    let best = -1, bestD = 12;
-    state.knots.forEach((k, i) => {
-      const p = toPlot(k[0], k[1], rect, stdKm, minKm);
-      const d = Math.hypot(p.px - px, p.py - py);
-      if (d < bestD) { bestD = d; best = i; }
-    });
-    return best;
-  }
-
-  function canvasPoint(e) {
-    const r = canvas.getBoundingClientRect();
-    return { px: e.clientX - r.left, py: e.clientY - r.top };
-  }
-
-  function scheduleEstimate() {
-    drawGraph();
-    clearTimeout(state.estTimer);
-    state.estTimer = setTimeout(() => fetchEstimate('estimate'), 130);
-  }
-
-  async function fetchEstimate(action = 'estimate') {
-    if (!state.worldId || !state.profile) return;
-    const isWorld = state.scope === 'world';
-    const endpoint = isWorld
-      ? `/api/worlds/${encodeURIComponent(state.worldId)}/world-slope-curve`
-      : `/api/worlds/${encodeURIComponent(state.worldId)}/continent-slope-curve`;
-    const payload = {
-      action,
-      knots: state.knots,
-      max_per: state.maxPer,
-      shoreline_enabled: state.shorelineEnabled,
-      shoreline_per: state.shorelinePer,
-      rivers_enabled: state.riversEnabled,
-      rivers_per: state.riversPer,
-      keep_existing_base: isWorld ? false : state.keepExistingBase,
-    };
-    if (!isWorld) payload.number = state.number;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: postHeaders(),
-      body: JSON.stringify(payload),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setStatus(body.error || 'Could not compute estimate.');
-      return;
-    }
-    if (body.curve) {
-      state.knots = body.curve.knots;
-      state.maxPer = body.curve.max_per;
-      drawGraph();
-    }
-    if (body.estimate) {
-      state.estimate = body.estimate;
-      renderEstimate();
-    }
-  }
-
-  function renderEstimate() {
-    const est = state.estimate;
-    if (!est) return;
-    const diskEl = card.querySelector('#sdc-stat-disk');
-    const ramEl = card.querySelector('#sdc-stat-ram');
-    const timeEl = card.querySelector('#sdc-stat-time');
-    const tiersEl = card.querySelector('#sdc-tiers');
-    const warnEl = card.querySelector('#sdc-warning');
-    const runBtn = card.querySelector('#sdc-run');
-
-    const curStr = fmtBytes(est.current_bytes);
-    const nextStr = fmtBytes(est.estimated_bytes);
-    const pct = est.current_bytes > 0
-      ? Math.round((est.estimated_bytes - est.current_bytes) / est.current_bytes * 100)
-      : null;
-    diskEl.textContent = pct !== null ? `${nextStr} (${pct > 0 ? '+' : ''}${pct}%)` : nextStr;
-    diskEl.title = `Current: ${curStr} → Estimated: ${nextStr}`;
-    diskEl.className = 'sdc-stat-val ' + (!est.fits_budget ? 'is-bad' : (pct !== null && pct < 0 ? 'is-save' : ''));
-
-    ramEl.textContent = fmtBytes(est.peak_ram_bytes);
-    ramEl.className = 'sdc-stat-val ' + (!est.fits_memory ? 'is-bad' : '');
-
-    timeEl.textContent = `~${Number(est.estimated_seconds || 0).toFixed(1)} s`;
-    timeEl.className = 'sdc-stat-val ' + (est.estimated_seconds > 30 ? 'is-warn' : '');
-
-    const parts = (est.tiers || [])
-      .filter(t => t.patches > 0)
-      .map(t => `${fmtCell(t.cell_km)}: ${t.patches}p (${fmtBytes(t.bytes)})`);
-    tiersEl.textContent = parts.length
-      ? `${est.total_patches} sparse 64×64 patches — ${parts.join(' · ')}`
-      : '0 finer patches — entire continent stays at Standard resolution.';
-
-    if (!est.fits_memory) {
-      warnEl.hidden = false;
-      warnEl.className = 'sdc-warning is-bad';
-      warnEl.textContent = 'Exceeds available RAM. Raise the curve on gentle slopes or pick a coarser floor.';
-      runBtn.disabled = true;
-    } else if (!est.fits_budget) {
-      warnEl.hidden = false;
-      warnEl.className = 'sdc-warning is-bad';
-      warnEl.textContent = `Exceeds continent disk budget (${fmtBytes(est.budget_bytes)}). Raise budget or prune flat terrain.`;
-      runBtn.disabled = true;
-    } else if (est.estimated_seconds > 45) {
-      warnEl.hidden = false;
-      warnEl.className = 'sdc-warning';
-      warnEl.textContent = 'Large manual override curve — build may take over 45 seconds.';
-      runBtn.disabled = Boolean(state.jobId);
-    } else {
-      warnEl.hidden = true;
-      runBtn.disabled = Boolean(state.jobId);
-    }
-
-    syncSwapButton(est.previous);
-  }
-
-  function syncSwapButton(prev) {
-    const btn = card.querySelector('#sdc-swap');
-    const p = prev || state.profile?.previous;
-    if (p && p.exists) {
-      btn.disabled = Boolean(state.jobId);
-      const sz = fmtBytes(p.disk_bytes);
-      const cell = p.finest_cell_km ? ` · ${fmtCell(p.finest_cell_km)}` : '';
-      btn.textContent = `Swap Previous (${sz}${cell})`;
-    } else {
-      btn.disabled = true;
-      btn.textContent = 'Swap Previous';
-    }
-  }
-
-  function setStatus(text) {
-    const el = card.querySelector('#sdc-status');
-    if (el) el.textContent = text;
-  }
-
-  function applyPreset(name) {
-    if (!state.profile) return;
-    const stdKm = Number(state.profile.std_cell_km) || 8.8;
-    const minKm = stdKm / state.maxPer;
-    if (name === 'optimal') {
-      fetchEstimate('auto_fit');
-      return;
-    }
+  /* The ready-made curves, as knots for a standard cell and the finest. */
+  function presetKnots(name, stdKm, minKm) {
+    const at = share => Math.max(minKm, stdKm / share);
     if (name === 'cliffs') {
-      state.knots = [
-        [0, stdKm],
-        [4.5, stdKm],
-        [7.5, Math.max(minKm, stdKm / 4)],
-        [13, Math.max(minKm, stdKm / 8)],
-        [24, minKm],
-        [CURVE_MAX_DEG, minKm],
-      ];
-    } else if (name === 'ucurve') {
-      state.knots = [
-        [0, Math.max(minKm, stdKm / 8)],
-        [1.2, stdKm],
-        [5.0, stdKm],
-        [9.0, Math.max(minKm, stdKm / 8)],
-        [18, minKm],
-        [CURVE_MAX_DEG, minKm],
-      ];
-    } else if (name === 'uniform2k') {
-      const target = Math.max(minKm, stdKm / 4);
-      state.knots = [[0, target], [CURVE_MAX_DEG, target]];
+      return [[0, stdKm], [4.5, stdKm], [7.5, at(4)], [13, at(8)], [24, minKm], [CURVE_MAX_DEG, minKm]];
     }
-    scheduleEstimate();
+    if (name === 'ucurve') {
+      return [[0, at(8)], [1.2, stdKm], [5, stdKm], [9, at(8)], [18, minKm], [CURVE_MAX_DEG, minKm]];
+    }
+    if (name === 'uniform') return [[0, at(4)], [CURVE_MAX_DEG, at(4)]];
+    return null;
   }
 
-  function wireCardEvents() {
-    card.querySelector('#sdc-close').addEventListener('click', () => { card.hidden = true; });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && card && !card.hidden) card.hidden = true;
-    });
+  function create(doc, win) {
+    const el = id => doc.getElementById(id);
+    const state = {
+      world: null,
+      scope: 'world',
+      number: 0,
+      profile: null,
+      knots: [],
+      maxPer: 16,
+      shorelineEnabled: true,
+      shorelinePer: 8,
+      riversEnabled: true,
+      riversPer: 8,
+      keepExistingBase: false,
+      estimate: null,
+      dragIndex: -1,
+      estimateTimer: 0,
+      version: 0,
+      running: false,
+    };
+    let initialized = false;
 
-    card.querySelector('#sdc-continent').addEventListener('change', e => {
-      const val = String(e.target.value || 'world');
-      if (val === 'world') {
-        state.scope = 'world';
-      } else {
-        state.scope = 'continent';
-        state.number = Number(val) || 1;
+    function postJson(url, body) {
+      const token = doc.querySelector('meta[name="atlas-session-token"]')?.content || '';
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['X-Atlas-Session'] = token;
+      return win.fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    }
+
+    async function readJson(response) {
+      return response.json().catch(() => ({}));
+    }
+
+    function errorText(body, fallback) {
+      const said = body?.i18n?.error;
+      return (said && globalThis.AtlasInterfaceLanguage?.say?.(said, body.error)) || body?.error || fallback;
+    }
+
+    function setStatus(text) {
+      const node = el('slope-detail-status');
+      if (node) node.textContent = text || '';
+    }
+
+    function base() {
+      return `/api/worlds/${encodeURIComponent(state.world)}`;
+    }
+
+    function isWorld() {
+      return state.scope === 'world';
+    }
+
+    function openContinent() {
+      const current = win.AtlasContinentMaps?.instance?.current?.();
+      return current && !current.region && Number(current.number) > 0 ? Number(current.number) : 0;
+    }
+
+    /* ---- the graph ------------------------------------------------- */
+
+    function canvasSize() {
+      const canvas = el('slope-detail-canvas');
+      const cssW = Math.max(200, Math.round(canvas.clientWidth || 360));
+      const cssH = Math.round(cssW * 0.52);
+      const dpr = Math.min(2, win.devicePixelRatio || 1);
+      if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+        canvas.style.height = `${cssH}px`;
       }
-      syncScopeControls();
-      loadProfile();
-    });
+      return { w: cssW, h: cssH, dpr };
+    }
 
-    card.querySelector('#sdc-open-map').addEventListener('click', async () => {
-      if (state.scope === 'world') {
-        try {
-          window.AtlasContinentMaps?.instance?.close?.();
-        } catch (_e) {}
-      } else if (state.number) {
-        try {
-          await window.AtlasContinentMaps?.instance?.openContinent?.(state.number);
-        } catch (_e) {}
-      }
-      syncOpenMapButton();
-    });
+    function plotRect(w, h) {
+      return { x: PAD.left, y: PAD.top, w: w - PAD.left - PAD.right, h: h - PAD.top - PAD.bottom };
+    }
 
-    card.querySelector('#sdc-floor').addEventListener('change', e => {
-      const newPer = Number(e.target.value) || state.profile?.hardware?.auto_max_per || 16;
-      state.maxPer = newPer;
-      const stdKm = Number(state.profile?.std_cell_km) || 8.8;
-      const minKm = stdKm / newPer;
-      state.knots = state.knots.map(([d, km]) => [d, Math.max(minKm, Math.min(stdKm, km))]);
-      scheduleEstimate();
-    });
+    function stdKm() {
+      return Number(state.profile?.std_cell_km) || 8.8;
+    }
 
-    card.querySelector('#sdc-autofit').addEventListener('click', () => {
-      card.querySelector('#sdc-preset').value = 'optimal';
-      fetchEstimate('auto_fit');
-    });
+    function toPlot(deg, cellKm, rect) {
+      const minKm = stdKm() / state.maxPer;
+      const maxOct = Math.max(1, Math.log2(stdKm() / minKm));
+      const oct = Math.min(maxOct, Math.max(0, Math.log2(stdKm() / Math.max(1e-6, cellKm))));
+      return {
+        px: rect.x + (Math.min(CURVE_MAX_DEG, Math.max(0, deg)) / CURVE_MAX_DEG) * rect.w,
+        // Finer cells lower down: pulling a point down asks for more detail.
+        py: rect.y + (oct / maxOct) * rect.h,
+      };
+    }
 
-    card.querySelector('#sdc-preset').addEventListener('change', e => {
-      if (e.target.value !== 'custom') applyPreset(e.target.value);
-    });
+    function fromPlot(px, py, rect) {
+      const minKm = stdKm() / state.maxPer;
+      const maxOct = Math.max(1, Math.log2(stdKm() / minKm));
+      const deg = Math.min(CURVE_MAX_DEG, Math.max(0, ((px - rect.x) / rect.w) * CURVE_MAX_DEG));
+      const oct = Math.min(maxOct, Math.max(0, ((py - rect.y) / rect.h) * maxOct));
+      return { deg, cellKm: stdKm() / (2 ** oct) };
+    }
 
-    card.querySelector('#sdc-keep-base').addEventListener('change', e => {
-      state.keepExistingBase = Boolean(e.target.checked);
-      scheduleEstimate();
-    });
-
-    card.querySelector('#sdc-shore-enabled').addEventListener('change', e => {
-      state.shorelineEnabled = Boolean(e.target.checked);
-      card.querySelector('#sdc-shore-per').disabled = !state.shorelineEnabled;
-      scheduleEstimate();
-    });
-
-    card.querySelector('#sdc-shore-per').addEventListener('change', e => {
-      state.shorelinePer = Number(e.target.value) || 8;
-      scheduleEstimate();
-    });
-
-    card.querySelector('#sdc-river-enabled').addEventListener('change', e => {
-      state.riversEnabled = Boolean(e.target.checked);
-      card.querySelector('#sdc-river-per').disabled = !state.riversEnabled;
-      scheduleEstimate();
-    });
-
-    card.querySelector('#sdc-river-per').addEventListener('change', e => {
-      state.riversPer = Number(e.target.value) || 8;
-      scheduleEstimate();
-    });
-
-    card.querySelector('#sdc-run').addEventListener('click', startRegenerate);
-    card.querySelector('#sdc-cancel').addEventListener('click', cancelJob);
-    card.querySelector('#sdc-swap').addEventListener('click', swapPrevious);
-
-    // Canvas knot interaction.
-    canvas.addEventListener('pointerdown', e => {
-      if (!state.profile || e.button === 2) return;
-      const { px, py } = canvasPoint(e);
-      const { w, h } = canvasDims();
+    function draw() {
+      const canvas = el('slope-detail-canvas');
+      const ctx = canvas?.getContext?.('2d');
+      if (!ctx || !state.profile) return;
+      const { w, h, dpr } = canvasSize();
+      const css = win.getComputedStyle(canvas);
+      const colour = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+      const ink = colour('--dock-ink', 'currentColor');
+      const quiet = colour('--dock-ink-2', ink);
+      const line = colour('--dock-line', quiet);
+      const accent = colour('--dock-accent-hi', ink);
+      const water = colour('--info', quiet);
+      const font = `${colour('--text-2xs', '10px')} ${colour('--sans', 'sans-serif')}`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
       const rect = plotRect(w, h);
-      const stdKm = Number(state.profile.std_cell_km) || 8.8;
-      const minKm = stdKm / state.maxPer;
-      const hit = findKnotNear(px, py);
+      const minKm = stdKm() / state.maxPer;
+      const maxOct = Math.max(1, Math.round(Math.log2(state.maxPer)));
+
+      ctx.font = font;
+      ctx.lineWidth = 1;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let k = 0; k <= maxOct; k++) {
+        const y = rect.y + (k / maxOct) * rect.h;
+        ctx.strokeStyle = line;
+        ctx.setLineDash(k === 0 || k === maxOct ? [] : [3, 3]);
+        ctx.beginPath(); ctx.moveTo(rect.x, y); ctx.lineTo(rect.x + rect.w, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = quiet;
+        ctx.fillText(cellText(stdKm() / (2 ** k)), rect.x - 6, y);
+      }
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (const deg of [0, 5, 10, 15, 20, 30, 40]) {
+        const x = rect.x + (deg / CURVE_MAX_DEG) * rect.w;
+        ctx.strokeStyle = line;
+        ctx.beginPath(); ctx.moveTo(x, rect.y); ctx.lineTo(x, rect.y + rect.h); ctx.stroke();
+        ctx.fillStyle = quiet;
+        ctx.fillText(`${deg}°`, x, rect.y + rect.h + 5);
+      }
+
+      // How much of the land has each slope, on a log scale behind the curve.
+      const hist = state.profile.histogram?.projected || state.profile.histogram?.bins || [];
+      const step = Number(state.profile.histogram?.step_deg) || 0.5;
+      if (hist.length) {
+        let top = 1;
+        for (const v of hist) top = Math.max(top, Math.log10(1 + Math.max(0, v)));
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = water;
+        ctx.beginPath();
+        ctx.moveTo(rect.x, rect.y + rect.h);
+        for (let i = 0; i < hist.length && i * step <= CURVE_MAX_DEG; i++) {
+          const x = rect.x + (i * step / CURVE_MAX_DEG) * rect.w;
+          ctx.lineTo(x, rect.y + rect.h - (Math.log10(1 + Math.max(0, hist[i])) / top) * rect.h * 0.85);
+        }
+        ctx.lineTo(rect.x + rect.w, rect.y + rect.h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      if (state.shorelineEnabled) {
+        const y = toPlot(0, stdKm() / state.shorelinePer, rect).py;
+        ctx.strokeStyle = water;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(rect.x, y); ctx.lineTo(rect.x + rect.w, y); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.beginPath();
+      for (let i = 0; i <= 140; i++) {
+        const deg = (i / 140) * CURVE_MAX_DEG;
+        const oct = evalPchipLog2(state.knots, deg, stdKm(), minKm);
+        const x = rect.x + (deg / CURVE_MAX_DEG) * rect.w;
+        const y = rect.y + (oct / maxOct) * rect.h;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      state.knots.forEach((knot, index) => {
+        const { px, py } = toPlot(knot[0], knot[1], rect);
+        ctx.beginPath();
+        ctx.arc(px, py, index === state.dragIndex ? 6 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = accent;
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+    }
+
+    function knotNear(px, py) {
+      const { w, h } = canvasSize();
+      const rect = plotRect(w, h);
+      let best = -1;
+      let bestDistance = 12;
+      state.knots.forEach((knot, index) => {
+        const p = toPlot(knot[0], knot[1], rect);
+        const distance = Math.hypot(p.px - px, p.py - py);
+        if (distance < bestDistance) { bestDistance = distance; best = index; }
+      });
+      return best;
+    }
+
+    function pointIn(event) {
+      const box = el('slope-detail-canvas').getBoundingClientRect();
+      return { px: event.clientX - box.left, py: event.clientY - box.top };
+    }
+
+    function curveEdited() {
+      const preset = el('slope-detail-preset');
+      if (preset) preset.value = 'custom';
+      scheduleEstimate();
+    }
+
+    function onPointerDown(event) {
+      if (!state.profile || event.button === 2) return;
+      const { px, py } = pointIn(event);
+      const hit = knotNear(px, py);
       if (hit >= 0) {
         state.dragIndex = hit;
       } else {
-        const pt = fromPlot(px, py, rect, stdKm, minKm);
-        state.knots.push([Math.round(pt.deg * 2) / 2, pt.cellKm]);
+        const { w, h } = canvasSize();
+        const point = fromPlot(px, py, plotRect(w, h));
+        const deg = Math.round(point.deg * 2) / 2;
+        state.knots.push([deg, point.cellKm]);
         state.knots.sort((a, b) => a[0] - b[0]);
-        state.dragIndex = state.knots.findIndex(k => Math.abs(k[0] - Math.round(pt.deg * 2) / 2) < 0.01);
-        card.querySelector('#sdc-preset').value = 'custom';
-        scheduleEstimate();
+        state.dragIndex = state.knots.findIndex(k => Math.abs(k[0] - deg) < 0.01);
+        curveEdited();
       }
-      canvas.setPointerCapture?.(e.pointerId);
-      drawGraph();
-    });
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      draw();
+    }
 
-    canvas.addEventListener('pointermove', e => {
+    function onPointerMove(event) {
       if (!state.profile) return;
-      const { px, py } = canvasPoint(e);
-      const { w, h } = canvasDims();
-      const rect = plotRect(w, h);
-      const stdKm = Number(state.profile.std_cell_km) || 8.8;
-      const minKm = stdKm / state.maxPer;
-      const pt = fromPlot(px, py, rect, stdKm, minKm);
-      const readout = card.querySelector('#sdc-hover-readout');
-      if (readout) readout.textContent = `${pt.deg.toFixed(1)}° · ${fmtCell(pt.cellKm)}`;
-      if (state.dragIndex < 0) return;
-      const idx = state.dragIndex;
-      let deg = pt.deg;
-      if (idx === 0) deg = 0;
-      else if (idx === state.knots.length - 1) deg = CURVE_MAX_DEG;
-      else {
-        const lo = state.knots[idx - 1][0] + 0.5;
-        const hi = state.knots[idx + 1][0] - 0.5;
-        deg = Math.min(hi, Math.max(lo, deg));
+      const { px, py } = pointIn(event);
+      const { w, h } = canvasSize();
+      const point = fromPlot(px, py, plotRect(w, h));
+      const readout = el('slope-detail-readout');
+      if (readout) {
+        readout.textContent = t('{slope}° slope: {cell} cells', {
+          slope: localeNumber(point.deg, { maximumFractionDigits: 1 }), cell: cellText(point.cellKm) });
       }
-      state.knots[idx] = [Number(deg.toFixed(2)), Number(pt.cellKm.toFixed(5))];
-      card.querySelector('#sdc-preset').value = 'custom';
-      scheduleEstimate();
-    });
+      if (state.dragIndex < 0) return;
+      const index = state.dragIndex;
+      let deg = point.deg;
+      if (index === 0) deg = 0;
+      else if (index === state.knots.length - 1) deg = CURVE_MAX_DEG;
+      else deg = Math.min(state.knots[index + 1][0] - 0.5, Math.max(state.knots[index - 1][0] + 0.5, deg));
+      state.knots[index] = [Number(deg.toFixed(2)), Number(point.cellKm.toFixed(5))];
+      curveEdited();
+    }
 
-    const endDrag = () => { state.dragIndex = -1; drawGraph(); };
-    canvas.addEventListener('pointerup', endDrag);
-    canvas.addEventListener('pointercancel', endDrag);
-
-    const removeAt = e => {
-      e.preventDefault();
-      const { px, py } = canvasPoint(e);
-      const hit = findKnotNear(px, py);
+    function onRemove(event) {
+      event.preventDefault();
+      const { px, py } = pointIn(event);
+      const hit = knotNear(px, py);
       if (hit > 0 && hit < state.knots.length - 1) {
         state.knots.splice(hit, 1);
-        card.querySelector('#sdc-preset').value = 'custom';
-        scheduleEstimate();
+        curveEdited();
       }
-    };
-    canvas.addEventListener('contextmenu', removeAt);
-    canvas.addEventListener('dblclick', removeAt);
-  }
-
-  async function loadContinentsList() {
-    const sel = card.querySelector('#sdc-continent');
-    sel.innerHTML = '';
-    const worldOpt = document.createElement('option');
-    worldOpt.value = 'world';
-    worldOpt.textContent = 'Whole Ringworld (World Map)';
-    sel.appendChild(worldOpt);
-    const wid = state.worldId;
-    if (!wid) return;
-    try {
-      const res = await fetch(`/api/worlds/${encodeURIComponent(wid)}/continents`);
-      const body = res.ok ? await res.json() : {};
-      const rows = (body.continents || []).filter(c => ['generated', 'partial', 'out_of_date'].includes(c.status));
-      if (rows.length && !rows.some(r => Number(r.number) === state.number)) {
-        state.number = Number(rows[0].number);
-      }
-      for (const c of rows) {
-        const opt = document.createElement('option');
-        opt.value = String(c.number);
-        opt.textContent = c.name ? `${c.name} (#${c.number})` : `Continent #${c.number}`;
-        sel.appendChild(opt);
-      }
-    } catch (_err) {
-      // World Map option remains available.
-    }
-    sel.value = state.scope === 'world' ? 'world' : String(state.number);
-  }
-
-  function syncScopeControls() {
-    if (!card) return;
-    const isWorld = state.scope === 'world';
-    const keepWrap = card.querySelector('#sdc-keep-base')?.closest('.sdc-check');
-    if (keepWrap) keepWrap.hidden = isWorld;
-    const rivLabel = card.querySelector('#sdc-river-label');
-    if (rivLabel) rivLabel.textContent = isWorld ? 'Post-grain canyon & river erosion' : 'Refine river corridors';
-    const runBtn = card.querySelector('#sdc-run');
-    if (runBtn) runBtn.textContent = isWorld ? 'Rebuild World Map' : 'Regenerate Detail';
-    const noteEl = card.querySelector('#sdc-note');
-    if (noteEl) {
-      noteEl.textContent = isWorld
-        ? 'Rebuilds the World Map (terrain grain -> river splines -> canyon erosion -> climate & peoples) into out-of-tree staging and swaps atomically so you can revert in one click.'
-        : 'Regeneration builds on an out-of-tree copy and swaps atomically so you can always revert in one click.';
-    }
-    syncOpenMapButton();
-  }
-
-  async function loadProfile() {
-    if (!state.worldId) return;
-    const isWorld = state.scope === 'world';
-    card.querySelector('#sdc-hw-text').textContent = isWorld ? 'Measuring World Map & hardware…' : 'Measuring continent & hardware…';
-    const url = isWorld
-      ? `/api/worlds/${encodeURIComponent(state.worldId)}/world-slope-curve`
-      : `/api/worlds/${encodeURIComponent(state.worldId)}/continent-slope-curve?number=${encodeURIComponent(state.number)}`;
-    const res = await fetch(url);
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      card.querySelector('#sdc-hw-text').textContent = body.error || 'Slope Detail Curve is unavailable for this world.';
-      card.querySelector('#sdc-run').disabled = true;
-      return;
-    }
-    state.profile = body;
-    const hw = body.hardware;
-    const autoKm = fmtCell(hw.auto_min_cell_km || (body.std_cell_km / hw.auto_max_per));
-    card.querySelector('#sdc-hw-text').innerHTML =
-      `<strong>${hw.cores}</strong> cores · <strong>${(hw.avail_ram_bytes / 1024 ** 3).toFixed(1)} GB</strong> free → Auto floor: <strong>${autoKm}</strong>`;
-
-    const floorSel = card.querySelector('#sdc-floor');
-    floorSel.innerHTML = '';
-    for (const c of hw.override_choices || []) {
-      const opt = document.createElement('option');
-      opt.value = String(c.per);
-      const tag = c.is_auto ? ' (Auto)' : (c.is_override ? ' (Override)' : '');
-      opt.textContent = `${fmtCell(c.cell_km)}${tag}`;
-      floorSel.appendChild(opt);
     }
 
-    const shoreSel = card.querySelector('#sdc-shore-per');
-    shoreSel.innerHTML = '';
-    for (const c of body.shoreline_choices || []) {
-      const opt = document.createElement('option');
-      opt.value = String(c.per);
-      opt.textContent = fmtCell(c.cell_km);
-      shoreSel.appendChild(opt);
-    }
+    /* ---- the server ------------------------------------------------ */
 
-    const riverSel = card.querySelector('#sdc-river-per');
-    riverSel.innerHTML = '';
-    for (const c of body.river_choices || body.shoreline_choices || []) {
-      const opt = document.createElement('option');
-      opt.value = String(c.per);
-      opt.textContent = fmtCell(c.cell_km);
-      riverSel.appendChild(opt);
-    }
-
-    const curve = body.curve || {};
-    state.maxPer = Number(curve.max_per) || hw.auto_max_per;
-    state.knots = (curve.knots || []).map(([d, km]) => [Number(d), Number(km)]);
-    if (state.knots.length && state.knots[state.knots.length - 1][0] < CURVE_MAX_DEG) {
-      state.knots.push([CURVE_MAX_DEG, state.knots[state.knots.length - 1][1]]);
-    }
-    state.shorelineEnabled = curve.shoreline_enabled !== false;
-    state.shorelinePer = Number(curve.shoreline_per) || 8;
-    state.riversEnabled = curve.rivers_enabled !== false;
-    state.riversPer = Number(curve.rivers_per) || 8;
-    state.keepExistingBase = Boolean(curve.keep_existing_base);
-
-    floorSel.value = String(state.maxPer);
-    shoreSel.value = String(state.shorelinePer);
-    shoreSel.disabled = !state.shorelineEnabled;
-    card.querySelector('#sdc-shore-enabled').checked = state.shorelineEnabled;
-    riverSel.value = String(state.riversPer);
-    riverSel.disabled = !state.riversEnabled;
-    card.querySelector('#sdc-river-enabled').checked = state.riversEnabled;
-    card.querySelector('#sdc-keep-base').checked = state.keepExistingBase;
-
-    state.estimate = body.estimate;
-    drawGraph();
-    renderEstimate();
-  }
-
-  function syncOpenMapButton() {
-    const btn = card?.querySelector('#sdc-open-map');
-    if (!btn) return;
-    if (state.scope === 'world') {
-      const inSubmap = Boolean(openContinentNumber());
-      btn.hidden = !inSubmap;
-      btn.disabled = !inSubmap;
-      btn.textContent = 'World map';
-      btn.title = 'Return to the World Map overview';
-      return;
-    }
-    const isOpen = openContinentNumber() === Number(state.number);
-    btn.hidden = isOpen;
-    btn.disabled = isOpen || !state.number;
-    btn.textContent = 'Open map';
-    btn.title = 'Open this continent map';
-  }
-
-  async function reattachActiveJob() {
-    if (!state.worldId || state.jobId) return;
-    try {
-      const res = await fetch(`/api/generate/status?world_id=${encodeURIComponent(state.worldId)}`);
-      if (!res.ok) return;
-      const body = await res.json().catch(() => ({}));
-      if ((body.kind === 'continent_slope_detail' || body.kind === 'world_slope_detail')
-          && (body.status === 'running' || body.status === 'queued')) {
-        state.jobId = String(body.world_id || state.worldId);
-        const prog = card.querySelector('#sdc-progress');
-        const fill = card.querySelector('#sdc-progress-fill');
-        const runBtn = card.querySelector('#sdc-run');
-        const cancelBtn = card.querySelector('#sdc-cancel');
-        prog.hidden = false;
-        fill.style.width = `${Math.max(2, Math.min(100, Math.round(Number(body.progress ?? 0))))}%`;
-        setStatus(body.current_step || body.message || body.status || 'Building slope detail…');
-        runBtn.disabled = true;
-        cancelBtn.hidden = false;
-        pollJob();
-      }
-    } catch (_err) {}
-  }
-
-  async function startRegenerate() {
-    if (!state.worldId || !state.profile || state.jobId) return;
-    const isWorld = state.scope === 'world';
-    const prog = card.querySelector('#sdc-progress');
-    const fill = card.querySelector('#sdc-progress-fill');
-    const runBtn = card.querySelector('#sdc-run');
-    const cancelBtn = card.querySelector('#sdc-cancel');
-    prog.hidden = false;
-    fill.style.width = '4%';
-    setStatus(isWorld ? 'Starting staged World Map slope rebuild…' : 'Starting staged slope detail build…');
-    runBtn.disabled = true;
-    cancelBtn.hidden = false;
-
-    const url = isWorld
-      ? `/api/worlds/${encodeURIComponent(state.worldId)}/world-slope-detail`
-      : `/api/worlds/${encodeURIComponent(state.worldId)}/continents/${encodeURIComponent(state.number)}/slope-detail`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: postHeaders(),
-      body: JSON.stringify({
+    function curvePayload(action) {
+      const payload = {
+        action,
         knots: state.knots,
         max_per: state.maxPer,
         shoreline_enabled: state.shorelineEnabled,
         shoreline_per: state.shorelinePer,
         rivers_enabled: state.riversEnabled,
         rivers_per: state.riversPer,
-        keep_existing_base: isWorld ? false : state.keepExistingBase,
-      }),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok || !(body.world_id || body.status === 'started' || body.status === 'queued')) {
-      setStatus(body.error || 'Could not start slope detail job.');
-      runBtn.disabled = false;
-      cancelBtn.hidden = true;
-      return;
+        keep_existing_base: isWorld() ? false : state.keepExistingBase,
+      };
+      if (!isWorld()) payload.number = state.number;
+      return payload;
     }
-    state.jobId = String(body.world_id || state.worldId);
-    setStatus(body.status === 'queued' ? 'Queued slope rebuild…' : (isWorld ? 'Rebuilding World Map…' : 'Building slope detail…'));
-    pollJob();
-  }
 
-  async function pollJob() {
-    if (!state.jobId) return;
-    clearTimeout(state.jobPoll);
-    try {
-      const res = await fetch(`/api/generate/status?world_id=${encodeURIComponent(state.jobId)}`);
-      const body = await res.json().catch(() => ({}));
-      const status = body.status || body.state || '';
-      const isSlopeKind = body.kind === 'continent_slope_detail' || body.kind === 'world_slope_detail';
-      const pct = Math.max(2, Math.min(100, Math.round(Number(body.progress ?? 0))));
-      card.querySelector('#sdc-progress-fill').style.width = `${pct}%`;
-      setStatus(body.current_step || body.message || status || 'Building slope detail…');
-      if (status === 'completed' || status === 'done' || status === 'succeeded' || (body.kind && !isSlopeKind)) {
-        const wasWorld = body.kind === 'world_slope_detail' || state.scope === 'world';
-        state.jobId = null;
-        card.querySelector('#sdc-cancel').hidden = true;
-        card.querySelector('#sdc-progress-fill').style.width = '100%';
-        setStatus(isSlopeKind
-          ? (body.current_step || body.message || 'Slope rebuild applied.')
-          : 'Slope detail status updated.');
-        await loadProfile();
-        if (wasWorld && body.kind === 'world_slope_detail') {
-          try {
-            await globalThis.AtlasHelpers?.reloadWorld?.(state.worldId, { rebuilt: true, restoreTab: false });
-          } catch (_e) {}
-        } else {
-          window.AtlasContinentMaps?.instance?.refreshDetail?.();
+    function scheduleEstimate() {
+      draw();
+      win.clearTimeout(state.estimateTimer);
+      state.estimateTimer = win.setTimeout(() => estimate('estimate'), 150);
+    }
+
+    async function estimate(action = 'estimate') {
+      if (!state.world || !state.profile) return;
+      const version = state.version;
+      const route = isWorld() ? 'world-slope-curve' : 'continent-slope-curve';
+      try {
+        const response = await postJson(`${base()}/${route}`, curvePayload(action));
+        const body = await readJson(response);
+        if (version !== state.version) return;
+        if (!response.ok) {
+          setStatus(errorText(body, t('The estimate could not be worked out.')));
+          return;
         }
-        return;
+        if (body.curve) {
+          state.knots = body.curve.knots;
+          state.maxPer = Number(body.curve.max_per) || state.maxPer;
+          draw();
+        }
+        if (body.estimate) {
+          state.estimate = body.estimate;
+          renderEstimate();
+        }
+      } catch (_error) {
+        if (version === state.version) setStatus(t('The estimate could not be worked out.'));
       }
-      if (status === 'failed' || status === 'cancelled' || status === 'error') {
-        state.jobId = null;
-        card.querySelector('#sdc-cancel').hidden = true;
-        card.querySelector('#sdc-run').disabled = false;
-        setStatus(body.error || body.current_step || body.message || 'Job stopped.');
-        return;
-      }
-    } catch (_err) {
-      // Retry transiently.
     }
-    state.jobPoll = setTimeout(pollJob, 450);
-  }
 
-  async function cancelJob() {
-    if (!state.jobId) return;
-    await fetch('/api/generate/cancel', {
-      method: 'POST',
-      headers: postHeaders(),
-      body: JSON.stringify({ world_id: state.jobId }),
-    }).catch(() => {});
-    setStatus('Cancelling… active map stays untouched.');
-  }
-
-  async function swapPrevious() {
-    if (!state.worldId || state.jobId) return;
-    const isWorld = state.scope === 'world';
-    const btn = card.querySelector('#sdc-swap');
-    btn.disabled = true;
-    const endpoint = isWorld
-      ? `/api/worlds/${encodeURIComponent(state.worldId)}/world-slope-curve`
-      : `/api/worlds/${encodeURIComponent(state.worldId)}/continent-slope-curve`;
-    const payload = isWorld
-      ? { action: 'swap_previous' }
-      : { action: 'swap_previous', number: state.number };
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: postHeaders(),
-      body: JSON.stringify(payload),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setStatus(body.error || 'Could not swap previous detail.');
-      btn.disabled = false;
-      return;
+    function fillSelect(select, rows, label) {
+      if (!select) return;
+      select.replaceChildren(...rows.map(row => {
+        const option = doc.createElement('option');
+        option.value = String(row.per);
+        option.textContent = label(row);
+        return option;
+      }));
     }
-    card.querySelector('#sdc-progress').hidden = false;
-    card.querySelector('#sdc-progress-fill').style.width = '100%';
-    setStatus(isWorld ? 'Swapped World Map snapshot (< 50 ms).' : 'Swapped detail snapshot (< 50 ms).');
-    await loadProfile();
-    if (isWorld) {
+
+    async function loadScopes() {
+      const select = el('slope-detail-scope');
+      if (!select) return;
+      const options = [{ value: 'world', label: t('The whole world map') }];
       try {
-        await globalThis.AtlasHelpers?.reloadWorld?.(state.worldId, { rebuilt: true, restoreTab: false });
-      } catch (_e) {}
-    } else {
-      window.AtlasContinentMaps?.instance?.refreshDetail?.();
-    }
-  }
-
-  async function openCard() {
-    if (!isStudioVisible()) return;
-    buildCard();
-    const wid = activeWorldId();
-    if (!wid) return;
-    state.worldId = wid;
-    const curNum = openContinentNumber();
-    if (curNum) {
-      state.scope = 'continent';
-      state.number = curNum;
-    } else {
-      state.scope = 'world';
-    }
-    card.hidden = false;
-    syncScopeControls();
-    await loadContinentsList();
-    syncScopeControls();
-    await loadProfile();
-    await reattachActiveJob();
-  }
-
-  let ribbonButton = null;
-
-  function findCloserMapsSection() {
-    const menu = document.getElementById('map-tools-menu');
-    if (!menu) return null;
-    const sections = [...menu.querySelectorAll('.world-tool-section')];
-    if (!sections.length) return null;
-    return sections.find(s => s.querySelector('#btn-region-lens, #btn-atlas-rectangle'))
-      || sections[0];
-  }
-
-  function injectToolButton() {
-    const section = findCloserMapsSection();
-    let seatedInMenu = false;
-    if (section) {
-      if (!toolButton) {
-        toolButton = document.createElement('button');
-        toolButton.type = 'button';
-        toolButton.id = 'btn-slope-detail-curve';
-        toolButton.className = 'world-task-action';
-        toolButton.textContent = 'Slope Detail Curve…';
-        toolButton.title = 'Shape cell resolution vs. terrain steepness and shoreline ribbon (Ringworlds)';
-        toolButton.addEventListener('click', () => {
-          const menu = document.getElementById('map-tools-menu');
-          if (menu) menu.open = false;
-          openCard();
-        });
+        const response = await win.fetch(`${base()}/continents`);
+        const body = response.ok ? await readJson(response) : {};
+        for (const row of body.continents || []) {
+          if (!['generated', 'partial', 'out_of_date'].includes(row.status)) continue;
+          options.push({ value: String(row.number), label: row.name
+            ? t('{name} (continent {number})', { name: row.name, number: row.number })
+            : t('Continent {number}', { number: row.number }) });
+        }
+      } catch (_error) {
+        // The whole world map stays on offer.
       }
-      toolButton.classList.remove('world-view-aid');
-      if (toolButton.parentElement !== section) {
-        section.appendChild(toolButton);
-      }
-      seatedInMenu = true;
+      select.replaceChildren(...options.map(row => {
+        const option = doc.createElement('option');
+        option.value = row.value;
+        option.textContent = row.label;
+        return option;
+      }));
+      const wanted = isWorld() ? 'world' : String(state.number);
+      if (options.some(row => row.value === wanted)) select.value = wanted;
+      else { state.scope = 'world'; select.value = 'world'; }
     }
 
-    const toolsPane = document.querySelector('#map-ribbon [data-ribbon-pane="tools"]');
-    const toolsMenu = document.getElementById('map-tools-menu');
-    if (toolsPane) {
-      if (!ribbonButton) {
-        ribbonButton = document.createElement('button');
-        ribbonButton.type = 'button';
-        ribbonButton.id = 'btn-ribbon-slope-curve';
-        ribbonButton.className = 'world-task-action';
-        ribbonButton.textContent = 'Slope curve';
-        ribbonButton.title = 'Open the Slope Detail Curve card (Ringworlds)';
-        ribbonButton.addEventListener('click', () => openCard());
-      }
-      if (ribbonButton.parentElement !== toolsPane) {
-        toolsPane.insertBefore(ribbonButton, (toolsMenu && toolsMenu.parentElement === toolsPane) ? toolsMenu : null);
+    function syncScope() {
+      const world = isWorld();
+      const keep = el('slope-detail-keep-row');
+      if (keep) keep.hidden = world;
+      const rivers = el('slope-detail-rivers-label');
+      if (rivers) rivers.textContent = world ? t('Carve canyons along rivers') : t('Finer river corridors');
+      const run = el('btn-slope-detail-run');
+      if (run) run.textContent = world ? t('Rebuild the world map') : t('Add detail to this continent');
+      const note = el('slope-detail-note');
+      if (note) {
+        note.textContent = world
+          ? t('The world is simulated again with the finer ground: climate, rivers, peoples and names. Names and pins stay with their places. The version before is kept so you can swap back.')
+          : t('Only this continent map gets the finer tiles; the world map is not simulated again. The tiles before are kept so you can swap back.');
       }
     }
 
-    return seatedInMenu && Boolean(ribbonButton && ribbonButton.isConnected);
-  }
-
-  function maybeAutoOpenFromHash() {
-    if (window.location.hash !== '#slope-detail-curve') return;
-    let attempts = 0;
-    const timer = window.setInterval(async () => {
-      attempts += 1;
-      const wid = activeWorldId();
-      if (!isStudioVisible() || !wid) {
-        if (attempts > 400) window.clearInterval(timer);
+    async function loadProfile() {
+      if (!state.world) return;
+      const version = ++state.version;
+      const machine = el('slope-detail-machine');
+      const run = el('btn-slope-detail-run');
+      if (machine) machine.textContent = t('Measuring the map and this computer…');
+      if (run) run.disabled = true;
+      const url = isWorld() ? `${base()}/world-slope-curve`
+        : `${base()}/continent-slope-curve?number=${encodeURIComponent(state.number)}`;
+      let response;
+      let body;
+      try {
+        response = await win.fetch(url);
+        body = await readJson(response);
+      } catch (_error) {
+        response = { ok: false };
+        body = {};
+      }
+      if (version !== state.version) return;
+      const panelBody = el('slope-detail-body');
+      if (!response.ok) {
+        state.profile = null;
+        if (machine) machine.textContent = errorText(body, t('The Slope Detail Curve is not available for this world.'));
+        panelBody?.classList.add('is-unavailable');
         return;
       }
-      window.clearInterval(timer);
-      try {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      } catch (_e) {}
-      if (!openContinentNumber()) {
-        try {
-          await window.AtlasContinentMaps?.instance?.openContinent?.(1);
-        } catch (_e) {}
+      panelBody?.classList.remove('is-unavailable');
+      state.profile = body;
+      const hw = body.hardware || {};
+      if (machine) {
+        machine.textContent = t('{cores} cores and {memory} free: finest cells {cell} on this computer.', {
+          cores: hw.cores, memory: bytesText(hw.avail_ram_bytes),
+          cell: cellText(hw.auto_min_cell_km || (body.std_cell_km / (hw.auto_max_per || 1))) });
       }
-      await openCard();
-    }, 150);
-  }
+      fillSelect(el('slope-detail-floor'), hw.override_choices || [], row => (row.is_auto
+        ? t('{cell} (fits this computer)', { cell: cellText(row.cell_km) })
+        : row.is_override ? t('{cell} (more than this computer suits)', { cell: cellText(row.cell_km) })
+          : cellText(row.cell_km)));
+      fillSelect(el('slope-detail-shore-per'), body.shoreline_choices || [], row => cellText(row.cell_km));
+      fillSelect(el('slope-detail-river-per'), body.river_choices || body.shoreline_choices || [],
+        row => cellText(row.cell_km));
+      const curve = body.curve || {};
+      state.maxPer = Number(curve.max_per) || hw.auto_max_per || 16;
+      state.knots = (curve.knots || []).map(([deg, km]) => [Number(deg), Number(km)]);
+      const last = state.knots[state.knots.length - 1];
+      if (last && last[0] < CURVE_MAX_DEG) state.knots.push([CURVE_MAX_DEG, last[1]]);
+      state.shorelineEnabled = curve.shoreline_enabled !== false;
+      state.shorelinePer = Number(curve.shoreline_per) || 8;
+      state.riversEnabled = curve.rivers_enabled !== false;
+      state.riversPer = Number(curve.rivers_per) || 8;
+      state.keepExistingBase = Boolean(curve.keep_existing_base);
+      const set = (id, key, value) => { const node = el(id); if (node) node[key] = value; };
+      set('slope-detail-floor', 'value', String(state.maxPer));
+      set('slope-detail-shore-per', 'value', String(state.shorelinePer));
+      set('slope-detail-shore-per', 'disabled', !state.shorelineEnabled);
+      set('slope-detail-shore', 'checked', state.shorelineEnabled);
+      set('slope-detail-river-per', 'value', String(state.riversPer));
+      set('slope-detail-river-per', 'disabled', !state.riversEnabled);
+      set('slope-detail-rivers', 'checked', state.riversEnabled);
+      set('slope-detail-keep', 'checked', state.keepExistingBase);
+      const stale = body.detail?.status === 'stale';
+      setStatus(stale ? t('The world has been rebuilt since its last slope detail, so the finer ground is gone. Your curve is kept: rebuild to bring it back.') : '');
+      state.estimate = body.estimate;
+      draw();
+      renderEstimate();
+    }
 
-  function init() {
-    injectToolButton();
-    let pending = false;
-    const obs = new MutationObserver(() => {
-      if (pending) return;
-      pending = true;
-      window.requestAnimationFrame(() => {
-        pending = false;
-        injectToolButton();
-        if (card && !card.hidden && !isStudioVisible()) card.hidden = true;
-        if (card && !card.hidden) syncOpenMapButton();
+    function renderEstimate() {
+      const est = state.estimate;
+      const run = el('btn-slope-detail-run');
+      if (!est) return;
+      const change = est.current_bytes > 0
+        ? Math.round((est.estimated_bytes - est.current_bytes) / est.current_bytes * 100) : null;
+      const disk = el('slope-detail-disk');
+      if (disk) {
+        disk.textContent = change === null ? bytesText(est.estimated_bytes)
+          : t('{size} ({change}%)', { size: bytesText(est.estimated_bytes), change: change > 0 ? `+${change}` : change });
+        disk.classList.toggle('is-over', !est.fits_budget);
+      }
+      const ram = el('slope-detail-ram');
+      if (ram) {
+        ram.textContent = bytesText(est.peak_ram_bytes);
+        ram.classList.toggle('is-over', !est.fits_memory);
+      }
+      const time = el('slope-detail-time');
+      if (time) time.textContent = secondsText(est.estimated_seconds);
+      const tiers = (est.tiers || []).filter(row => row.patches > 0);
+      const tierNode = el('slope-detail-tiers');
+      if (tierNode) {
+        tierNode.textContent = tiers.length
+          ? t('{count} patches of finer ground: {tiers}', { count: est.total_patches,
+            tiers: tiers.map(row => t('{cell} ×{patches}', { cell: cellText(row.cell_km), patches: row.patches })).join(', ') })
+          : t('No ground is steep enough for finer cells with this curve.');
+      }
+      const warning = el('slope-detail-warning');
+      let text = '';
+      if (!est.fits_memory) text = t('This curve needs more memory than is free. Raise the curve on gentle slopes or choose larger finest cells.');
+      else if (!est.fits_budget) text = t('This curve needs more disk than its budget of {size}. Raise the curve on gentle slopes or choose larger finest cells.', { size: bytesText(est.budget_bytes) });
+      else if (est.estimated_seconds > 45) text = t('This curve may take more than a minute to build.');
+      if (warning) {
+        warning.textContent = text;
+        warning.classList.toggle('hidden', !text);
+      }
+      if (run) run.disabled = state.running || !est.fits_memory || !est.fits_budget;
+      syncSwap(est.previous || state.profile?.previous);
+    }
+
+    function syncSwap(previous) {
+      const button = el('btn-slope-detail-swap');
+      if (!button) return;
+      const kept = previous && previous.exists;
+      button.disabled = !kept || state.running;
+      button.title = kept
+        ? t('Swap the map with the version from {time} ({size} kept), and back again', {
+          time: previous.timestamp || '', size: bytesText(previous.kept_bytes || previous.disk_bytes) })
+        : t('Swap the map with the version before the last rebuild, and back again');
+    }
+
+    function attach(jobId, kind) {
+      const bridge = win.AtlasEditorBridge;
+      const world = kind === 'world_slope_detail';
+      const started = bridge?.attachJob?.(jobId, {
+        kind,
+        startText: world ? t('Rebuilding the world map with the slope detail curve…')
+          : t('Adding slope detail to the continent…'),
+        subtitle: t('Slope Detail Curve'),
+        onComplete: () => {
+          state.running = false;
+          if (!world) win.AtlasContinentMaps?.instance?.refreshDetail?.();
+          if (!el('slope-detail-panel')?.classList.contains('hidden')) loadProfile();
+        },
+        onFailure: () => {
+          state.running = false;
+          renderEstimate();
+        },
+        onCancel: () => {
+          state.running = false;
+          renderEstimate();
+        },
       });
-    });
-    obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-title-screen'] });
-    const studio = document.getElementById('tab-studio');
-    if (studio) {
-      obs.observe(studio, { attributes: true, attributeFilter: ['class', 'hidden'] });
+      if (!started) {
+        state.running = false;
+        setStatus(t('The rebuild started; follow it in the build window.'));
+      }
     }
-    document.addEventListener('cartovox:own-map', () => syncOpenMapButton());
-    maybeAutoOpenFromHash();
+
+    async function run() {
+      if (!state.world || !state.profile || state.running) return;
+      const world = isWorld();
+      if (world) {
+        const confirm = win.AtlasEditorBridge?.requestConfirmation;
+        const description = t('The world is simulated again on the finer ground: rivers and coasts move a little, and peoples and realms are placed again. Names and pins stay with their places, and the version before is kept so you can swap back.');
+        const ok = typeof confirm === 'function'
+          ? await confirm({ eyebrow: t('Slope Detail Curve'), title: t('Rebuild the world map with this curve?'),
+            description, confirmLabel: t('Rebuild') })
+          : win.confirm(description);
+        if (!ok) return;
+      }
+      state.running = true;
+      renderEstimate();
+      setStatus(t('Starting…'));
+      const url = world ? `${base()}/world-slope-detail`
+        : `${base()}/continents/${encodeURIComponent(state.number)}/slope-detail`;
+      const payload = curvePayload('build');
+      delete payload.action;
+      delete payload.number;
+      try {
+        const response = await postJson(url, payload);
+        const body = await readJson(response);
+        if (!response.ok) {
+          state.running = false;
+          setStatus(errorText(body, t('The rebuild could not start.')));
+          renderEstimate();
+          return;
+        }
+        setStatus('');
+        attach(String(body.world_id || state.world), world ? 'world_slope_detail' : 'continent_slope_detail');
+      } catch (_error) {
+        state.running = false;
+        setStatus(t('The rebuild could not start.'));
+        renderEstimate();
+      }
+    }
+
+    async function swap() {
+      if (!state.world || state.running) return;
+      const button = el('btn-slope-detail-swap');
+      if (button) button.disabled = true;
+      const world = isWorld();
+      const route = world ? 'world-slope-curve' : 'continent-slope-curve';
+      const payload = world ? { action: 'swap_previous' } : { action: 'swap_previous', number: state.number };
+      try {
+        const response = await postJson(`${base()}/${route}`, payload);
+        const body = await readJson(response);
+        if (!response.ok) {
+          setStatus(errorText(body, t('The previous version could not be swapped back.')));
+          await loadProfile();
+          return;
+        }
+        setStatus(world ? t('Swapped with the previous version of the world map.')
+          : t('Swapped with the previous detail of this continent.'));
+        if (world) await win.AtlasEditorBridge?.reloadWorld?.(state.world, { rebuilt: true, restoreTab: false });
+        else win.AtlasContinentMaps?.instance?.refreshDetail?.();
+        await loadProfile();
+      } catch (_error) {
+        setStatus(t('The previous version could not be swapped back.'));
+      }
+    }
+
+    /* A slope job already running for this world (the panel reopened, the
+       page reloaded): the build window follows it; the panel waits. */
+    async function adoptRunning() {
+      try {
+        const response = await win.fetch(`/api/generate/status?world_id=${encodeURIComponent(state.world)}`);
+        if (!response.ok) return;
+        const body = await readJson(response);
+        if (SLOPE_KINDS.includes(body.kind) && ['running', 'queued'].includes(body.status)) {
+          state.running = true;
+          renderEstimate();
+          setStatus(t('A slope detail rebuild is running; follow it in the build window.'));
+        }
+      } catch (_error) {
+        // Nothing running.
+      }
+    }
+
+    /* ---- the panel ------------------------------------------------- */
+
+    async function open() {
+      const panel = el('slope-detail-panel');
+      if (!panel || !state.world) return;
+      panel.classList.remove('hidden');
+      el('btn-slope-detail')?.setAttribute('aria-pressed', 'true');
+      const number = openContinent();
+      if (number) { state.scope = 'continent'; state.number = number; } else state.scope = 'world';
+      syncScope();
+      await loadScopes();
+      syncScope();
+      await loadProfile();
+      await adoptRunning();
+    }
+
+    function close() {
+      el('slope-detail-panel')?.classList.add('hidden');
+      el('btn-slope-detail')?.setAttribute('aria-pressed', 'false');
+    }
+
+    function toggle() {
+      if (el('slope-detail-panel')?.classList.contains('hidden')) open();
+      else close();
+    }
+
+    /* Called as any world opens (web/flat-world-map.js worldOpened): the
+       button stands only on a single flat sheet the rebuild supports. */
+    function worldOpened(record, card) {
+      const supported = Boolean(record && card && !card.ring_system);
+      const changed = state.world !== (supported ? record.id : null);
+      state.world = supported ? record.id : null;
+      const button = el('btn-slope-detail');
+      if (button) button.hidden = !supported;
+      if (changed) {
+        state.version += 1;
+        state.profile = null;
+        state.running = false;
+        close();
+      }
+    }
+
+    function init() {
+      if (initialized) return;
+      const panel = el('slope-detail-panel');
+      if (!panel) return;
+      initialized = true;
+      el('btn-slope-detail')?.addEventListener('click', toggle);
+      el('btn-close-slope-detail')?.addEventListener('click', close);
+      el('slope-detail-scope')?.addEventListener('change', event => {
+        const value = String(event.target.value || 'world');
+        if (value === 'world') state.scope = 'world';
+        else { state.scope = 'continent'; state.number = Number(value) || 0; }
+        syncScope();
+        loadProfile();
+      });
+      el('slope-detail-floor')?.addEventListener('change', event => {
+        state.maxPer = Number(event.target.value) || state.profile?.hardware?.auto_max_per || 16;
+        const minKm = stdKm() / state.maxPer;
+        state.knots = state.knots.map(([deg, km]) => [deg, Math.max(minKm, Math.min(stdKm(), km))]);
+        scheduleEstimate();
+      });
+      el('slope-detail-preset')?.addEventListener('change', event => {
+        const name = event.target.value;
+        if (name === 'optimal') { estimate('auto_fit'); return; }
+        const knots = presetKnots(name, stdKm(), stdKm() / state.maxPer);
+        if (knots) { state.knots = knots; scheduleEstimate(); }
+      });
+      el('slope-detail-keep')?.addEventListener('change', event => {
+        state.keepExistingBase = Boolean(event.target.checked);
+        scheduleEstimate();
+      });
+      el('slope-detail-shore')?.addEventListener('change', event => {
+        state.shorelineEnabled = Boolean(event.target.checked);
+        const per = el('slope-detail-shore-per');
+        if (per) per.disabled = !state.shorelineEnabled;
+        scheduleEstimate();
+      });
+      el('slope-detail-shore-per')?.addEventListener('change', event => {
+        state.shorelinePer = Number(event.target.value) || 8;
+        scheduleEstimate();
+      });
+      el('slope-detail-rivers')?.addEventListener('change', event => {
+        state.riversEnabled = Boolean(event.target.checked);
+        const per = el('slope-detail-river-per');
+        if (per) per.disabled = !state.riversEnabled;
+        scheduleEstimate();
+      });
+      el('slope-detail-river-per')?.addEventListener('change', event => {
+        state.riversPer = Number(event.target.value) || 8;
+        scheduleEstimate();
+      });
+      el('btn-slope-detail-run')?.addEventListener('click', run);
+      el('btn-slope-detail-swap')?.addEventListener('click', swap);
+      const canvas = el('slope-detail-canvas');
+      if (canvas) {
+        canvas.addEventListener('pointerdown', onPointerDown);
+        canvas.addEventListener('pointermove', onPointerMove);
+        const end = () => { state.dragIndex = -1; draw(); };
+        canvas.addEventListener('pointerup', end);
+        canvas.addEventListener('pointercancel', end);
+        canvas.addEventListener('contextmenu', onRemove);
+        canvas.addEventListener('dblclick', onRemove);
+      }
+      /* The map pans on pointer events; the panel keeps its own. */
+      ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
+        panel.addEventListener(type, event => event.stopPropagation());
+      });
+      win.addEventListener('resize', () => {
+        if (!panel.classList.contains('hidden')) draw();
+      });
+      // A world opened before this script loaded.
+      const opened = win.AtlasFlatWorldMap?.instance?.opened?.();
+      worldOpened(opened?.world || null, opened?.card || null);
+    }
+
+    return Object.freeze({
+      init, open, close, worldOpened,
+      state: () => ({ world: state.world, scope: state.scope, number: state.number,
+        knots: state.knots.map(knot => [...knot]), maxPer: state.maxPer, running: state.running,
+        estimate: state.estimate ? { ...state.estimate } : null }),
+    });
   }
 
-  window.AtlasSlopeDetailCurve = Object.freeze({ open: openCard });
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init, { once: true });
-  } else {
-    init();
+  const api = { create, evalPchipLog2, pchipSlopes, presetKnots, CURVE_MAX_DEG };
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    const instance = create(document, window);
+    api.instance = instance;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => instance.init(), { once: true });
+    } else {
+      instance.init();
+    }
   }
-})();
+  return Object.freeze(api);
+}));

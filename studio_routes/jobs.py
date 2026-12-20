@@ -578,12 +578,12 @@ def post_continent_slope_detail(world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
     if not quote["fits_memory"]:
         return JsonResponse({
-            **error_body(Text("This curve needs more memory than is currently free; raise the curve or pick a coarser floor.")),
+            **error_body(Text("This curve needs more memory than is free. Raise the curve on gentle slopes or choose larger finest cells.")),
             "estimate": quote,
         }, 409)
     if not quote["fits_budget"]:
         return JsonResponse({
-            **error_body(Text("This curve exceeds the continent's disk budget; raise the budget or prune more flat terrain.")),
+            **error_body(Text("This curve needs more disk than the continent's budget. Raise the budget or the curve on gentle slopes.")),
             "estimate": quote,
         }, 409)
     config = {
@@ -601,7 +601,7 @@ def post_continent_slope_detail(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=manifest.get("seed"),
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] building slope detail curve for continent {number} of {world_id}",
-        first_step=Text("Measuring terrain slopes and coastlines…"),
+        first_step=Text("Measuring the slopes and coasts…"),
         runner=lambda handle, cfg=config, num=int(number): csd.run_job(
             handle, world_dir, num, cfg),
         kind="continent_slope_detail", cancellable=True,
@@ -629,12 +629,12 @@ def post_world_slope_detail(world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
     if not quote["fits_memory"]:
         return JsonResponse({
-            **error_body(Text("This curve needs more memory than is currently free; raise the curve or pick a coarser floor.")),
+            **error_body(Text("This curve needs more memory than is free. Raise the curve on gentle slopes or choose larger finest cells.")),
             "estimate": quote,
         }, 409)
     if not quote["fits_budget"]:
         return JsonResponse({
-            **error_body(Text("This curve exceeds the World Map's disk budget; raise the curve or pick a coarser floor.")),
+            **error_body(Text("This curve needs more disk than the world map's budget. Raise the curve on gentle slopes or choose larger finest cells.")),
             "estimate": quote,
         }, 409)
     config = {
@@ -651,7 +651,7 @@ def post_world_slope_detail(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=manifest.get("seed"),
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] rebuilding World Map by slope curve for {world_id}",
-        first_step=Text("Preparing clean macro terrain…"),
+        first_step=Text("Copying the world to a staging folder…"),
         runner=lambda handle, cfg=config: wsd.run_world_job(handle, world_dir, cfg),
         # A whole flat rebuild: one at a time with every other build.
         kind="world_slope_detail", cancellable=True,

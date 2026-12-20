@@ -106,7 +106,7 @@ def is_supported_world(world_dir: str) -> bool:
 
 def require_supported_world(world_dir: str) -> None:
     if not is_supported_world(world_dir):
-        raise ValueError("The Slope Detail Curve works on flat worlds, doughnut worlds and single ringworlds.")
+        raise ValueError(Text("The Slope Detail Curve works on flat worlds, doughnut worlds and single ringworlds."))
 
 
 def work_dir(world_dir: str) -> str:
@@ -387,7 +387,7 @@ def _preview_inputs(world_dir: str) -> Dict[str, Any]:
             raw_riv = np.asarray(wd["is_river"], dtype=bool) if "is_river" in wd.files else np.zeros_like(raw_land)
             raw_lake = np.asarray(wd["lake"], dtype=bool) if "lake" in wd.files else np.zeros_like(raw_land)
     else:
-        raise FileNotFoundError("Generate the World Map before opening Slope Detail Curve.")
+        raise FileNotFoundError(Text("Build the world map before using the Slope Detail Curve."))
 
     if raw_elev.shape != (grid.h, grid.w):
         rr = np.linspace(0.0, raw_elev.shape[0] - 1.0, grid.h, dtype=np.float64)[:, None]
@@ -1502,14 +1502,14 @@ def swap_previous_world_detail(world_dir: str) -> Dict[str, Any]:
     meta = read_json(os.path.join(prev, PREV_META_NAME), {}) or {}
     entries = [str(name) for name in (meta.get("entries") or []) if isinstance(name, str)]
     if not os.path.isdir(prev) or not entries:
-        raise FileNotFoundError("No previous World Map is available to swap back.")
+        raise FileNotFoundError(Text("There is no previous version of the world map to swap back."))
     if meta.get("live") != _live_stamp(world_dir):
         # Something else rebuilt the world since: swapping half of it back
         # would mix two worlds. The copy is of no use any more.
         _remove(prev)
-        raise ValueError("The world has been rebuilt since, so the previous version can no longer be swapped back.")
+        raise ValueError(Text("The world has been rebuilt since, so the previous version can no longer be swapped back."))
     if any(os.sep in name or "/" in name or name in ("", ".", "..") for name in entries):
-        raise ValueError("The previous World Map record is damaged.")
+        raise ValueError(Text("The record of the previous version is damaged."))
 
     cur_rec = read_record(world_dir)
     cur_levels = cur_rec.get("levels") or {}
@@ -1689,7 +1689,7 @@ def generate_world_slope_detail(
                 ph, pw = grid.h * (2 ** (k - 1)), grid.w * (2 ** (k - 1))
                 is_shore_tier = shoreline_enabled and (per <= shoreline_per)
                 progress(0.10 + 0.28 * ((k - 1) / max_oct),
-                         Text("Refining terrain grain ({cell} tier)…",
+                         Text("Adding {cell} ground on steep slopes…",
                               cell=(f"{tier_cell_km:.1f} km" if tier_cell_km >= 1.0 else f"{int(round(tier_cell_km * 1000))} m")))
 
                 coords: set = set()
@@ -1736,7 +1736,7 @@ def generate_world_slope_detail(
             # Stage 2: Post-grain river splines, dynamic canyon promotion & carve
             # ------------------------------------------------------------------
             _check_stop()
-            progress(0.40, Text("Routing rivers across slope-refined terrain…"))
+            progress(0.40, Text("Routing rivers over the finer ground…"))
             # Apply Stage-1 shoreline elevation reconciliation gently on k=1 macro cells.
             z_route = z_macro.copy()
             land_route = tec.land.copy()
@@ -1782,7 +1782,7 @@ def generate_world_slope_detail(
 
             # Dynamic canyon promotion: promote flat-plateau river corridors to the curve's target tier.
             if rivers_enabled and canyon_idx.get("segment_count", 0) > 0:
-                progress(0.48, Text("Promoting plateau canyon corridors…"))
+                progress(0.48, Text("Finding canyons across the plateaus…"))
                 wd_a = canyon_idx["wall_deg"]
                 ell_canyon = csd.eval_pchip_log2(knots, wd_a, std_cell_km, min_cell_km)
                 req_oct = np.maximum(math.log2(max(1, rivers_per)), ell_canyon)
@@ -1860,7 +1860,7 @@ def generate_world_slope_detail(
                     continue
 
                 progress(0.54 + 0.14 * ((k - 1) / max_oct),
-                         Text("Carving canyons & packing {cell} chunks…",
+                         Text("Carving canyons and storing {cell} ground…",
                               cell=(f"{tier_cell_km:.1f} km" if tier_cell_km >= 1.0 else f"{int(round(tier_cell_km * 1000))} m")))
 
                 chunks: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
@@ -1954,7 +1954,7 @@ def generate_world_slope_detail(
             # Stage 3: Reuse single authoritative hydrology & lapse-adjust temps
             # ------------------------------------------------------------------
             _check_stop()
-            progress(0.72, Text("Synchronizing climate lapse rates & incised canyons…"))
+            progress(0.72, Text("Matching the climate to the carved canyons…"))
             dz_km = np.where(tec.land, (z_route - tec.elevation) / 1000.0, 0.0) * flat_climate.LAPSE_C_PER_KM
             clim_route.temperature_c = np.asarray(clim_route.temperature_c + dz_km, dtype=np.float64)
             clim_route.monthly_c = np.asarray(clim_route.monthly_c + dz_km[None, :, :], dtype=np.float64)
@@ -2011,7 +2011,7 @@ def generate_world_slope_detail(
     _record_history(world_dir, "slope_detail", "Slope Detail Curve rebuild")
 
     seconds = round(time.perf_counter() - started, 3)
-    progress(1.0, Text("World slope rebuild complete"))
+    progress(1.0, Text("Slope detail rebuild complete"))
     return {
         "scope": "world",
         "seconds": seconds,
@@ -2033,16 +2033,16 @@ def run_world_job(handle, world_dir: str, config: Mapping[str, Any]) -> None:
         )
     except (GenerationCancelled, RuntimeError) as exc:
         if "cancel" in str(exc).lower():
-            handle.cancelled(exc, Text("World slope rebuild cancelled; active world unchanged"),
+            handle.cancelled(exc, Text("Slope detail rebuild stopped; the world is unchanged"),
                              "[world-slope] cancelled; staging discarded")
             return
-        handle.fail(exc, Text("World slope rebuild failed: {error}", error=str(exc)))
+        handle.fail(exc, Text("Slope detail rebuild failed: {error}", error=str(exc)))
         return
     except Exception as exc:
-        handle.fail(exc, Text("World slope rebuild failed: {error}", error=str(exc)))
+        handle.fail(exc, Text("Slope detail rebuild failed: {error}", error=str(exc)))
         return
     handle.complete(
-        Text("World slope rebuild ready ({patches} patches in {secs}s)",
+        Text("Slope detail rebuild ready ({patches} patches in {secs} s)",
              patches=result["total_patches"], secs=result["seconds"]),
         outputs=result,
     )

@@ -32,6 +32,7 @@
       '.director-audit-panel',
       '.erosion-lab-panel',
       '.coast-lab-panel',
+      '.slope-detail-panel',
       '.cataclysm-lab-panel',
       '.home-fate-panel',
       '.map-measure-panel',

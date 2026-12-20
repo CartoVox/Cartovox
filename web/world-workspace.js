@@ -49,7 +49,7 @@
         'btn-climate-explain', 'btn-world-facts',
       ] },
       { title: 'Closer maps', ids: ['btn-continents', 'btn-region-lens', 'btn-atlas-rectangle',
-        'btn-saved-child-maps'] },
+        'btn-saved-child-maps', 'btn-slope-detail'] },
       { title: 'Viewing', ids: ['btn-day-night', 'btn-turn-world', 'btn-open-voxels',
         'btn-flat-explore3d', 'btn-ringworld-arch'] },
       { title: 'Artwork', ids: ['btn-open-render', 'world-sketch-toggle'] },
@@ -102,6 +102,7 @@
       'regions-panel': 'tools',
       'world-facts-panel': 'tools',
       'continents-panel': 'tools',
+      'slope-detail-panel': 'tools',
     });
     const PRIMARY_PANELS = Object.freeze(Object.keys(PANEL_TASK).filter(
       id => !['world-context-panel', 'map-measure-panel'].includes(id)));
@@ -142,6 +143,8 @@
       'regions-panel': Object.freeze({ kind: 'world' }),
       'world-facts-panel': Object.freeze({ kind: 'view' }),
       'continents-panel': Object.freeze({ kind: 'view' }),
+      // Rebuilds the world (a job, followed in the build window).
+      'slope-detail-panel': Object.freeze({ kind: 'world' }),
       'map-measure-panel': Object.freeze({ kind: 'view' }),
     });
     // Where each changing tool already shows its own state.

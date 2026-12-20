@@ -133,6 +133,7 @@
       ['btn-director-audit', 'Plates and boundaries', { essentials: false }],
       ['btn-erosion-lab', 'Erosion lab', { essentials: false }],
       ['btn-coast-lab', 'Coast lab', { essentials: false }],
+      ['btn-slope-detail', 'Slope detail', { essentials: false }],
       ['btn-planet-advisor', 'Planet Advisor', { essentials: false }],
       ['btn-cataclysm-lab', 'Cataclysm lab', { essentials: false }],
       ['btn-ruin-home', 'Ruined home', { essentials: false }],

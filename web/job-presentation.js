@@ -34,9 +34,10 @@
     continent_map: ['Building a continent map', 'Continent map ready', 'Continent map failed', 'Continent map stopped'],
     // A continent's Fine or Finest tiles where the author looked.
     continent_detail: ['Adding finer detail to a continent', 'Finer detail ready', 'Finer detail failed', 'Finer detail stopped'],
-    // A Ringworld continent's slope detail curve & shoreline ribbon.
-    continent_slope_detail: ['Building slope detail curve', 'Slope detail ready', 'Slope detail failed', 'Slope detail stopped'],
-    world_slope_detail: ['Rebuilding world cells by slope curve', 'World slope rebuild ready', 'World slope rebuild failed', 'World slope rebuild stopped'],
+    // The Slope Detail Curve (slope-detail-curve.js): finer cells where a
+    // flat world's ground is steep, on one continent map or the whole world.
+    continent_slope_detail: ['Adding slope detail to a continent', 'Slope detail ready', 'Slope detail failed', 'Slope detail stopped'],
+    world_slope_detail: ['Rebuilding the world with slope detail', 'World map rebuilt with slope detail', 'Slope detail rebuild failed', 'Slope detail rebuild stopped'],
     // A region map's build or update after an edit: the world is not simulated again.
     region_map: ['Building the region map', 'Region map ready', 'Region map failed', 'Region map stopped'],
     large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],

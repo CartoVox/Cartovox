@@ -46,6 +46,7 @@
         'regions-panel',
         'world-facts-panel',
         'continents-panel',
+        'slope-detail-panel',
       ]),
       bottom: Object.freeze(['map-measure-panel']),
     });
@@ -64,6 +65,7 @@
       'regions-panel': 'btn-regions',
       'world-facts-panel': 'btn-world-facts',
       'continents-panel': 'btn-continents',
+      'slope-detail-panel': 'btn-slope-detail',
     });
     const RESTORABLE_RIGHT_PANELS = new Set([
       MAP_LIBRARY_ID, 'editor-toolbar', 'render-studio',

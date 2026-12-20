@@ -73,6 +73,7 @@
     'btn-director-audit': 'director-audit-panel',
     'btn-erosion-lab': 'erosion-lab-panel',
     'btn-coast-lab': 'coast-lab-panel',
+    'btn-slope-detail': 'slope-detail-panel',
     'btn-cataclysm-lab': 'cataclysm-lab-panel',
     'btn-ruin-home': 'home-fate-panel',
     'btn-planet-advisor': 'planet-advisor-panel',
