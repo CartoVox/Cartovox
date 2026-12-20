@@ -135,6 +135,13 @@ def managed(relative):
     return relative.replace(os.sep, '/') in _OUTPUTS
 
 
+def _ridge_markers(tec):
+    # render_plates reads just xyz. The simulation holds NumPy vectors,
+    # which the summary writer would otherwise turn into display strings.
+    return [{'xyz': list(map(float, anchor['xyz']))}
+            for anchor in getattr(tec, 'primary_ridge_anchors', [])]
+
+
 def plan(ctx, sim, names):
     """Compute keys without drawing. Retire stale legacy sheets at the commit
     boundary so even a consumer which checks existence can't read old pixels.
@@ -182,7 +189,9 @@ def plan(ctx, sim, names):
     reuse.save()
     if sim.resumed and previous:
         return dict(previous, keys=keys)
-    return dict(keys=keys, plates=len(sim.tec.plates), anchors=getattr(sim.tec, 'primary_ridge_anchors', []),
+    plates = getattr(sim.tec, 'plates', None)
+    return dict(keys=keys, plates=len(plates) if plates is not None else ctx.cfg.n_plates,
+                anchors=_ridge_markers(sim.tec),
                 weights=list(map(float, sim.clim.season_weights)) if not sim.resumed and
                 getattr(sim.clim, 'season_weights', None) is not None else None,
                 declination={s: frame['declination_deg'] for s, frame in sim.clim.seasons.items()}

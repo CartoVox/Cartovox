@@ -6,6 +6,7 @@ from zipfile import ZipFile
 
 
 def test_map_before_library_then_first_view_export_and_rebuild(tmp_path, monkeypatch):
+    from PIL import Image
     from generate import build_world
     from world import data_sheets, publication, publication_work, stage_points
     from world.codex import pack_codex_vault
@@ -24,7 +25,7 @@ def test_map_before_library_then_first_view_export_and_rebuild(tmp_path, monkeyp
         build_world(cfg, atlas_enabled=True,
                     progress_callback=lambda _fraction, label: labels.append(label),
                     atlas_plan={'include_world': True,
-                    'include_continents': False, 'include_regions': False})
+                                'include_continents': False, 'include_regions': False})
         assert "Preparing data maps for first use" in labels
         assert "Saving political boundaries" in labels
         assert "Rendering the atlas plates" not in labels
@@ -45,6 +46,13 @@ def test_map_before_library_then_first_view_export_and_rebuild(tmp_path, monkeyp
     with ZipFile(pack_codex_vault(str(root))) as vault:
         assert any(name.endswith('/World map.md') for name in vault.namelist())
         assert any(name.endswith('/assets/01_relief.png') for name in vault.namelist())
+    for name in sorted(data_sheets.FILES):
+        data_sheets.ensure(root, name)
+        with Image.open(root / name) as sheet:
+            sheet.verify()
+        drawn = (root / name).stat().st_mtime_ns
+        data_sheets.ensure(root, name)
+        assert (root / name).stat().st_mtime_ns == drawn
     assert publication.verify(root)['verified']
     author = root/'codex'/'Author.md'
     author.write_text('Keep this page.')
@@ -56,3 +64,10 @@ def test_map_before_library_then_first_view_export_and_rebuild(tmp_path, monkeyp
     assert publication.verify(root)['verified']
     assert author.read_text() == 'Keep this page.'
     assert json.loads((root/'world_summary.json').read_text())['atlas_render']['deferred']
+
+
+def test_tectonic_ridge_vectors_survive_a_json_round_trip():
+    import numpy as np
+    from world.data_sheets import _ridge_markers
+    tec = SimpleNamespace(primary_ridge_anchors=[{'xyz': np.array([0., 1., 0.])}])
+    assert json.loads(json.dumps(_ridge_markers(tec))) == [{'xyz': [0., 1., 0.]}]
