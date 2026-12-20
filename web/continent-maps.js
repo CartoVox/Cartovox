@@ -7299,6 +7299,9 @@
 
     function onKey(event) {
       if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
+      // Settings is a lazy aside with role=dialog. Its Escape listener
+      // may have been registered after this one.
+      if (el('app-settings')?.hidden === false) return;
       // The World map's Export menu, opened over this map for the world's
       // exports, closes on its own Esc.
       if (doc.querySelector('dialog[open], .map-dock-menu[open], #export-dropdown-menu.continent-world-exports:not(.hidden)')) return;

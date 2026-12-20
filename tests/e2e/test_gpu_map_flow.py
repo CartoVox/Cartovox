@@ -13,6 +13,9 @@ pytestmark = pytest.mark.e2e
 
 def _choose(page, value):
     page.evaluate("atlasAppSettingsSurface.open('performance')")
+    line = page.locator('#settings-map-renderer')
+    assert line.inner_text().strip()
+    assert line.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
     page.locator(f'#settings-gpu-map input[value="{value}"]').check()
     page.keyboard.press("Escape")
     assert page.evaluate("atlasAppSettings.get().workspace.gpuMap") == value
@@ -36,6 +39,7 @@ def test_natural_relief_switch_keeps_ground_and_ink(atlas_page):
     if os.environ.get("ATLAS_REQUIRE_GPU_MAP") == "1":
         assert using_gpu
     if using_gpu:
+        assert page.evaluate("AtlasMapGpu.active()") == "gpu"
         assert float(gpu.get_attribute('data-sample-ms')) <= 40
         assert not page.locator('[data-map-tile-picture]').count()
     else:
@@ -47,6 +51,7 @@ def test_natural_relief_switch_keeps_ground_and_ink(atlas_page):
     _choose(page, 'off')
     expected = _ground(page)
     assert not gpu.count()
+    assert page.evaluate("AtlasMapGpu.active()") == "off"
     delta = abs(actual - expected)
     print('Natural relief', 'WebGL' if using_gpu else 'fallback', 'mean / p95',
           delta.mean(), np.percentile(delta, 95))
@@ -81,3 +86,92 @@ def test_natural_relief_switch_keeps_ground_and_ink(atlas_page):
     page.evaluate('selectMapView("biomes")')
     page.wait_for_function(READY, timeout=90_000)
     assert not gpu.count()
+    page.evaluate("atlasAppSettingsSurface.open('performance')")
+    for language in ('de', 'pl'):
+        page.evaluate("language => atlasAppSettings.set({appearance:{language}})", language)
+        page.wait_for_function("lang => document.documentElement.lang.startsWith(lang)", arg=language)
+        page.wait_for_function('''() => document.querySelector('#settings-gpu-map legend').textContent ===
+          AtlasInterfaceLanguage.t('GPU map rendering')''')
+        assert page.locator('#settings-gpu-map').evaluate(
+            'el => el.scrollWidth <= el.clientWidth + 1 && !!el.querySelector("[role=status]").textContent')
+    page.keyboard.press('Escape')
+
+
+def test_projected_relief_on_continent_and_region(atlas_page, monkeypatch):
+    from tests.e2e.test_continent_map_flow import _drawn
+    from tests.e2e.test_continent_names_flow import _build_world as named_world, WORLD_NAME as NAMED_WORLD
+    from world.continent_gazetteer import catalogue
+    from world.region_generation import generate
+    from world.region_maps import create_region
+
+    world_dir, number = named_world()
+    town = next(row for row in catalogue(str(world_dir), number)["places"]
+                if row["class"] in {"capital", "city", "town"})
+    region = create_region(str(world_dir), {"kind": "centre", "lat": town["lat"], "lon": town["lon"],
+                           "width": 50, "height": 50, "unit": "mi"}, "Tools region")["id"]
+    # The same projected tile route with a small Standard grid.
+    from world import region_maps
+    monkeypatch.setitem(region_maps.DETAIL_LEVELS, "standard", 200)
+    generate(str(world_dir), region, "standard")
+
+    page = atlas_page.page
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {NAMED_WORLD}", exact=True).click()
+    atlas_page.wait_for_map_ready()
+
+    for scope in ("continent", "region"):
+        _choose(page, 'on')
+        page.evaluate("""([kind, number, region]) => kind === 'region'
+          ? AtlasContinentMaps.instance.openRegion(region, 'standard')
+          : AtlasContinentMaps.instance.openContinent(number)""", [scope, number, region])
+        _drawn(page, "relief")
+        canvas = page.locator('#continent-canvas')
+        active = page.evaluate('AtlasMapGpu.active()')
+        if os.environ.get("ATLAS_REQUIRE_GPU_MAP") == "1":
+            assert active == "gpu"
+        actual = np.asarray(Image.open(io.BytesIO(canvas.screenshot())).convert("RGB"), dtype=float)
+        _choose(page, 'off')
+        assert page.locator('#continent-stage').is_visible(), 'Escape closed the map along with Settings'
+        _drawn(page, "relief")
+        assert page.evaluate('AtlasMapGpu.active()') == 'off'
+        expected = np.asarray(Image.open(io.BytesIO(canvas.screenshot())).convert("RGB"), dtype=float)
+        delta = abs(actual - expected)
+        print(scope, active, 'mean / p95', delta.mean(), np.percentile(delta, 95))
+        assert delta.mean() < 8
+        assert np.percentile(delta, 95) < 30
+        canvas.press('Escape')
+        page.locator('#continent-stage').wait_for(state='hidden')
+
+
+def test_world_palette_and_biome_renderers(atlas_page):
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    page.evaluate("localStorage.setItem('cartovox.mapSharpen', 'off')")
+    _choose(page, 'on')
+    atlas_page.open_fixture_world()
+    page.wait_for_function(READY, timeout=90_000)
+    # Each shader family, including switching back to a ten-plane ramp.
+    for style in ('dusk', 'graphical', 'tints', 'satellite', 'shaded_atlas', 'biomes'):
+        if style == 'biomes':
+            page.evaluate('selectMapView("biomes")')
+        else:
+            page.locator('#map-view-menu > summary').click()
+            page.locator('#map-style-select').select_option(style)
+            page.wait_for_function("""style => state.mapPresentation.map_style === style &&
+              !document.querySelector('#map-style-select').disabled &&
+              document.querySelector('#map-viewport').getAttribute('aria-busy') !== 'true'""",
+                                   arg=style, timeout=90_000)
+            page.locator('#map-view-menu[open] > summary').click()
+        actual = _ground(page)
+        active = page.evaluate("AtlasMapGpu.active()")
+        if os.environ.get("ATLAS_REQUIRE_GPU_MAP") == "1":
+            assert active == 'gpu', style
+        _choose(page, 'off')
+        expected = _ground(page)
+        assert page.evaluate("AtlasMapGpu.active()") == 'off'
+        delta = abs(actual - expected)
+        print(style, active, 'mean / p95', delta.mean(), np.percentile(delta, 95))
+        assert delta.mean() < 8
+        assert np.percentile(delta, 95) < 30
+        _choose(page, 'on')
+        page.wait_for_function(READY, timeout=90_000)
