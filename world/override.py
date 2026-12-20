@@ -5259,7 +5259,8 @@ def _archive_members(cfg: PlanetConfig, sim: SimpleNamespace) -> dict:
             climate_coupling_schema=np.array(sim.published["climate_coupling"]["schema_version"], dtype=np.int16),
             elevation=lambda: elev.astype(np.float32),
             land=land,
-            landmass_id=sim.landmass_id,
+            # Named later than deposit placement, before the archive write.
+            landmass_id=lambda: sim.landmass_id,
             plate_id=lambda: tec.plate_id.astype(np.int16),
             boundary_type=tec.btype,
             boundary_intensity=lambda: tec.b_intensity.astype(np.float32),
