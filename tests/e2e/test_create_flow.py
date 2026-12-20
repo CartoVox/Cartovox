@@ -50,7 +50,7 @@ def _open_advanced(atlas_page):
     return page
 
 
-@pytest.mark.viewports("desktop", "laptop", "compact", "wide")
+@pytest.mark.viewports("desktop", "laptop", "minimum", "compact", "wide")
 def test_forward_actions_take_both_create_routes_to_build(atlas_page):
     from e2e.test_import_candidates_flow import _coastline
     from e2e.test_v082_flow import open_create
