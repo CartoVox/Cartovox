@@ -241,10 +241,14 @@ class SavedSolve:
 
 def _saved_run(grid, cfg, clim, old_elev, old_land, footprint):
     from .climate import Climate
+    from . import climate_strip
     from .soil_water import climate_evaporation
     window, _inside, boundary, soil_reach = _window(grid, cfg, clim, footprint)
     evaporation = climate_evaporation(grid, cfg, clim, old_land,
                                       precip_scale=boundary.precip_scale, within=soil_reach)
+    strip = climate_strip.strip_around(grid, cfg, clim, window)
+    if strip is not None:
+        return climate_strip.run(strip, cfg, clim, old_elev, old_land, boundary, evaporation)
     return Climate(grid, cfg, old_elev, old_land, orbital_state=clim.orbital_state).run(
         window=window, boundary=boundary, land_evaporation=evaporation)
 
@@ -274,6 +278,7 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     Raises ``ValueError`` when the saved climate cannot be a window's boundary.
     """
     from .climate import Climate
+    from . import climate_strip
     from .moisture_transport import exchange_mix
     started = time.perf_counter()
     window, inside, boundary, soil_reach = _window(grid, cfg, clim, footprint)
@@ -282,7 +287,9 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     from .soil_water import climate_evaporation
     lands = {"old": land if old_land is None else np.asarray(old_land, dtype=bool),
              "new": land}
-    if ahead is not None and not ahead.answers(clim, old_elev, lands["old"], footprint):
+    strip = climate_strip.strip_around(grid, cfg, clim, window) if old_land is None else None
+    if ahead is not None and (old_land is not None or not ahead.answers(
+            clim, old_elev, lands["old"], footprint)):
         ahead.drop()
         ahead = None
     evaporation = {"new": climate_evaporation(
@@ -296,6 +303,8 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
                                  precip_scale=boundary.precip_scale, within=soil_reach))
 
     def run(key, elev):
+        if strip is not None:
+            return climate_strip.run(strip, cfg, clim, elev, lands[key], boundary, evaporation[key])
         return Climate(grid, cfg, elev, lands[key], orbital_state=clim.orbital_state).run(
             window=window, boundary=boundary, land_evaporation=evaporation[key])
 
@@ -450,6 +459,8 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
                    "rain sources and evaporation (change factor)"],
         "seconds": round(seconds, 2),
     }
+    if strip is not None:
+        record["atmosphere_columns"] = int(strip[0].grid.w)
     report(step, record)
     return out, record
 

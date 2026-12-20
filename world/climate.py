@@ -2308,12 +2308,15 @@ class Climate:
             self._along_across = across
         return across
 
+    def _wind_sampling(self):
+        """Index chart and east-west metric for both wind look-aheads."""
+        return self.g, self._wind_across()
+
     def _along_wind(self, field, heading_e, heading_n, step_km):
         """``field`` read ``step_km`` along each cell's heading, as a straight
         line on the ground, between the four cells around that point."""
-        g = self.g
+        g, across = self._wind_sampling()
         step = step_km / g.radius_km
-        across = self._wind_across()
         # The compiled look-ahead (world/grid_kernel.py) is the expression below.
         compiled = grid_kernel.along_wind(field, g.lat2d, g.lon2d, across,
                                           heading_e, heading_n, step)
@@ -2350,7 +2353,8 @@ class Climate:
         # The low-level flow's speed is the moisture carrier's.
         climb = speed * MOISTURE_CARRIER_GAIN / buoyancy
         vapour_m = VAPOUR_SCALE_HEIGHT_KM * 1000.0
-        blocked = grid_kernel.blocking(g, envelope, self._wind_across(), heading_e, heading_n, climb,
+        chart, across = self._wind_sampling()
+        blocked = grid_kernel.blocking(chart, envelope, across, heading_e, heading_n, climb,
                                        barrier["rotation"], BLOCKING_LOOKAHEAD_KM,
                                        buoyancy, vapour_m)
         if blocked is None:

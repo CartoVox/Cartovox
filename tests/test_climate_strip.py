@@ -1,0 +1,80 @@
+"""Sculpt's reduced air domain keeps the planet's metric and the saved inflow."""
+
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world import climate_strip, grid_kernel, local_climate
+from world.climate import Climate
+from world.climate_window import ClimateWindow
+from world.config import CONFIG
+from world.generation_performance import worker_limit
+from world.sphere import Grid
+
+
+def _island():
+    cfg = replace(CONFIG, width=240, height=120, climate_samples_per_year=4,
+                  moisture_iterations=36, current_iterations=12)
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    land = (np.abs(grid.lon2d_deg) > 161) & (np.abs(grid.lat2d_deg + 24) < 16)
+    return grid, cfg, np.where(land, 500., -1800.), land
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_wind_crosses_the_dateline_in_world_kilometres(native):
+    grid, cfg, z, land = _island()
+    air = Climate(grid, cfg, z, land)
+    crop, inner = climate_strip.strip_around(grid, cfg, air, ClimateWindow((60, 88), (231, 249)))
+    local = climate_strip._StripClimate(crop, cfg, z, land, air)
+    rows = slice(*inner.rows)
+    cols = slice(*inner.cols)
+    rng = np.random.default_rng(86)
+    field = rng.normal(size=z.shape)
+    heading = rng.uniform(-np.pi, np.pi, z.shape)
+    with grid_kernel.numpy_only() if not native else worker_limit(1):
+        for distance in (150., 1200., 1500.):
+            args = (field, np.cos(heading), np.sin(heading))
+            whole = air._along_wind(*args, distance)
+            strip = local._along_wind(*(crop.cut(a) for a in args), distance)
+            np.testing.assert_allclose(strip[rows, cols], crop.cut(whole)[rows, cols],
+                                       atol=1e-11, rtol=0.)
+
+
+def test_polar_wide_fixed_sun_and_missing_distance_keep_global_drivers():
+    g, cfg, z, _ = _island()
+    saved = SimpleNamespace(dist_to_sea=z)
+    for w in (ClimateWindow((0, 18), (1, 6)), ClimateWindow((50, 60), (1, 120))):
+        assert climate_strip.strip_around(g, cfg, saved, w) is None
+    w = ClimateWindow((50, 60), (1, 6))
+    assert climate_strip.strip_around(g, cfg, SimpleNamespace(), w) is None
+    assert climate_strip.strip_around(g, replace(cfg, illumination_mode="fixed"), saved, w) is None
+
+
+def test_local_edit_warms_both_grounds_and_holds_every_cell_outside(monkeypatch):
+    grid, cfg, z, land = _island()
+    with worker_limit(1):
+        saved = Climate(grid, cfg, z, land).run()
+        footprint = (np.abs(grid.lon2d_deg) > 167) & (np.abs(grid.lat2d_deg + 24) < 11)
+        edited = z.copy()
+        edited[76, -1] += 240.
+        runs = []
+        original = Climate.run
+
+        def measured(air, *args, **kwargs):
+            result = original(air, *args, **kwargs)
+            assert all(s["moisture_solve"][0]["warm_start"] for s in result.seasons.values())
+            runs.append(air.g.w)
+            return result
+
+        monkeypatch.setattr(Climate, "run", measured)
+        out, record = local_climate.solve(grid, cfg, saved, z, edited, land, footprint)
+        assert runs == [record["atmosphere_columns"]] * 2
+        assert runs[0] < grid.w // 3
+        assert out.temp_annual[76, -1] < saved.temp_annual[76, -1]
+        assert record["max_rain_change_mm"] > 0
+        for key in ("precip_annual", "temp_annual", "wind_u_annual", "wind_v_annual"):
+            np.testing.assert_array_equal(getattr(saved, key)[~footprint], getattr(out, key)[~footprint])
+        identical, _ = local_climate.solve(grid, cfg, saved, z, z.copy(), land, footprint)
+        np.testing.assert_array_equal(saved.precip_annual, identical.precip_annual)
