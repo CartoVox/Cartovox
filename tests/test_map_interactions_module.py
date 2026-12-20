@@ -103,12 +103,14 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
         initialized:controller.isInitialized()}));
     """)
     assert result["before"] == {
+        # click selects, dblclick opens (owner, 19 Dec).
         "image": [["dragstart", 1], ["load", 3], ["mousemove", 1],
-                  ["mouseleave", 1], ["click", 1]],
+                  ["mouseleave", 1], ["click", 1], ["dblclick", 1]],
         # contextmenu: a right-drag that panned does not open the menu.
         # keydown/keyup/blur: Space held turns a press into a hand, and
         # Ctrl+Space into a zoom, with any tool (tester round 2026-09-23).
-        "viewport": [["keydown", 1], ["mousedown", 1], ["contextmenu", 1], ["wheel", 1]],
+        # The second keydown: Enter opens the selected place.
+        "viewport": [["keydown", 2], ["mousedown", 1], ["contextmenu", 1], ["wheel", 1]],
         "window": [["resize", 3], ["atlas:preferences-changed", 1], ["keydown", 1], ["keyup", 1], ["blur", 1],
                    ["mouseup", 1], ["mousemove", 1]],
         "document": [["visibilitychange", 1]],
@@ -474,15 +476,22 @@ def test_map_click_routes_measurement_before_inspection_and_preserves_tools():
         loadRegionAt:(lat,lon)=>calls.push(['region',lat,lon]),
         inspectMapCell:(...args)=>calls.push(['inspect',...args]),
         mapEditor:()=>({activeTool:'view'})});controller.init();
-      const click=[...image.listeners.get('click')][0],event={clientX:1,clientY:2};
-      state.mapMeasureEnabled=true;click(event);
-      state.mapMeasureEnabled=false;state.regionLensArmed=true;click(event);
-      state.regionLensArmed=false;state.climateExplainArmed=true;click(event);
+      const click=[...image.listeners.get('click')][0];
+      const dbl=[...image.listeners.get('dblclick')][0];
+      const at=timeStamp=>({clientX:1,clientY:2,timeStamp});
+      state.mapMeasureEnabled=true;click(at(1000));
+      state.mapMeasureEnabled=false;state.regionLensArmed=true;click(at(1000));
+      state.regionLensArmed=false;state.climateExplainArmed=true;click(at(1000));
       state.climateExplainArmed=false;state.activeLayer='natural_regions';
       state.mapCatalog.push({id:'natural_regions',available:true,layout:'world-map'});
-      click(event);
-      state.activeLayer='relief';click(event);
-      state.mapWasDragged=true;click(event);
+      // A click only selects (owner, 19 Dec); a double-click opens.
+      click(at(5000));calls.push(['selected',state.mapSelection]);dbl(at(5100));
+      state.activeLayer='relief';click(at(9000));dbl(at(9100));
+      // A press that panned opens nothing, nor does the double-click it ends.
+      state.mapWasDragged=true;click(at(12000));dbl(at(12100));
+      state.mapWasDragged=false;dbl(at(12300));
+      // A tool that took the first click: the double-click opens nothing.
+      state.climateExplainArmed=true;click(at(20000));state.climateExplainArmed=false;dbl(at(20100));
       process.stdout.write(JSON.stringify(calls));
     """)
     assert result == [
@@ -490,8 +499,11 @@ def test_map_click_routes_measurement_before_inspection_and_preserves_tools():
         ["region-arm", False], ["region", 12, -34],
         ["climate-arm", False],
         ["inspect", 12, -34, {"explainClimate": True}],
+        ["selected", {"lat": 12, "lon": -34, "mark": None}],
         ["inspect", 12, -34, {"openNaturalRegion": True}],
         ["inspect", 12, -34],
+        ["climate-arm", False],
+        ["inspect", 12, -34, {"explainClimate": True}],
     ]
 
 

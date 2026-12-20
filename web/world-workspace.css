@@ -1662,6 +1662,13 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   pointer-events: auto;
 }
 
+/* A place a click selected says how to open it on the coordinates' row
+   (map-interactions.js); the reading then has a row of its own, so neither
+   is cut. The next hover move puts the rows back. */
+:where(body.world-workspace-ready) #tab-studio .world-readout-line:has(> #map-mouse-coords[data-selection-hint]) > #map-hover-reading {
+  grid-area: 3 / 1 / 4 / 3;
+}
+
 :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-mouse-coords {
   grid-area: 2 / 1;
   white-space: normal;

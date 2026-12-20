@@ -1081,6 +1081,7 @@
         // Written only when it changes: the same words rewritten restyle the
         // page, and the next move's reading of the map's box pays for it.
         if (elements.mapMouseCoords.textContent !== text) elements.mapMouseCoords.textContent = text;
+        if (elements.mapMouseCoords.hasAttribute?.('data-selection-hint')) elements.mapMouseCoords.removeAttribute('data-selection-hint');
       }
 
       function handleImageMouseLeave() {
@@ -1177,6 +1178,7 @@
           elements.mapMouseCoords.textContent = coordinateText(point,
             name ? t('{name} · Double-click to open', { name })
               : t('Double-click to open'));
+          elements.mapMouseCoords.setAttribute?.('data-selection-hint', '');
         }
         const surface = viewport();
         if (surface && doc.activeElement !== surface
@@ -1188,6 +1190,7 @@
       function clearMapSelection() {
         state.mapSelection = null;
         showSelectionRing(null);
+        elements.mapMouseCoords?.removeAttribute?.('data-selection-hint');
       }
 
       function showSelectionRing(selection) {

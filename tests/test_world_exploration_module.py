@@ -85,6 +85,7 @@ def test_world_exploration_lifecycle_owns_its_listeners_once():
             ("lore-map-overlay", "pointercancel"),
             ("lore-map-overlay", "pointerover"),
             ("lore-map-overlay", "click"),
+            ("lore-map-overlay", "dblclick"),
             ("lore-map-overlay", "keydown"),
             ("lore-feature-card", "click"),
             ("region-preset", "change"),
