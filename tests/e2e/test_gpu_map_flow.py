@@ -62,6 +62,18 @@ def test_natural_relief_switch_keeps_ground_and_ink(atlas_page):
     assert bool(gpu.count()) == using_gpu
     page.evaluate("atlasAppSettings.set({appearance:{theme:'cartovox-dark',motion:'reduced'}})")
     page.evaluate("performance.clearResourceTimings()")
+    # At a shallow zoom the ordinary stylesheet still casts the preview's
+    # plate-sized shadow. Suspend just the blur until the camera rests.
+    assert page.evaluate("""() => {
+      state.mapZoom = 1.5;
+      updateMapTransform();
+      const image = document.querySelector('#active-map-img');
+      return getComputedStyle(image).filter === 'none' && image.clientWidth > 0;
+    }""")
+    page.wait_for_function("""() => {
+      const image = document.querySelector('#active-map-img');
+      return !image.style.filter && getComputedStyle(image).filter.includes('drop-shadow');
+    }""")
     page.evaluate('state.mapZoom = 4; state.mapPan.x += 150; updateMapTransform()')
     page.wait_for_function(READY, timeout=90_000)
     if using_gpu and not gpu.count():

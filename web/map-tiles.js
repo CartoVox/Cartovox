@@ -186,9 +186,38 @@
       }
     }
 
+    // A drop-shadow on the preview under the tiles rasterises the entire
+    // growing plate on each zoom frame, even with the WebGL canvas on top.
+    // Keep the preview itself for exposed edges. Restore the stylesheet
+    // once movement stops, even if the next batch fails or never arrives.
+    let shadowTimer = null;
+    const unshadowed = [];
+    function restoreShadow() {
+      if (shadowTimer !== null) stopLater(shadowTimer);
+      shadowTimer = null;
+      for (const style of unshadowed) {
+        if (style.filter === 'none') style.filter = '';
+      }
+      unshadowed.length = 0;
+    }
+
     function restoreFitPreview() {
       movedCamera += 1;
       showOnlyTiles(false);
+      if (!group) return;
+      if (shadowTimer !== null) stopLater(shadowTimer);
+      else {
+        // A same-scale pan, a toolbar resize or the initial layout need
+        // no change. Only a change of scale resamples the blurred image.
+        if (state.mapViewportDrawing?.shownZoom === (state.mapZoom || 1)) return;
+        const sheet = node('map-container')?.querySelector?.('.map-turned-sheet');
+        for (const style of [elements.activeMapImg?.style, sheet?.style]) {
+          if (!style || style.filter) continue;
+          style.filter = 'none';
+          unshadowed.push(style);
+        }
+      }
+      shadowTimer = later(restoreShadow, 150);
     }
 
     function turnSheet(event) {
@@ -297,6 +326,7 @@
     }
 
     function clear() {
+      restoreShadow();
       gpu?.cancel();
       report(context.currentMapView() ? 'view' : null);
       endProgress();

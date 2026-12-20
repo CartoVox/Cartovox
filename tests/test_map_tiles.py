@@ -1549,10 +1549,16 @@ def test_a_retina_zoom_is_drawn_for_fewer_pixels_until_the_map_rests():
       const stage = Object.assign(element(), {getBoundingClientRect: () => viewport});
       const port = {...element(), getBoundingClientRect: () => viewport};
       const state = {mapZoom: 1};
-      const doc = {defaultView: {CSS: {supports: () => false}}, dispatchEvent() {},
+      const callbacks = {}, sheet = element();
+      stage.querySelector = () => sheet;
+      let nextId = 0;
+      const timers = new Map();
+      const doc = {defaultView: {CSS: {supports: () => false},
+          setTimeout: fn => { timers.set(++nextId, fn); return nextId; },
+          clearTimeout: id => timers.delete(id)}, dispatchEvent() {},
         getElementById: id => id === 'map-viewport' ? port : stage,
         createElement: () => Object.assign(element(), {decode: async () => {}}),
-        createElementNS: element, addEventListener() {}, removeEventListener() {}};
+        createElementNS: element, addEventListener(id, fn) { callbacks[id] = fn; }, removeEventListener() {}};
       const view = {id: 'relief', layout: 'world-map', resolution: {
         tiles: {endpoint: '/tile', revision: 'r', max_level: 8, bundle: true},
         source_dimensions: {width: 720, height: 360}}};
@@ -1578,7 +1584,20 @@ def test_a_retina_zoom_is_drawn_for_fewer_pixels_until_the_map_rests():
         const full = visibleTiles({plate: frame, viewport, zoom: 1, dpr: 2});
         await painter.render(view);
         const opened = take(), openedRefine = painter.refineWanted();
+        const assert = require('node:assert/strict');
+        const move = callbacks['cartovox:map-moved'];
+        move();
+        assert.ok(!image.style.filter); // Panning at the same scale.
+        state.mapZoom = 1.25;
+        move();
+        assert.equal(image.style.filter, 'none');
+        assert.equal(sheet.style.filter, 'none');
         state.mapZoom = 1.5;
+        move();
+        assert.equal(timers.size, 1);
+        [...timers.values()][0]();
+        assert.equal(image.style.filter, '');
+        assert.equal(sheet.style.filter, '');
         frame.width = 2100; frame.height = 1050;
         await painter.render(view);
         const zoomed = take(), zoomedRefine = painter.refineWanted();
@@ -1586,6 +1605,14 @@ def test_a_retina_zoom_is_drawn_for_fewer_pixels_until_the_map_rests():
         painter.settle();
         await painter.render(view);
         const rested = take(), restedRefine = painter.refineWanted();
+        image.style.filter = 'contrast(2)';
+        state.mapZoom = 1.75;
+        move();
+        assert.equal(sheet.style.filter, 'none');
+        painter.dispose();
+        assert.equal(image.style.filter, 'contrast(2)');
+        assert.equal(sheet.style.filter, '');
+        assert.equal(timers.size, 0);
         console.log(JSON.stringify({full: [full.level, full.tiles.length], opened, openedRefine,
           zoomed, zoomedRefine, rested, restedRefine, types: [...new Set(types)].sort()}));
       })().catch(error => { console.error(error); process.exit(1); });
