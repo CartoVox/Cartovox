@@ -213,20 +213,27 @@ class SavedSolve:
         from .generation_performance import current_limit, worker_limit
         from .progress import active_check, cancel_scope
         self.clim, self.elev = clim, old_elev
+        self.grid, self.cfg = grid, cfg
         self.land = np.array(old_land, dtype=bool, copy=True)
         self.footprint = np.array(footprint, dtype=bool, copy=True)
         check, limit = active_check(), current_limit()
 
-        def run():
+        def scoped(fn, *args):
             with worker_limit(limit), allocation_scope(), cancel_scope(check):
-                return _saved_run(grid, cfg, clim, self.elev, self.land, self.footprint)
+                return fn(*args)
+
+        # The edited ground needs the same saved soil years and boundary.
+        # Expose them before starting the saved air so the two climates
+        # can still overlap. One queue keeps the preparation first.
         pool = SidePool(max_workers=1, thread_name_prefix="local-climate-saved")
-        self._job = pool.submit(run)
+        self.inputs = pool.submit(scoped, _prepare, grid, cfg, clim, self.land, self.footprint)
+        self._job = pool.submit(scoped, _saved_run, grid, cfg, clim, self.elev, self.land,
+                                self.inputs)
         pool.shutdown(wait=False)
 
-    def answers(self, clim, old_elev: np.ndarray, old_land: np.ndarray,
+    def answers(self, grid, cfg, clim, old_elev: np.ndarray, old_land: np.ndarray,
                 footprint: np.ndarray) -> bool:
-        return (clim is self.clim
+        return (grid is self.grid and cfg is self.cfg and clim is self.clim
                 and (old_elev is self.elev or np.array_equal(old_elev, self.elev))
                 and np.array_equal(old_land, self.land)
                 and np.array_equal(footprint, self.footprint))
@@ -237,15 +244,21 @@ class SavedSolve:
     def drop(self) -> None:
         # Not wanted: it runs to its end on its own thread, and is let go.
         self._job.cancel()
+        self.inputs.cancel()
 
 
-def _saved_run(grid, cfg, clim, old_elev, old_land, footprint):
+def _prepare(grid, cfg, clim, land, footprint):
+    from .soil_water import climate_evaporation
+    window, inside, boundary, soil_reach = _window(grid, cfg, clim, footprint)
+    evaporation = climate_evaporation(grid, cfg, clim, land,
+                                      precip_scale=boundary.precip_scale, within=soil_reach)
+    return window, inside, boundary, soil_reach, evaporation
+
+
+def _saved_run(grid, cfg, clim, old_elev, old_land, inputs):
     from .climate import Climate
     from . import climate_strip
-    from .soil_water import climate_evaporation
-    window, _inside, boundary, soil_reach = _window(grid, cfg, clim, footprint)
-    evaporation = climate_evaporation(grid, cfg, clim, old_land,
-                                      precip_scale=boundary.precip_scale, within=soil_reach)
+    window, _, boundary, _, evaporation = inputs.result()
     strip = climate_strip.strip_around(grid, cfg, clim, window)
     if strip is not None:
         return climate_strip.run(strip, cfg, clim, old_elev, old_land, boundary, evaporation)
@@ -281,26 +294,26 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
     from . import climate_strip
     from .moisture_transport import exchange_mix
     started = time.perf_counter()
-    window, inside, boundary, soil_reach = _window(grid, cfg, clim, footprint)
     # The land evaporates what the saved world's soil did, season by season,
     # as the full rebuild's final solve evaporates its first solve's soil.
     from .soil_water import climate_evaporation
     lands = {"old": land if old_land is None else np.asarray(old_land, dtype=bool),
              "new": land}
-    strip = climate_strip.strip_around(grid, cfg, clim, window) if old_land is None else None
     if ahead is not None and (old_land is not None or not ahead.answers(
-            clim, old_elev, lands["old"], footprint)):
+            grid, cfg, clim, old_elev, lands["old"], footprint)):
         ahead.drop()
         ahead = None
-    evaporation = {"new": climate_evaporation(
-        grid, cfg, clim, lands["new"], precip_scale=boundary.precip_scale,
-        within=soil_reach)}
-    # The soil years read the land only inside ``soil_reach``: the saved
-    # land's evaporation is the edited land's wherever the two agree there.
-    evaporation["old"] = (evaporation["new"] if np.array_equal(
-        lands["old"][soil_reach], lands["new"][soil_reach]) else None if ahead is not None
-        else climate_evaporation(grid, cfg, clim, lands["old"],
-                                 precip_scale=boundary.precip_scale, within=soil_reach))
+    prepared = (ahead.inputs.result() if ahead is not None
+                else _prepare(grid, cfg, clim, land, footprint))
+    window, inside, boundary, soil_reach, new_soil = prepared
+    strip = climate_strip.strip_around(grid, cfg, clim, window) if old_land is None else None
+    # A moving coast invalidates the speculative strip. Only a change
+    # inside the actual soil halo needs a second pair of soil years.
+    evaporation = {"new": new_soil, "old": new_soil}
+    if old_land is not None and not np.array_equal(
+            lands["old"][soil_reach], lands["new"][soil_reach]):
+        evaporation["old"] = climate_evaporation(
+            grid, cfg, clim, lands["old"], precip_scale=boundary.precip_scale, within=soil_reach)
 
     def run(key, elev):
         if strip is not None:

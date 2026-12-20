@@ -138,6 +138,10 @@ class MoistureCrop:
             in_cols = np.zeros(len(cols), dtype=bool)
             in_cols[margin:margin + (c1 - c0)] = True
         interior[r0 - top:r1 - top] = in_cols[None, :]
+        # The same write locations are used by every seasonal air, rain
+        # and evaporation plane. No need to copy the entire halo back.
+        self._inside = np.nonzero(interior)
+        self._destination = (self._inside[0] + top, cols[self._inside[1]])
         self.interior = interior
         self.margin = ~interior
         self.window = window
@@ -154,15 +158,16 @@ class MoistureCrop:
 
     def take(self, full):
         """The crop of a full-grid plane."""
-        return np.asarray(full)[self.rows][:, self.cols]
+        # Advanced column indexing leaves a Fortran-order view. An
+        # unresolved tracer can stay untouched for the entire run, making
+        # every step decline the row-major rain kernel. Gather rows in
+        # kernel order once, including the wrapped columns.
+        return np.take(np.asarray(full)[self.rows], self.cols, axis=1)
 
     def paste(self, full, crop):
         """``full`` with the window's cells replaced from ``crop``."""
         out = np.array(full, dtype=float, copy=True)
-        block = out[self.rows][:, self.cols]
-        block[self.interior] = np.asarray(crop)[self.interior]
-        rows = np.arange(self.rows.start, self.rows.stop)
-        out[np.ix_(rows, self.cols)] = block
+        out[self._destination] = np.asarray(crop)[self._inside]
         return out
 
     def total(self, field):
@@ -228,17 +233,23 @@ class MoistureCrop:
         reach = transport_kernel.edge_reach(receiver_local, donor_local)
         substeps, pace = flow['substeps'], flow['pace']
         crop_local = local[crop_cells]
-        owned = np.zeros(crop_local.shape, dtype=bool)
-        owned[crop_local >= 0] = active[crop_cells[crop_local >= 0]]
+        # When any row groups polar cells the crop takes entire rows.
+        # Otherwise each cell owns its carrier. Either way no group
+        # straddles the crop. Reuse this gather/scatter layout for every
+        # step instead of indexing two full boolean masks per tracer.
+        indices = crop_local.ravel()
+        if np.any(indices < 0) or np.any(indices >= len(active_ids)):
+            raise ValueError("moisture crop splits a carrier")
         weights = self.area
         ghosts = {key: self._carrier_air(plane, cells, area)[ghost_ids]
                   for key, plane in boundary_tracers.items()}
         zeros = np.zeros(len(ghost_ids))
 
         def gather(key, plane):
-            q = np.bincount(crop_local[owned], weights=(plane * weights)[owned],
-                            minlength=len(active_ids)) / carrier_area[:len(active_ids)]
-            return np.r_[q, ghosts.get(key, zeros)]
+            q = np.bincount(indices, weights=(plane * weights).ravel(), minlength=count)
+            q[:len(active_ids)] /= carrier_area[:len(active_ids)]
+            q[len(active_ids):] = ghosts.get(key, zeros)
+            return q
 
         def move(planes):
             keys = list(planes)
@@ -256,12 +267,7 @@ class MoistureCrop:
                         if pace is not None:
                             pace((step + 1) / substeps)
                     advanced.append(q)
-            out = {}
-            for key, q in zip(keys, advanced):
-                plane = np.array(planes[key], dtype=float, copy=True)
-                plane[owned] = q[crop_local[owned]]
-                out[key] = plane
-            return out
+            return {key: q[indices].reshape(self.shape) for key, q in zip(keys, advanced)}
 
         move.diagnostics = dict(getattr(apply, 'diagnostics', {}),
                                 window_carrier_cells=int(len(active_ids)),

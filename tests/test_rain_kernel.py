@@ -133,10 +133,15 @@ def test_a_window_solved_with_the_kernel_is_numpys(monkeypatch):
     window = ClimateWindow((12, 22), (60, 82))     # across the date line
     used = []
     original = rain_kernel.Step.rain
-    monkeypatch.setattr(rain_kernel.Step, "rain",
-                        lambda self, *a: used.append(1) or original(self, *a))
+
+    def checked(self, *args):
+        result = original(self, *args)
+        used.append(result is not None)
+        return result
+
+    monkeypatch.setattr(rain_kernel.Step, "rain", checked)
     compiled = _solve(grid, cfg, edited, edited > 0.0, window=window, boundary=boundary)
-    assert used
+    assert used and all(used), (sum(used), len(used))
     monkeypatch.setattr(rain_kernel, "_load", lambda: None)
     monkeypatch.setattr(transport_kernel, "EXCHANGE_MIN_CELLS", 10 ** 9)
     reference = _solve(grid, cfg, edited, edited > 0.0, window=window, boundary=boundary)

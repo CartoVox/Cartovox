@@ -92,3 +92,36 @@ def test_local_edit_warms_both_grounds_and_holds_every_cell_outside(monkeypatch)
             np.testing.assert_array_equal(getattr(saved, key)[~footprint], getattr(out, key)[~footprint])
         identical, _ = local_climate.solve(grid, cfg, saved, z, z.copy(), land, footprint)
         np.testing.assert_array_equal(saved.precip_annual, identical.precip_annual)
+
+
+def test_ahead_shares_saved_air_and_soil_only_on_the_same_ground(monkeypatch):
+    from world import soil_water
+    grid, cfg, z, land = _island()
+    footprint = (np.abs(grid.lon2d_deg) > 167) & (np.abs(grid.lat2d_deg + 24) < 11)
+    edited = z.copy()
+    edited[76, -1] += 240.
+    with worker_limit(2):
+        saved = Climate(grid, cfg, z, land).run()
+        reference, _ = local_climate.solve(grid, cfg, saved, z, edited, land, footprint)
+        original = soil_water.climate_evaporation
+        calls = []
+
+        def observe(*args, **kwargs):
+            calls.append(args[3].copy())
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(soil_water, "climate_evaporation", observe)
+        ahead = local_climate.SavedSolve(grid, cfg, saved, z, land, footprint)
+        result, _ = local_climate.solve(grid, cfg, saved, z, edited, land, footprint, ahead=ahead)
+        assert len(calls) == 1
+        for key in ("precip_annual", "temp_annual", "wind_u_annual", "wind_v_annual"):
+            np.testing.assert_array_equal(getattr(result, key), getattr(reference, key))
+        # If the shore has changed, the early soil cannot feed the new air.
+        calls.clear()
+        old = land.copy()
+        old[76, -1] = False
+        ahead = local_climate.SavedSolve(grid, cfg, saved, z, old, footprint)
+        ahead.result()
+        local_climate.solve(grid, cfg, saved, z, edited, land, footprint, ahead=ahead)
+        assert len(calls) == 2
+        np.testing.assert_array_equal(calls[-1], land)
