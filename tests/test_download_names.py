@@ -407,6 +407,9 @@ COMPUTED_PAGE_NAMES = {
         "the natal sky wheel, format svg or pdf",
     ("tracing-drafts.js", "filename"):
         "portable tracing draft file, `${stem}.cartovox-trace.json`",
+    ("empire-sim.js", "filename"):
+        "downloadTextFile()'s name: the Empire Builder's `cartovox-chronicle-yr<year>.csv` "
+        "or `cartovox-history-yr<year>.json`",
 }
 
 
