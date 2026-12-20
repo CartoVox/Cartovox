@@ -37,3 +37,40 @@ def test_write_library_while_map_is_open(atlas_page, monkeypatch):
     progress['state'] = 'complete'
     expect(strip).to_be_hidden(timeout=15000)
     atlas_page.wait_for_map_ready()
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="single sheet controls in the wide and stacked readers")
+def test_only_the_requested_plate_is_drawn(atlas_page):
+    import json
+    import re
+
+    page, world = atlas_page.page, atlas_page.server.world_dir
+    fields = (world/'world_data.npz').read_bytes()
+    config_path = world/'world_config.json'
+    config = json.loads(config_path.read_text())
+    config.update(plate_width_world=480, atlas_supersample=1, atlas_memory_guard=False)
+    config_path.write_text(json.dumps(config))
+    summary_path = world/'world_summary.json'
+    summary = json.loads(summary_path.read_text())
+    summary['atlas_render'] = dict(on_demand=True, available_later=True,
+                                   selection={'label_output': 'named'}, deferred=[
+        dict(file=key, title=title, kind='world', mode='world', region=None, width_px=480)
+        for key, title in [('one', 'First view'), ('two', 'Second view')]])
+    summary_path.write_text(json.dumps(summary))
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('world', 'atlas')
+    page.locator('#deferred-atlas-plate').select_option('two')
+    assert not list((world/'plates').glob('two.*'))
+    with page.expect_response('**/atlas/render-deferred') as response:
+        page.locator('#btn-open-deferred-plate').click()
+    assert response.value.request.post_data_json["only_plate"] == 'two'
+    page.wait_for_function("""() =>
+      document.getElementById('generation-modal').dataset.interactionState === 'completed'
+      && !state.isGenerating
+    """, timeout=60_000)
+    page.locator('#btn-close-modal').click()
+    expect(page.locator('#atlas-plate-img')).to_have_attribute('src', re.compile(r'/two\.'))
+    later = json.loads(summary_path.read_text())['atlas_render']['deferred']
+    assert [plate['file'] for plate in later] == ['one']
+    assert not list((world/'plates').glob('one.*'))
+    assert (world/'world_data.npz').read_bytes() == fields
