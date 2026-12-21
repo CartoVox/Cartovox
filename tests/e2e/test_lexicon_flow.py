@@ -21,8 +21,12 @@ WORLD_ID = "world_professionalization"
 
 def test_the_family_rows_write_the_brief_and_say_what_the_world_will_do(atlas_page):
     page = atlas_page.page
-    page.evaluate("switchTab('explorer')")
-    page.locator("#tab-explorer.active").wait_for(state="visible")
+    # Create opens on its start chooser; the brief (and its Tongues tab) is
+    # what Generate a world leads to, as an author reaches it.
+    atlas_page.open_workspace("create", "explorer")
+    if page.get_by_role("button", name="Generate a world").is_visible():
+        page.get_by_role("button", name="Generate a world").click()
+        page.get_by_role("button", name="Writing and world building").click()
     page.locator("#brief-tab-tongues").click()
     page.evaluate("""() => {
       const group = document.getElementById('brief-group-languages');
