@@ -4303,43 +4303,64 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         # committing. The ordinary path checks in the continuation. The
         # checkpoint pair reads different files and can compress while the
         # checks inspect the saved world, so a Quick edit does not pay their
-        # sum in background publication.
+        # sum in background publication. A one-worker (low memory) run keeps
+        # them one after the other: the checks alone read the archive back.
         verification = None
         checkpoint_job = None
+
+        def settle_checkpoint():
+            # Nothing may still write the checkpoint once the build fails and
+            # the folder is rolled back, or once its stage writers are closed.
+            nonlocal checkpoint_job
+            job, checkpoint_job = checkpoint_job, None
+            if job is None:
+                return None
+            try:
+                job.result()
+            except Exception:
+                return None
+            return job
+
         if local_map:
-            from concurrent.futures import ThreadPoolExecutor
-            from contextvars import copy_context
-            pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='local-checkpoint')
-            checkpoint_job = pool.submit(copy_context().run, cache_simulation, o)
-            pool.shutdown(wait=False)
-            verification = publication_work.LocalChecks.run(out_dir)
+            from .generation_performance import current_limit, worker_limit
+            limit = current_limit()
+            if limit > 1:
+                from concurrent.futures import ThreadPoolExecutor
+                from contextvars import copy_context
+
+                def overlapped(root):
+                    # A fresh thread has no run policy of its own.
+                    with worker_limit(limit):
+                        cache_simulation(root)
+
+                pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='local-checkpoint')
+                checkpoint_job = pool.submit(copy_context().run, overlapped, o)
+                pool.shutdown(wait=False)
+            try:
+                verification = publication_work.LocalChecks.run(out_dir)
+            except BaseException:
+                settle_checkpoint()
+                raise
             checked = verification.report
             if not checked.get("integrity_passed", checked["passed"]):
-                if checkpoint_job is not None:
-                    try:
-                        checkpoint_job.result()
-                    except Exception:
-                        pass
+                settle_checkpoint()
                 raise ValueError(publication._validation_failure_message(
                     [row for row in checked["checks"] if row["status"] == "error"]))
 
         def checkpoint_after(root):
-            nonlocal checkpoint_job
-            job, checkpoint_job = checkpoint_job, None
-            if job is not None:
-                try:
-                    job.result()
-                except Exception:
-                    job = None
-                if job is not None and root == o:
-                    return
+            if settle_checkpoint() is not None and root == o:
+                return
             cache_simulation(root)
+
+        def release_stages():
+            settle_checkpoint()
+            stage_points.abandon(saved)
 
         publication_work.open_map(o, dict(seed=int(cfg.seed), story_seed=int(story_seed),
             radius=float(cfg.radius_km), cities=bool(cfg.generate_city_maps),
             goods_ready=local_map, held_counts=_held_market_counts(ctx)),
             checkpoint_after if local_map else cache_simulation,
-            lambda: stage_points.abandon(saved), checked=verification)
+            release_stages, checked=verification)
     else:
         step("verifying the saved world and recording its completed outputs")
         publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json),
