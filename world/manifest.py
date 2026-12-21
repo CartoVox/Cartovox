@@ -425,7 +425,7 @@ def savez_compressed(handle, arrays: Dict[str, Any]) -> None:
                    (lambda sink, value=value: npy_format.write_array(sink, value, allow_pickle=True)))
 
     with zipfile.ZipFile(handle, mode="w", compression=zipfile.ZIP_DEFLATED,
-                         allowZip64=True) as archive:
+                         compresslevel=1, allowZip64=True) as archive:
         write_deflated(archive, members(archive))
 
 

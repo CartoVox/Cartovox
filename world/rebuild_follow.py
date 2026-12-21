@@ -535,7 +535,14 @@ def _chapters(world_dir: str) -> List[Tuple[str, str, str, str]]:
     """``(book, chapter file, path, "Book — Chapter")`` for every chapter."""
     try:
         from .manuscript import list_manuscript
+        from .manuscript.base import MANIFEST_NAME, NOVELS_DIR
         from .manuscript.storage import _book_dir
+        root = os.path.join(world_dir, NOVELS_DIR)
+        if not os.path.isdir(root) or not any(
+                os.path.isfile(os.path.join(root, name, MANIFEST_NAME))
+                for name in os.listdir(root)
+                if not name.startswith((".", "_")) and os.path.isdir(os.path.join(root, name))):
+            return []
         books = list_manuscript(world_dir)["books"]
     except (OSError, ValueError, KeyError, ImportError):
         return []

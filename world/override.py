@@ -2696,19 +2696,47 @@ def _finish_resources(ctx, cover):
     coastal_erosion_report, delta_report = ground.coastal_erosion_report, ground.delta_report
     frame_record, seam_shift = ground.frame_record, ground.seam_shift
 
+    from concurrent.futures import Future
+    from contextvars import copy_context
+    from .generation_performance import SidePool, current_limit, worker_limit
+    from .allocator import allocation_scope
+    from .progress import active_check, cancel_scope
+
+    limit = current_limit()
+    pool = (SidePool(max_workers=min(4, max(2, limit)), thread_name_prefix="ground-stage")
+            if limit > 1 else None)
+    check = active_check()
+
+    def stage(call):
+        if pool is None:
+            done = Future()
+            try:
+                done.set_result(call())
+            except BaseException as exc:
+                done.set_exception(exc)
+            return done
+
+        def scoped():
+            with worker_limit(limit), allocation_scope(), cancel_scope(check):
+                return call()
+        return pool.submit(copy_context().run, scoped)
+
+    # These stages read the settled ground and write independent products.
+    # Run the independent ones side by side, then the two that read dunes or
+    # wild realms, so a Quick stroke does not pay their sum on one core.
     step("geological resources: basin, shield and hydrothermal prospectivity",
          phase="resources")
-    resources = GeologicalResources(
+    resources_job = stage(lambda: GeologicalResources(
         grid, cfg, elev, land, tec, clim, hyd, surface,
-        glaciation=glacial).run()
+        glaciation=glacial).run())
 
     # Sand seas: where the seasonal winds pile the desert's loose sand, and
     # the dunes they raise. A reading of the ground; only the surficial
     # cover is told, so the geology shows sand where the dunes are.
     step("dune fields: sand seas, dune types and their drift")
     from .dune_fields import build_dune_fields, cover_sand
-    dunes = build_dune_fields(
-        grid, land=land, elevation=elev, aridity=aridity, canopy=canopy,
+    dune_args = dict(
+        land=land, elevation=elev, aridity=aridity, canopy=canopy,
         biome_id=biome_id,
         season_winds=[(season["wind_u"], season["wind_v"])
                       for season in clim.seasons.values()],
@@ -2719,8 +2747,7 @@ def _finish_resources(ctx, cover):
         lithology_id=surface.lithology_id, surface_cover=surface.surface_cover_id,
         ice_fraction=clim.ice_fraction, temp_warmest=clim.temp_warmest,
         drainage_km2=hyd.drainage_km2)
-    surface.surface_cover_id = cover_sand(surface.surface_cover_id,
-                                          dunes["dune_type_id"])
+    dunes_job = stage(lambda: build_dune_fields(grid, **dune_args))
 
     # Wild crops, natural regions and aquifers.
     #
@@ -2735,45 +2762,18 @@ def _finish_resources(ctx, cover):
     from world.biogeography import published as _bio_published
     lineage = read_lineage(out_dir) if tec.foundation is not None else None
     foundation_fields = getattr(tec, "foundation_fields", None) if lineage else None
-    biogeography = build_realms(
+    bio_units = (unit_map(foundation_fields["plate_id"], foundation_fields["terrane_id"],
+                          foundation_fields["crust_kind"], lineage["n_plates"])
+                 if foundation_fields is not None else None)
+    bio_lineage = lineage if foundation_fields is not None else None
+    biogeography_job = stage(lambda: build_realms(
         land, elev, radius_km=grid.radius_km, aridity=aridity, biome_id=biome_id,
-        units=(unit_map(foundation_fields["plate_id"], foundation_fields["terrane_id"],
-                        foundation_fields["crust_kind"], lineage["n_plates"])
-               if foundation_fields is not None else None),
-        lineage=lineage if foundation_fields is not None else None)
-    step(f"  {len(biogeography['realms'])} realms of wild life")
-
-    step("domestication: wild crop packages and where farming could begin")
-    from world.domestication import build_domestication
-    domestication = build_domestication(
-        grid, land, temp_annual=clim.temp_annual,
-        temp_coldest=clim.temp_coldest, precip_mm=clim.precip_annual,
-        moisture=aridity, elevation=elev, biome_id=biome_id,
-        soil_fertility=getattr(surface, "fertility", None),
-        slope=getattr(hyd, "max_slope", None), biogeography=biogeography,
-        held=getattr(ground, "held_crops", None))
-
-    step("physiography: the world's natural regions")
-    from world.physiography import build_physiography
-    physiography = build_physiography(
-        grid, elev, land,
-        moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
-        bedrock_id=getattr(surface, "bedrock_id", None),
-        drainage_km2=getattr(hyd, "drainage_km2", None),
-        is_river=getattr(hyd, "is_river", None),
-        dune_type=dunes["dune_type_id"], dune_drift=dunes["dune_drift_deg"],
-        dune_height=dunes["dune_height_m"],
-        # A local rebuild divides again only the regions its edit reaches.
-        held=getattr(ground, "held_regions", None))
-    if physiography.get("local_rebuild"):
-        step(f"  natural regions divided again around the edit: "
-             f"{physiography['local_rebuild']['regions_divided_again']}; "
-             f"kept as they were: {physiography['local_rebuild']['regions_kept']}")
+        units=bio_units, lineage=bio_lineage))
 
     step("aquifers: water-bearing bodies and their geometry")
     from world.aquifers import build_aquifers, pluvial_strength
     from world.surface import BEDROCK_INDEX
-    aquifers = build_aquifers(
+    aquifer_job = stage(lambda: build_aquifers(
         grid, elev, land,
         permeability=getattr(hyd, "substrate_permeability", None),
         storage_mm=getattr(hyd, "groundwater_storage_mm", None),
@@ -2791,7 +2791,45 @@ def _finish_resources(ctx, cover):
         # Fossil water under dry ground, from the world's wetter past, and
         # the faults it rises along.
         pluvial=pluvial_strength(cfg),
-        fault_intensity=getattr(tec, "b_intensity", None))
+        fault_intensity=getattr(tec, "b_intensity", None)))
+
+    biogeography = biogeography_job.result()
+    step(f"  {len(biogeography['realms'])} realms of wild life")
+    step("domestication: wild crop packages and where farming could begin")
+    from world.domestication import build_domestication
+    domestication_job = stage(lambda: build_domestication(
+        grid, land, temp_annual=clim.temp_annual,
+        temp_coldest=clim.temp_coldest, precip_mm=clim.precip_annual,
+        moisture=aridity, elevation=elev, biome_id=biome_id,
+        soil_fertility=getattr(surface, "fertility", None),
+        slope=getattr(hyd, "max_slope", None), biogeography=biogeography,
+        held=getattr(ground, "held_crops", None)))
+
+    dunes = dunes_job.result()
+    surface.surface_cover_id = cover_sand(surface.surface_cover_id,
+                                          dunes["dune_type_id"])
+    step("physiography: the world's natural regions")
+    from world.physiography import build_physiography
+    physiography_job = stage(lambda: build_physiography(
+        grid, elev, land,
+        moisture=aridity, temperature=clim.temp_annual, biome_id=biome_id,
+        bedrock_id=getattr(surface, "bedrock_id", None),
+        drainage_km2=getattr(hyd, "drainage_km2", None),
+        is_river=getattr(hyd, "is_river", None),
+        dune_type=dunes["dune_type_id"], dune_drift=dunes["dune_drift_deg"],
+        dune_height=dunes["dune_height_m"],
+        # A local rebuild divides again only the regions its edit reaches.
+        held=getattr(ground, "held_regions", None)))
+    resources = resources_job.result()
+    aquifers = aquifer_job.result()
+    domestication = domestication_job.result()
+    physiography = physiography_job.result()
+    if pool is not None:
+        pool.shutdown(wait=True)
+    if physiography.get("local_rebuild"):
+        step(f"  natural regions divided again around the edit: "
+             f"{physiography['local_rebuild']['regions_divided_again']}; "
+             f"kept as they were: {physiography['local_rebuild']['regions_kept']}")
 
     # What the rebuild reports about the simulated ground. None of it reads a
     # story pin, a name, the peoples or the written world, so it is measured
@@ -4248,16 +4286,6 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
 
     from . import publication
     if early:
-        # A local repair needs its existing whole-world fallback before
-        # committing. The ordinary path checks in the continuation.
-        verification = None
-        if local_map:
-            verification = publication_work.LocalChecks.run(out_dir)
-            checked = verification.report
-            if not checked.get("integrity_passed", checked["passed"]):
-                raise ValueError(publication._validation_failure_message(
-                    [row for row in checked["checks"] if row["status"] == "error"]))
-
         import logging
         saved = copy.copy(ctx)
         saved.step = logging.getLogger(__name__).info
@@ -4271,10 +4299,47 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             # publish consumes saved_head and saved_ground from save_both.
             stage_points.publish(saved)
 
+        # A local repair needs its existing whole-world fallback before
+        # committing. The ordinary path checks in the continuation. The
+        # checkpoint pair reads different files and can compress while the
+        # checks inspect the saved world, so a Quick edit does not pay their
+        # sum in background publication.
+        verification = None
+        checkpoint_job = None
+        if local_map:
+            from concurrent.futures import ThreadPoolExecutor
+            from contextvars import copy_context
+            pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='local-checkpoint')
+            checkpoint_job = pool.submit(copy_context().run, cache_simulation, o)
+            pool.shutdown(wait=False)
+            verification = publication_work.LocalChecks.run(out_dir)
+            checked = verification.report
+            if not checked.get("integrity_passed", checked["passed"]):
+                if checkpoint_job is not None:
+                    try:
+                        checkpoint_job.result()
+                    except Exception:
+                        pass
+                raise ValueError(publication._validation_failure_message(
+                    [row for row in checked["checks"] if row["status"] == "error"]))
+
+        def checkpoint_after(root):
+            nonlocal checkpoint_job
+            job, checkpoint_job = checkpoint_job, None
+            if job is not None:
+                try:
+                    job.result()
+                except Exception:
+                    job = None
+                if job is not None and root == o:
+                    return
+            cache_simulation(root)
+
         publication_work.open_map(o, dict(seed=int(cfg.seed), story_seed=int(story_seed),
             radius=float(cfg.radius_km), cities=bool(cfg.generate_city_maps),
             goods_ready=local_map, held_counts=_held_market_counts(ctx)),
-            cache_simulation, lambda: stage_points.abandon(saved), checked=verification)
+            checkpoint_after if local_map else cache_simulation,
+            lambda: stage_points.abandon(saved), checked=verification)
     else:
         step("verifying the saved world and recording its completed outputs")
         publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json),

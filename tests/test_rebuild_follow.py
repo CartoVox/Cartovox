@@ -438,3 +438,16 @@ def test_plain_mentions_of_a_far_moved_or_vanished_place_go_to_the_rebuild_revie
     # The next rebuild's review replaces this one's; with nothing to check, it is gone.
     follow.write_mentions(world, [])
     assert follow.read_mentions(world) == [] and not (tmp_path / follow.MENTIONS_FILE).exists()
+
+
+def test_no_manuscript_books_means_no_chapter_enumeration(tmp_path, monkeypatch):
+    """A world without a novel does not scan the manuscript index for links."""
+    from world import manuscript
+
+    def unexpected(*_args, **_kwargs):
+        raise AssertionError("list_manuscript must not run for an empty novels folder")
+
+    monkeypatch.setattr(manuscript, "list_manuscript", unexpected)
+    assert follow._chapters(str(tmp_path)) == []
+    (tmp_path / "codex" / "novels").mkdir(parents=True)
+    assert follow._chapters(str(tmp_path)) == []
