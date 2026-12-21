@@ -1330,6 +1330,34 @@ def test_render_studio_keeps_room_to_work_at_the_minimum_window_in_german(atlas_
     assert not sweep.rows, format_rows(sweep.rows)
 
 
+@pytest.mark.viewports("desktop", "minimum", reason="the Render Studio header at 1440 x 900 and 960 x 640")
+@pytest.mark.parametrize("language", ("en", "de"))
+def test_render_studio_badge_fits_each_of_its_words(atlas_page, language):
+    """The badge reads "whole-world layered export" while the plan loads,
+    then the resolution; the sweep caught the first spilling 4 px past its
+    168 px box at 960 x 640 (20 Dec). Each of its texts, in the narrowest
+    header the panel gives it, stays inside the badge at 125% text."""
+    sweep = ReviewSweep(atlas_page, language)
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool("#btn-open-render")
+    page.locator("#render-studio[open]").wait_for(state="attached")
+    say = "key => globalThis.AtlasInterfaceLanguage?.t?.(key) ?? key"
+    texts = [page.evaluate(say, "whole-world layered export"),
+             page.evaluate(say, "standalone scene"), "16384×8192"]
+    for width in (None, 300):
+        for text in texts:
+            page.evaluate("""([text, width]) => {
+              const badge = document.getElementById('render-studio-badge');
+              badge.parentElement.style.width = width ? `${width}px` : '';
+              badge.textContent = text;
+            }""", [text, width])
+            sweep.check(f"render-badge-{width or 'panel'}", "#render-studio-badge",
+                        "#render-studio-badge")
+    page.evaluate("document.getElementById('render-studio-badge').parentElement.style.width = ''")
+    assert not sweep.rows, format_rows(sweep.rows)
+
+
 @pytest.mark.viewports("desktop", "minimum", reason="the split card at 1440 x 900 and 960 x 640")
 def test_split_view_menu_shows_every_map_name_whole_in_german(atlas_page):
     """The second-map menu shrank to 162 px and cut "Köppen climate
