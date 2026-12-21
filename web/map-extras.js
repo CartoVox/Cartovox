@@ -2903,9 +2903,13 @@
         .map(node => node.getBoundingClientRect().bottom - top))) + 8}px`;
       // The planet clears both cards at the top right; the left column (and
       // the HD card) clear only the comparison labels, which span the map.
-      // A card the author has dragged elsewhere leaves its home free.
-      const cards = below([split.labels, hd.card?.classList.contains('is-panel-moved') ? null : hd.card,
-        real.card]);
+      // A card the author has dragged elsewhere leaves its home free, and
+      // the comparison labels dock at the bottom edge (map-panel-move.js):
+      // there they are no card above the planet, which they pushed off the
+      // bottom of the map.
+      const docked = node => ['bottom', 'left', 'floating'].includes(node?.dataset?.panelDock);
+      const cards = below([docked(split.labels) ? null : split.labels,
+        hd.card?.classList.contains('is-panel-moved') ? null : hd.card, real.card]);
       const compare = below([split.labels]);
       if (layout.style.getPropertyValue('--map-tool-card-bottom') !== cards) {
         layout.style.setProperty('--map-tool-card-bottom', cards);

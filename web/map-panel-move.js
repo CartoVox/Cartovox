@@ -1270,7 +1270,10 @@
       const hd = shown('map-hd-card');
       const real = shown('map-real-detail');
       flag('split-active', split);
-      flag('detail-at-home', split || real || (hd && !hd.classList.contains('is-panel-moved')));
+      // Docked at the bottom edge (their home), the comparison labels are
+      // not above the planet, so they do not send it down the map.
+      const splitAbove = split && !['bottom', 'left', 'floating'].includes(split.dataset.panelDock);
+      flag('detail-at-home', splitAbove || real || (hd && !hd.classList.contains('is-panel-moved')));
       flag('detail-shown', split || hd || real);
       viewport.classList.toggle('world-grid-open', Boolean(shown('map-grid-card')));
       viewport.classList.toggle('town-era-open', instruments.some(el => el.classList.contains('map-town-era')));
@@ -1285,7 +1288,7 @@
       instruments = [...viewport.children].filter(el => el.matches(instrument));
       instruments.push(...viewport.querySelectorAll('.continent-panel'));
       for (const el of instruments) state.observe(el, {
-        attributes: true, attributeFilter: ['class', 'hidden', 'data-handoff-under'],
+        attributes: true, attributeFilter: ['class', 'hidden', 'data-handoff-under', 'data-panel-dock'],
       });
       update();
     }, { childList: true });

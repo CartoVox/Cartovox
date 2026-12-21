@@ -2777,6 +2777,12 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   top: var(--map-tool-card-bottom, 150px);
   max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
 }
+/* Folded to its pill, the planet stays on the map however tall the card
+   above it grows: past that it stands over the card's foot instead. */
+#app #tab-studio .studio-layout.detail-at-home #world-planet.is-folded {
+  top: min(var(--map-tool-card-bottom, 150px),
+    calc(100% - var(--world-task-rail-height) - var(--world-readout-clearance, var(--world-workspace-bottom))));
+}
 #app #tab-studio .map-minimap-close { top: 4px; right: 4px; }
 /* A planet pushed down by the HD card reaches the minimap's corner; the
    minimap is the one the author is steering with, so it stands over the
