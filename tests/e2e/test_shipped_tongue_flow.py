@@ -56,6 +56,26 @@ def test_lexicon_adds_enochian_in_one_click(atlas_page):
         clipped = page.evaluate(
             SCAN, {"candidates": f"[data-lexicon] :is({CANDIDATES})", "userText": []})
         assert not clipped, format_rows(clipped)
+        # With a root chosen, its detail pane sits beside the table or folds
+        # above it: never over a column, and the table never scrolls sideways.
+        lexicon.locator('[data-lexicon-select="bag"]').click()
+        expect(lexicon.locator(".lexicon-detail h3")).to_contain_text("bag", ignore_case=True)
+        overlaps = page.evaluate("""() => {
+          const pane = document.querySelector('[data-lexicon] .lexicon-detail').getBoundingClientRect();
+          const table = document.querySelector('[data-lexicon] .lexicon-table');
+          const out = [];
+          if (table.parentElement.scrollWidth > table.parentElement.clientWidth + 1)
+            out.push(`table scrolls ${table.parentElement.scrollWidth} in ${table.parentElement.clientWidth}`);
+          for (const cell of table.querySelectorAll('th, td')) {
+            const r = cell.getBoundingClientRect();
+            if (!r.width || !r.height) continue;
+            if (r.left < pane.right - 1 && r.right > pane.left + 1
+                && r.top < pane.bottom - 1 && r.bottom > pane.top + 1)
+              out.push(`${cell.className || cell.textContent.trim()} under the detail pane`);
+          }
+          return out.slice(0, 5);
+        }""")
+        assert not overlaps, overlaps
     finally:
         page.evaluate("() => atlasAppSettings.set({appearance: {language: 'en', textScale: 1}})")
 

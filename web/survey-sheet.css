@@ -5193,7 +5193,7 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 /* The Lexicon: each tongue's roots, what they mean and what is built on
    them (web/lexicon.js). The quiet table of Rename everything, with a
    detail pane for the one root being changed. */
-#app .lexicon { max-width: 1180px; }
+#app .lexicon { max-width: 1180px; container: lexicon / inline-size; }
 #app .lexicon-intro { max-width: 70ch; color: var(--ink-2); margin: 0 0 var(--space-3); }
 #app .lexicon-bar {
   position: sticky; top: 0; z-index: 2;
@@ -5209,6 +5209,10 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app .lexicon-tongue-head h2 { margin: 0; font-size: var(--text-xl); }
 #app .lexicon-tongue-head .side-note { color: var(--ink-3); font-size: var(--text-sm); }
 #app .lexicon-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: var(--space-4); align-items: start; }
+/* The table keeps to its own column: a root's names and meaning wrap, and
+   only a word longer than the column itself scrolls it, never runs it under
+   the detail pane. */
+#app .lexicon-layout > :first-child { min-width: 0; overflow-x: auto; }
 #app .lexicon-table { width: 100%; border-collapse: collapse; font-size: var(--text-base); }
 #app .lexicon-table th {
   text-align: left; padding: 6px var(--space-2); color: var(--ink-3);
@@ -5222,10 +5226,10 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app .lexicon-form { font-family: var(--serif); font-size: var(--text-lg); color: var(--ink); white-space: nowrap; }
 #app .lexicon-form button { all: unset; cursor: pointer; }
 #app .lexicon-form button:focus-visible { outline: 2px solid var(--accent); }
-#app .lexicon-role { color: var(--ink-3); white-space: nowrap; font-size: var(--text-sm); }
+#app .lexicon-role { color: var(--ink-3); font-size: var(--text-sm); }
 #app .lexicon-said { color: var(--ink-2); white-space: nowrap; font-size: var(--text-sm); }
 #app .lexicon-part { color: var(--ink-3); font-style: italic; white-space: nowrap; font-size: var(--text-sm); }
-#app .lexicon-meaning { color: var(--ink-2); font-style: italic; }
+#app .lexicon-meaning { color: var(--ink-2); font-style: italic; overflow-wrap: break-word; }
 #app .lexicon-row-note { display: block; color: var(--ink-3); font-style: normal; font-size: var(--text-sm); margin-top: 2px; }
 #app .lexicon-notes { margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
 #app .lexicon-uses { color: var(--ink-3); font-size: var(--text-sm); }
@@ -5298,6 +5302,34 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app .lexicon-rename-row.is-skipped-locked .lexicon-rename-badge { color: var(--ink-2); }
 #app .lexicon-rename-row.is-collision .lexicon-rename-badge { color: var(--danger); border-color: var(--danger); }
 #app .lexicon-rename-actions { margin-top: 0; }
+/* Too narrow for the table and the detail pane side by side (German at the
+   largest text, the 960 x 640 window): the pane folds above the table, at
+   its full width and no longer pinned, so no column sits under it. Measured
+   in the Lexicon's own text size, so it follows the text scale. */
+@container lexicon (max-width: 64em) {
+  #app .lexicon-layout { grid-template-columns: minmax(0, 1fr); }
+  #app .lexicon-layout > .lexicon-detail { order: -1; position: static; }
+}
+/* Narrower than the table's own words (German at the largest text beside
+   the Compendium rail in the 960 x 640 window): each root reads as a short
+   entry instead, its word, how it is said and its part on one line, then
+   its meaning, where it goes and the names built on it. */
+@container lexicon (max-width: 44em) {
+  #app .lexicon-table, #app .lexicon-table tbody { display: block; }
+  #app .lexicon-table thead { display: none; }
+  #app .lexicon-table .lexicon-row {
+    display: grid; grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: baseline; gap: 2px var(--space-2);
+    padding: var(--space-2); border-bottom: 1px solid var(--line);
+  }
+  #app .lexicon-table .lexicon-row td { display: block; padding: 0; border-bottom: 0; background: transparent; }
+  #app .lexicon-table .lexicon-row:hover { background: var(--bg-hover); }
+  #app .lexicon-table .lexicon-row.is-selected { background: var(--bg-raised); }
+  #app .lexicon-table :is(.lexicon-meaning, .lexicon-role, .lexicon-uses) { grid-column: 1 / -1; }
+  #app .lexicon-table .lexicon-role:not(:empty)::before { content: attr(data-label) ": "; }
+  /* Its wrapped search and export rows would hold half a short window. */
+  #app .lexicon-bar { position: static; }
+}
 #app .lexicon-import {
   margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--line);
   border-radius: var(--r-md); background: var(--bg-sunken);

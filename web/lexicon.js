@@ -370,7 +370,7 @@
           <td class="lexicon-said" data-i18n-ignore>${voice}${row.ipa ? `<span title="${escapeHtml(row.ipa)}">${escapeHtml(row.say || '')}</span>` : escapeHtml(row.say || '')}</td>
           <td class="lexicon-part">${PARTS[row.part] ? `<span data-i18n="${PARTS[row.part]}">${PARTS[row.part]}</span>` : escapeHtml(row.part || '')}</td>
           <td class="lexicon-meaning">${escapeHtml(row.meaning)}${row.notes ? `<span class="lexicon-row-note">${escapeHtml(row.notes)}</span>` : ''}${row.shipped?.cite ? `<span class="lexicon-row-note" data-i18n-ignore>${escapeHtml(row.shipped.cite)}</span>` : ''}</td>
-          <td class="lexicon-role">${escapeHtml(row.roles.map(role => (ROLE_SHORT[role] ? t(ROLE_SHORT[role]) : role)).join(' · '))}</td>
+          <td class="lexicon-role" data-label="${escapeHtml(t('Goes'))}">${escapeHtml(row.roles.map(role => (ROLE_SHORT[role] ? t(ROLE_SHORT[role]) : role)).join(' · '))}</td>
           <td class="lexicon-uses">${escapeHtml(usesLine(row.uses))}</td>
         </tr>`;
     }
