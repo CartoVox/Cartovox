@@ -74,6 +74,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - City builder: a lake with "Allow docks", or a painted coast, gets a docks quarter: a quay with jetties and boats, warehouses and docks blocks, following the lake when you move it.
 
 ## Fixes
+- The folded Planet button no longer slips off the bottom of the map while Compare or the detail preview is open.
 - City builder: streets and country roads no longer cross a painted lake; they bridge a narrow crossing, go round, or stop at the shore.
 - City builder: great houses and temples are fitted to their plot and never stand on a street; the lake panel opens away from the selected water.
 - City builder: the status line no longer stays on "Filling districts" after a change.
