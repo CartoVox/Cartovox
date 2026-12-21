@@ -63,7 +63,7 @@ def strip_around(grid, cfg, clim, window):
                  moisture_margin(grid, eddy_offsets(grid, cfg.eddy_length_km)))
     width = c1 - c0 + 2 * margin
     width += width % 2
-    if width > grid.w // 3 or r0 == 0 or r1 == grid.h:
+    if width > (2 * grid.w) // 3 or r0 == 0 or r1 == grid.h:
         return None
     cols = (c0 - margin + np.arange(width)) % grid.w
     return Crop(grid, 0, grid.h, cols), ClimateWindow(window.rows, (margin, margin + c1 - c0))

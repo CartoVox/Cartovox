@@ -59,8 +59,12 @@ def test_barrier_lookahead_agrees_with_its_eight_samples_on_the_strip(monkeypatc
 def test_polar_wide_fixed_sun_and_missing_distance_keep_global_drivers():
     g, cfg, z, _ = _island()
     saved = SimpleNamespace(dist_to_sea=z)
-    for w in (ClimateWindow((0, 18), (1, 6)), ClimateWindow((50, 60), (1, 120))):
+    for w in (ClimateWindow((0, 18), (1, 6)), ClimateWindow((50, 60), (1, 180))):
         assert climate_strip.strip_around(g, cfg, saved, w) is None
+    # A window wider than a third of the planet but below two thirds keeps
+    # the strip; closing it would move the zonal mean too far from the world.
+    medium = climate_strip.strip_around(g, cfg, saved, ClimateWindow((50, 60), (1, 120)))
+    assert medium is not None and medium[0].grid.w < g.w
     w = ClimateWindow((50, 60), (1, 6))
     assert climate_strip.strip_around(g, cfg, SimpleNamespace(), w) is None
     assert climate_strip.strip_around(g, replace(cfg, illumination_mode="fixed"), saved, w) is None

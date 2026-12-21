@@ -330,6 +330,8 @@ def test_barrier_preflight_requires_persistent_trades_and_limits_their_reach():
         return edit_influence._needs_global_rain(grid, height, year, {**config, **changes})
 
     assert not blocked()
+    westerlies = np.full_like(height, 4.)
+    assert not blocked([(westerlies, np.zeros_like(height))] * 4)
     assert blocked(winds[:1])
     assert blocked(winds[:3] + [(-easterlies, winds[0][1])])
     assert blocked(spin_orbit_resonance="1:1")

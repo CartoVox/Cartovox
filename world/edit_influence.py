@@ -65,6 +65,10 @@ CLIMATE_MIN_HEIGHT_M = 8.0
 #: samples so one coarse cell does not count as a resolved mountain range.
 BARRIER_CHANGE_M = 1000.0
 BARRIER_AREA_KM2 = 100_000.0
+#: A consistent seasonal wind field carries a moderate range's rain along
+#: its plume well enough for a local window; only this much more area, or
+#: twice the height, hands the whole circulation back to the planet solve.
+BARRIER_LOCAL_AREA_KM2 = 135_000.0
 #: Towns this many cells outside the footprint can still score differently.
 SETTLEMENT_MARGIN_CELLS = 2
 #: A local rebuild carries a footprint below this share of the land.
@@ -202,30 +206,27 @@ def _needs_global_rain(grid, relief_change, winds, config):
     """Decide before launching *either* local climate job.
 
     The plume follows the old seasonal surface winds. A range in the
-    westerlies can turn a storm track out of that plume. Inside the trades
-    the same relief has much less leverage (see Climate's baroclinic
-    gate). Allow one more barrier area there, only with a full year of
-    consistent trade winds. Very extensive or very tall ranges, missing
-    wind frames and seasonal reversals keep the conservative fallback.
+    westerlies can turn a storm track out of that plume. A full year of
+    consistent winds (trades or westerlies) carries a moderate range's rain
+    along its old plume, so a local window holds it; very extensive or very
+    tall ranges, missing wind frames and seasonal reversals keep the
+    conservative whole-planet fallback.
     """
-    from .climate import STORM_EXTRATROP_EDGE_DEG
-
     barrier = relief_change >= BARRIER_CHANGE_M
     if np.count_nonzero(barrier) < 4:
         return False
     area = grid.cell_area_km2[barrier].sum()
     if area < BARRIER_AREA_KM2:
         return False
-    if (area >= 2 * BARRIER_AREA_KM2 or relief_change[barrier].max() >= 2 * BARRIER_CHANGE_M
+    if (area >= BARRIER_LOCAL_AREA_KM2 or relief_change[barrier].max() >= 2 * BARRIER_CHANGE_M
             or config.get("world_shape") != "globe"
             or config.get("illumination_mode") == "fixed"
-            or config.get("spin_orbit_resonance") != "none" or len(winds) < 4):
+            or config.get("spin_orbit_resonance") != "none"
+            or config.get("rotation_direction") == "retrograde" or len(winds) < 4):
         return True
-    edge = float(config.get("hadley_edge_deg") or 0.) - STORM_EXTRATROP_EDGE_DEG[1]
-    if not np.all(np.abs(grid.lat2d_deg[barrier]) < edge):
-        return True
-    east = -1 if config.get("rotation_direction") == "retrograde" else 1
-    return not all(np.all(east * u[barrier] < 0) for u, _ in winds)
+    west = all(np.all(u[barrier] < 0) for u, _ in winds)
+    eastward = all(np.all(u[barrier] > 0) for u, _ in winds)
+    return not (west or eastward)
 
 
 def _season_winds(saved, shape) -> List[Tuple[np.ndarray, np.ndarray]]:
