@@ -91,17 +91,12 @@ def get_release_notes(query: QueryParams | None = None) -> JsonResponse:
 
 
 def get_legal(query: QueryParams) -> JsonResponse:
-    """Serve the licence terms this build was distributed under.
-
-    The terms have to stay readable after installation: an agreement a user
-    cannot re-read is not much of an agreement.  The version, effective date
-    and text all come from `desktop.legal`, which is also what the first-run
-    gate reads, so the two surfaces cannot drift apart.
-    """
+    """Serve the licences this build was distributed under (desktop.legal):
+    the GNU AGPL, the artwork licence and the third-party notices."""
 
     values = query.get("document") or ()
     requested = str(values[0]).strip().lower() if values else ""
-    document = legal_payload(requested or "eula")
+    document = legal_payload(requested or "licence")
     if document is None:
         return JsonResponse(error_body(Text("Unknown legal document")), 404)
     return JsonResponse(document)

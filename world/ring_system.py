@@ -108,7 +108,7 @@ def _ring_template(ring_id: str, name: str, role: str, *,
     }
 
 
-#: Built-in system presets: coplanar nested, crossed gimbal (Helios-like),
+#: Built-in system presets: coplanar nested, crossed gimbal,
 #: and K7 role-based.
 _PRESET_RINGS: dict[str, tuple[dict[str, Any], ...]] = {
     "coplanar": (
@@ -908,7 +908,7 @@ def place_eclipse_events(x_km: float, y_km: float, mapped_length_km: float,
 #: Maximum effective axial seasonal excursion (degrees) for a 90°-tilted ring
 #: plane. Scales as ``MAX_ORBITAL_SEASON_SWING_DEG * sin(tilt)`` so a 0°
 #: coplanar ring has no orbital seasons, a 24° ring gets ~10° temperate swing,
-#: and a 54° Helios ring gets ~19° pronounced seasons without collapsing into
+#: and a 54° tilted ring gets ~19° pronounced seasons without collapsing into
 #: a snowball.
 MAX_ORBITAL_SEASON_SWING_DEG = 24.0
 

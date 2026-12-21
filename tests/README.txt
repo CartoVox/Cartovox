@@ -3,7 +3,7 @@ Test suite boundaries
 
 Keep numerical seed matrices and edited-world interruption/recovery checks.
 Case count alone is not a reason to remove coverage. Use --durations or the
-per-case JUnit receipts produced by scripts/run_local_ci.py to find costs.
+per-case JUnit receipts (pytest --junitxml) to find costs.
 
 Browser journeys opt in with ATLAS_E2E=1. Their viewport fixture covers
 desktop, laptop and compact layouts. A layout-independent real simulation
@@ -36,3 +36,9 @@ conservative because shared pages can be counted in several Chromium
 processes. Capacity journeys keep failure collectors, screenshots and memory
 receipts; giant request-body tracing is disabled to avoid duplicating uploads
 in the measurement.
+
+Visual baselines (tests/e2e/test_visual_baselines.py) are not in the
+repository: Chromium's pixels differ between machines. The first run on a
+machine records them under tests/e2e/baselines/<platform>/ and skips; later
+runs compare against them. Re-record deliberately with
+ATLAS_UPDATE_BASELINES=1 python3 -m pytest tests/e2e/test_visual_baselines.py

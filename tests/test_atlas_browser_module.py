@@ -437,7 +437,7 @@ def test_a_sheet_the_reader_opened_stays_when_the_list_is_read_again():
 
 def test_opening_the_atlas_starts_no_render():
     """Visiting the Atlas drew a world's plates on its own (a 16 s job of
-    eight plates on Helios, and a region world's hidden host planet before
+    eight plates on a ring system, and a region world's hidden host planet before
     QA116S turn 3). Since 1.3.1 navigation starts no heavy work: a world with
     nothing drawn shows the card that asks, and the render waits for a click."""
     source = (ROOT / "web" / "atlas-browser.js").read_text(encoding="utf-8")

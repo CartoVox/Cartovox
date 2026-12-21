@@ -179,7 +179,7 @@ def test_menus_preserve_controls_events_and_timeline_clearance(page):
     page.locator('#map-view-menu > summary').click()
     page.wait_for_function("document.getElementById('export-dropdown-menu').classList.contains('hidden')")
     # The resolution line and its "What this means" are off the map surface
-    # (board item 49), so it no longer takes part in closing the menus.
+    # so it no longer takes part in closing the menus.
     page.keyboard.press('Escape')
     page.set_viewport_size({"width": 1600, "height": 1000})
     page.evaluate("""() => {

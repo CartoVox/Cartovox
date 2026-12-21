@@ -17,6 +17,13 @@ from world.ui_text import Text
 from world.windows_safe import replace_file
 
 
+# The signed release feed. CartoVox 1.3.1 is the last release published to
+# this feed, and automatic checks are off by default (desktop/updates.py).
+# A fork that ships its own updates sets REPOSITORY to its own GitHub
+# "owner/repo", replaces PUBLIC_KEY with the base64 Ed25519 public key of
+# its own signing key, and signs each release's cartovox-update.json with
+# desktop/build/publish_updates.py (CARTOVOX_UPDATE_SIGNING_KEY names the
+# private key file).
 REPOSITORY = "harsit14/cartovox-releases"
 RELEASE_PAGE = f"https://github.com/{REPOSITORY}/releases"
 MANIFEST_NAME = "cartovox-update.json"

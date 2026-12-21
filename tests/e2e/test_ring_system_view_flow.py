@@ -95,7 +95,7 @@ def _find_ring_hit_point(page, target_ring_id: str | None = None) -> dict:
 #: so the audit's surfaces are exactly the world the feature journey proves.
 SYSTEM_VIEW_WORLD = {
     "kind": "ring_system",
-    "name": "Helios Tri-Ring",
+    "name": "Gimbal Tri-Ring",
     "preset": "crossed",
     "seed": 77,
     "detail": "sketch",
@@ -139,7 +139,7 @@ def test_three_ring_system_default_view_play_click_esc_and_setting_holds(atlas_p
     try:
         # Reload Library and verify the 3-ring system card + 3D card-picture.
         atlas_page.reload()
-        card = page.locator("#archive-grid .world-card", has_text="Helios Tri-Ring")
+        card = page.locator("#archive-grid .world-card", has_text="Gimbal Tri-Ring")
         expect(card).to_be_visible(timeout=30_000)
         expect(card).to_contain_text("Ring system · 3 rings")
         card_resp = page.request.get(atlas_server.url.rstrip("/") + f"/api/worlds/{world_id}/card-picture?size=720")
@@ -269,7 +269,7 @@ def test_three_ring_system_default_view_play_click_esc_and_setting_holds(atlas_p
         expect(default_box).not_to_be_checked()
 
         atlas_page.reload()
-        card2 = page.locator("#archive-grid .world-card", has_text="Helios Tri-Ring")
+        card2 = page.locator("#archive-grid .world-card", has_text="Gimbal Tri-Ring")
         expect(card2).to_be_visible(timeout=30_000)
         card2.locator(".card-media-open").click()
         expect(page.locator("#ring-system-picker")).to_be_visible(timeout=30_000)
@@ -359,7 +359,7 @@ def test_single_ring_and_planet_still_open_on_their_maps(atlas_page, atlas_serve
 
 
 def test_system_view_has_no_clipped_text_across_viewports_german_themes_and_reduced_motion(atlas_page):
-    """5-ring Helios system in System view must show zero clipped text at
+    """5-ring crossed-gimbal system in System view must show zero clipped text at
     desktop, laptop, compact and docked widths, in German and English, in dark
     and light themes, with Essentials on/off, and respect reduced motion."""
     page = atlas_page.page
@@ -387,7 +387,7 @@ def test_system_view_has_no_clipped_text_across_viewports_german_themes_and_redu
         {id: 'ring-5', name: 'Fifth Band', role: 'outer', radius_km: 6048, width_km: 1000, mapped_length_km: 38000, plane: {tilt_deg: 0, node_deg: 0, precession_k: 0}, spin: {hours: 1.56, direction: 'prograde'}},
       ];
       const sys = {
-        name: 'Helios Five-Ring Array', active_ring_id: 'ring-3', primary_ring_id: 'ring-3', ring_count: 5,
+        name: 'Gimbal Five-Ring Array', active_ring_id: 'ring-3', primary_ring_id: 'ring-3', ring_count: 5,
         star: {light_source: 'central', star_type: 'g', stellar_irradiance_wm2: 825},
         clock: {syzygy_days: 360, precession_enabled: true, eclipses_enabled: true},
         active_ring: rings[2], rings,

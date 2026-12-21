@@ -13,7 +13,7 @@
        localPos = (R * sin(angle), (0.5 - fy) * W, R * cos(angle))
        localInwardNormal = (-sin(angle), 0, -cos(angle))
 
-   Gimbal precession ladder (inspired by Helios Concentric Ringworld Viewer):
+   Gimbal precession ladder:
      Rings are ordered innermost (0) to outermost (N - 1) by radius_km.
      Each inner ring i has parent p = i + 1; its plane meets its parent's
      along the nodal line a_{p,i} = normalize(n_p x n_i). At day t of a

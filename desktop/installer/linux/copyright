@@ -4,22 +4,20 @@ Source: https://github.com/CartoVox/Cartovox
 
 Files: *
 Copyright: 2026 Harsit Upadhya
-License: Proprietary
- CartoVox is proprietary software. All rights reserved.
+License: AGPL-3.0-or-later
+ CartoVox is free software: you can redistribute it and/or modify it under
+ the terms of the GNU Affero General Public License as published by the Free
+ Software Foundation, either version 3 of the License, or (at your option)
+ any later version. The complete licence text ships with the application at
+ /opt/cartovox/_internal/LICENSE and is readable inside the application from
+ App settings, Updates & support, Licence. CartoVox's own artwork and data
+ are licensed under CC BY 4.0 (/opt/cartovox/_internal/LICENSE-ASSETS.md).
+ The licences do not grant use of the CartoVox name or logo.
  .
- This package is distributed under the CartoVox End User License
- Agreement, which ships with the application at
- /opt/cartovox/_internal/EULA.md and is also readable inside the application from
- App settings, Updates & support, Licence.
- .
- In summary: you may install and use CartoVox for your own worldbuilding,
- and you may publish, print, and sell the worlds, maps, atlases, lore, and
- manuscripts you create with it, with no royalty. You may NOT copy, publish,
- distribute, share, upload, sell, resell, rent, lease, sublicense, or
- otherwise make the application available to anyone else, in whole or in
- part. You may not reverse engineer, modify, or create derivative works of
- the application, or use it or its bundled assets as machine-learning
- training data.
+ This program is distributed in the hope that it will be useful, but
+ WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ License for more details.
  .
  On Debian systems the complete texts of the GNU Lesser General Public
  License version 3 and GNU General Public License versions 2 and 3 are

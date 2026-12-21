@@ -1,4 +1,4 @@
-"""Work on a world while it is still being built (FUTURE-WORKS A-23).
+"""Work on a world while it is still being built .
 
 A Sketch build of seed 991 is started from the page. The build window offers
 "Shape the terrain now" (was "Shape while it builds…") from the start; the workbench says there is nothing

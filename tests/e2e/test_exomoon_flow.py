@@ -1,6 +1,6 @@
 """Browser journey: a moon of a giant planet, from Create's switch to its sky.
 
-The audit's Elaris is the moon of a gas giant, and CartoVox could only
+The audit's Vessa is the moon of a gas giant, and CartoVox could only
 build a planet. Exomoon mode (world/exomoon.py) lets the author say so in
 Create: the host then sets the day, year and tilt, which the panel shows
 locked, and Sky & planet shows the host hanging fixed over the near side.

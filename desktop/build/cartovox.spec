@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(STAGE))
 
 from desktop.version import (
-    APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION, MACOS_MINIMUM_VERSION,
+    APP_BUNDLE_ID, APP_COPYRIGHT, APP_DISPLAY_NAME, APP_VERSION, MACOS_MINIMUM_VERSION,
 )
 
 ICON_DIR = DESKTOP / ".build" / "icons"
@@ -119,12 +119,13 @@ analysis = Analysis(
         # public-domain source text beside each stays out of the bundle.
         (str(ROOT / "assets" / "tongues" / "*.json"), "assets/tongues"),
         (str(ROOT / ".github" / "release-notes" / "*.txt"), ".github/release-notes"),
-        # The licence terms a tester accepts, and the third-party inventory
-        # incorporated into them by reference.  `GET /api/legal` serves both,
-        # so an installed copy can always show the exact agreement it was
-        # distributed under.  `studio_routes/read.py` reads them through
-        # `world.paths.resource_path`, which resolves to this bundle root.
-        (str(ROOT / "EULA.md"), "."),
+        # The licences the build is distributed under: the GNU AGPL, the
+        # artwork licence and the third-party inventory. `GET /api/legal`
+        # serves them through `world.paths.resource_path`, which resolves to
+        # this bundle root.
+        (str(ROOT / "LICENSE"), "."),
+        (str(ROOT / "LICENSE-ASSETS.md"), "."),
+        (str(ROOT / "TRADEMARKS.md"), "."),
         (str(ROOT / "THIRD-PARTY-NOTICES.md"), "."),
         # What setting help and the Advanced sheet would otherwise read from
         # the source, measured by the build (world/source_facts.py). No
@@ -134,9 +135,6 @@ analysis = Analysis(
             str(DESKTOP / ".build" / "provenance" / "*.json"),
             "build-provenance",
         ),
-        # Where opt-in usage reports go once an author turns them on
-        # (world/usage_report.py).
-        (str(STAGE / "desktop" / "usage_service.json"), "desktop"),
     ] + PLATFORM_DATA,
     # The local server imports each route module on its first request
     # (studio_routes/registry.py), so the analysis cannot see them.
@@ -224,6 +222,7 @@ if IS_MAC:
             "CFBundleName": APP_DISPLAY_NAME,
             "LSApplicationCategoryType": "public.app-category.graphics-design",
             "NSHighResolutionCapable": True,
+            "NSHumanReadableCopyright": APP_COPYRIGHT,
             # macOS refuses to open the app below this, with its own message,
             # instead of letting the server worker die on `import numpy`.
             "LSMinimumSystemVersion": MACOS_MINIMUM_VERSION,

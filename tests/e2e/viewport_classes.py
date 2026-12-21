@@ -158,7 +158,6 @@ LAYOUT = frozenset({
     "test_city_builder_flow.py",
     "test_city_builder_integration_flow.py",
     "test_city_label_lettering_flow.py",
-    "test_city_townsmith_flow.py",
     "test_city_names_key_flow.py",
     "test_city_services_flow.py",
     "test_city_builder_tools.py",
@@ -756,7 +755,6 @@ LOGIC = frozenset({
     "test_several_moons_flow.py",
     "test_shape_import_flow.py",
     "test_species_religion_tabs_flow.py",
-    "test_usage_report_flow.py",
 })
 
 

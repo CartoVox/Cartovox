@@ -1778,8 +1778,6 @@ def run_server(port=8080, host="127.0.0.1"):
     start_idle_release()
     start_map_tile_pool()
     apply_build_priority()
-    from world import usage_report
-    usage_report.resume()
 
     print("-" * 72)
     print(" CARTOVOX — Local Worldbuilding Workspace")

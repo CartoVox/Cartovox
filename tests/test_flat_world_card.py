@@ -150,7 +150,7 @@ def test_ring_system_picker_switches_rings_and_hides_for_single_rings():
       const map = api.create(doc, win);
       map.init();
       const sys = {{
-        name: 'Helios Array', active_ring_id: 'ring-1', ring_count: 2,
+        name: 'Gimbal Array', active_ring_id: 'ring-1', ring_count: 2,
         active_ring: {{ id: 'ring-1', name: 'Inner Band', role: 'inner', plane: {{ tilt_deg: 24 }} }},
         rings: [
           {{ id: 'ring-1', name: 'Inner Band', role: 'inner', plane: {{ tilt_deg: 24 }} }},

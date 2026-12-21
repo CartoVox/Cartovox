@@ -59,7 +59,7 @@ def bundled_payload(internal: Path, *, linux_qt: bool = False) -> Path:
     build_pack(ROOT / "web", internal / "web.pack")
     shutil.copytree(ROOT / "web" / "vendor", internal / "web" / "vendor", dirs_exist_ok=True)
     shutil.copytree(ROOT / "assets" / "icc", internal / "assets" / "icc", dirs_exist_ok=True)
-    for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
+    for name in ("LICENSE", "LICENSE-ASSETS.md", "TRADEMARKS.md", "THIRD-PARTY-NOTICES.md"):
         shutil.copy2(ROOT / name, internal / name)
     crypto = internal / "cryptography-50.0.2.dist-info"
     licences = crypto / "licenses"

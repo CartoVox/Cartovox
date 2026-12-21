@@ -1039,7 +1039,7 @@ def test_shared_season_retains_preference_across_supported_legacy_and_worlds():
     assert result['fallback']['preferred'] == 'midsummer'
     assert result['fallback']['effective'] == 'annual'
     assert 'unavailable here' in result['fallback']['note']
-    # A map with no seasons says nothing about them (board item 47).
+    # A map with no seasons says nothing about them.
     assert result['unsupported'] is None
     assert result['scenarioSeason'] == 'spring' and result['rejected'] is False
     assert 'season=midsummer' in result['originalWorld']

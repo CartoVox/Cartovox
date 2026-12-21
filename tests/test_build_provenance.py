@@ -178,7 +178,6 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     spec = (root / "desktop/build/cartovox.spec").read_text()
     build_script = (root / "desktop/build/build.py").read_text()
     portable_script = (root / "scripts/build_linux_portable.sh").read_text()
-    readme = (root / "README.md").read_text()
 
     assert "--require-hashes" in requirements
     assert "-r lock-py314.txt" in requirements
@@ -217,17 +216,6 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     )[0]
     assert '"$PYTHON" -m venv --clear "$VENV"' in freeze_payload
     assert "'" not in freeze_payload
-    # The release-dependency review policy lives in the installing reference,
-    # which is where install and build detail moved when the README was cut
-    # back to a product front door.
-    installing = (root / "docs/reference/installing.md").read_text()
-    assert "never updated silently" in installing
-    assert "urgent security fix" in installing
-    # Both guides distinguish optional reports from the automatic update check.
-    for guide in (readme, installing):
-        words = " ".join(guide.split())
-        assert "unless you turn on anonymous usage reports" in words
-        assert "It also checks for new versions, and you can turn that off" in words
 
 
 @pytest.mark.parametrize("fields,expected", [

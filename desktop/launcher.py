@@ -38,13 +38,6 @@ from desktop.shell import Handoff, project_paths
 from desktop.linux_update import apply_portable_update, system_environment
 from desktop.update_install import APPLY_FLAG, apply_mac_update, start_handoff
 from desktop.update_manifest import PROOF_RELEASE_ORIGIN, ReleaseSource, verify_frozen_crypto
-from desktop.licence_gate import (
-    eula_text,
-    licence_accepted,
-    licence_gate_required,
-    licence_html,
-    record_acceptance,
-)
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME
 from world import windows_safe
 
@@ -600,8 +593,8 @@ class WindowApi(DesktopApi):
             self._splash_ready = True
 
     def splash_destination(self) -> Optional[str]:
-        """Only an accepted, ready desktop session can hand off to its app."""
-        if self._splash_ready and self._session.running and not self._licence_is_due():
+        """Only a ready desktop session can hand off to its app."""
+        if self._splash_ready and self._session.running:
             return self._session.window_url
         return None
 
@@ -612,55 +605,6 @@ class WindowApi(DesktopApi):
                 "copy_details", "open_log_folder", "open_support", "try_again"):
             return {"ok": False, "error": "There is no startup problem to act on."}
         return getattr(problem, action)()
-
-    def _licence_is_due(self) -> bool:
-        """True while the licence page, not the dashboard, should be shown."""
-        return licence_gate_required() and not licence_accepted(self._session.app_data_dir)
-
-    def accept_licence(self) -> dict:
-        """Record the agreement shown by this build."""
-        if not self._licence_is_due():
-            return {"ok": False, "error": "The licence has already been accepted."}
-        try:
-            record_acceptance(self._session.app_data_dir)
-        except ValueError:
-            return {"ok": False, "error": "The licence terms could not be read from this installation."}
-        except OSError:
-            logging.getLogger(LOGGER_NAME).exception("Could not record the licence acceptance")
-            return {"ok": False, "error": "CartoVox could not save your acceptance on this computer."}
-        return {"ok": True}
-
-    def decline_licence(self) -> dict:
-        """The licence page's Decline: close CartoVox without starting anything.
-
-        The close takes the window's own road (_close_with_saved_tracing),
-        which hands the work to a thread of its own and returns at once, so
-        this bridge call never waits on the UI thread (WebView2 deadlocks a
-        bridge call that does; see desktop/app_menu.py).
-        """
-        if not self._licence_is_due():
-            return {"ok": False, "error": "The licence has already been accepted."}
-        # The author reached the new app and chose to close it. Record the
-        # healthy launch even if the page's loaded event has not run yet.
-        self._record_update_launch()
-        logging.getLogger(LOGGER_NAME).info("Licence declined; closing")
-        return self.quit_app()
-
-    def start_app(self) -> dict:
-        """The licence page's Open CartoVox: start the local service."""
-        if self._licence_is_due():
-            return {"ok": False, "error": "Accept the licence terms before opening CartoVox."}
-        try:
-            self._start_session()
-            if self._trail is not None:
-                # The licence page goes to the app next (_note_page_loaded).
-                self._trail.reach("service")
-            return {"ok": True, "url": self._session.window_url}
-        except AlreadyRunningError as exc:
-            return {"ok": False, "error": str(exc)}
-        except BaseException as exc:
-            logging.getLogger(LOGGER_NAME).exception("Startup after the licence page failed")
-            return {"ok": False, "error": f"CartoVox could not start: {exc}"}
 
 
 def _system_text() -> str:
@@ -696,7 +640,7 @@ def _show_error(message: str, log_path: Optional[Path] = None) -> int:
 # The page gives saves 1.8 seconds. Allow a little more for the native
 # bridge, sharing one deadline across all of the app's windows.
 CLOSE_SAVE_WAIT_SECONDS = 2.4
-# The licence, splash and startup-error HTML have no editors. A missing
+# The splash and startup-error HTML have no editors. A missing
 # script on an actual editor page, however, must not silently discard work.
 _AUTHOR_DOCUMENT_FLUSH = (
     "(async () => !window.CartoVoxClose && !document.querySelector('script[src*=close-saves]')"
@@ -1094,8 +1038,8 @@ class DesktopShell:
 
 def _after_window_opens(shell: DesktopShell, api, start_service: bool,
                         trail: Optional[startup_watch.StartupTrail] = None) -> None:
-    """The GUI loop is running: build the menu bar, then (unless the licence
-    page is up) start the local service behind the splash."""
+    """The GUI loop is running: build the menu bar, then start the local
+    service behind the splash."""
     if trail is not None:
         trail.reach("gui")
     try:
@@ -1302,10 +1246,8 @@ def main() -> int:
     atexit.register(session.stop)
     # The server worker starts now, beside the window toolkit's import and
     # the window, not after them (DesktopSession.prestart); the splash then
-    # waits only for what is left of its start. Not while the licence page
-    # is due: nothing is served until it has been accepted.
-    if not (licence_gate_required() and not licence_accepted(session.app_data_dir)):
-        session.prestart()
+    # waits only for what is left of its start.
+    session.prestart()
     try:
         try:
             import webview
@@ -1356,14 +1298,10 @@ def main() -> int:
             "background_color": "#111317",
             "text_select": True,
         }
-        # The window opens at once: on the licence page the first time (and
-        # when the licence changes), or on a splash while the local service
+        # The window opens at once on a splash while the local service
         # starts behind it (_start_behind_splash).
-        licence_due = desktop_api._licence_is_due()
-        window_options["html"] = licence_html(eula_text()) if licence_due else _splash_html()
+        window_options["html"] = _splash_html()
         window = webview.create_window(WINDOW_TITLE, **window_options)
-        if licence_due:
-            window.events.loaded += desktop_api._record_update_launch
         # Linux: a page whose render process died is reopened, and closing
         # stops asking it anything meanwhile (startup_watch.RenderCrashWatch).
         render_watch = startup_watch.RenderCrashWatch(log, trail=trail, safe_graphics=safe_graphics)
@@ -1406,7 +1344,7 @@ def main() -> int:
         logging.getLogger(LOGGER_NAME).info("Opening native application window")
         webview.start(
             _after_window_opens,
-            (shell, desktop_api, not licence_due, trail),
+            (shell, desktop_api, True, trail),
             # An installed build never opens the web inspector: it would
             # show the interface's code to anyone who pressed a key.
             debug=_debug_enabled() and not getattr(sys, "frozen", False),

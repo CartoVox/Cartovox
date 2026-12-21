@@ -286,7 +286,7 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
 
 
 def test_ring_system_controls_have_no_clipped_text_across_viewports(atlas_page):
-    """5-ring Helios-like system in Create and 5-ring picker on the World map
+    """5-ring crossed-gimbal system in Create and 5-ring picker on the World map
     must show zero clipped text at desktop, laptop and compact viewports."""
     page = atlas_page.page
 
@@ -315,7 +315,7 @@ def test_ring_system_controls_have_no_clipped_text_across_viewports(atlas_page):
         {id: 'ring-5', name: 'Fifth Band', role: 'outer', plane: {tilt_deg: 0}},
       ];
       const sys = {
-        name: 'Helios Five-Ring Array', active_ring_id: 'ring-3', ring_count: 5,
+        name: 'Gimbal Five-Ring Array', active_ring_id: 'ring-3', ring_count: 5,
         active_ring: rings[2], rings,
       };
       window.AtlasFlatWorldMap?.instance?.worldOpened({

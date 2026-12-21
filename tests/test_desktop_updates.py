@@ -168,6 +168,27 @@ def wait_for_phase(updater, expected):
     pytest.fail(f"Updater did not reach {expected!r}: {updater.snapshot()}")
 
 
+SHIPPED_AUTOMATIC = updates.DesktopUpdates.automatic
+
+
+@pytest.fixture(autouse=True)
+def automatic_checks_on(monkeypatch):
+    """These tests exercise the updater with automatic checks on, as an
+    author who turned them on has; the shipped default is off."""
+    monkeypatch.setattr(updates.DesktopUpdates, "automatic",
+                        property(lambda self: self.prefs.get("automatic") is not False))
+
+
+def test_automatic_checks_are_off_by_default(tmp_path, monkeypatch):
+    monkeypatch.setattr(updates.DesktopUpdates, "automatic", SHIPPED_AUTOMATIC)
+    monkeypatch.setattr(updates, "read_release", lambda _current: pytest.fail("checked"))
+    updater = updates.DesktopUpdates(tmp_path, idle=lambda: True, asset_key="windows-x64")
+    assert updater.snapshot()["automatic"] is False
+    assert updater.check()["phase"] == "idle"
+    updater.set_automatic(True)
+    assert updater.snapshot()["automatic"] is True
+
+
 def test_auto_preference_daily_limit_skip_and_missing_connection(tmp_path, monkeypatch, announcement):
     source, wire, key, _ = announcement
     release = verify_manifest(wire, source, key)

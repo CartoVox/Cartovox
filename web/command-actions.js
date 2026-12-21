@@ -390,7 +390,7 @@
       { id: 'set:creation', group: 'Settings', label: 'Creation defaults', run: settingsTab('creation') },
       { id: 'set:performance', group: 'Settings', label: 'Performance', run: settingsTab('performance') },
       { id: 'set:data', group: 'Settings', label: 'Data & privacy',
-        aliases: names('Usage reports'), keywords: 'usage report privacy data sharing telemetry opt in', run: settingsTab('data') },
+        keywords: 'privacy data storage folder', run: settingsTab('data') },
       { id: 'set:updates', group: 'Settings', label: 'Updates & support',
         aliases: ['Check for updates', uiText('Check for updates')], run: settingsTab('updates') },
       { id: 'set:releases', group: 'Settings', label: 'Release notes', run: settingsTab('releases') },

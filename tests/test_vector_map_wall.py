@@ -1,4 +1,4 @@
-"""The vector map's wall-map recipe (board item DM2).
+"""The vector map's wall-map recipe.
 
 A tester printing her world as a 24 x 36 inch poster held it to a national
 wall map: shaded relief over height tints, dense ranked names, roads and

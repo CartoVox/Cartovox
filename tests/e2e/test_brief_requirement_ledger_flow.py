@@ -10,7 +10,7 @@ from e2e.test_v082_flow import open_create, story_box
 
 pytestmark = pytest.mark.e2e
 
-BRIEF = ("Elaris is a habitable rocky moon of the gas giant Vaelor, with five "
+BRIEF = ("Vessa is a habitable rocky moon of the gas giant Vaelor, with five "
          "main continents. Two continents are large, one medium and two "
          "smaller. Land has a modest northern majority; the south pole is land. "
          "Mixed coasts and archipelagos provide island routes.")

@@ -359,7 +359,7 @@
     arrangement.title = t('Choose a single ring, a multi-ring system, or a planet with an inhabited ring.');
     const systemPreset = choice('system_preset', 'System preset', [
       ['coplanar', 'Coplanar nested'],
-      ['crossed', 'Crossed gimbal (Helios-like)'],
+      ['crossed', 'Crossed gimbal'],
       ['roles', 'Role-based (Primary / Inner / Middle / Outer)'],
       ['custom', 'Custom'],
     ]);

@@ -1,6 +1,6 @@
 /* Every surface of CartoVox an author could show, hide, pin or reach: the
    one list behind Tools shown (surface-depth.js) and, from 1.1.4, the
-   Customise page and profiles (board items M1-M4).
+   Customise page and profiles.
 
    One entry per thing an author would name: a workspace, a view in it, a
    mode of the World map, a panel, a map-dock tool, an export, a Compendium

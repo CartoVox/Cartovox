@@ -1,4 +1,9 @@
-"""Prepare the signed GitHub release assets. Only the owner runs --publish."""
+"""Prepare the signed GitHub release assets for a project's own update feed.
+
+The Ed25519 private key is read from the file CARTOVOX_UPDATE_SIGNING_KEY
+names (mode 0600); its public half must match PUBLIC_KEY in
+desktop/update_manifest.py.
+"""
 
 from __future__ import annotations
 
@@ -28,7 +33,11 @@ def _read_key():
     from cryptography.hazmat.primitives.serialization import load_pem_private_key
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-    path = Path.home() / ".config" / "cartovox" / "update-signing" / "cartovox-ed25519.pem"
+    import os
+    named = os.environ.get("CARTOVOX_UPDATE_SIGNING_KEY", "").strip()
+    if not named:
+        raise ValueError("Set CARTOVOX_UPDATE_SIGNING_KEY to your Ed25519 signing key file.")
+    path = Path(named).expanduser()
     if path.is_symlink() or not path.is_file() or stat.S_IMODE(path.stat().st_mode) != 0o600:
         raise ValueError("The local signing key must be a regular file with mode 0600.")
     key = load_pem_private_key(path.read_bytes(), password=None)

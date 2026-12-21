@@ -53,7 +53,7 @@ def test_presets_validate_and_cover_counts_two_to_five(preset):
         assert any(r["role"] == "primary" for r in sized["rings"])
 
 
-def test_presets_carry_expected_k7_roles_and_helios_gimbal():
+def test_presets_carry_expected_k7_roles_and_crossed_gimbal():
     roles = ring_system.validate_system(ring_system.preset_spec("roles"))
     assert {r["role"] for r in roles["rings"]} == set(ring_system.ROLES)
 
@@ -71,7 +71,7 @@ def test_presets_carry_expected_k7_roles_and_helios_gimbal():
 
 def test_system_and_rings_keep_distinct_names_and_shared_star():
     raw = {
-        "name": "Helios Cluster",
+        "name": "Gimbal Cluster",
         "seed": 123,
         "preset": "custom",
         "star": {"light_source": "orbital", "stellar_irradiance_wm2": 1512, "star_type": "k"},
@@ -95,7 +95,7 @@ def test_system_and_rings_keep_distinct_names_and_shared_star():
         ],
     }
     validated = ring_system.validate_system(raw)
-    assert validated["name"] == "Helios Cluster"
+    assert validated["name"] == "Gimbal Cluster"
     assert [r["name"] for r in validated["rings"]] == ["Inner Dawn", "Outer Dusk"]
     assert [r["detail"] for r in validated["rings"]] == ["sketch", "quick"]
     assert all(r["settings"]["ring_light_source"] == "orbital" for r in validated["rings"])
@@ -399,7 +399,7 @@ def test_eclipse_geometry_enters_sunlight_climate_and_almanac(tmp_path):
     from world.planar_grid import planar_grid_for
 
     raw = {
-        "name": "Helios Eclipse Pair",
+        "name": "Gimbal Eclipse Pair",
         "seed": 313,
         "preset": "crossed",
         "clock": {"syzygy_days": 360, "precession_enabled": True, "eclipses_enabled": True},

@@ -328,11 +328,7 @@ def prepare_release_notes(
 
 def run_release_tests(runner: Runner) -> None:
     runner.run(
-        [
-            sys.executable, "scripts/run_professionalization_gate.py",
-            "--full",
-            "--report", "out/release-gate/release-start.json",
-        ],
+        [sys.executable, "-m", "pytest", "-q", "tests"],
         mutating=True,
     )
 

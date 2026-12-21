@@ -120,13 +120,12 @@ itself states that it "is free of known copyright restrictions". A
 output intent; the licence covers the profile, not the PDFs you make with it.
 
 CartoVox includes the third-party components listed below. Each is licensed to you
-under its own terms, which apply to that component. Where a component's terms conflict
-with the CartoVox End User License Agreement (`EULA.md`), that component's terms
-govern that component.
+under its own terms, which apply to that component. CartoVox's own code is licensed
+under the GNU Affero General Public License, version 3 or later (`LICENSE`), and its
+own artwork and data under CC BY 4.0 (`LICENSE-ASSETS.md`); neither changes the terms
+of the components listed here.
 
-This file is incorporated into the End User License Agreement by reference.
-
-**CartoVox version:** CartoVox 1.3.1 (in development)
+**CartoVox version:** CartoVox 1.3.1
 **Inventory generated:** 29 September 2026
 
 ---
@@ -267,13 +266,8 @@ different ABI may fail to start and modified Qt builds are outside CartoVox supp
 
 Source for the exact PySide6 and Qt release can be obtained from the Qt for Python
 repository identified in the wheel metadata and from The Qt Company's Qt source
-archives. EULA section 8.3 controls any conflict: the third-party terms prevail for
-those components, including the rights to inspect, modify and relink the LGPL-covered
-libraries. The proprietary EULA continues to govern CartoVox's own code and assets.
-
-The candidate release still requires native verification of both Linux artifacts and
-the Windows installer. This notice describes the selected source policy; it is not a
-claim that an unverified installer passed those platform checks.
+archives. The third-party terms govern those components, including the rights to
+inspect, modify and relink the LGPL-covered libraries.
 
 ---
 
@@ -509,9 +503,6 @@ version range that resolves differently. The packaged build embeds a CycloneDX s
 bill of materials at `_internal/build-provenance/sbom.cdx.json`; that SBOM should carry
 the same licence identifiers as this file.
 
-See `docs/reference/licensing.md` for the maintainer checklist and the outstanding
-items that must be closed before CartoVox is sold.
-
 
 ### Contextual lettering libraries and fonts
 
@@ -521,7 +512,7 @@ HarfBuzz's complete copyright notice and exact version/source references are
 retained in `third-party-licenses/contextual/`. The python-bidi source is at
 <https://github.com/MeirKriheli/python-bidi/tree/v0.6.11>. Its LGPL terms allow
 use, modification and replacement of that library; they do not replace the
-CartoVox licence for other code. The LGPL text and incorporated GPL text are
+CartoVox licence (GNU AGPL-3.0-or-later) for other code. The LGPL text and incorporated GPL text are
 both retained in the library's `dist-info/licenses` directory.
 
 Noto Sans Arabic, Devanagari, Hebrew, Thai and Khmer caption fallbacks are

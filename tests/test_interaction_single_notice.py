@@ -1,4 +1,4 @@
-"""One held "still working" notice for one wait (board item 54, re-audit #10).
+"""One held "still working" notice for one wait.
 
 Opening the example ran the world's own open inside it, and each held its
 own notice: "Still opening the example world" stacked over "Still opening

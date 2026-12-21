@@ -215,6 +215,8 @@ def test_every_retirement_is_recorded_against_a_baseline_identity_and_a_reason()
                             set(current["html"]["contextual_tabs"])),
         "api_routes": (_identities(baseline["api_routes"], "identity"),
                        _identities(current["api_routes"], "identity")),
+        "cli_flags": (_identities(baseline["cli_flags"], "identity"),
+                      _identities(current["cli_flags"], "identity")),
     }
     assert set(RETIRED_SINCE_BASELINE) <= set(known)
     for collection, retirements in RETIRED_SINCE_BASELINE.items():

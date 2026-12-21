@@ -25,7 +25,7 @@ RESHAPE_ACTIONS = {"raise", "lower", "smooth"}
 #: on channel and the mouth drained 30,000 km² instead of 6.5 million; with
 #: the channel and one cell either side kept, 80% (84% before the rise) and
 #: the mouth drained what it did. Two cells kept 82%. Cutting the course
-#: into the ground instead made it less of a river (FUTURE-WORKS A-1c).
+#: into the ground instead made it less of a river.
 KEEP_VALLEY_CELLS = 1
 
 

@@ -4,7 +4,7 @@
    region on the world map) and Scene Studio's inspector (artwork on a scene
    canvas) grew apart: a different head, a different close, a delete in the
    middle of one and at the end of the other, and different keys. Both now
-   build on this (FUTURE-WORKS C-15), so an object reads and behaves the same
+   build on this, so an object reads and behaves the same
    in either place:
 
    - the head: what kind of panel (an eyebrow), the object's name, one line

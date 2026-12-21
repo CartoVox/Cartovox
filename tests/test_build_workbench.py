@@ -1,4 +1,4 @@
-"""Working on a world while it builds (FUTURE-WORKS A-23).
+"""Working on a world while it builds .
 
 Three promises, each held here:
 

@@ -794,7 +794,7 @@
 
             <fieldset class="settings-field" id="settings-network">
               <legend data-i18n="Network">Network</legend>
-              <p class="settings-hint" data-keep-note data-i18n="Building worlds, drawing maps, exporting and writing happen on this computer. Manage update checks under Updates &amp; support and opt-in usage reports under Data &amp; privacy.">Building worlds, drawing maps, exporting and writing happen on this computer. Manage update checks under Updates &amp; support and opt-in usage reports under Data &amp; privacy.</p>
+              <p class="settings-hint" data-keep-note data-i18n="Building worlds, drawing maps, exporting and writing happen on this computer. Manage update checks under Updates &amp; support.">Building worlds, drawing maps, exporting and writing happen on this computer. Manage update checks under Updates &amp; support.</p>
             </fieldset>
 
                       <button type="button" class="btn btn-ghost btn-sm"
@@ -829,54 +829,10 @@
                    data-settings-panel="data"
                    aria-labelledby="settings-heading-data" hidden>
             <h3 id="settings-heading-data" data-i18n="Data &amp; privacy">Data &amp; privacy</h3>
-            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="CartoVox sends nothing about you unless you turn on anonymous usage reports. It also checks for new versions, and you can turn that off.">
-              CartoVox sends nothing about you unless you turn on anonymous usage reports. It also checks for new versions, and you can turn that off.
+            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="CartoVox sends nothing about you. It checks for new versions only if you turn that on.">
+              CartoVox sends nothing about you. It checks for new versions only if you turn that on.
             </p>
 
-            <!-- Opt-in anonymous usage reports (usage.js, world/usage_report.py):
-                 off until the author turns them on; shown once the local
-                 server says this build has somewhere to send them. -->
-            <fieldset class="settings-field" id="settings-usage-report" hidden>
-              <legend data-i18n="Usage reports">Usage reports</legend>
-              <label class="settings-option">
-                <input type="checkbox" id="settings-usage-report-on"
-                       aria-describedby="settings-usage-report-what">
-                <span data-i18n="Send anonymous usage reports">Send anonymous usage reports</span>
-              </label>
-              <p class="settings-hint" id="settings-usage-report-what" data-keep-note data-i18n="Off unless you turn it on. When on, CartoVox sends cartovox.org its version; your operating system and its major version; your processor's core count, installed memory (rounded) and graphics vendor; which workspaces and tools you use and for how many minutes; how long builds and their stages take and why one failed; the types of page errors; and how long CartoVox took to start.">
-                Off unless you turn it on. When on, CartoVox sends cartovox.org its version;
-                your operating system and its major version; your processor's core count,
-                installed memory (rounded) and graphics vendor; which workspaces and tools you
-                use and for how many minutes; how long builds and their stages take and why one
-                failed; the types of page errors; and how long CartoVox took to start.
-              </p>
-              <p class="settings-hint" data-keep-note data-i18n="Never your worlds, maps, names, writing, file paths, seeds or anything you type. Reports carry a random id made when you turn them on, not your name, account or IP address. They are used only to improve CartoVox and are never sold.">
-                Never your worlds, maps, names, writing, file paths, seeds or anything you
-                type. Reports carry a random id made when you turn them on, not your name,
-                account or IP address. They are used only to improve CartoVox and are never sold.
-              </p>
-              <div class="settings-paths" id="settings-usage-report-id-row" hidden>
-                <div class="settings-path-row">
-                  <span data-i18n="Report id">Report id</span>
-                  <code id="settings-usage-report-id"></code>
-                </div>
-              </div>
-              <details class="usage-report-next">
-                <summary data-i18n="The next report, exactly as it will be sent">The next report, exactly as it will be sent</summary>
-                <pre id="settings-usage-report-preview" class="usage-preview" tabindex="0"></pre>
-              </details>
-              <div class="settings-options">
-                <button type="button" class="btn btn-ghost btn-sm"
-                        id="btn-settings-usage-report-reset" data-i18n="Reset id" data-i18n-attrs="title" title="Use a new identifier for future usage reports from this computer.">Reset id</button>
-                <button type="button" class="btn btn-ghost btn-sm" hidden
-                        id="btn-settings-usage-report-delete" data-i18n="Delete what was sent" data-i18n-attrs="title" title="Request deletion of the usage reports previously sent from this computer.">Delete what was sent</button>
-              </div>
-              <p class="settings-hint" id="settings-usage-report-status"
-                 role="status" aria-live="polite"></p>
-            </fieldset>
-            <p class="settings-hint" id="settings-usage-report-unavailable" hidden data-i18n="This copy of CartoVox has nowhere to send usage reports, so it sends none.">
-              This copy of CartoVox has nowhere to send usage reports, so it sends none.
-            </p>
             <div id="settings-data-paths" class="settings-paths"></div>
             <div id="settings-data-location-actions" class="settings-options hidden">
               <button type="button" class="btn btn-primary btn-sm"
@@ -1119,27 +1075,30 @@
               <p class="settings-hint" data-i18n="Version and platform only, for a bug report.">Version and platform only, for a bug report.</p>
             </fieldset>
 
-            <!-- The terms the app is used under. An agreement nobody can
-                 re-read is not much of an agreement, so both documents stay
-                 one click away, served from the build's own files by
-                 GET /api/legal. -->
-            <fieldset class="settings-field">
+            <!-- The licences the app is distributed under, served from the
+                 build's own files by GET /api/legal. -->
+            <fieldset class="settings-field" id="settings-licence">
               <legend data-i18n="Licence">Licence</legend>
-              <p class="settings-hint" id="legal-summary" data-i18n="Loading the licence terms for this build…">
-                Loading the licence terms for this build…</p>
-              <!-- Filled by desktop-shell.js from the installed app's own
-                   acceptance file; a browser never shows it. -->
-              <p class="settings-hint" id="legal-acceptance" hidden></p>
+              <p class="settings-licence-credit"><span data-i18n="Created by">Created by</span> <span data-i18n="Harsit Upadhya">Harsit Upadhya</span></p>
+              <p class="settings-hint" id="legal-summary" data-keep-note data-i18n="CartoVox is free software under the GNU Affero General Public License, version 3 or later. You may use, study, share and change it under those terms.">CartoVox is free software under
+                the GNU Affero General Public License, version 3 or later. You may
+                use, study, share and change it under those terms.</p>
+              <p class="settings-hint"><span data-i18n="Get the source code:">Get the source code:</span>
+                <a href="https://github.com/harsit14" target="_blank" rel="noopener noreferrer">github.com/harsit14</a></p>
               <div class="settings-options">
                 <button type="button" id="btn-view-eula"
-                        class="btn btn-ghost btn-sm" data-i18n="Read the licence" data-i18n-attrs="title" title="Read the terms for using CartoVox.">Read the licence</button>
+                        class="btn btn-ghost btn-sm" data-i18n="Read the licence" data-i18n-attrs="title" title="Read the GNU Affero General Public License this copy of CartoVox is distributed under.">Read the licence</button>
+                <button type="button" id="btn-view-assets-licence"
+                        class="btn btn-ghost btn-sm" data-i18n="Artwork licence" data-i18n-attrs="title" title="Read the licence for CartoVox’s own artwork and data.">Artwork licence</button>
+                <button type="button" id="btn-view-trademarks"
+                        class="btn btn-ghost btn-sm" data-i18n="Trademarks" data-i18n-attrs="title" title="Read how the CartoVox name, logo and app icon may be used.">Trademarks</button>
                 <button type="button" id="btn-view-third-party"
                         class="btn btn-ghost btn-sm" data-i18n="Third-party notices" data-i18n-attrs="title" title="Read the licences for software distributed with CartoVox.">Third-party notices</button>
               </div>
-              <p class="settings-hint" data-i18n="CartoVox is proprietary software. You may publish and sell the worlds, maps, and writing you create with it; you may not copy, share, resell, or redistribute the application itself.">CartoVox is proprietary software.
-                You may publish and sell the worlds, maps, and writing you
-                create with it; you may not copy, share, resell, or
-                redistribute the application itself.</p>
+              <p class="settings-hint" data-keep-note data-i18n="The worlds, maps and writing you make with CartoVox are yours. The CartoVox name, logo and app icon are trademarks of Harsit Upadhya: a modified version must use its own name and icon.">The worlds, maps and writing you
+                make with CartoVox are yours. The CartoVox name, logo and app icon
+                are trademarks of Harsit Upadhya: a modified version must use its
+                own name and icon.</p>
             </fieldset>
           </section>
 
@@ -1150,7 +1109,11 @@
               <h3 id="settings-heading-legal" data-i18n="Licence">Licence</h3>
               <div class="settings-options">
                 <button type="button" id="legal-switch-eula"
-                        class="btn btn-ghost btn-sm" data-i18n="Licence" data-i18n-attrs="title" title="Read the licence terms for using CartoVox.">Licence</button>
+                        class="btn btn-ghost btn-sm" data-i18n="Licence" data-i18n-attrs="title" title="Read the GNU Affero General Public License this copy of CartoVox is distributed under.">Licence</button>
+                <button type="button" id="legal-switch-assets"
+                        class="btn btn-ghost btn-sm" data-i18n="Artwork licence" data-i18n-attrs="title" title="Read the licence for CartoVox’s own artwork and data.">Artwork licence</button>
+                <button type="button" id="legal-switch-trademarks"
+                        class="btn btn-ghost btn-sm" data-i18n="Trademarks" data-i18n-attrs="title" title="Read how the CartoVox name, logo and app icon may be used.">Trademarks</button>
                 <button type="button" id="legal-switch-third-party"
                         class="btn btn-ghost btn-sm" data-i18n="Third-party notices" data-i18n-attrs="title" title="Read the notices for third-party software included in CartoVox.">Third-party notices</button>
                 <button type="button" id="legal-close"

@@ -62,8 +62,7 @@ def test_release_entrypoint_enforces_hashes_and_resolver_keeps_reviewed_inputs()
 def test_every_release_script_installs_the_hashed_lock_with_require_hashes():
     """Each pip install a build runs downloads only archives the lock hashes."""
     import re
-    scripts = ['scripts/build_linux_deb.sh', 'scripts/build_linux_portable.sh',
-               'docs/python-upgrade-2026-10-15.md']
+    scripts = ['scripts/build_linux_deb.sh', 'scripts/build_linux_portable.sh']
     for name in scripts:
         text = (ROOT/name).read_text().replace('\\\n', ' ')
         if name.endswith('.md'):

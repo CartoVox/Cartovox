@@ -84,7 +84,7 @@ def test_gimbal_positions_and_normals_realign_at_syzygy_period():
     """Positions and normals on every ring at t=0 and t=syzygy_days are equal."""
     spec = ring_system.validate_system({
         **ring_system.preset_spec("crossed", count=5),
-        "name": "Helios Five",
+        "name": "Gimbal Five",
         "seed": 42,
     })
     out = _run_node(f"""

@@ -25,15 +25,10 @@ PROVENANCE_BUILD_DIR = BUILD_ROOT / "provenance"
 STAGE_DIR = BUILD_ROOT / "stage"
 WEB_PACK_BUILD_DIR = BUILD_ROOT / "web-pack"
 FACTS_BUILD_DIR = BUILD_ROOT / "source-facts"
-USAGE_SERVICE_ENV = "CARTOVOX_USAGE_SERVICE_URL"
-#: Where an author who opts in to anonymous usage reports sends them: the
-#: cartovox.org Worker (services/delta-service). Nothing is sent until they
-#: do (world/usage_report.py).
-DEFAULT_USAGE_SERVICE_URL = "https://cartovox.org"
-#: A local test build may leave the service out (it then offers no usage
-#: reports); a release may not.
-ALLOW_NO_SERVICE_ENV = "CARTOVOX_BUILD_WITHOUT_USAGE_SERVICE"
 APP_DIST = DESKTOP / "dist" / "app"
+#: The licence documents every build carries and GET /api/legal serves.
+LICENCE_DOCUMENTS = (
+    "LICENSE", "LICENSE-ASSETS.md", "TRADEMARKS.md", "THIRD-PARTY-NOTICES.md")
 INSTALLER_DIST = DESKTOP / "dist" / "installers"
 SPEC = Path(__file__).with_name("cartovox.spec")
 NSIS_SCRIPT = DESKTOP / "installer" / "windows" / "cartovox.nsi"
@@ -46,8 +41,8 @@ QT_LICENSE_FILES = ("GPL-3.0.txt", "LGPL-3.0.txt")
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from desktop.legal import eula_path, read_document
-from desktop.version import (APP_DISPLAY_NAME, APP_VERSION, EULA_VERSION, MACOS_MINIMUM_VERSION,
+from desktop.legal import licence_path, read_document
+from desktop.version import (APP_AUTHOR, APP_COPYRIGHT, APP_DISPLAY_NAME, APP_VERSION, MACOS_MINIMUM_VERSION,
                              RELEASE_NAME, installer_stem, version_tuple)
 from desktop.build.build_provenance import (
     BUILD_RECORD_FILENAME,
@@ -249,7 +244,8 @@ VSVersionInfo(
   ),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('CompanyName', 'CartoVox Project'),
+      StringStruct('CompanyName', '{APP_AUTHOR}'),
+      StringStruct('LegalCopyright', '{APP_COPYRIGHT}'),
       StringStruct('FileDescription', '{APP_DISPLAY_NAME}'),
       StringStruct('FileVersion', '{APP_VERSION}'),
       StringStruct('InternalName', '{APP_DISPLAY_NAME}'),
@@ -504,12 +500,9 @@ def verify_frozen_licence_documents(
 ) -> Path:
     """Require the shipped build to carry the licence it is distributed under.
 
-    `GET /api/legal` and the first-run gate both read these through
-    `world.paths.resource_path`. A build that drops them cannot show a tester
-    the terms, and `desktop.legal.read_document` returns None rather than
-    inventing text -- so the failure would surface as a licence page that
-    refuses to display. Catch it here instead, where the message names the
-    missing file.
+    `GET /api/legal` reads these through `world.paths.resource_path`. A
+    build that drops them cannot show the licence it is distributed under;
+    catch it here, where the message names the missing file.
     """
     output = Path(output)
     source_root = Path(source_root) if source_root is not None else ROOT
@@ -520,7 +513,7 @@ def verify_frozen_licence_documents(
 
     missing: list[str] = []
     changed: list[str] = []
-    for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
+    for name in LICENCE_DOCUMENTS:
         source = source_root / name
         if not source.is_file():
             missing.append(name)
@@ -835,22 +828,6 @@ def prepare_windows_build_output() -> None:
         ) from error
 
 
-def usage_service_url(environ=None) -> str:
-    """Where this build's opt-in usage reports go, if the author opts in.
-
-    cartovox.org unless ``CARTOVOX_USAGE_SERVICE_URL`` names another; a local
-    test build that must never touch the network sets
-    ``CARTOVOX_BUILD_WITHOUT_USAGE_SERVICE=1``.
-    """
-    environment = os.environ if environ is None else environ
-    if str(environment.get(ALLOW_NO_SERVICE_ENV, "")).strip() == "1":
-        return ""
-    url = str(environment.get(USAGE_SERVICE_ENV, "") or DEFAULT_USAGE_SERVICE_URL).strip().rstrip("/")
-    if not url.startswith("https://"):
-        raise RuntimeError(f"{USAGE_SERVICE_ENV} must be an https:// address")
-    return url
-
-
 def prepare_protected_inputs() -> dict:
     """Stage docstring-free sources, seal the interface, measure the source."""
     from desktop.build.stage_sources import stage
@@ -858,17 +835,13 @@ def prepare_protected_inputs() -> dict:
     from world.source_facts import write_facts
     from world.web_assets import PACK_NAME
 
-    url = usage_service_url()
     staged = stage(ROOT, STAGE_DIR)
-    service = STAGE_DIR / "desktop" / "usage_service.json"
-    service.write_text(json.dumps({"url": url}) + "\n", encoding="utf-8")
     pack = build_pack(ROOT / "web", WEB_PACK_BUILD_DIR / PACK_NAME)
     facts = write_facts(FACTS_BUILD_DIR)
     print(f"Staged {staged['python_files']} modules without "
           f"{staged['docstrings_removed']} docstrings; sealed {pack['files']} "
           f"interface files ({pack['pack_bytes']:,} bytes); wrote {facts.name}.")
-    return {"staged": staged, "pack": {k: v for k, v in pack.items() if k != "digests"},
-            "service_url": url}
+    return {"staged": staged, "pack": {k: v for k, v in pack.items() if k != "digests"}}
 
 
 def freeze() -> Path:
@@ -953,12 +926,10 @@ def _macos_installer() -> Path:
     staging.mkdir(parents=True)
     try:
         shutil.copytree(app, staging / app.name, symlinks=True)
-        # Put the terms beside the app in the mounted image, so they are
+        # Put the licences beside the app in the mounted image, so they are
         # readable before anything is dragged to Applications. The bundle
-        # already carries both files (see cartovox.spec) and the installed
-        # app presents the same agreement at first launch; this is the copy a
-        # user sees while deciding whether to install.
-        for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
+        # already carries them (see cartovox.spec).
+        for name in LICENCE_DOCUMENTS:
             source = ROOT / name
             if not source.is_file():
                 raise FileNotFoundError(
@@ -988,10 +959,9 @@ def _windows_installer() -> Path:
     executable = source / f"{APP_DISPLAY_NAME}.exe"
     if not executable.is_file():
         raise FileNotFoundError(f"Build the application first: {executable}")
-    terms = eula_path().read_bytes()
-    if (source / "_internal" / "EULA.md").read_bytes() != terms:
-        raise RuntimeError("Rebuild CartoVox before packaging a changed EULA.")
-    eula_checksum = hashlib.sha256(terms).hexdigest()
+    terms = licence_path().read_bytes()
+    if (source / "_internal" / "LICENSE").read_bytes() != terms:
+        raise RuntimeError("Rebuild CartoVox before packaging a changed LICENSE.")
     makensis = shutil.which("makensis")
     if not makensis:
         common = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
@@ -1014,8 +984,6 @@ def _windows_installer() -> Path:
         f"/DOUTPUT_FILE={destination}",
         f"/DICON_FILE={icon}",
         f"/DLICENSE_FILE={windows_license_text()}",
-        f"/DEULA_VERSION={EULA_VERSION}",
-        f"/DEULA_SHA256={eula_checksum}",
         str(NSIS_SCRIPT),
     ])
     sign_windows(destination, run=run)
@@ -1023,18 +991,16 @@ def _windows_installer() -> Path:
 
 
 def windows_license_text() -> Path:
-    """Write the EULA as the plain text NSIS' licence page requires.
+    """Write the licence as the plain text NSIS' licence page shows.
 
-    Generated from the same `EULA.md` the application serves, so the terms a
-    Windows user accepts at install time are the terms the installed app shows.
-    A build that cannot read the agreement fails here rather than producing an
-    installer with no licence page.
+    Generated from the same `LICENSE` the application serves. The page is
+    informational: the GNU AGPL needs no acceptance to use the program.
     """
-    text = read_document("eula")
+    text = read_document("licence")
     if not text:
-        raise RuntimeError("EULA.md is missing or unreadable; refusing to build "
-                           "an installer without licence terms")
-    destination = BUILD_ROOT / "EULA.txt"
+        raise RuntimeError("LICENSE is missing or unreadable; refusing to build "
+                           "an installer without its licence")
+    destination = BUILD_ROOT / "LICENSE.txt"
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(text, encoding="utf-8")
     return destination

@@ -4,9 +4,8 @@ About four hundred and forty tests run a ``web/`` module under node and are
 marked to skip when node is not on PATH, which is right on a machine that
 only wants the Python half. Inside the gate the same skip would turn a
 missing node into a green run that never looked at the browser code. So when
-``ATLAS_REQUIRE_NODE`` is set (``scripts/run_local_ci.py`` and
-``scripts/run_professionalization_gate.py`` set it), a missing node stops the
-run before it starts, and any test that still skips for want of node is
+``ATLAS_REQUIRE_NODE`` is set (a release or CI run sets it), a missing node
+stops the run before it starts, and any test that still skips for want of node is
 reported as a failure.
 
 ``tests/conftest.py`` installs the two hooks below.

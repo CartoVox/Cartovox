@@ -18,7 +18,7 @@ from tests.e2e.test_v082_flow import open_create
 
 pytestmark = pytest.mark.e2e
 
-RELIEF = Path(__file__).resolve().parents[2] / "docs" / "screenshots" / "world-relief.png"
+RELIEF = Path(__file__).resolve().parents[1] / "fixtures" / "images" / "world-relief.png"
 CHUNK = 8 * 1024 * 1024
 
 

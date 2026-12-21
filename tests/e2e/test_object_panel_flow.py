@@ -1,6 +1,6 @@
 """One object panel: the Sculptor's selected feature and the scene inspector.
 
-Both are web/object-panel.js now (FUTURE-WORKS C-15): the same head (kind,
+Both are web/object-panel.js now: the same head (kind,
 name, detail, the close last), groups, an action row with Delete last, and
 the same keys -- Escape inside the panel lets go and focus goes somewhere
 real, and a redraw keeps focus on the control the author was on.

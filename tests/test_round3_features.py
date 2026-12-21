@@ -123,10 +123,6 @@ def test_plates_letter_with_the_bundled_faces_before_host_fonts():
     assert chosen and os.path.basename(chosen) in {"Cinzel-Variable.ttf", "EBGaramond-SemiBold.ttf",
                                                    "Cinzel-Regular.ttf", "IMFellEnglish-Regular.ttf",
                                                    "EBGaramond-Regular.ttf"}
-    issues = json.load(open(os.path.join(os.path.dirname(atlas.__file__), "..", "KNOWN-ISSUES.json")))
-    entry = next(row for row in issues["issues"] if row["id"] == "AS-003")
-    assert any("web/vendor/fonts" in line for line in entry["evidence"]), \
-        "the ledger records that plates now search the bundled faces"
 
 
 def test_strahler_orders_and_horton_ratio_on_a_binary_tree():

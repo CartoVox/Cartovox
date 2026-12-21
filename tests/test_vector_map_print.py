@@ -1,4 +1,4 @@
-"""The vector map as a print shop takes a wall poster (board item DM1).
+"""The vector map as a print shop takes a wall poster.
 
 A tester printing her world at a print shop pinned its requirements: one flat
 PDF with no layers, every picture at least 300 DPI at the printed size, CMYK,

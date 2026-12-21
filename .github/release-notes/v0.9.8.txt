@@ -2015,8 +2015,7 @@ beside it.
   without asking. If CartoVox cannot tell whether a build is running, it
   asks rather than assuming nothing is.
 - **500 more Delta access codes.** Delta V7 accepts 551 codes, up from 51,
-  so Delta can open to the whole server. Every
-  earlier code still works.
+  so Delta can open to the whole server. Every earlier code still works.
 
 ## Development validation
 

@@ -772,13 +772,12 @@ def test_a_service_that_did_not_start_is_noted_in_the_trail(tmp_path):
     assert "port in use" in StartupTrail(tmp_path / "logs").describe_previous()
 
 
-def test_splash_handoff_waits_for_the_licensed_live_session(tmp_path, monkeypatch):
+def test_splash_handoff_waits_for_the_live_session(tmp_path, monkeypatch):
     from desktop.launcher import WindowApi, _start_behind_splash
 
     window, session = SplashWindow(), SplashSession(tmp_path)
     api = WindowApi(session)
     session.running = True
-    monkeypatch.setattr(api, "_licence_is_due", lambda: False)
     assert api.splash_destination() is None
     scripts = []
     window.evaluate_js = lambda script: scripts.append(script) or True
@@ -786,10 +785,7 @@ def test_splash_handoff_waits_for_the_licensed_live_session(tmp_path, monkeypatc
     assert "cartovoxResumeSplash" in scripts[0]
     assert window.loaded == []
     assert api.splash_destination() == session.window_url
-    monkeypatch.setattr(api, "_licence_is_due", lambda: True)
-    assert api.splash_destination() is None
     session.running = False
-    monkeypatch.setattr(api, "_licence_is_due", lambda: False)
     assert api.splash_destination() is None
 
 

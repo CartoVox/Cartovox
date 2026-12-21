@@ -6,7 +6,7 @@ import pytest
 from world.moisture_transport import projected_sampler
 from world.sphere import Grid
 
-_REFERENCE = Path(__file__).resolve().parents[1]/'docs/scientific-evidence/moisture-conservation-2026-10-11/two_scatter_reference.py'
+_REFERENCE = Path(__file__).resolve().parents[1]/'tests/fixtures/science/two_scatter_reference.py'
 _spec = importlib.util.spec_from_file_location('moisture_two_scatter_reference', _REFERENCE)
 _module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_module)

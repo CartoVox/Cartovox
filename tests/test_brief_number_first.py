@@ -121,10 +121,10 @@ def test_story_and_uncertain_deferrals_set_nothing(thesis):
 
 
 def test_the_audit_brief_now_reads_its_opening_clauses():
-    from tests.test_brief_counts_in_context import ELARIS
+    from tests.test_brief_counts_in_context import VESSA
     rows = {row["text"]: [item["state"] for item in row["items"]]
             for row in B.read_thesis(
-                ELARIS + " Generate the physical world first; leave settlements "
+                VESSA + " Generate the physical world first; leave settlements "
                 "and realms for us to place later.")["ledger"]["rows"]}
     assert rows["with 70% ocean, 30% land"] == ["set"]
     assert rows["five main continents and nine major tectonic plates"] == ["pending", "pending"]

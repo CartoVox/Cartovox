@@ -157,29 +157,21 @@ def verify_checklist_endpoint(base_url: str, html: bytes) -> None:
 
 
 def verify_legal_endpoint(base_url: str, source_root: Path) -> None:
-    """Prove the packaged build carries the licence it was distributed under.
+    """Prove the packaged build carries the licences it is distributed under.
 
-    `GET /api/legal` reads EULA.md and THIRD-PARTY-NOTICES.md through
-    `world.paths.resource_path`. A frozen build that dropped them from the
-    bundle would still start, and would show a tester an empty licence gate --
-    so the packaged smoke test asks for both, requires each to be a full
-    document with a version, and checks that the default document is the
-    agreement itself. Byte equality with the checkout is enforced earlier, at
-    build time, by `verify_frozen_licence_documents`.
+    `GET /api/legal` reads LICENSE, LICENSE-ASSETS.md and
+    THIRD-PARTY-NOTICES.md through `world.paths.resource_path`. Byte equality
+    with the checkout is enforced earlier, at build time, by
+    `verify_frozen_licence_documents`.
     """
-    for key, filename in (("eula", "EULA.md"),
+    for key, filename in (("licence", "LICENSE"),
+                          ("assets", "LICENSE-ASSETS.md"),
                           ("third-party-notices", "THIRD-PARTY-NOTICES.md")):
         payload = fetch_json(base_url, f"api/legal?document={key}", timeout=10.0)
         text = payload.get("text")
-        if not isinstance(text, str) or len(text) < 1000:
+        if not isinstance(text, str) or len(text) < 500:
             raise RuntimeError(f"Frozen build served no {filename}")
-        if not payload.get("version") or not payload.get("effective_date"):
-            raise RuntimeError(f"Frozen build served {filename} without a version")
-
-    source = source_root / "EULA.md"
-    if not source.is_file():
-        raise RuntimeError("EULA.md is missing from the source checkout")
-    if "End User License Agreement" not in fetch_json(
+    if "GNU AFFERO GENERAL PUBLIC LICENSE" not in fetch_json(
             base_url, "api/legal", timeout=10.0)["text"]:
         raise RuntimeError("Frozen build served the wrong licence document")
 

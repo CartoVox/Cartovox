@@ -28,7 +28,7 @@ from world.koppen_guide import STANDARD_PALETTE
 
 pytestmark = pytest.mark.e2e
 
-RELIEF = Path(__file__).resolve().parents[2] / "docs" / "screenshots" / "world-relief.png"
+RELIEF = Path(__file__).resolve().parents[1] / "fixtures" / "images" / "world-relief.png"
 SIZES = {"desktop": (1440, 900), "laptop": (1280, 720)}
 STEP_NAMES = ["Import or draw", "Coastline", "On the planet", "Guide layers optional",
               "Details optional", "Candidates optional", "Build"]

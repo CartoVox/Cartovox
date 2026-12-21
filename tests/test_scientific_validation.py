@@ -342,18 +342,6 @@ def test_saved_archive_checks_required_fields_bounds_and_seasonal_order(tmp_path
     assert report["counts"]["error"] == 2
 
 
-def test_scientific_change_protocol_requires_every_evidence_decision():
-    root = Path(__file__).resolve().parents[1]
-    protocol = (root / "docs/SCIENTIFIC-CHANGE-PROTOCOL.md").read_text().lower()
-    for requirement in (
-        "hypothesis", "equations", "units", "references", "synthetic",
-        "ensemble before and after", "performance and memory",
-        "saved-world and schema impact", "ui and provenance wording",
-        "model-version decision", "rollback plan",
-    ):
-        assert requirement in protocol
-
-
 def test_fixed_light_fields_have_a_contract_and_bounds(tmp_path):
     fields = _valid_legacy_fields()
     fields.update(illumination_model_version=np.array([1], dtype=np.int16),

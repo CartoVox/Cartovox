@@ -1,6 +1,6 @@
 """Boundary-lines plate maps forgive what a drawing picks up on its way in
-(world/tectonic_guide.py): a tester's black-on-white map was refused for
-two loose ends nobody could see. Each forgiveness has its own case; what
+(world/tectonic_guide.py): a black-on-white map was refused for two loose
+ends nobody could see. Each forgiveness has its own case; what
 is still refused says where, rings it on a picture and offers Painted
 lines, which now finds black lines by itself."""
 from __future__ import annotations
@@ -15,7 +15,6 @@ from PIL import Image, ImageDraw
 from world import import_workshop as iw
 from world import tectonic_guide as tg
 
-TESTER = Path(__file__).parent / 'fixtures' / 'tectonic' / 'tester-plate-lines.png'
 SHEET = {'field': np.zeros((180, 360))}
 
 
@@ -48,21 +47,6 @@ def same_plates(a, b):
         pairs[plate] = np.bincount(b[a == plate]).argmax()
     assert len(set(pairs.values())) == len(pairs), 'two plates read as one'
     return float(np.mean(np.vectorize(pairs.get)(a) == b))
-
-
-def test_the_testers_map_reads_as_the_same_eleven_plates_in_both_formats():
-    data = TESTER.read_bytes()
-    lines = plates(data)
-    assert lines['report']['plate_count'] == 11
-    notes = ' '.join(lines['report']['notes'])
-    assert 'specks or small marks' in notes and 'joined the plate beside it' in notes
-    detected = plates(data, format='painted-lines')
-    painted = detected['report']['painted']
-    assert detected['report']['plate_count'] == 11
-    assert painted['colour_source'] == 'detected' and painted['line_colour'] == '#000000'
-    chosen = plates(data, format='painted-lines', options={'line_colour': '#000000'})
-    np.testing.assert_array_equal(chosen['plate_id'], detected['plate_id'])
-    assert same_plates(lines['plate_id'], detected['plate_id']) > .99
 
 
 def test_a_clean_network_reads_with_nothing_forgiven():

@@ -527,7 +527,7 @@ def _attach_relief(page):
     page.get_by_role('button', name='Generate a world').click()
     page.get_by_role('button', name='Writing and world building').click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
-    source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'
+    source = Path(__file__).resolve().parents[1] / 'fixtures' / 'images' / 'world-relief.png'
     page.locator('#terrain-heightfield-file').set_input_files(source)
     page.locator('[data-confirm-import]').wait_for(timeout=30_000)
 
@@ -616,7 +616,7 @@ def test_confirmed_import_returns_to_the_generation_controls(atlas_page):
     page.locator('#heightfield-drop').wait_for(state='visible')
     assert _own_step(page) == 'Import or draw'
     from pathlib import Path
-    source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'
+    source = Path(__file__).resolve().parents[1] / 'fixtures' / 'images' / 'world-relief.png'
     page.locator('#terrain-heightfield-file').set_input_files(source)
     page.locator('[data-confirm-import]').wait_for(state='visible', timeout=30_000)
     assert _own_step(page) == 'Coastline'

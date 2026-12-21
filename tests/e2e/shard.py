@@ -138,7 +138,7 @@ def balanced(node_ids: Sequence[str], shards: int,
 def load_weights(environ=None) -> dict[str, float]:
     """Measured seconds per test, from the file `WEIGHTS_ENV` names.
 
-    The file maps JUnit names (`junit_key`) to seconds; run_local_ci.py
+    The file maps JUnit names (`junit_key`) to seconds; a CI run
     writes it from the last run's `durations.json`. Missing or unreadable
     means no weights: every test then counts the same.
     """

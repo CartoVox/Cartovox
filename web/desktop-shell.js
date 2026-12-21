@@ -949,34 +949,9 @@
       if (source) checkUpdates(source);
     }
 
-    /* --- licence acceptance --------------------------------------------- */
-    function acceptedOn(stamp) {
-      const when = new Date(String(stamp || ''));
-      if (Number.isNaN(when.getTime())) return String(stamp || '');
-      try {
-        return new Intl.DateTimeFormat(win.AtlasInterfaceLanguage?.language?.() || undefined,
-          { dateStyle: 'long' }).format(when);
-      } catch (_error) {
-        return when.toDateString();
-      }
-    }
-    async function mountLicenceAcceptance() {
-      const line = doc.getElementById('legal-acceptance');
-      if (!line || line.dataset.bound) return;
-      const answer = await call('licence_acceptance');
-      if (!answer?.ok) return;
-      line.dataset.bound = 'true';
-      line.hidden = !answer.accepted;
-      if (!answer.accepted) return;
-      line.textContent = answer.accepted_in_setup
-        ? fill(t('Accepted in Windows Setup · EULA {version}'), { version: answer.eula_version })
-        : fill(t('Accepted on {date} · EULA {version}'), {
-          date: acceptedOn(answer.accepted_utc), version: answer.eula_version });
-    }
     function mountSettings() {
       mountDownloads();
       mountGraphics();
-      mountLicenceAcceptance();
       mountUpdates();
     }
 

@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from desktop import app_menu
-from desktop.licence_gate import acceptance_summary
 from desktop.lifecycle import DesktopSession, LOGGER_NAME
 from desktop.shell import OpenedFiles
 from desktop.linux_update import after_launch as linux_after_launch
@@ -204,10 +203,6 @@ class DesktopApi:
                 getattr(sys, "frozen", False)
                 and folders["data"].resolve() != user_data_root().resolve()),
         }
-
-    def licence_acceptance(self) -> dict:
-        """Local licence acceptance for Settings."""
-        return {"ok": True, **acceptance_summary(self._session.app_data_dir)}
 
     def change_data_folder(self) -> dict:
         """Choose a new installed-app library root and copy worlds and scenes."""

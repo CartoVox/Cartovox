@@ -43,7 +43,7 @@
     shared_story: "One history across the system: peoples can span rings, with inter-ring trade, travel routes, shared lore and Chronicle.",
     edit_shared_story: "Toggling Shared story keeps every ring’s terrain and climate and rebuilds the system’s shared peoples, trade routes and Chronicle.",
     ring_arrangement: "Build one ringworld or a named system of 2–5 rings orbiting one shared star.",
-    system_preset: "Start with coplanar nested rings, a Helios-like crossed gimbal, or role-based rings.",
+    system_preset: "Start with coplanar nested rings, a crossed gimbal, or role-based rings.",
     system_eclipses: "Let the inner rings cast moving shadows on the outer rings.",
     system_precession: "Let the tilted ring planes slowly change orientation as time passes.",
     system_syzygy_days: "Set the period of the system’s alignment cycle in days.",

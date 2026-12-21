@@ -610,9 +610,6 @@ RENAMED: dict[str, tuple[str, str]] = {
         "label:summary:Export video / GIF",
         "Deep Time names its playback exporter for the video and GIF outputs and places it beside Play.",
     ),
-    "licence_signature": (
-        "licence_acceptance", "Report acceptance without a typed signature."
-    ),
     'label:button:Apply species rules': ('label:button:Save species',
         'The wildlife editor names its action for editing, adding a species or applying the ecosystem setting.'),
     'data:button:data-close-tour=;data-panel-close=': ('id:title-welcome-close', "1.0 polish 2A (18 November 2026): the welcome's close moved with the welcome onto the title screen and carries an id."),
@@ -658,17 +655,9 @@ RENAMED: dict[str, tuple[str, str]] = {
     "data:button:data-side-tab=trash": (
         "id:manuscript-trash-open",
         "V7 consolidates the sidebar shortcut and visible Trash tab into one control with its count."),
-    "label:a:Scenes and encounter maps": (
-        "label:a:Scene Studio",
-        "The same Scene Studio links distinguish visual maps from Manuscript chapter scenes (first as Scene maps and settlements, then Scene Studio after UI audit 4.2); destinations and saved scene formats are unchanged.",
-    ),
     "label:summary:Event views · timeline, Gantt & calendar": (
         "label:summary:Event views · timeline, Gantt, calendar & lifelines",
         "UI audit 2.8 (26 November 2026): the fold names the Lifelines view it holds; Multi-track timeline and Design calendars moved up to the Chronicle's bar.",
-    ),
-    "label:a:Scene maps and settlements": (
-        "label:a:Scene Studio",
-        "UI audit 4.2 (26 November 2026): one name for the studio on its tab, the Library link, its heading and the studio rail; the intro still points narrative scenes to Manuscript's Chapter scenes.",
     ),
     "world.dynamic_maps:DYNAMIC_MAP_SCHEMA_VERSION": (
         "world.dynamic_map_types:DYNAMIC_MAP_SCHEMA_VERSION",
@@ -898,6 +887,21 @@ RETIRED: dict[str, str] = {
     'reset_usage_report_id': "1.0 removed the anonymous reporting identifier.",
     'set_usage_report': "1.0 removed the anonymous reporting preference.",
     'usage_report_settings': "1.0 removed the anonymous reporting settings.",
+    'data:button:data-usage-consent=not_now|occurrence:1': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'data:button:data-usage-consent=not_now|occurrence:2': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'data:button:data-usage-consent=show': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'data:button:data-usage-consent=yes': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'id:btn-settings-usage-report-delete': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'id:btn-settings-usage-report-reset': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'id:settings-usage-report-on': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'label:summary:The next report, exactly as it will be sent': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'GET /api/usage-report': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'POST /api/usage-report': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'POST /api/usage-report/events': '1.3.1 open source: the opt-in anonymous usage reports were removed; CartoVox sends nothing about you.',
+    'label:a:Scenes and encounter maps': "1.3.1 Library: Scene Studio opens from the Library's one way into the studios; the separate link is gone.",
+    'label:a:Scene maps and settlements': "1.3.1 Library: Scene Studio opens from the Library's one way into the studios; the separate link is gone.",
+    'licence_signature': "1.3.1 open source: there is no licence to accept or sign.",
+    'licence_acceptance': "1.3.1 open source: CartoVox is free software under the GNU AGPL; there is no licence to accept, so Settings shows no acceptance.",
     'GET /api/worlds/{world_id}/places/{path}/city': "City Builder opens the authoritative document directly and requests the site when it is absent. The place summary route remains for dossier and map readers.",
     'id:tour-back': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",
     'id:tour-next': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",

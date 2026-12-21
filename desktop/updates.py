@@ -92,7 +92,11 @@ class DesktopUpdates:
 
     @property
     def automatic(self):
-        return self.prefs.get("automatic") is not False
+        # Off unless the author turns it on: 1.3.1 is the last release from
+        # the original author, so there is no feed to check by default. A
+        # fork that publishes its own signed releases points REPOSITORY and
+        # PUBLIC_KEY in desktop/update_manifest.py at its own feed.
+        return self.prefs.get("automatic") is True
 
     @property
     def can_restart(self):

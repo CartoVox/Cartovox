@@ -6,7 +6,6 @@ Unicode True
 
 Var AllUsers
 Var AllUsersButton
-Var LicenceAccepted
 
 !define WEBVIEW2_CLIENT "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define WEBVIEW2_URL "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
@@ -31,13 +30,7 @@ Var LicenceAccepted
   !error "ICON_FILE must point to the generated CartoVox ICO"
 !endif
 !ifndef LICENSE_FILE
-  !error "LICENSE_FILE must point to the plain-text CartoVox EULA"
-!endif
-!ifndef EULA_VERSION
-  !error "EULA_VERSION must match the bundled CartoVox EULA"
-!endif
-!ifndef EULA_SHA256
-  !error "EULA_SHA256 must match the bundled CartoVox EULA"
+  !error "LICENSE_FILE must point to the plain-text GNU AGPL licence"
 !endif
 
 Name "CartoVox"
@@ -53,9 +46,10 @@ SetCompressor /SOLID lzma
 !define MUI_FINISHPAGE_RUN_TEXT "Open CartoVox"
 Page custom ScopePage ScopeLeave
 !insertmacro MUI_PAGE_WELCOME
-; The terms the tester accepts. Windows requires an explicit accept/decline
-; before the installer will continue, which is the assent the EULA records.
-!define MUI_PAGE_CUSTOMFUNCTION_LEAVE LicencePageLeave
+; The GNU AGPL, shown for information: free software needs no acceptance
+; to be installed or used.
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "CartoVox is free software under the GNU Affero General Public License, version 3 or later."
+!define MUI_LICENSEPAGE_BUTTON "&Next >"
 !insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -64,11 +58,6 @@ Page custom ScopePage ScopeLeave
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
-
-Function LicencePageLeave
-  ; The actual licence page, skipped by a silent update.
-  StrCpy $LicenceAccepted 1
-FunctionEnd
 
 Function ScopePage
   ; The elevated copy already has its scope. A normal setup needs no admin rights.
@@ -112,7 +101,6 @@ FunctionEnd
 Function .onInit
   SetRegView 32
   StrCpy $AllUsers 0
-  StrCpy $LicenceAccepted 0
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/AllUsers" $1
@@ -302,11 +290,11 @@ Section "CartoVox" SEC_MAIN
   Call OfferWebView2
   SetOutPath "$INSTDIR"
   File /r "${SOURCE_DIR}\*"
-  ; The frozen build already carries EULA.md and THIRD-PARTY-NOTICES.md under
+  ; The frozen build already carries LICENSE and THIRD-PARTY-NOTICES.md under
   ; _internal, where PyInstaller 6 places data files (see desktop/build/cartovox.spec), so `File /r` above has copied
-  ; them. Nothing extra to do here, but the installer asserts they arrived so
-  ; a build that drops them fails loudly rather than shipping without terms.
-  IfFileExists "$INSTDIR\_internal\EULA.md" +3 0
+  ; them. The installer asserts they arrived so a build that drops them fails
+  ; loudly rather than shipping without its licence.
+  IfFileExists "$INSTDIR\_internal\LICENSE" +3 0
     MessageBox MB_ICONSTOP "This build is missing its licence documents and cannot be installed."
     Abort
   IfFileExists "$INSTDIR\_internal\THIRD-PARTY-NOTICES.md" +3 0
@@ -319,15 +307,9 @@ Section "CartoVox" SEC_MAIN
   WriteUninstaller "$INSTDIR\Uninstall CartoVox.exe"
 
   WriteRegStr SHCTX "Software\CartoVox" "InstallDirectory" "$INSTDIR"
-  ; Commit the interactive page's assent in the same scope as this install.
-  StrCmp $LicenceAccepted 1 0 licence_recorded
-  WriteRegStr SHCTX "Software\CartoVox" "AcceptedEulaDirectory" "$INSTDIR"
-  WriteRegStr SHCTX "Software\CartoVox" "AcceptedEulaSha256" "${EULA_SHA256}"
-  WriteRegStr SHCTX "Software\CartoVox" "AcceptedEulaVersion" "${EULA_VERSION}"
-  licence_recorded:
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "DisplayName" "CartoVox"
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "DisplayVersion" "${RELEASE_NAME}"
-  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "Publisher" "CartoVox Project"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "Publisher" "Harsit Upadhya"
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "UninstallString" '"$INSTDIR\Uninstall CartoVox.exe"'
   WriteRegDWORD SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "NoModify" 1
   WriteRegDWORD SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "NoRepair" 1

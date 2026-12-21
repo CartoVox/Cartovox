@@ -26,7 +26,6 @@ from desktop.build.build import (
     validate_linux_build_python,
     validate_release_tag,
     verify_frozen_source_hidden,
-    usage_service_url,
     verify_frozen_licence_documents,
     verify_frozen_linux_python,
     verify_frozen_linux_system_libraries,
@@ -148,7 +147,7 @@ def compile_windows_setup(tmp_path):
     internal = app / "_internal"
     internal.mkdir(parents=True)
     (app / "CartoVox.exe").write_bytes(b"installer compile fixture")
-    licence = internal / "EULA.md"
+    licence = internal / "LICENSE"
     licence.write_text("Test licence", encoding="utf-8")
     (internal / "THIRD-PARTY-NOTICES.md").write_text("Test notices", encoding="utf-8")
     icon = tmp_path / "CartoVox.ico"
@@ -158,7 +157,6 @@ def compile_windows_setup(tmp_path):
     subprocess.run([
         compiler, f"{flag}WX", f"{flag}DSOURCE_DIR={app}", f"{flag}DOUTPUT_FILE={output}",
         f"{flag}DICON_FILE={icon}", f"{flag}DLICENSE_FILE={licence}",
-        f"{flag}DEULA_VERSION=3.1", f"{flag}DEULA_SHA256={'0' * 64}",
         str(desktop_build.NSIS_SCRIPT),
     ], check=True)
     return output
@@ -731,24 +729,14 @@ def test_frozen_app_collects_the_lazily_imported_route_modules():
     assert 'collect_submodules("studio_routes")' in spec
 
 
-def test_frozen_app_bundles_the_usage_service_address_and_no_code_list():
+def test_frozen_app_bundles_no_code_list_and_no_usage_service():
     root = Path(__file__).resolve().parents[1]
     spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8"
     )
-    # Where opt-in usage reports go once an author turns them on.
-    assert '(str(STAGE / "desktop" / "usage_service.json"), "desktop")' in spec
+    assert "usage_service" not in spec
     assert "delta_access" not in spec
     assert not (root / "desktop" / "delta_access").exists()
-
-
-def test_a_release_build_knows_where_an_opted_in_report_goes():
-    assert usage_service_url({}) == "https://cartovox.org"
-    with pytest.raises(RuntimeError, match="https"):
-        usage_service_url({"CARTOVOX_USAGE_SERVICE_URL": "http://usage.example"})
-    assert usage_service_url(
-        {"CARTOVOX_USAGE_SERVICE_URL": "https://usage.example/"}) == "https://usage.example"
-    assert usage_service_url({"CARTOVOX_BUILD_WITHOUT_USAGE_SERVICE": "1"}) == ""
 
 
 def test_frozen_app_is_compiled_from_the_staged_copy_and_ships_no_source():
@@ -829,24 +817,23 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
             "mask_data_url": "data:image/png;base64,fixture",
         }).encode("utf-8"),
         "api/legal": json.dumps({
-            "document": "eula",
-            "title": "End User License Agreement",
-            "version": "1.0",
-            "effective_date": "11 September 2026",
-            "text": "End User License Agreement\n" + "terms " * 300,
+            "document": "licence",
+            "title": "GNU Affero General Public License, version 3",
+            "text": "GNU AFFERO GENERAL PUBLIC LICENSE\n" + "terms " * 300,
         }).encode("utf-8"),
-        "api/legal?document=eula": json.dumps({
-            "document": "eula",
-            "title": "End User License Agreement",
-            "version": "1.0",
-            "effective_date": "11 September 2026",
-            "text": "End User License Agreement\n" + "terms " * 300,
+        "api/legal?document=licence": json.dumps({
+            "document": "licence",
+            "title": "GNU Affero General Public License, version 3",
+            "text": "GNU AFFERO GENERAL PUBLIC LICENSE\n" + "terms " * 300,
+        }).encode("utf-8"),
+        "api/legal?document=assets": json.dumps({
+            "document": "assets",
+            "title": "Artwork and data licence",
+            "text": "Artwork and data licence\n" + "terms " * 300,
         }).encode("utf-8"),
         "api/legal?document=third-party-notices": json.dumps({
             "document": "third-party-notices",
             "title": "Third-party notices",
-            "version": "1.0",
-            "effective_date": "11 September 2026",
             "text": "Third-party notices\n" + "notices " * 300,
         }).encode("utf-8"),
     }
@@ -855,12 +842,10 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
         "api/creation-checklist": "application/json; charset=utf-8",
         "api/world-canvas/detect-outline": "application/json; charset=utf-8",
         "api/legal": "application/json; charset=utf-8",
-        "api/legal?document=eula": "application/json; charset=utf-8",
+        "api/legal?document=licence": "application/json; charset=utf-8",
+        "api/legal?document=assets": "application/json; charset=utf-8",
         "api/legal?document=third-party-notices": "application/json; charset=utf-8",
     }
-    # The licence endpoint reads from the checkout, not the dashboard folder.
-    (tmp_path / "EULA.md").write_text(
-        "# End User License Agreement\n", encoding="utf-8")
     for relative, content_type in RUNTIME_ASSETS.items():
         source = source_web / relative
         source.parent.mkdir(parents=True, exist_ok=True)
@@ -908,9 +893,9 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
 
     # A build that dropped the licence documents must fail the smoke test.
     content_types["dashboard-shell.js"] = "application/javascript; charset=utf-8"
-    payloads["api/legal?document=eula"] = json.dumps(
+    payloads["api/legal?document=licence"] = json.dumps(
         {"text": "too short"}).encode("utf-8")
-    with pytest.raises(RuntimeError, match=r"served no EULA\.md"):
+    with pytest.raises(RuntimeError, match=r"served no LICENSE"):
         verify_runtime_assets("http://127.0.0.1:9999", source_web)
 
 
@@ -1228,7 +1213,7 @@ def test_an_artifact_that_dropped_a_bundled_file_is_refused(tmp_path, monkeypatc
                          damage=drop("web/vendor/three.min.js"))
     with pytest.raises(VerificationError, match="licence"):
         verification_run("macos", tmp_path / "licence", monkeypatch,
-                         damage=drop("EULA.md"))
+                         damage=drop("LICENSE"))
     with pytest.raises(VerificationError, match="cryptography's LICENSE.BSD"):
         verification_run("portable", tmp_path / "update-licence", monkeypatch,
                          damage=drop("cryptography-50.0.2.dist-info/licenses/LICENSE.BSD"))
@@ -1372,42 +1357,45 @@ def test_publishing_still_requires_notes_written_for_this_exact_version(
     assert release_orchestrator.release_notes_source(context).name == "v9.9.9.txt"
 
 
-def test_frozen_licence_document_verification_catches_a_missing_agreement(tmp_path):
-    """A build without its terms cannot show a tester what they accepted."""
+def test_frozen_licence_document_verification_catches_a_missing_licence(tmp_path):
+    """A build without its licence cannot show what it is distributed under."""
     source = tmp_path / "source"
     source.mkdir()
-    (source / "EULA.md").write_text("terms\n", encoding="utf-8")
-    (source / "THIRD-PARTY-NOTICES.md").write_text("notices\n", encoding="utf-8")
+    from desktop.build.build import LICENCE_DOCUMENTS as names
+    for name in names:
+        (source / name).write_text(f"{name}\n", encoding="utf-8")
 
     executable = tmp_path / "CartoVox" / "CartoVox.exe"
     executable.parent.mkdir()
     executable.write_bytes(b"exe")
     internal = executable.parent / "_internal"
     internal.mkdir()
-    for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
+    for name in names:
         (internal / name).write_bytes((source / name).read_bytes())
 
     assert verify_frozen_licence_documents(executable, source) == internal
 
-    (internal / "EULA.md").unlink()
-    with pytest.raises(RuntimeError, match="missing: EULA.md"):
+    (internal / "LICENSE").unlink()
+    with pytest.raises(RuntimeError, match="missing: LICENSE"):
         verify_frozen_licence_documents(executable, source)
 
-    (internal / "EULA.md").write_text("different terms\n", encoding="utf-8")
-    with pytest.raises(RuntimeError, match="changed: EULA.md"):
+    (internal / "LICENSE").write_text("different terms\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="changed: LICENSE"):
         verify_frozen_licence_documents(executable, source)
 
 
 def test_the_frozen_build_actually_bundles_the_licence_documents():
-    """The spec has to copy both files where `resource_path` looks for them."""
+    """The spec has to copy the files where `resource_path` looks for them."""
     root = Path(__file__).resolve().parents[1]
     spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8")
-    assert 'str(ROOT / "EULA.md"), "."' in spec
+    assert 'str(ROOT / "LICENSE"), "."' in spec
+    assert 'str(ROOT / "LICENSE-ASSETS.md"), "."' in spec
     assert 'str(ROOT / "THIRD-PARTY-NOTICES.md"), "."' in spec
+    assert "EULA" not in spec
 
 
-def test_the_windows_installer_refuses_to_build_without_licence_terms(
+def test_the_windows_installer_refuses_to_build_without_its_licence(
     tmp_path, monkeypatch
 ):
     """NSIS needs a plain-text licence page; generating it must not be silent."""
@@ -1415,38 +1403,26 @@ def test_the_windows_installer_refuses_to_build_without_licence_terms(
     generated = windows_license_text()
     assert generated.is_file()
     text = generated.read_text(encoding="utf-8")
-    assert "End User License Agreement" in text
-    # Plain text for the installer page: no markdown emphasis, no heading hashes.
-    assert "**" not in text
-    assert not any(line.startswith("#") for line in text.splitlines())
+    assert "GNU AFFERO GENERAL PUBLIC LICENSE" in text
 
     monkeypatch.setattr(desktop_build, "read_document", lambda _name: None)
     with pytest.raises(RuntimeError, match="refusing to build"):
         windows_license_text()
 
 
-def test_the_windows_installer_shows_the_licence_before_it_installs():
+def test_the_windows_installer_shows_the_licence_and_records_no_acceptance():
     root = Path(__file__).resolve().parents[1]
     nsi = (root / "desktop" / "installer" / "windows"
            / "cartovox.nsi").read_text(encoding="utf-8")
     assert '!insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"' in nsi
-    # It must come after the welcome page and before the user picks a folder.
     assert (nsi.index("MUI_PAGE_WELCOME")
             < nsi.index("MUI_PAGE_LICENSE")
             < nsi.index("MUI_PAGE_DIRECTORY"))
-    assert "!define MUI_PAGE_CUSTOMFUNCTION_LEAVE LicencePageLeave" in nsi
-    assert nsi.index("MUI_PAGE_CUSTOMFUNCTION_LEAVE LicencePageLeave") < nsi.index("MUI_PAGE_LICENSE")
-    assert "StrCpy $LicenceAccepted 1" in nsi.split("Function LicencePageLeave")[1].split("FunctionEnd")[0]
-    assert "StrCpy $LicenceAccepted 0" in nsi.split("Function .onInit")[1].split("FunctionEnd")[0]
-    assert nsi.index("StrCmp $LicenceAccepted 1 0 licence_recorded") < nsi.index('"AcceptedEulaVersion"')
-    for field in ("AcceptedEulaDirectory", "AcceptedEulaSha256", "AcceptedEulaVersion"):
-        assert f'WriteRegStr SHCTX "Software\\CartoVox" "{field}"' in nsi
+    assert "LicenceAccepted" not in nsi and "AcceptedEula" not in nsi
     assert "This build is missing its licence documents" in nsi
-    # PyInstaller 6 places data files under _internal; a check at the install
-    # root would abort every Windows install with that message.
-    assert r'IfFileExists "$INSTDIR\_internal\EULA.md"' in nsi
+    # PyInstaller 6 places data files under _internal.
+    assert r'IfFileExists "$INSTDIR\_internal\LICENSE"' in nsi
     assert r'IfFileExists "$INSTDIR\_internal\THIRD-PARTY-NOTICES.md"' in nsi
-    assert r'IfFileExists "$INSTDIR\EULA.md"' not in nsi
 
 
 def test_the_debian_package_ships_the_copyright_file():
@@ -1458,7 +1434,7 @@ def test_the_debian_package_ships_the_copyright_file():
     copyright_text = (root / "desktop" / "installer" / "linux"
                       / "copyright").read_text(encoding="utf-8")
     assert copyright_text.startswith("Format: https://www.debian.org/doc/")
-    assert "License: Proprietary" in copyright_text
+    assert "License: AGPL-3.0-or-later" in copyright_text
     assert "LGPL-3.0-only" in copyright_text
     assert "PySide6" in copyright_text
     assert "PyQt6" not in copyright_text
@@ -1627,7 +1603,7 @@ def _setuptools_distutils(monkeypatch, new_compiler):
 
     setuptools reaches the release venv as a build tool from the lock (with
     PyInstaller); the gate's interpreter holds only the app's libraries and
-    the test tools (run_local_ci.library_drift), so it cannot be imported
+    the test tools, so it cannot be imported
     here. These are exactly the names the Windows build imports from it.
     """
     from types import ModuleType

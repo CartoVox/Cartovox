@@ -86,19 +86,6 @@ def test_robust_baseline_requires_an_explanation_only_for_material_drift():
     assert drift["material_drift"][0]["metric"] == "land_fraction"
 
 
-def test_full_source_gate_runs_real_fast_cohort_against_versioned_baseline():
-    root = Path(__file__).resolve().parents[1]
-    gate = (root / "scripts/run_professionalization_gate.py").read_text()
-    cli = (root / "calibrate.py").read_text()
-    baseline = root / (
-        "tests/fixtures/professionalization/calibration-fast-balanced.json")
-    assert 'if full:' in gate
-    assert '"calibration_fast"' in gate
-    assert str(baseline.relative_to(root)) in gate
-    assert "--drift-note" in cli
-    assert "--write-baseline" in cli
-
-
 def test_baseline_refuses_a_different_seed_population():
     cohort = calibration.Cohort("same-name", "unit", (1, 2, 3), 10, 5)
     summary = calibration.summarize_records(
@@ -175,7 +162,7 @@ def test_structural_cohort_detects_code_changes_with_unchanged_git_status(tmp_pa
 
 def test_diagnostic_source_equality_ignores_docs_but_checks_runtime():
     before={'commit':'same','tree':'same','source_code_sha256':'same',
-            'dirty':True,'changes':[' M FUTURE-WORKS.md'],'runtime':{'numpy':'x'}}
+            'dirty':True,'changes':[' M README.md'],'runtime':{'numpy':'x'}}
     assert calibration.same_calibration_source(before,{**before,'changes':[' M other-doc.md']})
     assert not calibration.same_calibration_source(before,{**before,'runtime':{'numpy':'y'}})
 

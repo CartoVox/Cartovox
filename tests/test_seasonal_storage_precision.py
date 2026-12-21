@@ -62,7 +62,7 @@ def test_finite_raw_above_float16_range_retains_its_actual_pattern():
 
 
 def test_archived_capture_of_real_import_no_longer_loses_its_four_samples():
-    path=Path(__file__).resolve().parents[1]/'docs/scientific-evidence/world-trust-reservoir-events-2026-10-09/imported-rainfall-inputs.npz'
+    path=Path(__file__).resolve().parents[1]/'tests/fixtures/science/imported-rainfall-inputs.npz'
     with np.load(path) as source:
         raw=source['native_raw'];annual=source['precip_annual'];bad=source['unsupported']
         assert bad.sum()==4

@@ -135,10 +135,6 @@ EXACT_ROUTES = (
     ExactRoute("POST", "/api/storage/cleanup/preview",
                "storage:post_storage_cleanup_preview", "body"),
     ExactRoute("POST", "/api/storage/cleanup", "storage:post_storage_cleanup", "body"),
-    # Opt-in anonymous usage reports (world/usage_report.py).
-    ExactRoute("GET", "/api/usage-report", "usage:get_usage_report"),
-    ExactRoute("POST", "/api/usage-report", "usage:post_usage_report", "body"),
-    ExactRoute("POST", "/api/usage-report/events", "usage:post_usage_events", "body"),
     ExactRoute("POST", "/api/city-names", "city_world:post_blank_city_names", "body"),
     ExactRoute("GET", "/api/discover", "discover:get_discover"),
     # Earth's ground as a small map, for the Real Earth card's drawn box.

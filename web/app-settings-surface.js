@@ -222,28 +222,22 @@
       return rows;
     }
 
-    /* The licence the app is used under. It stays
-       readable for as long as the build is installed, from the build's own
-       files, so the agreement is not a screen someone saw once. Both documents
-       render as plain text: the text is the contract, and nothing here should
-       be able to reinterpret it. */
+    /* The licences the app is distributed under (GNU AGPL, the artwork
+       licence, the third-party notices), read from the build's own files and
+       shown as plain text. */
     const legal = (() => {
       const body = doc.getElementById('legal-document-text');
       const meta = doc.getElementById('legal-document-meta');
-      const summary = doc.getElementById('legal-summary');
-      let current = 'eula';
+      let current = 'licence';
 
       function setMeta(data) {
         if (!meta) return;
-        const parts = [data.title];
-        if (data.version) parts.push(t('version {version}', { version: data.version }));
-        if (data.effective_date) parts.push(t('effective {date}', { date: data.effective_date }));
-        meta.textContent = parts.join(' · ');
+        meta.textContent = data.title || '';
       }
 
       async function show(name) {
         if (!body) return;
-        current = name || 'eula';
+        current = name || 'licence';
         body.textContent = t('Loading…');
         if (meta) meta.textContent = '';
         try {
@@ -260,18 +254,8 @@
         }
       }
 
-      async function summarise() {
-        if (!summary) return;
-        try {
-          const response = await context.fetch('/api/legal');
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || t('Unavailable'));
-          summary.textContent = t('{title}, version {version}, effective {date}.', {
-            title: data.title, version: data.version, date: data.effective_date });
-        } catch (_error) {
-          summary.textContent = t('The licence terms could not be read from this build. Reinstall the application if this persists.');
-        }
-      }
+      // The summary is fixed text in the page (app-settings.html).
+      async function summarise() {}
 
       const bind = (id, handler) => {
         const button = doc.getElementById(id);
@@ -287,9 +271,13 @@
         showSection('legal');
         doc.getElementById('legal-close')?.focus();
       };
-      bind('btn-view-eula', openDocument('eula'));
+      bind('btn-view-eula', openDocument('licence'));
+      bind('btn-view-assets-licence', openDocument('assets'));
+      bind('btn-view-trademarks', openDocument('trademarks'));
       bind('btn-view-third-party', openDocument('third-party-notices'));
-      bind('legal-switch-eula', () => show('eula'));
+      bind('legal-switch-eula', () => show('licence'));
+      bind('legal-switch-assets', () => show('assets'));
+      bind('legal-switch-trademarks', () => show('trademarks'));
       bind('legal-switch-third-party', () => show('third-party-notices'));
       bind('legal-close', () => {
         showSection('updates');

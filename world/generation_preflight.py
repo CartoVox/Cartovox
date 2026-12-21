@@ -57,7 +57,7 @@ REFERENCE_MEASURED = Text("20 December 2026")
 # with PERF-S7c merged (epoch 252), timed on the Linux reference laptop through an in-process
 # Studio exactly as Create sends a build: the starter brief, the balanced
 # preset, no plates, a warm Matplotlib font cache, seeds 20260914 and
-# 822666382, one build at a time while other agents' work kept the load
+# 822666382, one build at a time while other background work kept the load
 # average at 5-12. From the request to the map:
 #   Sketch                      21.6 / 24.3 s
 #   Quick, one build            69.8 / 76.2 s

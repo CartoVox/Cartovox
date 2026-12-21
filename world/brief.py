@@ -1289,7 +1289,7 @@ THESIS_UNSUPPORTED = (
      r"levitating (rock|stone|land))\b",
      Text("CartoVox can't build floating land as terrain. It can be one of the "
           "world's places of power, and part of your own lore.")),
-    # A habitable moon of a giant planet: the audit's Elaris. Exomoon mode
+    # A habitable moon of a giant planet: the audit's Vessa. Exomoon mode
     # builds it (world/exomoon.py); the reading points at the switch rather
     # than turning it on, since "gas giant" in a brief is as often scenery.
     (r"\b(gas giant|ice giant|giant host|host planet|moon of a giant|"

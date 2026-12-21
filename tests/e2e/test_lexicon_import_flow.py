@@ -150,7 +150,7 @@ def _seed_big_vahlen_lexicon(world, count=10000):
 
 
 def test_a_ten_thousand_root_lexicon_stays_quick_and_reads_whole_in_german(atlas_page):
-    """gibbothicus's fork raised a tongue to 10,000 added roots and imports to
+    """A contributor's fork raised a tongue to 10,000 added roots and imports to
     10,000 rows; the table and the import preview page through them with
     Show more, and the new words (Merge meanings, Word = meaning) are German."""
     page = atlas_page.page

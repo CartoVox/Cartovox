@@ -638,8 +638,8 @@ def test_deltas_and_barriers_past_a_valleys_reach_of_the_edit_stand_as_built(wor
     """The coast's own works are built again only within a drowned valley's
     reach (world/coastal_forms.MAX_REACH_KM) of the ground the edit moves:
     past it a delta and a barrier stand as the sea built them, their river's
-    new load left to the next whole rebuild (board item 38, the owner's
-    rule that a local rebuild may differ from a whole one)."""
+    new load left to the next whole rebuild (a local rebuild may differ
+    from a whole one)."""
     from world.coastal_forms import MAX_REACH_KM
     from world.edit_influence import _dilate
     names = ("delta_built_ground", "coastal_deposit_kind")

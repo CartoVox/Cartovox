@@ -1091,7 +1091,7 @@ def test_a_world_is_renamed_from_its_card_as_canon(active):
           document: { getElementById: id => (id === 'library-continue' ? hero : null), dispatchEvent() {} },
           state: { savedWorlds: [world], activeWorldId: ACTIVE ? world.id : null },
           elements: { archiveGrid: grid }, value: String, displayUnit: () => '',
-          requestTextInput: async options => { asked.push(options); return '  Elaris   prototype '; },
+          requestTextInput: async options => { asked.push(options); return '  Vessa   prototype '; },
           renameActiveWorld: async name => { renamedActive.push(name); return true; },
           announce: () => {},
           fetch: async (url, options = {}) => {
@@ -1117,12 +1117,12 @@ def test_a_world_is_renamed_from_its_card_as_canon(active):
     assert result["renamed"] is True and result["asked"][0]["initial"] == "Djetuhotep"
     patches = [row for row in result["requests"] if row["method"] == "PATCH"]
     if active:
-        assert result["renamedActive"] == ["Elaris prototype"] and not patches
+        assert result["renamedActive"] == ["Vessa prototype"] and not patches
     else:
         assert result["renamedActive"] == []
         body = json.loads(patches[0]["body"])
         assert body["revision"] == "r1"
-        assert body["overrides"]["renames"] == {"cities": {"C1": "Ankh"}, "world": "Elaris prototype"}
+        assert body["overrides"]["renames"] == {"cities": {"C1": "Ankh"}, "world": "Vessa prototype"}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

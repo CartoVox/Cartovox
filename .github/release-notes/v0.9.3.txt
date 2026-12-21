@@ -959,7 +959,7 @@ below is new or fixed since Delta V1.
 
 ## Engineering
 
-- One pipeline (FUTURE-WORKS A-13). `generate.build_world` calls
+- One pipeline. `generate.build_world` calls
   `world.override.generate_world`, which runs `_simulate_world` and
   `_publish_world` with an empty edit list and no previous world; about
   1,000 lines of `generate.py` are gone. What only a new world does

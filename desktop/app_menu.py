@@ -485,9 +485,12 @@ def _on_ui_thread(window, work: Callable[[], object]) -> bool:
 
 def show_about_panel(name: str, release: str, version: str) -> None:
     import AppKit
+    from desktop.version import APP_AUTHOR, APP_COPYRIGHT, APP_LICENCE
     app = AppKit.NSApplication.sharedApplication()
     app.orderFrontStandardAboutPanelWithOptions_({
-        "ApplicationName": name, "ApplicationVersion": release, "Version": version})
+        "ApplicationName": name, "ApplicationVersion": release, "Version": version,
+        "Copyright": f"Created by {APP_AUTHOR}\n{APP_COPYRIGHT}\n"
+                     f"Free software under the {APP_LICENCE}."})
     app.activateIgnoringOtherApps_(True)
 
 

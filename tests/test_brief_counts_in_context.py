@@ -16,8 +16,8 @@ from world.sphere import Grid
 from world.story_contract import continent_reading
 from world.thesis_ledger import clause_spans, with_outcomes
 
-ELARIS = (
-    "Elaris is a habitable rocky moon of the gas giant Vaelor, with 70% "
+VESSA = (
+    "Vessa is a habitable rocky moon of the gas giant Vaelor, with 70% "
     "ocean, 30% land, five main continents and nine major tectonic plates. "
     "Two continents are large, one medium and two smaller, arranged as two "
     "continental pairs and an isolated smaller temperate continent. One pair "
@@ -35,7 +35,7 @@ def _cue(reading, field):
 # --- counts in context ---------------------------------------------------------
 
 def test_the_audit_brief_reads_five_continents_ranked_by_size():
-    reading = B.read_thesis(ELARIS)
+    reading = B.read_thesis(VESSA)
     count = _cue(reading, "must_have.continent_count")
     assert count["rule"] == "exactly 5 major continents"
     assert count["evidence"] == "five main continents"
@@ -56,7 +56,7 @@ def test_the_audit_brief_reads_five_continents_ranked_by_size():
 
 
 @pytest.mark.parametrize(("thesis", "total", "graded"), [
-    ("Elaris has five main continents. Two continents are large, one medium "
+    ("Vessa has five main continents. Two continents are large, one medium "
      "and two smaller.", 5, True),
     ("The world has five continents. Two of them are large and three are "
      "small.", 5, True),
@@ -192,24 +192,24 @@ def test_dismissals_are_kept_with_the_brief_but_never_reach_the_world():
 # --- the ledger -------------------------------------------------------------------
 
 def test_every_clause_has_a_state_and_nothing_is_claimed_unread():
-    reading = B.read_thesis(ELARIS)
+    reading = B.read_thesis(VESSA)
     rows = reading["ledger"]["rows"]
     states = {row["text"]: [item["state"] for item in row["items"]] for row in rows}
-    assert states["Elaris is a habitable rocky moon of the gas giant Vaelor"] == ["unsupported"]
+    assert states["Vessa is a habitable rocky moon of the gas giant Vaelor"] == ["unsupported"]
     assert states["Mixed coasts"] == ["unread"]
     assert states["Two continents are large, one medium and two smaller"] == ["pending"]
     # One requirement spanning three commas is one row.
     assert "one medium and two smaller" not in states
     assert set(states["the south pole is land and the north pole is ocean"]) == {"pending"}
     covered = sum(row["end"] - row["start"] for row in rows)
-    assert covered >= 0.9 * sum(end - start for start, end in clause_spans(ELARIS))
+    assert covered >= 0.9 * sum(end - start for start, end in clause_spans(VESSA))
 
 
 def test_applied_checks_read_checked_and_carry_the_saved_outcome():
     brief = B.starter_brief()
     brief["must_have"] = ["exactly 5 major continents"]
     brief["prefer"] = ["northern land majority"]
-    reading = B.read_thesis(ELARIS, brief)
+    reading = B.read_thesis(VESSA, brief)
     items = [item for row in reading["ledger"]["rows"] for item in row["items"]]
     checked = [item for item in items if item["state"] == "checked"]
     assert {item["field"] for item in checked} == {"must_have.continent_count",
@@ -228,7 +228,7 @@ def test_applied_checks_read_checked_and_carry_the_saved_outcome():
 
 def test_a_saved_world_reads_its_brief_against_its_own_settings():
     from world.thesis_ledger import saved_ledger
-    brief = {**B.starter_brief(), "thesis": "Elaris has no moon of its own."}
+    brief = {**B.starter_brief(), "thesis": "Vessa has no moon of its own."}
     built = saved_ledger(brief, [], {"moon_mass_lunar": 0.0, "tidal_amplification": 0.6,
                                      "not_a_setting": 1})
     assert [item["state"] for row in built["rows"] for item in row["items"]] == ["set"]

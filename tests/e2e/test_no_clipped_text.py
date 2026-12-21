@@ -43,7 +43,7 @@ THEME_KEY = "cartovox.appPreferences.v1"
 #: the English ("Prüfen und neu simulieren"), so the guard is run in German
 #: too: CARTOVOX_E2E_LANGUAGE=de. Controls are found by id, never by words.
 LANGUAGE = os.environ.get("CARTOVOX_E2E_LANGUAGE", "en")
-RELIEF = Path(__file__).resolve().parents[2] / "docs" / "screenshots" / "world-relief.png"
+RELIEF = Path(__file__).resolve().parents[1] / "fixtures" / "images" / "world-relief.png"
 SIZES = {"desktop": (1440, 900), "laptop": (1280, 720),
          "minimum": (960, 640), "compact": (390, 844)}
 

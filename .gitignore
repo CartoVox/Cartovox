@@ -1,4 +1,5 @@
-# Private author material and generated worlds
+# Your worlds, scenes and everything CartoVox writes for you. A source run
+# keeps its library beside the checkout; none of it belongs in the source.
 worlds/
 /world-collection/
 /inbox/
@@ -12,157 +13,47 @@ tracing-drafts/
 /uploads/
 out/
 outputs/
-# The blanket rule is aimed at generated dossiers (WORLDBOOK.md, codex pages,
-# handbooks) and private planning notes. Repository documentation that the
-# public README links to has to ship with the checkout.
-*.md
-!/README.md
-# The licence a tester accepts, and the notices incorporated into it, are
-# part of the distributed product: they ship in every installer and are
-# served by GET /api/legal, so they cannot be ignored.
-!/LICENSE
-!/EULA.md
-!/THIRD-PARTY-NOTICES.md
-# Release boards: planning only, never shipped (the installers do not collect this folder).
-!/boards/
-!/boards/*.md
-# User-facing reference, moved out of a README that had grown past 2,000
-# lines. Repository documentation the README links to has to ship.
-!/docs/reference/*.md
-!/docs/real-earth-names-2026-12-09.md
-!/docs/ring-globe-detail-2026-12-10.md
-!/docs/real-earth-height-packs-2026-12-10.md
-!/docs/lake-water-balance-2026-12-10.md
-!/docs/PERFORMANCE.md
-!/docs/RELEASE-READINESS.md
-!/docs/HANDOFF-1.0.md
-!/docs/continent-maps.md
-!/docs/region-worlds.md
-!/docs/deep-time-age-my-world.md
-!/docs/voxel-viewer.md
-!/docs/terrain-interchange.md
-!/docs/merak-interchange.md
-# The word list translators keep to (tools/localisation/messages.tsv).
-!/docs/localisation-glossary.md
-# How to set up, run and read the Delta service (installing.md links here).
-!/services/delta-service/README.md
-!/docs/tracing-drafts.md
-!/docs/manuscript-design.md
-!/docs/manuscript-brew.md
-!/docs/manuscript-insights.md
-!/docs/manuscript-scenes.md
-!/docs/manuscript-world.md
-!/docs/manuscript-tools.md
-!/docs/visual-consistency-pass.md
-!/docs/manuscript-neo-review.md
-!/tests/fixtures/prose/*.md
-!/docs/map-appearance.md
-!/docs/settlement-engine.md
-!/docs/design/city-builder-v15.md
-!/docs/design/disc-worlds.md
-!/docs/design/flat-worlds.md
-!/docs/design/ringworlds.md
-!/docs/design/torus-worlds.md
-!/docs/design/geodesic-grid.md
-!/docs/design/performance-plan-2026-12.md
-!/docs/design/one-map-shell.md
-!/docs/design/1.0-polish-plan.md
-!/docs/design/shaped-create-audit-2026-12-07.md
-!/docs/design/es1-*.md
-!/docs/design/es-2-*.md
-!/docs/design/im1-*.md
-!/docs/design/tp*-*.md
-!/docs/design/fk*.md
-!/docs/design/pw*-*.md
-# Players joining a table over the local network: design and security review.
-!/docs/online-tabletop.md
-!/docs/geological-survey.md
-!/docs/named-rock-geology.md
-!/docs/tester-atlas-expansion.md
-!/docs/OCEAN-CURRENT-VALIDATION.md
-!/docs/battle-simulator.md
-!/assets/fonts/README.md
-!/web/vendor/fonts/README.md
+/research/
+/.research/
 
-# Generated map data, exports, and media
-*.npz
-# Shipped reference data the app reads (web/assets/reference/*.json says how each is cut).
-!/web/assets/reference/*.npz
-*.zip
-*.png
-*.jpg
-*.jpeg
-*.webp
-*.gif
-*.pdf
-!docs/screenshots/*.png
-!docs/screenshots/*.jpg
-# The What's new tour's pictures, shipped with the app (web/whats-new.js).
-!/web/assets/whats-new/*/*.webp
-# The river guide's test map (tests/test_river_guide.py).
-!tests/fixtures/river_guide/*.png
-!docs/scientific-evidence/ocean-currents-2026-09-06/*.md
-!docs/scientific-evidence/mountain-grain-2026-09-12/*.md
-!docs/scientific-evidence/horton-bifurcation-2026-09-27/*.md
-!docs/scientific-evidence/lake-stream-order-2026-09-28/*.md
-!docs/scientific-evidence/desert-sand-2026-09-28/*.md
-!docs/scientific-evidence/deep-time-continent-plates-2026-09-25/*.md
-!docs/scientific-evidence/deep-time-plates-2026-10-15/*.md
-!docs/scientific-evidence/regional-refinement-2026-09-28/*.md
-!docs/scientific-evidence/regional-refinement-followups-2026-09-28/*.md
-!docs/scientific-evidence/wetlands-2026-09-28/*.md
-!docs/scientific-evidence/wet-flat-soils-2026-09-28/*.md
-!docs/scientific-evidence/high-latitudes-2026-09-28/*.md
-!docs/scientific-evidence/delta-v9-region-landforms/*.md
-!docs/scientific-evidence/card-promises-2026-10-15/*.md
-!docs/scientific-evidence/shape-checks-2026-10-15/*.md
-!docs/scientific-evidence/prograding-deltas-2026-10-15/*.md
-!docs/scientific-evidence/terraces-braided-bars-2026-10-15/*.md
-!docs/scientific-evidence/fjords-2026-10-18/*.md
-!docs/scientific-evidence/city-plan-scale-2026-10-24/*.md
-!docs/scientific-evidence/tongue-stress-2026-11-05/*.md
-
-# Runtime logs and local configuration
-# build_history.json is how long this machine's own builds took. It is local
-# measurement, useless to anyone else, and in the development layout it lands
-# in the repository root.
+# Local measurement and preferences written in the development layout.
 build_history.json
-# storage-policy.json is this machine's display-cache retention preference.
 storage-policy.json
 .cartovox/
-# The pre-rename local data directory. Nothing writes here any more, but
-# existing checkouts still have one and it is not the repository's business.
 .atlas-studio/
 .atlas-private/
+
+# Visual baselines are recorded per machine (tests/README.txt).
+tests/e2e/baselines/
+
+# Builds and native libraries compiled on this machine.
 desktop/.build/
 desktop/dist/
-# pip's in-place Windows build of the native allocator writes these beside
-# setup.py; they are generated compiler metadata, not release source.
 native/atlas_alloc/*.egg-info/
 native/atlas_alloc/build/
+native/atlas_metal/*.dylib
+native/atlas_transport/*.dylib
+native/atlas_transport/*.so
+native/atlas_transport/*.dll
+native/atlas_transport/*.lib
+native/atlas_transport/*.exp
+*.obj
+*.so
+node_modules/
+
+# Logs, scratch files and secrets.
 *.log
 *.tmp
 *.bak
 .env
 .env.*
 !.env.example
+*.pem
+*.p12
 
-# Python caches and environments
+# Python caches and environments.
 __pycache__/
 *.py[cod]
-*.pyo
-*.so
-native/atlas_metal/*.dylib
-# The transport kernel is compiled by desktop/build/build.py for the build
-# host; only its C source and README are source. Its absence is not an error,
-# so a checkout without it runs the unchanged NumPy path. MSVC also leaves an
-# object file, an import library and an .exp, which must never make a
-# release's source read as dirty.
-native/atlas_transport/*.dylib
-native/atlas_transport/*.dll
-native/atlas_transport/*.lib
-native/atlas_transport/*.exp
-*.obj
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -172,431 +63,8 @@ htmlcov/
 venv/
 env/
 
-# Editors, assistants, and operating-system metadata
+# Editors and operating systems.
 .idea/
 .vscode/
-# Working checkouts of this repo, kept beside it rather than at the root.
-.worktrees/
 .DS_Store
 Thumbs.db
-.stfolder/
-.stignore
-
-# Active review and its rolling implementation record.
-!/docs/ACCESSIBILITY-AND-STARTUP-CHECKS.md
-!/tests/vendor/axe-core/PROVENANCE.md
-!/tests/vendor/axe-core/README.md
-!/FUTURE-WORKS.md
-!/POSITIONING-AND-ONBOARDING.md
-
-# Optional frontend dependency installs
-node_modules/
-
-# Product identity assets are generated deliberately and ship with the app.
-!assets/app-icon/
-!assets/app-icon/*.svg
-!assets/app-icon/*.png
-!assets/app-icon/*.jpg
-!assets/app-icon/*.ico
-!assets/app-icon/*.icns
-!assets/app-icon/README.md
-!assets/app-icon/source/CartoVox-Welcome-Primary.png
-!assets/app-icon/source/CartoVox-Welcome-Reverse.png
-!web/app-icon-180.png
-!web/app-icon-192.png
-!web/app-icon-512.png
-!web/app-icon-light-192.png
-!web/brand-logo.png
-!web/brand-logo-light.png
-!web/app.webmanifest
-# The welcome's plates (the title screen's welcome card and What's new). These
-# are shipped artwork the app renders, not generated map output, and the
-# blanket *.webp rule above would drop them from the build. Regenerate with
-# tools/build_tour_why.py and tools/build_tour_art.py.
-!web/tour/*.webp
-# Create's Import and Draw door pictures; tools/build_door_art.py.
-!web/assets/create/*.webp
-!assets/starter-worlds/*.webp
-# Create's planet-type globes; tools/build_planet_thumbnails.py.
-!web/assets/create/planets/*.webp
-# The title screen's starter backdrop; tools/build_title_art.py.
-!web/title/*.webp
-# Render Studio's art direction cards, each drawn on a real world; tools/build_look_thumbnails.py.
-!web/assets/looks/*.webp
-# The Map look gallery's pictures, one per look on one real world; tools/build_map_look_swatches.py.
-!web/assets/map-looks/*.webp
-# Help's pictures of the example world, one per manual section; tools/build_help_pictures.py.
-!web/help/*.webp
-# Discover's pictures, four per world (globe, map, plate, card); tools/build_discover_catalogue.py.
-!web/assets/discover/*/*.webp
-!web/assets/discover/*/*.cvxstyle
-# The City builder's Showcase pictures, one per shipped city; tools/build_city_showcase.py.
-!web/assets/city-showcase/*/*.webp
-
-# Visual regression baselines are evidence, not artefacts: keep them.
-!tests/e2e/baselines/**/*.png
-# Zipped shapefiles the import journeys upload.
-!/tests/fixtures/delta-v9/*/*.zip
-# Plate maps the tectonic guide tests read.
-!/tests/fixtures/tectonic/*.png
-# Coastline masks the import tests read.
-!/tests/fixtures/import/*.png
-# Scraped market research, saved competitor pages and one-off name scans
-# from the 2026-09-11 audit: evidence, not product.
-/research/
-/.research/
-/*.html
-/tools/name_scan*.py
-.Rhistory
-!web/start-generate.jpg
-!web/start-import.jpg
-!web/start-draw.jpg
-!web/start-deep-time.jpg
-!web/start-region.jpg
-!web/start-disc.jpg
-!web/start-campaign.jpg
-!web/start-planet-ring.jpg
-!web/start-climate.jpg
-!web/start-atlas.jpg
-!web/start-artwork.jpg
-!web/start-writing.jpg
-# Create's land-shape pictures (tools/build_shape_thumbnails.py).
-!web/shapes/*.jpg
-
-# Local state wrangler writes when the Delta service is deployed.
-services/delta-service/.wrangler/
-services/delta-service/node_modules/
-!docs/scientific-evidence/painted-stamps-2026-09-28/README.md
-
-# Disposable world-trust hierarchy cohorts retained across goal continuations.
-.tmp-world-trust-hierarchy-20261009/
-!docs/scientific-evidence/grassland-biomes-2026-10-13/*.md
-!docs/scientific-evidence/delta-v9-atlas-memory/*.md
-!docs/scientific-evidence/delta-v9-generation-performance/*.md
-!docs/scientific-evidence/delta-v9-neighbour-variations/*.md
-!docs/scientific-evidence/delta-v9-saved-low-memory/*.md
-!docs/scientific-evidence/numeric-import-coastline-2026-10-13/*.md
-# Local guide-video captures are not release source inputs.
-/tools/guide-videos/
-!docs/scientific-evidence/low-memory-epoch14-2026-10-15/*.md
-!docs/scientific-evidence/polar-child-maps-2026-10-15/*.md
-!docs/scientific-evidence/atlas-memory-full-2026-10-15/*.md
-!docs/scientific-evidence/moisture-recycling-2026-10-15/*.md
-!docs/scientific-evidence/hypsometry-earth-checks-2026-10-15/*.md
-!docs/scientific-evidence/dune-fields-2026-10-15/*.md
-!docs/scientific-evidence/dunes-2-2026-10-16/*.md
-!docs/python-upgrade-2026-10-15.md
-!docs/scientific-evidence/upland-band-2026-10-15/*.md
-!docs/scientific-evidence/atlas-memory-2026-10-16/*.md
-!docs/scientific-evidence/built-ground-delta-lake-2026-10-16/*.md
-!docs/scientific-evidence/release-measurements-2026-10-16/*.md
-!docs/scientific-evidence/tester-geojson-plates-2026-10-17/*.md
-!docs/scientific-evidence/dry-depressions-2026-10-18/*.md
-!docs/scientific-evidence/rias-estuaries-2026-10-18/*.md
-!docs/scientific-evidence/coastal-deposits-2026-10-18/*.md
-!docs/scientific-evidence/coastal-landmarks-2026-10-18/*.md
-!docs/scientific-evidence/v11-review-science-fixes-2026-10-22/*.md
-!docs/scientific-evidence/import-river-confidence-2026-10-22/*.md
-# Delta V11 evidence write-ups (receipts stay in /tmp; see test_evidence_hygiene).
-!docs/scientific-evidence/coastal-wear-default-2026-10-18/*.md
-!docs/scientific-evidence/fjords-2026-10-18/*.md
-!docs/scientific-evidence/regional-coasts-2026-10-18/*.md
-!docs/scientific-evidence/campaign-live-handout-v11-2026-10-20/*.md
-!docs/scientific-evidence/checkpoint-content-identity-v11-2026-10-20/*.md
-!docs/scientific-evidence/coast-connectivity-sensitivity-2026-10-20/*.md
-!docs/scientific-evidence/coast-distance-trial-2026-10-20/*.md
-!docs/scientific-evidence/generation-small-edits-v11-2026-10-20/*.md
-!docs/scientific-evidence/planet-observatory-2026-10-20/*.md
-!docs/scientific-evidence/preview-final-consistency-2026-10-20/*.md
-!docs/scientific-evidence/publication-json-replay-v11-2026-10-20/*.md
-!docs/scientific-evidence/remaining-v11-2026-10-20/*.md
-!docs/scientific-evidence/shortlist-topology-2026-10-20/*.md
-!docs/scientific-evidence/startup-deferral-v11-2026-10-20/*.md
-!docs/scientific-evidence/topology-checkpoint-v11-2026-10-20/*.md
-!docs/scientific-evidence/v11-calibration-refresh-2026-10-20/*.md
-!docs/scientific-evidence/v11-calibration-refresh-2026-10-20/*/*.md
-!docs/scientific-evidence/v11-calibration-final-2026-10-23/*.md
-!docs/scientific-evidence/rain-out-over-dry-ground-2026-10-22/*.md
-!docs/scientific-evidence/land-evaporation-retry-2026-10-22/*.md
-!docs/scientific-evidence/tropical-convergence-2026-10-22/*.md
-!docs/scientific-evidence/tropical-heat-lows-2026-10-23/*.md
-!docs/scientific-evidence/subtropical-monsoon-2026-10-23/*.md
-!docs/scientific-evidence/wetlands-under-land-evaporation-2026-10-23/*.md
-!docs/scientific-evidence/climate-settle-ahead-2026-10-23/*.md
-!docs/scientific-evidence/hadal-deeps-2026-10-23/*.md
-!docs/scientific-evidence/wet-lowlands-2026-10-23/*.md
-!docs/scientific-evidence/sculpt-shape-limit-2026-10-23/*.md
-!docs/scientific-evidence/humid-basin-outlets-2026-10-23/*.md
-!docs/scientific-evidence/runoff-budyko-2026-10-23/*.md
-!docs/scientific-evidence/summer-ridge-over-oceans-2026-10-23/*.md
-!docs/scientific-evidence/rift-segments-2026-10-23/*.md
-!docs/scientific-evidence/mountain-blocking-2026-10-23/*.md
-!docs/scientific-evidence/interior-rain-2026-11-06/*.md
-!docs/scientific-evidence/rain-shadows-2026-11-07/*.md
-!docs/scientific-evidence/crest-heights-2026-11-07/*.md
-!docs/scientific-evidence/vapour-crossing-2026-11-07/*.md
-!docs/scientific-evidence/v16-climate-2026-11-10/*.md
-!docs/scientific-evidence/windward-slopes-2026-11-12/*.md
-!docs/scientific-evidence/v1-climate-2026-11-13/*.md
-!docs/ui-evidence/v11-*-2026-10-20/*.md
-# How a translator reviews a language catalogue (the review packets link here).
-!/docs/interface-language-review.md
-!docs/scientific-evidence/import-candidates-2026-10-23/*.md
-!docs/scientific-evidence/lake-settling-2026-10-23/*.md
-!docs/scientific-evidence/town-hysteresis-2026-10-24/*.md
-!docs/scientific-evidence/exomoon-2026-10-24/*.md
-!docs/scientific-evidence/exomoon-2026-11-06/*.md
-!docs/scientific-evidence/town-sizes-roads-2026-11-11/*.md
-!docs/scientific-evidence/v12-calibration-2026-10-24/*.md
-!docs/scientific-evidence/continent-c0-2026-10-25/*.md
-!docs/scientific-evidence/local-outlets-2026-10-25/*.md
-!docs/scientific-evidence/continent-c1-2026-10-25/*.md
-!docs/scientific-evidence/river-courses-2026-10-25/*.md
-!docs/scientific-evidence/local-drowned-2026-10-25/*.md
-!docs/scientific-evidence/continent-c2-2026-10-29/*.md
-!docs/scientific-evidence/continent-c3-2026-10-29/*.md
-!docs/scientific-evidence/local-deltas-2026-10-29/*.md
-!docs/scientific-evidence/local-coasts-2026-10-30/*.md
-!docs/scientific-evidence/regions-r1-2026-10-29/*.md
-!docs/scientific-evidence/regions-r2-2026-10-29/*.md
-!docs/scientific-evidence/regions-r4-2026-10-29/*.md
-!docs/scientific-evidence/river-fixes-2026-10-29/*.md
-!docs/scientific-evidence/continent-c4-2026-10-29/*.md
-!docs/scientific-evidence/continent-c9-2026-10-29/*.md
-!docs/scientific-evidence/region-sculpt-2026-10-29/*.md
-!docs/scientific-evidence/region-local-2026-10-30/*.md
-!docs/scientific-evidence/region-memory-2026-10-30/*.md
-!docs/scientific-evidence/memory-return-2026-10-31/*.md
-!docs/scientific-evidence/local-hollow-2026-10-30/*.md
-!docs/scientific-evidence/river-more-2026-10-29/*.md
-!docs/scientific-evidence/river-density-2026-10-29/*.md
-!docs/scientific-evidence/region-water-2026-10-29/*.md
-!docs/scientific-evidence/continent-c5-2026-10-29/*.md
-!docs/scientific-evidence/valley-courses-2026-10-29/*.md
-!docs/scientific-evidence/large-maps-r6-2026-10-29/*.md
-!docs/scientific-evidence/regions-r3-2026-10-29/*.md
-!docs/scientific-evidence/region-detail-2026-10-29/*.md
-!docs/scientific-evidence/region-audit-2026-10-29/*.md
-!docs/scientific-evidence/tile-channels-2026-10-29/*.md
-!docs/scientific-evidence/continent-c6-places-2026-10-29/*.md
-!docs/scientific-evidence/river-straights-2026-10-30/*.md
-!docs/scientific-evidence/river-routing-2026-10-30/*.md
-!docs/scientific-evidence/hd-flat-courses-2026-10-30/*.md
-!docs/scientific-evidence/swell-taper-2026-10-30/*.md
-!docs/scientific-evidence/stroke-footprint-2026-10-30/*.md
-!docs/scientific-evidence/view-quality-2026-10-30/*.md
-!docs/scientific-evidence/seabed-2026-10-30/*.md
-!docs/scientific-evidence/world-stroke-local-2026-10-30/*.md
-!docs/scientific-evidence/craters-2026-10-30/*.md
-!docs/scientific-evidence/plate-motion-2026-10-31/*.md
-!docs/scientific-evidence/import-rivers-2026-11-04/*.md
-!docs/scientific-evidence/modern-deposits-2026-11-04/*.md
-!docs/scientific-evidence/mountain-guide-2026-11-04/*.md
-!docs/scientific-evidence/star-and-orbit-2026-11-05/*.md
-!docs/scientific-evidence/crisp-island-edges-2026-11-05/*.md
-!docs/scientific-evidence/climate-adjust-2026-11-05/*.md
-!docs/scientific-evidence/disc-worlds-2026-11-05/*.md
-!docs/scientific-evidence/disc-worlds-round-two-2026-11-06/*.md
-!docs/scientific-evidence/disc-worlds-round-three-2026-11-07/*.md
-!docs/scientific-evidence/elevation-spikes-2026-11-06/*.md
-!docs/scientific-evidence/trench-depth-2026-11-06/*.md
-!docs/scientific-evidence/rules-of-the-world-2026-11-06/*.md
-!docs/scientific-evidence/weather-extremes-2026-11-06/*.md
-!docs/scientific-evidence/lake-bodies-2026-11-06/*.md
-!docs/scientific-evidence/sharpen-as-i-zoom-2026-11-06/*.md
-!docs/scientific-evidence/ice-blooms-craters-2026-11-06/*.md
-!docs/scientific-evidence/cataclysm-lab-2026-11-26/*.md
-!docs/scientific-evidence/cataclysm-lab-round-two/*.md
-!docs/scientific-evidence/social-adoption/*.md
-!docs/scientific-evidence/flat-waterworks/*.md
-!docs/scientific-evidence/workspace-loading/README.md
-!docs/scientific-evidence/rebuild-memos-2026-11-07/*.md
-!docs/scientific-evidence/sharpen-more-views-2026-11-07/*.md
-!docs/scientific-evidence/zoom-seamless-2026-11-11/*.md
-!docs/scientific-evidence/planet-guardrails-2026-12-05/*.md
-!docs/scientific-evidence/runaway-greenhouse-2026-12-05/*.md
-!docs/scientific-evidence/plate-keeping-2026-11-12/*.md
-!docs/scientific-evidence/narrow-links-2026-11-07/*.md
-!docs/scientific-evidence/river-walk-kernel-2026-11-07/*.md
-!docs/scientific-evidence/deposit-forms-2026-11-07/*.md
-!docs/scientific-evidence/v16-rivers-2026-11-10/*.md
-!docs/scientific-evidence/painted-plate-steering-2026-11-10/*.md
-!docs/scientific-evidence/region-yardstick-hold-2026-11-10/*.md
-!docs/scientific-evidence/region-stroke-window-2026-11-10/*.md
-!docs/scientific-evidence/local-ice-2026-11-10/*.md
-!docs/scientific-evidence/region-near-world-edit-2026-11-11/*.md
-!docs/scientific-evidence/local-ice-troughs-2026-11-11/*.md
-!docs/scientific-evidence/local-coasts-2-2026-11-11/*.md
-!docs/scientific-evidence/deep-time-giant-host-2026-11-10/*.md
-!docs/scientific-evidence/disc-hub-2026-11-10/*.md
-!docs/scientific-evidence/town-sites-2026-11-10/*.md
-!docs/scientific-evidence/terrain-limits-2026-11-10/*.md
-!docs/scientific-evidence/stepped-lake-holdouts-2026-11-10/*.md
-!docs/scientific-evidence/extra-moons-2026-11-10/*.md
-!docs/scientific-evidence/deep-time-plate-areas-2026-11-10/*.md
-!docs/scientific-evidence/card-straits-relief-2026-11-10/*.md
-!docs/scientific-evidence/stepped-lake-fill-order-2026-11-11/*.md
-!docs/scientific-evidence/finer-coast-2026-11-11/*.md
-!docs/scientific-evidence/region-coast-squares-2026-11-11/*.md
-!docs/scientific-evidence/name-lookalikes-2026-11-11/*.md
-!docs/scientific-evidence/import-single-colour-land-2026-11-11/*.md
-!docs/scientific-evidence/deep-time-record-2026-11-11/*.md
-!docs/scientific-evidence/glacial-rebound-2026-11-12/*.md
-!docs/scientific-evidence/deep-time-plate-shares-2026-11-12/*.md
-!docs/scientific-evidence/card-straits-bandlimit-2026-11-12/*.md
-!docs/scientific-evidence/first-step-shoals-2026-11-12/*.md
-!docs/scientific-evidence/ice-line-2026-11-12/*.md
-!docs/scientific-evidence/disc-memory-2026-11-12/*.md
-!docs/scientific-evidence/tile-worker-memory-2026-11-12/*.md
-!docs/scientific-evidence/earth-dry-land-2026-11-12/*.md
-!docs/scientific-evidence/move-island-old-site-2026-11-12/*.md
-!docs/scientific-evidence/realm-continuity-2026-11-12/*.md
-!docs/scientific-evidence/orbit-tilt-scale-2026-11-12/*.md
-!docs/scientific-evidence/orbit-real-numbers-2026-11-12/*.md
-!docs/scientific-evidence/release-baselines-0.9.17/*.md
-!docs/scientific-evidence/disc-island-shapes-2026-11-12/*.md
-!docs/scientific-evidence/disc-tile-footprint-2026-11-13/*.md
-!docs/scientific-evidence/region-world-footprint-2026-11-13/*.md
-!docs/scientific-evidence/crossroads-growth-2026-11-13/*.md
-!docs/scientific-evidence/v1-sea-seasons-2026-11-13/*.md
-!docs/scientific-evidence/v1-boundary-currents-2026-11-13/*.md
-!docs/scientific-evidence/v1-ocean-transport-coasts-2026-11-17/*.md
-!docs/scientific-evidence/v1-performance-continuation-2026-11-17/*.md
-!docs/scientific-evidence/v1-local-readings-2026-11-17/*.md
-!docs/scientific-evidence/v1-routing-ground-locality-2026-11-17/*.md
-
-!docs/scientific-evidence/v1-epoch-184-185-review-2026-11-17/*.md
-
-!docs/scientific-evidence/v1-stable-water-ids-2026-11-17/*.md
-!docs/scientific-evidence/v1-flat-climate-2026-11-17/*.md
-
-!/docs/scientific-evidence/v1-publication-performance-2026-11-17/README.md
-
-!/docs/scientific-evidence/v1-tiled-publication-2026-11-17/README.md
-
-!/docs/scientific-evidence/v1-flat-torus-2026-11-18/README.md
-!/docs/scientific-evidence/v1-drawn-water-coasts-2026-11-18/README.md
-!/docs/scientific-evidence/v1-built-ground-river-diversions-2026-11-18/README.md
-!/docs/scientific-evidence/v1-image-import-coasts-2026-11-18/README.md
-!/docs/scientific-evidence/v1-b2-currents-2026-11-18/README.md
-!/docs/scientific-evidence/v1-b6-rain-2026-11-18/README.md
-!/docs/scientific-evidence/v1-b7-overturning-2026-11-18/README.md
-!/docs/scientific-evidence/v1-polish-1a-renderer-2026-11-18/README.md
-!/docs/scientific-evidence/v1-polish-3a-renderer-2026-11-18/README.md
-!/docs/scientific-evidence/v1-31-render-studio-2026-11-19/README.md
-!/docs/scientific-evidence/v1-b14-eastern-rain-2026-11-18/README.md
-!/docs/scientific-evidence/v1-29-sea-floor-2026-11-19/README.md
-!/docs/scientific-evidence/v1-38-local-rebuild-2026-11-19/README.md
-!/docs/scientific-evidence/v1-41-local-rebuild-2026-11-19/README.md
-
-
-!/docs/scientific-evidence/v1-33-city-plans-2026-11-19/README.md
-!/docs/scientific-evidence/v1-39-portable-math-2026-11-19/README.md
-!/docs/scientific-evidence/v1-r2-43-thematic-layers-2026-11-19/README.md
-!/docs/scientific-evidence/v1-46-example-opening-2026-11-19/README.md
-!/docs/scientific-evidence/v1-57-snow-and-shelves-2026-11-19/README.md
-!/docs/scientific-evidence/v1-59-thematic-coasts-2026-11-19/README.md
-!/docs/scientific-evidence/v1-61-map-palettes-2026-11-19/README.md
-!/docs/scientific-evidence/v1-atlas-polar-margin-2026-11-19/README.md
-
-!/docs/scientific-evidence/v1-bound-atlas-legend-2026-11-19/README.md
-
-!/docs/scientific-evidence/v1-baked-style-name-collision-2026-11-19/README.md
-!/docs/scientific-evidence/v1-fit-tile-cost-2026-11-19/README.md
-!/docs/scientific-evidence/v1-settlement-fit-2026-11-19/README.md
-
-!/docs/scientific-evidence/v1-settlement-paper-tone-2026-11-19/README.md
-
-!/docs/scientific-evidence/v1-r3-saved-world-calibration-2026-11-19/README.md
-!/docs/scientific-evidence/v1-73-faster-gate-2026-11-19/README.md
-!/docs/scientific-evidence/v1-73-faster-gate-2026-11-19/browser.md
-!/docs/scientific-evidence/v1-64-planar-coasts-2026-11-19/*.md
-!/docs/scientific-evidence/v1-81-local-climate-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-82-partial-publication-2026-11-20/README.md
-!/docs/scientific-evidence/v1-82-names-resources-2026-11-20/README.md
-!/docs/scientific-evidence/v1-83-partial-checks-2026-11-20/README.md
-!/docs/scientific-evidence/v1-89-saved-disc-2026-11-20/
-!/docs/scientific-evidence/v1-89-saved-disc-2026-11-20/README.md
-!/docs/scientific-evidence/v1-84-marine-biomes-2026-11-20/README.md
-!/docs/scientific-evidence/v1-87-interface-copy-2026-11-20/
-!/docs/scientific-evidence/v1-87-interface-copy-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-88a-journey-calendar-2026-11-20/README.md
-!/docs/scientific-evidence/v1-88b-player-catchup-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-88c-basin-repair-2026-11-20/README.md
-!/docs/scientific-evidence/v1-88d-candidate-straits-2026-11-20/README.md
-!/docs/scientific-evidence/v1-88e-island-move-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-88f-rain-origin-2026-11-20/README.md
-!/docs/scientific-evidence/v1-100-offline-web-map-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-101-history-playback-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-91-incremental-publication-2026-11-20/README.md
-!/docs/scientific-evidence/v1-104-cinematic-flyover-2026-11-20/README.md
-!/docs/scientific-evidence/v1-106-world-bible-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-102-site-maps-2026-11-20/README.md
-# Personal map sketches verification
-!docs/scientific-evidence/v1-103-personal-map-sketches-2026-11-20/*.md
-!/docs/scientific-evidence/v1-98-marine-shoulders-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-105-keyboard-map-2026-11-20/README.md
-
-# Terrain-limited river junction verification
-!docs/scientific-evidence/v1-97-terrain-limited-confluences-2026-11-20/*.md
-# Historical stepped lake verification
-!docs/scientific-evidence/v1-99-stepped-lake-equilibria-2026-11-20/*.md
-!/docs/scientific-evidence/v1-96-cold-views-city-2026-11-20/README.md
-
-# Candidate shoreline-trace verification
-!docs/scientific-evidence/v1-109-strait-fidelity-2026-11-20/*.md
-!/docs/scientific-evidence/v1-108-winding-sculpt-2026-11-20/README.md
-!/docs/scientific-evidence/v1-107-region-handoff-disc-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-110-specialist-locales-2026-11-20/README.md
-!/docs/scientific-evidence/v1-115-weather-extremes-2026-11-20/README.md
-
-# Verified warning-repair comparison evidence
-!docs/scientific-evidence/v1-112-warning-repairs-2026-11-20/*.md
-
-# Seasonal ocean layer verification
-!docs/scientific-evidence/v1-116-ocean-diagnostics-2026-11-20/*.md
-!docs/scientific-evidence/body-maps-2026-12-05/*.md
-
-!docs/scientific-evidence/v1-117-meteor-streams-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-118-moon-study-2026-11-20/README.md
-!/docs/scientific-evidence/v1-93-precoast-reference-2026-11-20/README.md
-!/docs/scientific-evidence/v1-final-qualification-2026-11-20/README.md
-
-!/docs/scientific-evidence/v1-w1a-author-species-2026-11-21/README.md
-!/docs/scientific-evidence/v1-w1b-signature-biomes-2026-11-21/README.md
-!/docs/scientific-evidence/v1-w1c-species-readers-2026-11-21/README.md
-!/docs/scientific-evidence/v1-w2-wildlife-readers-2026-11-21/README.md
-!/docs/scientific-evidence/v1-r-selective-atlas-lettering-2026-11-21/README.md
-!/docs/scientific-evidence/v1-upd-signed-desktop-updates-2026-11-21/README.md
-!/docs/scientific-evidence/v1-u-local-only-privacy-2026-11-21/README.md
-!/docs/scientific-evidence/region-estimate-2026-11-25/README.md
-!/docs/scientific-evidence/geo-variety-landforms-2026-11-25/README.md
-!/docs/scientific-evidence/landform-relief-2026-11-25/README.md
-!/docs/scientific-evidence/tile-canyons-stamps-2026-11-25/README.md
-!tests/fixtures/wonderdraft_pack/**/*.png
-!/docs/scientific-evidence/rings-binary-2026-11-26/README.md
-!/docs/scientific-evidence/tidal-lock-climate-2026-11-26/README.md
-!/docs/scientific-evidence/underworld-2026-11-26/README.md
-!/docs/scientific-evidence/closer-map-parity/README.md
-!/docs/scientific-evidence/discover-explorer/README.md
-!/docs/scientific-evidence/large-world-builds/README.md
-!/docs/scientific-evidence/large-world-use/README.md
-!/docs/scientific-evidence/large-world-memory/README.md
-!/docs/scientific-evidence/installer-size/README.md
-!/docs/scientific-evidence/desktop-portability/README.md
-!/docs/scientific-evidence/desktop-startup/README.md
-!/docs/scientific-evidence/first-hour/README.md
-!/docs/scientific-evidence/imported-river-drainage/README.md
-
-# Doughnut planets: the egg-shaped tube
-!/docs/scientific-evidence/torus-egg-tube-2026-12-05/README.md

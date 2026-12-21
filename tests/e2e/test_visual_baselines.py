@@ -398,7 +398,7 @@ def _compare_screen(page, name, viewport, *, locator=None, transient_mask=False)
             # run: the screen would be recorded and skipped on every build.
             pytest.fail(
                 f"no recorded baseline at {baseline}. Run "
-                "`scripts/run_local_ci.py --record-baselines` on this "
+                "`ATLAS_UPDATE_BASELINES=1 python3 -m pytest tests/e2e/test_visual_baselines.py` on this "
                 "platform, review the images, and commit them.")
         baseline.parent.mkdir(parents=True, exist_ok=True)
         baseline.write_bytes(actual)
