@@ -14412,6 +14412,7 @@
     "Imported coastlines stand on rolling ground everywhere, so rivers wander; rebuilding imported worlds may change heights, rivers and lakes.": "Zaimportowane wybrzeża wszędzie stoją na falistym terenie, więc rzeki meandrują; przebudowa zaimportowanych światów może zmienić wysokości, rzeki i jeziora.",
     "Imported fonts": "Zaimportowane czcionki",
     "Imported ground": "Zaimportowany teren",
+    "Imported height files without depths get a sea floor, and imported towns that share a cell are all founded.": "Importowane pliki wysokości bez głębokości otrzymują dno morskie, a wszystkie importowane miasta dzielące jedną komórkę zostają założone.",
     "Imported into {tongue}: {add} added, {update} updated, {skip} skipped.": "Zaimportowano do języka {tongue}: dodano {add}, zaktualizowano {update}, pominięto {skip}.",
     "Imported land: {share}.": "Zaimportowany ląd: {share}.",
     "Imported lore batch": "Zaimportowana partia tradycji",
