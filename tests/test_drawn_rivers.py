@@ -27,7 +27,7 @@ class NormalisationTests(unittest.TestCase):
         self.assertEqual(len(long[0]["points"]), dr.MAX_RIVER_POINTS)
         self.assertEqual(long[0]["points"][0], [0.0, 0.0])
         self.assertEqual(long[0]["points"][-1], [89.9, 0.0])
-        many = dr.normalise_rivers([{"points": [[0, 0], [1, 1]]}] * 100)
+        many = dr.normalise_rivers([{"points": [[0, 0], [1, 1]]}] * (dr.MAX_RIVERS + 20))
         self.assertEqual(len(many), dr.MAX_RIVERS)
 
     def test_labels_keep_text_kind_and_position_only(self):

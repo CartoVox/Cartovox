@@ -69,11 +69,11 @@
 
     const LABEL_HIT_PX = 14;
 
-    const MAX_RIVERS = 64;
+    const MAX_RIVERS = 240;
 
     const MAX_RIVER_POINTS = 500;
 
-    const MAX_LABELS = 200;
+    const MAX_LABELS = 600;
 
     const MAX_LABEL_CHARS = 80;
 
@@ -230,13 +230,13 @@
       '#6ccbc1', '#e07aa6', '#b8b06a', '#8c9ce6',
     ]);
 
-    const MAX_REALMS = 24;
+    const MAX_REALMS = 40;
 
     const MAX_REALM_POINTS = 400;
 
-    const MAX_CITIES = 160;
+    const MAX_CITIES = 600;
 
-    const MAX_ROADS = 64;
+    const MAX_ROADS = 400;
 
     const MAX_ROAD_POINTS = 500;
 

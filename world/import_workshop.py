@@ -527,7 +527,9 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                 "vector": "geojson", **_crs_record(found),
                 "units": "land mask" + (_reprojected_words(found)
                                         if found.get("reprojected") or found.get("shift")
-                                        else "")}
+                                        else "")
+                         + (f"; {meta['water']:,} water area{'' if meta['water'] == 1 else 's'} "
+                            "in the file kept as water" if meta.get("water") else "")}
     if extension in (".npy", ".npz"):
         authored_land = None
         rebuild = None
@@ -3308,7 +3310,8 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         left = [(key, one, many) for key, one, many in (
             ("burgs", "town", "towns"), ("rivers", "river", "rivers"),
             ("routes", "route", "routes"), ("states", "state", "states"),
-            ("provinces", "province", "provinces"), ("markers", "marker", "markers"))
+            ("provinces", "province", "provinces"), ("religions", "religion", "religions"),
+            ("cultures", "culture", "cultures"), ("markers", "marker", "markers"))
             if int(skipped.get(key) or 0)]
         if left:
             dropped.append(row("Left out of the Azgaar map", "; ".join(
@@ -3317,6 +3320,20 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
                   "longest rivers, roads before trails and the states holding the "
                   "most ground; a province comes through only on a seat town that "
                   "did; and the longest sea routes, as your own sea lanes."))
+    if geo.get("source") == "geojson":
+        over = [counted(int(skipped[key]), one, many) for key, one, many in (
+            ("rivers", "river", "rivers"), ("roads", "road", "roads"),
+            ("sea_lanes", "sea lane", "sea lanes"), ("cities", "settlement", "settlements"),
+            ("labels", "named place", "named places"), ("realms", "realm border", "realm borders"))
+            if int(skipped.get(key) or 0)]
+        if over:
+            from . import drawn_rivers as limits
+            dropped.append(row("Left out of the file", "; ".join(over) + (
+                f". One world takes {limits.MAX_RIVERS} rivers, {limits.MAX_ROADS} roads, "
+                f"{limits.MAX_ROADS} sea lanes, {limits.MAX_CITIES} settlements, "
+                f"{limits.MAX_LABELS} named places and {limits.MAX_REALMS} realms, in the order "
+                "the file lists them. Put the ones you need first, or split the map into "
+                "regions and import each one.")))
     if skipped.get("lines") or skipped.get("points"):
         lines, points = int(skipped.get("lines") or 0), int(skipped.get("points") or 0)
         parts = ([counted(lines, "line that says", "lines that say") + " neither river nor road"]

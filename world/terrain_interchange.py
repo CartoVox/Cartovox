@@ -12,7 +12,6 @@ import struct
 import tempfile
 
 import numpy as np
-from matplotlib.path import Path as PolygonPath
 from .windows_safe import replace_file
 
 # Guards on *imported* meshes, which are untrusted input. They have never
@@ -741,6 +740,35 @@ def geojson_field(data: bytes, width=1024, height=512):
     return geojson_land(data, width, height)[0]
 
 
+def ring_cells(ring, bounds):
+    """The cells of ``bounds`` (x0, y0, x1, y1, inclusive) whose centres lie
+    inside a closed ring given in cell coordinates, by the even-odd rule.
+
+    Each edge is met once per row it crosses, so the work follows the length
+    of the outline. Testing every cell against every vertex refused a
+    detailed coastline as too complex: the outline of one country.
+    """
+    x0, y0, x1, y1 = (int(v) for v in bounds)
+    rows, columns = max(0, y1 - y0 + 1), max(0, x1 - x0 + 1)
+    if not rows or not columns:
+        return np.zeros((rows, columns), dtype=bool)
+    ring = np.asarray(ring, dtype=float)
+    ax, ay = ring[:-1, 0], ring[:-1, 1]
+    bx, by = ring[1:, 0], ring[1:, 1]
+    # An edge crosses the rows above its lower end, up to its upper end.
+    first = np.clip(np.floor(np.minimum(ay, by)).astype(np.int64) + 1, y0, y1 + 1)
+    last = np.clip(np.floor(np.maximum(ay, by)).astype(np.int64), y0 - 1, y1)
+    spans = np.maximum(0, last - first + 1)
+    edge = np.repeat(np.arange(len(spans)), spans)
+    row = np.arange(len(edge)) - np.repeat(np.cumsum(spans) - spans, spans) + first[edge]
+    at = ax[edge] + (row - ay[edge]) * (bx[edge] - ax[edge]) / (by[edge] - ay[edge])
+    # A cell is inside when an odd number of crossings lie at or right of it.
+    column = np.clip(np.floor(at).astype(np.int64), x0 - 1, x1) - x0 + 1
+    crossings = np.bincount((row - y0) * (columns + 1) + column,
+                            minlength=rows * (columns + 1)).reshape(rows, columns + 1)
+    return (np.cumsum(crossings[:, ::-1], axis=1)[:, ::-1][:, 1:] & 1).astype(bool)
+
+
 def geojson_land(data: bytes, width=1024, height=512):
     """GeoJSON land polygons as a mask, with what its ``crs`` member said.
 
@@ -751,31 +779,36 @@ def geojson_land(data: bytes, width=1024, height=512):
     are not degrees is told to name it.
 
     Returns ``(mask, meta)``; ``meta['crs']`` is None for a file without a
-    ``crs`` member.
+    ``crs`` member. A polygon whose properties say it is a lake or a sea is
+    water, not land: a lake is cut out of the land under it, and a file that
+    outlines only its water is land everywhere else. ``meta['water']`` counts
+    them.
     """
     from . import crs as crs_module
+    from .geojson_geometry import water_polygon
 
     try:
         document = json.loads(data)
         found = crs_module.from_geojson(document)
         if found is not None and found.reprojects:
             document = crs_module.reproject_geojson(document, found)
-        mask = np.zeros((height, width), dtype=bool)
-        work = 0
-        count = 0
+        layers = {side: np.zeros((height, width), dtype=bool) for side in ('', 'lake', 'sea')}
+        counts = dict.fromkeys(layers, 0)
         points_count = 0
 
-        def geometry(item, depth=0):
-            nonlocal count, points_count, work
+        def geometry(item, depth=0, side=''):
+            nonlocal points_count
             if depth > 16 or not isinstance(item, dict):
                 raise ValueError('Invalid or excessively nested GeoJSON')
             kind = item.get('type')
             if kind in {'FeatureCollection', 'GeometryCollection'}:
                 for child in item.get('features' if kind == 'FeatureCollection' else 'geometries', []):
-                    geometry(child, depth + 1)
+                    geometry(child, depth + 1, side)
             elif kind == 'Feature':
                 if item.get('geometry') is not None:
-                    geometry(item['geometry'], depth + 1)
+                    said = item.get('properties')
+                    geometry(item['geometry'], depth + 1,
+                             water_polygon(said) if isinstance(said, dict) else '')
             elif kind in {'Polygon', 'MultiPolygon'}:
                 polygons = [item['coordinates']] if kind == 'Polygon' else item['coordinates']
                 for rings in polygons:
@@ -814,9 +847,8 @@ def geojson_land(data: bytes, width=1024, height=512):
                             x1, y1 = np.floor(xy.max(axis=0)).astype(int)
                             y0, y1 = max(0, y0), min(height - 1, y1)
                             bounds = (x0, y0, x1, y1)
-                            y, x = np.mgrid[y0:y1+1, x0:x1+1]
-                            samples = np.column_stack((x.ravel(), y.ravel()))
-                            polygon_mask = np.ones(x.shape, dtype=bool)
+                            polygon_mask = np.ones((max(0, y1 - y0 + 1), max(0, x1 - x0 + 1)),
+                                                   dtype=bool)
                             shifts = (0,)
                         else:
                             # A hole may be unwrapped onto the other side of the
@@ -826,26 +858,25 @@ def geojson_land(data: bytes, width=1024, height=512):
                                       and xy[:, 0].max() + shift >= bounds[0]]
                         inside = np.zeros(polygon_mask.shape, dtype=bool)
                         for shift in shifts:
-                            work += len(samples) * len(coords)
-                            if work > 100_000_000:
-                                raise ValueError('GeoJSON is too complex; simplify the land outlines first')
-                            inside |= PolygonPath(xy + (shift, 0)).contains_points(
-                                samples).reshape(polygon_mask.shape)
+                            inside |= ring_cells(xy + (shift, 0), bounds)
                         polygon_mask &= ~inside if index else inside
                     x0, y0, x1, y1 = bounds
-                    rows = mask[y0:y1+1]
+                    rows = layers[side][y0:y1+1]
                     columns = np.arange(x0, x1 + 1) % width
                     for start in range(0, len(columns), width):
                         part = columns[start:start + width]
                         rows[:, part] |= polygon_mask[:, start:start + width]
-                    count += 1
+                    counts[side] += 1
             elif kind not in {'Point', 'MultiPoint', 'LineString', 'MultiLineString'}:
                 raise ValueError('Unsupported GeoJSON geometry')
 
         geometry(document)
-        if not count:
+        if not any(counts.values()):
             raise ValueError('GeoJSON needs Polygon or MultiPolygon land outlines; points and lines alone cannot define terrain')
+        mask = (layers[''] & ~layers['lake'] if counts['']
+                else ~(layers['lake'] | layers['sea']))
         return np.asarray(mask, dtype=float), {
+            'water': counts['lake'] + counts['sea'],
             'crs': found.summary() if found is not None else None}
     except (TypeError, KeyError, UnicodeError, json.JSONDecodeError, RecursionError, OverflowError) as exc:
         raise ValueError(f'Could not read GeoJSON: {exc}') from exc

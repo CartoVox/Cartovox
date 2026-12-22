@@ -252,7 +252,12 @@ def read_bytes(data):
                   'roads': normalise_roads, 'sea_lanes': normalise_roads}
     result = {key: normalisers[key](rows) for key, rows in raw.items()}
     for key in raw:
-        dropped = len(raw[key]) - len(result[key])
+        found = len(raw[key])
+        if key == 'realms':
+            # Two territories of one name are one realm in two pieces.
+            names = [str(row['name'] or '').strip().lower() for row in raw[key]]
+            found = len({name for name in names if name}) + names.count('')
+        dropped = found - len(result[key])
         if dropped:
             skipped[key] = skipped.get(key, 0) + dropped
     return {**result, 'skipped': skipped, 'world_name': str((doc.get('meta') or {}).get('name') or '')[:160]}

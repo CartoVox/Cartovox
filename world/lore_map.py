@@ -667,7 +667,7 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         # and towns. Its roads are the world's own roads now, laid by the
         # build as the author's edits (world/recipe_roads.py), so they come
         # with the rest of the roads above.
-        from .drawn_rivers import CITY_KINDS, normalise_cities, normalise_realms
+        from .drawn_rivers import CITY_KINDS, normalise_cities, normalise_realms, realm_rings
         realm_verdicts = {}
         if isinstance(terrain_report, Mapping):
             for row in ((terrain_report.get("drawn_realms") or {})
@@ -675,8 +675,8 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
                 if isinstance(row, Mapping):
                     realm_verdicts[row.get("index")] = row
         for index, item in enumerate(normalise_realms(drawn.get("realms")), 1):
-            ring = list(item["points"]) + [item["points"][0]]
-            segments = _route_segments({"type": "LineString", "coordinates": ring})
+            segments = _route_segments({"type": "MultiLineString", "coordinates": [
+                list(ring) + [ring[0]] for ring in realm_rings(item)]})
             if not segments:
                 continue
             verdict = realm_verdicts.get(index) or {}

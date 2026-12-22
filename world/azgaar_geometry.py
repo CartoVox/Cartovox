@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .drawn_rivers import (MAX_CITIES, MAX_LABELS, MAX_REALM_POINTS, MAX_REALMS,
+from .drawn_rivers import (MAX_CITIES, MAX_LABELS, MAX_REALM_PARTS, MAX_REALM_POINTS, MAX_REALMS,
                            MAX_RIVERS, MAX_ROADS, normalise_cities, normalise_labels,
                            normalise_realms, normalise_rivers, normalise_roads)
 
@@ -221,26 +221,26 @@ def _traced(owner: np.ndarray, number: int, width: float, height: float,
 
 
 def _state_rings(document: Mapping[str, Any], states: Sequence[Mapping[str, Any]],
-                 width: float, height: float) -> Dict[int, List[List[float]]]:
-    """Each state's largest territory as one ring, traced on FMG's own grid."""
+                 width: float, height: float) -> Dict[int, List[List[List[float]]]]:
+    """Each state's territory as rings traced on FMG's own grid: its largest
+    piece, then its islands and exclaves."""
     owner = _owner_grid(document, "state")
     if owner is None:
         return {}
-    rings: Dict[int, List[List[float]]] = {}
+    rings: Dict[int, List[List[List[float]]]] = {}
     for state in states:
-        # The largest ring is the realm; islands and exclaves of it are left
-        # to the realm flood, which reaches them from the seat it seeds.
         traced = _traced(owner, int(state["i"]), width, height,
-                         most=1, points=MAX_REALM_POINTS)
+                         most=1 + MAX_REALM_PARTS, points=MAX_REALM_POINTS)
         if traced:
-            rings[int(state["i"])] = traced[0]
+            rings[int(state["i"])] = traced
     return rings
 
 
 #: A religion's or a culture's ground is drawn as its rings on FMG's grid:
 #: at most this many (its largest), none smaller than this many grid cells,
-#: each simplified to this many points, and no more points than the last
-#: number across one kind, so a busy FMG world stays a small recipe.
+#: each simplified to this many points, and drawn coarser again past about the
+#: last number of points across one kind, so a busy FMG world stays a small
+#: recipe.
 MAX_AREA_RINGS = 12
 MIN_AREA_CELLS = 2.0
 MAX_AREA_RING_POINTS = 240
@@ -256,19 +256,20 @@ def _areas(document: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], field
     if owner is None:
         return []
     out: List[Dict[str, Any]] = []
-    spent = 0
     for row in rows:
         name = str(row.get("name") or "").strip()
         if not name:
             continue
-        colour = row.get("colour")
         for ring in _traced(owner, int(row["number"]), width, height, most=MAX_AREA_RINGS,
                             points=MAX_AREA_RING_POINTS, min_cells=MIN_AREA_CELLS):
-            if spent + len(ring) > MAX_AREA_POINTS:
-                return out
-            spent += len(ring)
-            out.append({"name": name[:120], "colour": colour,
+            out.append({"name": name[:120], "colour": row.get("colour"),
                         "points": [[round(lon, 4), round(lat, 4)] for lon, lat in ring]})
+    # Over the total, every ring is drawn a little coarser; none is left out.
+    step = -(-sum(len(row["points"]) for row in out) // MAX_AREA_POINTS)
+    if step > 1:
+        for row in out:
+            if len(row["points"]) >= 4 * step:
+                row["points"] = row["points"][::step]
     return out
 
 
@@ -369,11 +370,12 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
                            key=lambda state: -float(state.get("area") or state.get("cells") or 0))
     realms = []
     for state in ranked_states:
-        ring = rings.get(int(state["i"]))
-        if len(realms) >= MAX_REALMS or not ring or len(ring) < 3:
+        pieces = rings.get(int(state["i"]))
+        if len(realms) >= MAX_REALMS or not pieces:
             continue
         colour = state.get("color")
-        realms.append({"name": state_names[int(state["i"])], "points": ring,
+        realms.append({"name": state_names[int(state["i"])], "points": pieces[0],
+                       "parts": pieces[1:],
                        "colour": colour if isinstance(colour, str) else None})
     skipped["states"] = max(0, len(states) - len(realms))
 
@@ -396,6 +398,9 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
                                - len(geometry["provinces"]))
     geometry["cultures"] = _cultures(document, pack, states, state_names, kept_realms,
                                      width, height)
+    for key in ("religions", "cultures"):
+        named = sum(1 for row in _live(pack.get(key)) if str(row.get("name") or "").strip())
+        skipped[key] = max(0, named - len(geometry[key]))
     # Where each faith and each people is held, as rings a map can fill.
     geometry["religion_areas"] = _areas(document, geometry["religions"], "religion", width, height)
     geometry["culture_areas"] = _areas(document, geometry["cultures"], "culture", width, height)
@@ -408,8 +413,8 @@ def read(document: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 #: Provinces and religions a world takes from one export.
-MAX_PROVINCES = 240
-MAX_RELIGIONS = 24
+MAX_PROVINCES = 600
+MAX_RELIGIONS = 80
 #: A religion is listed as held in a realm where this share of the realm's
 #: cells follow it; the realm's own faith is the one most of them follow.
 RELIGION_HELD_SHARE = 0.1
@@ -528,7 +533,7 @@ def _religions(document: Mapping[str, Any], pack: Mapping[str, Any],
     return rows[:MAX_RELIGIONS]
 
 
-MAX_CULTURES = 24
+MAX_CULTURES = 80
 
 
 def _cultures(document: Mapping[str, Any], pack: Mapping[str, Any],
@@ -580,7 +585,7 @@ def _cultures(document: Mapping[str, Any], pack: Mapping[str, Any],
 
 #: How many markers a world keeps from one export; a generated FMG world has
 #: a few dozen, a hand-annotated one can have hundreds.
-MAX_MARKERS = 160
+MAX_MARKERS = 600
 
 
 def _notes(document: Mapping[str, Any]) -> Dict[str, Dict[str, str]]:
