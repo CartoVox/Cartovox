@@ -161,9 +161,10 @@
       const matches = model.match(catalog?.entries || [], criteria);
       const rows = mode === 'shortlist' ? [...selection].map(([id, name]) => ({id, name})) : matches.rows;
       page = Math.max(0, Math.min(page, Math.ceil(rows.length / 30) - 1));
-      node('count').textContent = mode === 'shortlist' ? t('{count} kept places', { count: rows.length })
-        : matches.unknown ? t('{count} matches · {unknown} more lack evidence for these criteria', { count: rows.length, unknown: matches.unknown })
-          : t('{count} matches', { count: rows.length });
+      node('count').textContent = mode === 'shortlist' ? t('{count} kept places', { count: localeNumber(rows.length) })
+        : matches.unknown ? t('{count} matches · {unknown} more lack evidence for these criteria', {
+          count: localeNumber(rows.length), unknown: localeNumber(matches.unknown) })
+          : rows.length === 1 ? t('1 match') : t('{count} matches', { count: localeNumber(rows.length) });
       node('results').innerHTML = rows.slice(page * 30, (page + 1) * 30).map((row, index) => card(row, page * 30 + index)).join('')
         || `<p class="finder-empty">${esc(loading ? t('Reading the world’s field notes…') : mode === 'shortlist' ? t('A coastline for your opening scene? A town on the edge of winter? Keep places from the results to collect them here.') : t('No places match all these criteria. Widen a range or clear the filters. Unknown readings never count as a match.'))}</p>`;
       node('previous').disabled = page === 0; node('next').disabled = (page + 1) * 30 >= rows.length;
