@@ -23741,6 +23741,7 @@
     "Refine this region first: sculpting shapes its refined ground.": "Verfeinere zuerst diese Region: Das Formen gestaltet ihren verfeinerten Boden.",
     "Refined ground sculpted in {seconds} s: {summary}.": "Verfeinertes Gelände in {seconds} s modelliert: {summary}.",
     "Refined in {seconds} s: {summary}.": "In {seconds} s verfeinert: {summary}.",
+    "Refined to {tier}": "Auf „{tier}“ verfeinert",
     "Refined.": "Verfeinert.",
     "Refinement": "Verfeinerung",
     "Refinement stopped. Your Sketch and edits are safe.": "Verfeinerung gestoppt. Deine Skizze und Änderungen sind gespeichert.",

@@ -23741,6 +23741,7 @@
     "Refine this region first: sculpting shapes its refined ground.": "Affinez d’abord cette région : le modelage façonne son terrain affiné.",
     "Refined ground sculpted in {seconds} s: {summary}.": "Terrain affiné sculpté en {seconds} s : {summary}.",
     "Refined in {seconds} s: {summary}.": "Affiné en {seconds} s : {summary}.",
+    "Refined to {tier}": "Affiné au niveau « {tier} »",
     "Refined.": "Affiné.",
     "Refinement": "Affinage",
     "Refinement stopped. Your Sketch and edits are safe.": "Affinage arrêté. Votre esquisse et vos modifications sont enregistrées.",

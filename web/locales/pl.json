@@ -23741,6 +23741,7 @@
     "Refine this region first: sculpting shapes its refined ground.": "Najpierw doprecyzuj ten region: rzeźbienie kształtuje jego doprecyzowany teren.",
     "Refined ground sculpted in {seconds} s: {summary}.": "Dopracowany teren wyrzeźbiony w {seconds} s: {summary}.",
     "Refined in {seconds} s: {summary}.": "Dopracowano w {seconds} s: {summary}.",
+    "Refined to {tier}": "Zwiększono szczegółowość do poziomu „{tier}”",
     "Refined.": "Dopracowano.",
     "Refinement": "Doprecyzowanie",
     "Refinement stopped. Your Sketch and edits are safe.": "Zwiększanie szczegółowości zatrzymano. Szkic i zmiany zostały zapisane.",
