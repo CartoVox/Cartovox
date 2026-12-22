@@ -83,7 +83,8 @@ def test_seasons_close_to_observed_annual_rain_and_report_unknown_origin():
         temp_annual=z, temp_warmest=z, temp_coldest=z, precip_annual=z, precip_scale=2.,
         precip_ocean_source_mm=z.copy(), precip_recycled_source_mm=z.copy(),
         precip_unresolved_source_mm=z.copy(), moisture_unresolved_fraction=z.copy(),
-        moisture_provenance={}, _area_total=np.sum)
+        moisture_provenance={}, _area_total=np.sum,
+        cfg=SimpleNamespace(atmospheric_greenhouse_c=0.0))
     data = observed.Observations(t, rain, z, z, z, z, z, z, None, z, {})
     data.apply_climate(model)
     assert model.seasons["midsummer"]["temperature"].item() > model.seasons["midwinter"]["temperature"].item()

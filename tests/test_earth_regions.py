@@ -11,8 +11,12 @@ ASSETS = Path(__file__).resolve().parents[1] / 'web/assets/reference'
 
 def test_every_named_region_is_a_region_map_size():
     ids = [row['id'] for row in earth_regions.REGIONS]
-    assert ids == ['europe', 'africa', 'asia', 'north-america', 'south-america',
-                   'oceania', 'antarctica', 'mediterranean']
+    first = ids.index(earth_regions.FIRST_COUNTRY)
+    assert ids[:first] == ['europe', 'africa', 'asia', 'north-america', 'south-america',
+                           'oceania', 'antarctica', 'mediterranean']
+    assert ids[first:] == ['southern-scandinavia', 'scandinavia', 'iceland', 'british-isles', 'france',
+                           'central-europe', 'iberia', 'italy', 'balkans', 'anatolia', 'egypt-levant',
+                           'india', 'southeast-asia', 'japan', 'new-zealand', 'caribbean']
     for row in earth_regions.region_rows():
         region = earth_regions.named(row['id'])
         assert region['name'] == row['name']
@@ -190,7 +194,13 @@ def test_every_preset_quotes_its_measured_two_stages(tier, monkeypatch):
     from world.transport_kernel import available
 
     rows = earth_regions.REGION_MEASUREMENTS[tier]
-    assert set(rows) == set(earth_regions.BY_ID)
+    # The country-sized windows quote the planner alone, as a drawn box does.
+    ids = [row['id'] for row in earth_regions.REGIONS]
+    assert set(rows) == set(ids[:ids.index(earth_regions.FIRST_COUNTRY)])
+    for key in ids[ids.index(earth_regions.FIRST_COUNTRY):]:
+        quote = earth_regions.quote(earth_regions.named(key), tier, 'standard', host={
+            'seconds': 100, 'peak_bytes': 4 << 30, 'available_bytes': 24 << 30, 'total_bytes': 32 << 30})
+        assert quote['fits'] and quote['stages']['region_seconds'] > 0
     room = (24 << 30, 32 << 30)
     monkeypatch.setattr(region_maps, 'machine_room', lambda *_: {'cpus': 24})
     host = {'seconds': 100, 'peak_bytes': 4 << 30, 'available_bytes': room[0], 'total_bytes': room[1]}

@@ -26,6 +26,7 @@ months take :func:`held_months`.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
@@ -62,16 +63,12 @@ TREE_MONTH_C = 10.0
 THAW_MONTH_C = 0.0
 
 
-def _value(source: Any, name: str, default: Any) -> Any:
-    found = source.get(name) if isinstance(source, Mapping) else getattr(source, name, None)
-    return default if found is None else found
-
-
 def choice(source: Any) -> Tuple[float, str]:
     """``(strength, hold)`` of a config or a saved settings record."""
-    hold = str(_value(source, "season_hold", "year"))
-    return (float(_value(source, "season_strength", 1.0)),
-            hold if hold in HOLDS else "year")
+    cfg = SimpleNamespace(**source) if isinstance(source, Mapping) else source
+    strength = getattr(cfg, "season_strength", None)
+    hold = str(getattr(cfg, "season_hold", None) or "year")
+    return 1.0 if strength is None else float(strength), hold if hold in HOLDS else "year"
 
 
 def changed(source: Any) -> bool:

@@ -181,6 +181,10 @@ MODULE_SYSTEM: Dict[str, str] = {
     "planet_ring": "orbit",
     "real_earth": "terrain_import",
     "earth_coast": "render",
+    # Whether a region map holds Earth's measured coast.
+    "earth_region_ground": "terrain_import",
+    # The measured climate, with the author's warming and seasons laid on it.
+    "observed_earth": "climate",
     # The Shaded atlas look (FK-2).
     "shaded_atlas": "render",
     "data_sheets": "render",
@@ -224,6 +228,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "climate_strip": "climate",
     # A tidally locked world's standing circulation, read by the climate.
     "locked_climate": "climate",
+    "author_seasons": "climate",
     "climate_zones": "climate",
     # The climate solved again on a saved world's kept terrain.
     "climate_rebuild": "climate",
