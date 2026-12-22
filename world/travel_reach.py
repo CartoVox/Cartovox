@@ -41,7 +41,7 @@ from .ui_text import Text, say
 BANDS = (1, 3, 7, 14, 30)
 
 #: Band fills, nearest first: warm to cool, readable on the relief.
-BAND_COLOURS = ((122, 38, 32), (196, 92, 44), (231, 165, 70), (126, 160, 112), (70, 112, 150))
+BAND_COLOURS = ((122, 38, 32), (196, 92, 44), (231, 165, 70), (126, 160, 112), (70, 112, 150), (112, 84, 134))
 
 #: The news carriers: the mode each moves at, how much slower than the
 #: mode's own pace it spreads, and whether it takes ship from a port.
