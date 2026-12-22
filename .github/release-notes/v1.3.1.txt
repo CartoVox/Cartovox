@@ -83,8 +83,12 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Import: choose land, towns, rivers and borders as separate files and they become one map. Shapefiles build worlds too, and bring their names, towns and roads.
 - Import: GeoJSON and Azgaar maps bring up to 600 towns, 400 roads, 240 rivers and 40 realms, and the review counts anything left out. A whole Azgaar map's lore fits in one import.
 - Import: project files from other map makers now tell you what to export.
+- Sculpt: Move island shows and grips every island of a chain, and tells you when an island belongs to one.
 
 ## Fixes
+- Sculpt: the edits list and buttons stay readable in narrow panels and with larger text.
+- Lexicon: nothing shows above the pinned search while you scroll, and the root details stay clear of it.
+- World map: the "Magnified" card is only as tall as its text and no longer covers the Planet button, and the sharpening note is visible in small windows.
 - Import: heightmaps with a white or transparent sea, and height files with a blank or zero sea, come in with the right coast and heights.
 - Import: coloured ground maps and political maps keep their colours and coast, lakes in a GeoJSON file stay lakes, and towns that sit close together are all kept.
 - Regions made from your map keep its full detail and 16-bit heights, and come back as regions from a saved recipe.
