@@ -327,8 +327,11 @@ def settlement_rows(ground: Ground, placement: Placement, height: np.ndarray) ->
     for place in ground.places:
         if place.get("class") not in SETTLEMENT_CLASSES:
             continue
-        x, y = placement.to_pixels(place["col"], place["row"])
-        x, y = float(x), float(y)
+        # The sheet ends at the middle of its outer cells; a town in the
+        # outer half of one stands on the sheet's edge.
+        col, row = (min(max(at, 0.0), n - 1.0) if -0.5 <= at <= n - 0.5 else at
+                    for at, n in ((place["col"], placement.width), (place["row"], placement.height)))
+        x, y = (round(float(at), 6) for at in placement.to_pixels(col, row))
         if not (0.0 <= x <= size - 1 and 0.0 <= y <= size - 1):
             continue
         rows.append({
@@ -617,9 +620,17 @@ def world_ground(world_dir: str) -> Ground:
         rows, cols = np.divmod(path, w)
         flow = (np.asarray(discharge, dtype=float).reshape(-1)[path]
                 if discharge is not None else np.zeros(path.size))
-        rivers.append({"id": f"R{index}", "name": river_names.get(f"R{index}"),
-                       "cols": cols.tolist(), "rows": rows.tolist(),
-                       "discharge": flow.tolist(), "discharge_m3s": float(flow.max())})
+        # A river over the date line leaves the sheet at one edge and comes
+        # back at the other: one spline for each part, not one that runs the
+        # whole way across the world to join them.
+        breaks = np.flatnonzero(np.abs(np.diff(cols)) > w / 2) + 1
+        for part, run in enumerate(np.split(np.arange(path.size), breaks), 1):
+            if run.size < 2:
+                continue
+            rivers.append({"id": f"R{index}" + (f"-{part}" if part > 1 else ""),
+                           "name": river_names.get(f"R{index}"),
+                           "cols": cols[run].tolist(), "rows": rows[run].tolist(),
+                           "discharge": flow[run].tolist(), "discharge_m3s": float(flow.max())})
 
     def at(row):
         return (float(row.get("site_col", row["col"])), float(row.get("site_row", row["row"])))
