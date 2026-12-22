@@ -911,6 +911,10 @@ def geojson_field(data: bytes, width=1024, height=512):
     return geojson_land(data, width, height)[0]
 
 
+#: How many crossings of an outline ring_cells counts at once.
+RING_CROSSINGS_AT_ONCE = 2_000_000
+
+
 def ring_cells(ring, bounds):
     """The cells of ``bounds`` (x0, y0, x1, y1, inclusive) whose centres lie
     inside a closed ring given in cell coordinates, by the even-odd rule.
@@ -930,13 +934,24 @@ def ring_cells(ring, bounds):
     first = np.clip(np.floor(np.minimum(ay, by)).astype(np.int64) + 1, y0, y1 + 1)
     last = np.clip(np.floor(np.maximum(ay, by)).astype(np.int64), y0 - 1, y1)
     spans = np.maximum(0, last - first + 1)
-    edge = np.repeat(np.arange(len(spans)), spans)
-    row = np.arange(len(edge)) - np.repeat(np.cumsum(spans) - spans, spans) + first[edge]
-    at = ax[edge] + (row - ay[edge]) * (bx[edge] - ax[edge]) / (by[edge] - ay[edge])
-    # A cell is inside when an odd number of crossings lie at or right of it.
-    column = np.clip(np.floor(at).astype(np.int64), x0 - 1, x1) - x0 + 1
-    crossings = np.bincount((row - y0) * (columns + 1) + column,
-                            minlength=rows * (columns + 1)).reshape(rows, columns + 1)
+    # In batches: a jagged outline crosses every row at every vertex, and all
+    # of its crossings at once would not fit in memory.
+    crossings = np.zeros(rows * (columns + 1), dtype=np.int64)
+    before = np.concatenate([[0], np.cumsum(spans)])
+    start = 0
+    while start < len(spans):
+        stop = max(start + 1, int(np.searchsorted(
+            before, before[start] + RING_CROSSINGS_AT_ONCE, side='right')) - 1)
+        counts = spans[start:stop]
+        edge = start + np.repeat(np.arange(len(counts)), counts)
+        row = np.arange(len(edge)) - (before[edge] - before[start]) + first[edge]
+        at = ax[edge] + (row - ay[edge]) * (bx[edge] - ax[edge]) / (by[edge] - ay[edge])
+        # A cell is inside when an odd number of crossings lie at or right of it.
+        column = np.clip(np.floor(at).astype(np.int64), x0 - 1, x1) - x0 + 1
+        crossings += np.bincount((row - y0) * (columns + 1) + column,
+                                 minlength=len(crossings))
+        start = stop
+    crossings = crossings.reshape(rows, columns + 1)
     return (np.cumsum(crossings[:, ::-1], axis=1)[:, ::-1][:, 1:] & 1).astype(bool)
 
 

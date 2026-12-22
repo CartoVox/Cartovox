@@ -89,3 +89,24 @@ def test_an_ordinary_world_is_inside_the_limits():
     assert len(dr.normalise_realms(raw["realms"])) == 32
     assert not any(dr.left_out(raw, {"cities": dr.normalise_cities(raw["cities"]),
                                      "realms": dr.normalise_realms(raw["realms"])}).values())
+
+
+def test_an_outline_is_filled_the_same_in_small_batches(monkeypatch):
+    """A jagged outline's crossings are counted in batches, to bound memory."""
+    import numpy as np
+    from matplotlib.path import Path as PolygonPath
+    from world import terrain_interchange
+
+    rng = np.random.default_rng(7)
+    angle = np.sort(rng.uniform(0, 2 * np.pi, 400))
+    reach = rng.uniform(8, 48, 400)
+    ring = np.column_stack([60 + reach * np.cos(angle), 50 + reach * np.sin(angle)])
+    ring = np.vstack([ring, ring[:1]])
+    bounds = (0, 0, 119, 99)
+    whole = terrain_interchange.ring_cells(ring, bounds)
+    y, x = np.mgrid[0:100, 0:120]
+    expected = PolygonPath(ring).contains_points(
+        np.column_stack([x.ravel(), y.ravel()])).reshape(whole.shape)
+    assert np.array_equal(whole, expected)
+    monkeypatch.setattr(terrain_interchange, "RING_CROSSINGS_AT_ONCE", 37)
+    assert np.array_equal(terrain_interchange.ring_cells(ring, bounds), whole)
