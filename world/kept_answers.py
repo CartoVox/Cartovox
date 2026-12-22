@@ -31,6 +31,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -45,6 +46,9 @@ VERSION = 2
 #: Written by reads (the Library's search names), never read by a kept
 #: answer's reader.
 UNSTAMPED_FILES = frozenset({"sky_names.json"})
+
+#: ``01_relief@2x.png`` and its record, drawn from the saved fields by a read.
+DENSITY_FILE = re.compile(r"@\d+x\.[a-z]+(\.cache\.json)?$")
 
 #: How often a finished build's warm-up tries, and how long it lets the
 #: job's last writes settle between tries.
@@ -171,6 +175,11 @@ def _tree(path: str, top: bool, rows: list) -> None:
     # The viewer's warped copies of saved sheets (world/presentation.py
     # ``projected_cache_path``): written by the reads that open a world.
     warps = os.path.basename(os.path.dirname(path)) == "projections"
+    # The sheets drawn for a screen's density (world/upsample.py
+    # ``ScaledSource``, world/sheet_density.py):
+    # drawn by the first open, they were a change to the world, so the map
+    # catalogue built beside them was thrown away and built again next time.
+    densities = os.path.basename(path) == "projection_sources"
     for entry in entries:
         name = entry.name
         # Hidden names are caches and work in progress at any depth: a
@@ -180,6 +189,8 @@ def _tree(path: str, top: bool, rows: list) -> None:
         if name.startswith(".") or (top and name in UNSTAMPED_FILES):
             continue
         if warps and name.startswith("presentation"):
+            continue
+        if densities and DENSITY_FILE.search(name):
             continue
         try:
             # Files only: a folder a read makes for its own output (a

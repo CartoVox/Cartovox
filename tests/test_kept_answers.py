@@ -85,12 +85,19 @@ def test_caches_and_projection_warps_written_by_reads_do_not(tmp_path):
     warps = world / "projections" / "equal-earth" / "presentation-v3"
     warps.mkdir(parents=True)
     (warps / "01_relief.png").write_bytes(b"warp")
+    (world / "projection_sources").mkdir()
+    for name in ("01_relief@1x.png", "01_relief@2x.png.cache.json", "02_biomes--canopy@2x.png"):
+        (world / "projection_sources" / name).write_bytes(b"drawn")
     kept_answers.kept(str(world), "maps", build)
     assert len(calls) == 1
-    # A projection sheet an author made is a map of the world.
+    # A projection sheet an author made is a map of the world, and so is the
+    # build's own clean sheet.
     (world / "projections" / "equal-earth" / "world.png").write_bytes(b"sheet")
     kept_answers.kept(str(world), "maps", build)
     assert len(calls) == 2
+    (world / "projection_sources" / "01_relief.png").write_bytes(b"sheet")
+    kept_answers.kept(str(world), "maps", build)
+    assert len(calls) == 3
 
 
 def test_new_code_and_another_request_are_other_answers(tmp_path, monkeypatch):

@@ -157,9 +157,11 @@ def post_search(body: Body, _params: Mapping[str, str],
 
 
 #: How long the server is quiet before a process's first search pace is
-#: timed, and the longest it waits for that.
+#: timed, and the longest it waits for that. A small laptop takes 10 to 20 s
+#: to open a world the first time: at 8 s the cards were drawn in the middle
+#: of it, two seconds of processor time its map was waiting for.
 PACE_QUIET_SECONDS = 0.3
-PACE_QUIET_LIMIT_SECONDS = 8.0
+PACE_QUIET_LIMIT_SECONDS = 45.0
 
 
 def post_search_pace(_body: Body, _params: Mapping[str, str],
