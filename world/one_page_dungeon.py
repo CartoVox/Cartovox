@@ -23,6 +23,7 @@ import io
 import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .glyph_fallback import font_length
 from .print_text import PAPERS
 
 MARGIN_IN = 0.42
@@ -65,7 +66,7 @@ class _Measure:
         key = (face, size)
         if key not in self.fonts:
             self.fonts[key] = ImageFont.truetype(self.paths[face], int(round(size * 10)))
-        return self.fonts[key].getlength(text) / 10.0
+        return font_length(text, self.fonts[key]) / 10.0
 
 
 def _wrap(text: str, first: float, rest: float, size: float, face: str, measure: _Measure) -> List[str]:
@@ -79,8 +80,13 @@ def _wrap(text: str, first: float, rest: float, size: float, face: str, measure:
             current = trial
             continue
         lines.append(current)
-        current = word
         width = rest
+        while len(word) > 1 and measure(word, size, face) > width:
+            # Chinese and Japanese have no spaces to break at.
+            cut = max(1, next((n for n in range(1, len(word)) if measure(word[:n + 1], size, face) > width), 1))
+            lines.append(word[:cut])
+            word = word[cut:]
+        current = word
     if current:
         lines.append(current)
     return lines

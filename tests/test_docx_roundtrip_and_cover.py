@@ -175,3 +175,22 @@ def test_every_built_in_cover_font_is_a_file_the_app_ships():
         ImageFont.truetype(str(path), 24)
         assert cover_builder._resolve_font_path(key) == str(path) or \
             os.path.samefile(cover_builder._resolve_font_path(key), path)
+
+
+def test_the_whole_title_and_blurb_stand_on_the_cover_in_any_script(tmp_path, monkeypatch):
+    from world.glyph_fallback import font_covers, font_runs
+    from world.manuscript import cover_builder
+    drawn = []
+    real = cover_builder.draw_text
+
+    def spy(draw, xy, text, font, fill, **kwargs):
+        drawn.append(text)
+        assert all(font_covers(face, ch) for ch, face in font_runs(text, font)), text
+        return real(draw, xy, text, font, fill, **kwargs)
+
+    monkeypatch.setattr(cover_builder, "draw_text", spy)
+    title = "Летопись о чрезвычайно далёких королевствах северного моря и обо всём, что случилось потом"
+    blurb = "Слово за словом. " * 110
+    cover_builder.render_cover_pdf(str(tmp_path), {"title": title, "author": "Łukasz Żółć", "blurb": blurb}, dpi=72)
+    said = " ".join(drawn)
+    assert title in said and "Łukasz Żółć" in said and blurb.strip() in said

@@ -62,3 +62,28 @@ def test_a_face_whose_terms_forbid_embedding_is_left_out(monkeypatch, tmp_path):
     font["OS/2"].fsType = 0x0002
     font.save(tmp_path / "held.ttf")
     assert glyph_fallback._may_embed(source) and not glyph_fallback._may_embed(str(tmp_path / "held.ttf"))
+
+
+def test_letters_of_two_faces_stand_on_one_baseline():
+    from PIL import Image, ImageDraw
+    from world.glyph_fallback import draw_text, text_bbox
+    face = glyph_fallback.ImageFont.truetype("web/vendor/fonts/Cinzel-Variable.ttf", 60)
+    assert glyph_fallback.fallback_fonts(face) and not glyph_fallback.font_covers(face, "Н")
+    foot = {}
+    for text in ("НHН", "Н"):
+        image = Image.new("L", (400, 200))
+        draw = ImageDraw.Draw(image)
+        draw_text(draw, (20, 40), text, face, 255)
+        foot[text] = image.crop((0, 0, 60, 200)).getbbox()[3], image.getbbox()[3]
+        left, top, right, bottom = text_bbox(draw, (20, 40), text, face)
+        ink = image.getbbox()
+        assert left <= ink[0] + 1 and top <= ink[1] + 1 and right >= ink[2] - 1 and bottom >= ink[3] - 1
+    assert abs(foot["НHН"][0] - foot["НHН"][1]) <= 1
+
+
+def test_a_line_is_measured_and_broken_in_the_faces_that_draw_it():
+    from world.glyph_fallback import font_length, wrap_text
+    face = glyph_fallback.ImageFont.truetype("web/vendor/fonts/Cinzel-Variable.ttf", 40)
+    lines = wrap_text("Северная империя " + "ж" * 40, face, 300)
+    assert all(font_length(line, face) <= 300 for line in lines)
+    assert "".join(lines).replace(" ", "") == "Севернаяимперия" + "ж" * 40

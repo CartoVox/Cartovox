@@ -229,10 +229,23 @@ def run_width(draw, runs: Sequence[tuple[str, object]]) -> float:
     return float(sum(draw.textlength(group, font=face) for group, face in _groups(runs)))
 
 
+def _on_baseline(groups, font, y: float, vertical: str) -> tuple[float, str]:
+    """Where a line of several faces stands so that they share ``font``'s
+    baseline: each face hung from its own top would sit at its own height."""
+    if len(groups) < 2 or font is None or vertical not in "amd":
+        return y, vertical
+    try:
+        ascent, descent = font.getmetrics()
+    except Exception:
+        return y, vertical
+    return y + {"a": ascent, "m": (ascent - descent) / 2.0, "d": -descent}[vertical], "s"
+
+
 def draw_runs(draw, xy, runs: Sequence[tuple[str, object]], fill, *,
-              anchor: str = "la", **kwargs) -> None:
+              anchor: str = "la", font=None, **kwargs) -> None:
     """Draw runs at one line. A single face draws the old whole string, so
-    kerning is untouched; mixed runs are set left to right in their faces."""
+    kerning is untouched; mixed runs are set left to right in their faces, on
+    the baseline of ``font`` (the face that was asked for)."""
     groups = _groups(runs)
     width = run_width(draw, runs)
     x, y = xy
@@ -240,12 +253,42 @@ def draw_runs(draw, xy, runs: Sequence[tuple[str, object]], fill, *,
         x -= width / 2.0
     elif anchor.startswith("r"):
         x -= width
-    vertical = anchor[1:] or "a"
+    y, vertical = _on_baseline(groups, font, y, anchor[1:] or "a")
     for group, face in groups:
         if group:
             draw.text((x, y), group, font=face, fill=fill,
                       anchor="l" + vertical, **kwargs)
         x += draw.textlength(group, font=face)
+
+
+def font_length(text: str, font) -> float:
+    """``font.getlength`` with every letter measured in the face that draws it."""
+    return float(sum(face.getlength(group) for group, face in _groups(font_runs(text, font))))
+
+
+def wrap_text(text: str, font, width: float) -> list[str]:
+    """``text`` in lines no wider than ``width``: between words, and inside a
+    word only where one is wider than a line (Chinese and Japanese have no
+    spaces to break at)."""
+    lines: list[str] = []
+    current = ""
+    for word in str(text).split():
+        trial = f"{current} {word}" if current else word
+        if font_length(trial, font) <= width:
+            current = trial
+            continue
+        if current:
+            lines.append(current)
+        while len(word) > 1 and font_length(word, font) > width:
+            cut = 1
+            while cut < len(word) and font_length(word[:cut + 1], font) <= width:
+                cut += 1
+            lines.append(word[:cut])
+            word = word[cut:]
+        current = word
+    if current:
+        lines.append(current)
+    return lines
 
 
 def text_length(draw, text: str, font, extra: Iterable = ()) -> float:
@@ -262,7 +305,7 @@ def text_bbox(draw, xy, text: str, font, *, anchor: str = "la",
         x -= width / 2.0
     elif anchor.startswith("r"):
         x -= width
-    vertical = anchor[1:] or "a"
+    y, vertical = _on_baseline(groups, font, y, anchor[1:] or "a")
     boxes = []
     for group, face in groups:
         if group:
@@ -277,7 +320,7 @@ def text_bbox(draw, xy, text: str, font, *, anchor: str = "la",
 
 def draw_text(draw, xy, text: str, font, fill, *, anchor: str = "la",
               extra: Iterable = (), **kwargs) -> None:
-    draw_runs(draw, xy, font_runs(text, font, extra), fill, anchor=anchor, **kwargs)
+    draw_runs(draw, xy, font_runs(text, font, extra), fill, anchor=anchor, font=font, **kwargs)
 
 
 def path_covers(path: str, ch: str) -> bool:

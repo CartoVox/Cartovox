@@ -32,6 +32,7 @@ import zipfile
 from types import SimpleNamespace
 from typing import Any
 
+from ..glyph_fallback import draw_text, font_length, wrap_text
 from .base import DOCX_FIGURE_MAX_PX, SCENE_BREAK_MARKS
 from .book_language import book_language, chapter_heading, chapter_numbers, words
 from .export import _art_html, _chapter_html, _matter, _matter_html, _part_html, _part_line
@@ -222,18 +223,6 @@ def _jpeg(picture: Any, limit: int) -> bytes:
                                  Image.Resampling.LANCZOS)
 
 
-def _cover_lines(draw: Any, text: str, font: Any, width: int) -> list[str]:
-    """``text`` broken into lines no wider than ``width``."""
-    lines: list[str] = []
-    for word in text.split():
-        trial = f"{lines[-1]} {word}" if lines else word
-        if lines and draw.textlength(trial, font=font) <= width:
-            lines[-1] = trial
-        else:
-            lines.append(word)
-    return lines
-
-
 def cover_picture(style: dict[str, Any], world_dir: str, title: str, kindle: bool) -> tuple[bytes, str] | None:
     """The e-book's cover as (bytes, extension), or None for a book without one.
 
@@ -304,17 +293,24 @@ def cover_picture(style: dict[str, Any], world_dir: str, title: str, kindle: boo
     heading_choice = style.get("heading_font")
     title_font_name = heading_choice if author_fonts.is_author_font(heading_choice) else COVER_FACES.get(heading_choice, COVER_FACES["display"])
     title_face = face(title_font_name, size)
-    lines = _cover_lines(draw, title, title_face, measure)
-    while size > 48 and (len(lines) > 4 or any(draw.textlength(line, font=title_face) > measure for line in lines)):
+    lines = wrap_text(title, title_face, measure)
+
+    def too_big() -> bool:
+        # A long word is made smaller rather than broken; writing without
+        # spaces (Chinese, Japanese) breaks where the line is full.
+        return len(lines) > 4 or any(word.isascii() and font_length(word, title_face) > measure for word in title.split())
+
+    while size > 48 and too_big():
         size = round(size * 0.9)
         title_face = face(title_font_name, size)
-        lines = _cover_lines(draw, title, title_face, measure)
+        lines = wrap_text(title, title_face, measure)
     block = [(line, title_face, round(size * 1.15)) for line in lines]
     small = face("Newsreader-Variable.ttf", max(40, size // 2))
     if style.get("subtitle"):
-        block += [(line, small, round(small.size * 1.3)) for line in _cover_lines(draw, style["subtitle"], small, measure)]
+        block += [(line, small, round(small.size * 1.3)) for line in wrap_text(style["subtitle"], small, measure)]
     if style.get("author"):
-        block += [("", small, round(small.size * 0.8)), (style["author"], small, round(small.size * 1.3))]
+        block += [("", small, round(small.size * 0.8))]
+        block += [(line, small, round(small.size * 1.3)) for line in wrap_text(style["author"], small, measure)]
     total = sum(step for _line, _font, step in block)
     top = {"top": round(height * 0.1), "bottom": round(height * 0.9) - total}.get(
         style.get("cover_position", "center"), (height - total) // 2)
@@ -322,9 +318,9 @@ def cover_picture(style: dict[str, Any], world_dir: str, title: str, kindle: boo
     colour = style.get("cover_color") or "#fff7e6"
     for line, font, step in block:
         if line:
-            length = draw.textlength(line, font=font)
+            length = font_length(line, font)
             left = {"left": margin, "right": width - margin - length}.get(align, (width - length) / 2)
-            draw.text((left, top), line, font=font, fill=colour)
+            draw_text(draw, (left, top), line, font, colour)
         top += step
     return _jpeg(canvas, KINDLE_IMAGE_BYTES), "jpg"
 

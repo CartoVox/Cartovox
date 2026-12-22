@@ -15,6 +15,8 @@ import os
 import re
 from typing import List, Optional, Sequence, Tuple
 
+from .glyph_fallback import font_length
+
 #: Page sizes in inches, portrait.
 PAPERS = {"a4": (8.27, 11.69), "letter": (8.5, 11.0)}
 MARGIN_IN = 0.7
@@ -105,7 +107,7 @@ def layout(text: str, paper: str = "a4", scale: float = 1.0) -> List[List[Tuple[
             # Measured at ten times the size for sub-point precision.
             fonts[key] = ImageFont.truetype(_font_path(bold), int(round(size * 10)))
         font = fonts[key]
-        return lambda value: font.getlength(value) / 10.0
+        return lambda value: font_length(value, font) / 10.0
 
     pages: List[List[Tuple[float, float, str, float, bool]]] = [[]]
     y = MARGIN_IN

@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from xml.sax.saxutils import escape
 
 from . import story_canvas
+from .glyph_fallback import draw_text, font_length, wrap_text
 from .ui_text import Text
 
 FORMATS = {"png": "image/png", "svg": "image/svg+xml", "pdf": "application/pdf",
@@ -109,16 +110,18 @@ def _paint_body(draw, layout, card, x, y, width, bottom, scale, ink):
                 if word.isspace():
                     pending_space = True
                     continue
-                space = face.getlength(" ") if pending_space and cursor > x else 0
-                if cursor > x and cursor + space + face.getlength(word) > x + width:
-                    y += step
-                    cursor, space = x, 0
-                if y + step > bottom:
-                    return
-                shown = _ellipsis(word, face, width)
-                draw.text((cursor + space, y), shown, font=face, fill=ink)
-                cursor += space + face.getlength(shown)
-                pending_space = False
+                # A word wider than the card (any Chinese or Japanese
+                # sentence) breaks inside, as it does on the canvas.
+                for piece in wrap_text(word, face, width):
+                    space = font_length(" ", face) if pending_space and cursor > x else 0
+                    if cursor > x and cursor + space + font_length(piece, face) > x + width:
+                        y += step
+                        cursor, space = x, 0
+                    if y + step > bottom:
+                        return
+                    draw_text(draw, (cursor + space, y), piece, face, ink)
+                    cursor += space + font_length(piece, face)
+                    pending_space = False
         y += step
 
 
@@ -127,31 +130,23 @@ def _wrap(lines: Sequence[str], font, width: float, limit: int) -> List[str]:
     the last one ends in an ellipsis when there was more."""
     out: List[str] = []
     for line in lines:
-        current = ""
-        for word in line.split(" "):
-            trial = f"{current} {word}" if current else word
-            if not current or font.getlength(trial) <= width:
-                current = trial
-                continue
-            out.append(current)
-            current = word
-        out.append(_ellipsis(current, font, width))
+        out.extend(wrap_text(line, font, width) or [""])
         if len(out) > limit:
             break
     if len(out) > limit:
         out = out[:limit]
         if out:
             last = out[-1]
-            while last and font.getlength(last + "…") > width:
+            while last and font_length(last + "…", font) > width:
                 last = last[:-1]
             out[-1] = last + "…"
     return out
 
 
 def _ellipsis(text: str, font, width: float) -> str:
-    if font.getlength(text) <= width:
+    if font_length(text, font) <= width:
         return text
-    while text and font.getlength(text + "…") > width:
+    while text and font_length(text + "…", font) > width:
         text = text[:-1]
     return text + "…"
 
@@ -365,9 +360,9 @@ def raster(layout: _Layout, scale: Optional[float] = None):
             font = _font(round(9 * scale), True)
             label = layout.say(Text("GM only"))
             x1, y0 = rect[2], rect[1]
-            w = font.getlength(label) + 8 * scale
+            w = font_length(label, font) + 8 * scale
             draw.rectangle((x1 - w - 4 * scale, y0 + 4 * scale, x1 - 4 * scale, y0 + 18 * scale), fill=STRING)
-            draw.text((x1 - w, y0 + 5 * scale), label, font=font, fill=INK_LIGHT)
+            draw_text(draw, (x1 - w, y0 + 5 * scale), label, font, INK_LIGHT)
 
     for frame in layout.frames():
         rect = box(frame)
@@ -377,8 +372,8 @@ def raster(layout: _Layout, scale: Optional[float] = None):
         title, _ = layout.heading(frame)
         if title:
             font = _font(round(TITLE_PT * 1.2 * scale), True)
-            draw.text((rect[0] + PAD * scale, rect[1] + PAD * scale),
-                      _ellipsis(title, font, (frame["w"] - 2 * PAD) * scale), font=font, fill=INK)
+            draw_text(draw, (rect[0] + PAD * scale, rect[1] + PAD * scale),
+                      _ellipsis(title, font, (frame["w"] - 2 * PAD) * scale), font, INK)
         if frame.get("hidden"):
             dashed(rect, STRING, max(1, int(2 * scale)))
             gm_tag(rect)
@@ -403,23 +398,23 @@ def raster(layout: _Layout, scale: Optional[float] = None):
                 canvas.paste(picture, (area[0], area[1]))
             else:
                 font = _font(round(BODY_PT * scale))
-                draw.text((rect[0] + PAD * scale, y), _ellipsis(layout.say(Text("This picture is no longer in the world")),
-                                                                font, inner), font=font, fill=INK_SOFT)
+                draw_text(draw, (rect[0] + PAD * scale, y), _ellipsis(layout.say(Text("This picture is no longer in the world")),
+                                                                font, inner), font, INK_SOFT)
             if caption:
                 font = _font(round(BODY_PT * scale), True)
-                draw.text((rect[0] + PAD * scale, rect[3] - caption_h + 2 * scale),
-                          _ellipsis(caption, font, inner), font=font, fill=INK)
+                draw_text(draw, (rect[0] + PAD * scale, rect[3] - caption_h + 2 * scale),
+                          _ellipsis(caption, font, inner), font, INK)
         else:
             if card["type"] == "entity" and card.get("ref") and (layout.refs.get(card["ref"]) or {}).get("arms"):
                 y = _paste_arms(canvas, layout, card, rect, scale, y)
             if kind_line:
                 font = _font(round(KIND_PT * scale), True)
-                draw.text((rect[0] + PAD * scale, y), _ellipsis(kind_line.upper(), font, inner), font=font,
-                          fill=INK_SOFT if ink == INK else ink)
+                draw_text(draw, (rect[0] + PAD * scale, y), _ellipsis(kind_line.upper(), font, inner), font,
+                          INK_SOFT if ink == INK else ink)
                 y += (KIND_PT + 6) * scale
             if title:
                 font = _font(round(TITLE_PT * scale), True)
-                draw.text((rect[0] + PAD * scale, y), _ellipsis(title, font, inner), font=font, fill=ink)
+                draw_text(draw, (rect[0] + PAD * scale, y), _ellipsis(title, font, inner), font, ink)
                 y += (TITLE_PT + 8) * scale
             _paint_body(draw, layout, card, rect[0] + PAD * scale, y, inner, rect[3] - PAD * scale, scale, ink)
         if card.get("hidden"):
@@ -442,10 +437,10 @@ def raster(layout: _Layout, scale: Optional[float] = None):
             font = _font(round(11 * scale), True)
             mx, my = at(*_middle(p0, control, p1))
             text = _ellipsis(label, font, 260 * scale)
-            w = font.getlength(text)
+            w = font_length(text, font)
             draw.rounded_rectangle((mx - w / 2 - 6 * scale, my - 9 * scale, mx + w / 2 + 6 * scale, my + 9 * scale),
                                    radius=4 * scale, fill=CARD, outline=STRING, width=max(1, int(scale)))
-            draw.text((mx - w / 2, my - 7 * scale), text, font=font, fill=STRING)
+            draw_text(draw, (mx - w / 2, my - 7 * scale), text, font, STRING)
     return canvas
 
 
@@ -513,7 +508,7 @@ def svg(layout: _Layout) -> bytes:
                 f'fill="none" stroke="{STRING}" stroke-width="2" stroke-dasharray="10 8"/>')
         if layout.gm:
             label = layout.say(Text("GM only"))
-            w = kind_font.getlength(label) * 0.9 + 8
+            w = font_length(label, kind_font) * 0.9 + 8
             mark += (f'<rect x="{x1 - w - 4:.1f}" y="{card["y"] + 4:.1f}" width="{w:.1f}" height="14" fill="{STRING}"/>'
                      + text(x1 - w, card["y"] + 15, label, kind_font, 9, INK_LIGHT, True))
         return mark
@@ -586,7 +581,7 @@ def svg(layout: _Layout) -> bytes:
             mx, my = _middle(p0, control, p1)
             font = _font(11, True)
             value = _ellipsis(label, font, 260)
-            w = font.getlength(value)
+            w = font_length(value, font)
             parts.append(f'<rect x="{mx - w / 2 - 6:.1f}" y="{my - 9:.1f}" width="{w + 12:.1f}" height="18" rx="4" '
                          f'fill="{CARD}" stroke="{STRING}"/>' + text(mx - w / 2, my + 4, value, font, 11, STRING, True))
     parts.append("</svg>")
