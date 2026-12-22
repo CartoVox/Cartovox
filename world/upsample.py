@@ -2820,13 +2820,23 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
     outflow_fields = (fields.get("water"), fields.get("channel_receiver"),
                       fields.get("land"), fields.get("drainage"))
     key = _course_key(rebuilt, width, height, settings)
-    drawn = _held_courses(key)
-    if drawn is None:
-        drawn = _kept_courses(world_dir, key, len(rebuilt))
-    if drawn is None:
-        _draw_saved_courses(rebuilt, width, height, settings)
-        drawn = _hold_courses(key, rebuilt)
-        _keep_courses(world_dir, key, drawn)
+    # An opening map asks for them from two threads at once, its ground's
+    # and its picture's: the second waits for the first's rather than drawing
+    # the same rivers beside it (12 s of one core each on a Quick world).
+    with _COURSES_LOCK:
+        drawing = _COURSES_DRAWING.setdefault(key, threading.Lock())
+    try:
+        with drawing:
+            drawn = _held_courses(key)
+            if drawn is None:
+                drawn = _kept_courses(world_dir, key, len(rebuilt))
+            if drawn is None:
+                _draw_saved_courses(rebuilt, width, height, settings)
+                drawn = _hold_courses(key, rebuilt)
+                _keep_courses(world_dir, key, drawn)
+    finally:
+        with _COURSES_LOCK:
+            _COURSES_DRAWING.pop(key, None)
     del fields, settings
     for reach, course in zip(rebuilt, drawn):
         if course is None:
@@ -2863,6 +2873,8 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
 #: The courses :func:`saved_river_reaches` drew last, by what they were drawn from.
 _COURSES: dict = {}
 _COURSES_LOCK = threading.Lock()
+#: One lock for each set of courses being drawn now.
+_COURSES_DRAWING: dict = {}
 #: The most course geometry held between calls, bytes.
 COURSES_HELD_BYTES = 256 * 1024 * 1024
 

@@ -625,6 +625,31 @@ class SavedWorldRenderTests(unittest.TestCase):
                 np.testing.assert_allclose(hydro.river_reaches[0]["geometry_xy"],
                                            np.asarray(baseline) * scale)
 
+    def test_readers_that_ask_together_draw_the_rivers_once(self):
+        """An opening map's ground and its picture ask for them side by side."""
+        from world import upsample
+
+        Path(self.world, "hydrology_graph.json").write_text(json.dumps({
+            "river_reaches": [{"id": 7, "stream_order": 3, "mean_discharge_m3s": 48.5,
+                               "start": {"row": 9, "column": 21},
+                               "end": {"row": 12, "column": 25}}]}), encoding="utf-8")
+        drawn, waiting = [], threading.Barrier(2)
+
+        def slowly(*args, real=upsample._draw_saved_courses):
+            drawn.append(1)
+            threading.Event().wait(0.3)
+            return real(*args)
+
+        def read(scale):
+            waiting.wait(5)
+            return upsample.load_scaled_world(self.world, scale)[4].river_reaches[0]["geometry_xy"]
+
+        with patch.object(upsample, "_draw_saved_courses", slowly), ThreadPoolExecutor(2) as pool:
+            one, three = pool.map(read, (1, 3))
+        self.assertEqual(len(drawn), 1)
+        np.testing.assert_allclose(np.asarray(one) * 3, three)
+        self.assertEqual(upsample._COURSES_DRAWING, {})
+
     def test_a_scaled_render_has_scaled_pixels_and_is_cached(self):
         from world.upsample import render_scaled_source, scaled_source_etag
 
