@@ -373,3 +373,22 @@ def test_a_child_with_only_the_library_left_gives_way():
             'assert all(os.getpriority(os.PRIO_PROCESS, i) >= BACKGROUND_NICE for i in ids)\n'
             'stop.set()\n')
     subprocess.run([sys.executable, '-c', code], check=True, timeout=60)
+
+
+def test_the_simulation_is_let_go_once_its_checkpoint_is_written():
+    import weakref
+    from world.publication_work import _Once
+
+    class Simulation:
+        pass
+    sim, wrote = Simulation(), []
+    alive = weakref.ref(sim)
+
+    def write(root, held=sim):
+        wrote.append((root, held is not None))
+    once = _Once(write)
+    assert once
+    del sim, write
+    once('world')
+    once('world')
+    assert wrote == [('world', True)] and alive() is None

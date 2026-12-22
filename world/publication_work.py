@@ -122,6 +122,30 @@ class LocalChecks:
         return self.inputs is not None and self.inputs == _check_inputs(root)
 
 
+class _Once:
+    """A finished build's stage writer, let go once it has written.
+
+    It holds the whole simulation, which otherwise stayed in memory beside
+    the open map until the last handbook was written."""
+
+    def __init__(self, write):
+        self._write = write
+
+    def __call__(self, root):
+        write, self._write = self._write, None
+        if write is None:
+            return
+        try:
+            write(root)
+        finally:
+            del write
+            import gc
+            from .allocator import release_freed_blocks, trim_heap
+            gc.collect()
+            release_freed_blocks()
+            trim_heap()
+
+
 @dataclass
 class _Session:
     root: str
@@ -200,7 +224,7 @@ def open_map(directory, plan, checkpoint, cleanup=None, *, checked=None):
     with _lock:
         reserve = session.reporter.reserve_map if session.reporter else None
         session.build = publication.map_ready(directory, plan, reserve=reserve)
-        session.checkpoint = checkpoint
+        session.checkpoint = _Once(checkpoint) if checkpoint else None
         session.cleanup = cleanup
         session.checked = checked
         _reserved.add(session.build)
