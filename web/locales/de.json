@@ -43189,6 +43189,7 @@
     "{title} is {name} · {kind}": "{title} ist {name} · {kind}",
     "{title} isometric {width}px": "{title} isometrisch {width}px",
     "{title} moved {count} segments: {why}": "{title} rückte {count} Segmente vor: {why}",
+    "{title} now applies to {places}.": "{title} gilt jetzt für {places}.",
     "{title} prepared. {guidance} Nothing has been changed yet.": "{title}: vorbereitet. {guidance} Noch wurde nichts geändert.",
     "{title} property shown": "Angezeigte Eigenschaft: {title}",
     "{title} ready — click once to place it": "{title} bereit — klicke einmal, um es zu setzen",
