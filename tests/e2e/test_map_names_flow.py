@@ -68,6 +68,28 @@ def test_the_world_map_letters_its_seas_and_lands_and_the_switch_hides_them(atla
     page.wait_for_function(SHOWN, timeout=60_000)
 
 
+def test_a_world_drawn_from_new_ground_reads_its_names_again(atlas_page):
+    """A Quick build opens as a Sketch and is redrawn when it is finer. The
+    sheet changed under the Sketch's names, which stayed out at sea."""
+    page = atlas_page.page
+    _name_the_fixture(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    page.wait_for_function(SHOWN, timeout=60_000)
+    page.wait_for_function("/world_revision=/.test(document.getElementById('active-map-img').src)")
+    path = atlas_page.server.world_dir / "world_summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary["names"]["continents"] = {"L1": "Refinedmark", "L2": "Finerholm"}
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    # The refined world's catalogue, as the publication strip reads it.
+    page.evaluate("""() => {
+      const image = document.getElementById('active-map-img');
+      image.src = image.src.replace(/world_revision=[^&]+/, 'world_revision=refined');
+    }""")
+    page.wait_for_function("""() => /Refinedmark|Finerholm/i.test(
+      document.getElementById('map-name-layer').textContent)""", timeout=30_000)
+    assert "WESTMARK" not in page.locator("#map-name-layer").text_content().upper()
+
+
 def test_fit_keeps_existing_names_until_the_fit_band_is_ready(atlas_page):
     page = atlas_page.page
     _name_the_fixture(atlas_page.server.world_dir)

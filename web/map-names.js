@@ -342,6 +342,7 @@
     let regions = true;
     let worldOf = null;
     let revision = null;
+    let ground = '';
     let zooms = null;
     let layer = null;
     let svg = null;
@@ -826,6 +827,7 @@
 
     function reset() {
       worldOf = state.activeWorldId || null;
+      ground = groundShown();
       zoomsHeld.clear();
       nameReads.clear();
       revision = null;
@@ -836,8 +838,22 @@
       if (state.activeWorldId) schedule();
     }
 
+    /* Which save of the world the sheet on screen was drawn from. */
+    function groundShown() {
+      const source = node('active-map-img')?.getAttribute?.('src') || '';
+      return /[?&]world_revision=([^&]+)/.exec(source)?.[1] || '';
+    }
+
     function sync() {
       if (worldOf !== (state.activeWorldId || null)) { reset(); return; }
+      // The same world drawn again from new ground (a Sketch refined to
+      // Quick, a rebuild): names read for the old one sat out at sea.
+      const shown = groundShown();
+      if (shown && shown !== ground) {
+        const redrawn = Boolean(ground);
+        ground = shown;
+        if (redrawn) invalidateNames();
+      }
       updateControl();
       moved();
     }
