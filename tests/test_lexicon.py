@@ -788,3 +788,29 @@ def test_the_bisected_pick_from_a_long_bank_is_the_pick_the_scan_makes():
         finally:
             names._LARGE_BANK = held
         assert fast is scanned
+
+
+def test_a_tongue_of_the_authors_own_joins_a_built_world(world):
+    """Only the brief of a new world could take one: an author whose world
+    was built had no way to give it a language."""
+    from studio_routes.world_mutations import patch_lexicon
+
+    path = _copy(world, "own-tongue")
+    send = lambda body: patch_lexicon("w", str(path), {"action": "define", **body}, {})
+    described = {"name": "Ashkarin", "notes": "Arabic with a little Welsh", "samples": "kesh, varrun"}
+    shown = send({"preview": True, "tongue": described})
+    assert shown.status == 200 and len(shown.body["names"]) >= 6
+    assert all(row["id"] != "tongue:ashkarin" for row in lexicon.lexicon_view(str(path))["families"])
+
+    added = send({"tongue": described})
+    assert added.status == 200 and added.body["defined"] == {"family": "tongue:ashkarin", "label": "Ashkarin"}
+    row = next(row for row in added.body["lexicon"]["families"] if row["id"] == "tongue:ashkarin")
+    assert {"kesh", "varrun"} <= {root["key"] for root in row["roots"]}
+    assert "tongue:ashkarin" in {entry["id"] for entry in added.body["lexicon"]["rules"]["catalog"]}
+    # Words can be added to it at once.
+    word = patch_lexicon("w", str(path), {"action": "add", "family": "tongue:ashkarin",
+                                          "form": "morra", "meaning": "river crossing", "role": "stem"}, {})
+    assert word.status == 200, word.body
+
+    for refused in (described, {"name": "", "notes": "Welsh"}, {"name": "Vesh", "notes": "a harsh tongue"}):
+        assert send({"tongue": refused}).status == 400, refused

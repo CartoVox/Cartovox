@@ -432,7 +432,7 @@ def patch_lexicon(_world_id: str, world_dir: str, body: Body,
     names to leave as they are), through :func:`lock_names`. ``import``
     previews or applies a CSV, TSV or JSON word list to one tongue.
     ``shipped`` (with ``tongue``) adds a tongue CartoVox ships, such as
-    Enochian, to the world's tongues.
+    Enochian, to the world's tongues; ``define`` adds one of the author's own.
     """
     from world import lexicon
     body = body or {}
@@ -444,6 +444,11 @@ def patch_lexicon(_world_id: str, world_dir: str, body: Body,
             # with its whole dictionary (world/shipped_tongues.py).
             added = lexicon.add_shipped_tongue(world_dir, body.get("tongue"))
             return JsonResponse({"shipped": added, "lexicon": lexicon.lexicon_view(world_dir)})
+        if action == "define":
+            if body.get("preview"):
+                return JsonResponse({"names": lexicon.tongue_names(world_dir, body.get("tongue"))})
+            defined = lexicon.define_tongue(world_dir, body.get("tongue"))
+            return JsonResponse({"defined": defined, "lexicon": lexicon.lexicon_view(world_dir)})
         if action == "import":
             text = body.get("text")
             if not isinstance(text, str):
