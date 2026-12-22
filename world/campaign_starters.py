@@ -75,7 +75,11 @@ class _World:
         from .living_world import _km, facts
         self.dir = world_dir
         self.facts = facts(world_dir)
-        self.lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+        lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+        # A region world's campaign begins in its region, among what the
+        # region holds of the planet's lore (world/region_worlds.py).
+        from .region_worlds import scoped_lore
+        self.lore = scoped_lore(world_dir, lore) if self.facts.region else lore
         self.km = lambda a, b: float(_km(a["lat"], a["lon"], [b["lat"]], [b["lon"]], self.facts.radius_km)[0])
         self.places = sorted(self.facts.places, key=lambda row: (TIER_ORDER.get(row.get("tier"), 3), str(row["id"])))
         self.realm_by_name = {str(row.get("name")): row for row in self.lore.get("realms") or []
@@ -117,7 +121,8 @@ class _World:
         realm_id = self.facts.realm_of.get(place["id"])
         row = next((row for row in self.lore.get("realms") or [] if isinstance(row, Mapping)
                     and str(row.get("id")) == realm_id), None)
-        return row or self.realm_by_name.get(str(place.get("realm") or ""))
+        return (row or self.realm_by_name.get(str(place.get("realm") or ""))
+                or ({"id": "", "name": place["realm"]} if self.facts.region and place.get("realm") else None))
 
     def biome(self, place: Mapping[str, Any]) -> str:
         """The biome the town stands in, from the saved grid."""
@@ -402,6 +407,9 @@ def _destination(world: _World, starter: Mapping[str, Any], start: Mapping[str, 
     if starter["id"] == "voyage":
         ports = [row for row in world.places if row.get("port") and row is not start]
         theirs = [row for row in ports if world.facts.realm_of.get(row["id"]) != world.facts.realm_of.get(start["id"])]
+        if world.facts.region:
+            # A region's harbours lie close together: a voyage goes some way.
+            ports = theirs = [row for row in ports if world.km(start, row) >= 100.0] or ports
         return world.nearest(start, theirs or ports)
     return None
 
@@ -459,11 +467,11 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
     day = _season_day(world, starter["season"], float(start["lat"]))
     date = _local_date(world, start, day)
     realm_key = world.facts.realm_key(str((realm or {}).get("id") or "")) if realm else ""
-    links = [{"kind": "place", "id": f"cities:{start['id']}", "label": start["name"]}]
+    links = _hook_link(start)
     if realm_key:
         links.append({"kind": "realm", "id": realm_key, "label": realm_name})
     if destination:
-        links.append({"kind": "place", "id": f"cities:{destination['id']}", "label": destination["name"]})
+        links += _hook_link(destination)
     session_body = "\n".join([str(story["strong_start"]), "", str(_say("Secrets and clues:")),
                               *[f"- {row}" for row in secrets]])
     cards = [{"lane": "lane_next", "kind": "session", "title": str(_say("Session 1 at {town}", town=start["name"])),

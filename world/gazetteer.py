@@ -3796,7 +3796,7 @@ def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str,
         opening = Text("Rain on {place} runs off its streets into drains", place=place)
     parts: List[Any] = [opening]
     # A world without seasons has one, "annual".
-    seasons = [_local_season(str(season), lat, world.config) for season in area.get("overflow_seasons") or ()]
+    seasons = [_local_season(str(season), lat, getattr(world, "config", None)) for season in area.get("overflow_seasons") or ()]
     wettest = str(area.get("wettest_season"))
     if seasons:
         from .ui_text import and_list
@@ -3810,7 +3810,7 @@ def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str,
         parts.append(Text(", and what they cannot carry runs along the streets down to {to}", to=to))
     else:
         parts.append(Text("; its drains keep up all year") if wettest == "annual"
-                     else Text("; its drains keep up even in {season}", season=_local_season(wettest, lat, world.config)))
+                     else Text("; its drains keep up even in {season}", season=_local_season(wettest, lat, getattr(world, "config", None) or {})))
     return Joined(parts, "")
 
 

@@ -1700,6 +1700,53 @@ def _home_peoples(world_dir: str) -> Optional[Tuple[Mapping[str, Any], Mapping[s
     return (record, peoples) if isinstance(peoples, Mapping) else None
 
 
+#: Region place classes as the campaign's living world ranks towns.
+_TOWN_TIERS = {"capital": "Capital", "city": "Regional centre", "town": "Town", "village": "Village"}
+
+
+def home_peoples_file(world_dir: str) -> Tuple[str, ...]:
+    """The settled peoples file of a built region world, from the world's
+    folder, for a reader's stamp; empty for any other world."""
+    from . import region_peoples as rp
+    from .manifest import load_manifest
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    if not isinstance(record, Mapping) or not record.get("region") or not record.get("level"):
+        return ()
+    try:
+        return (os.path.relpath(rp.peoples_path(world_dir, str(record["region"]), str(record["level"])), world_dir),)
+    except (KeyError, ValueError):
+        return ()
+
+
+def home_towns(world_dir: str) -> Optional[List[Dict[str, Any]]]:
+    """A built region world's own towns, for a campaign played in it
+    (world/living_world.py, world/campaign_starters.py): the same rows a
+    planet's towns make, ``link_id`` naming each one's page. Villages stand in
+    where the region has few towns. None for any other world, and for a disc,
+    whose map measures distance its own way."""
+    from .disc_worlds import disc_of
+    found = _home_peoples(world_dir)
+    if found is None or disc_of(world_dir) is not None:
+        return None
+    rows = [row for row in found[1].get("places") or [] if isinstance(row, Mapping)
+            and row.get("class") in _TOWN_TIERS and row.get("lat") is not None]
+    towns = [row for row in rows if row["class"] != "village"]
+    if len(towns) < 6:
+        towns = rows
+    out = []
+    for row in towns:
+        realm = row.get("realm") if isinstance(row.get("realm"), Mapping) else {}
+        out.append({"id": str(row["id"]), "name": str(row["name"]), "tier": _TOWN_TIERS[row["class"]],
+                    "realm": str(realm.get("name") or ""),
+                    "realm_id": _host_realm_id(realm) or str(realm.get("id") or ""),
+                    "port": bool(row.get("port")), "lat": float(row["lat"]), "lon": float(row["lon"]),
+                    "population": int(row.get("population") or 0),
+                    "link_kind": "place", "link_id": f"regionplaces:{row['id']}"})
+    order = ("Capital", "Regional centre", "Town", "Village")
+    out.sort(key=lambda row: (order.index(row["tier"]), -row["population"], row["id"]))
+    return out or None
+
+
 def present_host_realms(world_dir: str) -> Optional[set]:
     """The host realms (``C<n>``) a built region world's places and divisions
     belong to, or None when the world is not one."""
