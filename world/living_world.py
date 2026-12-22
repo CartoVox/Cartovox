@@ -238,6 +238,11 @@ class Facts:
         if hearth:
             return {"harvest_day": float(hearth["harvest_day"]),
                     "growing_days": max(30.0, float(hearth["growing_days"]) * 0.8)}
+        from .calendar_designer import too_cold_for_fields
+        if too_cold_for_fields(self.dir, market["lat"], market["lon"]):
+            # Nothing is sown here, so no harvest comes in or fails and food
+            # costs the same all year.
+            return {"harvest_day": 0.0, "growing_days": 0.0, "fields": False}
         # Fields that grow all year, or a world without a weather year: the
         # harvest comes in at the autumn equinox of the market's hemisphere.
         autumn = self.year_days / 2.0 if market["lat"] >= 0 else 0.0
@@ -666,6 +671,9 @@ def harvest(world: Facts, market: Mapping[str, Any], year_index: int, politics: 
     kept = politics.harvests.get((market["id"], year_index))
     if kept is not None and kept[0] is weather:
         return kept[1]
+    if market.get("fields") is False:
+        return {"market": market["id"], "verdict": "good", "why": [],
+                "absolute_day": int(math.floor(year_index * world.year_days))}
     reap = float(market["harvest_day"])
     sow = reap - float(market["growing_days"])
     why: List[Text] = []
@@ -946,6 +954,8 @@ def _price_moves(world_dir: str, campaign: Mapping[str, Any], market_id: str,
     blockaders = held.blockaders(market, today)
     # Cheapest just after the harvest, dearest just before the next.
     season = 1.0 + SEASON_SWING * (2.0 * min(1.0, since / world.year_days) - 1.0)
+    if market.get("fields") is False:
+        season = 1.0
     crops = HARVEST_PRICE.get(reaped["verdict"], 1.0)
     reasons = {"season": (Text("just after the harvest") if since < world.year_days / 3
                           else Text("before the harvest") if since > 2 * world.year_days / 3 else None),

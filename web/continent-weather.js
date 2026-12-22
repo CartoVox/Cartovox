@@ -39,6 +39,8 @@
   const DRIFT_FRAMES = 8;
   const DRIFT_STEP_MS = 2600;
   const CLOUD_OPACITY = 0.82;
+  // A world whose author keeps one warmth all year tells its quarters by light.
+  const LIGHT_NAMES = Object.freeze({ spring: 'lengthening days', summer: 'light season', autumn: 'shortening days', winter: 'dark season' });
   const SEASON_NAMES = Object.freeze({ spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' });
   // A sentence the server wrote, from the message it sent beside its
   // English (world/ui_text.py); that English without one.
@@ -399,7 +401,8 @@
       // standing over the hub it has no seasons (world/frame_weather.py).
       const hubSun = reading.disc?.sun === 'hub';
       const season = hubSun ? t('None: the sun stands over the hub')
-        : SEASON_NAMES[reading.season] ? t(SEASON_NAMES[reading.season]) : (reading.season || '');
+        : reading.by_light && LIGHT_NAMES[reading.season] ? t(LIGHT_NAMES[reading.season])
+          : SEASON_NAMES[reading.season] ? t(SEASON_NAMES[reading.season]) : (reading.season || '');
       const note = hubSun
         ? t('The weather year’s day here, under a sun that never moves: no seasons and no night. Never a forecast.')
         : reading.disc ? t('The weather year’s day here, from the disc’s seasons on this map’s ground; never a forecast.')

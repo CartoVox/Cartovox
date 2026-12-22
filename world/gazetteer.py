@@ -34,6 +34,7 @@ from .lore_status import field_status, lore_value
 from .measurements import LAND_BASIS
 from .political_presentation import NO_REALMS_YET
 from .government_reading import reading_rows as government_reading_rows
+from . import author_seasons
 from .ui_text import Figure, Joined, Text
 
 SCHEMA_VERSION = 1
@@ -155,9 +156,15 @@ NORTHERN_LABELS = {
 }
 
 
-def _local_season(season: str, lat: Any) -> str:
-    """A saved (northern-calendar) season as the people at ``lat`` name it."""
+def _local_season(season: str, lat: Any, config: Optional[Mapping[str, Any]] = None) -> str:
+    """A saved (northern-calendar) season as the people at ``lat`` name it: by
+    its light in a world whose author keeps one warmth all year."""
     la = _num(lat)
+    if config is not None and author_seasons.by_light(config) and season in author_seasons.QUARTERS:
+        quarter = author_seasons.QUARTERS[season]
+        if la is not None and la < 0:
+            quarter = {"spring": "autumn", "summer": "winter", "autumn": "spring", "winter": "summer"}[quarter]
+        return author_seasons.LIGHT_SEASONS[quarter]
     if la is not None and la < 0:
         return SOUTHERN_LABELS.get(season, season)
     return NORTHERN_LABELS.get(season) or SEASON_LABELS.get(season, season).lower()
@@ -192,6 +199,21 @@ COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
 
 # What a reader would notice first. Prompts, not canon: the writer decides
 # what to keep. Keyed by the Terran biome names the summary uses.
+#: What two biomes say instead in a world whose author keeps one warmth all
+#: year (world/author_seasons.py).
+LIGHT_SENSES = {
+    ("Boreal forest", "touch"): Text("needle litter, frost in the bark"),
+    ("Tall-grass prairie", "sight"): Text("grass to a rider's stirrup rolling to the horizon"),
+}
+
+
+def _biome_senses(biome: str, config: Mapping[str, Any]) -> Dict[str, Text]:
+    said = {key: Text(line) for key, line in (BIOME_SENSES.get(biome) or {}).items()}
+    if said and author_seasons.by_light(config):
+        said.update({key: line for (name, key), line in LIGHT_SENSES.items() if name == biome})
+    return said
+
+
 BIOME_SENSES: Dict[str, Dict[str, str]] = {
     "Open ocean": {"sight": "a horizon with nothing on it; swell in long ranks", "sound": "wind in rigging, water against the hull", "smell": "salt and tar", "touch": "spray, sun, cold nights on deck"},
     "Shelf sea": {"sight": "green water, sails on the horizon, gulls working the shallows", "sound": "gulls, breaking water on bars", "smell": "salt, weed at low tide", "touch": "damp wind, cool water"},
@@ -2267,8 +2289,8 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
             low = min(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
             facts.append(_fact(Text("Flow"), Text(
                 "{mean} m³/s on average; highest in {peak} ({peak_flow} m³/s), lowest in {low} ({low_flow} m³/s)",
-                mean=_fmt(hydrology.get("mean_discharge_m3s")), peak=_local_season(peak, lat),
-                peak_flow=_fmt(seasonal[peak]), low=_local_season(low, lat), low_flow=_fmt(seasonal[low]))))
+                mean=_fmt(hydrology.get("mean_discharge_m3s")), peak=_local_season(peak, lat, world.config),
+                peak_flow=_fmt(seasonal[peak]), low=_local_season(low, lat, world.config), low_flow=_fmt(seasonal[low]))))
         if _num(hydrology.get("floodplain_width_km")):
             facts.append(_fact(Text("Floodplain"), Text("{width} km wide", width=_fmt(hydrology.get("floodplain_width_km"), 1)),
                                DERIVED))
@@ -2485,7 +2507,9 @@ def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[di
         row = {
             "id": season,
             "label": Text(SEASON_LABELS[season]),
-            "local_label": (SOUTHERN_LABELS[season] if sun_la < 0 and fixed is None
+            "local_label": _local_season(season, sun_la, world.config)
+                           if fixed is None and author_seasons.by_light(world.config) else
+                           (SOUTHERN_LABELS[season] if sun_la < 0 and fixed is None
                             else NORTHERN_LABELS[season]),
             "temperature_c": round(temp, 1) if temp is not None else None,
             "rain_share": round(share, 3) if share is not None else None,
@@ -2628,6 +2652,8 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
             facts.append(_fact(Text("The star"), star, DERIVED))
     elif tilt is not None and la is not None and abs(la) + tilt >= 90.0:
         facts.append(_fact(Text("Midnight sun"), Text(
+            "this far poleward the sun neither sets on the longest days nor rises on the shortest")
+            if author_seasons.by_light(world.config) else Text(
             "this far poleward the sun neither sets in high summer nor rises in deep winter"), DERIVED))
     elif tilt is not None and la is not None:
         summer = 90.0 - abs(abs(la) - tilt)
@@ -2636,7 +2662,8 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
         facts.append(_fact(Text("Sun at noon"), Text(
             "{summer}° high in local high summer, {winter}° in deep winter — it passes straight overhead in between",
             **heights) if abs(la) <= tilt
-            else Text("{summer}° high in local high summer, {winter}° in deep winter", **heights), DERIVED))
+            else Text("{summer}° high on the longest day, {winter}° on the shortest", **heights)
+            if author_seasons.by_light(world.config) else Text("{summer}° high in local high summer, {winter}° in deep winter", **heights), DERIVED))
     gravity = _num(planet.get("gravity_ms2"))
     if gravity and abs(gravity - 9.81) > 0.3:
         values = dict(gravity=_fmt(gravity, 1), share=_pct(abs(gravity - 9.81) / 9.81))
@@ -2671,10 +2698,10 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
     geology = (cell or {}).get("surface_geology") or {}
     out: Dict[str, List[str]] = {"sight": [], "sound": [], "smell": [], "touch": [], "living": []}
     biome = ecology.get("biome") or fallback.get("biome")
-    base = BIOME_SENSES.get(str(biome)) if biome else None
+    base = _biome_senses(str(biome), world.config) if biome else None
     if base:
         for key in ("sight", "sound", "smell", "touch"):
-            out[key].append(Text(base[key]))
+            out[key].append(base[key])
     if biome and BIOME_LIVING.get(str(biome)):
         out["living"].append(Text(BIOME_LIVING[str(biome)]))
     cold = _num(climate.get("temperature_coldest_c", fallback.get("temp_coldest_c")))
@@ -2696,7 +2723,8 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
     elif cold is not None and cold < 5:
         out["touch"].append(Text("frosts in the cold months; breath visible at dawn"))
     if warm is not None and warm > 30:
-        out["touch"].append(Text("summer heat that empties the streets after noon"))
+        out["touch"].append(Text("heat that empties the streets after noon") if author_seasons.by_light(world.config)
+                            else Text("summer heat that empties the streets after noon"))
     if rain is not None and rain > 2000:
         out["sound"].append(Text("rain on roofs most days; gutters always running"))
     elif rain is not None and rain < 250:
@@ -2756,12 +2784,13 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
                 peak = max(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
                 here = ((cell or {}).get("coordinates") or {}).get("cell_center_latitude", fallback.get("lat"))
                 out["sound"].append(Text("a river that roars in {season} and whispers the rest of the year",
-                                         season=_local_season(peak, here)))
+                                         season=_local_season(peak, here, world.config)))
     elev = _num(surface.get("elevation_m", fallback.get("elevation_m")))
     if elev is not None and elev >= 2500:
         out["touch"].append(Text("thin air that shortens breath and sleep; sun that burns in cold weather"))
     elif elev is not None and elev >= 1200:
-        out["touch"].append(Text("upland air: cool nights even in summer"))
+        out["touch"].append(Text("upland air: cold nights all year") if author_seasons.by_light(world.config)
+                            else Text("upland air: cool nights even in summer"))
     soil = str(geology.get("soil") or "")
     if "floodplain" in soil.lower() or "alluvial" in soil.lower():
         out["smell"].append(Text("river mud and standing water after the floods"))
@@ -2787,7 +2816,8 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
     if _num(glacial.get("legacy_intensity")) and _num(glacial.get("legacy_intensity")) > 0.3:
         out["sight"].append(Text("boulders the size of houses dropped where no cliff could have shed them"))
     if _num(hydrology.get("permafrost_fraction")):
-        out["touch"].append(Text("ground that stays frozen a spade's depth down all summer"))
+        out["touch"].append(Text("ground that stays frozen a spade's depth down all year") if author_seasons.by_light(world.config)
+                            else Text("ground that stays frozen a spade's depth down all summer"))
     fantasy = (cell or {}).get("fantasy") or {}
     if fantasy.get("classification") and _num(fantasy.get("intensity")):
         out["sight"].append(Text("the marks of a {kind} region on the land and its people",
@@ -3766,7 +3796,7 @@ def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str,
         opening = Text("Rain on {place} runs off its streets into drains", place=place)
     parts: List[Any] = [opening]
     # A world without seasons has one, "annual".
-    seasons = [_local_season(str(season), lat) for season in area.get("overflow_seasons") or ()]
+    seasons = [_local_season(str(season), lat, world.config) for season in area.get("overflow_seasons") or ()]
     wettest = str(area.get("wettest_season"))
     if seasons:
         from .ui_text import and_list
@@ -3780,7 +3810,7 @@ def _drains_text(world: _World, area: Mapping[str, Any], lat: Any, place: str,
         parts.append(Text(", and what they cannot carry runs along the streets down to {to}", to=to))
     else:
         parts.append(Text("; its drains keep up all year") if wettest == "annual"
-                     else Text("; its drains keep up even in {season}", season=_local_season(wettest, lat)))
+                     else Text("; its drains keep up even in {season}", season=_local_season(wettest, lat, world.config)))
     return Joined(parts, "")
 
 
@@ -5200,6 +5230,8 @@ def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.append(_fact(Text("Summit snow"), (
             Text("snow and ice lie on the summit all year (warmest month {warmest} °C)", warmest=_fmt(warmest, 1))
             if warmest <= 0.0 or ice >= 0.5 else
+            Text("the summit thaws in its warmest month ({warmest} °C)", warmest=_fmt(warmest, 1))
+            if author_seasons.by_light(world.config) else
             Text("the summit thaws in summer (warmest month {warmest} °C)", warmest=_fmt(warmest, 1))), DERIVED,
             Text("the saved climate at the range's highest cell")))
     elif lat is not None and world.sheet is None:
@@ -6432,9 +6464,9 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if painted_word is not None:
         facts.append(_fact(Text("Biome source"), painted_word, AUTHORED))
     dossier["sections"].append(_section("biome", Text("The biome"), facts))
-    senses = BIOME_SENSES.get(senses_name)
+    senses = _biome_senses(str(senses_name), world.config)
     if senses:
-        dossier["senses"] = {k: [Text(v)] for k, v in senses.items()}
+        dossier["senses"] = {k: [v] for k, v in senses.items()}
         if BIOME_LIVING.get(senses_name):
             dossier["senses"]["living"] = [Text(BIOME_LIVING[senses_name])]
     return _finish(world, dossier)

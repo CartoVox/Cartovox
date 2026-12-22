@@ -104,6 +104,22 @@ def seasonless(source: Any) -> bool:
     return hold == "year" and strength <= 0.15
 
 
+def by_light(source: Any) -> bool:
+    """Whether the year's seasons are told by its light alone, warmth staying
+    near one part of the year: its quarters are then named for the days
+    (:data:`LIGHT_SEASONS`), so no page speaks of a summer that never comes."""
+    return summerless(source) or winterless(source) or seasonless(source)
+
+
+#: The year's quarters in a world whose warmth hardly turns.
+LIGHT_SEASONS = {
+    "spring": Text("lengthening days"), "summer": Text("light season"),
+    "autumn": Text("shortening days"), "winter": Text("dark season"),
+}
+#: The saved seasons (world/climate.py) as the calendar names them.
+QUARTERS = {"midwinter": "winter", "spring": "spring", "midsummer": "summer", "autumn": "autumn"}
+
+
 def settings(raw: Any) -> Dict[str, Any]:
     """The settings of an author's request: ``{"preset", "strength", "hold",
     "warmer_c"}``, any part left out as on Earth. Raises ``ValueError`` with
@@ -234,6 +250,28 @@ def meaning(source: Any) -> Text:
     if preset == "own":
         preset = {"winter": "no_summer", "summer": "no_winter"}.get(hold, "own")
     return MEANINGS[preset]
+
+
+ON_MEASURED = Text("They are laid on Earth's measured climate, so rain and warmth here are no longer today's.")
+
+
+def record(source: Any) -> Optional[Dict[str, Any]]:
+    """The author's seasons and warming as a world's build record tells them,
+    or None for a world left as its sun makes it."""
+    from .ui_text import messages
+
+    read = (source.get if isinstance(source, Mapping)
+            else lambda name, default=None: getattr(source, name, default))
+    warmer = float(read("atmospheric_greenhouse_c", 0.0) or 0.0)
+    real = str(read("real_earth", "") or "")
+    if not changed(source) and not (real and warmer):
+        return None
+    out: Dict[str, Any] = {"label": LABELS[preset_of(source)], "meaning": meaning(source),
+                           "strength": choice(source)[0], "hold": choice(source)[1], "warmer_c": warmer}
+    if real == "observed":
+        out["measured"] = ON_MEASURED
+    out["i18n"] = messages(out, ("label", "meaning", "measured"))
+    return out
 
 
 def measured_preview(lat: float, lon: float, source: Any, *,
