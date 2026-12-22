@@ -181,7 +181,7 @@ _SOURCES: OrderedDict = OrderedDict()
 
 def _render_workers() -> int:
     """Tiles drawn at once: half the cores, at most four, and one per 4 GB
-    of memory (a tile peaks near 75 MB, but the machine may be building a
+    of memory, to the nearest (an 8 GB laptop reports 7.6; a tile peaks near 75 MB, but the machine may be building a
     world beside it). Drawn one at a time, a cold deep view of 50 tiles
     took 8 to 12 s."""
     cores = max(1, cpu_count() // 2)
@@ -195,7 +195,7 @@ def _render_workers() -> int:
     capped = group_memory()
     if capped:
         memory_gb = min(memory_gb, capped[1] / 2 ** 30)
-    return max(1, min(4, cores, int(memory_gb // 4)))
+    return max(1, min(4, cores, round(memory_gb / 4)))
 
 
 RENDER_WORKERS = _render_workers()

@@ -68,6 +68,13 @@ GATHER_S = 60.0
 #: half the world's tile cache (map_tiles.CACHE_BYTES) at a relief tile's
 #: size, so tiles drawn ahead never push out what is on screen.
 WARM_TILES = 160
+#: The most on a pool of up to SMALL_POOL workers (a four-core laptop's):
+#: a hundred and sixty tiles kept a processor of the four drawing long
+#: after every open, zoom and pan, against the page and the battery. The
+#: rest of the view, the ring a pan brings in and the middle of the next
+#: level are the first forty-eight.
+SMALL_POOL = 3
+SMALL_WARM_TILES = 48
 #: The levels drawn ahead of a world's opening view, whose level depends
 #: on the window and the screen (web/map-tiles.js ``visibleTiles``).
 OPENING_LEVELS = (1, 2, 3)
@@ -431,7 +438,7 @@ class TilePool:
             self._world, self._revision = world, revision
             self._world_used = time.monotonic()
             self._generation += 1
-            self._seed = self._opening_tiles(world)
+            self._seed = self._opening_tiles(world)[:self._warm_limit()]
             self._ahead_done = False
             self._view, self._tried, self._warmed = None, set(), 0
             ready = self._ready = threading.Event()
@@ -626,6 +633,9 @@ class TilePool:
         # other world reads. Only requested tiles should occupy a large pool.
         return max(1, min(2, self._size - 1))
 
+    def _warm_limit(self) -> int:
+        return SMALL_WARM_TILES if self._size <= SMALL_POOL else WARM_TILES
+
     def _can_warm(self) -> bool:
         return (self.warm_ahead and self._executor is not None and self._ready.is_set()
                 and not self._waiting and self._busy < self._warm_slots())
@@ -637,7 +647,7 @@ class TilePool:
             if job[0] == self._world:
                 return job
         view = self._view
-        if view is None or self._warmed >= WARM_TILES:
+        if view is None or self._warmed >= self._warm_limit():
             return None
         level, recent = view["level"], list(view["recent"])
         if not recent:
