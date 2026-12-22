@@ -186,6 +186,21 @@ _UNREADABLE_BY_EXTENSION = {
     ".heif": "Export the photo as a JPEG or PNG first.",
     ".pdf": "Export the page as a PNG or JPEG first.",
     ".ai": "Export the artwork as a PNG or SVG first.",
+    # The files map makers save their own projects in: say which export to use.
+    ".map": "If it is a save from Azgaar's Fantasy Map Generator, open it there, "
+            "choose Export, then Export to JSON (Full), and bring that file here: "
+            "it carries the towns, states, rivers and roads too.",
+    ".wonderdraft_map": "That is a Wonderdraft project. In Wonderdraft choose "
+                        "Export and save the map as a PNG, then bring the PNG here.",
+    ".r16": "Save the heights as a 16-bit PNG or TIFF.",
+    ".raw": "Save the heights as a 16-bit PNG or TIFF.",
+    ".exr": "Save the heights as a 16-bit PNG or a 32-bit TIFF.",
+    ".hgt": "Convert the elevation tile to a GeoTIFF first.",
+    ".kml": "Export the layer as GeoJSON or a shapefile first.",
+    ".kmz": "Export the layer as GeoJSON or a shapefile first.",
+    ".gpkg": "Export the layer as GeoJSON or a shapefile first.",
+    ".xcf": "Export the map from GIMP as a PNG first.",
+    ".kra": "Export the map from Krita as a PNG first.",
 }
 
 

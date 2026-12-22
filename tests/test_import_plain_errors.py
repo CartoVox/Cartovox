@@ -43,3 +43,16 @@ def test_our_own_refusals_pass_through_unchanged():
 def test_unknown_decoder_errors_get_advice_not_internals():
     message = workshop.unreadable_image_message(OSError("decoder jpeg2k not available"), ".jp2")
     assert message.startswith("Could not read that picture.")
+
+
+@pytest.mark.parametrize("name,advice", [
+    ("Realm 2026.map", "Export to JSON"),
+    ("coast.wonderdraft_map", "Export and save the map as a PNG"),
+    ("terrain.r16", "16-bit PNG"),
+    ("borders.kml", "GeoJSON"),
+    ("layers.kra", "Krita"),
+])
+def test_a_map_makers_own_project_file_says_which_export_to_use(name, advice):
+    with pytest.raises(ValueError) as caught:
+        workshop.inspect(b"1.99|not a picture|\x00\x01\x02 of any kind" * 40, name)
+    assert advice in str(caught.value)
