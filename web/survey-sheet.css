@@ -3802,6 +3802,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   font-variant-numeric: tabular-nums;
 }
 #app .badge-accent { border-color: var(--brass-line); color: var(--brass); background: transparent; }
+/* The Sculptor is always dark: the page's brass (navy on parchment) could
+   not be read on it. */
+#app #editor-toolbar #pending-edits-count { border-color: var(--dock-line-strong); color: var(--dock-accent-hi); line-height: 1.3; }
 
 /* Switch: a square track. */
 #app .switch-track { border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--rule-2); background: var(--well); }

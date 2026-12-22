@@ -3629,6 +3629,36 @@
     return out;
   }
 
+  /** The outline of every island in a chain's saved cells (a move's
+      ``family_selection``): one closed loop each, one cell out from its
+      coast. Read from the cells alone, so a move already applied, whose old
+      place is sea now, is outlined as well. */
+  function selectionOutlines(grid, selection) {
+    if (!selection || selection.width !== grid.w || selection.height !== grid.h) return [];
+    const land = new Uint8Array(grid.size);
+    for (const [start, count] of selection.runs) land.fill(1, start, start + count);
+    const outlines = [];
+    for (const [start, count] of selection.runs) {
+      for (let i = start; i < start + count; i += 1) {
+        if (!land[i]) continue;
+        const row = Math.floor(i / grid.w);
+        const trace = traceLandmass(grid, null, grid.latDeg[row], grid.lonDeg[i - row * grid.w], land);
+        for (const cell of trace.cells) land[cell] = 0;
+        if (trace.outline) outlines.push(trace.outline);
+      }
+    }
+    return outlines;
+  }
+
+  /** Whether a move takes the point (at its old place) along: a chain's by
+      its own cells, as island_moves._Move.on_source reads them. */
+  function moveHolds(op, lat, lon) {
+    const chosen = op.family_selection;
+    if (!chosen) return insideOutline(op.polygon, lat, lon);
+    const cell = cellIndexAt({ w: chosen.width, h: chosen.height }, lat, lon);
+    return chosen.runs.some(([start, count]) => start <= cell && cell < start + count);
+  }
+
   /** The landmass under (lat, lon): its cells (four-connected land, as
       world/analysis.label_components joins them), its area, its centre on
       the sphere and its outline; or { error: 'sea' | 'wraps' }. A landmass
@@ -4256,6 +4286,8 @@
     islandFootprint,
     applyIslandMove,
     traceLandmass,
+    selectionOutlines,
+    moveHolds,
     insideOutline,
     cellIndexAt,
     MOVE_MAX_CORNERS,
