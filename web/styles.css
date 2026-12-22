@@ -3739,6 +3739,8 @@ g.plate-mark * { vector-effect: none; }
 }
 /* The place a single click selected (map-interactions.js): a ring that
    takes no pointer, so the second click of a double-click reaches the map. */
+.map-focus-marker.is-at-top :is(.map-point-hit, .map-point-affordance) { transform: scaleY(-1); }
+.map-focus-marker.is-at-top .map-point-label { transform: translateY(42px); }
 .map-point-marker.map-selection-marker { pointer-events: none; cursor: default; }
 .map-selection-ring {
   fill: none;

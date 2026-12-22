@@ -529,7 +529,9 @@
       views: 'Saved view', canvases: 'Story canvas', tags: 'Tag',
     });
     const FOUND_DELAY_MS = 110;
-    let found = { query: '', world: null, rows: [], busy: false };
+    /* Not `found`: a search's own rows are called that, and hid this one from
+       the "Searching this world…" line, which was never shown. */
+    let answers = { query: '', world: null, rows: [], busy: false };
     let foundTimer = 0;
     let foundAbort = null;
     let foundTicket = 0;
@@ -541,13 +543,13 @@
       const words = String(query || '').trim();
       const ticket = ++foundTicket;
       if (!world || normal(words).length < 2) {
-        found = { query: words, world, rows: [], busy: false };
+        answers = { query: words, world, rows: [], busy: false };
         return;
       }
       // A query that only grows keeps the answers it had until the new ones
       // come, so the list does not blink at every letter.
-      const keep = found.world === world && found.query && words.startsWith(found.query);
-      found = { query: words, world, rows: keep ? found.rows : [], busy: true };
+      const keep = answers.world === world && answers.query && words.startsWith(answers.query);
+      answers = { query: words, world, rows: keep ? answers.rows : [], busy: true };
       foundTimer = win.setTimeout(() => {
         const controller = typeof win.AbortController === 'function' ? new win.AbortController() : null;
         foundAbort = controller;
@@ -556,15 +558,31 @@
           .then(response => (response?.ok ? response.json() : null))
           .then(data => {
             if (ticket !== foundTicket) return;
-            found = { query: words, world, rows: Array.isArray(data?.results) ? data.results : [], busy: false };
-            if (palette && !palette.hidden) render({ keepCursor: true });
+            answers = { query: words, world, rows: Array.isArray(data?.results) ? data.results : [], busy: false };
+            showAnswers();
           })
           .catch(() => {
             if (ticket !== foundTicket) return;
-            found = { ...found, busy: false };
-            if (palette && !palette.hidden) render({ keepCursor: true });
+            answers = { ...answers, busy: false };
+            showAnswers();
           });
       }, FOUND_DELAY_MS);
+    }
+    /* Return pressed before the world has answered: with nothing but the App
+       settings offer listed, it waits for the answer (a cold search of a large
+       world takes seconds) and opens what was found. */
+    let heldRun = null;
+    const onlySettingsOffer = () => items.length === 1 && items[0].id === 'settings:find';
+    function runTyped(options) {
+      if (answers.busy && !cursorMoved && onlySettingsOffer()) heldRun = options;
+      else runCursor(options);
+    }
+    function showAnswers() {
+      if (!palette || palette.hidden) return;
+      render({ keepCursor: true });
+      const held = heldRun;
+      heldRun = null;
+      if (held) runCursor(held);
     }
     /* Read the world's search as the palette opens (once a world), so the
        first word typed is answered at once. */
@@ -577,8 +595,8 @@
         .catch(() => { warmed = null; });
     }
     function foundCommands() {
-      if (!found.rows.length || found.world !== activeWorld()) return [];
-      return found.rows.map(row => {
+      if (!answers.rows.length || answers.world !== activeWorld()) return [];
+      return answers.rows.map(row => {
         const target = row.open || {};
         const located = Number.isFinite(row.lat) && Number.isFinite(row.lon);
         const ringId = row.ring_id || target.ring_id || '';
@@ -799,13 +817,14 @@
       palette.addEventListener('click', event => { if (event.target === palette) closePalette(); });
       input.addEventListener('input', () => {
         cursorMoved = false;
+        heldRun = null;
         askWorld(input.value);
         render();
       });
       input.addEventListener('keydown', event => {
         if (event.key === 'ArrowDown') { event.preventDefault(); move(1); }
         else if (event.key === 'ArrowUp') { event.preventDefault(); move(-1); }
-        else if (event.key === 'Enter') { event.preventDefault(); runCursor({ alt: event.shiftKey }); }
+        else if (event.key === 'Enter') { event.preventDefault(); runTyped({ alt: event.shiftKey }); }
         else if (event.key === 'Escape') { event.preventDefault(); closePalette(); }
       });
       // Tab has nowhere to go but the field: the answers are reached with
@@ -937,7 +956,7 @@
       cursor = Math.max(0, at);
       if (at < 0) cursorMoved = false;
       list.replaceChildren();
-      if (footStatus) footStatus.textContent = found.busy && hasWorld ? uiText('Searching this world…') : '';
+      if (footStatus) footStatus.textContent = answers.busy && hasWorld ? uiText('Searching this world…') : '';
       if (!items.length) {
         paintPreview(null);
         const empty = doc.createElement('div');

@@ -307,6 +307,25 @@ def test_late_world_answers_put_the_cursor_on_the_first_row_not_the_settings_off
     assert palette.evaluate("document.querySelector('.cmdk-list').scrollTop") == 0
 
 
+def test_return_before_the_world_answers_opens_the_place_not_app_settings(palette):
+    """Typing a town's name and Return opened App settings, "No setting
+    matches", while a large world was still being searched."""
+    _late_world_answers(palette)
+    status = palette.locator('.cmdk-foot [role=status], .cmdk-foot-status, .cmdk-foot')
+    assert 'Searching this world…' in status.first.inner_text()
+    palette.evaluate("""() => {
+      window.__ran = [];
+      document.getElementById('app-settings-host').settingsSurface.open = () => {
+        window.__ran.push('settings'); return Promise.resolve(); };
+      globalThis.appActions = {openGazetteerEntry: id => { window.__ran.push(id); }};
+    }""")
+    palette.keyboard.press('Enter')
+    assert palette.evaluate('window.__ran') == []
+    palette.evaluate('window.__release()')
+    palette.wait_for_function("window.__ran.length === 1")
+    assert palette.evaluate('window.__ran') == ['p0']
+
+
 def test_late_world_answers_keep_a_cursor_the_reader_moved(palette):
     _late_world_answers(palette)
     palette.keyboard.press('ArrowUp')
