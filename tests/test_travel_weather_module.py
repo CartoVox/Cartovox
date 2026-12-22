@@ -91,8 +91,10 @@ def test_failed_ground_estimate_keeps_weather_visible_with_an_explicit_reason():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_loading_weather_posts_the_solved_route_and_renders_every_part():
-    result = _run(FAKE_DOM + """
+@pytest.mark.parametrize("flat", ["null", "{ edge: 'sea' }"])
+def test_loading_weather_posts_the_solved_route_and_renders_every_part(flat):
+    # A flat world's journey is asked about like a globe's.
+    result = _run(FAKE_DOM + f"state.activeWorldData = {{ flat_world: {flat} }};" + """
       controller.init();
       return controller.loadWeather().then(() => ({
         body: requests[0].body, url: requests[0].url,

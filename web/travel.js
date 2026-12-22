@@ -391,13 +391,6 @@
       el.weather.classList.remove('hidden');
       [el.departure, el.weatherSeed, el.weatherRandomize]
         .forEach(control => { if (control) control.disabled = false; });
-      // A flat world or a ring reads no weather along a route yet (its
-      // route is refused, studio_routes/flat_worlds.py): the quiet line,
-      // not a refused request and its message as an error.
-      if (state.activeWorldData?.flat_world) {
-        if (el.weatherNote) el.weatherNote.textContent = t('Not on flat worlds yet');
-        return;
-      }
       if (el.weatherNote) el.weatherNote.textContent = t('Reading the weather along the way…');
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/weather-year/route`, {

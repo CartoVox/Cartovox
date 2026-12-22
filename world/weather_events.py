@@ -66,6 +66,8 @@ BETA_POLEWARD_MS = 4.0
 BETA_WESTWARD_MS = 2.0
 FRONTAL_STEERING_SHARE = 0.9
 MAX_DEGREES_PER_DAY = 9.0
+#: The same limit on a flat world, whose frame degrees are no fixed length.
+MAX_KM_PER_DAY_ON_A_SHEET = 1000.0
 
 #: Intensity, as peak sustained wind in metres a second.
 CYCLONE_BIRTH_WIND = 18.0
@@ -179,6 +181,12 @@ def _latlon_of(year: YearData, row: int, col: int) -> Tuple[float, float]:
     lat = 90.0 - (row + 0.5) / height * 180.0
     lon = (col + 0.5) / width * 360.0 - 180.0
     return lat, lon
+
+
+def spin_latitude_at(year: YearData, lat: float, row: int) -> float:
+    """The latitude that says how a storm turns at a place: its own on a
+    globe, its row's spin latitude on a flat world (world/flat_climate.py)."""
+    return float(lat) if year.sheet is None else float(year.latitude_deg[row])
 
 
 def _value_at(year: YearData, field: str, phase: float, row: int, col: int
@@ -339,13 +347,15 @@ def _sample_cell(rng: np.random.Generator, potential: np.ndarray,
 def _advance(year: YearData, clock: DayClock, lat: float, lon: float,
              day: float, steering_share: float, beta: bool,
              wander: float, rng: np.random.Generator, spin: float = 1.0
-             ) -> Tuple[float, float]:
+             ) -> Optional[Tuple[float, float]]:
+    """Where a storm stands a day later, or None once it has left a flat
+    world by an edge that does not join another."""
     row, col = _cell_of(year, lat, lon)
     phase = clock.phase_for_day(day)
     u = steering_share * _value_at(year, "wind_u", phase, row, col)
     v = steering_share * _value_at(year, "wind_v", phase, row, col)
     if beta:
-        v += BETA_POLEWARD_MS * (1.0 if lat >= 0 else -1.0)
+        v += BETA_POLEWARD_MS * (1.0 if spin_latitude_at(year, lat, row) >= 0 else -1.0)
         # Beta drift is westward because the planetary vorticity gradient
         # points the way it does on a prograde rotator; a retrograde world
         # carries the opposite sign and its cyclones drift east.
@@ -356,6 +366,11 @@ def _advance(year: YearData, clock: DayClock, lat: float, lon: float,
     # This world's day and degree, not Earth's: a 26-hour day and a 6,100 km
     # radius move a storm 11.5% further a day than Earth's numbers allow.
     seconds_per_day = float(year.orbit.get("day_length_hours") or 24.0) * 3600.0
+    if year.sheet is not None:
+        # Straight across a flat world's sheet, in its own km.
+        reach = MAX_KM_PER_DAY_ON_A_SHEET
+        return year.sheet.step(lat, lon, *(max(-reach, min(reach, speed * seconds_per_day / 1000.0))
+                                           for speed in (u, v)))
     metres_per_degree = math.pi * float(year.radius_km or 6371.0) * 1000.0 / 180.0
     degrees = seconds_per_day / metres_per_degree
     dlat = max(-MAX_DEGREES_PER_DAY, min(MAX_DEGREES_PER_DAY, v * degrees))
@@ -407,16 +422,19 @@ def _trace_cyclone(year: YearData, clock: DayClock, rng: np.random.Generator,
             wind -= CYCLONE_LAND_LOSS_PER_DAY
         else:
             temperature = _value_at(year, "temperature", phase, row, col) + sea_offset
-            fuel = storm_fuel(temperature, lat, year.storm_shift_c)
+            fuel = storm_fuel(temperature, spin_latitude_at(year, lat, row), year.storm_shift_c)
             if fuel > 0:
                 wind = min(cap, wind + CYCLONE_GAIN_PER_DAY * fuel * intensity)
             else:
                 wind -= CYCLONE_COLD_LOSS_PER_DAY
         peak = max(peak, wind)
-        if wind < CYCLONE_DEATH_WIND or abs(lat) > CYCLONE_POLE_LIMIT_DEG:
+        if wind < CYCLONE_DEATH_WIND or abs(spin_latitude_at(year, lat, row)) > CYCLONE_POLE_LIMIT_DEG:
             break
-        lat, lon = _advance(year, clock, lat, lon, day, STEERING_SHARE, True,
-                            wander, rng, spin)
+        moved = _advance(year, clock, lat, lon, day, STEERING_SHARE, True,
+                         wander, rng, spin)
+        if moved is None:
+            break
+        lat, lon = moved
         day += 1.0
     return {"track": track, "landfalls": landfalls, "peak_wind": round(peak, 1)}
 
@@ -448,8 +466,11 @@ def _trace_frontal(year: YearData, clock: DayClock, rng: np.random.Generator,
                 "surge_scale": round(max(0.0, (wind - 20.0) / 15.0), 2),
             })
         was_land = on_land
-        lat, lon = _advance(year, clock, lat, lon, day, FRONTAL_STEERING_SHARE,
-                            False, wander, rng)
+        moved = _advance(year, clock, lat, lon, day, FRONTAL_STEERING_SHARE,
+                         False, wander, rng)
+        if moved is None:
+            break
+        lat, lon = moved
         day += 1.0
     return {"track": track, "landfalls": landfalls, "peak_wind": round(peak, 1)}
 

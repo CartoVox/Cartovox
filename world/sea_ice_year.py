@@ -358,6 +358,14 @@ def sample_icebergs(year, clock, rng: np.random.Generator) -> List[Dict[str, Any
                                      concentration_at(year, phase, row, col))
             if length < BERG_GONE_M:
                 break
+            if year.sheet is not None:
+                # Straight across a flat world's sheet, until it leaves it.
+                moved = year.sheet.step(lat, lon, east * seconds / 1000.0, north * seconds / 1000.0)
+                if moved is None:
+                    break
+                lat, lon = moved
+                day += 1.0
+                continue
             degrees = seconds / metres_per_degree
             lat = max(-89.5, min(89.5, lat + north * degrees))
             lon = ((lon + east * degrees / max(0.2, math.cos(math.radians(lat))) + 180.0)

@@ -28,9 +28,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from .weather_events import (
-    DayClock, category_for, normalise_option, normalise_seed, storm_fuel,
-    weather_events,
+    DayClock, category_for, normalise_option, normalise_seed, spin_latitude_at,
+    storm_fuel, weather_events,
 )
+from .planar_grid import current_sheet, measuring, sheet_of
 from .ui_text import Text, messages, unavailable_note
 from .weather_year import (
     DEFAULT_STEPS, YearData, assert_year_current, date_label, load_year, normalise_steps,
@@ -68,6 +69,11 @@ SPRING_WINDOW = 0.07
 
 
 def _haversine_km(lat1, lon1, lat2, lon2, radius_km: float):
+    """Km between places: round the globe, or straight across the sheet of
+    the flat world being measured (world/planar_grid.py ``measuring``)."""
+    sheet = current_sheet()
+    if sheet is not None:
+        return sheet.km(lat1, lon1, lat2, lon2)
     a1, a2 = np.deg2rad(lat1), np.deg2rad(lat2)
     dlat = a2 - a1
     dlon = np.deg2rad(np.asarray(lon2) - np.asarray(lon1))
@@ -75,8 +81,10 @@ def _haversine_km(lat1, lon1, lat2, lon2, radius_km: float):
     return 2.0 * radius_km * np.arcsin(np.sqrt(np.clip(h, 0.0, 1.0)))
 
 
-def _clean_route(coordinates: Any) -> List[Tuple[float, float]]:
-    """[lon, lat] pairs as the travel planner emits them, validated."""
+def _clean_route(coordinates: Any, *, ends_east: bool = False) -> List[Tuple[float, float]]:
+    """[lon, lat] pairs as the travel planner emits them, validated. The
+    east edge of a flat world that ends there (``ends_east``) is not its
+    west edge, as a globe's 180 is its -180."""
     if not isinstance(coordinates, (list, tuple)) or len(coordinates) < 2:
         raise ValueError("A route needs at least two points")
     if len(coordinates) > MAX_ROUTE_POINTS:
@@ -89,7 +97,7 @@ def _clean_route(coordinates: Any) -> List[Tuple[float, float]]:
             raise ValueError("Route points must be [longitude, latitude]") from exc
         if not (math.isfinite(lon) and math.isfinite(lat)) or abs(lat) > 90:
             raise ValueError("Route points must be finite coordinates")
-        out.append((((lon + 180.0) % 360.0) - 180.0, lat))
+        out.append((min(180.0, max(-180.0, lon)) if ends_east else ((lon + 180.0) % 360.0) - 180.0, lat))
     return out
 
 
@@ -98,6 +106,7 @@ class RouteWalk:
 
     def __init__(self, route: Sequence[Tuple[float, float]], radius_km: float):
         self.points = list(route)
+        self.sheet = current_sheet()
         lons = np.array([p[0] for p in route])
         lats = np.array([p[1] for p in route])
         legs = _haversine_km(lats[:-1], lons[:-1], lats[1:], lons[1:], radius_km)
@@ -113,6 +122,11 @@ class RouteWalk:
         a, b = self.points[index], self.points[index + 1]
         leg = float(self.cumulative[index + 1] - self.cumulative[index])
         t = 0.0 if leg <= 1e-9 else (target - float(self.cumulative[index])) / leg
+        if self.sheet is not None:
+            east, north = (float(v) for v in self.sheet.offsets(a[1], a[0], b[1], b[0]))
+            norm = math.hypot(east, north) or 1.0
+            lat, lon = self.sheet.step(a[1], a[0], east * t, north * t) or (b[1], b[0])
+            return lat, lon, east / norm, north / norm
         dlon = ((b[0] - a[0] + 180.0) % 360.0) - 180.0
         lon = ((a[0] + dlon * t + 180.0) % 360.0) - 180.0
         lat = a[1] + (b[1] - a[1]) * t
@@ -125,6 +139,8 @@ class RouteWalk:
 def _cell(year: YearData, lat: float, lon: float) -> Tuple[int, int]:
     height, width = year.shape
     row = int(min(height - 1, max(0, math.floor((90.0 - lat) / 180.0 * height))))
+    if year.sheet is not None and not year.sheet.wraps:
+        return row, min(width - 1, max(0, int((lon + 180.0) / 360.0 * width)))
     col = int(math.floor(((lon + 180.0) % 360.0) / 360.0 * width)) % width
     return row, col
 
@@ -329,7 +345,8 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
         bergs_near = (bergs_now.near(day, lat, lon, year_days, radius_km)
                       if bergs_now is not None and at_sea else [])
         sighted.update((turn, berg) if turn > 0 else berg for berg in bergs_near)
-        fuel = storm_fuel(temperature, lat, year.storm_shift_c) if at_sea else 0.0
+        fuel = (storm_fuel(temperature, spin_latitude_at(year, lat, row), year.storm_shift_c)
+                if at_sea else 0.0)
         near = storms_now.near(day, lat, lon, year_days, radius_km)
         if turn > 0 and later:
             near = [{**hit, "years_after_departure": turn} for hit in near]
@@ -538,7 +555,8 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
                   sea_at=None) -> Dict[str, Any]:
     """Weather for one departure of a solved route, and the year's
     alternatives; ``sea_at`` as :func:`walk_departure` takes it."""
-    route = _clean_route(coordinates)
+    sheet = sheet_of(world_dir)
+    route = _clean_route(coordinates, ends_east=sheet is not None and not sheet.wraps)
     try:
         days = float(travel_days)
     except (TypeError, ValueError) as exc:
@@ -582,7 +600,6 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
         return {"schema_version": WEATHER_ROUTE_SCHEMA_VERSION,
                 "available": False, **unavailable_note(exc)}
 
-    radius_km = year.radius_km
     seed_value = normalise_seed(seed, year.world_seed)
     clock = DayClock(year)
     year_days = clock.year_days
@@ -600,6 +617,22 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
     storms_year = weather_events(world_dir, seed=seed_value, steps=count,
                                  frequency=frequency, intensity=intensity,
                                  variability=variability, revision=year.source_revision)
+    with measuring(year.sheet):
+        return _read_route(world_dir, year, clock, route, mode, days, departure, seed_value, count,
+                           (frequency, intensity, variability), storms_year, sweep_count,
+                           (start_name, end_name), sea_at, resolved["sheet_saved"], source_stamp)
+
+
+def _read_route(world_dir: str, year: YearData, clock: DayClock, route, mode: str, days: float,
+                departure: float, seed_value: int, count: int, options, storms_year: Dict[str, Any],
+                sweep_count: int, names: Tuple[str, str], sea_at, sheet_saved: bool,
+                source_stamp) -> Dict[str, Any]:
+    """The checked journey read day by day, measured where it is (a flat
+    world's on its sheet)."""
+    from .freshness import input_stamp
+    frequency, intensity, variability = options
+    start_name, end_name = names
+    radius_km, year_days = year.radius_km, clock.year_days
     storms = StormField(storms_year.get("events") or [])
     spells = ExtremeField((storms_year.get("extremes") or {}).get("events") or [])
     bergs = IcebergField((storms_year.get("ice") or {}).get("icebergs") or [])
@@ -618,8 +651,9 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
     # which is what decides whether a party can walk through the middle of
     # the day (black sand cannot be crossed at noon; white gypsum can).
     from .desert_ground import annotate_journey
-    ground = annotate_journey(world_dir, chosen.get("timeline") or [],
-                              clock.phase_for_day)
+    # Not on a flat world: the reading is of a globe's sun at a latitude.
+    ground = (annotate_journey(world_dir, chosen.get("timeline") or [], clock.phase_for_day)
+              if year.sheet is None else None)
     if ground is not None:
         chosen["summary"].update(ground)
 
@@ -671,7 +705,7 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
         "options": dict(storms_year['options']),
         "available": True,
         "seed": seed_value,
-        "sheet_saved": resolved["sheet_saved"],
+        "sheet_saved": sheet_saved,
         "mode": mode,
         "steps": count,
         "year_days": year_days,
@@ -688,7 +722,7 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
         "tides": tides,
         "note": ("Weather read from this world's solved seasons and the seeded "
                  f"year of storms (weather seed {seed_value}"
-                 + (", from the saved weather sheet" if resolved["sheet_saved"] else "")
+                 + (", from the saved weather sheet" if sheet_saved else "")
                  + "; a day in the next year meets that year's storms, the weather "
                  "seed one higher). The route is the one the planner drew; only the day it "
                  "leaves changes here. Nothing is a forecast, and nothing is "

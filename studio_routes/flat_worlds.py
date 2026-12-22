@@ -715,7 +715,9 @@ TRAVEL_READS = frozenset({
     "town-services/inn/file",
 })
 TRAVEL_ACTIONS = frozenset({"travel/route", "travel/itinerary", "travel/roll", "city-ground",
-                            "city-names"})
+                            "city-names",
+                            # The weather year along a journey (world/weather_route.py).
+                            "weather-year/route"})
 
 #: Living History on a flat world (P6): the run and the border tracer are
 #: measured on the sheet (world/living_history.py ``run_history``,
