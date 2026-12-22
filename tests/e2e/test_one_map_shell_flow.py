@@ -101,6 +101,15 @@ def _acts_on_the_map(atlas_page, kind):
     assert page.evaluate("() => state.activeLayer") in (world_view, "biomes"), kind
     page.locator("#btn-close-map-library").click()
 
+    # Escape puts a panel over the map away before the map itself.
+    for name, panel in (("Map layers", "#generated-map-library"),
+                        ("World overview", "#world-context-panel")):
+        page.locator("#world-task-rail").get_by_role("button", name=name, exact=True).click()
+        page.locator(panel).wait_for(state="visible")
+        page.keyboard.press("Escape")
+        page.locator(panel).wait_for(state="hidden")
+        assert page.evaluate("() => AtlasContinentMaps.instance.isOpen()"), (kind, name)
+
     # Find places: this map's own names, under the rail's button.
     page.locator("#btn-place-finder").click()
     page.locator("#continent-find-input").wait_for(state="visible")
