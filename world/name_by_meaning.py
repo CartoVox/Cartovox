@@ -213,10 +213,20 @@ def _language_and_kind(world_dir: str, record: Dict[str, Any]) -> Tuple[Optional
     return (str(language) if language else None), kind
 
 
-def _suggestion_record(world_dir: str, entity_id: str, draft: Optional[Dict[str, str]]) -> Dict[str, Any]:
-    """Draft suggestions have no saved identity or implied language assignment."""
+def _suggestion_record(world_dir: str, entity_id: str, draft: Optional[Dict[str, str]],
+                       tongue: str = "") -> Dict[str, Any]:
+    """Draft suggestions have no saved identity or implied language assignment.
+    A saved place is named in its own tongue, or in the ``tongue`` asked for."""
     if draft is None:
-        return _record(world_dir, entity_id)
+        found = _record(world_dir, entity_id)
+        from .names import family_catalog, family_specs, installed_tongues
+        from .tongues import specs_from_world_dir
+        with installed_tongues(specs_from_world_dir(world_dir)):
+            if tongue and tongue not in family_specs():
+                raise ValueError("Choose an available language family")
+            languages = family_catalog()
+        record = {**found["record"], "language": tongue} if tongue else found["record"]
+        return {**found, "record": record, "languages": languages}
     from .manifest import read_json
     from .names import family_catalog, family_specs, installed_tongues
     from .tongues import specs_from_world_dir
@@ -255,7 +265,7 @@ def _fits_preferences(stem: str, style: str, starts: str) -> bool:
 
 def generated_suggestions(world_dir: str, entity_id: str, seed: int = 0,
                           style: str = "balanced", count: int = MAX_CANDIDATES, starts: str = "",
-                          draft: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+                          draft: Optional[Dict[str, str]] = None, tongue: str = "") -> Dict[str, Any]:
     """Fresh, deterministic suggestions; never alter the registry or choices.
 
     Screen the entire world, including local names, rather than only the
@@ -272,7 +282,7 @@ def generated_suggestions(world_dir: str, entity_id: str, seed: int = 0,
     if not 0 <= seed <= 2 ** 31 - 1:
         raise ValueError("The suggestion seed is out of range")
     count = max(1, min(MAX_CANDIDATES, int(count)))
-    found = _suggestion_record(world_dir, entity_id, draft)
+    found = _suggestion_record(world_dir, entity_id, draft, tongue)
     record, registry = found["record"], found["registry"]
     language_key, kind = _language_and_kind(world_dir, record)
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
@@ -320,8 +330,9 @@ def generated_suggestions(world_dir: str, entity_id: str, seed: int = 0,
 
 def suggest(world_dir: str, entity_id: str, meaning: str,
             count: int = MAX_CANDIDATES, style: str = "balanced", starts: str = "",
-            draft: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    """Names for one place that mean `meaning`, in the tongue it is named in."""
+            draft: Optional[Dict[str, str]] = None, tongue: str = "") -> Dict[str, Any]:
+    """Names for one place that mean `meaning`, in the tongue it is named in
+    or the one asked for."""
     import numpy as np
     from .names import (Language, _glue, _is_ugly, _preferred_pool, _stable_hash, _tidy,
                         _title, family_label, family_specs, installed_tongues)
@@ -329,7 +340,7 @@ def suggest(world_dir: str, entity_id: str, meaning: str,
     from .tongues import specs_from_world_dir
 
     starts = _preferences(style, starts)
-    found = _suggestion_record(world_dir, str(entity_id or ""), draft)
+    found = _suggestion_record(world_dir, str(entity_id or ""), draft, tongue)
     record, registry = found["record"], found["registry"]
     words, dropped = meaning_words(meaning)
     if not words:

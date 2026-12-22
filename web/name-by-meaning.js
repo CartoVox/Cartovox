@@ -187,8 +187,9 @@
           params.set('draft', '1');
           params.set('name', open.canonical);
           params.set('kind', open.kind || 'city');
-          params.set('language', doc.getElementById('name-meaning-language')?.value || '');
         }
+        // A saved place is named in its own tongue until the author picks another.
+        params.set('language', doc.getElementById('name-meaning-language')?.value || '');
         if (generated) {
           params.set('mode', 'generated');
           params.set('seed', String(shuffle++));
@@ -268,7 +269,7 @@
       const input = panel.querySelector('#name-meaning-words');
       if (input && doc.activeElement !== input) input.value = asked;
       const language = panel.querySelector('#name-meaning-language');
-      language.closest('label').hidden = !open.draft;
+      language.closest('label').hidden = !open.draft && !(result?.languages?.length > 1);
       if (!busy && result?.languages?.length) {
         language.innerHTML = result.languages.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
         language.value = result.language;

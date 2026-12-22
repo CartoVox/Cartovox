@@ -266,3 +266,18 @@ def test_draft_route_validates_preferences_and_supports_meaning_lookup(tmp_path)
     assert result.body["name"] == "My world" and result.body["kind"] == "continent"
     query["language"] = ["invalid"]
     assert get_names_by_meaning("w", world, query, {}).status == 400
+
+
+def test_a_saved_place_can_be_named_in_another_of_the_worlds_tongues(tmp_path):
+    """A language made for the world could name no place already on its map:
+    the names offered were always in the tongue the place was built with."""
+    world = _world(tmp_path, [_record("cities:C1", "Varghavn", "vahlen")],
+                   brief={"naming": {"tongues": [{"name": "Hill Speech", "flavours": {"welsh": 2}}]}})
+    own = suggest(world, "cities:C1", "wolf")
+    assert own["language"] == "vahlen"
+    assert {row["id"] for row in own["languages"]} >= {"vahlen", "tongue:hill-speech"}
+    asked = generated_suggestions(world, "cities:C1", tongue="tongue:hill-speech")
+    assert asked["language"] == "tongue:hill-speech" and asked["candidates"]
+    assert suggest(world, "cities:C1", "stone", tongue="tongue:hill-speech")["language"] == "tongue:hill-speech"
+    with pytest.raises(ValueError, match="available language"):
+        generated_suggestions(world, "cities:C1", tongue="missing")
