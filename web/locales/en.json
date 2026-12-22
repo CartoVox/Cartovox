@@ -14382,6 +14382,7 @@
     "Imported coastlines stand on rolling ground everywhere, so rivers wander; rebuilding imported worlds may change heights, rivers and lakes.": "Imported coastlines stand on rolling ground everywhere, so rivers wander; rebuilding imported worlds may change heights, rivers and lakes.",
     "Imported fonts": "Imported fonts",
     "Imported ground": "Imported ground",
+    "Imported height files without depths get a sea floor, and imported towns that share a cell are all founded.": "Imported height files without depths get a sea floor, and imported towns that share a cell are all founded.",
     "Imported into {tongue}: {add} added, {update} updated, {skip} skipped.": "Imported into {tongue}: {add} added, {update} updated, {skip} skipped.",
     "Imported land: {share}.": "Imported land: {share}.",
     "Imported lore batch": "Imported lore batch",
