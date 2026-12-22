@@ -308,12 +308,13 @@ def _journey(atlas_page):
     assert "sketch" not in said and "441 settlements" not in said, said
     _nothing_clipped(page, "#world-dashboard .dashboard-region-facts")
 
-    # The Library card says it is a region, and shows it and what it holds.
+    # The Library card says it is a region and what it holds: the compact card
+    # keeps the lines folded, and they come first in its Details.
     world_id = page.evaluate("() => state.activeWorldId")
     atlas_page.open_workspace("home", "archive")
     card = page.locator(".world-card").filter(
         has=page.locator(f'[data-world-id="{world_id}"]')).first
-    card.locator(".card-region").filter(has_text="Region · 50 × 50 mi").wait_for()
+    card.locator(".card-region").filter(has_text="Region · 50 × 50 mi").wait_for(state="attached")
     # Exactly one new card, the region's, with a sharp picture; no card for
     # the planet it was searched on.
     _one_new_region_card(atlas_page, worlds_before, world_id)
