@@ -59,10 +59,14 @@ def with_white_sea(source: Mapping[str, Any], operations: Sequence[Mapping[str, 
     """The cleanup steps, with this one first when the sheet asks for it.
 
     An author who has set the water line or inverted the picture has already
-    said how to read it, and is not second-guessed.
+    said how to read it, and is not second-guessed. Invert turned on over this
+    step takes it back: the review says to do that when the white is land, and
+    the file is then read as it stands, not with its heights upside down.
     """
     steps = list(operations or [])
     named = {str((step or {}).get("op") or "") for step in steps}
+    if {OP, "invert"} <= named:
+        return [step for step in steps if (step or {}).get("op") not in (OP, "invert")]
     if kind not in ("", "auto", "heightfield") or sea_level is not None \
             or named & {OP, "invert", "threshold"} or evidence(source) is None:
         return steps

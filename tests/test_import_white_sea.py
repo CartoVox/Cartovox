@@ -62,3 +62,15 @@ def test_a_black_sea_a_snowfield_and_the_authors_own_word_are_left_alone():
     snow = np.where(TONES > 0.7, 1.0, 0.3 + 0.4 * TONES)
     assert import_white_sea.with_white_sea(
         iw.read_source(png(eight_bit(snow)), "h.png"), [], "", None) == []
+
+
+@pytest.mark.parametrize("data", [UPSIDE_DOWN, WHITE_WATER])
+def test_invert_takes_the_reading_back_when_the_white_is_land(data):
+    steps = [{"op": "white_sea"}, {"op": "invert"}]
+    result = iw.inspect(data, "heights.png", steps)
+    assert not result.get("white_sea")
+    assert overlap(confirmed(result), ~LAND) > 0.5
+    prepared = iw.prepare_generation(data, "heights.png", steps, kind="heightfield")
+    field = np.asarray(Image.open(io.BytesIO(prepared["data"])).convert("F"))
+    original = np.asarray(Image.open(io.BytesIO(data)).convert("F"))
+    assert np.corrcoef(field.ravel(), original.ravel())[0, 1] > 0.99
