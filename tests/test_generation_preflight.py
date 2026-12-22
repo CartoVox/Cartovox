@@ -631,3 +631,29 @@ def test_the_quoted_disk_band_holds_every_measured_world(tier, shape, tmp_path):
     assert low <= min(measured) and max(measured) <= high, (low / MIB, high / MIB)
     assert min(measured) - low >= 0.04 * min(measured) and high - max(measured) >= 0.04 * max(measured)
     assert high / low <= 1.5 * max(measured) / min(measured)
+
+
+@pytest.mark.parametrize("free,total,tier,offer,possible", [
+    (4.5, 7.6, "full", "quick", True),      # an 8 GB laptop with a browser open
+    (2.0, 7.6, "full", "sketch", True),
+    (1.0, 7.6, "full", None, True),
+    (2.0, 7.6, "quick", "sketch", True),
+    (3.0, 4.0, "full", "quick", False),     # a 4 GB computer never finishes Full
+    (7.5, 7.6, "full", "fits", True),
+    (0, 0, "full", "fits", True),           # memory that cannot be read is not guessed at
+])
+def test_a_world_that_does_not_fit_is_offered_the_size_that_does(
+        monkeypatch, free, total, tier, offer, possible):
+    from world.generation_preflight import GIB, new_world_shortfall, tier_estimate_bytes
+    monkeypatch.setattr("world.read_caches.room_for_work",
+                        lambda: (int(free * GIB), int(total * GIB)))
+    short = new_world_shortfall(tier_estimate_bytes(tier), tier=tier)
+    if offer == "fits":
+        assert short is None
+        return
+    assert short["offer"] == offer and short["possible"] is possible
+    assert (short["anyway_label"] is not None) is possible
+    if offer:
+        assert tier_estimate_bytes(offer) <= short["available_bytes"]
+        assert short["offer_label"] == f"Build {offer.capitalize()} instead"
+    assert new_world_shortfall(tier_estimate_bytes(tier), tier=tier, resizable=False)["offer"] is None

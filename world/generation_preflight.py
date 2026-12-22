@@ -239,7 +239,8 @@ def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any
         available, total = 0, 0
     if workers is None:
         workers = workers_for(cfg, memory={"estimate_bytes": int(serial),
-                                           "available_bytes": available})
+                                           "available_bytes": available,
+                                           "total_bytes": total})
     workers = max(1, int(workers))
     share = (workers - 1) / (MEASURED_SEASONS - 1)
     estimate = int(serial + (together - serial) * share)
@@ -387,6 +388,45 @@ def saved_world_estimate_bytes(world_dir: os.PathLike[str] | str,
         grid = TIER_MINIMUMS[normalise_tier(tier)]
         cfg = replace(cfg, width=grid["width"], height=grid["height"])
     return int(memory_estimate(cfg)["estimate_bytes"])
+
+
+#: What Studio offers when a new world does not fit, by the size chosen.
+_BUILD_ANYWAY = {"sketch": Text("Build Sketch anyway"), "quick": Text("Build Quick anyway"),
+                 "full": Text("Build Full anyway")}
+_SMALLER_SIZES = {"full": ("quick", "sketch"), "quick": ("sketch",), "sketch": ()}
+_BUILD_INSTEAD = {"sketch": Text("Build Sketch instead"), "quick": Text("Build Quick instead")}
+
+
+def new_world_shortfall(peak_bytes: int, *, tier: str,
+                        resizable: bool = True) -> Optional[Dict[str, Any]]:
+    """What to ask before a new world that needs more memory than is free.
+
+    None when it fits, or when this computer's memory cannot be read. The
+    offer is the largest smaller size that fits now. ``possible`` is false
+    when the measured peak, without its headroom, is more than the computer
+    has at all: that build is never started.
+    """
+    try:
+        from .read_caches import room_for_work
+        available, total = room_for_work()
+    except Exception:  # noqa: BLE001 - the platform reader is best-effort
+        return None
+    if not peak_bytes or not available or not total or peak_bytes <= available:
+        return None
+    offer = next((name for name in (_SMALLER_SIZES.get(tier, ()) if resizable else ())
+                  if tier_estimate_bytes(name) <= available), None)
+    possible = peak_bytes / PEAK_MEMORY_MARGIN <= total
+    needs = {"memory": _format_bytes(peak_bytes), "free": _format_bytes(available),
+             "total": _format_bytes(total)}
+    text = (Text("This build needs about {memory} of memory at its peak, and {free} of {total} is free "
+                 "now. It could slow this computer badly, or stop before it finishes. Closing other "
+                 "apps frees memory.", **needs) if possible else
+            Text("This build needs about {memory} of memory at its peak, and this computer has {total} "
+                 "in all, so it cannot finish here.", **needs))
+    return {"peak_bytes": int(peak_bytes), "available_bytes": int(available),
+            "total_bytes": int(total), "possible": possible, "text": text,
+            "offer": offer, "offer_label": _BUILD_INSTEAD.get(offer),
+            "anyway_label": _BUILD_ANYWAY.get(tier) if possible else None}
 
 
 def _machine_parts() -> Dict[str, Any]:

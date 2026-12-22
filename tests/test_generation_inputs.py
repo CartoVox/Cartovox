@@ -223,3 +223,36 @@ def test_the_search_says_what_fell_back_in_the_brief_as_it_was_sent():
             "seed": seed, "metrics": card_metrics(), "stats": {}, "thumbnail": "x"}):
         result = search_candidates(brief, budget=1, count=1)
     assert any(message["field"] == "climate.temperature" for message in result["messages"])
+
+
+@pytest.mark.parametrize("free,total,body,started", [
+    (4.5, 7.6, {"memory_check": True}, False),
+    (4.5, 7.6, {"memory_check": True, "accept_memory": True}, True),
+    (4.5, 7.6, {}, True),                       # a caller that cannot ask is not stopped
+    (3.0, 4.0, {"accept_memory": True}, False),  # but no one can start an impossible one
+    (12.0, 15.0, {"memory_check": True}, True),
+])
+def test_create_is_asked_before_a_build_that_does_not_fit(free, total, body, started, tmp_path, monkeypatch):
+    from studio_routes import jobs
+    monkeypatch.setattr("world.read_caches.room_for_work",
+                        lambda: (int(free * 1024**3), int(total * 1024**3)))
+    launched = []
+    monkeypatch.setattr(jobs, "_launch", lambda _context, job: (
+        launched.append(job), jobs.JsonResponse({"world_id": job.world_id}, 200))[1])
+    response = jobs.post_generate({"seed": 222, "atlas": False, "tier": "full", **body},
+                                  {"worlds_root": lambda: str(tmp_path)})
+    assert (response.status == 200) is started is bool(launched)
+    if not started:
+        assert response.status == 409 and response.body["refused"] is True
+        assert response.body["memory"]["offer"] == "quick"
+        assert response.body["memory"]["i18n"]["text"]["key"].startswith("This build needs about")
+        assert not list(tmp_path.iterdir()), "nothing is made for a build that never starts"
+
+
+def test_a_finer_custom_grid_is_judged_on_its_own_memory():
+    from studio_routes.jobs import _new_world_peak
+    usual = _new_world_peak("full", "standard", {}, None, None)
+    finer = _new_world_peak("full", "standard", {"width": 2880, "height": 1440}, None, None)
+    assert finer > 2.5 * usual
+    assert _new_world_peak("quick", "standard", {"width": "?"}, None, None) \
+        == _new_world_peak("quick", "standard", {}, None, None)

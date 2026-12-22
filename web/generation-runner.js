@@ -801,6 +801,42 @@
         }
       }
 
+      /* Nothing was started, so nothing failed: put the build's window away. */
+      function standDown() {
+        state.isGenerating = false;
+        state.activeJobId = null;
+        state.cancelWhenStarted = false;
+        setCancellationAvailable(false);
+        elements.generationProgressBar?.classList?.remove('working');
+        hideLivePreview();
+        elements.generationModal?.classList?.add('hidden');
+      }
+
+      /* A world that needs more memory than is free: say so before it
+         starts and offer the largest size that fits. Returns what to start
+         instead, or null to stay in Create. */
+      async function resolveShortMemory(record) {
+        const memory = globalThis.AtlasInterfaceLanguage?.sayAll?.(record) || record;
+        const answer = await context.requestConfirmation({
+          eyebrow: 'Memory',
+          title: memory.possible ? 'Not enough free memory for this build'
+            : 'This computer has too little memory for this build',
+          description: memory.text,
+          confirmLabel: memory.offer ? memory.offer_label
+            : memory.possible ? memory.anyway_label : 'Back to Create',
+          alternativeLabel: memory.offer && memory.possible ? memory.anyway_label : '',
+        });
+        const anyway = answer === 'alternative' || (answer === true && !memory.offer && memory.possible);
+        if (anyway) return { acceptMemory: true };
+        if (answer !== true || !memory.offer) return null;
+        const size = [...(doc?.querySelectorAll?.('input[name="header-tier"]') || [])]
+          .find(input => input.value === memory.offer);
+        if (!size) return null;
+        size.checked = true;
+        if (typeof Event === 'function') size.dispatchEvent?.(new Event('change', { bubbles: true }));
+        return {};
+      }
+
       /* A map whose coastline has not been confirmed cannot be generated
          from, and an author who wanted an ordinary world had no way to say
          so: Generate jumped to Advanced settings, landed on the settings
@@ -1006,6 +1042,9 @@
               ...(fit ? { fit: true,
                 ...(fitBudget !== null ? { fit_budget_bytes: fitBudget } : {}) } : {}),
               memory_profile: node('header-memory-profile')?.value || 'standard',
+              // The server asks before a build this computer has no room for.
+              ...(context.requestConfirmation ? { memory_check: true } : {}),
+              ...(options.acceptMemory ? { accept_memory: true } : {}),
               brief: inputs.brief ?? null,
               overrides,
               planet_profile: inputs.planet_profile ?? null,
@@ -1021,6 +1060,12 @@
           });
           const data = await response.json();
           if (!initialized || version !== operationVersion) return false;
+          if (response.status === 409 && data.refused && data.memory && context.requestConfirmation) {
+            standDown();
+            const retry = await resolveShortMemory(data.memory);
+            return retry && initialized && version === operationVersion
+              ? start(seed, preset, { ...options, ...retry }) : false;
+          }
           if (!response.ok) {
             throw new Error(data.error || t('generation request failed'));
           }

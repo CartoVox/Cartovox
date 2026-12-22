@@ -28,7 +28,7 @@ def cpu_count() -> int:
 
 
 @functools.cache
-def _memory_groups() -> Tuple[Path, ...]:
+def memory_groups() -> Tuple[Path, ...]:
     """This process's control group and its parents, nearest first."""
     try:
         lines = Path("/proc/self/cgroup").read_text(encoding="ascii").splitlines()
@@ -53,7 +53,7 @@ def group_memory(groups: Optional[Tuple[Path, ...]] = None) -> Optional[Tuple[in
     refuses an allocation, as ``MemAvailable`` assumes for the whole machine.
     """
     tightest = None
-    for group in _memory_groups() if groups is None else groups:
+    for group in memory_groups() if groups is None else groups:
         try:
             raw = (group / "memory.max").read_text(encoding="ascii").strip()
             if raw == "max":

@@ -149,6 +149,8 @@ def rebuild_copy(function, folder, *args):
 
 def _build(pipe, signals, runner, world_id, directory, held, revision, live):
     handle = _Reporter(pipe, signals, world_id, directory)
+    from .memory_watch import go_first
+    go_first()
     try:
         _prepare(revision)
         from .allocator import allocation_scope
@@ -181,6 +183,11 @@ def _refresh(handle, signals, publication):
         signals[1] = bool(job.get("skip_remaining_atlas"))
 
 
+def _stoppable(handle):
+    with handle.lock:
+        return bool((handle.job() or {}).get("cancellable"))
+
+
 def supervise(handle, runner, held, *, live=None, on_map=None):
     from .publication_work import SupervisedPublication
     publication = SupervisedPublication()
@@ -193,6 +200,7 @@ def supervise(handle, runner, held, *, live=None, on_map=None):
 
 
 def _supervise(handle, runner, held, live, publication, on_map=None):
+    from .memory_watch import KILLED, STOPPED, MemoryWatch
     from .render_cache import app_revision
     ctx = multiprocessing.get_context("spawn")
     # Frequent probes in numerical loops never wait for a pipe round trip.
@@ -203,6 +211,7 @@ def _supervise(handle, runner, held, live, publication, on_map=None):
                         args=(worker, signals, runner, handle.world_id,
                               handle.checkpoint.world_dir, held, app_revision(), live))
     recipe = terminal = None
+    watch, starved = MemoryWatch(), False
     with parent, worker, ExitStack() as startup:
         child.start()
         worker.close()
@@ -213,6 +222,12 @@ def _supervise(handle, runner, held, live, publication, on_map=None):
             if runner.while_starting:
                 startup.enter_context(runner.while_starting(handle, *runner.args, **runner.kwargs))
             while True:
+                # A build writing into a saved world is past stopping: it
+                # ends by itself, as Cancel leaves it.
+                if terminal is None and watch.exhausted() and _stoppable(handle):
+                    starved = True
+                    child.terminate()
+                    break
                 if not parent.poll(0.05):
                     _refresh(handle, signals, publication)
                     continue
@@ -271,6 +286,8 @@ def _supervise(handle, runner, held, live, publication, on_map=None):
         # Completion already reached Studio at handoff. A crash from
         # here on leaves a restartable journal, never a failed map.
         return
+    if starved or (terminal is None and code == -9):
+        raise MemoryError(STOPPED if starved else KILLED)
     if code or terminal is None:
         raise RuntimeError(f"Build worker exited without finishing (exit code {code})")
     action, args, kwargs = terminal

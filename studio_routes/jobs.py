@@ -1798,6 +1798,35 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
     return response
 
 
+def _import_grid(terrain: Mapping[str, Any] | None):
+    return ((terrain or {}).get("preparation") or {}).get("rebuild_grid")
+
+
+def _new_world_peak(tier: str, memory_profile: str, overrides: Mapping[str, Any],
+                    terrain: Mapping[str, Any] | None, known: int | None) -> int:
+    """The peak memory of a new world on the grid it will really be built on."""
+    grid = _import_grid(terrain)
+    if not grid:
+        if known or memory_profile == "low_memory" or not {"width", "height"} & set(overrides):
+            return known or tier_estimate_bytes(tier, memory_profile)
+    from dataclasses import replace
+    from world.config import CONFIG, apply_dict_overrides
+    from world.generation_preflight import memory_estimate
+    from world.generation_quality import enforce_studio_quality
+    from world.low_memory import PROFILE, resolve
+    if grid:
+        cfg = replace(CONFIG, height=grid[0], width=grid[1])
+    else:
+        try:
+            cfg = apply_dict_overrides(CONFIG, {key: overrides[key] for key in ("width", "height")
+                                                if key in overrides})
+        except (KeyError, TypeError, ValueError):
+            cfg = CONFIG  # The build itself refuses the setting, in its own words.
+        cfg, _ = enforce_studio_quality(cfg, tier=tier)
+    cfg, _ = resolve(cfg, memory_profile)
+    return int(memory_estimate(cfg, workers=1 if memory_profile == PROFILE else None)["estimate_bytes"])
+
+
 def post_generate(body: Body, context: Context,
                   manifest_extras: Mapping[str, Any] | None = None,
                   *, workshop_shapes: Mapping[str, Any] | None = None,
@@ -2022,6 +2051,17 @@ def post_generate(body: Body, context: Context,
             user_overrides = {**{key: value for key, value in settings.items()
                                  if key in PLANET_SETTINGS}, **user_overrides}
 
+    memory_bytes = _new_world_peak(tier, memory_profile, user_overrides, terrain, memory_estimate_bytes)
+    from world.generation_preflight import new_world_shortfall
+    short = new_world_shortfall(memory_bytes, tier=tier, resizable=not (
+        fit_memory or memory_estimate_bytes or _import_grid(terrain)
+        or {"width", "height"} & set(user_overrides)))
+    # Create asks what to do instead, and may be told to go on. A build this
+    # computer could never finish is not started for anyone.
+    if short and (not short["possible"] or (body.get("memory_check") is True
+                                            and body.get("accept_memory") is not True)):
+        return JsonResponse(sidecars({"error": short["text"], "refused": True, "memory": short}), 409)
+
     # A seed is a recipe input, not a project identity. Every commit gets its
     # own folder, named for the world where its name is already known (an
     # import's, or one the author typed) and otherwise for "world" until the
@@ -2070,15 +2110,6 @@ def post_generate(body: Body, context: Context,
         fit_grid=((int(fit_memory["width"]), int(fit_memory["height"]))
                   if fit_memory and fit_memory.get("width") and fit_memory.get("height")
                   else None))
-    memory_bytes = memory_estimate_bytes or tier_estimate_bytes(tier, memory_profile)
-    grid = ((terrain or {}).get("preparation") or {}).get("rebuild_grid")
-    if grid:
-        from dataclasses import replace
-        from world.config import CONFIG
-        from world.generation_preflight import memory_estimate
-        from world.low_memory import PROFILE, resolve
-        cfg, _ = resolve(replace(CONFIG, height=grid[0], width=grid[1]), memory_profile)
-        memory_bytes = int(memory_estimate(cfg, workers=1 if memory_profile == PROFILE else None)["estimate_bytes"])
     # Only a client that watches publication can offer Stop and swap the map.
     # Imports, kept eras and host planets have their own fixed source grids.
     target = None

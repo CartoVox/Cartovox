@@ -1687,3 +1687,44 @@ def test_loaded_shape_reaches_build_only_for_the_matching_recipe_sheet():
     assert result["request"]["candidate"]["choice_id"] == 99
     assert result["request"]["brief"] is None
     assert result["other"] is result["changed"] is result["reseed"] is None
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("answer,offer,possible,sent", [
+    ("true", "sketch", True, [["quick", None], ["sketch", None]]),
+    ("'alternative'", "sketch", True, [["quick", None], ["quick", True]]),
+    ("false", "sketch", True, [["quick", None]]),
+    ("true", None, True, [["quick", None], ["quick", True]]),
+    ("true", None, False, [["quick", None]]),
+])
+def test_a_build_with_too_little_memory_asks_before_it_starts(answer, offer, possible, sent):
+    result = _run("""
+      const state={activePreset:'balanced',isGenerating:false,terrainImportUpload:null};
+      const asked=[];const sent=[];
+      const memory={text:'It needs 6 GiB.',offer:OFFER,possible:POSSIBLE,
+        offer_label:'Build Sketch instead',anyway_label:'Build Quick anyway'};
+      const controller=generationRunner.create({document,state,elements,
+        setInterval,clearInterval,seedValue:value=>Number(value),
+        fetch:async(url,options)=>{const body=JSON.parse(options.body);
+          sent.push([body.tier,body.accept_memory??null]);
+          if(!body.memory_check)throw new Error('the server was not asked');
+          for(const radio of tierRadios)if(radio.value!==body.tier)radio.checked=false;
+          return sent.length===1
+            ? {ok:false,status:409,json:async()=>({error:'x',refused:true,memory})}
+            : {ok:true,status:200,json:async()=>({world_id:'world-3'})};},
+        requestConfirmation:async options=>{asked.push({...options,
+          hidden:elements.generationModal.classList.contains('hidden')});
+          if(ANSWER===true&&OFFER)for(const radio of tierRadios)radio.checked=false;
+          return ANSWER;}});
+      controller.init();
+      controller.start(7,'balanced').then(()=>process.stdout.write(
+        JSON.stringify({asked,sent,generating:state.isGenerating,
+          step:elements.generationStepText.textContent})));
+    """.replace("ANSWER", answer).replace("OFFER", json.dumps(offer))
+       .replace("POSSIBLE", json.dumps(possible)))
+    assert result["sent"] == sent
+    asked = result["asked"][0]
+    assert asked["hidden"] is True and asked["description"] == "It needs 6 GiB."
+    assert asked["alternativeLabel"] == ("Build Quick anyway" if offer and possible else "")
+    assert result["generating"] is (len(sent) == 2)
+    assert "could not start" not in result["step"]

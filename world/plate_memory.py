@@ -143,7 +143,8 @@ def out_of_memory_note(error: BaseException) -> str:
             + " — it was left for later and can be retried at Draft quality")
 
 
-def _windows_memory() -> tuple[int, int]:
+def windows_memory_status():
+    """Windows' own memory counts, or None when they cannot be read."""
     import ctypes
 
     class _Status(ctypes.Structure):
@@ -162,6 +163,13 @@ def _windows_memory() -> tuple[int, int]:
     status = _Status()
     status.dwLength = ctypes.sizeof(_Status)
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        return None
+    return status
+
+
+def _windows_memory() -> tuple[int, int]:
+    status = windows_memory_status()
+    if status is None:
         return 0, 0
     return int(status.ullAvailPhys), int(status.ullTotalPhys)
 
