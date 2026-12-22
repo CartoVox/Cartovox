@@ -35,6 +35,7 @@ from __future__ import annotations
 import base64
 import math
 import re
+import unicodedata
 from typing import Any, Dict, Iterable, List, Sequence, Tuple
 
 #: One tabletop square. Five feet is the D&D convention and the default every
@@ -1007,7 +1008,8 @@ def scene_plan(appearance: Dict[str, Any], pixels_per_grid: Any = DEFAULT_SCENE_
 
 
 def _slug(name: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", str(name or "settlement").lower()).strip("-")
+    # The letters of any alphabet: "Київ" and "東京" were both "settlement".
+    slug = re.sub(r"[\W_]+", "-", unicodedata.normalize("NFC", str(name or "settlement")).lower()).strip("-")
     return slug[:60] or "settlement"
 
 

@@ -300,6 +300,8 @@ def test_a_download_is_named_for_the_place_and_the_format():
     assert filename("Ashford", "foundry") == "ashford.json"
     assert filename("", "dd2vtt") == "settlement.dd2vtt"
     assert filename("???", "dd2vtt") == "settlement.dd2vtt"
+    # Two scenes named in another alphabet were one file name.
+    assert filename("Стара вежа", "foundry") == "стара-вежа.json"
 
 
 def test_the_route_offers_all_tabletop_formats_and_a_plan():
@@ -713,7 +715,7 @@ def test_the_foundry_module_keeps_its_compatibility_and_ships_a_v12_scene():
     assert "scene-v12.json" in archive.read(f"{module_id}/README.txt").decode()
 
 
-@pytest.mark.parametrize("kind, member, wall", [("fgu", "db.xml", "<wall>true</wall>"),
+@pytest.mark.parametrize("kind, member, wall", [("fgu", "db.xml", "<occluder><id>1</id><points>"),
                                                 ("owlbear", "scene.json", '"layer": "FOG"'),
                                                 ("roll20", "roll20-dynamic-lighting.js", '"walls": [\n')])
 def test_a_saved_scene_exports_for_fantasy_grounds_owlbear_and_roll20(tmp_path, monkeypatch, kind, member, wall):

@@ -351,9 +351,10 @@ def build(world_dir):
     from .planar_grid import sheet_of
     sheet = sheet_of(root)
     world_relief = 'maps/relief.png' if sheet else 'projection_sources/01_relief.png'
-    if not sheet and not (root / world_relief).is_file():
-        from .projection import render_saved_projection_source
-        render_saved_projection_source(str(root), 'relief')
+    if not sheet:
+        # The whole map and every regional crop of it are cut from this one.
+        from .vtt_exporters import world_picture
+        world_relief = Path(world_picture(str(root))).relative_to(root).as_posix()
     # Prepare missing presentation caches before capture. Subsequent reads
     # remain coherent with the author's saved regional view selection.
     preliminary = load_regional_projects(str(root), decorate=False)
@@ -363,7 +364,11 @@ def build(world_dir):
     for project in preliminary.get('projects') or []:
         view = project['view']
         if not project.get('refinement') and view != 'precipitation' and view not in ART_VIEWS and view not in source_files:
-            source_files[view] = Path(region_source_path(root, view)).relative_to(root).as_posix()
+            source = region_source_path(root, view)
+            if view == 'biomes' and not sheet:
+                from .vtt_exporters import world_picture
+                source = world_picture(str(root), view)
+            source_files[view] = Path(source).relative_to(root).as_posix()
     before = _world_stamp(root, owner)
     manifest = _json(owner, 'world.json', {})
     _ready(owner, manifest)
