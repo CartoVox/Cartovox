@@ -25,6 +25,30 @@
      zoom step wanted four times the tiles: 32 to open and 54 to 70 a step,
      against 8 and 15 to 24 (perf review P5, Dec 2026). */
   const QUICK_DPR = 1;
+  /* Tiles asked for at once on a computer of four cores or fewer. */
+  const SMALL_COMPUTER_CORES = 4;
+  const SMALL_COMPUTER_REQUESTS = 4;
+
+  /* A browser keeps six connections to one server. On a small computer six
+     tiles that each take seconds held all of them, and the world's own
+     record, the settings and every click waited behind the map. Two are
+     left for the rest there; the tiles are drawn two at a time anyway
+     (world/map_tile_pool.py), so none of them waits any longer. */
+  function limited(fetcher, slots) {
+    if (!Number.isFinite(slots)) return fetcher;
+    let asking = 0;
+    const queued = [];
+    return async (address, options) => {
+      if (asking >= slots) await new Promise(resolve => queued.push(resolve));
+      else asking += 1;
+      try {
+        return await fetcher(address, options);
+      } finally {
+        const next = queued.shift();
+        if (next) next(); else asking -= 1;
+      }
+    };
+  }
   let weatherClipId = 0;
 
   function fitRasterFrame(plate, viewport, dpr) {
@@ -372,9 +396,13 @@
       }
     }
 
+    const slots = (globalThis.navigator?.hardwareConcurrency || 8) <= SMALL_COMPUTER_CORES
+      ? SMALL_COMPUTER_REQUESTS : Infinity;
+    const ask = limited((address, options) => context.fetch(address, options), slots);
+
     async function readTile(url, signal, revision, bundled) {
       const addresses = bundled || url.endsWith('&kind=ink') ? [url] : [url, `${url}&kind=geography`];
-      const responses = await Promise.all(addresses.map(address => context.fetch(address, { signal })));
+      const responses = await Promise.all(addresses.map(address => ask(address, { signal })));
       // Redirected to a newer revision: the entire batch must follow.
       const landed = responses.map(landedRevision).find(rev => rev && rev !== revision);
       if (landed) throw Object.assign(new Error(), { revision: landed });
@@ -1000,5 +1028,5 @@
     return Object.freeze({ eligible, render, clear, dispose, refineWanted, settle, resident,
       layer: () => layer });
   }
-  return { create, visibleTiles, fullFitCoverage, CACHE_BYTES, QUICK_DPR };
+  return { create, visibleTiles, fullFitCoverage, limited, CACHE_BYTES, QUICK_DPR };
 }));

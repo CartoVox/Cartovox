@@ -81,3 +81,23 @@ def test_the_frame_lays_each_tile_and_its_ink_as_the_map_does():
     # Per tile: the coast, then the river's casing, then its core.
     assert result["strokes"] == 6
     assert result["colours"][:3] == ["#111", "#244354", "#68c"]
+
+
+def test_a_small_computers_tiles_leave_connections_for_the_page():
+    """Six slow tiles held all six of the browser's connections, so the
+    world's record and the settings waited 13 s behind the map (LOW-END)."""
+    result = _run("""
+      let open = 0, most = 0; const order = [], finish = [];
+      const ask = tiles.limited(address => { order.push(address); most = Math.max(most, ++open);
+        return new Promise((resolve, reject) => finish.push(
+          address === 'c' ? () => { open--; reject(Error('aborted')); } : () => { open--; resolve(address); })); }, 4);
+      const asked = ['a','b','c','d','e','f'].map(address => ask(address).catch(error => error.message));
+      const before = order.length;
+      while (finish.length) { finish.shift()(); for (let i = 0; i < 5; i++) await null; }
+      const answers = await Promise.all(asked);
+      const direct = () => 'same';
+      console.log(JSON.stringify({before, most, order, answers,
+        untouched: tiles.limited(direct, Infinity) === direct}));
+    """)
+    assert result == {"before": 4, "most": 4, "order": list("abcdef"),
+                      "answers": ["a", "b", "aborted", "d", "e", "f"], "untouched": True}
