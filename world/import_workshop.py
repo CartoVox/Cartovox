@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import base64
 from collections import deque
+import colorsys
 import io
 import json
 import math
@@ -735,6 +736,75 @@ def _colour_complexity(rgb: np.ndarray) -> Tuple[float, int]:
     return entropy, int((share > 0.005).sum())
 
 
+#: A flat colour filling this share of the land is a cover or a realm of its
+#: own, not a border line or the blend along a coast.
+LAND_COLOUR_SHARE = 0.03
+
+
+#: How near a pixel lies to a flat fill once compression has speckled it, how
+#: far apart two fills lie, and the share of the sheet the fills must cover.
+FILL_RADIUS = 0.035
+FILL_GAP = 0.12
+FILL_SHARE = 0.90
+
+
+def _speckled_fills(rgb: np.ndarray) -> Optional[np.ndarray]:
+    """The flat colours of a map a JPEG or WebP has speckled, or None.
+
+    The speckle is small steps of colour everywhere, which is also what a
+    shaded relief map looks like. But its pixels stay in a few tight clusters
+    far from each other, and a relief map's ramp fills the ground between:
+    the clusters hold over 90% of the one and under 80% of the other."""
+    step = max(1, max(np.shape(rgb)[:2]) // 512)
+    pixels = np.asarray(rgb, dtype=np.float32)[::step, ::step].reshape(-1, 3)
+    left = np.ones(len(pixels), dtype=bool)
+    fills: List[np.ndarray] = []
+    covered = 0
+    while len(fills) < 12 and left.any():
+        bins = np.floor(pixels[left] * 20).astype(np.int64) @ np.array([1024, 32, 1])
+        values, counts = np.unique(bins, return_counts=True)
+        if counts.max() < 0.005 * len(pixels):
+            break
+        centre = pixels[left][bins == values[counts.argmax()]].mean(axis=0)
+        for _pass in range(2):
+            near = np.linalg.norm(pixels - centre, axis=1) < FILL_RADIUS
+            centre = pixels[near].mean(axis=0) if near.any() else centre
+        distance = np.linalg.norm(pixels - centre, axis=1)
+        fills.append(centre)
+        covered += int((distance[left] < FILL_RADIUS).sum())
+        left &= distance >= FILL_GAP
+    return np.array(fills) if len(fills) >= 3 and covered >= FILL_SHARE * len(pixels) else None
+
+
+def _flat_land_colours(rgb: np.ndarray) -> Optional[Dict[str, int]]:
+    """How many flat colours the land of a map painted in a few holds, and
+    how many of them are green ground and warm ground; None for a picture of
+    many shades. Water, and lines of ink, are none of them.
+
+    Pink, red, violet or a second blue on the land is a realm's fill, not
+    ground: ``realms`` counts those, and a map that has any is political."""
+    palette = _flat_palette(rgb)
+    if palette is None:
+        palette = _speckled_fills(rgb)
+    if palette is None or len(palette) < 3:
+        return None
+    step = max(1, max(np.shape(rgb)[:2]) // 512)
+    pixels = np.asarray(rgb)[::step, ::step].reshape(-1, 3)
+    nearest = np.argmin(((pixels[:, None, :] - palette[None]) ** 2).sum(axis=2), axis=1)
+    share = np.bincount(nearest, minlength=len(palette)) / max(len(nearest), 1)
+    red, green, blue = palette[:, 0], palette[:, 1], palette[:, 2]
+    land = ~((blue - red > 0.12) & (blue - green > 0.02)) & (palette.max(axis=1) > 0.2)
+    land &= share >= LAND_COLOUR_SHARE * max(float(share[land].sum()), 1e-9)
+    spread = np.ptp(palette, axis=1)
+    hue = np.zeros(len(palette))
+    for index in np.nonzero(spread > 0.1)[0]:
+        hue[index] = colorsys.rgb_to_hsv(*(float(v) for v in palette[index]))[0] * 360.0
+    realms = land & (spread > 0.1) & ((hue < 14.0) | (hue > 185.0))
+    return {"colours": int(land.sum()), "realms": int(realms.sum()),
+            "green": int((land & (green > red * 1.04) & (green > blue * 1.05)).sum()),
+            "warm": int((land & (red > green * 1.08) & (green > blue * 1.04)).sum())}
+
+
 def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
     """Say what this source looks like, and why.
 
@@ -872,7 +942,7 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
     relief_continuity = smooth_colour_steps > 0.04 or (
         colour_entropy > 1.8 and hard_colour_edges < 0.02)
     if (blue_water > 0.02 and green_land > 0.025 and warm_relief > 0.012
-            and relief_continuity):
+            and relief_continuity and _speckled_fills(rgb) is None):
         return {
             "kind": "hypsometric-map",
             "confidence": 0.72,
@@ -891,7 +961,9 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
 
     if saturation > 0.12 and blue_water > 0.02:
         confidence = min(1.0, 0.55 + blue_water * 2.0 + saturation)
-        if colour_entropy > 1.8 or significant_colours > 6:
+        painted = _flat_land_colours(rgb)
+        political = bool(painted) and painted["realms"] * 2 >= painted["colours"]
+        if (colour_entropy > 1.8 or significant_colours > 6) and not political:
             return {
                 "kind": "colour-map",
                 "confidence": round(confidence, 3),
@@ -899,6 +971,21 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
                     f"A finished colour map with {significant_colours} major "
                     "colour families. CartoVox will infer the ocean palette and "
                     "ignore political fills, labels and drawn detail."),
+                "saturation": round(saturation, 3),
+                "blue_water_share": round(blue_water, 4),
+                "colour_entropy": round(colour_entropy, 3),
+                "significant_colours": significant_colours,
+            }
+        if painted and not painted["realms"] and (painted["colours"] >= 3 or painted["green"] and painted["warm"]):
+            # Forest, desert and mountains filled in with a paint bucket: few
+            # colours, but the land is more than one of them, so they are read.
+            return {
+                "kind": "colour-map",
+                "confidence": round(confidence, 3),
+                "reason": (
+                    f"A map painted in flat colours, {painted['colours']} of them on "
+                    "land. The coastline comes from the water colour and the land "
+                    "colours are read as ground cover."),
                 "saturation": round(saturation, 3),
                 "blue_water_share": round(blue_water, 4),
                 "colour_entropy": round(colour_entropy, 3),

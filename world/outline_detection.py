@@ -268,6 +268,26 @@ def _ocean_palette(blue, counts, totals, inside, sea_area, at_edge=True):
     return chosen
 
 
+#: OpenCV hue (half degrees) from which a blue is a violet: a realm's fill on
+#: a political map, not a depth of the blue sea beside it.
+VIOLET_HUE = 130
+
+
+def _without_violet_fills(palette, selected, inside):
+    """The learned ocean less any violet, when its widest water is not violet.
+
+    A lavender or purple realm passes the blue-of-water test, and one drawn
+    out to the coast joins the sea it touches: the whole country was read as
+    water. A sea that is itself painted violet keeps its colour.
+    """
+    hues = cv2.cvtColor(palette[None, ...], cv2.COLOR_RGB2HSV)[0, :, 0]
+    violet = hues >= VIOLET_HUE
+    if not (selected & ~violet).any():
+        return selected
+    widest = int(np.argmax(np.where(selected, inside, -1)))
+    return selected if violet[widest] else selected & ~violet
+
+
 def _water_gates(centre_hsv, training_hues, sensitivity):
     """One hue/saturation/value gate per ocean colour, without the duplicates.
 
@@ -333,6 +353,7 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
     selected = (_ocean_palette(blue, counts, totals, inside, int(sea.sum()),
                                at_edge=blue_ocean)
                 if blue_ocean or sea.any() else np.zeros(len(palette), bool))
+    selected = _without_violet_fills(palette, selected, inside)
     reading = "sea" if blue_ocean else "inland"
     if selected.any():
         centres = palette[selected]
