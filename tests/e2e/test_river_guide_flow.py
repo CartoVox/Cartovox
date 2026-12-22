@@ -35,6 +35,8 @@ def test_the_river_guide_is_read_over_the_coastline_and_its_choices_reach_build(
     assert read['river_count'] == 5 and read['lake_count'] == 1
     row = page.locator('[data-import-guide-row="rivers"]')
     assert '5 river lines, 1 lake' in row.inner_text()
+    # What each detail can hold of them, before anything is built.
+    assert row.locator('[data-river-fits] [data-river-fit]').count() == 3
     assert row.locator('img[data-import-guide-picture="rivers"]').is_visible()
     assert row.locator('[data-import-rivers-mode]').input_value() == 'only-mine'
     row.scroll_into_view_if_needed()
