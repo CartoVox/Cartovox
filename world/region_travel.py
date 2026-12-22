@@ -155,6 +155,18 @@ def home_region(world_dir: str) -> Tuple[str, str]:
     return str(record["region"]), str(record["level"])
 
 
+def face_region(world_dir: str, face: Any = "front") -> Tuple[str, str]:
+    """The region Travel reads: a region world's own, or for ``face`` "back"
+    the other side of a two-sided disc (world/disc_faces.py)."""
+    rid, level = home_region(world_dir)
+    if face != "back":
+        return rid, level
+    back = _back_face(world_dir)
+    if back is None:
+        raise RegionTravelError(Text("This world has no back to travel on"))
+    return back["region"], level
+
+
 def is_region_world(world_dir: str) -> bool:
     try:
         home_region(world_dir)
@@ -298,10 +310,14 @@ def catalog(world_dir: str) -> Dict[str, Any]:
     # too, named apart from the front's, and a journey to one crosses the
     # Edge (:func:`solve_across`).
     back = _back_face(world_dir)
+    faces = {}
     if back is not None:
         for row in places:
             row["face"] = "front"
         back_held = ground(world_dir, back["region"], level)
+        # Each side's own map: Travel shows either.
+        faces = {"faces": {"front": _frame_fields(g.finest.frame),
+                           "back": _frame_fields(back_held["g"].finest.frame)}}
         back_ports = [p for p in back_held["record"]["places"] if p.get("port")]
         for p in back_held["record"]["places"]:
             places.append({
@@ -326,7 +342,7 @@ def catalog(world_dir: str) -> Dict[str, Any]:
     return {
         "scope": "region", "region": rid, "level": level,
         "name": read_spec(world_dir, rid).get("name"),
-        "frame": _frame_fields(g.finest.frame),
+        "frame": _frame_fields(g.finest.frame), **faces,
         "places": places,
         "modes": [{"id": key, "label": row["label"], "hours_per_day": row["hours_per_day"]}
                   for key, row in MODES.items()],
@@ -336,7 +352,6 @@ def catalog(world_dir: str) -> Dict[str, Any]:
         "history_branches": [{"id": "canon", "title": "Canon"}],
         "history": None,
         "wild": bool(record.get("wild")),
-        "faces": back is not None,
         "note": note,
         "i18n": {"note": note.message()},
     }
@@ -849,9 +864,13 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
         raise RegionTravelError(Text("Unknown route option"))
     if start_id == end_id:
         raise RegionTravelError(Text("Choose two different places"))
-    if str(start_id).startswith(BACK_PREFIX) or str(end_id).startswith(BACK_PREFIX):
+    sides = [str(place).startswith(BACK_PREFIX) for place in (start_id, end_id)]
+    if sides[0] != sides[1]:
         return solve_across(world_dir, start_id, end_id, mode, season, party_size, profile)
-    rid, level = home_region(world_dir)
+    # Between two places on the back, on the back's own ground.
+    face, prefix = ("back", BACK_PREFIX) if sides[0] else ("front", "")
+    start_id, end_id = str(start_id)[len(prefix):], str(end_id)[len(prefix):]
+    rid, level = face_region(world_dir, face)
     held = ground(world_dir, rid, level)
     g = held["g"]
     places = held["places"]
@@ -888,7 +907,7 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
             "hamlet": "Hamlet", "castle": "Castle"}
 
     def endpoint(p):
-        return {"id": p["id"], "name": p["name"], "tier": tier.get(p["class"], p["class"]),
+        return {"id": prefix + p["id"], "name": p["name"], "tier": tier.get(p["class"], p["class"]),
                 "class": p["class"], "lat": p["lat"], "lon": p["lon"], "at": p["at"],
                 "port": bool(p.get("port"))}
 
@@ -897,7 +916,7 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
                      "on its roads and tracks. Times are estimates.",
                      width=g.w, height=g.h, size=Figure(g.cell_km * 1000, ".0f"))
     return {
-        "scope": "region", "region": rid, "level": level,
+        "scope": "region", "region": rid, "level": level, **({"face": face} if prefix else {}),
         "start": endpoint(start), "end": endpoint(end),
         "mode": mode, "mode_label": MODES[mode]["label"],
         "season": season, "season_label": SEASONS[season],
@@ -1092,7 +1111,7 @@ def solve_across(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
 SOUTHERN_SEASONS = {"spring": "autumn", "summer": "winter", "autumn": "spring",
                     "winter": "summer"}
 
-def route_weather(world_dir: str, **options: Any) -> Dict[str, Any]:
+def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dict[str, Any]:
     """The planet's year along a region journey (world/weather_route.py),
     read on the region's own ground: whether a day is at sea is the
     region's coast, not the world cell's (a planet cell a region's coast
@@ -1102,7 +1121,7 @@ def route_weather(world_dir: str, **options: Any) -> Dict[str, Any]:
     import cv2
     from .weather_route import route_weather as planet_weather, say_dates
     from .weather_year import season_words
-    rid, level = home_region(world_dir)
+    rid, level = face_region(world_dir, face)
     held = ground(world_dir, rid, level)
     g = held["g"]
 

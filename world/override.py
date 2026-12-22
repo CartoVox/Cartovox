@@ -3025,7 +3025,8 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
                 realm.get("capital") for realm in nation_brief.get("realms", [])
                 if realm.get("capital")]
             brief_anchors += town_anchors(
-                drawn_cities, ground, primary_capitals=primary_capitals)
+                drawn_cities, ground, primary_capitals=primary_capitals,
+                taken=[anchor["index"] for anchor in brief_anchors])
 
     # 6. Civilization, then fantasy (so blight can tax travel), then roads
     restored = getattr(ctx, "resume_stage", None)

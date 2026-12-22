@@ -98,6 +98,7 @@
       switchTab: context.switchTab || (() => {}),
       focusMap: context.focusMap || null,
       showRoute: context.showRoute || null,
+      assumedLines: context.assumedLines || null,
       openContinuityReview: context.openContinuityReview || null,
       openChronicleYear: context.openChronicleYear || null,
       openChronicleEvent: context.openChronicleEvent || null,

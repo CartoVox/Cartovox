@@ -336,6 +336,9 @@ class YearData:
     #: Degrees the planet's forced warming or cooling moves the cyclones'
     #: sea warmth (``STORM_SHIFT_TERMS``): 0 for Earth's settings.
     storm_shift_c: float = 0.0
+    #: A flat world's sheet (world/planar_grid.py), which its storms cross
+    #: and its journeys are measured on; None on a globe.
+    sheet: Any = None
     #: Heatwave, gust and polar-vortex climatology, read once on first use
     #: (world/weather_extremes.py).
     extremes: Optional[dict] = field(default=None, repr=False)
@@ -542,6 +545,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     radius_km = float(cfg.radius_km)
     from .flat_library import FLAT_FILE
     flat_world = os.path.isfile(os.path.join(world_dir, FLAT_FILE))
+    sheet = None
     if flat_world:
         # A flat world has no latitude: where a storm can spin is where the
         # world spins hard enough, so each row reads the latitude whose
@@ -550,8 +554,10 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         # sheet's own km.
         from .flat_climate import spin_latitude
         from .manifest import read_json
+        from .planar_grid import sheet_of
         saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
         latitude, radius_km = spin_latitude(saved, height)
+        sheet = sheet_of(saved)
 
     coast = _coast_mask(land)
     land_elevation = np.where(land, np.maximum(elevation, 0.0), 0.0)
@@ -638,7 +644,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         source_world=world_dir, source_stamp=source_stamp,
         source_revision=_revision(source_stamp),
         world_seed=int(cfg.seed or 0), rotation_sign=rotation_sign(cfg),
-        radius_km=radius_km, flat_world=flat_world,
+        radius_km=radius_km, flat_world=flat_world, sheet=sheet,
         diagnostics=diagnostic_inputs, observed_months=observed_months,
         land_native=land_full,
         rain_mm_day=_rain_calibration(frames, annual_rain,

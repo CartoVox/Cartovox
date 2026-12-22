@@ -861,6 +861,21 @@ class Sheet:
         out = np.hypot(east, north)
         return float(out) if np.ndim(out) == 0 else out
 
+    def step(self, lat: float, lon: float, east_km: float, north_km: float):
+        """The frame point (lat, lon) a move of ``east_km`` and ``north_km``
+        from another comes to, or None where it leaves by an edge that does
+        not join another."""
+        across, _ = self.offsets(lat, lon, lat, float(lon) + 1.0)
+        _, up = self.offsets(lat, lon, float(lat) + 1.0, lon)
+        lat, lon = float(lat) + north_km / float(up), float(lon) + east_km / float(across)
+        if (abs(lat) > 90.0 and not self.wraps_y) or (abs(lon) > 180.0 and not self.wraps):
+            return None
+        if abs(lat) > 90.0:
+            lat = (lat + 90.0) % 180.0 - 90.0
+        if abs(lon) > 180.0:
+            lon = (lon + 180.0) % 360.0 - 180.0
+        return lat, lon
+
     def forward_km(self, lat, lon):
         """Frame degrees as (east, north) km from the sheet's middle: the
         plane a city or a closer map of a flat world is framed on (the

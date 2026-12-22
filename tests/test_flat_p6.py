@@ -338,6 +338,62 @@ def test_journeys_reach_and_pointcrawls_on_a_flat_world_are_straight_km(built):
     assert crawl["nodes"] and crawl["edges"]
 
 
+@pytest.mark.parametrize("way", ["drawn", "found"])
+def test_the_weather_along_a_journey_is_read_on_the_sheet(built, way):
+    from studio_routes.world_actions import post_weather_route
+    from world.travel import solve_travel_route
+    from world.travel_inputs import travel_places
+    _cfg_, _root, folder, _lines = built
+    if way == "drawn":
+        # Out to the sheet's east edge, which is not its west one.
+        route = solve_travel_route(folder, "", "", mode="ship", drawn=[[20, 60], [100, 10], [180, -40]])
+    else:
+        places = [row["id"] for row in travel_places(folder)["places"]]
+        end = next(pid for pid in places[1:] if solve_travel_route_ok(folder, places[0], pid))
+        route = solve_travel_route(folder, places[0], end, mode="foot", alternatives=False)
+    answer = post_weather_route("flat-one", folder, {
+        "route": route["route"], "travel_days": route["travel_days"], "mode": route["mode"], "departure_day": 20}, {})
+    weather = answer.body
+    assert answer.status == 200 and weather["available"]
+    assert weather["route_km"] == pytest.approx(route["distance_km"], rel=0.01)
+    timeline = weather["chosen"]["timeline"]
+    first, last = route["route"]["coordinates"][0], route["route"]["coordinates"][-1]
+    assert (timeline[0]["lon"], timeline[0]["lat"]) == pytest.approx(first, abs=0.01)
+    assert (timeline[-1]["lon"], timeline[-1]["lat"]) == pytest.approx(last, abs=0.01)
+    assert len(weather["sweep"]) == 24 and all(row["wind_ms"] >= 0 for row in timeline)
+    # No season names and no midday ground: both are a globe's sun.
+    assert not any("northern" in row["date"] or "ground" in row for row in timeline)
+
+
+def test_a_storm_crosses_a_sheet_in_km_and_ends_at_an_edge_that_joins_no_other():
+    from world.planar_grid import Sheet
+    sea = Sheet(6000.0, 4000.0)
+    lat, lon = sea.step(10.0, 20.0, 300.0, -200.0)
+    assert (lat, lon) == pytest.approx((1.0, 38.0))
+    assert sea.km(10.0, 20.0, lat, lon) == pytest.approx(math.hypot(300, 200))
+    assert sea.step(0.0, 175.0, 200.0, 0.0) is None and sea.step(88.0, 0.0, 0.0, 100.0) is None
+    ring = Sheet(6000.0, 4000.0, wraps=True, wraps_y=False)
+    assert ring.step(0.0, 175.0, 200.0, 0.0) == pytest.approx((0.0, -173.0))
+    assert ring.step(88.0, 0.0, 0.0, 100.0) is None
+    assert Sheet(6000.0, 4000.0, wraps=True).step(88.0, 0.0, 0.0, 100.0) == pytest.approx((-87.5, 0.0))
+
+
+def test_the_years_storms_move_as_far_a_day_as_their_wind_carries_them(tmp_path):
+    from world.flat_world import build
+    from world.planar_grid import sheet_of
+    from world.weather_events import weather_events
+    folder = str(tmp_path / "windy")
+    build(_cfg(folder, flat_wind_turn_deg=30), log_callback=lambda *_: None)
+    sheet = sheet_of(folder)
+    tracks = [event["track"] for event in weather_events(folder, storms_only=True)["events"]]
+    steps = [sheet.offsets(a["lat"], a["lon"], b["lat"], b["lon"])
+             for track in tracks for a, b in zip(track, track[1:])]
+    assert steps
+    east = max(abs(float(step[0])) for step in steps)
+    # Hundreds of km a day, not the few a frame degree's cap once allowed.
+    assert 200.0 < east <= 1010.0
+
+
 def solve_travel_route_ok(folder, start, end):
     from world.travel import solve_travel_route
     try:
@@ -375,7 +431,7 @@ def test_the_route_guard_opens_travel_trade_and_towns(built):
                  "price-list", "settlement-context", "town-plans", "places/C1/city-site"):
         assert intercept("world_read", WORLD_READ_ROUTES, f"/api/worlds/{world_id}/{tail}",
                          None, root) is None, tail
-    for tail in ("travel/route", "travel/itinerary", "city-ground"):
+    for tail in ("travel/route", "travel/itinerary", "city-ground", "weather-year/route"):
         assert intercept("world_actions", WORLD_ACTION_ROUTES, f"/api/worlds/{world_id}/{tail}",
                          None, root) is None, tail
 

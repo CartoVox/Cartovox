@@ -27,7 +27,7 @@ class NormalisationTests(unittest.TestCase):
         self.assertEqual(len(long[0]["points"]), dr.MAX_RIVER_POINTS)
         self.assertEqual(long[0]["points"][0], [0.0, 0.0])
         self.assertEqual(long[0]["points"][-1], [89.9, 0.0])
-        many = dr.normalise_rivers([{"points": [[0, 0], [1, 1]]}] * 100)
+        many = dr.normalise_rivers([{"points": [[0, 0], [1, 1]]}] * (dr.MAX_RIVERS + 20))
         self.assertEqual(len(many), dr.MAX_RIVERS)
 
     def test_labels_keep_text_kind_and_position_only(self):
@@ -262,6 +262,25 @@ class TerritoryFollowThroughTests(unittest.TestCase):
         self.assertLess(abs(float(grid.lat2d_deg[row["row"], row["column"]]) - 10.0), 6.0)
         self.assertLess(abs(float(grid.lon2d_deg[row["row"], row["column"]]) + 20.0), 6.0)
         self.assertLess(row["moved_km"], 400.0)
+
+    def test_two_towns_on_one_cell_are_both_founded(self):
+        """A dense map puts two towns in one cell of a coarse grid; the second
+        stands on the nearest free land instead of being lost."""
+        from world.nation_brief import Ground
+        from world.sphere import Grid
+
+        grid = Grid(72, 36, 6371.0)
+        land = np.zeros((36, 72), dtype=bool)
+        land[14:22, 30:42] = True
+        ground = Ground(grid, land)
+        cities = [{"name": name, "kind": "town", "realm": "", "lon": lon, "lat": 10.0}
+                  for name, lon in (("Brack", -20.0), ("Brine", -20.4), ("Brume", -19.8))]
+        seat = dr.town_anchors(cities[:1], ground)[0]["index"]
+        anchors = dr.town_anchors(cities, ground, taken=[seat])
+        cells = [row["index"] for row in anchors]
+        self.assertEqual([row["name"] for row in anchors], ["Brack", "Brine", "Brume"])
+        self.assertEqual(len({seat, *cells}), 4)
+        self.assertLess(max(row["moved_km"] for row in anchors), 900.0)
 
     def test_a_town_drawn_in_open_water_is_dropped_rather_than_relocated(self):
         from world.nation_brief import Ground

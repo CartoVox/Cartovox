@@ -25,13 +25,17 @@ import json
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
-from .drawn_rivers import (normalise_cities, normalise_labels, normalise_realms,
+import numpy as np
+
+from .drawn_rivers import (left_out, normalise_cities, normalise_labels, normalise_realms,
                            normalise_rivers, normalise_roads)
 from .route_kinds import RAIL_KINDS, ROAD_KINDS
 
+#: Read whatever their case: a shapefile's own fields are often in capitals.
+#: ``featurecla`` and ``fclass`` are Natural Earth's and Geofabrik's.
 KIND_KEYS = ("kind", "type", "category", "class", "feature", "waterway", "highway",
-             "railway", "place", "natural", "boundary")
-NAME_KEYS = ("name", "title", "label", "Name", "NAME", "Title")
+             "railway", "place", "natural", "boundary", "featurecla", "fclass")
+NAME_KEYS = ("name", "title", "label", "name_en")
 COLOUR_KEYS = ("colour", "color", "fill", "stroke")
 
 RIVER_WORDS = ("river", "stream", "creek", "brook", "waterway", "canal", "tributary", "rill", "burn")
@@ -62,6 +66,22 @@ LABEL_WORDS = {
 }
 MAX_FEATURES = 20_000
 
+#: Polygons that are water, not land. Inland water is cut out of the land it
+#: lies on; a sea is only where the land is not.
+INLAND_WATER_WORDS = ("lake", "water", "reservoir", "lagoon", "pond", "riverbank", "inland sea")
+SEA_WORDS = ("sea", "ocean", "bay", "gulf", "strait", "sound", "fjord", "channel")
+#: Said beside a water word, these make the polygon ground after all: a "sea
+#: province", a "lake island".
+GROUND_WORDS = ("land", "island", "islet", "continent", "coast", "coastline", "shore")
+
+
+def water_polygon(properties: Mapping[str, Any]) -> str:
+    """"lake" or "sea" for a polygon whose kind says it is water, else ""."""
+    kind = _kind(properties)
+    if not kind or _has(kind, GROUND_WORDS + REALM_WORDS):
+        return ""
+    return ("lake" if _has(kind, INLAND_WATER_WORDS) else "sea" if _has(kind, SEA_WORDS) else "")
+
 #: What kind of road a road's words make it (world/route_kinds.py), the way
 #: OpenStreetMap's highway classes and a GIS author's own words say it; the
 #: first kind whose words match.
@@ -86,6 +106,7 @@ def _words(value: Any) -> str:
 
 def _kind(properties: Mapping[str, Any]) -> str:
     """Every kind-like property, lowercased, as one string to search."""
+    properties = _lower_keys(properties)
     parts = [_words(properties.get(key)) for key in KIND_KEYS if properties.get(key)]
     if properties.get("capital") in (True, "yes", "true", 1, "1"):
         parts.append("capital")
@@ -96,7 +117,73 @@ def _has(text: str, words: Iterable[str]) -> bool:
     return any(re.search(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])", text) for word in words)
 
 
+def _lower_keys(properties: Mapping[str, Any]) -> Dict[str, Any]:
+    """The properties under lowercase names; one already lowercase wins."""
+    lowered = {str(key).lower(): value for key, value in properties.items()}
+    lowered.update((key, value) for key, value in properties.items() if str(key).islower())
+    return lowered
+
+
+#: What a layer called this holds: a GIS author keeps one kind to a file, and
+#: the file's name is often the only place that says which. Whole words only,
+#: and plurals, so "Kingdom of the Lake" says nothing about its outlines.
+LAYER_LINES = {
+    "river": ("rivers", "streams", "waterways", "canals", "creeks"),
+    "sea lane": ("sea lanes", "sea routes", "shipping lanes", "shipping routes", "ferries"),
+    "railway": ("railways", "railroads", "rails"),
+    "road": ("roads", "routes", "highways", "streets", "trails", "paths", "tracks"),
+}
+LAYER_POINTS = {
+    "capital": ("capitals",),
+    "town": ("cities", "towns", "villages", "settlements", "populated places", "burgs", "ports"),
+    "mountain": ("mountains", "peaks", "summits", "volcanoes"),
+    "landmark": ("landmarks", "ruins", "monuments", "temples"),
+    "region": ("regions", "forests", "islands"),
+    "lake": ("lakes", "seas", "bays"),
+}
+LAYER_REALMS = ("countries", "nations", "realms", "kingdoms", "empires", "states", "provinces",
+                "duchies", "counties", "territories")
+LAYER_WATER = ("lakes", "reservoirs", "ponds", "waterbodies", "water bodies")
+
+
+def with_layer_kind(features: Iterable[Mapping[str, Any]], layer: str,
+                    water: bool = False) -> List[Dict[str, Any]]:
+    """The features of one layer, those that do not say what they are given
+    the kind the layer's name says. A feature's own words always win.
+
+    ``water`` lets a layer called "lakes" make its outlines water. That is
+    only for a layer read beside another that holds the land: alone, its
+    outlines are all the land there is.
+    """
+    text = _words(layer)
+    lines = next((kind for kind, words in LAYER_LINES.items() if _has(text, words)), "")
+    points = next((kind for kind, words in LAYER_POINTS.items() if _has(text, words)), "")
+    area = ("country" if _has(text, LAYER_REALMS)
+            else "lake" if water and not _has(text, GROUND_WORDS + tuple(f"{word}s" for word in GROUND_WORDS))
+            and (_has(text, LAYER_WATER) or re.fullmatch(r"(?:[\W\d]*water[\W\d]*)+", text))
+            else "")
+    known = {
+        "LineString": (lines, RIVER_WORDS + SEA_LANE_WORDS + RAIL_WORDS + ROAD_WORDS),
+        "Point": (points, CAPITAL_WORDS + TOWN_WORDS
+                  + tuple(word for words in LABEL_WORDS.values() for word in words)),
+        "Polygon": (area, REALM_WORDS + INLAND_WATER_WORDS + SEA_WORDS + GROUND_WORDS),
+    }
+    out = []
+    for feature in features:
+        feature = dict(feature)
+        shape = str((feature.get("geometry") or {}).get("type") or "").replace("Multi", "")
+        said, words = known.get(shape, ("", ()))
+        properties = feature.get("properties")
+        properties = properties if isinstance(properties, Mapping) else {}
+        if said and not _has(_kind(properties), words):
+            kind = str(properties.get("kind") or "").strip()
+            feature["properties"] = {**properties, "kind": f"{kind} {said}".strip()}
+        out.append(feature)
+    return out
+
+
 def _name(properties: Mapping[str, Any]) -> str:
+    properties = _lower_keys(properties)
     for key in NAME_KEYS:
         value = properties.get(key)
         if isinstance(value, str) and value.strip():
@@ -175,13 +262,27 @@ def _points(geometry: Mapping[str, Any]) -> List[Any]:
     return []
 
 
-def _outer_ring(geometry: Mapping[str, Any]) -> List[Any]:
-    """The largest exterior ring of a polygon or multipolygon."""
+def _outer_rings(geometry: Mapping[str, Any]) -> List[List[Any]]:
+    """The exterior rings of a polygon or multipolygon, widest first."""
     polygons = ([geometry.get("coordinates") or []] if geometry.get("type") == "Polygon"
                 else list(geometry.get("coordinates") or []) if geometry.get("type") == "MultiPolygon"
                 else [])
-    rings = [polygon[0] for polygon in polygons if polygon]
-    return max(rings, key=len) if rings else []
+    rings = [polygon[0] for polygon in polygons if polygon and polygon[0]]
+
+    def ground(ring: List[Any]) -> float:
+        """Its area in square degrees, narrowed toward the poles. The ring
+        with the most points is often a ragged islet, not the mainland."""
+        try:
+            points = np.asarray([point[:2] for point in ring], dtype=float)
+        except (TypeError, ValueError):
+            return 0.0
+        if points.ndim != 2 or points.shape[0] < 3:
+            return 0.0
+        x = points[:, 0] * np.cos(np.radians(points[:, 1].mean()))
+        y = points[:, 1]
+        return abs(float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))) / 2.0
+
+    return sorted(rings, key=ground, reverse=True)
 
 
 def read(document: Any) -> Dict[str, Any]:
@@ -194,6 +295,11 @@ def read(document: Any) -> Dict[str, Any]:
     found = from_geojson(document)
     if found is not None and found.reprojects:
         document = reproject_geojson(document, found)
+    if document.get("type") == "FeatureCollection" and isinstance(document.get("name"), str):
+        # GDAL and QGIS write the layer's own name here.
+        document = {**document, "features": with_layer_kind(
+            [item for item in document.get("features") or [] if isinstance(item, Mapping)],
+            document["name"])}
     rivers, roads, sea_lanes, cities, labels, realms = [], [], [], [], [], []
     skipped = {"lines": 0, "points": 0}
     for properties, geometry in _features(document):
@@ -254,19 +360,26 @@ def read(document: Any) -> Dict[str, Any]:
                     labels.append({"text": name, "kind": label_kind, "lon": point[0], "lat": point[1]})
             continue
         if geometry.get("type") in ("Polygon", "MultiPolygon") and name and _has(kind, REALM_WORDS):
-            ring = _outer_ring(geometry)
-            if ring:
-                realms.append({"name": name, "colour": _colour(properties), "points": ring})
+            rings = _outer_rings(geometry)
+            if rings:
+                realms.append({"name": name, "colour": _colour(properties), "points": rings[0],
+                               **({"parts": rings[1:]} if len(rings) > 1 else {})})
     geometry = {"rivers": normalise_rivers(rivers), "roads": normalise_roads(roads),
                 "sea_lanes": normalise_roads(sea_lanes),
                 "cities": normalise_cities(cities), "labels": normalise_labels(labels),
                 "realms": normalise_realms(realms)}
+    skipped.update(left_out({"rivers": rivers, "roads": roads, "sea_lanes": sea_lanes,
+                             "cities": cities, "labels": labels, "realms": realms}, geometry))
     geometry["skipped"] = skipped
     return geometry
 
 
 def read_bytes(data: bytes) -> Optional[Dict[str, Any]]:
-    """The geometry of a GeoJSON upload, or None when it is not GeoJSON."""
+    """The geometry of a GeoJSON upload or a zipped shapefile, or None when
+    it is neither."""
+    if data[:4] == b"PK\x03\x04":
+        from .terrain_interchange import holds_shapefile, shapefile_document
+        return read(shapefile_document(data, "shapefile.zip")[0]) if holds_shapefile(data) else None
     try:
         document = json.loads(data)
     except (ValueError, UnicodeDecodeError):

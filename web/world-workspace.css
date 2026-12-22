@@ -3167,6 +3167,11 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 :is(#app,body) .map-panel-grip { display: inline-grid; place-items: center; touch-action: none; }
 #generation-modal:not(.is-beside-map) .map-panel-grip { display: none; }
 #app [data-panel-dock].is-panel-folded { height: auto; max-height: var(--panel-h); }
+/* The offer of real detail is a sentence and a button: in any dock it is as
+   tall as those, never the whole column. */
+#app #tab-studio .map-real-detail[data-panel-dock] {
+  height: auto; max-height: var(--panel-h); align-content: start;
+}
 #app [data-panel-dock].is-panel-folded > :not(.map-panel-handle, .map-panel-control) { display: none; }
 #app #tab-studio #render-studio > summary { padding-right: calc(44px + 2 * var(--space-5)); }
 #app #tab-studio #render-studio > .map-panel-control {
@@ -3609,7 +3614,7 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
 }
 #app .active-aids:empty { display: none; }
 #app .art-scope { position: sticky; top: 0; z-index: 2; background: var(--dock-bg-panel); padding-block: var(--space-1); }
-#app #btn-apply-resimulate[data-pending]::after { content: ' (' attr(data-pending) ')'; }
+#app #btn-apply-resimulate[data-pending]::after { content: ' (' attr(data-pending) ')'; flex: none; white-space: nowrap; }
 }
 
 @layer workspaces {

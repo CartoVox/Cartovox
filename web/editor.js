@@ -660,7 +660,7 @@ class MapEditor {
       this.updateToolControls();
       this.refreshImmediatePreview();
     });
-    this.listen(document.getElementById('editor-chain-scope'), 'change', () => this.releaseIslandMove());
+    this.listen(document.getElementById('editor-chain-scope'), 'change', () => this.changeChainScope());
     // Archipelago controls: the next stroke (or the last archipelago still
     // waiting in the pending list) changes with them, as the phase-1 record
     // is the same one the rebuild replays.
@@ -3891,11 +3891,34 @@ class MapEditor {
      handle turns it. Releasing adds one record, or replaces the one being
      adjusted, so Undo and the rebuild review see one change. */
 
-  /** The island's outline where the record sets it down. */
-  movedOutline(record) {
+  /** Each outline where the record sets it down. */
+  movedOutlines(record) {
     const engine = window.AtlasSculptEngine;
     const matrix = engine.moveOf(record);
-    return (record.polygon || []).map(point => engine.movePoint(matrix, point.lat, point.lon));
+    return this.moveOutlines(record)
+      .map(outline => outline.map(point => engine.movePoint(matrix, point.lat, point.lon)));
+  }
+
+  /** Whether a move carries its whole chain rather than one island of it. */
+  isChainMove(record) {
+    const id = record?.family_selection?.id;
+    return Boolean(id) && !String(id).includes(':');
+  }
+
+  /** Every outline a move carries, where the islands stood: the gripped
+      one, or each island of the chain. */
+  moveOutlines(record) {
+    const selection = record.family_selection;
+    if (!selection || !this.live?.grid) return [record.polygon || []];
+    const { grid } = this.live;
+    const key = [selection.id, grid.w, grid.h, selection.runs.length,
+      selection.runs[0], selection.runs.at(-1)].join('|');
+    if (this._chainOutlines?.key !== key) {
+      this._chainOutlines = { key,
+        outlines: window.AtlasSculptEngine.selectionOutlines(grid, selection) };
+    }
+    const { outlines } = this._chainOutlines;
+    return outlines.length ? outlines : [record.polygon || []];
   }
 
   /** The turning handle: out beyond the island's farthest corner, north of
@@ -3906,7 +3929,7 @@ class MapEditor {
     const engine = window.AtlasSculptEngine;
     const geometry = window.AtlasMapGeometry;
     let reach = 0;
-    for (const corner of record.polygon || []) {
+    for (const corner of this.moveOutlines(record).flat()) {
       reach = Math.max(reach, geometry.greatCircleDistanceKm(record.source, corner, 180 / Math.PI) || 0);
     }
     const out = Math.min(60, reach * 1.2 + 1);
@@ -3918,18 +3941,25 @@ class MapEditor {
 
   /** The pending move whose island stands under a point, if any. */
   pendingIslandMoveAt(point) {
-    const engine = window.AtlasSculptEngine;
     return (this.pendingEdits.elevation_nudges || []).find(operation => {
       if (operation.mode !== 'island_move' || operation.enabled === false) return false;
-      const matrix = engine.moveOf(operation);
-      const home = engine.movePoint(matrix, point.lat, point.lon, true);
-      return engine.insideOutline(operation.polygon, home.lat, home.lon);
+      return this.insideMovedIsland(operation, point);
     }) || null;
   }
 
   renderChainOptions() {
     const options = document.getElementById('editor-chain-options');
     if (options) options.hidden = !this.live?.families?.some(member => member.runs.length);
+  }
+
+  /** An island picked up but not moved yet is picked up again at the new
+      scope, so choosing Whole chain takes its chain without another click. */
+  changeChainScope() {
+    const held = this.islandMove;
+    const at = held && !held.target ? held.at : null;
+    this.releaseIslandMove();
+    if (at) this.pickIslandAt(at);
+    this.refreshImmediatePreview();
   }
 
   /** The polygon is the grip. Only the saved member cells travel. */
@@ -3976,8 +4006,19 @@ class MapEditor {
     }
     const record = window.AtlasSculptPreview.islandMoveRecord(trace);
     if (!record || !this.pickChain(record, point)) return false;
-    this.islandMove = { record, target: null };
+    this.islandMove = { record, target: null, at: { lat: point.lat, lon: point.lon } };
     const area = editorDisplayUnit('area-km2', record.area_km2, 0);
+    const chain = record.family_selection;
+    if (chain && !chain.detach) {
+      const group = chain.id.split(':')[0];
+      const count = this.live.families.filter(m => m.group === group && m.runs.length).length;
+      if (count > 1) {
+        this.flashFeedback(this.isChainMove(record)
+          ? editorText('Picked up a chain of {count} islands, {area} · drag it to move them together', { count, area })
+          : editorText('Picked up one island of a chain of {count} · set Move together to Whole chain to move them all', { count }));
+        return true;
+      }
+    }
     // Round the world it has no middle to turn about: say so, not just hide the handle.
     this.flashFeedback(record.wraps
       ? editorText('Picked up {area} of land that reaches all the way round the world · drag it north, south, east or west; it cannot be turned', { area })
@@ -4036,7 +4077,9 @@ class MapEditor {
     const engine = window.AtlasSculptEngine;
     const matrix = engine.moveOf(record);
     const home = engine.movePoint(matrix, point.lat, point.lon, true);
-    return engine.insideOutline(record.polygon, home.lat, home.lon);
+    // Any island of a held chain is a grip, not just the one first clicked.
+    return engine.moveHolds(record, home.lat, home.lon)
+      || engine.insideOutline(record.polygon, home.lat, home.lon);
   }
 
   dragIslandMove(event) {
@@ -4139,6 +4182,10 @@ class MapEditor {
     this.refreshImmediatePreview();
   }
 
+  islandMoveName(record) {
+    return this.isChainMove(record) ? editorText('Moved island chain') : editorText('Moved island');
+  }
+
   /** "Moved 1,240 km, turned 30°". */
   islandMoveSummary(record) {
     const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
@@ -4154,12 +4201,15 @@ class MapEditor {
     const engine = window.AtlasSculptEngine;
     const record = move.record;
     const notes = [];
-    const outline = this.movedOutline(record);
+    const outlines = this.movedOutlines(record);
     const matrix = engine.moveOf(record);
     const live = this.live;
     if (live?.ready && move.target?.bucket !== 'applied') {
       const { grid, saved } = live;
-      const home = engine.polygonCells(grid, record.polygon, engine.MOVE_MAX_CORNERS)
+      const chosen = record.family_selection;
+      const home = (chosen?.width === grid.w && chosen.height === grid.h
+        ? chosen.runs.flatMap(([start, count]) => Array.from({ length: count }, (_, k) => start + k))
+        : engine.polygonCells(grid, record.polygon, engine.MOVE_MAX_CORNERS))
         .filter(i => saved[i] > 0);
       const own = new Set(home);
       const step = Math.max(1, Math.ceil(home.length / 4000));
@@ -4174,12 +4224,13 @@ class MapEditor {
       if (hits) notes.push(editorText('It overlaps other land there; the two will merge'));
     }
     if (!record.wraps
-      && outline.some((point, k) => Math.abs(point.lon - outline[(k + 1) % outline.length].lon) > 180)) {
+      && outlines.some(outline => outline.some((point, k) =>
+        Math.abs(point.lon - outline[(k + 1) % outline.length].lon) > 180))) {
       notes.push(editorText('It now crosses the date line'));
     }
     if ([90, -90].some(pole => {
       const back = engine.movePoint(matrix, pole, 0, true);
-      return engine.insideOutline(record.polygon, back.lat, back.lon);
+      return engine.moveHolds(record, back.lat, back.lon);
     })) notes.push(editorText('It now covers a pole'));
     return notes;
   }
@@ -4201,10 +4252,11 @@ class MapEditor {
       pending move's outline where it now stands. */
   islandMoveMarkup(operation, plate, options = {}) {
     const geometry = window.AtlasMapGeometry;
-    const ring = points => geometry.splitAtAntimeridian([...points, points[0]])
+    const ring = outlines => outlines.filter(points => points.length)
+      .flatMap(points => geometry.splitAtAntimeridian([...points, points[0]]))
       .filter(segment => segment.length > 1);
-    const moved = this.movedOutline(operation);
-    if (!moved.length) return '';
+    const moved = this.movedOutlines(operation);
+    if (!moved.some(points => points.length)) return '';
     const local = { left: 0, top: 0, width: plate.width, height: plate.height };
     const centre = geometry.latLonToPoint(local, operation.target.lat, operation.target.lon);
     if (!options.held) {
@@ -4214,7 +4266,7 @@ class MapEditor {
     }
     const still = operation.target.lat === operation.source.lat
       && operation.target.lon === operation.source.lon && !Number(operation.rotation_deg);
-    const home = still ? '' : this.pathMarkup(ring(operation.polygon), plate, 'sculpt-island-home');
+    const home = still ? '' : this.pathMarkup(ring(this.moveOutlines(operation)), plate, 'sculpt-island-home');
     const handle = this.islandTurnHandle(operation);
     const outline = '<g class="sculpt-operation is-move is-selected">'
       + home + this.pathMarkup(ring(moved), plate, 'sculpt-island-outline');
@@ -8773,7 +8825,7 @@ class MapEditor {
               : operation.mode === 'built_island'
                 ? [editorText('Built island'), operation.name].filter(Boolean).join(' · ')
               : operation.mode === 'island_move'
-                ? `${editorText('Moved island')} · ${this.islandMoveSummary(operation)}`
+                ? `${this.islandMoveName(operation)} · ${this.islandMoveSummary(operation)}`
               : window.AtlasSculptPreview?.isCrater?.(operation) ? this.craterLabel(operation)
               : window.AtlasSculptPreview?.isStamp?.(operation) ? this.stampLabel(operation)
               : window.AtlasSculptPreview?.isMeasured?.(operation) ? this.landformLabel(operation)
@@ -9120,7 +9172,7 @@ class MapEditor {
     else if (value?.mode === 'stroke') name = editorText(this.strokeToolName(value.tool));
     else if (value?.action === 'make_capital') name = capitalEditLabel(value);
     else if (value?.feature_action_label) name = value.feature_action_label;
-    else if (value?.mode === 'island_move') name = editorText('Moved island');
+    else if (value?.mode === 'island_move') name = this.islandMoveName(value);
     else if (value?.mode === 'archipelago') name = editorText('Archipelago');
     else if (value?.mode === 'protect') name = editorText(value.protection_scope === 'terrain' ? 'Preserve' : 'Protect');
     else if (operation?.bucket === 'region_briefs') name = editorText('Described region');
@@ -9344,7 +9396,7 @@ class MapEditor {
           speed: operation.speed_cm_yr })}`;
         button.title = editorText('Every boundary this plate shares is rebuilt from its new motion');
       } else if (operation.mode === 'island_move') {
-        button.textContent = `${index + 1} · ${editorText('Moved island')}`
+        button.textContent = `${index + 1} · ${this.islandMoveName(operation)}`
           + ` · ${editorDisplayUnit('area-km2', Number(operation.area_km2 || 0), 0)}`
           + ` · ${this.islandMoveSummary(operation)}`;
         button.title = editorText('Show where the island goes');
@@ -9852,7 +9904,7 @@ class MapEditor {
       const lat = Number(middle.lat);
       const lon = Number(middle.lon);
       if (!Number.isFinite(lat) || !Number.isFinite(lon)
-          || !engine.insideOutline(move.polygon, lat, lon)) continue;
+          || !engine.moveHolds(move, lat, lon)) continue;
       const matrix = engine.moveOf(move);
       const carried = engine.movePoint(matrix, lat, lon);
       drawn = { ...drawn, lat: carried.lat, lon: carried.lon };

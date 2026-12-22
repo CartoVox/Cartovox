@@ -503,12 +503,16 @@
         const stored = world ? storedWorld(world) : null;
         const mapDropped = Boolean((world?.terrain_import?.data_url || world?.terrain_import?.upload_id)
           && !stored?.terrain_import?.data_url);
+        const guidesDropped = !mapDropped && ['height', 'biome', 'koppen', 'tectonic'].some(kind =>
+          (world?.terrain_import?.guides?.[kind]?.data_url || world?.terrain_import?.guides?.[kind]?.upload_id)
+          && !stored?.terrain_import?.guides?.[kind]);
         const name = cleanRecipeName(await requestTextInput({
           title: 'Name this recipe',
           description: world
             ? t('Saves the whole Create sheet: {details} on {preset}. The settings are stored as changes, not the whole configuration, so the recipe keeps working if the preset itself is updated. Loading it later restores all of it; nothing generates until you ask.', {
               details: describeWorld(stored, count), preset: presetName })
               + (mapDropped ? ` ${t('The foundation map is too large to keep in the list; export the world itself to share it.')}` : '')
+              + (guidesDropped ? ` ${t('Some of its guide layers are too large to keep in the list; add them again after loading it.')}` : '')
             : (count === 1
               ? t('1 setting changed from {preset}. The recipe stores those changes, not the whole configuration, so it keeps working if the preset itself is updated.', { preset: presetName })
               : t('{count} settings changed from {preset}. The recipe stores those changes, not the whole configuration, so it keeps working if the preset itself is updated.', { count, preset: presetName })),
@@ -535,7 +539,8 @@
         }
         syncRecipeControls();
         setRecipeStatus(t('Saved "{name}". It is listed below and in the World shape list; Export recipe writes it as a file.', { name })
-          + (mapDropped ? ` ${t('The foundation map was not kept in the list.')}` : ''));
+          + (mapDropped ? ` ${t('The foundation map was not kept in the list.')}` : '')
+          + (guidesDropped ? ` ${t('Some of its guide layers are too large to keep in the list; add them again after loading it.')}` : ''));
       }
 
       /* ---- one Import for both kinds of file ---------------------------- */

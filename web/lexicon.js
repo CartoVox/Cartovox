@@ -252,6 +252,20 @@
     };
     let initialized = false;
     let rulesControl = null;
+    let barWatch = null;
+
+    /* The detail pane pins below the search bar, whose height follows its
+       wrapped rows; at 64px it slid under a two-row bar. */
+    function watchBar() {
+      barWatch?.disconnect?.();
+      const lexicon = host()?.querySelector?.('[data-lexicon]');
+      const bar = lexicon?.querySelector?.('.lexicon-bar');
+      if (!bar || typeof ResizeObserver !== 'function') return;
+      barWatch = new ResizeObserver(() => {
+        lexicon.style.setProperty('--lexicon-bar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+      });
+      barWatch.observe(bar);
+    }
 
     function host() {
       return context.host?.() || doc.getElementById?.('dossier-content') || null;
@@ -716,6 +730,7 @@
           </div>
         </div>`;
       mountRules();
+      watchBar();
       if (ui.studioPending) {
         ui.studioPending = false;
         if (current.dossier) globalThis.AtlasTongueStudio?.open?.({ worldId: worldId(), tongue: current.id, label: current.label });

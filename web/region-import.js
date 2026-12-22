@@ -80,6 +80,19 @@
     };
   }
 
+  /* What the versions were read from: the map, how its coastline was
+     confirmed, and the region's size and latitude. Versions of an earlier
+     reading are never built. */
+  function versionsKey(terrain, values) {
+    const map = terrain || {};
+    const guides = Object.values(map.guides || {}).map(guide => [guide?.name, guide?.upload_id,
+      String(guide?.data_url || '').length]);
+    const file = String(map.data_url || '');
+    return JSON.stringify([map.name || '', map.upload_id || '', file.length, file.slice(-64),
+      map.interpretation || null, guides, map.drawn ? JSON.stringify(map.drawn).length : 0,
+      values?.size || [values?.width, values?.height, values?.unit], values?.latitude_band || 'auto']);
+  }
+
   function create(doc, win) {
     const el = id => doc.getElementById(id);
     const bridge = () => win.AtlasEditorBridge || {};
@@ -90,6 +103,7 @@
     let plan = null;
     let host = null;
     let found = null;
+    let foundKey = '';
     let chosen = null;
     let busy = false;
     let pollTimer = 0;
@@ -173,12 +187,22 @@
       else delete host_.dataset.regionImport;
       const was = !box.hidden;
       box.hidden = !on;
+      if (on && found && !busy && foundKey !== versionsKey(upload(), inputs())) forget();
       if (on && !was) {
         const own = el('import-region-brief');
         const thesis = String(el('brief-thesis')?.value || '').trim();
         if (own && !own.value && thesis) own.value = thesis;
         readPlan();
       }
+    }
+
+    /* The map or its size changed since the versions were found. */
+    function forget() {
+      found = null;
+      chosen = null;
+      el('import-region-cards').innerHTML = '';
+      el('import-region-build').hidden = true;
+      el('import-region-note').textContent = t('Your map or its size changed. Find versions again.');
     }
 
     async function readPlan() {
@@ -270,6 +294,7 @@
         return;
       }
       busy = true;
+      const key = versionsKey(terrain, values);
       el('btn-import-region-find')?.setAttribute('aria-busy', 'true');
       found = null;
       chosen = null;
@@ -309,6 +334,7 @@
           return;
         }
         found = body;
+        foundKey = key;
         render();
         status('');
       } finally {
@@ -327,6 +353,9 @@
           count: rows.length, size: found.label })
         : t('No place on this planet fits a region of this size. Try another latitude or description.'));
       if (found.aspect_note) parts.push(t(found.aspect_note));
+      if (Object.keys(found.not_carried || {}).length) {
+        parts.push(t('Your map’s towns and rivers come with it. Its borders, roads and other names do not: a region makes its own. Import the map as a world to keep them.'));
+      }
       el('import-region-note').textContent = parts.join(' ');
       list.innerHTML = rows.map((row, index) => {
         const model = versionModel(row);
@@ -369,6 +398,7 @@
 
     async function build() {
       if (busy || !chosen || !host || !found) return;
+      if (foundKey !== versionsKey(upload(), inputs())) { forget(); return; }
       busy = true;
       const button = el('btn-import-region-build');
       button?.setAttribute('aria-busy', 'true');
@@ -436,7 +466,7 @@
     });
   }
 
-  const api = { create, versionModel, sizeBody };
+  const api = { create, versionModel, sizeBody, versionsKey };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

@@ -57,6 +57,8 @@ ALLOWED_EXTENSIONS = frozenset({
     ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp", ".gif",
     ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc", ".geojson", ".json",
     ".warmap", ".stl", ".obj", ".shp", ".zip", ".psd", ".bin",
+    # What a shapefile keeps beside it, sent with it (world/vector_merge.py).
+    ".dbf", ".prj", ".cpg",
 })
 
 SAFE_SERVE_MIMES = {

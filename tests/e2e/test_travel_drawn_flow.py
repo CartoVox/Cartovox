@@ -1,5 +1,7 @@
 """A route drawn by hand on the journey map: drawn, read, changed, saved, reopened."""
 import json
+import re
+import shutil
 
 import pytest
 from playwright.sync_api import expect
@@ -146,3 +148,56 @@ def test_a_plague_is_carried_along_the_drawn_route(atlas_page):
     with page.expect_response(lambda response: '/travel/contagion?' in response.url) as answered:
         panel.get_by_role('button', name='Let it spread').click()
     assert 'way' not in answered.value.json()['settings']
+
+
+def test_a_scene_is_written_along_the_drawn_route(atlas_page, tmp_path):
+    from e2e.browser_helpers import open_manuscript_panel
+    page = atlas_page.page
+    book = f"Drawn journey {atlas_page.viewport['name']}"
+    directory = atlas_page.server.world_dir / 'codex' / 'novels' / book
+    shutil.rmtree(directory, ignore_errors=True)
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_fixture_journey_setup()
+        page.locator('#travel-way-draw').click()
+        towns = {row['id']: row for row in page.evaluate("() => state.travelCatalog.places")}
+        first, last = towns['C1'], towns['s1']
+        page.locator('#travel-map-canvas').scroll_into_view_if_needed()
+        page.locator('#travel-zoom-fit').click()
+        page.wait_for_function("getComputedStyle(document.querySelector('#travel-map-stage')).transform === 'matrix(1, 0, 0, 1, 0, 0)'")
+        start, end = [((row['lon'] + 180) / 360, (90 - row['lat']) / 180) for row in (first, last)]
+        # Over the hills, and short of the town it makes for.
+        for point in (start, ((start[0] + end[0]) / 2, start[1] - .08), (end[0], end[1] + .06)):
+            page.mouse.click(*_at(page, *point))
+        with page.expect_response(lambda response: '/travel/route' in response.url) as answered:
+            page.locator('#travel-draw-finish').click()
+        solved = answered.value.json()
+        assert solved['end']['nearest']['id'] == 's1' and not solved['end']['nearest']['at']
+        page.locator('[data-travel-write-scene]').click()
+        expect(page.locator('#scene-start-confirm')).to_be_enabled()
+        expect(page.locator('#scene-start-place')).to_contain_text(last['name'])
+        expect(page.locator('#scene-start-event')).to_contain_text('follows the route you drew')
+        expect(page.locator('#scene-start-event')).to_contain_text(f"from {last['name']}")
+        page.screenshot(path=str(tmp_path / 'handoff.png'))
+        page.locator('#scene-start-book').select_option('')
+        page.locator('#scene-start-book-new').fill(book)
+        page.locator('#scene-start-chapter-new').fill('Over the hills')
+        page.locator('#scene-start-confirm').click()
+        expect(page.locator('#scene-start-modal')).to_be_hidden()
+        scene, = json.loads((directory / 'manuscript.json').read_text())['chapters'][0]['scenes']
+        assert (scene['location_id'], scene['journey_from_id']) == ('cities:s1', 'cities:C1')
+        assert len(scene['journey_drawn']['points']) == 3
+        open_manuscript_panel(page, 'plan')
+        card = page.locator('#manuscript-scene-world')
+        expect(card).to_contain_text('drawn by hand', timeout=20_000)
+        expect(card.locator('.ms-where-journey')).to_have_attribute('d', re.compile(r'^M[^L]*L[^L]*L[^L]*$'))
+        card.screenshot(path=str(tmp_path / 'card.png'))
+        # Saving the card's own fields leaves the line where it was.
+        page.locator('#manuscript-scene-title').fill('The long way')
+        expect(page.locator('#manuscript-scene-save')).to_have_text('Scene saved', timeout=15_000)
+        with page.expect_response(lambda response: '/travel/route' in response.url) as answered:
+            card.locator('[data-world-route]').click()
+        assert answered.value.json()['distance_km'] == solved['distance_km']
+        expect(page.locator('#travel-draw-count')).to_have_text('3 points')
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)

@@ -212,6 +212,46 @@ def test_a_regions_route_drawn_by_hand_takes_about_the_same_time(region_world): 
     assert (drawn["start"]["id"], drawn["end"]["id"]) == (a["id"], b["id"])
     assert len(drawn["route"]["fractions"]) == len(drawn["route"]["coordinates"])
     json.dumps(drawn)
+    assert drawn["start"]["nearest"]["id"] == a["id"] and drawn["end"]["nearest"]["at"]
+
+    # A scene between the two places is measured along the same line.
+    from world.manuscript.journeys import RouteReader
+    ends = [{"kind": "regionplaces", "id": f"regionplaces:{row['id']}", "name": row["name"]} for row in (a, b)]
+    points = drawn["drawn"]["points"]
+    read = RouteReader(str(world), None).read(*ends, "foot", drawn=points, season="annual")
+    assert read["result"]["distance_km"] == drawn["distance_km"] and read["params"]["drawn"] == points
+    assert read["params"]["scope"] == "region"
+
+
+def test_a_line_is_drawn_and_a_way_found_on_the_back_of_a_two_sided_disc(region_world, monkeypatch):  # noqa: F811
+    from test_region_maps import EXTENT, _room
+    from world import region_generation as rg, region_maps as rm, region_sheet
+    world, front = region_world
+    # Another region of the globe stands for the back, a separate map of its own.
+    back = rm.create_region(str(world), {**EXTENT, "lon": 178.5}, "The far side", room=_room())["id"]
+    rg.generate(str(world), back, "standard", workers=1, room=_room())
+    rp.build(str(world), back, "standard")
+    monkeypatch.setattr(rt, "_back_face", lambda _world: {"region": back, "front": front})
+
+    catalog = rt.catalog(str(world))
+    assert catalog["faces"]["front"] == catalog["frame"] != catalog["faces"]["back"]
+    a, b = _pair(rp.read(str(world), back, "standard"))
+    found = rt.solve(str(world), "back:" + a["id"], "back:" + b["id"], "foot")
+    drawn = solve_drawn(str(world), found["route"]["coordinates"], "foot", face="back")
+    for result in (found, drawn):
+        assert (result["face"], result["region"]) == ("back", back)
+        assert (result["start"]["id"], result["end"]["id"]) == ("back:" + a["id"], "back:" + b["id"])
+    assert drawn["distance_km"] == pytest.approx(found["distance_km"], rel=0.12)
+    # The front's own journeys do not name a side, and the pictures differ.
+    assert "face" not in solve_drawn(str(world), [(row["lon"], row["lat"]) for row in _pair(
+        rp.read(str(world), front, "standard"))], "foot")
+    sheets = [region_sheet.render(str(world), size=1024, face=face) for face in ("front", "back")]
+    assert sheets[0] != sheets[1]
+
+
+def test_a_world_with_no_back_refuses_a_line_on_it(region_world):  # noqa: F811
+    with pytest.raises(rt.RegionTravelError, match="no back"):
+        solve_drawn(str(region_world[0]), [(179.0, 2.0), (179.1, 2.0)], "foot", face="back")
 
 
 def _flat_region(monkeypatch):
@@ -246,7 +286,7 @@ def _flat_region(monkeypatch):
             "crossing": np.zeros((n, n), np.uint8), "navigable": lake | river,
             "terrain": np.ones((n, n)), "places": {}, "sky": (23.44, 24.0), "always_day": False}
     from world import region_travel_drawn as rd
-    monkeypatch.setattr(rd, "home_region", lambda _world: ("r1", "standard"))
+    monkeypatch.setattr(rd, "face_region", lambda _world, _face: ("r1", "standard"))
     monkeypatch.setattr(rd, "ground", lambda *_args: held)
 
 

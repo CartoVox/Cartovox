@@ -32,7 +32,7 @@ MAX_SCENE_TAG_CHARS = 80
 JOURNEY_EXCEPTIONS = ("time_jump", "unusual_travel")
 SCENE_FIELDS = ("title", "pov", "location", "when", "summary", "location_id", "day", "hour", "year",
                 "travel_mode", "travel_profile", "travel_party_size", "travel_season",
-                "journey_from_id", "journey_exception", "chronology", "history_branch", "plotlines", "characters",
+                "journey_from_id", "journey_drawn", "journey_exception", "chronology", "history_branch", "plotlines", "characters",
                 "chronicle_event_id", "chronicle_event_branch", "colour", "fields")
 
 
@@ -94,6 +94,29 @@ def journey_settings(row: Mapping[str, Any], *, strict: bool = False) -> dict[st
             raise ManuscriptError("Journey party size must be a whole number between 1 and 50")
         party = 4
     return {"profile": profile, "party_size": int(party), "season": season}
+
+
+def journey_drawn(value: Any, *, strict: bool = False) -> dict[str, Any] | None:
+    """The way an author drew for a scene's journey (world/travel_drawn.py):
+    its points, and the two places it was drawn between."""
+    if not value:
+        return None
+    from ..travel_drawn import drawn_points
+    try:
+        points = drawn_points(value["points"])
+        ends = [_clean_detail(value[end], limit=MAX_SCENE_DETAIL) for end in ("from", "to")]
+    except (KeyError, TypeError, ValueError) as error:
+        if strict:
+            raise ManuscriptError("The drawn route could not be read. Draw it again in Travel") from error
+        return None
+    return {"points": [[round(lon, 6), round(lat, 6)] for lon, lat in points], "from": ends[0], "to": ends[1]}
+
+
+def drawn_way(scene: Mapping[str, Any], origin: Any, target: Any) -> list | None:
+    """The points a scene's journey from ``origin`` to ``target`` was drawn
+    along; None once the scene is given another place to leave or to reach."""
+    line = scene.get("journey_drawn")
+    return line["points"] if line and (line["from"], line["to"]) == (origin, target) else None
 
 
 def scene_marker(scene_id: str) -> str:
@@ -191,6 +214,7 @@ def normalise_scene(row: Mapping[str, Any]) -> dict[str, Any] | None:
         "travel_party_size": settings["party_size"],
         "travel_season": settings["season"],
         "journey_from_id": _clean_detail(row.get("journey_from_id"), limit=MAX_SCENE_DETAIL),
+        **({"journey_drawn": line} if (line := journey_drawn(row.get("journey_drawn"))) else {}),
         **({"journey_exception": row["journey_exception"]}
            if row.get("journey_exception") in JOURNEY_EXCEPTIONS else {}),
         "chronology": str(row.get("chronology") or "") if row.get("chronology") in
@@ -317,6 +341,7 @@ def with_scene_details(metadata: list[dict[str, Any]] | None, scene_id: Any,
     if 'journey_exception' in details and details['journey_exception'] not in ('', None, *JOURNEY_EXCEPTIONS):
         raise ManuscriptError('Choose an intentional time jump or unusual travel')
     journey_settings(details, strict=True)
+    journey_drawn(details.get('journey_drawn'), strict=True)
     if 'fields' in details:
         clean_scene_fields(details['fields'], strict=True)
     if 'history_branch' in details:

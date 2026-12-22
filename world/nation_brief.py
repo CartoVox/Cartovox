@@ -482,19 +482,7 @@ class Ground:
         """
         taken = [int(index) for index in taken]
         if homeland.get("pinned"):
-            site = self.nearest_land_site(homeland["lat"], homeland["lon"])
-            if site is None or not taken \
-                    or site[0] * self.grid.w + site[1] not in taken:
-                return site
-            distance = point_distance_km(
-                self.grid, homeland["lat"], homeland["lon"])
-            working = np.where(self.land, distance, np.inf).reshape(-1)
-            working[taken] = np.inf
-            index = int(np.argmin(working))
-            if not np.isfinite(working[index]) \
-                    or working[index] > self.snap_reach_km():
-                return None
-            return divmod(index, self.grid.w)
+            return self.nearest_land_site(homeland["lat"], homeland["lon"], taken=taken)
         drawn = _border_mask(self.grid, border)
         if drawn is not None and (drawn & self.land).any():
             mask = drawn & self.land
@@ -519,12 +507,16 @@ class Ground:
         return max(PINNED_SNAP_KM, PINNED_SNAP_CELLS * cell_km)
 
     def nearest_land_site(self, lat: float, lon: float,
-                          reach_km: Optional[float] = None
+                          reach_km: Optional[float] = None,
+                          taken: Sequence[int] = (),
                           ) -> Optional[Tuple[int, int]]:
-        """The land cell nearest a coordinate, within the snap reach."""
+        """The land cell nearest a coordinate, within the snap reach, and not
+        one of ``taken`` (flat indexes of cells another place stands on)."""
         reach_km = self.snap_reach_km() if reach_km is None else reach_km
         distance = point_distance_km(self.grid, lat, lon)
         working = np.where(self.land, distance, np.inf)
+        if len(taken):
+            working.reshape(-1)[list(taken)] = np.inf
         index = int(np.argmin(working))
         if not np.isfinite(working.reshape(-1)[index]) \
                 or float(working.reshape(-1)[index]) > float(reach_km):

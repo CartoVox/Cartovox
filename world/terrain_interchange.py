@@ -12,7 +12,6 @@ import struct
 import tempfile
 
 import numpy as np
-from matplotlib.path import Path as PolygonPath
 from .windows_safe import replace_file
 
 # Guards on *imported* meshes, which are untrusted input. They have never
@@ -75,11 +74,13 @@ def _ring_is_clockwise(points) -> bool:
     return float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) < 0
 
 
-def shapefile_polygons(data: bytes):
+def shapefile_polygons(data: bytes, rows=None):
     """The polygon rings in a `.shp`, outer ring first with its holes after.
 
     Returns GeoJSON-shaped coordinate lists so the same rasteriser reads
-    them, rather than a second copy of its bounds and work budgets.
+    them, rather than a second copy of its bounds and work budgets. A list
+    given as ``rows`` is filled with the record each outline came from,
+    counted from 0, which is its row in the `.dbf`.
     """
     if len(data) < SHAPEFILE_HEADER_BYTES:
         raise ValueError('That .shp file is too short to be a shapefile')
@@ -99,8 +100,10 @@ def shapefile_polygons(data: bytes):
 
     polygons = []
     parts_seen = 0
+    record = -1
     offset = SHAPEFILE_HEADER_BYTES
     while offset + 8 <= end:
+        record += 1
         content_words = struct.unpack_from('>i', data, offset + 4)[0]
         content = content_words * 2
         body = offset + 8
@@ -137,9 +140,137 @@ def shapefile_polygons(data: bytes):
                 polygons[-1].append(coordinates)    # a hole in the last outline
             else:
                 polygons.append([coordinates])
+                if rows is not None:
+                    rows.append(record)
     if not polygons:
         raise ValueError('That shapefile has no polygon outlines in it')
     return polygons
+
+
+#: The shapes that are points, point clusters and lines, flat or with Z or M.
+SHAPEFILE_POINT_TYPES = (1, 11, 21)
+SHAPEFILE_CLUSTER_TYPES = (8, 18, 28)
+SHAPEFILE_LINE_TYPES = (3, 13, 23)
+
+
+def shapefile_marks(data: bytes):
+    """The points and lines of a `.shp` as ``(row, GeoJSON geometry)``, or
+    None when the file holds neither (a polygon shapefile, or not one)."""
+    if len(data) < SHAPEFILE_HEADER_BYTES or struct.unpack_from('>i', data, 0)[0] != SHAPEFILE_MAGIC:
+        return None
+    file_type = struct.unpack_from('<i', data, 32)[0]
+    if file_type not in SHAPEFILE_POINT_TYPES + SHAPEFILE_CLUSTER_TYPES + SHAPEFILE_LINE_TYPES:
+        return None
+    marks, seen, record, offset = [], 0, -1, SHAPEFILE_HEADER_BYTES
+    try:
+        while offset + 8 <= len(data):
+            record += 1
+            content = struct.unpack_from('>i', data, offset + 4)[0] * 2
+            body = offset + 8
+            offset = body + content
+            if content <= 0 or offset > len(data):
+                break
+            shape_type, = struct.unpack_from('<i', data, body)
+            if shape_type in SHAPEFILE_POINT_TYPES:
+                points = np.frombuffer(data, '<f8', 2, body + 4).reshape(1, 2)
+                starts = None
+            elif shape_type in SHAPEFILE_CLUSTER_TYPES:
+                count, = struct.unpack_from('<i', data, body + 36)
+                points = np.frombuffer(data, '<f8', max(0, count) * 2, body + 40).reshape(-1, 2)
+                starts = None
+            elif shape_type in SHAPEFILE_LINE_TYPES:
+                n_parts, count = struct.unpack_from('<ii', data, body + 36)
+                starts = np.frombuffer(data, '<i4', max(0, n_parts), body + 44).astype(int)
+                points = np.frombuffer(data, '<f8', max(0, count) * 2,
+                                       body + 44 + max(0, n_parts) * 4).reshape(-1, 2)
+            else:
+                continue
+            seen += len(points)
+            if seen > MAX_VERTICES:
+                raise ValueError('That shapefile has too many points; simplify '
+                                 'it before importing')
+            if not len(points) or not np.isfinite(points).all():
+                continue
+            if starts is None:
+                marks.append((record, {'type': 'Point', 'coordinates': points[0].tolist()}
+                              if len(points) == 1 else
+                              {'type': 'MultiPoint', 'coordinates': points.tolist()}))
+                continue
+            bounds = list(starts) + [len(points)]
+            lines = [points[a:b].tolist() for a, b in zip(bounds, bounds[1:]) if b - a >= 2]
+            if lines:
+                marks.append((record, {'type': 'LineString', 'coordinates': lines[0]}
+                              if len(lines) == 1 else
+                              {'type': 'MultiLineString', 'coordinates': lines}))
+    except struct.error as exc:
+        raise ValueError('That shapefile is cut short; export it again') from exc
+    return marks
+
+
+def dbf_rows(data: bytes, encoding: str = ''):
+    """The rows of a shapefile's `.dbf`, one dict each, in the `.shp`'s order.
+
+    ``encoding`` is what the `.cpg` beside it says. A table that cannot be
+    read gives no rows: the outlines are still good without their names.
+    """
+    if len(data) < 33:
+        return []
+    count, header, width = struct.unpack_from('<IHH', data, 4)
+    fields, offset, column = [], 32, 1
+    while offset + 32 <= min(header, len(data)) and data[offset] != 0x0D:
+        name = data[offset:offset + 11].split(b'\0', 1)[0].decode('ascii', 'replace').strip()
+        kind, length = chr(data[offset + 11]), data[offset + 16]
+        fields.append((name, kind, column, length))
+        column += length
+        offset += 32
+    if width <= 0 or not fields:
+        return []
+    said = str(encoding or '').strip().lower().replace('ansi ', 'cp')
+    said = {'65001': 'utf-8', '1252': 'cp1252'}.get(said, f'cp{said}' if said.isdigit() else said)
+
+    def text(raw):
+        for codec in (said, 'utf-8', 'cp1252'):
+            try:
+                return raw.decode(codec) if codec else raw.decode('utf-8')
+            except (LookupError, UnicodeDecodeError):
+                continue
+        return raw.decode('latin-1')
+
+    rows = []
+    for index in range(min(count, (len(data) - header) // width)):
+        start = header + index * width
+        row = {}
+        for name, kind, column, length in fields:
+            value = text(data[start + column:start + column + length]).strip(' \0')
+            if not value or kind not in 'CNFL':
+                continue
+            if kind in 'NF':
+                try:
+                    value = float(value)
+                    value = int(value) if value.is_integer() else value
+                except (ValueError, OverflowError):
+                    continue
+            elif kind == 'L':
+                value = value in 'YyTt'
+            row[name] = value
+        rows.append(row)
+    return rows
+
+
+def _zip_layers(names):
+    """The `.shp` members of a zip, without a Mac's shadow copies."""
+    return [name for name in names
+            if name.lower().endswith('.shp') and not name.startswith('__MACOSX/')]
+
+
+def holds_shapefile(data: bytes) -> bool:
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return bool(_zip_layers(archive.namelist()))
+    except (zipfile.BadZipFile, OSError):
+        return False
 
 
 def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
@@ -159,7 +290,7 @@ def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
         if 'longitude/latitude' in str(exc):
             raise ValueError(shapefile_degrees_message(found, projection)) from exc
         raise
-    meta = {'source': 'shapefile', 'outlines': len(document['features']),
+    meta = {'source': 'shapefile', 'outlines': outline_count(document['features']),
             'projection': _projection_name(projection)}
     if found is not None:
         meta['crs'] = found.summary()
@@ -184,44 +315,61 @@ def shapefile_degrees_message(found, projection: str) -> str:
             '(EPSG:4326) and export again.')
 
 
-def shapefile_document(data: bytes, filename: str = ''):
+def shapefile_document(data: bytes, filename: str = '', marks: bool = False):
     """A shapefile's polygons as a GeoJSON FeatureCollection, with the system
     its `.prj` names (or None) and the `.prj` text. Outlines in a system that
-    reprojects are already longitude and latitude here."""
+    reprojects are already longitude and latitude here.
+
+    A zip's `.dbf` gives each feature its properties, and the collection's
+    ``name`` is the layer's. ``marks`` accepts a shapefile of points or lines
+    too; without it one is refused, since it cannot say where the land is.
+    """
     from . import crs as crs_module
 
-    projection = ''
+    projection, table, encoding = '', b'', ''
+    layer = os.path.splitext(os.path.basename(filename))[0]
     if filename.lower().endswith('.zip'):
         import zipfile
 
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                members = [name for name in archive.namelist()
-                           if name.lower().endswith('.shp')
-                           and not name.startswith('__MACOSX/')]
+                members = _zip_layers(archive.namelist())
                 if not members:
                     raise ValueError(
                         'That zip has no .shp in it. A shapefile export '
                         'should contain at least .shp, .shx and .dbf')
                 if len(members) > 1:
                     raise ValueError(
-                        f'That zip holds {len(members)} shapefiles; import '
-                        'the one you want on its own')
+                        f'That zip holds {len(members)} shapefiles. Unzip it and '
+                        'choose the ones you want together, or import one on its own')
                 shp_name = members[0]
                 if archive.getinfo(shp_name).file_size > MAX_SHAPEFILE_BYTES:
                     raise ValueError('That shapefile is larger than CartoVox will read')
                 data = archive.read(shp_name)
                 stem = shp_name[:-4]
-                for name in archive.namelist():
-                    if name.lower() == f'{stem.lower()}.prj':
-                        if archive.getinfo(name).file_size <= MAX_PRJ_BYTES:
-                            projection = archive.read(name).decode(
-                                'utf-8', 'replace')
-                        break
+                layer = os.path.basename(stem)
+                beside = {name.lower(): name for name in reversed(archive.namelist())}
+                for ending, limit in (('.prj', MAX_PRJ_BYTES), ('.cpg', MAX_PRJ_BYTES),
+                                      ('.dbf', MAX_SHAPEFILE_BYTES)):
+                    name = beside.get(f'{stem.lower()}{ending}')
+                    if name is None or archive.getinfo(name).file_size > limit:
+                        continue
+                    if ending == '.dbf':
+                        table = archive.read(name)
+                    elif ending == '.prj':
+                        projection = archive.read(name).decode('utf-8', 'replace')
+                    else:
+                        encoding = archive.read(name).decode('ascii', 'replace')
         except zipfile.BadZipFile as exc:
             raise ValueError(f'That .zip could not be opened: {exc}') from exc
 
-    polygons = shapefile_polygons(data)
+    properties = dbf_rows(table, encoding)
+
+    def said(row):
+        return properties[row] if row < len(properties) else {}
+
+    drawn, rows = shapefile_marks(data) if marks else None, []
+    polygons = shapefile_polygons(data, rows) if drawn is None else []
     found = None
     if projection.strip():
         try:
@@ -232,11 +380,33 @@ def shapefile_document(data: bytes, filename: str = ''):
     if found is not None and found.reprojects:
         polygons = [[_ring_to_lonlat(ring, found) for ring in rings]
                     for rings in polygons]
-    document = {'type': 'FeatureCollection', 'features': [
-        {'type': 'Feature', 'properties': {},
-         'geometry': {'type': 'Polygon', 'coordinates': rings}}
-        for rings in polygons]}
+    if drawn is not None:
+        features = [{'type': 'Feature', 'properties': said(row), 'geometry': geometry}
+                    for row, geometry in drawn]
+    else:
+        # One record is one feature: a country and its islands share a name.
+        by_row = {}
+        for row, rings in zip(rows, polygons):
+            by_row.setdefault(row, []).append(rings)
+        features = [{'type': 'Feature', 'properties': said(row), 'geometry': (
+            {'type': 'Polygon', 'coordinates': outlines[0]} if len(outlines) == 1
+            else {'type': 'MultiPolygon', 'coordinates': outlines})}
+            for row, outlines in by_row.items()]
+    document = {'type': 'FeatureCollection', 'name': layer, 'features': features}
+    if drawn and found is not None and found.reprojects:
+        document = crs_module.reproject_geojson(document, found)
     return document, found, projection
+
+
+def outline_count(features) -> int:
+    """How many separate outlines the features' polygons hold."""
+    count = 0
+    for feature in features:
+        geometry = feature.get('geometry') or {}
+        count += (1 if geometry.get('type') == 'Polygon'
+                  else len(geometry.get('coordinates') or [])
+                  if geometry.get('type') == 'MultiPolygon' else 0)
+    return count
 
 
 def _ring_to_lonlat(ring, found):
@@ -327,6 +497,77 @@ def geotiff_reference(image):
     return None
 
 
+#: How far below the datum a cell the file leaves blank lies, at least.
+MISSING_SEA_M = -100.0
+#: Heights spanning less than this are not metres (a 0-1 or 0-10 grid), and
+#: the blank sea goes a tenth of their span under them instead.
+MISSING_METRES_SPAN = 20.0
+#: A blank patch wholly inside the sheet whose rim is nowhere lower than this
+#: is a gap in the survey, not a sea.
+GAP_RIM_M = 5.0
+
+
+def _survey_gaps(field, missing):
+    """The blank cells that are holes in high ground rather than sea: radar
+    surveys leave them on steep slopes, and a sea there would sit on a
+    mountainside."""
+    import cv2
+    count, labels, stats, _centres = cv2.connectedComponentsWithStats(
+        missing.astype(np.uint8), connectivity=8)
+    height, width = missing.shape
+    left, top = stats[:, cv2.CC_STAT_LEFT], stats[:, cv2.CC_STAT_TOP]
+    inside = ((left > 0) & (top > 0)
+              & (left + stats[:, cv2.CC_STAT_WIDTH] < width)
+              & (top + stats[:, cv2.CC_STAT_HEIGHT] < height))
+    inside[0] = False
+    if not inside.any():
+        return np.zeros_like(missing)
+    rim = np.full(count, np.inf)
+    for blank, beside in ((np.s_[1:, :], np.s_[:-1, :]), (np.s_[:-1, :], np.s_[1:, :]),
+                          (np.s_[:, 1:], np.s_[:, :-1]), (np.s_[:, :-1], np.s_[:, 1:])):
+        edge = missing[blank] & ~missing[beside]
+        np.minimum.at(rim, labels[blank][edge], field[beside][edge])
+    return (inside & np.isfinite(rim) & (rim > GAP_RIM_M))[labels]
+
+
+def _filled(field, known):
+    """`field` with its unknown cells filled smoothly from the known ones,
+    coarse to fine."""
+    import cv2
+    if known.all() or min(field.shape) < 2:
+        return np.where(known, field, field[known].mean() if known.any() else 0.0)
+    half = (max(1, field.shape[1] // 2), max(1, field.shape[0] // 2))
+    weight = cv2.resize(known.astype(np.float64), half, interpolation=cv2.INTER_AREA)
+    total = cv2.resize(np.where(known, field, 0.0), half, interpolation=cv2.INTER_AREA)
+    seen = weight > 0
+    coarse = _filled(np.divide(total, weight, out=np.zeros_like(total), where=seen), seen)
+    return np.where(known, field, cv2.resize(coarse, field.shape[::-1],
+                                            interpolation=cv2.INTER_LINEAR))
+
+
+def sea_where_missing(field, missing):
+    """``(grid, filled)``: the grid with its blank cells under water, and how
+    many were gaps in high ground filled from the heights around them.
+
+    An elevation file cut to a coast marks the sea as missing. Given the
+    lowest height the file does hold, that sea stood a few metres above the
+    datum and the whole sheet read as land.
+    """
+    known = ~missing & np.isfinite(field)
+    if not known.any() or not missing.any():
+        return np.where(missing, 0.0, field), 0
+    lowest, highest = float(field[known].min()), float(field[known].max())
+    span = highest - lowest
+    floor = (min(lowest, MISSING_SEA_M) if span >= MISSING_METRES_SPAN
+             else min(lowest, 0.0) - (0.1 * span or 1.0))
+    gaps = _survey_gaps(field, missing)
+    filled = int(gaps.sum())
+    grid = np.where(missing, floor, field)
+    if filled:
+        grid[gaps] = _filled(np.where(known, field, 0.0), known)[gaps]
+    return grid, filled
+
+
 def geotiff_field(image):
     """A georeferenced single-band raster as elevation in its own units.
 
@@ -374,15 +615,14 @@ def geotiff_field(image):
         refused = str(exc.about('That GeoTIFF'))
     if found is not None and found.reprojects and reference:
         return _projected_geotiff(field, tags, reference, nodata, found)
-    holes = 0
+    holes = filled = 0
     if nodata is not None:
         mask = np.isclose(field, nodata)
         holes = int(mask.sum())
         if holes:
             # Sea, not a trench. The rest of the pipeline solves a water line
             # anyway; what matters is that the sentinel stops being a depth.
-            kept = field[~mask]
-            field = np.where(mask, float(kept.min()) if kept.size else 0.0, field)
+            field, filled = sea_where_missing(field, mask)
     if not np.isfinite(field).all():
         finite = field[np.isfinite(field)]
         field = np.nan_to_num(field, nan=float(finite.min()) if finite.size else 0.0,
@@ -396,6 +636,7 @@ def geotiff_field(image):
         'origin': reference.get('origin'),
         'nodata': nodata,
         'nodata_pixels': holes,
+        **({'filled_pixels': filled} if filled else {}),
         'size': [width, height],
         # A raster whose whole extent fits inside the globe's own degrees is
         # in a geographic CRS; one spanning millions is projected, and its
@@ -446,7 +687,7 @@ def _projected_geotiff(field, tags, reference, nodata, found):
     Each output pixel is projected forward into the source and sampled
     bilinearly; no-data stays no-data, and so does ground outside the
     source's footprint (the corners a rotated tile leaves). Both are then
-    read as sea, as no-data always has been. The meta reads exactly as an
+    read as sea, but for the gaps in high ground. The meta reads exactly as an
     EPSG:4326 GeoTIFF's would, plus where it came from.
     """
     from . import crs as crs_module
@@ -458,10 +699,9 @@ def _projected_geotiff(field, tags, reference, nodata, found):
     grid, (west, south, east, north), (dlon, dlat), outside = \
         crs_module.reproject_raster(field, valid, _geotiff_affine(tags, reference), found)
     missing = ~np.isfinite(grid)
-    holes = int(missing.sum())
+    holes, filled = int(missing.sum()), 0
     if holes:
-        kept = grid[~missing]
-        grid = np.where(missing, float(kept.min()) if kept.size else 0.0, grid)
+        grid, filled = sea_where_missing(grid, missing)
     height, width = grid.shape
     pixel = [dlon, dlat]
     meta = {
@@ -470,6 +710,7 @@ def _projected_geotiff(field, tags, reference, nodata, found):
         'origin': [west, north],
         'nodata': nodata,
         'nodata_pixels': holes,
+        **({'filled_pixels': filled} if filled else {}),
         'size': [width, height],
         'degrees': bool(width * pixel[0] <= 361.0 and height * pixel[1] <= 181.0),
         'crs': found.summary(),
@@ -670,6 +911,50 @@ def geojson_field(data: bytes, width=1024, height=512):
     return geojson_land(data, width, height)[0]
 
 
+#: How many crossings of an outline ring_cells counts at once.
+RING_CROSSINGS_AT_ONCE = 2_000_000
+
+
+def ring_cells(ring, bounds):
+    """The cells of ``bounds`` (x0, y0, x1, y1, inclusive) whose centres lie
+    inside a closed ring given in cell coordinates, by the even-odd rule.
+
+    Each edge is met once per row it crosses, so the work follows the length
+    of the outline. Testing every cell against every vertex refused a
+    detailed coastline as too complex: the outline of one country.
+    """
+    x0, y0, x1, y1 = (int(v) for v in bounds)
+    rows, columns = max(0, y1 - y0 + 1), max(0, x1 - x0 + 1)
+    if not rows or not columns:
+        return np.zeros((rows, columns), dtype=bool)
+    ring = np.asarray(ring, dtype=float)
+    ax, ay = ring[:-1, 0], ring[:-1, 1]
+    bx, by = ring[1:, 0], ring[1:, 1]
+    # An edge crosses the rows above its lower end, up to its upper end.
+    first = np.clip(np.floor(np.minimum(ay, by)).astype(np.int64) + 1, y0, y1 + 1)
+    last = np.clip(np.floor(np.maximum(ay, by)).astype(np.int64), y0 - 1, y1)
+    spans = np.maximum(0, last - first + 1)
+    # In batches: a jagged outline crosses every row at every vertex, and all
+    # of its crossings at once would not fit in memory.
+    crossings = np.zeros(rows * (columns + 1), dtype=np.int64)
+    before = np.concatenate([[0], np.cumsum(spans)])
+    start = 0
+    while start < len(spans):
+        stop = max(start + 1, int(np.searchsorted(
+            before, before[start] + RING_CROSSINGS_AT_ONCE, side='right')) - 1)
+        counts = spans[start:stop]
+        edge = start + np.repeat(np.arange(len(counts)), counts)
+        row = np.arange(len(edge)) - (before[edge] - before[start]) + first[edge]
+        at = ax[edge] + (row - ay[edge]) * (bx[edge] - ax[edge]) / (by[edge] - ay[edge])
+        # A cell is inside when an odd number of crossings lie at or right of it.
+        column = np.clip(np.floor(at).astype(np.int64), x0 - 1, x1) - x0 + 1
+        crossings += np.bincount((row - y0) * (columns + 1) + column,
+                                 minlength=len(crossings))
+        start = stop
+    crossings = crossings.reshape(rows, columns + 1)
+    return (np.cumsum(crossings[:, ::-1], axis=1)[:, ::-1][:, 1:] & 1).astype(bool)
+
+
 def geojson_land(data: bytes, width=1024, height=512):
     """GeoJSON land polygons as a mask, with what its ``crs`` member said.
 
@@ -680,31 +965,36 @@ def geojson_land(data: bytes, width=1024, height=512):
     are not degrees is told to name it.
 
     Returns ``(mask, meta)``; ``meta['crs']`` is None for a file without a
-    ``crs`` member.
+    ``crs`` member. A polygon whose properties say it is a lake or a sea is
+    water, not land: a lake is cut out of the land under it, and a file that
+    outlines only its water is land everywhere else. ``meta['water']`` counts
+    them.
     """
     from . import crs as crs_module
+    from .geojson_geometry import water_polygon
 
     try:
         document = json.loads(data)
         found = crs_module.from_geojson(document)
         if found is not None and found.reprojects:
             document = crs_module.reproject_geojson(document, found)
-        mask = np.zeros((height, width), dtype=bool)
-        work = 0
-        count = 0
+        layers = {side: np.zeros((height, width), dtype=bool) for side in ('', 'lake', 'sea')}
+        counts = dict.fromkeys(layers, 0)
         points_count = 0
 
-        def geometry(item, depth=0):
-            nonlocal count, points_count, work
+        def geometry(item, depth=0, side=''):
+            nonlocal points_count
             if depth > 16 or not isinstance(item, dict):
                 raise ValueError('Invalid or excessively nested GeoJSON')
             kind = item.get('type')
             if kind in {'FeatureCollection', 'GeometryCollection'}:
                 for child in item.get('features' if kind == 'FeatureCollection' else 'geometries', []):
-                    geometry(child, depth + 1)
+                    geometry(child, depth + 1, side)
             elif kind == 'Feature':
                 if item.get('geometry') is not None:
-                    geometry(item['geometry'], depth + 1)
+                    said = item.get('properties')
+                    geometry(item['geometry'], depth + 1,
+                             water_polygon(said) if isinstance(said, dict) else '')
             elif kind in {'Polygon', 'MultiPolygon'}:
                 polygons = [item['coordinates']] if kind == 'Polygon' else item['coordinates']
                 for rings in polygons:
@@ -743,9 +1033,8 @@ def geojson_land(data: bytes, width=1024, height=512):
                             x1, y1 = np.floor(xy.max(axis=0)).astype(int)
                             y0, y1 = max(0, y0), min(height - 1, y1)
                             bounds = (x0, y0, x1, y1)
-                            y, x = np.mgrid[y0:y1+1, x0:x1+1]
-                            samples = np.column_stack((x.ravel(), y.ravel()))
-                            polygon_mask = np.ones(x.shape, dtype=bool)
+                            polygon_mask = np.ones((max(0, y1 - y0 + 1), max(0, x1 - x0 + 1)),
+                                                   dtype=bool)
                             shifts = (0,)
                         else:
                             # A hole may be unwrapped onto the other side of the
@@ -755,26 +1044,25 @@ def geojson_land(data: bytes, width=1024, height=512):
                                       and xy[:, 0].max() + shift >= bounds[0]]
                         inside = np.zeros(polygon_mask.shape, dtype=bool)
                         for shift in shifts:
-                            work += len(samples) * len(coords)
-                            if work > 100_000_000:
-                                raise ValueError('GeoJSON is too complex; simplify the land outlines first')
-                            inside |= PolygonPath(xy + (shift, 0)).contains_points(
-                                samples).reshape(polygon_mask.shape)
+                            inside |= ring_cells(xy + (shift, 0), bounds)
                         polygon_mask &= ~inside if index else inside
                     x0, y0, x1, y1 = bounds
-                    rows = mask[y0:y1+1]
+                    rows = layers[side][y0:y1+1]
                     columns = np.arange(x0, x1 + 1) % width
                     for start in range(0, len(columns), width):
                         part = columns[start:start + width]
                         rows[:, part] |= polygon_mask[:, start:start + width]
-                    count += 1
+                    counts[side] += 1
             elif kind not in {'Point', 'MultiPoint', 'LineString', 'MultiLineString'}:
                 raise ValueError('Unsupported GeoJSON geometry')
 
         geometry(document)
-        if not count:
+        if not any(counts.values()):
             raise ValueError('GeoJSON needs Polygon or MultiPolygon land outlines; points and lines alone cannot define terrain')
+        mask = (layers[''] & ~layers['lake'] if counts['']
+                else ~(layers['lake'] | layers['sea']))
         return np.asarray(mask, dtype=float), {
+            'water': counts['lake'] + counts['sea'],
             'crs': found.summary() if found is not None else None}
     except (TypeError, KeyError, UnicodeError, json.JSONDecodeError, RecursionError, OverflowError) as exc:
         raise ValueError(f'Could not read GeoJSON: {exc}') from exc

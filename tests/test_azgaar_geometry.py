@@ -137,7 +137,8 @@ def test_towns_realms_rivers_and_roads_come_through():
     east = [lon for lon, _lat in realms["Brask"]["points"]]
     assert max(west) < min(east) + 20 and np.mean(west) < 0 < np.mean(east)
     assert geometry["skipped"] == {"burgs": 0, "rivers": 0, "routes": 0, "states": 0,
-                                   "provinces": 0, "markers": 0}
+                                   "provinces": 0, "markers": 0,
+                                   "religions": 0, "cultures": 0}
 
 
 def test_a_file_that_is_not_an_fmg_export_carries_nothing():

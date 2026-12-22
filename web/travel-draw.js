@@ -97,8 +97,8 @@
     let pointer = null;
     let full = false;
 
-    const remember = before => {
-      past.push(before);
+    const remember = (line, finished = false) => {
+      past.push({ line, finished });
       if (past.length > UNDO_STEPS) past.shift();
     };
     const near = (a, b, reach) => Boolean(a && b) && Math.hypot(a[0] - b[0], a[1] - b[1]) <= reach;
@@ -218,16 +218,19 @@
 
     function undo() {
       if (!past.length) return false;
-      points = past.pop();
+      const { finished, line } = past.pop();
+      points = line;
       full = false;
+      // A finished line cleared by mistake comes back finished.
       if (points.length < 2) drawing = true;
+      else if (finished) drawing = false;
       ctx.changed('line');
       return true;
     }
 
     function clear() {
       if (!points.length) return false;
-      remember(points);
+      remember(points, !drawing);
       points = [];
       full = false;
       drawing = true;

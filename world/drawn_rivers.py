@@ -34,10 +34,16 @@ LABEL_KINDS = {
 #: is what lets the climate steer read a painted forest as a forest.
 COVER_CLASSES = ("forest", "grassland", "desert", "wetland", "tundra", "ice")
 CITY_KINDS = {"capital": "Capital", "town": "Town"}
-MAX_REALMS = 24
+#: What one map may bring. An imported map holds far more than a hand draws,
+#: and what is over these limits is counted and named in the import review
+#: (``left_out``), never dropped in silence. A realm roster holds 40 realms
+#: (world/nation_brief.MAX_REALMS).
+MAX_REALMS = 40
 MAX_REALM_POINTS = 400
-MAX_CITIES = 160
-MAX_ROADS = 64
+#: The further pieces a realm's border may have: islands and exclaves.
+MAX_REALM_PARTS = 24
+MAX_CITIES = 600
+MAX_ROADS = 400
 MAX_ROAD_POINTS = 500
 MAX_ROAD_NAME_CHARS = 120
 #: A road's rank, as the maps draw it (world/settlement.ROAD_CLASSES): a
@@ -57,9 +63,9 @@ from .route_kinds import RAIL_KINDS, ROAD_KINDS, ROAD_RANKS  # noqa: E402
 #: comfortably and scored as a realm that had not.
 REALM_COVERAGE_SHARE = 0.5
 
-MAX_RIVERS = 64
+MAX_RIVERS = 240
 MAX_RIVER_POINTS = 500
-MAX_LABELS = 200
+MAX_LABELS = 600
 MAX_LABEL_CHARS = 80
 
 #: A drawn river counts as followed when this share of its cells lies on or
@@ -416,12 +422,32 @@ def _colour(value: Any, fallback: str = "#e4b85f") -> str:
     return fallback
 
 
+def left_out(raw: Mapping[str, Any], kept: Mapping[str, Any]) -> Dict[str, int]:
+    """How many of a map's rivers, roads, towns, names and realms were over
+    the limits above. Rows that could not be read at all (a line of one point,
+    a town without a name) are not counted here."""
+    limits = {"rivers": MAX_RIVERS, "roads": MAX_ROADS, "sea_lanes": MAX_ROADS,
+              "cities": MAX_CITIES, "labels": MAX_LABELS, "realms": MAX_REALMS}
+    out = {}
+    for key, limit in limits.items():
+        rows = raw.get(key) or []
+        found = (len({str(row.get("name") or "").strip().lower() for row in rows})
+                 if key == "realms" else len(rows))
+        if len(kept.get(key) or []) >= limit and found > limit:
+            out[key] = found - limit
+    return out
+
+
 def normalise_realms(raw: Any) -> List[Dict[str, Any]]:
-    """Bounded `{"name", "colour", "points": [[lon, lat], ...]}` borders."""
+    """Bounded `{"name", "colour", "points": [[lon, lat], ...]}` borders.
+
+    A realm in several pieces keeps the rest of them as ``parts``, further
+    rings like ``points``. Borders that share a name are one realm's pieces.
+    """
     realms: List[Dict[str, Any]] = []
     if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
         return realms
-    seen = set()
+    seen: Dict[str, Dict[str, Any]] = {}
     for realm in raw:
         if not isinstance(realm, Mapping):
             continue
@@ -431,14 +457,40 @@ def normalise_realms(raw: Any) -> List[Dict[str, Any]]:
             continue
         points = [list(point) for point in
                   (_coordinate(entry) for entry in source) if point]
-        if len(points) < 3 or name.lower() in seen:
-            continue
-        seen.add(name.lower())
-        realms.append({"name": name, "colour": _colour(realm.get("colour")),
-                       "points": _decimate(points, MAX_REALM_POINTS)})
-        if len(realms) >= MAX_REALMS:
-            break
+        pieces = [points] if len(points) >= 3 else []
+        extra = realm.get("parts")
+        for part in extra if isinstance(extra, (list, tuple)) else ():
+            if isinstance(part, (list, tuple)):
+                ring = [list(point) for point in
+                        (_coordinate(entry) for entry in part) if point]
+                if len(ring) >= 3:
+                    pieces.append(ring)
+        row = seen.get(name.lower())
+        if row is None:
+            if not pieces or len(realms) >= MAX_REALMS:
+                continue
+            row = seen[name.lower()] = {
+                "name": name, "colour": _colour(realm.get("colour")),
+                "points": _decimate(pieces.pop(0), MAX_REALM_POINTS)}
+            realms.append(row)
+        room = MAX_REALM_PARTS - len(row.get("parts") or [])
+        if pieces and room > 0:
+            row.setdefault("parts", []).extend(
+                _decimate(piece, MAX_REALM_POINTS) for piece in pieces[:room])
     return realms
+
+
+def realm_rings(realm: Mapping[str, Any]) -> List[Any]:
+    """Every ring of a realm's border: the main one, then its other parts."""
+    return [ring for ring in (realm.get("points") or [], *(realm.get("parts") or [])) if ring]
+
+
+def realm_mask(realm: Mapping[str, Any], width: int, height: int) -> np.ndarray:
+    """Grid cells inside any part of a realm's border."""
+    mask = np.zeros((height, width), dtype=bool)
+    for ring in realm_rings(realm):
+        mask |= polygon_mask(ring, width, height)
+    return mask
 
 
 def normalise_cities(raw: Any) -> List[Dict[str, Any]]:
@@ -580,7 +632,7 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
             index_to_name[int(key[1:]) - 1] = str(name).strip()
     rows = []
     for position, realm in enumerate(realms, 1):
-        mask = polygon_mask(realm.get("points") or [], width, height)
+        mask = realm_mask(realm, width, height)
         cells = int(mask.sum())
         owner = by_name.get(str(realm.get("name") or "").strip().lower())
         if land is not None:
@@ -668,6 +720,7 @@ def evaluate_realms_from_recipe(world_dir: str, realm_grid: Any,
 
 def town_anchors(cities: Sequence[Mapping[str, Any]], ground,
                  primary_capitals: Optional[Sequence[str]] = None,
+                 taken: Sequence[int] = (),
                  ) -> List[Dict[str, Any]]:
     """Settlement anchors for drawn places not used as a realm's main seat.
 
@@ -681,7 +734,13 @@ def town_anchors(cities: Sequence[Mapping[str, Any]], ground,
     was drawn. Second tier, not founding: the author marked a town, and a
     town that quietly outranked every hearth the model chose would be a
     different request from the one they made.
+
+    One cell holds one settlement, so a town drawn on a cell another drawn
+    town or a homeland (``taken``, flat cell indexes) already stands on goes
+    to the nearest free land beside it. Two towns of a dense map share a cell
+    on every coarse grid, and the second was lost.
     """
+    held = [int(index) for index in taken]
     primary = (None if primary_capitals is None else
                {str(name).strip().lower() for name in primary_capitals
                 if str(name).strip()})
@@ -694,10 +753,11 @@ def town_anchors(cities: Sequence[Mapping[str, Any]], ground,
         # re-simulation pass the list and therefore retain co-capitals.
         if kind == "capital" and (primary is None or key in primary):
             continue
-        site = ground.nearest_land_site(city["lat"], city["lon"])
+        site = ground.nearest_land_site(city["lat"], city["lon"], taken=held)
         if site is None:
             continue
         row, column = site
+        held.append(int(row) * int(ground.grid.w) + int(column))
         out.append({
             "realm": str(city.get("realm") or ""),
             "id": None,
@@ -757,7 +817,7 @@ def realm_claims(realms: Sequence[Mapping[str, Any]], seats: Sequence[Any],
         index = index_by_name.get(str(realm.get("name") or "").strip().lower())
         if index is None:
             continue
-        mask = polygon_mask(realm.get("points") or [], width, height)
+        mask = realm_mask(realm, width, height)
         if not mask.any():
             continue
         # First border wins an overlap. Two drawn realms claiming one cell is
@@ -973,6 +1033,8 @@ def place_geometry(geometry: Mapping[str, Any], placement: Mapping[str, Any], *,
             placed = dict(row)
             if "points" in row:
                 placed["points"] = [project(*p) for p in row["points"]]
+            if row.get("parts"):
+                placed["parts"] = [[project(*p) for p in part] for part in row["parts"]]
             if "lon" in row and "lat" in row:
                 placed["lon"], placed["lat"] = project(row["lon"], row["lat"])
             output[key].append(placed)
@@ -1018,7 +1080,7 @@ def roster_from_drawing(realms: Sequence[Mapping[str, Any]],
         if not name or len(points) < 3:
             continue
         mask_width, mask_height = 720, 360
-        mask = polygon_mask(points, mask_width, mask_height)
+        mask = realm_mask(realm, mask_width, mask_height)
 
         def inside(city: Mapping[str, Any]) -> bool:
             column = int((float(city["lon"]) + 180.0) / 360.0 * mask_width) % mask_width

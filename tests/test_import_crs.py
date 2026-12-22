@@ -483,16 +483,20 @@ def test_a_utm_geotiff_is_resampled_onto_longitude_and_latitude():
     assert source["crs"]["grid"]["source_size"] == [100, 80]
 
 
-def test_no_data_stays_no_data_when_a_geotiff_is_reprojected():
+def test_a_gap_in_high_ground_is_filled_when_a_geotiff_is_reprojected():
     source = read_source(_geotiff(_easting_dem(nodata_block=True), PIXEL, (X0, Y0),
                                   UTM_KEYS, nodata=-9999), "gaps.tif")
     field, east, north = _sampled(source, crs.from_epsg(32633))
     hole = ((east > X0 + 41 * PIXEL) & (east < X0 + 49 * PIXEL)
             & (north < Y0 - 31 * PIXEL) & (north > Y0 - 39 * PIXEL))
     assert hole.sum() > 30
-    # Sea, as no-data always is: the lowest valid height, never -9999.
-    assert np.all(field[hole] == field.min()) and field.min() > 0
-    assert source["geotiff"]["nodata_pixels"] >= hole.sum()
+    # A survey gap on a plateau 450-550 m high: neither -9999 nor a sea, but
+    # the ground around it. This DEM's height is its own easting.
+    around = field[:, np.any(hole, axis=0)][~np.any(hole, axis=1)]
+    around = around[around > 0]
+    assert around.min() - 1 <= field[hole].min() and field[hole].max() <= around.max() + 1
+    assert source["geotiff"]["filled_pixels"] >= hole.sum()
+    assert "inside high ground filled" in source["units"]
 
 
 def test_a_pixel_is_point_geotiff_lands_half_a_pixel_over():

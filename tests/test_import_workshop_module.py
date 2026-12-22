@@ -1164,3 +1164,31 @@ def test_a_legend_row_is_its_colour_not_its_cluster_number():
                               {"cluster": 24, "class": "water", "hex": "#081b22", "sea": True}]
     assert result["restored"] == [{"cluster": 5, "class": "forest"},
                                   {"cluster": 18, "class": "water", "hex": "#020709"}]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_region_map_comes_back_as_that_region_and_a_white_sea_as_water():
+    """A saved recipe forgot that the map was a region of a given size and
+    brought it back as a whole planet."""
+    result = _run("""
+      const region={size:'custom',width:80,height:50,unit:'km',latitude_band:'cool'};
+      const response={using_kind:'heightfield',after:{land_share:.4,landmasses:1},
+        detected:{kind:'heightfield'},white_sea:true,
+        world_extent:{suggested:'planet',aspect:{ratio:1.6}}};
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{calls.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>response};}});
+      controller.init();
+      controller.restoreUpload({name:'recipe.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:{kind:'heightfield',sea_level:null,region_world:region,complete_world:true,
+          operations:[{op:'white_sea'}]}});
+      await controller.inspectImportSource();
+      process.stdout.write(JSON.stringify({region,calls,
+        interpretation:state.terrainImportUpload.interpretation}));
+    """)
+    read = result["interpretation"]
+    assert read["region_world"] == result["region"] and read["complete_world"] is False
+    # No water line in the recipe leaves the sheet's own setting, not zero.
+    assert result["calls"][-1]["sea_level"] == 0.42
+    assert result["calls"][-1]["operations"][0] == {"op": "white_sea"}
+    assert read["operations"][0] == {"op": "white_sea"}

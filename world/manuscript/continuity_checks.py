@@ -139,11 +139,14 @@ def excerpt(text: str, start: int, end: int, limit: int = MAX_EXCERPT) -> str:
     return " ".join(text[left:right].split())
 
 
-def route_between(a: Mapping[str, Any], b: Mapping[str, Any], mode: str = "horse") -> dict[str, Any] | None:
-    """A Travel route for two settlements; other places have no route."""
-    if a.get("kind") != "cities" or b.get("kind") != "cities" or a.get("id") == b.get("id"):
+def route_between(a: Mapping[str, Any], b: Mapping[str, Any], mode: str = "horse", *,
+                  drawn: Any = None) -> dict[str, Any] | None:
+    """A Travel route for two settlements; other places have no route. One
+    along ``drawn``, the author's own line, may come back to where it left."""
+    if a.get("kind") != "cities" or b.get("kind") != "cities" or (a.get("id") == b.get("id") and not drawn):
         return None
-    return {"from": str(a["id"]).split(":", 1)[-1], "to": str(b["id"]).split(":", 1)[-1],
+    return {**({"drawn": drawn} if drawn else {}),
+            "from": str(a["id"]).split(":", 1)[-1], "to": str(b["id"]).split(":", 1)[-1],
             "from_name": a.get("name"), "to_name": b.get("name"), "mode": mode}
 
 

@@ -136,6 +136,8 @@ def start_scene(world_dir, command):
         raise ManuscriptError('Scene details must be an object')
     details = {key: value for key, value in supplied.items() if key in SCENE_FIELDS}
     details.update(location_id=place['id'], location=place['name'])
+    # A scene started again elsewhere, or by a found route, drops its line.
+    details.setdefault('journey_drawn', None)
     row['scenes'] = with_scene_details(row.get('scenes'), scene, details)
     card = next(item for item in row['scenes'] if item['id'] == scene)
     check_scene_time(details, world_calendar(world_dir))

@@ -59,6 +59,8 @@
         kind: 'auto',
         crop_frame: true,
         invert: false,
+        // The reader found the map's sea is white (world/import_white_sea.py).
+        white_sea: false,
         remove_ink: false,
         // The map-style preset the reading options were set from, or none.
         style: '',
@@ -158,6 +160,7 @@
         cleanup.kind = 'auto';
         cleanup.crop_frame = true;
         cleanup.invert = false;
+        cleanup.white_sea = false;
         cleanup.remove_ink = false;
         cleanup.style = '';
         cleanup.despeckle = true;
@@ -731,6 +734,10 @@
               picture_data_url: sourceImageUrl(picture) || upload.source_data_url || '',
               labels: data.labels || [] };
             syncAcceptedNames();
+            if (status && Number(data.dropped) > 0) {
+              status.textContent = t('The clearest {count} names are listed. {dropped} more were too unsure to list; add any you need by hand in the review.', {
+                count: upload.map_text.labels.length, dropped: Number(data.dropped) });
+            }
             reviewMapNames();
             return true;
           }, { control: button, working: 'Reading names…',
@@ -830,6 +837,9 @@
 
       function importOperations() {
         const operations = [];
+        if (cleanup.white_sea && ['auto', 'heightfield'].includes(cleanup.kind)) {
+          operations.push({ op: 'white_sea' });
+        }
         if (cleanup.invert) operations.push({ op: 'invert' });
         if (cleanup.remove_ink) operations.push({ op: 'remove_ink' });
         if (cleanup.despeckle) {
@@ -1074,6 +1084,8 @@
           }
           if (requestId !== cleanup.request_id
               || upload !== state.terrainImportUpload) return false;
+          // The build must read the map the way this review did.
+          if (data.white_sea) cleanup.white_sea = true;
           // Whole planet or one region of it: the reader suggests, the
           // author decides, and a decision is never overturned by a redraw.
           upload.world_extent = upload.drawn
@@ -2412,7 +2424,7 @@
               ? t('Almost all of this file reads as land. Check the sea level, and whether the image needs inverting.')
               : t('Almost all of this file reads as water. Check the sea level, and whether the image needs inverting.'))}</p>` : ''}
           ${(data.interpretation?.warnings || []).map(note =>
-            `<p class="workshop-warn">${escapeHtml(note)}</p>`).join('')}
+            `<p class="workshop-warn">${escapeHtml(t(note))}</p>`).join('')}
           ${data.source?.frame ? `<label class="import-frame-choice">
             <input type="checkbox" data-import-crop-frame ${cleanup.crop_frame ? 'checked' : ''}>
             <span>${escapeHtml(data.source.frame.kind === 'sheet'
@@ -2687,7 +2699,7 @@
          records them; Undo steps back to the reading before, whatever
          changed it -- the reading, the water line, the clean-up, the
          rivers or a colour's meaning. */
-      const UNDO_FIELDS = Object.freeze(['kind', 'style', 'crop_frame', 'invert', 'remove_ink',
+      const UNDO_FIELDS = Object.freeze(['kind', 'style', 'crop_frame', 'invert', 'white_sea', 'remove_ink',
         'despeckle', 'speck_cells', 'sea_level', 'ocean_sensitivity', 'import_rivers',
         'rivers_chosen', 'legend']);
 
@@ -3014,6 +3026,7 @@
         // source's elevations. Read its resized edges at the midpoint.
         cleanup.sea_level = 0.5;
         cleanup.invert = false;
+        cleanup.white_sea = false;
         cleanup.despeckle = false;
         // The accepted mask is coastline truth; narrow water is not a new
         // raster river guess -- unless the author chose what happens to the
@@ -3083,15 +3096,22 @@
             land_share: Number(result.land_share) || 0,
             // Rivers travel as longitude/latitude polylines and labels as
             // named points, so the server can keep them beside the world
-            // without knowing the canvas size.
-            rivers: (Array.isArray(result.rivers) ? result.rivers : []).slice(0, 64)
+            // without knowing the canvas size. How many there may be is the
+            // canvas's business (world-canvas-settings.js) and the server's
+            // (world/drawn_rivers.py): a third count here only cut rivers and
+            // towns off a drawing that both of them take.
+            rivers: (Array.isArray(result.rivers) ? result.rivers : [])
               .map(river => ({
-                points: (river.geo || river.points || []).slice(0, 500)
+                points: (river.geo || river.points || [])
                   .map(point => [Number(point[0]), Number(point[1])])
                   .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
               }))
               .filter(river => river.points.length >= 2),
-            labels: (Array.isArray(result.labels) ? result.labels : []).slice(0, 200)
+            // Whose rivers the world gets, and the springs and inflows placed.
+            rivers_mode: result.rivers_mode === 'generated' ? 'generated' : 'author',
+            ...(Array.isArray(result.river_sources) && result.river_sources.length
+              ? { river_sources: result.river_sources } : {}),
+            labels: (Array.isArray(result.labels) ? result.labels : [])
               .map(label => ({
                 text: String(label.text || '').trim().slice(0, 80),
                 kind: String(label.kind || 'place'),
@@ -3101,16 +3121,16 @@
                 && Number.isFinite(label.lon)),
             // Borders, cities and roads travel the same way; the painted
             // cover travels as a small class raster beside the heightfield.
-            realms: (Array.isArray(result.realms) ? result.realms : []).slice(0, 24)
+            realms: (Array.isArray(result.realms) ? result.realms : [])
               .map(realm => ({
                 name: String(realm.name || '').trim().slice(0, 80),
                 colour: String(realm.colour || ''),
-                points: (realm.geo || []).slice(0, 400)
+                points: (realm.geo || [])
                   .map(point => [Number(point[0]), Number(point[1])])
                   .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
               }))
               .filter(realm => realm.name && realm.points.length >= 3),
-            cities: (Array.isArray(result.cities) ? result.cities : []).slice(0, 160)
+            cities: (Array.isArray(result.cities) ? result.cities : [])
               .map(city => ({
                 name: String(city.name || '').trim().slice(0, 80),
                 kind: String(city.kind || 'town'),
@@ -3122,17 +3142,21 @@
             // them; the first build makes them the world's own
             // (world/recipe_roads.py).
             ...Object.fromEntries(['roads', 'sea_lanes'].map(key => [key,
-              (Array.isArray(result[key]) ? result[key] : []).slice(0, 64)
+              (Array.isArray(result[key]) ? result[key] : [])
                 .map(road => ({
-                  points: (road.geo || []).slice(0, 500)
+                  points: (road.geo || [])
                     .map(point => [Number(point[0]), Number(point[1])])
                     .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
                   ...(String(road.name || '').trim() ? { name: String(road.name).trim().slice(0, 120) } : {}),
-                  ...(['trunk', 'spur', 'track'].includes(road.road_class) ? { road_class: road.road_class } : {}),
+                  // Any road or railway kind; the server knows which there are.
+                  ...(key === 'roads' && road.road_class ? { road_class: String(road.road_class) } : {}),
                 }))
                 .filter(road => road.points.length >= 2)])),
             cover: result.cover && typeof result.cover.data_url === 'string'
               ? { data_url: result.cover.data_url, classes: result.cover.classes || [] } : null,
+            // The biomes painted on the canvas, as their own raster.
+            ...(typeof result.biome_paint?.data_url === 'string'
+              ? { biome_paint: { data_url: result.biome_paint.data_url } } : {}),
             // Keep the traced coasts and their fill directions with the drawing.
             exact_coasts: (Array.isArray(result.exact_coasts) ? result.exact_coasts : []).slice(0, 64)
               .map(coast => ({
@@ -3156,6 +3180,7 @@
         cleanup.sea_level = 0.5;
         cleanup.despeckle = false;
         cleanup.invert = false;
+        cleanup.white_sea = false;
         freshReading = true;
         const status = node('terrain-heightfield-status');
         if (status) status.textContent = t('Your drawing · reading the coastline…');
@@ -3222,7 +3247,8 @@
         }
         cleanup.kind = interpretation.requested_kind || interpretation.kind || 'auto';
         cleanup.crop_frame = interpretation.crop_frame !== false;
-        cleanup.sea_level = Number.isFinite(Number(interpretation.sea_level))
+        // None recorded is none, not a water line at zero.
+        cleanup.sea_level = interpretation.sea_level != null && Number.isFinite(Number(interpretation.sea_level))
           ? Number(interpretation.sea_level) : null;
         cleanup.ocean_sensitivity = Number.isFinite(Number(interpretation.ocean_sensitivity))
           ? Number(interpretation.ocean_sensitivity) : 0.22;
@@ -3240,9 +3266,19 @@
           ? interpretation.outcome : 'reconstruct';
         cleanup.shape = Object.hasOwn(importShapes, interpretation.shape) ? interpretation.shape : null;
         cleanup.extent_chosen = true;
+        // A map of a region at its true size comes back as that region.
+        const region = interpretation.region_world;
+        if (Number(region?.width) > 0 && Number(region?.height) > 0) {
+          cleanup.region_world = { size: String(region.size || 'custom'),
+            width: Number(region.width), height: Number(region.height),
+            unit: region.unit === 'km' ? 'km' : 'mi',
+            latitude_band: String(region.latitude_band || 'auto') };
+          cleanup.complete_world = false;
+        }
         const operations = new Set((interpretation.operations || [])
           .map(step => String(step?.op || '')));
         cleanup.invert = operations.has('invert');
+        cleanup.white_sea = operations.has('white_sea');
         cleanup.remove_ink = operations.has('remove_ink');
         cleanup.despeckle = operations.has('despeckle');
         const speck = (interpretation.operations || []).find(step => step?.op === 'despeckle');
@@ -3512,9 +3548,16 @@
          pictures go to the mosaic, GeoJSON files and shapefiles are merged
          into one GeoJSON (world/vector_merge.py). */
       const VECTOR_FILE = /\.(geojson|json|shp|zip)$/i;
+      // A shapefile's names, place and text encoding travel in files beside it;
+      // its indexes are not needed.
+      const SHAPEFILE_COMPANION = /\.(dbf|prj|cpg)$/i;
+      const SHAPEFILE_INDEX = /\.(shx|sbn|sbx|qix|qpj|qmd|shp\.xml)$/i;
       function readImportFiles(files) {
-        const list = Array.from(files || []).filter(Boolean);
-        const vectors = list.filter(file => VECTOR_FILE.test(String(file.name || '')));
+        let list = Array.from(files || []).filter(Boolean);
+        const named = (file, pattern) => pattern.test(String(file.name || ''));
+        if (list.some(file => named(file, /\.shp$/i))) list = list.filter(file => !named(file, SHAPEFILE_INDEX));
+        const vectors = list.filter(file => named(file, VECTOR_FILE)
+          || (list.length > 1 && named(file, SHAPEFILE_COMPANION)));
         if (list.length > 1 && vectors.length) {
           const input = node('terrain-heightfield-file');
           if (input) input.value = '';

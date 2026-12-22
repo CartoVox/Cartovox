@@ -110,3 +110,43 @@ def test_rebuild_then_second_reopen_has_only_the_remaining_chain(tmp_path):
     # Undo either transaction by dropping the tail on the next rebuild.
     np.testing.assert_array_equal(rebuild([detach])[1], second)
     np.testing.assert_array_equal(rebuild([])[1], base)
+
+
+def test_the_editor_outlines_every_island_of_a_chain_and_grips_any_of_them():
+    import shutil
+    import subprocess
+    from pathlib import Path
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    grid, family, field = fixture()
+    family.tags[42, 166:169] = 1  # whole: three islands' cells, one far off
+    field[42, 166:169] = 480
+    op = move(family, field)
+    lone = move(family, field, "arc:1")
+    points = [(float(grid.lat_deg[r]), float(grid.lon_deg[c]))
+              for r, c in ((42, 167), (42, 174), (42, 170), (10, 10))]
+    script = """
+      globalThis.window = globalThis;
+      const engine = require(process.argv[1]);
+      const { chain, lone, points } = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+      const grid = engine.createGrid(180, 90, 6371);
+      console.log(JSON.stringify({
+        chain: engine.selectionOutlines(grid, chain.family_selection),
+        lone: engine.selectionOutlines(grid, lone.family_selection).length,
+        other: engine.selectionOutlines(engine.createGrid(90, 45, 6371), chain.family_selection).length,
+        holds: points.map(p => engine.moveHolds(chain, ...p)),
+        one: points.map(p => engine.moveHolds(lone, ...p)),
+      }));"""
+    root = Path(__file__).resolve().parents[1]
+    run = subprocess.run(["node", "-e", script, str(root / "web/sculpt-engine.js")],
+                         input=json.dumps(dict(chain=op, lone=lone, points=points)),
+                         capture_output=True, text=True, check=True)
+    out = json.loads(run.stdout)
+    assert len(out["chain"]) == 2 and out["lone"] == 1 and out["other"] == 0
+    # One cell out from each coast, and only round the chain's own islands:
+    # the stranger's ground at column 170 between them is not taken.
+    assert out["holds"] == [True, True, False, False]
+    assert out["one"] == [True, False, False, False]
+    for outline, r, c in zip(out["chain"], (42, 42), (167, 174)):
+        assert moves.inside(np.array([[q["lat"], q["lon"]] for q in outline]),
+                            float(grid.lat_deg[r]), float(grid.lon_deg[c]))

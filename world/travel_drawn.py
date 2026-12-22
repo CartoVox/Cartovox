@@ -393,5 +393,9 @@ def line_end(which: str, lon: float, lat: float, places: Sequence[Mapping[str, A
     else:
         here["name"] = Text("Start of the line") if which == "start" else Text("End of the line")
     here.update(lon=float(lon), lat=float(lat), drawn=True)
+    if nearest >= 0:
+        # The settlement a scene at this end is set in or leaves from.
+        here["nearest"] = {"id": places[nearest]["id"], "name": places[nearest]["name"],
+                           "km": round(away, 1), "at": away <= at_km}
     here["i18n"] = {**(here.get("i18n") or {}), **(messages(here, ("name",)) or {})}
     return here

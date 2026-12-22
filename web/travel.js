@@ -318,6 +318,9 @@
         scopePlanet: doc.getElementById('travel-scope-planet'),
         wayFind: doc.getElementById('travel-way-find'),
         wayDraw: doc.getElementById('travel-way-draw'),
+        face: doc.getElementById('travel-face'),
+        faceFront: doc.getElementById('travel-face-front'),
+        faceBack: doc.getElementById('travel-face-back'),
         drawHelp: doc.getElementById('travel-draw-help'),
         drawTools: doc.getElementById('travel-draw-tools'),
         drawCount: doc.getElementById('travel-draw-count'),
@@ -365,7 +368,7 @@
       // temperatures (world/region_travel.py route_weather).
       const region = result.scope === 'region';
       return {
-        ...(region ? { scope: 'region' } : {}),
+        ...(region ? { scope: 'region' } : {}), ...(result.face ? { face: result.face } : {}),
         route: { coordinates: result.route.coordinates },
         travel_days: result.travel_days,
         mode: region && result.mode !== 'ship' ? 'foot' : result.mode,
@@ -391,13 +394,6 @@
       el.weather.classList.remove('hidden');
       [el.departure, el.weatherSeed, el.weatherRandomize]
         .forEach(control => { if (control) control.disabled = false; });
-      // A flat world or a ring reads no weather along a route yet (its
-      // route is refused, studio_routes/flat_worlds.py): the quiet line,
-      // not a refused request and its message as an error.
-      if (state.activeWorldData?.flat_world) {
-        if (el.weatherNote) el.weatherNote.textContent = t('Not on flat worlds yet');
-        return;
-      }
       if (el.weatherNote) el.weatherNote.textContent = t('Reading the weather along the way…');
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/weather-year/route`, {
@@ -411,6 +407,8 @@
         if (!data.available) {
           state.travelWeather = null;
           state.travelWeatherRoute = null;
+          // No arrival to name: the line above would be the last journey's.
+          if (el.departureDate) el.departureDate.textContent = '';
           if (el.weatherNote) el.weatherNote.textContent = data.note ? say(data.i18n?.note, data.note) : t('This world has no year to read.');
           return;
         }
@@ -756,7 +754,54 @@
       return state.travelCatalog?.scope === 'region' ? state.travelCatalog : null;
     }
 
+    /* A two-sided disc's map shows one side at a time (world/disc_faces.py):
+       the side shown is the one picked and drawn on. Each side keeps the line
+       drawn there while the other is looked at. */
+    const mapFace = () => (regionCatalog()?.faces && state.travelFace?.world === state.activeWorldId
+      && state.travelFace.face === 'back' ? 'back' : 'front');
+    const regionFrame = () => regionCatalog()?.faces?.[mapFace()] || regionCatalog()?.frame;
+    const faceLines = {};
+
+    function syncFace() {
+      const el = travelElements();
+      if (el.face) el.face.hidden = !regionCatalog()?.faces;
+      el.faceFront?.setAttribute('aria-pressed', String(mapFace() === 'front'));
+      el.faceBack?.setAttribute('aria-pressed', String(mapFace() === 'back'));
+    }
+
+    function chooseFace(face) {
+      if (!regionCatalog()?.faces || mapFace() === face) return;
+      const el = travelElements();
+      const result = state.travelResult;
+      faceLines[drawPlace()] = draw.points();
+      state.travelFace = { world: state.activeWorldId, face };
+      draw.set(faceLines[drawPlace()] || []);
+      drawnFor = drawPlace();
+      syncFace();
+      applyTravelMapView(regionMapView);
+      if (el.overlay) el.overlay.innerHTML = '';
+      if (result?.drawn) dropDrawnRoute();
+      else if (result) {
+        renderTravelRouteGeometry(shownRoute(result));
+        if (state.travelWeatherRoute === result) renderWeatherMarks(state.travelWeather?.chosen?.encounters || []);
+      }
+      if (picking) setPicking(picking);
+      syncWay();
+      refreshTravelModes();
+      paintDraft();
+      if (drawsWay() && draw.points().length > 1 && !draw.drawing()) solveDrawn();
+    }
+
+    /* What of a journey lies on the side shown: over the Edge, its leg there. */
+    function shownRoute(result) {
+      if (!regionCatalog()?.faces) return result.route;
+      const on = result.across_edge ? result.legs.find(leg => leg.face === mapFace())?.route
+        : (result.face || 'front') === mapFace() ? result.route : null;
+      return on || { coordinates: [] };
+    }
+
     function syncScope() {
+      syncFace();
       const el = travelElements();
       const shown = Boolean(regionWorld()) && !regionWorld().disc;
       if (el.scope) el.scope.hidden = !shown;
@@ -787,7 +832,7 @@
     /* Where the region's sheet sits in the 2:1 journey map: its own shape,
        centred, so a cell is square. */
     function regionBox() {
-      const frame = regionCatalog()?.frame;
+      const frame = regionFrame();
       if (!frame) return { left: 0, top: 0, width: 1, height: 1 };
       const aspect = (frame.width / frame.height) / 2;
       return aspect <= 1 ? { left: (1 - aspect) / 2, top: 0, width: aspect, height: 1 }
@@ -795,11 +840,11 @@
     }
 
     function regionFraction(place) {
-      const catalog = regionCatalog();
+      const frame = regionFrame();
       let at = Array.isArray(place.at) ? { fx: Number(place.at[0]), fy: Number(place.at[1]) } : null;
       const laea = win?.AtlasLaea || globalThis.AtlasLaea;
-      if (!at && laea && catalog?.frame && Number.isFinite(Number(place.lat))) {
-        at = laea.toFraction(catalog.frame, Number(place.lat), Number(place.lon));
+      if (!at && laea && frame && Number.isFinite(Number(place.lat))) {
+        at = laea.toFraction(frame, Number(place.lat), Number(place.lon));
       }
       if (!at || !Number.isFinite(at.fx) || !Number.isFinite(at.fy)) return null;
       const box = regionBox();
@@ -895,7 +940,7 @@
         left: `${box.left * 100}%`, top: `${box.top * 100}%`,
         width: `${box.width * 100}%`, height: `${box.height * 100}%`,
       });
-      requestSheet(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/region-world/sheet?view=${encodeURIComponent(regionMapView)}&size=2048`);
+      requestSheet(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/region-world/sheet?view=${encodeURIComponent(regionMapView)}&size=2048${mapFace() === 'back' ? '&face=back' : ''}`);
     }
 
     function clearRegionMapBox() {
@@ -1253,7 +1298,7 @@
       const el = travelElements();
       const drawn = drawsWay();
       return {
-        ...(drawn ? { drawn: draw.points() } : { start_id: el.start?.value || '', end_id: el.end?.value || '' }),
+        ...(drawn ? { drawn: draw.points(), ...(mapFace() === 'back' ? { face: 'back' } : {}) } : { start_id: el.start?.value || '', end_id: el.end?.value || '' }),
         mode: el.mode?.value || '', season: el.season?.value || '',
         // A drawn line is followed as it is: there is no objective to weigh.
         profile: drawn ? 'balanced' : el.profile?.value || 'balanced', party_size: Number(el.partySize?.value || 4),
@@ -1387,10 +1432,13 @@
         itinerary.disabled = !ready;
       }
       if (el.saveCampaign) el.saveCampaign.disabled = !ready;
-      // A scene is set at a place, and a drawn line ends where it was drawn to.
+      // A scene is set at a place: a drawn line's are the ones nearest its ends.
       if (el.writeScene) {
-        el.writeScene.disabled = !ready || Boolean(result?.drawn);
-        el.writeScene.hidden = Boolean(result?.drawn);
+        // A two-sided disc's back has no places of its own in the manuscript.
+        const placeless = Boolean((result?.drawn && !result.end?.nearest)
+          || [result?.start, result?.end].some(end => end?.face === 'back') || result?.face === 'back');
+        el.writeScene.disabled = !ready || placeless;
+        el.writeScene.hidden = placeless;
       }
       [el.downloadCsv, el.downloadGpx].forEach(control => {
         if (control) control.disabled = !ready || !result?.journal?.length;
@@ -1437,7 +1485,7 @@
     let holdView = false;
     let drawnShown = false;
     const drawsWay = () => way === 'draw';
-    const drawPlace = () => `${state.activeWorldId || ''}|${travelScope()}`;
+    const drawPlace = () => `${state.activeWorldId || ''}|${travelScope()}|${mapFace()}`;
 
     /* Between degrees and the window, by the view itself and not the
        stage's box, which is still moving while a fit settles. */
@@ -1460,7 +1508,7 @@
         const box = regionBox();
         const x = (fx - box.left) / box.width;
         const y = (fy - box.top) / box.height;
-        if (x >= 0 && x <= 1 && y >= 0 && y <= 1) at = laea?.fromFraction?.(catalog.frame, x, y);
+        if (x >= 0 && x <= 1 && y >= 0 && y <= 1) at = laea?.fromFraction?.(regionFrame(), x, y);
       } else if (lens?.fromFraction) {
         at = lens.fromFraction(travelProjection, fx, fy);
       }
@@ -1611,8 +1659,8 @@
     function pickLayer() {
       const places = state.travelCatalog?.places || [];
       const dots = places.map(place => {
-        // The map picked on is the front's; the back's places are in the list.
-        if (place.face === 'back') return '';
+        // The other side's places are in the list, and on its own map.
+        if (place.face && place.face !== mapFace()) return '';
         const at = sheetFraction(place);
         if (!at) return '';
         return `<circle class="travel-pick-dot${place.tier === 'Capital' ? ' is-capital' : ''}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="3"><title>${escapeHtml(place.name)}</title></circle>`;
@@ -1942,6 +1990,8 @@
       // A butterfly's or the icosahedron's cut, however narrow the gap.
       const lens = win?.AtlasMapProjection || globalThis.AtlasMapProjection;
       if (lens?.tears?.(travelProjection, a.lon, a.lat, b.lon, b.lat)) return true;
+      // A doughnut's top joins its bottom, where no globe's pole does.
+      if (lineWraps().wrapsY && Math.abs(b.lat - a.lat) > 90) return true;
       const rad = Math.PI / 180;
       const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2
         + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lon - a.lon) * rad / 2) ** 2;
@@ -1978,7 +2028,7 @@
       const first = route.coordinates[0];
       const last = route.coordinates[route.coordinates.length - 1];
       const marker = (point, cls) => {
-        const at = sheetFraction({ lon: point[0], lat: point[1] });
+        const at = point && sheetFraction({ lon: point[0], lat: point[1] });
         return at ? `<circle class="${cls}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="6"></circle>` : '';
       };
       // Where a drawn line crosses what the party cannot, broken.
@@ -1987,7 +2037,7 @@
       el.overlay.innerHTML = polylines + assumed + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
       if (picking) el.overlay.insertAdjacentHTML?.('beforeend', pickLayer());
       /* A world is huge and a journey is not: bring the road into view. */
-      if (!holdView) fitTravelRoute(route?.coordinates, true);
+      if (!holdView && first) fitTravelRoute(route.coordinates, true);
     }
 
     function travelElevationChart(profile) {
@@ -2201,6 +2251,7 @@
         return false;
       }
       clearStops();
+      if (line) chooseFace(route.face === 'back' ? 'back' : 'front');
       chooseWay(line ? 'draw' : 'find');
       if (line) {
         draw.set(line);
@@ -2298,9 +2349,23 @@
     const SCENE_MODES = Object.freeze({ foot: 'foot', horse: 'horse', cart: 'wagon', ship: 'ship' });
     function writeRegionScene(result) {
       if (!result?.end) return;
-      context.writeScene?.({ id: result.end.id, gazetteerId: `regionplaces:${result.end.id}`, name: result.end.name },
-        { from: `regionplaces:${result.start.id}`, mode: SCENE_MODES[result.mode] || '', profile: result.profile,
-          party_size: result.party_size, season: result.season, year: null, history_branch: 'canon' });
+      const { start, end, line } = sceneEnds(result);
+      context.writeScene?.({ id: end.id, gazetteerId: `regionplaces:${end.id}`, name: end.name },
+        { from: `regionplaces:${start.id}`, mode: SCENE_MODES[result.mode] || '', profile: result.profile,
+          party_size: result.party_size, season: result.season, year: null, history_branch: 'canon', ...line });
+    }
+
+    /* The two places a journey's scene lies between. A drawn line's are the
+       ones nearest its ends; the scene keeps the line and says how far off
+       they are. */
+    function sceneEnds(result) {
+      if (!result.drawn) return { start: result.start, end: result.end, line: {} };
+      const start = result.start.nearest, end = result.end.nearest;
+      const away = row => displayUnit('distance-km', row.km, row.km < 100 ? 1 : 0);
+      const note = [t('The scene’s journey follows the route you drew.')];
+      if (!start.at) note.push(t('It starts {distance} from {place}, the nearest place.', { distance: away(start), place: start.name }));
+      if (!end.at) note.push(t('It ends {distance} from {place}, the nearest place, so the scene is set there.', { distance: away(end), place: end.name }));
+      return { start, end, line: { drawn: result.drawn.points, note: note.join(' ') } };
     }
 
     /* Hours of travel as a reader says them: minutes under an hour. */
@@ -2435,7 +2500,13 @@
       el.title.textContent = `${result.start.name} → ${result.end.name}`;
       el.subtitle.textContent = `${t(result.mode_label)} · ${t(result.season_label)} · ${objectiveWord(result)} · ${
         t('{hours}-hour travelling days', { hours: deviceNumber(Number(result.hours_per_day)) })}`;
-      renderTravelRouteGeometry(result.route);
+      // A journey on one side of a disc turns the map to that side.
+      if (!result.across_edge && regionCatalog()?.faces && (result.face || 'front') !== mapFace()) {
+        state.travelFace = { world: state.activeWorldId, face: result.face || 'front' };
+        syncFace();
+        applyTravelMapView(regionMapView);
+      }
+      renderTravelRouteGeometry(shownRoute(result));
       const counts = result.crossing_counts || {};
       const crossing = (count, one, many) => (!count ? '' : count === 1 ? t(one) : t(many, { count }));
       const crossingWords = [
@@ -2900,10 +2971,13 @@
           if (!syncResultState()) return;
           const result = state.travelResult;
           if (result?.scope === 'region') { writeRegionScene(result); return; }
-          if (result?.end) context.writeScene?.({id:result.end.id, gazetteerId:`cities:${result.end.id}`, name:result.end.name},
-                                               {from:result.start.id, mode:result.mode, profile:result.profile,
-                                                party_size:result.party_size, season:result.season,
-                                                year:result.year, history_branch:result.history_branch || 'canon'});
+          if (result?.end) {
+            const { start, end, line } = sceneEnds(result);
+            context.writeScene?.({id:end.id, gazetteerId:`cities:${end.id}`, name:end.name},
+                                 {from:start.id, mode:result.mode, profile:result.profile,
+                                  party_size:result.party_size, season:result.season,
+                                  year:result.year, history_branch:result.history_branch || 'canon', ...line});
+          }
           return;
         }
         if (event.target.closest('[data-travel-journal-csv]')) { if (syncResultState()) downloadJourney('csv'); return; }
@@ -2949,6 +3023,8 @@
       },
       scopeRegion: () => chooseScope('region'),
       scopePlanet: () => chooseScope('planet'),
+      faceFront: () => chooseFace('front'),
+      faceBack: () => chooseFace('back'),
       pickStart: () => setPicking(picking === 'start' ? null : 'start'),
       pickEnd: () => setPicking(picking === 'end' ? null : 'end'),
       assumptions: () => { syncAssumptions(); syncResultState(); },
@@ -3085,9 +3161,15 @@
       // however its controls wrap (travel.css --travel-bar-h).
       const bar = doc.querySelector?.('#travel-map > .map-view-controls');
       const barSized = bar && win.ResizeObserver ? new win.ResizeObserver(() => {
-        layout.style.setProperty('--travel-bar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+        const barHeight = Math.ceil(bar.getBoundingClientRect().height);
+        layout.style.setProperty('--travel-bar-h', `${barHeight}px`);
+        // In a low window with a bar of several rows the map comes before
+        // the elevation profile, or there is none left to draw on.
+        const rem = parseFloat(win.getComputedStyle?.(doc.documentElement).fontSize) || 16;
+        const room = layout.querySelector?.('.travel-desk')?.clientHeight || 0;
+        layout.classList.toggle('is-map-tight', room > 0 && room - barHeight - 9 * rem < 150);
       }) : null;
-      barSized?.observe(bar);
+      [bar, layout.querySelector?.('.travel-desk')].forEach(part => { if (part) barSized?.observe(part); });
       sync();
       return {
         shown: shownJourney,
@@ -3150,6 +3232,8 @@
       el.scopePlanet?.addEventListener('click', handlers.scopePlanet);
       el.wayFind?.addEventListener('click', handlers.wayFind);
       el.wayDraw?.addEventListener('click', handlers.wayDraw);
+      el.faceFront?.addEventListener('click', handlers.faceFront);
+      el.faceBack?.addEventListener('click', handlers.faceBack);
       el.drawUndo?.addEventListener('click', handlers.drawUndo);
       el.drawClear?.addEventListener('click', handlers.drawClear);
       el.drawFinish?.addEventListener('click', handlers.drawFinish);
@@ -3204,6 +3288,8 @@
       el.scopePlanet?.removeEventListener('click', handlers.scopePlanet);
       el.wayFind?.removeEventListener('click', handlers.wayFind);
       el.wayDraw?.removeEventListener('click', handlers.wayDraw);
+      el.faceFront?.removeEventListener('click', handlers.faceFront);
+      el.faceBack?.removeEventListener('click', handlers.faceBack);
       el.drawUndo?.removeEventListener('click', handlers.drawUndo);
       el.drawClear?.removeEventListener('click', handlers.drawClear);
       el.drawFinish?.removeEventListener('click', handlers.drawFinish);

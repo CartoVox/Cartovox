@@ -29,7 +29,7 @@
   background: var(--dock-bg-sunken); border-bottom: 1px solid var(--dock-line);
 }
 #editor-toolbar .sculpt-tool-picker > label { align-self: center; }
-#editor-toolbar #sculpt-browse-tools { grid-column: 1 / -1; }
+#editor-toolbar #sculpt-browse-tools { grid-column: 1 / -1; height: auto; min-height: var(--control-h-sm); padding-block: var(--space-1); white-space: normal; line-height: 1.25; }
 #editor-toolbar #sculpt-tool-select {
   flex: 1; min-width: 0; width: auto; min-height: var(--control-h-sm);
   padding-right: var(--space-5);
@@ -128,7 +128,8 @@
   background: var(--dock-bg);
 }
 #editor-toolbar .sculpt-document-actions #btn-apply-resimulate {
-  flex: 1; white-space: normal; height: auto; min-height: var(--control-h-sm);
+  /* It takes a row of its own before its words would break. */
+  flex: 1 1 11em; white-space: normal; height: auto; min-height: var(--control-h-sm);
   padding-block: var(--space-1);
 }
 #editor-toolbar .sculpt-status {

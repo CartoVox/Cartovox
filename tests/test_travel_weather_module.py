@@ -91,8 +91,10 @@ def test_failed_ground_estimate_keeps_weather_visible_with_an_explicit_reason():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_loading_weather_posts_the_solved_route_and_renders_every_part():
-    result = _run(FAKE_DOM + """
+@pytest.mark.parametrize("flat", ["null", "{ edge: 'sea' }"])
+def test_loading_weather_posts_the_solved_route_and_renders_every_part(flat):
+    # A flat world's journey is asked about like a globe's.
+    result = _run(FAKE_DOM + f"state.activeWorldData = {{ flat_world: {flat} }};" + """
       controller.init();
       return controller.loadWeather().then(() => ({
         body: requests[0].body, url: requests[0].url,
@@ -227,3 +229,18 @@ def test_late_weather_does_not_attach_to_a_replaced_route():
       })();
     """)
     assert result == dict(weather=None, route=None)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_a_journey_too_long_for_the_weather_keeps_no_arrival_of_the_last_one():
+    result = _run(FAKE_DOM + """
+      controller.init();
+      return controller.loadWeather().then(() => {
+        const before = nodes.get('travel-departure-date').textContent;
+        Object.assign(payload, { available: false, note: 'too long' });
+        return controller.loadWeather().then(() => ({ before,
+          after: nodes.get('travel-departure-date').textContent, note: nodes.get('travel-weather-note').textContent }));
+      });
+    """)
+    assert "arrives" in result["before"]
+    assert (result["after"], result["note"]) == ("", "too long")

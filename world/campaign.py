@@ -444,6 +444,8 @@ def _normalise_journey(value: Any) -> Dict[str, Any] | None:
     mode = _text(value.get("mode"), 20)
     return {
         **way, "scope": "region" if region else "planet",
+        # The side of a two-sided disc its line was drawn on.
+        **({"face": "back"} if region and value.get("face") == "back" else {}),
         # A region's own modes (world/region_travel.py) are not the planet's.
         "mode": mode if region or mode in MODES else "foot",
         "season": _text(value.get("season"), 20), "profile": _text(value.get("profile"), 20) or "balanced",

@@ -1115,7 +1115,8 @@ MIME_EXTENSIONS = {
     "data:text/plain;base64": ".txt",
 }
 TEXT_OR_ARRAY_EXTENSIONS = frozenset({
-    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc", ".geojson", ".json", ".warmap", ".stl", ".obj"})
+    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc", ".geojson", ".json", ".warmap", ".stl", ".obj",
+    ".shp", ".zip"})
 
 
 def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | None]:
@@ -1280,7 +1281,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     if extension not in SUPPORTED_SOURCE_EXTENSIONS:
         raise ValueError(
             "map must be PNG, JPEG, TIFF, WebP, BMP, GIF, NPY, "
-            "NPZ, CSV, TSV, TXT, ESRI ASCII Grid, GeoJSON, Merak .warmap, STL, or OBJ")
+            "NPZ, CSV, TSV, TXT, ESRI ASCII Grid, GeoJSON, shapefile, Merak .warmap, STL, or OBJ")
     source_bytes = source_payload
     source_limit_report = import_limit(worlds_root)
     source_limit = import_source_limit(source_limit_report, supplied_name, source_bytes)
@@ -1403,8 +1404,8 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     # truer record, so it is read again, whole, as the import read it.
     reread = isinstance(drawn, dict) and drawn.get("source") in ("geojson", "azgaar", "merak")
     if ((not isinstance(drawn, dict) or reread)
-            and supplied_name.lower().endswith((".geojson", ".json", ".warmap"))):
-        # A GeoJSON file's rivers, roads, towns, labels and realm borders take
+            and supplied_name.lower().endswith((".geojson", ".json", ".warmap", ".zip"))):
+        # A GeoJSON file's (or a zipped shapefile's) rivers, roads, towns, labels and realm borders take
         # the path a drawing's do, marked as coming from the file.
         from world.geojson_geometry import carried, read_bytes
         if isinstance(source_bytes, (str, os.PathLike)):

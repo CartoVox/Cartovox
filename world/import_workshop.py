@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import base64
 from collections import deque
+import colorsys
 import io
 import json
 import math
@@ -151,7 +152,7 @@ CHANNEL_MIN_CATCHMENT_CELLS = 25.0
 
 #: Operations a source may be cleaned with, applied in the order given.
 OPERATIONS = ("invert", "threshold", "crop", "rotate", "flip", "roll",
-              "smooth", "despeckle", "remove_ink")
+              "smooth", "despeckle", "remove_ink", "white_sea")
 
 #: Why "Remove small artifacts" does nothing to a GeoJSON or a shapefile.
 #: That cleanup takes scale bars, graticule lines and lettering off a
@@ -185,6 +186,24 @@ _UNREADABLE_BY_EXTENSION = {
     ".heif": "Export the photo as a JPEG or PNG first.",
     ".pdf": "Export the page as a PNG or JPEG first.",
     ".ai": "Export the artwork as a PNG or SVG first.",
+    # The files map makers save their own projects in: say which export to use.
+    ".map": "If it is a save from Azgaar's Fantasy Map Generator, open it there, "
+            "choose Export, then Export to JSON (Full), and bring that file here: "
+            "it carries the towns, states, rivers and roads too.",
+    ".wonderdraft_map": "That is a Wonderdraft project. In Wonderdraft choose "
+                        "Export and save the map as a PNG, then bring the PNG here.",
+    ".r16": "Save the heights as a 16-bit PNG or TIFF.",
+    ".raw": "Save the heights as a 16-bit PNG or TIFF.",
+    ".exr": "Save the heights as a 16-bit PNG or a 32-bit TIFF.",
+    ".hgt": "Convert the elevation tile to a GeoTIFF first.",
+    ".kml": "Export the layer as GeoJSON or a shapefile first.",
+    ".kmz": "Export the layer as GeoJSON or a shapefile first.",
+    ".gpkg": "Export the layer as GeoJSON or a shapefile first.",
+    ".dbf": "It holds a shapefile's names. Choose the .shp together with it.",
+    ".shx": "It is a shapefile's index. Choose the .shp, with its .dbf and .prj.",
+    ".prj": "It says where a shapefile lies. Choose the .shp together with it.",
+    ".xcf": "Export the map from GIMP as a PNG first.",
+    ".kra": "Export the map from Krita as a PNG first.",
 }
 
 
@@ -229,6 +248,55 @@ def _bounded_numeric(array: np.ndarray) -> Tuple[np.ndarray, List[int]]:
         values = np.asarray(image.resize(
             (width, height), Image.Resampling.BILINEAR), dtype=float)
     return values, original_shape
+
+def _blank_cells(missing: Any, filled: int = 0, unit: str = "cell") -> str:
+    """How the review says a grid's blank cells were read, or nothing."""
+    sea = int(np.count_nonzero(missing) if isinstance(missing, np.ndarray) else missing) - filled
+    words = lambda count: f"; {count:,} no-data {unit}{'' if count == 1 else 's'}"
+    return ((words(sea) + " read as sea" if sea else "")
+            + (words(filled) + " inside high ground filled from the heights around" if filled else ""))
+
+
+#: A number grid saved as a TIFF without coordinates is heights in metres when
+#: it crosses zero, or leaves cells blank, and spans at least this much. Greys
+#: have no negative side and no blanks.
+METRES_SPAN = 20.0
+
+
+def _no_height(values: np.ndarray) -> np.ndarray:
+    """The cells holding a sentinel for "no data" rather than a height."""
+    return ~np.isfinite(values) | (np.abs(values) >= 20_000.0) | (values == -9999.0)
+
+
+def _tiff_metres(picture: Any) -> Optional[Dict[str, Any]]:
+    """A plain TIFF of signed or float heights as metres, or None for greys.
+
+    Read as a picture, its lowest cell became black and its highest white,
+    and the zero the file marks its coast with was thrown away for a guess.
+    """
+    if str(picture.mode) not in {"F", "I"}:
+        return None
+    lowest, highest, holes = np.inf, -np.inf, False
+    for _top, band in picture.bands():
+        values = np.asarray(band, dtype=np.float64)
+        real = ~_no_height(values)
+        holes = holes or bool(np.any(~real & ~(values >= 20_000.0)))
+        values = values[real]
+        if values.size:
+            lowest, highest = min(lowest, float(values.min())), max(highest, float(values.max()))
+    if not ((lowest < 0.0 or holes) and highest > 0.0 and highest - lowest >= METRES_SPAN):
+        return None
+    field = np.vstack([np.asarray(band, dtype=np.float32) for _top, band in picture.bands()])
+    missing, filled = _no_height(field), 0
+    if missing.any():
+        from .terrain_interchange import sea_where_missing
+        field, filled = sea_where_missing(field, missing)
+    field, shape = _bounded_numeric(field)
+    return {"kind": "elevation-metres", "field": field, "rgb": None, "shape": shape,
+            "working_shape": [int(v) for v in field.shape],
+            "units": "metres, from the heights stored in a TIFF"
+                     + _blank_cells(missing, filled)}
+
 
 def _bounded_heightmap(picture: Any, low: float, step: float) -> Tuple[np.ndarray, List[int]]:
     """``_bounded_numeric(low + greys * step)`` of a CartoVox heightmap PNG,
@@ -328,6 +396,43 @@ def _source_bytes(data: Any) -> bytes:
     return bytes(data)
 
 
+#: The colour a picture's transparent sea is read as.
+CLEAR_SEA = (70, 120, 190)
+#: The lowest tone land keeps above a transparent sea.
+CLEAR_SEA_LAND = 0.03
+
+
+def _sunk_sea(tones: np.ndarray, clear: np.ndarray) -> np.ndarray:
+    """A picture's tones with its transparent part at the very bottom.
+
+    Land drawn in black would meet the water there, so it is lifted just clear
+    of it, unless the picture has a black sea of its own inside the edge."""
+    land = tones[~clear]
+    if float(land.min()) < CLEAR_SEA_LAND and float((land <= CLEAR_SEA_LAND).mean()) < 0.04:
+        tones = CLEAR_SEA_LAND + tones * (1.0 - CLEAR_SEA_LAND)
+    return np.where(clear, 0.0, tones)
+
+
+def _inside_clear_sea(source: Mapping[str, Any], alpha: np.ndarray) -> Optional[Dict[str, Any]]:
+    """What the land of a picture with a transparent sea is drawn in: heights,
+    or ground colours; None when it is a plain silhouette."""
+    land = np.asarray(alpha) >= 0.5
+    colours, tones = np.asarray(source["rgb"])[land], np.asarray(source["field"])[land]
+    if float(np.ptp(colours, axis=1).mean()) < 0.03:
+        histogram, _edges = np.histogram(tones, bins=32, range=(0.0, 1.0))
+        bands = int((histogram > 0.005 * max(len(tones), 1)).sum())
+        if bands <= 6:
+            return None
+        return {"kind": "heightfield", "confidence": 0.86, "reason": (
+            f"The sea is transparent and the land is shaded in {bands} bands of grey, "
+            "read as height."), "transparent_share": round(float(1.0 - land.mean()), 4)}
+    inner = detect_kind({**source, "alpha": None})
+    if inner["kind"] not in ("colour-map", "hypsometric-map"):
+        return None
+    return {**inner, "reason": "The sea is transparent. " + inner["reason"],
+            "transparent_share": round(float(1.0 - land.mean()), 4)}
+
+
 def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                 max_source_bytes: int = MAX_SOURCE_BYTES,
                 crop_frame: bool = True,
@@ -425,7 +530,9 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                 "vector": "geojson", **_crs_record(found),
                 "units": "land mask" + (_reprojected_words(found)
                                         if found.get("reprojected") or found.get("shift")
-                                        else "")}
+                                        else "")
+                         + (f"; {meta['water']:,} water area{'' if meta['water'] == 1 else 's'} "
+                            "in the file kept as water" if meta.get("water") else "")}
     if extension in (".npy", ".npz"):
         authored_land = None
         rebuild = None
@@ -476,8 +583,14 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         array = np.asarray(array, dtype=float)
         if array.ndim != 2:
             raise ValueError("A numeric heightfield must be two-dimensional")
-        if not np.isfinite(array).all():
+        missing, filled = np.isnan(array), 0
+        if missing.all() or not np.isfinite(array[~missing]).all():
             raise ValueError("A numeric heightfield must be finite throughout")
+        if missing.any():
+            if rebuild is not None:
+                raise ValueError("A numeric heightfield must be finite throughout")
+            from .terrain_interchange import sea_where_missing
+            array, filled = sea_where_missing(array, missing)
         if rebuild is not None and array.size > 16_777_216:
             raise ValueError("This rebuild map exceeds the supported saved-world grid limit")
         array, original_shape = _bounded_numeric(array)
@@ -487,7 +600,7 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         return {"kind": "elevation-metres", "field": array, "rgb": None,
                 "shape": original_shape,
                 "working_shape": [int(v) for v in array.shape],
-                "units": "metres", "array_key": array_key,
+                "units": "metres" + _blank_cells(missing, filled), "array_key": array_key,
                 **({"rebuild_snapshot": rebuild, "snapshot_plates": snapshot_plates, "world_reproduction": world_reproduction} if rebuild else {}),
                 **({"authored_land": authored_land} if authored_land is not None else {})}
 
@@ -495,6 +608,7 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         try:
             text = _source_bytes(data).decode("utf-8-sig")
             nodata = None
+            blank, filled = np.zeros(1, dtype=bool), 0
             if extension == ".asc":
                 lines = text.splitlines()
                 header = {}
@@ -506,7 +620,8 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                         break
                     header[parts[0].lower()] = float(parts[1])
                     lines.pop(0)
-                nodata = header.get("nodata_value")
+                # The format's own default, for a header that names none.
+                nodata = header.get("nodata_value", -9999.0)
                 text = "\n".join(lines)
                 delimiter = None
             else:
@@ -516,12 +631,12 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
             if array.ndim != 2 or min(array.shape) < 2:
                 raise ValueError("the file does not contain a 2D numeric grid")
             if nodata is not None:
-                missing = np.isclose(array, nodata)
-                if missing.any():
-                    valid = array[~missing & np.isfinite(array)]
-                    if not valid.size:
+                blank = np.isclose(array, nodata)
+                if blank.any():
+                    if not (~blank & np.isfinite(array)).any():
                         raise ValueError("the grid contains only NODATA cells")
-                    array[missing] = float(valid.min())
+                    from .terrain_interchange import sea_where_missing
+                    array, filled = sea_where_missing(array, blank)
             if not np.isfinite(array).all():
                 raise ValueError("the grid contains blank or non-numeric cells")
         except (UnicodeError, ValueError) as exc:
@@ -531,7 +646,7 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         return {"kind": "numeric-grid", "field": array, "rgb": None,
                 "shape": original_shape,
                 "working_shape": [int(v) for v in array.shape],
-                "units": "numeric source units", "nodata_value": nodata}
+                "units": "numeric source units" + _blank_cells(blank, filled), "nodata_value": nodata}
 
     # A GeoTIFF is a TIFF that says where it sits and how big its pixels
     # are. Read as a picture -- which is where every `.tif` went -- a DEM
@@ -574,7 +689,6 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                     f"{meta['size'][1] * pixel[1]:g} degrees"
                     if meta.get("degrees") else
                     f"{pixel[0]:g} by {pixel[1]:g} per pixel")
-            holes = meta.get("nodata_pixels") or 0
             found = meta.get("crs") or {}
             reprojected = meta.get("reprojected") or {}
             return {"kind": "elevation-metres", "field": field, "rgb": None,
@@ -586,8 +700,8 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                     "units": ("metres, from a georeferenced GeoTIFF spanning "
                               + span
                               + (_reprojected_words(found) if reprojected else "")
-                              + (f"; {holes:,} no-data pixels read as sea"
-                                 if holes else "")
+                              + _blank_cells(meta.get("nodata_pixels") or 0,
+                                             meta.get("filled_pixels") or 0, "pixel")
                               + ("; its coordinate system cannot be reprojected "
                                  "yet, so it is read in its own grid"
                                  if meta.get("crs_refused") else ""))}
@@ -613,6 +727,10 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                     "shape": original_shape, "working_shape": list(values.shape),
                     "units": "metres, from the CartoVox PNG scale", "cartovox_heightmap": True}
         original_mode = str(picture.mode)
+        if extension in (".tif", ".tiff"):
+            measured = _tiff_metres(picture)
+            if measured is not None:
+                return measured
         if original_mode in {"I", "I;16", "I;16B", "I;16L", "F"}:
             transparent = picture.info.get("transparency")
             if isinstance(transparent, int):
@@ -630,6 +748,7 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
             if not finite.size:
                 raise ValueError("A heightmap must contain finite values")
             lo, hi = np.percentile(finite, [0.1, 99.9])
+            values = np.where(np.isfinite(values), values, lo)
             luminance = np.clip(
                 (values - lo) / max(float(hi - lo), 1e-12), 0.0, 1.0)
             luminance[~alpha] = 0.0
@@ -685,6 +804,11 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         rgba = np.asarray(working, dtype=np.float32) / 255.0
         rgb = rgba[..., :3]
         alpha = rgba[..., 3]
+        clear = alpha < 0.5
+        if categorical and mosaic is None and clear.any() and not clear.all():
+            # What a file stores under full transparency is arbitrary, often
+            # white or black. It is the sea, so every reading sees a sea there.
+            rgb = np.where(clear[..., None], np.float32(CLEAR_SEA) / 255.0, rgb)
     except PictureTooLarge:
         raise
     except (OSError, ValueError, SyntaxError) as exc:
@@ -692,6 +816,8 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
 
     luminance =(rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587
                  + rgb[..., 2] * 0.114).astype(float)
+    if categorical and mosaic is None and clear.any() and not clear.all():
+        luminance = _sunk_sea(luminance, clear)
     return {"kind": "image", "field": luminance, "rgb": rgb,
             "alpha": alpha, "shape": shape,
             "working_shape": [int(v) for v in luminance.shape],
@@ -733,6 +859,75 @@ def _colour_complexity(rgb: np.ndarray) -> Tuple[float, int]:
     occupied = share[share > 0]
     entropy = float(-(occupied * np.log2(occupied)).sum())
     return entropy, int((share > 0.005).sum())
+
+
+#: A flat colour filling this share of the land is a cover or a realm of its
+#: own, not a border line or the blend along a coast.
+LAND_COLOUR_SHARE = 0.03
+
+
+#: How near a pixel lies to a flat fill once compression has speckled it, how
+#: far apart two fills lie, and the share of the sheet the fills must cover.
+FILL_RADIUS = 0.035
+FILL_GAP = 0.12
+FILL_SHARE = 0.90
+
+
+def _speckled_fills(rgb: np.ndarray) -> Optional[np.ndarray]:
+    """The flat colours of a map a JPEG or WebP has speckled, or None.
+
+    The speckle is small steps of colour everywhere, which is also what a
+    shaded relief map looks like. But its pixels stay in a few tight clusters
+    far from each other, and a relief map's ramp fills the ground between:
+    the clusters hold over 90% of the one and under 80% of the other."""
+    step = max(1, max(np.shape(rgb)[:2]) // 512)
+    pixels = np.asarray(rgb, dtype=np.float32)[::step, ::step].reshape(-1, 3)
+    left = np.ones(len(pixels), dtype=bool)
+    fills: List[np.ndarray] = []
+    covered = 0
+    while len(fills) < 12 and left.any():
+        bins = np.floor(pixels[left] * 20).astype(np.int64) @ np.array([1024, 32, 1])
+        values, counts = np.unique(bins, return_counts=True)
+        if counts.max() < 0.005 * len(pixels):
+            break
+        centre = pixels[left][bins == values[counts.argmax()]].mean(axis=0)
+        for _pass in range(2):
+            near = np.linalg.norm(pixels - centre, axis=1) < FILL_RADIUS
+            centre = pixels[near].mean(axis=0) if near.any() else centre
+        distance = np.linalg.norm(pixels - centre, axis=1)
+        fills.append(centre)
+        covered += int((distance[left] < FILL_RADIUS).sum())
+        left &= distance >= FILL_GAP
+    return np.array(fills) if len(fills) >= 3 and covered >= FILL_SHARE * len(pixels) else None
+
+
+def _flat_land_colours(rgb: np.ndarray) -> Optional[Dict[str, int]]:
+    """How many flat colours the land of a map painted in a few holds, and
+    how many of them are green ground and warm ground; None for a picture of
+    many shades. Water, and lines of ink, are none of them.
+
+    Pink, red, violet or a second blue on the land is a realm's fill, not
+    ground: ``realms`` counts those, and a map that has any is political."""
+    palette = _flat_palette(rgb)
+    if palette is None:
+        palette = _speckled_fills(rgb)
+    if palette is None or len(palette) < 3:
+        return None
+    step = max(1, max(np.shape(rgb)[:2]) // 512)
+    pixels = np.asarray(rgb)[::step, ::step].reshape(-1, 3)
+    nearest = np.argmin(((pixels[:, None, :] - palette[None]) ** 2).sum(axis=2), axis=1)
+    share = np.bincount(nearest, minlength=len(palette)) / max(len(nearest), 1)
+    red, green, blue = palette[:, 0], palette[:, 1], palette[:, 2]
+    land = ~((blue - red > 0.12) & (blue - green > 0.02)) & (palette.max(axis=1) > 0.2)
+    land &= share >= LAND_COLOUR_SHARE * max(float(share[land].sum()), 1e-9)
+    spread = np.ptp(palette, axis=1)
+    hue = np.zeros(len(palette))
+    for index in np.nonzero(spread > 0.1)[0]:
+        hue[index] = colorsys.rgb_to_hsv(*(float(v) for v in palette[index]))[0] * 360.0
+    realms = land & (spread > 0.1) & ((hue < 14.0) | (hue > 185.0))
+    return {"colours": int(land.sum()), "realms": int(realms.sum()),
+            "green": int((land & (green > red * 1.04) & (green > blue * 1.05)).sum()),
+            "warm": int((land & (red > green * 1.08) & (green > blue * 1.04)).sum())}
 
 
 def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
@@ -806,6 +1001,9 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
                 **({"sheets": several} if gaps is not None else {}),
             }
     if transparent_share >= 0.01 and opaque_share >= 0.01:
+        shaded = _inside_clear_sea(source, alpha)
+        if shaded is not None:
+            return shaded
         return {
             "kind": "transparent-mask",
             "confidence": 0.98,
@@ -872,7 +1070,7 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
     relief_continuity = smooth_colour_steps > 0.04 or (
         colour_entropy > 1.8 and hard_colour_edges < 0.02)
     if (blue_water > 0.02 and green_land > 0.025 and warm_relief > 0.012
-            and relief_continuity):
+            and relief_continuity and _speckled_fills(rgb) is None):
         return {
             "kind": "hypsometric-map",
             "confidence": 0.72,
@@ -891,7 +1089,9 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
 
     if saturation > 0.12 and blue_water > 0.02:
         confidence = min(1.0, 0.55 + blue_water * 2.0 + saturation)
-        if colour_entropy > 1.8 or significant_colours > 6:
+        painted = _flat_land_colours(rgb)
+        political = bool(painted) and painted["realms"] * 2 >= painted["colours"]
+        if (colour_entropy > 1.8 or significant_colours > 6) and not political:
             return {
                 "kind": "colour-map",
                 "confidence": round(confidence, 3),
@@ -899,6 +1099,21 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
                     f"A finished colour map with {significant_colours} major "
                     "colour families. CartoVox will infer the ocean palette and "
                     "ignore political fills, labels and drawn detail."),
+                "saturation": round(saturation, 3),
+                "blue_water_share": round(blue_water, 4),
+                "colour_entropy": round(colour_entropy, 3),
+                "significant_colours": significant_colours,
+            }
+        if painted and not painted["realms"] and (painted["colours"] >= 3 or painted["green"] and painted["warm"]):
+            # Forest, desert and mountains filled in with a paint bucket: few
+            # colours, but the land is more than one of them, so they are read.
+            return {
+                "kind": "colour-map",
+                "confidence": round(confidence, 3),
+                "reason": (
+                    f"A map painted in flat colours, {painted['colours']} of them on "
+                    "land. The coastline comes from the water colour and the land "
+                    "colours are read as ground cover."),
                 "saturation": round(saturation, 3),
                 "blue_water_share": round(blue_water, 4),
                 "colour_entropy": round(colour_entropy, 3),
@@ -1227,6 +1442,10 @@ def apply_operations(source: Mapping[str, Any],
                 if authored_land is not None:
                     authored_land = ~authored_land
                 applied.append({"op": name})
+            elif name == "white_sea":
+                from .import_white_sea import apply as sink_white_sea
+                field = sink_white_sea(field)
+                applied.append({"op": name})
             elif name == "threshold":
                 at = float(step.get("at", 0.5))
                 field = np.where(field >= at, 1.0, 0.0)
@@ -1400,6 +1619,12 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
     if kind in ("colour-map", "hypsometric-map"):
         land, diagnostics = _colour_map_land(
             cleaned.get("rgb"), cleaned.get("alpha"), ocean_sensitivity)
+        alpha = cleaned.get("alpha")
+        if alpha is not None and float(np.mean(np.asarray(alpha) < 0.5)) >= 0.01:
+            # The transparency is the coastline; only blue inside it is water.
+            from .outline_detection import _blue
+            pixels = np.clip(np.asarray(cleaned["rgb"]) * 255, 0, 255).astype(np.uint8)
+            land = (np.asarray(alpha) >= 0.5) & (land | ~_blue(pixels))
         # Inversion happens to luminance in apply_operations. A colour map is
         # classified from RGB instead, so apply that author choice here.
         if any(str((step or {}).get("op") or "") == "invert"
@@ -2494,6 +2719,17 @@ def height_evidence(cleaned: Mapping[str, Any], land: np.ndarray,
     return side_evidence(field, land, precise=cleaned.get("source_precision") == "high-bit-depth grayscale")
 
 
+def level_sea(cleaned: Mapping[str, Any], land: np.ndarray, kind: str) -> bool:
+    """Whether a file of heights in metres holds no depths: its sea is one
+    level, so generation shapes a floor (terrain_import.measured_sea_floor)."""
+    field, sea = cleaned.get("field"), ~np.asarray(land, dtype=bool)
+    if kind != "elevation-metres" or cleaned.get("rebuild_snapshot") \
+            or field is None or np.shape(field) != sea.shape or not sea.any():
+        return False
+    from .terrain_import import one_level_sea
+    return one_level_sea(field, sea)
+
+
 def inspect(data: bytes, filename: str = "",
             operations: Sequence[Mapping[str, Any]] = (),
             *, kind: str = "", sea_level: Optional[float] = None,
@@ -2526,11 +2762,16 @@ def inspect(data: bytes, filename: str = "",
         if operations or complete_world or (sea_level is not None and float(sea_level) != 0):
             raise ValueError("Keep the rebuild map's original frame and zero metre waterline; use a PNG heightmap to reframe the terrain.")
         complete_world = False
+    from .import_white_sea import NOTE as WHITE_SEA_NOTE, OP as WHITE_SEA, with_white_sea
+    operations = with_white_sea(source, operations, kind, sea_level)
     # The colour key moves the coastline unless it is a cover guide's key.
     coast_legend = coastline_legend(legend, guides)
     result = preview(source, operations, kind=kind, sea_level=sea_level,
                      ocean_sensitivity=ocean_sensitivity,
                      import_rivers=import_rivers, legend=coast_legend)
+    if any(step.get("op") == WHITE_SEA for step in result["applied"]):
+        result["white_sea"] = True
+        result.setdefault("interpretation", {}).setdefault("warnings", []).append(WHITE_SEA_NOTE)
     resolved = result["using_kind"]
     land = result.pop("land_mask")
     elevation = result.pop("elevation")
@@ -2669,6 +2910,7 @@ def inspect(data: bytes, filename: str = "",
     evidence_land = sheet_land if guided["reports"].get("height") else trace_land
     result["height_evidence"] = height_evidence(guided["cleaned"], evidence_land,
                                                 guided["kind"])
+    result["level_sea"] = level_sea(guided["cleaned"], evidence_land, guided["kind"])
     result["interview"] = build_interview(
         guided["kind"], reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
@@ -2690,7 +2932,7 @@ def inspect(data: bytes, filename: str = "",
 
 def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
     """What a GeoJSON upload carries beyond its coastline, or None."""
-    if not str(filename or "").lower().endswith((".geojson", ".json", ".warmap")):
+    if not str(filename or "").lower().endswith((".geojson", ".json", ".warmap", ".zip")):
         return None
     from .geojson_geometry import carried, read_bytes
     # Vector documents are small and read whole; an upload arrives as a Path.
@@ -2781,7 +3023,7 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             (f"Reprojected from {crs.get('label')} to longitude/latitude"
              if crs.get("reprojected") else
              f"Longitude and latitude from {crs.get('label')}, moved onto WGS 84")
-            + (", resampled bilinearly onto a regular grid; no-data stays no-data"
+            + (", resampled bilinearly onto a regular grid; no-data is not blended into the heights"
                + (f", and {outside:,} pixels past the source's edges are read as sea"
                   if outside else "")
                if grid else " before its outlines were read")
@@ -2870,6 +3112,10 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             "Your heights in metres, interpolated to the simulation grid. "
             "Where an interpolated height disagrees with the confirmed coastline, "
             "it is set to 1 m on land or -1 m in water; consistent heights are kept.")))
+        if result.get("level_sea") and (result.get("outcome") or {}).get("ground") != "as_supplied":
+            transformed.append(row("Sea floor", (
+                "The file holds one level under the sea and no depths, so CartoVox shapes "
+                "shelves, basins and trenches of its own there. The land keeps your metres.")))
     elif kind in ("heightfield", "hypsometric-map"):
         source = "tones" if kind == "heightfield" else "colours"
         evidence = result.get("height_evidence") or {}
@@ -2986,8 +3232,19 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
     if geo.get("merged_from"):
         from .vector_merge import summary as merged_summary
         files = geo["merged_from"]
+
+        def layer_holds(record):
+            counts = {**(record.get("carried") or {}), "land": record.get("land_polygons"),
+                      "water": record.get("water_polygons")}
+            held = [counted(int(counts[key]), one, many) for key, one, many in (
+                ("land", "land outline", "land outlines"), ("water", "water outline", "water outlines"),
+                ("rivers", "river", "rivers"), ("roads", "road", "roads"),
+                ("sea_lanes", "sea lane", "sea lanes"), ("cities", "settlement", "settlements"),
+                ("labels", "named place", "named places"),
+                ("realms", "realm border", "realm borders")) if counts.get(key)]
+            return ", ".join(held) or "nothing this import reads"
         transformed.append(row("Files combined", merged_summary(files)[:-1] + ": " + "; ".join(
-            f"{record.get('filename')} ({counted(int(record.get('land_polygons') or 0), 'land outline', 'land outlines')}, "
+            f"{record.get('filename')} ({layer_holds(record)}, "
             f"{record.get('crs')}{', reprojected' if record.get('reprojected') else ''})"
             for record in files) + "."))
         for record in files:
@@ -3067,7 +3324,8 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         left = [(key, one, many) for key, one, many in (
             ("burgs", "town", "towns"), ("rivers", "river", "rivers"),
             ("routes", "route", "routes"), ("states", "state", "states"),
-            ("provinces", "province", "provinces"), ("markers", "marker", "markers"))
+            ("provinces", "province", "provinces"), ("religions", "religion", "religions"),
+            ("cultures", "culture", "cultures"), ("markers", "marker", "markers"))
             if int(skipped.get(key) or 0)]
         if left:
             dropped.append(row("Left out of the Azgaar map", "; ".join(
@@ -3076,6 +3334,20 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
                   "longest rivers, roads before trails and the states holding the "
                   "most ground; a province comes through only on a seat town that "
                   "did; and the longest sea routes, as your own sea lanes."))
+    if geo.get("source") == "geojson":
+        over = [counted(int(skipped[key]), one, many) for key, one, many in (
+            ("rivers", "river", "rivers"), ("roads", "road", "roads"),
+            ("sea_lanes", "sea lane", "sea lanes"), ("cities", "settlement", "settlements"),
+            ("labels", "named place", "named places"), ("realms", "realm border", "realm borders"))
+            if int(skipped.get(key) or 0)]
+        if over:
+            from . import drawn_rivers as limits
+            dropped.append(row("Left out of the file", "; ".join(over) + (
+                f". One world takes {limits.MAX_RIVERS} rivers, {limits.MAX_ROADS} roads, "
+                f"{limits.MAX_ROADS} sea lanes, {limits.MAX_CITIES} settlements, "
+                f"{limits.MAX_LABELS} named places and {limits.MAX_REALMS} realms, in the order "
+                "the file lists them. Put the ones you need first, or split the map into "
+                "regions and import each one.")))
     if skipped.get("lines") or skipped.get("points"):
         lines, points = int(skipped.get("lines") or 0), int(skipped.get("points") or 0)
         parts = ([counted(lines, "line that says", "lines that say") + " neither river nor road"]
@@ -3913,11 +4185,15 @@ def prepare_generation(data: bytes, filename: str = "",
     if resolved in ("colour-map", "hypsometric-map", "contour-map") \
             and source.get("rgb") is None:
         raise ValueError(f"A {resolved} interpretation needs a colour image")
+    from .import_white_sea import NOTE as WHITE_SEA_NOTE, OP as WHITE_SEA, with_white_sea
+    operations = with_white_sea(source, operations, kind, sea_level)
     cleaned = apply_operations(source, operations)
     sea_level, sea_level_source = resolve_sea_level(cleaned, resolved, sea_level)
     land, interpretation, specks_removed = _confirmed_land(
         cleaned, resolved, sea_level, ocean_sensitivity, operations,
         auto_mask=kind in ("", "auto"), legend=coastline_legend(legend, guides))
+    if any(step.get("op") == WHITE_SEA for step in cleaned["applied"]):
+        interpretation.setdefault("warnings", []).append(WHITE_SEA_NOTE)
     reading_legend = interpretation.get("author_legend", legend)
     # Exactly the repair the preview showed: the author confirmed a continent
     # with its rivers filled in, so that is the continent generation gets.
@@ -4249,6 +4525,7 @@ def prepare_generation(data: bytes, filename: str = "",
                               if complete_world else {"enabled": False}),
                 "plan": rebuild_plan(resolved),
                 "height_evidence": evidence,
+                "level_sea": level_sea(output_cleaned, land, output_kind),
                 "height_answers": interview.get("settings") or {},
                 "source": {"filename": str(filename or ""), "shape": source["shape"],
                            "frame": source.get("frame"),

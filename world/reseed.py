@@ -133,6 +133,9 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
             "class_index": sidecar["class_index"] if sidecar else None,
             # A Köppen guide's zones keep their own names in the raster.
             "class_ids": sidecar["class_ids"] if sidecar else None,
+            # Biomes painted on the drawing canvas.
+            **({"biome_author": sidecar["biome_author"]}
+               if sidecar and sidecar.get("biome_author") is not None else {}),
             # Kept heights and followed biomes hold through a reseed.
             "class_flags": (sidecar or {}).get("flags") or {},
             "guide_files": _guide_files(world_dir),

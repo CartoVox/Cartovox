@@ -319,3 +319,12 @@ def test_a_finished_world_saved_as_a_recipe_carries_the_names_its_author_accepte
     prepared = _terrain_from_world(str(tmp_path), {}, notes, embed=False)
     assert "map_labels" not in prepared["interpretation"]
     assert any("names read off the original picture" in note for note in notes)
+
+
+def test_every_name_a_review_can_list_can_be_accepted():
+    from world import map_text
+    from world.drawn_rivers import MAX_CITIES, MAX_LABELS
+    rows = [{"text": f"Name {k}", "kind": "settlement" if k % 2 else "region",
+             "x": (k % 40) / 40, "y": (k // 40) / 40} for k in range(map_text.MAX_LABELS)]
+    assert len(map_text.normalise_accepted(rows)) == map_text.MAX_LABELS
+    assert map_text.MAX_ACCEPTED >= MAX_CITIES + MAX_LABELS

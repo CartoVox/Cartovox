@@ -90,8 +90,11 @@
    sweeps instead (still, with reduced motion). It never takes a pointer. */
 #map-viewport > .map-tile-progress {
   position: absolute;
-  /* Under the World workspace's task rail, where its drawers start. */
-  top: var(--world-drawer-top, var(--space-3));
+  /* Under the World workspace's task rail, where its drawers start. The
+     body computes that before the layout measures a rail that wraps to two
+     rows (960 px), so its measured height is read here. */
+  top: max(var(--world-drawer-top, var(--space-3)),
+    calc(var(--world-workspace-top, 0px) + var(--world-rail-measured, 0px) + var(--space-2)));
   left: 50%;
   z-index: 7;
   transform: translateX(-50%);
