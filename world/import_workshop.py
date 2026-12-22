@@ -329,6 +329,43 @@ def _source_bytes(data: Any) -> bytes:
     return bytes(data)
 
 
+#: The colour a picture's transparent sea is read as.
+CLEAR_SEA = (70, 120, 190)
+#: The lowest tone land keeps above a transparent sea.
+CLEAR_SEA_LAND = 0.03
+
+
+def _sunk_sea(tones: np.ndarray, clear: np.ndarray) -> np.ndarray:
+    """A picture's tones with its transparent part at the very bottom.
+
+    Land drawn in black would meet the water there, so it is lifted just clear
+    of it, unless the picture has a black sea of its own inside the edge."""
+    land = tones[~clear]
+    if float(land.min()) < CLEAR_SEA_LAND and float((land <= CLEAR_SEA_LAND).mean()) < 0.04:
+        tones = CLEAR_SEA_LAND + tones * (1.0 - CLEAR_SEA_LAND)
+    return np.where(clear, 0.0, tones)
+
+
+def _inside_clear_sea(source: Mapping[str, Any], alpha: np.ndarray) -> Optional[Dict[str, Any]]:
+    """What the land of a picture with a transparent sea is drawn in: heights,
+    or ground colours; None when it is a plain silhouette."""
+    land = np.asarray(alpha) >= 0.5
+    colours, tones = np.asarray(source["rgb"])[land], np.asarray(source["field"])[land]
+    if float(np.ptp(colours, axis=1).mean()) < 0.03:
+        histogram, _edges = np.histogram(tones, bins=32, range=(0.0, 1.0))
+        bands = int((histogram > 0.005 * max(len(tones), 1)).sum())
+        if bands <= 6:
+            return None
+        return {"kind": "heightfield", "confidence": 0.86, "reason": (
+            f"The sea is transparent and the land is shaded in {bands} bands of grey, "
+            "read as height."), "transparent_share": round(float(1.0 - land.mean()), 4)}
+    inner = detect_kind({**source, "alpha": None})
+    if inner["kind"] not in ("colour-map", "hypsometric-map"):
+        return None
+    return {**inner, "reason": "The sea is transparent. " + inner["reason"],
+            "transparent_share": round(float(1.0 - land.mean()), 4)}
+
+
 def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                 max_source_bytes: int = MAX_SOURCE_BYTES,
                 crop_frame: bool = True,
@@ -686,6 +723,11 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         rgba = np.asarray(working, dtype=np.float32) / 255.0
         rgb = rgba[..., :3]
         alpha = rgba[..., 3]
+        clear = alpha < 0.5
+        if categorical and mosaic is None and clear.any() and not clear.all():
+            # What a file stores under full transparency is arbitrary, often
+            # white or black. It is the sea, so every reading sees a sea there.
+            rgb = np.where(clear[..., None], np.float32(CLEAR_SEA) / 255.0, rgb)
     except PictureTooLarge:
         raise
     except (OSError, ValueError, SyntaxError) as exc:
@@ -693,6 +735,8 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
 
     luminance =(rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587
                  + rgb[..., 2] * 0.114).astype(float)
+    if categorical and mosaic is None and clear.any() and not clear.all():
+        luminance = _sunk_sea(luminance, clear)
     return {"kind": "image", "field": luminance, "rgb": rgb,
             "alpha": alpha, "shape": shape,
             "working_shape": [int(v) for v in luminance.shape],
@@ -876,6 +920,9 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
                 **({"sheets": several} if gaps is not None else {}),
             }
     if transparent_share >= 0.01 and opaque_share >= 0.01:
+        shaded = _inside_clear_sea(source, alpha)
+        if shaded is not None:
+            return shaded
         return {
             "kind": "transparent-mask",
             "confidence": 0.98,
@@ -1491,6 +1538,12 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
     if kind in ("colour-map", "hypsometric-map"):
         land, diagnostics = _colour_map_land(
             cleaned.get("rgb"), cleaned.get("alpha"), ocean_sensitivity)
+        alpha = cleaned.get("alpha")
+        if alpha is not None and float(np.mean(np.asarray(alpha) < 0.5)) >= 0.01:
+            # The transparency is the coastline; only blue inside it is water.
+            from .outline_detection import _blue
+            pixels = np.clip(np.asarray(cleaned["rgb"]) * 255, 0, 255).astype(np.uint8)
+            land = (np.asarray(alpha) >= 0.5) & (land | ~_blue(pixels))
         # Inversion happens to luminance in apply_operations. A colour map is
         # classified from RGB instead, so apply that author choice here.
         if any(str((step or {}).get("op") or "") == "invert"
