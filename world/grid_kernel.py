@@ -355,6 +355,31 @@ def area_total(field, area) -> Optional[float]:
     return float(library.cvx_area_total(field.ctypes.data, area.ctypes.data, field.size))
 
 
+#: Fewer values than this are quicker in NumPy than through the call.
+RAMP_VALUES = 4096
+
+
+def smoothstep(edge0, denom, x) -> Optional[np.ndarray]:
+    """``sphere.smoothstep``'s ramp of a float64 plane between two plain
+    edges, bit for bit; None when the kernel does not take the call. The
+    interpreter is free meanwhile, and nothing but the answer is allocated."""
+    if (not isinstance(x, np.ndarray) or x.dtype != np.float64 or x.size < RAMP_VALUES
+            or not x.flags.c_contiguous or not isinstance(edge0, (int, float))
+            or not isinstance(denom, (int, float))):
+        return None
+    library = _load()
+    ramp = None if library is None else getattr(library, "cvx_smoothstep", None)
+    if ramp is None:
+        return None
+    if ramp.argtypes is None:
+        ramp.restype = None
+        ramp.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_double, ctypes.c_void_p,
+                         ctypes.c_int64]
+    out = np.empty(x.shape)
+    ramp(x.ctypes.data, edge0, denom, out.ctypes.data, x.size)
+    return out
+
+
 def self_check() -> Optional[str]:
     """Why the loaded library's noise or smoothing differs from NumPy's, or None.
 
@@ -393,6 +418,16 @@ def self_check() -> Optional[str]:
         with numpy_only():
             if plane.tobytes() != grid._stencil_cpu(field, 3, 0.4).tobytes():
                 return "its smoothing does not reproduce NumPy's"
+    from .sphere import smoothstep as ramp
+    values = rng.normal(0.0, 1.0, RAMP_VALUES)
+    values[:4] = np.nan, -0.0, np.inf, -np.inf
+    # An older library lacks the ramp and NumPy draws it: no fault.
+    if hasattr(_library, "cvx_smoothstep"):
+        for edges in ((-0.7, 1.3), (0.9, -0.2)):
+            compiled = ramp(*edges, values)
+            with numpy_only():
+                if compiled.tobytes() != ramp(*edges, values).tobytes():
+                    return "its ramp does not reproduce NumPy's"
     from .sphere import jump_flood_distance
     grid = Grid(48, 24, 6371.0)
     mask = rng.random((24, 48)) < 0.2

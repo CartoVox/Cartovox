@@ -2049,6 +2049,23 @@ static double cvx_pairwise_products(const double *f, const double *a, int64_t n)
     }
 }
 
+/* sphere.smoothstep of a float64 plane: t = clip((x - edge0) / denom, 0, 1),
+ * t * t * (3 - 2 t), each step rounded as NumPy rounds it. A NaN stays one.
+ * GCC clamps two values at once only where told no comparison traps, which
+ * moves no rounding. */
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("no-trapping-math")))
+#endif
+CVX_EXPORT void cvx_smoothstep(const double *x, double edge0, double denom,
+                               double *out, int64_t n) {
+    for (int64_t i = 0; i < n; i++) {
+        double t = (x[i] - edge0) / denom;
+        t = t < 0.0 ? 0.0 : t;
+        t = t > 1.0 ? 1.0 : t;
+        out[i] = t * t * (3.0 - 2.0 * t);
+    }
+}
+
 /* climate.Climate._area_total: np.sum(field * area) of two contiguous
  * float64 planes, the products summed pairwise as NumPy sums their array.
  * Loaded with the noise by world/grid_kernel.py. */

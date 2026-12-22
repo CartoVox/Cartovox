@@ -849,5 +849,9 @@ def smoothstep(edge0, edge1, x):
     denom = edge1 - edge0
     if abs(denom) < 1e-12:
         return np.where(np.asarray(x) >= edge1, 1.0, 0.0)
+    from . import grid_kernel
+    ramp = grid_kernel.smoothstep(edge0, denom, x)
+    if ramp is not None:
+        return ramp
     t = np.clip((x - edge0) / denom, 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
