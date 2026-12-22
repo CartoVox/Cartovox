@@ -246,7 +246,8 @@ def measured_preview(lat: float, lon: float, source: Any, *,
     if months is None:
         return None
     if warmer_c is None:
-        warmer_c = float(_value(source, "atmospheric_greenhouse_c", 0.0))
+        warmer_c = float((source.get("atmospheric_greenhouse_c") if isinstance(source, Mapping)
+                          else getattr(source, "atmospheric_greenhouse_c", 0.0)) or 0.0)
     held = held_months(months["temperature"], source, weights=months["days"], warmer_c=warmer_c)
     coldest, warmest = float(held.min()), float(held.max())
     seen = outlook(coldest, warmest)

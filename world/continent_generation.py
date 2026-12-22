@@ -620,7 +620,11 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     release_freed_blocks()
     timings["geology"] = round(time.perf_counter() - clock, 4)
     clock = time.perf_counter()
-    climate = tile_climate(window, crop, ground, cfg, season_samples=task["season_samples"],
+    shore = crop
+    if task.get("drawing"):
+        from .earth_region_ground import shore_climate
+        shore = shore_climate(crop, task["drawing"], cfg)
+    climate = tile_climate(window, shore, ground, cfg, season_samples=task["season_samples"],
                            weights=task["season_weights"])
     release_freed_blocks()
     timings["climate"] = round(time.perf_counter() - clock, 4)

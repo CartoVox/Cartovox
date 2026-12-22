@@ -16,6 +16,9 @@ own map holds the drawing's (world/region_drawing.py ``hold_tile``).
 * A lake the globe holds as whole cells takes its surveyed shore
   (:func:`lake_ground`): held as cells, Observed Earth's half-degree lakes
   covered a quarter of Sweden and Norway in squares.
+* An island the globe holds as sea takes the climate of the nearest land,
+  not the open sea's (:func:`shore_climate`): Bornholm, Oland and Lolland
+  stood under ice in a Denmark whose coasts were 9 C.
 * Ground the author sculpted keeps the author's coast, and a globe whose land
   no longer matches Earth's never reads the bitmap (``trusted_cells``).
 
@@ -49,6 +52,8 @@ LAKE_SHORE_KM = 2.0
 PACK_DETAIL_SHARE = 0.25
 #: A stroke that moved the ground by more than this keeps its own coast, m.
 STROKE_M = 0.5
+#: A globe cell held as sea with this share of land on Earth has a shore.
+SHORE_SHARE = 0.01
 KM_PER_DEG = 111.19
 
 
@@ -176,6 +181,50 @@ def measured_land(lat: np.ndarray, lon: np.ndarray, cell_km: float) -> np.ndarra
             east = dx * cell_km / (KM_PER_DEG * np.maximum(np.cos(half), 0.02))
             share += coast.bits(rows, np.floor((lon + east + 180.0) * side).astype(np.int64))
     return share / count ** 2 >= 0.5
+
+
+def shore_climate(crop, earth: Optional[Mapping[str, Any]], cfg):
+    """The globe's cells round a tile with those it holds as sea, and Earth
+    partly as land, under the climate of the nearest land it holds, brought
+    to the shore's height: temperatures and rain, by season. The crop itself
+    where there are none (or off Real Earth)."""
+    if not earth or not earth.get("earth") or not hasattr(crop, "rows"):
+        return crop
+    fields = crop.fields
+    land = np.asarray(fields["land"], dtype=bool)
+    if land.all() or not land.any():
+        return crop
+    share = _land_shares(crop.height, crop.width)[np.ix_(crop.rows, crop.cols)]
+    cells = _cells(earth["path"], earth["digest"])[np.ix_(crop.rows, crop.cols)]
+    lit = ~land & cells & (share >= SHORE_SHARE)
+    if not lit.any():
+        return crop
+    import cv2
+    _far, label = cv2.distanceTransformWithLabels(
+        (~land).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    # Labels number the land cells in row order.
+    source = np.flatnonzero(land)[label[lit] - 1]
+    height = np.maximum(np.asarray(fields["elevation"], dtype=float).ravel()[source]
+                        - float(getattr(cfg, "sea_level_m", 0.0)), 0.0)
+    warmer = float(getattr(cfg, "lapse_rate_c_per_km", 6.2)) * height / 1000.0
+    out = dict(fields)
+    for name in fields:
+        warm = name.startswith("temp_") or (name.startswith("_season_") and name.endswith("_temperature"))
+        if not warm and name != "precip_annual" and not (
+                name.startswith("_season_") and name.endswith("_precip")):
+            continue
+        values = np.array(fields[name], dtype=float)
+        if values.shape != land.shape:
+            continue
+        values[lit] = values.ravel()[source] + (warmer if warm else 0.0)
+        out[name] = values
+    return crop.with_fields(out)
+
+
+@lru_cache(maxsize=2)
+def _land_shares(rows: int, cols: int) -> np.ndarray:
+    from . import earth_coast
+    return earth_coast.cell_land_share(earth_coast.bitmap(), rows, cols)
 
 
 @lru_cache(maxsize=1)

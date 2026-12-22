@@ -425,6 +425,15 @@ def ramp(values, stops):
 BELOW_SEA_LAND_DARKEN = 0.11
 
 
+def lake_colour(style):
+    """A lake's water on the relief of a continent or region map, 0..255: the
+    World map relief's own (web/map-gpu.js), at one depth whatever its bed."""
+    if style == "classic":
+        return np.array([66.0, 122.0, 182.0], dtype=np.float32)
+    depth = -600.0 if style == "graphical" else -200.0
+    return ramp(np.array([depth]), ramp_stops(style)[1])[0].astype(np.float32)
+
+
 def below_sea_land_colour(land_stops):
     """The colour land below the datum is drawn in under these land stops."""
     lab = _to_oklab(np.asarray([land_stops[0][1]], dtype=float)[:, :3])
