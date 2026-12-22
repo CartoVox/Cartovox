@@ -407,6 +407,8 @@
         if (!data.available) {
           state.travelWeather = null;
           state.travelWeatherRoute = null;
+          // No arrival to name: the line above would be the last journey's.
+          if (el.departureDate) el.departureDate.textContent = '';
           if (el.weatherNote) el.weatherNote.textContent = data.note ? say(data.i18n?.note, data.note) : t('This world has no year to read.');
           return;
         }
@@ -1988,6 +1990,8 @@
       // A butterfly's or the icosahedron's cut, however narrow the gap.
       const lens = win?.AtlasMapProjection || globalThis.AtlasMapProjection;
       if (lens?.tears?.(travelProjection, a.lon, a.lat, b.lon, b.lat)) return true;
+      // A doughnut's top joins its bottom, where no globe's pole does.
+      if (lineWraps().wrapsY && Math.abs(b.lat - a.lat) > 90) return true;
       const rad = Math.PI / 180;
       const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2
         + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lon - a.lon) * rad / 2) ** 2;
@@ -3157,9 +3161,15 @@
       // however its controls wrap (travel.css --travel-bar-h).
       const bar = doc.querySelector?.('#travel-map > .map-view-controls');
       const barSized = bar && win.ResizeObserver ? new win.ResizeObserver(() => {
-        layout.style.setProperty('--travel-bar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+        const barHeight = Math.ceil(bar.getBoundingClientRect().height);
+        layout.style.setProperty('--travel-bar-h', `${barHeight}px`);
+        // In a low window with a bar of several rows the map comes before
+        // the elevation profile, or there is none left to draw on.
+        const rem = parseFloat(win.getComputedStyle?.(doc.documentElement).fontSize) || 16;
+        const room = layout.querySelector?.('.travel-desk')?.clientHeight || 0;
+        layout.classList.toggle('is-map-tight', room > 0 && room - barHeight - 9 * rem < 150);
       }) : null;
-      barSized?.observe(bar);
+      [bar, layout.querySelector?.('.travel-desk')].forEach(part => { if (part) barSized?.observe(part); });
       sync();
       return {
         shown: shownJourney,

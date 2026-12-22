@@ -459,3 +459,15 @@ def test_travel_suggests_the_capital_to_its_nearest_port():
     assert result['port'] == {'start': 'cap', 'end': 'near-port', 'port': True}
     assert result['inland'] == {'start': 'cap', 'end': 'town', 'port': False}
     assert result['alone'] is None
+
+
+@pytest.mark.parametrize("edge,parts", [("wrap", 2), ("sea", 1)])
+def test_a_route_over_a_doughnuts_top_goes_on_from_its_bottom(edge, parts):
+    result = _run_travel(f"""
+        const controller = travel.create({{
+          document: {{getElementById: () => null}}, storage: null,
+          state: {{activeWorldId: 'w', activeWorldData: {{flat_world: {{edge: '{edge}'}}}}}},
+        }});
+        return controller.svgGeometry([[40, 80], [41, 90], [41, -90], [42, -80]]);
+    """)
+    assert len(result) == parts

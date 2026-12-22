@@ -508,6 +508,25 @@ def test_the_region_sheet_is_drawn_with_its_places(region_world):
         region_sheet.render(str(world), "seismic_hazard", 1024)
 
 
+def test_a_sheet_of_thousands_of_villages_keeps_its_ground_in_sight():
+    from PIL import Image, ImageChops
+    from world import region_sheet
+    grid = [(x / 60 + .01, y / 50 + .01) for x in range(60) for y in range(50)]
+    record = {"places": [{"class": "village", "name": f"Village {i}", "at": at, "population": 9000 - i}
+                         for i, at in enumerate(grid)] + [{"class": "capital", "name": "Seat", "at": (.5, .5)}],
+              "roads": [{"rank": "track", "path": [a, b]} for a, b in zip(grid, grid[1:])]}
+
+    def covered(shown):
+        image = Image.new("RGBA", (1024, 1024), (90, 140, 80, 255))
+        plain = image.copy()
+        region_sheet._draw_marks(image, shown)
+        return ImageChops.difference(plain, image).convert("L").point(lambda v: 255 * (v > 0)).histogram()[255] / 1024 ** 2
+    assert 0.0 < covered(record) < 0.12
+    # A region of a few places is drawn whole.
+    few = {"places": record["places"][:40], "roads": record["roads"][:40]}
+    assert covered(few) > covered({**few, "roads": []}) > covered({"places": few["places"][:20]}) > 0
+
+
 def test_journey_weather_reads_the_regions_own_temperatures(region_world):
     world, rid = region_world
     record = rp.read(str(world), rid, "standard")

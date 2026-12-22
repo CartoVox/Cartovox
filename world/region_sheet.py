@@ -34,6 +34,9 @@ ROAD_STYLE = {"main_road": ((122, 72, 40), 3.2), "road": ((140, 96, 60), 2.2),
               "track": ((150, 120, 90), 1.3)}
 PLACE_STYLE = {"capital": ("square", 7.0), "city": ("square", 6.0), "town": ("square", 5.0),
                "village": ("circle", 3.6), "hamlet": ("circle", 2.0), "castle": ("triangle", 4.6)}
+#: The most places, names and roads one sheet carries, the greatest first: a
+#: disc world's thousands of villages would hide the ground under them.
+MAX_PLACES, MAX_NAMES, MAX_ROADS = 400, 90, 2000
 NAMED = {"capital": 17, "city": 16, "town": 15, "castle": 12, "village": 12}
 
 
@@ -91,8 +94,10 @@ def _draw_marks(image, record: Mapping[str, Any]) -> None:
             points = [xy(at) for at in ring]
             if len(points) >= 3:
                 draw.line(points + points[:1], fill=(92, 52, 96, 150), width=max(1, round(1.6 * unit)))
-    for road in sorted(record.get("roads") or [],
-                       key=lambda r: ("track", "road", "main_road").index(r["rank"])):
+    roads = sorted(record.get("roads") or [], key=lambda r: ("track", "road", "main_road").index(r["rank"]))
+    while len(roads) > MAX_ROADS and roads[0]["rank"] != "main_road":
+        roads = [road for road in roads if road["rank"] != roads[0]["rank"]]
+    for road in roads:
         colour, width = ROAD_STYLE.get(road["rank"], ROAD_STYLE["track"])
         points = [xy(at) for at in road.get("path") or []]
         if len(points) >= 2:
@@ -106,7 +111,7 @@ def _draw_marks(image, record: Mapping[str, Any]) -> None:
     placed: List[Tuple[float, float, float, float]] = []
     order = sorted(record.get("places") or [],
                    key=lambda p: (("capital", "city", "town", "castle", "village", "hamlet").index(p["class"])
-                                  if p["class"] in PLACE_STYLE else 9, -int(p.get("population") or 0)))
+                                  if p["class"] in PLACE_STYLE else 9, -int(p.get("population") or 0)))[:MAX_PLACES]
     for p in order:
         shape, radius = PLACE_STYLE.get(p["class"], ("circle", 2.0))
         x, y = xy(p["at"])
@@ -134,7 +139,7 @@ def _draw_marks(image, record: Mapping[str, Any]) -> None:
     # Names, largest places first, none over another.
     for p in order:
         size = NAMED.get(p["class"])
-        if not size:
+        if not size or len(placed) >= MAX_NAMES:
             continue
         font = _font_for({}, max(9, round(size * unit)))
         x, y = xy(p["at"])

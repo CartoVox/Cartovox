@@ -202,6 +202,8 @@
      result column there is no empty floor under the map. */
   #app .travel-desk-main { --travel-foot-h: 0px; }
   #app .travel-desk-main.profile-shown { --travel-foot-h: calc(9rem + var(--space-3)); }
+  #app .travel-layout.is-map-tight .travel-desk-main { --travel-foot-h: 0px; }
+  #app .travel-layout.is-map-tight .travel-map-foot { display: none; }
   #app .travel-desk-main > .travel-map { flex: none; min-height: 0; max-height: 100%; }
   #app .travel-map-frame > .travel-map-canvas {
     width: min(100%, calc((100cqh - var(--travel-bar-h, 44px) - var(--travel-foot-h) - 2px) * 2)); margin-inline: auto;
@@ -342,7 +344,7 @@ body[data-active-tab="studio"] #app > .society-dialog.travel-sheet-panel[data-ma
     font-size: var(--text-xs);
   }
   @media (min-width: 900px) {
-    #app .travel-desk-main.profile-shown {
+    #app .travel-layout:not(.is-map-tight) .travel-desk-main.profile-shown {
       --travel-foot-h: min(calc(9rem + var(--space-3)), 34cqh);
     }
     #app .travel-map-foot > .travel-elevation-panel {

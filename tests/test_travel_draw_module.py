@@ -112,3 +112,14 @@ def test_the_line_shown_goes_the_short_way_over_the_seam_and_straight_where_ther
     torus = seen["torus"]
     j = next(k for k, point in enumerate(torus) if point[1] == 90)
     assert torus[j + 1][1] == -90 and all(abs(lat) >= 80 for _, lat in torus)
+
+
+def test_a_finished_line_cleared_by_mistake_comes_back_finished():
+    seen = _run("""
+    draw.begin(); click(500, 500); click(600, 400); draw.finish(); draw.clear(); draw.undo();
+    const back = [draw.points().length, draw.drawing(), told.at(-1)];
+    draw.begin(); click(700, 300); draw.clear(); draw.undo();
+    return ({back, unfinished: [draw.points().length, draw.drawing()]});
+    """)
+    assert seen["back"] == [2, False, "line"]
+    assert seen["unfinished"] == [3, True]
