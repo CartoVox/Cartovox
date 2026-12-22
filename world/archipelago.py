@@ -15,6 +15,7 @@ so the Sculptor's live preview and the rebuild agree cell for cell.
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -196,6 +197,16 @@ def _centroid(points: Sequence[Tuple[float, float]]) -> Tuple[float, float, floa
     return lat, lon, reach
 
 
+def group_of(operation: Mapping[str, Any]) -> Optional[str]:
+    """The chain an archipelago's islands belong to: its ``group_id``, or for
+    one drawn before chains were kept (15 December 2026) its own id. None
+    when it has neither."""
+    if operation.get("group_id"):
+        return operation["group_id"]
+    own = operation.get("id")
+    return own if isinstance(own, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", own) else None
+
+
 def generate(operation: Mapping[str, Any], radius_km: float = 6371.0,
              cell_km: float = 0.0) -> List[Dict[str, Any]]:
     """The deterministic island records an archipelago record produces.
@@ -314,7 +325,11 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any], *, family=None) -
     cell_km = math.pi * grid.radius_km / grid.h
     islands = generate(operation, grid.radius_km, cell_km=cell_km)
     if family is not None:
-        first = family.register(operation["group_id"], len(islands))
+        group = group_of(operation)
+        if group is None or (not operation.get("group_id") and f"{group}:1" in family.names):
+            family = None
+        else:
+            first = family.register(group, len(islands))
     for index, island in enumerate(islands):
         water = out <= 0 if family is not None else None
         inside = apply_island(grid, out, island)

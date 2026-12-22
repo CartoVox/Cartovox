@@ -1778,6 +1778,7 @@ class MapEditor {
       this.renderLandformReadouts();
     }
     this.levelPalette?.sync();
+    if (this.activeTool === 'move-island') this.renderChainOptions();
     if (controls.has('coast-lasso')) this.coastLassoSettings();
     // A caldera's depth is a share of its summit; the other craters' depths
     // follow their size.
@@ -3949,7 +3950,10 @@ class MapEditor {
 
   renderChainOptions() {
     const options = document.getElementById('editor-chain-options');
-    if (options) options.hidden = !this.live?.families?.some(member => member.runs.length);
+    if (options) {
+      options.hidden = !(this.live?.families?.some(member => member.runs.length)
+        || (this.pendingEdits?.elevation_nudges || []).some(op => op.mode === 'archipelago' && op.enabled !== false));
+    }
   }
 
   /** An island picked up but not moved yet is picked up again at the new
@@ -3963,8 +3967,7 @@ class MapEditor {
   }
 
   /** The polygon is the grip. Only the saved member cells travel. */
-  pickChain(record, point) {
-    const members = this.live.families || [];
+  pickChain(record, point, members) {
     const grid = this.live.grid;
     const cell = window.AtlasSculptEngine.cellIndexAt(grid, point.lat, point.lon);
     const picked = members.find(member => member.runs.some(([a, n]) => a <= cell && cell < a + n));
@@ -3974,6 +3977,9 @@ class MapEditor {
       this.flashProblem(editorText('Pick an island in a chain.'));
       return false;
     }
+    // Drawn before chains were kept, and one of them carried off since: the
+    // others cannot be told apart, so this one goes alone.
+    if (picked.status === 'unknown') return true;
     const chain = scope === 'group';
     const selected = chain ? members.filter(m => m.group === picked.group) : [picked];
     if (selected.some(m => m.status === 'joined')) {
@@ -3991,11 +3997,20 @@ class MapEditor {
     return true;
   }
 
-  /** Pick up the landmass under a point from the saved ground. */
+  /** Whether the island under a point is of a chain that cannot be told from
+      its stroke any more (world/island_families.py from_strokes). */
+  unknownChainAt(point, members) {
+    const cell = window.AtlasSculptEngine.cellIndexAt(this.live.grid, point.lat, point.lon);
+    return members.some(member => member.status === 'unknown'
+      && member.runs.some(([start, count]) => start <= cell && cell < start + count));
+  }
+
+  /** Pick up the landmass under a point from the ground the edits make. */
   pickIslandAt(point) {
     if (!this.liveReadyForBrush()) return false;
     const engine = window.AtlasSculptEngine;
-    const trace = engine.traceLandmass(this.live.grid, this.live.saved, point.lat, point.lon);
+    const { field, families } = this.live.islandGround();
+    const trace = engine.traceLandmass(this.live.grid, field, point.lat, point.lon);
     if (trace.error === 'sea') {
       this.flashFeedback(editorText('Click on land to pick up an island'));
       return false;
@@ -4005,19 +4020,23 @@ class MapEditor {
       return false;
     }
     const record = window.AtlasSculptPreview.islandMoveRecord(trace);
-    if (!record || !this.pickChain(record, point)) return false;
+    if (!record || !this.pickChain(record, point, families)) return false;
     this.islandMove = { record, target: null, at: { lat: point.lat, lon: point.lon } };
     const area = editorDisplayUnit('area-km2', record.area_km2, 0);
     const chain = record.family_selection;
     if (chain && !chain.detach) {
       const group = chain.id.split(':')[0];
-      const count = this.live.families.filter(m => m.group === group && m.runs.length).length;
+      const count = families.filter(m => m.group === group && m.runs.length).length;
       if (count > 1) {
         this.flashFeedback(this.isChainMove(record)
           ? editorText('Picked up a chain of {count} islands, {area} · drag it to move them together', { count, area })
           : editorText('Picked up one island of a chain of {count} · set Move together to Whole chain to move them all', { count }));
         return true;
       }
+    }
+    if (!chain && this.unknownChainAt(point, families)) {
+      this.flashFeedback(editorText('Picked up one island of {area}, by itself. This chain was drawn before CartoVox kept chains together and one of its islands has moved since. Rebuild the world and the whole chain can move.', { area }));
+      return true;
     }
     // Round the world it has no middle to turn about: say so, not just hide the handle.
     this.flashFeedback(record.wraps
@@ -6464,6 +6483,8 @@ class MapEditor {
     // the rebuilt map is (holdLiveUntilRebuilt).
     if (this._liveHeld) return;
     this.live.setOperations(this.liveOperations());
+    // An Archipelago just drawn, undone or switched off is a chain more or less.
+    if (this.activeTool === 'move-island') this.renderChainOptions();
     this.syncLiveCompare();
     this.layoutLive();
   }

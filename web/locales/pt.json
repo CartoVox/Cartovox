@@ -21395,6 +21395,7 @@
     "Picked up an island of {area} km²; drag it to move it": "Ilha de {area} km² apanhada; arraste-a para a mover",
     "Picked up an island of {area} · drag it to move it": "Ilha de {area} levantada · arraste-a para a mudar",
     "Picked up one island of a chain of {count} · set Move together to Whole chain to move them all": "Uma ilha de uma cadeia de {count} levantada · defina Mover em conjunto como Cadeia inteira para as mudar todas",
+    "Picked up one island of {area}, by itself. This chain was drawn before CartoVox kept chains together and one of its islands has moved since. Rebuild the world and the whole chain can move.": "Uma ilha de {area} levantada, sozinha. Esta cadeia foi desenhada antes de o CartoVox manter as cadeias juntas, e uma das suas ilhas mudou de lugar desde então. Reconstrua o mundo e poderá mover a cadeia inteira.",
     "Picked up {area} km² of land that reaches all the way round the world; drag it north, south, east or west, it cannot be turned": "{area} km² de terra que dá a volta inteira ao mundo apanhados; arraste para norte, sul, leste ou oeste, não pode ser rodada",
     "Picked up {area} km² of the world’s land; drag it to move it": "{area} km² de terra do mundo apanhados; arraste para os mover",
     "Picked up {area} of land that reaches all the way round the world · drag it north, south, east or west; it cannot be turned": "{area} de terra que dá a volta inteira ao mundo apanhados · arraste para norte, sul, leste ou oeste; não pode ser rodada",

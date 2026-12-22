@@ -21395,6 +21395,7 @@
     "Picked up an island of {area} km²; drag it to move it": "Picked up an island of {area} km²; drag it to move it",
     "Picked up an island of {area} · drag it to move it": "Picked up an island of {area} · drag it to move it",
     "Picked up one island of a chain of {count} · set Move together to Whole chain to move them all": "Picked up one island of a chain of {count} · set Move together to Whole chain to move them all",
+    "Picked up one island of {area}, by itself. This chain was drawn before CartoVox kept chains together and one of its islands has moved since. Rebuild the world and the whole chain can move.": "Picked up one island of {area}, by itself. This chain was drawn before CartoVox kept chains together and one of its islands has moved since. Rebuild the world and the whole chain can move.",
     "Picked up {area} km² of land that reaches all the way round the world; drag it north, south, east or west, it cannot be turned": "Picked up {area} km² of land that reaches all the way round the world; drag it north, south, east or west, it cannot be turned",
     "Picked up {area} km² of the world’s land; drag it to move it": "Picked up {area} km² of the world’s land; drag it to move it",
     "Picked up {area} of land that reaches all the way round the world · drag it north, south, east or west; it cannot be turned": "Picked up {area} of land that reaches all the way round the world · drag it north, south, east or west; it cannot be turned",

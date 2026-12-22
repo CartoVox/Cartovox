@@ -530,7 +530,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             # one record, applied through the same outlined Island path, so
             # the history and undo see one edit.
             from .archipelago import apply as apply_archipelago
-            apply_archipelago(grid, out, nudge, family=family if nudge.get("group_id") else None)
+            apply_archipelago(grid, out, nudge, family=family)
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:
@@ -1940,7 +1940,7 @@ def apply_ground_edits(ctx, point):
         family = getattr(point, "family", None)
         if family:
             family = Family(family.tags.copy(), family.names.copy())
-        elif any((n.get("mode") == "archipelago" and n.get("group_id"))
+        elif any(n.get("mode") == "archipelago"
                  or (n.get("mode") == "island_move" and n.get("family_selection"))
                  for n in enabled_operations(nudges)):
             # If the placement was disabled, no unrelated ground at the old

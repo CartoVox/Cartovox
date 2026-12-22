@@ -1668,8 +1668,9 @@ def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
     (world/continent_sculpt.py).
 
     Move island (world/continent_island_moves.py): ``{"number", "pick":
-    {"lat", "lon"}}`` picks up the island there (the world's own landmass
-    or one only the continent holds); an ``edit`` with ``mode:
+    {"lat", "lon", "together"}}`` picks up the island there (the world's own
+    landmass or one only the continent holds), with ``together`` "group" its
+    whole authored chain; an ``edit`` with ``mode:
     "island_move"`` (the pick, its ``target`` and ``rotation_deg``) answers a
     continent island's record. ``{"number", "ground": {"row0", "row1", "col0",
     "col1"}}`` answers the saved fine ground there, which the browser paints
@@ -1696,7 +1697,8 @@ def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
             if not isinstance(picked, dict):
                 raise ValueError("Say where to pick up the island: pick.lat and pick.lon")
             return JsonResponse(continent_island_moves.pick(
-                world_dir, number, float(picked.get("lat")), float(picked.get("lon"))))
+                world_dir, number, float(picked.get("lat")), float(picked.get("lon")),
+                scope=picked.get("together")))
         pending = [row for row in pending if isinstance(row, dict)]
         if edit.get("mode") == "island_move":
             return JsonResponse(continent_island_moves.move(world_dir, number, edit, pending))
@@ -1723,8 +1725,9 @@ def post_region_sculpt(world_id: str, world_dir: str, body: Body,
     (world/region_sculpt.py).
 
     Move island (world/region_island_moves.py): ``{"region", "level",
-    "pick": {"lat", "lon"}}`` picks up the island there (the world's own
-    landmass or one only the region holds); an ``edit`` with ``mode:
+    "pick": {"lat", "lon", "together"}}`` picks up the island there (the
+    world's own landmass or one only the region holds), with ``together``
+    "group" its whole authored chain; an ``edit`` with ``mode:
     "island_move"`` (the pick, its ``target`` and ``rotation_deg``) answers a
     region island's record. ``{"region", "level", "ground": {...}, "step"}``
     answers the painting step's stored ground over those finest-step cells,
@@ -1752,7 +1755,8 @@ def post_region_sculpt(world_id: str, world_dir: str, body: Body,
             if not isinstance(picked, dict):
                 raise ValueError("Say where to pick up the island: pick.lat and pick.lon")
             return JsonResponse(region_island_moves.pick(
-                world_dir, region, level, float(picked.get("lat")), float(picked.get("lon"))))
+                world_dir, region, level, float(picked.get("lat")), float(picked.get("lon")),
+                scope=picked.get("together")))
         pending = [row for row in pending if isinstance(row, dict)]
         if edit.get("mode") == "island_move":
             return JsonResponse(region_island_moves.move(world_dir, region, level, edit, pending))

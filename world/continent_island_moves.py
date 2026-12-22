@@ -76,18 +76,22 @@ def _picked(world_dir: str, number: int, lat: float, lon: float) -> Dict[str, An
     return found
 
 
-def pick(world_dir: str, number: int, lat: float, lon: float) -> Dict[str, Any]:
+def pick(world_dir: str, number: int, lat: float, lon: float, scope: str = "one") -> Dict[str, Any]:
     """The island under (lat, lon) on continent ``number``'s map, picked up.
 
     ``kind`` "world": the world's own landmass, with the ``island_move``
     record to set down. ``kind`` "continent": an island only the continent
     holds; :func:`move` makes its edit. Both give the outline to hold it by,
     one cell out from its coast, and its middle, in the continent's cells.
-    Reads only."""
+    ``scope`` is what of an authored chain goes along
+    (``region_island_moves.SCOPES``). Reads only."""
     found = _picked(world_dir, number, float(lat), float(lon))
     frame = found["frame"]
     if found["world"] is not None:
-        return rim.world_pick(world_dir, found["grid"], found["world"], found["where"], frame)
+        return rim.world_pick(world_dir, found["grid"], found["world"], found["where"], frame,
+                              rim.chain_scope(scope))
+    if rim.chain_scope(scope) != "one":
+        rim._refuse_chain()
     _z, known, island = found["cut"]
     rim._whole(island, known)
     r0, _r1, c0, _c1 = found["bounds"]
