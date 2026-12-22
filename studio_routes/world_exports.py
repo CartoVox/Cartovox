@@ -1444,11 +1444,38 @@ def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
 
 def get_vector_zip(world_id: str, world_dir: str, _query: Query,
                    _params: Mapping[str, str]) -> RouteResponse:
-    return _saved_file(
-        world_id, world_dir, "vectors_bundle.zip",
-        download_name=f"{_stem(world_dir)}_vectors_bundle.zip",
-        content_type="application/zip",
-        missing_message="Vector bundle zip not found")
+    """The world sheet as SVG with its GeoJSON, each as its own export sends
+    it: the zip a build saves holds neither the realms, towns and pins the
+    GeoJSON export adds nor anything edited since."""
+    name = f"{_stem(world_dir)}_vectors_bundle.zip"
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return _saved_file(world_id, world_dir, "vectors_bundle.zip", download_name=name,
+                           content_type="application/zip", missing_message="Vector bundle zip not found")
+    import tempfile
+    import zipfile
+    parts = []
+    for member, adapter in (("world_map.svg", get_svg), ("world_features.geojson", get_geojson)):
+        part = adapter(world_id, world_dir, {}, {})
+        if part.status != 200:
+            return part
+        parts.append((member, part))
+    directory = os.path.join(world_dir, "exports")
+    if os.path.islink(directory):
+        return JsonResponse(error_body(Text("Exports must stay inside their world.")), 400)
+    os.makedirs(directory, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=".vectors-", suffix=".zip", dir=directory)
+    os.close(descriptor)
+    try:
+        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:
+            for member, part in parts:
+                if isinstance(part, FileResponse):
+                    archive.write(part.path, member)
+                else:
+                    archive.writestr(member, part.body)
+    except BaseException:
+        os.unlink(temporary)
+        raise
+    return FileResponse(temporary, download_name=name, content_type="application/zip", remove_after=True)
 
 
 #: The map pack: the everyday deliverables in one zip, each drawn by its own

@@ -109,3 +109,22 @@ def test_a_sea_name_stands_out_from_deep_water_and_inside_the_globe(world):
     half = builder._text_width(label.text, label.size, label.spacing) / 2
     for x in (label.x - half, label.x + half):
         assert builder.lens.inverse(np.array([(x - left) / width]), np.array([(label.y - top) / height]))[2][0]
+
+
+def test_the_vector_bundle_holds_the_same_features_as_the_geojson_export(world):
+    """It sent the zip saved at the build: no towns, realms, lakes or pins,
+    and nothing edited since."""
+    import os
+    import zipfile
+    from studio_routes.world_exports import get_geojson, get_vector_zip
+    (world / "vectors").mkdir()
+    (world / "vectors" / "world_map.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'><path/></svg>")
+    answer = get_vector_zip("w", str(world), {}, {})
+    assert answer.status == 200 and answer.remove_after
+    with zipfile.ZipFile(answer.path) as archive:
+        assert archive.namelist() == ["world_map.svg", "world_features.geojson"]
+        document = json.loads(archive.read("world_features.geojson"))
+    os.unlink(answer.path)
+    with open(get_geojson("w", str(world), {}, {}).path, encoding="utf-8") as stream:
+        assert document == json.load(stream)
+    assert {"Lake", "Label"} <= {feature["properties"]["type"] for feature in document["features"]}
