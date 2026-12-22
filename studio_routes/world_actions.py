@@ -540,6 +540,7 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
             profile=str(body.get("profile") or "balanced"),
             party_size=body.get("party_size") or 4,
             departure_day=body.get("departure_day"),
+            **({"drawn": body["drawn"]} if body.get("drawn") is not None else {}),
             **({"rim_kmh": body["rim_kmh"]} if body.get("rim_kmh") not in (None, "") else {}),
             **({"year": body.get("year"), "history_branch": body.get("history_branch") or "canon"}
                if body.get("year") not in (None, "") else
@@ -607,6 +608,11 @@ def post_travel_roll(_world_id: str, world_dir: str, body: Body,
 
 def _region_solve(world_dir: str, body: Body) -> dict:
     from world.region_travel import solve
+    if body.get("drawn") is not None:
+        from world.region_travel_drawn import solve_drawn
+        return solve_drawn(world_dir, body["drawn"], mode=str(body.get("mode") or "foot"),
+                           season=str(body.get("season") or "annual"),
+                           party_size=body.get("party_size") or 4)
     return solve(world_dir, str(body.get("start_id") or ""), str(body.get("end_id") or ""),
                  mode=str(body.get("mode") or "foot"), season=str(body.get("season") or "annual"),
                  party_size=body.get("party_size") or 4,

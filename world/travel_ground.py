@@ -183,10 +183,15 @@ def _edge_cost_km(grid: Grid, start: Tuple[int, int], end: Tuple[int, int],
         float(cell_cost[row, col]) + float(cell_cost[rr, cc])) * directional
 
 
-def _current_factor(grid, start, end, current_u, current_v):
+def _current_factor(grid, start, end, current_u, current_v, bearing=None):
+    """A sailed step's time against still water. ``bearing`` is the way the
+    step runs, (east, north), where that is not from cell to cell (a drawn
+    line, world/travel_drawn.py)."""
     if current_u is None or current_v is None:
         return 1.
-    if hasattr(grid, "bearing"):
+    if bearing is not None:
+        east, north = bearing
+    elif hasattr(grid, "bearing"):
         east, north = grid.bearing(start, end)
     else:
         # The same spherical bearing for callers providing a simulation Grid.
@@ -216,6 +221,11 @@ def _path_effective_distance(grid: Grid, path: List[Tuple[int, int]],
 
 
 def _edge_distances(grid, path):
+    """Each step's km: from cell to cell on a found route, along the line
+    itself on a drawn one (world/travel_drawn.py ``DrawnPath``)."""
+    drawn = getattr(path, "edge_km", None)
+    if drawn is not None:
+        return drawn
     if len(path) < 2:
         return np.empty(0)
     cells = np.asarray(path, dtype=int)
@@ -238,6 +248,14 @@ def _physical_edge_costs(grid, path, cell_cost, current_u=None, current_v=None, 
     elif current_u is not None and current_v is not None:
         effective *= [_current_factor(grid, a, b, current_u, current_v) for a, b in zip(path, path[1:])]
     return effective
+
+
+def _edge_factors(edge_factor, path):
+    """Each step's directional multiplier, by the way a drawn line runs."""
+    bearings = getattr(path, "bearings", None)
+    if bearings is None:
+        return [edge_factor(a, b) for a, b in zip(path, path[1:])]
+    return [edge_factor(a, b, bearing) for a, b, bearing in zip(path, path[1:], bearings)]
 
 
 def _cell_distance_weights(grid, path):
@@ -284,8 +302,8 @@ def _sailing_factor(grid, wind_u, wind_v, current_u, current_v, current_scale):
     (world/travel_reach.py), which runs that search, time a step alike."""
     low, high = SAILING_FACTOR_BOUNDS
 
-    def factor(left, right):
-        east, north = grid.bearing(left, right)
+    def factor(left, right, bearing=None):
+        east, north = grid.bearing(left, right) if bearing is None else bearing
         wind = max(-1., min(1., (.5 * (wind_u[left] + wind_u[right]) * east
                                  + .5 * (wind_v[left] + wind_v[right]) * north) / 12.))
         current = max(-1., min(1., (.5 * (current_u[left] + current_u[right]) * east

@@ -681,14 +681,17 @@ def _crossings(held, path: Sequence[int]) -> List[Dict[str, Any]]:
     return out
 
 
-def _road_shares(held, path: Sequence[int]) -> List[Dict[str, Any]]:
+def _road_shares(held, path: Sequence[int], steps: Optional[Sequence[float]] = None) -> List[Dict[str, Any]]:
+    """Which roads a path runs on, by share; ``steps`` is each step's km
+    where that is not from cell to cell (a drawn line)."""
     g = held["g"]
     roads = held["roads"].ravel()
     lengths: Dict[str, float] = {}
-    for a, b in zip(path[:-1], path[1:]):
+    for i, (a, b) in enumerate(zip(path[:-1], path[1:])):
         ar, ac = divmod(a, g.w)
         br, bc = divmod(b, g.w)
-        step = g.cell_km * (math.sqrt(2.0) if ar != br and ac != bc else 1.0)
+        step = (float(steps[i]) if steps is not None else
+                g.cell_km * (math.sqrt(2.0) if ar != br and ac != bc else 1.0))
         rank = min(int(roads[a]), int(roads[b]))
         key = ROAD_RANKS[rank - 1] if rank else "open"
         lengths[key] = lengths.get(key, 0.0) + step
@@ -698,7 +701,7 @@ def _road_shares(held, path: Sequence[int]) -> List[Dict[str, Any]]:
             for key, value in sorted(lengths.items(), key=lambda kv: -kv[1])]
 
 
-def _profile(held, path: Sequence[int]) -> Dict[str, Any]:
+def _profile(held, path: Sequence[int], steps: Optional[Sequence[float]] = None) -> Dict[str, Any]:
     g = held["g"]
     z = g.elevation.ravel()
     heights = [float(max(z[cell], 0.0)) for cell in path]
@@ -708,7 +711,7 @@ def _profile(held, path: Sequence[int]) -> Dict[str, Any]:
     samples, along = [], 0.0
     for i, cell in enumerate(path):
         if i:
-            along += _path_km(g, path[i - 1:i + 1])
+            along += float(steps[i - 1]) if steps is not None else _path_km(g, path[i - 1:i + 1])
         if i % every == 0 or i == len(path) - 1:
             samples.append({"distance_km": round(along, 2), "elevation_m": round(heights[i], 0)})
     return {"ascent_m": round(ascent), "descent_m": round(descent),
