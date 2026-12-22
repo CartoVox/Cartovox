@@ -24,6 +24,9 @@ def test_manuscript_omnibus_ordered_download(atlas_page, tmp_path):
     order = f'{options.index(second) + 1}, {options.index(first) + 1}'
     editor.fill('Latest typed ending in first book')
     open_book_menu(page)
+    # Each preset names its format once: not "Kindle (Kindle)".
+    presets = page.locator('#manuscript-export [data-export-presets] option').all_text_contents()
+    assert {'Paperback (Print / PDF)', 'Ebook (EPUB)', 'Kindle'} <= set(presets), presets
     page.locator('#manuscript-export').select_option('omnibus-markdown')
     modal = page.locator('#text-input-modal')
     modal.wait_for(state='visible')
