@@ -110,6 +110,10 @@
       <button type="button" class="close-modal" data-panel-close aria-label="${escape(t('Close contagion map'))}" data-i18n-attrs="aria-label">&times;</button></div>
       <div class="modal-body society-body">
         <p id="travel-contagion-model" class="side-note" aria-live="polite"></p>
+        <div id="travel-contagion-way-choice" class="travel-contagion-way-choice" hidden>
+          <label><input type="checkbox" id="travel-contagion-way" checked> <span data-i18n="Carried along your drawn route">${escape(t('Carried along your drawn route'))}</span></label>
+          <p class="side-note" data-i18n="A party sets out from the first town on your line and brings it to every town the line passes, on the day it gets there. From each it spreads as usual. Closed borders do not stop the party.">${escape(t('A party sets out from the first town on your line and brings it to every town the line passes, on the day it gets there. From each it spreads as usual. Closed borders do not stop the party.'))}</p>
+        </div>
         <div class="society-controls" data-field-tip="Set {field} for the route simulation.">
           <label><span data-i18n="Spreading">${escape(t('Spreading'))}</span><select data-tip="Choose what travels between settlements." id="travel-contagion-kind">${Object.keys(KINDS).map(id =>
             `<option value="${id}">${escape(kindWord(id))}</option>`).join('')}</select></label>
@@ -171,6 +175,7 @@
     panel.addEventListener('close', () => { stopPlaying(); hideLayer(); });
     panel.addEventListener('change', event => {
       if (event.target.id === 'travel-contagion-kind') fillKind(event.target.value);
+      if (event.target.id === 'travel-contagion-way') syncWay();
       if (event.target.id === 'travel-contagion-frame') showFrame(Number(event.target.value));
     });
     panel.addEventListener('input', event => {
@@ -246,6 +251,25 @@
     fillKind(node('travel-contagion-kind').value);
   }
 
+  /* The line drawn by hand in Travel (travel.js), if this map can use it:
+     the party's way is over the whole planet. */
+  function drawnWay() {
+    const drawn = appState().travelDrawn;
+    return drawn && drawn.worldId === view?.worldId && !(view.subject || activeSubject()) ? drawn.points : null;
+  }
+
+  function usesWay() {
+    return Boolean(drawnWay() && node('travel-contagion-way')?.checked);
+  }
+
+  function syncWay() {
+    const choice = node('travel-contagion-way-choice');
+    if (choice) choice.hidden = !drawnWay();
+    const origin = node('travel-contagion-origin');
+    // Its first town is where it starts.
+    if (origin) origin.closest('label').hidden = usesWay();
+  }
+
   function chosenRealms() {
     return [...(panel?.querySelectorAll('#travel-contagion-realms input:checked') || [])].map(input => input.value);
   }
@@ -260,6 +284,10 @@
     };
     for (const [field] of NUMBERS) {
       if (!node(`travel-contagion-${field}`)?.disabled) out[field] = value(field);
+    }
+    if (usesWay()) {
+      out.way = drawnWay().map(([lon, lat]) => `${lon.toFixed(4)},${lat.toFixed(4)}`).join(';');
+      out.origin = '';
     }
     return out;
   }
@@ -330,6 +358,24 @@
     globalThis.AtlasContinentMaps?.instance?.setToolLayer?.('travel-contagion', null);
   }
 
+  /* The drawn way itself, bent as the map's projection bends the ground and
+     parted where the map's edge parts it. */
+  function wayMarkup(data) {
+    const points = data.way?.points;
+    if (!points) return [];
+    const edge = appState().activeWorldData?.flat_world?.edge;
+    const along = globalThis.AtlasTravelDraw?.linePoints?.(points, { wraps: edge !== 'sea', wrapsY: edge === 'wrap' }) || points;
+    const runs = [[]];
+    along.forEach(([lon, lat]) => {
+      const at = fraction({ lon, lat }, data.frame);
+      const last = runs.at(-1).at(-1);
+      if (!at || (last && Math.hypot(last.x - at.x, last.y - at.y) > 200)) runs.push([]);
+      if (at) runs.at(-1).push(at);
+    });
+    return runs.filter(run => run.length > 1).map(run => `<polyline class="travel-contagion-way" points="${
+      run.map(at => `${at.x.toFixed(1)},${at.y.toFixed(1)}`).join(' ')}"></polyline>`);
+  }
+
   function drawLayer(index) {
     const data = view?.data;
     if (!data) return;
@@ -339,7 +385,7 @@
     const hot = HOT[data.kind] || 'var(--accent)';
     const svg = overlay();
     if (svg) {
-      const lines = [];
+      const lines = wayMarkup(data);
       const dots = [];
       data.frames.order.forEach((id, position) => {
         const row = towns.get(id);
@@ -351,7 +397,7 @@
           return;
         }
         const from = row.from ? view.points.get(row.from) : null;
-        if (from && Math.abs(from.x - at.x) < 500) {
+        if (from && row.by !== 'way' && Math.abs(from.x - at.x) < 500) {
           lines.push(`<line class="travel-contagion-link${row.by === 'sea' ? ' is-sea' : ''}" x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" x2="${at.x.toFixed(1)}" y2="${at.y.toFixed(1)}"></line>`);
         }
         const share = Math.min(1, (data.frames.infectious[index]?.[position] || 0) / 100);
@@ -373,7 +419,7 @@
         if (!row) return;
         const reached = row.day != null && row.day <= day;
         if (!reached) return;
-        const fromRow = row.from ? towns.get(row.from) : null;
+        const fromRow = row.from && row.by !== 'way' ? towns.get(row.from) : null;
         if (fromRow) {
           spreadLines.push({
             points: [[fromRow.lon, fromRow.lat], [row.lon, row.lat]],
@@ -424,7 +470,7 @@
         toll: plague ? t('{dead} dead', { dead: count(row.dead) }) : t('{people} people', { people: count(row.cases) }) }))}</span></li>`).join('');
     const rows = data.towns.slice(0, 300).map(row => `<tr><td>${escape(row.name)}</td><td class="side-note">${escape(row.realm || '')}</td>
       <td>${row.day == null ? '—' : `${escape(row.date || '')} <span class="side-note">${escape(t('day {day}', { day: row.day }))}</span>`}</td>
-      <td>${row.from ? `${escape(names.get(row.from)?.name || '')} <span class="side-note">${escape(row.by === 'sea' ? t('by sea') : t('by land'))}</span>` : '—'}</td>
+      <td>${row.from ? `${escape(names.get(row.from)?.name || '')} <span class="side-note">${escape(row.by === 'sea' ? t('by sea') : row.by === 'way' ? t('on your drawn route') : t('by land'))}</span>` : '—'}</td>
       <td class="society-num">${row.day == null ? '—' : `${escape(String(row.peak_share))}%`}</td>
       <td class="society-num">${row.day == null ? '—' : escape(count(plague ? row.dead : row.cases))}</td></tr>`).join('');
     return `<p class="side-note">${escape(t('{thing} from {town} on {date}, carried by {carrier}: {towns} of {of} towns reached, the last on day {day}.', {
@@ -503,8 +549,9 @@
 
   async function run() {
     if (!view || !panel?.open) return;
+    syncWay();
     const value = inputs();
-    if (!value.origin) { status(t('Choose the town it starts in')); return; }
+    if (!value.origin && !value.way) { status(t('Choose the town it starts in')); return; }
     const token = ++version;
     stopPlaying();
     status(t('Following it from town to town…'));
@@ -513,7 +560,8 @@
       const response = await view.fetch(`${base(view.worldId)}/contagion?${query({ ...value, lang: language() === 'en' ? '' : language() })}`);
       const body = await response.json().catch(() => ({}));
       if (token !== version) return;
-      if (!response.ok) throw new Error(body.error || t('The spread could not be reckoned'));
+      if (!response.ok) throw new Error(globalThis.AtlasInterfaceLanguage?.say?.(body.i18n?.error, body.error) || body.error
+        || t('The spread could not be reckoned'));
       // The dates and labels are the server's words, said in the reader's language.
       const data = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
       view.data = data;
@@ -617,6 +665,7 @@
         view.catalog = await loadCatalog(worldId, fetcher, '');
       }
       fillControls(options.origin || doc.getElementById('travel-start')?.value || '');
+      syncWay();
       if (view.data) showFrame(view.frame);
     } catch (error) {
       status(error.message);

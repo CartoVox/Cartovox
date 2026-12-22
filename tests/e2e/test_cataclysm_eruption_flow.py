@@ -154,3 +154,31 @@ def test_a_woken_volcano_plays_over_the_map_and_is_kept(atlas_page):
     expect(page.locator('#cataclysm-title')).to_have_value('The waking of Mount Testfire')
     page.locator('#btn-cataclysm-keep').click()
     expect(page.locator('#cataclysm-status')).to_contain_text('Kept in the Chronicle', timeout=30_000)
+
+
+def test_ash_pointed_on_the_map_blows_that_way(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.wait_for_function("typeof cataclysmLabDomain !== 'undefined' && Boolean(cataclysmLabDomain.setPlace)")
+    page.evaluate("document.querySelector('#btn-cataclysm-lab').click()")
+    expect(page.locator('#cataclysm-lab-panel')).to_be_visible()
+    page.evaluate("([lat, lon]) => { cataclysmLabDomain.setKind('eruption'); cataclysmLabDomain.setPlace(lat, lon); }",
+                  [VOLCANO['lat'], VOLCANO['lon']])
+    page.locator('#cataclysm-ash').select_option('sent')
+    button = page.locator('#btn-cataclysm-ash')
+    button.click()
+    expect(button).to_have_attribute('aria-pressed', 'true')
+    # Clicked north-east of the vent, clear of the panel.
+    plate = page.locator('#active-map-img').bounding_box()
+    page.mouse.click(plate['x'] + plate['width'] * (VOLCANO['lon'] + 50 + 180) / 360,
+                     plate['y'] + plate['height'] * (90 - VOLCANO['lat'] - 20) / 180)
+    expect(button).to_have_attribute('aria-pressed', 'false')
+    expect(page.locator('#cataclysm-status')).to_contain_text('Ash will blow toward the')
+    toward = int(page.locator('#cataclysm-ash-toward').input_value())
+    assert 0 < toward < 90
+    expect(page.locator('#cataclysm-marker .cataclysm-ash-arrow')).to_be_visible()
+    with page.expect_response(lambda response: '/cataclysm?' in response.url, timeout=120_000) as answered:
+        page.locator('#btn-cataclysm-run').click()
+    reading = answered.value.json()
+    east, north = reading['scene']['drift_kmh']
+    assert reading['event']['ash_toward'] == toward and east > 0 and north > 0

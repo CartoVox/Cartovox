@@ -174,3 +174,54 @@ def test_an_idea_needs_neighbours_and_is_retained_after_adoption(coast):
     assert open_run['key'] != high['key']
     closed = contagion.simulate(coast, {**choices, 'threshold': 10, 'quarantine': 'East', 'strictness': 100})
     assert all(row['day'] is None for row in closed['towns'] if row['realm'] == 'East')
+
+
+def _way(*points):
+    """A drawn way through (longitude, latitude) points, as the panel sends it."""
+    return ';'.join(f'{lon},{lat}' for lon, lat in points)
+
+
+def test_a_drawn_way_brings_it_to_each_town_as_the_carrier_passes(coast):
+    places = {row['id']: row for row in contagion.network(coast, 'caravan')['towns']}
+    # From the inland town of the West over the sea to the East's.
+    way = _way(*[(places[town]['lon'], places[town]['lat']) for town in ('C2', 'C1', 'C3', 'C4')])
+    plain = _arrivals(contagion.simulate(coast, {'kind': 'plague', 'origin': 'C2'}))
+    result = contagion.simulate(coast, {'kind': 'plague', 'way': way, 'quarantine': ['East'], 'strictness': 100})
+    rows = _arrivals(result)
+    assert result['origin']['id'] == 'C2' == result['settings']['origin'] and rows['C2']['day'] == 0
+    assert [rows[town]['by'] for town in ('C1', 'C3', 'C4')] == ['way'] * 3
+    assert [rows[town]['from'] for town in ('C1', 'C3', 'C4')] == ['C2', 'C1', 'C3']
+    assert 0 < rows['C1']['day'] < rows['C3']['day'] < rows['C4']['day'] < plain['C4']['day']
+    assert all(rows[town]['dead'] > 0 for town in rows)
+    # The day is the journey's own along the same line.
+    from world.travel import solve_travel_route
+    drawn = [[places[town]['lon'], places[town]['lat']] for town in ('C2', 'C1')]
+    assert rows['C1']['day'] == pytest.approx(
+        solve_travel_route(coast, None, None, mode='caravan', drawn=drawn)['travel_days'], abs=1)
+    # The settings a run hands back give the same run again, for its files.
+    assert contagion.simulate(coast, result['settings'])['towns'] == result['towns']
+    assert 'way' not in contagion.simulate(coast, {'kind': 'plague', 'origin': 'C1'})['settings']
+    record = contagion.chronicle_record(coast, result)
+    assert any('Carried along the drawn route' in event['description'] for event in record['events'])
+    assert ',way,' in contagion.spread_csv(result)
+    # An exported animation draws the way itself.
+    import numpy as np
+    drawn_frame, _text = next(contagion.animation_frames(coast, result['settings'], 2, 360))
+    plain_frame, _text = next(contagion.animation_frames(coast, {'kind': 'plague', 'origin': 'C2'}, 2, 360))
+    assert (np.asarray(drawn_frame) != np.asarray(plain_frame)).any(axis=2).sum() > 20
+
+
+def test_an_idea_carried_along_a_way_takes_root_in_every_town_it_passes(coast):
+    places = {row['id']: row for row in contagion.network(coast, 'caravan')['towns']}
+    way = _way(*[(places[town]['lon'], places[town]['lat']) for town in ('C1', 'C3')])
+    rows = _arrivals(contagion.simulate(coast, {'kind': 'printing', 'way': way, 'threshold': 100}))
+    assert rows['C3']['by'] == 'way' and rows['C3']['share'] > 50
+
+
+@pytest.mark.parametrize('values, said', [
+    ({'way': '0,0'}, 'at least two points'), ({'way': 'x,y;1,1'}, 'longitude and latitude'),
+    ({'way': '0,85;5,85'}, 'passes no town'), ({'way': '0,0;5,5', 'subject': 'continent:1'}, 'whole planet'),
+])
+def test_a_way_that_cannot_carry_it_says_why(coast, values, said):
+    with pytest.raises(ValueError, match=said):
+        contagion.simulate(coast, {'kind': 'plague', **values})

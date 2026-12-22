@@ -19,6 +19,12 @@ pioneers; other towns adopt only after the travel-weighted share of adopters
 reaches the chosen threshold. Adopters retain the idea. All three models
 use the saved routes, travel days and border choices.
 
+It may also be carried along a line the author draws on the journey map
+(``way``): a party sets out from the first town the line goes by and brings
+it to every town near the line on the day it passes, by the line's own
+ground, roads and water (world/travel_drawn.py), whatever borders are shut.
+From each of them it spreads as it does from any other town.
+
 Nothing is saved: a run is reckoned again from its settings. Logging it
 writes dated events into the Chronicle through the Chronicle's own edit
 (world/historical_maps.py ``write_events``), taken back by one Undo.
@@ -87,6 +93,10 @@ MAX_STEPS = 1500
 MAX_FRAMES = 160
 #: The most arrival events one Chronicle log writes.
 MAX_EVENTS = 60
+#: How near a drawn way a town must lie to be brought it, in km, or this many
+#: of the world's cells where those are larger.
+WAY_KM = 30.0
+WAY_CELLS = 1.5
 #: Towns in one cell are this many days apart.
 SAME_CELL_DAYS = 0.25
 #: How far from a port's own cell its quay may be, in cells.
@@ -129,6 +139,19 @@ def clean_subject(raw: Any) -> str:
     return ""
 
 
+def clean_way(raw: Any) -> str:
+    """A drawn way as "lon,lat;lon,lat;…", checked; "" when there is none."""
+    from .travel_drawn import drawn_points
+    if not raw:
+        return ""
+    rows = [row.split(",") for row in str(raw).split(";") if row] if isinstance(raw, str) else raw
+    return ";".join(f"{lon:.4f},{lat:.4f}" for lon, lat in drawn_points(rows))
+
+
+def _way_points(way: str) -> List[Tuple[float, float]]:
+    return [tuple(float(value) for value in row.split(",")) for row in way.split(";")]
+
+
 def settings(values: Mapping[str, Any]) -> Dict[str, Any]:
     """A run's settings from the panel's, each checked and kept in bounds;
     what is left out is the kind's own."""
@@ -137,7 +160,11 @@ def settings(values: Mapping[str, Any]) -> Dict[str, Any]:
         raise ValueError(Text("Choose a plague, a heresy, the printing press, gunpowder or a rumour"))
     preset = KINDS[kind]
     origin = str(values.get("origin") or "").strip()
-    if not origin:
+    subject = clean_subject(values.get("subject"))
+    way = clean_way(values.get("way"))
+    if way and subject:
+        raise ValueError(Text("A drawn route carries it over the whole planet's map only"))
+    if not origin and not way:
         raise ValueError(Text("Choose the town it starts in"))
     season = str(values.get("season") or "annual")
     if season not in SEASONS:
@@ -159,7 +186,7 @@ def settings(values: Mapping[str, Any]) -> Dict[str, Any]:
     out = {"kind": kind, "origin": origin, "season": season, "carrier": carrier, "closing": closing,
            "year": max(-10_000_000, min(10_000_000, year)), "day": max(1, day),
            "quarantine": sorted({str(name).strip() for name in quarantine if str(name).strip()})[:200],
-           "subject": clean_subject(values.get("subject"))}
+           "subject": subject, **({"way": way} if way else {})}
     for name in ("spread", "incubation", "contagious", "mortality", "maritime", "traffic"):
         out[name] = round(_number(values.get(name), preset[name], name), 3)
     if kind in IDEAS:
@@ -717,6 +744,21 @@ def _weights(towns, links, chosen, preset, step: int):
             np.array(traffic, dtype=np.float64), np.array(sea, dtype=bool), people)
 
 
+def _way_stops(world_dir: str, chosen: Mapping[str, Any], towns) -> List[Tuple[int, int]]:
+    """The towns the drawn way goes by and the whole day of the run its party
+    comes to each, the first on day 0."""
+    from .travel import load_ground
+    from .travel_drawn import passing
+    ground = load_ground(world_dir, chosen["season"])
+    cell_km = float(getattr(ground.grid, "cell_km", 0.0) or ground.grid.dlat_km)
+    found = passing(ground, _way_points(chosen["way"]), chosen["carrier"], towns,
+                    max(WAY_KM, WAY_CELLS * cell_km))
+    if not found:
+        raise ValueError(Text("Your route passes no town; draw it by the towns that should be reached"))
+    first = found[0][1]
+    return [(town, int(round(day - first))) for town, day in found]
+
+
 def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
     """The run: every town's arrival, peak and toll, and the frames the
     scrubber plays (each town's share infectious and share reached)."""
@@ -725,6 +767,10 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
     net = network(world_dir, chosen["carrier"], chosen["season"], subject=chosen.get("subject", ""))
     towns, links = net["towns"], net["links"]
     by_id = {town["id"]: index for index, town in enumerate(towns)}
+    stops = _way_stops(world_dir, chosen, towns) if chosen.get("way") else []
+    if stops:
+        # It sets out from the first town on the drawn way.
+        chosen["origin"] = towns[stops[0][0]]["id"]
     if chosen["origin"] not in by_id:
         raise LookupError(Text("Unknown town"))
     origin = by_id[chosen["origin"]]
@@ -776,6 +822,14 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
     reached[origin] = True
     arrival[origin] = 0
     realm_reached = np.zeros(len(realms) + 1, dtype=bool)
+    # The party on the drawn way: the towns still to come to by step, and
+    # who brought it to each.
+    coming: Dict[int, List[Tuple[int, int]]] = {}
+    along: Dict[int, int] = {}
+    pioneers = np.zeros(n, dtype=bool)
+    pioneers[origin] = True
+    for (before, _day), (town, day) in zip(stops, stops[1:]):
+        coming.setdefault(max(1, int(math.ceil(day / step))), []).append((town, before))
     if realm_of[origin] >= 0:
         realm_reached[realm_of[origin]] = True
 
@@ -803,7 +857,7 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
             last_telling = t
         if t == steps:
             break
-        if kind == "plague" and ended is None and I.sum() + E.sum() < 0.5:
+        if kind == "plague" and ended is None and I.sum() + E.sum() < 0.5 and not any(at > t for at in coming):
             # It has burnt out: nothing more happens.
             ended = t * step
         if ended is not None:
@@ -822,7 +876,7 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
             # shares arrive after the trip. Residents retain their decision.
             neighbours = np.divide(pressure, contacts, out=np.zeros(n), where=contacts > 0)
             persuaded = np.maximum(neighbours, share) >= chosen["threshold"] / 100
-            persuaded[origin] = True
+            persuaded |= pioneers
             catch = np.where(persuaded, S * adoption_rate, 0.0)
         else:
             catch = S * (1.0 - np.exp(-beta * step * (share + pressure)))
@@ -855,6 +909,19 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
             dead += leaving * deadly
         S -= catch
         caught += catch
+        for town, before in coming.get(t + 1, ()):
+            pioneers[town] = True
+            sown = min(preset["seed"], S[town])
+            S[town] -= sown
+            I[town] += sown
+            caught[town] += sown
+            if reached[town]:
+                continue
+            along[town] = before
+            reached[town] = True
+            arrival[town] = (t + 1) * step
+            if realm_of[town] >= 0:
+                realm_reached[realm_of[town]] = True
         rising = I / people > peak
         peak = np.where(rising, I / people, peak)
         peak_step = np.where(rising, t + 1, peak_step)
@@ -873,8 +940,10 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
                **({"at": town["at"]} if town.get("at") is not None else {}),
                "population": int(round(people[index])), "day": came if came >= 0 else None,
                "date": when(came)[2] if came >= 0 else None,
-               "from": towns[int(source[link])]["id"] if link >= 0 else None,
-               "by": ("sea" if sea[link] else "land") if link >= 0 else None,
+               "from": (towns[along[index]]["id"] if index in along else
+                        towns[int(source[link])]["id"] if link >= 0 else None),
+               "by": ("way" if index in along else
+                      ("sea" if sea[link] else "land") if link >= 0 else None),
                "peak_day": int(peak_step[index]) * step if came >= 0 else None,
                "peak_share": round(float(peak[index]) * 100.0, 1),
                "cases": int(round(caught[index])), "dead": int(round(dead[index])),
@@ -900,6 +969,8 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
         "frame": net.get("frame"),
         "carrier_label": MODES[chosen["carrier"]]["label"], "season_label": SEASONS[chosen["season"]],
         "origin": {name: town.get(name) for name in ("id", "name", "realm", "lat", "lon")},
+        **({"way": {"points": [list(point) for point in _way_points(chosen["way"])], "towns": len(stops)}}
+           if stops else {}),
         "start_date": when(0)[2], "step_days": step, "year_days": year_days,
         "realms": realms,
         "links": {"land": sum(1 for row in links if row[3] == "land"), "sea": sum(1 for row in links if row[3] == "sea")},
@@ -973,9 +1044,10 @@ def chronicle_record(world_dir: str, result: Mapping[str, Any], language: str = 
         if first or row["tier"] in ("Capital", "Regional centre"):
             chosen_rows.append(row)
     for row in chosen_rows[:MAX_EVENTS]:
-        description = say(Text("By {way} from {town}.", way=Text("sea" if row["by"] == "sea" else "land"),
-                               town=next((other["name"] for other in result["towns"] if other["id"] == row["from"]),
-                                         "?")), language)
+        source = next((other["name"] for other in result["towns"] if other["id"] == row["from"]), "?")
+        description = say(Text("Carried along the drawn route from {town}.", town=source) if row["by"] == "way" else
+                          Text("By {way} from {town}.", way=Text("sea" if row["by"] == "sea" else "land"),
+                               town=source), language)
         if kind == "plague":
             description += " " + say(Text("{dead} of {people} die.", dead=row["dead"], people=row["population"]),
                                      language)
@@ -1038,6 +1110,7 @@ def animation_frames(world_dir: str, values: Mapping[str, Any], frames: int, wid
     def point(row):
         return (float(row["lon"]) + 180.0) * width / 360.0, (90.0 - float(row["lat"])) * height / 180.0
 
+    way = [point({"lon": lon, "lat": lat}) for lon, lat in (result.get("way") or {}).get("points", ())]
     when = _dating(*_calendar_days(world_dir), result["settings"]["year"], result["settings"]["day"])
     count = len(result["frames"]["days"])
     picked = np.unique(np.linspace(0, count - 1, max(2, min(frames, count))).round().astype(int)).tolist()
@@ -1047,9 +1120,15 @@ def animation_frames(world_dir: str, values: Mapping[str, Any], frames: int, wid
         day = result["frames"]["days"][index]
         picture = plate.copy()
         draw = ImageDraw.Draw(picture)
+        for (ax, ay), (bx, by) in zip(way, way[1:]):
+            # Drawn the short way, out one side of the map and in at the other.
+            turn = width * round((bx - ax) / width)
+            draw.line((ax, ay, bx - turn, by), fill=(250, 244, 230), width=2)
+            if turn:
+                draw.line((ax + turn, ay, bx, by), fill=(250, 244, 230), width=2)
         for town_id in order:
             row = towns[town_id]
-            if row["day"] is None or row["day"] > day or not row["from"]:
+            if row["day"] is None or row["day"] > day or not row["from"] or row["by"] == "way":
                 continue
             x, y = point(row)
             fx, fy = point(towns[row["from"]])

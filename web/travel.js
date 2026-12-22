@@ -1533,6 +1533,8 @@
       el.wayDraw?.setAttribute('aria-pressed', String(drawn));
       [el.wayFind, el.wayDraw].forEach(control => { if (control) control.disabled = !ready; });
       el.setup?.classList?.toggle('draws-way', drawn);
+      state.travelDrawn = drawn && points.length > 1 && travelScope() === 'planet'
+        ? { worldId: state.activeWorldId, points } : null;
       if (el.drawHelp) el.drawHelp.hidden = !drawn;
       if (el.drawTools) el.drawTools.hidden = !drawn;
       if (el.itinerary) el.itinerary.hidden = drawn || travelScope() === 'region';

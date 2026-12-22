@@ -349,6 +349,33 @@ def crossings(line: DrawnLine, kinds: np.ndarray, cell_days: np.ndarray, mode: s
     return out
 
 
+def passing(ground, points: Sequence[Tuple[float, float]], mode: str,
+            towns: Sequence[Mapping[str, Any]], within_km: float) -> List[Tuple[int, float]]:
+    """The towns a drawn line goes by, in the order it does: (its place in
+    ``towns``, the day a party going by ``mode`` along the line comes to it)
+    for each no further than ``within_km`` from the line."""
+    from .travel import mode_surface
+    line = draw_line(ground.grid, points)
+    surface, kinds = crossing_surface(ground, mode_surface(ground, mode), mode)
+    before, after = half_costs(ground.grid, line.path, surface["cost"], kinds, edge_factor=surface["edge_factor"])
+    cell_days = np.zeros(len(line.path))
+    cell_days[:-1] += before
+    cell_days[1:] += after
+    cell_days /= float(MODES[mode]["speed_km_day"])
+    # Each cell's days spread over the line's length in it.
+    share = line.step_km / np.repeat(np.maximum(np.add.reduceat(line.step_km, line.starts), 1e-9),
+                                     line.ends - line.starts)
+    days = np.concatenate([[0.0], np.cumsum(share * np.repeat(cell_days, line.ends - line.starts))])
+    found = []
+    for index, town in enumerate(towns):
+        x, y = line.chart.of(town["lon"], town["lat"])
+        away = line.chart.km(x, y, line.x, line.y)
+        nearest = int(np.argmin(away))
+        if away[nearest] <= within_km:
+            found.append((index, float(days[nearest])))
+    return sorted(found, key=lambda row: (row[1], row[0]))
+
+
 def line_end(which: str, lon: float, lat: float, places: Sequence[Mapping[str, Any]], km,
              *, at_km: float = AT_PLACE_KM, near_km: float = NEAR_PLACE_KM) -> Dict[str, Any]:
     """A drawn line's end as a journey's end: where the line itself ends,

@@ -18,7 +18,8 @@
 #app .travel-scope > button[aria-pressed="true"] { border-color: var(--state-selected-line); background: var(--state-selected-tint); color: var(--state-selected-ink); }
 /* The way drawn by hand (travel-draw.js): its tools in the map's bar, and
    in the setup nothing that belongs to a route between two towns. */
-#app #travel-setup.draws-way :is(.travel-endpoint, .travel-swap, .travel-objective, .travel-sheets) { display: none; }
+#app #travel-setup.draws-way :is(.travel-endpoint, .travel-swap, .travel-objective) { display: none; }
+#app #travel-setup.draws-way .travel-sheets > :is(.eyebrow, [data-travel-sheet="reach"], [data-travel-sheet="news"]) { display: none; }
 #app .travel-map-bar > .travel-draw-tools { flex: 0 1 auto; order: 1; min-width: 0; }
 #app .travel-draw-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 #app .travel-draw-tools[hidden] { display: none; }
@@ -277,6 +278,9 @@ body[data-active-tab="studio"] #app > .society-dialog.travel-sheet-panel[data-ma
 .travel-contagion-overlay .travel-contagion-town { stroke: var(--sheet); stroke-width: .8; }
 .travel-contagion-overlay .travel-contagion-link { stroke: var(--ink-2); stroke-width: .9; opacity: .7; }
 .travel-contagion-overlay .travel-contagion-link.is-sea { stroke-dasharray: 4 3; }
+.travel-contagion-overlay .travel-contagion-way { fill: none; stroke: var(--sheet); stroke-width: 2.4; stroke-linejoin: round; opacity: .9; }
+.travel-contagion-way-choice { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
+.travel-contagion-way-choice label { display: flex; align-items: center; gap: var(--space-2); }
 .travel-contagion-overlay .travel-contagion-origin { fill: none; stroke: var(--sheet); stroke-width: 2; }
 /* Its many settings in two even columns, each field under its name: as
    free-wrapping 8rem fields they fell into rows of two or three that never

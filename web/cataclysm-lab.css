@@ -100,6 +100,17 @@
   border: 2px solid var(--danger); border-radius: 50%;
   pointer-events: none; z-index: 4;
 }
+#app .cataclysm-ash-arrow {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--space-5) * 2); height: 0;
+  border-top: 2px solid var(--danger); transform-origin: 0 0;
+}
+#app .cataclysm-ash-arrow[hidden] { display: none; }
+#app .cataclysm-ash-arrow::after {
+  content: ""; position: absolute; right: 0; top: -1px; width: var(--space-2); height: var(--space-2);
+  border: solid var(--danger); border-width: 2px 2px 0 0;
+  transform: translateY(-50%) rotate(45deg);
+}
+#app .cataclysm-ash-way { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 #app #map-viewport.is-cataclysm-picking #map-container { cursor: crosshair; }
 
 /* An eruption drawn live over the map (cataclysm-scene.js): laid out at its

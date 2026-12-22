@@ -211,7 +211,7 @@ def get_travel_news(_world_id: str, world_dir: str, query: Query,
 #: The contagion map's settings, as the panel sends them (world/contagion.py settings).
 CONTAGION_FIELDS = ("kind", "origin", "season", "carrier", "closing", "quarantine", "year", "day", "spread",
                     "incubation", "contagious", "mortality", "maritime", "traffic", "horizon", "strictness",
-                    "subject", "threshold")
+                    "subject", "threshold", "way")
 
 
 def _contagion(world_dir: str, query: Query):

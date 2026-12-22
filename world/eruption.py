@@ -20,7 +20,7 @@ nothing here writes beside it.
   throw a few per cent of the volume up as scoria.
 * **Ash** is a cloud of seeded particles released over the main phase,
   carried by the season's saved wind (stronger aloft, veering with passing
-  weather), spread by eddy diffusion and settling at speeds from 5 m/s
+  weather; or the way the author sends it, at that wind's speed), spread by eddy diffusion and settling at speeds from 5 m/s
   (lapilli) to 5 cm/s (fine ash), so the fall time is the column height
   over that speed. The deposit is counted twice: on a fine square about
   the vent that the panel animates, and on the world's solve grid for the
@@ -65,6 +65,10 @@ SETTLE_SLOW_MS = 0.05
 #: How far the wind veers with passing weather, degrees, and its period, hours.
 VEER_DEG = 25.0
 VEER_PERIOD_H = 96.0
+#: The same, where the author sends the ash one way (``ash_toward``).
+SENT_VEER_DEG = 8.0
+#: The least surface wind (m/s) such ash rides, so a calm does not hold it.
+SENT_WIND_MS = 3.0
 #: Ash depths (m) that bury a town, close its roads and roofs, spoil its
 #: harvest, and the least that counts at all.
 BURIED_M = 1.0
@@ -592,7 +596,7 @@ def run(world: Any, event: Mapping[str, Any], seed: int,
     ground_flows = flows(world, lat, lon, volume, style, magma, numbers, seed, site,
                          local, final_local, end_h)
     # The wind the umbrella drifts on, at the vent (km/h east and north).
-    u, v = world.wind(event["season"])
+    u, v = ash_wind(world, event)
     row = int(np.clip((90.0 - lat) / 180.0 * g.h, 0, g.h - 1))
     col = int(((lon + 180.0) / 360.0 * g.w)) % g.w
     drift = (float(u[row, col]) * 3.6 * numbers["speedup"], float(v[row, col]) * 3.6 * numbers["speedup"])
@@ -622,6 +626,18 @@ def splat(n: int, rows: np.ndarray, cols: np.ndarray, weights: np.ndarray) -> np
     out[n - 1, :] += out[n, :]
     out[:, n - 1] += out[:, n]
     return out[:n, :n]
+
+
+def ash_wind(world: Any, event: Mapping[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+    """The wind (m/s east and north) the ash rides: the season's, or, where
+    the author sends the ash one way, that way at the season's own speed
+    (a calm's raised to ``SENT_WIND_MS``)."""
+    u, v = world.wind(event["season"])
+    if event.get("ash_toward") is None:
+        return u, v
+    toward = math.radians(float(event["ash_toward"]))
+    speed = np.maximum(np.hypot(u, v), SENT_WIND_MS)
+    return speed * math.sin(toward), speed * math.cos(toward)
 
 
 def _transport(world: Any, local: Local, numbers: Mapping[str, float], event: Mapping[str, Any],
@@ -654,7 +670,8 @@ def _transport(world: Any, local: Local, numbers: Mapping[str, float], event: Ma
     plon = lon + reach * np.sin(heading) / km_deg / max(math.cos(math.radians(lat)), 0.05)
     total = numbers["fall_share"] * volume
     mass = np.full(count, total / count)     # km^3 each
-    u, v = world.wind(event["season"])
+    u, v = ash_wind(world, event)
+    veer = VEER_DEG if event.get("ash_toward") is None else SENT_VEER_DEG
     speedup = numbers["speedup"]
     veer_phase = rng.uniform(0.0, 2 * math.pi)
 
@@ -714,7 +731,7 @@ def _transport(world: Any, local: Local, numbers: Mapping[str, float], event: Ma
             break
         aloft = born <= clock_h
         rows, cols = solve_index(plat, plon)
-        turn = math.radians(VEER_DEG) * math.sin(2 * math.pi * clock_h / VEER_PERIOD_H + veer_phase)
+        turn = math.radians(veer) * math.sin(2 * math.pi * clock_h / VEER_PERIOD_H + veer_phase)
         cu, cv = u[rows, cols] * speedup, v[rows, cols] * speedup
         east = cu * math.cos(turn) - cv * math.sin(turn)
         north = cu * math.sin(turn) + cv * math.cos(turn)

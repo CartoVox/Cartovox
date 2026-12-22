@@ -134,6 +134,11 @@ def clean_event(raw: Mapping[str, Any]) -> Dict[str, Any]:
         season = str(raw.get("season") or "midsummer")
         event["season"] = season if season in SEASONS else "midsummer"
         event["collapse"] = raw.get("collapse", True) is not False
+        # The way the author sends the ash, degrees from north; without it
+        # the season's own wind carries it.
+        toward = raw.get("ash_toward")
+        if toward not in (None, ""):
+            event["ash_toward"] = round(_number(raw, "ash_toward", -360.0, 720.0, 0.0, 1) % 360.0, 1)
         style = str(raw.get("style") or "auto")
         event["style"] = style if style in STYLES else "auto"
         magma = str(raw.get("magma") or "auto")

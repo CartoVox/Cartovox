@@ -112,3 +112,37 @@ def test_a_route_drawn_on_the_map_is_read_undone_saved_and_opened_again(atlas_pa
     page.locator('#travel-way-find').click()
     expect(page.locator('#travel-start')).to_be_visible()
     expect(page.locator('#travel-solve')).to_be_enabled()
+
+
+def test_a_plague_is_carried_along_the_drawn_route(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_fixture_journey_setup()
+    page.locator('#travel-way-draw').click()
+    towns = page.evaluate("""async () => (await (await fetch(
+        `/api/worlds/${encodeURIComponent(state.activeWorldId)}/travel/contagion/places`)).json()).places""")
+    first, last = towns[0], towns[-1]
+    page.locator('#travel-map-canvas').scroll_into_view_if_needed()
+    page.locator('#travel-zoom-fit').click()
+    page.wait_for_function("getComputedStyle(document.querySelector('#travel-map-stage')).transform === 'matrix(1, 0, 0, 1, 0, 0)'")
+    for town in (first, last):
+        page.mouse.click(*_at(page, (town['lon'] + 180) / 360, (90 - town['lat']) / 180))
+    expect(page.locator('#travel-draw-count')).to_have_text('2 points')
+    _setup(page)
+    page.locator('#travel-open-contagion').click()
+    panel = page.locator('#travel-contagion')
+    expect(panel.locator('#travel-contagion-way')).to_be_checked()
+    expect(panel.locator('#travel-contagion-origin')).to_be_hidden()
+    with page.expect_response(lambda response: '/travel/contagion?' in response.url) as answered:
+        panel.get_by_role('button', name='Let it spread').click()
+    spread = answered.value.json()
+    assert spread['origin']['id'] == first['id'] and len(spread['way']['points']) == 2
+    assert next(row for row in spread['towns'] if row['id'] == last['id'])['by'] == 'way'
+    expect(page.locator('#travel-contagion-overlay .travel-contagion-way')).to_be_attached()
+
+    # Unticked, it starts in a chosen town as before.
+    panel.locator('#travel-contagion-way').uncheck()
+    expect(panel.locator('#travel-contagion-origin')).to_be_visible()
+    with page.expect_response(lambda response: '/travel/contagion?' in response.url) as answered:
+        panel.get_by_role('button', name='Let it spread').click()
+    assert 'way' not in answered.value.json()['settings']

@@ -119,6 +119,33 @@ def test_ash_drifts_with_the_wind_and_is_never_more_than_was_erupted(tmp_path):
     assert air.shape[0] == cataclysm.FRAMES and air[0].sum() == 0.0
 
 
+def test_ash_the_author_sends_goes_that_way_and_no_more_of_it_falls(tmp_path):
+    path = build_world(tmp_path)
+    world = cataclysm.world_for(str(path))
+    asked = {"kind": "eruption", "lat": _lat(30), "lon": _lon(70), "volume_km3": 1, "magma": "andesite"}
+    # The world's wind blows east; the author sends the ash west, then north.
+    west = eruption.run(world, cataclysm.clean_event({**asked, "ash_toward": 270}), 7, None)
+    final, n = west["local_final_m"], west["local"].n
+    assert final[:, :n // 2 - 4].sum() > 3 * final[:, n // 2 + 4:].sum()
+    assert west["drift_kmh"][0] < 0 and abs(west["drift_kmh"][1]) < 1e-6
+    assert float((west["solve_final_m"] * world.grid.area_km2).sum() / 1000.0) <= 1.0 + 1e-6
+    north = eruption.run(world, cataclysm.clean_event({**asked, "ash_toward": "0"}), 7, None)
+    assert north["drift_kmh"][1] > 0
+    assert north["drift_kmh"][1] == pytest.approx(-west["drift_kmh"][0])
+
+
+def test_the_way_ash_is_sent_is_part_of_the_event_only_when_asked():
+    asked = {"kind": "eruption", "lat": 0, "lon": 0}
+    plain = cataclysm.clean_event(asked)
+    assert "ash_toward" not in plain and plain == cataclysm.clean_event({**asked, "ash_toward": ""})
+    assert cataclysm.clean_event({**asked, "ash_toward": "-90"})["ash_toward"] == 270.0
+    assert "ash_toward" not in cataclysm.clean_event({"kind": "impact", "lat": 0, "lon": 0, "ash_toward": 90})
+    with pytest.raises(ValueError):
+        cataclysm.clean_event({**asked, "ash_toward": "up"})
+    from studio_routes.world_reference_reads import _cataclysm_event
+    assert _cataclysm_event({"kind": ["eruption"], "ash_toward": ["45"]})["ash_toward"] == "45"
+
+
 def test_the_scene_sheet_is_a_png_of_frames_and_a_still(world):
     from studio_routes.world_reference_reads import get_cataclysm_scene
     before = {path.name: path.read_bytes() for path in Path(world).iterdir()}
