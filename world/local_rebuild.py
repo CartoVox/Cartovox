@@ -1437,7 +1437,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # micrometres of arithmetic noise even when routing read identical beds.
     moved = (delta != 0) | (np.abs(before - saved_before) > 1e-3) | changed
     still_formed = formed & ~drowned_reach(grid, formed, moved, masks["water"], reach)[1]
-    held, within = incised, None
+    held, within, crop = incised, None, None
     restored = np.zeros(land.shape, dtype=bool)
     outlets_record = None
     stage(0.2, Text("settling the lakes and their outlets"))
@@ -1453,7 +1453,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         crop_reached = _dilate(masks["water"] | changed, 2)
         crop_readings = None if crop is None else fresh_readings()
 
-        def settle_cropped(ground, trial_land, trial_climate, fans):
+        def crop_hydrology(ground, trial_land, trial_climate, fans):
             from .hydrology import shield_scale
             water = Hydrology(
                 crop.grid, cfg, crop.cut(ground), crop.cut(trial_land),
@@ -1474,6 +1474,10 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                 crop.grid, water, feature_removals,
                 prepared=tuple(None if mask is None else crop.cut(mask)
                                for mask in removal_masks))
+            return water
+
+        def settle_cropped(ground, trial_land, trial_climate, fans):
+            water = crop_hydrology(ground, trial_land, trial_climate, fans)
             return crop.settled(water.settle_lakes(), crop_reached)
 
         def settle_first(ground):
@@ -1637,12 +1641,35 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # drowned: one outside the edited basins cannot be drowned again.
         raise LocalUnavailable("the edit moves ground under a valley the sea drowned "
                                "outside the edited basins")
+    from .coastal_deposits import FIELDS as DEPOSIT_FIELDS
+    deposit_fields = {name: getattr(hyd_saved, name) for name in DEPOSIT_FIELDS
+                      if getattr(hyd_saved, name, None) is not None}
+
+    def lays_deposits(ground_land):
+        """Whether the edit's sand or coast reaches the sea's own works."""
+        return (len(deposit_fields) == len(DEPOSIT_FIELDS)
+                and bool((_dilate(masks["water"] & coast_reach, 1) & ~ground_land).any()))
+
     forms_record = forms_published = None
     coast = _dilate(~ground_land, reach + 1)
     if lowstand_m(cfg) > 0.0 and (taken.any() or (region & coast).any()):
-        if routed is None:
-            routed = mouths_routing(repaired)
-        again = drown_again(cfg, grid, routed, ground, ground_land, old_elev, saved_form,
+        arms = routed
+        if arms is None and crop is not None and not lays_deposits(land):
+            # Only the rivers that meet the edited reach are read here: those
+            # of its own basins, routed on the crop. The coastal deposits
+            # read the sand of every river along the coast.
+            from .surface_water_boundary import OceanBoundaryError
+            water = crop_hydrology(repaired, read_land, first_clim_saved, [])
+            water.draw_courses = False
+            try:
+                arms = crop.routed(water.settle_water(), region)
+            except OceanBoundaryError:
+                # The crop's seam opens enclosed low ground to the sea.
+                arms = None
+            water = None
+        if arms is None:
+            arms = routed = mouths_routing(repaired)
+        again = drown_again(cfg, grid, arms, ground, ground_land, old_elev, saved_form,
                             region, taken, blocked=protected, built_deltas=built_deltas,
                             glacial_intensity=getattr(glacial, "intensity", None))
         new_form = again["change_m"]
@@ -1675,9 +1702,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # The barriers, lagoons, spits and reefs are laid out again on the coast
     # the sea's rise left, where the edit's sand and coast reach them, as a
     # full rebuild lays them out before its final climate (:func:`deposit_again`).
-    from .coastal_deposits import FIELDS as DEPOSIT_FIELDS
-    deposit_fields = {name: getattr(hyd_saved, name) for name in DEPOSIT_FIELDS
-                      if getattr(hyd_saved, name, None) is not None}
     deposits_record = None
     deposits_published = (saved.published or {}).get("coastal_deposits")
     held_deposits = deposited
@@ -1704,8 +1728,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         deposits_record = {"cells_built_again": int(result["systems"].sum()),
                            "cells_changed": int(changed.sum()),
                            "cells_held": int((deposited & ~result["systems"]).sum())}
-    if (len(deposit_fields) == len(DEPOSIT_FIELDS)
-            and (_dilate(masks["water"] & coast_reach, 1) & ~land).any()):
+    if lays_deposits(land):
         from .built_islands import built_mask
         if routed is None:
             routed = mouths_routing(repaired)
