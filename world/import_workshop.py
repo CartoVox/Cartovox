@@ -231,6 +231,55 @@ def _bounded_numeric(array: np.ndarray) -> Tuple[np.ndarray, List[int]]:
             (width, height), Image.Resampling.BILINEAR), dtype=float)
     return values, original_shape
 
+def _blank_cells(missing: Any, filled: int = 0, unit: str = "cell") -> str:
+    """How the review says a grid's blank cells were read, or nothing."""
+    sea = int(np.count_nonzero(missing) if isinstance(missing, np.ndarray) else missing) - filled
+    words = lambda count: f"; {count:,} no-data {unit}{'' if count == 1 else 's'}"
+    return ((words(sea) + " read as sea" if sea else "")
+            + (words(filled) + " inside high ground filled from the heights around" if filled else ""))
+
+
+#: A number grid saved as a TIFF without coordinates is heights in metres when
+#: it crosses zero, or leaves cells blank, and spans at least this much. Greys
+#: have no negative side and no blanks.
+METRES_SPAN = 20.0
+
+
+def _no_height(values: np.ndarray) -> np.ndarray:
+    """The cells holding a sentinel for "no data" rather than a height."""
+    return ~np.isfinite(values) | (np.abs(values) >= 20_000.0) | (values == -9999.0)
+
+
+def _tiff_metres(picture: Any) -> Optional[Dict[str, Any]]:
+    """A plain TIFF of signed or float heights as metres, or None for greys.
+
+    Read as a picture, its lowest cell became black and its highest white,
+    and the zero the file marks its coast with was thrown away for a guess.
+    """
+    if str(picture.mode) not in {"F", "I"}:
+        return None
+    lowest, highest, holes = np.inf, -np.inf, False
+    for _top, band in picture.bands():
+        values = np.asarray(band, dtype=np.float64)
+        real = ~_no_height(values)
+        holes = holes or bool(np.any(~real & ~(values >= 20_000.0)))
+        values = values[real]
+        if values.size:
+            lowest, highest = min(lowest, float(values.min())), max(highest, float(values.max()))
+    if not ((lowest < 0.0 or holes) and highest > 0.0 and highest - lowest >= METRES_SPAN):
+        return None
+    field = np.vstack([np.asarray(band, dtype=np.float32) for _top, band in picture.bands()])
+    missing, filled = _no_height(field), 0
+    if missing.any():
+        from .terrain_interchange import sea_where_missing
+        field, filled = sea_where_missing(field, missing)
+    field, shape = _bounded_numeric(field)
+    return {"kind": "elevation-metres", "field": field, "rgb": None, "shape": shape,
+            "working_shape": [int(v) for v in field.shape],
+            "units": "metres, from the heights stored in a TIFF"
+                     + _blank_cells(missing, filled)}
+
+
 def _bounded_heightmap(picture: Any, low: float, step: float) -> Tuple[np.ndarray, List[int]]:
     """``_bounded_numeric(low + greys * step)`` of a CartoVox heightmap PNG,
     read in bands: each band is turned into metres exactly as the whole was,
@@ -514,8 +563,14 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         array = np.asarray(array, dtype=float)
         if array.ndim != 2:
             raise ValueError("A numeric heightfield must be two-dimensional")
-        if not np.isfinite(array).all():
+        missing, filled = np.isnan(array), 0
+        if missing.all() or not np.isfinite(array[~missing]).all():
             raise ValueError("A numeric heightfield must be finite throughout")
+        if missing.any():
+            if rebuild is not None:
+                raise ValueError("A numeric heightfield must be finite throughout")
+            from .terrain_interchange import sea_where_missing
+            array, filled = sea_where_missing(array, missing)
         if rebuild is not None and array.size > 16_777_216:
             raise ValueError("This rebuild map exceeds the supported saved-world grid limit")
         array, original_shape = _bounded_numeric(array)
@@ -525,7 +580,7 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         return {"kind": "elevation-metres", "field": array, "rgb": None,
                 "shape": original_shape,
                 "working_shape": [int(v) for v in array.shape],
-                "units": "metres", "array_key": array_key,
+                "units": "metres" + _blank_cells(missing, filled), "array_key": array_key,
                 **({"rebuild_snapshot": rebuild, "snapshot_plates": snapshot_plates, "world_reproduction": world_reproduction} if rebuild else {}),
                 **({"authored_land": authored_land} if authored_land is not None else {})}
 
@@ -533,6 +588,7 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         try:
             text = _source_bytes(data).decode("utf-8-sig")
             nodata = None
+            blank, filled = np.zeros(1, dtype=bool), 0
             if extension == ".asc":
                 lines = text.splitlines()
                 header = {}
@@ -544,7 +600,8 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                         break
                     header[parts[0].lower()] = float(parts[1])
                     lines.pop(0)
-                nodata = header.get("nodata_value")
+                # The format's own default, for a header that names none.
+                nodata = header.get("nodata_value", -9999.0)
                 text = "\n".join(lines)
                 delimiter = None
             else:
@@ -554,12 +611,12 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
             if array.ndim != 2 or min(array.shape) < 2:
                 raise ValueError("the file does not contain a 2D numeric grid")
             if nodata is not None:
-                missing = np.isclose(array, nodata)
-                if missing.any():
-                    valid = array[~missing & np.isfinite(array)]
-                    if not valid.size:
+                blank = np.isclose(array, nodata)
+                if blank.any():
+                    if not (~blank & np.isfinite(array)).any():
                         raise ValueError("the grid contains only NODATA cells")
-                    array[missing] = float(valid.min())
+                    from .terrain_interchange import sea_where_missing
+                    array, filled = sea_where_missing(array, blank)
             if not np.isfinite(array).all():
                 raise ValueError("the grid contains blank or non-numeric cells")
         except (UnicodeError, ValueError) as exc:
@@ -569,7 +626,7 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
         return {"kind": "numeric-grid", "field": array, "rgb": None,
                 "shape": original_shape,
                 "working_shape": [int(v) for v in array.shape],
-                "units": "numeric source units", "nodata_value": nodata}
+                "units": "numeric source units" + _blank_cells(blank, filled), "nodata_value": nodata}
 
     # A GeoTIFF is a TIFF that says where it sits and how big its pixels
     # are. Read as a picture -- which is where every `.tif` went -- a DEM
@@ -612,7 +669,6 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                     f"{meta['size'][1] * pixel[1]:g} degrees"
                     if meta.get("degrees") else
                     f"{pixel[0]:g} by {pixel[1]:g} per pixel")
-            holes = meta.get("nodata_pixels") or 0
             found = meta.get("crs") or {}
             reprojected = meta.get("reprojected") or {}
             return {"kind": "elevation-metres", "field": field, "rgb": None,
@@ -624,8 +680,8 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                     "units": ("metres, from a georeferenced GeoTIFF spanning "
                               + span
                               + (_reprojected_words(found) if reprojected else "")
-                              + (f"; {holes:,} no-data pixels read as sea"
-                                 if holes else "")
+                              + _blank_cells(meta.get("nodata_pixels") or 0,
+                                             meta.get("filled_pixels") or 0, "pixel")
                               + ("; its coordinate system cannot be reprojected "
                                  "yet, so it is read in its own grid"
                                  if meta.get("crs_refused") else ""))}
@@ -651,6 +707,10 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
                     "shape": original_shape, "working_shape": list(values.shape),
                     "units": "metres, from the CartoVox PNG scale", "cartovox_heightmap": True}
         original_mode = str(picture.mode)
+        if extension in (".tif", ".tiff"):
+            measured = _tiff_metres(picture)
+            if measured is not None:
+                return measured
         if original_mode in {"I", "I;16", "I;16B", "I;16L", "F"}:
             transparent = picture.info.get("transparency")
             if isinstance(transparent, int):
@@ -668,6 +728,7 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
             if not finite.size:
                 raise ValueError("A heightmap must contain finite values")
             lo, hi = np.percentile(finite, [0.1, 99.9])
+            values = np.where(np.isfinite(values), values, lo)
             luminance = np.clip(
                 (values - lo) / max(float(hi - lo), 1e-12), 0.0, 1.0)
             luminance[~alpha] = 0.0
@@ -2638,6 +2699,17 @@ def height_evidence(cleaned: Mapping[str, Any], land: np.ndarray,
     return side_evidence(field, land, precise=cleaned.get("source_precision") == "high-bit-depth grayscale")
 
 
+def level_sea(cleaned: Mapping[str, Any], land: np.ndarray, kind: str) -> bool:
+    """Whether a file of heights in metres holds no depths: its sea is one
+    level, so generation shapes a floor (terrain_import.measured_sea_floor)."""
+    field, sea = cleaned.get("field"), ~np.asarray(land, dtype=bool)
+    if kind != "elevation-metres" or cleaned.get("rebuild_snapshot") \
+            or field is None or np.shape(field) != sea.shape or not sea.any():
+        return False
+    from .terrain_import import one_level_sea
+    return one_level_sea(field, sea)
+
+
 def inspect(data: bytes, filename: str = "",
             operations: Sequence[Mapping[str, Any]] = (),
             *, kind: str = "", sea_level: Optional[float] = None,
@@ -2818,6 +2890,7 @@ def inspect(data: bytes, filename: str = "",
     evidence_land = sheet_land if guided["reports"].get("height") else trace_land
     result["height_evidence"] = height_evidence(guided["cleaned"], evidence_land,
                                                 guided["kind"])
+    result["level_sea"] = level_sea(guided["cleaned"], evidence_land, guided["kind"])
     result["interview"] = build_interview(
         guided["kind"], reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
@@ -2930,7 +3003,7 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             (f"Reprojected from {crs.get('label')} to longitude/latitude"
              if crs.get("reprojected") else
              f"Longitude and latitude from {crs.get('label')}, moved onto WGS 84")
-            + (", resampled bilinearly onto a regular grid; no-data stays no-data"
+            + (", resampled bilinearly onto a regular grid; no-data is not blended into the heights"
                + (f", and {outside:,} pixels past the source's edges are read as sea"
                   if outside else "")
                if grid else " before its outlines were read")
@@ -3019,6 +3092,10 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             "Your heights in metres, interpolated to the simulation grid. "
             "Where an interpolated height disagrees with the confirmed coastline, "
             "it is set to 1 m on land or -1 m in water; consistent heights are kept.")))
+        if result.get("level_sea") and (result.get("outcome") or {}).get("ground") != "as_supplied":
+            transformed.append(row("Sea floor", (
+                "The file holds one level under the sea and no depths, so CartoVox shapes "
+                "shelves, basins and trenches of its own there. The land keeps your metres.")))
     elif kind in ("heightfield", "hypsometric-map"):
         source = "tones" if kind == "heightfield" else "colours"
         evidence = result.get("height_evidence") or {}
@@ -4402,6 +4479,7 @@ def prepare_generation(data: bytes, filename: str = "",
                               if complete_world else {"enabled": False}),
                 "plan": rebuild_plan(resolved),
                 "height_evidence": evidence,
+                "level_sea": level_sea(output_cleaned, land, output_kind),
                 "height_answers": interview.get("settings") or {},
                 "source": {"filename": str(filename or ""), "shape": source["shape"],
                            "frame": source.get("frame"),

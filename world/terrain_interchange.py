@@ -327,6 +327,77 @@ def geotiff_reference(image):
     return None
 
 
+#: How far below the datum a cell the file leaves blank lies, at least.
+MISSING_SEA_M = -100.0
+#: Heights spanning less than this are not metres (a 0-1 or 0-10 grid), and
+#: the blank sea goes a tenth of their span under them instead.
+MISSING_METRES_SPAN = 20.0
+#: A blank patch wholly inside the sheet whose rim is nowhere lower than this
+#: is a gap in the survey, not a sea.
+GAP_RIM_M = 5.0
+
+
+def _survey_gaps(field, missing):
+    """The blank cells that are holes in high ground rather than sea: radar
+    surveys leave them on steep slopes, and a sea there would sit on a
+    mountainside."""
+    import cv2
+    count, labels, stats, _centres = cv2.connectedComponentsWithStats(
+        missing.astype(np.uint8), connectivity=8)
+    height, width = missing.shape
+    left, top = stats[:, cv2.CC_STAT_LEFT], stats[:, cv2.CC_STAT_TOP]
+    inside = ((left > 0) & (top > 0)
+              & (left + stats[:, cv2.CC_STAT_WIDTH] < width)
+              & (top + stats[:, cv2.CC_STAT_HEIGHT] < height))
+    inside[0] = False
+    if not inside.any():
+        return np.zeros_like(missing)
+    rim = np.full(count, np.inf)
+    for blank, beside in ((np.s_[1:, :], np.s_[:-1, :]), (np.s_[:-1, :], np.s_[1:, :]),
+                          (np.s_[:, 1:], np.s_[:, :-1]), (np.s_[:, :-1], np.s_[:, 1:])):
+        edge = missing[blank] & ~missing[beside]
+        np.minimum.at(rim, labels[blank][edge], field[beside][edge])
+    return (inside & np.isfinite(rim) & (rim > GAP_RIM_M))[labels]
+
+
+def _filled(field, known):
+    """`field` with its unknown cells filled smoothly from the known ones,
+    coarse to fine."""
+    import cv2
+    if known.all() or min(field.shape) < 2:
+        return np.where(known, field, field[known].mean() if known.any() else 0.0)
+    half = (max(1, field.shape[1] // 2), max(1, field.shape[0] // 2))
+    weight = cv2.resize(known.astype(np.float64), half, interpolation=cv2.INTER_AREA)
+    total = cv2.resize(np.where(known, field, 0.0), half, interpolation=cv2.INTER_AREA)
+    seen = weight > 0
+    coarse = _filled(np.divide(total, weight, out=np.zeros_like(total), where=seen), seen)
+    return np.where(known, field, cv2.resize(coarse, field.shape[::-1],
+                                            interpolation=cv2.INTER_LINEAR))
+
+
+def sea_where_missing(field, missing):
+    """``(grid, filled)``: the grid with its blank cells under water, and how
+    many were gaps in high ground filled from the heights around them.
+
+    An elevation file cut to a coast marks the sea as missing. Given the
+    lowest height the file does hold, that sea stood a few metres above the
+    datum and the whole sheet read as land.
+    """
+    known = ~missing & np.isfinite(field)
+    if not known.any() or not missing.any():
+        return np.where(missing, 0.0, field), 0
+    lowest, highest = float(field[known].min()), float(field[known].max())
+    span = highest - lowest
+    floor = (min(lowest, MISSING_SEA_M) if span >= MISSING_METRES_SPAN
+             else min(lowest, 0.0) - (0.1 * span or 1.0))
+    gaps = _survey_gaps(field, missing)
+    filled = int(gaps.sum())
+    grid = np.where(missing, floor, field)
+    if filled:
+        grid[gaps] = _filled(np.where(known, field, 0.0), known)[gaps]
+    return grid, filled
+
+
 def geotiff_field(image):
     """A georeferenced single-band raster as elevation in its own units.
 
@@ -374,15 +445,14 @@ def geotiff_field(image):
         refused = str(exc.about('That GeoTIFF'))
     if found is not None and found.reprojects and reference:
         return _projected_geotiff(field, tags, reference, nodata, found)
-    holes = 0
+    holes = filled = 0
     if nodata is not None:
         mask = np.isclose(field, nodata)
         holes = int(mask.sum())
         if holes:
             # Sea, not a trench. The rest of the pipeline solves a water line
             # anyway; what matters is that the sentinel stops being a depth.
-            kept = field[~mask]
-            field = np.where(mask, float(kept.min()) if kept.size else 0.0, field)
+            field, filled = sea_where_missing(field, mask)
     if not np.isfinite(field).all():
         finite = field[np.isfinite(field)]
         field = np.nan_to_num(field, nan=float(finite.min()) if finite.size else 0.0,
@@ -396,6 +466,7 @@ def geotiff_field(image):
         'origin': reference.get('origin'),
         'nodata': nodata,
         'nodata_pixels': holes,
+        **({'filled_pixels': filled} if filled else {}),
         'size': [width, height],
         # A raster whose whole extent fits inside the globe's own degrees is
         # in a geographic CRS; one spanning millions is projected, and its
@@ -446,7 +517,7 @@ def _projected_geotiff(field, tags, reference, nodata, found):
     Each output pixel is projected forward into the source and sampled
     bilinearly; no-data stays no-data, and so does ground outside the
     source's footprint (the corners a rotated tile leaves). Both are then
-    read as sea, as no-data always has been. The meta reads exactly as an
+    read as sea, but for the gaps in high ground. The meta reads exactly as an
     EPSG:4326 GeoTIFF's would, plus where it came from.
     """
     from . import crs as crs_module
@@ -458,10 +529,9 @@ def _projected_geotiff(field, tags, reference, nodata, found):
     grid, (west, south, east, north), (dlon, dlat), outside = \
         crs_module.reproject_raster(field, valid, _geotiff_affine(tags, reference), found)
     missing = ~np.isfinite(grid)
-    holes = int(missing.sum())
+    holes, filled = int(missing.sum()), 0
     if holes:
-        kept = grid[~missing]
-        grid = np.where(missing, float(kept.min()) if kept.size else 0.0, grid)
+        grid, filled = sea_where_missing(grid, missing)
     height, width = grid.shape
     pixel = [dlon, dlat]
     meta = {
@@ -470,6 +540,7 @@ def _projected_geotiff(field, tags, reference, nodata, found):
         'origin': [west, north],
         'nodata': nodata,
         'nodata_pixels': holes,
+        **({'filled_pixels': filled} if filled else {}),
         'size': [width, height],
         'degrees': bool(width * pixel[0] <= 361.0 and height * pixel[1] <= 181.0),
         'crs': found.summary(),

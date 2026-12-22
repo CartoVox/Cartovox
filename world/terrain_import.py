@@ -460,6 +460,48 @@ def side_sources(cfg, field: np.ndarray, land: np.ndarray,
     return out
 
 
+#: A measured grid's sea is one level when this share of it, away from the
+#: shore, lies within a metre of its middle.
+LEVEL_SEA_SHARE = 0.98
+
+
+def one_level_sea(elevation: np.ndarray, sea: np.ndarray) -> bool:
+    """Whether a measured grid holds one height under the whole sea."""
+    interior = sea & (coast_distance_cells(sea, 3) > 2)
+    depths = np.asarray(elevation, dtype=np.float64)[interior if interior.sum() >= 64 else sea]
+    return bool(depths.size and np.mean(np.abs(depths - np.median(depths)) <= 1.0) >= LEVEL_SEA_SHARE)
+
+
+def measured_sea_floor(cfg, grid, elevation: np.ndarray, land: np.ndarray,
+                       reference_elevation, within: np.ndarray | None = None
+                       ) -> tuple[np.ndarray, dict[str, Any]] | None:
+    """The sea floor of a height file that has none, or None to keep its own.
+
+    Most elevation files stop at the coast: the sea is zero, or left blank.
+    Taken at its word that is an ocean one metre deep the whole way round the
+    planet. A picture whose sea is one flat tone is given a generated floor
+    (:func:`side_sources`), and so is this; the land keeps every metre.
+    """
+    choice = str(getattr(cfg, "terrain_sea_floor", "auto") or "auto")
+    sea = ~np.asarray(land, dtype=bool)
+    if within is not None:
+        sea &= np.asarray(within, dtype=bool)
+    if choice == "picture" or not sea.any():
+        return None
+    level = one_level_sea(elevation, sea)
+    if choice != "generated" and not level:
+        return None
+    from .hypsometry import elevation_from_tone
+    tone, _placement = borrowed_tone(cfg, grid, land, reference_elevation)
+    floor, _calibration = elevation_from_tone(
+        tone, land, summit_m=float(cfg.terrain_land_max_m),
+        trench_m=float(cfg.terrain_ocean_depth_m), gamma=float(cfg.terrain_height_gamma),
+        within=within, correction="always")
+    return np.where(sea, np.minimum(floor, -1.0), elevation).astype(np.float32), {
+        "source": "generated", "one_level_in_file": level,
+        "note": "the file holds no depths, so CartoVox shaped the sea floor"}
+
+
 #: Ground raised where an author's land lies over the generated world's sea:
 #: how high it rises inland and over what distance from the author's coast,
 #: the relief laid over that rise (rolling ground and a finer grain of ridges
@@ -772,6 +814,10 @@ def import_heightfield(cfg, grid, reference_elevation=None,
                     conflicting_land_height_m="retained", conflicting_water_height_m="retained")
             if source_level and not snapshot:
                 mapping["coastline"]["moved_with_source_sea_level_cells"] = moved_cells
+        if not snapshot and not as_supplied and reference_elevation is not None:
+            floor = measured_sea_floor(cfg, grid, elevation, land, reference_elevation, coverage)
+            if floor is not None:
+                elevation, mapping["sea_floor"] = floor
     else:
         try:
             with Image.open(source) as image:

@@ -164,7 +164,9 @@ NODATA_value -9999
 """, "terrain.asc")
         self.assertEqual(source["shape"], [2, 3])
         self.assertTrue(np.isfinite(source["field"]).all())
-        self.assertEqual(float(source["field"].min()), 1.0)
+        # A cell the file leaves blank is sea, under everything it does hold.
+        self.assertLess(float(source["field"][0, 0]), 0.0)
+        self.assertEqual(source["field"].reshape(-1)[1:].tolist(), [1, 2, 3, 4, 5])
 
     def test_sixteen_bit_heightmaps_keep_high_precision_before_normalising(self):
         values = np.linspace(0, 65535, 800, dtype=np.uint16).reshape(20, 40)
