@@ -232,6 +232,8 @@
         travel_profile: meta.travel_profile || 'balanced', travel_party_size: meta.travel_party_size ?? 4,
         travel_season: meta.travel_season || '',
         history_branch: meta.history_branch || 'canon',
+        // The way drawn in Travel for this scene's journey.
+        ...(meta.journey_drawn ? { journey_drawn: meta.journey_drawn } : {}),
         // The author's colour label and custom fields (manuscript-planning.js).
         colour: meta.colour || '', fields: meta.fields && typeof meta.fields === 'object' ? meta.fields : {},
         ...(meta.chronicle_event_id ? {chronicle_event_id: meta.chronicle_event_id,

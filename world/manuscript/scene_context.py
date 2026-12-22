@@ -263,6 +263,7 @@ def _travel(world: gz._World, here: dict, there: dict, mode: str = '', day=None,
     from .journeys import RouteReader
     measured = RouteReader(world.dir, world).read(there, here, mode, day, **settings)
     solved = measured.get('result') or {}
+    drawn = settings.get('drawn')
     estimates = ([{'mode': solved['mode'], 'label': solved['mode_label'], 'days': solved['travel_days']}]
                  if solved else [])
     return {
@@ -272,6 +273,9 @@ def _travel(world: gz._World, here: dict, there: dict, mode: str = '', day=None,
         "bearing": gz._bearing(there["lat"], there["lon"], here["lat"], here["lon"]),
         "estimates": estimates,
         "status": measured['status'], "reason": measured.get('reason', ''),
+        # The author's own line, and what it crosses that the party cannot.
+        **({"drawn": {"points": drawn, "crossings": (solved.get('drawn') or {}).get('crossings') or []}}
+           if drawn else {}),
         "route": measured.get('params'), "grid_note": solved.get('grid_note'), "history": solved.get('history'),
         # A journey into a later year: each year's leg, on its own roads
         # and borders (world/travel.solve_travel_route ``year_legs``).
@@ -298,6 +302,7 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
     settings = journey_settings({'travel_profile': profile, 'travel_party_size': party_size,
                                  'travel_season': season}, strict=True)
     journey_note = ''
+    drawn = None
     if book and chapter and scene:
         from .journeys import book_predecessor
         from .scenes import normalise_scene
@@ -316,6 +321,8 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         settings = journey_settings(current)
         day, hour = current.get('day'), current.get('hour')
         from_location = current.get('journey_from_id') or (before or {}).get('location_id')
+        from .scenes import drawn_way
+        drawn = drawn_way(current, from_location, entry_id)
         from_day, from_year, from_hour = ((before or {}).get(key) for key in ('day', 'year', 'hour'))
         if current.get('chronology') in ('flashback', 'parallel'):
             from_location = None
@@ -507,13 +514,13 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         there = by_id.get(str(from_location).strip())
         if there is None:
             there = next((row for row in historical.entries() if row['id'] == from_location), None)
-        if there and there["id"] != entry["id"]:
+        if there and (there["id"] != entry["id"] or drawn):
             from .journeys import year_turns
             travel = _travel(world, entry, there, mode or '', from_day if from_day not in (None, '') else day_number,
                              year=from_year if from_year not in (None, '') else year,
                              history_branch=history_branch or 'canon',
                              year_turns=year_turns(from_day, from_year, year, year_days),
-                             **settings)
+                             drawn=drawn, **settings)
             if travel:
                 if day_number is not None and from_day not in (None, ""):
                     try:
@@ -532,6 +539,7 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
                 out["travel"] = travel
                 legs = ", ".join(f"{row['days']} days {row['label'].lower()}" for row in travel["estimates"][:3])
                 if travel['status'] == 'available':
-                    prose.append(f"From {there['name']} the route is {travel['distance_km']} km to the {travel['bearing']}: {legs}.")
+                    prose.append(f"From {there['name']} the way is {travel['distance_km']} km: {legs}." if drawn else
+                                 f"From {there['name']} the route is {travel['distance_km']} km to the {travel['bearing']}: {legs}.")
     out['journey_note'] = journey_note
     return out

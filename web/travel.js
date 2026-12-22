@@ -1380,10 +1380,11 @@
         itinerary.disabled = !ready;
       }
       if (el.saveCampaign) el.saveCampaign.disabled = !ready;
-      // A scene is set at a place, and a drawn line ends where it was drawn to.
+      // A scene is set at a place: a drawn line's are the ones nearest its ends.
       if (el.writeScene) {
-        el.writeScene.disabled = !ready || Boolean(result?.drawn);
-        el.writeScene.hidden = Boolean(result?.drawn);
+        const placeless = Boolean(result?.drawn && !result.end?.nearest);
+        el.writeScene.disabled = !ready || placeless;
+        el.writeScene.hidden = placeless;
       }
       [el.downloadCsv, el.downloadGpx].forEach(control => {
         if (control) control.disabled = !ready || !result?.journal?.length;
@@ -2291,9 +2292,23 @@
     const SCENE_MODES = Object.freeze({ foot: 'foot', horse: 'horse', cart: 'wagon', ship: 'ship' });
     function writeRegionScene(result) {
       if (!result?.end) return;
-      context.writeScene?.({ id: result.end.id, gazetteerId: `regionplaces:${result.end.id}`, name: result.end.name },
-        { from: `regionplaces:${result.start.id}`, mode: SCENE_MODES[result.mode] || '', profile: result.profile,
-          party_size: result.party_size, season: result.season, year: null, history_branch: 'canon' });
+      const { start, end, line } = sceneEnds(result);
+      context.writeScene?.({ id: end.id, gazetteerId: `regionplaces:${end.id}`, name: end.name },
+        { from: `regionplaces:${start.id}`, mode: SCENE_MODES[result.mode] || '', profile: result.profile,
+          party_size: result.party_size, season: result.season, year: null, history_branch: 'canon', ...line });
+    }
+
+    /* The two places a journey's scene lies between. A drawn line's are the
+       ones nearest its ends; the scene keeps the line and says how far off
+       they are. */
+    function sceneEnds(result) {
+      if (!result.drawn) return { start: result.start, end: result.end, line: {} };
+      const start = result.start.nearest, end = result.end.nearest;
+      const away = row => displayUnit('distance-km', row.km, row.km < 100 ? 1 : 0);
+      const note = [t('The scene’s journey follows the route you drew.')];
+      if (!start.at) note.push(t('It starts {distance} from {place}, the nearest place.', { distance: away(start), place: start.name }));
+      if (!end.at) note.push(t('It ends {distance} from {place}, the nearest place, so the scene is set there.', { distance: away(end), place: end.name }));
+      return { start, end, line: { drawn: result.drawn.points, note: note.join(' ') } };
     }
 
     /* Hours of travel as a reader says them: minutes under an hour. */
@@ -2893,10 +2908,13 @@
           if (!syncResultState()) return;
           const result = state.travelResult;
           if (result?.scope === 'region') { writeRegionScene(result); return; }
-          if (result?.end) context.writeScene?.({id:result.end.id, gazetteerId:`cities:${result.end.id}`, name:result.end.name},
-                                               {from:result.start.id, mode:result.mode, profile:result.profile,
-                                                party_size:result.party_size, season:result.season,
-                                                year:result.year, history_branch:result.history_branch || 'canon'});
+          if (result?.end) {
+            const { start, end, line } = sceneEnds(result);
+            context.writeScene?.({id:end.id, gazetteerId:`cities:${end.id}`, name:end.name},
+                                 {from:start.id, mode:result.mode, profile:result.profile,
+                                  party_size:result.party_size, season:result.season,
+                                  year:result.year, history_branch:result.history_branch || 'canon', ...line});
+          }
           return;
         }
         if (event.target.closest('[data-travel-journal-csv]')) { if (syncResultState()) downloadJourney('csv'); return; }

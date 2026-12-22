@@ -72,6 +72,7 @@
           // Checks' "Show the route": the Travel tool solves the journey between
           // two scenes' settlements. Its places are asked for before the tab opens,
           // so the tab's own catalog load already lists them.
+          assumedLines: result => services.travelDomain.assumedLines(result),
           showRoute: route => {
             state.travelInclude = [route?.from, route?.to];
             actions.switchTab('travel');

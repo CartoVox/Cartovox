@@ -212,6 +212,15 @@ def test_a_regions_route_drawn_by_hand_takes_about_the_same_time(region_world): 
     assert (drawn["start"]["id"], drawn["end"]["id"]) == (a["id"], b["id"])
     assert len(drawn["route"]["fractions"]) == len(drawn["route"]["coordinates"])
     json.dumps(drawn)
+    assert drawn["start"]["nearest"]["id"] == a["id"] and drawn["end"]["nearest"]["at"]
+
+    # A scene between the two places is measured along the same line.
+    from world.manuscript.journeys import RouteReader
+    ends = [{"kind": "regionplaces", "id": f"regionplaces:{row['id']}", "name": row["name"]} for row in (a, b)]
+    points = drawn["drawn"]["points"]
+    read = RouteReader(str(world), None).read(*ends, "foot", drawn=points, season="annual")
+    assert read["result"]["distance_km"] == drawn["distance_km"] and read["params"]["drawn"] == points
+    assert read["params"]["scope"] == "region"
 
 
 def _flat_region(monkeypatch):

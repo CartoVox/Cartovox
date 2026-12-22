@@ -143,3 +143,48 @@ def test_failed_new_book_publication_leaves_no_empty_destination(world, monkeypa
         update_manuscript(str(world), command(world, book='New book',chapter='Arrival',new_book=True,new_chapter=True))
     assert not target.exists()
     assert [row['id'] for row in list_manuscript(str(world))['books']] == ['Journey']
+
+
+@pytest.mark.parametrize('loop', [False, True])
+def test_a_scene_keeps_the_line_drawn_for_its_journey(world, loop):
+    from world.manuscript.links import continuity_report
+    from world.manuscript.scene_context import scene_context
+    from world.travel import solve_travel_route
+    from world.travel_inputs import travel_places
+    origin = 'C1' if loop else 's1'
+    at = {row['id']: [row['lon'], row['lat']] for row in travel_places(str(world))['places']}
+    (west, south), end = at[origin], at['C1']
+    points = [at[origin], [(west + end[0]) / 2 + 3, (south + end[1]) / 2 + 4], end]
+    line = {'points': points, 'from': f'cities:{origin}', 'to': 'cities:C1'}
+    details = {'pov': 'Mara', 'day': 150, 'travel_mode': 'foot', 'travel_season': 'midsummer',
+               'journey_from_id': f'cities:{origin}', 'journey_drawn': line}
+    update_manuscript(str(world), command(world, details=details))
+    scene = read_chapter(str(world), 'Journey', 'One')['scenes'][1]
+    assert scene['journey_drawn']['points'] == [pytest.approx(point, abs=1e-6) for point in points]
+
+    solved = solve_travel_route(str(world), '', '', 'foot', season='midsummer', drawn=points)
+    assert solved['end']['nearest'] == {'id': 'C1', 'name': solved['end']['name'], 'km': 0.0, 'at': True}
+
+    def card():
+        return scene_context(str(world), 'cities:C1', day=150, book='Journey', chapter='One', scene='s1')
+    travel = card()['travel']
+    assert travel['distance_km'] == solved['distance_km']
+    assert travel['estimates'][0]['days'] == solved['travel_days']
+    assert travel['route']['drawn'] == scene['journey_drawn']['points']
+    assert travel['drawn']['crossings'] == solved['drawn']['crossings']
+    measured = [row for row in continuity_report(str(world), 'Journey')['chapters'][0]['journeys'] if row['scene'] == 's1']
+    assert measured[0]['distance_km'] == solved['distance_km']
+
+    # Saving another field keeps the line; leaving from elsewhere does without it.
+    for change in ({'title': 'Renamed'}, {'journey_from_id': 'cities:s1' if loop else ''}):
+        update_manuscript(str(world), {'action': 'set_scene', 'book': 'Journey', 'chapter': 'One', 'scene': 's1', 'details': change})
+        assert read_chapter(str(world), 'Journey', 'One')['scenes'][1]['journey_drawn']['points']
+        assert ('drawn' in (card()['travel'] or {})) == ('title' in change)
+
+
+def test_a_line_that_cannot_be_read_starts_no_scene(world):
+    before = files(world)
+    for line in ({'points': [[0, 0]], 'from': 'cities:s1', 'to': 'cities:C1'}, {'points': [[0, 0], [5, 5]]}, 'north'):
+        with pytest.raises(ManuscriptError):
+            update_manuscript(str(world), command(world, details={'journey_drawn': line}))
+    assert files(world) == before

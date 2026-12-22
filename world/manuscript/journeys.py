@@ -10,7 +10,7 @@ from world.travel_settings import MODES
 from world.travel import RoutingContext, solve_travel_route
 from .check_coverage import error_message
 from .continuity_checks import finding, route_between
-from .scenes import journey_settings
+from .scenes import drawn_way, journey_settings
 from ..freshness import input_stamp
 from ..read_cache import ReadCache
 
@@ -142,12 +142,15 @@ class RouteReader:
         return {'summer': 'midsummer', 'winter': 'midwinter'}.get(season, season) or 'annual'
 
     def read(self, a, b, mode, day=None, *, profile='balanced', party_size=4, season='', year=None, history_branch='canon',
-             year_turns=None):
+             year_turns=None, drawn=None):
+        """The journey from ``a`` to ``b``; along ``drawn``, the author's own
+        line between them, in place of a found route."""
         if not mode:
             return {'status': 'needs_mode', 'reason': 'Choose a travel mode to measure this journey.'}
         if a.get('kind') == 'regionplaces' and b.get('kind') == 'regionplaces':
-            return self.read_region(a, b, mode, day, profile=profile, party_size=party_size, season=season)
-        params = route_between(a, b, mode)
+            return self.read_region(a, b, mode, day, profile=profile, party_size=party_size, season=season,
+                                    drawn=drawn)
+        params = route_between(a, b, mode, drawn=drawn)
         if params is None:
             return {'status': 'unavailable', 'reason': 'Travel currently routes between settlements; these places are not both route endpoints.'}
         settings = journey_settings({'travel_profile': profile, 'travel_party_size': party_size,
@@ -170,13 +173,13 @@ class RouteReader:
         elif branch != 'canon':
             params['history_branch'] = branch
         key = tuple(params.get(key) for key in ('from', 'to', 'mode', 'season', 'profile', 'party_size', 'year', 'history_branch'))
-        key += (tuple(tuple(turn) for turn in params.get('year_turns') or ()),)
+        key += (tuple(tuple(turn) for turn in params.get('year_turns') or ()), tuple(map(tuple, drawn or ())))
 
         def solve():
             try:
                 result = solve_travel_route(self.world_dir, params['from'], params['to'], mode=mode,
                     season=params['season'], profile=params['profile'], party_size=params['party_size'],
-                    brief=True, context=self.context, **({'year': historical_year, 'history_branch': branch,
+                    brief=True, context=self.context, drawn=drawn, **({'year': historical_year, 'history_branch': branch,
                         'year_turns': params.get('year_turns')} if historical_year is not None else
                        {'history_branch': branch} if branch != 'canon' else {}))
                 return {'status': 'available', 'params': params, 'result': result}
@@ -187,7 +190,7 @@ class RouteReader:
         return self._solved(key, solve)
 
 
-    def read_region(self, a, b, mode, day=None, *, profile='balanced', party_size=4, season=''):
+    def read_region(self, a, b, mode, day=None, *, profile='balanced', party_size=4, season='', drawn=None):
         """A journey between two of a region world's places, on its own
         ground and roads (world/region_travel.py), by the region's nearest
         way to the scene's mode."""
@@ -203,11 +206,19 @@ class RouteReader:
         if params['season'] not in SEASONS:
             params['season'] = 'annual'
         key = ('region',) + tuple(params.get(key) for key in ('from', 'to', 'mode', 'season', 'profile', 'party_size'))
+        if drawn:
+            params['drawn'] = drawn
+            key += (tuple(map(tuple, drawn)),)
         if key not in self.cache:
             try:
-                result = solve_region(self.world_dir, params['from'], params['to'], mode=travel,
-                                      season=params['season'], profile=params['profile'],
-                                      party_size=params['party_size'])
+                if drawn:
+                    from world.region_travel_drawn import solve_drawn
+                    result = solve_drawn(self.world_dir, drawn, mode=travel, season=params['season'],
+                                         party_size=params['party_size'])
+                else:
+                    result = solve_region(self.world_dir, params['from'], params['to'], mode=travel,
+                                          season=params['season'], profile=params['profile'],
+                                          party_size=params['party_size'])
                 self.cache[key] = {'status': 'available', 'params': params, 'result': result}
             except (OSError, ValueError, KeyError) as error:
                 self.cache[key] = {'status': 'unavailable', 'params': params, 'reason': error_message(error)}
@@ -242,7 +253,8 @@ def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):
             out['results'].append({'scene': scene['id'], 'status': 'unavailable',
                                   'reason': 'The scene’s linked place no longer exists in the world.'})
             continue
-        if not target or origin == target:
+        drawn = drawn_way(scene, origin, target)
+        if not target or (origin == target and not drawn):
             continue
         if not origin:
             if not scene.get('pov'):
@@ -262,7 +274,7 @@ def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):
                                    history_branch=scene.get('history_branch', 'canon'),
                                    year_turns=year_turns(departure_day, departure_year, scene.get('year'),
                                                          year_days),
-                                   **journey_settings(scene))
+                                   drawn=drawn, **journey_settings(scene))
         # An explicit origin may have no dated departure in the manuscript.
         if origin != (before or {}).get('location_id'):
             elapsed = None
@@ -324,7 +336,7 @@ def calendar_rows(scenes, previous, entries, journeys, *, year_days, day_hours, 
             status = 'out_of_order'
         elif not origin:
             status = 'no_departure'
-        elif origin == target:
+        elif origin == target and not drawn_way(scene, origin, target):
             status = 'same_place'
         elif checked.get('status') == 'needs_mode':
             status = 'needs_mode'

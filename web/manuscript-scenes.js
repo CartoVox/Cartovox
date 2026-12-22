@@ -354,7 +354,11 @@
       const top = Math.max(0, Math.min(500 - span / 2, (y + fy) / 2 - span / 4));
       const image = `/api/worlds/${encodeURIComponent(view.worldId)}/file/01_relief.png?projection=equirectangular&caption=0`;
       const mark = span / 60;
-      const journey = from ? `<line class="ms-where-journey" x1="${fx.toFixed(1)}" y1="${fy.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke-width="${(mark / 3).toFixed(2)}" stroke-dasharray="${mark.toFixed(1)} ${(mark / 1.5).toFixed(1)}"/>
+      // The way as the author drew it, a new stroke where it crosses the map's side.
+      const drawn = (data.travel?.drawn?.points || []).map(([lon, lat]) => xy({ lon, lat }));
+      const way = drawn.length ? drawn.map(([px, py], index) => `${index && Math.abs(px - drawn[index - 1][0]) < 500 ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join('')
+        : `M${fx.toFixed(1)} ${fy.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`;
+      const journey = from ? `<path class="ms-where-journey" d="${way}" stroke-width="${(mark / 3).toFixed(2)}" stroke-dasharray="${mark.toFixed(1)} ${(mark / 1.5).toFixed(1)}"/>
         <circle class="ms-where-from" cx="${fx.toFixed(1)}" cy="${fy.toFixed(1)}" r="${(mark * 0.7).toFixed(2)}"><title>${escapeHtml(from.name)}</title></circle>` : '';
       return `<figure class="ms-where" aria-label="Where the scene is" data-i18n-attrs="aria-label">
         <svg viewBox="${left.toFixed(1)} ${top.toFixed(1)} ${span.toFixed(1)} ${(span / 2).toFixed(1)}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${escapeHtml(entry.name)}">
@@ -422,11 +426,13 @@
       }
       if (data.journey_note) parts.push(`<p class="ms-world-note">${escapeHtml(data.journey_note)}</p>`);
       if (data.travel) {
+        const drawn = data.travel.drawn;
+        const assumed = drawn ? deps.assumedLines?.({ drawn }) || [] : [];
         const legs = (data.travel.estimates || []).map(row => t('{label}: {days} days', { label: row.label, days: row.days })).join(' · ');
         // A journey into a later year, each year's leg on its own roads and borders.
         const years = (data.travel.year_legs || []).length > 1
           ? data.travel.year_legs.map(row => t('{label}: {days} days', { label: row.year, days: row.travel_days })).join(' · ') : '';
-        parts.push(`<div class="ms-world-group"><h5>${escapeHtml(t('From {place}', { place: data.travel.from.name }))}</h5>${fact(t('Distance'), t('{km} km to the {bearing}', { km: data.travel.distance_km, bearing: data.travel.bearing }))}${fact(t('Travel'), legs || data.travel.reason)}${fact(t('By year'), years)}${fact(t('Route assumptions'), data.travel.grid_note)}
+        parts.push(`<div class="ms-world-group"><h5>${escapeHtml(t('From {place}', { place: data.travel.from.name }))}</h5>${fact(t('Distance'), drawn ? `${Units.format('distance-km', data.travel.distance_km)}, ${t('drawn by hand')}` : t('{km} km to the {bearing}', { km: data.travel.distance_km, bearing: data.travel.bearing }))}${fact(t('Travel'), legs || data.travel.reason)}${fact(t('By year'), years)}${fact(t('Route assumptions'), data.travel.grid_note)}${fact(t('Assumed along your line'), assumed.join(' '))}
           ${data.travel.elapsed_days !== undefined ? fact(t('Days between scenes'), data.travel.elapsed_days) : ''}
           ${data.travel.too_far ? '<p class="ms-world-note is-error" data-i18n="Not enough days pass between the scenes for this journey.">Not enough days pass between the scenes for this journey.</p>' : ''}</div>`);
       }

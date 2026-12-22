@@ -94,7 +94,8 @@
       const branch = event?.history_branch || journey?.history_branch || 'canon';
       node('scene-start-year').value = event?.year ?? journey?.year ?? '';
       const eventNote = node('scene-start-event');
-      if (eventNote) { eventNote.hidden = !event; eventNote.textContent = event ? t('Linked Chronicle event: {title}', { title: event.title }) : ''; }
+      const said = event ? t('Linked Chronicle event: {title}', { title: event.title }) : journey?.note || '';
+      if (eventNote) { eventNote.hidden = !said; eventNote.textContent = said; }
       node('scene-start-history-branch').innerHTML = `<option value="${escape(branch)}">${escape(branch)}</option>`;
       node('scene-start-modal').classList.remove('hidden');
       await readReview();
@@ -119,8 +120,11 @@
           details.chronicle_event_branch = pending.event.history_branch;
         }
         // A planet journey leaves a settlement; a region journey names its region place.
-        if (pending.journey?.from && details.travel_mode) details.journey_from_id = /^regionplaces:/.test(String(pending.journey.from))
+        // A drawn line is kept even with no mode chosen, to be measured once there is one.
+        const line = pending.journey?.drawn;
+        if (pending.journey?.from && (details.travel_mode || line)) details.journey_from_id = /^regionplaces:/.test(String(pending.journey.from))
           ? String(pending.journey.from) : `cities:${String(pending.journey.from).replace(/^cities:/,'')}`;
+        if (line) details.journey_drawn = {points:line, from:details.journey_from_id, to:review.place.id};
         status(t('Saving both manuscript panes before the handoff…'));
         if (!created) created = await manuscript.startLinkedScene({place_id:review.place.id,
           place_fingerprint:review.place_fingerprint,
