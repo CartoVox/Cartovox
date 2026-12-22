@@ -180,6 +180,8 @@ function plannedOrder(grid,nucleus,bearing,reachable){
 
 /** About how many people the hamlet a town began as held. */
 export const HAMLET_PEOPLE=300;
+/** The most people a first era holds and is still called a market town. */
+export const MARKET_TOWN_PEOPLE=30000;
 
 /**
  * The stages a town grew through: finer than its eras, each a part of one. The first era
@@ -198,7 +200,10 @@ export function growthStages(eras,population){
    const people=Math.max(1,era.share*population);
    const part=Math.max(.05,Math.min(.5,HAMLET_PEOPLE/people));
    out.push({id:`${era.id}-hamlet`,name:'Hamlet',era:0,part});
-   if(eras.length>1||part<.5)out.push({id:era.id,name:era.name==='Old town'?'Market town':era.name,era:0,part:1-part});
+   // An old town of more than a town's people was never a market town all its time: a city
+   // of one era is a city, and a large first era of several keeps its own name.
+   const name=era.name!=='Old town'?era.name:people<=MARKET_TOWN_PEOPLE?'Market town':eras.length>1?era.name:'City';
+   if(eras.length>1||part<.5)out.push({id:era.id,name,era:0,part:1-part});
    return;
   }
   if(k===eras.length-1&&k>lastWalled&&population>20000){
