@@ -281,3 +281,14 @@ def test_a_saved_place_can_be_named_in_another_of_the_worlds_tongues(tmp_path):
     assert suggest(world, "cities:C1", "stone", tongue="tongue:hill-speech")["language"] == "tongue:hill-speech"
     with pytest.raises(ValueError, match="available language"):
         generated_suggestions(world, "cities:C1", tongue="missing")
+
+
+def test_a_root_that_means_the_whole_phrase_is_offered_first(tmp_path):
+    """"river crossing" with Morra ‘river crossing’ in the Lexicon gave only
+    Nahramorra, "river + river crossing"."""
+    from world import lexicon
+    world = _world(tmp_path, [_record("cities:C1", "Varghavn", "vahlen")])
+    lexicon.edit(world, {"action": "add", "family": "vahlen", "form": "morra",
+                         "meaning": "river crossing", "role": "stem"})
+    first = suggest(world, "cities:C1", "river crossing")["candidates"][0]
+    assert first["name"] == "Morra" and first["meaning"] == "river crossing"

@@ -380,6 +380,12 @@ def suggest(world_dir: str, entity_id: str, meaning: str,
                 if len(heads) >= 6:
                     break
         runs: List[Tuple[int, List[Dict[str, Any]]]] = []
+        # A root that means the whole of it ("river crossing") says it alone.
+        whole = [_singular(word) for word in words]
+        if len(whole) > 1:
+            runs.extend((-10 + index, [{**root, "word": " ".join(words), "match": "exact", "sense": text}])
+                        for index, (root, text) in enumerate(
+                            (root, text) for root in roots for text, sense in root["senses"] if sense == whole))
         options = [matches[:3] for _, matches in read]
         for combo in itertools.product(*options):
             combo = list(combo)

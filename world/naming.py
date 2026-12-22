@@ -439,6 +439,8 @@ def choose_names(world_dir: str, selections: Iterable[Dict[str, Any]],
             entry["respelled_generated"] = True
         else:
             entry.pop("respelled_generated", None)
+        if selected != previous:
+            entry.pop("language", None)
         _record_meaning(world_dir, entity_id, entry, previous, selection.get("meaning"))
         _record_replaced(entry, current.get(entity_id))
         _record_since(entry, previous, KEEP_SINCE)
@@ -687,6 +689,7 @@ def build_name_registry(named: Dict[str, Any], seed: int,
     choices = choices or {"entities": {}, "banned": []}
     etymologies = named.get("etymology") or {}
     records: List[Dict[str, Any]] = []
+    renames: List[bool] = []
     all_primary: List[str] = []
     taken = _Taken()
     for bucket in NAME_BUCKETS:
@@ -722,7 +725,9 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                 "meaning_source": meaning_source,
                 **({"meaning_scope": "invented"} if etymology.get("meaning_scope") == "invented" else {}),
                 "generated_gloss": root_gloss,
-                "pronunciation": etymology.get("pronunciation") or etymology.get("ipa"),
+                # The sound is the generated word's: a chosen name is not said so.
+                "pronunciation": None if etymology.get("renamed")
+                else etymology.get("pronunciation") or etymology.get("ipa"),
                 "phonetic_key": phonetic_key(canonical),
                 "alternatives": [],
                 "conflicts": [],
@@ -759,6 +764,7 @@ def build_name_registry(named: Dict[str, Any], seed: int,
             record["alternatives"] = (draw(None) if memo is None
                                       else memo.draw(entity_id, memo_key, taken, draw))
             records.append(record)
+            renames.append(bool(etymology.get("renamed")))
             all_primary.append(canonical)
 
     if memo is not None:
@@ -768,8 +774,11 @@ def build_name_registry(named: Dict[str, Any], seed: int,
     # and "The Sea of Y" do not confuse a reader; X and Y might.
     # A people has no stem: "The Dainuese" and "The Daiwakoa" share their
     # article, not their first five letters.
-    words = [record.get("stem") or re.sub(r"^the\s+", "", record["canonical"], flags=re.I)
-             for record in records]
+    # A renamed place's stem is of the name it had, and nothing on the map is
+    # called that any more.
+    words = [(record.get("stem") if not renamed else None)
+             or re.sub(r"^the\s+", "", record["canonical"], flags=re.I)
+             for record, renamed in zip(records, renames)]
     screen = _SimilarityScreen(words)
     openings: Dict[str, List[int]] = {}
     for index, word in enumerate(words):
@@ -1135,7 +1144,7 @@ def apply_name_choices(named: Dict[str, Any], choices: Dict[str, Any]) -> Dict[s
 
 def choose_name(world_dir: str, entity_id: str, selected: str,
                 locked: bool = True, meaning: Optional[str] = None,
-                since_year: Any = None) -> Dict[str, Any]:
+                since_year: Any = None, language: Optional[str] = None) -> Dict[str, Any]:
     """Lock a name, with what it means and since when it has been used.
 
     ``meaning`` is the author's own (an empty string says "no meaning
@@ -1147,7 +1156,10 @@ def choose_name(world_dir: str, entity_id: str, selected: str,
     ``since_year`` is the in-world year the place took this name, dated the
     way a Chronicle event's ``renames`` are, so a book's later-name check
     reads it (world/manuscript/links.py). None leaves the date as it is
-    (and a new name drops the old name's date); :data:`NO_SINCE` clears it."""
+    (and a new name drops the old name's date); :data:`NO_SINCE` clears it.
+
+    ``language`` is the tongue it was built in when that is not the place's
+    own; the same name saved again keeps it, and any other name drops it."""
     selected = str(selected or "").strip()
     if not selected:
         raise ValueError("A chosen name cannot be empty")
@@ -1157,6 +1169,10 @@ def choose_name(world_dir: str, entity_id: str, selected: str,
     replaced = _current_names(world_dir).get(entity_id)
     entry.update({"selected": selected, "locked": bool(locked)})
     entry.pop("respelled_generated", None)
+    if language:
+        entry["language"] = str(language)
+    elif selected != previous:
+        entry.pop("language", None)
     _record_meaning(world_dir, entity_id, entry, previous, meaning)
     _record_replaced(entry, replaced)
     _record_since(entry, previous, KEEP_SINCE if since_year is None else since_year)
@@ -1387,7 +1403,7 @@ def apply_name_meanings(names: Dict[str, Any], choices: Optional[Dict[str, Any]]
                 entity_id = f"{bucket}:{key}"
             generated = follow_root_meanings(
                 record, record.get("generated_gloss", record.get("gloss")),
-                (root_meanings or {}).get(str(record.get("lang") or "")))
+                (root_meanings or {}).get(str(record.get("generated_lang") or record.get("lang") or "")))
             choice = entities.get(entity_id)
             meaning, source = effective_meaning(choice, record, current, generated)
             # The roots and the sound describe the generated word; a renamed
@@ -1396,6 +1412,14 @@ def apply_name_meanings(names: Dict[str, Any], choices: Optional[Dict[str, Any]]
                 record["renamed"] = True
             else:
                 record.pop("renamed", None)
+            # A name the author built in another of the world's tongues is in
+            # that tongue; undone, the place speaks its own again.
+            chosen_tongue = (choice or {}).get("language") if record.get("renamed") else None
+            if chosen_tongue:
+                record.setdefault("generated_lang", record.get("lang"))
+                record["lang"] = chosen_tongue
+            elif "generated_lang" in record:
+                record["lang"] = record.pop("generated_lang")
             if source == "generated":
                 record.pop("generated_gloss", None)
                 record.pop("meaning_source", None)

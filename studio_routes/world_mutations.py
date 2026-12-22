@@ -533,7 +533,8 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
     choice = choose_name(
         world_dir, entity_id, selected, body.get("locked", True),
-        meaning=None if meaning is None else str(meaning), since_year=since_year)
+        meaning=None if meaning is None else str(meaning), since_year=since_year,
+        language=str(body.get("language") or "") or None)
     bucket, feature_id = entity_id.split(":", 1)
     overrides.setdefault("renames", {}).setdefault(
         bucket, {})[feature_id] = selected

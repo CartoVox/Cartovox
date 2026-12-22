@@ -199,6 +199,7 @@
         if (!response.ok) throw Error(body.error || t('No names could be found.'));
         if (state.activeWorldId !== world || session !== version || !open) return;
         result = body;
+        open.own ??= body.language;
         status = body.candidates.length ? '' : 'No names fit these preferences. Try different starting sounds, balanced length or other meaning words.';
       } catch (error) { if (session !== version || state.activeWorldId !== world) return; status = error.message; }
       if (session !== version) return;
@@ -229,7 +230,8 @@
         await Promise.resolve();
       }
       let chosen = false;
-      try { chosen = await (preview || choose)(id, candidate.name, candidate.meaning); }
+      try { chosen = await (preview || choose)(id, candidate.name, candidate.meaning,
+        result.language === open.own ? '' : result.language); }
       catch (_error) { chosen = false; }
       if (session !== version) return;
       busy = false;
@@ -261,7 +263,7 @@
       panel.querySelector('#name-meaning-title').textContent = t('A new name for {name}', { name: open.canonical });
       panel.querySelector('#name-meaning-intro').textContent = result?.mode === 'generated'
         ? `${t('Suggestions in {tongue}, using its roots for a {kind}. Each shows its meaning and pronunciation. Similar names already in this world are filtered out.', { tongue, kind })}${selection ? ` ${t('Choose one to fill the field, then save when ready.')}` : ''}`
-        : result && open.draft
+        : result && (open.draft || result.language !== open.own)
         ? t('Build a name in {tongue} from the meaning you want. Each root shows what it can say; the text stays yours to edit.', { tongue })
         : result
         ? t('{name} is a {kind} named in {tongue}. Each word you give is looked up in {tongue}’s own roots, the ones its names are built from.', { name: open.canonical, kind, tongue })

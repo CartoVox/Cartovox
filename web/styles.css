@@ -5496,7 +5496,8 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 /* A name asked for by its meaning (web/name-by-meaning.js). */
 .name-meaning-content { width: min(720px, 100%); }
 .name-meaning-ask { display: flex; gap: 10px; align-items: flex-end; margin: 10px 0; }
-.name-meaning-ask .travel-field { flex: 1; }
+.name-meaning-ask > .travel-field { flex: 1; }
+#app :is(.name-meaning-ask, .name-meaning-generate) > .travel-field { margin-bottom: 0; }
 .name-meaning-generate { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 10px 0; }
 .name-meaning-generate .travel-field { flex: 1; min-width: 150px; }
 .name-meaning-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
