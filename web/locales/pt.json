@@ -1398,6 +1398,7 @@
     "A saved sidecar report required by this map is missing.": "Falta um relatório complementar guardado de que este mapa precisa.",
     "A saved styles file is limited to 2 MiB.": "Um ficheiro de estilos guardados está limitado a 2 MiB.",
     "A saved tracing draft still uses this file.": "Um rascunho de decalque guardado ainda usa este ficheiro.",
+    "A saved world could not be read, so it has no card here. Nothing has been deleted: its files are in {path}.": "Não foi possível ler um mundo guardado, por isso não tem cartão aqui. Nada foi eliminado: os seus ficheiros estão em {path}.",
     "A saved world you can rebuild exactly": "Um mundo guardado que pode reconstruir com exatidão",
     "A scan's plain black or white border, and the table or cloth around a photographed sheet of paper, become no part of the map": "O rebordo preto ou branco de uma digitalização, e a mesa ou o pano à volta de uma folha fotografada, não fazem parte do mapa",
     "A scene has at most 100 cells across: use a cell of at least {cell} {unit}.": "Uma cena tem no máximo 100 células na largura: use células de pelo menos {cell} {unit}.",

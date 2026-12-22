@@ -1398,6 +1398,7 @@
     "A saved sidecar report required by this map is missing.": "A saved sidecar report required by this map is missing.",
     "A saved styles file is limited to 2 MiB.": "A saved styles file is limited to 2 MiB.",
     "A saved tracing draft still uses this file.": "A saved tracing draft still uses this file.",
+    "A saved world could not be read, so it has no card here. Nothing has been deleted: its files are in {path}.": "A saved world could not be read, so it has no card here. Nothing has been deleted: its files are in {path}.",
     "A saved world you can rebuild exactly": "A saved world you can rebuild exactly",
     "A scan's plain black or white border, and the table or cloth around a photographed sheet of paper, become no part of the map": "A scan's plain black or white border, and the table or cloth around a photographed sheet of paper, become no part of the map",
     "A scene has at most 100 cells across: use a cell of at least {cell} {unit}.": "A scene has at most 100 cells across: use a cell of at least {cell} {unit}.",

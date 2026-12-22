@@ -1398,6 +1398,7 @@
     "A saved sidecar report required by this map is missing.": "Ein gespeicherter Begleitbericht, den diese Karte braucht, fehlt.",
     "A saved styles file is limited to 2 MiB.": "Eine Datei mit gespeicherten Stilen ist auf 2 MiB begrenzt.",
     "A saved tracing draft still uses this file.": "Ein gespeicherter Nachzeichnungsentwurf verwendet diese Datei noch.",
+    "A saved world could not be read, so it has no card here. Nothing has been deleted: its files are in {path}.": "Eine gespeicherte Welt konnte nicht gelesen werden und hat deshalb hier keine Karte. Es wurde nichts gelöscht: Ihre Dateien liegen in {path}.",
     "A saved world you can rebuild exactly": "Eine gespeicherte Welt, die du exakt neu aufbauen kannst",
     "A scan's plain black or white border, and the table or cloth around a photographed sheet of paper, become no part of the map": "Der schlichte schwarze oder weiße Rand eines Scans und der Tisch oder das Tuch um ein fotografiertes Blatt Papier werden nicht Teil der Karte",
     "A scene has at most 100 cells across: use a cell of at least {cell} {unit}.": "Eine Szene hat höchstens 100 Felder in der Breite: Nimm Felder von mindestens {cell} {unit}.",

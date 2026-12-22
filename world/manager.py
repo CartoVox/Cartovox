@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from typing import Any, Dict, List, Optional
 
 from .manifest import (atomic_write_json, ensure_manifest,
-                       load_manifest, load_world_brief, new_world_id, read_json,
+                       load_manifest, load_world_brief, manifest_path, new_world_id, read_json,
                        read_shared_json,
                        record_revision, update_manifest)
 from . import paths
@@ -516,6 +516,19 @@ def list_worlds() -> List[Dict[str, Any]]:
         not item.get("is_favorite", False),
         -int(item.get("updated_at") or item.get("created_at") or 0),
     ))
+
+
+def unreadable_worlds() -> List[str]:
+    """The world folders whose ``world.json`` is there and cannot be read.
+
+    They cannot be listed as worlds. The Library names them, and keeps what
+    it holds for them: a world with a damaged file is not a deleted one."""
+    root = worlds_dir()
+    names = sorted(os.listdir(root)) if os.path.isdir(root) else []
+    return [name for name in names
+            if not name.startswith(".")
+            and os.path.isfile(manifest_path(os.path.join(root, name)))
+            and load_manifest(os.path.join(root, name)) is None]
 
 
 #: Saved summary sections the world record leaves out. No client reads them

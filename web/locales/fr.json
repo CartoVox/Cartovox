@@ -1398,6 +1398,7 @@
     "A saved sidecar report required by this map is missing.": "Un rapport annexe enregistré dont cette carte a besoin est manquant.",
     "A saved styles file is limited to 2 MiB.": "Un fichier de styles enregistrés est limité à 2 Mio.",
     "A saved tracing draft still uses this file.": "Un brouillon de calque enregistré utilise encore ce fichier.",
+    "A saved world could not be read, so it has no card here. Nothing has been deleted: its files are in {path}.": "Un monde enregistré n’a pas pu être lu et n’a donc pas de carte ici. Rien n’a été supprimé : ses fichiers sont dans {path}.",
     "A saved world you can rebuild exactly": "Un monde enregistré que vous pouvez reconstruire à l’identique",
     "A scan's plain black or white border, and the table or cloth around a photographed sheet of paper, become no part of the map": "La bordure noire ou blanche d’un scan, et la table ou le tissu autour d’une feuille photographiée, ne font pas partie de la carte",
     "A scene has at most 100 cells across: use a cell of at least {cell} {unit}.": "Une scène compte au plus 100 cases en largeur : prenez des cases d’au moins {cell} {unit}.",

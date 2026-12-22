@@ -217,7 +217,7 @@ def get_build_record(world_id: str | None, world_dir: str | None,
 
 def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
                _params: Mapping[str, str], context: Context) -> JsonResponse:
-    from world.manager import list_worlds
+    from world.manager import list_worlds, unreadable_worlds
     from world.storage import maybe_enforce_retention
     _context(context, "reconcile")()
     # Bounded display cache: the retention preference is applied at most
@@ -242,6 +242,7 @@ def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
                 rows.append({"id": world["id"], "name": world.get("name") or world["id"]})
         return JsonResponse({"worlds": rows})
     return JsonResponse({"worlds": [_with_cover(_listed(world), root) for world in worlds],
+                         "unreadable": unreadable_worlds(),
                          "folder": os.path.realpath(root),
                          "separator": os.sep})
 
