@@ -79,3 +79,31 @@ def test_a_dossier_names_the_season_as_its_world_has_it():
     assert "summer" in _local_season("midsummer", 55.0, {}).lower()
     assert str(_local_season("midsummer", 55.0, config)) == "light season"
     assert str(_local_season("midsummer", -30.0, config)) == "dark season"
+
+
+def test_a_real_earth_build_carries_the_seasons_and_refuses_ones_it_cannot_read(monkeypatch):
+    from studio_routes import jobs
+    from studio_routes.parsers import JsonResponse
+    asked = []
+    monkeypatch.setattr(jobs, "precheck", lambda *_a: None)
+    monkeypatch.setattr(jobs, "post_generate", lambda request, *_a, **_k: asked.append(request)
+                        or JsonResponse({"world_id": "w", "status": "started"}, 200))
+    body = {"tier": "quick", "earth_mode": "observed", "physical_names": True, "seed": 1,
+            "region": "southern-scandinavia"}
+    assert jobs.post_real_earth({**body, "seasons": {"preset": "no_summer", "warmer_c": -2}}, {}).status == 200
+    assert jobs.post_real_earth(body, {}).status == 200
+    held, plain = (row["overrides"] for row in asked)
+    assert held["season_strength"] == 0.2 and held["season_hold"] == "winter"
+    assert held["atmospheric_greenhouse_c"] == -2.0
+    # Left at Earth's own, the settings are what they always were.
+    assert not {"season_strength", "season_hold", "atmospheric_greenhouse_c"} & set(plain)
+    assert jobs.post_real_earth({**body, "seasons": {"preset": "mud"}}, {}).status == 400
+
+
+def test_the_reading_says_the_months_of_the_region_asked_for():
+    from studio_routes.earth import get_seasons
+    seen = get_seasons({"region": ["southern-scandinavia"], "preset": ["no_summer"]})
+    assert seen.status == 200, seen.body
+    reading = seen.body["reading"]
+    assert reading["earth"] == {"coldest_c": 2.0, "warmest_c": 17.2} and reading["warmest_c"] == 5.0
+    assert get_seasons({"region": ["southern-scandinavia"], "preset": ["mud"]}).status == 400

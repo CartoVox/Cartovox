@@ -219,7 +219,7 @@ def test_denmark_without_summers_says_its_months_and_builds_them(atlas_page, mon
     card.get_by_role('radio', name='Observed Earth', exact=False).check()
     card.locator('[data-earth-region]').select_option(label='Denmark and southern Scandinavia')
     preset = card.locator('[data-season-preset]')
-    expect(card).to_contain_text('On Earth they are' if preset.input_value() != 'earth' else 'the coldest month is about')
+    expect(card).to_contain_text('the coldest month is about 2 °C and the warmest about 17.2 °C.')
     preset.select_option('no_summer')
     expect(card).to_contain_text('The days still lengthen and shorten')
     expect(card).to_contain_text('the warmest about 5 °C. On Earth they are 2 °C and 17.2 °C.')
@@ -227,6 +227,6 @@ def test_denmark_without_summers_says_its_months_and_builds_them(atlas_page, mon
     with page.expect_response(lambda res: res.url.endswith('/api/real-earth/build')) as reply:
         card.locator('[data-earth-tier="quick"]').click()
     assert reply.value.ok, reply.value.text()
-    assert _wait_for(lambda: regions, page)
-    built = json.dumps(started[0].__dict__, default=str)
-    assert "season_strength" in built and "winter" in built
+    asked = json.loads(reply.value.request.post_data)
+    assert asked['region'] == 'southern-scandinavia' and asked['seasons']['preset'] == 'no_summer'
+    assert started and _wait_for(lambda: regions, page)
