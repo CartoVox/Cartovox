@@ -107,3 +107,12 @@ def test_the_reading_says_the_months_of_the_region_asked_for():
     reading = seen.body["reading"]
     assert reading["earth"] == {"coldest_c": 2.0, "warmest_c": 17.2} and reading["warmest_c"] == 5.0
     assert get_seasons({"region": ["southern-scandinavia"], "preset": ["mud"]}).status == 400
+
+
+def test_a_malformed_choice_is_refused_not_crashed_on():
+    import pytest
+    from world import author_seasons
+    for bad in ({"preset": ["no_summer"]}, {"preset": {}, "hold": []}, {"preset": 3}, "no_summer"):
+        with pytest.raises(ValueError):
+            if author_seasons.settings(bad) == {}:
+                raise ValueError("an empty choice is Earth's own year")

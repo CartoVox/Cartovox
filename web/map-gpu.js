@@ -405,7 +405,7 @@
   in vec2 corner;
   out vec4 pixel;
   uniform sampler2D ground, extra, edges;
-  uniform vec3 strip[2], edgeColour[5], lakeColour;
+  uniform vec3 strip[2], edgeColour[5];
   uniform vec4 disc;
   uniform int edgeKind;
 
@@ -438,7 +438,6 @@
     } else {
       rgb*=dry?.62+.5*shade:.85+.25*mix(.75,shade,seaLight);
     }
-    if(look!=SATELLITE && (flags&4)!=0) rgb=lakeColour;
     if((flags&8)!=0) rgb=strip[dry?0:1]*(.62+.5*shade);
     // Still water, as the exports draw it (world/continent_views.py draw_lakes).
     if((flags&4)!=0 && look!=SATELLITE) rgb=vec3(122,168,196)*(.88+.16*shade);
@@ -479,7 +478,6 @@
       start();
       const startMs = performance.now();
       colours(gl, location, meta);
-      if (meta.lake) gl.uniform3fv(location('lakeColour'), meta.lake);
       if (meta.strip) gl.uniform3fv(location('strip'), meta.strip.flat());
       gl.uniform1i(location('edgeKind'), meta.rim ? (meta.rim.ice ? 2 : 1) : 0);
       if (meta.rim) {

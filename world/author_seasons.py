@@ -131,7 +131,7 @@ def settings(raw: Any) -> Dict[str, Any]:
     if not isinstance(raw, Mapping):
         raise ValueError(Text("Choose seasons from the list."))
     preset = raw.get("preset") or "earth"
-    if preset not in PRESETS and preset != "own":
+    if not isinstance(preset, str) or (preset not in PRESETS and preset != "own"):
         raise ValueError(Text("Choose seasons from the list."))
     strength, hold = PRESETS.get(preset, PRESETS["earth"])
     if raw.get("hold") is not None:

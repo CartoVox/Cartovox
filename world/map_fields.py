@@ -17,8 +17,8 @@ from . import map_field_themes as themes
 from . import map_tiles as tiles
 from . import planet_palette
 from .map_appearance import (FLAT_SEA_DEPTH_M, SHALLOWS, band_fill, band_ramp_stops,
-                             below_sea_land_colour, coast_ripples, grade_colors, lake_colour,
-                             ramp, ramp_stops, sea_relief_shading, tint_steps)
+                             below_sea_land_colour, coast_ripples, grade_colors, ramp,
+                             ramp_stops, sea_relief_shading, tint_steps)
 from .presentation import load_presentation
 
 VERSION = 5
@@ -341,8 +341,6 @@ def sampled_block(values, land, outside, style, shallows, scale, x, y, *, rim=No
     flags = land.astype(np.uint8) | (outside.astype(np.uint8) << 1)
     if "_airless" in values and style not in ("satellite", "shaded_atlas"):
         flags |= np.asarray(values["_airless"], dtype=np.uint8) << 3
-    if style != "satellite" and "_lake_sign" in values:
-        flags |= ((values["_lake_sign"] > 0) & land).astype(np.uint8) << 2
     z = values["elevation"]
     floor = values.get("_sea_floor", z) if style != "satellite" else z
     height = np.clip(np.rint(np.where(land, z, floor)) + 32768, 0, 65535).astype(np.uint16)
@@ -365,8 +363,6 @@ def sampled_block(values, land, outside, style, shallows, scale, x, y, *, rim=No
     planes = np.array([height >> 8, height & 255, shade, flags, *extra], dtype=np.uint8)
     info = dict(version=VERSION, x=x, y=y, w=land.shape[1], h=land.shape[0],
                 sampled=True, planes=len(planes), **palette(style, shallows))
-    if style != "satellite" and np.any(flags & 4):
-        info["lake"] = lake_colour(style).tolist()
     if np.any(flags & 8):
         from .biomes import BIOME_COLORS, BIOME_INDEX
         info["strip"] = [list(map(int, BIOME_COLORS[BIOME_INDEX[key]]))
