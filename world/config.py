@@ -86,6 +86,12 @@ class PlanetConfig:
     # forcing so its assumption is visible rather than hidden.
     surface_pressure_bar: float = 1.0          # compact temperature and wind-density response
     atmospheric_greenhouse_c: float = 0.0     # explicit global temperature forcing
+    # An author's own seasons (world/author_seasons.py): how much of the
+    # year's temperature swing each place keeps, and which part of its year
+    # it stays at as the swing shrinks. The sun is untouched, so the days
+    # still lengthen and shorten with the tilt.
+    season_strength: float = 1.0              # share of the yearly temperature swing kept; 0 = the same warmth all year
+    season_hold: str = "year"                 # "year": round the yearly mean; "winter": summers stay as cold as winter; "summer": winters stay as warm as summer
     ocean_salinity_ppt: float = 35.0       # shifts the seawater freezing point
     # -1 keeps ice emergent. A value 0..0.98 asks the climate solver for that
     # global cover and records the temperature offset needed to reach it.
@@ -1058,6 +1064,11 @@ SETTING_CHOICES = {
         ("fixed", "A sun that stands still"),
         ("twin", "Two suns circling"),
     ),
+    "season_hold": (
+        ("year", "The yearly average"),
+        ("winter", "Winter: summers stay cold"),
+        ("summer", "Summer: winters stay warm"),
+    ),
     "rotation_direction": (
         ("prograde", "Prograde: with its orbit, as Earth"),
         ("retrograde", "Retrograde: against its orbit, as Venus"),
@@ -1308,6 +1319,7 @@ LIMITS = {
     "obliquity_cycle_period_years": (0.0, 1.0e9),
     "surface_pressure_bar": (0.05, 20.0),
     "atmospheric_greenhouse_c": (-80.0, 120.0),
+    "season_strength": (0.0, 2.0),
     "ocean_salinity_ppt": (0.0, 120.0),
     "target_ice_fraction": (-1.0, 0.98),
     "moon_mass_lunar": (0.0, 1000.0),
@@ -1986,7 +1998,8 @@ OPTIONAL_RING_DEFAULTS = {"ring_edge_treatment": "natural", "ring_wall_wear": "n
 
 # Absent optional choices carry their original behaviour in saved configs,
 # checkpoints and replay recipes, without marking old worlds for migration.
-OPTIONAL_SAVED_DEFAULTS = {**OPTIONAL_RING_DEFAULTS, "real_earth": "", "region_wind": ()}
+OPTIONAL_SAVED_DEFAULTS = {**OPTIONAL_RING_DEFAULTS, "real_earth": "", "region_wind": (),
+                           "season_strength": 1.0, "season_hold": "year"}
 
 
 def omit_unused_ring_choices(record):

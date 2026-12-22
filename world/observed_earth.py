@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
@@ -33,6 +34,47 @@ def open_bundle(read=_asset):
     if manifest["schema_version"] != 1:
         raise ValueError("Unsupported Observed Earth manifest version.")
     return np.load(io.BytesIO(raw), allow_pickle=False)
+
+
+@lru_cache(maxsize=1)
+def _land_temperature():
+    """The measured monthly means over land at the survey's own quarter
+    degree, packed, and which cells were measured."""
+    with open_bundle() as archive:
+        low, high = archive["temp_min_monthly"], archive["temp_max_monthly"]
+    measured = ((low != -32768) & (high != -32768)).all(axis=0)
+    return ((low.astype(np.int32) + high) // 2).astype(np.int16), measured
+
+
+@lru_cache(maxsize=256)
+def _land_cell(lat, lon):
+    _packed, measured = _land_temperature()
+    rows, cols = measured.shape
+    reach = int(12 * rows / 180)
+    r0, c0 = int((90 - lat) * rows / 180), int((lon + 180) * cols / 360)
+    r = np.clip(np.arange(r0 - reach, r0 + reach + 1), 0, rows - 1)
+    wide = min(cols // 2, int(reach / max(np.cos(np.radians(lat)), .1)))
+    c = np.arange(c0 - wide, c0 + wide + 1) % cols
+    here = measured[np.ix_(r, c)]
+    if not here.any():
+        return None
+    dy = (np.arange(-reach, reach + 1) * 180 / rows)[:, None]
+    dx = (np.arange(-wide, wide + 1) * 360 / cols)[None, :] * np.cos(np.radians(lat))
+    j, i = np.unravel_index(np.where(here, dy ** 2 + dx ** 2, np.inf).argmin(), here.shape)
+    return int(r[j]), int(c[i])
+
+
+def land_months(lat, lon):
+    """Real Earth's twelve monthly mean temperatures at the measured land
+    nearest a point; None where no land lies within about 1300 km."""
+    cell = _land_cell(round(float(lat), 2), round((float(lon) + 180.) % 360. - 180., 2))
+    if cell is None:
+        return None
+    packed, measured = _land_temperature()
+    row, col = cell
+    return {"lat": 90 - (row + .5) * 180 / measured.shape[0],
+            "lon": (col + .5) * 360 / measured.shape[1] - 180,
+            "temperature": packed[:, row, col].astype(float) * .1 - 73., "days": DAYS}
 
 
 def koppen_classes(source):
@@ -142,6 +184,10 @@ class Observations:
     edges: np.ndarray | None = None
     branches: tuple | None = None
     lake_bits: np.ndarray | None = None
+    #: Where the author's own climate moved the measured Köppen class
+    #: (``apply_climate``); None when the climate is Earth's as measured.
+    moved: np.ndarray | None = None
+    moved_koppen: np.ndarray | None = None
 
     @classmethod
     def load(cls, shape, read=_asset):
@@ -177,8 +223,31 @@ class Observations:
         return np.where(lake,levels[self.lakes],ground)
 
     def apply_climate(self, climate):
-        """Use the land normals wherever measured. Oceans retain the circulation solver."""
+        """Use the land normals wherever measured. Oceans retain the circulation solver.
+
+        An author's own seasons or a warmer or colder planet are laid on the
+        measured months. Where that changes a place's Köppen class, its class,
+        ground cover and ice are worked out from the changed months instead of
+        the survey's, which describes the climate it no longer has.
+        """
+        from . import author_seasons
         t, p = self.temperature, self.precipitation
+        cfg = climate.cfg
+        warmer = float(getattr(cfg, "atmospheric_greenhouse_c", 0.0))
+        self.moved = self.moved_koppen = None
+        if warmer or author_seasons.changed(cfg):
+            from .flat_climate import koppen
+            known = climate.land & np.isfinite(t).all(axis=0) & np.isfinite(p).all(axis=0)
+
+            def classes(months, rain):
+                return koppen(np.where(known, months, 0.), np.where(known, rain, 0.), known, cfg)[0]
+
+            before = classes(t, p)
+            p = author_seasons.held_rain(p, t, cfg, weights=DAYS)
+            t = author_seasons.held_months(t, cfg, weights=DAYS, warmer_c=warmer)
+            now = classes(t, p)
+            self.moved = known & (now != before)
+            self.moved_koppen = np.where(self.moved, now, self.koppen)
         measured_t = climate.land & np.isfinite(t).all(axis=0)
         measured_p = climate.land & np.isfinite(p).all(axis=0)
 
@@ -236,6 +305,11 @@ class Observations:
             from .ice_sheets import ice_sheet_thickness
             climate.ice_fraction = np.where(
                 surveyed, (self.cover == IGBP_SNOW_AND_ICE).astype(float), climate.ice_fraction)
+            if self.moved is not None:
+                from .climate import LAND_ICE_WARM_SEASON_C, smoothstep
+                climate.ice_fraction = np.where(
+                    self.moved, smoothstep(*LAND_ICE_WARM_SEASON_C, climate.temp_warmest),
+                    climate.ice_fraction)
             climate.realized_ice_fraction = float(np.average(
                 climate.ice_fraction, weights=np.broadcast_to(climate.g.cell_area_km2, climate.land.shape)))
             climate.ice_thickness_m = ice_sheet_thickness(
@@ -253,6 +327,8 @@ class Observations:
                 "temperate_grass", "ice_cap", "hot_desert")
         cover = self.cover
         valid = (cover > 0) & (cover < len(keys)) & land & ~lakes
+        if self.moved is not None:
+            valid &= ~self.moved
         ids = np.array([BIOME_INDEX[k] for k in keys])
         mapped = ids[np.minimum(cover, len(keys) - 1)]
         mapped[(cover == 16) & (temperature < 10.)] = BIOME_INDEX["cold_desert"]

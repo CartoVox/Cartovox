@@ -2076,6 +2076,11 @@ CLIMATE_ONWARD_FIELDS = frozenset({
 #: only by the climate, so a change to it keeps the terrain too. Keyed in the
 #: climate component only when set, so every other world's key is as it was.
 REGION_WIND_FIELD = "region_wind"
+#: An author's own seasons (world/author_seasons.py): how much of the yearly
+#: temperature swing is kept and which part of the year is held. Read only
+#: from the climate onward, so a change keeps the terrain; keyed in the
+#: climate component only when set, so every other world's key is as it was.
+SEASON_FIELDS = {"season_strength": 1.0, "season_hold": "year"}
 #: Where a disc world's warm and cold rings fall (world/disc_shape.py
 #: ``climate_lat_deg``), with the globe's own belts as defaults: read only
 #: from the climate onward too (tests/test_climate_rebuild.py), so a built
@@ -2093,7 +2098,8 @@ def _terrain_config(cfg: Any) -> Dict[str, Any]:
     out = {key: value for key, value in omit_unused_ring_choices(dataclasses.asdict(cfg)).items()
            if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS
            and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS and key not in WILDLIFE_FIELDS
-           and key not in DISC_RING_UNKEYED and key != REGION_WIND_FIELD}
+           and key not in DISC_RING_UNKEYED and key != REGION_WIND_FIELD
+           and key not in SEASON_FIELDS}
     out.update({key: default for key, default in DISC_RING_FIELDS.items() if key in out})
     # A two-sided disc's settings are keyed only when a world differs from
     # every other world's values (world/disc_faces.py).
@@ -2107,6 +2113,8 @@ def _climate_config(cfg: Any) -> Dict[str, Any]:
     out = {key: getattr(cfg, key) for key in sorted(CLIMATE_ONWARD_FIELDS)}
     if tuple(getattr(cfg, REGION_WIND_FIELD, ()) or ()):
         out[REGION_WIND_FIELD] = list(getattr(cfg, REGION_WIND_FIELD))
+    out.update({key: getattr(cfg, key) for key, default in SEASON_FIELDS.items()
+                if getattr(cfg, key, default) != default})
     out.update({key: getattr(cfg, key) for key, default in DISC_RING_FIELDS.items()
                 if getattr(cfg, key, default) != default})
     signatures = signature_envelopes(cfg)
@@ -2523,7 +2531,7 @@ def would_resume_climate(world_dir: str, settings: Mapping[str, Any]) -> Tuple[b
     """
     from .override import get_world_overrides
     if any(key not in CLIMATE_ONWARD_FIELDS and key not in DISC_RING_FIELDS and key not in WILDLIFE_FIELDS
-           and key != REGION_WIND_FIELD for key in settings or {}):
+           and key != REGION_WIND_FIELD and key not in SEASON_FIELDS for key in settings or {}):
         return False, "a setting the terrain reads would change"
     if not os.path.isfile(os.path.join(cache_dir(world_dir), TERRAIN_DATA_NAME)):
         return False, "there is no saved ground"

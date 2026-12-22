@@ -1041,6 +1041,9 @@ COMPARABLE = {
     "day_length_hours": "Day length",
     "rotation_direction": "Spin direction",
     "year_length_days": "Year length",
+    # The author's own seasons (world/author_seasons.py).
+    "season_strength": "Season strength",
+    "season_hold": "Part of the year kept",
     "surface_pressure_bar": "Surface pressure",
     "stellar_irradiance_wm2": "Stellar flux",
     "orbital_eccentricity": "Orbital eccentricity",
@@ -1099,6 +1102,11 @@ def _value_for(name: str, value: Any) -> Any:
     if name == "rotation_direction":
         if value not in ("prograde", "retrograde"):
             raise ValueError("spin direction must be prograde or retrograde")
+        return value
+    if name == "season_hold":
+        from .author_seasons import HOLDS
+        if value not in HOLDS:
+            raise ValueError("the part of the year kept must be year, winter or summer")
         return value
     if isinstance(value, bool):
         raise ValueError(f"{COMPARABLE[name].lower()} must be a number")
@@ -1214,6 +1222,7 @@ _SETTING_WORDS = {
     "atmospheric_greenhouse_c": Text("greenhouse warming"),
     "global_mean_precip_mm": Text("planetary rainfall"), "target_ice_fraction": Text("ice target"),
     "climate_samples_per_year": Text("climate samples a year"),
+    "season_strength": Text("season strength"), "season_hold": Text("the part of the year kept"),
     "disc_warm": Text("the warmest ring"), "disc_band": Text("the warm band"),
     "disc_cold": Text("the cold ring"),
     # A flat world's sun and spin (world/flat_lab.py).
@@ -1224,7 +1233,7 @@ _SETTING_WORDS = {
 #: Words a setting's value may be (a spin, a disc ring's place).
 _VALUE_WORDS = {"prograde", "retrograde", "toward the rim", "two-thirds of the way out",
                 "halfway out", "at the hub", "usual", "narrow", "wide",
-                "a third of the way out", "none"}
+                "a third of the way out", "none", "year", "winter", "summer"}
 
 
 def _value_text(value: Any, unit: str) -> Any:

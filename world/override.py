@@ -2067,8 +2067,11 @@ def _simulate_water(ctx, point):
                 land_evaporation=land_evaporation)
         if observations is not None:
             observations.apply_climate(clim)
-            clim.observed_koppen = np.where(land, observations.koppen, -1)
-            clim.observed_land_cover = np.where(land, observations.cover, 255).astype(np.uint8)
+            surveyed, classes = land, observations.koppen
+            if observations.moved is not None:
+                surveyed, classes = land & ~observations.moved, observations.moved_koppen
+            clim.observed_koppen = np.where(land, classes, -1)
+            clim.observed_land_cover = np.where(surveyed, observations.cover, 255).astype(np.uint8)
             ctx.observations = observations
         climate_workers = getattr(clim, 'execution_workers', 1)
         step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
