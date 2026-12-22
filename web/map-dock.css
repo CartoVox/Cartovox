@@ -915,10 +915,11 @@ body.flat-world-open #app #tab-studio #world-planet.is-folded { display: none; }
   display: grid; gap: var(--space-1); color: var(--dock-ink-3); min-width: 0;
 }
 #app #tab-studio #export-dropdown-menu :is(input,select,.btn) {
-  background: var(--dock-bg); color: var(--dock-ink); border: 1px solid var(--dock-line-strong);
+  background-color: var(--dock-bg); color: var(--dock-ink); border: 1px solid var(--dock-line-strong);
   min-height: 36px; height: auto; padding: 6px var(--space-2);
   font: 500 var(--text-sm)/1.4 var(--sans); white-space: normal; overflow-wrap: anywhere;
 }
+#app #tab-studio #export-dropdown-menu select { padding-right: 28px; }
 #export-dropdown-menu :is(.export-fields,.export-projection) :is(input,select) { width: 100%; min-width: 0; }
 #app #tab-studio #export-dropdown-menu .btn:hover { border-color: var(--dock-accent); color: var(--dock-accent-hi); }
 #export-dropdown-menu .export-options { display: flex; flex-wrap: wrap; gap: var(--space-2); }
