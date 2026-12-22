@@ -21,6 +21,12 @@ import numpy as np
 #: not get a pit at all.
 CALDERA_HEIGHT_M = 2200.0
 
+#: How many radii from its centre an edifice is worked out. The most drawn
+#: out shield is exp(-41) of its height there, far less than a height's last
+#: digit, and a hundred-kilometre volcano is a few cells of a planet: over
+#: the whole grid the chains took three quarters of the tectonics.
+REACH_RADII = 12.0
+
 
 def edifice(lat2d: np.ndarray, lon2d: np.ndarray, *,
             centre_lat: float, centre_lon: float, radius_km: float,
@@ -34,11 +40,20 @@ def edifice(lat2d: np.ndarray, lon2d: np.ndarray, *,
     """
     lat0 = float(centre_lat)
     lon0 = float(centre_lon)
-    dy = (np.asarray(lat2d, dtype=np.float64) - lat0) * planet_radius_km
-    dlon = (np.asarray(lon2d, dtype=np.float64) - lon0 + np.pi) % (2.0 * np.pi) - np.pi
+    radius = max(float(radius_km), 1.0)
+    reach = REACH_RADII * radius
+    lat2d, lon2d = np.broadcast_arrays(np.asarray(lat2d, dtype=np.float64),
+                                       np.asarray(lon2d, dtype=np.float64))
+    whole = np.zeros(lat2d.shape)
+    near = np.flatnonzero(np.abs(lat2d - lat0) * planet_radius_km <= reach)
+    dlon = (lon2d.ravel()[near] - lon0 + np.pi) % (2.0 * np.pi) - np.pi
     # The local east scale shrinks toward the poles; keep it finite there.
     dx = dlon * planet_radius_km * max(abs(np.cos(lat0)), 0.15)
-    radius = max(float(radius_km), 1.0)
+    close = np.abs(dx) <= reach
+    near, dx = near[close], dx[close]
+    if not near.size:
+        return whole
+    dy = (lat2d.ravel()[near] - lat0) * planet_radius_km
 
     # A broad shield, slightly elongated, at its own random azimuth.
     aspect = float(rng.uniform(1.1, 1.6))
@@ -94,4 +109,5 @@ def edifice(lat2d: np.ndarray, lon2d: np.ndarray, *,
         profile = profile * (1.0 - 0.14 * pit) + 0.035 * rim
 
     peak = float(profile.max())
-    return profile / peak if peak > 0.0 else profile
+    whole.reshape(-1)[near] = profile / peak if peak > 0.0 else profile
+    return whole
