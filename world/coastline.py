@@ -258,17 +258,11 @@ def cubic_sampler(shape, x, y, *, wrap=True):
 
 def _segments(field: np.ndarray, level: float) -> List[np.ndarray]:
     """Marching-squares rings in (column, row) cell coordinates."""
-    import matplotlib
-    matplotlib.use("Agg", force=False)
-    import matplotlib.pyplot as plt
-
-    figure = plt.figure()
-    try:
-        axes = figure.add_subplot()
-        contours = axes.contour(np.asarray(field, dtype=float), levels=[level])
-        return [np.asarray(segment) for segment in contours.allsegs[0]]
-    finally:
-        plt.close(figure)
+    # The tracer Matplotlib's contour uses, without the figure round it: a
+    # GIS file traces each of a world's thousands of lakes.
+    import contourpy
+    return [np.asarray(line) for line in
+            contourpy.contour_generator(z=np.asarray(field, dtype=float)).lines(level)]
 
 
 def _closed(ring: np.ndarray) -> np.ndarray:
@@ -319,10 +313,10 @@ def _inside_probe(ring: np.ndarray) -> Tuple[float, float] | None:
 
 
 def _at(land: np.ndarray, x: float, y: float) -> bool:
+    """The cell at a point; past the grid is water, as the ring is traced."""
     height, width = land.shape
-    column = int(np.clip(round(x), 0, width - 1))
-    row = int(np.clip(round(y), 0, height - 1))
-    return bool(land[row, column])
+    column, row = int(round(x)), int(round(y))
+    return 0 <= row < height and 0 <= column < width and bool(land[row, column])
 
 
 def _encloses_land(ring: np.ndarray, land: np.ndarray) -> bool:
@@ -369,7 +363,7 @@ def _wound(points: List[List[float]], clockwise: bool) -> List[List[float]]:
     return points[::-1] if is_clockwise != clockwise else points
 
 
-def land_polygons(land: np.ndarray) -> List[List[List[List[float]]]]:
+def land_polygons(land: np.ndarray, *, _frame: Any = None) -> List[List[List[List[float]]]]:
     """Return GeoJSON MultiPolygon coordinates for the land in ``land``.
 
     Each entry is one polygon: an exterior ring followed by any water rings it
@@ -398,8 +392,17 @@ def land_polygons(land: np.ndarray) -> List[List[List[List[float]]]]:
         # Back into the real grid's coordinates.
         ring = _closed(segment) - 1.0
         area = abs(_signed_area(ring))
-        # Below one cell of area the ring is a speck of noise, not an island.
         if area < 1.0:
+            # The line cuts the corners off a lone cell, leaving half of it or
+            # less. It is an island all the same (over half of a world's
+            # islands are one cell), so it is drawn as the cell it is.
+            x, y = np.round(ring[:-1].mean(axis=0))
+            ring = np.array([[x - .5, y - .5], [x + .5, y - .5], [x + .5, y + .5],
+                             [x - .5, y + .5], [x - .5, y - .5]])
+            if _at(land, x, y):
+                exteriors.append((area, ring))
+            else:
+                holes.append(ring)
             continue
         if _encloses_land(ring, land):
             exteriors.append((area, ring))
@@ -422,6 +425,9 @@ def land_polygons(land: np.ndarray) -> List[List[List[List[float]]]]:
                 grouped[index].append(hole)
                 break
 
+    if _frame is not None:
+        top, left, (height, width) = _frame
+        grouped = [[ring + (left, top) for ring in rings] for rings in grouped]
     polygons = []
     for rings in grouped:
         exterior = _wound(_to_lonlat(rings[0], width, height), clockwise=False)
@@ -431,6 +437,14 @@ def land_polygons(land: np.ndarray) -> List[List[List[List[float]]]]:
                 _wound(_to_lonlat(hole, width, height), clockwise=True))
         polygons.append(polygon)
     return polygons
+
+
+def window_polygons(window: np.ndarray, top: int, left: int,
+                    shape: Tuple[int, int]) -> List[List[List[List[float]]]]:
+    """:func:`land_polygons` of a window whose first cell is (top, left) of a
+    grid of ``shape``, in that grid's degrees."""
+    # The ring of water round it is what tells the inside from the outside.
+    return land_polygons(np.pad(window, 1), _frame=(top - 1, left - 1, shape))
 
 
 def land_feature(land: np.ndarray, *,
