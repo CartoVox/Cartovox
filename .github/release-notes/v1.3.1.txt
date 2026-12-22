@@ -84,8 +84,14 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Import: GeoJSON and Azgaar maps bring up to 600 towns, 400 roads, 240 rivers and 40 realms, and the review counts anything left out. A whole Azgaar map's lore fits in one import.
 - Import: project files from other map makers now tell you what to export.
 - Sculpt: Move island shows and grips every island of a chain, and tells you when an island belongs to one.
+- Seasons and temperature: choose no summers, no winters, gentle, strong or no seasons, and a warmer or colder world, for any world you make, Real Earth included, before or after building. The card says what the year will be like first, and ice, rivers, farming, season names and lore follow.
+- Real Earth: 16 country-sized regions, from Denmark and southern Scandinavia to Japan and New Zealand, with measured coasts and lakes.
+- Briefs understand "no summer", "eternal winter" and their opposites (English).
+- Region worlds: campaigns, the players' live view, web map, website, vault and World Bible all stay inside the region.
 
 ## Fixes
+- Observed Earth builds at Quick size again.
+- The map on an exported world website is no longer blank.
 - Library: a world with a damaged file is named and keeps its undo history instead of vanishing, and a full disk or a read-only folder is explained in plain words.
 - Region and continent maps: Physical relief draws lakes, Escape closes an open panel before the map, and links and notices are readable.
 - World map: names are no longer crowded, cut or missing from the current map image, the map key shows its roads, sea lanes and towns, and a refined map uses its own names.
