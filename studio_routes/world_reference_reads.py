@@ -1056,7 +1056,7 @@ def _cataclysm_event(query: Query) -> dict:
     from world.cataclysm import CONTROLS
 
     event = {"kind": query_value(query, "kind", "") or ""}
-    names = {"lat", "lon", "season", "collapse", "impactor", "style", "magma", "volcano"}
+    names = {"lat", "lon", "season", "collapse", "impactor", "style", "magma", "volcano", "ash_toward"}
     for controls in CONTROLS.values():
         names.update(controls)
     for name in sorted(names):

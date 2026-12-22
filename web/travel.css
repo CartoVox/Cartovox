@@ -16,6 +16,32 @@
 #app .travel-scope[hidden] { display: none; }
 #app .travel-scope > button { flex: 1 1 0; height: auto; min-height: var(--control-h); white-space: normal; }
 #app .travel-scope > button[aria-pressed="true"] { border-color: var(--state-selected-line); background: var(--state-selected-tint); color: var(--state-selected-ink); }
+/* The way drawn by hand (travel-draw.js): its tools in the map's bar, and
+   in the setup nothing that belongs to a route between two towns. */
+#app #travel-setup.draws-way :is(.travel-endpoint, .travel-swap, .travel-objective) { display: none; }
+#app #travel-setup.draws-way .travel-sheets > :is(.eyebrow, [data-travel-sheet="reach"], [data-travel-sheet="news"]) { display: none; }
+#app .travel-map-bar > .travel-draw-tools { flex: 0 1 auto; order: 1; min-width: 0; }
+#app .travel-draw-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+#app .travel-draw-tools[hidden] { display: none; }
+#app .travel-draw-tools > button:disabled { opacity: .45; cursor: default; }
+#app .travel-draw-tools > #travel-draw-finish:enabled { background: var(--dock-accent-hi); color: var(--dock-bg); }
+#app .travel-draw-tools > span { color: var(--dock-ink-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+#app .travel-map-canvas.is-drawing-way .travel-map-stage { cursor: crosshair; }
+#app .travel-map-canvas.is-over-point.draws-way .travel-map-stage { cursor: move; }
+#app .travel-map-canvas.is-drawing-way #travel-route-overlay { opacity: .35; }
+/* While the line is drawn the map has the profile's room too. */
+#app .travel-map-foot.is-put-by { display: none; }
+#app .travel-map-stage > svg.travel-draw-overlay { pointer-events: none; }
+.travel-draw-shadow, .travel-draw-line, .travel-draw-lead { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.travel-draw-shadow { stroke: var(--dock-bg); stroke-width: calc(5px / var(--travel-zoom, 1)); opacity: .8; }
+.travel-draw-line, .travel-draw-lead { stroke: var(--accent-hi); stroke-width: calc(2.4px / var(--travel-zoom, 1)); }
+.travel-draw-lead { stroke-dasharray: calc(5px / var(--travel-zoom, 1)); opacity: .8; }
+.travel-draw-point { r: calc(4.5px / var(--travel-zoom, 1)); fill: var(--dock-ink); stroke: var(--dock-bg); stroke-width: calc(1.6px / var(--travel-zoom, 1)); vector-effect: non-scaling-stroke; }
+/* Where the line crosses what the party cannot: the route, broken. */
+#app .travel-map .travel-route-assumed { fill: none; stroke: var(--dock-ink); stroke-width: calc(3.2px / var(--travel-zoom, 1)); stroke-dasharray: calc(4px / var(--travel-zoom, 1)) calc(6px / var(--travel-zoom, 1)); vector-effect: non-scaling-stroke; }
+#app .travel-assumed { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-left: 3px solid var(--warning); background: var(--sheet-3); font-size: var(--text-sm); line-height: 1.5; }
+#app .travel-assumed p { margin: var(--space-1) 0; color: var(--ink-2); }
+#app .travel-assumed ul { margin: 0; padding-left: var(--space-4); }
 #app .travel-actions { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--rule); }
 #app .travel-actions > button { height: auto; min-height: var(--control-h); white-space: normal; }
 /* The map's control bar is dark in every theme, so its label takes the bar's ink. */
@@ -252,6 +278,9 @@ body[data-active-tab="studio"] #app > .society-dialog.travel-sheet-panel[data-ma
 .travel-contagion-overlay .travel-contagion-town { stroke: var(--sheet); stroke-width: .8; }
 .travel-contagion-overlay .travel-contagion-link { stroke: var(--ink-2); stroke-width: .9; opacity: .7; }
 .travel-contagion-overlay .travel-contagion-link.is-sea { stroke-dasharray: 4 3; }
+.travel-contagion-overlay .travel-contagion-way { fill: none; stroke: var(--sheet); stroke-width: 2.4; stroke-linejoin: round; opacity: .9; }
+.travel-contagion-way-choice { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
+.travel-contagion-way-choice label { display: flex; align-items: center; gap: var(--space-2); }
 .travel-contagion-overlay .travel-contagion-origin { fill: none; stroke: var(--sheet); stroke-width: 2; }
 /* Its many settings in two even columns, each field under its name: as
    free-wrapping 8rem fields they fell into rows of two or three that never

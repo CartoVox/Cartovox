@@ -1300,6 +1300,7 @@ function renderCampaignLinks(campaign) {
     <div class="campaign-link-row"><div><strong>${escapeHtml(track.title)}</strong><span>${escapeHtml(t('{count} route legs · {distance}', { count: Math.max(0, (track.coordinates?.length || 0) - 1), distance: displayUnit('distance-km', annotations.lengthKm(track.coordinates, planetRadiusKm()), 0) }))}</span></div>
       ${state.campaignPlayerMode ? '' : `<label class="campaign-visible-toggle" data-i18n="Players"><input type="checkbox" data-campaign-track-visible="${escapeHtml(track.id)}" ${track.player_visible ? 'checked' : ''}>Players</label><button type="button" class="icon-btn" data-campaign-delete-track="${escapeHtml(track.id)}" aria-label="${escapeHtml(t('Remove {name}', { name: track.title }))}">×</button>`}</div>
     ${trackDatesMarkup(track)}
+    ${track.journey && !state.campaignPlayerMode ? `<button type="button" class="btn btn-ghost btn-sm" data-campaign-open-journey="${escapeHtml(track.id)}">${escapeHtml(t('Open in Travel'))}</button>` : ''}
     ${trackWeatherMarkup(track)}`
   ).join('') : `<p class="side-note">${escapeHtml(t('No known journeys yet.'))}</p>`;
 }
@@ -2291,6 +2292,8 @@ async function saveTravelRouteToCampaign() {
     const target = activeCampaign();
     const visibility = journeyVisibility(target?.name || t('First campaign'));
     const suggested = `${result.start.name} to ${result.end.name}`;
+    // What the journey was planned from, so Travel can open it again.
+    const { camera: _camera, ...journey } = context.journeyBookmark?.() || {};
     const title = await requestTextInput({
       title: t('Save journey to campaign'), description: t('Journey name'),
       content: visibility?.panel, initial: suggested, confirmLabel: t('Save journey'),
@@ -2327,10 +2330,12 @@ async function saveTravelRouteToCampaign() {
         coordinates: result.route.coordinates,
         player_visible: visibility?.share.checked === true,
         source: 'travel_lab',
-        notes: `${result.mode_label}, ${result.season_label}, ${result.profile_label || 'balanced'} objective; ${deviceNumber(Math.round(result.distance_km))} km; about ${result.travel_days} days.`
-          + (weather ? ` Leaves ${weather.departure_date}; ${weather.verdict} weather, about ${weather.adjusted_days} days.` : ''),
+        notes: `${result.mode_label}, ${result.season_label}, ${result.drawn ? 'drawn by hand' : `${result.profile_label || 'balanced'} objective`}; ${deviceNumber(Math.round(result.distance_km))} km; about ${result.travel_days} days.`
+          + (weather ? ` Leaves ${weather.departure_date}; ${weather.verdict} weather, about ${weather.adjusted_days} days.` : '')
+          + (context.assumedLines?.(result) || []).map(line => ` ${line}`).join(''),
         weather,
         ...(road ? { road } : {}),
+        ...(journey.mode ? { journey } : {}),
       },
     }, { busy: { control: document.getElementById('travel-save-campaign'), working: t('Saving…') } });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
@@ -2741,6 +2746,12 @@ function setupCampaignStudio() {
     if (download && campaign) {
       const track = campaign.tracks?.find(row => row.id === download.dataset.campaignDownloadWeather);
       if (track && downloadTrackWeather(track)) setCampaignStatus(t('Weather timeline for “{name}” downloaded.', { name: track.title }));
+      return;
+    }
+    const plan = event.target.closest('[data-campaign-open-journey]');
+    if (plan && campaign) {
+      const journey = campaign.tracks?.find(row => row.id === plan.dataset.campaignOpenJourney)?.journey;
+      if (journey) await context.openJourney?.(journey);
       return;
     }
     const arrive = event.target.closest('[data-campaign-arrive]');

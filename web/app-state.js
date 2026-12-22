@@ -70,6 +70,9 @@
       activeGeologicSnapshot: 0,
       travelCatalog: null,
       travelResult: null,
+      // The line drawn by hand in Travel, while its route is the drawn one:
+      // {worldId, points} on the planet's map (travel.js syncWay).
+      travelDrawn: null,
       travelDisplayedAlternative: null,
       loreMapData: null,
       loreOverlayEnabled: false,

@@ -120,12 +120,30 @@ def test_every_world_map_control_lives_in_a_registered_surface():
     assert "panel:map-dock" in BY_ID
 
 
+#: The Export menu's own search box and way back: parts of the menu, not exports.
+MENU_PARTS = {"export-search", "export-sheet-back"}
+
+
+def _tool_aids():
+    """Tools tile -> the map aid it presses (web/world-workspace.js TOOL_AIDS)."""
+    source = (WEB / "world-workspace.js").read_text(encoding="utf-8")
+    table = re.search(r"TOOL_AIDS = Object\.freeze\(\{(.*?)\}\)", source, re.S).group(1)
+    aids = dict(re.findall(r"'([\w-]+)': '([\w-]+)'", table))
+    assert aids, "found no stand-in tiles in world-workspace.js"
+    return aids
+
+
 def test_every_tool_and_every_export_has_its_own_entry():
     """Tools and exports are what an author shows or hides one at a time."""
     world = json.loads((CONTRACTS / "world_controls.json").read_text(encoding="utf-8"))["controls"]
     for mode, kind in (("MODE:tools", "tool"), ("MODE:export", "export")):
-        controls = {control for control, home in world.items() if home == mode}
+        controls = {control for control, home in world.items() if home == mode} - MENU_PARTS
         registered = {entry["element"] for entry in ENTRIES if entry["kind"] == kind}
+        # A Tools tile that stands for a map aid is that aid's own entry.
+        for tile, aid in _tool_aids().items():
+            if tile in controls:
+                assert aid in registered, f"{tile} stands for {aid}, which has no entry"
+                controls.discard(tile)
         assert controls - registered == set(), f"{kind}s missing from the registry"
         assert registered - controls == set(), f"{kind} entries the {mode} no longer has"
 

@@ -25,6 +25,8 @@
     ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  const TravelDraw = typeof module !== 'undefined' && module.exports
+    ? require('./travel-draw.js') : globalThis.AtlasTravelDraw;
   // The result card's words in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -116,13 +118,18 @@
     const text = value === null || value === undefined ? '' : String(value);
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   }
+  const ASSUMED_GROUND = Object.freeze({ sea: 'open sea', lake: 'lake water', land: 'dry land',
+    peaks: 'peaks above the flight ceiling' });
   function journeyCsv(result) {
     const rows = [
       ['From', 'To', 'Mode', 'Season', 'Route', 'Party size', 'Year', 'Calendar year', 'History branch', 'History basis', 'Distance (km)', 'Days'],
       [result.start?.name, result.end?.name, result.mode_label, result.season_label,
-        result.profile_label || 'Balanced', result.party_size || 4, result.year,
+        result.drawn ? 'Drawn by hand' : result.profile_label || 'Balanced', result.party_size || 4, result.year,
         result.year === null || result.year === undefined ? '' : calendarYear(result.year),
         result.history_branch || 'canon', result.history?.basis || 'current_world', result.distance_km, result.travel_days],
+      // Where a drawn line crosses what the party cannot, and how it was counted.
+      ...(result.drawn?.crossings?.length ? [[], ['Assumed for', 'Taken by', 'Distance (km)', 'Days'],
+        ...result.drawn.crossings.map(row => [ASSUMED_GROUND[row.kind] || row.kind, row.by, row.km, row.days ?? ''])] : []),
       [],
       ['First day', 'Last day', 'Entry', 'Ground', 'Latitude', 'Longitude', 'Distance (km)', 'Journal'],
       ...(result.journal || []).map(row => [row.day, row.until, row.title, row.ground,
@@ -175,12 +182,15 @@
     const point = (tag, lon, lat, inner) => `  <${tag} lat="${Number(lat).toFixed(5)}" lon="${Number(lon).toFixed(5)}">${inner}</${tag}>\n`;
     const title = `${result.start?.name || 'Start'} → ${result.end?.name || 'End'}`;
     const dated = result.year !== null && result.year !== undefined;
-    const summary = [result.mode_label, result.season_label, result.profile_label || 'Balanced',
+    const assumed = (result.drawn?.crossings || [])
+      .map(row => `${ASSUMED_GROUND[row.kind] || row.kind} ${row.km} km by ${row.by}`).join(', ');
+    const summary = [result.mode_label, result.season_label, result.drawn ? 'Drawn by hand' : result.profile_label || 'Balanced',
       `${result.party_size || 4} travellers`, dated ? `Year ${calendarYear(result.year)} · ${result.history?.branch_title || result.history_branch || 'Canon'} (${result.history_branch || 'canon'}) · ${result.history?.basis || 'canon'} · ${result.history?.status || 'unknown'}` : 'Current saved world']
       .filter(Boolean).join(' · ');
     const note = `${summary}; ${result.distance_km} km in ${result.travel_days} days. Coordinates are this world's own `
       + `degrees; its radius is ${localeNumber(Math.round(radius))} km, so a tool that assumes Earth `
       + 'measures distances off by the ratio of the two radii.'
+      + (assumed ? ` Assumed along the line: ${assumed}.` : '')
       + (dated ? ` ${result.history?.note || ''} ${result.history?.physical_basis || ''}` : '');
     const first = coordinates[0];
     const last = coordinates[coordinates.length - 1];
@@ -306,6 +316,16 @@
         addStop: doc.getElementById('travel-add-stop'),
         scopeRegion: doc.getElementById('travel-scope-region'),
         scopePlanet: doc.getElementById('travel-scope-planet'),
+        wayFind: doc.getElementById('travel-way-find'),
+        wayDraw: doc.getElementById('travel-way-draw'),
+        drawHelp: doc.getElementById('travel-draw-help'),
+        drawTools: doc.getElementById('travel-draw-tools'),
+        drawCount: doc.getElementById('travel-draw-count'),
+        drawUndo: doc.getElementById('travel-draw-undo'),
+        drawClear: doc.getElementById('travel-draw-clear'),
+        drawFinish: doc.getElementById('travel-draw-finish'),
+        drawOverlay: doc.getElementById('travel-draw-overlay'),
+        setup: doc.getElementById('travel-setup'),
       };
     }
 
@@ -648,7 +668,9 @@
             journal: result.journal.map(row => ({ day: row.day, until: row.until, lat: row.lat, lon: row.lon,
               encounter_chance: row.encounter_chance, encounter_why: row.encounter_why })),
             seed: seed === '' ? '' : String(Math.max(0, Math.floor(Number(seed) || 0))),
-            journey: [result.start?.id, result.end?.id, result.mode, result.season, result.profile].join('|'),
+            journey: [result.start?.id, result.end?.id, result.mode, result.season, result.profile,
+              ...(result.drawn ? [result.distance_km, ...result.route.coordinates[0], ...result.route.coordinates.at(-1)] : []),
+            ].join('|'),
             rerolls, weather: roadWeather(result),
             start_name: result.start?.name || '', end_name: result.end?.name || '',
           }),
@@ -747,7 +769,8 @@
         if (control && region) control.disabled = true;
       });
       // An itinerary is the planet's too: a region plans one leg at a time.
-      if (el.itinerary) el.itinerary.hidden = region;
+      if (el.itinerary) el.itinerary.hidden = region || drawsWay();
+      syncWay();
     }
 
     function chooseScope(scope) {
@@ -932,6 +955,7 @@
       try { storage?.setItem?.(TRAVEL_MAP_VIEW_KEY, chosen); } catch (_error) { /* private mode */ }
       syncTravelMapDetail();
       scheduleTravelTiles(0);
+      paintDraft();
     }
 
     /* The journey map is the world's own sheet in the world's projection,
@@ -1037,6 +1061,9 @@
        scale 1, which is the map's own box, so a fit is a bounding-box sum. */
     const view = { scale: 1, x: 0, y: 0, min: 1, max: 6, drag: null };
     const ROUTE_MAX_ZOOM = 24;
+    // A line is drawn on the ground itself, so the map comes as close as a
+    // short route's does.
+    const widestZoom = () => (drawsWay() ? ROUTE_MAX_ZOOM : 6);
     let pendingFit = null;
 
     function applyTravelView(settle) {
@@ -1047,6 +1074,7 @@
       el.stage.style.setProperty('--travel-zoom', String(view.scale));
       syncTravelMapDetail();
       scheduleTravelTiles(settle ? 360 : 140);
+      if (draftScale !== view.scale) paintDraft();
     }
 
     function clampTravelView() {
@@ -1076,7 +1104,7 @@
     }
 
     function resetTravelView(settle) {
-      view.max = 6;
+      view.max = widestZoom();
       pendingFit = null;
       view.scale = 1; view.x = 0; view.y = 0;
       applyTravelView(settle);
@@ -1106,7 +1134,7 @@
       const spanY = Math.max(maxY - minY, 1);
       const scale = Math.min(ROUTE_MAX_ZOOM, Math.max(view.min,
         Math.min(box.width / (spanX * (1 + pad * 2)), box.height / (spanY * (1 + pad * 2)))));
-      view.max = Math.max(6, scale);
+      view.max = Math.max(widestZoom(), scale);
       view.scale = scale;
       view.x = box.width / 2 - ((minX + maxX) / 2) * scale;
       view.y = box.height / 2 - ((minY + maxY) / 2) * scale;
@@ -1124,19 +1152,36 @@
       pointerDown(event) {
         if (event.button !== 0 || !state.activeWorldId) return;
         const el = travelElements();
+        if (drawsWay() && state.travelCatalog && draw.down(event)) {
+          event.preventDefault?.();
+          el.stage?.setPointerCapture?.(event.pointerId);
+          // Enter and Backspace are the line's now, not the last button's.
+          if (doc.activeElement !== doc.body) doc.activeElement?.blur?.();
+          return;
+        }
         view.drag = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y };
         view.press = { x: event.clientX, y: event.clientY };
         el.stage?.classList.add('is-panning');
         el.stage?.setPointerCapture?.(event.pointerId);
       },
       pointerMove(event) {
+        if (!view.drag && drawsWay()) {
+          holdCursor(event);
+          if (draw.move(event)) return;
+        }
         if (!view.drag) return;
         view.x = view.drag.vx + (event.clientX - view.drag.x);
         view.y = view.drag.vy + (event.clientY - view.drag.y);
         clampTravelView();
         applyTravelView(false);
       },
+      pointerLeave() {
+        if (!drawsWay() || draw.busy()) return;
+        draw.leave();
+        paintDraft();
+      },
       pointerUp(event) {
+        if (draw.up(event)) return;
         view.drag = null;
         travelElements().stage?.classList.remove('is-panning');
         // A press that did not travel is a click: while an endpoint is
@@ -1151,6 +1196,8 @@
       zoomIn() { zoomTravelAt(1.6, null, null, true); },
       zoomOut() { zoomTravelAt(1 / 1.6, null, null, true); },
       fit() {
+        // With fewer than two points it is the whole map.
+        if (drawsWay()) { fitTravelRoute(draw.points(), true); return; }
         const route = state.travelResult?.route;
         if (route?.coordinates?.length > 1) fitTravelRoute(route.coordinates, true);
         else resetTravelView(true);
@@ -1194,7 +1241,7 @@
       if (!state.travelCatalog) { el.assumptionsSummary.textContent = ''; return; }
       const size = Math.max(1, Math.floor(Number(el.partySize?.value || 4)) || 4);
       el.assumptionsSummary.textContent = [
-        optionLabel(el.season), optionLabel(el.profile),
+        optionLabel(el.season), drawsWay() ? '' : optionLabel(el.profile),
         t('party of {size}', { size }),
         el.year?.value ? t('year {year} · {branch}', { year: calendarYear(el.year.value), branch: optionLabel(el.historyBranch) })
           : t('Current world'),
@@ -1204,10 +1251,12 @@
 
     function routeInputs() {
       const el = travelElements();
+      const drawn = drawsWay();
       return {
-        start_id: el.start?.value || '', end_id: el.end?.value || '',
+        ...(drawn ? { drawn: draw.points() } : { start_id: el.start?.value || '', end_id: el.end?.value || '' }),
         mode: el.mode?.value || '', season: el.season?.value || '',
-        profile: el.profile?.value || 'balanced', party_size: Number(el.partySize?.value || 4),
+        // A drawn line is followed as it is: there is no objective to weigh.
+        profile: drawn ? 'balanced' : el.profile?.value || 'balanced', party_size: Number(el.partySize?.value || 4),
         year: el.year?.value || '', history_branch: el.historyBranch?.value || 'canon',
         departure_day: el.setOut?.value || '', stops: routeStops(),
         ...(ridesRim() && el.rimSpeed?.value ? { rim_kmh: Number(el.rimSpeed.value) } : {}),
@@ -1240,7 +1289,7 @@
        by its own way of travel and rested at for so many days, then To by
        the Mode above. A region's Travel plans one leg at a time. */
     function routeStops() {
-      if (regionCatalog()) return [];
+      if (regionCatalog() || drawsWay()) return [];
       return [...(travelElements().stops?.querySelectorAll?.('[data-travel-stop]') || [])].map(row => ({
         id: row.querySelector('[data-travel-stop-place]')?.value || '',
         mode: row.querySelector('[data-travel-stop-mode]')?.value || 'foot',
@@ -1337,7 +1386,12 @@
         itinerary.hidden = !result?.itinerary || !result.markdown;
         itinerary.disabled = !ready;
       }
-      [el.saveCampaign, el.writeScene].forEach(control => { if (control) control.disabled = !ready; });
+      if (el.saveCampaign) el.saveCampaign.disabled = !ready;
+      // A scene is set at a place, and a drawn line ends where it was drawn to.
+      if (el.writeScene) {
+        el.writeScene.disabled = !ready || Boolean(result?.drawn);
+        el.writeScene.hidden = Boolean(result?.drawn);
+      }
       [el.downloadCsv, el.downloadGpx].forEach(control => {
         if (control) control.disabled = !ready || !result?.journal?.length;
       });
@@ -1371,6 +1425,185 @@
       if (el.title) el.title.textContent = t('No journey selected');
       if (el.subtitle) el.subtitle.textContent = '';
       syncResultState();
+    }
+
+    /* --- the route drawn by hand -----------------------------------------------
+       travel-draw.js holds the line and its gestures; here it is put on the
+       journey map, and worked out as soon as it is finished or changed: it
+       needs no search, so there is nothing to wait for. */
+    let way = 'find';
+    let drawnFor = '';
+    let draftScale = 0;
+    let holdView = false;
+    let drawnShown = false;
+    const drawsWay = () => way === 'draw';
+    const drawPlace = () => `${state.activeWorldId || ''}|${travelScope()}`;
+
+    /* Between degrees and the window, by the view itself and not the
+       stage's box, which is still moving while a fit settles. */
+    function plateBox() {
+      const box = travelElements().map?.getBoundingClientRect?.();
+      return box?.width ? { left: box.left + view.x, top: box.top + view.y,
+        width: box.width * view.scale, height: box.height * view.scale } : null;
+    }
+
+    function groundAt(clientX, clientY) {
+      const plate = plateBox();
+      if (!plate) return null;
+      const fx = (clientX - plate.left) / plate.width;
+      const fy = (clientY - plate.top) / plate.height;
+      const catalog = regionCatalog();
+      const laea = win?.AtlasLaea || globalThis.AtlasLaea;
+      const lens = win?.AtlasMapProjection || globalThis.AtlasMapProjection;
+      let at = null;
+      if (catalog) {
+        const box = regionBox();
+        const x = (fx - box.left) / box.width;
+        const y = (fy - box.top) / box.height;
+        if (x >= 0 && x <= 1 && y >= 0 && y <= 1) at = laea?.fromFraction?.(catalog.frame, x, y);
+      } else if (lens?.fromFraction) {
+        at = lens.fromFraction(travelProjection, fx, fy);
+      }
+      if (!at || !Number.isFinite(at.lon) || !Number.isFinite(at.lat)) return null;
+      const round = value => Math.round(value * 1e6) / 1e6;
+      return [round(at.lon), round(at.lat)];
+    }
+
+    const draw = TravelDraw.create({
+      toScreen(point) {
+        const plate = plateBox();
+        const at = plate && sheetFraction({ lon: point[0], lat: point[1] });
+        return at ? [plate.left + at.x * plate.width, plate.top + at.y * plate.height] : null;
+      },
+      fromScreen: groundAt,
+      changed(what) {
+        paintDraft();
+        if (what !== 'line') return;
+        syncWay();
+        refreshTravelModes();
+        if (!draw.points().length) dropDrawnRoute();
+        else if (!draw.drawing()) solveDrawn();
+      },
+    });
+
+    /* How the map carries on past its own edges (world/travel_drawn.py). */
+    function lineWraps() {
+      if (regionCatalog()) return { wraps: false, wrapsY: false };
+      const edge = state.activeWorldData?.flat_world ? state.activeWorldData.flat_world.edge : 'globe';
+      return { wraps: edge !== 'sea', wrapsY: edge === 'wrap' };
+    }
+
+    const polyline = (cls, points) =>
+      `<polyline class="${cls}" points="${points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}"></polyline>`;
+    const drawnLine = (cls, coordinates) => travelSvgGeometry(coordinates).map(points => polyline(cls, points)).join('');
+
+    function paintDraft() {
+      const el = travelElements();
+      draftScale = view.scale;
+      if (!el.drawOverlay) return;
+      if (!drawsWay() || !state.travelCatalog) { el.drawOverlay.innerHTML = ''; return; }
+      const { line, lead, handles } = draw.draft();
+      const wraps = lineWraps();
+      const spread = points => (regionCatalog() ? points : TravelDraw.linePoints(points, wraps));
+      // The finished line is the route itself, drawn from the journey.
+      const settled = !draw.drawing() && !draw.busy() && state.travelResult?.drawn && solvedInputs === routeInputKey();
+      const path = settled || line.length < 2 ? '' : drawnLine('travel-draw-shadow', spread(line)) + drawnLine('travel-draw-line', spread(line));
+      const reach = lead ? drawnLine('travel-draw-lead', spread(lead)) : '';
+      const last = line.length - 1;
+      // A settled route has its own marks at its two ends.
+      const dots = handles.filter(({ index }) => !settled || (index && index !== last)).map(({ index }) => {
+        const at = sheetFraction({ lon: line[index][0], lat: line[index][1] });
+        return `<circle class="travel-draw-point" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="5"></circle>`;
+      }).join('');
+      el.drawOverlay.innerHTML = path + reach + dots;
+      el.map?.classList?.toggle('is-drawing-way', draw.drawing() || draw.busy());
+    }
+
+    function holdCursor(event) {
+      if (draw.busy()) return;
+      travelElements().map?.classList?.toggle('is-over-point', Boolean(draw.handleAt(event.clientX, event.clientY)));
+    }
+
+    function syncWay() {
+      const el = travelElements();
+      const drawn = drawsWay();
+      const ready = Boolean(state.travelCatalog);
+      const points = draw.points();
+      el.wayFind?.setAttribute('aria-pressed', String(!drawn));
+      el.wayDraw?.setAttribute('aria-pressed', String(drawn));
+      [el.wayFind, el.wayDraw].forEach(control => { if (control) control.disabled = !ready; });
+      el.setup?.classList?.toggle('draws-way', drawn);
+      state.travelDrawn = drawn && points.length > 1 && travelScope() === 'planet'
+        ? { worldId: state.activeWorldId, points } : null;
+      if (el.drawHelp) el.drawHelp.hidden = !drawn;
+      if (el.drawTools) el.drawTools.hidden = !drawn;
+      if (el.itinerary) el.itinerary.hidden = drawn || travelScope() === 'region';
+      el.map?.classList?.toggle('draws-way', drawn);
+      el.map?.classList?.toggle('is-drawing-way', drawn && draw.drawing());
+      el.foot?.classList?.toggle('is-put-by', drawn && draw.drawing());
+      el.foot?.parentElement?.classList.toggle('profile-shown', !el.foot.hidden && !(drawn && draw.drawing()));
+      if (el.drawCount) {
+        el.drawCount.textContent = draw.full() ? t('{count} points, the most a line can have', { count: points.length })
+          : points.length === 1 ? t('1 point') : t('{count} points', { count: points.length });
+      }
+      if (el.drawUndo) el.drawUndo.disabled = !draw.canUndo();
+      if (el.drawClear) el.drawClear.disabled = !points.length;
+      if (el.drawFinish) {
+        el.drawFinish.disabled = points.length < 2;
+        if (el.drawFinish.dataset) el.drawFinish.dataset.i18n = draw.drawing() ? 'Finish line' : 'Continue line';
+        el.drawFinish.textContent = draw.drawing() ? t('Finish line') : t('Continue line');
+      }
+    }
+
+    function chooseWay(next) {
+      if (way === next) return;
+      way = next;
+      setPicking(null);
+      if (drawsWay()) {
+        if (drawnFor !== drawPlace()) draw.set([]);
+        drawnFor = drawPlace();
+        view.max = Math.max(view.max, widestZoom());
+      }
+      const el = travelElements();
+      if (el.note) el.note.textContent = '';
+      syncWay();
+      refreshTravelModes();
+      paintDraft();
+    }
+
+    function dropDrawnRoute() {
+      drawnShown = false;
+      if (!state.travelResult?.drawn) return;
+      clearTravelResult();
+      resetRouteWeather();
+      const el = travelElements();
+      if (el.overlay) el.overlay.innerHTML = '';
+    }
+
+    /* The author is looking at the line they drew, so the map stays put. */
+    async function solveDrawn() {
+      holdView = true;
+      try { await solveTravelRoute(); } finally { holdView = false; paintDraft(); }
+    }
+
+    /* The drawn line another world or scope left behind goes with it. */
+    function forgetLine() {
+      draw.set([]);
+      drawnFor = drawPlace();
+    }
+
+    function drawKey(event) {
+      if (!drawsWay() || !travelShown() || event.altKey || event.defaultPrevented) return;
+      const target = event.target;
+      if (target?.closest?.('input, select, textarea, [contenteditable="true"], [role="slider"], dialog')
+        || (event.key === 'Enter' && target?.closest?.('button, summary, a')) || doc.querySelector?.('dialog[open]')) return;
+      const command = event.metaKey || event.ctrlKey;
+      let done = false;
+      if (command) done = event.key.toLowerCase() === 'z' && !event.shiftKey && draw.undo();
+      else if (event.key === 'Backspace' || event.key === 'Delete') done = draw.undo();
+      else if (event.key === 'Enter') done = draw.drawing() && draw.finish();
+      else if (event.key === 'Escape' && draw.busy()) done = draw.up({ type: 'pointercancel' });
+      if (done) event.preventDefault?.();
     }
 
     let picking = null;
@@ -1448,6 +1681,7 @@
     async function planJourney(placeId, which = 'from') {
       const id = String(placeId || '');
       if (!id || !state.activeWorldId) return false;
+      chooseWay('find');
       state.travelInclude = [...new Set([...(state.travelInclude || []), id])];
       await loadTravelLab();
       const el = travelElements();
@@ -1475,6 +1709,9 @@
     function resetTravelLab() {
       setPicking(null);
       state.travelCatalog = null;
+      way = 'find';
+      draw.set([]);
+      paintDraft();
       clearTravelResult();
       state.travelDisplayedAlternative = null;
       const el = travelElements();
@@ -1520,7 +1757,7 @@
 
     async function suggestJourney() {
       const catalog = state.travelCatalog;
-      if (!catalog || state.travelResult || solving || (state.travelInclude || []).length) return;
+      if (!catalog || state.travelResult || solving || drawsWay() || (state.travelInclude || []).length) return;
       const key = `${catalog.worldId}|${travelScope()}`;
       if (suggestedFor === key) return;
       suggestedFor = key;
@@ -1549,9 +1786,11 @@
       const start = byId.get(el.start?.value);
       const end = byId.get(el.end?.value);
       const prior = el.mode?.value || 'foot';
+      const drawn = drawsWay();
       if (!el.mode) return;
       el.mode.innerHTML = (state.travelCatalog?.modes || []).map(mode => {
-        const allowed = Boolean(start?.modes?.includes(mode.id) && end?.modes?.includes(mode.id));
+        // A drawn line is taken by any mode: it has no towns to be fit for one.
+        const allowed = drawn || Boolean(start?.modes?.includes(mode.id) && end?.modes?.includes(mode.id));
         const label = allowed ? t(mode.label) : t('{mode} — endpoints unavailable', { mode: t(mode.label) });
         return `<option value="${escapeHtml(mode.id)}" ${allowed ? '' : 'disabled'}>${escapeHtml(label)}</option>`;
       }).join('');
@@ -1559,8 +1798,8 @@
       el.mode.value = keep ? prior : ([...el.mode.options].find(option => !option.disabled)?.value || '');
       syncRimSpeed();
       // A round trip comes back to where it began by way of its stops.
-      if (el.solve) el.solve.disabled = solving || !start || !end || !el.mode.value
-        || (start.id === end.id && !routeStops().length);
+      if (el.solve) el.solve.disabled = solving || !el.mode.value || (drawn ? draw.points().length < 2
+        : !start || !end || (start.id === end.id && !routeStops().length));
       syncEndpointNames();
       syncAssumptions();
       syncResultState();
@@ -1642,6 +1881,7 @@
         catalog.worldId = state.activeWorldId;
         catalog.includeKey = key;
         state.travelCatalog = catalog;
+        if (drawnFor !== drawPlace()) forgetLine();
         clearTravelResult();
         clearStops();
         setPicking(null);
@@ -1684,6 +1924,7 @@
         if (el.note) el.note.textContent = wildRegion ? '' : note;
         syncScope();
         refreshTravelModes();
+        paintDraft();
       } catch (error) {
         if (signal?.aborted || catalogKey().key !== key || ownsJourney(key, signal)) return;
         resetTravelLab();
@@ -1740,10 +1981,13 @@
         const at = sheetFraction({ lon: point[0], lat: point[1] });
         return at ? `<circle class="${cls}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="6"></circle>` : '';
       };
-      el.overlay.innerHTML = polylines + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
+      // Where a drawn line crosses what the party cannot, broken.
+      const assumed = (route === state.travelResult?.route ? state.travelResult.drawn?.crossings || [] : [])
+        .flatMap(row => row.stretches || []).map(points => drawnLine('travel-route-assumed', points)).join('');
+      el.overlay.innerHTML = polylines + assumed + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
       if (picking) el.overlay.insertAdjacentHTML?.('beforeend', pickLayer());
       /* A world is huge and a journey is not: bring the road into view. */
-      fitTravelRoute(route?.coordinates, true);
+      if (!holdView) fitTravelRoute(route?.coordinates, true);
     }
 
     function travelElevationChart(profile) {
@@ -1846,7 +2090,7 @@
         if (Object.hasOwn(steps, event.key)) { event.preventDefault(); select(steps[event.key]); }
       });
       const hover = event => {
-        if (event.buttons || picking) return;
+        if (event.buttons || picking || (drawsWay() && draw.drawing())) return;
         const onMap = event.currentTarget === map;
         const box = (onMap ? overlay : chart).getBoundingClientRect();
         let best = Infinity, found = 0;
@@ -1920,12 +2164,14 @@
     /* A journey another workspace asks to see -- the Manuscript's "Show the
        route" -- solved between two settlements by their ids. */
     async function showTravelJourney(route = {}) {
-      const from = String(route.from || '');
-      const to = String(route.to || '');
-      const stops = Array.isArray(route.stops) ? route.stops.slice(0, 6) : [];
+      const line = Array.isArray(route.drawn) && route.drawn.length > 1 ? route.drawn : null;
+      const from = line ? '' : String(route.from || '');
+      const to = line ? '' : String(route.to || '');
+      const stops = !line && Array.isArray(route.stops) ? route.stops.slice(0, 6) : [];
       const world = state.activeWorldId;
-      if (!from || !to || (from === to && !stops.length) || !world) return false;
-      state.travelInclude = [from, to, ...stops.map(stop => stop.id)];
+      if (!world || (!line && (!from || !to || (from === to && !stops.length)))) return false;
+      const named = line ? [] : [from, to, ...stops.map(stop => stop.id)];
+      if (!line) state.travelInclude = named;
       const initial = travelElements();
       if (initial.year) initial.year.value = route.year ?? '';
       if (initial.setOut) initial.setOut.value = route.departure_day ?? '';
@@ -1950,13 +2196,19 @@
       if (world !== state.activeWorldId || state.travelCatalog?.worldId !== world) return false;
       const el = travelElements();
       const places = state.travelCatalog?.places || [];
-      if (!el.start || !el.end || ![from, to, ...stops.map(stop => stop.id)].every(id => places.some(place => place.id === id))) {
+      if (!el.start || !el.end || !named.every(id => places.some(place => place.id === id))) {
         if (el.note) el.note.textContent = t('These two places are not travel endpoints in this world.');
         return false;
       }
       clearStops();
-      el.start.value = from;
-      el.end.value = to;
+      chooseWay(line ? 'draw' : 'find');
+      if (line) {
+        draw.set(line);
+        syncWay();
+      } else {
+        el.start.value = from;
+        el.end.value = to;
+      }
       if (stops.length && el.stops && !regionCatalog()) {
         el.stops.innerHTML = stops.map(stopRow).join('');
         if (el.addStop) el.addStop.disabled = stops.length >= 6;
@@ -1974,6 +2226,7 @@
       if (el.rimSpeed && route.rim_kmh) el.rimSpeed.value = route.rim_kmh;
       const previous = state.travelResult;
       await solveTravelRoute();
+      paintDraft();
       return Boolean(state.travelResult && previous !== state.travelResult && world === state.activeWorldId);
     }
 
@@ -2057,9 +2310,11 @@
       return t('{hours} hours', { hours: deviceNumber((Math.round(value * 10) / 10)) });
     }
 
+    const objectiveWord = result => (result.drawn ? t('drawn by hand') : t(result.profile_label || 'Balanced'));
+
     /* A planet journey's line under its title: how, when, to what end, and how many. */
     function planetSubtitle(result) {
-      return `${t(result.mode_label)} · ${t('Route assumptions')} · ${t(result.season_label)} · ${t(result.profile_label || 'Balanced')} · ${
+      return `${t(result.mode_label)} · ${t('Route assumptions')} · ${t(result.season_label)} · ${objectiveWord(result)} · ${
         t('party of {count}', { count: Number(result.party_size || 4) })}`;
     }
 
@@ -2137,6 +2392,38 @@
       ].filter(Boolean).join(' · ');
     }
 
+    /* Where a drawn line crosses what the party cannot (world/travel_drawn.py,
+       world/region_travel_drawn.py): what was assumed there, in words. */
+    function assumedLines(result) {
+      return (result?.drawn?.crossings || []).map(row => {
+        const region = row.hours !== undefined;
+        const km = region ? row.km_hour : row.km_day;
+        const pace = displayUnit('distance-km', km || 0, km < 10 ? 1 : 0);
+        const said = { distance: displayUnit('distance-km', row.km, row.km < 100 ? 1 : 0),
+          pace: region ? t('{distance} an hour', { distance: pace }) : t('{distance} a day', { distance: pace }),
+          time: region ? hoursText(row.hours) : daysText(row.days) };
+        if (row.kind === 'sea') {
+          return row.by === 'ship' ? t('Open sea, {distance}: taken by ship at about {pace}, {time}.', said)
+            : t('Open sea, {distance}: kept to in the same boat at about {pace}, {time}.', said);
+        }
+        if (row.kind === 'lake') return t('Lake water, {distance}: taken by boat at about {pace}, {time}.', said);
+        if (row.kind === 'peaks') return t('Peaks above the flight ceiling, {distance}: flown round at twice the way, {time}.', said);
+        if (row.kind === 'river') return t('Broad river without a crossing, {distance}: taken by ferry with half an hour’s wait, {time}.', said);
+        if (row.kind === 'steep') return t('Slopes too steep for the party, {distance}: climbed slowly at about {pace}, {time}.', said);
+        return result.mode === 'underworld'
+          ? t('Away from the underground passages, {distance}: covered on foot above ground at about {pace}, {time}.', said)
+          : t('Dry land, {distance}: covered on foot at about {pace}, {time}.', said);
+      });
+    }
+
+    function assumedMarkup(result) {
+      const lines = assumedLines(result);
+      if (!lines.length) return '';
+      return `<article class="travel-assumed" data-travel-assumed><strong data-i18n="Assumed along your line">Assumed along your line</strong>
+          <p data-i18n="Your line crosses ground this party cannot. It is kept as you drew it, broken on the map there, and counted like this:">Your line crosses ground this party cannot. It is kept as you drew it, broken on the map there, and counted like this:</p>
+          <ul>${lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></article>`;
+    }
+
     /* A journey on a region world's region (world/region_travel.py): hours
        and the travelling days they make, the roads it keeps to, the rivers
        it crosses and how, and, by water, each leg door to door. */
@@ -2146,7 +2433,7 @@
       solvedInputs = routeInputKey();
       state.travelDisplayedAlternative = -1;
       el.title.textContent = `${result.start.name} → ${result.end.name}`;
-      el.subtitle.textContent = `${t(result.mode_label)} · ${t(result.season_label)} · ${t(result.profile_label || 'Balanced')} · ${
+      el.subtitle.textContent = `${t(result.mode_label)} · ${t(result.season_label)} · ${objectiveWord(result)} · ${
         t('{hours}-hour travelling days', { hours: deviceNumber(Number(result.hours_per_day)) })}`;
       renderTravelRouteGeometry(result.route);
       const counts = result.crossing_counts || {};
@@ -2156,16 +2443,19 @@
         crossing(counts.ford, '1 ford', '{count} fords'),
         crossing(counts.ferry, '1 ferry', '{count} ferries'),
       ].filter(Boolean).join(' · ') || t('No river to cross');
-      const legs = (result.legs || []).length > 1 ? `<ol class="travel-door-legs" data-travel-region-legs>${
+      const legList = (result.legs || []).length > 1 ? `<ol class="travel-door-legs" data-travel-region-legs>${
         result.legs.map(leg => `<li data-travel-leg="${escapeHtml(leg.kind)}"><strong>${escapeHtml(t(leg.mode_label))}</strong><span>${
-          escapeHtml([leg.from, leg.to].filter(Boolean).join(' → '))} · ${escapeHtml(displayUnit('distance-km', leg.distance_km, 1))} · ${
-          escapeHtml(hoursText(leg.travel_hours))}</span></li>`).join('')}</ol>` : '';
+          escapeHtml([[leg.from, leg.to].filter(Boolean).join(' → '), displayUnit('distance-km', leg.distance_km, 1),
+            hoursText(leg.travel_hours)].filter(Boolean).join(' · '))}</span></li>`).join('')}</ol>` : '';
+      // A drawn line may take to the water and back many times: folded then.
+      const legs = result.drawn && result.legs.length > 4 ? `<details class="travel-door-to-door"><summary data-i18n="Legs of the journey">Legs of the journey</summary>${legList}</details>` : legList;
       if (el.summary) el.summary.innerHTML = `
         <div class="travel-metrics travel-summary-metrics" data-travel-region-result>
           <article><span data-i18n="Travel time">Travel time</span><strong data-travel-hours>${escapeHtml(hoursText(result.travel_hours))}</strong><small data-travel-days>${escapeHtml(daysText(result.travel_days))}</small></article>
           <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 1))}</strong><small>${escapeHtml(t('{distance} as the crow flies', { distance: displayUnit('distance-km', result.straight_km, 1) }))}</small></article>
         </div>
         <p class="travel-key-facts">${result.road_share === null || result.road_share === undefined ? '' : `${escapeHtml(t('{share}% on roads and tracks', { share: Math.round(Number(result.road_share) * 100) }))} · `}${escapeHtml(crossingWords)}</p>
+        ${assumedMarkup(result)}
         ${legs}
         <p class="travel-estimate-note">${escapeHtml(say(result.i18n?.grid_note, result.grid_note || ''))}</p>`;
       showOverview(el.overview, true);
@@ -2343,8 +2633,9 @@
       const stopHtml = stops.length ? stops.map(row =>
         `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ` · ${escapeHtml(t('port'))}` : ''}</span>`).join('')
         : dated ? '<span class="travel-chip muted" data-i18n="Dated market stops are not established">Dated market stops are not established</span>'
-          : `<span class="travel-chip muted">${escapeHtml(t('No named market lies within {distance} of the solved path', {
-            distance: displayUnit('distance-km', 180, 0) }))}</span>`;
+          : `<span class="travel-chip muted">${escapeHtml(result.drawn
+            ? t('No named market lies within {distance} of your line', { distance: displayUnit('distance-km', 180, 0) })
+            : t('No named market lies within {distance} of the solved path', { distance: displayUnit('distance-km', 180, 0) }))}</span>`;
       const borders = result.border_legs || tolls.border_legs || [];
       const borderHtml = borders.length ? borders.map(row =>
         `<li><strong>${escapeHtml(row.from)} → ${escapeHtml(row.to)}</strong></li>`).join('')
@@ -2375,7 +2666,7 @@
           <article><span data-i18n="River crossings">River crossings</span><strong>${result.river_crossings}</strong></article>
           ${result.mode === 'rail' ? `<article><span data-i18n="On the railway">On the railway</span><strong>${Math.round(Number(result.rail_share || 0) * 100)}%</strong></article>` : ''}
           <article><span>${escapeHtml(dated ? t('Recorded road') : t('Established road'))}</span><strong>${Math.round(result.road_share * 100)}%</strong>${routeKinds ? `<small>${escapeHtml(routeKinds)}</small>` : ''}</article>
-          <article><span data-i18n="Objective">Objective</span><strong>${escapeHtml(profileWord)}</strong></article>`;
+          ${result.drawn ? '' : `<article><span data-i18n="Objective">Objective</span><strong>${escapeHtml(profileWord)}</strong></article>`}`;
       const profilePanel = isShip ? `
         <div class="travel-elevation-panel">
           <div><span class="eyebrow" data-i18n="Nautical exposure">Nautical exposure</span><strong>${escapeHtml(t('{calls} plausible port calls · {days} days longest interval', {
@@ -2414,7 +2705,8 @@
           <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong></article>
         </div>
         <p class="travel-key-facts">${escapeHtml(keyFacts)}</p>
-        <p class="travel-estimate-note">${escapeHtml(isShip
+        ${assumedMarkup(result)}
+        <p class="travel-estimate-note">${escapeHtml(result.drawn ? say(result.i18n?.grid_note, result.grid_note || '') : isShip
           ? t('Sailing time covers the water passage. Explore departure weather for conditions along this journey.')
           : t('Saved-world estimate. Explore departure weather for conditions along this journey.'))}</p>
         ${isShip && result.endpoint_access?.length ? `<p class="travel-estimate-note">${escapeHtml(t('Harbour approaches, overland from each town’s map cell to where the sea lane begins and measured between cell centres, excluded from sailing time: {places}.', {
@@ -2428,7 +2720,7 @@
       desk?.shown();
       if (el.report) el.report.innerHTML = `
         <section id="travel-route-details" class="travel-report-section" tabindex="-1" aria-label="Route details and options" data-i18n-attrs="aria-label">
-        <div class="travel-route-choices"><span class="eyebrow" data-i18n="Map route">Map route</span><div>${alternativesHtml}</div></div>
+        ${result.drawn ? '' : `<div class="travel-route-choices"><span class="eyebrow" data-i18n="Map route">Map route</span><div>${alternativesHtml}</div></div>`}
         <div class="travel-metrics">${routeMetrics}</div>
         ${profilePanel}
         <div class="travel-analysis">
@@ -2453,7 +2745,7 @@
       // The result column, beside the map, and the page below it, start at the top.
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
       el.overview?.closest?.('.travel-stage')?.scrollTo?.({ top: 0 });
-      if (win?.matchMedia?.('(max-width: 899px)').matches) {
+      if (!holdView && win?.matchMedia?.('(max-width: 899px)').matches) {
         el.title?.closest?.('.page-head')?.scrollIntoView?.({ block: 'start' });
       }
       // The weather reads the day the journey set out (its slider counts from 0).
@@ -2477,6 +2769,7 @@
       if (el.note && !wildSuggestion) {
         el.note.textContent = regionCatalog() ? t('Solving across the region’s roads and ground…')
           : t('Solving across the saved world grid…');
+        if (inputs.drawn) el.note.textContent = t('Reading the ground under your line…');
       }
       try {
         // The solver walks the whole saved grid, so the button keeps a clock
@@ -2533,6 +2826,17 @@
         }
         await calendarRead;
         if (version !== solveVersion) return;
+        // A drawn line's ends are named in the reader's language, once, for
+        // everything that writes them after (the sheets, exports, campaign).
+        for (const end of [result.start, result.end]) {
+          if (!end?.drawn) continue;
+          const name = say(end.i18n?.name, end.name);
+          for (const leg of result.legs || []) {
+            if (leg.from === end.name) leg.from = name;
+            if (leg.to === end.name) leg.to = name;
+          }
+          end.name = name;
+        }
         suggestion = options.suggested ? result : null;
         if (result.itinerary) renderItinerary(result);
         else renderTravelRoute(result);
@@ -2552,7 +2856,7 @@
         }
         if (version === solveVersion && catalogKey().key === solvedCatalogKey && el.note) {
           el.note.textContent = error.message;
-          const other = Array.from(el.mode?.options || []).find(option => !option.disabled && option.value !== inputs.mode);
+          const other = !inputs.drawn && Array.from(el.mode?.options || []).find(option => !option.disabled && option.value !== inputs.mode);
           if (other && doc.createElement) {
             const retry = doc.createElement('button');
             retry.type = 'button'; retry.className = 'btn btn-secondary btn-sm';
@@ -2663,6 +2967,16 @@
         if (el.saveCampaign) el.saveCampaign.disabled = true;
         loadTravelLab();
       },
+      wayFind: () => chooseWay('find'),
+      wayDraw: () => {
+        chooseWay('draw');
+        // On a narrow window the setup stands over the map to draw on.
+        travelElements().drawTools?.scrollIntoView?.({ block: 'nearest' });
+      },
+      drawUndo: () => draw.undo(),
+      drawClear: () => draw.clear(),
+      drawFinish: () => { if (draw.drawing()) draw.finish(); else { draw.begin(); syncWay(); } },
+      drawKey,
       key: event => {
         if (event.key !== 'Escape' || !picking) return;
         event.preventDefault?.();
@@ -2716,7 +3030,7 @@
       };
       const onEdit = () => {
         if (!setupOpen()) onSetup();
-        const start = travelElements().start;
+        const start = drawsWay() ? travelElements().wayDraw : travelElements().start;
         start?.scrollIntoView?.({block: 'nearest'});
         start?.focus?.({preventScroll: true});
       };
@@ -2733,6 +3047,11 @@
       // Each journey shown opens its result beside the map; there being room
       // for one column, the setup folds to its rail until it is asked for.
       const shownJourney = () => {
+        // A drawn line is worked out again at every change to it: the first
+        // time opens the result, and after that the author's own layout holds.
+        const again = holdView && drawnShown;
+        drawnShown = holdView;
+        if (again) return;
         resultOpen = true;
         if (narrow.matches && setupOpen()) openSetup(false);
         sync();
@@ -2829,6 +3148,13 @@
       el.weatherSweep?.addEventListener('click', handlers.weatherSweep);
       el.scopeRegion?.addEventListener('click', handlers.scopeRegion);
       el.scopePlanet?.addEventListener('click', handlers.scopePlanet);
+      el.wayFind?.addEventListener('click', handlers.wayFind);
+      el.wayDraw?.addEventListener('click', handlers.wayDraw);
+      el.drawUndo?.addEventListener('click', handlers.drawUndo);
+      el.drawClear?.addEventListener('click', handlers.drawClear);
+      el.drawFinish?.addEventListener('click', handlers.drawFinish);
+      el.stage?.addEventListener('pointerleave', viewHandlers.pointerLeave);
+      doc.addEventListener?.('keydown', handlers.drawKey);
       initialized = true;
       return controller;
     }
@@ -2876,6 +3202,13 @@
       el.weatherSweep?.removeEventListener('click', handlers.weatherSweep);
       el.scopeRegion?.removeEventListener('click', handlers.scopeRegion);
       el.scopePlanet?.removeEventListener('click', handlers.scopePlanet);
+      el.wayFind?.removeEventListener('click', handlers.wayFind);
+      el.wayDraw?.removeEventListener('click', handlers.wayDraw);
+      el.drawUndo?.removeEventListener('click', handlers.drawUndo);
+      el.drawClear?.removeEventListener('click', handlers.drawClear);
+      el.drawFinish?.removeEventListener('click', handlers.drawFinish);
+      el.stage?.removeEventListener('pointerleave', viewHandlers.pointerLeave);
+      doc.removeEventListener?.('keydown', handlers.drawKey);
       desk?.dispose();
       desk = null;
       initialized = false;
@@ -2909,6 +3242,10 @@
       setPicking,
       pickAt,
       picking: () => picking,
+      chooseWay,
+      way: () => way,
+      drawnPoints: () => draw.points(),
+      assumedLines,
       solve: solveTravelRoute,
       rollRoad,
       addStop,

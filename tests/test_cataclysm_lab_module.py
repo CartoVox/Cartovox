@@ -273,3 +273,35 @@ def test_isopachs_are_drawn_where_the_ash_crosses_each_depth():
     points = [(x, y) for x0, y0, x1, y1 in segments["half"] for x, y in ((x0, y0), (x1, y1))]
     # Each point of the line lies about two cells from the peak (at 4.5).
     assert points and all(abs(((x - 4.5) ** 2 + (y - 4.5) ** 2) ** 0.5 - 2.0) < 0.35 for x, y in points)
+
+
+def test_the_way_ash_is_sent_is_the_steady_heading_from_the_volcano():
+    result = _run("""
+      const heading = cataclysm.headingTo;
+      return [heading({lat: 0, lon: 0}, {lat: 10, lon: 0}), heading({lat: 0, lon: 0}, {lat: 0, lon: 10}),
+              heading({lat: 0, lon: 175}, {lat: 0, lon: -175}), heading({lat: 0, lon: -175}, {lat: 0, lon: 175}),
+              heading({lat: 5, lon: 5}, {lat: 5, lon: 5}),
+              cataclysm.headingWord(350), cataclysm.headingWord(225), cataclysm.headingWord(95)];
+    """)
+    # The short way round the globe, across its seam too.
+    assert result == [0, 90, 90, 270, None, "north", "south-west", "east"]
+
+
+def test_the_season_carries_the_ash_unless_the_author_points_it():
+    result = _run(HARNESS + """
+      lab.setKind('eruption');
+      lab.setPlace(10, 20);
+      const before = lab.eventQuery();
+      const change = nodes['cataclysm-controls'].handlers;
+      const set = (choice, value) => change.change({type: 'change', target: {value, dataset: {cataclysmChoice: choice}}});
+      set('ash', 'sent');
+      set('ash-toward', '-45');
+      const sent = lab.eventQuery();
+      const drawn = nodes['cataclysm-controls'].innerHTML;
+      set('ash', 'wind');
+      return {before, sent, drawn: drawn.includes('btn-cataclysm-ash'), after: lab.eventQuery(),
+        impact: (set('ash', 'sent'), lab.setKind('impact'), lab.eventQuery())};
+    """)
+    assert "ash_toward" not in result["before"] and result["after"] == result["before"]
+    assert result["sent"]["ash_toward"] == 315 and result["drawn"] is True
+    assert "ash_toward" not in result["impact"]

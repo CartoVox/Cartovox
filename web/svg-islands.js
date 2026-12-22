@@ -321,7 +321,7 @@
   }
 
   return {
-    readSvg, place, simplify, islandsFrom, splitAtJumps, closes, area, inside, bounds,
+    readSvg, place, simplify, reduce, islandsFrom, splitAtJumps, closes, area, inside, bounds,
     MAX_CORNERS, MAX_ISLANDS, MAX_BYTES,
   };
 }));

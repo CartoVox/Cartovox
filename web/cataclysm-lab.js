@@ -142,6 +142,19 @@
       return t('{hours} h {minutes} min after', { hours, minutes: String(minutes).padStart(2, '0') });
     }
 
+    /* The way from one place to another in degrees from north (one steady
+       heading, the short way round), and the heading's word. */
+    function headingTo(from, to) {
+      const north = to.lat - from.lat;
+      const east = (((to.lon - from.lon + 540) % 360) - 180) * Math.cos((from.lat + to.lat) * Math.PI / 360);
+      if (Math.hypot(north, east) < 1e-6) return null;
+      return Math.round((Math.atan2(east, north) * 180 / Math.PI + 360) % 360) % 360;
+    }
+    function headingWord(degrees) {
+      return [t('north'), t('north-east'), t('east'), t('south-east'), t('south'), t('south-west'),
+        t('west'), t('north-west')][Math.round((((degrees % 360) + 360) % 360) / 45) % 8];
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || {};
@@ -160,6 +173,11 @@
         impactor: 'rock',
         collapse: true,
         style: 'auto',
+        // Whether the author sends the ash one way, that way in degrees from
+        // north, and the place pointed at for it, if it was pointed.
+        ashSent: false,
+        ashToward: 90,
+        ashPoint: null,
         // The placed volcano the vent is ({id, name, kind}), if one is.
         volcano: null,
         volcanoes: { worldId: null, rows: [], loading: null },
@@ -172,6 +190,7 @@
         worldId: null,
         frame: 0,
         layer: 'event',
+        // Choosing the place on the map (true) or the way the ash blows ('ash').
         picking: false,
         playing: null,
         // Whether the camera follows the spreading cloud (until the
@@ -235,6 +254,7 @@
           event.collapse = lab.collapse;
           event.style = lab.style;
           if (lab.volcano?.id) event.volcano = lab.volcano.id;
+          if (lab.ashSent) event.ash_toward = lab.ashToward;
         }
         if (spec.id === 'impact') event.impactor = lab.impactor;
         return event;
@@ -342,6 +362,7 @@
           lab.volcano = null;
           return;
         }
+        lab.ashPoint = null;
         lab.volcano = { id: String(site.id), name: site.name || site.label || '', kind: site.kind || '' };
         lab.place = { lat: Number(site.lat), lon: Number(site.lon) };
         if (!keepVolume) lab.values.volume_km3 = WAKE_VOLUME[site.kind] ?? 1;
@@ -388,6 +409,18 @@
             <select data-cataclysm-choice="style">${STYLES.map(([id, label]) => `<option value="${id}"${id === lab.style ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>`);
           rows.push(`<label class="cataclysm-control"><span>${escapeHtml(t('Season'))}</span>
             <select data-cataclysm-choice="season">${SEASONS.map(([id, label]) => `<option value="${id}"${id === lab.season ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>`);
+          const ashTip = t('Click the map from the volcano toward where the ash should fall.');
+          rows.push(`<div class="cataclysm-control"><label class="cataclysm-control-label" for="cataclysm-ash">${escapeHtml(t('Ash blows'))}</label>
+            <select id="cataclysm-ash" data-cataclysm-choice="ash">
+              <option value="wind"${lab.ashSent ? '' : ' selected'}>${escapeHtml(t('With the season’s winds'))}</option>
+              <option value="sent"${lab.ashSent ? ' selected' : ''}>${escapeHtml(t('The way I point it'))}</option></select>
+            ${lab.ashSent ? `<div class="cataclysm-ash-way">
+              <button type="button" id="btn-cataclysm-ash" class="btn btn-ghost btn-sm" aria-pressed="false"
+                      data-tip="${escapeHtml(ashTip)}" title="${escapeHtml(ashTip)}">${escapeHtml(t('Point on the map'))}</button>
+              <span class="cataclysm-value-box"><input id="cataclysm-ash-toward" type="number" min="0" max="359" step="1"
+                value="${lab.ashToward}" data-cataclysm-choice="ash-toward" aria-label="${escapeHtml(t('Degrees from north'))}">
+                <span class="cataclysm-value-unit" aria-hidden="true">°</span></span></div>
+              <output for="cataclysm-ash-toward" data-cataclysm-ash-word>${escapeHtml(ashText())}</output>` : ''}</div>`);
           rows.push(`<label class="cataclysm-check" data-cataclysm-collapse${lab.values.volume_km3 >= 10 ? '' : ' hidden'}><input type="checkbox" data-cataclysm-choice="collapse"${lab.collapse ? ' checked' : ''}>
             <span>${escapeHtml(t('The summit collapses into a caldera'))}</span></label>`);
           loadVolcanoes();
@@ -402,6 +435,10 @@
         syncPlace();
       }
 
+      function ashText() {
+        return t('Toward the {direction}, at the season’s wind speed', { direction: headingWord(lab.ashToward) });
+      }
+
       function syncPlace() {
         const lat = node('cataclysm-lat');
         const lon = node('cataclysm-lon');
@@ -409,8 +446,13 @@
         if (lon && lab.place && doc.activeElement !== lon) lon.value = decimal(lab.place.lon, 2).replace(',', '.');
         const pick = node('btn-cataclysm-pick');
         if (pick) {
-          pick.setAttribute('aria-pressed', String(lab.picking));
-          pick.textContent = lab.picking ? t('Click the map…') : t('Choose on the map');
+          pick.setAttribute('aria-pressed', String(lab.picking === true));
+          pick.textContent = lab.picking === true ? t('Click the map…') : t('Choose on the map');
+        }
+        const point = node('btn-cataclysm-ash');
+        if (point) {
+          point.disabled = !lab.place;
+          point.setAttribute('aria-pressed', String(lab.picking === 'ash'));
         }
         const run = node('btn-cataclysm-run');
         if (run) run.disabled = kindSpec().place && !lab.place;
@@ -546,6 +588,24 @@
         }
         if (choice === 'style') lab.style = target.value;
         if (choice === 'season') lab.season = target.value;
+        if (choice === 'ash') {
+          if (event.type !== 'change') return;
+          lab.ashSent = target.value === 'sent';
+          if (lab.picking === 'ash') stopPicking();
+          renderControls();
+          node('cataclysm-ash')?.focus?.();
+          drawMarker();
+          return;
+        }
+        if (choice === 'ash-toward') {
+          const degrees = Number(target.value);
+          if (target.value === '' || !Number.isFinite(degrees)) return;
+          lab.ashToward = ((Math.round(degrees) % 360) + 360) % 360;
+          lab.ashPoint = null;
+          if (event.type === 'change') target.value = String(lab.ashToward);
+          showAsh();
+          return;
+        }
         if (choice === 'impactor') lab.impactor = target.value;
         if (choice === 'collapse') lab.collapse = Boolean(target.checked);
       }
@@ -563,6 +623,7 @@
         const lon = Number(String(node('cataclysm-lon')?.value || '').replace(',', '.'));
         if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90) return;
         lab.place = { lat, lon: ((lon + 540) % 360) - 180 };
+        lab.ashPoint = null;
         lab.volcano = null;
         syncPlace();
         drawMarker();
@@ -570,12 +631,14 @@
 
       /* ---- choosing the place on the map ------------------------------- */
 
-      function togglePicking() {
-        lab.picking = !lab.picking;
-        node('map-viewport')?.classList.toggle('is-cataclysm-picking', lab.picking);
+      function togglePicking(event, what = true) {
+        lab.picking = lab.picking === what ? false : what;
+        node('map-viewport')?.classList.toggle('is-cataclysm-picking', Boolean(lab.picking));
         syncPlace();
         syncCloserLayer();
-        if (lab.picking) {
+        if (lab.picking === 'ash') {
+          status(t('Click the way the ash should blow. Esc cancels.'));
+        } else if (lab.picking) {
           status(ownMap()
             ? t('Click where it happens on this map. Esc cancels.')
             : t('Click where it happens on the World map. Esc cancels.'));
@@ -610,9 +673,33 @@
         choosePlace(point.lat, point.lon);
       }
 
+      /* The way the ash blows, clicked from the vent. */
+      function pointAsh(lat, lon) {
+        const heading = headingTo(lab.place, { lat, lon });
+        if (heading === null) return;
+        lab.ashToward = heading;
+        lab.ashPoint = { lat, lon };
+        const box = node('cataclysm-ash-toward');
+        if (box) box.value = String(heading);
+        stopPicking();
+        showAsh();
+        status(t('Ash will blow toward the {direction}. Play it to see where it falls.', { direction: headingWord(heading) }));
+      }
+
+      function showAsh() {
+        const word = controlHost()?.querySelector?.('[data-cataclysm-ash-word]');
+        if (word) word.textContent = ashText();
+        drawMarker();
+      }
+
       /* A clicked place: for an eruption, the placed volcano within reach
          of the click (a few of the world's cells) is the vent, named. */
       function choosePlace(lat, lon) {
+        if (lab.picking === 'ash' && lab.place) {
+          pointAsh(Number(lat), Number(lon));
+          return;
+        }
+        lab.ashPoint = null;
         lab.place = { lat: Number(lat), lon: Number(lon) };
         lab.volcano = null;
         stopPicking();
@@ -685,6 +772,7 @@
           dot.id = 'cataclysm-marker';
           dot.className = 'cataclysm-marker hidden';
           dot.setAttribute('aria-hidden', 'true');
+          dot.innerHTML = '<i class="cataclysm-ash-arrow" hidden></i>';
           node('map-container')?.appendChild(dot);
         }
         return dot;
@@ -704,8 +792,43 @@
         const spec = {};
         if (activeUrl) spec.picture = { url: activeUrl, opacity: 1 };
         if (points.length) spec.points = points;
+        const arrow = points.length ? ashArrow() : null;
+        if (arrow) spec.lines = [{ points: arrow, colour: '#e04f3e', width: 2.4 }];
         if (lab.picking) spec.onPlace = handleCloserPlace;
         maps.setToolLayer?.('cataclysm', Object.keys(spec).length ? spec : null);
+      }
+
+      const sendsAsh = () => lab.kind === 'eruption' && lab.ashSent && Boolean(lab.place);
+
+      /* The arrow on a closer map, as ground points: from the vent to the
+         place pointed at, or a little way along a typed heading. */
+      function ashArrow() {
+        if (!sendsAsh()) return null;
+        const { lat, lon } = lab.place;
+        const across = Math.max(0.05, Math.cos(lat * Math.PI / 180));
+        const step = (from, degrees, length) => [from[0] + Math.sin(degrees * Math.PI / 180) * length / across,
+          from[1] + Math.cos(degrees * Math.PI / 180) * length];
+        const away = lab.ashPoint ? Math.hypot(lab.ashPoint.lat - lat,
+          (((lab.ashPoint.lon - lon + 540) % 360) - 180) * across) : 3;
+        const tip = step([lon, lat], lab.ashToward, away);
+        return [[lon, lat], tip, step(tip, lab.ashToward + 150, away * 0.12), tip,
+          step(tip, lab.ashToward - 150, away * 0.12)];
+      }
+
+      /* The arrow on the World map, turned as the projection turns the ground
+         at the vent. */
+      function turnArrow(dot, at, rect) {
+        const arrow = dot.querySelector?.('.cataclysm-ash-arrow');
+        if (!arrow) return;
+        arrow.hidden = !sendsAsh();
+        if (arrow.hidden) return;
+        const [lon, lat] = [lab.place.lon + Math.sin(lab.ashToward * Math.PI / 180) * 0.5
+          / Math.max(0.05, Math.cos(lab.place.lat * Math.PI / 180)),
+        lab.place.lat + Math.cos(lab.ashToward * Math.PI / 180) * 0.5];
+        const ahead = win.AtlasMapProjection?.activeToFraction?.(lon, lat)
+          || { x: (lon + 180) / 360, y: (90 - lat) / 180 };
+        const turn = Math.atan2((ahead.y - at.y) * rect.height, (ahead.x - at.x) * rect.width);
+        if (Number.isFinite(turn)) arrow.style.transform = `rotate(${turn}rad)`;
       }
 
       function drawMarker() {
@@ -734,6 +857,7 @@
         // Laid out inside the zoomed sheet: kept its size on screen. An
         // eruption's glowing vent marks its own place.
         dot.style.transform = `scale(${1 / Math.max(0.05, Number(state.mapZoom) || 1)})`;
+        turnArrow(dot, at, rect);
         dot.classList.toggle('hidden', Boolean(scene?.isShown()));
       }
 
@@ -1206,6 +1330,10 @@
               : t('It blew apart: {magma}', { magma: t(MAGMA_WORDS[facts.magma] || facts.magma) }));
           }
           const volumeDigits = Math.max(0, 2 - Math.floor(Math.log10(Math.max(facts.volume_km3, 1e-9))));
+          if (reading.event?.ash_toward != null && facts.style !== 'effusive') {
+            add(t('Ash was sent'), t('Toward the {direction}, at the season’s wind speed',
+              { direction: headingWord(reading.event.ash_toward) }));
+          }
           add(t('Erupted volume'), displayUnit('volume-km3', facts.volume_km3, volumeDigits, { fixed: true }));
           if (facts.plume_km != null) add(t('Column of ash and gas'), displayUnit('distance-km', facts.plume_km, 0));
           if (facts.duration_h != null) add(t('It erupted for'), durationText(facts.duration_h));
@@ -1556,7 +1684,10 @@
         listen(node('cataclysm-controls'), 'input', handleControl);
         listen(node('cataclysm-controls'), 'change', handleControl);
         listen(node('cataclysm-controls'), 'keydown', handleControlKey);
-        listen(node('btn-cataclysm-pick'), 'click', togglePicking);
+        listen(node('cataclysm-controls'), 'click', (event) => {
+          if (event.target?.closest?.('#btn-cataclysm-ash')) togglePicking(event, 'ash');
+        });
+        listen(node('btn-cataclysm-pick'), 'click', event => togglePicking(event));
         listen(node('cataclysm-lat'), 'change', typedPlace);
         listen(node('cataclysm-lon'), 'change', typedPlace);
         listen(node('btn-cataclysm-run'), 'click', run);
@@ -1655,5 +1786,5 @@
     }
 
     return { create, timeLabel, fromSlider, toSlider, roundValue, valueFromShown,
-      clampControlValue, veiFor, KINDS, WAKE_VOLUME, SLIDER_STEPS, COARSE_STEPS };
+      clampControlValue, veiFor, headingTo, headingWord, KINDS, WAKE_VOLUME, SLIDER_STEPS, COARSE_STEPS };
   }));

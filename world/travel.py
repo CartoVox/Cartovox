@@ -37,6 +37,7 @@ from world.travel_ground import (
     _physical_edge_costs,
     _cell_distance_weights,
     _edge_distances,
+    _edge_factors,
     _path_effective_distance,
     _profile_cost,
     _realm_boundary_mask,
@@ -631,14 +632,15 @@ def _river_boat_reading(grid, path, edge_days, navigable, planes) -> Dict[str, A
     totals = {"downstream": 0., "upstream": 0., "still": 0., "portage": 0.}
     days = {key: 0. for key in totals}
     portages, carrying = 0, False
-    for (a, b), km, day in zip(zip(path, path[1:]), edge_km, edge_days):
+    drawn = getattr(path, "bearings", None)
+    for index, ((a, b), km, day) in enumerate(zip(zip(path, path[1:]), edge_km, edge_days)):
         if not (navigable[a] and navigable[b]):
             kind = "portage"
             portages += 0 if carrying else 1
             carrying = True
         else:
             carrying = False
-            east, north = grid.bearing(a, b)
+            east, north = grid.bearing(a, b) if drawn is None else drawn[index]
             along = .5 * ((flow_u[a] + flow_u[b]) * east + (flow_v[a] + flow_v[b]) * north)
             kind = "downstream" if along > .25 else "upstream" if along < -.25 else "still"
         totals[kind] += float(km)
@@ -686,8 +688,8 @@ def _flight_wind(path, edge_days, edge_factor, wind_u, wind_v, width, grid):
     alignment, speeds, weights = _flow_reading(path, wind_u, wind_v, width, grid)
     total = float(weights.sum()) or 1.
     mean = float(np.dot(alignment, weights) / total)
-    still = float(np.sum([day / max(edge_factor(a, b), 1e-9)
-                          for (a, b), day in zip(zip(path, path[1:]), edge_days)]))
+    still = float(np.sum([day / max(step, 1e-9)
+                          for step, day in zip(_edge_factors(edge_factor, path), edge_days)]))
     flown = float(np.sum(edge_days))
     return {
         "mean_alignment": round(mean, 3),
@@ -803,8 +805,14 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        party_size: int = 4, *, year=None, history_branch="canon",
                        year_turns=None, departure_day=None, alternatives: bool = True,
                        brief: bool = False, context: "RoutingContext | None" = None,
-                       rim_kmh=None) -> Dict[str, Any]:
+                       rim_kmh=None, drawn=None) -> Dict[str, Any]:
     """Solve and explain a route between two named saved-world settlements.
+
+    ``drawn`` ([longitude, latitude] points) is a way the author drew in
+    place of one to find: nothing is searched, the line is followed exactly
+    and read as a found route is, and the two ids are not used
+    (world/travel_drawn.py). What it crosses that the party cannot is in
+    the result's ``drawn``, with what was assumed there.
 
     ``alternatives`` False leaves out the other objectives' routes (an
     itinerary's legs, :func:`solve_itinerary`, need only their own).
@@ -832,6 +840,11 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     if profile not in PROFILES:
         raise ValueError("Unknown travel objective")
     party_size = max(1, min(50, int(party_size)))
+    if drawn is not None:
+        from . import travel_drawn
+        drawn = travel_drawn.drawn_points(drawn)
+        start_id = end_id = ""
+        alternatives, context = False, None
     from .historical_cache import state_at as HistoricalState
     from .historical_state import scene_year, branch_id
     year, history_branch = scene_year(year), branch_id(history_branch)
@@ -851,6 +864,20 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                             **({"year": year, "history_branch": history_branch, "_history": temporal}
                                if year is not None else {}))
     by_id = {row["id"]: row for row in catalog["places"]}
+    line = None
+    if drawn:
+        ground = load_ground(world_dir, season, temporal=temporal)
+        line = travel_drawn.draw_line(ground.grid, drawn)
+        for which, point in (("start", drawn[0]), ("end", drawn[-1])):
+            end = travel_drawn.line_end(
+                which, *point, catalog["places"],
+                lambda rows, at=line.chart.of(*point): line.chart.km(*at, *line.chart.of(
+                    [row["lon"] for row in rows], [row["lat"] for row in rows])),
+                at_km=min(60.0, max(travel_drawn.AT_PLACE_KM, 1.5 * ground.grid.dlat_km)))
+            end["row"], end["col"] = line.path[0 if which == "start" else -1]
+            end["modes"] = [mode]
+            by_id[which] = end
+        start_id, end_id = "start", "end"
     if start_id == end_id:
         raise ValueError("Choose two different places")
     if start_id not in by_id or end_id not in by_id:
@@ -870,7 +897,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     # A journey's own rim pace has its own going, so it reads no shared run.
     rim_kmh = rim_kmh if mode == "rim" and rim_kmh not in (None, "") else None
     run = context if rim_kmh is None else None
-    ground = run.ground(season, when) if run else load_ground(world_dir, season, temporal=temporal)
+    if line is None:
+        ground = run.ground(season, when) if run else load_ground(world_dir, season, temporal=temporal)
     config, radius, grid = ground.config, ground.radius, ground.grid
     land, lakes, elevation, biome = ground.land, ground.lakes, ground.elevation, ground.biome
     realm, rivers, resources, fantasy = ground.realm, ground.rivers, ground.resources, ground.fantasy
@@ -894,6 +922,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     if mode == "rail" and not rails.any():
         raise ValueError("No railway is established in this historical year" if temporal else
                          "This world has no railway; draw one with the Road tool")
+    start_id, end_id = start_place["id"], end_place["id"]
     if mode == "rim" and "rim" not in start_place["modes"]:
         raise ValueError("This world has no rim transit")
 
@@ -901,6 +930,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         return _overland_cost(ground, gait)
 
     surface = run.surface(season, mode, when) if run else mode_surface(ground, mode, rim_kmh)
+    crossed = None
+    if line is not None:
+        surface, crossed = travel_drawn.crossing_surface(ground, surface, mode)
     passable, cell_cost = surface["passable"], surface["cost"]
     edge_factor, min_factor = surface["edge_factor"], surface["min_factor"]
 
@@ -912,11 +944,12 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         return row, col
 
     start, goal = endpoint(start_place), endpoint(end_place)
-    router = (run.router(season, mode, when) if run else
-              travel_router(grid, passable, radius, diagonal_links=rails if mode == "rail" else None))
+    router = None if line is not None else (
+        run.router(season, mode, when) if run else
+        travel_router(grid, passable, radius, diagonal_links=rails if mode == "rail" else None))
     endpoint_access = []
     approaches = None
-    if mode == "ship":
+    if mode == "ship" and line is None:
         ground_router = travel_router(grid, land & ~lakes, radius)
         reach = max(float(config.get("port_max_coast_km", 160.)), grid.dlat_km)
         def quays(cell):
@@ -937,6 +970,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                 "route": {"type": "LineString", "coordinates": _display_coordinates(grid, access[1])}})
         approaches = first[basin], last[basin]
         start, goal = first[basin][1][-1], last[basin][1][-1]
+    if mode == "ship" and not (brief and line is not None):
         from .measurements import nearest_mask_distance_km
         coastal_reach = max(50., grid.dlat_km)
         if getattr(grid, "plane", False):
@@ -952,7 +986,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             coast_distance = nearest_mask_distance_km(land, radius, max_distance_km=coastal_reach)
         # This is a geographic coastal zone, not a visibility/shelter claim.
         land_share = np.isfinite(coast_distance)
-    if mode == "underworld":
+    if mode == "underworld" and line is None:
         # Overland to a portal, down through the passages, up another portal
         # and overland again: the portals of one connected underworld.
         ground_router = travel_router(grid, land & ~lakes, radius)
@@ -986,8 +1020,19 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     speed = float(MODES[mode]["speed_km_day"])
     river_services_used = None
     service_chain = (_solve_river_service_chain(world_dir, ground, start_id, end_id, start, goal)
-                     if mode == "riverboat" and getattr(ground, "river_services", ()) else None)
-    if service_chain is not None:
+                     if mode == "riverboat" and line is None and getattr(ground, "river_services", ()) else None)
+    if line is not None:
+        def drawn_halves(on_path, on_surface, kinds):
+            return [half / speed for half in travel_drawn.half_costs(
+                grid, on_path, on_surface["cost"], kinds, edge_factor=on_surface["edge_factor"],
+                current_u=current_u if mode == "ship" else None,
+                current_v=current_v if mode == "ship" else None)]
+        path = line.path
+        halves = drawn_halves(path, surface, crossed)
+        edge_days = halves[0] + halves[1]
+        distance_km, days = line.km, float(edge_days.sum())
+        effective_distance_km = routing_score = days * speed
+    elif service_chain is not None:
         path, edge_days, distance_km, days, river_services_used = service_chain
         effective_distance_km = days * speed
         routing_score = effective_distance_km
@@ -1039,6 +1084,24 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                 raise ValueError(f"No railway is established in year {turn_year}, when this journey is still under way")
             surface_k = run.surface(season, mode, when_k) if run else mode_surface(ground_k, mode, rim_kmh)
             cell = leg["path"][at]
+            if line is not None:
+                # The line is the author's: the rest of it is followed as it
+                # was drawn, at the new year's going.
+                surface_k, crossed_k = travel_drawn.crossing_surface(ground_k, surface_k, mode)
+                rest = leg["path"].part(at)
+                halves_k = drawn_halves(rest, surface_k, crossed_k)
+                for half, later_half in zip(halves, halves_k):
+                    half[len(half) - len(later_half):] = later_half
+                edges_k = halves_k[0] + halves_k[1]
+                leg.update(path=leg["path"].part(0, at + 1), edges=leg["edges"][:at])
+                leg["score"] = float(np.sum(leg["edges"])) * speed
+                legs.append({"year": turn_year, "history": later.metadata, "from_day": float(elapsed[at]),
+                             "path": rest, "score": float(edges_k.sum()) * speed, "cost": surface_k["cost"],
+                             "edge_factor": surface_k["edge_factor"], "edges": edges_k,
+                             "realm": ground_k.realm, "names": later.realm_names, "roads": ground_k.roads,
+                             "road_code": ground_k.road_code, "rail_code": ground_k.rail_code,
+                             "rails": ground_k.rails})
+                continue
             if not surface_k["passable"][cell]:
                 break
             cost_k = (run.cost(season, mode, profile, when_k) if run else _profile_cost(
@@ -1086,13 +1149,14 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                 for array, key in ((roads, "roads"), (road_code, "road_code"),
                                    (rail_code, "rail_code"), (rails, "rails")):
                     array[cells] = leg[key][cells]
-            path = [cell for index, leg in enumerate(legs) for cell in (leg["path"] if index == 0
-                                                                        else leg["path"][1:])]
+            path = line.path if line is not None else [
+                cell for index, leg in enumerate(legs)
+                for cell in (leg["path"] if index == 0 else leg["path"][1:])]
             edge_days = np.concatenate([leg["edges"] for leg in legs])
             days = float(edge_days.sum())
             routing_score = float(sum(leg["score"] for leg in legs))
             distance_km = _route_distance(grid, path)
-            effective_distance_km = float(sum(
+            effective_distance_km = days * speed if line is not None else float(sum(
                 _path_effective_distance(grid, leg["path"], leg["cost"], edge_factor=leg["edge_factor"])
                 for leg in legs))
             year_names = names
@@ -1147,6 +1211,14 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         realm_sequence = [value for index, value in enumerate(realm_sequence)
                           if not index or realm_sequence[index - 1] != value]
     border_crossings = max(0, len(realm_sequence) - 1)
+    drawn_way = None
+    if line is not None:
+        cell_days = np.zeros(len(path))
+        cell_days[:-1] += halves[0]
+        cell_days[1:] += halves[1]
+        drawn_way = {"points": [list(point) for point in drawn],
+                     "crossings": travel_drawn.crossings(line, crossed, cell_days, mode)}
+        afloat = (crossed == travel_drawn.SEA) | (crossed == travel_drawn.LAKE)
     realm_names = {} if temporal else _realm_names(world_dir)
     realm_name = lambda value: str(temporal.realm_names.get(int(value), "Unknown realm") if temporal else
                                   realm_names.get(f"C{int(value) + 1}") or f"Realm {int(value) + 1}")
@@ -1162,7 +1234,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     path_resources = sorted({int(resources[cell]) for cell in path
                              if 0 < int(resources[cell]) < len(RESOURCE_NAMES)})
     hazards = []
-    water_way = (_river_boat_reading(grid, path, edge_days, surface["navigable"], surface["planes"])
+    water_way = (_river_boat_reading(grid, path, edge_days, surface["navigable"] if line is None else
+                                     surface["navigable"] | afloat, surface["planes"])
                  if mode == "riverboat" else None)
     if water_way and river_services_used:
         water_way["river_services_used"] = river_services_used
@@ -1197,6 +1270,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
 
     # A flyer reads the ground beneath as the sea's face over water.
     beneath = np.maximum(elevation, 0.) if flying else elevation
+    if line is not None and not flying:
+        # Nor does a party that takes to the sea walk along its floor.
+        beneath = np.where(land, elevation, np.maximum(elevation, 0.))
     elevation_profile = (_elevation_profile(grid, path, beneath)
                          if mode not in ("ship", "underworld") and not brief else None)
     current_effect = (None if brief else
@@ -1280,7 +1356,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "note": "Trade units are an abstract authoring budget, not a generated currency or guaranteed tariff.",
     }
 
-    coordinates = _display_coordinates(grid, path)
+    coordinates = _display_coordinates(grid, path) if line is None else line.coordinates()
     journal = [] if brief or below else _journal(
         path, grid, mode=mode, days=days, biome=biome, elevation=beneath,
         rivers=rivers if grounded else np.zeros_like(rivers),
@@ -1291,7 +1367,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         road_code=road_code if grounded else np.full_like(road_code, -1),
         rail_code=rail_code if grounded else np.full_like(rail_code, -1),
         edge_days=edge_days,
-        coastal_zone=land_share if mode == "ship" else None, fantasy=fantasy)
+        coastal_zone=land_share if mode == "ship" else None, fantasy=fantasy,
+        **({"afloat": afloat if grounded else None, "ashore": crossed == travel_drawn.SHORE}
+           if line is not None else {}))
     primary_cells = set(path)
     # Under the world the objectives differ only by its roads and borders,
     # which are the surface's: one route.
@@ -1340,7 +1418,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             "route": {"type": "LineString",
                       "coordinates": _display_coordinates(grid, alternate_path)},
         })
-    grid_note = Text("Solved on the saved {width}×{height} terrain cells, preserving narrow land and water passages. "
+    grid_note = Text("Your line, followed exactly as you drew it, over the saved {width}×{height} terrain cells. "
+                     "Journey times remain estimates based on the selected travel assumptions.",
+                     width=w, height=h) if line is not None else Text("Solved on the saved {width}×{height} terrain cells, preserving narrow land and water passages. "
                      "Journey times remain estimates based on the selected travel assumptions.", width=w, height=h)
     result = {
         "start": start_place,
@@ -1402,6 +1482,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     }
     if river_services_used:
         result["river_services_used"] = river_services_used
+    if drawn_way:
+        result["drawn"] = drawn_way
     return result
 
 

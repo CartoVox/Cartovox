@@ -48,9 +48,8 @@ def _elevation_profile(grid: Grid, path: List[Tuple[int, int]],
     values = [float(elevation[path[0]])]
     ascent = 0.0
     descent = 0.0
-    for a, b in zip(path, path[1:]):
-        cumulative.append(cumulative[-1] + float(
-            grid.great_circle_km(grid.xyz[a], grid.xyz[b])))
+    for b, km in zip(path[1:], _edge_distances(grid, path)):
+        cumulative.append(cumulative[-1] + float(km))
         value = float(elevation[b])
         delta = value - values[-1]
         ascent += max(0.0, delta)
@@ -78,12 +77,15 @@ def _flow_reading(path, east, north, width, grid=None):
         from .travel_geometry import TravelGrid
         bearing_grid = TravelGrid(grid.w, grid.h, grid.radius_km)
     alignments, magnitudes, weights = [], [], []
-    for a, b in zip(path, path[1:]):
+    drawn = getattr(path, "bearings", None)
+    for index, (a, b) in enumerate(zip(path, path[1:])):
         u, v = float(east[a]), float(north[a])
         if not math.isfinite(u) or not math.isfinite(v):
             raise ValueError("Saved current and wind directions must be finite")
         magnitude = math.hypot(u, v)
-        if grid is not None:
+        if drawn is not None:
+            (dx, dy), weight = drawn[index], float(path.edge_km[index])
+        elif grid is not None:
             dx, dy = bearing_grid.bearing(a, b)
             weight = float(grid.great_circle_km(grid.xyz[a], grid.xyz[b]))
         else:
@@ -172,11 +174,9 @@ def _nautical_plan(path: List[Tuple[int, int]], grid: Grid,
                    travel_days: float, route_distance_km: float, *, edge_days=None) -> Dict[str, Any]:
     """Produce sea-specific logistics and exposure metrics for story planning."""
     cumulative = [0.0]
-    for a, b in zip(path, path[1:]):
-        cumulative.append(cumulative[-1] + float(
-            grid.great_circle_km(grid.xyz[a], grid.xyz[b])))
-
     edge_km = _edge_distances(grid, path)
+    for km in edge_km:
+        cumulative.append(cumulative[-1] + float(km))
     edge_days = (edge_km / MODES["ship"]["speed_km_day"] if edge_days is None else np.asarray(edge_days))
     cumulative_days = np.concatenate(([0.], np.cumsum(edge_days)))
     weights = _cell_distance_weights(grid, path)
@@ -364,7 +364,7 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
              realm_name, vocabulary: str = "terran",
              max_entries: int = 40, road_code: Any = None,
              rail_code: Any = None, edge_days=None, coastal_zone=None,
-             fantasy: Any = None) -> List[Dict[str, Any]]:
+             fantasy: Any = None, afloat: Any = None, ashore: Any = None) -> List[Dict[str, Any]]:
     """A day-by-day account of the route, written from the cells crossed.
 
     Each entry is what a traveller would have noticed that day: the ground
@@ -375,6 +375,9 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
     Each entry also carries the day's encounter chance in a hundred and
     why (:func:`encounter_chance`), which "Roll the road" rolls against
     (:func:`roll_road`).
+
+    A drawn line (world/travel_drawn.py) may put to sea or go ashore where
+    its mode cannot: ``afloat`` and ``ashore`` are the cells it does so in.
 
     Its title and sentence are ``Text`` (world/ui_text.py), so the panel
     says them in the reader's language; the English is the saved text.
@@ -435,7 +438,8 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
         elev = np.asarray([float(elevation[c]) for c in cells])
         climb = float(elev.max() - previous_elev)
         drop = float(previous_elev - elev.min())
-        if mode == "ship":
+        landed = ashore is not None and float(np.mean([ashore[c] for c in cells])) > 0.5
+        if mode == "ship" and not landed:
             near_shore = float(np.mean([coastal_zone[c] if coastal_zone is not None else coastal[c] or land[c] for c in cells]))
             # The day's first note opens its sentence, so it is the capitalised message.
             notes.append(Text("Coastal waters") if near_shore > 0.35 else Text("Open water"))
@@ -443,6 +447,11 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
             # One message per ground ("Through boreal forest"), so each
             # language words its own preposition and case.
             notes.append(Text("Through " + ground.lower()))
+            boated = float(np.mean([afloat[c] for c in cells])) if afloat is not None else 0.0
+            if landed:
+                notes.append(Text("on foot"))
+            elif boated > 0.25:
+                notes.append(Text("by boat") if boated > 0.6 else Text("part of the way by boat"))
             if climb > 900.0:
                 height = int(round(climb / 100.0) * 100)
                 notes.append(Text("a hard climb of {height} m over a high pass", height=height)
@@ -486,7 +495,7 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
                     passed.append(place.get("name") if "name" in place else Text("a settlement"))
         if passed:
             notes.append(Text("passed {places}", places=Joined(passed[:2], ", ")))
-        country = "water" if mode == "ship" else family(BIOMES[dominant][0] if 0 <= dominant < len(BIOMES) else "")
+        country = "water" if mode == "ship" and not landed else family(BIOMES[dominant][0] if 0 <= dominant < len(BIOMES) else "")
         uncanny = (float(np.mean([float(fantasy[c]) > 0.28 for c in cells])) if fantasy is not None else 0.0)
         chance, why = encounter_chance(country, road=road, rail=rail, town=bool(passed), uncanny=uncanny)
         previous_elev = float(elev[-1])
