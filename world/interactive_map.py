@@ -80,9 +80,16 @@ DOSSIER_ORDER = ("capital", "seat", "realms", "powers", "continents", "oceans",
 MAX_NEIGHBOURS = 6
 
 
+def _on_a_globe(world_dir: str) -> bool:
+    """Whether the world's saved fields can draw its globe's sheet again."""
+    from .planar_grid import sheet_of
+    return (all(os.path.isfile(os.path.join(world_dir, name)) for name in ("world_data.npz", "world_config.json"))
+            and sheet_of(world_dir) is None)
+
+
 def _sheet(world_dir: str, source: str,
            max_width: int = MAX_WIDTH, *, transform=None) -> Tuple[Image.Image, str]:
-    """The sharpest clean copy of the sheet this world has saved."""
+    """The clean sheet, as sharp as this world can draw it up to ``max_width``."""
     if source not in SOURCES:
         raise ValueError(f"Choose a map for the page: {', '.join(SOURCES)}")
     from .data_sheets import ensure
@@ -102,10 +109,18 @@ def _sheet(world_dir: str, source: str,
                 "This world has no clean copy of that map to build a page on. "
                 "Redraw its maps from saved fields first.")
     if redrawable:
-        from .upsample import _read_scaled_metadata, render_scaled_source
+        from .upsample import _read_scaled_metadata, render_scaled_source, sharp_source
         records = _read_scaled_metadata(path).get("dependencies", []) if scale else []
         follow_look |= any("planet_palette" in record for record in records)
-    if follow_look:
+    if redrawable and _on_a_globe(world_dir):
+        # Drawn as sharp as the page can use, whatever was saved before.
+        try:
+            path = sharp_source(world_dir, source, max_width)
+        except (OSError, KeyError, ValueError):
+            # Fields too old to draw: the copy saved with the world.
+            if not os.path.isfile(path):
+                raise
+    elif follow_look:
         path = render_scaled_source(world_dir, source, int(scale[1]) if scale else 1)
     with Image.open(path) as image:
         image.load()

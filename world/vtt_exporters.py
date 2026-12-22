@@ -732,10 +732,6 @@ def roll20_pack(image_png: bytes, *, name: str = "CartoVox Map",
 # World-level convenience exports (beside world/foundry_module.py)
 # ==========================================================================
 
-#: The most pixels a pack's world picture has. A tabletop loads it whole, and
-#: Foundry's importer takes up to 32 million.
-MAX_PICTURE_PIXELS = 20_000_000
-
 #: The most places a pack pins. A page of every place of a world this full
 #: opens slowly; the pack's own list says when some were left out.
 MAX_WORLD_PINS = 5000
@@ -748,7 +744,6 @@ def world_picture(world_dir: str, view: str = "relief") -> str:
     pixels across. The same view is drawn from the world's own fields at up
     to four pixels a cell, as the World map draws it.
     """
-    from .manifest import read_json
     from .planar_grid import sheet_of
     if sheet_of(world_dir):
         return os.path.join(world_dir, "maps", f"{view}.png")
@@ -756,15 +751,11 @@ def world_picture(world_dir: str, view: str = "relief") -> str:
                           "01_relief.png" if view == "relief" else "02_biomes.png")
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         return single
-    cfg = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    cells = int(cfg.get("width") or 0) * int(cfg.get("height") or 0)
-    scale = next((n for n in (4, 3, 2) if 0 < cells * n * n <= MAX_PICTURE_PIXELS), 1)
-    if scale > 1:
-        from .upsample import render_scaled_source
-        try:
-            return render_scaled_source(world_dir, view, scale)
-        except ValueError:
-            pass    # a view this world keeps no field for at this scale
+    from .upsample import sharp_source
+    try:
+        return sharp_source(world_dir, view)
+    except (OSError, KeyError, ValueError):
+        pass    # a view this world keeps no field for
     if not os.path.isfile(single):
         from .projection import render_saved_projection_source
         render_saved_projection_source(world_dir, view)
