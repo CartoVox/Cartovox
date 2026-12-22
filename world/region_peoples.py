@@ -704,6 +704,7 @@ def _drawn_places(world_dir: str, ground: Ground, suit: np.ndarray
         return None
     sheet = load(region_path(world_dir, ground.spec["id"]), meta["digest"])
     out = []
+    taken = set()
     reach = DRAWN_SITE_CELLS
     for index, city in enumerate(sheet.get("cities") or [], 1):
         x, y = plane_of(city["u"], city["v"], sheet["width_km"], sheet["height_km"])
@@ -717,10 +718,15 @@ def _drawn_places(world_dir: str, ground: Ground, suit: np.ndarray
         near = np.hypot(rows - r, cols - c)
         score = np.where(ground.dry[r0:r1, c0:c1] & ground.inside[r0:r1, c0:c1],
                          suit[r0:r1, c0:c1] * 0.05 - near, -np.inf)
+        # Two towns of a crowded map never share a cell.
+        for row, column in taken:
+            if r0 <= row < r1 and c0 <= column < c1:
+                score[row - r0, column - c0] = -np.inf
         if not np.isfinite(score).any():
             continue
         at = int(np.argmax(score))
         rr, cc = int(rows.ravel()[at]), int(cols.ravel()[at])
+        taken.add((rr, cc))
         out.append({"id": f"ra{index}",
                     "class": "capital" if city.get("kind") == "capital" else "city",
                     "world_name": str(city["name"]), "cell": (rr, cc), "port": False,

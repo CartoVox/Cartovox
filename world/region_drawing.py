@@ -49,8 +49,12 @@ from .windows_safe import replace_file
 SCHEMA_VERSION = 1
 #: Names the rules below; a change rebuilds every drawn region.
 ALGORITHM = "region-drawing-1"
-#: The sheet is kept at most this many pixels on its longer side.
-MAX_PIXELS = 512
+#: The sheet is kept at most this many pixels on its longer side: all the
+#: import bench itself keeps (import_workshop.MAX_WORKING_WIDTH), so a
+#: region's coast has every bay the author confirmed there.
+MAX_PIXELS = 2048
+#: The candidate cards are small pictures, drawn from a sheet of this size.
+CARD_PIXELS = 512
 #: Where a host world keeps the drawings read for its candidates.
 DRAWINGS_DIR = ".drawings"
 #: A drawn region's own sheet, beside its region.json.
@@ -61,6 +65,12 @@ DRAWING_NAME = "drawing.npz"
 CHARACTERS = (("rolling", 0.55), ("hilly", 1.0), ("rugged", 1.7))
 #: Bounds of the peak a version raises (metres).
 PEAK_BOUNDS_M = (120.0, 3200.0)
+#: Bounds of a peak height the author gave themselves (metres).
+ASKED_PEAK_BOUNDS_M = (20.0, 12000.0)
+#: What an import may hold that a region has no place for yet; its own
+#: realms, roads and names are made for it (world/region_peoples.py).
+NOT_CARRIED = ("realms", "provinces", "roads", "sea_lanes", "labels", "markers",
+               "religions", "cultures")
 #: A drawn coast wanders this share of a pixel either side where cells are
 #: finer than the sheet's pixels.
 COAST_WANDER_PX = 0.45
@@ -128,10 +138,32 @@ def _fit(array: np.ndarray, rows: int, cols: int, how: str) -> np.ndarray:
     return np.asarray(image.resize((cols, rows), method), dtype=np.float32)
 
 
-def _working_shape(shape: Sequence[int]) -> Tuple[int, int]:
+def _working_shape(shape: Sequence[int], longest: int = MAX_PIXELS) -> Tuple[int, int]:
     rows, cols = int(shape[0]), int(shape[1])
-    scale = min(1.0, MAX_PIXELS / max(rows, cols))
+    scale = min(1.0, longest / max(rows, cols))
     return max(8, int(round(rows * scale))), max(8, int(round(cols * scale)))
+
+
+def _tones(image) -> np.ndarray:
+    """A grey picture's tones, 0..1. Pillow turns a 16-bit grey above 255 to
+    white when it converts one to 8 bits, so those are read as they are."""
+    if image.mode.startswith("I;16"):
+        return np.asarray(image, dtype=np.float32) / 65535.0
+    return np.asarray(image.convert("L"), dtype=np.float32) / 255.0
+
+
+def for_cards(sheet: Mapping[str, Any]) -> Dict[str, Any]:
+    """The sheet at the size its candidate cards are drawn from, under its own
+    digest, so every version is the one the region is built to."""
+    shape = np.shape(sheet["land"])
+    rows, cols = _working_shape(shape, CARD_PIXELS)
+    if (rows, cols) == tuple(shape):
+        return dict(sheet)
+    out = dict(sheet, land=_fit(np.asarray(sheet["land"], dtype=np.float32), rows, cols, "area") > 0.5)
+    for name, how in (("relative", "linear"), ("metres", "linear"), ("classes", "nearest")):
+        if sheet.get(name) is not None:
+            out[name] = _fit(np.asarray(sheet[name]), rows, cols, how)
+    return out
 
 
 def _follows_classes(preparation: Mapping[str, Any]) -> bool:
@@ -153,6 +185,8 @@ def from_terrain(terrain: Mapping[str, Any]) -> Dict[str, Any]:
     if (report.get("world_completion") or {}).get("enabled"):
         raise DrawingError("A region's map is the whole region: it is not placed on a larger world")
     data = preparation["data"]
+    # What the author answered about their map (world/import_interview.py).
+    asked = (report.get("interview") or {}).get("settings") or {}
     relative = metres = None
     if preparation.get("extension") == ".npz":
         with np.load(io.BytesIO(data), allow_pickle=False) as archive:
@@ -163,11 +197,18 @@ def from_terrain(terrain: Mapping[str, Any]) -> Dict[str, Any]:
         with Image.open(io.BytesIO(data)) as image:
             mode = preparation.get("terrain_image_mode")
             if mode == "heightfield":
-                field = np.asarray(image.convert("L"), dtype=np.float32) / 255.0
+                field = _tones(image)
                 sea = float(preparation.get("terrain_sea_level_fraction") or 0.5)
                 land = field > sea
-                relative = np.where(land, np.clip((field - sea) / max(1.0 - sea, 1e-6), 0.0, 1.0),
-                                    0.0).astype(np.float32)
+                black, white = asked.get("terrain_height_low_m"), asked.get("terrain_height_high_m")
+                if asked.get("terrain_height_range") == "metres" and black is not None \
+                        and white is not None and white > black:
+                    # The author said what black and white stand for.
+                    metres = np.where(land, np.maximum(black + field * (white - black), SHORE_M),
+                                      0.0).astype(np.float32)
+                elif asked.get("terrain_land_heights") != "generated":
+                    relative = np.where(land, np.clip((field - sea) / max(1.0 - sea, 1e-6), 0.0, 1.0),
+                                        0.0).astype(np.float32)
             else:
                 land = np.asarray(image.convert("RGB"), dtype=np.uint8)[..., 0] > 127
     if land.mean() < 0.002:
@@ -183,6 +224,8 @@ def from_terrain(terrain: Mapping[str, Any]) -> Dict[str, Any]:
         "drawn": bool(report.get("drawn_canvas") and not (report.get("drawn_canvas") or {})
                       .get("source")),
     }
+    if asked.get("terrain_land_max_m") and relative is not None:
+        out["asked_peak_m"] = float(np.clip(asked["terrain_land_max_m"], *ASKED_PEAK_BOUNDS_M))
     classes = preparation.get("class_index")
     if classes is not None and _follows_classes(preparation):
         from .map_reading import CLASS_IDS
@@ -198,13 +241,16 @@ def from_terrain(terrain: Mapping[str, Any]) -> Dict[str, Any]:
         if len(points) >= 2:
             rivers.append([[round(u, 6), round(v, 6)] for u, v in points])
     cities = []
-    for city in canvas.get("cities") or []:
+    # Drawn towns, and the ones read off the picture and accepted.
+    from .drawn_rivers import _recipe_cities
+    for city in _recipe_cities(report):
         u, v = sheet_of_lonlat(city["lon"], city["lat"])
         if 0.0 <= u <= 1.0 and 0.0 <= v <= 1.0:
             cities.append({"name": str(city["name"]), "kind": str(city.get("kind") or "town"),
                            "u": round(u, 6), "v": round(v, 6)})
     out["rivers"] = rivers
     out["cities"] = cities
+    out["not_carried"] = {key: len(canvas[key]) for key in NOT_CARRIED if canvas.get(key)}
     out["digest"] = digest(out)
     return out
 
@@ -218,6 +264,8 @@ def digest(sheet: Mapping[str, Any]) -> str:
             h.update(name.encode())
             h.update(np.ascontiguousarray(value).tobytes())
     meta = {k: sheet.get(k) for k in ("class_ids", "rivers", "cities", "variant", "peak_m")}
+    if sheet.get("asked_peak_m"):
+        meta["asked_peak_m"] = sheet["asked_peak_m"]
     h.update(json.dumps(meta, sort_keys=True, default=str).encode())
     return h.hexdigest()[:20]
 
@@ -232,7 +280,8 @@ def heights_given(sheet: Mapping[str, Any]) -> bool:
 
 ARRAYS = ("land", "relative", "metres", "classes", "height_m", "sdf")
 META = ("schema_version", "source_shape", "class_ids", "drawn", "rivers", "cities", "digest",
-        "variant", "character", "peak_m", "seed", "width_km", "height_km", "base")
+        "variant", "character", "peak_m", "seed", "width_km", "height_km", "base",
+        "asked_peak_m", "not_carried")
 
 
 def save(path: str, sheet: Mapping[str, Any]) -> None:
@@ -383,7 +432,10 @@ def _carve_rivers(height: np.ndarray, land: np.ndarray, rivers: Sequence[Sequenc
 
 
 def peak_for(host_highest_m: float, variant: int, sheet: Mapping[str, Any]) -> float:
-    """The peak a version raises: a share of the host's relief at the place."""
+    """The peak a version raises: the height the author gave their highest
+    peak, or a share of the host's relief at the place."""
+    if sheet.get("asked_peak_m"):
+        return float(sheet["asked_peak_m"])
     base = float(np.clip(host_highest_m or 0.0, 400.0, 2400.0))
     share = CHARACTERS[int(variant) % len(CHARACTERS)][1]
     if sheet.get("relative") is not None:
@@ -445,7 +497,7 @@ def _bilinear(field: np.ndarray, fr: np.ndarray, fc: np.ndarray) -> np.ndarray:
     c0 = np.minimum(np.floor(fc).astype(np.int64), max(cols - 2, 0))
     r1, c1 = np.minimum(r0 + 1, rows - 1), np.minimum(c0 + 1, cols - 1)
     tr, tc = fr - r0, fc - c0
-    f = np.asarray(field, dtype=np.float64)
+    f = np.asarray(field)
     top = f[r0, c0] * (1 - tc) + f[r0, c1] * tc
     bottom = f[r1, c0] * (1 - tc) + f[r1, c1] * tc
     return top * (1 - tr) + bottom * tr
@@ -454,7 +506,7 @@ def _bilinear(field: np.ndarray, fr: np.ndarray, fc: np.ndarray) -> np.ndarray:
 def _box_share(land: np.ndarray, r0, r1, c0, c1) -> np.ndarray:
     """The share of land pixels in boxes of the sheet (pixel edges, floats)."""
     table = np.zeros((land.shape[0] + 1, land.shape[1] + 1))
-    table[1:, 1:] = np.cumsum(np.cumsum(land.astype(np.float64), axis=0), axis=1)
+    np.cumsum(np.cumsum(land, axis=0, dtype=np.float64), axis=1, out=table[1:, 1:])
 
     def at(r, c):
         # The summed table read between its corners, bilinearly.
@@ -778,12 +830,13 @@ def search(world_dir: str, size: Mapping[str, Any], sheet: Mapping[str, Any], te
     found = rw.search_fields(fields, size, {**reading, "aim": aim}, count=places)
     shares = class_shares(sheet)
     cards = []
+    small = for_cards(sheet)
     for place in found:
         for number in numbers:
             if len(cards) >= count:
                 break
             peak = peak_for(place["highest_m"], number, sheet)
-            version = variant(sheet, number, width_km=size["width_km"],
+            version = variant(small, number, width_km=size["width_km"],
                               height_km=size["height_km"], peak_m=peak)
             picture = preview_png(version, temp_c=place["temperature_c"],
                                   rain_mm=place["precipitation_mm"])
@@ -804,6 +857,7 @@ def search(world_dir: str, size: Mapping[str, Any], sheet: Mapping[str, Any], te
     return {"size": dict(size), "label": rw.size_label(size), "reading": reading,
             "aim": aim, "drawing": sheet["digest"], "heights_given": heights_given(sheet),
             "towns": len(sheet.get("cities") or []), "rivers": len(sheet.get("rivers") or []),
+            "not_carried": dict(sheet.get("not_carried") or {}),
             "classes": shares, "aspect_note": note, "candidates": cards}
 
 

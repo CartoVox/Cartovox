@@ -327,6 +327,9 @@
           count: rows.length, size: found.label })
         : t('No place on this planet fits a region of this size. Try another latitude or description.'));
       if (found.aspect_note) parts.push(t(found.aspect_note));
+      if (Object.keys(found.not_carried || {}).length) {
+        parts.push(t('Your map’s towns and rivers come with it. Its borders, roads and other names do not: a region makes its own. Import the map as a world to keep them.'));
+      }
       el('import-region-note').textContent = parts.join(' ');
       list.innerHTML = rows.map((row, index) => {
         const model = versionModel(row);

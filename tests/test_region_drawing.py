@@ -197,7 +197,7 @@ def test_an_import_becomes_the_region_sheet_with_its_towns_and_rivers():
                                        "lon": -72.0, "lat": -18.0}],
                         rivers=[{"points": [[-72.0, -18.0], [-50.0, -18.0]]}])
     sheet = rd.from_terrain(terrain)
-    assert sheet["land"].shape == (256, 512)
+    assert sheet["land"].shape == (300, 600), "every pixel the bench kept"
     assert abs(sheet["land"].mean() - land.mean()) < 0.01
     assert sheet["cities"] == [{"name": "Harrowmere", "kind": "capital", "u": 0.3, "v": 0.6}]
     assert sheet["rivers"] == [[[0.3, 0.6], [0.361111, 0.6]]]
@@ -205,6 +205,64 @@ def test_an_import_becomes_the_region_sheet_with_its_towns_and_rivers():
     placed["preparation"]["report"]["world_completion"]["enabled"] = True
     with pytest.raises(rd.DrawingError):
         rd.from_terrain(placed)
+
+
+def _heightmap(tones, bits, **report):
+    out = io.BytesIO()
+    top = 2 ** bits - 1
+    Image.fromarray(np.rint(tones * top).astype(np.uint16 if bits == 16 else np.uint8)).save(out, "PNG")
+    return {"preparation": {
+        "data": out.getvalue(), "extension": ".png", "terrain_image_mode": "heightfield",
+        "terrain_sea_level_fraction": 0.4, "report": {"world_completion": {"enabled": False}, **report}}}
+
+
+@pytest.mark.parametrize("bits", [8, 16])
+def test_a_heightmap_keeps_its_coast_and_heights_at_either_depth(bits):
+    """A 16-bit sheet was clipped to 8 bits: everything above a two hundred
+    and fifty-sixth of the scale became the summit, and the sea became land."""
+    rows, cols = np.mgrid[:200, :400]
+    tones = np.clip(0.95 - np.hypot((cols - 200) / 190, (rows - 100) / 95), 0.02, 1.0)
+    sheet = rd.from_terrain(_heightmap(tones, bits))
+    land = tones > 0.4
+    assert abs(sheet["land"].mean() - land.mean()) < 0.005
+    inland = tones > 0.45
+    expected = (tones - 0.4) / 0.6
+    assert np.abs(sheet["relative"][inland] - expected[inland]).max() < 0.01
+
+
+def test_the_height_the_author_gave_is_the_peak():
+    rows, cols = np.mgrid[:100, :200]
+    tones = np.clip(1.0 - np.hypot((cols - 100) / 95, (rows - 50) / 48), 0.02, 1.0)
+    answered = lambda **settings: rd.from_terrain(_heightmap(tones, 16, interview={"settings": settings}))
+    assert rd.peak_for(900.0, 0, answered()) == 900.0
+    assert rd.peak_for(900.0, 0, answered(terrain_land_max_m=5200.0)) == 5200.0
+    metres = answered(terrain_height_range="metres", terrain_height_low_m=-1000.0,
+                      terrain_height_high_m=3000.0)["metres"]
+    assert abs(float(metres.max()) - 3000.0) < 60.0
+    assert answered(terrain_land_heights="generated")["relative"] is None
+
+
+def test_the_cards_are_drawn_small_from_the_sheet_the_region_is_built_to():
+    sheet = rd.from_terrain(_prepared(_island(rows=700, cols=1400)))
+    small = rd.for_cards(sheet)
+    assert small["land"].shape == (256, 512) and sheet["land"].shape == (700, 1400)
+    asked = dict(width_km=200.0, height_km=100.0, peak_m=800.0)
+    assert rd.variant(small, 1, **asked)["seed"] == rd.variant(sheet, 1, **asked)["seed"]
+
+
+def test_what_a_region_does_not_keep_is_counted():
+    terrain = _prepared(_island())
+    terrain["preparation"]["report"]["drawn_canvas"].update(roads=[{}, {}], realms=[{}], labels=[])
+    assert rd.from_terrain(terrain)["not_carried"] == {"roads": 2, "realms": 1}
+
+
+def test_towns_read_off_the_picture_come_too():
+    terrain = _prepared(_island(), cities=[{"name": "Harrowmere", "kind": "capital", "lon": -72.0, "lat": -18.0}])
+    terrain["preparation"]["report"]["map_labels"] = {"cities": [
+        {"name": "Harrowmere", "kind": "town", "lon": 1.0, "lat": 1.0},
+        {"name": "Low Wick", "kind": "town", "lon": 36.0, "lat": 18.0}]}
+    towns = {city["name"]: (city["kind"], city["u"]) for city in rd.from_terrain(terrain)["cities"]}
+    assert towns == {"Harrowmere": ("capital", 0.3), "Low Wick": ("town", 0.6)}
 
 
 def test_a_guide_that_fights_the_host_climate_is_said_plainly():
