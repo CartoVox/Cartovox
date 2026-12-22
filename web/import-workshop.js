@@ -3232,7 +3232,8 @@
         }
         cleanup.kind = interpretation.requested_kind || interpretation.kind || 'auto';
         cleanup.crop_frame = interpretation.crop_frame !== false;
-        cleanup.sea_level = Number.isFinite(Number(interpretation.sea_level))
+        // None recorded is none, not a water line at zero.
+        cleanup.sea_level = interpretation.sea_level != null && Number.isFinite(Number(interpretation.sea_level))
           ? Number(interpretation.sea_level) : null;
         cleanup.ocean_sensitivity = Number.isFinite(Number(interpretation.ocean_sensitivity))
           ? Number(interpretation.ocean_sensitivity) : 0.22;
@@ -3250,6 +3251,15 @@
           ? interpretation.outcome : 'reconstruct';
         cleanup.shape = Object.hasOwn(importShapes, interpretation.shape) ? interpretation.shape : null;
         cleanup.extent_chosen = true;
+        // A map of a region at its true size comes back as that region.
+        const region = interpretation.region_world;
+        if (Number(region?.width) > 0 && Number(region?.height) > 0) {
+          cleanup.region_world = { size: String(region.size || 'custom'),
+            width: Number(region.width), height: Number(region.height),
+            unit: region.unit === 'km' ? 'km' : 'mi',
+            latitude_band: String(region.latitude_band || 'auto') };
+          cleanup.complete_world = false;
+        }
         const operations = new Set((interpretation.operations || [])
           .map(step => String(step?.op || '')));
         cleanup.invert = operations.has('invert');

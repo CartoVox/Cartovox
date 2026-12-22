@@ -267,6 +267,24 @@ def test_save_keeps_the_whole_sheet_and_export_writes_the_world_recipe_file():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saving_says_when_a_guide_layer_is_left_out():
+    result = _run(f"""
+      const world={json.dumps(WORLD)};
+      const guided={{...world,terrain_import:{{...world.terrain_import,
+        guides:{{height:{{name:'h.png',data_url:'data:image/png;base64,'+'A'.repeat(2*1024*1024)}}}}}}}};
+      const controller=recipeModule.create({{...base,collectWorldRecipe:()=>guided,
+        requestTextInput:async options=>{{globalThis.prompt=options.description;return 'Guided';}}}});
+      await controller.saveCurrentRecipe();
+      const saved=controller.readRecipes().find(row=>row.name==='Guided');
+      process.stdout.write(JSON.stringify({{prompt:globalThis.prompt,terrain:saved.world.terrain_import,
+        status:nodes.get('settings-recipe-status').textContent}}));
+    """)
+    assert result["terrain"]["data_url"] and "guides" not in result["terrain"]
+    assert "guide layers are too large" in result["prompt"]
+    assert "guide layers are too large" in result["status"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_variation_choices_travel_through_save_export_and_import():
     """The Candidates step's variation choices are part of the sheet: a saved
     recipe keeps them, its file carries them, and an imported file that the
