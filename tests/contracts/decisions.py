@@ -555,6 +555,9 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "label:summary:Tasks in CartoVox 1.0.2": (
+        "label:summary:Tasks in CartoVox",
+        "The Help sheet's heading named an old release; it names none now."),
     "label:summary:Apply profile": (
         "label:summary:Apply setup", "The launch menu previews setup changes before applying a profile."),
     "data:input:data-sketch-opacity=": (
