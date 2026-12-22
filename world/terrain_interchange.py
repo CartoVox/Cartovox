@@ -74,11 +74,13 @@ def _ring_is_clockwise(points) -> bool:
     return float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) < 0
 
 
-def shapefile_polygons(data: bytes):
+def shapefile_polygons(data: bytes, rows=None):
     """The polygon rings in a `.shp`, outer ring first with its holes after.
 
     Returns GeoJSON-shaped coordinate lists so the same rasteriser reads
-    them, rather than a second copy of its bounds and work budgets.
+    them, rather than a second copy of its bounds and work budgets. A list
+    given as ``rows`` is filled with the record each outline came from,
+    counted from 0, which is its row in the `.dbf`.
     """
     if len(data) < SHAPEFILE_HEADER_BYTES:
         raise ValueError('That .shp file is too short to be a shapefile')
@@ -98,8 +100,10 @@ def shapefile_polygons(data: bytes):
 
     polygons = []
     parts_seen = 0
+    record = -1
     offset = SHAPEFILE_HEADER_BYTES
     while offset + 8 <= end:
+        record += 1
         content_words = struct.unpack_from('>i', data, offset + 4)[0]
         content = content_words * 2
         body = offset + 8
@@ -136,9 +140,137 @@ def shapefile_polygons(data: bytes):
                 polygons[-1].append(coordinates)    # a hole in the last outline
             else:
                 polygons.append([coordinates])
+                if rows is not None:
+                    rows.append(record)
     if not polygons:
         raise ValueError('That shapefile has no polygon outlines in it')
     return polygons
+
+
+#: The shapes that are points, point clusters and lines, flat or with Z or M.
+SHAPEFILE_POINT_TYPES = (1, 11, 21)
+SHAPEFILE_CLUSTER_TYPES = (8, 18, 28)
+SHAPEFILE_LINE_TYPES = (3, 13, 23)
+
+
+def shapefile_marks(data: bytes):
+    """The points and lines of a `.shp` as ``(row, GeoJSON geometry)``, or
+    None when the file holds neither (a polygon shapefile, or not one)."""
+    if len(data) < SHAPEFILE_HEADER_BYTES or struct.unpack_from('>i', data, 0)[0] != SHAPEFILE_MAGIC:
+        return None
+    file_type = struct.unpack_from('<i', data, 32)[0]
+    if file_type not in SHAPEFILE_POINT_TYPES + SHAPEFILE_CLUSTER_TYPES + SHAPEFILE_LINE_TYPES:
+        return None
+    marks, seen, record, offset = [], 0, -1, SHAPEFILE_HEADER_BYTES
+    try:
+        while offset + 8 <= len(data):
+            record += 1
+            content = struct.unpack_from('>i', data, offset + 4)[0] * 2
+            body = offset + 8
+            offset = body + content
+            if content <= 0 or offset > len(data):
+                break
+            shape_type, = struct.unpack_from('<i', data, body)
+            if shape_type in SHAPEFILE_POINT_TYPES:
+                points = np.frombuffer(data, '<f8', 2, body + 4).reshape(1, 2)
+                starts = None
+            elif shape_type in SHAPEFILE_CLUSTER_TYPES:
+                count, = struct.unpack_from('<i', data, body + 36)
+                points = np.frombuffer(data, '<f8', max(0, count) * 2, body + 40).reshape(-1, 2)
+                starts = None
+            elif shape_type in SHAPEFILE_LINE_TYPES:
+                n_parts, count = struct.unpack_from('<ii', data, body + 36)
+                starts = np.frombuffer(data, '<i4', max(0, n_parts), body + 44).astype(int)
+                points = np.frombuffer(data, '<f8', max(0, count) * 2,
+                                       body + 44 + max(0, n_parts) * 4).reshape(-1, 2)
+            else:
+                continue
+            seen += len(points)
+            if seen > MAX_VERTICES:
+                raise ValueError('That shapefile has too many points; simplify '
+                                 'it before importing')
+            if not len(points) or not np.isfinite(points).all():
+                continue
+            if starts is None:
+                marks.append((record, {'type': 'Point', 'coordinates': points[0].tolist()}
+                              if len(points) == 1 else
+                              {'type': 'MultiPoint', 'coordinates': points.tolist()}))
+                continue
+            bounds = list(starts) + [len(points)]
+            lines = [points[a:b].tolist() for a, b in zip(bounds, bounds[1:]) if b - a >= 2]
+            if lines:
+                marks.append((record, {'type': 'LineString', 'coordinates': lines[0]}
+                              if len(lines) == 1 else
+                              {'type': 'MultiLineString', 'coordinates': lines}))
+    except struct.error as exc:
+        raise ValueError('That shapefile is cut short; export it again') from exc
+    return marks
+
+
+def dbf_rows(data: bytes, encoding: str = ''):
+    """The rows of a shapefile's `.dbf`, one dict each, in the `.shp`'s order.
+
+    ``encoding`` is what the `.cpg` beside it says. A table that cannot be
+    read gives no rows: the outlines are still good without their names.
+    """
+    if len(data) < 33:
+        return []
+    count, header, width = struct.unpack_from('<IHH', data, 4)
+    fields, offset, column = [], 32, 1
+    while offset + 32 <= min(header, len(data)) and data[offset] != 0x0D:
+        name = data[offset:offset + 11].split(b'\0', 1)[0].decode('ascii', 'replace').strip()
+        kind, length = chr(data[offset + 11]), data[offset + 16]
+        fields.append((name, kind, column, length))
+        column += length
+        offset += 32
+    if width <= 0 or not fields:
+        return []
+    said = str(encoding or '').strip().lower().replace('ansi ', 'cp')
+    said = {'65001': 'utf-8', '1252': 'cp1252'}.get(said, f'cp{said}' if said.isdigit() else said)
+
+    def text(raw):
+        for codec in (said, 'utf-8', 'cp1252'):
+            try:
+                return raw.decode(codec) if codec else raw.decode('utf-8')
+            except (LookupError, UnicodeDecodeError):
+                continue
+        return raw.decode('latin-1')
+
+    rows = []
+    for index in range(min(count, (len(data) - header) // width)):
+        start = header + index * width
+        row = {}
+        for name, kind, column, length in fields:
+            value = text(data[start + column:start + column + length]).strip(' \0')
+            if not value or kind not in 'CNFL':
+                continue
+            if kind in 'NF':
+                try:
+                    value = float(value)
+                    value = int(value) if value.is_integer() else value
+                except (ValueError, OverflowError):
+                    continue
+            elif kind == 'L':
+                value = value in 'YyTt'
+            row[name] = value
+        rows.append(row)
+    return rows
+
+
+def _zip_layers(names):
+    """The `.shp` members of a zip, without a Mac's shadow copies."""
+    return [name for name in names
+            if name.lower().endswith('.shp') and not name.startswith('__MACOSX/')]
+
+
+def holds_shapefile(data: bytes) -> bool:
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return bool(_zip_layers(archive.namelist()))
+    except (zipfile.BadZipFile, OSError):
+        return False
 
 
 def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
@@ -158,7 +290,7 @@ def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
         if 'longitude/latitude' in str(exc):
             raise ValueError(shapefile_degrees_message(found, projection)) from exc
         raise
-    meta = {'source': 'shapefile', 'outlines': len(document['features']),
+    meta = {'source': 'shapefile', 'outlines': outline_count(document['features']),
             'projection': _projection_name(projection)}
     if found is not None:
         meta['crs'] = found.summary()
@@ -183,44 +315,61 @@ def shapefile_degrees_message(found, projection: str) -> str:
             '(EPSG:4326) and export again.')
 
 
-def shapefile_document(data: bytes, filename: str = ''):
+def shapefile_document(data: bytes, filename: str = '', marks: bool = False):
     """A shapefile's polygons as a GeoJSON FeatureCollection, with the system
     its `.prj` names (or None) and the `.prj` text. Outlines in a system that
-    reprojects are already longitude and latitude here."""
+    reprojects are already longitude and latitude here.
+
+    A zip's `.dbf` gives each feature its properties, and the collection's
+    ``name`` is the layer's. ``marks`` accepts a shapefile of points or lines
+    too; without it one is refused, since it cannot say where the land is.
+    """
     from . import crs as crs_module
 
-    projection = ''
+    projection, table, encoding = '', b'', ''
+    layer = os.path.splitext(os.path.basename(filename))[0]
     if filename.lower().endswith('.zip'):
         import zipfile
 
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                members = [name for name in archive.namelist()
-                           if name.lower().endswith('.shp')
-                           and not name.startswith('__MACOSX/')]
+                members = _zip_layers(archive.namelist())
                 if not members:
                     raise ValueError(
                         'That zip has no .shp in it. A shapefile export '
                         'should contain at least .shp, .shx and .dbf')
                 if len(members) > 1:
                     raise ValueError(
-                        f'That zip holds {len(members)} shapefiles; import '
-                        'the one you want on its own')
+                        f'That zip holds {len(members)} shapefiles. Unzip it and '
+                        'choose the ones you want together, or import one on its own')
                 shp_name = members[0]
                 if archive.getinfo(shp_name).file_size > MAX_SHAPEFILE_BYTES:
                     raise ValueError('That shapefile is larger than CartoVox will read')
                 data = archive.read(shp_name)
                 stem = shp_name[:-4]
-                for name in archive.namelist():
-                    if name.lower() == f'{stem.lower()}.prj':
-                        if archive.getinfo(name).file_size <= MAX_PRJ_BYTES:
-                            projection = archive.read(name).decode(
-                                'utf-8', 'replace')
-                        break
+                layer = os.path.basename(stem)
+                beside = {name.lower(): name for name in reversed(archive.namelist())}
+                for ending, limit in (('.prj', MAX_PRJ_BYTES), ('.cpg', MAX_PRJ_BYTES),
+                                      ('.dbf', MAX_SHAPEFILE_BYTES)):
+                    name = beside.get(f'{stem.lower()}{ending}')
+                    if name is None or archive.getinfo(name).file_size > limit:
+                        continue
+                    if ending == '.dbf':
+                        table = archive.read(name)
+                    elif ending == '.prj':
+                        projection = archive.read(name).decode('utf-8', 'replace')
+                    else:
+                        encoding = archive.read(name).decode('ascii', 'replace')
         except zipfile.BadZipFile as exc:
             raise ValueError(f'That .zip could not be opened: {exc}') from exc
 
-    polygons = shapefile_polygons(data)
+    properties = dbf_rows(table, encoding)
+
+    def said(row):
+        return properties[row] if row < len(properties) else {}
+
+    drawn, rows = shapefile_marks(data) if marks else None, []
+    polygons = shapefile_polygons(data, rows) if drawn is None else []
     found = None
     if projection.strip():
         try:
@@ -231,11 +380,33 @@ def shapefile_document(data: bytes, filename: str = ''):
     if found is not None and found.reprojects:
         polygons = [[_ring_to_lonlat(ring, found) for ring in rings]
                     for rings in polygons]
-    document = {'type': 'FeatureCollection', 'features': [
-        {'type': 'Feature', 'properties': {},
-         'geometry': {'type': 'Polygon', 'coordinates': rings}}
-        for rings in polygons]}
+    if drawn is not None:
+        features = [{'type': 'Feature', 'properties': said(row), 'geometry': geometry}
+                    for row, geometry in drawn]
+    else:
+        # One record is one feature: a country and its islands share a name.
+        by_row = {}
+        for row, rings in zip(rows, polygons):
+            by_row.setdefault(row, []).append(rings)
+        features = [{'type': 'Feature', 'properties': said(row), 'geometry': (
+            {'type': 'Polygon', 'coordinates': outlines[0]} if len(outlines) == 1
+            else {'type': 'MultiPolygon', 'coordinates': outlines})}
+            for row, outlines in by_row.items()]
+    document = {'type': 'FeatureCollection', 'name': layer, 'features': features}
+    if drawn and found is not None and found.reprojects:
+        document = crs_module.reproject_geojson(document, found)
     return document, found, projection
+
+
+def outline_count(features) -> int:
+    """How many separate outlines the features' polygons hold."""
+    count = 0
+    for feature in features:
+        geometry = feature.get('geometry') or {}
+        count += (1 if geometry.get('type') == 'Polygon'
+                  else len(geometry.get('coordinates') or [])
+                  if geometry.get('type') == 'MultiPolygon' else 0)
+    return count
 
 
 def _ring_to_lonlat(ring, found):

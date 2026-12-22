@@ -12,19 +12,31 @@ its polygons are unioned into the land, its rivers, roads, towns and borders
 take the path a single file's do (world/geojson_geometry.py), and the sheet
 is the whole planet, as it is for any vector file.
 
+A layer need not hold land. Towns, rivers, roads and lakes usually come as
+files of their own, and only one of the set has to hold the outlines. A layer
+that does not say what its features are is read by its file name ("rivers",
+"cities"; world/geojson_geometry.py with_layer_kind). A shapefile's names are
+in the ``.dbf`` beside it: loose ``.dbf``, ``.prj`` and ``.cpg`` files are put
+back with the ``.shp`` of the same name.
+
 The combined file says what it was made from in a ``cartovox_merged_from``
 member, so the import's review can list every file and what was read from
 it. Nothing is kept here.
 """
 from __future__ import annotations
 
+import io
 import json
 import os
+import zipfile
 from typing import Any, Dict, List, Mapping, Sequence
 
 #: The files one combined import may hold.
 MAX_FILES = 24
 VECTOR_EXTENSIONS = (".geojson", ".json", ".shp", ".zip")
+#: What travels beside a ``.shp``: the ones read, and the indexes that are not.
+COMPANION_EXTENSIONS = (".dbf", ".prj", ".cpg")
+INDEX_EXTENSIONS = (".shx", ".sbn", ".sbx", ".qix", ".qpj", ".qmd", ".xml")
 MERGED_NAME = "combined-map.geojson"
 MERGED_MEMBER = "cartovox_merged_from"
 
@@ -103,12 +115,64 @@ def _read_geojson(data: bytes, name: str):
     return document, found, ""
 
 
+def _has_polygon(geometry: Any) -> bool:
+    if not isinstance(geometry, Mapping):
+        return False
+    if geometry.get("type") == "GeometryCollection":
+        return any(_has_polygon(child) for child in geometry.get("geometries") or [])
+    return geometry.get("type") in ("Polygon", "MultiPolygon")
+
+
+def _in_degrees(features: Sequence[Mapping[str, Any]], found) -> None:
+    """Refuse points and lines that are not longitude and latitude, the way
+    outlines are refused as they are drawn."""
+    from . import crs as crs_module
+    bounds = _bounds(features)
+    if bounds is None:
+        return
+    west, south, east, north = bounds
+    if min(west, south) >= -360 and max(east, north) <= 360 and south >= -90 and north <= 90:
+        return
+    raise crs_module.not_degrees(found, *((west, south) if south < -90 or west < -360
+                                          else (east, north)))
+
+
 def _cannot_join(name: str, reason: str) -> str:
     return (f"{name} cannot be placed with the other files: {reason.rstrip('.')}. "
             "The others were not imported either; fix this one or leave it out.")
 
 
-def merge(files: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+def _with_companions(entries: Sequence[Mapping[str, Any]]) -> List[Mapping[str, Any]]:
+    """The files to read, each loose ``.shp`` zipped with what came beside it."""
+    stem = lambda entry: os.path.splitext(os.path.basename(str(entry.get("filename") or "")))[0].lower()
+    ending = lambda entry: os.path.splitext(str(entry.get("filename") or ""))[1].lower()
+    layers = {stem(entry) for entry in entries if ending(entry) == ".shp"}
+    beside: Dict[str, List[Mapping[str, Any]]] = {}
+    out: List[Mapping[str, Any]] = []
+    for entry in entries:
+        kind = ending(entry)
+        if kind in INDEX_EXTENSIONS and layers:
+            continue
+        if kind in COMPANION_EXTENSIONS:
+            if stem(entry) not in layers:
+                raise ValueError(f"{entry.get('filename')} goes with a .shp of the same name, "
+                                 "which is not among these files. Choose the two together.")
+            beside.setdefault(stem(entry), []).append(entry)
+            continue
+        out.append(entry)
+    for index, entry in enumerate(out):
+        if ending(entry) != ".shp" or not beside.get(stem(entry)):
+            continue
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("layer.shp", entry.get("data") or b"")
+            for companion in beside[stem(entry)]:
+                archive.writestr("layer" + ending(companion), companion.get("data") or b"")
+        out[index] = {**entry, "data": buffer.getvalue(), "zipped": True}
+    return out
+
+
+def merge(files: Sequence[Mapping[str, Any]], *, water_layers: bool = True) -> Dict[str, Any]:
     """One GeoJSON from several vector files, and what was read from each.
 
     ``files`` are ``{"data": bytes, "filename": str}``. Every file must be a
@@ -116,19 +180,24 @@ def merge(files: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     coordinate system cannot be turned into longitude and latitude, or whose
     numbers are not degrees and which names no system, refuses the whole
     combination by its name: placing the rest without it would put a
-    continent nowhere.
+    continent nowhere. So does a set with no land in any file.
+    ``water_layers`` reads the outlines of a layer called "lakes" as water,
+    unless that would leave no land in the set at all.
     """
     from . import crs as crs_module
-    from .geojson_geometry import carried, read as read_geometry
-    from .terrain_interchange import (geojson_land, shapefile_degrees_message,
+    from .geojson_geometry import (carried, read as read_geometry, water_polygon,
+                                   with_layer_kind)
+    from .terrain_interchange import (geojson_land, outline_count, shapefile_degrees_message,
                                       shapefile_document)
-    entries = [entry for entry in files or [] if isinstance(entry, Mapping)]
-    if len(entries) < 2:
+    chosen = [entry for entry in files or [] if isinstance(entry, Mapping)]
+    entries = _with_companions(chosen)
+    if len(chosen) < 2 or not entries:
         raise ValueError("Choose two or more GeoJSON files or shapefiles to combine.")
     if len(entries) > MAX_FILES:
         raise ValueError(f"Combine at most {MAX_FILES} files at once.")
     features: List[Dict[str, Any]] = []
     records: List[Dict[str, Any]] = []
+    has_land = has_water = False
     for entry in entries:
         name = str(entry.get("filename") or "file")[:160]
         data = entry.get("data") or b""
@@ -138,7 +207,8 @@ def merge(files: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
         extension = os.path.splitext(name)[1].lower()
         if extension in (".shp", ".zip"):
             try:
-                document, found, projection = shapefile_document(data, name)
+                document, found, projection = shapefile_document(
+                    data, "layer.zip" if entry.get("zipped") else name, marks=True)
             except crs_module.CRSError as exc:
                 raise ValueError(_cannot_join(name, str(exc))) from exc
             except ValueError as exc:
@@ -147,10 +217,25 @@ def merge(files: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
         else:
             document, found, projection = _read_geojson(data, name)
             source = "geojson"
-        # The same read a single-file import makes, so a file that would be
-        # refused alone is refused here, by name.
+        # Every feature has to say what it is by now: the merged file has one
+        # name, not this layer's.
+        layer = str(document.get("name") or "") if isinstance(document, Mapping) else ""
+        own = with_layer_kind(_features(document),
+                              f"{os.path.splitext(name)[0]} {layer}", water=water_layers)
+        document = {"type": "FeatureCollection", "features": own,
+                    **({"crs": document["crs"]} if isinstance(document, Mapping)
+                       and document.get("crs") and not (found and found.reprojects) else {})}
+        polygons = [feature for feature in own if _has_polygon(feature.get("geometry"))]
+        ground = [feature for feature in polygons
+                  if not water_polygon(feature.get("properties") or {})]
+        # The same read a single-file import makes, so outlines that would be
+        # refused alone are refused here, by name.
+        land_share = 0.0
         try:
-            land, _meta = geojson_land(json.dumps(document).encode(), 256, 128)
+            if polygons:
+                land, _meta = geojson_land(json.dumps(document).encode(), 256, 128)
+                land_share = float(land.mean()) if ground else 0.0
+            _in_degrees(own, found)
         except crs_module.CRSError as exc:
             raise ValueError(_cannot_join(name, str(exc))) from exc
         except ValueError as exc:
@@ -161,15 +246,13 @@ def merge(files: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
             if "longitude/latitude" in message:
                 raise ValueError(_cannot_join(name, message)) from exc
             raise ValueError(f"{name}: {message}") from exc
-        own = _features(document)
         geometry = read_geometry({"type": "FeatureCollection", "features": own})
-        polygons = sum(1 for feature in own
-                       if (feature.get("geometry") or {}).get("type") in ("Polygon", "MultiPolygon"))
         crs = found.summary() if found is not None else None
         records.append({
             "filename": name, "source": source, "bytes": len(data),
-            "features": len(own), "land_polygons": polygons,
-            "land_share": round(float(land.mean()), 5),
+            "features": len(own), "land_polygons": outline_count(ground),
+            "water_polygons": outline_count(polygons) - outline_count(ground),
+            "land_share": round(land_share, 5),
             "carried": carried(geometry), "skipped": geometry["skipped"],
             "crs": (crs or {}).get("label") or "longitude/latitude (WGS 84)",
             "reprojected": bool(found is not None and found.reprojects),
@@ -177,6 +260,13 @@ def merge(files: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
             "bounds": _bounds(own),
         })
         features.extend(own)
+        has_land = has_land or bool(ground)
+        has_water = has_water or bool(polygons)
+    if has_water and not has_land and water_layers:
+        return merge(files, water_layers=False)
+    if not (has_land or has_water):
+        raise ValueError("None of these files holds land. Add the one with the land outlines "
+                         "(polygons): points and lines cannot say where the land is.")
     bounds = _bounds(features)
     merged = {"type": "FeatureCollection", MERGED_MEMBER: records,
               **({"bbox": bounds} if bounds else {}), "features": features}
@@ -190,8 +280,11 @@ def summary(records: Sequence[Mapping[str, Any]]) -> str:
     count = len(records)
     reprojected = sum(1 for record in records if record.get("reprojected"))
     land = sum(int(record.get("land_polygons") or 0) for record in records)
-    text = (f"{count} files combined: {land} land outline{'' if land == 1 else 's'}, "
-            "unioned into one coastline")
+    water = sum(int(record.get("water_polygons") or 0) for record in records)
+    text = (f"{count} file{'' if count == 1 else 's'} combined: "
+            f"{land} land outline{'' if land == 1 else 's'}, unioned into one coastline")
+    if water:
+        text += f", {water} water outline{'' if water == 1 else 's'} cut out of it"
     if reprojected:
         text += (f"; {reprojected} file{' was' if reprojected == 1 else 's were'} "
                  "reprojected to longitude and latitude first")

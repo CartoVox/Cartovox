@@ -199,6 +199,9 @@ _UNREADABLE_BY_EXTENSION = {
     ".kml": "Export the layer as GeoJSON or a shapefile first.",
     ".kmz": "Export the layer as GeoJSON or a shapefile first.",
     ".gpkg": "Export the layer as GeoJSON or a shapefile first.",
+    ".dbf": "It holds a shapefile's names. Choose the .shp together with it.",
+    ".shx": "It is a shapefile's index. Choose the .shp, with its .dbf and .prj.",
+    ".prj": "It says where a shapefile lies. Choose the .shp together with it.",
     ".xcf": "Export the map from GIMP as a PNG first.",
     ".kra": "Export the map from Krita as a PNG first.",
 }
@@ -2929,7 +2932,7 @@ def inspect(data: bytes, filename: str = "",
 
 def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
     """What a GeoJSON upload carries beyond its coastline, or None."""
-    if not str(filename or "").lower().endswith((".geojson", ".json", ".warmap")):
+    if not str(filename or "").lower().endswith((".geojson", ".json", ".warmap", ".zip")):
         return None
     from .geojson_geometry import carried, read_bytes
     # Vector documents are small and read whole; an upload arrives as a Path.
@@ -3229,8 +3232,19 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
     if geo.get("merged_from"):
         from .vector_merge import summary as merged_summary
         files = geo["merged_from"]
+
+        def layer_holds(record):
+            counts = {**(record.get("carried") or {}), "land": record.get("land_polygons"),
+                      "water": record.get("water_polygons")}
+            held = [counted(int(counts[key]), one, many) for key, one, many in (
+                ("land", "land outline", "land outlines"), ("water", "water outline", "water outlines"),
+                ("rivers", "river", "rivers"), ("roads", "road", "roads"),
+                ("sea_lanes", "sea lane", "sea lanes"), ("cities", "settlement", "settlements"),
+                ("labels", "named place", "named places"),
+                ("realms", "realm border", "realm borders")) if counts.get(key)]
+            return ", ".join(held) or "nothing this import reads"
         transformed.append(row("Files combined", merged_summary(files)[:-1] + ": " + "; ".join(
-            f"{record.get('filename')} ({counted(int(record.get('land_polygons') or 0), 'land outline', 'land outlines')}, "
+            f"{record.get('filename')} ({layer_holds(record)}, "
             f"{record.get('crs')}{', reprojected' if record.get('reprojected') else ''})"
             for record in files) + "."))
         for record in files:

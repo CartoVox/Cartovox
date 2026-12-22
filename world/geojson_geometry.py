@@ -31,9 +31,11 @@ from .drawn_rivers import (left_out, normalise_cities, normalise_labels, normali
                            normalise_rivers, normalise_roads)
 from .route_kinds import RAIL_KINDS, ROAD_KINDS
 
+#: Read whatever their case: a shapefile's own fields are often in capitals.
+#: ``featurecla`` and ``fclass`` are Natural Earth's and Geofabrik's.
 KIND_KEYS = ("kind", "type", "category", "class", "feature", "waterway", "highway",
-             "railway", "place", "natural", "boundary")
-NAME_KEYS = ("name", "title", "label", "Name", "NAME", "Title")
+             "railway", "place", "natural", "boundary", "featurecla", "fclass")
+NAME_KEYS = ("name", "title", "label", "name_en")
 COLOUR_KEYS = ("colour", "color", "fill", "stroke")
 
 RIVER_WORDS = ("river", "stream", "creek", "brook", "waterway", "canal", "tributary", "rill", "burn")
@@ -104,6 +106,7 @@ def _words(value: Any) -> str:
 
 def _kind(properties: Mapping[str, Any]) -> str:
     """Every kind-like property, lowercased, as one string to search."""
+    properties = _lower_keys(properties)
     parts = [_words(properties.get(key)) for key in KIND_KEYS if properties.get(key)]
     if properties.get("capital") in (True, "yes", "true", 1, "1"):
         parts.append("capital")
@@ -114,7 +117,73 @@ def _has(text: str, words: Iterable[str]) -> bool:
     return any(re.search(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])", text) for word in words)
 
 
+def _lower_keys(properties: Mapping[str, Any]) -> Dict[str, Any]:
+    """The properties under lowercase names; one already lowercase wins."""
+    lowered = {str(key).lower(): value for key, value in properties.items()}
+    lowered.update((key, value) for key, value in properties.items() if str(key).islower())
+    return lowered
+
+
+#: What a layer called this holds: a GIS author keeps one kind to a file, and
+#: the file's name is often the only place that says which. Whole words only,
+#: and plurals, so "Kingdom of the Lake" says nothing about its outlines.
+LAYER_LINES = {
+    "river": ("rivers", "streams", "waterways", "canals", "creeks"),
+    "sea lane": ("sea lanes", "sea routes", "shipping lanes", "shipping routes", "ferries"),
+    "railway": ("railways", "railroads", "rails"),
+    "road": ("roads", "routes", "highways", "streets", "trails", "paths", "tracks"),
+}
+LAYER_POINTS = {
+    "capital": ("capitals",),
+    "town": ("cities", "towns", "villages", "settlements", "populated places", "burgs", "ports"),
+    "mountain": ("mountains", "peaks", "summits", "volcanoes"),
+    "landmark": ("landmarks", "ruins", "monuments", "temples"),
+    "region": ("regions", "forests", "islands"),
+    "lake": ("lakes", "seas", "bays"),
+}
+LAYER_REALMS = ("countries", "nations", "realms", "kingdoms", "empires", "states", "provinces",
+                "duchies", "counties", "territories")
+LAYER_WATER = ("lakes", "reservoirs", "ponds", "waterbodies", "water bodies")
+
+
+def with_layer_kind(features: Iterable[Mapping[str, Any]], layer: str,
+                    water: bool = False) -> List[Dict[str, Any]]:
+    """The features of one layer, those that do not say what they are given
+    the kind the layer's name says. A feature's own words always win.
+
+    ``water`` lets a layer called "lakes" make its outlines water. That is
+    only for a layer read beside another that holds the land: alone, its
+    outlines are all the land there is.
+    """
+    text = _words(layer)
+    lines = next((kind for kind, words in LAYER_LINES.items() if _has(text, words)), "")
+    points = next((kind for kind, words in LAYER_POINTS.items() if _has(text, words)), "")
+    area = ("country" if _has(text, LAYER_REALMS)
+            else "lake" if water and not _has(text, GROUND_WORDS + tuple(f"{word}s" for word in GROUND_WORDS))
+            and (_has(text, LAYER_WATER) or re.fullmatch(r"(?:[\W\d]*water[\W\d]*)+", text))
+            else "")
+    known = {
+        "LineString": (lines, RIVER_WORDS + SEA_LANE_WORDS + RAIL_WORDS + ROAD_WORDS),
+        "Point": (points, CAPITAL_WORDS + TOWN_WORDS
+                  + tuple(word for words in LABEL_WORDS.values() for word in words)),
+        "Polygon": (area, REALM_WORDS + INLAND_WATER_WORDS + SEA_WORDS + GROUND_WORDS),
+    }
+    out = []
+    for feature in features:
+        feature = dict(feature)
+        shape = str((feature.get("geometry") or {}).get("type") or "").replace("Multi", "")
+        said, words = known.get(shape, ("", ()))
+        properties = feature.get("properties")
+        properties = properties if isinstance(properties, Mapping) else {}
+        if said and not _has(_kind(properties), words):
+            kind = str(properties.get("kind") or "").strip()
+            feature["properties"] = {**properties, "kind": f"{kind} {said}".strip()}
+        out.append(feature)
+    return out
+
+
 def _name(properties: Mapping[str, Any]) -> str:
+    properties = _lower_keys(properties)
     for key in NAME_KEYS:
         value = properties.get(key)
         if isinstance(value, str) and value.strip():
@@ -226,6 +295,11 @@ def read(document: Any) -> Dict[str, Any]:
     found = from_geojson(document)
     if found is not None and found.reprojects:
         document = reproject_geojson(document, found)
+    if document.get("type") == "FeatureCollection" and isinstance(document.get("name"), str):
+        # GDAL and QGIS write the layer's own name here.
+        document = {**document, "features": with_layer_kind(
+            [item for item in document.get("features") or [] if isinstance(item, Mapping)],
+            document["name"])}
     rivers, roads, sea_lanes, cities, labels, realms = [], [], [], [], [], []
     skipped = {"lines": 0, "points": 0}
     for properties, geometry in _features(document):
@@ -301,7 +375,11 @@ def read(document: Any) -> Dict[str, Any]:
 
 
 def read_bytes(data: bytes) -> Optional[Dict[str, Any]]:
-    """The geometry of a GeoJSON upload, or None when it is not GeoJSON."""
+    """The geometry of a GeoJSON upload or a zipped shapefile, or None when
+    it is neither."""
+    if data[:4] == b"PK\x03\x04":
+        from .terrain_interchange import holds_shapefile, shapefile_document
+        return read(shapefile_document(data, "shapefile.zip")[0]) if holds_shapefile(data) else None
     try:
         document = json.loads(data)
     except (ValueError, UnicodeDecodeError):

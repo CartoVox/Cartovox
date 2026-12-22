@@ -3533,9 +3533,16 @@
          pictures go to the mosaic, GeoJSON files and shapefiles are merged
          into one GeoJSON (world/vector_merge.py). */
       const VECTOR_FILE = /\.(geojson|json|shp|zip)$/i;
+      // A shapefile's names, place and text encoding travel in files beside it;
+      // its indexes are not needed.
+      const SHAPEFILE_COMPANION = /\.(dbf|prj|cpg)$/i;
+      const SHAPEFILE_INDEX = /\.(shx|sbn|sbx|qix|qpj|qmd|shp\.xml)$/i;
       function readImportFiles(files) {
-        const list = Array.from(files || []).filter(Boolean);
-        const vectors = list.filter(file => VECTOR_FILE.test(String(file.name || '')));
+        let list = Array.from(files || []).filter(Boolean);
+        const named = (file, pattern) => pattern.test(String(file.name || ''));
+        if (list.some(file => named(file, /\.shp$/i))) list = list.filter(file => !named(file, SHAPEFILE_INDEX));
+        const vectors = list.filter(file => named(file, VECTOR_FILE)
+          || (list.length > 1 && named(file, SHAPEFILE_COMPANION)));
         if (list.length > 1 && vectors.length) {
           const input = node('terrain-heightfield-file');
           if (input) input.value = '';

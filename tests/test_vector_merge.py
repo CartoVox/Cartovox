@@ -154,12 +154,15 @@ def test_several_vector_files_are_merged_not_sent_to_the_picture_mosaic():
       const mixed=w.readImportFiles([{{name:'a.geojson',size:1}},{{name:'b.png',size:1}}]);
       const mixedStatus=nodes['terrain-heightfield-status'].textContent;
       const vectors=w.readImportFiles([{{name:'a.geojson',size:1}},{{name:'islands.zip',size:1}}]);
+      setTimeout(()=>{{ w.readImportFiles(['towns.shp','towns.shx','towns.dbf','towns.shp.xml']
+        .map(name=>({{name,size:1}}))); }}, 30);
       setTimeout(()=>{{
-        console.log(JSON.stringify({{mixed, mixedStatus, vectors, opened,
+        const parts=calls.filter(c=>c.url.endsWith('merge-vectors'))[1];
+        console.log(JSON.stringify({{mixed, parts: parts && parts.body.files.map(f=>f.name), mixedStatus, vectors, opened,
           merge: calls[0] && {{url: calls[0].url, names: calls[0].body.files.map(f=>f.name)}},
           upload: state.terrainImportUpload && state.terrainImportUpload.name,
           inspect: calls[1] && calls[1].body.filename}}));
-      }}, 30);""")
+      }}, 80);""")
     done = subprocess.run([node_binary, "-e", source], capture_output=True, text=True, check=True)
     result = json.loads(done.stdout)
     assert result["mixed"] is False and "Choose either map pictures" in result["mixedStatus"]
@@ -168,3 +171,5 @@ def test_several_vector_files_are_merged_not_sent_to_the_picture_mosaic():
                                "names": ["a.geojson", "islands.zip"]}
     assert result["upload"] == "combined-map.geojson"
     assert result["inspect"] == "combined-map.geojson"
+    # A shapefile's parts go together; its indexes stay behind.
+    assert result["parts"] == ["towns.shp", "towns.dbf"]

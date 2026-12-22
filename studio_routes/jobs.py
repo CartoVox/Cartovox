@@ -1403,8 +1403,8 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     # truer record, so it is read again, whole, as the import read it.
     reread = isinstance(drawn, dict) and drawn.get("source") in ("geojson", "azgaar", "merak")
     if ((not isinstance(drawn, dict) or reread)
-            and supplied_name.lower().endswith((".geojson", ".json", ".warmap"))):
-        # A GeoJSON file's rivers, roads, towns, labels and realm borders take
+            and supplied_name.lower().endswith((".geojson", ".json", ".warmap", ".zip"))):
+        # A GeoJSON file's (or a zipped shapefile's) rivers, roads, towns, labels and realm borders take
         # the path a drawing's do, marked as coming from the file.
         from world.geojson_geometry import carried, read_bytes
         if isinstance(source_bytes, (str, os.PathLike)):
