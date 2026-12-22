@@ -304,7 +304,7 @@ def clean_choices(raw: Any) -> Dict[str, str]:
         raise RegionWorldError("The region's choices must be a set of options")
     out: Dict[str, str] = {}
     for key, value in raw.items():
-        if key == "planet" or value in (None, "", "any"):
+        if key in ("planet", "seasons") or value in (None, "", "any"):
             continue
         if not isinstance(value, str) or value not in REGION_CHOICES.get(key, {}):
             raise RegionWorldError(f"Choose one of the offered options for {key}")
@@ -560,7 +560,26 @@ def host_brief(text: Any, choices: Any = None) -> Dict[str, Any]:
         for cue in read_thesis(phrase).get("cues") or []:
             if cue.get("kind") == "brief" and isinstance(cue.get("field"), str):
                 _put(brief, cue["field"], cue.get("value"))
+    seasons = clean_seasons(choices)
+    if seasons:
+        _put(brief, "climate.seasonality", seasons)
     return brief
+
+
+#: The seasons the sheet offers: the brief's own (world/brief.py
+#: ``climate.seasonality``), so a region's planet keeps the year the author
+#: chose, whatever its words say.
+SEASON_CHOICES = ("no_summer", "no_winter", "gentle", "extreme", "none")
+
+
+def clean_seasons(raw: Any) -> Optional[str]:
+    """The seasons a request chose: ``None`` for the planet's own."""
+    value = raw.get("seasons") if isinstance(raw, Mapping) else None
+    if value in (None, "", "any"):
+        return None
+    if value not in SEASON_CHOICES:
+        raise RegionWorldError("Choose one of the offered options for seasons")
+    return str(value)
 
 
 def planet_choices() -> List[Dict[str, str]]:
@@ -1296,6 +1315,9 @@ def host_record(size: Mapping[str, Any], level: str, text: Any,
     planet = clean_planet(choices)
     if planet:
         chosen["planet"] = planet
+    seasons = clean_seasons(choices)
+    if seasons:
+        chosen["seasons"] = seasons
     record = {"schema_version": SCHEMA_VERSION, "stage": "host",
               "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},
               "level": level, "brief": str(text or "").strip()[:4000],
@@ -1400,8 +1422,10 @@ def record_choice(world_dir: str, rid: str, lat: float, lon: float,
     current = dict((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {})
     if choices is not None:
         chosen = clean_choices(choices)
-        planet = (current.get("choices") or {}).get("planet")
-        current["choices"] = {**chosen, **({"planet": planet} if planet else {})}
+        # The planet and its seasons are the host's own, built already.
+        built = {key: value for key, value in (current.get("choices") or {}).items()
+                 if key in ("planet", "seasons") and value}
+        current["choices"] = {**chosen, **built}
     record = {**current, "schema_version": SCHEMA_VERSION, "stage": "region", "region": rid,
               "level": level, "centre": [round(float(lat), 6), round(float(lon), 6)],
               "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},

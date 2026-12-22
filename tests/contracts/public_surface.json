@@ -2583,6 +2583,7 @@
     "id:region-sculpt-strength": "input",
     "id:region-sculpt-target": "input",
     "id:region-sculpt-undo": "button",
+    "id:region-seasons": "select",
     "id:region-size-1000mi": "input",
     "id:region-size-100mi": "input",
     "id:region-size-300mi": "input",

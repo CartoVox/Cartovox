@@ -1,0 +1,81 @@
+"""The seasons and warmth an author chooses (world/author_seasons.py), from the
+setting to the calendar, the brief and a region's planet."""
+
+import types
+
+import numpy as np
+import pytest
+
+from world import author_seasons as seasons
+from world import region_worlds as rw
+
+COPENHAGEN = (55.68, 12.57)
+
+
+def test_the_choices_set_nothing_on_earths_own_year():
+    assert seasons.settings(None) == {} == seasons.settings({"preset": "earth", "warmer_c": 0})
+    assert not seasons.changed({}) and seasons.record({}) is None
+    assert seasons.settings({"preset": "no_summer"}) == {"season_strength": 0.2, "season_hold": "winter"}
+    assert seasons.settings({"preset": "earth", "warmer_c": -4}) == {"atmospheric_greenhouse_c": -4.0}
+    for bad in ({"preset": "mud"}, {"strength": 9}, {"strength": True}, {"warmer_c": 300}, {"hold": "spring"}, []):
+        with pytest.raises(ValueError):
+            seasons.settings(bad)
+
+
+def test_a_year_without_a_summer_stays_at_its_winter():
+    year = np.array([1.0, 1.2, 3.2, 7.2, 11.6, 15.1, 17.6, 17.5, 14.0, 9.5, 5.4, 2.3])
+    cold = seasons.held_months(year, seasons.settings({"preset": "no_summer"}))
+    warm = seasons.held_months(year, seasons.settings({"preset": "no_winter"}))
+    even = seasons.held_months(year, seasons.settings({"preset": "none"}))
+    assert cold.min() == pytest.approx(year.min()) and cold.max() < 5.0
+    assert warm.max() == pytest.approx(year.max()) and warm.min() > 14.0
+    assert np.ptp(even) == pytest.approx(0.0) and even.mean() == pytest.approx(year.mean(), abs=0.1)
+    # The order of the months is kept: the days still lengthen and shorten.
+    assert int(np.argmax(cold)) == int(np.argmax(year))
+
+
+def test_the_preview_reads_earths_measured_year():
+    seen = seasons.measured_preview(*COPENHAGEN, seasons.settings({"preset": "no_summer"}))
+    assert seen["earth"]["warmest_c"] > 15 and seen["warmest_c"] < 6
+    assert seen["coldest_c"] == pytest.approx(seen["earth"]["coldest_c"], abs=0.2)
+
+
+def test_the_calendar_names_the_quarters_by_light_only_when_warmth_hardly_turns():
+    from world.weather_year import season_words
+    assert seasons.by_light(seasons.settings({"preset": "no_summer"}))
+    assert seasons.by_light(seasons.settings({"preset": "none"}))
+    assert not seasons.by_light(seasons.settings({"preset": "gentle"})) and not seasons.by_light({})
+    assert "summer" in str(season_words("northern", "summer")).lower()
+    assert "summer" not in str(season_words("northern", "summer", by_light=True)).lower()
+
+
+@pytest.mark.parametrize(("text", "value"), [
+    ("a land of eternal winter", "no_summer"), ("endless winters and iron kings", "no_summer"),
+    ("summer never comes", "no_summer"), ("winter all year", "no_summer"),
+    ("there are no winters here", "no_winter"), ("endless summer", "no_winter"),
+    ("not an eternal winter", None), ("It is not a land of endless winter.", None),
+    ("there is no eternal summer here", None),
+])
+def test_the_brief_reads_a_year_without_a_summer_or_a_winter(text, value):
+    from world.brief import read_thesis
+    found = [cue["value"] for cue in read_thesis(text)["cues"] if cue.get("field") == "climate.seasonality"]
+    assert found == ([value] if value else [])
+
+
+def test_a_regions_planet_keeps_the_seasons_chosen_for_it():
+    plain, held = rw.host_brief("a cold coast"), rw.host_brief("a cold coast", {"seasons": "no_summer"})
+    assert held["climate"]["seasonality"] == "no_summer" != plain["climate"]["seasonality"]
+    assert rw.host_brief("", {"seasons": "any"}) == rw.host_brief("")
+    size = rw.clean_size({"width": 100, "height": 100, "unit": "km"})
+    assert rw.host_record(size, "standard", "", "auto", {"seasons": "no_summer"})["choices"] == {"seasons": "no_summer"}
+    with pytest.raises(rw.RegionWorldError):
+        rw.host_brief("", {"seasons": "forever"})
+
+
+def test_a_dossier_names_the_season_as_its_world_has_it():
+    from world.gazetteer import _local_season
+    held = types.SimpleNamespace(**seasons.settings({"preset": "no_summer"}))
+    config = vars(held)
+    assert "summer" in _local_season("midsummer", 55.0, {}).lower()
+    assert str(_local_season("midsummer", 55.0, config)) == "light season"
+    assert str(_local_season("midsummer", -30.0, config)) == "dark season"
