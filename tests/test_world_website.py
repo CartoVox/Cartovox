@@ -166,3 +166,8 @@ def test_a_shared_page_does_not_name_a_place_the_players_have_not_found(tmp_path
     # Once the party has found it, the page says it.
     campaign["revealed_feature_ids"] = ["s1"]
     assert "back room" in json.dumps(world_website._pages_and_places(str(world_dir), campaign)[0])
+
+
+def test_the_search_knows_every_word_of_a_long_page():
+    body = " ".join(["The harbour is old."] * 60 + ["Lanterns hang over the quay."])
+    assert "lanterns" in world_website._words(body) and world_website._words(body).count("harbour") == 1

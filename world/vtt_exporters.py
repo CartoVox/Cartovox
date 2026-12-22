@@ -169,7 +169,7 @@ def _norm_pins(pins: Sequence[Mapping[str, Any]], width: int, height: int) -> Li
         if not isinstance(row, Mapping):
             continue
         label = str(row.get("label") or row.get("text") or row.get("name") or f"Pin {idx + 1}").strip()[:120]
-        body = str(row.get("body") or row.get("description") or row.get("text") or "").strip()[:2000]
+        body = str(row.get("body") or row.get("description") or row.get("text") or "").strip()
         if row.get("px") is not None and row.get("py") is not None:
             px, py = float(row["px"]), float(row["py"])
         elif row.get("x") is not None and row.get("y") is not None:

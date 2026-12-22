@@ -86,7 +86,7 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> 
             "facts": [],
             "structured": None,
             "search": " ".join(filter(None, [
-                name, row.get("kind_label"), row.get("subtitle"), row.get("search"), desc[:400],
+                name, row.get("kind_label"), row.get("subtitle"), row.get("search"), _words(desc),
             ])).lower(),
         }
         pages.append(page)
@@ -141,10 +141,15 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> 
                 name, row.get("category_label"), scope_label,
                 structured_terms(row.get("structured")),
                 " ".join(row.get("tags") or ()),
-                body[:400],
+                _words(body),
             ])).lower(),
         })
     return pages, places, radius
+
+
+def _words(text: str) -> str:
+    """Every word of ``text`` once, for the site's search."""
+    return " ".join(dict.fromkeys(str(text or "").lower().split()))
 
 
 def _timeline_events(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> List[Dict[str, str]]:
@@ -173,7 +178,7 @@ def _timeline_events(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> L
                 "title": title,
                 "date": date,
                 "context": era_title,
-                "summary": str(ev.get("description") or ev.get("summary") or "").strip()[:300],
+                "summary": str(ev.get("description") or ev.get("summary") or "").strip(),
             })
     return events
 
