@@ -2862,7 +2862,7 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
     for reach, course in zip(rebuilt, drawn):
         if course is None:
             continue
-        geometry, fallback, fallback_legs, crossing = course
+        geometry, fallback, fallback_legs, crossing, side = course
         # As courses_for_reaches scales a course drawn for a larger sheet.
         reach["geometry_xy"] = geometry * float(scale) if scale != 1 else geometry
         if crossing is not False:
@@ -2870,6 +2870,8 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
                                          if crossing is not None and scale != 1 else crossing)
         reach["geometry_terrain_fallback"] = fallback
         reach["geometry_terrain_fallback_legs"] = fallback_legs
+        for name, lines in side.items():
+            reach[name] = [line * float(scale) if scale != 1 else line for line in lines]
     if select is None:
         # A lake no river feeds whose outflow joins a river part-way along
         # drains by a short reach of its own, numbered after the rest
@@ -2881,6 +2883,9 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
     del outflow_fields
     for reach in rebuilt:
         if as_lists:
+            for name in SIDE_CHANNELS:
+                if name in reach:
+                    reach[name] = [np.asarray(line, dtype=float).tolist() for line in reach[name]]
             reach["geometry_xy"] = [[float(x), float(y)] for x, y in reach["geometry_xy"]]
             if reach.get("lake_crossing_xy") is not None:
                 reach["lake_crossing_xy"] = [[float(x), float(y)]
@@ -2896,6 +2901,9 @@ _COURSES: dict = {}
 _COURSES_LOCK = threading.Lock()
 #: One lock for each set of courses being drawn now.
 _COURSES_DRAWING: dict = {}
+#: What a drawn reach may carry beside its course, a list of lines each: the
+#: side channels of a braided one and its cut-off loops (world/river_course.py).
+SIDE_CHANNELS = ("braid_xy", "oxbow_xy")
 #: The most course geometry held between calls, bytes.
 COURSES_HELD_BYTES = 256 * 1024 * 1024
 
@@ -2942,7 +2950,8 @@ def _draw_network(batch, width, height, settings, shores):
     from .river_course import courses_for_reaches
     courses_for_reaches(batch, width, height, **settings, _shores=shores)
     return [{key: row[key] for key in ("geometry_xy", "geometry_terrain_fallback",
-                                      "geometry_terrain_fallback_legs", "lake_crossing_xy")
+                                      "geometry_terrain_fallback_legs", "lake_crossing_xy",
+                                      *SIDE_CHANNELS)
              if key in row} for row in batch]
 
 
@@ -3048,8 +3057,8 @@ def _held_courses(key: str):
 
 
 def _hold_courses(key: str, rows: list) -> list:
-    """Each reach's (course, fallback, fallback legs, lake crossing), or None for a reach
-    given no course, kept read-only for the next call with the same key."""
+    """Each reach's (course, fallback, fallback legs, lake crossing, side
+    channels by name), or None for a reach given no course, kept read-only for the next call with the same key."""
     drawn = []
     size = 0
     for row in rows:
@@ -3066,8 +3075,15 @@ def _hold_courses(key: str, rows: list) -> list:
             crossing = np.asarray(crossing)
             crossing.setflags(write=False)
             size += crossing.nbytes
+        side = {}
+        for name in SIDE_CHANNELS:
+            if row.get(name):
+                side[name] = [np.asarray(line) for line in row[name]]
+                for line in side[name]:
+                    line.setflags(write=False)
+                    size += line.nbytes
         drawn.append((geometry, row["geometry_terrain_fallback"],
-                      row["geometry_terrain_fallback_legs"], crossing))
+                      row["geometry_terrain_fallback_legs"], crossing, side))
     with _COURSES_LOCK:
         _COURSES.clear()
         if size <= COURSES_HELD_BYTES:
@@ -3082,7 +3098,9 @@ def _courses_cache_key(key: str) -> str:
 
 
 #: The layout of the courses kept in a world's render cache.
-COURSES_FILE_VERSION = 1
+#: 2: with each reach's side channels, which a map drawn from kept courses
+#: had lost.
+COURSES_FILE_VERSION = 2
 
 
 def _keep_courses(world_dir: str, key: str, drawn: list) -> None:
@@ -3092,7 +3110,8 @@ def _keep_courses(world_dir: str, key: str, drawn: list) -> None:
 
     One uncompressed archive of plain arrays, never a pickle: every course's
     points end to end with their offsets, each reach's fallback, fallback
-    legs and lake crossing (none, or one that enters no lake, by code)."""
+    legs and lake crossing (none, or one that enters no lake, by code), and
+    its side channels' points, their offsets and the reach each is of."""
     from . import render_cache
     import io
     shapes = [None if row is None else row[0] for row in drawn]
@@ -3103,8 +3122,16 @@ def _keep_courses(world_dir: str, key: str, drawn: list) -> None:
     crossing_state = np.array([2 if row is None or row[3] is False else
                                (1 if row[3] is None else 0) for row in drawn], dtype=np.int8)
     joined = [value for value in crossings if value is not None]
+    sides = {}
+    for name in SIDE_CHANNELS:
+        rows = [(index, line) for index, row in enumerate(drawn) if row is not None
+                for line in row[4].get(name, ())]
+        sides[f"{name}_reach"] = np.array([index for index, _line in rows], dtype=np.int64)
+        sides[f"{name}_ends"] = np.cumsum([len(line) for _index, line in rows], dtype=np.int64)
+        sides[f"{name}_points"] = (np.concatenate([line for _index, line in rows]) if rows
+                                   else np.zeros((0, 2))).astype(np.float64)
     buffer = io.BytesIO()
-    np.savez(buffer,
+    np.savez(buffer, **sides,
              present=present,
              ends=np.cumsum([len(value) for value in points], dtype=np.int64),
              points=(np.concatenate(points) if points else np.zeros((0, 2))).astype(np.float64),
@@ -3131,7 +3158,16 @@ def _kept_courses(world_dir: str, key: str, count: int):
             fallback, legs = data["fallback"], data["fallback_legs"]
             state, crossing_ends = data["crossing_state"], data["crossing_ends"]
             crossing_points = data["crossing_points"]
-    except (OSError, ValueError, KeyError, EOFError):
+            sides = [{} for _ in range(count)]
+            side_bytes = 0
+            for name in SIDE_CHANNELS:
+                line_points, start = data[f"{name}_points"], 0
+                line_points.setflags(write=False)
+                side_bytes += line_points.nbytes
+                for index, end in zip(data[f"{name}_reach"], data[f"{name}_ends"], strict=True):
+                    sides[index].setdefault(name, []).append(line_points[start:end])
+                    start = end
+    except (OSError, ValueError, KeyError, IndexError, EOFError):
         return None
     if len(present) != count or int(present.sum()) != len(ends):
         return None
@@ -3149,10 +3185,10 @@ def _kept_courses(world_dir: str, key: str, count: int):
                                        crossing_ends[crossed]]
             crossing.setflags(write=False)
             crossed += 1
-        drawn.append((geometry, bool(fallback[index]), int(legs[index]), crossing))
+        drawn.append((geometry, bool(fallback[index]), int(legs[index]), crossing, sides[index]))
     with _COURSES_LOCK:
         _COURSES.clear()
-        if points.nbytes + crossing_points.nbytes <= COURSES_HELD_BYTES:
+        if points.nbytes + crossing_points.nbytes + side_bytes <= COURSES_HELD_BYTES:
             _COURSES[key] = drawn
     return drawn
 

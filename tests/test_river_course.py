@@ -371,6 +371,57 @@ def test_a_finished_build_hands_its_courses_to_the_first_map(tmp_path, monkeypat
     assert upsample.keep_drawn_courses(world,model.g,None) is None
 
 
+def test_kept_courses_carry_their_side_channels_to_every_drawing(tmp_path, monkeypatch):
+    """Courses read back from memory or disk had lost the side channels and
+    cut-off loops the first drawing showed; the relief and biome sheets drew
+    every river again rather than take the kept ones."""
+    import json
+    from types import SimpleNamespace
+    from world import deferred_atlas, upsample
+    from world.sphere import Grid
+    width, height = 24, 12
+    grid = Grid(width, height, 6371.0)
+    path = _cells([(6, col) for col in range(4, 14)], width)
+    z = np.full((height, width), 900.0)
+    z.reshape(-1)[path] = np.linspace(500.0, 300.0, len(path))
+    land = np.ones(z.shape, bool)
+    np.savez(tmp_path/'world_data.npz', land=land, elevation=z)
+    point = lambda cell: {"column": int(cell % width), "row": int(cell // width)}
+    row = {"id": 0, "start": point(path[0]), "end": point(path[-1]), "cells": [int(v) for v in path],
+           "upstream_reaches": [], "downstream_reach": -1, "stream_order": 3, "morphology": "braided",
+           "bankfull_width_m": 400.0, "confinement": 0.1, "sinuosity_target": 1.1}
+    (tmp_path/'hydrology_graph.json').write_text(json.dumps({"river_reaches": [row]}))
+    (tmp_path/'world_config.json').write_text('{}')
+    world = str(tmp_path)
+    monkeypatch.setattr(upsample, '_COURSES', {})
+    monkeypatch.setattr(rc, 'braid_threads', lambda course, *a, **k: [course[1:4] + .25, course[4:9] - .25])
+    monkeypatch.setattr(rc, 'oxbow_arcs', lambda course, *a, **k: [course[2:6] + .5])
+
+    def side(rows):
+        return [[np.asarray(line).tolist() for line in rows[0][name]] for name in upsample.SIDE_CHANNELS]
+
+    drawn = side(upsample.saved_river_reaches(world, grid, as_lists=False))
+    assert [len(lines) for lines in drawn] == [2, 1]
+    monkeypatch.setattr(rc, 'courses_for_reaches', lambda *a, **k: pytest.fail('drawn again'))
+    assert side(upsample.saved_river_reaches(world, grid)) == drawn
+    upsample._COURSES.clear()  # A new session.
+    assert side(upsample.saved_river_reaches(world, grid)) == drawn
+    double = upsample.saved_river_reaches(world, grid, scale=2)
+    assert np.allclose(double[0]['braid_xy'][0], 2 * np.asarray(drawn[0][0]))
+
+    # The atlas source's reaches take the same ones, as arrays of their own.
+    reach = {**row, "path": path}
+    water = SimpleNamespace(lake=np.zeros(z.shape, bool), salt_pan=np.zeros(z.shape, bool), elev=z)
+    taken = deferred_atlas._recourse_reaches([dict(reach)], grid, land, water, world)
+    assert side(taken) == drawn and taken[0]['geometry_xy'].flags.writeable
+    # One the world's maps do not draw from the same numbers is drawn here.
+    calls = []
+    monkeypatch.setattr(rc, 'courses_for_reaches', lambda rows, *a, **k: calls.append(len(rows)))
+    for change in ({"path": path[:-1]}, {"bankfull_width_m": 300.0}, {"downstream_reach": 4}):
+        deferred_atlas._recourse_reaches([{**reach, **change}], grid, land, water, world)
+    assert calls == [1, 1, 1]
+
+
 def test_polar_transfer_keeps_projected_parts_without_a_horizontal_frame_river():
     from world.render import _split_wrapped_geometry
     from world.export import _reach_geojson_geometry

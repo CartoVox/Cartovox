@@ -200,10 +200,48 @@ def _records(rows: list[dict]) -> list[dict]:
     return converted
 
 
-def _recourse_reaches(reaches: list[dict], grid, land, hydrology) -> list[dict]:
+def _kept_reach_courses(reaches: list[dict], grid, world_dir: str) -> bool:
+    """Give ``reaches`` the courses the world's maps keep, where every one was
+    drawn from the same cells, values and neighbours; whether they were.
+
+    The first open after a build or an edit draws the relief and biome
+    sheets, and each drew every river of the world again beside the World map,
+    4 s of one core apiece on a Quick world."""
+    from .hydrology_export import drawn_values
+    from .upsample import SIDE_CHANNELS, saved_river_reaches
+
+    def read_from(row):
+        return (int(row["id"]), drawn_values(row), str(row.get("morphology", "unknown")),
+                int(row.get("downstream_reach", -1)),
+                [int(value) for value in row.get("upstream_reaches") or []])
+
+    try:
+        kept = saved_river_reaches(world_dir, grid, as_lists=False)[:len(reaches)]
+        if len(kept) != len(reaches) or not all(
+                read_from(row) == read_from(other) and np.array_equal(row["path"], other["path"])
+                for row, other in zip(reaches, kept)):
+            return False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    for row, other in zip(reaches, kept):
+        for name in ("geometry_xy", "geometry_terrain_fallback",
+                     "geometry_terrain_fallback_legs", "lake_crossing_xy",
+                     *SIDE_CHANNELS):
+            if name in other:
+                value = other[name]
+                row[name] = (value.copy() if isinstance(value, np.ndarray) else
+                             [line.copy() for line in value] if isinstance(value, list)
+                             else value)
+    return True
+
+
+def _recourse_reaches(reaches: list[dict], grid, land, hydrology,
+                      world_dir: str | None = None) -> list[dict]:
     """Saved reaches take the current river-course model when their cells are kept."""
     from .river_course import courses_for_reaches
     if not reaches or not all(row.get("path") is not None for row in reaches):
+        return reaches
+    if world_dir is not None and _kept_reach_courses(reaches, grid, world_dir):
         return reaches
     water = np.asarray(getattr(hydrology, "lake", np.zeros(land.shape)), dtype=bool) \
         | np.asarray(getattr(hydrology, "salt_pan", np.zeros(land.shape)), dtype=bool)
@@ -267,7 +305,7 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
         )
         civ_source = source.get("civilization") or {}
         hydrology.river_reaches = _recourse_reaches(
-            hydrology.river_reaches, grid, land, hydrology)
+            hydrology.river_reaches, grid, land, hydrology, world_dir)
         # The named rivers, as generation traced and joined them through
         # their lakes: what a plate numbers, names and letters its rivers
         # by. Without them a plate drawn later drew every river and named
