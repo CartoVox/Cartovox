@@ -211,10 +211,10 @@ def pool_size(cells: int, *, cpus: int, available: int, total: int,
             wanted = min(wanted, int(setting))
         except ValueError:
             pass
-    from .generation_performance import RESERVE_BYTES
+    from .generation_performance import reserve_bytes
     if wanted < 2 or available <= 0:
         return 0
-    spare = max(0, int(available) - max(RESERVE_BYTES, int(available) // 5))
+    spare = max(0, int(available) - reserve_bytes(available, total))
     if total > 0:
         spare = min(spare, int(TOTAL_SHARE * int(total)))
     if allowance > 0:
@@ -242,9 +242,13 @@ def machine_pool_size(world_dir: str, held: int = 0) -> int:
             return 0
     except Exception:  # noqa: BLE001 - read as an ordinary world
         pass
-    # Not beside a build that holds the memory gate: it wants the memory.
-    from .jobs import MEMORY_GATE
-    if MEMORY_GATE.occupant() is not None:
+    # Not beside a build that holds the memory gate: it wants the memory. One
+    # whose map is ready and only writes the library is past its peak, and
+    # that map is the one being read: a Full world's tiles were drawn in the
+    # server for two minutes after its build, 30 to 50 s to a zoom on four
+    # cores.
+    from .jobs import MEMORY_GATE, REGISTRY
+    if MEMORY_GATE.occupant() is not None and not REGISTRY.only_publishing():
         return 0
     from .performance import allowance_bytes, usable_cpus
     from .plate_memory import machine_memory

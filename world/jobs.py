@@ -1354,6 +1354,14 @@ class JobRegistry:
 
     # -- cancellation -----------------------------------------------------
 
+    def only_publishing(self) -> bool:
+        """Whether all that holds the memory gate is a finished build still
+        writing its world's library: its map is open, and past its peak."""
+        with self.gate.lock:
+            running = [owner for owner, _kind in self.gate._ordered()]
+        return bool(running) and all(
+            name == self.name and key in self._publishing for name, key in running)
+
     def request_cancel(self, world_id: str, *,
                        mode: str | None = None) -> tuple[dict[str, Any], int]:
         """Ask a job to stop, answering exactly as the historical route did."""

@@ -440,7 +440,25 @@ def test_prepared_buffers_remain_read_only_and_live_after_unlink(world, tmp_path
 
 def test_small_machine_override_cannot_exceed_free_memory(monkeypatch, world):
     monkeypatch.setenv(map_tile_pool.ENV, "12")
-    monkeypatch.setattr("world.plate_memory.machine_memory", lambda: (2 * 1024**3, 8 * 1024**3))
+    monkeypatch.setattr("world.plate_memory.machine_memory", lambda: (1024**3, 8 * 1024**3))
+    assert map_tile_pool.machine_pool_size(str(world)) == 0
+
+
+def test_workers_draw_beside_a_finished_builds_library_but_not_beside_a_build(monkeypatch, world):
+    from world import jobs
+    gate = jobs.MemoryGate()
+    registry = jobs.JobRegistry(gate=gate)
+    monkeypatch.setattr(jobs, "MEMORY_GATE", gate)
+    monkeypatch.setattr(jobs, "REGISTRY", registry)
+    monkeypatch.setattr("world.plate_memory.machine_memory", lambda: (16 * 1024**3, 32 * 1024**3))
+    monkeypatch.setattr("world.generation_performance.physical_cores", lambda: 4)
+    monkeypatch.setattr("world.performance.usable_cpus", lambda: 4)
+    assert map_tile_pool.machine_pool_size(str(world)) == 2
+    gate._running[("generation", "new")] = "generation"
+    assert map_tile_pool.machine_pool_size(str(world)) == 0
+    registry._publishing.add("new")
+    assert map_tile_pool.machine_pool_size(str(world)) == 2
+    gate._running[("render_studio", "poster")] = "render_studio"
     assert map_tile_pool.machine_pool_size(str(world)) == 0
 
 
