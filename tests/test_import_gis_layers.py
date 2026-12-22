@@ -3,6 +3,7 @@ and lakes come in beside the land, with the names a shapefile keeps in its
 .dbf (world/vector_merge.py, world/terrain_interchange.py)."""
 from __future__ import annotations
 
+import base64
 import json
 import struct
 
@@ -135,6 +136,31 @@ def test_a_zipped_shapefile_brings_the_names_in_its_dbf():
     realms = read_bytes(data)["realms"]
     assert [realm["name"] for realm in realms] == ["Ystävä", "Vel"]
     assert len(realms[0]["parts"]) == 1, "a country keeps its island"
+
+
+@pytest.mark.parametrize("name", ["countries.zip", "countries.shp"])
+def test_a_shapefile_that_was_reviewed_can_be_built(name, tmp_path):
+    """Generation took every file that is not a table for a picture, so a
+    shapefile passed its review and was then refused."""
+    from studio_routes.jobs import _terrain_upload
+    shp, table = countries()
+    data = shp if name.endswith(".shp") else zipped({"countries.shp": shp, "countries.dbf": table})
+    review = iw.inspect(data, name)
+    built = _terrain_upload({
+        "name": name, "data_url": "data:application/octet-stream;base64," + base64.b64encode(data).decode(),
+        "interpretation": {"confirmed": True, "kind": review["using_kind"], "requested_kind": "auto",
+                           "sea_level": review["sea_level"], "complete_world": False}}, str(tmp_path))
+    drawn = built["preparation"]["report"].get("drawn_canvas") or {}
+    assert [realm["name"] for realm in drawn.get("realms") or []] == (
+        ["Ystävä", "Vel"] if name.endswith(".zip") else [])
+
+
+def test_every_file_the_picker_offers_can_be_streamed_and_no_table_is_opened_as_a_picture():
+    from studio_routes.jobs import TEXT_OR_ARRAY_EXTENSIONS
+    from world.upload_stream import ALLOWED_EXTENSIONS
+    pictures = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp", ".gif"}
+    assert set(iw.SUPPORTED_SOURCE_EXTENSIONS) - pictures == set(TEXT_OR_ARRAY_EXTENSIONS)
+    assert set(iw.SUPPORTED_SOURCE_EXTENSIONS) | set(vm.COMPANION_EXTENSIONS) <= set(ALLOWED_EXTENSIONS)
 
 
 def test_dbf_text_follows_its_code_page_and_a_broken_table_only_loses_names():
