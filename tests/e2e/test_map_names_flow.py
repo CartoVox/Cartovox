@@ -139,3 +139,41 @@ def test_fit_keeps_existing_names_until_the_fit_band_is_ready(atlas_page):
         page.unroute(match)
     page.wait_for_function("""band => Number(document.getElementById('map-name-layer')?.dataset.zoom) === band
       && Number(document.getElementById('map-name-layer')?.dataset.count) > 0""", arg=fit_band)
+
+
+@pytest.mark.viewports("desktop", reason="one saved picture, whatever the window")
+def test_the_saved_map_picture_holds_the_names_on_the_map(atlas_page):
+    """"Current map image" saves the map as shown, and left every name out."""
+    page = atlas_page.page
+    _name_the_fixture(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    page.wait_for_function(SHOWN, timeout=60_000)
+    save = """async () => {
+      let saved = null;
+      const real = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (...rest) {
+        const data = this.getContext('2d').getImageData(0, 0, this.width, this.height).data;
+        saved = Uint32Array.from({length: data.length / 4}, (_, i) =>
+          data[4 * i] | data[4 * i + 1] << 8 | data[4 * i + 2] << 16);
+        return real.apply(this, rest);
+      };
+      const names = window.AtlasMapNames.instance;
+      const before = document.querySelectorAll('.map-name-layer').length;
+      const picture = window.AtlasMapViewPicture.create({document, window, state,
+        currentMapView: () => state.mapCatalog.find(row => row.id === state.activeLayer),
+        geometry: window.AtlasMapGeometry, projection: window.AtlasMapProjection,
+        density: window.AtlasMapDensity, names: () => names});
+      const withNames = await picture.save(); const lettered = saved;
+      names.setEnabled(false);
+      const plain = await picture.save(); const bare = saved;
+      names.setEnabled(true);
+      HTMLCanvasElement.prototype.toBlob = real;
+      return {named: withNames.overlays, plain: plain.overlays,
+        inked: lettered.reduce((sum, value, i) => sum + (value !== bare[i]), 0),
+        left: document.querySelectorAll('.map-name-layer').length - before};
+    }"""
+    found = page.evaluate(save)
+    assert "map-name-layer" in found["named"] and "map-name-layer" not in found["plain"]
+    # The fixture's own sheet is 144 pixels wide.
+    assert found["inked"] > 40
+    assert found["left"] == 0

@@ -238,6 +238,7 @@
             geometry: window.AtlasMapGeometry,
             density: window.AtlasMapDensity,
             sketches: () => window.AtlasMapSketches?.worldPicture(),
+            names: () => window.AtlasMapNames?.instance || null,
           }) || null,
         });
       }

@@ -29,7 +29,10 @@
   const api = Object.freeze(factory());
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasMapNames = api;
-  if (root?.document && typeof module === 'undefined') api.start(root);
+  if (root?.document && typeof module === 'undefined') {
+    // The running lettering, for the picture of the map as shown.
+    root.AtlasMapNames = Object.freeze({ ...api, instance: api.start(root) });
+  }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function mapNamesModule() {
   'use strict';
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -547,7 +550,9 @@
         && overlay.querySelector?.('.lore-marker[data-lore-category="capitals"], .lore-marker[data-lore-category="settlements"]'));
     }
 
-    function draw(body, zoom, plate, screenWidth, screen = null, setZoom = zoom) {
+    /* `sheet`: the lettering of a picture of the whole sheet (letterSheet),
+       which has no close view to keep to and its own names for its lines. */
+    function draw(body, zoom, plate, screenWidth, screen = null, setZoom = zoom, whole = false) {
       const frame = body.frame;
       const k = plate.width / screenWidth;
       const screenHeight = plate.height / k;
@@ -589,7 +594,7 @@
         .sort((a, b) => (a.priority - b.priority)
         || String(b.id).localeCompare(String(a.id)));
       const entries = [];
-      const close = Number(state.mapZoom) >= 4;
+      const close = !whole && Number(state.mapZoom) >= 4;
       const visible = close ? node('map-viewport')?.getBoundingClientRect?.() : null;
       for (const raw of labels) {
         const size = Number(raw.style?.size_px || 10);
@@ -718,7 +723,7 @@
           // The name set along a line through its letters' centres, in the
           // face's own spacing stretched to the width the placement kept
           // clear, so letters neither crowd nor gape as single glyphs did.
-          const pathId = `cvx-map-name-${drawnCount}`;
+          const pathId = `cvx-map-${whole ? 'sheet-' : ''}name-${drawnCount}`;
           const line = doc.createElementNS(SVG, 'path');
           line.id = pathId;
           // Oceans and seas arch gently across their water; the arch stays
@@ -746,6 +751,7 @@
         fragment.appendChild(group);
         kept.push({ id: label.id, kind: label.kind, text: label.text });
       }
+      if (whole) { svg.replaceChildren(fragment); return; }
       const camera = screen && `${screen.left},${screen.top},${screenWidth}`;
       if (nativeBacking && node('map-viewport')?.classList?.contains('is-close-zoom')
           && backingFrame && backingFrame !== camera && !state.isPanning && !state.zoomDrag) {
@@ -811,6 +817,42 @@
         // a zoom band's names are unavailable. reset() handles a new world.
         return false;
       }
+    }
+
+    /* The names of the whole sheet as it reads at the fit, set out of sight
+       over the plate, for a picture of the map as shown: the picture is of
+       the whole world however far in the view is, and the workspace's panels
+       are not in it. Null while the map shows no names. */
+    async function letterSheet() {
+      if (!canShow() || !layer || layer.classList.contains('hidden') || !zooms) return null;
+      const image = node('active-map-img');
+      const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
+      if (!plate || !(plate.width > 0) || !(plate.height > 0)) return null;
+      const frame = { width: 2, height: 1 };
+      const setZoom = labelZoom(plate.width, frame, zooms);
+      const zoom = Math.max(setZoom, nameZoom(plate.width, frame, zooms));
+      const body = await names(zoom);
+      if (!layer?.isConnected) return null;
+      const sheet = doc.createElement('div');
+      sheet.className = 'map-name-layer';
+      sheet.setAttribute('aria-hidden', 'true');
+      Object.assign(sheet.style, { left: '0px', top: '0px', opacity: '0', pointerEvents: 'none',
+        width: `${plate.width}px`, height: `${plate.height}px` });
+      const drawing = doc.createElementNS(SVG, 'svg');
+      drawing.setAttribute('preserveAspectRatio', 'none');
+      drawing.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
+      Object.assign(drawing.style, { width: `${plate.width}px`, height: `${plate.height}px` });
+      sheet.appendChild(drawing);
+      layer.parentNode.appendChild(sheet);
+      const onScreen = svg;
+      svg = drawing;
+      try {
+        draw(body, zoom, plate, plate.width, null, setZoom, true);
+      } catch (error) {
+        sheet.remove();
+        throw error;
+      } finally { svg = onScreen; }
+      return { svg: drawing, remove: () => sheet.remove() };
     }
 
     function schedule() {
@@ -933,7 +975,7 @@
     }
 
     const controller = {
-      init, dispose, reset, sync, render, setEnabled, setHeights, setRegions,
+      init, dispose, reset, sync, render, letterSheet, setEnabled, setHeights, setRegions,
       isEnabled: () => enabled,
       showsHeights: () => heights,
       namesRegions: () => regions,
