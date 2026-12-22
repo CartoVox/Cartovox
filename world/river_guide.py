@@ -1782,6 +1782,7 @@ def only_mine(hydrology, mine: np.ndarray, covered: Optional[np.ndarray] = None)
     exclusion = np.asarray(getattr(hydrology, "channel_exclusion_mask",
                                    np.zeros(land.shape, bool)), bool).copy()
     hydrology.channel_exclusion_mask = exclusion | (reach & land & ~mine)
+    hydrology.draw_courses = True  # left undrawn in the trace this one replaces
     hydrology.trace_rivers()
     after = np.asarray(hydrology.is_river, bool)
     return {"mode": "only-mine", "cells": int((reach & land).sum()),

@@ -2170,6 +2170,10 @@ def _simulate_water(ctx, point):
         water.built_deltas = built_deltas
         water.estuary_mouths = estuary_mouths
         water.course_memo = course_memo(ctx)
+        if final and author_ground is not None and (author_ground.guide or {}).get("mode") == "only-mine":
+            # ``river_guide.only_mine`` traces the channels again without the
+            # world's own, and draws their courses then.
+            water.draw_courses = False
         if terrain_import is not None:
             from .drawn_rivers import drawn_sources_from_recipe
             recipe_sources = drawn_sources_from_recipe(out_dir)
