@@ -173,6 +173,15 @@ def _acts_on_the_map(atlas_page, kind):
     sheet = page.locator("#continent-export")
     sheet.wait_for(state="visible")
     assert page.locator("#large-map-start").inner_text() == "Render this sheet", kind
+    # A link in this map's dark panels wears the dock's ink, not the page's.
+    link, ink = sheet.locator(".map-look-browse").evaluate("""link => {
+      const probe = link.parentElement.appendChild(document.createElement('i'));
+      probe.style.color = 'var(--dock-info)';
+      const ink = getComputedStyle(probe).color;
+      probe.remove();
+      return [getComputedStyle(link).color, ink];
+    }""")
+    assert link == ink, (kind, link, ink)
     assert not page.evaluate("() => document.getElementById('render-studio').open"), kind
     page.wait_for_function("() => document.getElementById('large-map-preview')?.dataset.state === 'ready'",
                            timeout=120_000)

@@ -4079,7 +4079,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   #app #tab-studio :is(#map-layer-legend, #generated-map-library, #world-context-panel,
     #world-planet, .map-measure-panel, .map-dock-popover, .sculptor, #render-studio,
     .cell-inspector, .lore-overlay-panel, .lore-feature-card, .region-explorer,
-    .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel)
+    .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel,
+    .continent-stage, .continent-grid, .continent-resolution)
   :is(.text-btn, a[href]:not(.btn, .icon-btn)) {
   color: var(--dock-info);
   text-decoration-color: currentColor;
