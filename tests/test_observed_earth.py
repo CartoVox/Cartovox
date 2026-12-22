@@ -413,6 +413,11 @@ def test_observed_water_preserves_seas_lakes_and_dry_depressions(tmp_path, width
     for cell in dry:
         assert land[cell] and ground[cell] < 0 and survey.lakes[cell] == 0
 
+    # The erosion routes on this ground: low land open to the sea would stop
+    # the build (every Quick Observed Earth did, 22 Dec 2026).
+    from world.surface_water_boundary import surface_heads
+    surface_heads(grid, survey.water_surface(ground, land), land)
+
     def key(cells):
         index = tuple(zip(*cells))
         scale = relief_scale_for(ground[index], land[index], "natural")

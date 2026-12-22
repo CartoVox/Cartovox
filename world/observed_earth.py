@@ -411,7 +411,11 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     surface = np.where(lake, levels, ground)
     surface[dry] = 0.0  # keep the measured divide for routing, not for the saved heights
     routing_land, boundary, _, _ = _sea_boundary(grid, surface, land)
-    ground = np.where((lake | dry) & routing_land, ground, boundary)
+    # Low dry ground beside the sea stays at the divide: left below the sea's
+    # level, the erosion's routing has no barrier to hold the water back.
+    from .surface_topology import neighbours
+    beside_sea = (~routing_land.ravel()[neighbours(grid)]).any(axis=0).reshape(land.shape)
+    ground = np.where((lake | (dry & ~beside_sea)) & routing_land, ground, boundary)
     return ground, routing_land, fills
 
 
