@@ -1,7 +1,9 @@
 """Drain real HTTP handlers before a fixture removes their temporary data."""
 from contextlib import contextmanager
 import selectors
+import sys
 import threading
+import traceback
 
 
 class RequestLifecycle:
@@ -9,6 +11,13 @@ class RequestLifecycle:
         self._condition = threading.Condition()
         self._active = 0
         self._paused = False
+        self._threads = set()
+
+    def _still_running(self):
+        """Where each unfinished handler is, for the drain that gave up."""
+        frames = sys._current_frames()
+        return "".join(f"\n--- handler {ident}\n" + "".join(traceback.format_stack(frames[ident])[-14:])
+                       for ident in sorted(self._threads) if ident in frames)
 
     def install(self, server):
         dispatch = server.process_request
@@ -27,8 +36,10 @@ class RequestLifecycle:
         def tracked_handler(request, address):
             try:
                 self._await_request(request)
+                self._threads.add(threading.get_ident())
                 handle(request, address)
             finally:
+                self._threads.discard(threading.get_ident())
                 self._finished()
 
         server.process_request = tracked_dispatch
@@ -75,7 +86,8 @@ class RequestLifecycle:
             if not self._condition.wait_for(lambda: self._active == 0, timeout):
                 self._paused = False
                 self._condition.notify_all()
-                raise TimeoutError('HTTP handlers did not finish before fixture cleanup')
+                raise TimeoutError('HTTP handlers did not finish before fixture cleanup'
+                                   + self._still_running())
         try:
             yield
         finally:
