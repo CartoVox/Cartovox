@@ -668,6 +668,7 @@ def evaluate_realms_from_recipe(world_dir: str, realm_grid: Any,
 
 def town_anchors(cities: Sequence[Mapping[str, Any]], ground,
                  primary_capitals: Optional[Sequence[str]] = None,
+                 taken: Sequence[int] = (),
                  ) -> List[Dict[str, Any]]:
     """Settlement anchors for drawn places not used as a realm's main seat.
 
@@ -682,6 +683,7 @@ def town_anchors(cities: Sequence[Mapping[str, Any]], ground,
     town that quietly outranked every hearth the model chose would be a
     different request from the one they made.
     """
+    held = [int(index) for index in taken]
     primary = (None if primary_capitals is None else
                {str(name).strip().lower() for name in primary_capitals
                 if str(name).strip()})
@@ -694,10 +696,11 @@ def town_anchors(cities: Sequence[Mapping[str, Any]], ground,
         # re-simulation pass the list and therefore retain co-capitals.
         if kind == "capital" and (primary is None or key in primary):
             continue
-        site = ground.nearest_land_site(city["lat"], city["lon"])
+        site = ground.nearest_land_site(city["lat"], city["lon"], taken=held)
         if site is None:
             continue
         row, column = site
+        held.append(int(row) * int(ground.grid.w) + int(column))
         out.append({
             "realm": str(city.get("realm") or ""),
             "id": None,

@@ -86,7 +86,8 @@ def anchors(grid, cfg, view, author: SimpleNamespace,
         if cities:
             capitals = [realm.get("capital") for realm in roster.get("realms") or []
                         if realm.get("capital")]
-            pinned += town_anchors(cities, ground, primary_capitals=capitals)
+            pinned += town_anchors(cities, ground, primary_capitals=capitals,
+                                   taken=[anchor["index"] for anchor in pinned])
     return SimpleNamespace(anchors=pinned, adopt=unhomed_realms(roster, pinned), ground=ground)
 
 
