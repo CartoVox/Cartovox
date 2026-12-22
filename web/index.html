@@ -8853,6 +8853,13 @@
               <button type="button" id="travel-scope-region" class="btn btn-ghost btn-sm" aria-pressed="true" data-i18n="Region">Region</button>
               <button type="button" id="travel-scope-planet" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Planet">Planet</button>
             </div>
+            <!-- The route found between two towns, or one drawn on the map
+                 by hand (travel-draw.js; its tools are in the map's bar). -->
+            <div id="travel-way" class="travel-scope" role="group" aria-label="How the route is chosen" data-i18n-attrs="aria-label">
+              <button type="button" id="travel-way-find" class="btn btn-ghost btn-sm" aria-pressed="true" disabled data-i18n="Find the route" data-i18n-attrs="title" title="Choose two places and let the journey find its way between them.">Find the route</button>
+              <button type="button" id="travel-way-draw" class="btn btn-ghost btn-sm" aria-pressed="false" disabled data-i18n="Draw the route" data-i18n-attrs="title" title="Draw the way on the map yourself. It is followed exactly.">Draw the route</button>
+            </div>
+            <p id="travel-draw-help" class="side-note" hidden data-i18n="Click the map to set points, or press and drag to draw freehand. Drag a point to move it, or hold Shift and drag to move the map. Your line is followed exactly as you draw it.">Click the map to set points, or press and drag to draw freehand. Drag a point to move it, or hold Shift and drag to move the map. Your line is followed exactly as you draw it.</p>
             <!-- One name in the searchable selector; context below it and
                  a map-picking action beside its field label. -->
             <div class="travel-endpoint">
@@ -8906,7 +8913,7 @@
                 <label class="travel-field"><span data-i18n="Season">Season</span>
                   <select id="travel-season" disabled><option value="" data-i18n="Open a world first">Open a world first</option></select>
                 </label>
-                <label class="travel-field"><span data-i18n="Objective">Objective</span>
+                <label class="travel-field travel-objective"><span data-i18n="Objective">Objective</span>
                   <select id="travel-profile" disabled><option value="" data-i18n="Open a world first">Open a world first</option></select>
                 </label>
               </div>
@@ -8977,6 +8984,12 @@
                 <button type="button" id="travel-zoom-out" title="Show a wider area around the current view." aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                 <button type="button" id="travel-zoom-fit" title="Fit the whole world, or the route when one is drawn" aria-label="Fit" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
                 <button type="button" id="travel-zoom-in" title="Magnify the map around the current view." aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
+                <div id="travel-draw-tools" class="travel-draw-tools" role="group" aria-label="Your drawn route" data-i18n-attrs="aria-label" hidden>
+                  <span id="travel-draw-count" role="status"></span>
+                  <button type="button" id="travel-draw-undo" disabled data-i18n="Undo" data-i18n-attrs="title" title="Take back the last point, stroke or move. Key: Backspace">Undo</button>
+                  <button type="button" id="travel-draw-clear" disabled data-i18n="Clear line" data-i18n-attrs="title" title="Remove the whole line and start again. Undo brings it back.">Clear line</button>
+                  <button type="button" id="travel-draw-finish" disabled data-i18n="Finish line" data-i18n-attrs="title" title="End the line here and work out the journey along it. Key: Enter">Finish line</button>
+                </div>
               </div>
               <div class="travel-map-frame">
                 <div id="travel-map-canvas" class="travel-map-canvas">
@@ -8991,6 +9004,8 @@
                   <div id="travel-map-tiles" class="tile-picture" aria-hidden="true"></div>
                   <svg id="travel-route-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                        role="img" aria-label="Calculated travel route" data-i18n-attrs="aria-label"></svg>
+                  <!-- The line being drawn by hand and its points (travel-draw.js). -->
+                  <svg id="travel-draw-overlay" class="travel-draw-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true"></svg>
                 </div>
                 <div id="travel-map-empty" class="travel-map-empty" data-i18n="Open a world to plan a journey.">Open a world to plan a journey.</div>
                 </div>
@@ -15181,6 +15196,7 @@
   <script src="dymaxion-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-annotations.js" defer type="application/x-cartovox-workspace" data-workspace-asset="map-annotations"></script>
   <script src="tile-picture.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="travel-draw.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="travel.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-labels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="invite-grants.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

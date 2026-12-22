@@ -21,7 +21,7 @@
   border-top: 1px solid var(--dock-line-strong);
   color: var(--dock-ink-2);
 }
-:is(#app, .scene-page) .map-view-controls > :is(button, .map-fullscreen-toggle) {
+:is(#app, .scene-page) :is(.map-view-controls, .travel-draw-tools) > :is(button, .map-fullscreen-toggle) {
   position: static;
   display: inline-flex;
   align-items: center;
@@ -41,8 +41,8 @@
   white-space: normal;
   cursor: pointer;
 }
-:is(#app, .scene-page) .map-view-controls > button:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }
-:is(#app, .scene-page) .map-view-controls > button:focus-visible {
+:is(#app, .scene-page) :is(.map-view-controls, .travel-draw-tools) > button:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }
+:is(#app, .scene-page) :is(.map-view-controls, .travel-draw-tools) > button:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring); outline-offset: -2px;
 }
 :is(#app, .scene-page) #render-object-view-controls > label {

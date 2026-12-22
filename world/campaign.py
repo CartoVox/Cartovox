@@ -421,6 +421,39 @@ def _normalise_road(value: Any) -> Dict[str, Any] | None:
     return {"seed": int(_number(value.get("seed"), 0, 2**31 - 1)), "encounters": encounters}
 
 
+def _normalise_journey(value: Any) -> Dict[str, Any] | None:
+    """What a journey saved from Travel was planned from, so Travel can open
+    it again: its two places and its stops, or the line the author drew.
+    None for a track that came from anywhere else, or that no longer reads."""
+    from .travel_drawn import drawn_points
+    from .travel_settings import MODES
+    if not isinstance(value, Mapping):
+        return None
+    try:
+        line = drawn_points(value["drawn"]) if value.get("drawn") else None
+    except ValueError:
+        return None
+    ends = {key: _text(value.get(key), 80) for key in ("from", "to")}
+    if line is None and not all(ends.values()):
+        return None
+    way = ({"drawn": [[round(lon, 6), round(lat, 6)] for lon, lat in line]} if line else
+           {**ends, "stops": [{"id": _text(row.get("id"), 80), "mode": _text(row.get("mode"), 20),
+                               "rest_days": int(_number(row.get("rest_days"), 0, 60, 0))}
+                              for row in value.get("stops") or [] if isinstance(row, Mapping)][:6]})
+    region = value.get("scope") == "region"
+    mode = _text(value.get("mode"), 20)
+    return {
+        **way, "scope": "region" if region else "planet",
+        # A region's own modes (world/region_travel.py) are not the planet's.
+        "mode": mode if region or mode in MODES else "foot",
+        "season": _text(value.get("season"), 20), "profile": _text(value.get("profile"), 20) or "balanced",
+        "party_size": int(_number(value.get("party_size"), 1, 1_000_000, 4)),
+        "year": _text(value.get("year"), 12), "history_branch": _text(value.get("history_branch"), 80) or "canon",
+        "departure_day": _text(value.get("departure_day"), 8),
+        **({"rim_kmh": _number(value.get("rim_kmh"), 0.1, 100000.0, 0.1)} if value.get("rim_kmh") else {}),
+    }
+
+
 def _normalise_track(value: Mapping[str, Any]) -> Dict[str, Any]:
     return {
         "id": _text(value.get("id"), 80) or _identifier("track"),
@@ -433,6 +466,7 @@ def _normalise_track(value: Mapping[str, Any]) -> Dict[str, Any]:
         "source": _text(value.get("source"), 40) or "authored",
         "weather": _normalise_weather(value.get("weather")),
         "road": _normalise_road(value.get("road")),
+        "journey": _normalise_journey(value.get("journey")),
         # The campaign day the journey sets out on and how many days it
         # takes, when it was saved from Travel; None for a drawn track.
         "start_day": _optional_day(value.get("start_day")),

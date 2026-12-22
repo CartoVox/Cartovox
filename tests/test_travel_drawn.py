@@ -273,3 +273,20 @@ def test_a_region_ship_line_walks_the_land_and_a_line_off_the_map_is_refused(mon
     assert str(result["end"]["name"]) == "Near Oakham"
     with pytest.raises(rt.RegionTravelError):
         solve_drawn("", [(1.0, 10.0), (30.0, 10.0)], "foot")
+
+
+def test_a_campaign_keeps_what_a_journey_was_planned_from_so_travel_can_open_it():
+    from world.campaign import _normalise_track
+    base = {"id": "track_1", "title": "Over the ice", "coordinates": [[0, 0], [10, 5]]}
+    drawn = _normalise_track({**base, "journey": {
+        "drawn": [[0, 0], [10, 5]], "mode": "horse", "season": "djf", "party_size": 7, "scope": "planet",
+        "stops": [], "year": "", "history_branch": "canon", "camera": {"scale": 3}}})["journey"]
+    assert drawn["drawn"] == [[0.0, 0.0], [10.0, 5.0]] and "from" not in drawn and "camera" not in drawn
+    assert (drawn["mode"], drawn["season"], drawn["party_size"], drawn["scope"]) == ("horse", "djf", 7, "planet")
+    found = _normalise_track({**base, "journey": {
+        "from": "C1", "to": "s1", "mode": "foot", "stops": [{"id": "s2", "mode": "ship", "rest_days": 3}]}})["journey"]
+    assert (found["from"], found["to"], found["stops"]) == ("C1", "s1", [{"id": "s2", "mode": "ship", "rest_days": 3}])
+    # Saved again, it reads the same; a track from elsewhere has none.
+    assert _normalise_track({**base, "journey": drawn})["journey"] == drawn
+    for broken in (None, {}, {"from": "C1"}, {"drawn": [[0, 0]]}, {"drawn": "x"}, [1]):
+        assert _normalise_track({**base, "journey": broken})["journey"] is None

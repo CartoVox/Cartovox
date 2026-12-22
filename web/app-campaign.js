@@ -33,6 +33,14 @@
           dateStamp: value => Formatting.dateStamp(value),
           escapeHtml: actions.escapeHtml,
           mapViewUrl: actions.mapViewUrl,
+          journeyBookmark: () => services.travelDomain.journeyBookmark(),
+          assumedLines: result => services.travelDomain.assumedLines(result),
+          // A journey saved from Travel, planned again there as it was.
+          openJourney: journey => {
+            state.travelInclude = [journey.from, journey.to].filter(Boolean);
+            actions.switchTab('travel');
+            return services.travelDomain.showJourney(journey);
+          },
           travelSvgGeometry: coordinates => services.travelDomain.svgGeometry(coordinates),
           displayUnit: actions.displayUnit,
           requestTextInput: actions.requestTextInput,
