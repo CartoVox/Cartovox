@@ -1160,7 +1160,9 @@ function markUnknownPlaces(campaign, features) {
     : named.filter(feature => !campaignFeatureIsVisible(feature, campaign)).length;
   key.hidden = !unknown;
   key.textContent = unknown
-    ? t('Faded places are not known to the players yet: {count} of {total}.', { count: unknown, total: named.length })
+    ? t('Faded places are not known to the players yet: {count} of {total}.', {
+      count: deviceNumber(unknown),
+      total: deviceNumber(named.length) })
     : '';
 }
 

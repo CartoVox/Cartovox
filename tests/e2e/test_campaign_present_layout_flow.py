@@ -79,3 +79,33 @@ def test_the_open_desk_leaves_the_map_and_present_usable(atlas_page):
         assert not _overlap(back.bounding_box(), page.locator('#campaign-title').bounding_box())
     page.locator('#campaign-exit-present').click()
     page.wait_for_function("!document.body.classList.contains('campaign-player-presenting')")
+
+
+def test_the_play_and_share_switch_stays_under_the_pointer(atlas_page):
+    """Each choice brings its own rows of buttons. With the group centred
+    against the title, choosing Play moved Share up from where it was seen."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_tab('campaign')
+    page.locator('#campaign-player-summary').wait_for(state='visible')
+    share = page.locator('#campaign-share-tab')
+    tops = []
+    for name in ('prepare', 'play', 'share', 'prepare'):
+        page.locator(f'#campaign-{name}-tab').click()
+        expect(page.locator(f'#campaign-{name}-tab')).to_have_attribute('aria-selected', 'true')
+        tops.append(round(share.bounding_box()['y']))
+    assert len(set(tops)) == 1, tops
+
+
+@pytest.mark.viewports("desktop", reason="one count, the same at every size")
+def test_the_count_of_unknown_places_is_grouped(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_tab('campaign')
+    page.locator('#campaign-player-summary').wait_for(state='visible')
+    page.evaluate("""() => {
+      const place = state.loreMapData.features.find(feature => feature.name);
+      state.loreMapData.features = Array.from({length: 2500}, (_row, index) => ({...place, id: 'many-' + index}));
+      document.getElementById('campaign-player-map').dispatchEvent(new Event('change', {bubbles: true}));
+    }""")
+    expect(page.locator('#campaign-map-unknown')).to_contain_text('2,500 of 2,500')

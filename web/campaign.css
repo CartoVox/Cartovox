@@ -95,7 +95,9 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 /* Give the campaign identity its own minimum share before actions wrap. */
 #app .campaign-head { flex-direction: row; flex-wrap: wrap; gap: var(--space-3); }
 #app .campaign-head > div:first-child { flex: 1 1 16rem; min-width: 0; }
-#app #campaign-player-controls { flex: 1 1 36rem; min-width: 0; margin: 0; justify-content: flex-start; }
+/* Held at the top: Prepare, Play and Share bring one, two or three rows of
+   buttons, and a centred group moved the switch away from under the pointer. */
+#app #campaign-player-controls { flex: 1 1 36rem; align-self: flex-start; min-width: 0; margin: 0; justify-content: flex-start; }
 /* The desktop desk shares this stage with a permanent sidebar. Let the
    action buttons wrap within their group before crowding the player title. */
 @media (min-width: 1100px) {
@@ -202,8 +204,9 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 /* The campaign's day where the party stands (web/campaign-table.js). */
 .campaign-calendar-line { flex-wrap: wrap; align-items: end; }
 /* A calendar named at length, or text set larger, narrows the picker
-   instead of pushing it past the panel. */
-#app .campaign-calendar-line .campaign-clock-days { flex: 1 1 auto; min-width: 0; max-width: 100%; white-space: normal; }
+   instead of pushing it past the panel. The picker has the line to itself:
+   beside its label, "The Kawasese · Reckoning of Kawasese" was cut short. */
+#app .campaign-calendar-line .campaign-clock-days { display: grid; flex: 1 1 100%; align-items: stretch; gap: var(--space-1); min-width: 0; max-width: 100%; white-space: normal; }
 #app .campaign-calendar-line .campaign-clock-days select { display: block; width: 100%; max-width: 100%; }
 .campaign-today { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
 .campaign-today:empty { display: none; }
@@ -239,6 +242,8 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-board-editor-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .campaign-board-editor-row > * { flex: 1 1 120px; min-width: 0; }
 .campaign-board-editor-row > .btn { flex: 0 0 auto; }
+/* A field's own bottom margin set the button beside it below the field. */
+.campaign-board-editor-row > .travel-field { margin-bottom: 0; }
 /* What moves a clock: a long realm name or choice gets the whole width. */
 .campaign-board-driver > * { flex-basis: 100%; }
 .campaign-board-editor :is(textarea, select, input:not([type="checkbox"])) { width: 100%; min-width: 0; }
@@ -247,7 +252,7 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-board-link-results { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .campaign-board-link { display: flex; align-items: flex-start; gap: var(--space-1); }
 .campaign-board-link-open { flex: 1 1 auto; justify-content: flex-start; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-.campaign-board-link-results .btn { display: grid; justify-items: start; width: 100%; height: auto; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.campaign-board-link-results .btn { display: grid; justify-content: start; justify-items: start; width: 100%; height: auto; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .campaign-board-link-results small { color: var(--ink-3); }
 .campaign-board-card-meta.is-released { color: var(--warning); }
 .campaign-board-link-released { display: grid; flex: 1 1 auto; min-width: 0; padding: var(--space-1) var(--space-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
