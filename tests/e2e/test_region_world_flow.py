@@ -129,8 +129,11 @@ def _one_new_region_card(atlas_page, worlds_before, world_id):
     image = page.locator(".world-card").filter(
         has=page.locator(f'[data-world-id="{world_id}"]')).first.locator("img").first
     page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=image.element_handle())
-    assert image.get_attribute("src").startswith(f"/api/worlds/{world_id}/card-picture?size=720&")
-    assert image.evaluate("img => [img.naturalWidth, img.naturalHeight]") == [720, 360]
+    # Fetched at the size the card is shown at, no smaller than it is drawn.
+    assert image.get_attribute("src").startswith(f"/api/worlds/{world_id}/card-picture?size=")
+    natural, height, drawn = image.evaluate(
+        "img => [img.naturalWidth, img.naturalHeight, img.clientWidth * devicePixelRatio]")
+    assert natural == 2 * height and natural in (360, 720) and natural >= drawn, (natural, height, drawn)
 
 
 def _cancel_the_planet_and_describe_again(atlas_page):
@@ -321,12 +324,14 @@ def _journey(atlas_page):
     details = card.locator(".card-details").first.inner_text().lower()
     assert "standard · 40 m cells" in details and "village" in details
     assert "continent" not in details and "m km²" not in details
-    # So does Continue, the Library's hero, for the world last open.
-    hero = page.locator("#library-continue")
-    hero.locator(".library-continue-figures").wait_for()
-    figures = hero.locator(".library-continue-figures").inner_text().lower()
+    # So do its World details, where the Library keeps a world's figures.
+    page.locator('#library-continue [data-world-details]').click()
+    drawer = page.locator("#library-details")
+    drawer.locator(".library-continue-figures").wait_for()
+    figures = drawer.locator(".library-continue-figures").inner_text().lower()
     assert "settlements" in figures and "climate" in figures and "continents" not in figures
-    assert "sketch" not in hero.inner_text().lower()
+    assert "sketch" not in drawer.inner_text().lower()
+    assert "sketch" not in page.locator("#library-continue").inner_text().lower()
     assert "sketch" not in card.inner_text().lower()
     _nothing_clipped(page, "#library-continue")
 
