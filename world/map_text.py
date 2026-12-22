@@ -92,7 +92,7 @@ READ_EDGE = 4800
 MIN_READ_EDGE = 2400
 #: Labels past this many are not worth a review queue; the rest are dropped
 #: smallest-confidence first and the count says so.
-MAX_LABELS = 400
+MAX_LABELS = 600
 
 
 # ---------------------------------------------------------------------------
@@ -1670,7 +1670,9 @@ def read_labels(data: bytes, filename: str = "", *,
 # Accepted names into the world
 # ---------------------------------------------------------------------------
 
-MAX_ACCEPTED = 360
+#: Every name of a review may be accepted, and names may be typed in too. What
+#: one world takes is drawn_rivers' own limit, 600 towns and 600 other names.
+MAX_ACCEPTED = 1200
 
 
 def normalise_accepted(raw: Any) -> List[Dict[str, Any]]:

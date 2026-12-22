@@ -734,6 +734,10 @@
               picture_data_url: sourceImageUrl(picture) || upload.source_data_url || '',
               labels: data.labels || [] };
             syncAcceptedNames();
+            if (status && Number(data.dropped) > 0) {
+              status.textContent = t('The clearest {count} names are listed. {dropped} more were too unsure to list; add any you need by hand in the review.', {
+                count: upload.map_text.labels.length, dropped: Number(data.dropped) });
+            }
             reviewMapNames();
             return true;
           }, { control: button, working: 'Reading names…',
