@@ -439,8 +439,14 @@ def line_ends(skeleton: np.ndarray, *, spur: int, apart: bool = False):
                 break
         if not burr:
             found.append(((int(row), int(column)), heading(row, column, here)))
+    # Each cluster's cells, gathered in one pass over the sheet.
+    clustered = np.argwhere(clusters) if burrs else np.empty((0, 2), np.int64)
+    labels = clusters[clustered[:, 0], clustered[:, 1]]
+    order = np.argsort(labels, kind="stable")
+    clustered, labels = clustered[order], labels[order]
     for cluster, ends in burrs.items():
-        cells = np.argwhere(clusters == cluster)
+        first, past = np.searchsorted(labels, (cluster, cluster + 1))
+        cells = clustered[first:past]
         members = {(int(r), int(c)) for r, c in cells}
         around = {(r + dy, (c + dx) % width) for r, c in members for dy, dx in NEIGHBOURS
                   if 0 <= r + dy < height and skeleton[r + dy, (c + dx) % width]} - members

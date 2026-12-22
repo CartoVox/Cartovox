@@ -570,28 +570,32 @@ def _unwrap(points: Sequence[Sequence[float]]) -> List[List[float]]:
 def polygon_mask(points: Sequence[Sequence[float]], width: int,
                  height: int) -> np.ndarray:
     """Grid cells inside a longitude/latitude polygon, wrapped in longitude."""
-    mask = np.zeros((height, width), dtype=bool)
+    mask = np.zeros(height * width, dtype=bool)
+    mask[polygon_cells(points, width, height)] = True
+    return mask.reshape(height, width)
+
+
+def polygon_cells(points: Sequence[Sequence[float]], width: int, height: int) -> np.ndarray:
+    """:func:`polygon_mask`'s cells as flat indices, without a grid of them:
+    what a map of thousands of small lakes asks for once a lake."""
     ring = _unwrap(points)
     if len(ring) < 3:
-        return mask
+        return np.empty(0, dtype=np.int64)
     xs = np.array([(lon + 180.0) / 360.0 * width for lon, _lat in ring])
     ys = np.array([(90.0 - lat) / 180.0 * height for _lon, lat in ring])
+    x_next, y_next = np.roll(xs, -1), np.roll(ys, -1)
+    cells = []
     for row_index in range(max(0, math.floor(ys.min()) - 1), min(height, math.ceil(ys.max()) + 1)):
         y = row_index + 0.5
-        crossings = []
-        for index in range(len(ring)):
-            x0, y0 = xs[index], ys[index]
-            x1, y1 = xs[(index + 1) % len(ring)], ys[(index + 1) % len(ring)]
-            if (y0 > y) == (y1 > y):
-                continue
-            crossings.append(x0 + (y - y0) * (x1 - x0) / (y1 - y0))
-        crossings.sort()
+        sides = np.flatnonzero((ys > y) != (y_next > y))
+        x0, y0 = xs[sides], ys[sides]
+        crossings = np.sort(x0 + (y - y0) * (x_next[sides] - x0) / (y_next[sides] - y0)).tolist()
         for start, end in zip(crossings[0::2], crossings[1::2]):
             first = int(math.floor(start + 0.5))
-            last = int(math.floor(end - 0.5))
-            for column in range(first, last + 1):
-                mask[row_index, column % width] = True
-    return mask
+            last = min(int(math.floor(end - 0.5)), first + width - 1)
+            if last >= first:
+                cells.append(row_index * width + np.arange(first, last + 1) % width)
+    return np.concatenate(cells) if cells else np.empty(0, dtype=np.int64)
 
 
 def polygon_centroid(points: Sequence[Sequence[float]]) -> tuple[float, float]:

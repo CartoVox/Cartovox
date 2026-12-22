@@ -229,17 +229,22 @@ def colour_groups(picture: np.ndarray, land: np.ndarray) -> List[Dict[str, Any]]
     keys = (pixels[:, 0] // 8) * 1024 + (pixels[:, 1] // 8) * 32 + pixels[:, 2] // 8
     # Counted with each bin's neighbours: a compressed picture scatters one
     # paint over many nearby shades, none of which alone looks like much.
-    cube = np.pad(np.bincount(keys, minlength=32768).reshape(32, 32, 32), 1)
-    bins = sum(cube[1 + dr:33 + dr, 1 + dg:33 + dg, 1 + db:33 + db]
-               for dr in (-1, 0, 1) for dg in (-1, 0, 1) for db in (-1, 0, 1)).reshape(-1)
-    coords = np.stack([keys // 1024, (keys // 32) % 32, keys % 32], axis=1)
+
+    def with_beside(counts: np.ndarray) -> np.ndarray:
+        cube = np.pad(counts.reshape(32, 32, 32), 1)
+        return sum(cube[1 + dr:33 + dr, 1 + dg:33 + dg, 1 + db:33 + db]
+                   for dr in (-1, 0, 1) for dg in (-1, 0, 1) for db in (-1, 0, 1)).reshape(-1)
+
+    bins = with_beside(np.bincount(keys, minlength=32768))
+    # The colours of each bin's pixels added up, for their mean.
+    totals = np.stack([with_beside(np.bincount(keys, weights=pixels[:, channel], minlength=32768))
+                       for channel in range(3)], axis=1)
     raw: List[np.ndarray] = []
     for peak in np.argsort(bins, kind="stable")[::-1]:
         if bins[peak] < total * GROUP_SHARE or len(raw) >= 4 * MAX_GROUPS:
             break
         # The paint's own colour, not the bin's middle.
-        near = (np.abs(coords - (peak // 1024, (peak // 32) % 32, peak % 32)) <= 1).all(axis=1)
-        centre = pixels[near].mean(axis=0)
+        centre = totals[peak] / bins[peak]
         if any(np.linalg.norm(centre - other) < SAME_COLOUR for other in raw):
             continue
         raw.append(centre)
@@ -845,12 +850,10 @@ def _join_ends(lines: np.ndarray, lakes: np.ndarray, sea: np.ndarray, gap: float
         ahead = (distance <= limit) & (offset @ away >= -.25 * distance)
         # The nearest of every other piece ahead: the nearest may turn out
         # to be this one's own by the time its turn comes.
-        first: Dict[int, int] = {}
-        for index in np.flatnonzero(ahead)[np.argsort(distance[ahead], kind="stable")]:
-            cell = near[index] + (top, left)
-            first.setdefault(int(target[tuple(cell)]), int(index))
-        for other, index in first.items():
-            cell = near[index] + (top, left)
+        indices = np.flatnonzero(ahead)[np.argsort(distance[ahead], kind="stable")]
+        cells = near[indices] + (top, left)
+        others, first = np.unique(target[cells[:, 0], cells[:, 1]], return_index=True)
+        for other, index, cell in zip(others.tolist(), indices[first].tolist(), cells[first]):
             ways.append((float(distance[index]), own, other, (row, column),
                          (int(cell[0]), int(cell[1])), max(1, int(round(edge)))))
     ways.sort()
@@ -872,6 +875,11 @@ def _join_ends(lines: np.ndarray, lakes: np.ndarray, sea: np.ndarray, gap: float
         cv2.line(out, (start[1], start[0]), (end[1], end[0]), 1, thickness=thickness)
         joined += 1
     return out > 0, joined
+
+
+#: More line ends than this in one place are a texture (a dithered or noisy
+#: picture's speckle), not rivers meeting: none of them runs on into another.
+MAX_MEETING = 64
 
 
 def _merge_at_junctions(lines: List[List[Tuple[int, int]]]) -> List[List[Tuple[int, int]]]:
@@ -902,17 +910,21 @@ def _merge_at_junctions(lines: List[List[Tuple[int, int]]]) -> List[List[Tuple[i
         return index
 
     for meeting in nodes.values():
-        left = [(end, direction(lines[end[0]], end[1])) for end in meeting]
-        while len(left) >= 3:
-            best = min(((float(a[1] @ b[1]), i, j) for i, a in enumerate(left)
-                        for j, b in enumerate(left[i + 1:], i + 1)
-                        if find(a[0][0]) != find(b[0][0])), default=None)
-            if best is None or best[0] > -.2:
+        if not 3 <= len(meeting) <= MAX_MEETING:
+            continue
+        ways = [direction(lines[index], at_start) for index, at_start in meeting]
+        opposite = sorted((float(a @ b), i, j) for i, a in enumerate(ways)
+                          for j, b in enumerate(ways[i + 1:], i + 1))
+        free = set(range(len(meeting)))
+        for turn, i, j in opposite:
+            if turn > -.2 or len(free) < 3:
                 break
-            (a, _), (b, _) = left[best[1]], left[best[2]]
+            a, b = meeting[i], meeting[j]
+            if i not in free or j not in free or find(a[0]) == find(b[0]):
+                continue
             on[a], on[b] = b, a
             chain[find(a[0])] = find(b[0])
-            left = [row for index, row in enumerate(left) if index not in best[1:]]
+            free -= {i, j}
     merged, used = [], set()
     for index in range(len(lines)):
         for at_start in (True, False):
@@ -955,70 +967,79 @@ def _trace(skeleton: np.ndarray, spur: int) -> List[List[Tuple[int, int]]]:
 
     A fork's cells (a little cluster where three lines meet) are one node,
     each line ending at its middle; a burr shorter than ``spur`` cells from
-    a fork to a free end is left out."""
+    a fork to a free end is left out. Every step between two cells is walked
+    once, so a picture that is all speckle costs no more than its cells."""
     import cv2
     height, width = skeleton.shape
-    s = np.pad(skeleton, 1)
-    degree = sum(np.roll(np.roll(s, dy, 0), dx, 1).astype(np.uint8)
-                 for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)[1:-1, 1:-1]
-    fork = skeleton & (degree >= 3)
-    count, clusters = cv2.connectedComponents(fork.astype(np.uint8), connectivity=8)
-    centre = {label: tuple(int(round(v)) for v in np.argwhere(clusters == label).mean(axis=0))
-              for label in range(1, count)}
-    cells = {(int(r), int(c)) for r, c in np.argwhere(skeleton)}
+    s = np.pad(np.asarray(skeleton, bool), 1)
+    degrees = sum(np.roll(np.roll(s, dy, 0), dx, 1).astype(np.uint8)
+                  for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
+    count, clusters = cv2.connectedComponents((s & (degrees >= 3)).astype(np.uint8), connectivity=8)
+    fork = np.flatnonzero(clusters)
+    label = clusters.ravel()[fork]
+    size = np.maximum(np.bincount(label, minlength=count), 1)
+    centre = [(int(round(r)), int(round(c))) for r, c in zip(
+        (np.bincount(label, weights=fork // (width + 2) - 1, minlength=count) / size).tolist(),
+        (np.bincount(label, weights=fork % (width + 2) - 1, minlength=count) / size).tolist())]
+    # Cells by their place in the padded sheet; a step is the cell above or
+    # to the left of the other and which of its four ways on it is.
+    across = width + 2
+    here, degree, node = s.ravel().tobytes(), degrees.ravel().tobytes(), clusters.ravel()
+    ways = ((-across - 1, 3), (-across, 2), (-across + 1, 1), (-1, 0),
+            (1, 0), (across - 1, 1), (across, 2), (across + 1, 3))
+    walked = bytearray(4 * len(here))
 
     def around(cell):
-        r, c = cell
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                if (dy or dx) and (r + dy, c + dx) in cells:
-                    yield (r + dy, c + dx)
+        """The cells beside one and the step to each."""
+        return [(cell + way, 4 * (cell if way > 0 else cell + way) + turn)
+                for way, turn in ways if here[cell + way]]
 
-    def node(cell):
-        return clusters[cell] if fork[cell] else 0
+    def place(cell):
+        return (cell // across - 1, cell % across - 1)
 
-    walked = set()
     lines = []
-    starts = [cell for cell in cells if fork[cell] or degree[cell] <= 1]
-    for start in sorted(starts):
-        for first in around(start):
-            if node(first) and node(first) == node(start):
-                continue
-            if frozenset((start, first)) in walked:
+    ends = s & ((clusters > 0) | (degrees <= 1))
+    for start in np.flatnonzero(ends).tolist():
+        begins = int(node[start])
+        for first, step in around(start):
+            if walked[step] or (begins and node[first] == begins):
                 continue
             line = [start, first]
-            walked.add(frozenset((start, first)))
+            walked[step] = 1
             previous, current = start, first
-            while not fork[current] and degree[current] == 2:
-                nxt = next((c for c in around(current) if c != previous), None)
-                if nxt is None or frozenset((current, nxt)) in walked:
+            while degree[current] == 2:
+                onward = next((row for row in around(current) if row[0] != previous), None)
+                if onward is None or walked[onward[1]]:
                     break
-                walked.add(frozenset((current, nxt)))
-                line.append(nxt)
-                previous, current = current, nxt
-            ends_at = [node(line[0]), node(line[-1])]
-            if (ends_at[0] == 0) != (ends_at[1] == 0) and len(line) < spur:
+                walked[onward[1]] = 1
+                line.append(onward[0])
+                previous, current = current, onward[0]
+            finishes = int(node[line[-1]])
+            if (begins == 0) != (finishes == 0) and len(line) < spur:
                 continue  # a burr
-            if ends_at[0]:
-                line[0] = centre[ends_at[0]]
-            if ends_at[1]:
-                line[-1] = centre[ends_at[1]]
-            lines.append(line)
+            path = [place(cell) for cell in line]
+            if begins:
+                path[0] = centre[begins]
+            if finishes:
+                path[-1] = centre[finishes]
+            lines.append(path)
     # Closed loops have no end or fork to start from.
-    for cell in sorted(cells):
-        if any(frozenset((cell, other)) in walked for other in around(cell)):
+    for cell in np.flatnonzero(s).tolist():
+        if any(walked[step] for _other, step in around(cell)):
             continue
-        loop = [cell]
+        loop, past = [cell], set()
         previous, current = None, cell
         while True:
-            nxt = next((c for c in around(current) if c != previous and c not in loop[1:]), None)
-            if nxt is None or frozenset((current, nxt)) in walked:
+            onward = next((row for row in around(current)
+                           if row[0] != previous and row[0] not in past), None)
+            if onward is None or walked[onward[1]]:
                 break
-            walked.add(frozenset((current, nxt)))
-            loop.append(nxt)
-            previous, current = current, nxt
+            walked[onward[1]] = 1
+            loop.append(onward[0])
+            past.add(onward[0])
+            previous, current = current, onward[0]
         if len(loop) > 2:
-            lines.append(loop)
+            lines.append([place(cell) for cell in loop])
     return lines
 
 

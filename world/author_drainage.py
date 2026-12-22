@@ -292,7 +292,7 @@ def lake_numbers(rows: Sequence[Mapping[str, object]], land: np.ndarray, width: 
     A lake at least half a cell in size has a cell of its own, even where no
     cell's middle falls inside it: the one under its middle, or beside it
     when that one lies on the coast."""
-    from .drawn_rivers import _unwrap, polygon_mask
+    from .drawn_rivers import _unwrap, polygon_cells
     height = land.size // width
     land = np.asarray(land, bool).reshape(height, width)
     coast = np.zeros_like(land)
@@ -305,7 +305,8 @@ def lake_numbers(rows: Sequence[Mapping[str, object]], land: np.ndarray, width: 
                 shifted[dy:] = False
             coast |= shifted
     dry = land & ~coast
-    owner = np.zeros((height, width), np.int32)
+    dry_cells = dry.ravel()
+    owner = np.zeros(height * width, np.int32)
     out: List[Dict[str, object]] = []
     sizes = []
     for row in rows:
@@ -322,9 +323,9 @@ def lake_numbers(rows: Sequence[Mapping[str, object]], land: np.ndarray, width: 
         if not len(xs):
             entry["status"] = "small"
             continue
-        mask = polygon_mask(rows[index]["points"], width, height)
-        cells = mask & dry
-        if not cells.any():
+        cells = polygon_cells(rows[index]["points"], width, height)
+        cells = cells[dry_cells[cells]]
+        if not cells.size:
             if size < MIN_LAKE_CELLS:
                 entry["status"] = "small"
                 continue
@@ -336,12 +337,11 @@ def lake_numbers(rows: Sequence[Mapping[str, object]], land: np.ndarray, width: 
                 entry["status"] = "shore"
                 continue
             _apart, r, c = min(near)
-            cells = np.zeros_like(mask)
-            cells[r, c] = True
-        owner[cells & (owner == 0)] = index + 1
+            cells = np.array([r * width + c])
+        owner[cells[owner[cells] == 0]] = index + 1
     # Lakes that touch are one body of water on this grid.
     numbers = np.zeros(height * width, np.int64)
-    flat = owner.ravel()
+    flat = owner
     count = 0
     bodies: Dict[int, set] = {}
     for start in np.flatnonzero(flat).tolist():
