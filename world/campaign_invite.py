@@ -343,7 +343,9 @@ POINT_SCRIPT = """<script>
 (function () {
   'use strict';
   var sheet = document.getElementById('sheet'), layer = document.getElementById('layer');
-  var picking = false, marks = [];
+  var picking = false, marks = [], frame = null;
+  try { frame = JSON.parse(document.getElementById('places').textContent).frame || null; } catch (e) { frame = null; }
+{{FRAME_JS}}
   if (!sheet || !layer || window.parent === window) return;
   window.addEventListener('message', function (event) {
     if (event.source !== window.parent || !event.data || typeof event.data !== 'object') return;
@@ -357,7 +359,7 @@ POINT_SCRIPT = """<script>
         mark.className = 'cvx-pending';
         mark.style.cssText = 'position:absolute;width:calc(14px * var(--pin, 1));height:calc(14px * var(--pin, 1));' +
           'margin:calc(-7px * var(--pin, 1));border:calc(2px * var(--pin, 1)) dashed #f6ce74;border-radius:50%;pointer-events:none;' +
-          'left:' + ((lon + 180) / 360 * sheet.width) + 'px;top:' + ((90 - lat) / 180 * sheet.height) + 'px';
+          'left:' + (cvxAt(lon, lat, frame)[0] * sheet.width) + 'px;top:' + (cvxAt(lon, lat, frame)[1] * sheet.height) + 'px';
         layer.appendChild(mark); marks.push(mark);
       });
     }
@@ -371,11 +373,13 @@ POINT_SCRIPT = """<script>
     if (!box.width || !box.height) return;
     var x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
     if (x < 0 || x > 1 || y < 0 || y > 1) return;
-    window.parent.postMessage({type: 'cvx-point', lat: 90 - y * 180, lon: x * 360 - 180}, '*');
+    var at = cvxFrom(x, y, frame);
+    window.parent.postMessage({type: 'cvx-point', lat: at[1], lon: at[0]}, '*');
   });
 }());
 </script>"""
 
 
 def _with_point_script(page):
-    return page.replace('</body>', POINT_SCRIPT + '\n</body>', 1)
+    from .region_share import FRAME_JS
+    return page.replace('</body>', POINT_SCRIPT.replace('{{FRAME_JS}}', FRAME_JS) + '\n</body>', 1)

@@ -165,6 +165,8 @@ def raster_visibility(fog, width: int, height: int, radius_km=EARTH_RADIUS_KM,
 
     Work in short latitude bands to bound the temporary arrays even for a
     printable handout. No smoothing: covered pixels must contain no terrain.
+    ``longitudes`` and ``latitudes`` are one per column and row, or one per
+    pixel for a sheet on another plane (world/region_share.py).
     """
     import numpy as np
     fog = clean(fog)
@@ -178,8 +180,8 @@ def raster_visibility(fog, width: int, height: int, radius_km=EARTH_RADIUS_KM,
     km = math.pi * radius_km / 180
     sheet = current_sheet()
     for top in range(0, height, 32):
-        lat = lats[top:top + 32, None]
-        lon = np.broadcast_to(lons, (len(lat), width))
+        lat = lats[top:top + 32, None] if lats.ndim == 1 else lats[top:top + 32]
+        lon = np.broadcast_to(lons, (len(lat), width)) if lons.ndim == 1 else lons[top:top + 32]
         shown = result[top:top + len(lat)]
         for step in fog['steps']:
             points = step['points']
