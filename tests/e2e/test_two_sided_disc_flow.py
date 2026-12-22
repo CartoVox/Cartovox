@@ -135,10 +135,40 @@ def _journey(atlas_page):
     drawn = answered.value.json()
     assert drawn["face"] == "back" and all(lat < 0 for _lon, lat in drawn["drawn"]["points"])
     page.locator("#travel-overview").wait_for(state="visible")
-    assert page.locator("#travel-write-scene").is_hidden()
+    # A scene can be set there: the back's places are the manuscript's too.
+    page.locator("#travel-write-scene").click()
+    page.wait_for_function("() => !document.getElementById('scene-start-confirm').disabled", timeout=60_000)
+    assert f"regionplaces:{drawn['end']['nearest']['id']}" in page.locator("#scene-start-place").inner_text()
+    assert drawn["end"]["nearest"]["id"].startswith("back:")
+    page.screenshot(path="out/two-sided-scene.png")
+    page.locator("#scene-start-cancel").click()
     page.locator("#travel-face-front").click()
     page.wait_for_function("() => document.getElementById('travel-draw-count').textContent === '0 points'")
     assert page.locator("#travel-overview").is_hidden()
     page.locator("#travel-face-back").click()
     page.locator("#travel-overview").wait_for(state="visible", timeout=60_000)
     assert page.locator("#travel-draw-count").inner_text() == "3 points"
+
+    # Over the Edge from a port on the front: no land leg there, and still
+    # the weather of the whole way is read, both sides and the sea between.
+    ends = page.evaluate("""() => ['front', 'back'].map(face =>
+      state.travelCatalog.places.find(p => p.face === face && p.port)?.id)""")
+    assert all(ends) and ends[1].startswith("back:"), ends
+    if not page.locator("#travel-way-find").is_visible():
+        page.locator("#travel-setup-toggle").click()
+    page.locator("#travel-way-find").click()
+    page.locator("#travel-start").select_option(ends[0], force=True)
+    page.locator("#travel-end").select_option(ends[1], force=True)
+    page.locator("#travel-mode").select_option("ship", force=True)
+    with page.expect_response(lambda r: "/weather-year/route" in r.url
+                              and (r.request.post_data_json or {}).get("face") == "edge", timeout=180_000) as read:
+        page.locator("#travel-solve").click()
+    assert read.value.status == 200, read.value.text()
+    asked, weather = read.value.request.post_data_json, read.value.json()
+    assert asked["face"] == "edge" and asked["route"]["stages"][0]["sea"] is True
+    assert weather["available"], weather
+    rows = weather["chosen"]["timeline"]
+    assert rows[0]["lat"] > 0 > rows[-1]["lat"] and all(row["at_sea"] for row in rows[:-1])
+    page.wait_for_function("() => document.querySelector('.travel-weather-verdict')")
+    assert page.locator("#travel-write-scene").is_visible()
+    page.screenshot(path="out/two-sided-edge-weather.png")

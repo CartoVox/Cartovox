@@ -648,8 +648,9 @@ def post_weather_route(_world_id: str, world_dir: str, body: Body,
         from world.region_travel import route_weather as region_weather
         route = body.get("route") or {}
         return _region_travel(lambda: region_weather(
-            world_dir, face="back" if body.get("face") == "back" else "front",
+            world_dir, face=body["face"] if body.get("face") in ("back", "edge") else "front",
             coordinates=route.get("coordinates") if isinstance(route, dict) else route,
+            stages=route.get("stages") if isinstance(route, dict) else None,
             travel_days=body.get("travel_days"), mode=str(body.get("mode") or "foot"),
             departure_day=body.get("departure_day"), seed=body.get("seed"),
             steps=body.get("steps") or 12, sweep=body.get("sweep") or 24,
