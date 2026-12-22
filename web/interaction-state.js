@@ -606,9 +606,12 @@
       // The reason is said when shown: a catalog message in the reader's
       // language, any other reason as written.
       tooltip.textContent = t(control.dataset.disabledReason);
-      tooltip.style.left = `${Math.max(8, Math.min(box.left, innerWidth - 330))}px`;
-      tooltip.style.top = `${Math.min(innerHeight - 60, box.bottom + 8)}px`;
       tooltip.classList.remove('hidden');
+      tooltip.style.left = `${Math.max(8, Math.min(box.left, innerWidth - 330))}px`;
+      // Under the control, or over it where the window ends: never on it.
+      const height = tooltip.offsetHeight;
+      const under = box.bottom + 8;
+      tooltip.style.top = `${under + height > innerHeight - 8 ? Math.max(8, box.top - height - 8) : under}px`;
       watching ||= setInterval(leaveWithControl, 200);
     };
     activeDisabledTooltip = {

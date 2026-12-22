@@ -214,3 +214,26 @@ def test_opening_draws_the_saved_preview_before_the_full_map(atlas_page):
         page.unroute(record)
     atlas_page.wait_for_map_ready(timeout=60_000)
     expect(page.locator("#home-map-preview")).to_be_hidden()
+
+
+@pytest.mark.viewports("desktop", "minimum", reason="the hint's place against the window's end")
+def test_a_blocked_controls_reason_never_covers_the_control(atlas_page):
+    # Cancel run stands at the foot of the window: its reason was drawn on it.
+    page = atlas_page.page
+    for edge in ("top", "bottom"):
+        page.evaluate("""edge => {
+          document.getElementById('foot-button')?.remove();
+          const button = document.createElement('button');
+          button.id = 'foot-button';
+          button.textContent = 'Cancel run';
+          button.style.cssText = `position:fixed;${edge}:12px;right:200px;z-index:2147483000`;
+          document.body.append(button);
+          AtlasInteractionState.setDisabled(button, true, 'The run stops at the next safe point.');
+        }""", edge)
+        page.locator("#foot-button").hover(force=True)
+        reason = page.locator("#disabled-action-tooltip")
+        expect(reason).to_contain_text("next safe point")
+        tip, button = reason.bounding_box(), page.locator("#foot-button").bounding_box()
+        assert tip["y"] >= button["y"] + button["height"] or tip["y"] + tip["height"] <= button["y"], (edge, tip, button)
+        assert tip["y"] >= 0 and tip["y"] + tip["height"] <= page.viewport_size["height"]
+        page.mouse.move(5, 300)
