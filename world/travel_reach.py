@@ -295,6 +295,26 @@ def overlay_png(world_dir: str, origin_id: str, mode: str = "foot", season: str 
     return out.getvalue()
 
 
+def _key_box(around, labels):
+    """The caption in the lower left corner, with every band's colour beside its days."""
+    from matplotlib.offsetbox import AnchoredOffsetbox, DrawingArea, HPacker, TextArea
+    from matplotlib.patches import Rectangle
+    ink = {"fontsize": 9, "color": "#2c281d"}
+    parts = [TextArea(around[0].strip(), textprops=ink)]
+    for index, label in enumerate(labels):
+        colour = tuple(part / 255 for part in BAND_COLOURS[min(index, len(BAND_COLOURS) - 1)])
+        swatch = DrawingArea(9, 9)
+        swatch.add_artist(Rectangle((0, 0), 9, 9, facecolor=(*colour, 135 / 255), edgecolor="#2c281d", linewidth=0.5))
+        parts.append(HPacker(children=[swatch, TextArea(label, textprops=ink)], align="center", pad=0, sep=3))
+    if "".join(around[1:]).strip():
+        parts.append(TextArea("".join(around[1:]).strip(), textprops=ink))
+    box = AnchoredOffsetbox("lower left", child=HPacker(children=parts, align="center", pad=0, sep=8),
+                            pad=0.4, borderpad=0.8, prop={"size": 9})
+    box.patch.set(facecolor="#fbf8f0", edgecolor="#2c281d")
+    box.set_zorder(5)
+    return box
+
+
 def draw_png(world_dir: str, origin_id: str, mode: str = "foot", season: str = "annual",
              max_days: int = 30, width: int = 2400, *, language: str = "en") -> bytes:
     """The bands over the world's relief with a key, as a picture to keep;
@@ -323,11 +343,10 @@ def draw_png(world_dir: str, origin_id: str, mode: str = "foot", season: str = "
     axes.set_xlim(-180, 180)
     axes.set_ylim(-90, 90)
     axes.axis("off")
-    key = "   ".join("≤ " + say(Text("{days} d", days=band), language) for band in bands)
     caption = Text("{town}: {mode}, {season} — {key}", town=origin["name"], mode=Text(result["mode_label"]),
-                   season=Text(result["season_label"]), key=key)
-    axes.text(-176, -86, say(caption, language), fontsize=9, color="#2c281d",
-              bbox={"facecolor": "#fbf8f0", "edgecolor": "#2c281d", "boxstyle": "square,pad=0.4"})
+                   season=Text(result["season_label"]), key="\0")
+    axes.add_artist(_key_box(say(caption, language).split("\0"),
+                             ["≤ " + say(Text("{days} d", days=band), language) for band in bands]))
     out = io.BytesIO()
     fig.savefig(out, format="png")
     plt.close(fig)
