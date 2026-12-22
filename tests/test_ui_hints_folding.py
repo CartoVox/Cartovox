@@ -227,6 +227,29 @@ def test_a_disabled_reason_outranks_the_folded_note_until_the_control_returns(pa
     assert page.get_attribute("#btn-open-history-editor", "aria-description") is None
 
 
+def test_a_reason_leaves_with_a_page_that_is_put_away(page):
+    """Pressing "Open the city builder" in Make blocks the button while the
+    studio opens, and the studio's frame then takes its page's place. The
+    pointer never left the button, so its reason stayed over the studio."""
+    wire_disabled_explanations(page)
+    for leaves in ("el.style.display = 'none'", "el.remove()"):
+        page.evaluate("""() => {
+          const button = document.createElement('button');
+          button.id = 'opens-a-studio';
+          button.textContent = 'Open';
+          document.body.prepend(button);
+          AtlasInteractionState.setDisabled(button, true, 'Opening the studio.');
+        }""")
+        rescanned(page)
+        assert hover(page, "#opens-a-studio")["reason"] == "Opening the studio."
+        page.evaluate("() => { const el = document.getElementById('opens-a-studio'); %s; }" % leaves)
+        page.wait_for_function(
+            "() => document.getElementById('disabled-action-tooltip').classList.contains('hidden')",
+            timeout=3000)
+        page.evaluate("() => document.getElementById('opens-a-studio')?.remove()")
+        page.mouse.move(0, 0)
+
+
 def test_the_handover_happens_under_a_pointer_that_never_moved(page):
     """A control can be blocked while the reader is already resting on it.
 
