@@ -2015,9 +2015,13 @@ class Hydrology:
         if not self.draw_courses:
             self.river_geometry_diagnostics = {"reach_count": len(reaches), "drawn": False}
             return
+        from .hydrology_export import drawn_values
         from .river_course import courses_for_reaches, GEOMETRY_MODEL_VERSION
+        # Drawn from the values the saved graph keeps, so every later drawing
+        # of this world has these very courses.
+        drawn = [{**reach, **drawn_values(reach)} for reach in reaches]
         courses_for_reaches(
-            reaches, self.g.w, self.g.h,
+            drawn, self.g.w, self.g.h,
             land=np.asarray(self.land, dtype=bool),
             water=np.asarray(getattr(self, "water", np.zeros(self.land.shape)), dtype=bool),
             elevation=self.elev, lake=np.asarray(self.lake, dtype=bool),
@@ -2026,6 +2030,9 @@ class Hydrology:
             meander_scale=float(self.cfg.channel_meander_scale),
             seed=int(getattr(self.cfg, "seed", 0)), memo=self.course_memo,
             receiver=getattr(self, "channel_downstream", None))
+        for reach, row in zip(reaches, drawn):
+            reach.update((name, value) for name, value in row.items()
+                         if name.startswith("geometry_") or name.endswith("_xy"))
         for reach in reaches:
             if reach.get("geometry_xy") is None:
                 reach["geometry_xy"] = self._reach_geometry(reach)

@@ -20,6 +20,28 @@ HYDROLOGY_GRAPH_SCHEMA_VERSION = 3
 
 
 
+#: The digits the saved graph keeps of the values a river's course is drawn
+#: from (world/river_course.py), and what a reach without one counts as.
+DRAWN_VALUES = {
+    "mean_discharge_m3s": (6, 0.0),
+    "minimum_discharge_m3s": (6, 0.0),
+    "peak_discharge_m3s": (6, 0.0),
+    "bankfull_width_m": (4, 0.0),
+    "bankfull_depth_m": (4, 0.0),
+    "floodplain_width_km": (4, 0.0),
+    "sinuosity_target": (6, 1.0),
+    "confinement": (6, 0.0),
+}
+
+
+def drawn_values(reach: Any) -> dict:
+    """The values ``reach`` is drawn from, as its saved record keeps them. A
+    build draws its rivers from these too, so its courses are to the bit the
+    ones any later reader draws from the saved graph (upsample.keep_drawn_courses)."""
+    return {name: round(float(reach.get(name, default)), digits)
+            for name, (digits, default) in DRAWN_VALUES.items()}
+
+
 #: What each discharge value of a saved river reach measures.
 REACH_DISCHARGE_BASIS = (
     "Per reach, mean_discharge_m3s is the largest mean discharge anywhere along it, "
@@ -110,6 +132,7 @@ def build_hydrology_graph(hydrology: Any) -> dict:
                                            getattr(hydrology, "river_courses", None) or [])
     reaches = []
     for reach in getattr(hydrology, "river_reaches", []):
+        drawn = drawn_values(reach)
         record = {
             "id": int(reach["id"]),
             "start": _location(hydrology, reach["start"]),
@@ -124,23 +147,16 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             "stream_order": int(reach.get("stream_order", 1)),
             "morphology": str(reach.get("morphology", "unknown")),
             "length_km": round(float(reach.get("length_km", 0.0)), 4),
-            "mean_discharge_m3s": round(float(
-                reach.get("mean_discharge_m3s", 0.0)), 6),
+            "mean_discharge_m3s": drawn["mean_discharge_m3s"],
             "end_mean_discharge_m3s": round(float(
                 reach.get("end_mean_discharge_m3s", reach.get("mean_discharge_m3s", 0.0))), 6),
-            "minimum_discharge_m3s": round(float(
-                reach.get("minimum_discharge_m3s", 0.0)), 6),
-            "peak_discharge_m3s": round(float(
-                reach.get("peak_discharge_m3s", 0.0)), 6),
-            "bankfull_width_m": round(float(
-                reach.get("bankfull_width_m", 0.0)), 4),
-            "bankfull_depth_m": round(float(
-                reach.get("bankfull_depth_m", 0.0)), 4),
-            "floodplain_width_km": round(float(
-                reach.get("floodplain_width_km", 0.0)), 4),
+            "minimum_discharge_m3s": drawn["minimum_discharge_m3s"],
+            "peak_discharge_m3s": drawn["peak_discharge_m3s"],
+            "bankfull_width_m": drawn["bankfull_width_m"],
+            "bankfull_depth_m": drawn["bankfull_depth_m"],
+            "floodplain_width_km": drawn["floodplain_width_km"],
             "slope": round(float(reach.get("slope", 0.0)), 8),
-            "sinuosity_target": round(float(
-                reach.get("sinuosity_target", 1.0)), 6),
+            "sinuosity_target": drawn["sinuosity_target"],
             "sediment_supply": round(float(
                 reach.get("sediment_supply", 0.0)), 6),
             "sediment_concentration_kg_m3": round(float(
@@ -150,7 +166,7 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             "bed_d50_mm": round(float(reach.get("bed_d50_mm", 0.0)), 3),
             "bank_cohesion": round(float(
                 reach.get("bank_cohesion", 0.0)), 6),
-            "confinement": round(float(reach.get("confinement", 0.0)), 6),
+            "confinement": drawn["confinement"],
         }
         # The links through lakes are written only where a river meets one,
         # so the graph of a world whose rivers cross no lake is unchanged.

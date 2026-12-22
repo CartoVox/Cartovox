@@ -2711,7 +2711,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
 
 
 def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
-                        as_lists: bool = True) -> list:
+                        as_lists: bool = True, memo=None) -> list:
     """Rebuild drawable river reaches from the persisted hydrology graph.
 
     `hydrology_graph.json` keeps the directed network and, since the graph
@@ -2732,6 +2732,10 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
     numbers, and a map sheet, which only reads them back as arrays, held a
     world's courses as lists at several times the size (60 MB on a
     Standard world).
+
+    ``memo`` (world/river_course.CourseMemo) gives back the courses a build
+    has just drawn, where drawing them from the saved files would give the
+    same to the bit (:func:`keep_drawn_courses`).
     """
     from .manifest import read_json
     from .river_course import lake_outflow_reaches, walk_receivers
@@ -2831,7 +2835,11 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
             if drawn is None:
                 drawn = _kept_courses(world_dir, key, len(rebuilt))
             if drawn is None:
-                _draw_saved_courses(rebuilt, width, height, settings)
+                if memo is None:
+                    _draw_saved_courses(rebuilt, width, height, settings)
+                else:
+                    from .river_course import courses_for_reaches
+                    courses_for_reaches(rebuilt, width, height, **settings, memo=memo)
                 drawn = _hold_courses(key, rebuilt)
                 _keep_courses(world_dir, key, drawn)
     finally:
@@ -2971,6 +2979,23 @@ def _draw_saved_courses(rows, width, height, settings):
                         row.update(drawing)
                 return
     courses_for_reaches(rows, width, height, **settings)
+
+
+def keep_drawn_courses(world_dir: str, grid, memo):
+    """Keep a finished build's river courses for its map's first drawing.
+
+    The build has just drawn them (``memo``), and the opening picture, the
+    map's ground and its tiles each drew them again from the saved files in
+    three processes at once, 3 s of one core apiece on a Quick world. Only a
+    course whose cells, values and ground are those the build drew it from is
+    taken over; any other is drawn here. The memo that took them, or None
+    when the build drew none."""
+    from .river_course import CourseMemo
+    if memo is None or memo.identity is None or not memo.found:
+        return None
+    taken = CourseMemo({"identity": memo.identity, "fields": memo.fields, "courses": memo.found})
+    saved_river_reaches(world_dir, grid, as_lists=False, memo=taken)
+    return taken
 
 
 def _course_key(rows: list, width: int, height: int, settings: dict) -> str:

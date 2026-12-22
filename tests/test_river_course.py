@@ -330,6 +330,46 @@ def test_cone_artwork_descends_float32_saved_ground_and_keeps_all_native_paths(t
         assert np.array_equal(live['geometry_xy'],saved_atlas['geometry_xy'])
 
 
+def test_a_finished_build_hands_its_courses_to_the_first_map(tmp_path, monkeypatch):
+    """Every course comes from the build's own drawing, and is what a later
+    reader would have drawn from the saved files, to the bit."""
+    import json
+    from dataclasses import replace
+    from world import upsample
+    from world.config import CONFIG
+    from world.hydrology import Hydrology
+    from world.hydrology_export import build_hydrology_graph
+    from world.reference_worlds import cone
+    from world.sphere import Grid
+    cfg=replace(CONFIG,width=65,height=33,erosion_passes=0,
+                river_threshold_km2=1.,river_convergence_min=0.,channel_meander_scale=.7)
+    fields=cone(65,33).fields; z=fields['elevation'].astype(np.float32); land=fields['land']
+    model=Hydrology(Grid(65,33,cfg.radius_km),cfg,z,land,np.full(z.shape,1000.),np.full(z.shape,15.))
+    model.course_memo=rc.CourseMemo()
+    model.run()
+    np.savez(tmp_path/'world_data.npz',**model.export_fields(),land=land,elevation=z)
+    (tmp_path/'hydrology_graph.json').write_text(json.dumps(build_hydrology_graph(model)))
+    (tmp_path/'world_config.json').write_text(json.dumps(
+        {'channel_meander_scale':.7,'seed':int(cfg.seed)}))
+    world=str(tmp_path)
+    monkeypatch.setattr(upsample,'_COURSES',{})
+    taken=upsample.keep_drawn_courses(world,model.g,model.course_memo)
+    assert taken.changed is not None and not taken.changed.any()
+    assert taken.recalled == len(model.river_reaches) > 0
+    # The next session finds them on disk and draws nothing.
+    upsample._COURSES.clear()
+    with monkeypatch.context() as patch:
+        patch.setattr(upsample,'_draw_saved_courses',lambda *_: pytest.fail('drawn again'))
+        kept=upsample.saved_river_reaches(world,model.g,as_lists=False)
+    upsample._COURSES.clear()
+    monkeypatch.setattr(upsample,'_kept_courses',lambda *_: None)
+    drawn=upsample.saved_river_reaches(world,model.g,as_lists=False)
+    assert len(kept) == len(drawn)
+    for one, other in zip(kept,drawn):
+        assert one['geometry_xy'].tobytes() == other['geometry_xy'].tobytes()
+        assert one['geometry_terrain_fallback_legs'] == other['geometry_terrain_fallback_legs']
+    assert upsample.keep_drawn_courses(world,model.g,None) is None
+
 
 def test_polar_transfer_keeps_projected_parts_without_a_horizontal_frame_river():
     from world.render import _split_wrapped_geometry

@@ -4221,6 +4221,15 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     except Exception as e:
         print(f"Warning: snapshot failed: {e}")
 
+    if cfg.save_npz and cfg.save_json:
+        # The rivers of the map the author opens next (upsample.keep_drawn_courses).
+        from .upsample import keep_drawn_courses
+        try:
+            keep_drawn_courses(out_dir, Grid(int(cfg.width), int(cfg.height), float(cfg.radius_km),
+                                             drawing=True), getattr(ctx, "course_memo", None))
+        except (OSError, ValueError, KeyError) as exc:
+            step(f"  the map's rivers will be drawn at its first open: {exc}")
+
     terrain_kept = getattr(sim, "terrain_kept", None)
     # Every file the saved world's checks read is final here, and the
     # checkpoints below are mostly compressing: the checks run beside them
