@@ -505,6 +505,14 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
     """
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         return
+    # The World map's tile workers take the new world while the author reads
+    # the finished notice: its first zoom finds the source loaded and its
+    # opening view drawn (world/map_tile_pool.py). They make and keep the
+    # tiles' source as they load it, so it is not made here as well: that
+    # held the server's one interpreter while the author's first open
+    # waited for it, 10 s and more on four cores.
+    from .map_tile_pool import target
+    in_workers = target(world_dir)
     # The job's last writes (its record, the Library's card and index) can
     # land while the catalogue is made, and an answer the files moved under
     # is not kept: it is made again, from warm readers, once they settle.
@@ -519,7 +527,7 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
         # The source the World map's tiles are drawn from, which a
         # session's first tile waited for (world/map_tiles.py).
         try:
-            tiles = keep_source(world_dir)
+            tiles = in_workers or keep_source(world_dir)
         except Exception as exc:  # noqa: BLE001
             if log:
                 log(f"[open] the map tiles' source was not kept ahead of the first open: {exc}")
@@ -529,10 +537,8 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
         if held(world_dir, "maps", parts=world_id) and tiles:
             break
         time.sleep(WARM_SETTLE_SECONDS)
-    # The World map's tile workers take the new world while the author reads
-    # the finished notice: its first zoom finds the source loaded and its
-    # opening view drawn (world/map_tile_pool.py).
-    from .map_tile_pool import target
+    # Again for a source the last writes moved, and for workers there was no
+    # room for a moment ago.
     target(world_dir)
     # The first Gazetteer index needs named surface and underground places.
     # Both have fingerprinted on-disk answers. Keep them in the existing

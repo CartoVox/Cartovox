@@ -7,6 +7,8 @@ import os
 import threading
 import time
 
+import pytest
+
 from world import kept_answers
 from world.manifest import json_safe
 
@@ -439,3 +441,19 @@ def test_a_continents_drawn_tiles_do_not_move_the_worlds_answers(tmp_path):
     (world / "continents" / "2" / "continent.json").write_text('{"status": "generated"}')
     kept_answers.kept(str(world), "maps", build, parts="w1")
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("workers", (True, False))
+def test_a_builds_warm_up_leaves_the_tiles_source_to_the_map_workers(tmp_path, monkeypatch, workers):
+    """Made in the server as well, it held the interpreter the first open waits for."""
+    from world import map_tile_pool, map_tiles
+    world = _world(tmp_path)
+    (world / "world_data.npz").write_bytes(b"fields")
+    kept, order = [], []
+    monkeypatch.setattr(kept_answers, "map_catalog", lambda *_: order.append("catalogue"))
+    monkeypatch.setattr(kept_answers, "held", lambda *_, **__: True)
+    monkeypatch.setattr(map_tiles, "keep_source", lambda _: kept.append(1) or True)
+    monkeypatch.setattr(map_tile_pool, "target", lambda _: order.append("workers") or workers)
+    kept_answers.warm("w1", str(world))
+    assert order == ["workers", "catalogue", "workers"]
+    assert len(kept) == (0 if workers else 1)
