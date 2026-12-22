@@ -458,6 +458,14 @@ def test_workers_draw_beside_a_finished_builds_library_but_not_beside_a_build(mo
     assert map_tile_pool.machine_pool_size(str(world)) == 0
     registry._publishing.add("new")
     assert map_tile_pool.machine_pool_size(str(world)) == 2
+    # Create's Sketch refining into Quick or Full simulates a second time.
+    from world import progressive
+    finer = progressive._Refinement("full")
+    monkeypatch.setitem(progressive._active, world, finer)
+    assert map_tile_pool.machine_pool_size(str(world)) == 2
+    finer.simulating = True
+    assert map_tile_pool.machine_pool_size(str(world)) == 0
+    finer.simulating = False
     gate._running[("render_studio", "poster")] = "render_studio"
     assert map_tile_pool.machine_pool_size(str(world)) == 0
 

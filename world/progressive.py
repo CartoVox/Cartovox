@@ -36,6 +36,7 @@ class _Refinement:
         self.percent = 0
         self.root = self.recipe = self.build = self.error = None
         self.done = False
+        self.simulating = False
 
     def opened(self, directory, build, recipe):
         self.root = Path(directory).resolve()
@@ -70,6 +71,13 @@ class _Refinement:
 
     def fail(self, error, *args, **kwargs):
         self.error = error
+
+
+def simulating():
+    """Whether a finer world is being built now: a whole second simulation,
+    under the memory grant of the Create job that has already finished."""
+    with _lock:
+        return any(run.simulating for run in _active.values())
 
 
 def status(directory, library, action):
@@ -114,6 +122,11 @@ def generate(handle, launch, held):
             worker = BuildTask(launch.runner.function, spec, promise)
             worker.biomes = launch.runner.biomes
             run.checkpoint = SimpleNamespace(world_dir=str(target))
+            # The Sketch's map was drawn in workers while its library was
+            # written. A finer simulation wants that memory from here on.
+            from .map_tile_pool import stop
+            run.simulating = True
+            stop()
             supervise(run, worker, held, live=str(target))
             if run.stop.is_set():
                 return

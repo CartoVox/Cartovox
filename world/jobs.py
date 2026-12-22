@@ -1356,7 +1356,11 @@ class JobRegistry:
 
     def only_publishing(self) -> bool:
         """Whether all that holds the memory gate is a finished build still
-        writing its world's library: its map is open, and past its peak."""
+        writing its world's library: its map is open, and past its peak. A
+        Sketch being refined holds the gate for a second simulation."""
+        from .progressive import simulating
+        if simulating():
+            return False
         with self.gate.lock:
             running = [owner for owner, _kind in self.gate._ordered()]
         return bool(running) and all(
