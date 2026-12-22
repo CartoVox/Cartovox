@@ -1075,14 +1075,16 @@ def test_a_rebuild_that_fails_its_saved_world_checks_leaves_the_world_as_it_was(
     # continuity snapshot of the world as it was may stay.
     elsewhere = ("world.json", publication.FILENAME, "revisions/", "snapshots/")
 
-    # Derived caches a read may write in the background (world/storage.py
-    # CACHE_FILES, e.g. the constellation search index) are not the world.
-    from world.storage import CACHE_FILES
+    # Derived caches a read or a build may write (world/storage.py, e.g. the
+    # constellation search index, or river courses kept under the digest of
+    # what they are drawn from) are not the world.
+    from world.storage import CACHE_DIRS, CACHE_FILES
 
     def files():
         return {path.relative_to(world).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
                 for path in sorted(world.rglob("*")) if path.is_file()
                 and not path.relative_to(world).as_posix().startswith(elsewhere)
+                and path.relative_to(world).parts[0] not in CACHE_DIRS
                 and path.relative_to(world).as_posix() not in CACHE_FILES}
 
     lat, lon = _ridge_site(worlds.built)
