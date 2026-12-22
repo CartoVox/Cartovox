@@ -796,3 +796,30 @@ def test_a_crowned_region_asks_its_own_questions_and_offers_its_own_hooks(tmp_pa
     # A question the author wrote stays, ahead of the region's own.
     lore["author_questions"].append({"id": "mine", "question": "Mine?", "canon_status": "author_canon"})
     assert [q["id"] for q in rw.scoped_lore(str(world), lore)["author_questions"]][:1] == ["mine"]
+
+
+def test_a_places_picture_beside_a_pole_shows_the_planets_own_ground():
+    """The refinement holds 90 degrees of longitude; a picture beside a pole
+    runs round more. The rest was the window's edge cells drawn on: rings
+    and a hard seam where the planet has other ground."""
+    import io
+    from PIL import Image
+    from world.config import PlanetConfig
+    fields = _planet()
+    rows, cols = fields["land"].shape
+    lat = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
+    lon = -180.0 + (np.arange(cols) + 0.5) * 360.0 / cols
+    la, lo = np.meshgrid(lat, lon, indexing="ij")
+    land = (la > 62) & (np.abs(lo) > 100)      # only on the pole's far side
+    fields.update(land=land.astype(np.float32),
+                  elevation=np.where(land, 400.0, -3000.0).astype(np.float32))
+    pixels = 160
+    picture = Image.open(io.BytesIO(rw.refined_preview(
+        (fields, PlanetConfig()), 72.0, 0.0, 3000.0, 3000.0, pixels=pixels))).convert("RGB")
+    rgb = np.asarray(picture, dtype=int)
+    t = ((np.arange(pixels) + 0.5) / pixels - 0.5) * rw.preview_context_km(3000.0, 3000.0, 111.0)
+    pl, po = rw.inverse_laea(72.0, 0.0, *np.meshgrid(t, -t))
+    expected = rw.sample_global(np.where(land, 1.0, -1.0), pl, po) > 0
+    assert expected.mean() > 0.05
+    shown = rgb[..., 0] > rgb[..., 2]          # greens and browns against the sea's blue
+    assert (shown == expected).mean() > 0.96

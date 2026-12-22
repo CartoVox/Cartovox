@@ -1148,9 +1148,23 @@ def refined_preview(saved: Tuple[Mapping[str, np.ndarray], Any], lat: float, lon
     left = -180.0 + (col0 + ds.MARGIN_CELLS) * lon_step
     fine_lat, fine_lon = lat_step / scale, lon_step / scale
     rows = (top - pl) / fine_lat - 0.5
-    cols = ((po - left) % 360.0) / fine_lon - 0.5
     signed = np.asarray(result["elevation"], dtype=np.float32) - sea
+    fine_rows, fine_cols = signed.shape
+    # Columns either side of the window's middle, so ground to its west is
+    # not read as far to its east.
+    middle_lon = left + fine_cols * fine_lon / 2.0
+    cols = (((po - middle_lon + 180.0) % 360.0 - 180.0) / fine_lon + fine_cols / 2.0) - 0.5
     ground = _sample_grid(signed, rows, cols)
+    # Beside a pole the picture runs round more of the planet than a window
+    # holds (downscale MAX_SPAN_DEG). Its ground there is the planet's own:
+    # the window's edge cells drawn on made rings and a hard seam.
+    inside = np.minimum(np.minimum(cols, fine_cols - 1 - cols), np.minimum(
+        np.where(top >= 90.0 - 1e-6, np.inf, rows),
+        np.where(float(result["extent"][1]) <= -90.0 + 1e-6, np.inf, fine_rows - 1 - rows)))
+    refined = np.clip(inside / (2.0 * scale) + 0.5, 0.0, 1.0).astype(np.float32)
+    if refined.min() < 1.0:
+        planet = np.asarray(fields["elevation"], dtype=np.float32) - sea
+        ground = ground * refined + sample_global(planet, pl, po) * (1.0 - refined)
     # Below the solved cells: relief as rough as the ground round it is.
     km_per_cell = float(result.get("km_per_cell") or context)
     octaves = int(np.clip(round(math.log2(max(km_per_cell / km_per_px, 1.0))), 0, 6))
@@ -1160,9 +1174,9 @@ def refined_preview(saved: Tuple[Mapping[str, np.ndarray], Any], lat: float, lon
                 + int(round(lat * 1000)) * 7919 + int(round(lon * 1000))) % (2 ** 63)
         noise = ds._fbm(np.random.default_rng(seed), ground.shape, octaves=octaves,
                         start=max(2, int(context / km_per_cell)))
-        ground = ground + (noise * _sample_grid(rough, rows, cols) * PREVIEW_DETAIL
+        ground = ground + (noise * _sample_grid(rough, rows, cols) * refined * PREVIEW_DETAIL
                            * ds.DETAIL_FRACTION / ds._FBM_RANGE).astype(np.float32)
-    lake = (_sample_grid(np.asarray(result["lake"], dtype=np.float32), rows, cols) > 0.5
+    lake = (_sample_grid(np.asarray(result["lake"], dtype=np.float32), rows, cols) * refined > 0.5
             if result.get("lake") is not None else np.zeros(ground.shape, dtype=bool))
     land = _without_specks((ground > 0) & ~lake, lake)
     ground = np.where(land, np.maximum(ground, 0.5), np.minimum(ground, -0.5))
