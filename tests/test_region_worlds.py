@@ -5,6 +5,7 @@ world exists, and a built region opens as a map with tiles and readings."""
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import os
 
@@ -389,6 +390,8 @@ def test_a_region_world_is_chosen_built_and_opened(small_world, monkeypatch):
     from world.jobs import JobRegistry, MemoryGate
     from world.manifest import update_manifest
     root, world = small_world
+    # Built, it gets its collection card: in this test's own data folder.
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(root.parent))
     update_manifest(str(world), {rw.MANIFEST_KEY: rw.host_record(
         rw.clean_size({"width": 140, "height": 120, "unit": "km"}), "standard",
         "a hilly coast", "auto")})
@@ -487,8 +490,10 @@ def test_a_region_world_is_chosen_built_and_opened(small_world, monkeypatch):
     picture = get("/api/worlds/world_r2/region-world/picture")
     assert picture.status == 200 and picture.body[:4] == b"\x89PNG"
     assert get("/api/worlds/world_r2/region-view", region=rid, level="ultra").status == 409
-    # Only the manifest and regions/ changed.
-    assert _hashes(world) == before
+    # Only the manifest, its card's marker and regions/ changed.
+    marker = json.loads((world / "collection-card.json").read_text(encoding="utf-8"))
+    assert (root.parent / "world-collection" / marker["id"] / "card.json").is_file()
+    assert {k: v for k, v in _hashes(world).items() if k != "collection-card.json"} == before
     # Chosen, it is the region world, and listed as one.
     assert "world_r2" in {w["id"] for w in manager.list_worlds()}
 
