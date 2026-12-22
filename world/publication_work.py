@@ -276,6 +276,11 @@ def _pending(root, stamp):
     return row if is_handoff(row) else None
 
 
+def writing(directory):
+    """Whether this world's library is still to be written."""
+    return _record(os.path.realpath(directory)) is not None
+
+
 def _start(root, checkpoint=None, cleanup=None, *, retry=False, checked=None):
     """Under _lock. An interrupted tail starts from the durable map, not a pickle."""
     run = _active.get(root)
@@ -358,6 +363,9 @@ class SupervisedPublication:
                 self.run.state = self.result
                 self.run.error = self.error
                 _ended(self.root, self.run)
+        if self.run and self.result == 'complete':
+            from .kept_answers import keep_catalogue_when_quiet
+            keep_catalogue_when_quiet(self.root)
 
 
 def status(directory, action=None):

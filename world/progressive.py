@@ -137,6 +137,8 @@ def generate(handle, launch, held):
             if not publication.verify(target)["verified"]:
                 raise RuntimeError("The finer map failed verification")
             _publish(run, target, before)
+            from .kept_answers import keep_catalogue_when_quiet
+            keep_catalogue_when_quiet(str(root))
         finally:
             # Never remove the only copy if the filesystem also refused rollback.
             if not (folder / "previous").exists():

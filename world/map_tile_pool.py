@@ -489,10 +489,9 @@ class TilePool:
                     except Exception as exc:
                         # E.g. the temporary volume is full. Keep tiles available.
                         self._log(f"[map] loading independent tile sources: {exc}")
-                from .kept_answers import arrays_held
-                from .map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION
+                from .map_tiles import source_parts_held
                 from .flat_library import is_flat_world
-                if not is_flat_world(world) and not arrays_held(world, SOURCE_PARTS, parts=SOURCE_PARTS_VERSION):
+                if not is_flat_world(world) and not source_parts_held(world):
                     # One worker makes the drawn parts (8 s of a Full world
                     # after an update); the rest read them back.
                     executor.submit(_worker_prepare, world, None).result()

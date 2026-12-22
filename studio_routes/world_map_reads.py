@@ -184,7 +184,7 @@ def _downscale_cache(world_dir: str, query: Query, suffix: str) -> Path:
         raise OSError("The tile cache must be inside the saved world.")
     cache_dir.mkdir(exist_ok=True)
     from world.downscale import SCHEMA_VERSION
-    return cache_dir / (f"hd-{map_tiles.revision(world_dir)}-v{SCHEMA_VERSION}-"
+    return cache_dir / (f"hd-{map_tiles.window_revision(world_dir)}-v{SCHEMA_VERSION}-"
                         f"{token}_{scale}x{suffix}")
 
 
@@ -529,7 +529,7 @@ def _flat_plate(world_id: str, world_dir: str, query: Query,
 
     from world.continent_catalog import Choices
     from world.downscale import MAP_STYLES
-    from world.map_tiles import revision as map_revision
+    from world.map_tiles import window_revision as map_revision
     from world.sharpen_views import SETTLEMENT, VIEWS as LAND_VIEWS
     from world.sharpen_window import (built_cover, built_geography, built_plate, has_view,
                                       subject_token)

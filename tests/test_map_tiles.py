@@ -1027,8 +1027,6 @@ def test_ripple_lines_run_beside_the_drawn_coast_at_deep_zoom(drawn_world):
 
 def test_native_ground_loads_without_courses_and_promotes_for_other_views(world, monkeypatch):
     from world import upsample
-    from world.kept_answers import arrays_held
-
     (world / "presentation.json").write_text('{"rivers": false}')
     real_load = upsample.saved_river_reaches
     reads = []
@@ -1045,15 +1043,15 @@ def test_native_ground_loads_without_courses_and_promotes_for_other_views(world,
     source = map_tiles._SOURCES[(str(world.resolve()), stamp)]
     assert source.river_courses_ready is False
     assert reads == []
-    assert arrays_held(str(world), map_tiles.GROUND_PARTS, parts=map_tiles.SOURCE_PARTS_VERSION)
-    assert not arrays_held(str(world), map_tiles.SOURCE_PARTS, parts=map_tiles.SOURCE_PARTS_VERSION)
+    assert map_tiles.source_parts_held(str(world), rivers=False)
+    assert not map_tiles.source_parts_held(str(world))
     before = path.read_bytes(), json.loads(path.with_suffix(".json").read_bytes())
 
     map_tiles.render_tile(str(world), "biomes", 1, 1, 0, rivers=True)
     assert map_tiles._SOURCES[(str(world.resolve()), stamp)] is source
     assert source.river_courses_ready is True
     assert reads == [True]
-    assert arrays_held(str(world), map_tiles.SOURCE_PARTS, parts=map_tiles.SOURCE_PARTS_VERSION)
+    assert map_tiles.source_parts_held(str(world))
     assert map_tiles._draw(source, "relief", bounds, options) == before
 
 

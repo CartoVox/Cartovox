@@ -90,3 +90,33 @@ def test_symlinked_input_identity_tracks_retargeting_and_damage(tmp_path, name):
         assert source_record(alias, name)['unreadable']
     (second / name).unlink()
     assert source_record(alias, name)['missing']
+
+
+def test_what_a_build_writes_late_moves_only_the_drawings_that_read_it(tmp_path):
+    """Lore, arms, flags and city plans land minutes after a map is ready.
+    Counted in every drawing's revision, they redrew a new world's tiles and
+    pictures under its author."""
+    from world.freshness import SUMMARY_WRITTEN_LATE, input_stamp
+    from world.map_tiles import revision, window_revision
+    from world.render_cache import view_revision
+    from world.upsample import SCALED_VIEW_REGISTRY, unread_summary_parts
+    path = tmp_path / 'world_summary.json'
+    summary = {'names': {'world': 'Home'}, 'cradles': [{'lat': 12}]}
+    path.write_text(json.dumps(summary))
+    world = str(tmp_path)
+    readers = [view for view in SCALED_VIEW_REGISTRY if not unread_summary_parts(view)]
+    others = [view for view in SCALED_VIEW_REGISTRY if unread_summary_parts(view)]
+    assert readers and others
+
+    def marks():
+        return ([revision(world), *(view_revision(world, view) for view in others)],
+                [window_revision(world), input_stamp(world),
+                 *(view_revision(world, view) for view in readers)])
+
+    ground, whole = marks()
+    path.write_text(json.dumps({**summary, **{key: [1] for key in SUMMARY_WRITTEN_LATE}}))
+    later_ground, later_whole = marks()
+    assert later_ground == ground
+    assert all(a != b for a, b in zip(whole, later_whole, strict=True))
+    path.write_text(json.dumps({**summary, 'names': {'world': 'Away'}}))
+    assert all(a != b for a, b in zip(ground, marks()[0], strict=True))

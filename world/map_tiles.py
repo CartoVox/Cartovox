@@ -221,7 +221,7 @@ def revision(world_dir: str, view: str | None = None) -> str:
     """What a view's tiles are drawn from. A painted view reads its own
     files as well (provinces, lore, the author's realm colours): its
     dynamic map's records (world/render_cache.py ``view_records``)."""
-    from .freshness import input_stamp
+    from .freshness import SUMMARY_WRITTEN_LATE, input_stamp
     from .presentation import load_presentation
     from .render_cache import app_revision
     if view == "flat_relief":
@@ -234,7 +234,7 @@ def revision(world_dir: str, view: str | None = None) -> str:
         if load_presentation(world_dir)["map_style"] == "shaded_atlas":
             inputs += (("shaded_atlas", _atlas_version()),)
         return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:24]
-    records = input_stamp(world_dir, DEPENDENCIES)
+    records = input_stamp(world_dir, DEPENDENCIES, without=SUMMARY_WRITTEN_LATE)
     look = load_presentation(world_dir)
     inputs = (VERSION, app_revision(), records, _drawn_edits_stamp(world_dir),
               look["map_style"], look["shallows"], look["rivers"])
@@ -269,6 +269,14 @@ def revision(world_dir: str, view: str | None = None) -> str:
     from .render_cache import view_records
     return hashlib.sha256(json.dumps((base, view, view_records(world_dir, view)),
                                      default=str).encode()).hexdigest()[:24]
+
+
+def window_revision(world_dir: str) -> str:
+    """What a window simulated or sharpened again is drawn from: the map's
+    ground and the whole summary, its city plans included."""
+    from .freshness import source_record
+    inputs = (revision(world_dir), source_record(world_dir, "world_summary.json"))
+    return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:24]
 
 
 def _atlas_version() -> int:
@@ -498,7 +506,7 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True, *, pict
 
 
 #: Bump when what ``_drawn_parts`` makes, or how it is packed, changes.
-SOURCE_PARTS_VERSION = 2
+SOURCE_PARTS_VERSION = 3
 #: Their name among the world's kept answers.
 SOURCE_PARTS = "map-tile-source"
 GROUND_PARTS = "map-tile-ground"
@@ -509,7 +517,27 @@ def _kept_parts(world_dir: str, source, need_river_courses: bool = True) -> dict
     name = SOURCE_PARTS if need_river_courses else GROUND_PARTS
     return _unpack_drawn_parts(kept_arrays(
         world_dir, name, lambda: _pack_drawn_parts(_drawn_parts(world_dir, source, need_river_courses)),
-        parts=SOURCE_PARTS_VERSION))
+        **_parts_inputs(world_dir)))
+
+
+def _parts_inputs(world_dir: str) -> dict:
+    """What the drawn parts are kept by: the saved files they are read from,
+    by content, the author's drawn edits, and the summary without what a
+    build writes there late. Kept by every file of the world, the ones a
+    build made were stale as soon as its library was written, and the
+    world's second open made them again."""
+    from .freshness import SUMMARY_WRITTEN_LATE, source_record
+    return dict(parts=SOURCE_PARTS_VERSION,
+                inputs=tuple(name for name in DEPENDENCIES if name != "world_summary.json"),
+                also=lambda: (source_record(world_dir, "world_summary.json", SUMMARY_WRITTEN_LATE),
+                              _drawn_edits_stamp(world_dir)))
+
+
+def source_parts_held(world_dir: str, rivers: bool = True) -> bool:
+    """Whether the tile source's drawn parts are kept (:func:`keep_source`)."""
+    from .kept_answers import arrays_held
+    return arrays_held(world_dir, SOURCE_PARTS if rivers else GROUND_PARTS,
+                       **_parts_inputs(world_dir))
 
 
 def keep_source(world_dir: str) -> bool:
@@ -519,13 +547,12 @@ def keep_source(world_dir: str) -> bool:
     from .flat_library import is_flat_world
     if is_flat_world(world_dir):
         return False  # Sheet fields and reaches are already saved.
-    from .kept_answers import arrays_held
     from .render_studio import Source
     from .upsample import scaled_ice_thickness
     source = Source(world_dir)
     source.ice_thickness = scaled_ice_thickness(world_dir, 1)
     _kept_parts(world_dir, source)
-    return arrays_held(world_dir, SOURCE_PARTS, parts=SOURCE_PARTS_VERSION)
+    return source_parts_held(world_dir)
 
 
 def _drawn_parts(world_dir: str, source, need_river_courses: bool = True) -> dict:

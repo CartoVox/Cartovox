@@ -421,13 +421,23 @@ def read_input_arrays(world_dir: str, name: str, inputs: tuple[str, ...]) -> dic
     return _read_arrays(path, _key(files_stamp(world_dir, inputs=inputs), name, None))
 
 
+def _arrays_key(world_dir: str, name: str, parts: Any, roots: tuple,
+                inputs: tuple[str, ...] | None, also: Callable[[], Any] | None) -> str:
+    stamp = files_stamp(world_dir, roots, inputs=inputs)
+    if also is not None:
+        stamp = json.dumps([stamp, also()], sort_keys=True, default=str)
+    return _key(stamp, name, parts)
+
+
 def kept_arrays(world_dir: str, name: str, build: Callable[[], dict], *, parts: Any = None,
-                roots: Iterable[str] = (), inputs: tuple[str, ...] | None = None) -> dict:
+                roots: Iterable[str] = (), inputs: tuple[str, ...] | None = None,
+                also: Callable[[], Any] | None = None) -> dict:
     """``build()``'s named arrays, or the ones it gave for the same saved files.
 
     As ``kept``, for an answer that is arrays rather than JSON (a drawing's
     working fields): kept as an ``.npz`` beside the JSON answers, under
-    the same key, and read back with the same dtypes and values.
+    the same key, and read back with the same dtypes and values. ``also``
+    names an input that is part of a file, beside whole ``inputs``.
     """
     import numpy as np
     roots = tuple(str(root) for root in roots)
@@ -435,19 +445,19 @@ def kept_arrays(world_dir: str, name: str, build: Callable[[], dict], *, parts: 
     with _LOCK:
         building = _BUILDING.setdefault(path, threading.Lock())
     with building:
-        stamp = files_stamp(world_dir, roots, inputs=inputs)
-        key = _key(stamp, name, parts)
+        key = _arrays_key(world_dir, name, parts, roots, inputs, also)
         arrays = _read_arrays(path, key)
         if arrays is not None:
             return arrays
         arrays = {field: np.asarray(value) for field, value in build().items()}
-        if files_stamp(world_dir, roots, inputs=inputs) == stamp:
+        if _arrays_key(world_dir, name, parts, roots, inputs, also) == key:
             _write_arrays(path, key, arrays)
         return arrays
 
 
 def arrays_held(world_dir: str, name: str, *, parts: Any = None,
-                roots: Iterable[str] = (), inputs: tuple[str, ...] | None = None) -> bool:
+                roots: Iterable[str] = (), inputs: tuple[str, ...] | None = None,
+                also: Callable[[], Any] | None = None) -> bool:
     """Whether the bundle ``kept_arrays`` would read back now is kept.
 
     Only the bundle's key is read, not its arrays: asking used to decode
@@ -455,7 +465,7 @@ def arrays_held(world_dir: str, name: str, *, parts: Any = None,
     to say yes."""
     import numpy as np
     roots = tuple(str(root) for root in roots)
-    key = _key(files_stamp(world_dir, roots, inputs=inputs), name, parts)
+    key = _arrays_key(world_dir, name, parts, roots, inputs, also)
     try:
         with np.load(_arrays_path(world_dir, name, parts), allow_pickle=False) as data:
             return ARRAYS_KEY in data.files and str(data[ARRAYS_KEY]) == key
@@ -497,26 +507,13 @@ def map_catalog(world_id: str, world_dir: str, *, opening: bool = False) -> dict
     return kept(world_dir, "maps", build, parts=world_id)
 
 
-def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None) -> None:
-    """Keep the answers a world's first open waits for, once it is built.
-
-    Run on a thread beside the finished job: an open that asks meanwhile
-    waits for this answer rather than building it again.
-    """
-    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
-        return
-    # The World map's tile workers take the new world while the author reads
-    # the finished notice: its first zoom finds the source loaded and its
-    # opening view drawn (world/map_tile_pool.py). They make and keep the
-    # tiles' source as they load it, so it is not made here as well: that
-    # held the server's one interpreter while the author's first open
-    # waited for it, 10 s and more on four cores.
-    from .map_tile_pool import target
-    in_workers = target(world_dir)
+def _keep_settled(world_id: str, world_dir: str,
+                  log: Callable[[str], None] | None = None) -> None:
+    """Keep the catalogue and the tiles' source of a world written whole."""
+    from .map_tiles import keep_source
     # The job's last writes (its record, the Library's card and index) can
     # land while the catalogue is made, and an answer the files moved under
     # is not kept: it is made again, from warm readers, once they settle.
-    from .map_tiles import keep_source
     for attempt in range(WARM_ATTEMPTS):
         try:
             map_catalog(world_id, world_dir)
@@ -527,7 +524,7 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
         # The source the World map's tiles are drawn from, which a
         # session's first tile waited for (world/map_tiles.py).
         try:
-            tiles = in_workers or keep_source(world_dir)
+            tiles = keep_source(world_dir)
         except Exception as exc:  # noqa: BLE001
             if log:
                 log(f"[open] the map tiles' source was not kept ahead of the first open: {exc}")
@@ -537,8 +534,61 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
         if held(world_dir, "maps", parts=world_id) and tiles:
             break
         time.sleep(WARM_SETTLE_SECONDS)
-    # Again for a source the last writes moved, and for workers there was no
-    # room for a moment ago.
+
+
+def keep_catalogue_when_quiet(world_dir: str) -> threading.Thread:
+    """Keep the map catalogue of a world whose library has just been written,
+    on a thread, once the server is quiet: its next open reads it back.
+    Before, a new world's second open made it again, and a refined one's."""
+
+    def keep() -> None:
+        world_id = os.path.basename(os.path.realpath(world_dir))
+        for _attempt in range(WARM_ATTEMPTS):
+            # The job that wrote the library lets go of its memory just after.
+            if _idle_open(world_dir):
+                break
+            time.sleep(WARM_SETTLE_SECONDS)
+        else:
+            return
+        try:
+            map_catalog(world_id, world_dir)
+        except Exception as exc:  # noqa: BLE001 - the next open makes it itself
+            print(f"[open] the map catalogue was not kept for the next open: {exc}")
+
+    thread = threading.Thread(target=keep, name="cartovox-catalogue", daemon=True)
+    thread.start()
+    return thread
+
+
+def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None) -> None:
+    """Keep the answers a world's first open waits for, once it is built.
+
+    Run on a thread beside the finished job: an open that asks meanwhile
+    waits for this answer rather than building it again.
+    """
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return
+    from .map_tiles import keep_source
+    from .publication_work import writing
+    if writing(world_dir):
+        # The library's writer moves the world's files until it is done, so
+        # no catalogue made now is kept: up to four were, 3 s of one core
+        # each on a Quick world, beside the author's first look at the map.
+        # The server keeps one after it (keep_catalogue_when_quiet). What
+        # the tiles are drawn from is final.
+        try:
+            keep_source(world_dir)
+        except Exception as exc:  # noqa: BLE001 - the first tile makes it itself
+            if log:
+                log(f"[open] the map tiles' source was not kept ahead of the first open: {exc}")
+    else:
+        _keep_settled(world_id, world_dir, log)
+    if not os.path.isdir(world_dir):
+        return
+    # The World map's tile workers take the new world while the author reads
+    # the finished notice: its first zoom finds the source loaded and its
+    # opening view drawn (world/map_tile_pool.py).
+    from .map_tile_pool import target
     target(world_dir)
     # The first Gazetteer index needs named surface and underground places.
     # Both have fingerprinted on-disk answers. Keep them in the existing
@@ -653,13 +703,12 @@ def keep_tile_source_when_quiet(world_dir: str,
     """
     if not _idle_open(world_dir):
         return
-    from .map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION, keep_source, warm_source
+    from .map_tiles import keep_source, source_parts_held, warm_source
     try:
         if load and os.path.isdir(world_dir):
             from .map_tile_pool import PRIMED_LEVELS
             warm_source(world_dir, PRIMED_LEVELS)
-        elif os.path.isdir(world_dir) and not arrays_held(
-                world_dir, SOURCE_PARTS, parts=SOURCE_PARTS_VERSION):
+        elif os.path.isdir(world_dir) and not source_parts_held(world_dir):
             keep_source(world_dir)
     except Exception as exc:  # noqa: BLE001 - the first tile makes them itself
         if log:

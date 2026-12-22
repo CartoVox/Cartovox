@@ -7,8 +7,6 @@ import os
 import threading
 import time
 
-import pytest
-
 from world import kept_answers
 from world.manifest import json_safe
 
@@ -303,8 +301,8 @@ def _fresh_process(monkeypatch):
 
 
 def _tile_parts(world, build):
-    from world.map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION
-    return kept_answers.kept_arrays(str(world), SOURCE_PARTS, build, parts=SOURCE_PARTS_VERSION)
+    from world.map_tiles import SOURCE_PARTS, _parts_inputs
+    return kept_answers.kept_arrays(str(world), SOURCE_PARTS, build, **_parts_inputs(str(world)))
 
 
 def test_a_copied_or_touched_world_keeps_its_tile_parts(tmp_path, monkeypatch):
@@ -312,7 +310,7 @@ def test_a_copied_or_touched_world_keeps_its_tile_parts(tmp_path, monkeypatch):
     (new inodes and change times) or a touched file; the key is the bytes."""
     import shutil
     import numpy as np
-    from world.map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION
+    from world.map_tiles import source_parts_held
     world = _world(tmp_path)
     (world / "world_data.npz").write_bytes(b"fields" * 1000)
     build, calls = _counting({"courses": np.arange(4)})
@@ -329,13 +327,15 @@ def test_a_copied_or_touched_world_keeps_its_tile_parts(tmp_path, monkeypatch):
     _fresh_process(monkeypatch)
     _tile_parts(copy, build)
     assert len(calls) == 1
-    # The copy's files were read once; a new session reads none of them.
+    # The map catalogue of the copy's first open reads its files once and
+    # keeps their digests; a new session reads none of them.
+    kept_answers.files_stamp(str(copy))
     read = []
     real = kept_answers._content_digest
     monkeypatch.setattr(kept_answers, "_content_digest",
                         lambda path, stamp: read.append(path) or real(path, stamp))
     _fresh_process(monkeypatch)
-    assert kept_answers.arrays_held(str(copy), SOURCE_PARTS, parts=SOURCE_PARTS_VERSION)
+    assert source_parts_held(str(copy))
     assert read == []
 
 
@@ -360,8 +360,11 @@ def test_an_edit_to_the_saved_fields_still_makes_the_tile_parts_again(tmp_path, 
     _fresh_process(monkeypatch)
     _tile_parts(world, build)
     assert len(calls) == 3
-    # A removed file is a change too.
+    # A sheet is not what tiles are drawn from; a new river graph is.
     (world / "plates" / "00-world.webp").unlink()
+    _tile_parts(world, build)
+    assert len(calls) == 3
+    (world / "hydrology_graph.json").write_text("{}")
     _tile_parts(world, build)
     assert len(calls) == 4
 
@@ -443,17 +446,54 @@ def test_a_continents_drawn_tiles_do_not_move_the_worlds_answers(tmp_path):
     assert len(calls) == 2
 
 
-@pytest.mark.parametrize("workers", (True, False))
-def test_a_builds_warm_up_leaves_the_tiles_source_to_the_map_workers(tmp_path, monkeypatch, workers):
-    """Made in the server as well, it held the interpreter the first open waits for."""
-    from world import map_tile_pool, map_tiles
+def test_a_library_written_after_the_map_keeps_the_tile_parts(tmp_path, monkeypatch):
+    """A new world's lore, arms, flags and city plans land in its summary, and
+    its library beside it, minutes after its map is ready: the tile source its
+    build kept stays good, and a changed name or terrain edit still moves it."""
+    import json
+    import numpy as np
+    from world.map_tiles import source_parts_held
+    world = _world(tmp_path)
+    (world / "world_data.npz").write_bytes(b"fields" * 1000)
+    summary = world / "world_summary.json"
+    summary.write_text(json.dumps({"names": {"world": "A"}}))
+    build, calls = _counting({"courses": np.arange(4)})
+    _tile_parts(world, build)
+    summary.write_text(json.dumps({"names": {"world": "A"}, "lore": {"x": 1}, "arms": [1],
+                                   "lore_presentation": {}, "flags": {}, "city_plans": [2]}))
+    (world / "atlas.pdf").write_bytes(b"library")
+    _fresh_process(monkeypatch)
+    assert source_parts_held(str(world))
+    _tile_parts(world, build)
+    assert len(calls) == 1
+    summary.write_text(json.dumps({"names": {"world": "B"}}))
+    assert not source_parts_held(str(world))
+
+
+def test_the_catalogue_waits_for_the_library(tmp_path, monkeypatch):
+    """A catalogue made while the library is written is stale when it is done."""
+    from world import map_tile_pool, map_tiles, publication_work
     world = _world(tmp_path)
     (world / "world_data.npz").write_bytes(b"fields")
-    kept, order = [], []
-    monkeypatch.setattr(kept_answers, "map_catalog", lambda *_: order.append("catalogue"))
-    monkeypatch.setattr(kept_answers, "held", lambda *_, **__: True)
-    monkeypatch.setattr(map_tiles, "keep_source", lambda _: kept.append(1) or True)
-    monkeypatch.setattr(map_tile_pool, "target", lambda _: order.append("workers") or workers)
+    made = []
+    monkeypatch.setattr(kept_answers, "map_catalog", lambda *a, **k: made.append("maps"))
+    monkeypatch.setattr(kept_answers, "held", lambda *a, **k: True)
+    monkeypatch.setattr(map_tiles, "keep_source", lambda *a: made.append("source") or True)
+    monkeypatch.setattr(map_tile_pool, "target", lambda *a: False)
+    monkeypatch.setattr(publication_work, "writing", lambda *a: True)
     kept_answers.warm("w1", str(world))
-    assert order == ["workers", "catalogue", "workers"]
-    assert len(kept) == (0 if workers else 1)
+    assert made == ["source"]
+    monkeypatch.setattr(publication_work, "writing", lambda *a: False)
+    kept_answers.warm("w1", str(world))
+    assert made == ["source", "maps", "source"]
+
+    # The server makes it once, when it is quiet; not for one that is busy.
+    made.clear()
+    monkeypatch.setattr(kept_answers, "WARM_SETTLE_SECONDS", 0)
+    quiet = iter([False, True])
+    monkeypatch.setattr(kept_answers, "_idle_open", lambda *a, **k: next(quiet))
+    kept_answers.keep_catalogue_when_quiet(str(world)).join(10)
+    assert made == ["maps"]
+    monkeypatch.setattr(kept_answers, "_idle_open", lambda *a, **k: False)
+    kept_answers.keep_catalogue_when_quiet(str(world)).join(10)
+    assert made == ["maps"]

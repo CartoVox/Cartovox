@@ -1554,6 +1554,18 @@ def scaled_view_required_files(view_id: str) -> frozenset[str]:
     return frozenset(spec.get("required_files") or ()) if spec else frozenset()
 
 
+def unread_summary_parts(view_id: str) -> frozenset[str]:
+    """The parts of the world summary a build writes after its map is ready
+    that this view does not draw. A view that draws the author's or the
+    library's words names the summary, or the lore an older world keeps only
+    there, in its own spec, and counts it whole."""
+    from .freshness import SUMMARY_WRITTEN_LATE
+    spec = SCALED_VIEW_REGISTRY.get(str(view_id or "")) or {}
+    named = (*(spec.get("required_files") or ()), *(spec.get("cache_dependencies") or ()))
+    return (frozenset() if {"world_summary.json", "world_lore.json"} & set(named)
+            else SUMMARY_WRITTEN_LATE)
+
+
 def validate_scale(scale) -> int:
     """Return a canonical dashboard scale or reject an invalid value.
 
@@ -1640,7 +1652,8 @@ def _scaled_dependency_records(world_dir: str,
                             for key in ("map_style", "shallows", "rivers", "planet_palette")
                             if key in appearance}})
             continue
-        records.append(source_record(world_dir, filename))
+        records.append(source_record(
+            world_dir, filename, unread_summary_parts(source_key)))
     return records
 
 

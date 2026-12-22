@@ -382,8 +382,9 @@ def view_preparation_files(view_id: str) -> tuple[str, ...]:
 
 def view_records(world_dir: str, view_id: str) -> list:
     from .freshness import source_record
-    from .upsample import SCALED_VIEW_REGISTRY
-    rows = [source_record(world_dir, name) for name in view_files(view_id)]
+    from .upsample import SCALED_VIEW_REGISTRY, unread_summary_parts
+    without = unread_summary_parts(view_id)
+    rows = [source_record(world_dir, name, without) for name in view_files(view_id)]
     if view_id == "natural_colour":
         from .home_fate import FILE, stamp
         if stamp(world_dir) is not None:
