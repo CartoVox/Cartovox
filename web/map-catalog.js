@@ -1793,11 +1793,11 @@
           setMapFiltering(image, false);
           let reason = t('The map file could not be reached. Restart CartoVox if needed, then select this layer again.');
           if (elements.activeMapViewDescription) elements.activeMapViewDescription.textContent = reason;
-          if ((view.dynamic || view.render_state === 'deferred') && request) {
+          if (request) {
             try {
               const response = await request(shownUrl);
               if (!response.ok) {
-                const result = JSON.parse(await response.text());
+                const result = await response.json();
                 if (typeof result.error === 'string') reason = result.error;
               }
             } catch (_error) { /* The connection failure message remains readable. */ }

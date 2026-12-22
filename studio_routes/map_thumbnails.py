@@ -24,7 +24,7 @@ import tempfile
 
 from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse, query_flag, query_value
 from studio_routes.world_read_common import Query
-from world.ui_text import Text, error_body
+from world.ui_text import Text, error_body, write_refusal
 from world.windows_safe import replace_file
 
 THUMB_DIR = ("previews", "maps")
@@ -113,7 +113,7 @@ def get_map_thumbnail(_world_id: str, world_dir: str, query: Query,
         except FileNotFoundError as exc:
             return JsonResponse(error_body(exc), 404)
         except (OSError, KeyError, ValueError) as exc:
-            return JsonResponse(error_body(Text("Preview could not be built: {error}", error=str(exc))), 409)
+            return JsonResponse(error_body(Text("Preview could not be built: {error}", error=write_refusal(exc) or str(exc))), 409)
         # The picture this one replaces is no longer anything's.
         for old in glob.glob(os.path.join(glob.escape(folder), f"{glob.escape(stem)}-*.jpg")):
             if old != target:
