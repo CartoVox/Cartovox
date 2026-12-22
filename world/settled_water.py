@@ -937,6 +937,7 @@ def _settle(hydrology, paved, *, footprint=None):
         g, ground, water_land, sealed=paved,
         channel_inclusion=None if inclusion is None else np.asarray(inclusion, dtype=bool) & water_land,
         channel_receivers=getattr(hydrology, "observed_downstream", None),
+        line_downstream=getattr(hydrology, "line_downstream", None),
         distributaries=getattr(hydrology, "delta_routing", None),
         swing_seed=int(getattr(cfg, "seed", 0)))
     sources = (hydrology if not (flooded.any() or raised.any())

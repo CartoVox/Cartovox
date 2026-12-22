@@ -283,13 +283,6 @@ def test_a_drawn_lake_is_cut_to_its_extent_and_overflows_down_the_river():
     assert row["outlet"]["lon"] < -180 + 53 * 3.75  # west of the lake
 
 
-def test_drains_to_follows_receivers_to_a_target():
-    downstream = np.array([1, 2, 3, -1, 3, -1])
-    targets = np.array([False, False, True, False, False, False])
-    assert river_guide.drains_to(downstream, targets).tolist() == [
-        True, True, True, False, False, False]
-
-
 def test_a_build_holds_the_guide_rivers_and_lake_and_only_mine_clears_the_rest(tmp_path):
     from dataclasses import replace
     from types import SimpleNamespace

@@ -87,6 +87,9 @@ MIN_LAKE_PIXELS = 3
 POND_RIVER_SHARE = .3
 #: This share of the open sea in the lakes' colour is a painted sea.
 SEA_IN_LAKE_BLUE = .02
+#: Lines whose rims, filled in, leave fewer than this share of their pieces
+#: were dots of ink to begin with.
+DOTTED_SHARE = .6
 PREVIEW_WIDTH = 960
 #: Watery hues (OpenCV's 0-180 scale): a river colour among these is
 #: preferred to a line-like colour of another hue.
@@ -1031,7 +1034,7 @@ def _polylines(lines: np.ndarray, *, minimum: int, spur: int) -> List[Dict[str, 
     height, width = lines.shape
     skeleton = _without_stairs(thin(lines))
     traced = _merge_at_junctions(_trace(skeleton, spur=spur))
-    tolerance = max(.75, min(height, width) * .001)
+    tolerance = max(.75, min(height, width) * .0008)
     rivers = []
     for line in traced:
         if len(line) < minimum:
@@ -1180,8 +1183,8 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
         # neighbours, not the pale rim of a lake that shares the blue.
         beside = np.ones((3, 3), np.uint8)
         off_lakes = ~(cv2.dilate(painted.astype(np.uint8), beside) > 0)
-        river |= (blends["river"] & away & off_lakes
-                  & (cv2.dilate(river.astype(np.uint8), beside) > 0))
+        rims = (blends["river"] & away & off_lakes
+                & (cv2.dilate(river.astype(np.uint8), beside) > 0))
         basin_lines |= blends["basin"] & away & ~river
     bridge = np.ones((3, 3), np.uint8)
 
@@ -1190,8 +1193,17 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
         count = int(mask.sum())
         return count > 0 and (cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, bridge) > 0).sum() < .3 * count
 
-    if hairline(river & land):
-        river = (cv2.morphologyEx(river.astype(np.uint8), cv2.MORPH_CLOSE, bridge) > 0) & ~painted
+    def pieces_of(mask: np.ndarray) -> int:
+        return cv2.connectedComponents((mask & land).astype(np.uint8), connectivity=8)[0] - 1
+
+    if land.any():
+        whole = river | rims
+        if hairline(whole & land):
+            whole = (cv2.morphologyEx(whole.astype(np.uint8), cv2.MORPH_CLOSE, bridge) > 0) & ~painted
+        # Lines that are whole already are left as they are: filled out, two
+        # rivers drawn a few pixels apart would be tied together by rungs.
+        if pieces_of(whole) < DOTTED_SHARE * pieces_of(river):
+            river = whole
     if hairline(basin_lines & land):
         basin_lines = (cv2.morphologyEx(basin_lines.astype(np.uint8), cv2.MORPH_CLOSE, bridge) > 0) & ~river
     # Drawn wider than any river, the river colour is a lake.
@@ -1397,9 +1409,6 @@ RIM_MARGIN_M = .5
 #: shore, never deeper than LAKE_MAX_DEPTH_M.
 LAKE_DEPTH_M = 12.0
 LAKE_MAX_DEPTH_M = 120.0
-#: A river end this many cells from another river, a lake or the coast is
-#: graded on into it.
-JOIN_CELLS = 2
 #: Drainage-basin outlines: the ground rises toward a basin's outline by up
 #: to this much, so the divides between rivers lie where they were drawn.
 BASIN_LIFT_M = 120.0
@@ -1432,38 +1441,6 @@ def _neighbours(cell: int, width: int, height: int):
         r = row + dy
         if 0 <= r < height:
             yield r * width + (column + dx) % width
-
-
-def _components(mask: np.ndarray, width: int, height: int) -> List[List[int]]:
-    seen = np.zeros(mask.size, bool)
-    out = []
-    for start in np.flatnonzero(mask):
-        if seen[start]:
-            continue
-        seen[start] = True
-        component = [int(start)]
-        for cell in component:
-            for other in _neighbours(cell, width, height):
-                if mask[other] and not seen[other]:
-                    seen[other] = True
-                    component.append(other)
-        out.append(component)
-    return out
-
-
-def _segment(a: int, b: int, width: int) -> List[int]:
-    """Cells on the straight way from ``a`` to ``b``, the short way round."""
-    (ra, ca), (rb, cb) = divmod(a, width), divmod(b, width)
-    if cb - ca > width / 2:
-        cb -= width
-    elif ca - cb > width / 2:
-        cb += width
-    steps = max(abs(rb - ra), abs(cb - ca))
-    cells = []
-    for index in range(1, steps):
-        t = index / steps
-        cells.append(int(round(ra + (rb - ra) * t)) * width + int(round(ca + (cb - ca) * t)) % width)
-    return cells
 
 
 def lake_mask(guide: Optional[Mapping[str, Any]], width: int, height: int) -> np.ndarray:
@@ -1499,27 +1476,67 @@ def line_mask(lines: Sequence[Mapping[str, Any]], width: int, height: int) -> np
     return mask.reshape(height, width)
 
 
+#: Where the heights are the author's own, a river may be cut through a sill
+#: up to this far below the lowest ground beside it. A cell's height is one
+#: sample of ground a river was drawn finely across, so small sills are the
+#: grid's; past this a cut is a canyon nobody drew, and the river ends short.
+CLIMB_M = 300.0
+
+
+def author_heights(report: Optional[Mapping[str, Any]]) -> bool:
+    """Whether an import's land heights are the author's (a heightmap), not
+    relief borrowed from the generated world into their coastline."""
+    mapping = (report or {}).get("mapping") or {}
+    source = ((mapping.get("height_sources") or {}).get("land") or {}).get("source")
+    return (str(mapping.get("applied_image_mode") or "") == "heightfield"
+            and "borrowed_relief_drainage" not in mapping and source != "generated")
+
+
+def author_network(grid, elevation: np.ndarray, land: np.ndarray,
+                   lines: Sequence[Mapping[str, Any]], guide: Optional[Mapping[str, Any]] = None,
+                   *, heights_win: bool = False):
+    """Which way every author river runs on this ground, and the cells of
+    the lakes (world/author_drainage.py). Decided once, on the ground as it
+    was imported; every later stage follows it."""
+    from .author_drainage import drain, lake_numbers
+    from .river_inclusion import line_cells
+    width, height = grid.w, grid.h
+    land = np.asarray(land, bool)
+    ground = np.asarray(elevation, float)
+    numbers, lakes = lake_numbers((guide or {}).get("lakes") or [], land.ravel(), width)
+    if heights_win:
+        # The river's own bed is the lowest ground within a cell of its line.
+        from .river_inclusion import _lowest_beside
+        ground = _lowest_beside(np.where(land, ground, np.inf))
+    paths = [line_cells(operation, width, height) for operation in lines]
+    network = drain(ground.ravel(), land.ravel(), paths, numbers, width,
+                    climb_m=CLIMB_M if heights_win else np.inf)
+    network.lakes = lakes
+    network.heights_win = heights_win
+    return network
+
+
 def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
                  lines: Sequence[Mapping[str, Any]], guide: Optional[Mapping[str, Any]] = None,
                  *, basins: bool = True, lake_depth_m: float = 60.0,
-                 levels: Optional[Mapping[int, float]] = None
+                 levels: Optional[Mapping[int, float]] = None, network=None
                  ) -> Tuple[np.ndarray, Dict[str, Any]]:
     """The ground graded so the author's rivers and lakes hold their water.
 
     ``lines`` are the import's river lines (:func:`author_lines`); ``guide``
-    the river guide's placed lakes and basins (:func:`guide_from_recipe`).
-    Each connected network of rivers and lakes drains toward the coast it
-    reaches -- by a river end there if one is, else the lowest cell beside
-    the sea -- else toward a lake it holds, else toward its own lowest end.
-    A river end within JOIN_CELLS of another network or the sea is graded
-    on into it. Every cell is cut to STEP_M below the cells upstream of it
-    (never below FLOOR_M on land), and the land beside the rivers is held
-    under a valley side (:func:`_valleys`). Each lake is then cut to a basin
-    at its drawn extent: its level is where the river leaves it (or its
-    lowest rim), its rim is held above that -- the one place anything is
-    raised, by RIM_MARGIN_M, where the rim would otherwise leak -- and its
-    floor deepens away from the shore to ``lake_depth_m`` in the middle, so
-    it counts as a lake. With ``basins`` the ground of each drawn basin that
+    the river guide's placed lakes and basins (:func:`guide_from_recipe`);
+    ``network`` which way they run (:func:`author_network`, found here when
+    not given). Every river cell is cut to STEP_M below the cells upstream
+    of it (never below FLOOR_M on land). On relief the world made itself the
+    land beside the rivers is held under a valley side (:func:`_valleys`),
+    so a generated range the river was drawn across opens into a valley; on
+    the author's own heights nothing beside a river is touched, and a river
+    is not cut through ground CLIMB_M above it.
+
+    Each lake is a basin at its drawn extent. Its level is where the river
+    leaves it, or its lowest rim; its rim is held above that, and its floor
+    deepens away from the shore to ``lake_depth_m`` in the middle, so it
+    counts as a lake. With ``basins`` the ground of each drawn basin that
     holds a river rises toward its outline, so the divides lie there.
     ``levels`` (a lake's ``key`` to its ``level_m``, from an earlier pass)
     holds each lake at that level: its outlet and rim are put back where
@@ -1531,175 +1548,139 @@ def shape_ground(grid, elevation: np.ndarray, land: np.ndarray,
     z = z0.ravel().copy()
     original = z0.ravel()
     land_flat = np.asarray(land, bool).ravel()
-    river = line_mask(lines, width, height).ravel() & land_flat
-    lakes = lake_mask(guide, width, height).ravel() & land_flat
-    sea = ~land_flat
-    from .river_inclusion import _beside
-    near_sea = _beside(sea, width, height) & land_flat
-    # A lake keeps a shore between it and the sea.
-    lakes &= ~near_sea
-    network = river | lakes
-    report: Dict[str, Any] = {"line_cells": int(river.sum()), "lake_cells": int(lakes.sum()),
-                              "networks": 0, "to_sea": 0, "to_lake": 0, "inland": 0,
-                              "joined_ends": 0, "lakes": []}
-    if not network.any():
+    if network is None:
+        network = author_network(grid, z0, land, lines, guide)
+    down, number = network.down, network.lake
+    river = (down != -2) & (number == 0)
+    heights_win = bool(getattr(network, "heights_win", False))
+    report: Dict[str, Any] = {"line_cells": int(river.sum()), "lake_cells": int((number > 0).sum()),
+                              "networks": network.to_sea + network.to_lake + network.inland,
+                              "to_sea": network.to_sea, "to_lake": network.to_lake,
+                              "inland": network.inland, "joined_ends": network.joined_ends,
+                              "heights_win": heights_win,
+                              "ended_short": len(network.parted), "lakes": []}
+    if not network.order:
         return z0.copy(), report
-    # Ends stopping just short of another network or the coast join it.
-    pieces = _components(network, width, height)
-    owner = np.full(z.size, -1, np.int64)
-    for index, piece in enumerate(pieces):
-        owner[piece] = index
-    joins = np.zeros(z.size, bool)
-    for index, piece in enumerate(pieces):
-        if near_sea[piece].any():
-            continue
-        for cell in piece:
-            if lakes[cell] or sum(1 for other in _neighbours(cell, width, height) if network[other]) > 1:
-                continue
-            row, column = divmod(cell, width)
-            best = None
-            for dy in range(-JOIN_CELLS - 1, JOIN_CELLS + 2):
-                for dx in range(-JOIN_CELLS - 1, JOIN_CELLS + 2):
-                    r = row + dy
-                    if not (0 <= r < height) or max(abs(dy), abs(dx)) > JOIN_CELLS + 1:
-                        continue
-                    other = r * width + (column + dx) % width
-                    if (network[other] and owner[other] != index) or sea[other]:
-                        apart = max(abs(dy), abs(dx))
-                        if best is None or apart < best[0]:
-                            best = (apart, other)
-            if best is None:
-                continue
-            path = [c for c in _segment(cell, best[1], width) if land_flat[c]]
-            joins[path] = True
-            report["joined_ends"] += 1
-    network |= joins & land_flat
-    order_rank = -np.arange(z.size)
-    graded = []
-    for piece in _components(network, width, height):
-        report["networks"] += 1
-        members = set(piece)
-        degree = {cell: sum(1 for other in _neighbours(cell, width, height) if other in members)
-                  for cell in piece}
-        ends = [cell for cell in piece if degree[cell] <= 1 and not lakes[cell]]
-        coastal = [cell for cell in piece if near_sea[cell]]
-        if coastal:
-            end_set = set(ends)
-            pool = [cell for cell in coastal if cell in end_set] or coastal
-            outlet = min(pool, key=lambda cell: (original[cell], order_rank[cell]))
-            report["to_sea"] += 1
-        elif lakes[piece].any():
-            outlet = min((cell for cell in piece if lakes[cell]), key=lambda cell: original[cell])
-            report["to_lake"] += 1
-        else:
-            outlet = min(ends or piece, key=lambda cell: (original[cell], order_rank[cell]))
-            report["inland"] += 1
-        distance = {outlet: 0}
-        queue = deque([outlet])
-        order = []
-        while queue:
-            cell = queue.popleft()
-            order.append(cell)
-            for other in _neighbours(cell, width, height):
-                if other in members and other not in distance:
-                    distance[other] = distance[cell] + 1
-                    queue.append(other)
-        parent = {}
-        for cell in order[1:]:
-            closer = [other for other in _neighbours(cell, width, height)
-                      if distance.get(other, -1) == distance[cell] - 1]
-            parent[cell] = min(closer, key=lambda other: (original[other], other))
-        floor = {cell: FLOOR_M + FLOOR_RISE_M * distance[cell] for cell in order}
-        # From the heads down: every cell below the cells above it.
-        lowest_above: Dict[int, float] = {}
-        for cell in reversed(order):
-            want = original[cell]
+    distance: Dict[int, int] = {}
+    members: Dict[int, List[int]] = {}
+    for cell in network.order:
+        below = int(down[cell])
+        distance[cell] = distance[below] + 1 if below >= 0 else 0
+        if number[cell]:
+            members.setdefault(int(number[cell]), []).append(cell)
+
+    def floor(cell: int) -> float:
+        return FLOOR_M + FLOOR_RISE_M * distance[cell]
+
+    # A lake's outlet is the cell its first-reached cell drains to; its rim
+    # the land round it that no river runs over.
+    rims: Dict[int, List[int]] = {}
+    exits: Dict[int, int] = {}
+    for lake, cells in members.items():
+        exits[lake] = int(down[cells[0]])
+        rims[lake] = sorted({other for cell in cells for other in _neighbours(cell, width, height)
+                             if number[other] != lake and land_flat[other] and down[other] == -2})
+    level: Dict[int, float] = {}
+    lowest_above: Dict[int, float] = {}
+    into_lake: Dict[int, float] = {}
+    sill: Dict[int, float] = {}
+    # From the heads down: every cell below the cells above it.
+    for cell in reversed(network.order):
+        lake = int(number[cell])
+        below = int(down[cell])
+        if not lake:
+            want = sill[cell] if cell in sill else original[cell]
             if cell in lowest_above:
                 want = min(want, lowest_above[cell] - STEP_M)
-            if land_flat[cell] and original[cell] > 0:
-                want = max(want, floor[cell])
+            if original[cell] > 0:
+                want = max(want, floor(cell))
             z[cell] = want
-            if cell in parent:
-                below = parent[cell]
-                lowest_above[below] = min(lowest_above.get(below, np.inf), z[cell])
-        graded.append((order, parent, distance, floor, members))
-    # The valleys: no ground beside an author river stands higher than the
-    # river's own level plus a valley side rising VALLEY_SLOPE_M_PER_KM, so a
-    # generated range the river was drawn across opens into a valley rather
-    # than a slot, and the land round each river drains to it.
-    z = _valleys(grid, z.reshape(height, width), land_flat.reshape(height, width),
-                 network.reshape(height, width) & ~lakes.reshape(height, width)).ravel()
-    for order, parent, distance, floor, members in graded:
-        # Each lake: a basin at its drawn extent, overflowing where the
-        # river leaves it.
-        lake_cells = [cell for cell in order if lakes[cell]]
-        for lake in _components(np.isin(np.arange(z.size), lake_cells), width, height):
-            lake_set = set(lake)
-            first = min(lake, key=lambda cell: distance[cell])
-            exit_cell = parent.get(first)
-            rim = {other for cell in lake for other in _neighbours(cell, width, height)
-                   if other not in lake_set and land_flat[other]}
-            ground_rim = [cell for cell in rim if cell not in members]
-            rim_low = min((z[cell] for cell in ground_rim), default=np.inf)
-            held = (levels or {}).get(int(min(lake)))
-            if exit_cell is not None:
-                level = min(z[exit_cell], rim_low - RIM_MARGIN_M)
-                level = max(level, floor[exit_cell])
-                if held is not None:
-                    # The level it was given before the erosion passes: its
-                    # outlet is a sill, and the notch they cut is filled.
-                    level = float(held)
-                z[exit_cell] = level
-                # On down from the exit, still falling.
-                cell, previous = parent.get(exit_cell), exit_cell
-                while cell is not None:
-                    z[cell] = min(z[cell], z[previous] - STEP_M)
-                    if land_flat[cell] and original[cell] > 0:
-                        z[cell] = max(z[cell], floor[cell])
-                    previous, cell = cell, parent.get(cell)
+            if below >= 0:
+                if number[below]:
+                    into = int(number[below])
+                    into_lake[into] = min(into_lake.get(into, np.inf), want)
+                else:
+                    lowest_above[below] = min(lowest_above.get(below, np.inf), want)
+            continue
+        if cell != members[lake][0]:
+            continue
+        # The whole lake is upstream of its first cell: its level, now.
+        rim = min((original[other] for other in rims[lake]), default=np.inf) - RIM_MARGIN_M
+        out = exits[lake]
+        held = (levels or {}).get(int(min(members[lake])))
+        if held is not None:
+            head = float(held)
+        else:
+            head = min(min(original[other] for other in members[lake]), rim,
+                       into_lake.get(lake, np.inf) - STEP_M)
+            if out >= 0 and original[out] < head:
+                # The ground falls away at the outlet: the lake is let down
+                # to it on relief the world made, and meets it half way on
+                # the author's.
+                head = min(rim, (head + original[out]) / 2 if heights_win else original[out])
+            head = max(head, FLOOR_M)
+        level[lake] = head
+        if out >= 0:
+            sill[out] = min(sill.get(out, np.inf), head)
+    if not heights_win:
+        z = _valleys(grid, z.reshape(height, width), land_flat.reshape(height, width),
+                     river.reshape(height, width)).ravel()
+    for lake, cells in members.items():
+        out, head = exits[lake], level[lake]
+        if out >= 0 and z[out] < head:
+            # Another river enters the outlet below the lake: down to it.
+            if levels is None:
+                head = z[out]
             else:
-                level = rim_low if np.isfinite(rim_low) else max(z[cell] for cell in lake)
-                if held is not None:
-                    level = float(held)
-            dammed = [cell for cell in ground_rim if z[cell] < level + RIM_MARGIN_M]
-            for cell in dammed:
-                z[cell] = level + RIM_MARGIN_M
-            # Deeper away from the shore.
-            depth = {}
-            shore = [cell for cell in lake
-                     if any(other not in lake_set for other in _neighbours(cell, width, height))]
-            ring = deque(shore)
-            for cell in shore:
-                depth[cell] = 1
-            while ring:
-                cell = ring.popleft()
-                for other in _neighbours(cell, width, height):
-                    if other in lake_set and other not in depth:
-                        depth[other] = depth[cell] + 1
-                        ring.append(other)
-            # Deep enough in the middle to count as a lake, not a pond
-            # (``lake_min_depth_m``), half that at the shore.
-            deepest = max(depth.values(), default=1)
-            for cell in lake:
-                ring_in = depth.get(cell, 1)
-                down = max(lake_depth_m * (.5 + .5 * ring_in / deepest), LAKE_DEPTH_M * ring_in)
-                z[cell] = min(z[cell], level - min(max(LAKE_MAX_DEPTH_M, lake_depth_m), down))
-            row, column = divmod(int(first), width)
-            report["lakes"].append({
-                "key": int(min(lake)), "cells": len(lake), "level_m": round(float(level), 1),
-                "outlet": None if exit_cell is None else {
-                    "lon": round(float(grid.lon2d_deg.ravel()[exit_cell]), 3),
-                    "lat": round(float(grid.lat2d_deg.ravel()[exit_cell]), 3)},
-                "rim_cells_raised": len(dammed)})
+                z[out] = head
+        dammed = [other for other in rims[lake] if z[other] < head + RIM_MARGIN_M]
+        for other in dammed:
+            z[other] = head + RIM_MARGIN_M
+        # Deeper away from the shore.
+        depth = {}
+        ring = deque(cell for cell in cells
+                     if any(number[other] != lake for other in _neighbours(cell, width, height)))
+        for cell in ring:
+            depth[cell] = 1
+        while ring:
+            cell = ring.popleft()
+            for other in _neighbours(cell, width, height):
+                if number[other] == lake and other not in depth:
+                    depth[other] = depth[cell] + 1
+                    ring.append(other)
+        # Deep enough in the middle to count as a lake, not a pond
+        # (``lake_min_depth_m``), half that at the shore.
+        deepest = max(depth.values(), default=1)
+        for cell in cells:
+            ring_in = depth.get(cell, 1)
+            to_floor = max(lake_depth_m * (.5 + .5 * ring_in / deepest), LAKE_DEPTH_M * ring_in)
+            z[cell] = min(original[cell], head - min(max(LAKE_MAX_DEPTH_M, lake_depth_m), to_floor))
+        pit = min(cells, key=lambda cell: (z[cell], cell))
+        report["lakes"].append({
+            "key": int(min(cells)), "cells": len(cells), "level_m": round(float(head), 2),
+            "lon": round(float(grid.lon2d_deg.ravel()[pit]), 4),
+            "lat": round(float(grid.lat2d_deg.ravel()[pit]), 4),
+            "outlet": None if out < 0 else {
+                "lon": round(float(grid.lon2d_deg.ravel()[out]), 3),
+                "lat": round(float(grid.lat2d_deg.ravel()[out]), 3)},
+            "rim_cells_raised": len(dammed)})
+    if levels is not None:
+        # The passes may have worn a river's bed below the lake it feeds.
+        surface = {lake: z[exits[lake]] if exits[lake] >= 0 else level[lake] for lake in members}
+        for cell in network.order:
+            below = int(down[cell])
+            if below >= 0 and not number[cell]:
+                base = surface[int(number[below])] if number[below] else z[below]
+                z[cell] = max(z[cell], base + STEP_M / 10)
     if basins and guide and guide.get("basins"):
         z, report["basins"] = _basin_divides(grid, z.reshape(height, width),
                                              land_flat.reshape(height, width),
-                                             network.reshape(height, width), guide)
+                                             (down != -2).reshape(height, width), guide)
         z = z.ravel()
     cut = np.maximum(original - z, 0.0)
     raised = np.maximum(z - original, 0.0)
     report.update(cells_changed=int(np.count_nonzero(z != original)),
-                  max_cut_m=round(float(cut.max()), 1),
+                  max_cut_m=round(float(cut[number == 0].max()), 1),
                   mean_cut_on_lines_m=round(float(cut[river].mean()), 1) if river.any() else 0.0,
                   max_raised_m=round(float(raised.max()), 1))
     return z.reshape(z0.shape), report
@@ -1759,58 +1740,37 @@ def _basin_divides(grid, z: np.ndarray, land: np.ndarray, network: np.ndarray,
     return out, {"basins": int(ids.max()), "cells_lifted": lifted, "lift_max_m": BASIN_LIFT_M}
 
 
-def drains_to(downstream: np.ndarray, targets: np.ndarray) -> np.ndarray:
-    """Cells whose water, followed down ``downstream`` (flat receivers, -1
-    at an end), reaches a ``targets`` cell."""
-    down = np.asarray(downstream, dtype=np.int64).ravel()
-    reach = np.asarray(targets, bool).ravel().copy()
-    pointer = down.copy()
-    for _ in range(40):
-        valid = pointer >= 0
-        if not valid.any():
-            break
-        reach[valid] |= reach[pointer[valid]]
-        nxt = np.full(pointer.size, -1, np.int64)
-        nxt[valid] = pointer[pointer[valid]]
-        pointer = nxt
-    return reach.reshape(np.shape(targets))
-
-
-def only_mine(hydrology, lines: Sequence[Mapping[str, Any]],
-              guide: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
-    """"Only my rivers": no generated channel where the water reaches the
-    author's rivers or lakes (or lies in a drawn basin that holds one), then
-    the channels traced again. Returns what was removed."""
-    g = hydrology.g
+def only_mine(hydrology, mine: np.ndarray, covered: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """"Only my rivers": no generated channel anywhere on the author's map,
+    then the channels traced again. ``mine`` is the cells of the author's
+    rivers; ``covered`` the ground their map covers (all of it, when it is
+    the whole world): land the world added round a smaller map is not the
+    author's, and keeps its own rivers. Water still runs where the rest used
+    to be drawn; only the channels go. Returns what was removed."""
     land = np.asarray(hydrology.land, bool)
-    mine = line_mask(lines, g.w, g.h) & land
-    lakes = lake_mask(guide, g.w, g.h) & land
-    reach = drains_to(hydrology.channel_downstream, mine | lakes)
-    ids = _basin_ids(guide, g.w, g.h)
-    for basin in np.unique(ids[(mine | lakes) & (ids > 0)]):
-        reach |= ids == basin
+    mine = np.asarray(mine, bool).reshape(land.shape) & land
+    reach = np.ones(land.shape, bool) if covered is None else np.asarray(covered, bool)
     before = np.asarray(hydrology.is_river, bool).copy()
     exclusion = np.asarray(getattr(hydrology, "channel_exclusion_mask",
                                    np.zeros(land.shape, bool)), bool).copy()
     hydrology.channel_exclusion_mask = exclusion | (reach & land & ~mine)
     hydrology.trace_rivers()
     after = np.asarray(hydrology.is_river, bool)
-    return {"mode": "only-mine", "catchment_cells": int((reach & land).sum()),
+    return {"mode": "only-mine", "cells": int((reach & land).sum()),
             "generated_channel_cells_removed": int((before & ~after).sum())}
 
 
-def lakes_kept(hydrology, guide: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
-    """How much of each drawn lake holds standing water in the solved world."""
-    from .drawn_rivers import polygon_mask
-    g = hydrology.g
-    land = np.asarray(hydrology.land, bool)
-    lake = np.asarray(getattr(hydrology, "lake", np.zeros(land.shape, bool)), bool)
-    rows = []
-    for row in (guide or {}).get("lakes") or []:
-        drawn = polygon_mask(row.get("points") or [], g.w, g.h) & land
-        if drawn.any():
-            rows.append({"cells": int(drawn.sum()),
-                         "wet_share": round(float((drawn & lake).sum() / drawn.sum()), 3)})
-    drawn_cells = sum(row["cells"] for row in rows)
-    wet = sum(row["cells"] * row["wet_share"] for row in rows)
-    return {"lakes": rows, "wet_share": round(wet / drawn_cells, 3) if drawn_cells else None}
+def lakes_kept(hydrology, network) -> Dict[str, Any]:
+    """How much of each lake the grid holds has standing water in the solved
+    world, and what became of every lake drawn."""
+    lake = np.asarray(getattr(hydrology, "lake", np.zeros(network.lake.size, bool)), bool).ravel()
+    number = network.lake
+    cells = np.bincount(number, minlength=int(number.max()) + 1)[1:]
+    wet = np.bincount(number, weights=lake, minlength=int(number.max()) + 1)[1:]
+    status: Dict[str, int] = {}
+    for row in network.lakes:
+        status[row["status"]] = status.get(row["status"], 0) + 1
+    return {"lakes": [{"cells": int(size), "wet_share": round(float(share / size), 3)}
+                      for size, share in zip(cells, wet)],
+            "wet_share": round(float(wet.sum() / cells.sum()), 3) if cells.sum() else None,
+            "drawn": len(network.lakes), "status": status}

@@ -194,7 +194,39 @@ def _line_components(adjacent, line, height, rank):
         yield mouth, queue, distance
 
 
-def route_lines(grid, heads, land, native, mask, *, receivers=None):
+def _line_trees(adjacent, line, height, rank, downstream=None):
+    """Each line that drains to one mouth, as ``(cells, each after the one
+    below it, the next cells down each may take)``.
+
+    ``downstream`` says which way the author's own rivers run
+    (world/author_drainage.py: the next cell, -1 at a mouth, -2 where it has
+    nothing to say). Every other connected line drains to its lowest cell."""
+    rest = line
+    if downstream is not None:
+        down = np.asarray(downstream, dtype=np.int64).ravel()
+        known = line & (down > -2)
+        rest = line & ~known
+        above: Dict[int, List[int]] = {}
+        mouths = []
+        for cell in np.flatnonzero(known).tolist():
+            below = int(down[cell])
+            if below >= 0 and known[below]:
+                above.setdefault(below, []).append(cell)
+            else:
+                mouths.append(cell)
+        for mouth in mouths:
+            queue = [mouth]
+            for cell in queue:
+                queue.extend(above.get(cell, ()))
+            # A river's last cell above a lake still steps down into it.
+            yield queue, {cell: [int(down[cell])] for cell in queue if down[cell] >= 0}
+    for _mouth, queue, distance in _line_components(adjacent, rest, height, rank):
+        yield queue, {cell: sorted({int(other) for other in adjacent[:, cell]
+                                    if distance.get(int(other), -1) == distance[cell] - 1})
+                      for cell in queue[1:]}
+
+
+def route_lines(grid, heads, land, native, mask, *, receivers=None, downstream=None):
     """The native forest with line cells pointed along their lines.
 
     ``heads`` and ``native`` are the geometry's own surface heads and native
@@ -230,11 +262,12 @@ def route_lines(grid, heads, land, native, mask, *, receivers=None):
         blocked[cells[~usable]] = 1
         outlet[line & (supplied < 0)] = True
     else:
-        for mouth, queue, distance in _line_components(adjacent, line, height, rank):
-            outlet[mouth] = True
-            for cell in queue[1:]:
-                closer = {int(other) for other in adjacent[:, cell]
-                          if distance.get(int(other), -1) == distance[cell] - 1}
+        for queue, ways in _line_trees(adjacent, line, height, rank, downstream):
+            outlet[queue[0]] = queue[0] not in ways
+            for cell in queue:
+                closer = ways.get(cell)
+                if closer is None:
+                    continue
                 steps = [other for other in closer
                          if height[other] < height[cell]
                          or (height[other] == height[cell] and rank[other] > rank[cell])]
@@ -309,7 +342,8 @@ def valley_profiles(grid, operations, active, land):
     return profiles
 
 
-def carve_valleys(grid, elevation, land, mask, *, depth=VALLEY_DEPTH_M, bank_taper=None):
+def carve_valleys(grid, elevation, land, mask, *, depth=VALLEY_DEPTH_M, bank_taper=None,
+                  downstream=None):
     """One erosion pass of the author's held rivers cutting their valleys.
 
     A river the author holds to a line has run there while the ground
@@ -342,13 +376,11 @@ def carve_valleys(grid, elevation, land, mask, *, depth=VALLEY_DEPTH_M, bank_tap
     floor = np.minimum(floor, original)
     adjacent = neighbours(grid)
     order = np.arange(line.size)
-    for mouth, queue, distance in _line_components(adjacent, line, original, -order):
+    for queue, ways in _line_trees(adjacent, line, original, -order, downstream):
         step = min(VALLEY_STEP_M, VALLEY_MAX_PROFILE_M / max(len(queue) - 1, 1))
         toward = {}
         for cell in queue[1:]:
-            closer = [int(other) for other in adjacent[:, cell]
-                      if distance.get(int(other), -1) == distance[cell] - 1]
-            toward[cell] = min(closer, key=lambda other: (original[other], other))
+            toward[cell] = min(ways[cell], key=lambda other: (original[other], other))
         # Down the line from its heads: below its own ground, and below the
         # channel above it.
         above = {}
