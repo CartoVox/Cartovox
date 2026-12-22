@@ -454,7 +454,7 @@
         campfire:t('Choose exported HTML or DOCX lore elements, including ZIP. Native project backups are not converted.')
       })[sourceApp]+' '+t('Portable text: 512 KiB per member, 2 MiB total; ZIP: 500 members, 32 MiB expanded. Maps, permissions and native relationships are not reconstructed. Originals stay with the import.'),{'data-keep-note':''}));
       const label=element('label',t('Files: CSV, spreadsheets, Markdown, GeoJSON or lore JSON, with attachments')+' '),input=element('input',null,{'data-tip':'Review files and choose what to add to this world’s lore.',type:'file',multiple:'',accept:sourceApp?'.zip,.html,.htm,.md,.markdown,.json,.docx,.png,.jpg,.jpeg,.webp,.gif':'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':t('Choose lore files')});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
-      main.append(element('p',t('Up to 50 files and 200 pages per import; attachments 8 MiB each.')));
+      main.append(element('p',t('Up to 50 files and 600 pages per import; attachments 8 MiB each.')));
       main.append(button(t('Download CSV template'),()=>download('atlas-lore-template.csv','title,kind,body,aliases,links,latitude,longitude\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]],,\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]],12.5,-45\n','text/csv'),false,'Download a sample CSV with the columns the lore importer reads.'));
       main.append(element('p',message,{role:'status','aria-live':'polite',id:'lore-import-status'}));
       if(review)renderReview(main);

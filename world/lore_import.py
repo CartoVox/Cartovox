@@ -25,7 +25,13 @@ MAX_FILES = 50
 WINDOWS_NAME = 'Windows cannot keep a file by this name; rename the file and choose it again'
 MAX_BYTES = 2 * 1024 * 1024
 MAX_FILE_BYTES = 512 * 1024
-MAX_PAGES = 200
+#: Room for a whole Azgaar map in one batch: its states, cultures, religions,
+#: markers and provinces are one file the author cannot split, and an ordinary
+#: map has 200-400 of them.
+MAX_PAGES = 600
+#: Links and attachment names read from one page.
+MAX_TARGETS = 2000
+MAX_ALIASES = 30
 MAX_BATCHES = 100
 MAX_STORE = 256 * 1024 * 1024
 #: Images a batch may carry for its pages' embeds (``![[map.png]]``). Stored
@@ -429,7 +435,7 @@ def markdown_text(value):
 def wiki_targets(text):
     # Reports are advisory: preserve source Markdown without rewriting its links.
     # An embed (``![[map.png]]``) is an attachment, not a link to a page.
-    return list(dict.fromkeys(re.findall(r'(?<!!)\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]', text)))[:50]
+    return list(dict.fromkeys(re.findall(r'(?<!!)\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]', text)))[:MAX_TARGETS]
 
 
 def attachment_kind(name, raw):
@@ -469,7 +475,7 @@ def references(text):
         name = name.split('#', 1)[0].replace('%20', ' ').rsplit('/', 1)[-1].strip()
         if name and Path(name).suffix.lower() in (*ATTACHMENT_SIGNATURES, *FILE_SIGNATURES) and name not in names:
             names.append(name)
-    return names[:100]
+    return names[:MAX_TARGETS]
 
 
 def embeds(text):
@@ -480,7 +486,7 @@ def embeds(text):
         name = name.replace('%20', ' ').rsplit('/', 1)[-1]
         if name and name not in names:
             names.append(name)
-    return names[:100]
+    return names[:MAX_TARGETS]
 
 #: What a page can be filed as (world/lore_scope.py labels them): a note, or
 #: a typed record. Faiths, phenomena, magic and laws and eras of history are
@@ -656,7 +662,7 @@ def geojson_pages(index, name, text):
     if not isinstance(features, list) or not features:
         raise ValueError(f'{name}: the GeoJSON holds no features')
     if len(features) > MAX_PAGES:
-        raise ValueError(f'{name}: {len(features)} features; use at most 200 pages per batch')
+        raise ValueError(f'{name}: {len(features)} features; use at most {MAX_PAGES} pages per batch')
     pages = []
     for number, feature in enumerate(features, 1):
         feature = feature if isinstance(feature, dict) else {}
@@ -669,7 +675,8 @@ def geojson_pages(index, name, text):
         raw_aliases = props.get('aliases')
         aliases = ([alias.strip() for alias in raw_aliases.split(',')] if isinstance(raw_aliases, str)
                    else [str(alias).strip() for alias in raw_aliases] if isinstance(raw_aliases, list) else [])
-        aliases = [alias for alias in aliases if alias][:30]
+        aliases = [alias for alias in aliases if alias]
+        extra_aliases, aliases = aliases[MAX_ALIASES:], aliases[:MAX_ALIASES]
         body = pick(GEOJSON_TEXT)
         used = set(GEOJSON_TITLE) | set(GEOJSON_TEXT) | {'aliases'}
         rest = [f'- **{key}**: {value}' for key, value in props.items()
@@ -687,6 +694,10 @@ def geojson_pages(index, name, text):
         except (ValueError, TypeError):
             points = []
             error = error or 'The feature is not in longitude and latitude degrees on this world.'
+        if extra_aliases:
+            markdown += '- **aliases**: ' + ', '.join(extra_aliases) + '\n'
+            warnings.append(f'It has {len(aliases) + len(extra_aliases)} aliases; the first {MAX_ALIASES} '
+                            'work as aliases and the rest are kept in the page text.')
         if shaped and points:
             warnings.append('A line or area is pinned at its middle; its shape is not kept.')
         if len(pins) > MAX_PINS:
@@ -754,7 +765,7 @@ def azgaar_pages(index, name, text, root=None):
                 pass
         pages.append(page)
     if len(records) > MAX_PAGES:
-        pages[-1]['warnings'].append(
+        pages[0]['warnings'].append(
             f'Only the first {MAX_PAGES} of the map\'s {len(records)} records fit one batch.')
     return pages
 
@@ -780,7 +791,7 @@ def record_pages(index, name, text):
     if not isinstance(records, list) or not records:
         raise ValueError(f'{name}: the export holds no records')
     if len(records) > MAX_PAGES:
-        raise ValueError('Use at most 200 pages per batch')
+        raise ValueError(f'Use at most {MAX_PAGES} pages per batch')
     from .lore_relationships import TYPES
     names = {row.get('id'): row.get('name') for row in records if isinstance(row, dict)}
     related = {}
@@ -819,8 +830,10 @@ def record_pages(index, name, text):
                 error = error or 'The record location is not a latitude and longitude on this world.'
         warnings = [f"Re-imported from {record.get('id') or 'an exported record'}; it becomes a new record with its own ID and does not replace the original."]
         if related.get(record.get('id')):
+            linked = related[record['id']]
             warnings.append('Relationships in the export are not re-created; link them again after import: '
-                            + '; '.join(related[record['id']][:10]) + '.')
+                            + '; '.join(linked[:10])
+                            + (f'; and {len(linked) - 10} more' if len(linked) > 10 else '') + '.')
         fields, problem = clean_fields(record.get('fields'))
         error = error or problem
         page = dict(source=index, row=number, title=title, kind=kind, aliases=aliases, markdown=markdown,
@@ -905,7 +918,7 @@ def prepare(root, files, conversion=None, columns=None, source_app=None):
             pages.extend(geojson_pages(index, name, text) if _is_geojson(text)
                          else azgaar_pages(index, name, text, root) if _is_azgaar(text)
                          else record_pages(index, name, text))
-            if len(pages) > MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
+            if len(pages) > MAX_PAGES: raise ValueError(f'Use at most {MAX_PAGES} pages per batch')
         elif source['extension'] != '.csv':
             # The page is stored exactly as written, front matter included: a
             # vault page's properties belong to it. What the front matter says
@@ -961,7 +974,7 @@ def prepare(root, files, conversion=None, columns=None, source_app=None):
                     unknown = [key for key in headers if roles[key] in ('field', 'latitude', 'longitude')]
                     for number, cells in enumerate(reader, 2):
                         if not cells or not any(cells): continue
-                        if len(pages) >= MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
+                        if len(pages) >= MAX_PAGES: raise ValueError(f'Use at most {MAX_PAGES} pages per batch')
                         error = '' if len(cells) == len(headers) else 'Column count does not match the header.'
                         row = dict(zip(headers, cells))
                         title = cell(row, 'title').strip()
@@ -990,7 +1003,7 @@ def prepare(root, files, conversion=None, columns=None, source_app=None):
     # A table waiting for its title column, or a sheet left out, is a review
     # still being made, not an empty import.
     waiting = any(row['error'] or row.get('note') for row in column_rows)
-    if (not pages and not waiting) or len(pages)>MAX_PAGES: raise ValueError('Use 1–200 pages per batch')
+    if (not pages and not waiting) or len(pages)>MAX_PAGES: raise ValueError(f'Use 1–{MAX_PAGES} pages per batch')
     names = {}
     used_files = set()
     for i, page in enumerate(pages):

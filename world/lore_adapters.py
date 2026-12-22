@@ -115,6 +115,7 @@ def checked_archive(raw):
 
 def json_rows(app, text, path):
     """Explicit article/entry envelopes; unknown native schemas are never guessed."""
+    from . import lore_import as li
     try: data = json.loads(text)
     except (ValueError, RecursionError) as error: raise ValueError('Portable article JSON is invalid or too deeply nested') from error
     if app == 'world-anvil':
@@ -126,8 +127,8 @@ def json_rows(app, text, path):
         rows = rows if isinstance(rows, list) else [rows]
     else:
         raise ValueError('Use the portable Markdown/HTML export for LegendKeeper or Campfire, not its native project JSON')
-    if not isinstance(rows, list) or not rows or len(rows) > 200:
-        raise ValueError('Portable JSON needs 1–200 article or entry objects')
+    if not isinstance(rows, list) or not rows or len(rows) > li.MAX_PAGES:
+        raise ValueError(f'Portable JSON needs 1–{li.MAX_PAGES} article or entry objects')
     out = []
     for row in rows:
         if not isinstance(row, dict): raise ValueError('Portable JSON article/entry must be an object')
@@ -220,7 +221,7 @@ def decode(files, app):
                     page['error'] = page['error'] or problem
                     if len(page['aliases'])>30 or any(len(a)>120 for a in page['aliases']): page['error']='Use at most 30 aliases, each up to 120 characters.'
                 original['external_pages'].append(page); units.append(page)
-                if len(units)>li.MAX_PAGES: raise ValueError('Portable export has more than 200 pages; export a smaller selection')
+                if len(units)>li.MAX_PAGES: raise ValueError(f'Portable export has more than {li.MAX_PAGES} pages; export a smaller selection')
     if not units: raise ValueError('No portable lore pages found; choose Markdown/HTML exports, or World Anvil/Kanka article JSON')
     paths = {}; names = {}
     for page in units: paths.setdefault((page['source'],page['source_member']), []).append(page['title'])

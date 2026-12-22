@@ -57,7 +57,7 @@ def test_markdown_preserves_unicode_crlf_frontmatter_and_original_bytes(tmp_path
     [source('bad.csv','title,body\nA,"unterminated')],
     [source('big.md','x'*(li.MAX_FILE_BYTES+1))],
     [source(str(i)+'.md','# X') for i in range(51)],
-    [source('many.csv','title\n'+'X\n'*201)],
+    [source('many.csv','title\n'+'X\n'*601)],
 ])
 def test_bad_sources_leave_no_files(tmp_path,files):
     with pytest.raises(ValueError):li.prepare(tmp_path,files)
@@ -531,3 +531,25 @@ def test_a_batch_in_trash_is_not_edited(tmp_path):
     trashed=li.read(tmp_path,result['id'],True)
     with pytest.raises(ValueError):
         li.edit_page(tmp_path,result['id'],trashed['revision'],page_id='1',markdown='# Harbor\nx\n')
+
+
+def test_a_whole_azgaar_map_of_lore_fits_one_batch():
+    """One export cannot be split, so the provinces past the old 200 pages
+    could never be brought in at all."""
+    provinces = [dict(i=i, name=f'Province {i}', state=1) for i in range(1, 321)]
+    document = dict(info=dict(width=400, height=200), pack=dict(
+        states=[dict(i=0, name='Neutrals'), dict(i=1, name='Ardenne')],
+        cultures=[], religions=[], provinces=[0, *provinces], burgs=[], cells=[]))
+    pages = li.azgaar_pages(0, 'map.json', json.dumps(document))
+    assert len(pages) == 321
+    assert not any('fit one batch' in note for page in pages for note in page['warnings'])
+
+
+def test_long_link_and_alias_lists_are_not_cut_in_silence():
+    text = ' '.join(f'[[Place {i}]]' for i in range(180))
+    assert len(li.wiki_targets(text)) == 180
+    page, = li.geojson_pages(0, 'a.geojson', json.dumps(dict(type='FeatureCollection', features=[dict(
+        type='Feature', geometry=dict(type='Point', coordinates=[1, 2]),
+        properties=dict(name='Old Town', aliases=[f'Name {i}' for i in range(34)]))])))
+    assert len(page['aliases']) == 30 and 'Name 33' in page['markdown']
+    assert any('34 aliases' in note for note in page['warnings'])
