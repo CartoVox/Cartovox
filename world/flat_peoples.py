@@ -333,12 +333,14 @@ def measure(grid, view, fields) -> Dict[str, Any]:
     ``worldbook.measure_only`` gives a globe's: landmasses, ranges, rivers
     (by their mouths, largest catchment first), lakes, deserts, open sea and
     the waters the coast encloses."""
-    from worldbook import RIVERS_NAMED, measure_water_bodies
+    from worldbook import (DESERTS_NAMED, LAKES_NAMED, RANGES_NAMED, RIVERS_NAMED,
+                           measure_water_bodies)
     from .biomes import BIOME_INDEX
     from .sphere import jump_flood_distance
     land, elevation = view.land, view.elevation
     out: Dict[str, Any] = {"landmasses": [], "mountain_ranges": [], "rivers": [],
                            "deserts": [], "lakes": []}
+    spare = out["spare"] = {"mountain_ranges": [], "lakes": [], "deserts": []}
     for part in _components(grid, land, 8.0e3):
         row, col = part["middle"] if grid.wraps else _middle(part["cells"])
         out["landmasses"].append({"area_km2": part["area_km2"],
@@ -346,11 +348,12 @@ def measure(grid, view, fields) -> Dict[str, Any]:
                                   "centroid_lat": part["centroid_lat"],
                                   "centroid_lon": part["centroid_lon"], "row": row, "col": col,
                                   "centroid": _frame(grid, row, col)})
-    for part in _components(grid, land & (elevation > 1800.0), 25000.0)[:40]:
+    for place, part in enumerate(_components(grid, land & (elevation > 1800.0), 25000.0)):
+        rows = out["mountain_ranges"] if place < RANGES_NAMED else spare["mountain_ranges"]
         cells = np.asarray(part["cells"])
         top = cells[int(np.argmax(elevation[cells[:, 0], cells[:, 1]]))]
         row, col = part["middle"] if grid.wraps else _middle(cells)
-        out["mountain_ranges"].append({
+        rows.append({
             "area_km2": part["area_km2"], "centroid_lat": part["centroid_lat"],
             "centroid_lon": part["centroid_lon"], "row": row, "col": col,
             "centroid": _frame(grid, row, col), "length_km": (round(float(np.linalg.norm(part["span_cells"] + 1)) * grid.cell_km, 1)
@@ -397,20 +400,22 @@ def measure(grid, view, fields) -> Dict[str, Any]:
             "discharge_m3s": round(float(discharge[mouth]), 1), "ends_in": ends,
             "mouth": _frame(grid, *divmod(mouth, grid.w)),
             "source": _frame(grid, *divmod(trunk[-1], grid.w))})
-    for part in _components(grid, view.hyd.lake, 6000.0)[:40]:
+    for place, part in enumerate(_components(grid, view.hyd.lake, 6000.0)):
+        rows = out["lakes"] if place < LAKES_NAMED else spare["lakes"]
         row, col = part["middle"] if grid.wraps else _middle(part["cells"])
-        out["lakes"].append({"area_km2": part["area_km2"], "centroid_lat": part["centroid_lat"],
-                             "centroid_lon": part["centroid_lon"], "row": row, "col": col,
-                             "centroid": _frame(grid, row, col),
-                             "lake_id": int(row * grid.w + col)})
+        rows.append({"area_km2": part["area_km2"], "centroid_lat": part["centroid_lat"],
+                     "centroid_lon": part["centroid_lon"], "row": row, "col": col,
+                     "centroid": _frame(grid, row, col),
+                     "lake_id": int(row * grid.w + col)})
     desert = land & np.isin(view.biome_id, [BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
                                             BIOME_INDEX["polar_desert"]])
-    for part in _components(grid, desert, 60000.0)[:20]:
+    for place, part in enumerate(_components(grid, desert, 60000.0)):
+        rows = out["deserts"] if place < DESERTS_NAMED else spare["deserts"]
         row, col = part["middle"] if grid.wraps else _middle(part["cells"])
-        out["deserts"].append({"area_km2": part["area_km2"],
-                               "centroid_lat": part["centroid_lat"],
-                               "centroid_lon": part["centroid_lon"], "row": row, "col": col,
-                               "centroid": _frame(grid, row, col)})
+        rows.append({"area_km2": part["area_km2"],
+                     "centroid_lat": part["centroid_lat"],
+                     "centroid_lon": part["centroid_lon"], "row": row, "col": col,
+                     "centroid": _frame(grid, row, col)})
     # Open sea: the points furthest from any shore, one per basin.
     inside = np.asarray(getattr(grid, "inside", np.ones_like(land)), dtype=bool)
     d_shore, _ = jump_flood_distance(grid, land)
