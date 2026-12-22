@@ -1120,6 +1120,16 @@ def create_region(world_dir: str, extent: Any, name: Optional[str] = None, *,
     if isinstance(stored, Mapping):
         # The same extent again: a new name is kept, the rest is the same.
         spec = {**spec, "name": spec["name"] or stored.get("name")}
+        if stored.get("earth_ground"):
+            spec["earth_ground"] = stored["earth_ground"]
+    elif drawing is None:
+        # A region of Real Earth holds the measured coast from its first
+        # build on (world/earth_region_ground.py); one framed before keeps
+        # the coast it has.
+        from .earth_region_ground import record as earth_ground
+        held = earth_ground(world_dir)
+        if held:
+            spec["earth_ground"] = held
     if not dry_run and drawing is not None:
         from .region_drawing import region_path, save
         save(region_path(world_dir, spec["id"]), drawing)

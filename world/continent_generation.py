@@ -664,7 +664,7 @@ def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, An
                         corridor_seed=task["seed"],
                         order_fit=water["order_fit"], deltas=water["deltas"],
                         weights=task["season_weights"], samples=task["season_samples"],
-                        timings=timings, kept=kept)
+                        timings=timings, kept=kept, earth=task.get("drawing"))
     if task.get("lasso_scope") and os.path.isfile(task["path"]):
         from .coast_lasso import mask_on
         # Water still reroutes on the edited coast. Channel incision outside

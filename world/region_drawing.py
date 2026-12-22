@@ -484,7 +484,10 @@ def task_drawing(world_dir: str, spec: Mapping[str, Any]) -> Optional[Dict[str, 
     without one): where its sheet is and its frame on the plane."""
     meta = spec.get("drawing")
     if not isinstance(meta, Mapping):
-        return None
+        # A region framed on Real Earth holds Earth's measured coast the
+        # same way (world/earth_region_ground.py).
+        from .earth_region_ground import task
+        return task(world_dir, spec)
     return {"path": region_path(world_dir, spec["id"]), "digest": meta["digest"],
             "width_km": float(meta["width_km"]), "height_km": float(meta["height_km"])}
 
@@ -568,11 +571,15 @@ def drawn_height(sheet: Mapping[str, Any], y_km: np.ndarray, x_km: np.ndarray
 
 
 def hold_tile(z: np.ndarray, land: np.ndarray, window, drawing: Mapping[str, Any], *,
-              sea_level: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+              sea_level: float, strokes: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """A tile's finished ground with the drawing held on it: drawn land
     above the sea at the drawing's heights, drawn sea below it, each with
     this step's own fine detail kept. Cells beyond the sheet are the host's.
-    Returns the heights, the land and which cells changed side."""
+    Returns the heights, the land and which cells changed side. ``strokes``
+    is what the author's strokes moved, which only Earth's coast reads."""
+    if drawing.get("earth"):
+        from .earth_region_ground import hold
+        return hold(z, land, window, drawing, sea_level=sea_level, strokes=strokes)
     from . import downscale as ds
     sheet = load(drawing["path"], drawing["digest"])
     factor = int(window.factor)
@@ -597,7 +604,7 @@ def hold_tile(z: np.ndarray, land: np.ndarray, window, drawing: Mapping[str, Any
 
 def tile_rivers(drawing: Optional[Mapping[str, Any]], window) -> Optional[np.ndarray]:
     """The cells of a window a drawn river runs through, or ``None``."""
-    if not drawing:
+    if not drawing or drawing.get("earth"):
         return None
     sheet = load(drawing["path"], drawing["digest"])
     rivers = sheet.get("rivers") or []
@@ -626,7 +633,7 @@ def tile_painted(drawing: Optional[Mapping[str, Any]], window) -> Optional[Dict[
     """The drawing's classes at a window's cells, as ``biomes.classify``
     follows a biome guide's, or ``None``."""
     from .map_intent import NO_READING
-    if not drawing:
+    if not drawing or drawing.get("earth"):
         return None
     sheet = load(drawing["path"], drawing["digest"])
     classes = sheet.get("classes")
