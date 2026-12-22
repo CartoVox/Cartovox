@@ -43518,6 +43518,7 @@
     "“{said}” makes {made} continents, not {target}: the continent count comes from the count, and the zones share it out.": "«{said}» da {made} continentes, no {target}: el número de continentes viene del recuento, y las zonas se lo reparten.",
     "“{said}” makes {made} continents: add a continent count ({made} continents) so the geography lays that many down.": "«{said}» da {made} continentes: añade un número de continentes ({made} continentes) para que la geografía coloque esa cantidad.",
     "“{said}” refuses a land shape, and a shape has no opposite to ask for, so nothing was set. Add it to Avoid to have the search steer away from one.": "«{said}» rechaza una forma de las tierras, y una forma no tiene un contrario que pedir, así que no se ajustó nada. Añádela a Evitar para que la búsqueda se aleje de ella.",
+    "“{said}” refuses a year without seasons, so the seasons stay as they are.": "«{said}» rechaza un año sin estaciones, así que las estaciones se quedan como están.",
     "“{said}” says the same as “{won}”, which is already set": "«{said}» dice lo mismo que «{won}», que ya está ajustado",
     "“{text}” is not in this book.": "«{text}» no aparece en este libro.",
     "“{text}” is not in this chapter.": "«{text}» no está en este capítulo.",

@@ -1463,6 +1463,12 @@ _NEGATION = re.compile(
     r"\b(?:\s+(?:[a-z]+|,))?\s*$"
 )
 
+#: "Not an eternal winter", "it isn't a land of endless summer": a refusal of
+#: a year without seasons, never the wish for one.
+_DENIES_HELD_SEASON = re.compile(
+    r"\b(?:(?:no|without)(?:\s+(?:an?|any|the|such))?|(?:not|never|\w+n['’]t)(?:\s+(?:an?|the|in|of|quite|really|"
+    r"some|any|have|(?:land|world|place|realm|country|age|time)s?))*)\s*$")
+
 #: What the opposite of a cue is, and how to say the negated request back.
 THESIS_INVERSE = {
     ("climate.wetness", "arid"): ("lush", Text("few deserts, a lush world")),
@@ -2102,6 +2108,13 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         if negated and (field, value) in THESIS_INVERSE:
             value, label = THESIS_INVERSE[(field, value)]
             evidence = negated
+        elif value in ("no_summer", "no_winter") \
+                and _DENIES_HELD_SEASON.search(lowered[max(0, match.start() - 60):match.start()]):
+            denied = _DENIES_HELD_SEASON.search(lowered[max(0, match.start() - 60):match.start()])
+            refused_silhouettes.append(Text(
+                "“{said}” refuses a year without seasons, so the seasons stay as they are.",
+                said=f"{denied.group(0).strip()} {evidence}"))
+            continue
         elif field == "topology.archetype" and _denies_silhouette(lowered, match):
             # "No inland sea, one great continent" was a must-have for the
             # sea it refused. A land shape has no opposite to flip to.
