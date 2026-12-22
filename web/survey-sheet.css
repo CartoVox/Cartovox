@@ -5195,15 +5195,20 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
    detail pane for the one root being changed. */
 #app .lexicon { max-width: 1180px; container: lexicon / inline-size; }
 #app .lexicon-intro { max-width: 70ch; color: var(--ink-2); margin: 0 0 var(--space-3); }
+/* The page keeps a padding band above its content and sticky pins below it,
+   so rows slid through that band above the bar; the bar pins at the page's
+   own top edge instead. */
 #app .lexicon-bar {
-  position: sticky; top: 0; z-index: 2;
+  position: sticky; top: calc(0px - var(--dossier-top, 0px)); z-index: 2;
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 14px;
   padding: 10px 0 var(--space-3); margin: 0 0 var(--space-2);
   background: var(--bg-panel); border-bottom: 1px solid var(--line);
 }
 #app .lexicon-bar label { display: inline-flex; align-items: center; gap: var(--space-2); }
 #app .lexicon-bar label > span { color: var(--ink-3); font-size: var(--text-sm); }
-#app .lexicon-bar input[type="search"] { min-width: 14rem; }
+/* Wide enough for its longest hint (German), in its own text size. */
+#app .lexicon-bar label { max-width: 100%; }
+#app .lexicon-bar input[type="search"] { min-width: 0; width: 23em; }
 #app .lexicon-bar .lexicon-actions { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 6px; }
 #app .lexicon-tongue-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); margin: 14px 0 var(--space-1); }
 #app .lexicon-tongue-head h2 { margin: 0; font-size: var(--text-xl); }
@@ -5240,7 +5245,7 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 }
 #app .lexicon-flag.is-locked { border-color: var(--accent-line); color: var(--accent-hi); }
 #app .lexicon-detail {
-  position: sticky; top: 64px; padding: var(--space-3); border: 1px solid var(--line);
+  position: sticky; top: calc(var(--lexicon-bar-h, 64px) - var(--dossier-top, 0px) + var(--space-2)); padding: var(--space-3); border: 1px solid var(--line);
   border-radius: var(--r-md); background: var(--bg-sunken);
   display: flex; flex-direction: column; gap: 10px; font-size: var(--text-base);
 }
