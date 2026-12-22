@@ -126,18 +126,34 @@ def test_the_season_allowance_covers_what_a_season_was_measured_to_add():
 
 
 def test_a_machine_short_of_memory_now_solves_seasons_it_can_afford(monkeypatch):
-    """The measured Quick estimate and reserve set admission on an 8 GiB machine."""
+    """Quick on a computer with 8 GiB: only the climate's own peak decides,
+    since the later and larger stages run after its seasons are gone."""
     from world.generation_preflight import memory_estimate
     quick = replace(CONFIG, width=720, height=360)
-    for free_gib, expected_workers in ((4, 1), (5, 4)):
+    for free_gib, expected_workers, fits in ((2, 1, False), (3, 4, True), (5, 4, True)):
         available = free_gib * 1024**3
         monkeypatch.setattr('world.read_caches.room_for_work',
                             lambda free=available: (free, 8 * 1024**3))
         serial = memory_estimate(quick, workers=1)
         workers = workers_for(quick, memory=serial, cpus=8)
         assert workers == expected_workers
-        estimate = memory_estimate(quick, workers=workers)
-        assert estimate['estimate_bytes'] < available and estimate['fits'] is True
+        assert memory_estimate(quick, workers=workers)['fits'] is fits
+
+
+def test_a_running_build_does_not_count_the_memory_it_already_holds(monkeypatch):
+    """Full on 8 GiB: the climate starts with about 1.1 GiB held. The whole
+    build's peak was kept clear a second time, so one season ran at a time."""
+    full = replace(CONFIG, width=1440, height=720)
+    monkeypatch.setattr('world.read_caches.room_for_work',
+                        lambda: (int(4.7 * 1024**3), 8 * 1024**3))
+    assert workers_for(full, cpus=3) == 3
+    monkeypatch.setattr('world.read_caches.room_for_work',
+                        lambda: (int(2.5 * 1024**3), 8 * 1024**3))
+    assert workers_for(full, cpus=3) == 1
+    # A computer with plenty never gets fewer than it did.
+    memory = {'estimate_bytes': 6 * 1024**3, 'available_bytes': 11 * 1024**3,
+              'total_bytes': 32 * 1024**3}
+    assert workers_for(full, memory=memory, cpus=8) == 4
 
 
 def test_preflight_quotes_the_seasons_this_machine_would_solve_at_once(monkeypatch, tmp_path):
@@ -168,7 +184,7 @@ def test_preflight_quotes_the_seasons_this_machine_would_solve_at_once(monkeypat
     assert low['performance']['workers'] == low['shape']['climate_workers'] == 1
     assert 'one at a time' in low['performance']['text']
     # No spare memory: the run, and so the quote, solve one season at a time.
-    monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (5 * 1024**3, 8 * 1024**3))
+    monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (3 * 1024**3, 8 * 1024**3))
     tight = preflight(cfg=CONFIG, tier='full', atlas=False, storage_path=tmp_path)
     assert tight['performance']['workers'] == tight['shape']['climate_workers'] == 1
 

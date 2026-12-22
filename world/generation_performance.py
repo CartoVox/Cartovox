@@ -42,6 +42,18 @@ MAX_KERNEL_THREADS = 16
 SEASON_BASE_BYTES = 128 * 1024**2
 SEASON_BYTES_PER_CELL = 230
 RESERVE_BYTES = 2 * 1024**3
+# What the climate itself adds to a build, one season at a time: the rise of
+# the app's memory across the climate and final-terrain stages was 700 MiB
+# at Quick (three seasons at once) and 1.2-1.4 GiB at Full (one), measured on
+# 22 December 2026 (docs/design/perf-low-end-2026-12.md). A build used to
+# keep its whole-build peak clear here, counting twice what it already held
+# and the later stages that run after the seasons are gone, so an 8 GB
+# computer solved Full's seasons one at a time with cores and memory idle.
+CLIMATE_BASE_BYTES = 128 * 1024**2
+CLIMATE_BYTES_PER_CELL = 1800
+# What a build holds when its climate starts: 433 MiB at Quick, 1.1 GiB at Full.
+BEFORE_CLIMATE_BASE_BYTES = 300 * 1024**2
+BEFORE_CLIMATE_BYTES_PER_CELL = 900
 
 _SCOPE = threading.local()
 
@@ -338,6 +350,21 @@ def season_bytes(cfg) -> int:
     return SEASON_BASE_BYTES + int(cfg.width) * int(cfg.height) * SEASON_BYTES_PER_CELL
 
 
+def climate_bytes(cfg, *, started=False) -> int:
+    """The climate's peak with one season at a time: what it adds to a build
+    that has ``started`` it, or the whole build's memory at that point."""
+    cells = int(cfg.width) * int(cfg.height)
+    held = 0 if started else BEFORE_CLIMATE_BASE_BYTES + cells * BEFORE_CLIMATE_BYTES_PER_CELL
+    return held + CLIMATE_BASE_BYTES + cells * CLIMATE_BYTES_PER_CELL
+
+
+def reserve_bytes(available, total=0) -> int:
+    """Memory left for everything else: 2 GB, less on a computer that has
+    little (an eighth of 8 GB), more where a lot is free."""
+    least = min(RESERVE_BYTES, int(total) // 8) if total else RESERVE_BYTES
+    return max(least, int(available) // 5)
+
+
 def extra_memory(cfg, workers):
     """Memory the seasons beyond the first take, on ``cfg``'s grid."""
     return max(0, int(workers) - 1) * season_bytes(cfg)
@@ -347,22 +374,25 @@ def workers_for(cfg, *, memory=None, cpus=None, limit=None):
     """Seasons to solve at once now: as many as spare memory and cores allow.
 
     ``memory`` is the serial run's estimate against the memory free now
-    (``generation_preflight.memory_estimate(cfg, workers=1)``). One worker
-    whenever free memory cannot be read.
+    (``generation_preflight.memory_estimate(cfg, workers=1)``), given before
+    a build starts; a running build leaves it out, and only what its climate
+    still has to take counts. One worker whenever free memory cannot be read.
     """
     requested = current_limit() if limit is None else max(1, min(MAX_WORKERS, int(limit)))
     if requested == 1:
         return 1
     # Metal does not change this: its kernels are a few per cent of a build,
     # and solving the seasons one at a time cost Full builds ~20% (1.1.3 Q1).
-    if memory is None:
+    started = memory is None
+    if started:
         from .generation_preflight import memory_estimate
         memory = memory_estimate(cfg, workers=1)
     available = int(memory.get('available_bytes') or 0)
-    baseline = int(memory.get('estimate_bytes') or 0)
+    baseline = min(int(memory.get('estimate_bytes') or 0), climate_bytes(cfg, started=started))
     if available <= 0 or baseline <= 0:
         return 1
-    spare = max(0, available - baseline - max(RESERVE_BYTES, available // 5))
+    spare = max(0, available - baseline
+                - reserve_bytes(available, memory.get('total_bytes') or 0))
     per_worker = season_bytes(cfg)
     seasons = len(getattr(cfg, 'seasons', ()) or ()) or MAX_WORKERS
     if cpus is None:
