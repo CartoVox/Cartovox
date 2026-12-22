@@ -178,6 +178,8 @@
     let initialized = false, regionRequest = 0;
     let regionReturn = null;
     let loadVersion = 0;
+    // The place card last asked for while its places were still being read.
+    let featureAsked = 0;
     let powerDrag = null;
     let powerSaving = false;
     let draggedPower = false;
@@ -1280,6 +1282,7 @@
 
     function closeLoreFeature() {
       const power = activePowerId();
+      featureAsked += 1;
       state.activeLoreFeatureId = null;
       elements.loreFeatureCard?.classList.add('hidden');
       if (power) renderLoreOverlay();
@@ -1295,9 +1298,22 @@
     }
 
     function openLoreFeature(featureId) {
+      if (!elements.loreFeatureCard) return;
+      const worldId = state.activeWorldId;
+      if (worldId && state.loreMapData?.worldId !== worldId) {
+        // The places are still being read, or were just changed: Back, a
+        // scene's link and a saved move can all ask first.
+        const asked = ++featureAsked;
+        loadWorldExploration().then(() => {
+          if (asked === featureAsked && state.activeWorldId === worldId
+              && state.loreMapData?.worldId === worldId) openLoreFeature(featureId);
+        });
+        return;
+      }
+      featureAsked += 1;
       const feature = state.loreMapData?.features?.find(
         row => row.id === featureId);
-      if (!feature || !elements.loreFeatureCard) return;
+      if (!feature) return;
       state.activeLoreFeatureId = feature.id;
       doc.getElementById('lore-feature-kind').textContent =
         feature.kind || t('Mapped lore');

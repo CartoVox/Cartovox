@@ -515,3 +515,31 @@ def test_hundreds_of_marks_are_culled_to_the_view_and_drawn_again_when_it_leaves
     assert result["far"]
     assert result["panned"]["count"] == 49 and result["panned"]["there"] and not result["panned"]["corner"]
     assert result["whole"] == 900
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_place_asked_for_before_the_places_are_read_opens_when_they_are():
+    """Back, a scene's link or a saved pin can ask for a place's card while
+    the map's places are still being read; the card used to stay shut."""
+    result = _run("""
+      const nodes = new Map();
+      const node = id => { if (!nodes.has(id)) { const classes = new Set(['hidden']);
+        nodes.set(id, {textContent:'', innerHTML:'', classList:{add:c=>classes.add(c),
+          remove:c=>classes.delete(c), contains:c=>classes.has(c), toggle(){}},
+          setAttribute(){}, addEventListener(){}, querySelector(){return null;}}); } return nodes.get(id); };
+      const state = {activeWorldId:'w', loreOverlayCategories:new Set(), loreMapData:null};
+      const answers = [];
+      const controller = exploration.create({state,
+        document:{getElementById:id => id.startsWith('lore-feature') ? node(id) : null, querySelector(){return null;}},
+        elements:{loreFeatureCard:node('lore-feature-card')}, claimWorldPanel(){}, logWarn(){},
+        fetch: url => new Promise(done => answers.push(() => done({ok:true, json:async()=>
+          url.endsWith('regions') ? {regions:[]} : {categories:[], routes:[],
+            features:[{id:'pin', name:'Located harbor', category:'imported_notes', lat:1, lon:2}]}})))});
+      controller.openFeature('pin');
+      const before = node('lore-feature-card').classList.contains('hidden');
+      answers.splice(0).forEach(answer => answer());
+      return new Promise(done => setTimeout(() => done({before,
+        hidden: node('lore-feature-card').classList.contains('hidden'),
+        name: node('lore-feature-name').textContent}), 20));
+    """)
+    assert result == {"before": True, "hidden": False, "name": "Located harbor"}
