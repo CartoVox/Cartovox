@@ -64,7 +64,7 @@ def test_open_map_follows_create_rename_waits_for_writer_and_seals(tmp_path, mon
     key = map_files(source)
     entered, release = threading.Event(), threading.Event()
 
-    def products(root, plan, cache, cancelled, completed):
+    def products(root, plan, cache, cancelled, completed, **_):
         assert root == str(target)
         assert plan == {'seed': 42}
         cache(root)
@@ -106,7 +106,7 @@ def test_resume_from_journal_after_process_exit_pause_and_retry(tmp_path, monkey
     assert publication.recover(root) == {'verified': False, 'map_ready': True, 'build_id': key}
     entered, release = threading.Event(), threading.Event()
 
-    def resume(directory, plan, cache, cancelled, completed):
+    def resume(directory, plan, cache, cancelled, completed, **_):
         assert plan['seed'] == 123 and cache is None
         entered.set()
         assert release.wait(5)
@@ -134,7 +134,7 @@ def test_failed_writer_reports_a_safe_reason_and_keeps_the_map(tmp_path, monkeyp
     map_files(root)
     publication.map_ready(root, {'seed': 123})
 
-    def denied(*args):
+    def denied(*args, **_):
         raise PermissionError(str(root))
 
     monkeypatch.setattr(work, '_products', denied)
@@ -143,7 +143,7 @@ def test_failed_writer_reports_a_safe_reason_and_keeps_the_map(tmp_path, monkeyp
     progress = work.status(root)
     assert progress['state'] == 'failed' and progress['error'] == 'access'
     assert str(root) not in str(progress)
-    monkeypatch.setattr(work, '_products', lambda *args: passed())
+    monkeypatch.setattr(work, '_products', lambda *args, **_: passed())
     assert work.wait(root)
 
 
@@ -338,3 +338,38 @@ def test_a_vector_bundle_is_only_packed_for_changed_inputs_or_damage(tmp_path, m
     _package_vectors(tmp_path, svg, features)
     with zipfile.ZipFile(bundle) as archive:
         assert archive.read(svg.name) == svg.read_bytes()
+
+
+def test_a_resumed_library_waits_for_the_map_but_not_for_a_reader(monkeypatch):
+    import time
+    from world import publication_work as work, server_activity
+    monkeypatch.setattr(server_activity, 'quiet_for', lambda besides=0: 0.0)
+    run = work._Run('build')
+    waiting = threading.Thread(target=work._give_way, args=(run,))
+    waiting.start()
+    waiting.join(0.4)
+    assert waiting.is_alive()
+    run.wanted.set()
+    waiting.join(5)
+    assert not waiting.is_alive()
+    # An author who never pauses still gets the library, and a quiet one at once.
+    run = work._Run('build', started=time.monotonic() - work.QUIET_LIMIT_SECONDS)
+    work._give_way(run)
+    monkeypatch.setattr(server_activity, 'quiet_for', lambda besides=0: 60.0)
+    work._give_way(work._Run('build'))
+
+
+def test_a_child_with_only_the_library_left_gives_way():
+    import os
+    import subprocess
+    import sys
+    if os.name == 'nt':
+        pytest.skip('priority classes are read differently there')
+    code = ('import os, threading\n'
+            'from world.performance import BACKGROUND_NICE, give_way\n'
+            'stop = threading.Event(); t = threading.Thread(target=stop.wait); t.start()\n'
+            'assert give_way()\n'
+            'ids = [0] + ([t.native_id] if os.path.isdir("/proc/self/task") else [])\n'
+            'assert all(os.getpriority(os.PRIO_PROCESS, i) >= BACKGROUND_NICE for i in ids)\n'
+            'stop.set()\n')
+    subprocess.run([sys.executable, '-c', code], check=True, timeout=60)

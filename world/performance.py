@@ -222,6 +222,36 @@ def apply_build_priority() -> str:
     return "background"
 
 
+def give_way() -> bool:
+    """Lower this whole process below the map, the page and other programs.
+
+    For a child process that has only background work left: it cannot be
+    raised again. On an idle computer nothing is slower; whether it took."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            below_normal = 0x00004000
+            kernel = ctypes.windll.kernel32
+            kernel.GetCurrentProcess.restype = ctypes.c_void_p
+            return bool(kernel.SetPriorityClass(ctypes.c_void_p(kernel.GetCurrentProcess()),
+                                                below_normal))
+        try:
+            # Linux keeps a niceness per thread, so pools already running
+            # must be lowered too; those started from here on inherit it.
+            threads = [int(name) for name in os.listdir("/proc/self/task")]
+        except (OSError, ValueError):
+            threads = [0]
+        for thread in threads:
+            try:
+                level = os.getpriority(os.PRIO_PROCESS, thread)
+                os.setpriority(os.PRIO_PROCESS, thread, max(level, BACKGROUND_NICE))
+            except ProcessLookupError:
+                pass
+        return True
+    except (OSError, AttributeError):
+        return False
+
+
 def describe() -> dict:
     """The setting, and what this machine has, for the Settings panel."""
     from .plate_memory import machine_memory

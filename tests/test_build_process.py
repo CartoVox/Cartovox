@@ -133,7 +133,7 @@ def _publish_map(handle, action):
         assert marker is not None and Path(root) == target
         (target.parent / 'writer').write_text(str(os.getpid()))
 
-    def products(root, plan, checkpoint, cancelled, completed):
+    def products(root, plan, checkpoint, cancelled, completed, **_):
         checkpoint(root)
         completed('arms')
         deadline = time.monotonic() + 20
@@ -209,7 +209,7 @@ def _check_interrupted_publication(tmp_path, monkeypatch, action):
     assert registry.jobs['build']['status'] == 'completed'
     assert publication.recover(target)['map_ready']
 
-    def recover(root, plan, checkpoint, cancelled, completed):
+    def recover(root, plan, checkpoint, cancelled, completed, **_):
         assert plan['seed'] == 42 and checkpoint is None
         return passed()
 

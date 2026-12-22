@@ -16,6 +16,7 @@ import logging
 import os
 from pathlib import Path
 import threading
+import time
 from typing import Callable
 
 
@@ -27,8 +28,8 @@ class Product:
 
 
 def run_products(products, *, inputs=(), cancelled=lambda: False, completed=lambda _name: None,
-                 workers=3):
-    """No worker waits on another worker. Reject typos and cycles before writing."""
+                 workers=3, before=lambda: None):
+    """``before`` runs in the worker ahead of each product. No worker waits on another worker. Reject typos and cycles before writing."""
     work = {p.name: p for p in products}
     if len(work) != len(products) or set(inputs).intersection(work):
         raise ValueError("Duplicate publication product")
@@ -46,6 +47,7 @@ def run_products(products, *, inputs=(), cancelled=lambda: False, completed=lamb
     workers = max(1, min(workers, limit, foreground_cores()))
 
     def invoke(write):
+        before()
         with publication_lane(), worker_limit(limit):
             write()
 
@@ -213,6 +215,25 @@ class _Run:
     state: str = 'writing'
     error: str = ''
     checked: LocalChecks | None = None
+    #: Something the author opened waits for the library: stop giving way.
+    wanted: threading.Event = field(default_factory=threading.Event)
+    started: float = field(default_factory=time.monotonic)
+
+
+#: A library resumed in Studio itself (after a quit or a crash) shares its
+#: interpreter with the requests that paint the map. Each product waits
+#: until they have been quiet this long; the whole run gives way no longer
+#: than the limit, so an author who never pauses still gets the library.
+QUIET_SECONDS = 3.0
+QUIET_LIMIT_SECONDS = 180.0
+
+
+def _give_way(run):
+    from .server_activity import quiet_for
+    deadline = run.started + QUIET_LIMIT_SECONDS
+    while (quiet_for() < QUIET_SECONDS and time.monotonic() < deadline
+           and not run.stop.is_set() and not run.wanted.is_set()):
+        run.wanted.wait(0.25)
 
 
 def _record(root):
@@ -363,6 +384,7 @@ def wait(directory):
     with _lock:
         run = _start(root, retry=True)
     if run:
+        run.wanted.set()
         run.done.wait()
         return run.state == 'complete'
     return True
@@ -389,6 +411,11 @@ def _publish(root, run, checkpoint, cleanup=None, *, reporter=None):
                 run.pending.remove(name)
 
     try:
+        if reporter:
+            # The map is on screen: its tiles and the page come first on a
+            # computer with few cores. This process ends with the library.
+            from .performance import give_way
+            give_way()
         with reading(root):
             current = _record(root)
             if not current or current['build_id'] != run.build:
@@ -398,6 +425,8 @@ def _publish(root, run, checkpoint, cleanup=None, *, reporter=None):
             with world_goods(root), world_biomes(root), saved_worker_policy(root), \
                     installed_tongues(specs_from_world_dir(root)):
                 options = dict(checked=run.checked) if run.checked else {}
+                if not reporter:
+                    options['before'] = lambda: _give_way(run)
                 checks = _products(root, current['remaining'], checkpoint, cancelled, completed, **options)
         # Never promote an old worker's output over a newer revision.
         if reporter:
@@ -434,7 +463,8 @@ def _publish(root, run, checkpoint, cleanup=None, *, reporter=None):
         _ended(root, run)
 
 
-def _products(root, plan, checkpoint, cancelled, completed, *, checked=None):
+def _products(root, plan, checkpoint, cancelled, completed, *, checked=None,
+              before=lambda: None):
     from . import city_plans, flags, heraldry, provinces
     from .codex import _write_lore, build_codex_vault
     from .lore_status import ensure_lore_field_status
@@ -531,5 +561,5 @@ def _products(root, plan, checkpoint, cancelled, completed, *, checked=None):
     cells = int(config.get('width', 0)) * int(config.get('height', 0))
     workers = publication_workers(max(512 * 1024**2, cells * 1600))
     run_products(products, inputs=inputs, cancelled=cancelled, completed=completed,
-                 workers=min(3, workers))
+                 workers=min(3, workers), before=before)
     return reports[0]
