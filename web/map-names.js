@@ -550,6 +550,34 @@
         && overlay.querySelector?.('.lore-marker[data-lore-category="capitals"], .lore-marker[data-lore-category="settlements"]'));
     }
 
+    /* The face a name is lettered in. An ocean is lettered as the continent
+       maps letter a sea; water is lettered in an italic face, its capitals
+       included: a display face's capitals do not slope. */
+    function faceOf(label, choice, styles) {
+      const base = lettering.letteringFor?.(label.kind === 'ocean' ? { ...label, kind: 'sea' } : label, {}) || {};
+      const face = choice ? styles.lettering(base, choice) : base;
+      const family = face.italic && (!choice || choice.font === 'look') ? SERIF_ITALIC : face.family;
+      return { ...face, family: family || 'Georgia, serif', weight: face.weight || 500 };
+    }
+
+    /* The width a name runs to in its own face, in ems, at the size it is
+       read at (`size`, px): a face with optical sizes is wider when small. */
+    let pen;
+    const emWidths = new Map();
+    function emWidth(text, face, size) {
+      if (pen === undefined) pen = doc.createElement('canvas').getContext?.('2d') || null;
+      if (!pen) return 0;
+      const px = Math.max(1, Math.round(size));
+      const font = `${face.italic ? 'italic ' : ''}${face.weight} ${px}px ${face.family}`;
+      const key = `${font}|${text}`;
+      if (emWidths.has(key)) return emWidths.get(key);
+      pen.font = font;
+      const width = pen.measureText(String(text)).width / px;
+      // A face still loading is measured in its stand-in: not kept.
+      if (doc.fonts?.check?.(font) !== false) emWidths.set(key, width);
+      return width;
+    }
+
     /* `sheet`: the lettering of a picture of the whole sheet (letterSheet),
        which has no close view to keep to and its own names for its lines. */
     function draw(body, zoom, plate, screenWidth, screen = null, setZoom = zoom, whole = false) {
@@ -572,6 +600,8 @@
           const f = geometry.latLonToFraction?.(lat, lon) || { x: cellX / frame.width, y: cellY / frame.height };
           return [f.x * screenWidth, f.y * screenHeight];
         },
+        measure: (label, text, size) => size * (emWidth(text, faceOf(label, choice, styles), size)
+          + Number(label.style?.tracking_em || 0) * (Array.from(String(text)).length - 1)),
       };
       const dark = look();
       const sea = darkSea();
@@ -633,9 +663,7 @@
       for (const { label, shape: set, moved } of declutter(entries, onMap, townMarks(screen))) {
         const shape = moved ? moved.shape : set;
         shape.width = shape.glyphs.reduce((sum, glyph) => sum + (glyph.advance || 0), 0);
-        // An ocean is lettered as the continent maps letter a sea.
-        const baseFace = lettering.letteringFor?.(label.kind === 'ocean' ? { ...label, kind: 'sea' } : label, {}) || {};
-        const face = choice ? styles.lettering(baseFace, choice) : baseFace;
+        const face = faceOf(label, choice, styles);
         const water = face.group === 'water';
         const open = sea && ON_WATER.has(label.kind);
         const ink = sheet ? (water ? sheet.seaInk : sheet.ink)
@@ -648,16 +676,17 @@
         // round it that smudges small type.
         const reach = sheet ? SHEET_HALO_PX : HALO_PX;
         const haloPx = Math.max(reach[0], Math.min(reach[1], shape.size * (paper?.width || 0.1)));
-        // Water is lettered in an italic face, its capitals included: a
-        // display face's capitals do not slope.
-        const family = face.italic && (!choice || choice.font === 'look') ? SERIF_ITALIC : face.family;
         const group = doc.createElementNS(SVG, 'g');
         group.setAttribute('class', `map-name is-${label.kind}`);
         group.dataset.name = label.id;
         group.dataset.kind = label.kind;
-        group.setAttribute('font-family', family || 'Georgia, serif');
+        group.setAttribute('font-family', face.family);
         group.setAttribute('font-size', dimension(shape.size));
-        group.setAttribute('font-weight', String(face.weight || 500));
+        // Drawn in the sheet's own small units, a letter is a fraction of its
+        // size on screen: the face's cut is chosen for the size it is read at,
+        // not the wide one of the smallest print.
+        group.style?.setProperty?.('font-variation-settings', `"opsz" ${Math.round(shape.size)}`);
+        group.setAttribute('font-weight', String(face.weight));
         if (face.italic) group.setAttribute('font-style', 'italic');
         group.setAttribute('fill', ink);
         group.setAttribute('stroke', halo);

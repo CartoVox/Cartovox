@@ -90,6 +90,39 @@ def test_a_world_drawn_from_new_ground_reads_its_names_again(atlas_page):
     assert "WESTMARK" not in page.locator("#map-name-layer").text_content().upper()
 
 
+def test_letters_are_neither_crowded_nor_dropped(atlas_page):
+    """A capital's bold face is wider than the placement's estimate: its
+    letters were pushed over one another ("Namimachi" could not be read)."""
+    page = atlas_page.page
+    _name_the_fixture(atlas_page.server.world_dir)
+    style = {"tracking_em": 0.0, "upper": False}
+
+    def answer(route):
+        body = route.fetch().json()
+        body["labels"] = [
+            {"id": "place:C1", "text": "Namimachi", "kind": "place", "class": "capital", "rank": 1,
+             "priority": 70, "at": [0.4, 0.5], "offset_px": [6.5, -4.9], "align": "lm", "mark": True,
+             "style": {**style, "size_px": 14.0, "bold": True, "italic": False}},
+            {"id": "sea:1", "text": "Mammwen Sea", "kind": "sea", "rank": 2, "priority": 60,
+             "at": [0.7, 0.4], "slide_px": [0, 0],
+             "style": {**style, "size_px": 14.0, "bold": False, "italic": True}},
+        ]
+        route.fulfill(json=body)
+
+    page.route("**/map-names?z=*", answer)
+    atlas_page.open_fixture_world()
+    page.wait_for_function("document.getElementById('map-name-layer')?.dataset.count === '2'", timeout=60_000)
+    page.evaluate("document.fonts.ready")
+    rows = page.evaluate("""() => [...document.querySelectorAll('#map-name-layer textPath')].map(path => {
+      const set = Number(path.getAttribute('textLength'));
+      path.removeAttribute('textLength');
+      return [path.textContent, set, path.getComputedTextLength()];
+    })""")
+    assert len(rows) == 2
+    for text, width, needed in rows:
+        assert width >= needed * 0.97, (text, width, needed)
+
+
 def test_fit_keeps_existing_names_until_the_fit_band_is_ready(atlas_page):
     page = atlas_page.page
     _name_the_fixture(atlas_page.server.world_dir)
