@@ -42,7 +42,7 @@ PRESETS: Dict[str, Tuple[float, str]] = {
     "no_summer": (0.2, "winter"),
     "no_winter": (0.2, "summer"),
     "gentle": (0.5, "year"),
-    "strong": (1.5, "year"),
+    "strong": (1.3, "year"),
     "none": (0.0, "year"),
 }
 
@@ -116,15 +116,15 @@ def settings(raw: Any) -> Dict[str, Any]:
     if raw is None:
         return {}
     if not isinstance(raw, Mapping):
-        raise ValueError("Seasons must be a choice and its numbers.")
+        raise ValueError(Text("Choose seasons from the list."))
     preset = raw.get("preset") or "earth"
     if preset not in PRESETS and preset != "own":
-        raise ValueError("Choose seasons from the list.")
+        raise ValueError(Text("Choose seasons from the list."))
     strength, hold = PRESETS.get(preset, PRESETS["earth"])
     if raw.get("hold") is not None:
         hold = raw["hold"]
         if hold not in HOLDS:
-            raise ValueError("Choose the part of the year that is kept.")
+            raise ValueError(Text("Choose seasons from the list."))
     out: Dict[str, Any] = {}
 
     def number(name, low, high, words):
@@ -137,10 +137,10 @@ def settings(raw: Any) -> Dict[str, Any]:
         return float(value)
 
     given = number("strength", *LIMITS["season_strength"],
-                   "Season strength must be between 0 and 200%.")
+                   Text("Season strength must be between 0 and 200%."))
     strength = strength if given is None else given
     warmer = number("warmer_c", -30.0, 30.0,
-                    "Warmer or colder must be between -30 and 30 °C.")
+                    Text("Warmer or colder must be between −30 and 30 °C."))
     if strength != 1.0:
         out["season_strength"] = strength
         if hold != "year":
@@ -219,15 +219,24 @@ def outlook(coldest_c: float, warmest_c: float) -> Dict[str, Any]:
 #: What each choice does, for the line under the control.
 MEANINGS = {
     "earth": Text("Each place keeps the seasons its sun gives it."),
-    "no_summer": Text("Winter's cold all year. June nights are still long and light, "
-                      "December days still short and dark."),
-    "no_winter": Text("Summer's warmth all year. December days are still short."),
+    "no_summer": Text("Each place stays near its winter all year. The days still lengthen and shorten: "
+                      "light nights in the summer months, dark days in the winter months."),
+    "no_winter": Text("Each place stays near its summer all year. The days still lengthen and shorten."),
     "gentle": Text("Half the usual difference between summer and winter."),
-    "strong": Text("Summers half again as hot and winters half again as cold."),
-    "none": Text("The same warmth all year, at each place's yearly average. "
-                 "Day length still changes."),
-    "own": Text("Your own mix of season strength and the part of the year that is kept."),
+    "strong": Text("Hotter summers and colder winters, by about a third."),
+    "none": Text("Each place stays at its yearly average all year. The days still lengthen and shorten."),
+    "own": Text("Summer and winter move toward or away from each place’s yearly average. "
+                "The days still lengthen and shorten."),
 }
+
+
+def meaning(source: Any) -> Text:
+    """What these seasons do, whatever the strength."""
+    _strength, hold = choice(source)
+    preset = preset_of(source)
+    if preset == "own":
+        preset = {"winter": "no_summer", "summer": "no_winter"}.get(hold, "own")
+    return MEANINGS[preset]
 
 
 def measured_preview(lat: float, lon: float, source: Any, *,

@@ -45,8 +45,62 @@ REGIONS = (
      "width_km": 7000.0, "height_km": 2600.0},
     {"id": "mediterranean", "name": "Mediterranean", "lat": 38.0, "lon": 18.0,
      "width_km": 4200.0, "height_km": 1700.0},
+    # Country-sized windows: a story set in one corner of Earth needs only
+    # that corner. Sorted by name in the menu's own order, north to south.
+    {"id": "southern-scandinavia", "name": "Denmark and southern Scandinavia",
+     "lat": 56.6, "lon": 11.2, "width_km": 820.0, "height_km": 800.0},
+    {"id": "scandinavia", "name": "Scandinavia", "lat": 63.2, "lon": 17.0,
+     "width_km": 1700.0, "height_km": 1950.0},
+    {"id": "iceland", "name": "Iceland", "lat": 64.9, "lon": -18.8,
+     "width_km": 640.0, "height_km": 460.0},
+    {"id": "british-isles", "name": "British Isles", "lat": 54.7, "lon": -4.3,
+     "width_km": 950.0, "height_km": 1250.0},
+    {"id": "france", "name": "France and the Low Countries", "lat": 47.4, "lon": 2.4,
+     "width_km": 1150.0, "height_km": 1350.0},
+    {"id": "central-europe", "name": "Central Europe", "lat": 50.2, "lon": 13.6,
+     "width_km": 1500.0, "height_km": 1150.0},
+    {"id": "iberia", "name": "Iberia", "lat": 40.0, "lon": -3.4,
+     "width_km": 1250.0, "height_km": 1050.0},
+    {"id": "italy", "name": "Italy", "lat": 41.8, "lon": 12.6,
+     "width_km": 1150.0, "height_km": 1300.0},
+    {"id": "balkans", "name": "Greece and the Balkans", "lat": 41.0, "lon": 21.8,
+     "width_km": 1250.0, "height_km": 1450.0},
+    {"id": "anatolia", "name": "Anatolia", "lat": 39.0, "lon": 35.2,
+     "width_km": 1750.0, "height_km": 900.0},
+    {"id": "egypt-levant", "name": "Egypt and the Levant", "lat": 29.6, "lon": 32.6,
+     "width_km": 1500.0, "height_km": 1700.0},
+    {"id": "india", "name": "Indian subcontinent", "lat": 21.2, "lon": 80.6,
+     "width_km": 3400.0, "height_km": 3500.0},
+    {"id": "southeast-asia", "name": "Southeast Asia", "lat": 4.0, "lon": 113.0,
+     "width_km": 5200.0, "height_km": 3700.0},
+    {"id": "japan", "name": "Japan", "lat": 38.2, "lon": 137.4,
+     "width_km": 1800.0, "height_km": 1800.0},
+    {"id": "new-zealand", "name": "New Zealand", "lat": -40.9, "lon": 172.8,
+     "width_km": 1200.0, "height_km": 1550.0},
+    {"id": "caribbean", "name": "Caribbean", "lat": 18.0, "lon": -73.5,
+     "width_km": 3100.0, "height_km": 1700.0},
 )
+#: The first of the country-sized windows, where Create's menu divides.
+FIRST_COUNTRY = "southern-scandinavia"
 BY_ID = {row["id"]: row for row in REGIONS}
+
+#: A region this wide or narrower is drawn from Earth's coast at every step,
+#: but its hills come from the bundled quarter-degree heights (about 28 km
+#: apart) unless a finer pack is installed (world/earth_heights.py).
+PACK_HELPS_KM = 2500.0
+
+
+def heights_note(row: Mapping[str, Any]) -> Optional[Text]:
+    """What Create says of a small region's hills: whether an installed
+    height pack is used, or that one would help. None for a large region."""
+    if max(row["width_km"], row["height_km"]) > PACK_HELPS_KM:
+        return None
+    from .earth_heights import finest
+    if finest() is not None:
+        return Text("Coasts are measured to about 1 km, and hills come from your installed height pack.")
+    return Text("Coasts are measured to about 1 km. Hills come from heights about 28 km apart; "
+                "finer heights make them much truer.")
+
 
 #: The detail level a Real Earth region is built at. Quick and Full name the
 #: host's grid and data (world/real_earth.py), not the region's detail; the

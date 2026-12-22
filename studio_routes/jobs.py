@@ -1781,12 +1781,18 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
             record["real_earth"]["earth_mode"] = mode
         record["earth_extent"] = earth_regions.extent(region)
         extras = {region_worlds.MANIFEST_KEY: record}
+    from world import author_seasons
+    try:
+        seasons = author_seasons.settings(body.get("seasons"))
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
     checked = precheck(body, estimate)
     if checked is not None:
         if fit_memory is not None and isinstance(checked.body, dict):
             checked.body["fit"] = fit_memory
         return checked
-    request = {"tier": tier, "atlas": False, "overrides": planet_settings(mode), "memory_profile": profile,
+    request = {"tier": tier, "atlas": False, "overrides": {**planet_settings(mode), **seasons},
+               "memory_profile": profile,
                "seed": body.get("seed", secrets.randbelow(2**31)), "name": body.get("name", "Earth"),
                "atlas_options": {"projection": "equirectangular"}}
     if region and not body.get("name"):

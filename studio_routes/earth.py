@@ -80,6 +80,53 @@ def get_preview(query: Query) -> BinaryResponse:
                           cache_control="public, max-age=86400")
 
 
+def get_seasons(query: Query) -> JsonResponse:
+    """What an author's seasons make of a Real Earth place, before building:
+    ``region`` (a named one, or ``box`` with its four edges), ``preset``,
+    ``strength`` (a share) and ``warmer`` (°C), against Earth's own year."""
+    from studio_routes.parsers import JsonResponse
+    from world import author_seasons, earth_regions
+    from world.ui_text import Text, error_body, sidecars
+
+    def one(name):
+        value = query.get(name)
+        return value[0] if isinstance(value, (list, tuple)) else value
+
+    def number(name):
+        value = one(name)
+        if value in (None, ""):
+            return None
+        try:
+            return float(value)
+        except ValueError:
+            raise ValueError("Enter a number.") from None
+
+    try:
+        chosen = {"preset": one("preset") or "earth", "hold": one("hold") or None,
+                  "strength": number("strength"), "warmer_c": number("warmer")}
+        settings = author_seasons.settings(chosen)
+        region = None
+        if one("region") not in (None, "", "whole", "earth"):
+            region = earth_regions.clean({"region": one("region"), "box": {
+                edge: number(edge) for edge in ("west", "east", "south", "north")}})
+    except ValueError as error:
+        return JsonResponse(error_body(error), 400)
+    # The whole globe has no one middle: a temperate place everyone can judge.
+    lat, lon = (region["lat"], region["lon"]) if region else (50.0, 10.0)
+    seen = author_seasons.measured_preview(lat, lon, settings)
+    ground = earth_regions.heights_note(region) if region else None
+    pack = None
+    if ground:
+        from world import earth_heights
+        if earth_heights.finest() is None:
+            pack = next((row for row in earth_heights.status() if row["quality"] == "1m"
+                         and row["published"]), None)
+    return JsonResponse(sidecars({
+        "meaning": author_seasons.meaning(settings),
+        "changed": bool(settings), "reading": seen,
+        "ground": ground, "pack": pack}))
+
+
 def get_heights() -> JsonResponse:
     from studio_routes.parsers import JsonResponse
     from world import earth_heights

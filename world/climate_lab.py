@@ -1181,7 +1181,27 @@ def requested_changes(base_cfg: Any, changes: Mapping[str, Any]):
             changed[name]["change"] = round(float(wanted) - float(current or 0.0), 3)
         elif name == RAINFALL_CHANGE:
             changed[name]["change"] = round((float(wanted) / float(current) - 1.0) * 100.0, 3)
+    seasons = [name for name in ("season_strength", "season_hold") if name in fields]
+    if seasons:
+        # Two numbers, one choice: the label says it as the author made it.
+        from .author_seasons import choice
+        before = choice(base_cfg)
+        after = (float(fields.get("season_strength", before[0])), fields.get("season_hold", before[1]))
+        for name in seasons:
+            changed[name]["seasons"] = [list(before), list(after)]
     return fields, changed, rejected
+
+
+def _season_words(strength: float, hold: str) -> Any:
+    """A choice of seasons by its name, or its strength where it has none."""
+    from .author_seasons import LABELS, preset_of
+    preset = preset_of({"season_strength": strength, "season_hold": hold})
+    if preset != "own":
+        return LABELS[preset]
+    held = {"winter": LABELS["no_summer"], "summer": LABELS["no_winter"]}.get(hold)
+    percent = _number(round(strength * 100))
+    return (Text("{choice} at {percent}% strength", choice=held, percent=percent) if held
+            else Text("{percent}% strength", percent=percent))
 
 
 def current_settings(world_dir: str) -> Dict[str, Any]:
@@ -1255,7 +1275,13 @@ def change_label(changed: Mapping[str, Mapping[str, Any]]) -> str:
     history says it in the reader's language; its English is the name.
     """
     parts = []
+    seasons = next((row["seasons"] for row in changed.values() if row.get("seasons")), None)
+    if seasons:
+        parts.append(Text("seasons {before} → {after}", before=_season_words(*seasons[0]),
+                          after=_season_words(*seasons[1])))
     for name, row in changed.items():
+        if row.get("seasons"):
+            continue
         unit = UNITS.get(name, "")
         if name in CHANGES:
             step = float(row.get("change") or 0.0)
