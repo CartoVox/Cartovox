@@ -27,6 +27,7 @@ from PIL import Image, __version__ as PIL_VERSION
 from . import coastline as _coastline
 from . import map_tile_views as _tile_views
 from . import planet_palette
+from .machine import cpu_count, group_memory
 from .map_appearance import SHELF_BREAK_M
 from .windows_safe import replace_file
 
@@ -183,7 +184,7 @@ def _render_workers() -> int:
     of memory (a tile peaks near 75 MB, but the machine may be building a
     world beside it). Drawn one at a time, a cold deep view of 50 tiles
     took 8 to 12 s."""
-    cores = max(1, (os.cpu_count() or 2) // 2)
+    cores = max(1, cpu_count() // 2)
     try:
         memory_gb = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
     except (AttributeError, OSError, ValueError):
@@ -191,6 +192,9 @@ def _render_workers() -> int:
         from .plate_memory import machine_memory
         _, installed = machine_memory()
         memory_gb = installed / 2 ** 30 if installed else 8.0
+    capped = group_memory()
+    if capped:
+        memory_gb = min(memory_gb, capped[1] / 2 ** 30)
     return max(1, min(4, cores, int(memory_gb // 4)))
 
 

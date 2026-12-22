@@ -164,7 +164,7 @@ def hardware_profile(world_dir: str, std_cell_km: Optional[float] = None) -> Dic
     from .job_costs import machine_room
 
     saved = perf.read()
-    raw_cpus = int(os.cpu_count() or 1)
+    raw_cpus = perf.cpu_count()
     configured = saved.get("build_cores")
     cores = int(configured) if configured else raw_cpus
     pace = str(saved.get("map_pace") or "adaptive")

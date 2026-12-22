@@ -24,6 +24,7 @@ import numpy as np
 
 from . import stage_checkpoint as cp
 from .edit_plan import feature_stage
+from .machine import cpu_count
 from .windows_safe import atomic_write_bytes, replace_file, replacing
 
 try:
@@ -160,7 +161,7 @@ class _Reader(cp._Unpickler):
 #: next waits until it is written, so a build never holds two such sets.
 PENDING_BYTES = 1280 * 1024 ** 2
 #: Threads shuffling, hashing and compressing one stage's fields at once.
-PACK_THREADS = max(1, min(3, (os.cpu_count() or 2) - 1))
+PACK_THREADS = max(1, min(3, cpu_count() - 1))
 
 
 def _pack(raw, width, known):

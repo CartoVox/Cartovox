@@ -7,9 +7,9 @@ every later stage builds on. All neighbourhood operations wrap in longitude and
 reflect at the poles.
 """
 
-import os
 import threading
 from .generation_performance import SidePool
+from .machine import cpu_count
 from functools import cached_property
 
 import numpy as np
@@ -49,7 +49,7 @@ def _zonal_plan(w, variance):
 #: so a Full plane (1440 x 720) runs about 3x faster in four bands. Smaller
 #: planes do not repay the hand-off.
 ZONAL_THREAD_CELLS = 1 << 19
-ZONAL_BANDS = max(1, min(4, (os.cpu_count() or 1) // 2))
+ZONAL_BANDS = max(1, min(4, cpu_count() // 2))
 _ZONAL_POOL = None
 
 

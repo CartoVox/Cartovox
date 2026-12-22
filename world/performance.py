@@ -41,6 +41,7 @@ import json
 import os
 import threading
 
+from .machine import cpu_count
 from .ui_text import Text
 
 FILENAME = "performance.json"
@@ -84,7 +85,7 @@ def _clean_cores(value):
         return None
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError("Choose Automatic or a whole number of cores from 1")
-    return min(value, os.cpu_count() or 1)
+    return min(value, cpu_count())
 
 
 def _clean_priority(value):
@@ -178,7 +179,7 @@ def usable_cpus() -> int:
     can only lower that number. ``CARTOVOX_BUILD_CORES`` replaces the file
     and the pace.
     """
-    cpus = os.cpu_count() or 1
+    cpus = cpu_count()
     raw = os.environ.get(CORES_ENV, "").strip()
     if raw:
         try:
@@ -228,7 +229,7 @@ def describe() -> dict:
     from .gpu_acceleration import status
     return {**read(), "gpu": status(), "installed_gb": round(total / GB, 1) if total else None,
             "available_gb": round(available / GB, 1) if available else None,
-            "processors": os.cpu_count() or 1, "usable_cores": usable_cpus(),
+            "processors": cpu_count(), "usable_cores": usable_cpus(),
             "cores_override": bool(os.environ.get(CORES_ENV, "").strip()),
             "priority_in_effect": _APPLIED["priority"],
             "plate_workers": plate_workers(), "min_gb": MIN_GB}

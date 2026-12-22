@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from .machine import cpu_count
+
 MAX_WORKERS = 4
 MAX_PUBLICATION_WORKERS = 8
 #: The fused step packs two tracers into one double's worth of traffic.
@@ -111,7 +113,7 @@ def physical_cores():
     except (OSError, AttributeError, ValueError, subprocess.TimeoutExpired):
         pass
     # Unknown topology may have two hardware threads per core.
-    return max(1, (os.cpu_count() or 1) // 2)
+    return max(1, cpu_count() // 2)
 
 
 @dataclass(frozen=True)

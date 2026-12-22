@@ -160,7 +160,7 @@ def _hardware_profile(world_dir: str, macro_cell_km: Optional[float] = None) -> 
     from .job_costs import machine_room
 
     saved = perf.read()
-    raw_cpus = int(os.cpu_count() or 1)
+    raw_cpus = perf.cpu_count()
     cores = int(saved.get("build_cores") or raw_cpus)
     pace = str(saved.get("map_pace") or "adaptive")
     avail_ram, total_ram = machine_room(reclaim=False)

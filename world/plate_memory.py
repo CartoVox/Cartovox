@@ -179,6 +179,11 @@ def _linux_memory() -> tuple[int, int]:
     # actually get, which is the question being asked. MemFree is not: it
     # excludes reclaimable page cache and reads far too pessimistically.
     available = fields.get("MemAvailable", fields.get("MemFree", 0))
+    from .machine import group_memory
+    capped = group_memory()
+    if capped:
+        available = min(available, capped[0])
+        total = min(total, capped[1]) if total else capped[1]
     return available, total
 
 
