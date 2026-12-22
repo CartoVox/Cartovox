@@ -68,6 +68,8 @@ import json
 import math
 import os
 import re
+import zipfile
+import zlib
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 from .windows_safe import replacing
 
@@ -248,7 +250,7 @@ def _previous_region_map(world_dir: str) -> Optional[Any]:
     try:
         with np.load(path, allow_pickle=False) as saved:
             return np.asarray(saved[REGION_MAP]) if REGION_MAP in saved.files else None
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error):
         return None
 
 

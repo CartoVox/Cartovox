@@ -32878,6 +32878,7 @@
     "This world's lore has no markets.": "El trasfondo de este mundo no tiene mercados.",
     "This world's lore holds no faiths.": "El trasfondo de este mundo no contiene credos.",
     "This world's lore names no cultures.": "El trasfondo de este mundo no nombra culturas.",
+    "This world's map file ({file}) is damaged, so its maps cannot be drawn. Your names, notes and chapters are in other files. To make the maps again, rebuild the world from its card in the Library, or bring back a project backup.": "El archivo de mapas de este mundo ({file}) está dañado, así que no se pueden dibujar sus mapas. Tus nombres, notas y capítulos están en otros archivos. Para volver a hacer los mapas, reconstruye el mundo desde su tarjeta en la Biblioteca o recupera una copia de seguridad del proyecto.",
     "This world's plates and boundaries": "Placas y límites de este mundo",
     "This world's realms are not divided into provinces.": "Los reinos de este mundo no están divididos en provincias.",
     "This world's saved climate is not complete enough to classify.": "El clima guardado de este mundo no está lo bastante completo para clasificarlo.",

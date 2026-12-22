@@ -32,6 +32,8 @@ import re
 import shutil
 import sys
 import time
+import zipfile
+import zlib
 from typing import Any, Callable, Dict, Optional
 
 import numpy as np
@@ -575,7 +577,8 @@ def _land(world_dir: str) -> Optional[np.ndarray]:
             if "land" in data.files:
                 return np.asarray(data["land"], dtype=bool)
             return np.asarray(data["elevation"]) > 0
-    except (OSError, KeyError, ValueError):
+    except (OSError, KeyError, ValueError, EOFError, zipfile.BadZipFile, zlib.error):
+        # A damaged archive is why the world is being built again.
         return None
 
 

@@ -23,9 +23,15 @@ import json
 import os
 import re
 import threading
+import zipfile
+import zlib
+from contextvars import ContextVar
 from typing import Any, Dict, Iterable, Mapping, Optional, Union
 
 from . import paths
+
+#: The folder of the world the request being answered names (studio.py).
+REQUESTED_WORLD: ContextVar[Optional[str]] = ContextVar("requested_world", default=None)
 
 _TOKEN = re.compile(r"\{([A-Za-z][A-Za-z0-9_]*)\}")
 # A key may end in its context, "Plates|tectonic": one English word that
@@ -213,12 +219,13 @@ def unavailable_note(error: BaseException) -> Dict[str, Any]:
 
 
 def write_refusal(error: BaseException) -> Optional[Text]:
-    """What a refused write means to the author, or None for any other error.
+    """What a refused write or a damaged world means to the author, or None
+    for any other error.
 
     The disk is full, or the folder does not take changes. The system's own
     words for it name a temporary file nobody has heard of."""
     if not isinstance(error, OSError):
-        return None
+        return damaged_file(error)
     if error.errno in (errno.ENOSPC, errno.EDQUOT):
         return Text("The disk is full. Free some space and save again.")
     # 32 and 33: another program has the file open, and that passes.
@@ -232,6 +239,32 @@ def write_refusal(error: BaseException) -> Optional[Text]:
         folder = os.path.join(root, folder[len(root) + 1:].split(os.sep, 1)[0])
     return Text("CartoVox was not allowed to change the folder {folder}. "
                 "Make sure it is not locked or read-only, then try again.", folder=folder)
+
+
+def damaged_file(error: BaseException) -> Optional[Text]:
+    """What an archive that is cut short means to the author, or None.
+
+    A world's fields are one zip archive (world_data.npz). A copy that stopped
+    half way, or a disk fault, leaves it unreadable, and Python's words for
+    that ("File is not a zip file") say neither what is lost nor what to do.
+    An upload that is not a zip is not a world's file: only the file of the
+    world being asked for (:data:`REQUESTED_WORLD`) is spoken of, and only when
+    it will not open."""
+    world_dir = REQUESTED_WORLD.get()
+    if not isinstance(error, (zipfile.BadZipFile, zlib.error, EOFError)) or not world_dir:
+        return None
+    path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(path):
+        return None
+    try:
+        with zipfile.ZipFile(path) as archive:
+            if archive.testzip() is None:
+                return None
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError):
+        pass
+    return Text("This world's map file ({file}) is damaged, so its maps cannot be drawn. Your names, notes and "
+                "chapters are in other files. To make the maps again, rebuild the world from its card in the "
+                "Library, or bring back a project backup.", file="world_data.npz")
 
 
 def error_body(error: Union[BaseException, Text, Joined], english: Optional[str] = None) -> Dict[str, Any]:
