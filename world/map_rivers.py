@@ -53,8 +53,9 @@ MIN_ENCLOSURE = 0.55
 #: not reach the sea is a pit, not a river.
 MIN_LAKE_CELLS_FACTOR = 2.0
 
-#: Ceilings, so a noisy scan cannot produce a hundred thousand fragments.
-MAX_RIVERS = 240
+#: A ceiling against a scan that is all lines, far past any drawn map: every
+#: river of a densely drawn continent (about 1,300) is read and held.
+MAX_RIVERS = 20000
 MAX_POINTS_PER_RIVER = 400
 
 #: Narrow water is only a river when it looks like a stroke someone drew.

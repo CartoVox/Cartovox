@@ -79,12 +79,12 @@ def _rivers(recipe: Mapping[str, Any]):
     # would only lie beside its own.
     if (isinstance(read, Mapping) and read.get("enabled") is not False
             and not isinstance(guide, Mapping)):
+        from .map_rivers import MAX_RIVERS, as_geometry
         placed = read.get("placed")
         if not placed:
-            from .map_rivers import as_geometry
             placed = as_geometry(read)
         held = str(read.get("mode") or "author") == "author"
-        for index, river in enumerate(normalise_rivers(placed), 1):
+        for index, river in enumerate(normalise_rivers(placed, limit=MAX_RIVERS), 1):
             yield "map_rivers", "imported-map", index, river["points"], held
     if isinstance(guide, Mapping):
         # Every river a guide draws is the author's, held as drawn.

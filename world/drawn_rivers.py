@@ -576,8 +576,8 @@ def polygon_mask(points: Sequence[Sequence[float]], width: int,
         return mask
     xs = np.array([(lon + 180.0) / 360.0 * width for lon, _lat in ring])
     ys = np.array([(90.0 - lat) / 180.0 * height for _lon, lat in ring])
-    rows = np.arange(height) + 0.5
-    for row_index, y in enumerate(rows):
+    for row_index in range(max(0, math.floor(ys.min()) - 1), min(height, math.ceil(ys.max()) + 1)):
+        y = row_index + 0.5
         crossings = []
         for index in range(len(ring)):
             x0, y0 = xs[index], ys[index]

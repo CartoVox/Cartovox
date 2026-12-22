@@ -359,3 +359,42 @@ def lake_numbers(rows: Sequence[Mapping[str, object]], land: np.ndarray, width: 
             entry["status"] = "shared" if entry["lake"] in in_body or sizes[entry["lake"]][0] else "small"
     out.sort(key=lambda entry: entry["lake"])
     return numbers, out
+
+
+#: The world map's grids by detail, as the import review counts them.
+DETAIL_GRIDS = (("sketch", 360), ("quick", 720), ("full", 1440))
+#: A river with more than this share of its cells on longer rivers' cells
+#: has no course of its own on the grid.
+RUN_TOGETHER_SHARE = .5
+
+
+def grid_fit(geometry: Mapping[str, Sequence[Mapping[str, object]]],
+             land: Optional[np.ndarray] = None) -> List[Dict[str, object]]:
+    """What each detail's grid can hold of the drawn rivers and lakes, placed
+    on the world: how many rivers keep a course of their own, rather than
+    running along the cells of a longer one, and how many lakes have a cell.
+    ``land`` is the coastline over the whole world, when it is known."""
+    from PIL import Image
+    from .river_inclusion import line_cells
+    rows: List[Dict[str, object]] = []
+    rivers = [row for row in geometry.get("rivers") or []]
+    lakes = [row for row in geometry.get("lakes") or []]
+    for detail, width in DETAIL_GRIDS:
+        height = width // 2
+        if land is None:
+            ground = np.ones((height, width), bool)
+        else:
+            ground = np.asarray(Image.fromarray(np.asarray(land, np.uint8) * 255).resize(
+                (width, height), Image.Resampling.BILINEAR)) > 127
+        paths = sorted((line_cells(row, width, height) for row in rivers), key=len, reverse=True)
+        taken = np.zeros(height * width, bool)
+        apart = 0
+        for path in paths:
+            if len(path) and taken[path].mean() <= RUN_TOGETHER_SHARE:
+                apart += 1
+            taken[path] = True
+        _numbers, status = lake_numbers(lakes, ground.ravel(), width)
+        rows.append({"detail": detail, "width": width, "rivers": len(rivers), "rivers_apart": apart,
+                     "lakes": len(lakes),
+                     "lakes_held": sum(row["status"] in ("held", "shared") for row in status)})
+    return rows

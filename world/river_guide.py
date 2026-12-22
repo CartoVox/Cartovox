@@ -30,14 +30,14 @@ water downhill, and on an imported map the ground under it was invented
 without it: a drawn river crossed a generated ridge and stopped there, or
 drained back toward a hollow halfway along. So before the climate and the
 water are solved, :func:`shape_ground` grades every author river: each
-network drains toward the coast it reaches (else a drawn lake, else its
-lowest end), and every cell of it is cut to just below the cells upstream of
-it. Nothing is raised, except a lake rim that would otherwise leak. Each
-drawn lake is cut into a basin at its drawn extent, its level set by the
+river drains to the mouth it climbs least to reach (world/author_drainage.py),
+and every cell of it is cut to just below the cells upstream of it. On the
+author's own heights the heights win: no valley is opened beside a river,
+and one that would have to be cut through a ridge ends short of it and is
+counted. Each drawn lake is cut into a basin at its drawn extent, its level set by the
 river that leaves it, and drainage-basin outlines become the divides
-between rivers. With "Only my rivers" no generated channel is drawn in the
-ground that drains to the author's rivers; elsewhere the simulation still
-adds its own.
+between rivers. With "Only my rivers" the author's are the only channels drawn
+on their map; ground the world added round a smaller map keeps its own.
 """
 from __future__ import annotations
 
@@ -51,8 +51,8 @@ import numpy as np
 from PIL import Image
 
 SCHEMA_VERSION = 1
-#: "only-mine": inside what drains to the author's rivers, theirs are the
-#: only channels. "with-tributaries": generated tributaries join them.
+#: "only-mine": on the author's map theirs are the only channels.
+#: "with-tributaries": generated tributaries join them.
 MODES = ("only-mine", "with-tributaries")
 DEFAULT_MODE = "only-mine"
 #: Colours are matched within this RGB distance, as painted plate lines are.
@@ -1273,10 +1273,6 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
     over_ceiling = {"rivers": max(0, len(rivers) - MAX_RIVERS), "lakes": max(0, len(lake_rows) - MAX_LAKES)}
     rivers, lake_rows = rivers[:MAX_RIVERS], lake_rows[:MAX_LAKES]
     notes = []
-    for what, dropped in over_ceiling.items():
-        if dropped:
-            notes.append(f"{dropped} more {what} than CartoVox can hold were left out; this "
-                         "is far more than a drawing has, so check the colour tolerance.")
     if joined:
         notes.append(f"{joined} river end{'' if joined == 1 else 's'} stopping short of a river, "
                      f"lake or the coast {'was' if joined == 1 else 'were'} joined to it.")
@@ -1314,6 +1310,7 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
         "river_count": len(rivers), "lake_count": len(lake_rows), "basin_count": len(basins),
         "lake_share_of_land": round(float(lakes.sum() / land_cells), 4),
         "river_share_of_land": round(float((lines & ~lakes).sum() / land_cells), 4),
+        "left_out": over_ceiling,
         "joined_ends": int(joined), "inland_networks": len(inland),
         "open_ends": [[round(r, 4), round(c, 4)] for r, c in open_ends[:LISTED_ENDS]],
         "open_end_count": len(open_ends),
@@ -1335,7 +1332,7 @@ def summary_line(rivers: int, lakes: int, basins: int, mode: str) -> str:
              f"{lakes} lake{'' if lakes == 1 else 's'}"]
     if basins:
         parts.append(f"{basins} drainage basin{'' if basins == 1 else 's'}")
-    tail = ("only your rivers are drawn where water reaches them" if mode == "only-mine"
+    tail = ("only your rivers and lakes are drawn on your map" if mode == "only-mine"
             else "generated tributaries may join your rivers")
     return f"{', '.join(parts)}; {tail}."
 

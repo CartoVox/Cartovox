@@ -1382,12 +1382,12 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     read_rivers = (preparation["report"].get("map_rivers") or {}).get("rivers")
     if read_rivers:
         from world.drawn_rivers import normalise_rivers
-        from world.map_rivers import as_geometry
+        from world.map_rivers import MAX_RIVERS, as_geometry
         # `rivers` stays the reading in sheet fractions; `placed` is where
         # those lines land on the world, which is what generation carves.
         preparation["report"]["map_rivers"]["placed"] = _place_drawn_geometry(
             {"rivers": normalise_rivers(
-                as_geometry(preparation["report"]["map_rivers"]))},
+                as_geometry(preparation["report"]["map_rivers"]), limit=MAX_RIVERS)},
             preparation)["rivers"]
     river_guide = preparation["report"].get("river_guide")
     if river_guide:

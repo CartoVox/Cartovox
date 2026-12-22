@@ -2895,6 +2895,15 @@ def inspect(data: bytes, filename: str = "",
                                      placement.get("source_trim_box"), whole_plates=False)
             mark_edge_mountains(world["edges"], placed > 0)
         guided["reports"]["tectonic"]["world"] = world
+    if guided.get("river_guide") and "rivers" in guided["reports"]:
+        # Counted where the rivers will lie on the world, at every detail.
+        from .author_drainage import grid_fit
+        from .drawn_rivers import place_geometry
+        from .river_guide import as_geometry
+        placement = result.get("placement") or {}
+        guided["reports"]["rivers"]["fit"] = grid_fit(
+            place_geometry(as_geometry(guided["river_guide"]), placement),
+            None if placement.get("enabled") else sheet_land)
     if guided["reports"] or guided["errors"]:
         follow = bool(follow_biomes) and _cover_guided(guided)
         result["guides"] = {"layers": guided["reports"], "errors": guided["errors"],
