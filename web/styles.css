@@ -11968,6 +11968,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .manuscript-side-article h3 { margin: 0; font-family: var(--display); font-size: var(--text-lg); }
 .manuscript-side-article header .btn { justify-self: start; }
 .manuscript-side-page-actions, .manuscript-mentioned { display: flex; flex-wrap: wrap; gap: 6px; }
+.manuscript-mentioned { margin-block: var(--space-1) var(--space-2); }
 .manuscript-side-kind { color: var(--ink-3); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; }
 .manuscript-side-body { font-size: var(--text-base); line-height: 1.55; }
 .manuscript-side-body h1 { font-size: var(--text-xl); } .manuscript-side-body h2 { font-size: var(--text-lg); } .manuscript-side-body h3 { font-size: var(--text-md); }
