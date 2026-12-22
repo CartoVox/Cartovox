@@ -151,7 +151,7 @@ CHANNEL_MIN_CATCHMENT_CELLS = 25.0
 
 #: Operations a source may be cleaned with, applied in the order given.
 OPERATIONS = ("invert", "threshold", "crop", "rotate", "flip", "roll",
-              "smooth", "despeckle", "remove_ink")
+              "smooth", "despeckle", "remove_ink", "white_sea")
 
 #: Why "Remove small artifacts" does nothing to a GeoJSON or a shapefile.
 #: That cleanup takes scale bars, graticule lines and lettering off a
@@ -1226,6 +1226,10 @@ def apply_operations(source: Mapping[str, Any],
                     if span > 0 else field
                 if authored_land is not None:
                     authored_land = ~authored_land
+                applied.append({"op": name})
+            elif name == "white_sea":
+                from .import_white_sea import apply as sink_white_sea
+                field = sink_white_sea(field)
                 applied.append({"op": name})
             elif name == "threshold":
                 at = float(step.get("at", 0.5))
@@ -2526,11 +2530,16 @@ def inspect(data: bytes, filename: str = "",
         if operations or complete_world or (sea_level is not None and float(sea_level) != 0):
             raise ValueError("Keep the rebuild map's original frame and zero metre waterline; use a PNG heightmap to reframe the terrain.")
         complete_world = False
+    from .import_white_sea import NOTE as WHITE_SEA_NOTE, OP as WHITE_SEA, with_white_sea
+    operations = with_white_sea(source, operations, kind, sea_level)
     # The colour key moves the coastline unless it is a cover guide's key.
     coast_legend = coastline_legend(legend, guides)
     result = preview(source, operations, kind=kind, sea_level=sea_level,
                      ocean_sensitivity=ocean_sensitivity,
                      import_rivers=import_rivers, legend=coast_legend)
+    if any(step.get("op") == WHITE_SEA for step in result["applied"]):
+        result["white_sea"] = True
+        result.setdefault("interpretation", {}).setdefault("warnings", []).append(WHITE_SEA_NOTE)
     resolved = result["using_kind"]
     land = result.pop("land_mask")
     elevation = result.pop("elevation")
@@ -3913,11 +3922,15 @@ def prepare_generation(data: bytes, filename: str = "",
     if resolved in ("colour-map", "hypsometric-map", "contour-map") \
             and source.get("rgb") is None:
         raise ValueError(f"A {resolved} interpretation needs a colour image")
+    from .import_white_sea import NOTE as WHITE_SEA_NOTE, OP as WHITE_SEA, with_white_sea
+    operations = with_white_sea(source, operations, kind, sea_level)
     cleaned = apply_operations(source, operations)
     sea_level, sea_level_source = resolve_sea_level(cleaned, resolved, sea_level)
     land, interpretation, specks_removed = _confirmed_land(
         cleaned, resolved, sea_level, ocean_sensitivity, operations,
         auto_mask=kind in ("", "auto"), legend=coastline_legend(legend, guides))
+    if any(step.get("op") == WHITE_SEA for step in cleaned["applied"]):
+        interpretation.setdefault("warnings", []).append(WHITE_SEA_NOTE)
     reading_legend = interpretation.get("author_legend", legend)
     # Exactly the repair the preview showed: the author confirmed a continent
     # with its rivers filled in, so that is the continent generation gets.

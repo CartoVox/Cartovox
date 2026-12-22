@@ -59,6 +59,8 @@
         kind: 'auto',
         crop_frame: true,
         invert: false,
+        // The reader found the map's sea is white (world/import_white_sea.py).
+        white_sea: false,
         remove_ink: false,
         // The map-style preset the reading options were set from, or none.
         style: '',
@@ -158,6 +160,7 @@
         cleanup.kind = 'auto';
         cleanup.crop_frame = true;
         cleanup.invert = false;
+        cleanup.white_sea = false;
         cleanup.remove_ink = false;
         cleanup.style = '';
         cleanup.despeckle = true;
@@ -830,6 +833,9 @@
 
       function importOperations() {
         const operations = [];
+        if (cleanup.white_sea && ['auto', 'heightfield'].includes(cleanup.kind)) {
+          operations.push({ op: 'white_sea' });
+        }
         if (cleanup.invert) operations.push({ op: 'invert' });
         if (cleanup.remove_ink) operations.push({ op: 'remove_ink' });
         if (cleanup.despeckle) {
@@ -1074,6 +1080,8 @@
           }
           if (requestId !== cleanup.request_id
               || upload !== state.terrainImportUpload) return false;
+          // The build must read the map the way this review did.
+          if (data.white_sea) cleanup.white_sea = true;
           // Whole planet or one region of it: the reader suggests, the
           // author decides, and a decision is never overturned by a redraw.
           upload.world_extent = upload.drawn
@@ -2412,7 +2420,7 @@
               ? t('Almost all of this file reads as land. Check the sea level, and whether the image needs inverting.')
               : t('Almost all of this file reads as water. Check the sea level, and whether the image needs inverting.'))}</p>` : ''}
           ${(data.interpretation?.warnings || []).map(note =>
-            `<p class="workshop-warn">${escapeHtml(note)}</p>`).join('')}
+            `<p class="workshop-warn">${escapeHtml(t(note))}</p>`).join('')}
           ${data.source?.frame ? `<label class="import-frame-choice">
             <input type="checkbox" data-import-crop-frame ${cleanup.crop_frame ? 'checked' : ''}>
             <span>${escapeHtml(data.source.frame.kind === 'sheet'
@@ -2687,7 +2695,7 @@
          records them; Undo steps back to the reading before, whatever
          changed it -- the reading, the water line, the clean-up, the
          rivers or a colour's meaning. */
-      const UNDO_FIELDS = Object.freeze(['kind', 'style', 'crop_frame', 'invert', 'remove_ink',
+      const UNDO_FIELDS = Object.freeze(['kind', 'style', 'crop_frame', 'invert', 'white_sea', 'remove_ink',
         'despeckle', 'speck_cells', 'sea_level', 'ocean_sensitivity', 'import_rivers',
         'rivers_chosen', 'legend']);
 
@@ -3014,6 +3022,7 @@
         // source's elevations. Read its resized edges at the midpoint.
         cleanup.sea_level = 0.5;
         cleanup.invert = false;
+        cleanup.white_sea = false;
         cleanup.despeckle = false;
         // The accepted mask is coastline truth; narrow water is not a new
         // raster river guess -- unless the author chose what happens to the
@@ -3156,6 +3165,7 @@
         cleanup.sea_level = 0.5;
         cleanup.despeckle = false;
         cleanup.invert = false;
+        cleanup.white_sea = false;
         freshReading = true;
         const status = node('terrain-heightfield-status');
         if (status) status.textContent = t('Your drawing · reading the coastline…');
@@ -3243,6 +3253,7 @@
         const operations = new Set((interpretation.operations || [])
           .map(step => String(step?.op || '')));
         cleanup.invert = operations.has('invert');
+        cleanup.white_sea = operations.has('white_sea');
         cleanup.remove_ink = operations.has('remove_ink');
         cleanup.despeckle = operations.has('despeckle');
         const speck = (interpretation.operations || []).find(step => step?.op === 'despeckle');

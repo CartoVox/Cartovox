@@ -31477,6 +31477,7 @@
     "The sea is frozen here on that day: no fleet can fight on it.": "La mer est gelée ici ce jour-là : aucune flotte ne peut y combattre.",
     "The sea is wearing the coasts again at these settings.": "La mer use de nouveau les côtes avec ces réglages.",
     "The sea lay calm, and the ships could close and board.": "La mer était calme, et les navires purent s’approcher et aborder.",
+    "The sea on this map is white, so white was read as water and not as the highest ground. If the white is land, turn on Invert.": "La mer de cette carte est blanche : le blanc a donc été lu comme de l’eau et non comme le terrain le plus haut. Si le blanc est de la terre, activez « Inverser ».",
     "The sea ramp needs 2 to {count} stops.": "La rampe marine nécessite 2 à {count} points de couleur.",
     "The sea wall follows the lines you draw exactly, straight from corner to corner on every map and at every zoom, not the steps of the world's cells": "La digue suit exactement les lignes que vous tracez, droite d’un coin à l’autre sur chaque carte et à chaque zoom, et non les marches des cellules du monde",
     "The sea {metres} m higher": "La mer {metres} m plus haut",
