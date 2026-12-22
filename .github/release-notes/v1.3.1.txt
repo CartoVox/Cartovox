@@ -86,6 +86,14 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Sculpt: Move island shows and grips every island of a chain, and tells you when an island belongs to one.
 
 ## Fixes
+- Library: a world with a damaged file is named and keeps its undo history instead of vanishing, and a full disk or a read-only folder is explained in plain words.
+- Region and continent maps: Physical relief draws lakes, Escape closes an open panel before the map, and links and notices are readable.
+- World map: names are no longer crowded, cut or missing from the current map image, the map key shows its roads, sea lanes and towns, and a refined map uses its own names.
+- Print a poster shows its choices clearly, and US Letter is the right size.
+- Create: "Fit to my memory" quotes the time and space of the map it will build, and Cancel run says it is stopping.
+- Tabletop: fog covers the map right to its edge on the players' screen.
+- Write: "Chapter not saved" goes away once the chapter is saved.
+- Help and hints: the tutorial's first step always points at something, and the reason for a blocked button never covers the button.
 - Sculpt: the edits list and buttons stay readable in narrow panels and with larger text.
 - Lexicon: nothing shows above the pinned search while you scroll, and the root details stay clear of it.
 - World map: the "Magnified" card is only as tall as its text and no longer covers the Planet button, and the sharpening note is visible in small windows.
