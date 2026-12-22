@@ -378,11 +378,11 @@ def test_a_map_that_fails_to_draw_is_announced_not_left_blank(switched, dynamic)
       const state={...baseState,activeLayer:'faiths'};
       const view={id:'faiths',title:'Faiths',available:true,
         url:'/dynamic?view=faiths',""" + ("dynamic:{endpoint:'/dynamic?view=faiths'}" if dynamic else "") + """};
-      const said=[];
+      const said=[]; let removed=0;
       let resolve;
       const controller=mapCatalog.create({document,window:windowTarget,state,elements,URL,
         origin:'http://localhost:8125',fetch:()=>new Promise(r=>resolve=r),
-        announce:(...args)=>said.push(args)});
+        announce:(...args)=>{said.push(args);return {remove(){removed+=1;}};}});
       controller.displayMapView(view);
       const handler=[...image.listeners.get('error')].at(-1);
       const work=handler();
@@ -390,10 +390,16 @@ def test_a_map_that_fails_to_draw_is_announced_not_left_blank(switched, dynamic)
         state.activeLayer='relief'; image.src='/relief.png';
       }
       resolve({ok:false,status:400,json:async()=>({error:'No faiths in the saved lore.'})});
-      Promise.resolve(work).then(()=>process.stdout.write(JSON.stringify({said})));
+      Promise.resolve(work).then(()=>{
+        const standing=said.length-removed;
+        const load=[...image.listeners.get('load')].at(-1); load();
+        process.stdout.write(JSON.stringify({said,standing,drawn:said.length-removed}));
+      });
     """)
     assert result['said'] == ([] if switched else
         [['failed', 'The map could not be drawn', 'Faiths: No faiths in the saved lore.']])
+    # Drawn after all: the failure no longer stands over the map.
+    assert (result['standing'], result['drawn']) == ((0, 0) if switched else (1, 0))
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
