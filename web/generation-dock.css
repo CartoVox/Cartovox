@@ -181,8 +181,8 @@ body.has-generation-dock[data-active-workspace="create"].quiet-generation .main-
 @media (min-width: 821px) {
 @layer components {
 
-  .generation-dock { left: var(--rail-w, 0px); }
-  body.layout-hide-topbar .generation-dock { left: 0; }
+  .generation-dock, #publication-strip:not([hidden]) { left: var(--rail-w, 0px); }
+  body.layout-hide-topbar :is(.generation-dock, #publication-strip:not([hidden])) { left: 0; }
 
 }
 }

@@ -170,6 +170,13 @@ def test_stop_refinement_keeps_the_map(atlas_page, monkeypatch):
     expect(strip).to_contain_text('Voll' if german else 'Full')
     expect(strip).to_contain_text('43')
     assert strip.evaluate('el => el.scrollWidth <= el.clientWidth')
+    # The strip lies beside the rail, as a build's dock does: it covered Help.
+    assert page.evaluate("""() => {
+      const strip = document.getElementById('publication-strip').getBoundingClientRect();
+      return [...document.querySelectorAll('.app-header .header-actions button')].filter(button => {
+        const box = button.getBoundingClientRect();
+        return box.width && box.bottom > strip.top && box.right > strip.left; }).map(button => button.innerText);
+    }""") == []
     world = page.evaluate('state.activeWorldId')
     strip.get_by_role('button', name='Skizze behalten' if german else 'Keep Sketch').click()
     expect(strip).to_be_hidden()
