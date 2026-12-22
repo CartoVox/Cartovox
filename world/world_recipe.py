@@ -30,6 +30,7 @@ from __future__ import annotations
 import base64
 import binascii
 import dataclasses
+import io
 import json
 import os
 import time
@@ -104,6 +105,47 @@ def _data_url(path: str) -> Optional[str]:
     with open(path, "rb") as handle:
         payload = handle.read()
     return f"data:{mime};base64,{base64.b64encode(payload).decode('ascii')}"
+
+
+def _drawn_paint(prepared: Optional[str], drawn: Mapping[str, Any],
+                 completion: Mapping[str, Any]) -> Dict[str, Any]:
+    """The cover and biomes painted on the canvas, as the canvas sends them.
+
+    They live in the class raster beside the prepared foundation
+    (world/map_intent.py), placed on the world's sheet; a drawing that was
+    placed gets back only the part that was the drawing.
+    """
+    if not prepared or not (drawn.get("cover") or drawn.get("biomes")):
+        return {}
+    import numpy as np
+    from PIL import Image
+
+    from .drawn_rivers import COVER_CLASSES
+    from .map_intent import NO_READING, load_sidecar, sidecar_path
+    kept = load_sidecar(sidecar_path(prepared))
+    if kept is None:
+        return {}
+
+    def picture(raster: Any) -> Dict[str, Any]:
+        if completion.get("enabled") and completion.get("placed_bounds_pixels"):
+            top, left, bottom, right = completion["placed_bounds_pixels"]
+            raster = raster[top:bottom, left:right]
+        buffer = io.BytesIO()
+        Image.fromarray(raster).save(buffer, "PNG", optimize=True)
+        return {"data_url": "data:image/png;base64,"
+                            + base64.b64encode(buffer.getvalue()).decode("ascii")}
+
+    out: Dict[str, Any] = {}
+    if drawn.get("cover"):
+        lookup = np.full(256, 255, dtype=np.uint8)
+        for index, class_id in enumerate(COVER_CLASSES):
+            if class_id in kept["class_ids"]:
+                lookup[kept["class_ids"].index(class_id)] = index
+        lookup[NO_READING] = 255
+        out["cover"] = {**picture(lookup[kept["class_index"]]), "classes": list(COVER_CLASSES)}
+    if drawn.get("biomes") and kept.get("biome_author") is not None:
+        out["biome_paint"] = picture(kept["biome_author"])
+    return out
 
 
 def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
@@ -227,6 +269,7 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
             # its crisp islands again (world/recipe_coasts.py).
             **({"exact_coasts": list(geometry.get("exact_coasts", drawn.get("exact_coasts")) or [])}
                if geometry.get("exact_coasts") or drawn.get("exact_coasts") else {}),
+            **_drawn_paint(prepared, drawn, completion if original else {}),
             # Where the geometry came from: the author's drawing, or the
             # GeoJSON or Azgaar map it was imported from, so a replicated
             # world's roads still say where they came from.

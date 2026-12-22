@@ -692,7 +692,7 @@ def test_the_workshop_reads_a_drawing_as_a_heightfield_at_sea_level_half():
     assert upload["name"] == "drawn-world.png"
     assert upload["drawn"] == {
         "width": 1024, "height": 512, "strokes": 4, "tools": ["land", "raise"],
-        "starter_seed": 77, "land_share": 0.31, "rivers": [], "labels": [],
+        "starter_seed": 77, "land_share": 0.31, "rivers": [], "rivers_mode": "author", "labels": [],
         "realms": [], "cities": [], "roads": [], "sea_lanes": [], "cover": None,
         "exact_coasts": [{"points": [[-90, 45], [0, 45], [0, 0]], "overwrite": True}]}
     assert upload["interpretation"]["kind"] == "heightfield"

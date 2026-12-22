@@ -3096,15 +3096,22 @@
             land_share: Number(result.land_share) || 0,
             // Rivers travel as longitude/latitude polylines and labels as
             // named points, so the server can keep them beside the world
-            // without knowing the canvas size.
-            rivers: (Array.isArray(result.rivers) ? result.rivers : []).slice(0, 64)
+            // without knowing the canvas size. How many there may be is the
+            // canvas's business (world-canvas-settings.js) and the server's
+            // (world/drawn_rivers.py): a third count here only cut rivers and
+            // towns off a drawing that both of them take.
+            rivers: (Array.isArray(result.rivers) ? result.rivers : [])
               .map(river => ({
-                points: (river.geo || river.points || []).slice(0, 500)
+                points: (river.geo || river.points || [])
                   .map(point => [Number(point[0]), Number(point[1])])
                   .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
               }))
               .filter(river => river.points.length >= 2),
-            labels: (Array.isArray(result.labels) ? result.labels : []).slice(0, 200)
+            // Whose rivers the world gets, and the springs and inflows placed.
+            rivers_mode: result.rivers_mode === 'generated' ? 'generated' : 'author',
+            ...(Array.isArray(result.river_sources) && result.river_sources.length
+              ? { river_sources: result.river_sources } : {}),
+            labels: (Array.isArray(result.labels) ? result.labels : [])
               .map(label => ({
                 text: String(label.text || '').trim().slice(0, 80),
                 kind: String(label.kind || 'place'),
@@ -3114,16 +3121,16 @@
                 && Number.isFinite(label.lon)),
             // Borders, cities and roads travel the same way; the painted
             // cover travels as a small class raster beside the heightfield.
-            realms: (Array.isArray(result.realms) ? result.realms : []).slice(0, 24)
+            realms: (Array.isArray(result.realms) ? result.realms : [])
               .map(realm => ({
                 name: String(realm.name || '').trim().slice(0, 80),
                 colour: String(realm.colour || ''),
-                points: (realm.geo || []).slice(0, 400)
+                points: (realm.geo || [])
                   .map(point => [Number(point[0]), Number(point[1])])
                   .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
               }))
               .filter(realm => realm.name && realm.points.length >= 3),
-            cities: (Array.isArray(result.cities) ? result.cities : []).slice(0, 160)
+            cities: (Array.isArray(result.cities) ? result.cities : [])
               .map(city => ({
                 name: String(city.name || '').trim().slice(0, 80),
                 kind: String(city.kind || 'town'),
@@ -3135,17 +3142,21 @@
             // them; the first build makes them the world's own
             // (world/recipe_roads.py).
             ...Object.fromEntries(['roads', 'sea_lanes'].map(key => [key,
-              (Array.isArray(result[key]) ? result[key] : []).slice(0, 64)
+              (Array.isArray(result[key]) ? result[key] : [])
                 .map(road => ({
-                  points: (road.geo || []).slice(0, 500)
+                  points: (road.geo || [])
                     .map(point => [Number(point[0]), Number(point[1])])
                     .filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1])),
                   ...(String(road.name || '').trim() ? { name: String(road.name).trim().slice(0, 120) } : {}),
-                  ...(['trunk', 'spur', 'track'].includes(road.road_class) ? { road_class: road.road_class } : {}),
+                  // Any road or railway kind; the server knows which there are.
+                  ...(key === 'roads' && road.road_class ? { road_class: String(road.road_class) } : {}),
                 }))
                 .filter(road => road.points.length >= 2)])),
             cover: result.cover && typeof result.cover.data_url === 'string'
               ? { data_url: result.cover.data_url, classes: result.cover.classes || [] } : null,
+            // The biomes painted on the canvas, as their own raster.
+            ...(typeof result.biome_paint?.data_url === 'string'
+              ? { biome_paint: { data_url: result.biome_paint.data_url } } : {}),
             // Keep the traced coasts and their fill directions with the drawing.
             exact_coasts: (Array.isArray(result.exact_coasts) ? result.exact_coasts : []).slice(0, 64)
               .map(coast => ({
