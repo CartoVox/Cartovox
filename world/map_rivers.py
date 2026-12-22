@@ -55,7 +55,7 @@ MIN_LAKE_CELLS_FACTOR = 2.0
 
 #: A ceiling against a scan that is all lines, far past any drawn map: every
 #: river of a densely drawn continent (about 1,300) is read and held.
-MAX_RIVERS = 20000
+from .drawn_rivers import MAX_RIVERS  # noqa: E402  (one limit for all of them)
 MAX_POINTS_PER_RIVER = 400
 
 #: Narrow water is only a river when it looks like a stroke someone drew.

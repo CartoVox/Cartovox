@@ -69,7 +69,7 @@
 
     const LABEL_HIT_PX = 14;
 
-    const MAX_RIVERS = 240;
+    const MAX_RIVERS = 20000;
 
     const MAX_RIVER_POINTS = 500;
 

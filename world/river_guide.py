@@ -78,7 +78,7 @@ MIN_BASIN_SHARE = .002
 MAX_LAKES = 20000
 MAX_BASINS = 64
 MAX_POLYGON_POINTS = 400
-MAX_RIVERS = 20000
+from .drawn_rivers import MAX_RIVERS  # noqa: E402  (one limit for all of them)
 #: A lake is at least this many pixels of its paint: smaller is a speck of
 #: compression noise, not a pond.
 MIN_LAKE_PIXELS = 3
@@ -1508,9 +1508,13 @@ CLIMB_M = 300.0
 
 
 def author_heights(report: Optional[Mapping[str, Any]]) -> bool:
-    """Whether an import's land heights are the author's (a heightmap), not
-    relief borrowed from the generated world into their coastline."""
+    """Whether an import's land heights are the author's (a heightmap, a file
+    of heights in metres, an Azgaar or Merak map), not relief borrowed from
+    the generated world into their coastline."""
+    from .terrain_import import METRES_KIND
     mapping = (report or {}).get("mapping") or {}
+    if mapping.get("kind") == METRES_KIND:
+        return True
     source = ((mapping.get("height_sources") or {}).get("land") or {}).get("source")
     return (str(mapping.get("applied_image_mode") or "") == "heightfield"
             and "borrowed_relief_drainage" not in mapping and source != "generated")

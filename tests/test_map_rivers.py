@@ -471,7 +471,9 @@ def test_production_import_holds_author_rivers_as_lines(tmp_path, mode):
 
     source, _land = _slope()
     height, width = source.shape
-    source[24, 60:82] = 80.0
+    # A hollow behind a sill the river may be cut through: the heights are the
+    # author's, so ground further above it than river_guide.CLIMB_M is not.
+    source[24, 60:82] = 420.0
     source[24, 40:60] = 1100.0
     np.save(tmp_path / "source.npy", source)
     (tmp_path / "terrain_import_recipe.json").write_text(json.dumps({
@@ -501,8 +503,11 @@ def test_production_import_holds_author_rivers_as_lines(tmp_path, mode):
     else:
         (row,) = rows
         assert row["id"] == "edit_geojson_river_001" and row["routed_cells"] > 0
-        assert row["valley_cut_m"]["max"] > 0.
         report = json.loads((tmp_path / "terrain_import.json").read_text())
+        # Its bed is cut, and no valley beside it: the file's heights are kept.
+        ground = report["author_river_ground"]
+        assert ground["heights_win"] is True and ground["max_cut_m"] > 0.
+        assert row["valley_cut_m"]["max"] == 0.
         assert report["drawn_rivers"]["rivers"][0]["forced"] is True
         assert "forced_rivers" not in report
     np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)

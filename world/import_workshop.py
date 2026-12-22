@@ -2738,6 +2738,7 @@ def inspect(data: bytes, filename: str = "",
             legend: Optional[Sequence[Mapping[str, Any]]] = None,
             max_source_bytes: int = MAX_SOURCE_BYTES,
             drawn: bool = False,
+            drawn_rivers: Any = None,
             painted_classes: Sequence[str] = (),
             complete_world: Optional[bool] = None,
             coverage_fraction: float = 0.68,
@@ -2904,6 +2905,11 @@ def inspect(data: bytes, filename: str = "",
         guided["reports"]["rivers"]["fit"] = grid_fit(
             place_geometry(as_geometry(guided["river_guide"]), placement),
             None if placement.get("enabled") else sheet_land)
+    geo_rivers: List[Mapping[str, Any]] = []
+    result["geojson_geometry"] = _geojson_summary(data, filename, geo_rivers)
+    result["river_fit"] = _river_fit(
+        geo_rivers, drawn_rivers, None if guided.get("river_guide") else result["map_rivers"],
+        result.get("placement") or {})
     if guided["reports"] or guided["errors"]:
         follow = bool(follow_biomes) and _cover_guided(guided)
         result["guides"] = {"layers": guided["reports"], "errors": guided["errors"],
@@ -2925,7 +2931,6 @@ def inspect(data: bytes, filename: str = "",
         painted_classes=[str(c) for c in painted_classes or ()
                          if isinstance(c, str)],
         evidence=result["height_evidence"])
-    result["geojson_geometry"] = _geojson_summary(data, filename)
     result["report"] = import_report(result)
     # What the author may want from this file: rebuilt, kept as supplied,
     # kept as the picture, or taken as a project with its own places.
@@ -2939,8 +2944,27 @@ def inspect(data: bytes, filename: str = "",
     return result
 
 
-def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
-    """What a GeoJSON upload carries beyond its coastline, or None."""
+def _river_fit(in_file: Sequence[Mapping[str, Any]], drawn: Any, read: Optional[Mapping[str, Any]],
+               placement: Mapping[str, Any]) -> Optional[List[Dict[str, Any]]]:
+    """How many of the rivers the author's map brings each detail's grid can
+    hold, counted as a river guide's are (world/author_drainage.grid_fit):
+    those in a vector file, on the drawing canvas, or read off the picture
+    and kept. None without any."""
+    from .author_drainage import grid_fit
+    from .drawn_rivers import normalise_rivers, place_geometry
+    from .map_rivers import as_geometry
+    rivers = list(in_file) or normalise_rivers(drawn)
+    if not rivers and read and read.get("enabled") and read.get("mode") == "author":
+        rivers = normalise_rivers(as_geometry(read))
+    if not rivers:
+        return None
+    return grid_fit({"rivers": place_geometry({"rivers": rivers}, placement)["rivers"]})
+
+
+def _geojson_summary(data: bytes, filename: str, rivers: Optional[List[Mapping[str, Any]]] = None
+                     ) -> Optional[Dict[str, Any]]:
+    """What a GeoJSON upload carries beyond its coastline, or None. A list
+    given as ``rivers`` is filled with the file's own."""
     if not str(filename or "").lower().endswith((".geojson", ".json", ".warmap", ".zip")):
         return None
     from .geojson_geometry import carried, read_bytes
@@ -2961,6 +2985,8 @@ def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
         return None
     if geometry is None:
         return None
+    if rivers is not None:
+        rivers.extend(geometry.get("rivers") or [])
     summary = {"carried": carried(geometry), "skipped": geometry["skipped"], "source": source}
     if source == "geojson":
         # Several files combined into this one (world/vector_merge.py).
@@ -3352,7 +3378,7 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
         if over:
             from . import drawn_rivers as limits
             dropped.append(row("Left out of the file", "; ".join(over) + (
-                f". One world takes {limits.MAX_RIVERS} rivers, {limits.MAX_ROADS} roads, "
+                f". One world takes {limits.MAX_RIVERS:,} rivers, {limits.MAX_ROADS} roads, "
                 f"{limits.MAX_ROADS} sea lanes, {limits.MAX_CITIES} settlements, "
                 f"{limits.MAX_LABELS} named places and {limits.MAX_REALMS} realms, in the order "
                 "the file lists them. Put the ones you need first, or split the map into "

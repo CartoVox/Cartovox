@@ -255,14 +255,10 @@ def from_terrain(terrain: Mapping[str, Any]) -> Dict[str, Any]:
         out["classes"] = _fit(np.asarray(classes, dtype=np.uint8), rows, cols, "nearest")
         out["class_ids"] = list(preparation.get("class_ids") or CLASS_IDS)
     canvas = report.get("drawn_canvas") or {}
-    rivers = []
-    for river in (canvas.get("rivers") or []) + list(
-            ((report.get("map_rivers") or {}).get("placed") or [])) + list(
-            ((report.get("river_guide") or {}).get("placed") or {}).get("rivers") or []):
-        points = [sheet_of_lonlat(p[0], p[1]) for p in (river.get("points") or [])
-                  if isinstance(p, Sequence) and len(p) >= 2]
-        if len(points) >= 2:
-            rivers.append([[round(u, 6), round(v, 6)] for u, v in points])
+    # The rivers a world of this map would hold as the author's.
+    from .recipe_rivers import rivers_of
+    rivers = [[[round(u, 6), round(v, 6)] for u, v in (sheet_of_lonlat(*p) for p in points)]
+              for _section, _origin, _index, points, held in rivers_of(report) if held]
     guide = report.get("river_guide") or {}
     lakes = [{"points": [[round(u, 6), round(v, 6)] for u, v in
                          (sheet_of_lonlat(p[0], p[1]) for p in lake["points"])]}

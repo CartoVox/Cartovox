@@ -1064,6 +1064,8 @@
               // A drawing's painted cover counts like a colour map's classes
               // when the interview decides which questions to ask.
               drawn: Boolean(upload.drawn),
+              ...(upload.drawn?.rivers?.length && upload.drawn.rivers_mode !== 'generated'
+                ? { drawn_rivers: upload.drawn.rivers } : {}),
               ...(cleanup.shape ? { shape: cleanup.shape } : {}),
               complete_world: cleanup.extent_chosen ? cleanup.complete_world : null,
               completion_fill: cleanup.completion_fill,
@@ -1602,6 +1604,22 @@
         return `</p><ul class="import-guide-notes" data-river-fits>${lines}${left ? `<li>${escapeHtml(t(
           '{count} more marks than CartoVox can hold were left out. No drawing has that many: check the colour tolerance.', { count: left }))}</li>` : ''}</ul><p>${
           region || read.fit.every(whole) ? '' : escapeHtml(t('The rest are finer than one cell of the world map: a river that close to a longer one runs along it, and a lake under half a cell is left out. A finer detail keeps more of them.'))}`;
+      }
+
+      /* The same count for rivers brought any other way: in a map file, on
+         the drawing canvas, or read off the picture and kept. */
+      function renderRiverFit(fit) {
+        if (!fit?.length) return '';
+        const whole = fit.every(row => row.rivers_apart === row.rivers);
+        const region = Boolean(cleanup.region_world);
+        const lines = region ? `<li data-river-fit="region">${escapeHtml(t(
+          'Your map is a region: its own map is fine enough to hold all {rivers} rivers.',
+          { rivers: count(fit[0].rivers) }))}</li>` : fit.map(row => `<li data-river-fit="${row.detail}">${escapeHtml(t(
+          '{detail} detail: {rivers} of {allRivers} rivers keep a course of their own.',
+          { detail: t({ sketch: 'Sketch', quick: 'Quick', full: 'Full' }[row.detail]),
+            rivers: count(row.rivers_apart), allRivers: count(row.rivers) }))}</li>`).join('');
+        return `<ul class="import-guide-notes" data-river-fits="map">${lines}</ul>${region || whole ? ''
+          : `<p class="side-note" data-keep-note>${escapeHtml(t('The rest are finer than one cell of the world map: a river that close to a longer one runs along it. A finer detail keeps more of them.'))}</p>`}`;
       }
 
       function guideStatus(kind, chosen, read, error) {
@@ -2455,6 +2473,7 @@
                preview counts them); reading the picture for blue lines said
                "No rivers were found" beside "1 hand-drawn river". */
             upload?.drawn ? '' : renderMapRivers(data.map_rivers)}
+          ${renderRiverFit(data.river_fit)}
           <p class="workshop-boundary" data-import-boundary><strong data-i18n="Kept:">Kept:</strong> ${escapeHtml(t('the coastline shown above{heights}{cover}.', {
             heights: data.guides?.layers?.height ? t(', the heights from your heightmap guide')
               : guidedHeights(data) ? t(' and the shape of your heights')

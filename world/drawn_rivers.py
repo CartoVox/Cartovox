@@ -63,7 +63,13 @@ from .route_kinds import RAIL_KINDS, ROAD_KINDS, ROAD_RANKS  # noqa: E402
 #: comfortably and scored as a realm that had not.
 REALM_COVERAGE_SHARE = 0.5
 
-MAX_RIVERS = 240
+#: One limit for every river an author brings, whichever way: drawn on the
+#: canvas, in a GeoJSON, Azgaar or Merak file, or read off a picture or a
+#: river guide. A detailed map has thousands; only a scan far noisier than any
+#: drawing reaches this.
+MAX_RIVERS = 20000
+#: Springs and inflows placed on the canvas, each solved on its own.
+MAX_SOURCES = 240
 MAX_RIVER_POINTS = 500
 MAX_LABELS = 600
 MAX_LABEL_CHARS = 80
@@ -96,7 +102,7 @@ def _decimate(points: List[Any], limit: int) -> List[Any]:
 
 def normalise_rivers(raw: Any, limit: int = MAX_RIVERS) -> List[Dict[str, Any]]:
     """Bounded, finite `{"points": [[lon, lat], ...]}` rows, source first;
-    at most ``limit`` of them (a river guide carries more than a drawing)."""
+    at most ``limit`` of them."""
     rivers: List[Dict[str, Any]] = []
     if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
         return rivers
@@ -310,7 +316,7 @@ def evaluate_from_recipe(world_dir: str, hydrology: Any, *,
     return evaluate(rivers, channel)
 
 
-def normalise_sources(raw: Any, limit: int = MAX_RIVERS) -> List[Dict[str, Any]]:
+def normalise_sources(raw: Any, limit: int = MAX_SOURCES) -> List[Dict[str, Any]]:
     """Normalise river sources placed on the Draw canvas (RV3)."""
     from .river_sources import KINDS, REGIMES
     if not isinstance(raw, list):

@@ -292,6 +292,9 @@ def test_a_build_holds_the_guide_rivers_and_lake_and_only_mine_clears_the_rest(t
     from world.progress import FULL_PIPELINE, Progress
 
     grid, z, land = _ground()
+    # The heights are the author's: a river is cut through a sill, not
+    # through the high ridge the other tests cross.
+    z = np.minimum(z, 380.0)
     np.save(tmp_path / "source.npy", z)
     fraction = lambda column, row: [(column + .5) / 96, (row + .5) / 48]  # noqa: E731
     (tmp_path / "terrain_import_recipe.json").write_text(json.dumps({"river_guide": {

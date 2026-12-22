@@ -1382,21 +1382,21 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     read_rivers = (preparation["report"].get("map_rivers") or {}).get("rivers")
     if read_rivers:
         from world.drawn_rivers import normalise_rivers
-        from world.map_rivers import MAX_RIVERS, as_geometry
+        from world.map_rivers import as_geometry
         # `rivers` stays the reading in sheet fractions; `placed` is where
         # those lines land on the world, which is what generation carves.
         preparation["report"]["map_rivers"]["placed"] = _place_drawn_geometry(
             {"rivers": normalise_rivers(
-                as_geometry(preparation["report"]["map_rivers"]), limit=MAX_RIVERS)},
+                as_geometry(preparation["report"]["map_rivers"]))},
             preparation)["rivers"]
     river_guide = preparation["report"].get("river_guide")
     if river_guide:
         # The river guide's rivers, lakes and basins, placed as a drawing's
         # are (world/river_guide.py).
-        from world.river_guide import MAX_RIVERS, as_geometry
+        from world.river_guide import as_geometry
         from world.drawn_rivers import normalise_rivers
         geometry = as_geometry(river_guide)
-        geometry["rivers"] = normalise_rivers(geometry["rivers"], limit=MAX_RIVERS)
+        geometry["rivers"] = normalise_rivers(geometry["rivers"])
         river_guide["placed"] = _place_drawn_geometry(geometry, preparation)
     drawn = terrain_upload.get("drawn")
     # A replicated world brings its import's geometry back as `drawn`, saying
