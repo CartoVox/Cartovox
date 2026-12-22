@@ -237,3 +237,16 @@ def test_a_regions_tile_holds_the_drawn_waters_and_only_them(monkeypatch):
     import cv2
     shore = (cv2.dilate(lake.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~lake
     assert np.all(z[shore] >= level.min())
+
+
+def test_a_lake_the_author_drew_is_on_the_map_however_small():
+    from world.lake_display import select_lakes_for_display
+    grid = Grid(48, 24, 6371.0)
+    lake_id = np.full((24, 48), -1)
+    lake_id[10, 10], lake_id[10, 20] = 0, 1
+    nodes = [SimpleNamespace(id=index, area_km2=900.0, maximum_depth_m=5.0, regime="small_freshwater_lake",
+                             hydrologically_open=True, residence_time_years=.1, outlet_cell=0)
+             for index in (0, 1)]
+    water = SimpleNamespace(lake=lake_id >= 0, lake_id=lake_id, lake_nodes=nodes)
+    shown = select_lakes_for_display(grid, water, names={"drawn_lake_sites": [{"row": 10, "col": 20}]})
+    assert shown.lake[10, 20] and not shown.lake[10, 10]

@@ -104,7 +104,9 @@ def _lake_ids(grid, water: np.ndarray, hydrology: Any) -> tuple[np.ndarray, bool
 def _named_ids(lake_id: np.ndarray, names: Mapping | None) -> set[int]:
     found: set[int] = set()
     height, width = lake_id.shape
-    for site in ((names or {}).get("lake_sites") or []):
+    for site in [*((names or {}).get("lake_sites") or []),
+                 # Lakes the author drew: they chose them, as a name does.
+                 *((names or {}).get("drawn_lake_sites") or [])]:
         try:
             row, col = int(site["row"]), int(site["col"]) % width
         except (KeyError, TypeError, ValueError):
