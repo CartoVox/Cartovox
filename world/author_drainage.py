@@ -31,7 +31,7 @@ MOUTH = -1
 MIN_LAKE_CELLS = .5
 #: Rounds of ending rivers short of ground too high to cross; each round
 #: settles every river that does not depend on another's new end.
-MAX_PARTINGS = 60
+MAX_PARTINGS = 200
 #: A network with no mouth on the coast is joined to the next river, lake or
 #: sea this many cells from one of its ends.
 JOIN_CELLS = 3
@@ -259,14 +259,19 @@ def drain(ground: np.ndarray, land: np.ndarray, paths: Sequence[Sequence[int]],
             break
         # Down every river, the lowest water so far and where it stood: a
         # sill too far above it is not cut, and the water ends down there.
+        # Only the first such end down each river is taken in a round: what
+        # climbs on below it may run back to it once it is there.
         lowest = {cell: (stand(cell), cell) for cell in result.order}
-        parted = set()
+        parted, waiting = set(), set()
         for cell in reversed(result.order):
             below = int(result.down[cell])
             if below < 0:
                 continue
-            if stand(below) - lowest[cell][0] > climb_m:
+            if cell in waiting:
+                waiting.add(below)
+            elif stand(below) - lowest[cell][0] > climb_m:
                 parted.add(lowest[cell][1])
+                waiting.add(below)
             else:
                 lowest[below] = min(lowest[below], lowest[cell])
         parted -= mouths

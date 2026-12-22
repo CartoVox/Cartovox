@@ -424,10 +424,16 @@ def _pick_colours(picture: np.ndarray, land: np.ndarray, chosen: Mapping[str, An
                                             or (row["filled"] >= .25 and row["line_like"] < LINE_LIKE
                                                 and _watery(parse_colour(row["hex"]))))
                   and LAKE_INLAND_FILL[0] <= row["inland_fill"] < LAKE_INLAND_FILL[1]
+                  # Dots too small to be areas at all, in a blue that is
+                  # neither drawn in lines nor a shade of the rivers'.
+                  or (row["on_land"] >= .9 and row["line_like"] < .05
+                      and row["share"] >= LAKE_INLAND_FILL[0] and _watery(parse_colour(row["hex"]))
+                      and (river_grey or _hue_apart(_hue(parse_colour(row["hex"])), river_hue) > 15))]
+        filled = [row for row in filled if row["inland_fill"] < LAKE_INLAND_FILL[1]
                   and apart(row, picked["river"])
                   and (_watery(parse_colour(row["hex"]))
                        or max(parse_colour(row["hex"])) - min(parse_colour(row["hex"])) > 60)]
-        filled.sort(key=lambda row: row["inland_fill"], reverse=True)
+        filled.sort(key=lambda row: (row["inland_fill"], row["share"]), reverse=True)
         picked["lake_candidates"] = filled
         picked["lake"] = parse_colour(filled[0]["hex"]) if filled else None
         picked["lake_source"] = "detected" if filled else "none"
