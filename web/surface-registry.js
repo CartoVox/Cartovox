@@ -124,7 +124,7 @@
       ['world-sketch-toggle', 'Sketch'], ['btn-map-grid', 'Grid'],
       ['btn-map-rivers', 'Rivers'], ['btn-map-minimap', 'Minimap'],
       ['btn-map-split', 'Split view'], ['btn-map-timeline', 'Time strip'],
-      ['btn-map-true-size', 'True size'], ['btn-map-hd', 'Detail preview'],
+      ['map-turn-reset', 'Reset meridian'], ['btn-map-true-size', 'True size'], ['btn-map-hd', 'Detail preview'],
       ['btn-flat-explore3d', 'Fly over in 3D'], ['btn-day-night', 'Day and night'],
       ['btn-ringworld-arch', 'Look up at the Arch', { needs: ['ringworld'] }],
       // The laboratories that interrogate the planet behind the map.

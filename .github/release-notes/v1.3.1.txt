@@ -74,6 +74,11 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Add Enochian in one click from the Lexicon or Create: John Dee's angelic language with 824 words, Dee's own English for each, pronunciations you can hear, and names that sound Enochian.
 - City builder: a lake with "Allow docks", or a painted coast, gets a docks quarter: a quay with jetties and boats, warehouses and docks blocks, following the lake when you move it.
 
+- Travel: draw a route by hand and get its distance, days and conditions at once, with no route search. The line stays exactly where you put it, and the result says what was assumed wherever it crosses open sea or other ground the party cannot take.
+- Campaign: open a saved journey in Travel again.
+- Contagion map: carry a plague or an idea along the route you drew.
+- Cataclysm Lab: point the way an eruption's ash blows.
+
 ## Fixes
 - Render Studio's "whole-world layered export" badge wraps inside its box on small windows and in longer languages instead of running past its edge.
 - The Lexicon keeps every column readable at large text and small windows: the root's panel moves above the table when they don't fit side by side, and on the narrowest pages each root reads as a short entry.
