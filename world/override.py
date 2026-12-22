@@ -2862,10 +2862,9 @@ def _finish_resources(ctx, cover):
              held=getattr(ground, "held_crops", None)))
 
     step("aquifers: water-bearing bodies and their geometry")
-    from world.aquifers import build_aquifers, pluvial_strength
+    from world.aquifers import pluvial_strength
     from world.surface import BEDROCK_INDEX
-    aquifer_job = stage(lambda: build_aquifers(
-        grid, elev, land,
+    water_job = chain("ground", _products.ground_water, elev, land, dict(
         permeability=getattr(hyd, "substrate_permeability", None),
         storage_mm=getattr(hyd, "groundwater_storage_mm", None),
         bedrock_id=surface.bedrock_id, bedrock_index=BEDROCK_INDEX,
@@ -2885,8 +2884,8 @@ def _finish_resources(ctx, cover):
         fault_intensity=getattr(tec, "b_intensity", None)))
 
     resources = resources_job.result()
-    aquifers = aquifer_job.result()
     biogeography, domestication = life_job()
+    aquifers = water_job()
     step(f"  {len(biogeography['realms'])} realms of wild life")
     dunes, physiography = land_job()
     surface.surface_cover_id = cover_sand(surface.surface_cover_id,

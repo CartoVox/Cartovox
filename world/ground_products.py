@@ -1,8 +1,8 @@
-"""The two chains of products read off the settled ground, each whole.
+"""The chains of products read off the settled ground, each whole.
 
 Sand first and then the natural regions that read it; wild realms first and
-then the crops that spread through them. Both read finished arrays and
-write nothing, so a build runs each chain on a thread, or a local rebuild in
+then the crops that spread through them; the water under the ground. They
+read finished arrays and write nothing, so a build runs each chain on a thread, or a local rebuild in
 a process of its own (world/publication_readers.py), with the same answer.
 """
 from __future__ import annotations
@@ -55,3 +55,9 @@ def wild_life(grid, land, elevation, realm_args: Mapping[str, Any],
     realms = build_realms(land, elevation, radius_km=grid.radius_km, **realm_args)
     return realms, build_domestication(grid, land, elevation=elevation,
                                        biogeography=realms, **crop_args)
+
+
+def ground_water(grid, elevation, land, args: Mapping[str, Any]) -> Dict[str, Any]:
+    """The water-bearing bodies (world/aquifers.py)."""
+    from .aquifers import build_aquifers
+    return build_aquifers(unpacked_grid(grid), elevation, land, **args)

@@ -46,7 +46,7 @@ _AHEAD = ("scientific_validation", "hydrology_metrics", "lore_evidence", "econom
           "markets", "goods", "deposits", "codex", "handbook", "obsidian_kit", "sky_lore",
           "tongues", "custom_biomes", "species_ranges", "heraldry", "flags", "city_plans",
           "dune_fields", "physiography", "biogeography", "domestication", "live_preview",
-          "history_ground", "history_transport", "population")
+          "history_ground", "history_transport", "population", "aquifers", "override", "deposit_edits")
 
 
 def _prepare(revision):
