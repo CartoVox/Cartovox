@@ -1888,7 +1888,9 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                  f"{'their' if shaped['networks'] != 1 else 'its'} mouth"
                  f"{'s' if shaped['networks'] != 1 else ''}, {len(shaped['lakes'])} drawn lake"
                  f"{'' if len(shaped['lakes']) == 1 else 's'} cut to "
-                 f"{'their' if len(shaped['lakes']) != 1 else 'its'} drawn extent")
+                 f"{'their' if len(shaped['lakes']) != 1 else 'its'} drawn extent"
+                 + (f"; {shaped['ended_short']} river stretches end short of ground too high to cut"
+                    if shaped["ended_short"] else ""))
     step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
          f"relief {elev.min():z.0f} m to {elev.max():z.0f} m")
     # The first moment there is a world to look at, rather than a bar.

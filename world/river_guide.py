@@ -1771,3 +1771,46 @@ def lakes_kept(hydrology, network) -> Dict[str, Any]:
                       for size, share in zip(cells, wet)],
             "wet_share": round(float(wet.sum() / cells.sum()), 3) if cells.sum() else None,
             "drawn": len(network.lakes), "status": status}
+
+
+#: The section :func:`ground_section` adds to an imported world's report.
+GROUND_HEADING = "## Your rivers and lakes on the ground"
+
+
+def ground_section(world_dir: str) -> str:
+    """What the build made of the author's rivers and lakes, for the world's
+    import report: how many it holds, where one had to be cut or end short,
+    and which lakes the grid could not hold ('' without any)."""
+    import os
+    from .manifest import read_json
+    record = (read_json(os.path.join(world_dir, "terrain_import.json"), None) or {})
+    ground = record.get("author_river_ground") if isinstance(record, Mapping) else None
+    if not isinstance(ground, Mapping):
+        return ""
+    lines = [GROUND_HEADING, ""]
+    drawn = record.get("drawn_rivers") or {}
+    if drawn.get("count"):
+        lines.append(f"- **Rivers.** {drawn.get('followed_count', 0):,} of {drawn['count']:,} run where you "
+                     f"drew them; {float(drawn.get('followed_share') or 0):.0%} of their length is on the map.")
+    if ground.get("max_cut_m"):
+        lines.append(f"- **Cuts.** The ground under them was cut by {ground.get('mean_cut_on_lines_m', 0):,.0f} m "
+                     f"on average, {ground['max_cut_m']:,.0f} m at the deepest cell, so their water runs downhill.")
+    short = int(ground.get("ended_short") or 0)
+    if short:
+        lines.append(f"- **Rivers that climb.** {short:,} stretch{'' if short == 1 else 'es'} would have to be "
+                     f"cut more than {CLIMB_M:,.0f} m below the ground around them to reach the sea. Your heights "
+                     "were kept instead: each is drawn where you drew it, and its water ends at its lowest "
+                     "point before the rise.")
+    kept = ground.get("lakes_kept") or {}
+    status = kept.get("status") or {}
+    if kept.get("drawn"):
+        held = status.get("held", 0) + status.get("shared", 0)
+        text = f"- **Lakes.** {held:,} of {kept['drawn']:,} have a place on this map"
+        dry = sum(1 for row in kept.get("lakes") or [] if not row.get("wet_share"))
+        text += f"; {dry:,} of them hold no water" if dry else ""
+        for key, why in (("small", "smaller than half a cell"),
+                         ("shore", "nowhere but on the shore, where a cell cannot hold a lake above the sea")):
+            if status.get(key):
+                text += f"; {status[key]:,} left out, {why}"
+        lines.append(text + "." + (" A finer detail keeps more of them." if len(status) > 1 else ""))
+    return "\n".join(lines + [""]) if len(lines) > 2 else ""
