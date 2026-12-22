@@ -31366,6 +31366,7 @@
     "The run record must be an object.": "L’enregistrement de la simulation doit être un objet.",
     "The run record needs a run id of letters, digits, hyphens or underscores.": "L’enregistrement de la simulation a besoin d’un identifiant fait de lettres, de chiffres, de tirets ou de tirets bas.",
     "The run stopped at a safe boundary.": "L’exécution s’est arrêtée à une limite sûre.",
+    "The run stops at the next safe point.": "L’exécution s’arrête au prochain point sûr.",
     "The run you’re configuring": "Le calcul que vous configurez",
     "The same band on an active coast beside a colliding plate edge, like the Andes: narrower, so the land climbs more steeply from the sea.": "La même bande sur une côte active bordant une limite de plaques en collision, comme les Andes : plus étroite, le terrain y monte plus raide depuis la mer.",
     "The same fine crinkle on the shoreline of atlas plates.": "Le même fin froissement sur le trait de côte des planches d’atlas.",
