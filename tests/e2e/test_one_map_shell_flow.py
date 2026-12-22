@@ -73,6 +73,16 @@ def _same_places(page, world, kind):
         assert all(abs(a - b) <= 2 for a, b in zip(box, actual)), (kind, name, box, boxes[name])
     # Nothing of the old bar is left.
     assert page.locator("#continent-bar").count() == 0
+    # The open key shows every row it has: the roads, sea lanes and towns
+    # under a relief scale were cut off below its one line.
+    cut = page.evaluate("""() => {
+      const key = document.getElementById('map-layer-legend');
+      const foot = key.getBoundingClientRect().bottom + .5;
+      return [...key.querySelectorAll('span')]
+        .filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length)
+        .filter(node => node.getBoundingClientRect().bottom > foot).map(node => node.textContent);
+    }""")
+    assert cut == [], (kind, cut)
 
 
 def _acts_on_the_map(atlas_page, kind):
