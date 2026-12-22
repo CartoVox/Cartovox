@@ -1589,14 +1589,19 @@
       function riverFit(read) {
         const names = { sketch: 'Sketch', quick: 'Quick', full: 'Full' };
         const whole = row => row.rivers_apart === row.rivers && row.lakes_held === row.lakes;
-        const lines = read.fit.map(row => `<li data-river-fit="${row.detail}">${escapeHtml(t(
+        const all = read.fit[0] || {};
+        // A region's own map is finer than any drawing read (region_drawing.py).
+        const region = Boolean(cleanup.region_world);
+        const lines = region ? `<li data-river-fit="region">${escapeHtml(t(
+          'Your map is a region: its own map is fine enough to hold all {rivers} rivers and {lakes} lakes.',
+          { rivers: all.rivers || 0, lakes: all.lakes || 0 }))}</li>` : read.fit.map(row => `<li data-river-fit="${row.detail}">${escapeHtml(t(
           '{detail} detail: {rivers} of {allRivers} rivers and {lakes} of {allLakes} lakes keep a place of their own.',
           { detail: t(names[row.detail]), rivers: row.rivers_apart, allRivers: row.rivers,
             lakes: row.lakes_held, allLakes: row.lakes }))}</li>`).join('');
         const left = (read.left_out?.rivers || 0) + (read.left_out?.lakes || 0);
         return `</p><ul class="import-guide-notes" data-river-fits>${lines}${left ? `<li>${escapeHtml(t(
           '{count} more marks than CartoVox can hold were left out. No drawing has that many: check the colour tolerance.', { count: left }))}</li>` : ''}</ul><p>${
-          read.fit.every(whole) ? '' : escapeHtml(t('The rest are finer than one cell of the world map: a river that close to a longer one runs along it, and a lake under half a cell is left out. A finer detail keeps more of them.'))}`;
+          region || read.fit.every(whole) ? '' : escapeHtml(t('The rest are finer than one cell of the world map: a river that close to a longer one runs along it, and a lake under half a cell is left out. A finer detail keeps more of them.'))}`;
       }
 
       function guideStatus(kind, chosen, read, error) {

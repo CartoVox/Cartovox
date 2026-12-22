@@ -1529,6 +1529,14 @@ class Hydrology:
             return
         reaches, links = self._segment_channels(is_river, downstream, inflow)
         self._mark_distributaries(reaches)
+        drawn = getattr(self, "author_channels", None)
+        if drawn is not None:
+            # A map draws the author's own rivers sooner than the world's
+            # (world/river_display.py ``AUTHOR_CLOSER``).
+            drawn = np.asarray(drawn, dtype=bool).reshape(-1)
+            for reach in reaches:
+                if drawn[np.asarray(reach["path"], dtype=np.int64)].mean() >= .5:
+                    reach["authored"] = True
         self.river_reaches = reaches
         self.lake_reach_links = links
         if getattr(self, 'sealed_runoff_schema', None) == 1:

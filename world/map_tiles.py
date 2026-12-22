@@ -532,7 +532,7 @@ def _drawn_parts(world_dir: str, source, need_river_courses: bool = True) -> dic
     from .sea_basins import land_heights
     from .deltas import fan_coverage, plain_mask, drawing_sites, distributaries
     from .render import _split_wrapped_geometry
-    from .river_display import (ends_in_sea, heights_sea, mask_sea, meet_the_sea,
+    from .river_display import (display_share, ends_in_sea, heights_sea, mask_sea, meet_the_sea,
                                 point_drainage, reach_basin, through_hidden_lakes)
     from .ice_sheets import ice_surface
 
@@ -584,7 +584,10 @@ def _drawn_parts(world_dir: str, source, need_river_courses: bool = True) -> dic
         drainage = reach["point_drainage"]
         if drainage is not None:
             drainage = drainage[np.minimum(np.arange(len(points)), len(drainage) - 1)]
-        courses.append((points, drainage, weight, reach_basin(reach, None)))
+        # The author's own rivers are chosen sooner (river_display.display_share).
+        share, basin = display_share(reach), reach_basin(reach, None)
+        courses.append((points, None if drainage is None else drainage * share, weight,
+                        None if basin is None else basin * share))
     parts["courses"] = courses
     runs = []
     for points, _drainage, weight, _basin in courses:

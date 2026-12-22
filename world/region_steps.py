@@ -1355,13 +1355,10 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
                                          carried[name])
             carried["lake_id"] = np.where(space, -1, carried["lake_id"])
         if task.get("drawing"):
-            # A region's drawn rivers run where the author drew them.
-            from .region_drawing import tile_rivers
-            drawn = tile_rivers(task["drawing"], window)
-            if drawn is not None:
-                carried["is_river"] = np.asarray(carried["is_river"], dtype=bool) | (
-                    drawn & np.asarray(ground["land"], dtype=bool)
-                    & ~np.asarray(carried["sealed_runoff_mask"], dtype=bool))
+            # A region's drawn rivers and lakes are where the author drew them.
+            from .region_drawing import hold_water
+            hold_water(carried, task["drawing"], window, ground["land"],
+                       float(getattr(cfg, "sea_level_m", 0.0)))
         timings["water"] = round(time.perf_counter() - clock, 4)
         # The heights with the carried rivers' channels cut in.
         arrays.update(pack_heights(carried["elevation"], owned))
