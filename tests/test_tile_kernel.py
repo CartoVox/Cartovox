@@ -237,3 +237,45 @@ def test_the_environment_turns_it_off(monkeypatch):
 
 def test_the_library_passes_its_self_check():
     assert tile_kernel.self_check() is None
+
+
+def test_the_world_maps_noise_is_numpys_in_every_projection(monkeypatch):
+    from world import relief_detail
+    taken = _counting(monkeypatch, "lattice_noise")
+    rows, cols = np.mgrid[0:90, 0:120].astype(np.float64)
+    turned = (cols * 0.031 + rows * 0.011 - 1.7, rows * 0.029 - cols * 0.007 + 40.0)
+    plain = (cols * 0.05 + 355.0, rows * 0.05 - 0.5)
+    for gx, gy in (turned, plain):
+        for frequency in (0.25, 1.0, 3.0):
+            for wrap_rows in (None, 180):
+                _both(lambda: relief_detail._octave(gx, gy, 360, frequency, 91, wrap_rows))
+                _both(lambda: relief_detail._land_octave(gx, gy, 360, frequency, 91, wrap_rows))
+        assert _both(lambda: relief_detail.detail(gx, gy, 360, 20.0)).dtype == np.float32
+    assert taken and all(taken)
+
+
+def test_a_lattice_finer_than_the_points_stays_in_numpy():
+    from world import relief_detail
+    gx, gy = np.meshgrid(np.arange(12.0), np.arange(9.0))
+    assert tile_kernel.lattice_noise(gx, gy, 4.0, 4.0, None) is None
+    _both(lambda: relief_detail._octave(gx, gy, 360, 4.0, 5))
+    _both(lambda: relief_detail._land_octave(gx, gy, 360, 4.0, 5, None))
+
+
+@pytest.mark.parametrize("kind", ["float32", "float64", "uint8", "bool"])
+def test_a_projected_tiles_field_reads_are_numpys(kind, monkeypatch):
+    from world.map_tiles import _PointReader
+    taken = _counting(monkeypatch, "points")
+    rng = np.random.default_rng(4)
+    field = (rng.normal(size=(40, 80)) * 900).astype(kind) if kind.startswith("float") \
+        else rng.integers(0, 2, (40, 80)).astype(kind)
+    sx = rng.uniform(-100, 200, (70, 90))
+    sy = rng.uniform(-6, 46, (70, 90))
+    sx[3, 4] = np.nan
+    sy[0, 0], sx[0, 1] = 39.0, 80.0
+    for bounded in (False, True) if kind.startswith("float") else (False,):
+        _both(lambda: _PointReader(sx, sy)(field, bounded=bounded))
+    if kind.startswith("float"):
+        field[5, 6] = np.nan
+        _both(lambda: _PointReader(sx, sy)(field))
+    assert taken and all(taken)

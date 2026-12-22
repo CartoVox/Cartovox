@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from . import tile_kernel
 from .coastline import _lattice_hash
 
 #: Lattice points a cell for each octave: the coarsest is a cell.
@@ -74,6 +75,17 @@ def _octave(gx, gy, columns: int, frequency: float, key: int, wrap_rows=None) ->
     """One octave of gradient noise, about -0.7 to 0.7, with whole lattice
     steps round the world so it wraps."""
     wrap = max(1, int(round(columns * frequency)))
+
+    def gradients(left, top, width, height):
+        uu, vv = np.meshgrid(np.arange(left, left + width), np.arange(top, top + height))
+        if wrap_rows:
+            vv %= round(wrap_rows * frequency)
+        angle = np.pi * _lattice_hash(uu % wrap, vv, key)
+        return np.cos(angle), np.sin(angle)
+    # The compiled octave (world/tile_kernel.py) is the NumPy below.
+    compiled = tile_kernel.lattice_noise(gx, gy, wrap / float(columns), frequency, gradients)
+    if compiled is not None:
+        return compiled
     u = gx * (wrap / float(columns))
     v = gy * frequency
     iu, iv = np.floor(u), np.floor(v)
@@ -83,11 +95,7 @@ def _octave(gx, gy, columns: int, frequency: float, key: int, wrap_rows=None) ->
     width, height = int(iu.max()) - u0 + 2, int(iv.max()) - v0 + 2
     if width * height <= iu.size:
         # The lattice the points span, hashed once and gathered.
-        uu, vv = np.meshgrid(np.arange(u0, u0 + width), np.arange(v0, v0 + height))
-        if wrap_rows:
-            vv %= round(wrap_rows * frequency)
-        angle = np.pi * _lattice_hash(uu % wrap, vv, key)
-        cos, sin = np.cos(angle).ravel(), np.sin(angle).ravel()
+        cos, sin = (part.ravel() for part in gradients(u0, v0, width, height))
         # Flat indices into the lattice, gathered with take: much quicker
         # than a two-dimensional fancy index over a tile.
         at = (iv - v0) * width + (iu - u0)
@@ -123,14 +131,23 @@ def _land_octave(gx, gy, columns, frequency, key, wrap_rows):
     if rows:
         row_frequency = rows / wrap_rows
     phase_x, phase_y = .5 + .5 * _lattice_hash([0, 1], [1, 0], key)
-    v = gy * row_frequency + phase_y
-    u = gx * (cols / columns) - .5 * v + phase_x
-    i, j = np.floor(u).astype(np.int64), np.floor(v).astype(np.int64)
-    du, dv = (u - i).astype(np.float32), (v - j).astype(np.float32)
 
     def gradients(col, row):
         angle = np.pi * _lattice_hash((col + row // 2) % cols, row % rows if rows else row, key)
         return np.cos(angle), np.sin(angle)
+
+    def lattice(left, top, width, height):
+        return gradients(np.arange(left, left + width)[None, :],
+                         np.arange(top, top + height)[:, None])
+    compiled = tile_kernel.lattice_noise(
+        gx, gy, cols / columns, float(row_frequency), lattice, x_shift=float(phase_x),
+        y_shift=float(phase_y), triangles=True)
+    if compiled is not None:
+        return compiled
+    v = gy * row_frequency + phase_y
+    u = gx * (cols / columns) - .5 * v + phase_x
+    i, j = np.floor(u).astype(np.int64), np.floor(v).astype(np.int64)
+    du, dv = (u - i).astype(np.float32), (v - j).astype(np.float32)
 
     # At map zoom many pixels share three vertices. Hash each vertex once
     # unless a projection cut would make the bounding rectangle larger
@@ -139,8 +156,7 @@ def _land_octave(gx, gy, columns, frequency, key, wrap_rows):
     width, height = int(i.max()) - left + 2, int(j.max()) - top + 2
     cached = width * height <= i.size
     if cached:
-        cosines, sines = gradients(np.arange(left, left + width)[None, :],
-                                   np.arange(top, top + height)[:, None])
+        cosines, sines = lattice(left, top, width, height)
         index = (j - top) * width + i - left
 
     def contribution(a, b):
@@ -153,7 +169,8 @@ def _land_octave(gx, gy, columns, frequency, key, wrap_rows):
         dy = np.float32(np.sqrt(3.) / 2) * (dv - b)
         # The support ends at the triangle's opposite edge.
         weight = np.maximum(.75 - dx * dx - dy * dy, 0)
-        return weight**4 * (dx * cx + dy * cy)
+        weight *= weight
+        return weight * weight * (dx * cx + dy * cy)
 
     upper = du + dv > 1
     return 5.8 * (contribution(1, 0) + contribution(0, 1) + contribution(upper, upper))

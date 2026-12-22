@@ -26,7 +26,7 @@ from PIL import Image, __version__ as PIL_VERSION
 
 from . import coastline as _coastline
 from . import map_tile_views as _tile_views
-from . import planet_palette
+from . import planet_palette, tile_kernel
 from .machine import cpu_count, group_memory
 from .map_appearance import SHELF_BREAK_M
 from .windows_safe import replace_file
@@ -718,6 +718,16 @@ class _PointReader:
     def __init__(self, sx, sy):
         self.sx, self.sy = sx, sy
         self.made = {}
+        self.points = None
+
+    def _compiled(self, field, bounded):
+        """The read in the compiled kernel, the sums below cell for cell
+        (world/tile_kernel.py), or None."""
+        if self.points is None:
+            sx, sy = np.broadcast_arrays(np.asarray(self.sx, dtype=np.float64),
+                                         np.asarray(self.sy, dtype=np.float64))
+            self.points = np.ascontiguousarray(sx), np.ascontiguousarray(sy)
+        return tile_kernel.points(field, *self.points, bounded)
 
     def _plan(self, shape, nearest):
         key = (shape, nearest)
@@ -739,6 +749,10 @@ class _PointReader:
         field = np.asarray(field)
         if field.ndim != 2:
             return _sample_points(field, self.sx, self.sy, nearest=nearest)
+        if not nearest:
+            values = self._compiled(field, bounded)
+            if values is not None:
+                return values
         plan = self._plan(field.shape, nearest)
         flat = field.ravel()
         if nearest:

@@ -378,7 +378,10 @@ def _seamless(noise, gx, gy, columns: int, band: float = 4.0) -> np.ndarray:
     """``noise(x, y)`` at world column ``gx`` taken round the world, blended
     over its last ``band`` columns into its values a world earlier, so a
     lattice that does not wrap still meets itself at the antimeridian."""
-    x = np.mod(gx, columns)
+    # Most tiles lie inside the world's own columns, and a remainder a pixel
+    # costs as much as the noise.
+    inside = gx.size and float(gx.min()) >= 0 and float(gx.max()) < columns
+    x = gx if inside else np.mod(gx, columns)
     value = noise(x, gy)
     near = x > columns - band
     if np.any(near):

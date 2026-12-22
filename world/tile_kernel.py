@@ -14,7 +14,10 @@ sixteen procedural ones, one worker) found most of its time in four places:
 * ``continent_tiles.coordinate_fbm``, the plane's noise (8%);
 
 and the water's two upstream sweeps (``accumulate``, ``accumulate_many``,
-5%) in Python lists. The library that carries the moisture transport
+5%) in Python lists. The World map's own tiles (world/map_tiles.py) spend
+half their time in three more: the two noises of their fine relief and sea
+floor (world/relief_detail.py) and the reads of the saved fields at a
+projected tile's pixels. The library that carries the moisture transport
 (native/atlas_transport, built and bundled by desktop/build/build.py) also
 carries these, each the NumPy or Python expression term by term in the
 written order, so every tile is the bytes NumPy builds
@@ -47,7 +50,7 @@ import numpy as np
 ENV = "ATLAS_TILE_KERNEL"
 
 #: ``CVX_TILE_VERSION`` in native/atlas_transport/atlas_transport.c.
-VERSION = 1
+VERSION = 2
 
 #: The coordinate types a corridor segment may hold for the kernel: Python
 #: and NumPy float64 and int64, whose Python arithmetic is the double
@@ -126,6 +129,19 @@ def _load() -> Any:
                                                        size, pointer, pointer]
                 library.cvx_tile_accumulate_kept.restype = None
                 library.cvx_tile_accumulate_kept.argtypes = [pointer, size, pointer, pointer]
+                library.cvx_tile_lattice_span.restype = ctypes.c_int
+                library.cvx_tile_lattice_span.argtypes = [pointer, pointer, size, real, real,
+                                                          real, real, real, pointer]
+                library.cvx_tile_gradient.restype = ctypes.c_int
+                library.cvx_tile_gradient.argtypes = [pointer, pointer, size, real, real, pointer,
+                                                      pointer, size, size, size, pointer]
+                library.cvx_tile_triangle.restype = ctypes.c_int
+                library.cvx_tile_triangle.argtypes = [pointer, pointer, size, real, real, real,
+                                                      real, pointer, pointer, size, size, size,
+                                                      pointer]
+                library.cvx_tile_points.restype = ctypes.c_int
+                library.cvx_tile_points.argtypes = [pointer, flag, size, size, pointer, pointer,
+                                                    size, flag, pointer]
                 if library.cvx_tile_version() != VERSION:
                     library = None
         except (OSError, AttributeError, ValueError, TypeError):
@@ -549,3 +565,69 @@ def self_check() -> Optional[str]:
         if got is None or not np.array_equal(got, np.asarray(total)):
             return "its upstream sweeps do not reproduce Python's"
     return None
+
+
+# ---------------------------------------------------------------------------
+# The World map's tiles
+# ---------------------------------------------------------------------------
+
+def lattice_noise(gx, gy, x_scale: float, y_scale: float, gradients, *, x_shift: float = 0.0,
+                  y_shift: float = 0.0, triangles: bool = False) -> Optional[np.ndarray]:
+    """``relief_detail._octave`` (or ``_land_octave``, on ``triangles``) at
+    the points ``gx``, ``gy``. ``gradients(left, top, width, height)`` draws
+    the lattice's cosines and sines, in NumPy. None when the kernel does not
+    take the call, or the lattice holds more places than there are points."""
+    library = _load()
+    if library is None:
+        return None
+    try:
+        gx, gy = np.broadcast_arrays(np.asarray(gx, dtype=np.float64),
+                                     np.asarray(gy, dtype=np.float64))
+    except ValueError:
+        return None
+    if not gx.size:
+        return None
+    gx, gy = np.ascontiguousarray(gx), np.ascontiguousarray(gy)
+    span = np.empty(4, dtype=np.int64)
+    if library.cvx_tile_lattice_span(_address(gx), _address(gy), gx.size, x_scale, x_shift,
+                                     y_scale, y_shift, -0.5 if triangles else 0.0,
+                                     _address(span)):
+        return None
+    left, right, top, bottom = (int(v) for v in span)
+    width, height = right - left + 2, bottom - top + 2
+    if width * height > gx.size:
+        return None
+    cosine, sine = (np.ascontiguousarray(part, dtype=np.float32)
+                    for part in gradients(left, top, width, height))
+    if cosine.shape != (height, width) or sine.shape != (height, width):
+        return None
+    out = np.empty(gx.shape, dtype=np.float32)
+    if triangles:
+        refused = library.cvx_tile_triangle(
+            _address(gx), _address(gy), gx.size, x_scale, x_shift, y_scale, y_shift,
+            _address(cosine), _address(sine), left, top, width, _address(out))
+    else:
+        refused = library.cvx_tile_gradient(
+            _address(gx), _address(gy), gx.size, x_scale, y_scale, _address(cosine),
+            _address(sine), left, top, width, _address(out))
+    return None if refused else out
+
+
+_POINT_KINDS = {np.dtype(np.float32): 0, np.dtype(np.float64): 1,
+                np.dtype(np.uint8): 2, np.dtype(bool): 2}
+
+
+def points(field: np.ndarray, sx: np.ndarray, sy: np.ndarray, bounded: bool) -> Optional[np.ndarray]:
+    """``field`` read bilinearly at contiguous float64 ``sx``, ``sy`` (one
+    shape), as ``map_tiles._PointReader`` reads it, or None when the kernel
+    does not take the call."""
+    library = _load()
+    kind = _POINT_KINDS.get(field.dtype)
+    if library is None or kind is None or field.ndim != 2 or not field.size:
+        return None
+    field = np.ascontiguousarray(field)
+    out = np.empty(sx.shape)
+    if library.cvx_tile_points(_address(field), kind, *field.shape, _address(sx), _address(sy),
+                               sx.size, 1 if bounded else 0, _address(out)):
+        return None
+    return out

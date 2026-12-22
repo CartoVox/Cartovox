@@ -4760,7 +4760,7 @@ CVX_EXPORT int cvx_plate_rays(const double *surface, int64_t h, int64_t w, const
  * the calling thread: threads inside a tile would only contend with the
  * other tiles' workers. */
 
-#define CVX_TILE_VERSION 1
+#define CVX_TILE_VERSION 2
 
 CVX_EXPORT int cvx_tile_version(void) {
     return CVX_TILE_VERSION;
@@ -4991,6 +4991,160 @@ CVX_EXPORT int cvx_tile_fbm_octave(const double *layer, int64_t lh, int64_t lw,
             const double bottom = lower[k] * (1 - across) + lower[k + 1] * across;
             row[c] = row[c] + (top * (1 - down) + bottom * down) * amplitude;
         }
+    }
+    return 0;
+}
+
+/* --- the World map's tiles: noise and field reads ----------------------- */
+
+/* floor(v) as an integer; the callers have checked v is well inside int64. */
+static inline int64_t cvx_floor_int(double v) {
+    int64_t i = (int64_t)v;
+    return i - ((double)i > v);
+}
+
+/* The whole numbers floor(x) and floor(y) span, x = gx * x_scale +
+ * skew * y + x_shift and y = gy * y_scale + y_shift, the coordinates of
+ * cvx_tile_gradient (skew 0) and cvx_tile_triangle (skew -0.5):
+ * span = least x, most x, least y, most y. 1 for a coordinate that is not
+ * finite or is too large. */
+CVX_EXPORT int cvx_tile_lattice_span(const double *gx, const double *gy, int64_t count,
+                                     double x_scale, double x_shift, double y_scale,
+                                     double y_shift, double skew, int64_t *span) {
+    double x0 = 1e300, x1 = -1e300, y0 = 1e300, y1 = -1e300;
+    int64_t i;
+    if (!gx || !gy || !span || count <= 0) return 1;
+    for (i = 0; i < count; ++i) {
+        const double y = gy[i] * y_scale + y_shift;
+        const double x = gx[i] * x_scale + skew * y + x_shift;
+        if (!(fabs(x) < 1e15) || !(fabs(y) < 1e15)) return 1;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+    }
+    span[0] = cvx_floor_int(x0);
+    span[1] = cvx_floor_int(x1);
+    span[2] = cvx_floor_int(y0);
+    span[3] = cvx_floor_int(y1);
+    return 0;
+}
+
+/* relief_detail._octave: gradient noise on a square lattice whose cosines
+ * and sines (`width` a row, from column u0 and row v0) NumPy has drawn. */
+CVX_EXPORT int cvx_tile_gradient(const double *gx, const double *gy, int64_t count,
+                                 double x_scale, double y_scale, const float *cosine,
+                                 const float *sine, int64_t u0, int64_t v0, int64_t width,
+                                 float *out) {
+    int64_t i;
+    if (!gx || !gy || !cosine || !sine || !out || count < 0) return 1;
+    for (i = 0; i < count; ++i) {
+        const double u = gx[i] * x_scale, v = gy[i] * y_scale;
+        const int64_t iu = cvx_floor_int(u), iv = cvx_floor_int(v);
+        const float fu = (float)(u - (double)iu), fv = (float)(v - (double)iv);
+        const float gu = fu - 1.0f, gv = fv - 1.0f;
+        const float su = fu * fu * fu * (fu * (fu * 6.0f - 15.0f) + 10.0f);
+        const float sv = fv * fv * fv * (fv * (fv * 6.0f - 15.0f) + 10.0f);
+        const int64_t at = (iv - v0) * width + (iu - u0), below = at + width;
+        const float a = cosine[at] * fu + sine[at] * fv;
+        const float b = cosine[at + 1] * gu + sine[at + 1] * fv;
+        const float c = cosine[below] * fu + sine[below] * gv;
+        const float d = cosine[below + 1] * gu + sine[below + 1] * gv;
+        const float top = a + (b - a) * su, bottom = c + (d - c) * su;
+        out[i] = top + (bottom - top) * sv;
+    }
+    return 0;
+}
+
+static inline float cvx_triangle_part(const float *cosine, const float *sine, int64_t at,
+                                      int64_t width, float du, float dv, float a, float b,
+                                      float tall) {
+    const int64_t index = at + (int64_t)a + (int64_t)b * width;
+    const float dx = du - a + 0.5f * (dv - b), dy = tall * (dv - b);
+    float weight = 0.75f - dx * dx - dy * dy;
+    if (!(weight > 0.0f)) return 0.0f * (dx * cosine[index] + dy * sine[index]);
+    weight *= weight;
+    return weight * weight * (dx * cosine[index] + dy * sine[index]);
+}
+
+/* relief_detail._land_octave: gradients weighted radially on triangles. */
+CVX_EXPORT int cvx_tile_triangle(const double *gx, const double *gy, int64_t count,
+                                 double x_scale, double x_shift, double y_scale, double y_shift,
+                                 const float *cosine, const float *sine, int64_t left,
+                                 int64_t top, int64_t width, float *out) {
+    const float tall = (float)(sqrt(3.0) / 2.0);
+    int64_t k;
+    if (!gx || !gy || !cosine || !sine || !out || count < 0) return 1;
+    for (k = 0; k < count; ++k) {
+        const double v = gy[k] * y_scale + y_shift;
+        const double u = gx[k] * x_scale - 0.5 * v + x_shift;
+        const int64_t i = cvx_floor_int(u), j = cvx_floor_int(v);
+        const float du = (float)(u - (double)i), dv = (float)(v - (double)j);
+        const float upper = du + dv > 1.0f ? 1.0f : 0.0f;
+        const int64_t at = (j - top) * width + i - left;
+        const float a = cvx_triangle_part(cosine, sine, at, width, du, dv, 1.0f, 0.0f, tall);
+        const float b = cvx_triangle_part(cosine, sine, at, width, du, dv, 0.0f, 1.0f, tall);
+        const float c = cvx_triangle_part(cosine, sine, at, width, du, dv, upper, upper, tall);
+        out[k] = 5.8f * (a + b + c);
+    }
+    return 0;
+}
+
+/* map_tiles._PointReader: a field (h x w; kind 0 float, 1 double, 2 byte)
+ * read bilinearly at each point, columns round the world and rows held at
+ * the poles; `bounded` holds the value between its four cells. A point
+ * that is not a number reads as one; an infinite one is refused. */
+CVX_EXPORT int cvx_tile_points(const void *field, int kind, int64_t h, int64_t w,
+                               const double *sx, const double *sy, int64_t count, int bounded,
+                               double *out) {
+    const float *f32 = (const float *)field;
+    const double *f64 = (const double *)field;
+    const uint8_t *u8 = (const uint8_t *)field;
+    int64_t i;
+    if (!field || !sx || !sy || !out || h <= 0 || w <= 0 || count < 0 || kind < 0 || kind > 2)
+        return 1;
+    for (i = 0; i < count; ++i) {
+        const double x = sx[i], y = sy[i];
+        int64_t ix, iy, left, right, top, bottom;
+        double fx, fy, a, b, c, d, value;
+        if (!(fabs(x) < 1e15) || !(fabs(y) < 1e15)) {
+            if (x != x || y != y) {
+                out[i] = x + y;
+                continue;
+            }
+            return 1;
+        }
+        ix = cvx_floor_int(x);
+        iy = cvx_floor_int(y);
+        fx = x - (double)ix;
+        fy = y - (double)iy;
+        left = ix;
+        if (left < 0 || left >= w) {
+            left %= w;
+            if (left < 0) left += w;
+        }
+        right = left + 1 == w ? 0 : left + 1;
+        top = (iy < 0 ? 0 : iy >= h ? h - 1 : iy) * w;
+        bottom = (iy + 1 < 0 ? 0 : iy + 1 >= h ? h - 1 : iy + 1) * w;
+        if (kind == 0) {
+            a = f32[top + left], b = f32[top + right];
+            c = f32[bottom + left], d = f32[bottom + right];
+        } else if (kind == 1) {
+            a = f64[top + left], b = f64[top + right];
+            c = f64[bottom + left], d = f64[bottom + right];
+        } else {
+            a = u8[top + left], b = u8[top + right];
+            c = u8[bottom + left], d = u8[bottom + right];
+        }
+        value = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+        if (bounded) {
+            const double low1 = a < b ? a : b, low2 = c < d ? c : d;
+            const double high1 = a > b ? a : b, high2 = c > d ? c : d;
+            const double low = low1 < low2 ? low1 : low2, high = high1 > high2 ? high1 : high2;
+            if (value < low) value = low;
+            if (value > high) value = high;
+        }
+        out[i] = value;
     }
     return 0;
 }
