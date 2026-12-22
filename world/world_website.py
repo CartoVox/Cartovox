@@ -58,7 +58,8 @@ def _clean_level(max_level: Any) -> int:
 
 def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], float]:
     """Collect wiki pages and map pins respecting the player-safe boundary."""
-    from .lore_scope import catalog as lore_catalog, split_secrets
+    from .lore_scope import catalog as lore_catalog
+    from .player_vault import hidden_names, player_text, player_value
     from .lore_structured import dossier_payload, search_terms as structured_terms
 
     taken: set = set()
@@ -104,12 +105,17 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> 
         entries = lore_catalog(world_dir, text=True).get("entries") or []
     except Exception:  # noqa: BLE001
         entries = []
+    if campaign is not None:
+        # The pages shared with the players, as the player vault gives them:
+        # a page can be shared and still name a place they have not found.
+        entries = [row for row in entries if row.get("players")]
+        hidden = hidden_names(world_dir, campaign) if entries else set()
+        entries = [{**row, "text": player_text(row.get("text"), hidden),
+                    "structured": player_value(row.get("structured"), hidden),
+                    "fields": player_value(row.get("fields") or {}, hidden),
+                    "scope": player_value(row.get("scope") or {}, hidden)} for row in entries]
     for row in entries:
-        if campaign is not None and not row.get("players"):
-            continue
-        raw_text = str(row.get("text") or "")
-        public_text, _secrets = split_secrets(raw_text)
-        body = public_text if campaign is not None else raw_text
+        body = str(row.get("text") or "")
         name = str(row.get("title") or "").strip()
         if not name:
             continue
