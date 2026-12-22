@@ -392,7 +392,7 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                         _context: Context) -> JsonResponse:
     from world.manager import invalidate_search_index
     from world.writing_interchange import (
-        decode_data_url, prepare_writing_file, section_words,
+        _safe_stem, decode_data_url, prepare_writing_file, section_words,
         scrivener_folder_upload, store_prepared_writing,
     )
 
@@ -467,6 +467,11 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
             for index, section in enumerate(sections):
                 requested = (body.get("chapter_title")
                              if len(sections) == 1 and index == 0 else None)
+                # The client names a chapter for its file. A heading read off
+                # the top of the writing ("Chapter Three: The Market") is
+                # taken out of the text, so it is the title or it is lost.
+                if requested and _safe_stem(f"{requested}.txt") == prepared["stem"] != section["title"]:
+                    requested = None
                 heading = requested or section["title"]
                 base = clean_title(heading, what="Chapter")
                 title = base
