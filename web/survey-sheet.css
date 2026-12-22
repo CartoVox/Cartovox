@@ -1516,7 +1516,9 @@ body {
 
 /* Candidate cards: every control in the row is a .btn and inherits this
    layer's button skin, so nothing here re-describes them. The generic
-   disclosure chevron is the one thing to take back — More carries an icon. */
+   disclosure chevron, and the room kept for it, are the one thing to take
+   back — More carries an icon, which that room pushed against the star. */
+#app .candidate-card .candidate-more > summary { justify-content: center; padding: 0; }
 #app .candidate-card .candidate-more > summary::before { display: none; }
 
 /* Custom theme editor: a swatch and a hex field per token, always in view. */
