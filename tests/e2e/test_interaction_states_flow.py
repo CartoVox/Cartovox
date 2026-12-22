@@ -187,6 +187,17 @@ def test_opening_draws_the_saved_preview_before_the_full_map(atlas_page):
             && !document.getElementById('active-map-img')?.naturalWidth;
         }""")
         assert held_catalog, "the preview is visible while the catalogue is still held"
+        # A region world's busy card over its preview stands clear of the
+        # map's toolbar. This world opens without the card, so it is shown
+        # here as openSubject (continent-maps.js) shows it.
+        card, rail = page.evaluate("""() => {
+          const card = document.getElementById('map-loading-state');
+          card.classList.remove('hidden');
+          const top = card.getBoundingClientRect().top;
+          card.classList.add('hidden');
+          return [top, document.getElementById('world-task-rail').getBoundingClientRect().bottom];
+        }""")
+        assert card >= rail
         active_notice = page.locator("#interaction-notices .interaction-notice").filter(has_text="Still opening")
         expect(active_notice.first).to_be_visible(timeout=10_000)
         page.wait_for_function("""() => {
