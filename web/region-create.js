@@ -47,8 +47,11 @@
   const units = () => Units;
   const KM_PER_MI = 1.609344;
 
+  /* Grouped as the sizes beside it are: "3,000 × 3,000 km · Scale bar
+     1,500 km", not one figure each way. */
   function distanceText(km, digits = 0) {
-    return units()?.format('distance-km', km, { digits }) ?? `${grouped(km, digits)} km`;
+    const imperial = units()?.current() === 'imperial';
+    return `${localeNumber(imperial ? km / KM_PER_MI : km, { maximumFractionDigits: digits })} ${imperial ? 'mi' : 'km'}`;
   }
 
   function dimensionsText(widthKm, heightKm) {
