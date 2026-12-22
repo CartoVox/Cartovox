@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -283,6 +284,15 @@ def test_deposits_are_cached_by_fingerprint_and_rebuilt_when_the_world_changes(t
     assert len(calls) == 1, "a fresh process reads the cached file"
     stamp = os.stat(Path(world) / "world_data.npz").st_mtime_ns
     os.utime(Path(world) / "world_data.npz", ns=(stamp + 10_000_000, stamp + 10_000_000))
+    deposits.world_deposits(world)
+    copy = str(tmp_path / "copied")
+    shutil.copytree(world, copy)
+    assert deposits.world_deposits(copy)["deposits"] == first["deposits"]
+    assert len(calls) == 1, "a world touched or copied keeps the deposits it had"
+    with np.load(Path(world) / "world_data.npz") as saved:
+        fields = {name: saved[name] for name in saved.files}
+    fields["elevation"] = fields["elevation"] + 1.0
+    np.savez(Path(world) / "world_data.npz", **fields)
     deposits.world_deposits(world)
     assert len(calls) == 2, "a changed world places its deposits again"
     from world.storage import CACHE_DIRS

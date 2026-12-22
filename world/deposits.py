@@ -1796,16 +1796,20 @@ def fingerprint(world_dir: str) -> str:
     edits (``deposit_edits.json``) change deposits, so a renamed story pin
     or a new nudge (until it is rebuilt into the saved fields) leaves the
     deposits cached.
+
+    The files count by their contents (world/kept_answers.py), not by their
+    stamps: a world copied, restored from a backup or imported placed every
+    deposit again on its first open, 10 s of one core on a Full world.
     """
     import json
-    from .freshness import stat_stamp
+    from .kept_answers import files_stamp
     from .override import get_world_overrides
     parts: List[str] = [f"schema={SCHEMA_VERSION}", f"rules={RULES_VERSION}"]
     for name in FINGERPRINT_FILES:
         if name == "world_summary.json":
             parts.append(f"{name}:{_summary_key(world_dir)}")
-            continue
-        parts.append(f"{name}:{stat_stamp(os.path.join(world_dir, name))}")
+    parts.append("files:" + files_stamp(world_dir, inputs=tuple(
+        name for name in FINGERPRINT_FILES if name != "world_summary.json")))
     regions = get_world_overrides(world_dir).get("region_briefs") or []
     parts.append("region_briefs:" + hashlib.sha256(
         json.dumps(regions, sort_keys=True).encode("utf-8")).hexdigest())
