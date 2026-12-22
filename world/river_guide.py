@@ -85,6 +85,8 @@ MIN_LAKE_PIXELS = 3
 #: With more than this share of its rim on a river's paint, a speck of the
 #: lakes' shade is that river's antialiased edge.
 POND_RIVER_SHARE = .3
+#: This share of the open sea in the lakes' colour is a painted sea.
+SEA_IN_LAKE_BLUE = .02
 PREVIEW_WIDTH = 960
 #: Watery hues (OpenCV's 0-180 scale): a river colour among these is
 #: preferred to a line-like colour of another hue.
@@ -1205,7 +1207,12 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
                                     np.ones((3, 3), np.uint8)) > 0) & ~river
         # A lake in its own paint that outlasts the sliver opening is a lake,
         # however small: a map's ponds are a few pixels across.
-        lakes |= _ponds(_inland_fills(painted, inland, size), river, sea, max(9, size * size))
+        # Paint along the coast is doubted only where the sea is in the lakes'
+        # blue; on a black or white sea a lake may reach the shore.
+        open_sea = ~inland
+        blue_sea = bool(open_sea.any()) and float(painted[open_sea].mean()) >= SEA_IN_LAKE_BLUE
+        fills = _inland_fills(painted, inland, size) if blue_sea else painted & inland
+        lakes |= _ponds(fills, river, sea if blue_sea else np.zeros_like(sea), max(9, size * size))
     # What is too short to be a river is judged by how wide the lines are
     # drawn: twelve pixels are a smudge of a broad brush and a whole river of
     # a fine pen.
