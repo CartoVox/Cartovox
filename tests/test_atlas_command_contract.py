@@ -607,3 +607,25 @@ def test_the_help_sheet_and_the_manual_name_no_old_release():
     headings += re.findall(r"^#+ .*$", manual, re.M)
     assert len(headings) > 5
     assert not [text for text in headings if re.search(r"CartoVox \d+\.\d+", text)]
+
+
+def test_a_map_view_opens_on_the_region_map_that_is_open(playwright_browser):
+    """Köppen chosen with a region's map open changed the World map behind it:
+    nothing the author could see happened."""
+    page = _ask_page(playwright_browser)
+    try:
+        asked = page.evaluate("""async () => {
+          const asked = [];
+          window.selectMapView = id => asked.push(['world', id]);
+          window.AtlasContinentMaps = {instance: {isOpen: () => true, close() {},
+            showMapView: (id, title) => { asked.push(['near', id, title]); return id === 'precipitation'; }}};
+          for (const id of ['view:precipitation', 'view:seasonal_precipitation']) {
+            AtlasCommand.instance.run(id);
+            await new Promise(done => setTimeout(done, 150));
+          }
+          return asked;
+        }""")
+        assert [row[:2] for row in asked] == [
+            ['near', 'precipitation'], ['near', 'seasonal_precipitation'], ['world', 'seasonal_precipitation']]
+    finally:
+        page.close()

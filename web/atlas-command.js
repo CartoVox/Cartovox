@@ -455,7 +455,12 @@
         run: () => {
           win.AtlasSurfaceDepth?.instance?.revealEntry(`map:${view.id}`);
           go('studio');
-          after(() => g('selectMapView')?.(view.id), 60);
+          after(() => {
+            // An open continent or region map takes the view when it has it.
+            const near = win.AtlasContinentMaps?.instance;
+            if (near?.isOpen?.() && near.showMapView(view.id, uiText(view.title || view.id))) return;
+            g('selectMapView')?.(view.id);
+          }, 60);
         },
       }));
     }
