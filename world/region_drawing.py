@@ -294,6 +294,8 @@ def digest(sheet: Mapping[str, Any]) -> str:
             h.update(np.ascontiguousarray(value).tobytes())
     meta = {k: sheet.get(k) for k in ("class_ids", "rivers", "cities", "variant", "peak_m")}
     meta.update({k: sheet[k] for k in ("lakes", "only_mine") if sheet.get(k)})
+    if sheet.get("asked_peak_m"):
+        meta["asked_peak_m"] = sheet["asked_peak_m"]
     h.update(json.dumps(meta, sort_keys=True, default=str).encode())
     return h.hexdigest()[:20]
 
@@ -308,7 +310,8 @@ def heights_given(sheet: Mapping[str, Any]) -> bool:
 
 ARRAYS = ("land", "relative", "metres", "classes", "height_m", "sdf")
 META = ("schema_version", "source_shape", "class_ids", "drawn", "rivers", "lakes", "only_mine",
-        "river_beds", "cities", "digest", "variant", "character", "peak_m", "seed", "width_km", "height_km", "base")
+        "river_beds", "cities", "digest", "variant", "character", "peak_m", "seed", "width_km",
+        "height_km", "base", "asked_peak_m", "not_carried")
 
 
 def save(path: str, sheet: Mapping[str, Any]) -> None:
@@ -1194,6 +1197,7 @@ def search(world_dir: str, size: Mapping[str, Any], sheet: Mapping[str, Any], te
             "aim": aim, "drawing": sheet["digest"], "heights_given": heights_given(sheet),
             "towns": len(sheet.get("cities") or []), "rivers": len(sheet.get("rivers") or []),
             "lakes": len(sheet.get("lakes") or []),
+            "not_carried": dict(sheet.get("not_carried") or {}),
             "classes": shares, "aspect_note": note, "candidates": cards}
 
 
