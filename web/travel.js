@@ -318,6 +318,9 @@
         scopePlanet: doc.getElementById('travel-scope-planet'),
         wayFind: doc.getElementById('travel-way-find'),
         wayDraw: doc.getElementById('travel-way-draw'),
+        face: doc.getElementById('travel-face'),
+        faceFront: doc.getElementById('travel-face-front'),
+        faceBack: doc.getElementById('travel-face-back'),
         drawHelp: doc.getElementById('travel-draw-help'),
         drawTools: doc.getElementById('travel-draw-tools'),
         drawCount: doc.getElementById('travel-draw-count'),
@@ -365,7 +368,7 @@
       // temperatures (world/region_travel.py route_weather).
       const region = result.scope === 'region';
       return {
-        ...(region ? { scope: 'region' } : {}),
+        ...(region ? { scope: 'region' } : {}), ...(result.face ? { face: result.face } : {}),
         route: { coordinates: result.route.coordinates },
         travel_days: result.travel_days,
         mode: region && result.mode !== 'ship' ? 'foot' : result.mode,
@@ -749,7 +752,54 @@
       return state.travelCatalog?.scope === 'region' ? state.travelCatalog : null;
     }
 
+    /* A two-sided disc's map shows one side at a time (world/disc_faces.py):
+       the side shown is the one picked and drawn on. Each side keeps the line
+       drawn there while the other is looked at. */
+    const mapFace = () => (regionCatalog()?.faces && state.travelFace?.world === state.activeWorldId
+      && state.travelFace.face === 'back' ? 'back' : 'front');
+    const regionFrame = () => regionCatalog()?.faces?.[mapFace()] || regionCatalog()?.frame;
+    const faceLines = {};
+
+    function syncFace() {
+      const el = travelElements();
+      if (el.face) el.face.hidden = !regionCatalog()?.faces;
+      el.faceFront?.setAttribute('aria-pressed', String(mapFace() === 'front'));
+      el.faceBack?.setAttribute('aria-pressed', String(mapFace() === 'back'));
+    }
+
+    function chooseFace(face) {
+      if (!regionCatalog()?.faces || mapFace() === face) return;
+      const el = travelElements();
+      const result = state.travelResult;
+      faceLines[drawPlace()] = draw.points();
+      state.travelFace = { world: state.activeWorldId, face };
+      draw.set(faceLines[drawPlace()] || []);
+      drawnFor = drawPlace();
+      syncFace();
+      applyTravelMapView(regionMapView);
+      if (el.overlay) el.overlay.innerHTML = '';
+      if (result?.drawn) dropDrawnRoute();
+      else if (result) {
+        renderTravelRouteGeometry(shownRoute(result));
+        if (state.travelWeatherRoute === result) renderWeatherMarks(state.travelWeather?.chosen?.encounters || []);
+      }
+      if (picking) setPicking(picking);
+      syncWay();
+      refreshTravelModes();
+      paintDraft();
+      if (drawsWay() && draw.points().length > 1 && !draw.drawing()) solveDrawn();
+    }
+
+    /* What of a journey lies on the side shown: over the Edge, its leg there. */
+    function shownRoute(result) {
+      if (!regionCatalog()?.faces) return result.route;
+      const on = result.across_edge ? result.legs.find(leg => leg.face === mapFace())?.route
+        : (result.face || 'front') === mapFace() ? result.route : null;
+      return on || { coordinates: [] };
+    }
+
     function syncScope() {
+      syncFace();
       const el = travelElements();
       const shown = Boolean(regionWorld()) && !regionWorld().disc;
       if (el.scope) el.scope.hidden = !shown;
@@ -780,7 +830,7 @@
     /* Where the region's sheet sits in the 2:1 journey map: its own shape,
        centred, so a cell is square. */
     function regionBox() {
-      const frame = regionCatalog()?.frame;
+      const frame = regionFrame();
       if (!frame) return { left: 0, top: 0, width: 1, height: 1 };
       const aspect = (frame.width / frame.height) / 2;
       return aspect <= 1 ? { left: (1 - aspect) / 2, top: 0, width: aspect, height: 1 }
@@ -788,11 +838,11 @@
     }
 
     function regionFraction(place) {
-      const catalog = regionCatalog();
+      const frame = regionFrame();
       let at = Array.isArray(place.at) ? { fx: Number(place.at[0]), fy: Number(place.at[1]) } : null;
       const laea = win?.AtlasLaea || globalThis.AtlasLaea;
-      if (!at && laea && catalog?.frame && Number.isFinite(Number(place.lat))) {
-        at = laea.toFraction(catalog.frame, Number(place.lat), Number(place.lon));
+      if (!at && laea && frame && Number.isFinite(Number(place.lat))) {
+        at = laea.toFraction(frame, Number(place.lat), Number(place.lon));
       }
       if (!at || !Number.isFinite(at.fx) || !Number.isFinite(at.fy)) return null;
       const box = regionBox();
@@ -888,7 +938,7 @@
         left: `${box.left * 100}%`, top: `${box.top * 100}%`,
         width: `${box.width * 100}%`, height: `${box.height * 100}%`,
       });
-      requestSheet(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/region-world/sheet?view=${encodeURIComponent(regionMapView)}&size=2048`);
+      requestSheet(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/region-world/sheet?view=${encodeURIComponent(regionMapView)}&size=2048${mapFace() === 'back' ? '&face=back' : ''}`);
     }
 
     function clearRegionMapBox() {
@@ -1246,7 +1296,7 @@
       const el = travelElements();
       const drawn = drawsWay();
       return {
-        ...(drawn ? { drawn: draw.points() } : { start_id: el.start?.value || '', end_id: el.end?.value || '' }),
+        ...(drawn ? { drawn: draw.points(), ...(mapFace() === 'back' ? { face: 'back' } : {}) } : { start_id: el.start?.value || '', end_id: el.end?.value || '' }),
         mode: el.mode?.value || '', season: el.season?.value || '',
         // A drawn line is followed as it is: there is no objective to weigh.
         profile: drawn ? 'balanced' : el.profile?.value || 'balanced', party_size: Number(el.partySize?.value || 4),
@@ -1382,7 +1432,9 @@
       if (el.saveCampaign) el.saveCampaign.disabled = !ready;
       // A scene is set at a place: a drawn line's are the ones nearest its ends.
       if (el.writeScene) {
-        const placeless = Boolean(result?.drawn && !result.end?.nearest);
+        // A two-sided disc's back has no places of its own in the manuscript.
+        const placeless = Boolean((result?.drawn && !result.end?.nearest)
+          || [result?.start, result?.end].some(end => end?.face === 'back') || result?.face === 'back');
         el.writeScene.disabled = !ready || placeless;
         el.writeScene.hidden = placeless;
       }
@@ -1431,7 +1483,7 @@
     let holdView = false;
     let drawnShown = false;
     const drawsWay = () => way === 'draw';
-    const drawPlace = () => `${state.activeWorldId || ''}|${travelScope()}`;
+    const drawPlace = () => `${state.activeWorldId || ''}|${travelScope()}|${mapFace()}`;
 
     /* Between degrees and the window, by the view itself and not the
        stage's box, which is still moving while a fit settles. */
@@ -1454,7 +1506,7 @@
         const box = regionBox();
         const x = (fx - box.left) / box.width;
         const y = (fy - box.top) / box.height;
-        if (x >= 0 && x <= 1 && y >= 0 && y <= 1) at = laea?.fromFraction?.(catalog.frame, x, y);
+        if (x >= 0 && x <= 1 && y >= 0 && y <= 1) at = laea?.fromFraction?.(regionFrame(), x, y);
       } else if (lens?.fromFraction) {
         at = lens.fromFraction(travelProjection, fx, fy);
       }
@@ -1605,8 +1657,8 @@
     function pickLayer() {
       const places = state.travelCatalog?.places || [];
       const dots = places.map(place => {
-        // The map picked on is the front's; the back's places are in the list.
-        if (place.face === 'back') return '';
+        // The other side's places are in the list, and on its own map.
+        if (place.face && place.face !== mapFace()) return '';
         const at = sheetFraction(place);
         if (!at) return '';
         return `<circle class="travel-pick-dot${place.tier === 'Capital' ? ' is-capital' : ''}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="3"><title>${escapeHtml(place.name)}</title></circle>`;
@@ -1972,7 +2024,7 @@
       const first = route.coordinates[0];
       const last = route.coordinates[route.coordinates.length - 1];
       const marker = (point, cls) => {
-        const at = sheetFraction({ lon: point[0], lat: point[1] });
+        const at = point && sheetFraction({ lon: point[0], lat: point[1] });
         return at ? `<circle class="${cls}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="6"></circle>` : '';
       };
       // Where a drawn line crosses what the party cannot, broken.
@@ -1981,7 +2033,7 @@
       el.overlay.innerHTML = polylines + assumed + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
       if (picking) el.overlay.insertAdjacentHTML?.('beforeend', pickLayer());
       /* A world is huge and a journey is not: bring the road into view. */
-      if (!holdView) fitTravelRoute(route?.coordinates, true);
+      if (!holdView && first) fitTravelRoute(route.coordinates, true);
     }
 
     function travelElevationChart(profile) {
@@ -2195,6 +2247,7 @@
         return false;
       }
       clearStops();
+      if (line) chooseFace(route.face === 'back' ? 'back' : 'front');
       chooseWay(line ? 'draw' : 'find');
       if (line) {
         draw.set(line);
@@ -2443,7 +2496,13 @@
       el.title.textContent = `${result.start.name} → ${result.end.name}`;
       el.subtitle.textContent = `${t(result.mode_label)} · ${t(result.season_label)} · ${objectiveWord(result)} · ${
         t('{hours}-hour travelling days', { hours: deviceNumber(Number(result.hours_per_day)) })}`;
-      renderTravelRouteGeometry(result.route);
+      // A journey on one side of a disc turns the map to that side.
+      if (!result.across_edge && regionCatalog()?.faces && (result.face || 'front') !== mapFace()) {
+        state.travelFace = { world: state.activeWorldId, face: result.face || 'front' };
+        syncFace();
+        applyTravelMapView(regionMapView);
+      }
+      renderTravelRouteGeometry(shownRoute(result));
       const counts = result.crossing_counts || {};
       const crossing = (count, one, many) => (!count ? '' : count === 1 ? t(one) : t(many, { count }));
       const crossingWords = [
@@ -2960,6 +3019,8 @@
       },
       scopeRegion: () => chooseScope('region'),
       scopePlanet: () => chooseScope('planet'),
+      faceFront: () => chooseFace('front'),
+      faceBack: () => chooseFace('back'),
       pickStart: () => setPicking(picking === 'start' ? null : 'start'),
       pickEnd: () => setPicking(picking === 'end' ? null : 'end'),
       assumptions: () => { syncAssumptions(); syncResultState(); },
@@ -3161,6 +3222,8 @@
       el.scopePlanet?.addEventListener('click', handlers.scopePlanet);
       el.wayFind?.addEventListener('click', handlers.wayFind);
       el.wayDraw?.addEventListener('click', handlers.wayDraw);
+      el.faceFront?.addEventListener('click', handlers.faceFront);
+      el.faceBack?.addEventListener('click', handlers.faceBack);
       el.drawUndo?.addEventListener('click', handlers.drawUndo);
       el.drawClear?.addEventListener('click', handlers.drawClear);
       el.drawFinish?.addEventListener('click', handlers.drawFinish);
@@ -3215,6 +3278,8 @@
       el.scopePlanet?.removeEventListener('click', handlers.scopePlanet);
       el.wayFind?.removeEventListener('click', handlers.wayFind);
       el.wayDraw?.removeEventListener('click', handlers.wayDraw);
+      el.faceFront?.removeEventListener('click', handlers.faceFront);
+      el.faceBack?.removeEventListener('click', handlers.faceBack);
       el.drawUndo?.removeEventListener('click', handlers.drawUndo);
       el.drawClear?.removeEventListener('click', handlers.drawClear);
       el.drawFinish?.removeEventListener('click', handlers.drawFinish);

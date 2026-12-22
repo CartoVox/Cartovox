@@ -175,11 +175,13 @@ def get_region_print_tiles(_world_id: str, world_dir: str, query: Query) -> Rout
 @_guarded
 def get_region_world_sheet(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
     """The whole region as one picture (``view``, ``size``), with its roads,
-    places and names unless ``marks=0``: Travel's map and the tabletop's."""
+    places and names unless ``marks=0``: Travel's map and the tabletop's.
+    ``face=back`` is a two-sided disc's other side."""
     from world.region_sheet import render
     body = render(world_dir, str(query_value(query, "view", "natural_colour") or "natural_colour"),
                   _integer_query(query, "size", "2048"),
-                  marks=query_value(query, "marks", "1") != "0")
+                  marks=query_value(query, "marks", "1") != "0",
+                  face=str(query_value(query, "face", "front") or "front"))
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
 
 

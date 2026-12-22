@@ -18,8 +18,8 @@ from typing import Any, Dict, List, Sequence
 import numpy as np
 
 from .region_travel import (
-    APPROACH, FERRY_KMH, FERRY_WAIT_H, MODES, PROFILES, SEASONS, RegionTravelError, _crossings,
-    _profile, _road_shares, _wait_on_entering, ground, home_region, hours_per_day, land_speeds, tobler)
+    APPROACH, BACK_PREFIX, FERRY_KMH, FERRY_WAIT_H, MODES, PROFILES, SEASONS, RegionTravelError, _crossings,
+    _profile, _road_shares, _wait_on_entering, face_region, ground, hours_per_day, land_speeds, tobler)
 from .travel_drawn import DrawnLine, drawn_points, line_end
 from .ui_text import Figure, Text
 
@@ -76,15 +76,17 @@ def _conveyance(held, kind: str, rows, cols) -> np.ndarray:
 
 
 def solve_drawn(world_dir: str, points: Any, mode: str = "foot", season: str = "annual",
-                party_size: int = 4) -> Dict[str, Any]:
+                party_size: int = 4, face: str = "front") -> Dict[str, Any]:
     """The journey along a line drawn on a region world's map, as
-    ``region_travel.solve`` gives a found one."""
+    ``region_travel.solve`` gives a found one; ``face`` "back" is drawn on
+    the other side of a two-sided disc."""
     if mode not in MODES:
         raise RegionTravelError(Text("Unknown travel mode for a region"))
     if season not in SEASONS:
         raise RegionTravelError(Text("Unknown travel season"))
     drawn = drawn_points(points)
-    rid, level = home_region(world_dir)
+    rid, level = face_region(world_dir, face)
+    prefix = BACK_PREFIX if face == "back" else ""
     held = ground(world_dir, rid, level)
     g = held["g"]
     chart = _chart(g)
@@ -211,7 +213,7 @@ def solve_drawn(world_dir: str, points: Any, mode: str = "foot", season: str = "
 
     tier = {"capital": "Capital", "city": "City", "town": "Town", "village": "Village",
             "hamlet": "Hamlet", "castle": "Castle"}
-    places = [{"id": p["id"], "name": p["name"], "tier": tier.get(p["class"], p["class"]),
+    places = [{"id": prefix + p["id"], "name": p["name"], "tier": tier.get(p["class"], p["class"]),
                "class": p["class"], "port": bool(p.get("port")), "cell": p["work_cell"]}
               for p in held["record"]["places"]]
 
@@ -236,7 +238,8 @@ def solve_drawn(world_dir: str, points: Any, mode: str = "foot", season: str = "
                      "travel_days": round(days, 2)} if len(legs) > 1 else None)
     profile = "balanced"
     return {
-        "scope": "region", "region": rid, "level": level, "start": start, "end": finish,
+        "scope": "region", "region": rid, "level": level, **({"face": face} if prefix else {}),
+        "start": start, "end": finish,
         "mode": mode, "mode_label": MODES[mode]["label"],
         "season": season, "season_label": SEASONS[season],
         "profile": profile, "profile_label": PROFILES[profile]["label"],

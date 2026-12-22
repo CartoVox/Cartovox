@@ -23,6 +23,7 @@
 #app .travel-map-bar > .travel-draw-tools { flex: 0 1 auto; order: 1; min-width: 0; }
 #app .travel-draw-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 #app .travel-draw-tools[hidden] { display: none; }
+#app .travel-draw-tools > button[aria-pressed="true"] { color: var(--dock-accent-hi); }
 #app .travel-draw-tools > button:disabled { opacity: .45; cursor: default; }
 #app .travel-draw-tools > #travel-draw-finish:enabled { background: var(--dock-accent-hi); color: var(--dock-bg); }
 #app .travel-draw-tools > span { color: var(--dock-ink-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }

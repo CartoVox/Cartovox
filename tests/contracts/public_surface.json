@@ -3193,6 +3193,8 @@
     "id:travel-edit-route": "button",
     "id:travel-end": "select",
     "id:travel-export-itinerary": "button",
+    "id:travel-face-back": "button",
+    "id:travel-face-front": "button",
     "id:travel-history-branch": "select",
     "id:travel-map-view": "select",
     "id:travel-mode": "select",

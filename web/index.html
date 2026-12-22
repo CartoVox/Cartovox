@@ -8984,6 +8984,11 @@
                 <button type="button" id="travel-zoom-out" title="Show a wider area around the current view." aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                 <button type="button" id="travel-zoom-fit" title="Fit the whole world, or the route when one is drawn" aria-label="Fit" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
                 <button type="button" id="travel-zoom-in" title="Magnify the map around the current view." aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
+                <!-- A two-sided disc's map shows one side at a time. -->
+                <div id="travel-face" class="travel-draw-tools" role="group" aria-label="Side of the disc" data-i18n-attrs="aria-label" hidden>
+                  <button type="button" id="travel-face-front" aria-pressed="true" data-i18n="The front" data-i18n-attrs="title" title="Show the front of the disc, to pick places and draw on it.">The front</button>
+                  <button type="button" id="travel-face-back" aria-pressed="false" data-i18n="The back" data-i18n-attrs="title" title="Show the back of the disc, to pick places and draw on it.">The back</button>
+                </div>
                 <div id="travel-draw-tools" class="travel-draw-tools" role="group" aria-label="Your drawn route" data-i18n-attrs="aria-label" hidden>
                   <span id="travel-draw-count" role="status"></span>
                   <button type="button" id="travel-draw-undo" disabled data-i18n="Undo" data-i18n-attrs="title" title="Take back the last point, stroke or move. Key: Backspace">Undo</button>

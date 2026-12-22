@@ -153,14 +153,14 @@ def _draw_marks(image, record: Mapping[str, Any]) -> None:
 
 
 def render(world_dir: str, view: str = "natural_colour", size: int = 2048, *, marks: bool = True,
-           rid: Optional[str] = None, level: Optional[str] = None) -> bytes:
-    """The region world's region (or the region named) as one PNG."""
+           rid: Optional[str] = None, level: Optional[str] = None, face: str = "front") -> bytes:
+    """The region world's region (or the region named) as one PNG; ``face``
+    "back" is the other side of a two-sided disc."""
     from .region_peoples import read
     from .region_views import revision
-    from .region_worlds import home
     if rid is None or level is None:
-        record = home(world_dir)
-        rid, level = str(record["region"]), str(record["level"])
+        from .region_travel import face_region
+        rid, level = face_region(world_dir, face)
     if view not in PLAYER_VIEWS:
         raise ValueError("Choose natural colour, relief, biomes or vegetation for the region's sheet")
     if size not in SIZES:

@@ -114,3 +114,31 @@ def _journey(atlas_page):
                            arg=front, timeout=120_000)
     _stage_ready(page)
     assert page.evaluate("() => AtlasContinentMaps.instance.disc()?.face") == "front"
+
+    # Travel's map turns too: a line drawn on the back is a journey there,
+    # and each side keeps its own line.
+    atlas_page.open_workspace("world", "travel")
+    page.locator("#travel-face").wait_for(state="visible", timeout=60_000)
+    if not page.locator("#travel-way-draw").is_visible():
+        page.locator("#travel-setup-toggle").click()
+    page.locator("#travel-way-draw").click()
+    with page.expect_response(lambda r: "region-world/sheet" in r.url and "face=back" in r.url, timeout=120_000):
+        page.locator("#travel-face-back").click()
+    page.locator("#travel-map-canvas").scroll_into_view_if_needed()
+    page.locator("#travel-zoom-fit").click()
+    page.wait_for_function("getComputedStyle(document.querySelector('#travel-map-stage')).transform === 'matrix(1, 0, 0, 1, 0, 0)'")
+    box = page.locator("#travel-map-stage").bounding_box()
+    for x, y in ((.45, .4), (.5, .5), (.55, .45)):
+        page.mouse.click(box["x"] + box["width"] * x, box["y"] + box["height"] * y)
+    with page.expect_response(lambda r: "/travel/route" in r.url, timeout=120_000) as answered:
+        page.locator("#travel-draw-finish").click()
+    drawn = answered.value.json()
+    assert drawn["face"] == "back" and all(lat < 0 for _lon, lat in drawn["drawn"]["points"])
+    page.locator("#travel-overview").wait_for(state="visible")
+    assert page.locator("#travel-write-scene").is_hidden()
+    page.locator("#travel-face-front").click()
+    page.wait_for_function("() => document.getElementById('travel-draw-count').textContent === '0 points'")
+    assert page.locator("#travel-overview").is_hidden()
+    page.locator("#travel-face-back").click()
+    page.locator("#travel-overview").wait_for(state="visible", timeout=60_000)
+    assert page.locator("#travel-draw-count").inner_text() == "3 points"
