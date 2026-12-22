@@ -880,6 +880,54 @@ def test_a_held_field_is_tried_against_the_archive_only_where_its_samples_match(
     assert checkpoint._npz_samples(path) is None
 
 
+def _held(*arrays):
+    arrays = list(arrays)
+    return checkpoint.Capture(state=b"state", buffers=arrays, digests=checkpoint._digests(arrays),
+                              placed_order={}, kept_order={})
+
+
+@pytest.mark.parametrize("signed", [False, True])
+def test_a_checkpoint_packed_ahead_is_the_one_made_when_it_is_saved(tmp_path, monkeypatch, signed):
+    # A local rebuild compresses what the archive does not hold before the
+    # archive is in its place; the checkpoint must be the same to the byte.
+    from world.manifest import StagedArchive
+    monkeypatch.setattr(checkpoint, '_NPZ_INDEX', [None])
+    monkeypatch.setattr(checkpoint, '_NPZ_SAMPLES', [None])
+    rng = np.random.default_rng(6)
+    height = rng.normal(size=(60, 120)).astype(np.float32)
+    path = tmp_path / 'world_data.npz'
+    buffers = (height.astype(np.float64), rng.normal(size=(60, 120)),
+               rng.integers(0, 9, (60, 120)), np.arange(4.0))
+    staged = StagedArchive(str(path), {"elevation": height}, checked=False)
+    held = _held(*buffers)
+    checkpoint.pack(held, staged.index, signed=signed)
+    assert held.packed is not None and len(held.packed.streams) == 3
+    staged.publish()
+
+    ahead = checkpoint._kept_buffers(held, str(tmp_path), signed=signed)
+    assert held.packed is None
+    later = checkpoint._kept_buffers(_held(*buffers), str(tmp_path), signed=signed)
+    assert ahead[0] == later[0]
+    assert ahead[0][0]["archive"] == "elevation" and ("digest" in ahead[0][0]) == signed
+    stamp = lambda: 1_790_000_000.0  # noqa: E731
+    monkeypatch.setattr("time.time", stamp)
+    assert (checkpoint._zip_members({}, b"state", ahead[1], streams=ahead[3])
+            == checkpoint._zip_members({}, b"state", later[1]))
+    assert ahead[2] == dict(zip(later[1], checkpoint._digests(list(later[1].values()))))
+
+
+def test_a_pack_made_against_another_archive_is_made_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(checkpoint, '_NPZ_INDEX', [None])
+    monkeypatch.setattr(checkpoint, '_NPZ_SAMPLES', [None])
+    height = np.random.default_rng(6).normal(size=(60, 120)).astype(np.float32)
+    held = _held(height)
+    checkpoint.pack(held, checkpoint.archive_index({"elevation": height}))
+    assert held.packed.specs[0]["archive"] == "elevation"
+    np.savez_compressed(tmp_path / 'world_data.npz', elevation=height + 1)
+    specs, stored, digests, streams = checkpoint._kept_buffers(held, str(tmp_path))
+    assert "archive" not in specs[0] and len(stored) == 1 and digests is None and not streams
+
+
 def test_both_checkpoints_are_written_side_by_side_and_errors_become_reasons(tmp_path, monkeypatch):
     import threading
     ctx = SimpleNamespace(out_dir=str(tmp_path))

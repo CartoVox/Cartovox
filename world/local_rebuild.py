@@ -1111,7 +1111,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # beside the wear, the lakes and the rivers (world/local_climate.py
     # SavedSolve), and the edited ground's solve joins it at step 2.
     from .local_climate import solve_saved_ahead
-    saved_air = solve_saved_ahead(grid, cfg, saved.clim, old_elev, land, masks["climate"])
+    saved_air = solve_saved_ahead(grid, cfg, saved.clim, old_elev, land, masks["climate"],
+                                  readers=getattr(ctx, "readers", None))
     # The strokes painted on continent and region maps are not worn by the
     # world: its erosion passes run on the ground without them, and they are
     # put back on the eroded ground, as a full rebuild puts them back
@@ -2058,9 +2059,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             key: outlets_record[key]
             for key in ("lakes_reached", "cut_again", "reopened_cells", "held_cells")}),
     })
-    from .dune_fields import remember_winds
-    remember_winds(getattr(saved, "dunes", None))
     terrain = _finish_ground(ctx, SimpleNamespace(
+        saved_winds=(getattr(saved, "dunes", None) or {}).get("_wander"),
         tec=saved.tec, clim=clim, glacial=glacial, hyd=hyd, elev=elev, land=land,
         region_briefs=region_briefs, nudges=nudges, terrain_import=None,
         feature_removals=feature_removals, feature_edit_report=feature_edit_report,

@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 import os
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -98,17 +99,56 @@ _PUBLISHED = ContextVar("publication_population", default=None)
 
 
 @contextmanager
-def publication_references():
+def publication_references(held=None):
     """Keep an independent computed answer only for this publication.
+
+    ``held`` is what :func:`held_references` gave, for a check of the same
+    publication made in another process.
 
     Military validation must still reconstruct its inputs from the saved
     world. Never take a previous answer from a summary or a lore record.
     """
-    token = _PUBLISHED.set({})
+    token = _PUBLISHED.set(dict(held or {}))
     try:
         yield
     finally:
         _PUBLISHED.reset(token)
+
+
+def held_references():
+    """The answers this publication has worked out, by their inputs' key."""
+    return {key: value for key, value in (_PUBLISHED.get() or {}).items() if key[0] != _PARCELS}
+
+
+#: The memo's key for the part of an answer no province enters.
+_PARCELS = 'parcels'
+
+
+def parcel_reference(world, fingerprint=None):
+    """:func:`world_reference` before the provinces: the answer, and what
+    its residents are spread over a province by. Keyed by the ground it is
+    of, so one worked out ahead stands only for exactly that ground."""
+    from .history_ground import build_ground
+    ground = build_ground(world, int(world['seed']))
+    residents, evidence = reference_population(ground)
+    fingerprint = source_fingerprint(world) if fingerprint is None else fingerprint
+    return {'fingerprint': fingerprint, 'labels': ground.labels, 'radius_km': ground.radius_km,
+            'residents': residents, 'answer': {
+                'version': 1, 'method': 'shared_history_reference', 'units': 'reference residents',
+                'source_fingerprint': fingerprint, 'ground_version': ground.evidence['version'],
+                'realms': {row['id']: float(residents[ground.initial_owner == row['value']].sum())
+                           for row in ground.realms},
+                'reference_residents': float(residents.sum()),
+                'unclaimed_residents': float(residents[ground.initial_owner < 0].sum()),
+                'model': evidence, 'food_evidence': ground.evidence['food_capacity']}}
+
+
+def adopt_parcels(parcels):
+    """Keep a :func:`parcel_reference` another process of this publication
+    worked out, for the ground its fingerprint names."""
+    memo = _PUBLISHED.get()
+    if memo is not None and parcels is not None:
+        memo[(_PARCELS, parcels['fingerprint'])] = parcels
 
 
 def world_reference(world, provinces=None):
@@ -120,7 +160,6 @@ def world_reference(world, provinces=None):
     of them is kept too (``province_residents``), which the regiments are
     spread by.
     """
-    from .history_ground import build_ground
     seed = world.get('seed')
     if seed is None:
         raise ValueError('A population reference requires the saved world seed.')
@@ -136,16 +175,12 @@ def world_reference(world, provinces=None):
         key = (fingerprint, _provinces_key(provinces))
         if key in memo:
             return deepcopy(memo[key])
-    ground = build_ground(world, int(seed))
-    residents, evidence = reference_population(ground)
-    out = {'version': 1, 'method': 'shared_history_reference', 'units': 'reference residents',
-           'source_fingerprint': fingerprint, 'ground_version': ground.evidence['version'],
-           'realms': {row['id']: float(residents[ground.initial_owner == row['value']].sum())
-                      for row in ground.realms},
-           'reference_residents': float(residents.sum()),
-           'unclaimed_residents': float(residents[ground.initial_owner < 0].sum()),
-           'model': evidence, 'food_evidence': ground.evidence['food_capacity']}
-    split = province_residents(world, ground, residents, provinces) if provinces is not None else None
+    parcels = memo.get((_PARCELS, fingerprint)) if memo is not None else None
+    if parcels is None:
+        parcels = parcel_reference(world, fingerprint)
+    out = deepcopy(parcels['answer'])
+    split = province_residents(world, SimpleNamespace(**{key: parcels[key] for key in ('labels', 'radius_km')}),
+                               parcels['residents'], provinces) if provinces is not None else None
     if split is not None:
         out['provinces'] = split
         out['province_basis'] = PROVINCE_BASIS
@@ -206,6 +241,22 @@ def prepare_simulation(sim):
 def simulation_reference(sim, summary, lore, seed, grid, provinces=None):
     """Read the current simulation at archive precision, never an older save.
     ``provinces`` is the realms' division (raster, rows) as it is written."""
+    return world_reference(_simulated_world(sim, summary, lore, seed, grid), provinces)
+
+
+def simulation_ahead(sim, seed, grid, radius_km):
+    """What :func:`parcel_reference` reads of a world whose peoples are
+    settled and which has no names or lore yet: its realms are numbered by
+    the raster that owns their ground, as the lore will number them."""
+    owners = np.unique(np.asarray(sim.settle.realm))
+    return _simulated_world(
+        sim, {'planet': {'radius_km': radius_km}, 'cradles': sim.civ.cradles,
+              'secondary_centres': sim.civ.secondary, 'towns': list(getattr(sim.civ, 'towns', None) or [])},
+        {'realms': [{'id': f'realm_{owner + 1}', 'provenance': {'realm_owner_id': owner}}
+                    for owner in owners[owners >= 0].tolist()]}, seed, grid)
+
+
+def _simulated_world(sim, summary, lore, seed, grid):
     from .history_ground import GROUND_FIELDS
     from .history_transport import routes_from_settlement
     arrays = {
@@ -234,9 +285,9 @@ def simulation_reference(sim, summary, lore, seed, grid, provinces=None):
             arrays[name] = getattr(sim.hyd, name)
     arrays = {key: np.asarray(value, np.float32) if np.asarray(value).dtype.kind == 'f' and not key.startswith('season_')
               else np.asarray(value) for key, value in arrays.items() if key in GROUND_FIELDS}
-    return world_reference({'arrays': arrays, 'summary': summary, 'lore': lore, 'seed': seed,
+    return {'arrays': arrays, 'summary': summary, 'lore': lore, 'seed': seed,
         'routes': routes_from_settlement(sim.settle, summary.get('names') or {}, grid),
-        'growing_season_weights': sim.clim.season_weights.tolist()}, provinces)
+        'growing_season_weights': sim.clim.season_weights.tolist()}
 
 
 def saved_provinces(world_dir):
