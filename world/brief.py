@@ -512,7 +512,8 @@ THESIS_CUES = (
     (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands|"
      r"shattered isles|island realms?|sea of islands|island kingdoms|"
      r"chains? of islands|strings? of islands|scattering of islands|islands scattered across|"
-     r"island nations|countless islands|islands everywhere|island-?strewn)\b",
+     r"island nations|countless islands|islands everywhere|island-?strewn|"
+     r"island (?:worlds?|planets?)|(?:world|planet) (?:made |full )?(?:up )?of (?:\w+ )?islands)\b",
      "topology.archetype", "archipelago", Text("a shattered archipelago")),
     # A plain "sea" is an inner one only where the words put it inside the
     # land: "a central sea", "a sea at its heart", "a sea in the middle";
@@ -528,7 +529,7 @@ THESIS_CUES = (
      "topology.archetype", "inland_sea", Text("an inner sea")),
     (r"\b(supercontinent|one great continent|single continent|pangaea|"
      r"one landmass|a single landmass|world-?continent|one vast continent|"
-     r"one (?:huge|giant|enormous|massive) continent)\b",
+     r"one (?:huge|giant|enormous|massive|(?:big|large|great)(?= continent(?! and\b))) continent)\b",
      "topology.archetype", "pangaea", Text("one great continent")),
     # The other four land shapes had no words at all, so the app's own
     # example descriptions for them suggested some other shape.
@@ -559,7 +560,8 @@ THESIS_CUES = (
      r"beyond the (?:great|endless|western|eastern|outer|trackless) ocean)\b",
      "topology.ocean_divide", "wide", Text("two worlds across a wide ocean")),
     # --- how much of the world is land -----------------------------------
-    (r"\b(ocean world|water world|world of water|mostly (ocean|sea|water)|"
+    (r"\b(water covers (?:most|almost all|nearly all)|covered (?:mostly )?(?:in|by|with) water|"
+     r"ocean world|water world|world of water|mostly (ocean|sea|water)|"
      r"little land|scattered land|endless ocean|sea-?covered|waterworld|"
      r"ocean planet|water planet|endless (?:seas?|waters)|vast oceans)\b",
      "topology.land_fraction", "low", Text("an oceanic world, little land")),
@@ -585,7 +587,7 @@ THESIS_CUES = (
      r"deep (?:forests?|woods)|boreal forests?|taiga|old-growth forests?|"
      r"(?:elven|enchanted|dark|haunted|primeval|primordial|tangled|thick|ancient|"
      r"dense|wild|misty|endless) (?:forests?|woods|woodlands?)|"
-     r"forests? everywhere|wooded|woodlands?|forest-?clad|"
+     r"forests? everywhere|covered (?:in|by|with) (?:\w+ )?(?:forests?|woods|trees)|wooded|woodlands?|forest-?clad|"
      r"forest (?:kingdoms?|realms?))\b",
      "climate.forests", "abundant", Text("a heavily forested world")),
     (r"\b(few forests|little forest|hardly any (?:forests?|trees)|"
@@ -624,7 +626,8 @@ THESIS_CUES = (
     (r"\b(deserts?|arid|droughts?|world of ergs|sandy ergs|dry ?lands?|drylands?|parched|dust ?bowls?|"
      r"waste(?:land)?s?|badlands?|salt ?flats?|salt ?pans?|dunes?|rainless|"
      r"scrub|sun-?baked|dusty|sand ?seas?|thirsty lands?|"
-     r"dry (?:world|planet|continents?|climate|country|interior))\b",
+     r"dry,? (?:(?:dying|dead|dusty|barren|harsh|hot|cold|windy) )?"
+     r"(?:world|planet|continents?|climate|country|interior|lands))\b",
      "climate.wetness", "arid", Text("arid lands")),
     # A year without a summer is no extreme season: "endless winters" used to
     # read as one, whose steeper tilt gives the hottest summers of all.
@@ -676,7 +679,8 @@ THESIS_CUES = (
      r"an old (?:world|planet|land))\b",
      "geology.age", "old", Text("old, eroded geology")),
     (r"\b(towering|colossal peaks?|sky-?piercing|great ranges?|high ranges?|"
-     r"soaring peaks?|roof of the world|immense mountains?|mountainous|"
+     r"soaring peaks?|roof of the world|"
+     r"(?:immense|huge|giant|enormous|massive) mountains?|mountainous|"
      r"jagged peaks?|snow-?capped (?:peaks?|mountains?|ranges?)|alpine|"
      r"high mountains?|craggy|mountain ranges everywhere)\b",
      "geology.mountains", "towering", Text("towering mountains")),
@@ -1353,12 +1357,10 @@ THESIS_UNSUPPORTED = (
      r"[0-9]{1,3})\s+(?:\w+\s+)?"
      r"(?:realms?|kingdoms?|territor(?:y|ies)|regions?|nations?|states?|"
      r"polities|empires?|duch(?:y|ies)|principalit(?:y|ies)|factions?)\b",
-     Text("An exact number of realms is not something CartoVox can aim at. "
-          "Realms grow from the finished geography by travel cost, after the "
-          "seed search that counts continents has already run. What you can set "
-          "is how crowded the world is, with Peoples density — sparse gives few "
-          "cradles and few minor realms, dense gives many — and then rename or "
-          "merge what it grows. The count stays author canon.")),
+     Text("An exact number of realms is not something CartoVox can aim at: "
+          "realms grow out of the finished land. Peoples density sets how "
+          "crowded the world is, from a few realms to many. Once the world is "
+          "built, rename or merge them in Nations.")),
     # Said, not silent: an author who wrote "ancient observatories" should
     # see that the word was understood, and what it was understood to mean.
     (ANCIENT_BUILT,
