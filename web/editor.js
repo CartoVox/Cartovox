@@ -14363,8 +14363,7 @@ function editorText(key, values = {}) {
 }
 
 function editorOpenDisc() {
-  const disc = globalThis.AtlasContinentMaps?.instance?.disc?.() || null;
-  return disc && Number(disc.globe_radius_km) > 0 ? disc : null;
+  return globalThis.AtlasMapGeometry?.openDisc?.() || null;
 }
 
 function editorFlatSheet() {
