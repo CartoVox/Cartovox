@@ -189,7 +189,7 @@ def _link_pages(world_dir: str, nature: Any, pages: List[Dict[str, Any]],
         page["linked_title"] = say(website_nature.TITLES.get(key.split(":", 1)[0], website_nature.TITLE), language)
     unknown = website_nature.unknown_names(world_dir, nature, {page["name"] for page in pages}) if players else ()
     told = website_nature.told(world_dir, nature, [key for key in known if key.split(":", 1)[0] in website_nature.KINDS],
-                               links, players=players, unknown=unknown, language=language)
+                               players=players, unknown=unknown, language=language)
     for key, record in told.items():
         known[key].update(facts=record["facts"], said=record["said"], sections=record["sections"],
                           caveats=record["caveats"])
