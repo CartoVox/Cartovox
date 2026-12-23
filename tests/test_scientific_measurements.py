@@ -81,13 +81,13 @@ def test_scientific_bundle_keeps_receiver_indices_exact_and_uses_the_same_summar
 
 def test_tiff_identifiers_cannot_silently_overflow(tmp_path):
     with pytest.raises(ValueError, match='integer range'):
-        _save_numeric_tiff(str(tmp_path/'index.tif'), 'flow_receiver_a', np.array([[2**32]], np.int64))
+        _save_numeric_tiff(str(tmp_path/'index.tif'), 'flow_receiver_a', np.array([[2**32]], np.int64), 6100.0)
 
 
 @pytest.mark.parametrize('value', [1.5, float('nan'), float('inf'), 1+2j])
 def test_tiff_identifiers_cannot_silently_truncate_or_drop_invalid_data(tmp_path, value):
     with pytest.raises(ValueError, match='finite integers'):
-        _save_numeric_tiff(str(tmp_path/'index.tif'), 'flow_receiver_a', np.array([[value]]))
+        _save_numeric_tiff(str(tmp_path/'index.tif'), 'flow_receiver_a', np.array([[value]]), 6100.0)
 
 
 def test_exported_current_rasters_keep_values_but_explain_relative_units(tmp_path):
@@ -105,3 +105,20 @@ def test_exported_current_rasters_keep_values_but_explain_relative_units(tmp_pat
             np.testing.assert_array_equal(raster, expected)
         assert bundle.read('native/world_data.npz') == before
     assert (tmp_path/'world_data.npz').read_bytes() == before
+
+
+def test_a_raster_carries_its_place_and_its_planet_in_its_own_tags(tmp_path):
+    """GDAL and QGIS do not read a .prj beside a TIFF: the rasters opened with
+    no coordinate system. Read back here by the import's own GeoTIFF reader."""
+    from PIL import Image
+    from world.crs import from_geokeys
+    path = tmp_path / "elevation.tif"
+    _save_numeric_tiff(str(path), "elevation", np.zeros((18, 36), np.float32), 6100.0)
+    with Image.open(path) as image:
+        tags = image.tag_v2
+        assert tuple(tags[33550])[:2] == (10.0, 10.0) and tuple(tags[33922])[3:5] == (-180.0, 90.0)
+        keys = tuple(tags[34735])
+        assert keys[:4] == (1, 1, 0, (len(keys) - 4) // 4)
+        assert tuple(tags[34736]) == (6100000.0, 6100000.0)
+        system = from_geokeys(tags)
+    assert (system.kind, system.a, system.f, system.name) == ("geographic", 6100000.0, 0.0, "Fantasy Planet")
