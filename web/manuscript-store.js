@@ -777,6 +777,7 @@
       for (const slot of slots()) {
         if (!await flushSlot(slot, options)) clean = false;
       }
+      await hub.settleWords?.();
       return clean;
     }
 
@@ -789,7 +790,9 @@
     /* The active pane alone: what changing its chapter needs. */
     async function flushActive(options = {}) {
       if (!await flushDetails()) return false;
-      return flushSlot(activeSlot(), options);
+      const clean = await flushSlot(activeSlot(), options);
+      await hub.settleWords?.();
+      return clean;
     }
 
     function keepMine(slot = activeSlot()) {

@@ -131,3 +131,95 @@ def test_a_lexicon_that_cannot_be_read_says_so_once_and_tries_again(atlas_page):
     page.locator('[data-lexicon-action="reload"]').click()
     expect(page.locator('[data-lexicon-row="stein"]')).to_be_visible()
     atlas_page.failures.console_errors.clear()
+
+
+def _book(atlas_page, title, text):
+    page = atlas_page.page
+    for body in ({"action": "create_book", "title": title},
+                 {"action": "create_chapter", "book": title, "title": f"{title} opening", "markdown": text}):
+        page.evaluate("""async ([url, body]) => {
+          const answer = await fetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+          if (!answer.ok) throw Error(await answer.text());
+        }""", [f"/api/worlds/{FIRST_ID}/manuscript", body])
+
+
+def _days(atlas_page, title):
+    books = atlas_page.page.request.get(
+        f"{atlas_page.server.url.rstrip("/")}/api/worlds/{FIRST_ID}/manuscript").json()["books"]
+    return list(next(row for row in books if row["title"] == title)["goals"].get("log", {}).values())
+
+
+def test_words_count_for_the_book_they_were_written_in(atlas_page):
+    page = atlas_page.page
+    _book(atlas_page, "Tally One", "The tide came in.\n")
+    _book(atlas_page, "Tally Two", "The hills were dry.\n")
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "manuscript")
+    page.locator("#manuscript-book-select").select_option("Tally One")
+    prose = page.locator("#manuscript-editor-pane .manuscript-prose")
+    expect(prose).to_contain_text("The tide came in.")
+    prose.click()
+    page.keyboard.press("End")
+    page.keyboard.type(" Nobody had told the harbour")
+    page.locator("#manuscript-book-select").select_option("Tally Two")
+    expect(prose).to_contain_text("The hills were dry.")
+    assert _days(atlas_page, "Tally One") == [5]
+    prose.click()
+    page.keyboard.press("End")
+    page.keyboard.type(" Rain fell")
+    page.locator("#manuscript-book-select").select_option("Tally One")
+    expect(prose).to_contain_text("Nobody had told the harbour")
+    assert _days(atlas_page, "Tally Two") == [2]
+    assert _days(atlas_page, "Tally One") == [5]
+
+
+def test_a_search_left_behind_does_not_go_on_in_the_next_book(atlas_page):
+    page = atlas_page.page
+    _book(atlas_page, "Search One", "The tide came in.\n")
+    _book(atlas_page, "Search Two", "The hills were dry.\n")
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "manuscript")
+    page.locator("#manuscript-book-select").select_option("Search One")
+    prose = page.locator("#manuscript-editor-pane .manuscript-prose")
+    expect(prose).to_contain_text("The tide came in.")
+    prose.click()
+    page.keyboard.press("ControlOrMeta+F")
+    held = []
+    page.route("**/manuscript/search?**", lambda route: held.append(route))
+    page.locator("#manuscript-find-scope").select_option("book")
+    page.locator("#manuscript-book-search").fill("tide")
+    summary = page.locator("#manuscript-search-summary")
+    expect(summary).to_have_text("Searching…")
+    page.locator("#manuscript-book-select").select_option("Search Two")
+    expect(prose).to_contain_text("The hills were dry.")
+    for route in held:
+        route.continue_()
+    page.unroute("**/manuscript/search?**")
+    expect(summary).to_have_text("")
+
+
+def test_the_website_dialog_never_offers_another_worlds_file(atlas_page, second_world):
+    page = atlas_page.page
+    atlas_page.reload()
+    _open(atlas_page, FIRST_ID)
+    page.route("**/web-exports", lambda route: route.fulfill(json={"export_id": "webexport_kept"}))
+    page.route("**/api/generate/status?world_id=webexport_kept", lambda route: route.fulfill(json={
+        "status": "completed", "outputs": {"web_export": {"name": "first.zip", "url": "/kept/first.zip"}}}))
+    page.route("**/kept/first.zip", lambda route: route.fulfill(
+        body=b"zip", headers={"Content-Disposition": "attachment; filename=first.zip"}))
+    dialog = page.locator("#world-website-dialog")
+    link = page.locator("#world-website-file")
+    page.evaluate("document.getElementById('btn-dl-world-website').click()")
+    expect(dialog).to_be_visible()
+    with page.expect_download():
+        page.locator("#world-website-download").click()
+    expect(link).to_have_text("Download first.zip")
+    page.locator("#world-website-close").click()
+    # The same world may save its finished file again.
+    page.evaluate("document.getElementById('btn-dl-world-website').click()")
+    expect(link).to_be_visible()
+    page.locator("#world-website-close").click()
+    _open(atlas_page, SECOND_ID)
+    page.evaluate("document.getElementById('btn-dl-world-website').click()")
+    expect(dialog).to_be_visible()
+    expect(link).to_be_hidden()
