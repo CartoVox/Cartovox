@@ -430,6 +430,23 @@ def test_any_other_bar_or_corner_action_closes_an_open_popover(page):
         page.keyboard.press('Escape')
 
 
+def test_escape_closes_the_export_menu_from_an_open_format_group(page):
+    """All formats turns the menu into a sheet. Escape used to step back to
+    the group list and leave the menu open, so a keyboard close needed two
+    presses and the vector-map journey timed out waiting for the menu."""
+    page.locator('#btn-export-dropdown').click()
+    page.evaluate("""() => {
+      const menu = document.getElementById('export-dropdown-menu');
+      menu.classList.remove('hidden');
+      menu.classList.add('is-sheet');
+      document.getElementById('export-sheet-head').hidden = false;
+      document.getElementById('export-all-formats').open = true;
+      document.querySelector('#export-all-formats summary').focus();
+    }""")
+    assert page.locator('#export-dropdown-menu').is_visible()
+    page.keyboard.press('Escape')
+    assert not page.locator('#export-dropdown-menu').is_visible()
+    assert page.evaluate("document.activeElement.id") == 'btn-export-dropdown'
 
 
 def test_the_bar_lays_out_after_a_resize_observation_not_inside_it(page):

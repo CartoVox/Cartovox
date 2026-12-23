@@ -160,9 +160,11 @@
         && el('map-resolution-explanation')?.hidden !== false)) return;
       event.preventDefault();
       event.stopPropagation();
+      // A format group turns Export into a sheet. Back folds that group;
+      // Escape still puts the whole menu away and returns to Export, so
+      // one press closes it from the group summary as from the button.
       if (exportOpen() && exportMenu().classList.contains('is-sheet')) {
-        el('export-sheet-back').click();
-        return;
+        el('export-sheet-back')?.click();
       }
       closeMenus(null, true);
     }
