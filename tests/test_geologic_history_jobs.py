@@ -118,7 +118,13 @@ def test_worker_failure_cleans_staging_and_reports_error_after_registry_retireme
     history_id = response.body["history_id"]
     status = _terminal(tmp_path, history_id)
     assert status["status"] == "failed" and "bounded solver failure" in status["error"]
-    assert not (Path(jobs.job_dir(str(tmp_path), history_id)) / "output").exists()
+    folder = Path(jobs.job_dir(str(tmp_path), history_id))
+    assert not (folder / "output").exists()
+    # The registry says so first; its record on disk follows a moment later.
+    deadline = time.monotonic() + 10
+    while json.loads(Path(checkpoint_path(str(folder))).read_text())["status"] != "failed":
+        assert time.monotonic() < deadline
+        time.sleep(.01)
     with registry.lock:
         registry.jobs.pop(history_id)
         registry._checkpoints.pop(history_id)

@@ -1191,6 +1191,8 @@ def test_render_workers_use_installed_ram_without_sysconf(monkeypatch):
 
     monkeypatch.delattr(map_tiles.os, "sysconf", raising=False)
     monkeypatch.setattr(map_tiles.os, "cpu_count", lambda: 16)
+    # The test run itself may be under a memory cap.
+    monkeypatch.setattr(map_tiles, "group_memory", lambda: None)
     for gib, expected in ((4, 1), (16, 4), (0, 2)):
         monkeypatch.setattr(plate_memory, "machine_memory", lambda: (0, gib * 2**30))
         assert map_tiles._render_workers() == expected

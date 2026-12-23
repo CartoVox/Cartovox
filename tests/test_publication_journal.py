@@ -168,7 +168,9 @@ def test_an_error_while_applying_puts_the_world_back_at_once(world, monkeypatch)
 def test_the_ordinary_chronicle_filing_runs_unchanged_on_the_private_copy(tmp_path, monkeypatch):
     """A verified run is filed by either caller to the same bytes (step 5)."""
     # The two filings are stamped with the second they were made in.
-    monkeypatch.setattr("world.historical_maps.time", SimpleNamespace(time=lambda: 1_800_000_000.0))
+    clock = SimpleNamespace(time=lambda: 1_800_000_000.0)
+    for module in ("world.historical_maps", "world.annotations"):
+        monkeypatch.setattr(f"{module}.time", clock)
     import living_history_world as lh_fixture
     from world import living_history as lh
     from world.historical_state import verified_state
