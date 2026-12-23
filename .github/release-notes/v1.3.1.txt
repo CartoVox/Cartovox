@@ -99,6 +99,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - A beta reader's Word file adds only their changes and comments, and leaves your scenes, notes and formatting alone. Books keep bold italics, lists, links, line breaks and emoji, both ways.
 - The web map and the world website are made in the background, with progress, the time left and a Stop button; the first web map takes about half as long.
 - The world website has pages for rivers, seas, mountain ranges, lakes, deserts and continents, linked with the places they pass and found by search. The players' website shows only what the party has seen.
+- World website articles show their pictures, and players get only the ones they may see.
 - The published website shows Compendium pages as clean text with real tables, and its search knows every word.
 - A CartoVox heightmap of a region, flat world or ringworld comes back as that shape, at its own size, and project backups keep the map you drew for a region world.
 - Lexicon: define your own tongue in a finished world, and names keep the tongue you give them.
@@ -109,6 +110,10 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- A world made from its own heightmap keeps its lakes (heightmaps exported from this version on; not yet discs).
+- Deltas, harbours and sea lanes name the sea they really touch.
+- A two-sided disc's engine pack holds both faces, front and back, on one height scale.
+- A web map or website asked for while a world is building says what slows it down.
 - Region engine packs name each river along its own course.
 - A journey over a disc's edge takes the nearest harbour that can be reached over the ground, instead of being refused.
 - When no installed font can draw a name written in Han characters, the notice says it may be Chinese or Japanese.
