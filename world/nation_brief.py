@@ -89,6 +89,8 @@ IDENTITIES: Dict[str, Dict[str, Any]] = {
 
 #: Radius a homeland covers when the author gives a point rather than a region.
 DEFAULT_HOMELAND_KM = 600.0
+# The globe a border is measured on until its planet is chosen.
+EARTH_RADIUS_KM = anno.EARTH_RADIUS_KM
 MIN_HOMELAND_KM = 120.0
 MAX_HOMELAND_KM = 3000.0
 
@@ -187,7 +189,7 @@ def _identity(value: Any) -> Optional[str]:
     return key if key in IDENTITIES else None
 
 
-def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
+def _normalise_realm(value: Mapping[str, Any], radius_km: float = EARTH_RADIUS_KM) -> Dict[str, Any]:
     homeland = value.get("homeland") or {}
     from .names import family_order
     requested_family = anno.text(value.get("language_family"), 60).lower()
@@ -250,11 +252,10 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
         # sized to cover it, and the hearth is founded on the best ground
         # inside the border (`Ground.best_site`). Without one the realm was
         # never founded and its report blamed the sea.
-        from .drawn_rivers import polygon_area_km2, polygon_centroid
+        from .drawn_rivers import homeland_radius_km, polygon_centroid
         centre_lon, centre_lat = polygon_centroid(realm["border"])
-        radius = math.sqrt(max(polygon_area_km2(realm["border"], 6371.0), 1.0) / math.pi) * 0.75
         homeland = {"lat": centre_lat, "lon": centre_lon, "pinned": False,
-                    "radius_km": max(MIN_HOMELAND_KM, min(MAX_HOMELAND_KM, radius))}
+                    "radius_km": homeland_radius_km(realm["border"], radius_km)}
     if requested_family and not language_family:
         realm["warnings"].append(
             f"{requested_family!r} is not an installed language family, so "
@@ -304,15 +305,35 @@ def _border(value: Any) -> Optional[List[List[float]]]:
     return rows[0]["points"] if rows else None
 
 
-def normalise(document: Any) -> Dict[str, Any]:
+def fit_homelands(roster: Mapping[str, Any], radius_km: float) -> Dict[str, Any]:
+    """A new world's roster, its drawn homelands sized on the world's own globe.
+
+    A border is drawn before its planet is chosen, so the request sizes the
+    homeland on an Earth (:func:`normalise`). Once the planet is known the
+    same border covers less ground on a small world and more on a large one.
+    A radius the author chose is not the one an Earth gives, and stays."""
+    from .drawn_rivers import homeland_radius_km
+    out = {**roster, "realms": [dict(realm) for realm in roster.get("realms") or []]}
+    for realm in out["realms"]:
+        homeland, border = realm.get("homeland"), realm.get("border")
+        if homeland and border and homeland.get("radius_km") == homeland_radius_km(border, EARTH_RADIUS_KM):
+            realm["homeland"] = {**homeland, "radius_km": homeland_radius_km(border, radius_km)}
+    return out
+
+
+def normalise(document: Any, radius_km: float = EARTH_RADIUS_KM) -> Dict[str, Any]:
     """Validate a realm roster, dropping realms it cannot read.
 
     One unreadable realm loses itself, not the author's whole roster — the
     rule every other author-data surface in CartoVox follows.
+
+    ``radius_km`` is the globe a border's homeland is measured on: the saved
+    world's own, or an Earth while the planet is still being chosen
+    (:func:`fit_homelands`).
     """
     document = document if isinstance(document, Mapping) else {}
     realms, skipped = anno.normalise_all(document.get("realms"),
-                                         _normalise_realm)
+                                         lambda row: _normalise_realm(row, radius_km))
     realms = realms[:MAX_REALMS]
 
     desired = document.get("desired_realm_count")
@@ -941,7 +962,7 @@ def _grid_km(grid, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def _great_circle_km(lat1: float, lon1: float, lat2: float, lon2: float,
-                     radius_km: float = 6371.0) -> float:
+                     radius_km: float = EARTH_RADIUS_KM) -> float:
     a, b = math.radians(lat1), math.radians(lat2)
     d = math.radians(lon2 - lon1)
     cos = math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(d)
@@ -1102,7 +1123,9 @@ def load_roster(world_dir: str) -> Dict[str, Any]:
     from .drawn_rivers import (roster_from_drawing, drawn_cities_from_recipe,
                                drawn_realms_from_recipe)
     from .manifest import read_json
-    roster = normalise(read_json(os.path.join(world_dir, ROSTER_FILE), {}))
+    from .region_worlds import globe_radius_km
+    radius_km = globe_radius_km(world_dir)
+    roster = normalise(read_json(os.path.join(world_dir, ROSTER_FILE), {}), radius_km)
     # A realm traced on the canvas is founded inside the border it was
     # traced with. A roster whose realm lost its border (written before the
     # border travelled with the realm, or before a drawn realm with the same
@@ -1113,7 +1136,7 @@ def load_roster(world_dir: str) -> Dict[str, Any]:
         if drawn:
             roster["realms"] = merge_drawn_realms(
                 roster["realms"],
-                roster_from_drawing(drawn, drawn_cities_from_recipe(world_dir)))
+                roster_from_drawing(drawn, drawn_cities_from_recipe(world_dir), radius_km))
     return roster
 
 
@@ -1127,8 +1150,9 @@ def roster_revision(world_dir: str) -> str:
 
 def save_roster(world_dir: str, document: Any) -> Dict[str, Any]:
     from .manifest import atomic_write_json
+    from .region_worlds import globe_radius_km
     validate_governments(document)
-    roster = normalise(document)
+    roster = normalise(document, globe_radius_km(world_dir))
     if os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         # A realm put on the roster of a world already built is added to its
         # nations. Taking one of the founding slots instead, as a roster
@@ -1177,8 +1201,9 @@ def ground_from_world(world_dir: str) -> Ground:
 
 def check(world_dir: str, document: Any) -> Dict[str, Any]:
     """Validate a roster and reconcile it against a world, without saving."""
+    from .region_worlds import globe_radius_km
     validate_governments(document)
-    roster = normalise(document)
+    roster = normalise(document, globe_radius_km(world_dir))
     report = reconcile(roster, ground_from_world(world_dir))
     return {"brief": roster, "report": report,
             "anchors": anchors(roster, ground_from_world(world_dir))}

@@ -413,10 +413,10 @@ def _build_generation_steps(handle: JobHandle, spec: GenerationSpec) -> None:
             handle.publication("recipe", RecipePoint(cfg, resolved_brief, preset_name))
     terrain_preparation = spec.terrain_preparation
     if spec.nation_brief is not None:
-        from .nation_brief import ROSTER_FILE
+        from .nation_brief import ROSTER_FILE, fit_homelands
         os.makedirs(out_dir, exist_ok=True)
         atomic_write_json(os.path.join(out_dir, ROSTER_FILE),
-                          dict(spec.nation_brief))
+                          fit_homelands(spec.nation_brief, cfg.radius_km))
     cfg, quality_adjustments = effective_grid(spec, cfg, handle.log)
     # This is a renderer policy shared by relief and illustrated sheets, so it
     # remains meaningful when the atlas itself is disabled.

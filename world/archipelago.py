@@ -180,7 +180,7 @@ def _path_sample(points: Sequence[Tuple[float, float]], t: float, radius_km: flo
     return points[-1]
 
 
-def _centroid(points: Sequence[Tuple[float, float]]) -> Tuple[float, float, float]:
+def _centroid(points: Sequence[Tuple[float, float]]) -> Tuple[float, float]:
     lat = sum(p[0] for p in points) / len(points)
     first = points[0][1]
     lons = []
@@ -192,9 +192,7 @@ def _centroid(points: Sequence[Tuple[float, float]]) -> Tuple[float, float, floa
             step += 360.0
         lons.append(first + step)
     lon = sum(lons) / len(lons)
-    lon = ((lon + 180.0) % 360.0) - 180.0
-    reach = max((_km(p[0], p[1], lat, lon, 6371.0) for p in points), default=0.0)
-    return lat, lon, reach
+    return lat, ((lon + 180.0) % 360.0) - 180.0
 
 
 def group_of(operation: Mapping[str, Any]) -> Optional[str]:
@@ -218,9 +216,9 @@ def generate(operation: Mapping[str, Any], radius_km: float = 6371.0,
     count, spacing = params["count"], params["spacing"]
     low, high = params["min_size_km"], params["max_size_km"]
     seed = params["seed"]
-    # The centroid radius uses the map's own planet radius for consistency
-    # with the shelf and destination arithmetic.
-    lat_c, lon_c, _ = _centroid(points)
+    # The chain's reach is measured on the map's own planet, as the shelf
+    # and the islands' places are.
+    lat_c, lon_c = _centroid(points)
     cluster_reach = max((_km(p[0], p[1], lat_c, lon_c, radius_km) for p in points), default=0.0)
     if len(points) == 1:
         cluster_reach = max(low, high) * 2.0

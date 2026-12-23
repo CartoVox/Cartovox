@@ -111,7 +111,8 @@ def test_centres_stay_along_the_stroke_and_cluster_inside_its_reach():
         assert nearest < 10.0
     cluster = _op(path=[{"lat": a, "lon": b} for a, b in points], follow="cluster",
                   count=8, min_size_km=80, max_size_km=100, spacing=1.0)
-    c_lat, c_lon, c_reach = archipelago._centroid([(a, b) for a, b in points])
+    c_lat, c_lon = archipelago._centroid([(a, b) for a, b in points])
+    c_reach = max(archipelago._km(a, b, c_lat, c_lon, GRID.radius_km) for a, b in points)
     for island in archipelago.generate(cluster, GRID.radius_km):
         assert archipelago._km(island["lat"], island["lon"], c_lat, c_lon, GRID.radius_km) <= c_reach + 1.0
 
