@@ -147,6 +147,8 @@ def test_every_tool_is_found_first_by_its_own_name(app_page):
     ('write a chapter', 'go:manuscript'),
     ('start a new chapter', 'go:manuscript'),
     ('rename a kingdom', 'tool:btn-nations'),
+    ('undo', 'act:undo-canon'),
+    ('undo rename', 'act:undo-canon'),
 ])
 def test_natural_names_lead_to_their_tool(app_page, query, wanted):
     assert _first(app_page, query)['id'] == wanted

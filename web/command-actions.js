@@ -152,6 +152,23 @@
         keywords: 'nations kingdoms borders civilization civilisation',
         needsWorld: true,
         run: () => { win.AtlasEditorBridge?.realms?.reveal(); win.AtlasEditorBridge?.realms?.clear(); } },
+      /* A rename or a rewritten field saved from the map or a page is taken
+         back in the Lore editor, which nobody would look for by that name. */
+      { id: 'act:undo-canon', group: 'Action', label: 'Undo canon edit',
+        hint: uiText('Lore editor'),
+        aliases: ['undo', 'undo rename', 'undo last edit', 'undo a change', 'take back an edit', uiText('Undo')],
+        needsWorld: true,
+        run: async () => {
+          await go('dossier');
+          after(() => {
+            const editor = doc.getElementById('lore-editor'), undo = doc.getElementById('le-undo');
+            if (!editor || !undo) return;
+            editor.open = true;
+            undo.scrollIntoView({ block: 'center' });
+            if (undo.disabled) editor.querySelector('summary')?.focus();
+            else { undo.focus(); undo.click(); }
+          }, 80);
+        } },
       /* Roads on a saved world: the Sculptor's Road tool draws one, and
          Realms & settlements switches the generated ones and the sea
          lanes back on for a world built without them. */

@@ -1038,6 +1038,11 @@ async function stepHistory(direction) {
   const from = direction === 'undo' ? history.undo : history.redo;
   const to = direction === 'undo' ? history.redo : history.undo;
   if (!from.length || history.world !== state.activeWorldId) return false;
+  // Saving disables the button, and the last step leaves it so: the keyboard
+  // stays on it, or goes on to its counterpart.
+  const button = document.getElementById?.(direction === 'undo' ? 'le-undo' : 'le-redo');
+  const other = document.getElementById?.(direction === 'undo' ? 'le-redo' : 'le-undo');
+  const held = Boolean(button) && document.activeElement === button;
   const entry = from.pop();
   // Undo takes back this editor's edit, not what another panel or window
   // saved since: the step is rebuilt on the latest saved copy.
@@ -1059,6 +1064,9 @@ async function stepHistory(direction) {
   await context.refreshLoreMap?.();
   const status = document.getElementById('lore-editor-status');
   if (status) status.textContent = direction === 'undo' ? t('undid {label}', { label: entry.label }) : t('redid {label}', { label: entry.label });
+  if (held && (document.activeElement === document.body || document.activeElement === button)) {
+    (button.disabled ? other : button)?.focus?.();
+  }
   return true;
 }
 
