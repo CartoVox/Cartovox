@@ -158,7 +158,8 @@ def _files(root: Path):
     # (world/revision_objects): two builds name them by their own records.
     # Disposable derived caches describe each build's inputs and read history;
     # compare the delivered deposits/goods/maps instead of those receipts.
-    caches = {".stage-cache", ".export-cache", ".deposits-cache", ".geosites-cache"}
+    caches = {".stage-cache", ".export-cache", ".deposits-cache", ".geosites-cache",
+              ".render-cache"}
     return {path.relative_to(root).as_posix() for path in root.rglob("*")
             if path.is_file() and path.relative_to(root).parts[0] not in caches | {"snapshots"}
             and path.relative_to(root).parts[:2] != ("revisions", "objects")}
