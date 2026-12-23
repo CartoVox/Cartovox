@@ -501,7 +501,7 @@
           keywords: [row.search || '', row.ring_name || ''].filter(Boolean).join(' '),
           needsWorld: true,
           preview: { kind: row.kind_label, title: row.name, subtitle: purpose, lat: row.lat, lon: row.lon },
-          run: () => (located ? showPlace(row.lat, row.lon, row.ring_id) : openDossier(row.id)),
+          run: () => (located ? showPlace(row.lat, row.lon, row.ring_id, { label: row.name, detail: row.subtitle || '' }) : openDossier(row.id)),
           runLabel: located ? 'Show on map' : 'Open',
           // ⇧↵ opens its page in the Compendium; ↵ flies the map there.
           alt: located ? () => openDossier(row.id) : null,
@@ -509,13 +509,15 @@
         };
       });
     }
-    async function showPlace(lat, lon, ringId = '') {
+    async function showPlace(lat, lon, ringId = '', marker = null) {
       go('studio');
       const activeRing = appState().activeWorldData?.ring_system?.active_ring_id || '';
       if (ringId && ringId !== activeRing && win.AtlasFlatWorldMap?.instance?.switchRing) {
         try { await win.AtlasFlatWorldMap.instance.switchRing(ringId); } catch (_) { /* keep going */ }
       }
-      after(() => g('focusCoordinate')?.(lat, lon), 120);
+      after(() => {
+        if (typeof appActions !== 'undefined') appActions.focusWorldMapCoordinate(lat, lon, 'relief', true, marker);
+      }, 120);
     }
     function openDossier(id) {
       if (typeof appActions !== 'undefined') appActions.openGazetteerEntry(id);
@@ -618,9 +620,9 @@
           gazetteerId: target.type === 'gazetteer' ? target.id : '',
           preview: { kind: row.kind_label, title: row.title, subtitle: purpose, snippet: row.snippet,
             lat: row.lat, lon: row.lon, near: row.near },
-          run: () => (place ? showPlace(row.lat, row.lon, ringId) : openFound(target)),
+          run: () => (place ? showPlace(row.lat, row.lon, ringId, { label: row.title, detail: row.subtitle || '' }) : openFound(target)),
           runLabel: place ? 'Show on map' : 'Open',
-          alt: place ? () => openFound(target) : located ? () => showPlace(row.lat, row.lon, ringId) : null,
+          alt: place ? () => openFound(target) : located ? () => showPlace(row.lat, row.lon, ringId, { label: row.title, detail: row.subtitle || '' }) : null,
           altLabel: place ? 'Open its page' : 'Show on map',
         };
       });

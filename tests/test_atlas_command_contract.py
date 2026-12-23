@@ -326,6 +326,26 @@ def test_return_before_the_world_answers_opens_the_place_not_app_settings(palett
     assert palette.evaluate('window.__ran') == ['p0']
 
 
+def test_a_place_found_is_shown_on_the_map_with_its_name(palette):
+    """Choosing a town in the search closed the search and did nothing: the
+    map was asked by a name that had not been there for many versions."""
+    palette.evaluate("""() => {
+      window.__shown = [];
+      window.fetch = url => String(url).includes('/omni-search')
+        ? Promise.resolve({ok: true, json: () => Promise.resolve({results: [{id: 'cities:t4', group: 'places',
+            title: 'Vessel', subtitle: 'Town', kind_label: 'Settlement', lat: -36.4, lon: 13.9, quality: 100,
+            open: {type: 'gazetteer', id: 'cities:t4'}}]})})
+        : Promise.resolve({ok: true, json: () => Promise.resolve({places: []})});
+      globalThis.appActions = {focusWorldMapCoordinate: (...args) => { window.__shown.push(args); }};
+    }""")
+    palette.fill('.cmdk-input', 'vess')
+    palette.locator('[data-cmd-id="find:cities:t4"]').click()
+    palette.wait_for_function("window.__shown.length === 1")
+    lat, lon, _layer, _inspect, marker = palette.evaluate('window.__shown[0]')
+    assert (lat, lon) == (-36.4, 13.9)
+    assert marker['label'] == 'Vessel'
+
+
 def test_late_world_answers_keep_a_cursor_the_reader_moved(palette):
     _late_world_answers(palette)
     palette.keyboard.press('ArrowUp')
