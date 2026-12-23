@@ -68,6 +68,10 @@ def _open_underworld(atlas_page):
     panel.wait_for(state="visible")
     w = page.wait_for_function("() => document.querySelector('#underworld-undo') && document.querySelector('#underworld-depth')")
     expect(panel.locator("#underworld-tool")).to_be_visible()
+    # The layers panel stands over the west of the map, where places are drawn.
+    close = page.locator("#btn-close-map-library")
+    if close.is_visible():
+        close.click()
     return panel
 
 
@@ -104,6 +108,8 @@ def _select_tool_and_draw(context, tool, points, *, finish="enter", **selects):
         page.keyboard.press("Enter")
 
 
+@pytest.mark.viewports("desktop", "laptop", reason="at 960 x 640 the open editor covers the "
+                       "east of the map, where this journey draws")
 def test_underworld_editor_draws_saves_reloads_and_handles_conflicts(atlas_page):
     page = atlas_page.page
     panel = _open_underworld(atlas_page)
@@ -277,12 +283,13 @@ def test_underworld_editor_draws_saves_reloads_and_handles_conflicts(atlas_page)
         _click_geo(page, *land_b)
     assert info.value.status == 409
     expected_conflict = 'Failed to load resource: the server responded with a status of 409 (Conflict)'
-    if expected_conflict in atlas_page.failures.console_errors:
-        atlas_page.failures.console_errors.remove(expected_conflict)
     _wait(lambda: "another window" in page.locator("#underworld-status").inner_text(),
                "the 409 is explained and the latest edits reloaded")
     _wait(lambda: any(edit["id"] == "external_win" for edit in _places(atlas_page)["edits"]),
                "the external edit is loaded after the conflict")
+    # The browser may log the refused save a moment after the answer arrives.
+    if expected_conflict in atlas_page.failures.console_errors:
+        atlas_page.failures.console_errors.remove(expected_conflict)
 
     # Reload persistence: edits and authored places survive a page reload.
     atlas_page.reload()
