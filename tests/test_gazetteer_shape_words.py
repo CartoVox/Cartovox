@@ -77,3 +77,29 @@ def test_a_flat_sky_does_not_name_a_hemisphere(tmp_path, monkeypatch):
     said = _sky_words(_world(tmp_path, flat=True), monkeypatch)
     assert "hemisphere" not in said
     assert "sheet" in said or "middle" in said
+
+
+def _midnight_words(world):
+    section = gazetteer._sky(world, 80.0, None) or {}
+    said = []
+    for fact in section.get("facts") or []:
+        said.append(str(fact.get("value") or ""))
+        said.append(str(fact.get("label") or ""))
+    return " ".join(said).lower()
+
+
+def test_a_globe_midnight_sun_still_says_poleward(tmp_path):
+    said = _midnight_words(_world(tmp_path))
+    assert "poleward" in said
+
+
+def test_a_disc_midnight_sun_names_the_hub_not_a_pole(tmp_path):
+    said = _midnight_words(_world(tmp_path, disc=True))
+    assert "pole" not in said
+    assert "hub" in said
+
+
+def test_a_flat_sky_does_not_say_poleward(tmp_path):
+    said = _midnight_words(_world(tmp_path, flat=True))
+    assert "pole" not in said
+    assert "poleward" not in said

@@ -2727,10 +2727,15 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
     elif calendar.get("seasonless"):
         pass    # no noon and no season to read it by; the place's cell says its sun
     elif tilt is not None and la is not None and abs(la) + tilt >= 90.0:
-        facts.append(_fact(Text("Midnight sun"), Text(
-            "this far poleward the sun neither sets on the longest days nor rises on the shortest")
-            if author_seasons.by_light(world.config) else Text(
-            "this far poleward the sun neither sets in high summer nor rises in deep winter"), DERIVED))
+        if world.disc is not None:
+            midnight = (Text("this close to the hub the sun neither sets on the longest days nor rises on the shortest")
+                        if author_seasons.by_light(world.config) else Text(
+                        "this close to the hub the sun neither sets in high summer nor rises in deep winter"))
+        else:
+            midnight = (Text("this far poleward the sun neither sets on the longest days nor rises on the shortest")
+                        if author_seasons.by_light(world.config) else Text(
+                        "this far poleward the sun neither sets in high summer nor rises in deep winter"))
+        facts.append(_fact(Text("Midnight sun"), midnight, DERIVED))
     elif tilt is not None and la is not None:
         summer = 90.0 - abs(abs(la) - tilt)
         winter = max(0.0, 90.0 - (abs(la) + tilt))
