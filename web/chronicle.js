@@ -179,7 +179,52 @@
       || (typeof require === 'function' ? require('./map-annotations.js') : null);
     const projection = globalThis.AtlasMapProjection
       || (typeof require === 'function' ? require('./map-projection.js') : null);
-    let plate = {id: 'equirectangular', project: annotations.projectWorld};
+    let plate = {id: 'equirectangular', project: annotations.projectWorld,
+      width: annotations.PLATE_WIDTH, height: annotations.PLATE_HEIGHT};
+    /* The sheet the map is drawn on. A globe's is two by one; a flat world's
+       has its own proportions, a ring its true length; a disc shows one of
+       its faces, round, never the globe it is cut from. */
+    const DISC_PLATE = 720;
+    const LONG_PLATE = 185;
+    const DISC_VIEWS = [
+      {id: 'style_realms', title: 'Realms', view: 'realms'}, {id: 'relief', title: 'Physical relief', view: 'relief'},
+      {id: 'natural_colour', title: 'Natural colour', view: 'natural_colour'}, {id: 'biomes', title: 'Biomes', view: 'biomes'}];
+    const chosenFace = {worldId: null, face: null};
+    function openDisc() {
+      const sheet = globalThis.AtlasContinentMaps?.discSheet;
+      const world = state.activeWorldData?.id === state.activeWorldId ? state.activeWorldData : null;
+      const found = world ? sheet?.of(world) : null;
+      if (!found) return null;
+      const face = found.two && chosenFace.worldId === found.worldId ? chosenFace.face : null;
+      return {...found, sheet, disc: face ? sheet.facing(found.disc, face) : found.disc};
+    }
+    const faceShown = () => { const open = openDisc(); return open?.two ? {face: open.disc.face} : {}; };
+    function chooseFace(face) {
+      Object.assign(chosenFace, {worldId: state.activeWorldId, face});
+      renderChronicleMap();
+    }
+    /* A disc's place is on one of its faces; an event picked elsewhere turns
+       the map to the face that holds it. */
+    function showEventFace(event) {
+      const open = openDisc();
+      if (!open?.two) return;
+      const geometry = event?.geometry || {};
+      const [lon, lat] = (geometry.type === 'point' ? geometry.coordinates : geometry.coordinates?.[0]) || [];
+      const face = Number.isFinite(lat) ? open.sheet.faceOf(open.disc, lat, lon) : null;
+      if (face && face !== open.disc.face) chooseFace(face);
+    }
+    /* Whether an event is on the map shown, as its row in Read says it. */
+    function eventPlaceText(event) {
+      const geometry = event?.geometry || {};
+      if (!geometry.coordinates?.length) return t('not on the map');
+      const open = openDisc();
+      if (!open) return t('on the map');
+      const points = geometry.type === 'point' ? [geometry.coordinates] : geometry.coordinates;
+      const faces = new Set(points.map(([lon, lat]) => open.sheet.faceOf(open.disc, lat, lon)).filter(Boolean));
+      if (!faces.size) return t('past the rim, off the map');
+      if (!open.two) return t('on the map');
+      return faces.size > 1 ? t('on both faces') : faces.has('back') ? t('on the back') : t('on the front');
+    }
     const planetRadiusKm = () => Number(state.activeWorldData?.summary?.planet?.radius_km) || 6371;
     const formatKm = km => (typeof context.displayUnit === 'function'
       ? context.displayUnit('distance-km', km, 0) : `${deviceNumber(Math.round(km))} km`);
@@ -209,7 +254,8 @@
     const animation = Animations.create({document, fetch: request,
       id: 'realm-animation-export', source: () => ({
         kind: document.getElementById('realm-animation-export-kind')?.value === 'chronicle-borders' ? 'chronicle-borders' : 'realm-growth',
-        world_id: state.activeWorldId || '', branch: state.historicalMapData?.branch_id || 'canon'})});
+        world_id: state.activeWorldId || '', branch: state.historicalMapData?.branch_id || 'canon',
+        ...faceShown()})});
     const DateViews = typeof module !== 'undefined' && module.exports
       ? require('./chronicle-views.js') : globalThis.AtlasChronicleViews;
     const dateViews = DateViews?.create({document, state, fetch: request,
@@ -796,6 +842,7 @@ function eventKindName(type) {
 }
 
 function chronicleMapViews() {
+  if (openDisc()) return DISC_VIEWS;
   return (state.mapCatalog || []).filter(view =>
     view.available && view.layout === 'world-map' && view.url);
 }
@@ -905,7 +952,7 @@ function chronicleLabels(rows, overlay, numbers = chronicleMarkerNumbers(rows)) 
   }
   if (!points.length) return '';
   const placed = DateViews.labelMetrics(overlay, points, metrics => DateViews.placeLabels(points, {
-    width: annotations.PLATE_WIDTH, height: annotations.PLATE_HEIGHT, ...metrics,
+    width: plate.width, height: plate.height, ...metrics,
   }));
   const markup = placed.map((label, at) => DateViews.labelMarkup(label,
     `chronicle-event-label${points[at].historical ? ' is-persistent' : ''}${points[at].selected ? ' is-selected' : ''}`)).join('');
@@ -956,7 +1003,9 @@ function chronicleDraftMarkup() {
     colour: '#ffffff', geometry: { type: geometry,
       coordinates: geometry === 'point' ? points[0] : points } };
   const handles = points.map(point => {
-    const { x, y } = plate.project(point[0], point[1]);
+    const at = plate.project(point[0], point[1]);
+    if (!at) return '';
+    const { x, y } = at;
     return `<circle class="chronicle-draft-point" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="4"></circle>`;
   }).join('');
   // The draft can sit directly over its saved event while it is selected.
@@ -967,10 +1016,44 @@ function chronicleDraftMarkup() {
 
 /* The base sheet and the marks above it use the same stationary lens. */
 function presentedSheet(view) {
+  const open = openDisc();
+  if (open) {
+    const project = annotations.discProjector(open.sheet, open.disc, DISC_PLATE);
+    plate = {id: `disc-${open.disc.face || 'front'}`, project, width: DISC_PLATE, height: DISC_PLATE,
+      place: (fx, fy) => open.sheet.fromFraction(open.disc, fx, fy)};
+    fitPlate(open);
+    return view ? open.sheet.url(open.worldId, open.disc, view.view || 'relief') : '';
+  }
   const id = view?.projection?.id || 'equirectangular';
-  plate = {id, project: annotations.plateProjector?.(id, projection) || annotations.projectWorld};
+  const [around, across] = (state.activeWorldData?.summary?.planet?.sheet_km || []).map(Number);
+  if (around > 0 && across > 0) {
+    // A belt too long for its height to be read is scrolled, never squashed.
+    const width = Math.max(annotations.PLATE_WIDTH, LONG_PLATE * around / across);
+    const height = width * across / around;
+    plate = {id: `sheet-${around}-${across}`, project: annotations.sheetProjector(width, height), width, height};
+  } else {
+    plate = {id, project: annotations.plateProjector?.(id, projection) || annotations.projectWorld,
+      width: annotations.PLATE_WIDTH, height: annotations.PLATE_HEIGHT};
+  }
+  fitPlate(null);
   const url = view ? mapViewUrl(view) : '';
   return url ? `${url}${url.includes('?') ? '&' : '?'}caption=0` : '';
+}
+
+/* The map's box takes the sheet's own shape, and a two-sided disc offers its
+   other face. */
+function fitPlate(open) {
+  const {overlay} = chronicleElements();
+  overlay?.setAttribute?.('viewBox', `0 0 ${Number(plate.width.toFixed(2))} ${Number(plate.height.toFixed(2))}`);
+  const box = document.getElementById('chronicle-map');
+  if (!box?.style) return;
+  box.style.setProperty?.('--chronicle-aspect', String(Number((plate.width / plate.height).toFixed(4))));
+  box.classList?.toggle('is-disc', Boolean(open));
+  const faces = document.getElementById('chronicle-disc-faces');
+  if (!faces) return;
+  faces.hidden = !open?.two;
+  faces.querySelectorAll?.('[data-chronicle-face]').forEach(button =>
+    button.setAttribute('aria-pressed', String(button.dataset.chronicleFace === open?.disc.face)));
 }
 
 /* clientX/Y and the SVG screen matrix both use CSS pixels. Inverting that
@@ -986,7 +1069,8 @@ function chroniclePointer(overlay, event) {
   const {x, y, width, height} = overlay.viewBox.baseVal;
   const fx = (point.x - x) / width, fy = (point.y - y) / height;
   if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
-  return projection?.fromFraction(plate.id, fx, fy);
+  if (plate.place) return plate.place(fx, fy);
+  return projection?.fromFraction(plate.id.startsWith('sheet-') ? 'equirectangular' : plate.id, fx, fy);
 }
 
 function renderChronicleMap() {
@@ -1390,7 +1474,7 @@ function renderChronicle() {
     const drag = orderable ? ` draggable="true" data-chronicle-order="${escapeHtml(event.id)}"` : '';
     const keys = orderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : '';
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-tip="Read this event, or edit it while Edit is open." data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i>${marker}<span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(eventKindName(event.type))}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('on the map') : t('not on the map'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-tip="Read the places and writing linked to this event." data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-tip="Read this event, or edit it while Edit is open." data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i>${marker}<span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(eventKindName(event.type))}${escapeHtml(yearText(event))} · ${escapeHtml(eventPlaceText(event))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-tip="Read the places and writing linked to this event." data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
   }).join('')
     : `<p class="side-note" data-keep-note>${escapeHtml(byYear() ? t('Nothing recorded in this year.') : t('No events in this era.'))}</p>`;
   renderReadLine(era);
@@ -1825,6 +1909,7 @@ async function chooseEvent(id, opener) {
   if (!found) return;
   if (chronicleContext() !== 'read') setChronicleContext('read', {reveal: false});
   state.chronicleReadEventId = id;
+  showEventFace((state.historicalMapData?.eras || []).flatMap(era => era.events || []).find(event => event.id === id));
   markSelectedEvent();
   await connections?.open(id);
 }
@@ -2140,6 +2225,10 @@ function setupChronicle() {
       setChronicleContext('read', {focus: eventRow(saved)() || el.contextTabs.read});
       setChronicleStatus(t('Historical event saved to this era.'));
     } catch (error) { setChronicleStatus(error.message, true); }
+  });
+  listen(document.getElementById('chronicle-disc-faces'), 'click', event => {
+    const face = event.target?.closest?.('[data-chronicle-face]')?.dataset.chronicleFace;
+    if (face) chooseFace(face);
   });
   listen(el.overlay, 'pointerdown', event => {
     if (!state.historicalDrawing) {

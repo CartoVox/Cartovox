@@ -681,6 +681,107 @@
   });
   /* The disc picture's reach past the rim (world/disc_worlds.py FRAME_PAST_RIM). */
   const DISC_PAST_RIM = 1.06;
+  /* One whole face of a disc as a square picture (world/disc_sheet.py): the
+     hub in the middle, the rim 1/1.06 of the way out. The Chronicle's map,
+     the weather year's recording and season map and the time strip place
+     their marks on it; a disc's hidden globe is never a picture of it. */
+  const discSheet = Object.freeze({
+    /* The disc the open world is, with the face its map shows, or null on
+       any other world: `disc.face` is set on a two-sided disc alone. */
+    of(world, instance = globalThis.AtlasContinentMaps?.instance) {
+      const record = world?.region_world;
+      const disc = record?.built ? record.disc : null;
+      if (!disc?.globe_radius_km || !(Number(disc.rim_km) > 0)) return null;
+      const two = disc.faces === 'two';
+      return { worldId: world.id, two, disc: two ? { ...disc, face: instance?.disc?.()?.face || 'front' } : disc };
+    },
+    /* The face an export of the open map is drawn on: a two-sided disc's. */
+    named(instance = globalThis.AtlasContinentMaps?.instance) {
+      const face = instance?.disc?.()?.face;
+      return face ? { face } : {};
+    },
+    facing: (disc, face) => (disc?.faces === 'two' ? { ...disc, face } : disc),
+    /* The face a place lies on, or null past the rim of both. */
+    faceOf(disc, lat, lon) {
+      const faces = disc?.faces === 'two' ? ['front', 'back'] : ['front'];
+      return faces.find(face => discPlane.inside(discSheet.facing(disc, face), lat, lon)) || null;
+    },
+    toFraction(disc, lat, lon) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || !discPlane.inside(disc, lat, lon)) return null;
+      return discSheet.spot(disc, lat, lon);
+    },
+    /* Where a place of the hidden globe falls on the square, past the rim
+       too, for a picture clipped to it. */
+    spot(disc, lat, lon) {
+      const { x, y } = discPlane.forward(disc, lat, lon);
+      const side = discSheet.sideKm(disc);
+      return { x: 0.5 + x / side, y: 0.5 - y / side };
+    },
+    sideKm: disc => 2 * DISC_PAST_RIM * Number(disc.rim_km),
+    placeAt: (disc, x, y) => discPlane.inverse(disc, x, y),
+    fromFraction(disc, fx, fy) {
+      const side = discSheet.sideKm(disc);
+      const x = (fx - 0.5) * side;
+      const y = (0.5 - fy) * side;
+      return Math.hypot(x, y) > Number(disc.rim_km) ? null : discPlane.inverse(disc, x, y);
+    },
+    /* Where the way between two places of the hidden globe crosses the rim,
+       found on the globe itself so both faces end a line at one place. */
+    crossing(disc, a, b) {
+      const vector = ([lon, lat]) => {
+        const [p, l] = [lat * Math.PI / 180, lon * Math.PI / 180];
+        return [Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)];
+      };
+      const [from, to] = [vector(a), vector(b)];
+      const at = share => {
+        const v = from.map((value, axis) => value + (to[axis] - value) * share);
+        return { lat: Math.atan2(v[2], Math.hypot(v[0], v[1])) * 180 / Math.PI, lon: Math.atan2(v[1], v[0]) * 180 / Math.PI };
+      };
+      const starts = discPlane.inside(disc, a[1], a[0]);
+      let [low, high] = [0, 1];
+      for (let step = 0; step < 40; step += 1) {
+        const middle = (low + high) / 2;
+        const point = at(middle);
+        if (discPlane.inside(disc, point.lat, point.lon) === starts) low = middle; else high = middle;
+      }
+      return at(starts ? low : high);
+    },
+    /* A line ([lon, lat] points) as the runs of it on this face, each
+       ending on the rim where the line leaves it. */
+    lineRuns(disc, points) {
+      const runs = [];
+      let run = [];
+      let from = null;
+      for (const point of points || []) {
+        const to = [Number(point?.[0]), Number(point?.[1])];
+        if (!Number.isFinite(to[0]) || !Number.isFinite(to[1])) continue;
+        const here = discPlane.inside(disc, to[1], to[0]);
+        if (from && here !== from.here) run.push(discSheet.crossing(disc, from.at, to));
+        if (here) run.push({ lon: to[0], lat: to[1] });
+        else if (run.length) { runs.push(run); run = []; }
+        from = { at: to, here };
+      }
+      runs.push(run);
+      return runs.filter(row => row.length > 1);
+    },
+    /* A filled ring's shape on this face as fractions of the square: what
+       lies past the rim is drawn back onto it, on its own bearing. */
+    ringPieces(disc, points) {
+      const rim = Number(disc.rim_km);
+      const side = discSheet.sideKm(disc);
+      let seen = false;
+      const piece = (points || []).map(([lon, lat]) => {
+        const { x, y } = discPlane.forward(disc, Number(lat), Number(lon));
+        const reach = Math.hypot(x, y);
+        seen ||= reach <= rim;
+        const hold = reach > rim ? rim / reach : 1;
+        return [0.5 + x * hold / side, 0.5 - y * hold / side];
+      });
+      return seen ? [piece] : [];
+    },
+    url: (worldId, disc, view, size = 1024) => `/api/worlds/${encodeURIComponent(worldId)}/disc-sheet?`
+      + new URLSearchParams({ face: disc?.face || 'front', view, size: String(size) }),
+  });
   const WORLD_TOOL_REASONS = Object.freeze({
     'btn-turn-world': 'Open the World map to turn the planet.',
     'btn-vector-editor': 'Open the World map to edit the world’s vectors.',
@@ -1300,8 +1401,8 @@
         </div>
         <div class="disc-faces" id="disc-faces" role="group" hidden
              aria-label="${escapeHtml(t('Faces of the disc'))}">
-          <button type="button" class="btn btn-ghost btn-sm" data-disc-face="front" aria-pressed="false">${escapeHtml(t('Front'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-disc-face="back" aria-pressed="false">${escapeHtml(t('Back'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-disc-face="front" aria-pressed="false">${escapeHtml(t('The front'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-disc-face="back" aria-pressed="false">${escapeHtml(t('The back'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-disc-face="both" aria-pressed="false">${escapeHtml(t('Both side by side'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-disc-face="rim" aria-pressed="false">${escapeHtml(t('The rim'))}</button>
         </div>
@@ -7677,7 +7778,7 @@
 
   const api = { create, cardModel, continentViewFor, sheetProjection, viewOptions, levelFor, tilesFor, frameScale,
     deepestLevel, coarserPart, tileRect, byCentre, lineBox, continentAt, locatorGeometry,
-    discPlane, discPicture, nextDetailLevel, warpMesh, meshTriangles, meshAffine, meshAt, drawWarped, packStamps, stampRect };
+    discPlane, discSheet, discPicture, nextDetailLevel, warpMesh, meshTriangles, meshAffine, meshAt, drawWarped, packStamps, stampRect };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

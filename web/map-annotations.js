@@ -81,6 +81,25 @@
     return project;
   }
 
+  /* A flat world's sheet at its own proportions: a ring is long, a globe's
+     sheet two by one. `width` and `height` are the plate's units. */
+  function sheetProjector(width, height) {
+    const project = (lon, lat) => ({x: (Number(lon) + 180) / 360 * width, y: (90 - Number(lat)) / 180 * height});
+    return Object.assign(project, {width, height});
+  }
+
+  /* One face of a disc on its square (web/continent-maps.js discSheet),
+     `size` units a side. A place on the other face or past the rim is
+     nowhere on it; a line ends on the rim, and an area is cut along it. */
+  function discProjector(sheet, disc, size) {
+    const project = (lon, lat) => {
+      const at = sheet.toFraction(disc, Number(lat), Number(lon));
+      return at ? {x: at.x * size, y: at.y * size} : null;
+    };
+    return Object.assign(project, {width: size, height: size,
+      lineRuns: points => sheet.lineRuns(disc, points), ringPieces: points => sheet.ringPieces(disc, points)});
+  }
+
   /* A projector for a regional window [south, north, west, east]; a point
      outside the window projects to null, as the regional surfaces expect. */
   function windowProjector(bounds) {
@@ -132,7 +151,7 @@
       // A run breaks at the seam, at the window's edge, or on any jump of
       // more than half the plate, which is what every surface already did.
       const crossesSeam = previousLon !== null && Math.abs(lon - previousLon) > 180;
-      const jumps = Boolean(tail && projected) && Math.abs(projected.x - tail.x) > PLATE_WIDTH / 2;
+      const jumps = Boolean(tail && projected) && Math.abs(projected.x - tail.x) > (project.width || PLATE_WIDTH) / 2;
       if (crossesSeam || jumps || !projected) {
         if (current.length > 1) out.push(current);
         current = [];
@@ -156,7 +175,7 @@
     const pieces = ringPieces?.(coordinates || []);
     if (pieces) {
       return pieces.filter(piece => piece.length >= 3)
-        .map(piece => piece.map(([x, y]) => ({ x: x * PLATE_WIDTH, y: y * PLATE_HEIGHT })));
+        .map(piece => piece.map(([x, y]) => ({ x: x * (project.width || PLATE_WIDTH), y: y * (project.height || PLATE_HEIGHT) })));
     }
     return segments(coordinates, project);
   }
@@ -331,7 +350,7 @@
 
   return {
     PLATE_WIDTH, PLATE_HEIGHT, DEFAULT_COLOUR, COLOUR_VARIABLES,
-    projectWorld, plateProjector, windowProjector, segments, ringRuns, pointsAttribute, handleIndexes,
+    projectWorld, plateProjector, sheetProjector, discProjector, windowProjector, segments, ringRuns, pointsAttribute, handleIndexes,
     pathMarkup, handleMarkup, pointMarkup, shapeMarkup,
     lengthKm, areaKm2, measure,
   };
