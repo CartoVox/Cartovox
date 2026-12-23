@@ -516,6 +516,8 @@ def _shape_water(height: np.ndarray, land: np.ndarray, sheet: Mapping[str, Any],
         surface = np.where(lake, bed.reshape(h, w)[inner], nearest)
         for points in sheet.get("rivers") or []:
             u, v = _dense(np.asarray(points, dtype=float), cols, rows)
+            if len(u) < 2:
+                continue            # a dot, from a double click: no river
             r = np.clip(np.floor(v * rows).astype(int), 0, rows - 1)
             c = np.clip(np.floor(u * cols).astype(int), 0, cols - 1)
             # A level stands at the middle of the line's run over its pixel,

@@ -178,6 +178,19 @@ def test_a_drawn_river_is_cut_as_a_valley_falling_to_the_sea():
     assert cells is not None and cells.sum() >= 12
 
 
+def test_a_river_drawn_as_a_dot_is_left_out_and_does_not_stop_the_build():
+    """A double click with the river tool leaves a river of one place."""
+    land = _island()
+    sheet = _sheet(land, rivers=[[[0.3, 0.68], [0.3, 0.68]], [[0.3, 0.68], [0.47, 0.68]]])
+    window = _window(1.0, size=(60, 80), origin=(-40.0, 30.0))
+    rd._CACHE.clear()
+    rd._CACHE[("memory", "dot")] = sheet
+    cells = rd.tile_rivers({"path": "memory", "digest": "dot"}, window)
+    rd._CACHE.clear()
+    assert len(sheet["river_beds"]) == 1
+    assert cells is not None and cells.sum() >= 12
+
+
 def _prepared(land, cities=(), rivers=(), classes=None):
     image = Image.fromarray(np.where(land[..., None], 255, 30).astype(np.uint8)
                             .repeat(3, axis=2), "RGB")
