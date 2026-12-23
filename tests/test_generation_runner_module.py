@@ -1795,3 +1795,27 @@ def test_an_upgrade_finish_met_after_a_reload_still_offers_the_name_review():
     assert "2 of your names and notes need a new place" in result["step"]
     assert "renamed capital waits in the name review" in result["step"]
     assert result["reviewHidden"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_version_update_finish_met_after_a_reload_still_offers_the_name_review():
+    result = _run("""
+          nodes['btn-generation-name-review'].classList.add('hidden');
+          nodes['btn-generation-name-review'].hidden = true;
+          nodes['btn-generation-name-review'].setAttribute('data-ui-action','open-codex-view');
+          nodes['btn-generation-name-review'].setAttribute('data-view','names');
+          nodes['build-stage-line']={textContent:''};nodes['build-time-left']={textContent:''};
+      const controller=generationRunner.create({document,elements,setInterval,clearInterval,
+        state:{isGenerating:false,savedWorlds:[{id:'w1',name:'Highcairn'}]},
+        fetch:async()=>({ok:true,json:async()=>({})})});
+      controller.init();
+      controller.presentJob({kind:'version_update',status:'completed',world_id:'w1',elapsed:60,
+        current_step:'Updated to CartoVox 9 in 60s',
+        outputs:{version_update:{report:{names:{waiting:0},entries_waiting:0,capitals_waiting:1}}}});
+      process.stdout.write(JSON.stringify({
+        step:elements.generationStepText.textContent,
+        reviewHidden:nodes['btn-generation-name-review'].classList.contains('hidden')
+          || nodes['btn-generation-name-review'].hidden}));
+    """)
+    assert "renamed capital waits in the name review" in result["step"]
+    assert result["reviewHidden"] is False

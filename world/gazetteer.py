@@ -192,6 +192,8 @@ TRAVEL_MODES = (
 )
 OVERLAND_DETOUR = 1.25
 MAX_NEIGHBOURS = 8
+#: The farthest up its river a port is marked: its sea is the nearest within it.
+PORT_INLAND_KM = 160.0
 MAX_LIST = 12
 
 COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
@@ -610,6 +612,13 @@ class _World:
     def summary(self) -> dict:
         # Only read: the shared, frozen parse every route opening a world reads.
         return read_shared_json(os.path.join(self.dir, "world_summary.json"), {}) or {}
+
+    @cached_property
+    def named_waters(self):
+        """Which named sea each cell of the world's water is of
+        (world/named_waters.py), or None where nothing was saved to say."""
+        from .named_waters import of_world
+        return of_world(self.dir, self.names)
 
     @cached_property
     def tongue_specs(self) -> Dict[str, Any]:
@@ -5399,6 +5408,20 @@ _COMPASS = ("north", "north-east", "east", "south-east",
             "south", "south-west", "west", "north-west")
 
 
+def _delta_sea(world: _World, record: Mapping[str, Any]) -> Optional[Tuple[str, str]]:
+    """``(id, name)`` of the named water a delta's arms reach: the one its
+    mouth and the new ground of its plain touch the most (world/named_waters.py),
+    never the nearest name. None where that water has no name."""
+    waters = world.named_waters
+    row, col = _num(record.get("row")), _num(record.get("col"))
+    if waters is None or row is None or col is None:
+        return None
+    height, width = waters.land.shape
+    if not (0 <= row < height and 0 <= col < width):
+        return None
+    return waters.beside([int(row) * width + int(col), *(record.get("plain_cells") or ())])
+
+
 def _river_delta_fact(world: _World, fid: str):
     """The delta a river ends in, from the build's own record of its deltas.
 
@@ -5409,9 +5432,7 @@ def _river_delta_fact(world: _World, fid: str):
     record = for_river(world.summary, fid)
     if record is None:
         return None
-    lat, lon = _num(record.get("lat")), _num(record.get("lon"))
-    sea = (_nearest_water(world, {"lat": lat, "lon": lon})
-           if lat is not None and lon is not None else None)
+    sea = _delta_sea(world, record)
     bearing = _num(record.get("bearing_deg"))
     area = _num(record.get("plain_area_km2")) or 0.0
     from .deltas import FORM_PHRASES
@@ -5620,7 +5641,24 @@ def _sea_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
         radius = max(300.0, math.sqrt((_num(site.get("area_km2")) or 0.0) / math.pi) * 1.3)
     if body:
         facts.append(_fact(Text("Greatest extent"), _km(body.get("length_km")), DERIVED))
-    ports = [row for row in _nearest_settlements(world, lat, lon, limit=200, radius_km=radius) if row.get("port")]
+    # What is on this sea is read from its own water; a circle round its name
+    # took in the harbours of the seas beside it, and missed its far shores.
+    waters = world.named_waters
+    key = f"{kind}:{fid}"
+    if waters is not None and not waters.cells(key).size:
+        waters = None  # a save whose sea is not found again: the circle is all there is
+
+    def on_it(at_lat: Any, at_lon: Any, reach_km: float = 0.0) -> bool:
+        if waters is None:
+            return world.km(lat, lon, at_lat, at_lon) <= radius
+        found = waters.near(at_lat, at_lon, max(1, math.ceil(reach_km / waters.cell_km)))
+        return found is not None and found[0] == key
+
+    def harbour(row: Mapping[str, Any]) -> bool:
+        town = world.settlements_by_id[str(row["id"]).split(":", 1)[1]]
+        return bool(row.get("port")) and on_it(town["lat"], town["lon"], PORT_INLAND_KM)
+
+    ports = [row for row in _nearest_settlements(world, lat, lon, limit=len(world.settlements)) if harbour(row)]
     if ports:
         facts.append(_fact(Text("Harbours on it"), ", ".join(row["name"] for row in ports[:8]), DERIVED))
         dossier["related"].extend({"id": row["id"], "name": row["name"], "kind": "cities",
@@ -5639,13 +5677,13 @@ def _sea_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
             if not coords:
                 continue
             mid = coords[len(coords) // 2]
-            if world.km(lat, lon, mid[1], mid[0]) <= radius:
+            if on_it(mid[1], mid[0]):
                 near.append(lane["properties"].get("name"))
         if near:
             facts.append(_fact(Text("Sea lanes"), ", ".join(str(n) for n in near[:6]), DERIVED))
     powers = [row for row in (world.summary.get("places_of_power") or []) if isinstance(row, Mapping) and row.get("theme") == "ocean"]
     for power in powers:
-        if lat is not None and _num(power.get("lat")) is not None and world.km(lat, lon, power["lat"], power["lon"]) <= radius:
+        if lat is not None and _num(power.get("lat")) is not None and on_it(power["lat"], power["lon"]):
             facts.append(_fact(Text("Something in the water"), f"{power.get('name')}: {power.get('why')}", MEASURED))
     dossier["sections"].append(_section("sea", Text("The water"), facts))
     _landmark_common(world, dossier, lat, lon, name=name, bucket=kind, fid=fid)
@@ -6750,7 +6788,13 @@ def _extreme_dossier(world: _World, fid: str) -> Dict[str, Any]:
             dossier["related"].append({"id": f"ranges:{found[0]}", "name": found[1],
                                        "kind": "ranges", "relation": Text("its range")})
     else:
-        found = _nearest_water(world, point)
+        waters = world.named_waters
+        within = waters.near(lat, lon, 0) if waters is not None else None
+        if within:
+            facts.append(_fact(Text("In"), within[1], DERIVED, Text("the named water this point lies in")))
+            dossier["related"].append({"id": within[0], "name": within[1], "kind": within[0].split(":", 1)[0],
+                                       "relation": Text("the water it lies in")})
+        found = None if within else _nearest_water(world, point)
         if found:
             facts.append(_fact(Text("Nearest named water"), Text("{water}, {distance} away", water=found[1],
                                                                   distance=_km(found[2])), DERIVED))

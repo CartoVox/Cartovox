@@ -299,7 +299,9 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source,
         from .flat_hydrology import settle_hollows
         # The field sent to the brush already includes sediment. Settle
         # once before replay, so a fresh basin is not filled straight up.
-        base = settle_hollows(grid, tec.elevation, tec.land).filled_ground
+        from . import held_lakes
+        base = settle_hollows(grid, tec.elevation, tec.land,
+                              held=held_lakes.for_build(cfg, grid)).filled_ground
         edited = apply_elevation_nudges(grid, base, active_nudges, gravity_ms2=cfg.gravity, family=family)
         tec.elevation = np.where(grid.inside, edited, tec.elevation)
         tec.land = (tec.elevation > 0.0) & grid.inside

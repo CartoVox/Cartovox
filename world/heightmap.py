@@ -4,7 +4,9 @@ The heightmap is the saved elevation, sea floor and land alike, as a 16-bit
 (or 8-bit) greyscale PNG on the simulation's own grid, equirectangular. The
 lowest point is black and the highest white, linearly; the metres each grey
 step stands for, the height of black and the grey of sea level are written
-into the PNG's text chunks, so a terrain tool can read the scale back.
+into the PNG's text chunks, so a terrain tool can read the scale back. The
+world's lakes and their levels are there too (world/held_lakes.py), for
+CartoVox to hold when the picture is imported again.
 
 Over an ice sheet it is the top of the ice (``world.ice_sheets``), the ground
 as it is seen; ``ground="bed"`` asks for the rock under the ice instead.
@@ -18,6 +20,7 @@ from typing import Any, Dict
 
 import numpy as np
 from PIL import Image, PngImagePlugin
+from . import held_lakes
 from .windows_safe import replace_file
 
 BITS = (16, 8)
@@ -35,10 +38,12 @@ PROJECTION_NAMES = {"equirectangular": "Equirectangular", "laea": "Lambert azimu
                     "ring_sheet": "Unrolled ring floor", "torus_sheet": "Unrolled torus surface"}
 
 
-def heightmap_levels(elevation: np.ndarray, bits: int = DEFAULT_BITS):
+def heightmap_levels(elevation: np.ndarray, bits: int = DEFAULT_BITS, span=None):
     """Grey levels for an elevation grid, and the scale that reads them back.
 
-    ``metres = low_m + level * metres_per_step``.
+    ``metres = low_m + level * metres_per_step``. ``span`` is the black and
+    the white in metres, for grids that share one scale; else the grid's own
+    lowest and highest.
     """
     if bits not in BITS:
         raise ValueError("A heightmap is 16-bit or 8-bit.")
@@ -46,8 +51,8 @@ def heightmap_levels(elevation: np.ndarray, bits: int = DEFAULT_BITS):
     finite = np.isfinite(elevation)
     if not finite.any():
         raise ValueError("This world has no saved elevation.")
-    low = float(elevation[finite].min())
-    high = float(elevation[finite].max())
+    low, high = ((float(elevation[finite].min()), float(elevation[finite].max()))
+                 if span is None else (float(span[0]), float(span[1])))
     top = (1 << bits) - 1
     step = (high - low) / top if high > low else 1.0
     filled = np.where(finite, elevation, low)
@@ -79,7 +84,10 @@ def _disc_words(scale: Dict[str, Any]) -> str:
             "Past the rim there is no ground: it is the lowest grey.")
 
 
-def heightmap_pnginfo(scale: Dict[str, Any], world_name: str = "") -> PngImagePlugin.PngInfo:
+def heightmap_pnginfo(scale: Dict[str, Any], world_name: str = "",
+                      lakes: str = "") -> PngImagePlugin.PngInfo:
+    """The PNG's text: what the greys mean, and the world's ``lakes``
+    (world/held_lakes.py ``encode``) for an import to hold."""
     info = PngImagePlugin.PngInfo()
     title = f"{world_name} heightmap".strip()
     info.add_text("Title", title or "Heightmap")
@@ -94,6 +102,8 @@ def heightmap_pnginfo(scale: Dict[str, Any], world_name: str = "") -> PngImagePl
         + _disc_words(scale)))
     info.add_text("Software", "CartoVox")
     info.add_text("cartovox:heightmap", json.dumps(scale, sort_keys=True))
+    if lakes:
+        info.add_text(held_lakes.KEY, lakes)
     return info
 
 
@@ -169,6 +179,11 @@ def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS,
     disc = disc_of(world_dir)
     levels, scale = (_saved_heightmap(world_dir, data_path, bits, ground) if disc is None
                      else _disc_heightmap(world_dir, disc, bits))
+    lakes = ""
+    if disc is None:
+        with np.load(data_path, allow_pickle=False) as data:
+            water = held_lakes.saved_levels(data)
+        lakes = held_lakes.encode(water) if water is not None else ""
     image = heightmap_png(levels, scale)
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)
@@ -177,7 +192,7 @@ def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS,
     handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
     os.close(handle)
     try:
-        image.save(temporary, format="PNG", pnginfo=heightmap_pnginfo(scale, _world_name(world_dir)))
+        image.save(temporary, format="PNG", pnginfo=heightmap_pnginfo(scale, _world_name(world_dir), lakes))
         replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):

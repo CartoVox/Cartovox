@@ -246,6 +246,7 @@ LAYOUT = frozenset({
     "test_low_memory_profile_flow.py",
     "test_make_guides_flow.py",
     "test_manuscript_brew_flow.py",
+    "test_manuscript_book_title_flow.py",
     "test_manuscript_panels_layout_flow.py",
     "test_map_aids_flow.py",
     "test_map_discovery_flow.py",

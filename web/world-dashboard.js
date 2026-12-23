@@ -730,7 +730,8 @@
         const last = info.last;
         if (last?.kept_present) {
           const report = last.report || {};
-          const waiting = Number(report.names?.waiting || 0) + Number(report.entries_waiting || 0);
+          const waiting = Number(report.names?.waiting || 0) + Number(report.entries_waiting || 0)
+            + Number(report.capitals_waiting || 0);
           return `<div class="dashboard-version-update is-done" id="world-version-update">
             <span class="dashboard-version-text"><strong>${escapeHtml(t('Updated from {from} to {to}', { from: last.from_label, to: last.to_label }))}</strong><span>${escapeHtml(say(last.i18n?.summary, last.summary || ''))}</span></span>
             <span class="dashboard-version-actions">

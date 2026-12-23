@@ -6623,6 +6623,7 @@
       win.AtlasEnginePack?.open({
         document: doc, worldId: open.worldId, name: open.info.name || '',
         menuButton: el('btn-export-dropdown'), disc: Boolean(open.info?.disc),
+        twoFaces: open.info?.disc?.faces === 'two',
         ...(open.region ? {scope: 'region', region: open.region, level: open.level || 'standard'}
           : {scope: 'continent', number: open.number}),
       });

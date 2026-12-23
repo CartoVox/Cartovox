@@ -1111,7 +1111,7 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
              authored_ground=False) -> FlatClimate:
     """The flat world's climate, water and biomes."""
     import time
-    from . import flat_currents, flat_hydrology
+    from . import flat_currents, flat_hydrology, held_lakes
 
     clock = time.time()
 
@@ -1126,8 +1126,9 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
     land = np.asarray(land, dtype=bool) & inside
     # The hollows the rivers would have filled are plains before the
     # climate reads the ground (world/flat_hydrology.py).
+    held = held_lakes.for_build(cfg, grid)
     hollows = flat_hydrology.settle_hollows(grid, np.asarray(elevation, dtype=float), land,
-                                            preserve_ground=authored_ground)
+                                            preserve_ground=authored_ground, held=held)
     elevation = hollows.filled_ground
     # A field set in from the belt's edges leaves its outer strips exposed to
     # space (world/ringworld.py ``airless``). The field is the air's wall:
@@ -1230,7 +1231,7 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
     # Rivers end where the air does: the strip is no water's way to the sea.
     flow = flat_hydrology.water(grid, cfg, elevation, land & ~space if space.any() else land,
                                 hollows.kept, monthly, rain_monthly, pet_month, month_s,
-                                fill_depth=hollows.fill_depth)
+                                fill_depth=hollows.fill_depth, held=held)
     flow.measures["hollows"] = hollows.measures
     lake = flow.lake
     biome = classify(cfg, annual, monthly, rain, koppen_class, elevation, land, lake, inside)

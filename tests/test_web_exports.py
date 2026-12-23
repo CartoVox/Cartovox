@@ -144,13 +144,65 @@ def test_the_estimate_counts_the_tiles_already_drawn_and_this_machines_pace(made
     assert slower[0] > first["seconds"][1] and slower[1] == pytest.approx(82 * 3 * 1.5 / 2, rel=.1)
 
 
+def test_an_export_beside_a_world_build_says_what_holds_it_up(made, monkeypatch, tmp_path):
+    """Asked for while a world was being built it stood at "Map tiles: 0 of
+    4092" with no reason: the build has the memory the map's workers take."""
+    from world import jobs
+    world, _asked = made
+    other = tmp_path / "worlds" / "w2"
+    other.mkdir()
+    (other / "world.json").write_text(json.dumps({"id": "w2", "name": "Varda"}))
+    gate = MemoryGate()
+    monkeypatch.setattr(jobs, "MEMORY_GATE", gate)
+    registry = JobRegistry("web-exports", gate=gate)
+    built, drawn = threading.Event(), threading.Event()
+    launch = lambda job: registry.launch(job)  # noqa: E731
+    launch(jobs.JobLaunch(world_id="w2", seed=1, preset="balanced", first_line="", first_step="", world_dir=str(other),
+                          kind="generation", runner=lambda handle: (built.wait(30), handle.complete("done"))))
+    place = offline_web_map.map_tiles.render_place
+    monkeypatch.setattr(offline_web_map.map_tiles, "render_place",
+                        lambda *args, **kwargs: (drawn.wait(30), place(*args, **kwargs))[1])
+
+    def step(text, export_id):
+        deadline = time.monotonic() + 20
+        while True:
+            job = registry.status_snapshot(export_id, "", 0)
+            if job["current_step"] == text:
+                return job
+            assert time.monotonic() < deadline, job["current_step"]
+            time.sleep(.02)
+    try:
+        answer = post_web_export("w1", str(world), {"kind": "web-map"}, {"launch": launch})
+        export_id = answer.body["export_id"]
+        job = step("Map tiles: 0 of 84 · Varda is being built: map tiles are drawn slowly until it is done", export_id)
+        assert job["i18n"]["current_step"]["join"][1]["values"] == {"world": "Varda"}
+        # The build ends before the first tile is drawn: no longer said.
+        built.set()
+        step("Map tiles: 0 of 84", export_id)
+    finally:
+        built.set()
+        drawn.set()
+    assert _finish(registry, export_id)["status"] == "completed"
+    # A pace read beside a build is not this machine's pace.
+    assert not (world.parent / ".web-exports" / "pace.json").exists()
+
+
+def test_other_work_and_plates_hold_an_export_up_without_a_world_s_name(monkeypatch):
+    from world import jobs
+    gate = MemoryGate()
+    monkeypatch.setattr(jobs, "MEMORY_GATE", gate)
+    assert web_exports.held_up() is None
+    gate.acquire("jobs", "x", "render_studio")
+    assert web_exports.held_up() == "Other work is running: map tiles are drawn slowly until it is done"
+
+
 def test_the_time_left_waits_for_a_pace_and_counts_what_is_left_to_draw(monkeypatch):
     clock = [100.0]
     monkeypatch.setattr(web_exports.time, "monotonic", lambda: clock[0])
     said = []
     watch = web_exports.Watch(lambda fraction, text, left: said.append((fraction, str(text), left())))
     watch.begin(100, 6, 60)
-    assert said == [(0.03, "Map tiles: 0 of 600", None)]
+    assert said == [(0.03, "Map tiles: 0 of 600", web_exports.NO_PACE)]
     for _place in range(40):  # already drawn: they go by at once
         clock[0] += .1
         watch.place(None, 4)
