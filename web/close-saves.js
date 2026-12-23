@@ -24,21 +24,27 @@
   // Escape in a form dialog asks before typed changes go; its Cancel button
   // says that it discards them. The browser sends no cancel event for an
   // Escape that follows a refused one, so the key itself is read as well.
-  function guard(dialog, dirty) {
+  // `closers` names close buttons that ask too, for a dialog with no Cancel.
+  async function discard(dirty) {
+    const ask = root.requestConfirmation;
+    return !ask || !dirty() || Boolean(await ask({ title: translate('Discard changes?'),
+      description: translate('Unsaved form edits'), confirmLabel: translate('Discard changes') }));
+  }
+  function guard(dialog, dirty, { closers = '', close = () => dialog.close() } = {}) {
     let asking = false;
     const hold = async event => {
-      const ask = root.requestConfirmation;
       // The question is drawn inside this dialog, and answers its own Escape.
-      if (asking || event.defaultPrevented || !ask || !dirty()) return;
+      if (asking || event.defaultPrevented || !root.requestConfirmation || !dirty()) return;
       event.preventDefault();
+      if (closers) event.stopImmediatePropagation();
       asking = true;
-      const leave = await ask({ title: translate('Discard changes?'), description: translate('Unsaved form edits'),
-        confirmLabel: translate('Discard changes') });
+      const leave = await discard(dirty);
       asking = false;
-      if (leave) dialog.close();
+      if (leave) close();
     };
     dialog.addEventListener('keydown', event => { if (event.key === 'Escape') void hold(event); });
-    dialog.addEventListener('cancel', event => { if (event.target === dialog) void hold(event); });
+    dialog.addEventListener('cancel', event => { if (event.target === dialog) void hold(event); }, true);
+    if (closers) dialog.addEventListener('click', event => { if (event.target.closest(closers)) void hold(event); }, true);
   }
 
   function entries() {
@@ -144,5 +150,5 @@
     return answer;
   }
 
-  root.CartoVoxClose = Object.freeze({ watch, guard, follow, drain, idle, entries, check, remaining, ask });
+  root.CartoVoxClose = Object.freeze({ watch, guard, discard, follow, drain, idle, entries, check, remaining, ask });
 })(globalThis);

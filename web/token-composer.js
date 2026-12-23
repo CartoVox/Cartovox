@@ -185,8 +185,13 @@
     if (el('tok-status-color')) el('tok-status-color').value = spec.status_color || '#4fd18b';
     if (el('tok-size-px')) el('tok-size-px').value = String(spec.size_px || 256);
     if (el('tok-delete')) el('tok-delete').hidden = !composer.selectedId;
+    composer.kept = JSON.stringify(currentSpec());
     updatePreview();
   }
+
+  /* The form no longer reads as the token it was filled from. */
+  const edited = () => Boolean(composer.kept) && JSON.stringify(currentSpec()) !== composer.kept;
+  const mayLeave = async () => !globalThis.CartoVoxClose || globalThis.CartoVoxClose.discard(edited);
 
   function renderSavedList() {
     const list = el('tok-saved-list');
@@ -214,7 +219,8 @@
       const cap = document.createElement('span');
       cap.textContent = row.name;
       btn.append(thumb, cap);
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
+        if (!await mayLeave()) return;
         applySpecToForm(row);
         renderSavedList();
       });
@@ -318,6 +324,10 @@
     const wid = activeWorldId();
     const ticket = openRequest;
     if (!wid || !composer.selectedId) return;
+    if (globalThis.requestConfirmation && !await globalThis.requestConfirmation({
+      title: t('Delete {name}? This cannot be undone.', { name: el('tok-name')?.value || t('New token') }),
+      confirmLabel: t('Delete') })) return;
+    if (ticket !== openRequest) return;
     setStatus(t('Removing token…'));
     try {
       const resp = await fetch(`/api/worlds/${encodeURIComponent(wid)}/tokens`, {
@@ -432,7 +442,9 @@
       });
     }
     el('tok-close')?.addEventListener('click', () => dlg.close());
-    el('tok-new')?.addEventListener('click', () => {
+    globalThis.CartoVoxClose?.guard(dlg, edited, { closers: '#tok-close' });
+    el('tok-new')?.addEventListener('click', async () => {
+      if (!await mayLeave()) return;
       applySpecToForm({ id: '', name: t('New token'), content: 'monogram', monogram: 'CV', ring: 'gold', size_px: 256 });
       renderSavedList();
     });
