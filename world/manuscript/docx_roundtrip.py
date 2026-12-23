@@ -24,7 +24,7 @@ import re
 import time
 import xml.etree.ElementTree as ET
 import zipfile
-from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Optional, Set, Tuple
 
 from . import books
 from .base import ManuscriptError, W_NS
@@ -60,6 +60,17 @@ def _safe_id(prefix: str, raw: Any, seq: int) -> str:
     slug = _SAFE_ID_RE.sub("_", str(raw or "")).strip("_")
     cand = f"{prefix}_{slug or seq}"
     return cand[:40]
+
+
+def _free_id(ident: str, used: Set[str]) -> str:
+    """``ident``, or the next one free: every returned file counts its
+    changes and comments from the start, so two readers' ids meet."""
+    free, number = ident, 1
+    while free in used:
+        number += 1
+        free = f"{ident[:35]}_{number}"
+    used.add(free)
+    return free
 
 
 def _slug(name: str) -> str:
@@ -407,7 +418,7 @@ def _mark(kind: str, ident: str, author: str, stamp: str) -> str:
 
 
 def _lay_over(markdown: str, row: BetaParagraph, back: _Returned, comments: Mapping[str, str],
-              marks: List[Tuple[int, int, str]], taken: List[Tuple[int, int]]) -> None:
+              marks: List[Tuple[int, int, str]], taken: List[Tuple[int, int]], ids: Set[str]) -> None:
     """The returned paragraph's changes as marks at places in the chapter:
     (place, order, text). ``taken`` are suggestions already pending there."""
     real = [spot for spot in row.at if spot is not None]
@@ -437,7 +448,7 @@ def _lay_over(markdown: str, row: BetaParagraph, back: _Returned, comments: Mapp
         elif kind == "ins":
             words = escape(text, words=True).replace("\n", " ")
             marks.append((clear(place(spot, True) if spot else place(0, False)), len(marks),
-                          f"{_mark('ins', ident, author, stamp)}{words}<!-- /atlas:ins -->"))
+                          f"{_mark('ins', _free_id(ident, ids), author, stamp)}{words}<!-- /atlas:ins -->"))
         elif kind == "keep":
             spot += len(text)
         else:
@@ -457,14 +468,15 @@ def _lay_over(markdown: str, row: BetaParagraph, back: _Returned, comments: Mapp
                     runs.append([first, value + 1])
             for number, (first, last) in enumerate(runs):
                 name = f"{ident[:36]}_{number + 1}" if number else ident
-                marks.append((first, len(marks), _mark("del", name, author, stamp)))
+                marks.append((first, len(marks), _mark("del", _free_id(name, ids), author, stamp)))
                 marks.append((last, len(marks), "<!-- /atlas:del -->"))
             spot += len(text)
 
 
 def parse_beta_docx(docx_bytes: bytes, *, chapter_title: str = "", markdown: str = "",
-                    default_author: str = "Beta reader") -> Dict[str, Any]:
-    """Lay a returned file's tracked changes and comments over the chapter's Markdown."""
+                    default_author: str = "Beta reader", notes: Iterable[Mapping[str, Any]] = ()) -> Dict[str, Any]:
+    """Lay a returned file's tracked changes and comments over the chapter's
+    Markdown. ``notes`` are the comments the chapter has already."""
     if not isinstance(docx_bytes, (bytes, bytearray)) or not docx_bytes:
         raise ManuscriptError("Choose a Word (.docx) file to import.")
     if len(docx_bytes) > MAX_DOCX_BYTES:
@@ -491,7 +503,11 @@ def parse_beta_docx(docx_bytes: bytes, *, chapter_title: str = "", markdown: str
             date = _clean_stamp(cm.attrib.get(f"{_W}date"))
             parts = [t.text or "" for t in cm.iter(f"{_W}t")]
             body = re.sub(r"\s+", " ", "".join(parts)).strip()
-            if body:
+            # The same file brought in again adds no second copy of a comment.
+            mine = _safe_id("beta_c", cid, 1)
+            again = any(str(note.get("id") or "").startswith(mine) and note.get("by") == author
+                        and str(note.get("text") or "").strip() == body for note in notes)
+            if body and not again:
                 comments_map[cid] = {"id": cid, "author": author, "date": date, "text": body}
 
     body = doc_root.find(f"{_W}body")
@@ -503,7 +519,9 @@ def parse_beta_docx(docx_bytes: bytes, *, chapter_title: str = "", markdown: str
     back = [_returned_paragraph(p, comments_map, default_author, used, counts) for p in body.iter(f"{_W}p")]
     # Comments with no reference in the text are kept too.
     order = used + [cid for cid in comments_map if cid not in used]
-    note_ids = {cid: _safe_id("beta_c", cid, index) for index, cid in enumerate(order, 1)}
+    ids = {str(note.get("id") or "") for note in notes}
+    ids.update(re.findall(r"<!-- atlas:(?:[a-z]+ )?[a-z]+ id=([A-Za-z0-9_-]+)", str(markdown or "")))
+    note_ids = {cid: _free_id(_safe_id("beta_c", cid, index), ids) for index, cid in enumerate(order, 1)}
     title_key = re.sub(r"\s+", " ", str(chapter_title or "")).strip().casefold()
     # The exported chapter title is not part of the chapter.
     if back and title_key and back[0].style.lower() in ("heading1", "title") and re.sub(
@@ -534,7 +552,7 @@ def parse_beta_docx(docx_bytes: bytes, *, chapter_title: str = "", markdown: str
                 # At the very start it stands on a line of its own above the first.
                 before, after = ("\n\n", "") if where else ("", "\n\n")
                 marks.append((where, len(marks), before + _mark(
-                    "ins", f"beta_ins_t{counts['ins']}", next((part[2] for part in row.parts if part[2]), default_author),
+                    "ins", _free_id(f"beta_ins_t{counts['ins']}", ids), next((part[2] for part in row.parts if part[2]), default_author),
                     stamp) + text + "<!-- /atlas:ins -->" + after))
 
     def end_of(index: int) -> int:
@@ -573,7 +591,7 @@ def parse_beta_docx(docx_bytes: bytes, *, chapter_title: str = "", markdown: str
                 row = _Returned([("del", sent[index].text, default_author, stamp, f"beta_del_t{counts['del']}")], "")
             else:
                 continue
-            _lay_over(markdown, sent[index], row, note_ids, marks, taken)
+            _lay_over(markdown, sent[index], row, note_ids, marks, taken, ids)
         paired = set(found.values())
         for at in range(b0, b1):
             if at not in paired:
@@ -602,7 +620,7 @@ def import_beta_docx(world_dir: str, book: Any, chapter: Any, docx_bytes: bytes,
     existing = books.read_chapter(world_dir, book, chapter)
     chapter_title = str(existing.get("title") or existing.get("file") or "")
     parsed = parse_beta_docx(docx_bytes, chapter_title=chapter_title, markdown=existing.get("markdown") or "",
-                             default_author=default_author)
+                             default_author=default_author, notes=existing.get("annotations") or [])
 
     saved = books.save_chapter(world_dir, book, chapter, parsed["markdown"])
     for cm in parsed["comments"]:

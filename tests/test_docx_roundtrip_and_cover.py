@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import os
+import re
 import zipfile
 import pytest
 
@@ -133,6 +134,32 @@ def _changed(raw: bytes, *swaps) -> bytes:
                 data = text.encode("utf-8")
             new.writestr(name, data)
     return out.getvalue()
+
+
+def test_a_second_readers_comments_do_not_replace_the_firsts(tmp_path):
+    """Word counts comments and changes from the start in every file, so the
+    second reader's comment 10 was saved over the first reader's."""
+    world_dir = str(tmp_path / "w")
+    bid = ms_books.create_book(world_dir, "Salt")["id"]
+    ch_file = ms_books.create_chapter(world_dir, bid, "Harbor Fog")["chapters"][-1]["file"]
+    ms_books.save_chapter(world_dir, bid, ch_file, "The old harbor slept beneath fog.\n\nLanterns swayed.")
+    first = _make_returned_docx("Harbor Fog")
+    second = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(first)) as old, zipfile.ZipFile(second, "w") as new:
+        for name in old.namelist():
+            new.writestr(name, old.read(name).replace(b"Mira", b"Jonas").replace(b"ancient", b"weary")
+                         .replace(b"Great opening image", b"Too slow"))
+    docx_roundtrip.import_beta_docx(world_dir, bid, ch_file, first)
+    docx_roundtrip.import_beta_docx(world_dir, bid, ch_file, second.getvalue())
+    chapter = ms_books.read_chapter(world_dir, bid, ch_file)
+    said = {note["by"]: note["text"] for note in chapter["annotations"]}
+    assert said["Mira"].startswith("Great opening") and said["Jonas"].startswith("Too slow")
+    ids = re.findall(r"<!-- atlas:\w+ id=(\S+)", chapter["markdown"])
+    assert len(ids) == len(set(ids)) and {note["id"] for note in chapter["annotations"]} <= set(ids)
+    # The same file again brings no second copy of its comment.
+    again = docx_roundtrip.import_beta_docx(world_dir, bid, ch_file, first)
+    assert again["comments"] == 0
+    assert len(ms_books.read_chapter(world_dir, bid, ch_file)["annotations"]) == 2
 
 
 def _run(text, kind="t"):
