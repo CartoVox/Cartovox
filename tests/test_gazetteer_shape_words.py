@@ -76,7 +76,6 @@ def test_a_disc_sky_does_not_name_a_hemisphere(tmp_path, monkeypatch):
 def test_a_flat_sky_does_not_name_a_hemisphere(tmp_path, monkeypatch):
     said = _sky_words(_world(tmp_path, flat=True), monkeypatch)
     assert "hemisphere" not in said
-    assert "sheet" in said or "middle" in said
 
 
 def _midnight_words(world):

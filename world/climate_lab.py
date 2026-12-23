@@ -31,6 +31,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from .hover_reading import world_shape
 from .ui_text import Figure, Joined, Text, messages
 from .climate_explain import (UPWIND_REACH_KM, _read_fields, _zonal_mean,
                               cached_model, explain_cell, residual_field,
@@ -160,19 +161,8 @@ def profiles(world_dir: str, latitude: float,
     }
 
 
-def _world_shape_words(world_dir: str) -> str:
-    """``disc``, ``flat`` or ``globe``: how this world's climate is laid."""
-    from .disc_worlds import disc_of
-    from .flat_closer import sheet_for
-    if disc_of(world_dir) is not None:
-        return "disc"
-    if sheet_for(world_dir) is not None:
-        return "flat"
-    return "globe"
-
-
 def _profile_note(world_dir: str) -> Text:
-    shape = _world_shape_words(world_dir)
+    shape = world_shape(world_dir)
     if shape == "disc":
         return Text("The ring at this distance from the hub is this place among "
                     "its peers; the elevation slice is the same band sorted by "
@@ -187,7 +177,7 @@ def _profile_note(world_dir: str) -> Text:
 
 
 def _lapse_method(world_dir: str) -> Text:
-    shape = _world_shape_words(world_dir)
+    shape = world_shape(world_dir)
     if shape == "disc":
         return Text("Fitted on within-row anomalies, so the change from hub to "
                     "rim across the band does not enter the slope.")
@@ -199,7 +189,7 @@ def _lapse_method(world_dir: str) -> Text:
 
 
 def _residual_summary(world_dir: str, count: int, sigma: Any) -> Text:
-    shape = _world_shape_words(world_dir)
+    shape = world_shape(world_dir)
     if shape == "disc":
         return Text("{count} cells sit more than {sigma} standard deviations "
                     "from what distance from the hub, terrain and fetch predict.",

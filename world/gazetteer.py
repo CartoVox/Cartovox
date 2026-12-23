@@ -7779,7 +7779,7 @@ def _sky_overview_dossier(world: _World) -> Dict[str, Any]:
     elif world.sheet is not None:
         sky_caveat = Text("The constellations are the author's where they drew them, else the "
                           "observatory's; seasons are where the sun stands opposite a figure at "
-                          "midnight, in the sheet's words.")
+                          "midnight.")
     else:
         sky_caveat = Text("The constellations are the author's where they drew them, else the "
                           "observatory's; seasons are where the sun stands opposite a figure at "
