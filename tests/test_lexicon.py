@@ -814,3 +814,36 @@ def test_a_tongue_of_the_authors_own_joins_a_built_world(world):
 
     for refused in (described, {"name": "", "notes": "Welsh"}, {"name": "Vesh", "notes": "a harsh tongue"}):
         assert send({"tongue": refused}).status == 400, refused
+
+
+def test_a_name_built_in_another_tongue_is_kept_in_it(world):
+    """A continent named anew in a second tongue went on being said as its
+    old name, in its old tongue, and stood in the dictionary under roots it
+    does not hold."""
+    from world.lore_override import reapply_to_world
+    from world.manifest import read_json
+    from world.naming import choose_name
+
+    path = _copy(world, "second-tongue")
+    lexicon.define_tongue(str(path), {"name": "Ashkarin", "notes": "Arabic"})
+    row = next(row for row in lexicon.name_records(str(path)) if row["bucket"] == "continents")
+
+    def now(name, **said):
+        choose_name(str(path), row["id"], name, **said)
+        from world.lore_override import get_lore_overrides, save_lore_overrides
+        overrides = get_lore_overrides(str(path))
+        overrides.setdefault("renames", {}).setdefault("continents", {})[row["key"]] = name
+        save_lore_overrides(str(path), overrides)
+        reapply_to_world(str(path))
+        registry = read_json(str(path / "name_registry.json"), {})
+        return next(entry for entry in registry["records"] if entry["id"] == row["id"])
+
+    record = now("Bahrabad", meaning="sea + settlement", language="tongue:ashkarin")
+    assert (record["language"], record["pronunciation"]) == ("tongue:ashkarin", None)
+    view = lexicon.lexicon_view(str(path))
+    assert not [root["key"] for family in view["families"] for root in family["roots"]
+                if any(use["id"] == row["id"] for use in root["uses"])]
+    # Typed by hand afterwards, it is the place's own tongue again.
+    assert now("Saltmere")["language"] == row["lang"]
+    # So it is under its generated name, which is said again.
+    assert now(row["generated"])["pronunciation"]

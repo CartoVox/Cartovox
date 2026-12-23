@@ -631,7 +631,9 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
             for row in roots.values():
                 row["uses"] = []
             for record in records:
-                if record["lang"] != family:
+                # A name the author changed is not built on the roots of the
+                # name it had.
+                if record["lang"] != family or record["renamed"]:
                     continue
                 seen = set()
                 for root in record["roots"]:
