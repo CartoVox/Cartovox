@@ -169,6 +169,9 @@ const state = {
   pheromoneCtx: null,
   pheromoneImg: null,
   loadSeq: 0,
+  selectSeq: 0,
+  switching: false,
+  runPlace: null,
   spanTimer: null,
   view: {
     zoom: 1.0,
@@ -365,6 +368,8 @@ function resetEmpireRunJournal() {
   state.runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   state.chronicleCache = [];
   state.historySeriesCache = [];
+  // Its own name too: saved under the last run's, it replaced that run's pages.
+  $("commit-title-input").value = "";
 }
 
 function getEligiblePriorLandmarks() {
@@ -424,6 +429,7 @@ async function loadWorldCalendarAndVaults(worldId) {
     const res = await fetch(`/api/worlds/${encodeURIComponent(worldId)}/calendars`);
     if (res.ok) {
       const data = await res.json();
+      if (state.worldId !== worldId) return;
       const cals = Array.isArray(data.calendars) ? data.calendars : [];
       state.calendars = cals;
       if (calSel) {
@@ -447,6 +453,7 @@ async function loadWorldCalendarAndVaults(worldId) {
 
   try {
     const lore = await fetchJson(`/api/worlds/${encodeURIComponent(worldId)}/empire-lore`);
+    if (state.worldId !== worldId) return;
     state.vaultMeta = lore || { vaults: [], existing_pins: 0, max_pins: 200, regional_maps: {}, calendar_eras: [] };
     const eras = Array.isArray(lore?.calendar_eras) ? lore.calendar_eras : [];
     if (eras.length > 0) {
@@ -613,32 +620,71 @@ async function init() {
   requestDraw();
 }
 
+function worldName(id = state.worldId) {
+  const row = (state.worlds || []).find(w => (w.id || w.world_id || w.slug) === id);
+  return row?.name || id;
+}
+
+/* The world and place the run on the map belongs to: a world that cannot be
+   read leaves the author there, so the run is never saved into the other. */
+function runPlace() {
+  const { worldId, regionId, overview, regions, center } = state;
+  return { worldId, regionId, overview, regions, center };
+}
+
 async function selectWorld(worldId, overrideCenter = null, regionParam = "") {
+  const turn = ++state.selectSeq;
+  state.loadSeq += 1; // a cut-out of the world before is dropped
+  setSwitching(true);
+  try {
+    await readWorld(turn, worldId, overrideCenter, regionParam);
+  } catch (error) {
+    if (turn !== state.selectSeq) return;
+    if (state.runPlace) {
+      Object.assign(state, state.runPlace);
+      $("world-select").value = state.worldId;
+      fillRegions();
+      drawMinimap();
+      for (const button of document.querySelectorAll('#btn-seed-cradles, [data-tool="capital"]')) button.disabled = false;
+      loadWorldCalendarAndVaults(state.worldId);
+    }
+    setStatus(uiText("Could not load the worlds: {message}", { message: error.message }));
+  } finally {
+    if (turn === state.selectSeq) setSwitching(false);
+  }
+}
+
+async function readWorld(turn, worldId, overrideCenter, regionParam) {
   state.worldId = worldId;
   state.regionId = regionParam;
-  setStatus(uiText("Loading the overview of {world}…", { world: worldId }));
+  setStatus(uiText("Loading the overview of {world}…", { world: worldName(worldId) }));
   const regQ = regionParam ? `?region=${encodeURIComponent(regionParam)}` : "";
   const ov = await fetchJson(`/api/worlds/${encodeURIComponent(worldId)}/empire-overview${regQ}`);
+  if (turn !== state.selectSeq) return;
   state.overview = ov;
   state.regions = ov.regions || [];
   state.regionId = ov.active_region != null ? String(ov.active_region) : "world";
+  fillRegions();
 
+  state.center = overrideCenter || ov.default_center || { lat: 45, lon: 10, rx: 0.5, ry: 0.5 };
+  drawMinimap();
+  await loadWorldCalendarAndVaults(worldId);
+  if (turn !== state.selectSeq) return;
+  await cutRegion(state.center.lat, state.center.lon, state.center.rx, state.center.ry);
+}
+
+function fillRegions() {
   const rRow = $("region-row");
   const rSel = $("region-select");
   if (state.regions.length > 0) {
     rRow.style.display = "flex";
     rSel.innerHTML = `<option value="world">${escapeHtml(uiText("World map (global)"))}</option>` +
-      state.regions.map((r) => `<option value="${r.number}">${r.name} (${r.width}×${r.height})</option>`).join("");
+      state.regions.map((r) => `<option value="${r.number}">${escapeHtml(r.name)} (${r.width}×${r.height})</option>`).join("");
     rSel.value = state.regionId;
   } else {
     rRow.style.display = "none";
     rSel.innerHTML = "";
   }
-
-  state.center = overrideCenter || ov.default_center || { lat: 45, lon: 10, rx: 0.5, ry: 0.5 };
-  drawMinimap();
-  await loadWorldCalendarAndVaults(worldId);
-  await loadRegion(state.center.lat, state.center.lon, state.center.rx, state.center.ry);
 }
 
 function drawMinimap() {
@@ -1076,6 +1122,17 @@ function mapStyleLabel(style) {
 }
 
 async function loadRegion(lat, lon, rx = null, ry = null) {
+  try {
+    await cutRegion(lat, lon, rx, ry);
+  } catch (error) {
+    // The run on the map stays where it was cut out.
+    if (state.runPlace?.worldId === state.worldId) state.center = state.runPlace.center;
+    drawMinimap();
+    setStatus(uiText("Could not load the worlds: {message}", { message: error.message }));
+  }
+}
+
+async function cutRegion(lat, lon, rx = null, ry = null) {
   const seq = ++state.loadSeq;
   // Until init is posted, clicks would go to the previous region or no worker at all.
   const starters = document.querySelectorAll('#btn-seed-cradles, [data-tool="capital"]');
@@ -1107,6 +1164,7 @@ async function loadRegion(lat, lon, rx = null, ry = null) {
 
   resizeCanvas();
   state.sim = new EmpireSlimeSim(payload);
+  state.runPlace = runPlace();
   state.sim.setBoundShape(state.boundShape);
   state.sim.setTechMode($("tech-select")?.value || "auto");
   state.rivers = Array.isArray(payload.rivers) ? payload.rivers : [];
@@ -3832,11 +3890,16 @@ function commitRiverSnap(snap, movedItems) {
   return true;
 }
 
+function setSwitching(on) {
+  state.switching = on;
+  $("btn-commit-lore").disabled = on || !state.hasRun;
+}
+
 function syncRun(active) {
   if (state.hasRun === active) return;
   state.hasRun = active;
   document.body.classList.toggle("has-run", active);
-  $("btn-commit-lore").disabled = !active;
+  $("btn-commit-lore").disabled = !active || state.switching;
   document.querySelector(active ? '[data-tool="inspect"]' : '[data-tool="capital"]').click();
 }
 
@@ -5093,10 +5156,14 @@ async function openCommitLoreModal() {
   }
 
   const regionObj = state.regions.find((r) => String(r.number) === String(state.regionId));
-  const regLabel = regionObj ? regionObj.name : (state.overview?.world?.name || state.worldId || uiText("Region"));
+  const regLabel = regionObj ? regionObj.name : (worldName() || uiText("Region"));
   const titleEl = $("commit-title-input");
   if (titleEl && !titleEl.value.trim()) {
-    titleEl.value = uiText("Empires of {region} ({from} to {to})", { region: regLabel, from: formatWorldYear(0), to: formatWorldYear(state.sim.year) });
+    const title = uiText("Empires of {region} ({from} to {to})", { region: regLabel, from: formatWorldYear(0), to: formatWorldYear(state.sim.year) });
+    const taken = new Set((state.vaultMeta?.vaults || []).map(v => v.run_title));
+    let number = 1;
+    while (taken.has(number > 1 ? `${title} ${number}` : title)) number += 1;
+    titleEl.value = number > 1 ? `${title} ${number}` : title;
   }
   refreshCommitModalCounts();
   modal.style.display = "flex";
@@ -5115,7 +5182,7 @@ async function executeCommitToWorld() {
   if (!sim || !state.worldId) return;
   const msgEl = $("commit-result-msg");
   const btn = $("btn-commit-confirm");
-  const runTitle = String($("commit-title-input")?.value || "").trim() || uiText("Empires of {region}", { region: state.worldId });
+  const runTitle = String($("commit-title-input")?.value || "").trim() || uiText("Empires of {region}", { region: worldName() });
   const scopeRadio = document.querySelector('input[name="commit-ev-scope"]:checked')?.value || "filtered";
   const eventsRaw = scopeRadio === "pinned"
     ? (sim.chronicle || []).filter((ev) => state.pinnedEventKeys.has(eventPinKey(ev)))

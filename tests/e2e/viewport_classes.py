@@ -390,6 +390,7 @@ LAYOUT = frozenset({
 })
 
 LOGIC = frozenset({
+    "test_empire_runs_stay_theirs_flow.py",
     "test_work_stays_with_its_world_flow.py",
     "test_city_generate_undo_flow.py",
     "test_real_earth_names_flow.py",
