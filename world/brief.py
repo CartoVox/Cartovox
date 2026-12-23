@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .config import PlanetConfig, apply_dict_overrides
 from .presets import PRESETS, get_preset_config
+from . import season_words
 from .names import FAMILY_ORDER, LEGACY_FAMILY_ORDER
 from .ui_text import Figure, Joined, Text, message as ui_message
 
@@ -663,6 +664,8 @@ THESIS_CUES = (
     (r"\b(gentle seasons?|even seasons?|little seasonal|"
      r"mild seasons?|(?:endless|eternal) spring|mild winters?)\b",
      "climate.seasonality", "gentle", Text("gentle seasons")),
+    # The same five in German, French, Spanish, Portuguese and Polish.
+    *season_words.CUES,
     # --- geology ----------------------------------------------------------
     (r"\b(volcan\w*|young mountains|violent geology|earthquakes?|lava|"
      r"calderas?|eruptions?|fresh crust|raw ranges?|still rising|"
@@ -2104,11 +2107,19 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         # "Few deserts" asks for the opposite of "deserts". A negating word
         # just before the phrase flips the cue where an opposite exists, and
         # the evidence quotes the whole request so the author sees why.
-        negated = _negated(lowered, match)
+        abroad = _pattern in season_words.PATTERNS
+        if abroad and season_words.titled(lowered, match.start()):
+            # A queen of eternal winter, not a year of it.
+            continue
+        negated = season_words.refused(lowered, match) if abroad else _negated(lowered, match)
         if negated and (field, value) in THESIS_INVERSE:
             value, label = THESIS_INVERSE[(field, value)]
             evidence = negated
-        elif value in ("no_summer", "no_winter") \
+        elif negated and abroad:
+            refused_silhouettes.append(Text(
+                "“{said}” refuses a year without seasons, so the seasons stay as they are.", said=negated))
+            continue
+        elif not abroad and value in ("no_summer", "no_winter") \
                 and _DENIES_HELD_SEASON.search(lowered[max(0, match.start() - 60):match.start()]):
             denied = _DENIES_HELD_SEASON.search(lowered[max(0, match.start() - 60):match.start()])
             refused_silhouettes.append(Text(
@@ -3854,6 +3865,7 @@ PHRASE_EXAMPLES = {
                          "three kingdoms", "4 rival nations"),
     r"\bancient\s+": ("ancient observatories", "ancient temples", "ancient ruins",
                       "ancient stone towers", "ancient city walls"),
+    **season_words.EXAMPLES,
 }
 
 
