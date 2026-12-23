@@ -62,7 +62,7 @@
     const english = record?.[field] ?? '';
     return globalThis.AtlasInterfaceLanguage?.say(record?.i18n?.[field], english) ?? english;
   }
-  function localRegenerationReview(card, boundary, draftId) {
+  function localRegenerationReview(card, boundary, draftId, report) {
     if(!boundary)return;
     const details=document.createElement('details');details.className='local-regeneration-review';
     const execution=boundary.execution||{},reasons=execution.blockers||[];
@@ -74,7 +74,8 @@
       : uiText('Local rebuild boundary · full-world rebuild required');
     details.append(summary);
     const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
-    paragraph(details,bounds?uiText(bounds.crosses_antimeridian?'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}° across the date line.':'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}°.',{area:deviceNumber(Math.round(footprint.area_km2||0)),cells:deviceNumber((footprint.cells||0)),south:decimalText(unsignedZero(bounds.south.toFixed(1))),north:decimalText(unsignedZero(bounds.north.toFixed(1))),west:decimalText(unsignedZero(bounds.west.toFixed(1))),east:decimalText(unsignedZero(bounds.east.toFixed(1)))}):uiText('The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.'));
+    const shapedWorld=Boolean(report?.continuity?.sheet || report?.continuity?.disc);
+    paragraph(details,bounds?(shapedWorld?uiText('Authored footprint: {area} km² across {cells} saved cells.',{area:deviceNumber(Math.round(footprint.area_km2||0)),cells:deviceNumber((footprint.cells||0))}):uiText(bounds.crosses_antimeridian?'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}° across the date line.':'Authored footprint: {area} km² across {cells} saved cells. Latitude {south}° to {north}°; longitude {west}° to {east}°.',{area:deviceNumber(Math.round(footprint.area_km2||0)),cells:deviceNumber((footprint.cells||0)),south:decimalText(unsignedZero(bounds.south.toFixed(1))),north:decimalText(unsignedZero(bounds.north.toFixed(1))),west:decimalText(unsignedZero(bounds.west.toFixed(1))),east:decimalText(unsignedZero(bounds.east.toFixed(1)))})):uiText('The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.'));
     paragraph(details,said(boundary.dependency_boundary,'statement'));
     // How Apply carries the batch, from the local rebuild's own decision.
     if(execution.current_mode!=='resume_at_stage')paragraph(details,said(execution,'statement'));
@@ -208,7 +209,9 @@
     section.append(label,select);
     const status=document.createElement('p'); status.setAttribute('role','status'); section.append(status);
     const sheet = report.continuity?.sheet;
-    const figure=document.createElement('figure'); const img=document.createElement('img'); const caption=document.createElement('figcaption'); caption.textContent=sheet ? uiText('Sheet') : uiText('North at top · Longitude −180° to +180° · Click a place to read it'); figure.append(img,caption); section.append(figure);
+    const disc = report.continuity?.disc || globalThis.AtlasContinentMaps?.instance?.disc?.() || null;
+    const onDisc = Boolean(!sheet && disc && Number(disc.globe_radius_km) > 0);
+    const figure=document.createElement('figure'); const img=document.createElement('img'); const caption=document.createElement('figcaption'); caption.textContent=sheet ? uiText('Sheet') : onDisc ? uiText('The disc') : uiText('North at top · Longitude −180° to +180° · Click a place to read it'); figure.append(img,caption); section.append(figure);
     const legend=document.createElement('ul'); legend.className='rebuild-change-legend'; section.append(legend);
     const note=document.createElement('p'); section.append(note);
     const download=document.createElement('a'); download.className='btn btn-ghost btn-sm'; download.textContent=uiText('Download change map PNG'); section.append(download);
@@ -217,8 +220,28 @@
     const probe=document.createElement('form'); probe.className='rebuild-cell-probe';
     const place=(text,min,max)=>{const field=document.createElement('label'); field.textContent=text; const input=document.createElement('input'); input.type='number'; input.step='0.1'; input.min=String(min); input.max=String(max); input.required=true; field.append(input); probe.append(field); return input;};
     const extentY = sheet ? sheet.height_km / 2 : 90, extentX = sheet ? sheet.width_km / 2 : 180;
-    const latInput=place(sheet ? uiText('North') + ' (km)' : uiText('Latitude'),-extentY,extentY);
-    const lonInput=place(sheet ? uiText('East') + ' (km)' : uiText('Longitude'),-extentX,extentX);
+    const latInput=place(onDisc ? uiText('Distance from the hub in km') : sheet ? uiText('North') + ' (km)' : uiText('Latitude'), onDisc ? 0 : -extentY, onDisc ? Number(disc.rim_km) || extentY : extentY);
+    const lonInput=place(onDisc ? uiText('Bearing (0–359°)') : sheet ? uiText('East') + ' (km)' : uiText('Longitude'), onDisc ? 0 : -extentX, onDisc ? 359 : extentX);
+    const discReading=(lat,lon)=>{
+      const plane=globalThis.AtlasContinentMaps?.discPlane;
+      if(plane?.reading) return plane.reading(disc, lat, lon);
+      const back=disc.face==='back';
+      const arc=back?90+lat:90-lat;
+      const rho=2*Number(disc.globe_radius_km)*Math.sin(arc*Math.PI/360);
+      const turn=lon*Math.PI/180;
+      const x=back?-rho*Math.sin(turn):rho*Math.sin(turn);
+      const y=back?-rho*Math.cos(turn):-rho*Math.cos(turn);
+      return {distance_km:Math.hypot(x,y), bearing_deg:(Math.atan2(x,y)*180/Math.PI+360)%360};
+    };
+    const discLatLon=(distance,bearing)=>{
+      const plane=globalThis.AtlasContinentMaps?.discPlane;
+      const turn=Number(bearing)*Math.PI/180, far=Math.max(0, Number(distance));
+      const x=far*Math.sin(turn), y=far*Math.cos(turn);
+      if(plane?.inverse) return plane.inverse(disc, x, y);
+      const back=disc.face==='back', rho=Math.hypot(x,y);
+      const arc=2*Math.asin(Math.min(1, rho/(2*Number(disc.globe_radius_km))));
+      return {lat:back?arc*180/Math.PI-90:90-arc*180/Math.PI, lon:Math.atan2(back?-x:x, back?y:-y)*180/Math.PI};
+    };
     const read=document.createElement('button'); read.type='submit'; read.className='btn btn-ghost btn-sm'; read.textContent=uiText('Read this cell'); probe.append(read);
     const readout=document.createElement('div'); readout.className='rebuild-cell-readout'; readout.setAttribute('role','status'); readout.setAttribute('aria-live','polite');
     section.append(probe,readout);
@@ -230,7 +253,10 @@
         const cell=await api(world,{action:'cell',id:draftId,row,col});
         if(!current(world,ticket)) return;
         const head=document.createElement('p');
-        head.textContent=(sheet ? [cell.x_km,cell.y_km].map(n=>deviceNumber(n)+' km').join(', ') : uiText('Cell {col}, {row} · {lat}° {ns}, {lon}° {ew}',{col:cell.col,row:cell.row,lat:decimalText(Math.abs(cell.lat).toFixed(1)),ns:cell.lat>=0?'N':'S',lon:decimalText(Math.abs(cell.lon).toFixed(1)),ew:cell.lon>=0?'E':'W'}))
+        const shaped=globalThis.AtlasMapGeometry?.shapedPointText?.({lat:cell.lat,lon:cell.lon})
+          || (onDisc ? (globalThis.AtlasContinentMaps?.discPlane?.where?.(disc, cell.lat, cell.lon)
+            || uiText('{distance} km from the hub, bearing {bearing}°',{distance:deviceNumber(Math.round(discReading(cell.lat, cell.lon).distance_km)),bearing:Math.round(discReading(cell.lat, cell.lon).bearing_deg)%360})) : null);
+        head.textContent=(sheet ? [cell.x_km,cell.y_km].map(n=>deviceNumber(n)+' km').join(', ') : shaped ? uiText('Cell {col}, {row} · {place}',{col:cell.col,row:cell.row,place:shaped}) : uiText('Cell {col}, {row} · {lat}° {ns}, {lon}° {ew}',{col:cell.col,row:cell.row,lat:decimalText(Math.abs(cell.lat).toFixed(1)),ns:cell.lat>=0?'N':'S',lon:decimalText(Math.abs(cell.lon).toFixed(1)),ew:cell.lon>=0?'E':'W'}))
           +(cell.inside_protection===true?uiText(' · inside protected ground'):cell.inside_protection===false?uiText(' · outside protected ground'):'')
           +` · ${cell.changed.length?uiText('changed: {fields}',{fields:cell.changed.join(', ')}):uiText('nothing measured changed here')}`;
         const table=document.createElement('table'); table.className='rebuild-cell-table';
@@ -251,8 +277,9 @@
     probe.addEventListener('submit',event=>{
       event.preventDefault();
       const map=maps.find(item=>item.key===select.value) || maps[0];
-      const lat=Number(latInput.value), lon=Number(lonInput.value);
+      let lat=Number(latInput.value), lon=Number(lonInput.value);
       if(!Number.isFinite(lat)||!Number.isFinite(lon)) return;
+      if(onDisc){const point=discLatLon(lat, lon); lat=point.lat; lon=point.lon;}
       const row=Math.min(map.source_height-1,Math.max(0,Math.floor((extentY-lat)/(2*extentY)*map.source_height)));
       const col=Math.min(map.source_width-1,Math.max(0,Math.floor((lon+extentX)/(2*extentX)*map.source_width)));
       readCell(row,col);
@@ -261,7 +288,9 @@
       const box=img.getBoundingClientRect(); if(!box.width||!box.height) return;
       const fx=(event.clientX-box.left)/box.width, fy=(event.clientY-box.top)/box.height;
       if(fx<0||fx>1||fy<0||fy>1) return;
-      latInput.value=unsignedZero((extentY*(1-2*fy)).toFixed(1)); lonInput.value=unsignedZero((extentX*(2*fx-1)).toFixed(1));
+      const lat=extentY*(1-2*fy), lon=extentX*(2*fx-1);
+      if(onDisc){const at=discReading(lat, lon); latInput.value=unsignedZero(at.distance_km.toFixed(1)); lonInput.value=unsignedZero((Math.round(at.bearing_deg)%360).toFixed(1));}
+      else {latInput.value=unsignedZero(lat.toFixed(1)); lonInput.value=unsignedZero(lon.toFixed(1));}
       probe.requestSubmit();
     });
     img.classList.add('is-pickable');
@@ -299,7 +328,7 @@
       if (row.error) paragraph(card, row.error);
       if (row.stale) paragraph(card, uiText('The source changed since this draft began. It cannot be accepted; build a fresh draft to compare the current world.'));
       if (['queued','building','saving'].includes(row.status)) paragraph(card, row.step || uiText('Building the isolated draft…'));
-      localRegenerationReview(card,row.local_regeneration,row.id);
+      localRegenerationReview(card,row.local_regeneration,row.id,row.report);
       if (row.report) {
         const repair = row.report.warning_repair;
         if (repair) {

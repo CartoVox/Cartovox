@@ -32,6 +32,33 @@
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\|[a-z][a-z0-9-]*$/, '').replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    function openDisc() {
+      return globalThis.AtlasMapGeometry?.openDisc?.() || null;
+    }
+    function flatSheet() {
+      return globalThis.AtlasMapGeometry?.flatSheet?.() || null;
+    }
+    function discKm(point) {
+      const at = globalThis.AtlasMapGeometry?.discPointKm?.(point);
+      return at ? { distance: at.distance_km, bearing: Math.round(at.bearing_deg) % 360 } : null;
+    }
+    function discLatLon(distance, bearing) {
+      return globalThis.AtlasMapGeometry?.discLatLon?.(distance, bearing) || null;
+    }
+    function shownHomeland(realm) {
+      if (!Number.isFinite(realm.lat) || !Number.isFinite(realm.lon)) return { first: '', second: '' };
+      const disc = openDisc();
+      if (disc) {
+        const at = discKm(realm);
+        return at ? { first: String(Math.round(at.distance)), second: String(at.bearing) } : { first: '', second: '' };
+      }
+      const sheet = flatSheet();
+      if (sheet) {
+        const at = globalThis.AtlasMapGeometry?.sheetPointKm?.({ lat: realm.lat, lon: realm.lon }, sheet);
+        return at ? { first: String(Math.round(at.x)), second: String(Math.round(at.y)) } : { first: '', second: '' };
+      }
+      return { first: realm.lat ?? '', second: realm.lon ?? '' };
+    }
     const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say?.(sidecar, english) ?? english;
     const VERDICT_WORDS = {
       satisfied: () => t('satisfied|verdict'),
@@ -362,7 +389,11 @@
             realm => (realm.name || '').trim()).length;
           count.textContent = named ? (named === 1 ? t('1 realm') : t('{count} realms', { count: named })) : t('none yet');
         }
-        host.innerHTML = roster.realms.map((realm, index) => `
+        const disc = openDisc();
+        const sheet = disc ? null : flatSheet();
+        host.innerHTML = roster.realms.map((realm, index) => {
+          const shown = shownHomeland(realm);
+          return `
           <div class="nation-realm" data-realm-index="${index}">
             ${context.isEarlier?.(realm.key) ? '<p class="nation-earlier-tag" data-i18n="Named in an earlier session">Named in an earlier session</p>' : ''}
             <div class="nation-realm-row">
@@ -392,10 +423,10 @@
               </label>
               <small data-i18n="CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.">CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.</small>
               <details class="nation-coordinates"><summary data-i18n="Exact coordinates (optional)">Exact coordinates (optional)</summary>
-                <label data-i18n="Latitude — north or south">Latitude — north or south <input data-realm-field="lat" type="number" step="0.001" min="-90" max="90" aria-label="Homeland latitude" value="${realm.lat ?? ''}" data-i18n-attrs="aria-label"></label>
-                <small data-i18n="0 is the equator; positive numbers go north, negative numbers go south.">0 is the equator; positive numbers go north, negative numbers go south.</small>
-                <label data-i18n="Longitude — east or west">Longitude — east or west <input data-realm-field="lon" type="number" step="0.001" min="-180" max="180" aria-label="Homeland longitude" value="${realm.lon ?? ''}" data-i18n-attrs="aria-label"></label>
-                <small data-i18n="0 is the map’s centre; positive numbers go east, negative numbers go west.">0 is the map’s centre; positive numbers go east, negative numbers go west.</small>
+                <label data-i18n="${disc ? 'Distance from the hub in km' : sheet ? 'East (km)' : 'Latitude — north or south'}">${escapeHtml(t(disc ? 'Distance from the hub in km' : sheet ? 'East (km)' : 'Latitude — north or south'))} <input data-realm-field="lat" type="number" step="0.001" min="${disc ? 0 : sheet ? -sheet.width_km / 2 : -90}" max="${disc ? Number(disc.rim_km) || 90 : sheet ? sheet.width_km / 2 : 90}" aria-label="${escapeHtml(t(disc ? 'Distance from the hub in km' : sheet ? 'East (km)' : 'Homeland latitude'))}" value="${shown.first}" data-i18n-attrs="aria-label"></label>
+                <small data-i18n="${disc ? '0 is the hub; the rim is as far as a homeland can sit.' : sheet ? '0 is the middle; positive numbers go east, negative numbers go west.' : '0 is the equator; positive numbers go north, negative numbers go south.'}">${escapeHtml(t(disc ? '0 is the hub; the rim is as far as a homeland can sit.' : sheet ? '0 is the middle; positive numbers go east, negative numbers go west.' : '0 is the equator; positive numbers go north, negative numbers go south.'))}</small>
+                <label data-i18n="${disc ? 'Bearing (0–359°)' : sheet ? 'North (km)' : 'Longitude — east or west'}">${escapeHtml(t(disc ? 'Bearing (0–359°)' : sheet ? 'North (km)' : 'Longitude — east or west'))} <input data-realm-field="lon" type="number" step="0.001" min="${disc ? 0 : sheet ? -sheet.height_km / 2 : -180}" max="${disc ? 359 : sheet ? sheet.height_km / 2 : 180}" aria-label="${escapeHtml(t(disc ? 'Bearing (0–359°)' : sheet ? 'North (km)' : 'Homeland longitude'))}" value="${shown.second}" data-i18n-attrs="aria-label"></label>
+                <small data-i18n="${disc ? '0 is toward the top of the map; bearings run clockwise.' : sheet ? '0 is the middle; positive numbers go north, negative numbers go south.' : '0 is the map’s centre; positive numbers go east, negative numbers go west.'}">${escapeHtml(t(disc ? '0 is toward the top of the map; bearings run clockwise.' : sheet ? '0 is the middle; positive numbers go north, negative numbers go south.' : '0 is the map’s centre; positive numbers go east, negative numbers go west.'))}</small>
                 <label data-i18n="Distance from pin (kilometres)">Distance from pin (kilometres) <input data-realm-field="radius_km" type="number" step="0.001" min="120" max="3000" aria-label="Homeland radius in kilometres" value="${realm.radius_km ?? 600}" data-i18n-attrs="aria-label"></label>
               </details>
             </div>
@@ -418,7 +449,8 @@
             </div>
             ${powersEditor(realm, index)}
             ${governmentEditor(realm)}
-          </div>`).join('') || '<p class="side-note" data-i18n="No realms yet.">No realms yet.</p>';
+          </div>`;
+        }).join('') || '<p class="side-note" data-i18n="No realms yet.">No realms yet.</p>';
         roster.realms.forEach(realm => previewGovernment(realm));
       }
 
@@ -510,9 +542,25 @@
           target.closest?.('[data-realm-index]')?.dataset.realmIndex);
         if (!Number.isInteger(index) || !roster.realms[index]) return false;
         const value = target.value;
-        roster.realms[index][field] = NUMERIC_FIELDS.has(field)
-          ? (value === '' ? undefined : Number(value))
-          : value;
+        if ((field === 'lat' || field === 'lon') && (openDisc() || flatSheet())) {
+          const row = target.closest?.('[data-realm-index]');
+          const first = row?.querySelector?.('[data-realm-field="lat"]')?.value ?? '';
+          const second = row?.querySelector?.('[data-realm-field="lon"]')?.value ?? '';
+          if (first === '' || second === '') {
+            roster.realms[index].lat = undefined;
+            roster.realms[index].lon = undefined;
+          } else {
+            const a = Number(first), b = Number(second);
+            const point = openDisc() ? discLatLon(a, b)
+              : (globalThis.AtlasMapGeometry?.sheetLatLon?.(a, b, flatSheet()) || null);
+            roster.realms[index].lat = point && Number.isFinite(a) && Number.isFinite(b) ? point.lat : undefined;
+            roster.realms[index].lon = point && Number.isFinite(a) && Number.isFinite(b) ? point.lon : undefined;
+          }
+        } else {
+          roster.realms[index][field] = NUMERIC_FIELDS.has(field)
+            ? (value === '' ? undefined : Number(value))
+            : value;
+        }
         touch(roster.realms[index], FIELD_KEYS[field] || field);
         edited(roster.realms[index]);
         if (field === 'language_family') touch(roster.realms[index], 'language_family_mode');

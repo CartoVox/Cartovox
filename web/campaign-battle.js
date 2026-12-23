@@ -37,6 +37,25 @@
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  function openDisc() {
+    return globalThis.AtlasMapGeometry?.openDisc?.() || null;
+  }
+  function flatSheet() {
+    return globalThis.AtlasMapGeometry?.flatSheet?.() || null;
+  }
+  function discKm(lat, lon) {
+    const at = globalThis.AtlasMapGeometry?.discPointKm?.({ lat: Number(lat), lon: Number(lon) });
+    return at ? { distance: at.distance_km, bearing: Math.round(at.bearing_deg) % 360 } : null;
+  }
+  function discLatLon(distance, bearing) {
+    return globalThis.AtlasMapGeometry?.discLatLon?.(distance, bearing) || null;
+  }
+  function sheetKm(lat, lon) {
+    return globalThis.AtlasMapGeometry?.sheetPointKm?.({ lat: Number(lat), lon: Number(lon) }, flatSheet()) || null;
+  }
+  function sheetLatLon(east, north) {
+    return globalThis.AtlasMapGeometry?.sheetLatLon?.(east, north, flatSheet()) || null;
+  }
   // A unit's name inside a sentence ("foot 1,560"): its own message, since
   // only English writes it by lowering the label's first letter.
   const UNIT_WORDS = {infantry: 'foot', archers: 'archers', cavalry: 'horse', siege: 'siege crews',
@@ -208,6 +227,83 @@
       </section>`;
     }
 
+    function syncPlaceFields() {
+      const disc = openDisc(), sheet = disc ? null : flatSheet();
+      const lat = node('campaign-battle-lat'), lon = node('campaign-battle-lon');
+      const latLabel = lat?.closest?.('label')?.querySelector?.('span');
+      const lonLabel = lon?.closest?.('label')?.querySelector?.('span');
+      const setLabel = (span, key) => {
+        if (!span) return;
+        span.dataset.i18n = key;
+        span.textContent = t(key);
+      };
+      if (disc) {
+        setLabel(latLabel, 'Distance from the hub in km');
+        setLabel(lonLabel, 'Bearing (0–359°)');
+        if (lat) { lat.min = '0'; lat.max = String(Number(disc.rim_km) || 90); }
+        if (lon) { lon.min = '0'; lon.max = '359'; }
+      } else if (sheet) {
+        setLabel(latLabel, 'East (km)');
+        setLabel(lonLabel, 'North (km)');
+        if (lat) { lat.min = String(-sheet.width_km / 2); lat.max = String(sheet.width_km / 2); }
+        if (lon) { lon.min = String(-sheet.height_km / 2); lon.max = String(sheet.height_km / 2); }
+      } else {
+        setLabel(latLabel, 'Latitude');
+        setLabel(lonLabel, 'Longitude');
+        if (lat) { lat.min = '-90'; lat.max = '90'; }
+        if (lon) { lon.min = '-180'; lon.max = '180'; }
+      }
+    }
+
+    function writePlaceInputs(place) {
+      if (!place) return;
+      const disc = openDisc(), sheet = disc ? null : flatSheet();
+      if (disc) {
+        const at = discKm(place.lat, place.lon);
+        if (at) {
+          node('campaign-battle-lat').value = String(Math.round(at.distance));
+          node('campaign-battle-lon').value = String(at.bearing);
+          return;
+        }
+      } else if (sheet) {
+        const at = sheetKm(place.lat, place.lon);
+        if (at) {
+          node('campaign-battle-lat').value = String(Math.round(at.x));
+          node('campaign-battle-lon').value = String(Math.round(at.y));
+          return;
+        }
+      }
+      node('campaign-battle-lat').value = String(place.lat);
+      node('campaign-battle-lon').value = String(place.lon);
+    }
+
+    function readPlaceInputs() {
+      const first = Number(node('campaign-battle-lat').value), second = Number(node('campaign-battle-lon').value);
+      if (node('campaign-battle-lat').value === '' || node('campaign-battle-lon').value === '') return null;
+      const disc = openDisc(), sheet = disc ? null : flatSheet();
+      if (disc) {
+        if (!Number.isFinite(first) || !Number.isFinite(second) || first < 0 || first > (Number(disc.rim_km) || 0) + 1e-6
+            || second < 0 || second > 359) {
+          status(t('Enter a distance from the hub and a bearing.'), true);
+          return null;
+        }
+        return discLatLon(first, second);
+      }
+      if (sheet) {
+        if (!Number.isFinite(first) || !Number.isFinite(second)
+            || Math.abs(first) > sheet.width_km / 2 + 1e-6 || Math.abs(second) > sheet.height_km / 2 + 1e-6) {
+          status(t('Enter kilometres east and north of the middle.'), true);
+          return null;
+        }
+        return sheetLatLon(first, second);
+      }
+      if (!Number.isFinite(first) || !Number.isFinite(second) || Math.abs(first) > 90) {
+        status(t('Latitude runs from -90 to 90.'), true);
+        return null;
+      }
+      return { lat: first, lon: second };
+    }
+
     function renderSetup() {
       if (!mounted || !isOpen() || playerMode()) return;
       node('campaign-battle-sides').innerHTML = setup.sides.map(sideMarkup).join('');
@@ -220,10 +316,8 @@
       node('campaign-battle-fortification').value = setup.options.fortification;
       node('campaign-battle-weather').value = setup.options.weather;
       node('campaign-battle-day').value = String((setup.day || 0) + 1);
-      if (setup.place) {
-        node('campaign-battle-lat').value = String(setup.place.lat);
-        node('campaign-battle-lon').value = String(setup.place.lon);
-      }
+      syncPlaceFields();
+      if (setup.place) writePlaceInputs(setup.place);
       const tokens = active()?.tokens || [];
       node('campaign-battle-token').innerHTML = `<option value="">${tokens.length ? t('Fight where a token stands') : t('No tokens on the map')}</option>`
         // A default name ("The party", "Token 2") in the reader's language (web/campaign-table.js).
@@ -245,7 +339,14 @@
     function renderReading() {
       const line = node('campaign-battle-place');
       if (!line) return;
-      if (!setup.place) { line.textContent = t('Pick the place on the campaign map, choose a token, or type its latitude and longitude.'); return; }
+      if (!setup.place) {
+        line.textContent = openDisc()
+          ? t('Pick the place on the campaign map, choose a token, or type its distance from the hub and bearing.')
+          : flatSheet()
+            ? t('Pick the place on the campaign map, choose a token, or type kilometres east and north of the middle.')
+            : t('Pick the place on the campaign map, choose a token, or type its latitude and longitude.');
+        return;
+      }
       if (!reading) { line.textContent = t('Reading the ground…'); return; }
       const place = reading.place;
       const sea = place.at_sea ? ` ${t('Sea state: {state}. Only fleets fight here.', {state: seaWord(reading.weather?.sea_state || 'moderate')})}` : '';
@@ -295,8 +396,7 @@
       const place = {lat: Number(Number(lat).toFixed(4)), lon: Number(Number(lon).toFixed(4))};
       if (setup.place && reading && place.lat === setup.place.lat && place.lon === setup.place.lon) return Promise.resolve();
       setup.place = place;
-      node('campaign-battle-lat').value = String(setup.place.lat);
-      node('campaign-battle-lon').value = String(setup.place.lon);
+      writePlaceInputs(setup.place);
       return readPlace();
     }
 
@@ -525,10 +625,9 @@
       });
       for (const id of ['campaign-battle-lat', 'campaign-battle-lon']) {
         node(id).addEventListener('change', () => {
-          const lat = Number(node('campaign-battle-lat').value), lon = Number(node('campaign-battle-lon').value);
-          if (node('campaign-battle-lat').value === '' || node('campaign-battle-lon').value === '') return;
-          if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90) { status(t('Latitude runs from -90 to 90.'), true); return; }
-          setPlace(lat, lon);
+          const place = readPlaceInputs();
+          if (!place) return;
+          setPlace(place.lat, place.lon);
         });
       }
       node('campaign-battle-day').addEventListener('change', event => {

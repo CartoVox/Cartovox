@@ -138,7 +138,9 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Panels, Find places and Saved views read whole at the largest text size, and the buttons beside a saved measurement are easier to hit.
 - The world brief understands more everyday descriptions, and the first steps use plainer words.
 - A renamed place shows its new name straight away, and Trash tells you how to bring things back.
-- On discs and flat worlds, climate, weather, map readings, measuring and Go to coordinates speak of the hub, the rim or the middle instead of latitude, poles and the equator.
+- On discs and flat worlds, climate, weather, map readings, measuring, notes, battles, homelands and Go to coordinates speak of the hub, the rim or the middle instead of latitude, poles and the equator, and places can be typed that way.
+- An area on a flat world shows and takes its true width and height in kilometres.
+- Two exports side by side no longer stop each other.
 - A world made from its own heightmap keeps its lakes (heightmaps exported from this version on; not yet discs).
 - Deltas, harbours and sea lanes name the sea they really touch.
 - A two-sided disc's engine pack holds both faces, front and back, on one height scale.

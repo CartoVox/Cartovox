@@ -24,6 +24,34 @@
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) =>
         Object.hasOwn(values, name) ? String(values[name]) : match);
+    function openDisc() {
+      return globalThis.AtlasMapGeometry?.openDisc?.() || null;
+    }
+    function flatSheet() {
+      return globalThis.AtlasMapGeometry?.flatSheet?.() || null;
+    }
+    function shapedPlace(lat, lon) {
+      return globalThis.AtlasMapGeometry?.shapedPointText?.({ lat: Number(lat), lon: Number(lon) }) || null;
+    }
+    function discKm(lat, lon) {
+      const at = globalThis.AtlasMapGeometry?.discPointKm?.({ lat: Number(lat), lon: Number(lon) });
+      return at ? { distance: at.distance_km, bearing: Math.round(at.bearing_deg) % 360 } : null;
+    }
+    function discLatLon(distance, bearing) {
+      return globalThis.AtlasMapGeometry?.discLatLon?.(distance, bearing) || null;
+    }
+    function sheetKm(lat, lon) {
+      return globalThis.AtlasMapGeometry?.sheetPointKm?.({ lat: Number(lat), lon: Number(lon) }, flatSheet()) || null;
+    }
+    function sheetLatLon(east, north) {
+      return globalThis.AtlasMapGeometry?.sheetLatLon?.(east, north, flatSheet()) || null;
+    }
+    /* A rectangle's sides on a flat sheet: 180 degrees of latitude are its
+       whole height, 360 of longitude its whole width. */
+    function sheetSides(region, sheet) {
+      return { height: Math.round(Number(region.lat_span_deg) / 180 * sheet.height_km),
+        width: Math.round(Number(region.lon_span_deg) / 360 * sheet.width_km) };
+    }
     /* A sentence the reading wrote, in the reader's language: the message
        its record carries beside the English (world/ui_text.py sidecars),
        else that English. The reading itself stays as sent, because its
@@ -694,12 +722,18 @@
           return '<p class="side-note" data-keep-note data-i18n="Edit this outline in the world’s area tools.">Edit this outline in the world’s area tools.</p>';
         }
         const id = escapeHtml(region.id);
-        const where = t('{lat}° latitude, {lon}° longitude', { lat: region.lat, lon: region.lon });
+        const disc = openDisc(), sheet = disc ? null : flatSheet();
+        const where = shapedPlace(region.lat, region.lon)
+          || t('{lat}° latitude, {lon}° longitude', { lat: region.lat, lon: region.lon });
         const size = circle ? t('{radius} km radius', { radius: region.radius_km })
+          : sheet ? t('{height} km by {width} km', sheetSides(region, sheet))
           : t('{height}° by {width}°', { height: region.lat_span_deg, width: region.lon_span_deg });
-        const number = (field, label, min, max, step) => `<label><span data-i18n="${label}">${
+        const shown = disc ? discKm(region.lat, region.lon) : sheet ? sheetKm(region.lat, region.lon) : null;
+        const latValue = disc && shown ? Math.round(shown.distance) : sheet && shown ? Math.round(shown.x) : region.lat;
+        const lonValue = disc && shown ? shown.bearing : sheet && shown ? Math.round(shown.y) : region.lon;
+        const number = (field, label, min, max, step, value = region[field]) => `<label><span data-i18n="${label}">${
           escapeHtml(t(label))}</span><input type="number" data-place-field="${field}" value="${
-          escapeHtml(String(region[field]))}" min="${min}" max="${max}" step="${globalThis.AtlasFormatting?.decimalStep(region[field], min) ?? step}"></label>`;
+          escapeHtml(String(value))}" min="${min}" max="${max}" step="${globalThis.AtlasFormatting?.decimalStep(value, min) ?? step}"></label>`;
         return `<div class="thesis-place-locate">
           <button type="button" class="btn btn-ghost btn-sm" data-place-pick="${id}"
             aria-pressed="${placePicking === region.id}" data-i18n="Pick on map">Pick on map</button>
@@ -707,9 +741,14 @@
         </div>
         <details class="thesis-place-exact" ${exactOpen ? 'open' : ''}><summary data-i18n="Exact position">Exact position</summary>
           <div class="thesis-place-fields">
-            ${number('lat', 'Latitude (°)', -90, 90, 0.1)}
-            ${number('lon', 'Longitude (°)', -180, 180, 0.1)}
+            ${disc ? number('lat', 'Distance from the hub in km', 0, Number(disc.rim_km) || 90, 0.1, latValue)
+              : sheet ? number('lat', 'East (km)', -sheet.width_km / 2, sheet.width_km / 2, 0.1, latValue)
+              : number('lat', 'Latitude (°)', -90, 90, 0.1)}
+            ${disc ? number('lon', 'Bearing (0–359°)', 0, 359, 0.1, lonValue)
+              : sheet ? number('lon', 'North (km)', -sheet.height_km / 2, sheet.height_km / 2, 0.1, lonValue)
+              : number('lon', 'Longitude (°)', -180, 180, 0.1)}
             ${circle ? number('radius_km', 'Radius (km)', 10, 2500, 10)
+              : sheet ? `${number('lat_span_deg', 'Area height (km)', 1, sheet.height_km / 2, 1, sheetSides(region, sheet).height)}${number('lon_span_deg', 'Width (km)', 1, sheet.width_km / 2, 1, sheetSides(region, sheet).width)}`
               : `${number('lat_span_deg', 'Height (°)', 0.1, 90, 0.1)}${number('lon_span_deg', 'Width (°)', 0.1, 180, 0.1)}`}
           </div>
         </details>`;
@@ -797,6 +836,10 @@
         const rows = placeRows();
         const leftovers = lastReading?.places?.leftovers || [];
         const expanded = rows.length || leftovers.length || host.querySelector?.('.thesis-places')?.open;
+        const disc = openDisc(), sheet = disc ? null : flatSheet();
+        const northLabel = disc ? t('Hub') : sheet ? t('North') : '90°N';
+        const southLabel = disc ? t('Rim') : sheet ? `${t('South')} · ${t('West')}` : '90°S · 180°W';
+        const eastLabel = disc ? t('Rim') : sheet ? t('East') : '180°E';
         host.hidden = false;
         const markers = rows.map(({region, applied}, index) => {
           const x = (Number(region.lon) + 180) / 360 * 720;
@@ -817,7 +860,7 @@
           <p class="side-note" data-i18n="Name an area or locate a realm homeland, then describe “forests 500 km north of Ember” or “hills between Ember and Frost”. Review and Apply the proposed coordinates. Moving an anchor later leaves applied areas where you placed them.">Name an area or locate a realm homeland, then describe “forests 500 km north of Ember” or “hills between Ember and Frost”. Review and Apply the proposed coordinates. Moving an anchor later leaves applied areas where you placed them.</p>
           ${rows.length ? `<svg class="thesis-place-map" data-place-map viewBox="0 0 720 360" role="img" aria-label="Proposed and applied feature positions on the world coordinate map" data-i18n-attrs="aria-label">
             <path d="M0 180H720 M360 0V360 M180 0V360 M540 0V360 M0 90H720 M0 270H720" fill="none" stroke="currentColor" opacity=".15"/>
-            <text x="6" y="20" font-size="16" fill="currentColor">90°N</text><text x="6" y="350" font-size="16" fill="currentColor">90°S · 180°W</text><text x="628" y="350" font-size="16" fill="currentColor">180°E</text>${markers}</svg>
+            <text x="6" y="20" font-size="16" fill="currentColor">${escapeHtml(northLabel)}</text><text x="6" y="350" font-size="16" fill="currentColor">${escapeHtml(southLabel)}</text><text x="628" y="350" font-size="16" fill="currentColor">${escapeHtml(eastLabel)}</text>${markers}</svg>
             <p class="side-note" role="status" data-place-map-note>${escapeHtml(placeMapNote())}</p>` : ''}
           ${rows.map(({region, applied, evidence, reading}, index) => `<div class="thesis-place-row" data-place-id="${escapeHtml(region.id)}">
             <strong>${index + 1}. ${escapeHtml(region.name || region.text || t('Drawn area'))}</strong>
@@ -879,12 +922,28 @@
         else if (field === 'enabled') region.enabled = Boolean(event.target.checked);
         else {
           const value = Number(event.target.value);
-          const bounds = {lat:[-90,90],lon:[-180,180],radius_km:[10,2500],lat_span_deg:[.1,90],lon_span_deg:[.1,180],...groundBounds}[field];
-          if (event.target.value.trim() === '' || !Number.isFinite(value)) { renderPlaces();return; }
-          region[field] = Math.max(bounds[0], Math.min(bounds[1],value)) / (['terrain_strength','terrain_hardness'].includes(field)?100:1);
+          const disc = openDisc(), sheet = disc ? null : flatSheet();
+          if ((field === 'lat' || field === 'lon') && (disc || sheet)) {
+            const host = event.target.closest?.('[data-place-id]');
+            const first = Number(host?.querySelector?.('[data-place-field="lat"]')?.value);
+            const second = Number(host?.querySelector?.('[data-place-field="lon"]')?.value);
+            if (!Number.isFinite(first) || !Number.isFinite(second)) { renderPlaces(); return; }
+            const point = disc ? discLatLon(first, second) : sheetLatLon(first, second);
+            if (!point) { renderPlaces(); return; }
+            region.lat = point.lat; region.lon = point.lon;
+          } else if (sheet && (field === 'lat_span_deg' || field === 'lon_span_deg')) {
+            if (event.target.value.trim() === '' || !Number.isFinite(value)) { renderPlaces(); return; }
+            region[field] = field === 'lat_span_deg'
+              ? Math.max(0.1, Math.min(90, value / sheet.height_km * 180))
+              : Math.max(0.1, Math.min(180, value / sheet.width_km * 360));
+          } else {
+            const bounds = {lat:[-90,90],lon:[-180,180],radius_km:[10,2500],lat_span_deg:[.1,90],lon_span_deg:[.1,180],...groundBounds}[field];
+            if (event.target.value.trim() === '' || !Number.isFinite(value)) { renderPlaces();return; }
+            region[field] = Math.max(bounds[0], Math.min(bounds[1],value)) / (['terrain_strength','terrain_hardness'].includes(field)?100:1);
+          }
         }
         storePlace(region, row.applied);
-        if (!['text','name','enabled'].includes(field)) event.target.value = String(region[field] * (['terrain_strength','terrain_hardness'].includes(field) ? 100 : 1));
+        if (!['text','name','enabled'].includes(field) && !(openDisc() || flatSheet()) ) event.target.value = String(region[field] * (['terrain_strength','terrain_hardness'].includes(field) ? 100 : 1));
         scheduleReading();
       }
 
