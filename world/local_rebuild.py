@@ -208,6 +208,46 @@ def on_first_climate(clim, first: Optional[Mapping[str, Any]]):
     return out
 
 
+def carried_first_climate(first: Optional[Mapping[str, Any]], before, after):
+    """``first`` (:func:`first_climate`) with the edit's change of air laid on it.
+
+    A full rebuild solves its first climate on the edited ground, so the
+    lakes of its first outlet pass read the rain behind a new ridge. Here the
+    climate is solved again once, in the edit's window, on the final climate
+    (``before``, the saved one; ``after``, with the edit): the rain the first
+    climate had is taken by the same factor, and its temperature and winds by
+    the same step, wherever the window changed them. Every other value is the
+    saved one to the byte. None when the world kept none.
+    """
+    if not first or after is before:
+        return first
+    from .local_climate import RATIO_LIMITS
+
+    def carry(name, kept, old, new):
+        kept = np.asarray(kept)
+        old, new = np.asarray(old, dtype=np.float64), np.asarray(new, dtype=np.float64)
+        changed = old != new
+        if not changed.any():
+            return kept
+        out = np.array(kept, dtype=np.float64)
+        if name.startswith("precip"):
+            # No factor gives rain to a season that had none.
+            wet = changed & (old > 0.0)
+            out[wet] *= np.clip(new[wet] / old[wet], *RATIO_LIMITS)
+            out[changed & ~wet] += new[changed & ~wet]
+        else:
+            out[changed] += new[changed] - old[changed]
+        return out.astype(kept.dtype)
+
+    out = {name: carry(name, value, getattr(before, name), getattr(after, name))
+           for name, value in first.items() if name != "seasons"}
+    out["seasons"] = {
+        name: {key: carry(key, value, before.seasons[name][key], after.seasons[name][key])
+               for key, value in season.items()}
+        for name, season in first["seasons"].items()}
+    return out
+
+
 def held_ground(world_dir: str, published: Mapping[str, Any],
                 footprint: np.ndarray, moved: np.ndarray) -> Dict[str, Any]:
     """What the ground's readings hold from the saved world, outside the edit.
@@ -1347,6 +1387,45 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             old_land=None if np.array_equal(early_land, land) else land, ahead=saved_air,
             room=int(np.size(land)) * ROUTING_BYTES_PER_CELL)
         early_elev = None
+    first_airs, ahead_sources = [], []
+
+    def saved_sources_ahead():
+        # The build waits here for the edit's air. The saved world's runoff
+        # sources and the wander its channels take, which read nothing of the
+        # edit, are drawn meanwhile for the last solve (world/local_sources.py).
+        from .channel_wander import keep_fields
+        from .local_sources import SavedSources
+        air = saved.clim
+        water = Hydrology(
+            grid, cfg, old_elev, saved.land, air.precip_annual, air.temp_annual, climate=air,
+            glaciation=saved.glacial, tectonics=saved.tec, sealed=sealed)
+        if SavedSources.refuses(water):
+            return
+        if prior is not None:
+            water.local_descent = (old_elev, prior[0])
+        ahead_sources.append(SavedSources(water))
+        keep_fields(grid, int(getattr(cfg, "seed", 0)))
+
+    def first_air():
+        # The saved climate and the first one the outlets and the mouths are
+        # read on, both with the edit's own rain (:func:`carried_first_climate`).
+        # On the saved rain a lake in the lee of a new ridge kept the outflow
+        # it had without the ridge, several times what the full rebuild gives
+        # it, and cut its outlet down until it was dry.
+        if not first_airs:
+            first = getattr(hyd_saved, "first_climate", None)
+            air = saved.clim
+            if early_air is not None:
+                if not early_air.done():
+                    saved_sources_ahead()
+                try:
+                    air = early_air.result()[0]
+                except ValueError as exc:
+                    raise LocalUnavailable(str(exc)) from exc
+            first = carried_first_climate(first, saved.clim, air)
+            first_airs[:] = [on_first_climate(air, first), first]
+        return first_airs
+
     protected = np.zeros(land.shape, dtype=bool)
     if wear_protection is not None:
         protected |= wear_protection.mask
@@ -1444,7 +1523,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     if changed.any():
         # The first pass, on the first climate a full rebuild has
         # (:func:`first_climate`), read on the land the repair read.
-        first_clim = on_first_climate(saved.clim, getattr(hyd_saved, "first_climate", None))
+        first_clim = first_air()[0]
         settled_last = []
         # The lakes these passes read are the edited basins' own: they are
         # settled on a crop of the world round them (world/local_crop.py),
@@ -1552,7 +1631,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
 
     first_clim_saved = on_first_climate(saved.clim, getattr(hyd_saved, "first_climate", None))
 
-    def mouths_routing(height, ground_land=None, readings=None):
+    def mouths_routing(height, ground_land=None, climate=None, readings=None):
         # Read for its mouths and channels only (override.py routes the
         # same way): its rivers are not drawn. On the first climate, as a
         # full rebuild reads the mouths its deltas and drowned valleys are
@@ -1560,7 +1639,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # carried another load, a fan taken out was not built again, and the
         # sea drowned the valley the full rebuild's fan holds.
         water = hydrology(height, read_land if ground_land is None else ground_land,
-                          first_clim_saved, [], readings=readings)
+                          first_air()[0] if climate is None else climate, [],
+                          readings=readings)
         water.draw_courses = False
         return water.run(erosion_passes=0)
 
@@ -1574,7 +1654,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         if not references and not reference_job:
             reference_job.append(_beside(
                 mouths_routing, saved_cut_ground.astype(np.float64), saved_read_land,
-                readings=fresh_readings(),
+                first_clim_saved, readings=fresh_readings(),
                 room=int(np.size(saved_read_land)) * ROUTING_BYTES_PER_CELL))
 
     def reference_routing():
@@ -1586,7 +1666,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                 references.append(reference_job.pop().result())
             else:
                 references.append(mouths_routing(saved_cut_ground.astype(np.float64),
-                                                 saved_read_land))
+                                                 saved_read_land, first_clim_saved))
         return references[0]
 
     stage(0.55, Text("routing the rivers to the deltas at their mouths"))
@@ -1659,7 +1739,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             # of its own basins, routed on the crop. The coastal deposits
             # read the sand of every river along the coast.
             from .surface_water_boundary import OceanBoundaryError
-            water = crop_hydrology(repaired, read_land, first_clim_saved, [])
+            water = crop_hydrology(repaired, read_land, first_air()[0], [])
             water.draw_courses = False
             try:
                 arms = crop.routed(water.settle_water(), region)
@@ -1843,6 +1923,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # 2. The climate, solved again in a window around the edit.
     clim = saved.clim
     record: Dict[str, Any] = {"climate": None}
+    first_record = first_air()[1]
     if masks["climate"].any():
         step("climate: the air around the edit, solved again inside the saved world",
              phase="climate")
@@ -1890,6 +1971,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     def final_water(height):
         water = hydrology(height, land, clim, built_deltas)
         water.source_memo = final_sources
+        water.saved_sources = ahead_sources[0] if ahead_sources else None
         if saved_drainage is not None:
             water.local_drainage_routing = saved_drainage
         return water
@@ -1960,7 +2042,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         del hyd.local_descent
     # Reuse belongs to the outlet passes, not the published hydrology or
     # its checkpoint. Release it before the remaining ground stages peak.
-    del hyd.source_memo, final_sources
+    del hyd.source_memo, final_sources, hyd.saved_sources
+    ahead_sources.clear()
     del hyd.local_soil_readings, hyd.local_lake_readings
     del hyd.local_annual_routing, hyd.local_seasonal_routing, hyd.local_drainage_routing
     soil_readings.clear()
@@ -1995,7 +2078,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                 setattr(hyd, name, np.where(dried, 0, values).astype(values.dtype))
     if getattr(hyd_saved, "first_climate", None) is not None:
         # The climate the next local rebuild's first outlet pass settles on.
-        hyd.first_climate = hyd_saved.first_climate
+        hyd.first_climate = first_record
     if record_wear is not None:
         # The ground the next local rebuild wears its edit from.
         hyd.erosion_before_m = (unworn + worn_delta).astype(np.float32)

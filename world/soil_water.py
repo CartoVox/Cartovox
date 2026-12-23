@@ -73,6 +73,7 @@ docs/scientific-evidence/land-evaporation-2026-10-16).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Dict, Tuple
 
@@ -330,7 +331,7 @@ def season_insolation(grid, cfg, climate, declination, land):
     lon = np.broadcast_to(grid.lon2d, land.shape)[land]
     out = []
     for record, decl in zip(records, declination):
-        flux = record.get("stellar_flux_wm2") if isinstance(record, dict) else None
+        flux = record.get("stellar_flux_wm2") if isinstance(record, Mapping) else None
         if flux is None:
             if mean_flux is None:
                 mean_flux = annual_mean_stellar_flux(fixed_orbital_state(
@@ -344,7 +345,7 @@ def season_insolation(grid, cfg, climate, declination, land):
             # Under rings, the shadow the climate read (world/planetary_system.py).
             shadow = getattr(climate, "ring_shadow", None)
             if shadow is not None:
-                phase = record.get("orbital_phase", 0.0) if isinstance(record, dict) else 0.0
+                phase = record.get("orbital_phase", 0.0) if isinstance(record, Mapping) else 0.0
                 factor = shadow.factor(np.deg2rad(float(decl)), float(phase))
                 sunlight = sunlight * np.broadcast_to(factor, land.shape)[land]
             out.append(sunlight)
