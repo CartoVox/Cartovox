@@ -434,6 +434,30 @@
           state.activeWorldId && view && view.layout === 'world-map');
       }
 
+      /* A globe's Measure follows a great circle. A flat sheet measures
+         straight km; a disc measures on its own plane. */
+      function measureShape() {
+        const sheet = globalThis.AtlasFlatSheet;
+        if (sheet && Number(sheet.width_km) > 0 && Number(sheet.height_km) > 0) return 'flat';
+        const disc = state.activeWorldData?.region_world?.disc;
+        if (disc && Number(disc.globe_radius_km) > 0) return 'disc';
+        return 'globe';
+      }
+
+      function measureButtonTitle() {
+        const shape = measureShape();
+        if (shape === 'flat') return t('Measure straight distances');
+        if (shape === 'disc') return t('Measure distances on the disc');
+        return t('Measure great-circle distances');
+      }
+
+      function emptyRouteLabel() {
+        const shape = measureShape();
+        if (shape === 'flat') return t('Measured straight route');
+        if (shape === 'disc') return t('Measured route on the disc');
+        return t('Measured great-circle route');
+      }
+
       function activePlanetRadiusKm() {
         const world = state.activeWorldData || {};
         const candidates = [
@@ -688,7 +712,7 @@
             ? `Measured shape, ${formatMapArea(areaKm2)} inside ${fixed.length} points`
             : fixed.length > 1 && total != null
               ? `Measured route, ${formatMapDistance(total)} across ${fixed.length} points`
-              : 'Measured great-circle route') + others);
+              : emptyRouteLabel()) + others);
       }
 
       /* Laid out at its size on screen, so the line and its labels are
@@ -900,6 +924,7 @@
             'aria-pressed', String(enabled));
           elements.btnMapMeasure.textContent = enabled
             ? t('Measuring…') : t('Measure');
+          elements.btnMapMeasure.setAttribute?.('title', measureButtonTitle());
         }
         elements.mapMeasurePanel?.classList?.toggle('hidden', !enabled);
         elements.measureMapOverlay?.classList?.toggle(
