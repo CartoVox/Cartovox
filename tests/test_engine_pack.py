@@ -158,7 +158,9 @@ def test_a_discs_pack_and_its_dialog_name_the_disc():
     from pathlib import Path
     from source_helpers import code_between
     pack = ep.build(_ground(scope="disc"), "godot", 1024)
-    assert "Exported by CartoVox from a disc world's map." in pack["files"]["README.md"].decode()
+    text = pack["files"]["README.md"].decode()
+    assert "Exported by CartoVox from a disc world's map." in text
+    assert "Past the disc's rim the heightmap is at its lowest" in text
     root = Path(__file__).resolve().parents[1]
     dialog = (root / "web" / "engine-pack.js").read_text(encoding="utf-8")
     assert "target.disc ? t('This disc’s ground, for Unity, Unreal Engine or Godot.')" in dialog

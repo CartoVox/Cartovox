@@ -486,6 +486,8 @@ def readme(facts: Mapping[str, Any]) -> str:
         f"({facts['occupied_px']['x0']:g}, {facts['occupied_px']['y0']:g}) to "
         f"({facts['occupied_px']['x1']:g}, {facts['occupied_px']['y1']:g}); "
         "any border beyond it is the lowest ground.",
+        *(["Past the disc's rim the heightmap is at its lowest and the water mask is white."]
+          if facts["scope"] == "disc" else []),
         "",
         "## Files",
         "",
@@ -862,8 +864,7 @@ def region_ground(world_dir: str, rid: str, level: str) -> Ground:
         rivers = _rivers_inside(rivers, ~past)
         places = [place for place in places if _held(~past, place["row"], place["col"])]
         notes.append(f"The disc is {float(disc['diameter_km']):,.6g} km across, its hub in the "
-                     "middle of the map. Past the rim there is no ground: the heightmap is at its "
-                     "lowest there and the water mask is white.")
+                     "middle of the map. Past the rim there is no ground.")
     if simulated_m is not None and cell_m < simulated_m * 0.999:
         notes.append(
             f"{'Disc' if disc else 'Region'} detail finer than the simulated step is drawn, "
