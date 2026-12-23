@@ -1587,8 +1587,15 @@
     status('The session recap is downloaded.');
   });
   node('tabletop-recap-clear').addEventListener('click', () => {
-    if (!window.confirm(t('Start a new recap? What this one holds so far is forgotten; download it first to keep it.'))) return;
-    change({action: 'events-clear'}, t('A new recap begins.'));
+    const dialog = node('tabletop-confirm');
+    node('tabletop-confirm-heading').textContent = t('Start a new recap');
+    node('tabletop-confirm-description').textContent = t('Start a new recap? What this one holds so far is forgotten; download it first to keep it.');
+    dialog.querySelector('[value="accept"]').textContent = t('Start a new recap');
+    dialog.returnValue = 'cancel';
+    dialog.addEventListener('close', () => {
+      if (dialog.returnValue === 'accept') change({action: 'events-clear'}, t('A new recap begins.'));
+    }, {once: true});
+    dialog.showModal();
   });
   /* The players' picture as a PNG handout: exactly what the player window
      shows (the map under their fog, their tokens and the placed areas),
