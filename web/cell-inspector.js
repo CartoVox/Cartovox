@@ -78,18 +78,9 @@
           });
         }
         if (shape === 'flat') {
-          const sheet = globalThis.AtlasFlatSheet;
-          const east = (lo + 180) / 360 * Number(sheet.width_km) - Number(sheet.width_km) / 2;
-          const north = la / 90 * (Number(sheet.height_km) / 2);
-          const values = { east: Math.round(Math.abs(east)), north: Math.round(Math.abs(north)) };
-          if (east >= 0) {
-            return north >= 0
-              ? t('{east} km east and {north} km north of the middle', values)
-              : t('{east} km east and {north} km south of the middle', values);
-          }
-          return north >= 0
-            ? t('{east} km west and {north} km north of the middle', values)
-            : t('{east} km west and {north} km south of the middle', values);
+          return globalThis.AtlasMapGeometry?.sheetMiddleText?.({ lat: la, lon: lo })
+            || `${decimalText(Math.abs(la).toFixed(2))}°${la >= 0 ? 'N' : 'S'}, `
+            + `${decimalText(Math.abs(lo).toFixed(2))}°${lo >= 0 ? 'E' : 'W'}`;
         }
         return `${decimalText(Math.abs(la).toFixed(2))}°${la >= 0 ? 'N' : 'S'}, `
           + `${decimalText(Math.abs(lo).toFixed(2))}°${lo >= 0 ? 'E' : 'W'}`;

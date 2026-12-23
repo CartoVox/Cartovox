@@ -863,22 +863,7 @@
       const lat = Number(match[1]);
       const lon = Number(match[2]);
       if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
-      const point = { lat, lon };
-      const onDisc = globalThis.AtlasMapGeometry?.discPointText?.(point);
-      const sheet = globalThis.AtlasFlatSheet;
-      let shaped = onDisc || null;
-      if (!shaped && sheet && Number(sheet.width_km) > 0 && Number(sheet.height_km) > 0) {
-        const east = (lon + 180) / 360 * Number(sheet.width_km) - Number(sheet.width_km) / 2;
-        const north = lat / 90 * (Number(sheet.height_km) / 2);
-        const values = { east: Math.round(Math.abs(east)), north: Math.round(Math.abs(north)) };
-        shaped = east >= 0
-          ? (north >= 0
-            ? uiText('{east} km east and {north} km north of the middle', values)
-            : uiText('{east} km east and {north} km south of the middle', values))
-          : (north >= 0
-            ? uiText('{east} km west and {north} km north of the middle', values)
-            : uiText('{east} km west and {north} km south of the middle', values));
-      }
+      const shaped = globalThis.AtlasMapGeometry?.shapedPointText?.({ lat, lon }) || null;
       return {
         id: 'goto:coordinates', group: 'Go to',
         label: shaped

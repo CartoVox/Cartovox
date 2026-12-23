@@ -18,6 +18,7 @@ def _html(place, extra=""):
     script = f'''
       const {{create}}=require({json.dumps(str(ROOT / "web/place-finder.js"))});
       const model=require({json.dumps(str(ROOT / "web/place-finder-model.js"))});
+      globalThis.AtlasMapGeometry=require({json.dumps(str(ROOT / "web/map-geometry.js"))});
       const nodes=new Map();
       const node=id=>{{
         if(!nodes.has(id)) nodes.set(id,{{id,disabled:false,hidden:false,value:'',innerHTML:'',textContent:'',open:false,dataset:{{}},

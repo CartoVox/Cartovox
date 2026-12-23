@@ -131,22 +131,9 @@
         return globalThis.AtlasInterfaceLanguage?.t('{distance} km from the hub, bearing {bearing}°', values)
           ?? `${values.distance} km from the hub, bearing ${values.bearing}°`;
       }
-      const sheet = globalThis.AtlasFlatSheet;
-      if (sheet && Number(sheet.width_km) > 0 && Number(sheet.height_km) > 0
-          && Number.isFinite(found.lat) && Number.isFinite(found.lon)) {
-        const east = (found.lon + 180) / 360 * Number(sheet.width_km) - Number(sheet.width_km) / 2;
-        const north = found.lat / 90 * (Number(sheet.height_km) / 2);
-        const values = { east: localeNumber(Math.round(Math.abs(east))),
-          north: localeNumber(Math.round(Math.abs(north))) };
-        if (east >= 0) {
-          return north >= 0
-            ? t('{east} km east and {north} km north of the middle', values)
-            : t('{east} km east and {north} km south of the middle', values);
-        }
-        return north >= 0
-          ? t('{east} km west and {north} km north of the middle', values)
-          : t('{east} km west and {north} km south of the middle', values);
-      }
+      const onSheet = globalThis.AtlasMapGeometry?.sheetMiddleText?.(
+        { lat: found.lat, lon: found.lon });
+      if (onSheet) return onSheet;
       return `${decimalText(unsignedZero(found.lat.toFixed(2)))}°, ${decimalText(unsignedZero(found.lon.toFixed(2)))}°`;
     }
     /* One calm row a place: where it is on the map, its name, what it is

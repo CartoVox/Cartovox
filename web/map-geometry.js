@@ -400,6 +400,24 @@
     return `${figure(at.x)} ${direction(at.x >= 0 ? 'E' : 'W')} · ${figure(at.y)} ${direction(at.y >= 0 ? 'N' : 'S')}`;
   }
 
+  /** A place on a flat sheet as km east or west and north or south of the
+      middle, or null on a globe or a disc. */
+  function sheetMiddleText(point, sheet = flatSheet()) {
+    const at = sheetPointKm(point, sheet);
+    if (!at) return null;
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    const values = { east: Math.round(Math.abs(at.x)), north: Math.round(Math.abs(at.y)) };
+    if (at.x >= 0) {
+      return at.y >= 0
+        ? t('{east} km east and {north} km north of the middle', values)
+        : t('{east} km east and {north} km south of the middle', values);
+    }
+    return at.y >= 0
+      ? t('{east} km west and {north} km north of the middle', values)
+      : t('{east} km west and {north} km south of the middle', values);
+  }
+
   /** The open disc, or null on a globe or a flat sheet. */
   function openDisc() {
     const maps = typeof globalThis !== 'undefined' ? globalThis.AtlasContinentMaps : null;
@@ -429,6 +447,11 @@
       distance: Units.format('distance-km', Math.hypot(x, y)),
       bearing: Math.round((Math.atan2(x, y) * 180 / Math.PI + 360) % 360) % 360,
     });
+  }
+
+  /** A disc or flat-sheet place in the world's own words, or null on a globe. */
+  function shapedPointText(point) {
+    return discPointText(point) || sheetMiddleText(point);
   }
 
   /* The flat sheet the open map measures on, for every overlay drawn in
@@ -867,7 +890,9 @@
     sheetPointKm,
     sheetDistanceKm,
     sheetPointText,
+    sheetMiddleText,
     discPointText,
+    shapedPointText,
     initialBearingDegrees,
     destinationPoint,
     rhumbLine,

@@ -18,6 +18,7 @@ def _run(script):
     module = (WEB / "cell-inspector.js").as_posix()
     source = textwrap.dedent(f"""
         const cellInspector = require({json.dumps(module)});
+        globalThis.AtlasMapGeometry = require({json.dumps((WEB / "map-geometry.js").as_posix())});
         function control(id) {{
           const listeners=new Map(),classes=new Set();
           return {{id,listeners,classes,textContent:'',innerHTML:'',
