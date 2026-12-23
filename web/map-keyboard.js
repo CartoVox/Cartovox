@@ -65,7 +65,9 @@
       const elevation = data.surface?.elevation_m ?? data.elevation_m;
       const temperature = data.climate?.temperature_annual_c ?? data.temperature_c;
       const number = new Intl.NumberFormat(document.documentElement.lang || 'en', {maximumFractionDigits: 2});
-      const coords = root.AtlasMapGeometry.sheetPointText?.(point) || t('{latitude}°, {longitude}°', {
+      const coords = root.AtlasMapGeometry.sheetPointText?.(point)
+        || root.AtlasMapGeometry.discPointText?.(point)
+        || t('{latitude}°, {longitude}°', {
         latitude: number.format(point.lat), longitude: number.format(point.lon),
       });
       reader.textContent = t('{place}. Terrain: {terrain}. Biome: {biome}. Climate: {climate}. Elevation: {elevation}.', {

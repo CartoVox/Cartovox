@@ -22,6 +22,12 @@
       // Interface text in the reader's language (web/interface-language.js).
       const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
         ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+      /* A globe names a place by latitude and longitude. A disc has a hub;
+         a flat sheet has a middle. */
+      function shapedPlace(place) {
+        return globalThis.AtlasMapGeometry?.shapedPointText?.(
+          { lat: Number(place.latitude), lon: Number(place.longitude) }) || null;
+      }
       const report = {
         catalog: null,
         place: null,
@@ -319,9 +325,13 @@
           renderChecklist();
           const where = doc.getElementById?.('report-place');
           if (where) {
+            const shaped = place && Number.isFinite(place.latitude) && Number.isFinite(place.longitude)
+              ? shapedPlace(place) : null;
             where.textContent = place && Number.isFinite(place.latitude) && Number.isFinite(place.longitude)
-              ? t('Reporting {latitude}, {longitude} on the {layer} layer.', {
-                latitude: decimalText(unsignedZero(place.latitude.toFixed(3))), longitude: decimalText(unsignedZero(place.longitude.toFixed(3))), layer: place.layer })
+              ? (shaped
+                ? t('Reporting {place} on the {layer} layer.', { place: shaped, layer: place.layer })
+                : t('Reporting {latitude}, {longitude} on the {layer} layer.', {
+                  latitude: decimalText(unsignedZero(place.latitude.toFixed(3))), longitude: decimalText(unsignedZero(place.longitude.toFixed(3))), layer: place.layer }))
               : place?.layer ? t('Reporting the {layer} map.', { layer: place.layer })
                 : t('No particular place — reporting the world as a whole.');
           }

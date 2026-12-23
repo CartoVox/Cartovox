@@ -700,9 +700,10 @@ def _extremes(year: YearData, clock: DayClock, seed: int, variability: float,
     """This year's heatwaves, cold snaps and polar-vortex weakenings, on
     their dates, with the vortex through the year (world/weather_extremes.py)."""
     from .weather_extremes import (
-        EXTREMES_SCHEMA_VERSION, NOTE, reading_grid, sample_extremes, vortex_steps,
+        EXTREMES_SCHEMA_VERSION, note_for, reading_grid, sample_extremes, vortex_steps,
     )
     drawn = sample_extremes(year, clock, seed, variability)
+    note = note_for(year)
     for event in drawn["events"] + drawn["weakenings"]:
         event["steps"] = steps_alive(event["start_day"], event["days"], step_days, year_days)
         event["date"] = _date_label(year, clock, event["start_day"])
@@ -727,8 +728,8 @@ def _extremes(year: YearData, clock: DayClock, seed: int, variability: float,
             "warmth": drawn["character"],
         },
         "grid": reading_grid(year),
-        "note": NOTE,
-        "i18n": {"note": NOTE.message()},
+        "note": note,
+        "i18n": {"note": note.message()},
     }
 
 

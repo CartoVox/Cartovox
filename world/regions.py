@@ -258,6 +258,8 @@ def lens_summary(world_dir: str, lat: float, lon: float,
     regional project (child map) starts from one.
     """
     sheet = sheet_of(world_dir)
+    from .disc_worlds import disc_of
+    disc = None if sheet is not None else disc_of(world_dir)
     lat, lon = _clamp_center(lat, lon, sheet)
     radius_km = _radius(radius_km, lens_floor_km(world_dir))
     data_path = os.path.join(world_dir, "world_data.npz")
@@ -343,9 +345,13 @@ def lens_summary(world_dir: str, lat: float, lon: float,
             nearby.append({**feature, "distance_km": round(distance)})
     nearby.sort(key=lambda row: (row["distance_km"], row["name"]))
     title = realm_name or (Text(biome_name) if biome_name else Text("Close-up"))
-    model_note = (Text("Regional values summarize saved grid cells within the chosen distance on the sheet.")
-                  if sheet else Text("Regional values summarize saved grid cells inside a great-circle lens. "
-                                     "No second simulation is run."))
+    if sheet:
+        model_note = Text("Regional values summarize saved grid cells within the chosen distance on the sheet.")
+    elif disc is not None:
+        model_note = Text("Regional values summarize saved grid cells within the chosen distance on the disc.")
+    else:
+        model_note = Text("Regional values summarize saved grid cells inside a great-circle lens. "
+                          "No second simulation is run.")
     resolution = _lens_resolution(world_dir, sheet.radius_km if sheet else planet_radius, radius_km)
     narrative = _regional_narrative(stats, nearby)
     return {

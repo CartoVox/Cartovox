@@ -643,8 +643,10 @@
         n.value.max = String(Math.floor(rings.rimKm));
         n.value.placeholder = String(Math.round(rings.rimKm / 2));
         n.value.setAttribute('aria-label', t('Distance from the hub in km'));
+        toggle.setAttribute('data-tip', t('Mark rings at a distance from the hub, or lines of your own.'));
       } else {
         n.value.setAttribute('aria-label', t('Degrees'));
+        toggle.setAttribute('data-tip', t('Mark the tropics and polar circles, or lines of latitude and longitude of your own.'));
       }
     }
 

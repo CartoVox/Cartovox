@@ -542,6 +542,43 @@ def test_clear_all_asks_first_and_only_a_yes_clears():
     }
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_measure_titles_follow_the_world_shape():
+    """A globe measures a great circle; a disc and a flat sheet do not."""
+    result = _run("""
+      const geometry={geoRectInLayout:()=>({left:10,top:20,width:200,height:100}),
+        fitPlateOverlay:()=>{},
+        latLonToPoint:(_plate,lat,lon)=>({x:lon+100,y:50-lat}),
+        greatCircleSegments:points=>points.length>1?[points]:[],
+        pathDistanceKm:()=>10,greatCircleDistanceKm:()=>10};
+      function titles(world, sheet) {
+        globalThis.AtlasFlatSheet = sheet || null;
+        const state={...baseState, activeWorldData: world, mapMeasureEnabled:true};
+        const controller=mapMeasurement.create({document,state,elements,
+          mapGeometry:geometry,currentMapView:()=>({layout:'world-map'}),
+          currentGeoFrame:()=>({left:0.1}),
+          displayUnit:(_kind,value)=>`${value} km`});
+        controller.refreshVisibility();
+        controller.syncOverlay();
+        return {title: elements.btnMapMeasure.getAttribute('title'),
+                label: elements.measureMapOverlay.getAttribute('aria-label')};
+      }
+      process.stdout.write(JSON.stringify({
+        globe: titles({planet_radius_km:6000}),
+        flat: titles({planet_radius_km:6000}, {width_km:6000,height_km:3000}),
+        disc: titles({planet_radius_km:872, region_world:{disc:{globe_radius_km:871.723}}}),
+      }));
+    """)
+    assert "great-circle" in (result["globe"]["title"] or "").lower()
+    assert "great-circle" in (result["globe"]["label"] or "").lower()
+    for shape in ("flat", "disc"):
+        said = f"{result[shape]['title']} {result[shape]['label']}".lower()
+        assert "great-circle" not in said
+        assert "great circle" not in said
+    assert "straight" in (result["flat"]["title"] or "").lower() or "sheet" in (result["flat"]["title"] or "").lower()
+    assert "disc" in (result["disc"]["title"] or "").lower() or "hub" in (result["disc"]["title"] or "").lower()
+
+
 def test_measurement_storage_prefix_is_classified_for_settings_reset():
     settings = (ROOT / "tests" / "test_app_settings.py").read_text(encoding="utf-8")
     assert '"cartovox.mapMeasurements.v1.": (' in settings
