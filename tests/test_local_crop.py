@@ -8,7 +8,7 @@ import numpy as np
 
 from world.hydrography import LakeNode
 from world.local_crop import EDGE_CELLS, HALO_CELLS, Crop
-from world.sphere import Grid
+from world.sphere import Grid, jump_flood_distance
 from world.terrain_protection import TerrainProtection
 
 
@@ -76,6 +76,17 @@ def test_the_crop_grid_is_the_world_on_those_cells():
         assert np.array_equal(getattr(crop.grid, name), crop.cut(getattr(grid, name)))
     assert np.array_equal(crop.grid.xyz, crop.cut(grid.xyz))
     assert crop.grid.dlat_km == grid.dlat_km and type(crop.grid) is Grid
+
+
+def test_the_nearest_sea_on_a_crop_is_as_far_as_on_the_world():
+    """The distance used to take a crop's columns for a whole circle."""
+    grid = _grid()
+    sea = np.zeros((60, 120), dtype=bool)
+    sea[[24, 31, 38], [52, 60, 55]] = True
+    crop = Crop.around(grid, sea, halo=8)
+    whole, _ = jump_flood_distance(grid, sea)
+    inside, _ = jump_flood_distance(crop.grid, crop.cut(sea))
+    np.testing.assert_allclose(inside, crop.cut(whole), rtol=1e-9)
 
 
 def test_fields_go_to_the_crop_and_come_back():

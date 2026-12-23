@@ -700,12 +700,20 @@ def jump_flood_distance(grid: Grid, mask: np.ndarray, labels: np.ndarray | None 
     rows = np.flatnonzero(mask.any(axis=1))[::-1]
     held = mask[rows]
     cols = np.arange(w)
+    # A crop's columns (world/local_crop.py ``crop_grid``) are the world's,
+    # not a whole circle of their own: its two edges do not meet.
+    lon_step = getattr(grid, "lon_step", None)
     # The integer sweeps, and below the seeds and their dot products, are
     # compiled too (world/ground_kernel.py); the cosines stay NumPy's.
     from . import ground_kernel
-    columns = ground_kernel.nearest_columns(held)
+    columns = ground_kernel.nearest_columns(held) if lon_step is None else None
     if columns is not None:
         near_col, gap = columns
+    elif lon_step is not None:
+        west = np.maximum.accumulate(np.where(held, cols, -2 * w), axis=1)
+        east = np.minimum.accumulate(np.where(held, cols, 3 * w)[:, ::-1], axis=1)[:, ::-1]
+        near_col = np.where(east - cols < cols - west, east, west)
+        gap = np.abs(near_col - cols)
     else:
         west = np.maximum.accumulate(np.where(held, cols, -1), axis=1)
         west = np.where(west < 0, west[:, -1:] - w, west)
@@ -716,9 +724,7 @@ def jump_flood_distance(grid: Grid, mask: np.ndarray, labels: np.ndarray | None 
         gap = np.where(take_east, east - cols, cols - west)
 
     lat = np.asarray(grid.lat, dtype=np.float64)
-    # A crop's columns (world/local_crop.py ``crop_grid``) are the world's, not
-    # a whole circle of their own.
-    a = np.cos(lat[rows])[:, None] * np.cos(gap * getattr(grid, "lon_step", 2.0 * np.pi / w))
+    a = np.cos(lat[rows])[:, None] * np.cos(gap * (2.0 * np.pi / w if lon_step is None else lon_step))
     b = np.sin(lat[rows])
 
     # Pass 2: per column, the upper envelope of a cos p + b sin p over rows,
