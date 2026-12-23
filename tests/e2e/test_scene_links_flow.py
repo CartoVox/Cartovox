@@ -287,6 +287,14 @@ def test_a_hotspot_on_the_world_map_opens_what_it_names(atlas_page):
     page.locator('#hotspot-editor').wait_for()
     page.locator('#hotspot-label').fill('Salt stairs')
     page.locator('#hotspot-kind').select_option('article')
+    # The author names the page: the first of all pages is not chosen for them.
+    expect(page.locator('#hotspot-target')).to_have_value('')
+    page.locator('#hotspot-editor button[type="submit"]').click()
+    expect(page.locator('#hotspot-target')).to_be_focused()
+    assert not (world / 'world_hotspots.json').exists() or not json.loads(
+        (world / 'world_hotspots.json').read_text())['pins']
+    assert not [name for name in page.locator('#hotspot-target option').all_inner_texts()
+                if '(phys_' in name or '_' in name]
     page.locator('#hotspot-target').select_option(label='The Salt Archive')
     page.locator('#hotspot-note').fill('Down the stairs behind the customs house.')
     artifact = Path('out/test-artifacts/hotspots'); artifact.mkdir(parents=True, exist_ok=True)
