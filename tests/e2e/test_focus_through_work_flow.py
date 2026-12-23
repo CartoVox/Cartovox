@@ -49,7 +49,8 @@ def test_busy_buttons_and_redrawn_panels_keep_the_keyboard_focus(atlas_page):
     expect(menu).to_be_visible()
     page.keyboard.press('Escape')
     expect(menu).to_be_hidden()
-    # Held by its ARIA state or disabled natively, a busy button looks the same.
+    # Held by its ARIA state or disabled natively, a busy button looks the same
+    # but for the focus ring and its inner band.
     page.mouse.move(1, 1)
     looks = page.evaluate("""async () => {
       const button = document.getElementById('btn-export-dropdown');
@@ -63,7 +64,7 @@ def test_busy_buttons_and_redrawn_panels_keep_the_keyboard_focus(atlas_page):
         while (button.getAnimations().some(row => row.playState === 'running')) await frame();
         const style = getComputedStyle(button);
         const read = [style.opacity, style.color, style.backgroundColor, style.borderTopColor,
-          style.cursor, style.boxShadow, button.disabled].join(' | ');
+          style.cursor, button.disabled].join(' | ');
         finish();
         await work;
         return read;

@@ -7034,7 +7034,7 @@
       const rect = canvas.getBoundingClientRect();
       return { x: rect.left + at[0], y: rect.top + at[1] };
     }
-    let selected = null;
+    let selected = null, selectionHint = {};
     function placeSelection() {
       const ring = el('continent-selection');
       if (!ring) return;
@@ -7052,10 +7052,13 @@
       placeSelection();
       const readout = el('map-mouse-coords');
       if (selected && readout) {
-        const name = readout.textContent.trim();
+        // A double-click selects twice: the hint is not added to itself.
+        const shown = readout.textContent.trim();
+        const name = shown && shown === selectionHint.text ? selectionHint.name : shown;
         readout.textContent = name
           ? t('{name} · Double-click to open', { name })
           : t('Double-click to open');
+        selectionHint = { name, text: readout.textContent.trim() };
       }
     }
     /* A click on the map, from the pointer or the keyboard's map cursor

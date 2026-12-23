@@ -96,7 +96,7 @@ def small_grid(monkeypatch, request):
 
 
 @pytest.mark.viewports('desktop', reason='One complete build and reopen on the diagnostic grid')
-def test_moving_a_single_cell_survives_build_and_reopen(atlas_page, atlas_server, candidate_grid, small_grid):
+def test_moving_a_single_cell_survives_build_and_reopen(atlas_page, atlas_server, candidate_grid):
     import json
     import numpy as np
     from world.candidate_strait import _registered_view
@@ -140,7 +140,8 @@ def test_moving_a_single_cell_survives_build_and_reopen(atlas_page, atlas_server
         page.locator('#shape-finish').click()
         _ready(page)
     page.locator('#shape-accept').click()
-    inspection = _inspect_crossing(page)
+    # A build runs in its own process, so this one uses Sketch's own grid.
+    inspection = _inspect_crossing(page, (360, 180))
     assert not inspection['build']['water']['west_east']
     with page.expect_response('**/api/generate', timeout=60000) as result:
         page.locator('#btn-generate-full').click()
@@ -206,7 +207,7 @@ def test_single_stroke_wraps_and_the_passage_uses_edited_water(atlas_page, candi
     _inspect_crossing(page)
 
 
-def _inspect_crossing(page):
+def _inspect_crossing(page, resolution=(180, 90)):
     page.locator('#btn-inspect-candidate-strait').click(timeout=60000)
     bounds = page.locator('#candidate-strait-map').bounding_box()
     page.mouse.move(bounds['x']+.47*bounds['width'], bounds['y']+.43*bounds['height'])
@@ -219,7 +220,7 @@ def _inspect_crossing(page):
     assert len(answer.value.request.post_data_json['candidate_shape']['operations']) == 3
     reply = answer.value.json()
     native = reply['build']
-    assert native['resolution'] == [180, 90]
+    assert native['resolution'] == list(resolution)
     assert native['water']['north_south']
     page.locator('#candidate-strait-close').click()
     return reply

@@ -229,6 +229,8 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     page.mouse.dblclick(box["x"] + spot[0], box["y"] + spot[1])
     page.wait_for_function(
         "() => document.getElementById('cell-inspector-body')?.dataset.continentCell")
+    # A double-click selects twice; its hint is said once.
+    assert page.locator("#map-mouse-coords").inner_text().count("Double-click to open") <= 1
     reading = page.locator("#cell-inspector-body").inner_text()
     assert "Height" in reading and "Temperature" in reading
     assert "world cell it lies in" in reading.lower()
@@ -237,6 +239,9 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     # place the double-click selected (a click selects, a double-click opens).
     page.locator("#continent-canvas").focus()
     page.keyboard.press("Escape")
+    # The second puts away the place's reading, which lies over the map.
+    page.keyboard.press("Escape")
+    page.locator("#cell-inspector-body").wait_for(state="hidden")
     page.keyboard.press("Escape")
     page.wait_for_function("() => document.getElementById('continent-stage').hidden")
     assert not page.evaluate("AtlasContinentMaps.instance.isOpen()")

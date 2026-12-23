@@ -50,6 +50,7 @@ def test_failed_ground_cycle_preserves_weather_and_saved_reason(atlas_page, tmp_
         assert result['available'] and result['chosen']['summary']['ground_status']['reason']=='nonconverged'
         expect(page.locator('#travel-weather-summary')).to_contain_text('Estimate unavailable')
         expect(page.locator('#travel-weather-summary')).to_contain_text('Verdict')
+        page.locator('#travel-open-weather').click()
         page.locator('[data-travel-ground-unavailable]').scroll_into_view_if_needed()
         page.screenshot(path=str(tmp_path/'ground-unavailable-travel.png'),full_page=True)
         page.locator('#travel-save-campaign').click()

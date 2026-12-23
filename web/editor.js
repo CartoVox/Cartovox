@@ -9065,7 +9065,10 @@ class MapEditor {
     const pending = shown ? this.pendingRepair(shown.checkId) : null;
     // Undo after Discard brings the stroke, and so the repair, back.
     if (shown?.discarded && pending) shown.discarded = false;
-    if (!shown || (!pending && !shown.discarded)) {
+    const open = Boolean(shown && (pending || shown.discarded));
+    // The sheet scrolls whole while the card is open (world-workspace.css).
+    document.getElementById('editor-toolbar')?.classList.toggle('sculpt-repair-open', open);
+    if (!open) {
       host.hidden = true;
       host.replaceChildren();
       if (shown && !pending) this.healthRepair = null;

@@ -3199,6 +3199,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   position: absolute; top: var(--space-1); right: 36px; height: 24px; z-index: 3;
 }
 #app #tab-studio #render-studio > .map-panel-fold { right: calc(36px + var(--space-5)); }
+/* A repair card stands above the document buttons and needs their room: the
+   whole sheet scrolls while it is open, or Discard and Re-simulate were cut
+   off below a small window's panel. */
 #app #tab-studio #editor-toolbar[data-panel-dock]:not(.is-minimized) .sculpt-workarea {
   grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
 }
@@ -3249,19 +3252,19 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 /* Below the height of a heading, one control row and the footer, scroll the
    whole sheet. Taller panels keep the document actions and tab row in place
    while the palette and the selected task scroll independently. */
-#app #tab-studio #editor-toolbar[data-panel-dock]:not(.sculpt-short-sheet,.is-minimized) {
+#app #tab-studio #editor-toolbar[data-panel-dock]:not(.sculpt-short-sheet,.is-minimized,.sculpt-repair-open) {
   overflow: clip;
 }
-#app #tab-studio #editor-toolbar.sculpt-short-sheet[data-panel-dock]:not(.is-minimized) > .sculptor-body {
+#app #tab-studio #editor-toolbar:is(.sculpt-short-sheet, .sculpt-repair-open)[data-panel-dock]:not(.is-minimized) > .sculptor-body {
   position: static; display: block; overflow: visible; height: auto;
 }
-#app #tab-studio #editor-toolbar.sculpt-short-sheet[data-panel-dock]:not(.is-minimized) .sculpt-workarea {
+#app #tab-studio #editor-toolbar:is(.sculpt-short-sheet, .sculpt-repair-open)[data-panel-dock]:not(.is-minimized) .sculpt-workarea {
   /* A short outer scroll reaches the footer. Keep the long tool catalogue
      and settings inside their own panes, where all options remain reachable. */
   height: 220px; min-height: 220px; overflow: visible;
 }
-#app #tab-studio #editor-toolbar.sculpt-short-sheet[data-panel-dock] .sculpt-tool-picker { position: static; }
-#app #tab-studio #editor-toolbar.sculpt-short-sheet[data-panel-dock] > summary { position: static; }
+#app #tab-studio #editor-toolbar:is(.sculpt-short-sheet, .sculpt-repair-open)[data-panel-dock] .sculpt-tool-picker { position: static; }
+#app #tab-studio #editor-toolbar:is(.sculpt-short-sheet, .sculpt-repair-open)[data-panel-dock] > summary { position: static; }
 
 #app .map-instrument-heading {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-width: 0;

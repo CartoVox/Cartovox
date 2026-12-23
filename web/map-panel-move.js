@@ -138,6 +138,8 @@
     const names = slots === 3 ? SLOTS : ['left', 'right'];
     return {dock, slot: names[index] || 'left'};
   }
+  /* The least width a floating tool panel opens at. */
+  const FLOAT_START_LEAST = 340;
   function sheetHeights(height, header = 60, workspaceHeight = height) {
     // Even a full sheet leaves a strip of the drawing: a half sheet occupies
     // half the visible workspace, including its fixed navigation.
@@ -546,9 +548,12 @@
         // A tool that opens floating (Sculpt terrain) starts in the map's
         // top-left corner, clear of what it edits, and stops short of the
         // middle of the map, which stays free to click until it is resized.
+        // Never narrower than its tools can be used, though: beside World
+        // overview in a 960 px window half of what was left was 206 px.
         const start = e.home === 'floating';
         const unsized = !Number.isFinite(p.size?.w);
-        const w = Math.max(1, Math.min(lane.width, floatWidth(e), start && unsized ? Math.floor(free.width / 2 - 2 * GAP) : Infinity));
+        const w = Math.max(1, Math.min(lane.width, floatWidth(e), start && unsized
+          ? Math.max(FLOAT_START_LEAST, Math.floor(free.width / 2 - 2 * GAP)) : Infinity));
         let h = Math.min(lane.height, p.size?.h || (e.instrument || e.ambient ? 180 : 450));
         if (p.folded) h = Math.min(h, Math.max(44, e.head.offsetHeight));
         const legacy = !p.dock && e.legacyHome;
