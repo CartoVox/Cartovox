@@ -6582,7 +6582,7 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if painted_word is not None:
         facts.append(_fact(Text("Biome source"), painted_word, AUTHORED))
     dossier["sections"].append(_section("biome", Text("The biome"), facts))
-    senses = _biome_senses(str(senses_name), world.config)
+    senses = _biome_senses(str(senses_name), world.no_summer, world.still_sun)
     if senses:
         dossier["senses"] = {k: [v] for k, v in senses.items()}
         if BIOME_LIVING.get(senses_name):

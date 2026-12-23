@@ -81,6 +81,21 @@ def test_a_dossier_names_the_season_as_its_world_has_it():
     assert str(_local_season("midsummer", -30.0, config)) == "dark season"
 
 
+def test_a_biomes_page_loses_its_summer_only_in_a_world_without_one(tmp_path):
+    """Every world's page was given the words of a world without a summer:
+    the biome's page was handed the settings where it asks whether there is one."""
+    import json
+    from world import gazetteer
+    from world.biomes import BIOME_NAMES
+
+    def page(config):
+        (tmp_path / "world_config.json").write_text(json.dumps(config))
+        world = gazetteer._World(str(tmp_path))
+        return gazetteer._biome_dossier(world, str(list(BIOME_NAMES).index("Boreal forest")))["senses"]["touch"][0]
+    assert "insects in summer" in str(page({"seed": 1}))
+    assert "frost in the bark" in str(page({"seed": 1, **seasons.settings({"preset": "no_summer"})}))
+
+
 def test_a_real_earth_build_carries_the_seasons_and_refuses_ones_it_cannot_read(monkeypatch):
     from studio_routes import jobs
     from studio_routes.parsers import JsonResponse
