@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import shutil
@@ -1408,6 +1409,64 @@ def _staged_changes(stage: str, before: Mapping[str, Any]) -> Tuple[List[str], L
     return written, removed
 
 
+#: The author's canon the exchanged lore is written from: neither is itself
+#: exchanged, so lore exchanged under a changed one is written again from it.
+_CANON = ("lore_overrides.json", "name_choices.json")
+
+
+def _author_files(stamps: Mapping[str, Any]) -> Dict[str, List[int]]:
+    """The author's own files among top-level entries' stamps (:func:`_stamp`),
+    by path: chapters and pages under ``codex``, campaigns and the like, never
+    what a build draws."""
+    from .storage import classify_path
+    found: Dict[str, List[int]] = {}
+    for name, stamp in stamps.items():
+        rows = [] if stamp is None else (
+            [("", *stamp[1:])] if stamp[0] == "file" else stamp[1])
+        for inside, size, mtime in rows:
+            rel = f"{name}/{inside.replace(os.sep, '/')}" if inside else name
+            if rel in _CANON or (classify_path(rel) == "authored" and rel != "world_lore.json"
+                                 and not rel.startswith("codex/_generated/")):
+                found[rel] = [int(size), int(mtime)]
+    return found
+
+
+def _live_author_files(world_dir: str, entries: Sequence[str]) -> Dict[str, List[int]]:
+    return _author_files({name: _stamp(os.path.join(world_dir, name)) for name in {*entries, *_CANON}})
+
+
+def _keep_author_edits(world_dir: str, incoming: str, entries: Sequence[str],
+                       known: Mapping[str, Any]) -> bool:
+    """Bring what the author wrote since ``known`` (:func:`_author_files`) into
+    ``incoming``, which is about to take the live ``entries``' place. Returns
+    whether the canon changed. A file of the author's that the build also
+    wrote cannot be both: the exchange is refused and nothing is moved."""
+    live = _live_author_files(world_dir, entries)
+    edited = sorted(rel for rel in {*live, *known} if live.get(rel) != known.get(rel)
+                    and rel.split("/", 1)[0] in {*entries, *_CANON})
+    if any("/" not in rel and rel in entries for rel in edited):
+        raise ValueError(Text("You have edited this world since, so its maps were not exchanged. Your edits are kept."))
+    for rel in edited:
+        if "/" not in rel:
+            continue
+        target = os.path.join(incoming, *rel.split("/"))
+        if rel in live:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy2(os.path.join(world_dir, *rel.split("/")), target)
+        elif os.path.lexists(target):
+            os.remove(target)
+    return any(rel in _CANON for rel in edited)
+
+
+def _write_canon_again(world_dir: str) -> None:
+    from .lore_override import reapply_to_world
+    try:
+        reapply_to_world(world_dir)
+    except (OSError, ValueError) as exc:
+        # The canon itself is safe; the next lore save writes it out.
+        logging.getLogger(__name__).warning("lore not written again after the exchange: %s", exc)
+
+
 def _exchange(world_dir: str, other: str, entries: Sequence[str], holding: str) -> None:
     """Move ``entries`` of the live world into ``holding`` and the same names
     from ``other`` into the world, undoing every move if one fails."""
@@ -1448,15 +1507,22 @@ def _commit_stage(world_dir: str, stage: str, before: Mapping[str, Any],
                   prev_meta: Mapping[str, Any]) -> List[str]:
     """Swap what the build wrote into the world; the entries it replaced go to
     ``previous`` (one previous only, the older one deleted)."""
+    from .document_lock import document_lock
     from .manifest import atomic_write_json
     written, removed = _staged_changes(stage, before)
     entries = sorted(set(written) | set(removed))
     prev = world_previous_dir(world_dir)
     holding = prev + ".incoming"
-    with _LOCK:
+    # The author goes on writing while the world is built; a save in progress
+    # is waited for, not a reason to throw the build away.
+    with document_lock(world_dir, timeout=None), _LOCK:
         _remove(holding)
+        canon_changed = _keep_author_edits(world_dir, stage, entries, _author_files(before))
         _exchange(world_dir, stage, entries, holding)
-        meta = dict(prev_meta, entries=entries, live=_live_stamp(world_dir))
+        if canon_changed:
+            _write_canon_again(world_dir)
+        meta = dict(prev_meta, entries=entries, live=_live_stamp(world_dir),
+                    author=_live_author_files(world_dir, entries))
         atomic_write_json(os.path.join(holding, PREV_META_NAME), meta)
         _remove(prev)
         replace_file(holding, prev)
@@ -1496,6 +1562,7 @@ def forget(world_dir: str) -> None:
 def swap_previous_world_detail(world_dir: str) -> Dict[str, Any]:
     """Instant A/B swap between the active World build and the previous one."""
     require_supported_world(world_dir)
+    from .document_lock import document_lock
     from .manifest import atomic_write_json, read_json
 
     prev = world_previous_dir(world_dir)
@@ -1521,11 +1588,15 @@ def swap_previous_world_detail(world_dir: str) -> Dict[str, Any]:
         "slope_curve_active": bool(cur_rec.get("slope_curve_active")),
     }
     holding = prev + ".incoming"
-    with _LOCK:
+    with document_lock(world_dir), _LOCK:
         _remove(holding)
+        canon_changed = _keep_author_edits(world_dir, prev, entries, meta.get("author") or {})
         _exchange(world_dir, prev, entries, holding)
+        if canon_changed:
+            _write_canon_again(world_dir)
         atomic_write_json(os.path.join(holding, PREV_META_NAME),
-                          dict(cur_meta, entries=entries, live=_live_stamp(world_dir)))
+                          dict(cur_meta, entries=entries, live=_live_stamp(world_dir),
+                               author=_live_author_files(world_dir, entries)))
         _remove(prev)
         replace_file(holding, prev)
         _after_swap(world_dir)

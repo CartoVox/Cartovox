@@ -223,6 +223,74 @@ class TestWorldSlopeDetail(unittest.TestCase):
         self.assertEqual(swapped_back["status"], "swapped")
         self.assertIsNotNone(wsd.state(self.world_dir))
 
+    def _write(self, relative, text) -> None:
+        path = os.path.join(self.world_dir, *relative.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def _read(self, relative):
+        path = os.path.join(self.world_dir, *relative.split("/"))
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+
+    def _exchanged(self, during=lambda: None, *, build=()) -> None:
+        """A rebuild of a small folder that stands for a world: ``during`` is
+        what the author does meanwhile, ``build`` other files it writes."""
+        self._write("world_data.npz", "old ground")
+        self._write("codex/_generated/Realm.md", "old realm")
+        self._write("codex/novels/book/one.md", "First draft.")
+        self._write("codex/novels/book/two.md", "Second chapter.")
+        self._write("campaigns.json", "{}")
+        stage = wsd.world_staging_dir(self.world_dir)
+        before = wsd._prepare_stage(self.world_dir, stage)
+        for relative, text in {"world_data.npz": "new ground", "codex/_generated/Realm.md": "new realm",
+                               **dict(build)}.items():
+            with open(os.path.join(stage, *relative.split("/")), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        during()
+        wsd._commit_stage(self.world_dir, stage, before, {})
+
+    def test_chapters_written_while_the_world_is_rebuilt_are_kept(self) -> None:
+        def during():
+            self._write("codex/novels/book/one.md", "Ten thousand more words.")
+            self._write("codex/novels/book/three.md", "A new chapter.")
+            os.remove(os.path.join(self.world_dir, "codex", "novels", "book", "two.md"))
+        self._exchanged(during)
+        self.assertEqual(self._read("codex/_generated/Realm.md"), "new realm")
+        self.assertEqual(self._read("codex/novels/book/one.md"), "Ten thousand more words.")
+        self.assertEqual(self._read("codex/novels/book/three.md"), "A new chapter.")
+        self.assertIsNone(self._read("codex/novels/book/two.md"))
+
+    def test_chapters_written_since_a_rebuild_stay_when_it_is_swapped_back(self) -> None:
+        self._exchanged()
+        with patch.object(wsd, "require_supported_world"), patch.object(wsd, "_record_history"):
+            for words, realm in (("Written after.", "old realm"), ("And again.", "new realm")):
+                self._write("codex/novels/book/one.md", words)
+                wsd.swap_previous_world_detail(self.world_dir)
+                self.assertEqual(self._read("codex/novels/book/one.md"), words)
+                self.assertEqual(self._read("codex/_generated/Realm.md"), realm)
+
+    def test_an_edit_to_a_file_the_rebuild_also_wrote_refuses_the_exchange(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Your edits are kept"):
+            self._exchanged(lambda: self._write("campaigns.json", '{"campaigns": ["mine"]}'),
+                            build={"campaigns.json": '{"moved": true}'})
+        self.assertEqual(self._read("campaigns.json"), '{"campaigns": ["mine"]}')
+        self.assertEqual(self._read("world_data.npz"), "old ground")
+
+    def test_lore_written_since_is_applied_to_the_version_swapped_in(self) -> None:
+        from world import lore_override
+        self._exchanged()
+        self._write("lore_overrides.json", '{"notes": {"a": "b"}}')
+        with patch.object(wsd, "require_supported_world"), patch.object(wsd, "_record_history"), \
+                patch.object(lore_override, "reapply_to_world") as applied:
+            wsd.swap_previous_world_detail(self.world_dir)
+            applied.assert_called_once_with(self.world_dir)
+            wsd.swap_previous_world_detail(self.world_dir)
+            applied.assert_called_once()
+
     def test_a_stopped_rebuild_leaves_the_world_as_it_was(self) -> None:
         """Cancel mid-build: the live world is untouched, the staging copy
         is removed and no grain is recorded."""

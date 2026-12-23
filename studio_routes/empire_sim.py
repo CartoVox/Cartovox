@@ -1691,8 +1691,10 @@ def post_empire_lore(
                 continue
             lat = float(pin.get("lat", 0.0))
             lon = float(pin.get("lon", 0.0))
-            if not (math.isfinite(lat) and math.isfinite(lon)) or abs(lat) > 90.0 or abs(lon) > 180.0:
+            if not (math.isfinite(lat) and math.isfinite(lon)) or abs(lat) > 90.0:
                 continue
+            if abs(lon) > 180.0:            # a region across the date line counts on past it
+                lon = _wrap_lon(lon)
             loc_name = str(pin.get("name") or pin.get("label") or tr("Site {number}", number=idx + 1)).strip()[:80]
             loc_kind = str(pin.get("kind") or "settlement").strip()
             arch = str(pin.get("archetype") or loc_kind)

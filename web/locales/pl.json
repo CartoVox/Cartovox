@@ -36479,6 +36479,7 @@
     "You chose this type. From its physics alone it would be {type}.": "Wybrano ten typ. Z samej fizyki byłby to {type}.",
     "You chose {current}; this would replace it.": "Wybrano {current}; to by je zastąpiło.",
     "You drew ground on blank ground, but “A settlement in a world” is chosen, so Generate city would plan that place on its own ground and set your drawing aside. Plan the city on what you drew instead?": "Rysunek powstał na pustym terenie, ale wybrano „Osada w świecie”, więc „Wygeneruj miasto” zaplanuje to miejsce na jego własnym terenie i odłoży rysunek. Zaplanować miasto na tym, co narysowano?",
+    "You have edited this world since, so its maps were not exchanged. Your edits are kept.": "Ten świat został od tego czasu zmieniony, więc jego map nie wymieniono. Twoje zmiany zostały zachowane.",
     "You have not tried these": "Tych jeszcze nie próbowano",
     "You have not tried {count} of {total} tools. Show them.": "Nie wypróbowano {count} z {total} narzędzi. Pokaż je.",
     "You kept the old name in this chapter in Checks.": "W Kontrolach zachowano dawną nazwę w tym rozdziale.",

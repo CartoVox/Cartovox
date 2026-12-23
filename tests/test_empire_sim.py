@@ -196,6 +196,12 @@ def test_a_region_is_cut_at_the_worlds_own_radius_and_names_it(world):
     assert wide["span_km"] == pytest.approx(np.pi * 1274.2, abs=0.1)
 
 
+def test_a_place_past_the_date_line_is_pinned_where_it_is(world):
+    answer = post_empire_lore("w", str(world), _run([{**_pin(0), "lon": 183.5}, {**_pin(1, "Westford"), "lon": -181.0}]), {})
+    assert answer.body["pins_added"] == 2
+    assert [pin["lon"] for pin in json.loads((world / "world_hotspots.json").read_text())["pins"]] == [-176.5, 179.0]
+
+
 def test_a_run_over_the_pin_cap_writes_nothing(world):
     from world import world_hotspots
     pins = [_pin(i, f"Town {i}") for i in range(world_hotspots.MAX_PINS + 1)]
