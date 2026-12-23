@@ -112,6 +112,9 @@ def seconds_for(world_dir: str, layers: Mapping[str, str], top: int) -> Dict[str
     return {"seconds": [round(low, 1), round(high, 1)], "undrawn_tiles": missing, "time": said}
 
 
+#: Said while there is no pace: without it the job's own straight line
+#: promised a time from no tile at all, longer at each look.
+NO_PACE = {"eta": None, "range": None, "confidence": None}
 #: Heavy work that makes a world, named by the world it makes.
 WORLD_BUILDS = frozenset({"generation", "resimulate", "world_recovery", "version_update",
                           "resolution_upgrade", "rebuild_draft"})
@@ -207,7 +210,8 @@ class Watch:
         why = held_up() if self.done < self.total else None
         self.slowed = self.slowed or why is not None
         self._progress(0.03 + 0.95 * self.done / max(1, self.total),
-                       said if why is None else Joined([said, why], " · "), self.left)
+                       said if why is None else Joined([said, why], " · "),
+                       lambda: self.left() or dict(NO_PACE))
 
     def pace(self) -> Optional[float]:
         """Seconds a drawn tile of one layer took one worker, once enough

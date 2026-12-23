@@ -202,7 +202,7 @@ def test_the_time_left_waits_for_a_pace_and_counts_what_is_left_to_draw(monkeypa
     said = []
     watch = web_exports.Watch(lambda fraction, text, left: said.append((fraction, str(text), left())))
     watch.begin(100, 6, 60)
-    assert said == [(0.03, "Map tiles: 0 of 600", None)]
+    assert said == [(0.03, "Map tiles: 0 of 600", web_exports.NO_PACE)]
     for _place in range(40):  # already drawn: they go by at once
         clock[0] += .1
         watch.place(None, 4)
