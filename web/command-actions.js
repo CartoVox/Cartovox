@@ -421,7 +421,9 @@
         id: `pref:${section}.${field}=${value}`, group: 'Settings', label,
         tip: uiText('Set {setting} to {option} on this computer.', {setting: uiText(legend), option: uiText(caption)}),
         hint: current ? uiText('In use') : uiText('App settings'),
-        keywords: `${legend} ${caption} preference app settings ${field === 'focus' ? value.split('+').map(id => FOCUS_WORDS[id] || '').join(' ') : ''}`,
+        keywords: `${legend} ${caption} preference app settings ${field === 'focus' ? value.split('+').map(id => FOCUS_WORDS[id] || '').join(' ')
+          : field === 'theme' && /dark/.test(value) ? 'dark mode night'
+            : field === 'theme' && /light/.test(value) ? 'light mode day' : ''}`,
         run: () => {
           if (current) return;
           settings.set({ [section]: { [field]: value } });
@@ -470,7 +472,7 @@
         id: `export:${control.id}`, group: 'Export', label: title,
         tip: context.purposeOf?.(control) || context.purposeOf?.(control.closest('.export-item')),
         hint: [uiText('World · Map'), uiText('Export'), formats].filter(Boolean).join(' · '),
-        keywords: `export download save ${formats.replace(/·/g, ' ')}`,
+        keywords: `export download save picture image map ${formats.replace(/·/g, ' ')}`,
         aliases: [`${title} ${formats.replace(/·/g, ' ')}`, ...(context.aliases?.(`export:${control.id}`) || [])],
         needsWorld: true,
         ...(onlyByName ? { onlyByName } : {}),

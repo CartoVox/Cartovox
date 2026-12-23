@@ -441,6 +441,8 @@
       if (element.matches('[aria-expanded][aria-controls]')) {
         const target = doc.getElementById(element.getAttribute('aria-controls').split(/\s+/)[0]);
         const name = element.getAttribute('aria-label') || element.textContent.trim();
+        // A label that is already a sentence says what the button does.
+        if (target && /[.!?]$/.test(name)) return name;
         if (target && name) return element.getAttribute('aria-expanded') === 'true'
           ? t('Fold the options for {name}.', {name})
           : t('Show the options for {name}.', {name});

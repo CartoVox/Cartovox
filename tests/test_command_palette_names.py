@@ -139,6 +139,14 @@ def test_every_tool_is_found_first_by_its_own_name(app_page):
     ('playback export', 'act:deep-time-video'),
     ('doughnut workshop', 'act:workshop-torus'),
     ('map lettering', 'view:map-name-style'),
+    # A newcomer says what they want to do, not what the tool is called.
+    ('add a pin', 'sculpt:pin'),
+    ('add a town', 'sculpt:settlement'),
+    ('raise mountains', 'sculpt:mountains'),
+    ('add a note', 'go:dossier'),
+    ('write a chapter', 'go:manuscript'),
+    ('start a new chapter', 'go:manuscript'),
+    ('rename a kingdom', 'tool:btn-nations'),
 ])
 def test_natural_names_lead_to_their_tool(app_page, query, wanted):
     assert _first(app_page, query)['id'] == wanted

@@ -19,6 +19,10 @@ MARKUP = """
     <small class="field-help">Saves the chapter</small>
   </button>
   <button id="named" type="button"></button>
+  <button id="untried" type="button" aria-expanded="false" aria-controls="more"
+    aria-label="You have not tried 11 of 11 tools. Show them.">11</button>
+  <button id="options" type="button" aria-expanded="false" aria-controls="more">Compare</button>
+  <div id="more"></div>
   <button id="aid" type="button" aria-label="Rivers" data-tip-name="Rivers" title="Show or hide the rivers"></button>
   <button id="export" type="button" title="Export the finished map">Export</button>
   <button id="solve" type="button">Calculate</button>
@@ -345,3 +349,13 @@ def test_keyboard_tooltip_supplements_the_controls_existing_accessible_descripti
     expect(button).to_have_accessible_description("Job complete. Authored tip")
     page.keyboard.press("Tab")
     expect(button).to_have_attribute("aria-describedby", "job-note")
+
+
+def test_a_name_that_is_a_sentence_is_the_tip_itself(page):
+    """It read "Show the options for You have not tried 11 of 11 tools. Show them.." """
+    said = "() => [...document.querySelectorAll('.ui-tip, [role=tooltip]')].map(tip => tip.textContent).join('|')"
+    page.hover("#untried")
+    page.wait_for_function(f"() => ({said})().includes('11 tools')")
+    assert "Show the options for You" not in page.evaluate(said)
+    page.hover("#options")
+    page.wait_for_function(f"() => ({said})().includes('Show the options for Compare.')")
