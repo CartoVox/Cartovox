@@ -241,6 +241,17 @@ def read_world(world_dir: str, *, fingerprint_only=False,
             "growing_season_weights": season_weights_for(world_dir).tolist()}
 
 
+def within_rim(world: Mapping[str, Any], disc: Mapping[str, Any]) -> Dict[str, Any]:
+    """A disc world's inputs without the hidden globe's land past the rim,
+    where no one can live and nothing can happen."""
+    from .disc_worlds import outside, plane_km
+    arrays = dict(world["arrays"])
+    land = np.asarray(arrays["land"])
+    lat, lon = np.meshgrid(*_lat_lon(*land.shape), indexing="ij")
+    arrays["land"] = np.where(outside(*plane_km(disc, lat, lon), disc), 0, land).astype(land.dtype)
+    return {**world, "arrays": arrays}
+
+
 def history_routes(world_dir, **kwargs):
     """The exact map routes used by the current history engine, without prose."""
     from .history_transport import read_routes

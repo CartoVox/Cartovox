@@ -484,7 +484,22 @@ class Engine:
         return f"the country {self._bearing(parcel)}"
 
     def _bearing(self, parcel: int) -> str:
+        """Where a parcel without a town lies, as its own world says it: the
+        degrees of a globe, km from the middle of a flat world's sheet, or km
+        from a disc's hub."""
         lat, lon = float(self.g.lat[parcel]), float(self.g.lon[parcel])
+        disc = getattr(self.g, "disc", None)
+        if disc is not None:
+            from .disc_worlds import hub_of
+            at = hub_of(disc, lat, lon)
+            face = " on the back" if at.get("face") == "back" else ""
+            return f"{at['distance_km']:,.0f} km from the hub at bearing {at['bearing_deg']:.0f}°{face}"
+        from .planar_grid import current_sheet
+        sheet = current_sheet()
+        if sheet is not None:
+            east, north = (float(v) for v in sheet.forward_km(lat, lon))
+            return (f"{abs(east):,.0f} km {'east' if east >= 0 else 'west'} and "
+                    f"{abs(north):,.0f} km {'north' if north >= 0 else 'south'} of the middle")
         ns = "N" if lat >= 0 else "S"
         ew = "E" if lon >= 0 else "W"
         return f"at {abs(lat):.0f}°{ns} {abs(lon):.0f}°{ew}"
