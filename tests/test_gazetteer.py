@@ -1402,3 +1402,16 @@ def test_dossier_routes_and_faith_names_reuse_the_open_documents(tmp_path, monke
     assert world.features == []
     assert world_faith_names(str(tmp_path)) == ["The Tide"]
     assert "world_summary.json" not in reads and "world_lore.json" not in reads
+
+
+def test_a_world_whose_sun_never_moves_is_given_no_seasons(world: Path):
+    path = world / "world_config.json"
+    config = json.loads(path.read_text()) if path.exists() else {}
+    path.write_text(json.dumps({**config, "illumination_mode": "fixed", "year_length_days": 1.0}))
+    summary = json.loads((world / "world_summary.json").read_text())
+    summary.setdefault("planet", {}).update(axial_tilt_deg=24.5, year_length_local_days=1.0)
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    page = build_gazetteer_entry(str(world), "world:world")
+    assert _facts(page, "planet")["Tilt"]["value"] == "24.5° — no seasons, as the sun never moves in the sky"
+    sky = _facts(page, "sky")
+    assert sky["A year"]["value"] == "1 local day" and "Sun at noon" not in sky

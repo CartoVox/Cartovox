@@ -44,7 +44,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
-from .travel_settings import APPROACH_WALK, MODES, SEASONS
+from .travel_settings import APPROACH_WALK, MODES, SEASONS, season_choices
 from .ui_text import Text, say
 
 #: What can spread, with the settings each starts from. ``spread`` is how
@@ -620,7 +620,7 @@ def closer_places(world_dir: str, subject: str = "") -> Dict[str, Any]:
     """Return the selectable towns/villages, modes, seasons, and scope for
     starting a contagion on the planet or on a continent/region map."""
     subj = clean_subject(subject)
-    seasons = [{"id": key, "label": label} for key, label in SEASONS.items()]
+    seasons = season_choices(world_dir)
     modes = [{"id": key, "label": MODES[key]["label"]} for key in CARRIERS]
     if not subj:
         from .travel_reach import kept_places

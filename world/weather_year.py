@@ -378,6 +378,18 @@ class YearData:
         return (width * np.maximum(np.cos(np.deg2rad(self.latitude_deg)), 0.0),
                 np.pi * float(self.radius_km) / rows)
 
+    def day_for_phase(self, phase: float) -> float:
+        """The day of the year a phase of the solved year falls on. A flat
+        world's year is counted from its sun's turn, as its almanac counts it
+        (world/flat_almanac.py); a globe's from its spring equinox."""
+        length = float(self.orbit["year_length_days"])
+        if self.flat_world:
+            return (float(phase) % 1.0) * length
+        from .calendar import day_for_solar_longitude
+        return day_for_solar_longitude(
+            (PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360.0 * float(phase)) % 360.0, length,
+            self.orbit["orbital_eccentricity"], self.orbit["periapsis_phase_deg"])
+
     @property
     def itcz_land_pull(self) -> Optional[np.ndarray]:
         if callable(self.land_pull_source):
@@ -583,7 +595,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     # Use the same solved orbit as Calendar, including a selected Deep Time era.
     orbital_state = fixed_orbital_state(
         cfg, saved_climate_orbit(world_dir, archive_orbit=climate_orbit))
-    calendar = build_calendar(cfg, orbital_state=orbital_state)
+    calendar = build_calendar(cfg, orbital_state=orbital_state, world_dir=world_dir)
     orbit = {
         **illumination,
         "year_length_days": float(getattr(cfg, "year_length_days", 365.25)),
@@ -900,14 +912,11 @@ def date_label(day: float, date: Dict[str, Any], eclipse_season: bool = False) -
 
 def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
     """Where a step lands in the world's own calendar."""
-    from .calendar import date_for_day, day_for_solar_longitude
+    from .calendar import date_for_day
 
     phase = step_phase(step, steps)
     longitude = (PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360.0 * phase) % 360.0
-    day = day_for_solar_longitude(
-        longitude, year.orbit["year_length_days"],
-        year.orbit["orbital_eccentricity"], year.orbit["periapsis_phase_deg"])
-    day = round(day, 3)
+    day = round(year.day_for_phase(phase), 3)
     date = date_for_day(year.calendar, day)
     low, high, weight = season_blend(len(year.seasons), phase)
     northern = date.get("season")
@@ -934,7 +943,9 @@ def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
         "day_of_month": date.get("day_of_month"),
         "moon_phase": date.get("moon_phase"),
         "month_length_days": month.get("synodic_days"),
-        "solved_seasons": [year.seasons[low], year.seasons[high]],
+        # The four saved moments are one weather where the sun never moves.
+        "solved_seasons": ([] if year.calendar.get("seasonless")
+                           else [year.seasons[low], year.seasons[high]]),
         "blend": round(weight, 3),
         "solved": weight <= 1e-9,
         **extra,

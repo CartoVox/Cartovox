@@ -39,6 +39,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .travel_settings import season_choices
 from .ui_text import Figure, Joined, Text
 
 #: The ways to travel a region. Speeds are km/h on level ground in good
@@ -346,7 +347,7 @@ def catalog(world_dir: str) -> Dict[str, Any]:
         "places": places,
         "modes": [{"id": key, "label": row["label"], "hours_per_day": row["hours_per_day"]}
                   for key, row in MODES.items()],
-        "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
+        "seasons": season_choices(world_dir),
         "profiles": [{"id": key, "label": row["label"], "description": row["description"]}
                      for key, row in PROFILES.items()],
         "history_branches": [{"id": "canon", "title": "Canon"}],

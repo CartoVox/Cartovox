@@ -312,10 +312,13 @@ def season_tilt(planet: Mapping[str, Any], cfg: Mapping[str, Any],
     return effective_obliquity(default if tilt is None else tilt)
 
 
-def _tilt_words(planet: Mapping[str, Any]) -> str:
-    """The planet dossier's tilt: the number, and the seasons it gives."""
+def _tilt_words(planet: Mapping[str, Any], still_sun: bool = False) -> str:
+    """The planet dossier's tilt: the number, and the seasons it gives; none
+    under a sun that never moves (world/calendar.py seasonless)."""
     from .orbit import effective_obliquity
     saved = _num(planet.get("axial_tilt_deg"))
+    if still_sun:
+        return Text("{tilt}° — no seasons, as the sun never moves in the sky", tilt=_fmt(saved, 1))
     seen = effective_obliquity(0.0 if saved is None else saved)
     tilt, seen_text = _fmt(saved, 1), _fmt(seen, 1)
     # One message per strength, so each language agrees its adjective.
@@ -1484,7 +1487,8 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
     demonyms = names.get("demonyms") or {}
 
     entries.append(_entry("world", "world", world.world_name,
-                          "the planet, its sky and its calendar"))
+                          "the world, its sky and its calendar" if world.sheet is not None
+                          else "the planet, its sky and its calendar"))
     for fid, point in world.extremes.items():
         if point:
             label, subtitle, aliases = _extreme_words(fid, point)
@@ -2202,7 +2206,7 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
                 "from the {direction} on balance, but it turns with the seasons: {low}–{high} m/s in each "
                 "season, {annual} m/s averaged over the year", direction=wind_from, low=_fmt(min(speeds), 1),
                 high=_fmt(max(speeds), 1), annual=_fmt(annual, 1)), DERIVED))
-        elif speeds:
+        elif speeds and _fmt(min(speeds), 1) != _fmt(max(speeds), 1):
             facts.append(_fact(Text("Prevailing wind"), Text(
                 "from the {direction}; {low}–{high} m/s through the seasons", direction=wind_from,
                 low=_fmt(min(speeds), 1), high=_fmt(max(speeds), 1))))
@@ -2280,14 +2284,17 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         facts.append(_fact(Text("River here"), Text(
             "{regime}, {form} channel {width} wide and {depth} m deep at bankfull",
             regime=regime, form=morphology, **size) if morphology else Text(
-            "{regime} channel {width} wide and {depth} m deep at bankfull", regime=regime, **size)))
+            "{regime} channel {width} wide and {depth} m deep at bankfull", regime=regime, **size)
+            if _num(width) is not None and _num(depth) is not None else regime))
         if hydrology.get("channel_form_note"):
             facts.append(_fact(Text("Channel"), hydrology["channel_form_note"]))
         seasonal = hydrology.get("seasonal_discharge_m3s") or {}
         if seasonal:
             peak = max(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
             low = min(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
+            steady = _fmt(seasonal[peak]) == _fmt(seasonal[low])
             facts.append(_fact(Text("Flow"), Text(
+                "{mean} m³/s all year", mean=_fmt(hydrology.get("mean_discharge_m3s"))) if steady else Text(
                 "{mean} m³/s on average; highest in {peak} ({peak_flow} m³/s), lowest in {low} ({low_flow} m³/s)",
                 mean=_fmt(hydrology.get("mean_discharge_m3s")), peak=_local_season(peak, lat, world.config),
                 peak_flow=_fmt(seasonal[peak]), low=_local_season(low, lat, world.config), low_flow=_fmt(seasonal[low]))))
@@ -2565,7 +2572,8 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
     if day_hours:
         facts.append(_fact(Text("A day"), Text("{hours} hours", hours=_fmt(day_hours, 1)), MEASURED))
     if year_days:
-        facts.append(_fact(Text("A year"), Text("{days} local days", days=_fmt(year_days)), MEASURED))
+        facts.append(_fact(Text("A year"), Text("1 local day") if round(year_days, 1) == 1.0
+                           else Text("{days} local days", days=_fmt(year_days)), MEASURED))
     month = (calendar.get("month") or {})
     if _num(month.get("synodic_days")):
         facts.append(_fact(Text("A month"), Text(
@@ -2580,6 +2588,11 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
         # no months at all.
         label = Text("Calendar drift") if month else Text("A month")
         facts.append(_fact(label, intercalation["note"], DERIVED))
+    if world.sheet is not None:
+        # A flat world's sun, light and pull are its almanac's to say, place by
+        # place (world/flat_almanac.py): it has no tilt, moon or tides, and
+        # the settings of a planet it was never built with are not its own.
+        return _section("sky", Text("Sky and calendar"), facts)
     moon_mass = _num(cfg.get("moon_mass_lunar"))
     moon_distance = _num(cfg.get("moon_distance_km"))
     if moon_mass and moon_distance:
@@ -2650,6 +2663,8 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
                 if band == "night" else None)
         if star:
             facts.append(_fact(Text("The star"), star, DERIVED))
+    elif calendar.get("seasonless"):
+        pass    # no noon and no season to read it by; the place's cell says its sun
     elif tilt is not None and la is not None and abs(la) + tilt >= 90.0:
         facts.append(_fact(Text("Midnight sun"), Text(
             "this far poleward the sun neither sets on the longest days nor rises on the shortest")
@@ -6476,22 +6491,33 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
     summary = world.summary
     planet = summary.get("planet") or {}
     classification = summary.get("classification") or {}
-    dossier = _base("world", "world", world.world_name, str(classification.get("name") or "") or Text("the planet"))
+    flat = summary.get("flat_world") if world.sheet is not None else None
+    dossier = _base("world", "world", world.world_name, str(classification.get("name") or "")
+                    or (Text("the world") if flat else Text("the planet")))
     dossier["edit"] = {"lore_new": "world"}
+    heights = _fact(Text("Highest and deepest"), Text("{high} above the sea, {deep} below", high=_m(planet.get("highest_point_m")),
+                                                      deep=_m(abs(_num(planet.get("deepest_point_m")) or 0))), MEASURED)
     facts = [
+        _fact(Text("Kind of world"), Text("Doughnut planet") if flat.get("torus") else Text("Ringworld")
+              if flat.get("ringworld") else Text("Flat world"), DERIVED),
+        _fact(Text("Size"), Text("{width} × {height}", width=_km(world.sheet[0]),
+                                 height=_km(world.sheet[1])), MEASURED),
+        _fact(Text("Land"), Text("{share} of the surface, {area}", share=_pct(planet.get("land_fraction")),
+                                 area=_km2(planet.get("land_area_km2"))), MEASURED),
+        heights,
+    ] if flat else [
         _fact(Text("Kind of world"), f"{classification.get('name')} — {classification.get('summary')}".strip(" —"), DERIVED),
         _fact(Text("Size"), Text("radius {radius}, {around} around", radius=_km(planet.get("radius_km")),
                                  around=_km(planet.get("circumference_km"))), MEASURED),
         _fact(Text("Land"), Text("{share} of the surface, {area}; {north} of it north of the equator",
                                  share=_pct(planet.get("land_fraction")), area=_km2(planet.get("land_area_km2")),
                                  north=_pct(planet.get("northern_land_fraction"))), MEASURED),
-        _fact(Text("Highest and deepest"), Text("{high} above the sea, {deep} below", high=_m(planet.get("highest_point_m")),
-                                                deep=_m(abs(_num(planet.get("deepest_point_m")) or 0))), MEASURED),
+        heights,
         _fact(Text("Ice"), Text("{share} of the surface", share=_pct(planet.get("realized_ice_fraction"))), MEASURED),
         _fact(Text("Gravity"), f"{_fmt(planet.get('gravity_ms2'), 1)} m/s²", MEASURED),
-        _fact(Text("Tilt"), _tilt_words(planet), DERIVED),
+        _fact(Text("Tilt"), _tilt_words(planet, bool(world.calendar.get("seasonless"))), DERIVED),
     ]
-    dossier["sections"].append(_section("planet", Text("The planet"), facts))
+    dossier["sections"].append(_section("planet", Text("The world") if flat else Text("The planet"), facts))
     from .ring_system import system_for_ring_dir
     ring_parent = system_for_ring_dir(world.dir)
     if ring_parent is not None:

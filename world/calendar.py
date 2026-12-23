@@ -233,8 +233,39 @@ def season_lengths(marks, year_length_days: float) -> List[Dict[str, Any]]:
     return seasons
 
 
+def seasonless(cfg: Any, world_dir: Optional[str] = None) -> bool:
+    """Whether the sun keeps one path all year, so that no part of the year
+    is warmer or lighter than another: a planet locked to its star, a lamp
+    over the middle of a disc or a sheet, a ring round its own sun. A ring
+    whose lamp bobs, or whose plane tilts in its system (``world_dir``), has
+    its seasons."""
+    def setting(name, default):
+        return cfg.get(name, default) if isinstance(cfg, Mapping) else getattr(cfg, name, default)
+    if setting("world_shape", "globe") != "flat":
+        return setting("illumination_mode", "rotating") == "fixed"
+    if _flat_marks(setting, 1.0) or float(setting("ring_lamp_swing_deg", 0.0) or 0.0):
+        return False
+    return not (world_dir and setting("flat_edge", "sea") == "ring" and _orbital_marks(world_dir, 1.0))
+
+
+def _orbital_marks(world_dir: str, year: float) -> List[Dict[str, Any]]:
+    from .ring_system import orbital_season_context, orbital_season_marks, system_for_ring_dir
+    found = system_for_ring_dir(world_dir)
+    return ([] if found is None else
+            orbital_season_marks(orbital_season_context(found[1], str(found[2]["id"])), year))
+
+
+def _flat_marks(setting, year: float) -> List[Dict[str, Any]]:
+    from .flat_almanac import year_marks
+    # A doughnut's seasons come of its tilt, not of a sun's path.
+    torus = setting("flat_edge", "sea") == "torus"
+    return year_marks("torus" if torus else setting("flat_sun", "circling"),
+                      setting("flat_season_swing", 0.35), year,
+                      float(setting("axial_tilt_deg", 23.4)) if torus else 0.0)
+
+
 def build_calendar(cfg: Mapping[str, Any] = None, *, orbital_state: Optional[OrbitalState] = None,
-                   **overrides) -> Dict[str, Any]:
+                   world_dir: Optional[str] = None, **overrides) -> Dict[str, Any]:
     """A world's calendar, from its year, its day, its moon and its orbit."""
     def setting(name, default):
         if name in overrides:
@@ -257,10 +288,10 @@ def build_calendar(cfg: Mapping[str, Any] = None, *, orbital_state: Optional[Orb
         },
     }
     if setting("world_shape", "globe") == "flat":
-        from .flat_almanac import year_marks
-        marks = year_marks(setting("flat_sun", "circling"), setting("flat_season_swing", 0.35), year)
+        marks = _flat_marks(setting, year)
+        still_sun = seasonless(cfg if cfg is not None else overrides, world_dir)
         return {"schema_version": SCHEMA_VERSION, **clock, "flat_world": True,
-                "marks": marks, "seasons": [], "month": None, "week": None,
+                "marks": marks, "seasons": [], **({"seasonless": True} if still_sun else {}), "month": None, "week": None,
                 "intercalation": {"note": "This world has no moon to keep months by, so its year "
                                            "is divided by agreement rather than by observation."}}
     moon_orbit = float(setting("moon_orbital_period_days", 0.0))
@@ -291,8 +322,14 @@ def build_calendar(cfg: Mapping[str, Any] = None, *, orbital_state: Optional[Orb
     synodic = synodic_period_days(moon_orbit, year)
     has_moon = not moonless and math.isfinite(synodic) and synodic > 0.0
 
-    marks = season_boundaries(year, eccentricity, periapsis)
-    seasons = season_lengths(marks, year)
+    # A sun that never moves in the sky (a spin locked 1:1 to the orbit, or a
+    # disc's lamp over its hub) turns no seasons: the year has no solstices.
+    still_sun = setting("illumination_mode", "rotating") == "fixed"
+    marks = [] if still_sun else season_boundaries(year, eccentricity, periapsis)
+    seasons = [] if still_sun else season_lengths(marks, year)
+
+    lengths = [row["length_days"] for row in seasons] or [0.0]
+    inequality = round(max(lengths) - min(lengths), 3)
 
     calendar: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION, **clock,
@@ -307,7 +344,9 @@ def build_calendar(cfg: Mapping[str, Any] = None, *, orbital_state: Optional[Orb
     }
     from .author_seasons import by_light, choice
     author_seasons = {name: setting(name, None) for name in ("season_strength", "season_hold")}
-    if by_light(author_seasons):
+    if still_sun:
+        calendar["seasonless"] = True
+    elif by_light(author_seasons):
         # The author's year stays near one season's warmth: its quarters are
         # told by the length of the days (world/author_seasons.py).
         calendar["seasons_by_light"] = True
@@ -315,7 +354,7 @@ def build_calendar(cfg: Mapping[str, Any] = None, *, orbital_state: Optional[Orb
     cycle = precession_cycle(precession["periapsis_phase_deg"],
                              signed_climatic_period_years(precession),
                              precession["precession_year"], resolved_phase=periapsis)
-    if cycle is not None:
+    if cycle is not None and not still_sun:
         calendar["precession"] = cycle
 
     if calendar["spin_orbit_resonance"] == "3:2":
@@ -332,9 +371,7 @@ def build_calendar(cfg: Mapping[str, Any] = None, *, orbital_state: Optional[Orb
                      + ", so its year is divided by agreement rather than "
                      "by observation."),
         }
-        calendar["season_inequality_days"] = round(
-            max(row["length_days"] for row in seasons)
-            - min(row["length_days"] for row in seasons), 3)
+        calendar["season_inequality_days"] = inequality
         return calendar
 
     whole_months = max(1, int(round(year / synodic)))
@@ -355,10 +392,8 @@ def build_calendar(cfg: Mapping[str, Any] = None, *, orbital_state: Optional[Orb
         "note": "The moon quartered — the divisions anyone can see.",
     }
     calendar["intercalation"] = _intercalation(year, synodic, whole_months,
-                                               remainder)
-    calendar["season_inequality_days"] = round(
-        max(row["length_days"] for row in seasons)
-        - min(row["length_days"] for row in seasons), 3)
+                                               remainder, still_sun)
+    calendar["season_inequality_days"] = inequality
     return calendar
 
 
@@ -418,7 +453,8 @@ def world_calendar(world_dir: str, cfg) -> Dict[str, Any]:
     """A saved world's equinox-based calendar on its solved climate orbit."""
     shape = cfg.get("world_shape") if isinstance(cfg, Mapping) else getattr(cfg, "world_shape", None)
     if shape == "flat":
-        cal = build_calendar(cfg)
+        cal = build_calendar(cfg, world_dir=world_dir)
+        cal["marks"] += _orbital_marks(world_dir, float(cal["year"]["days"]))
         from .ring_system import DEFAULT_SYZYGY_DAYS, syzygy_dates, system_for_ring_dir
         found = system_for_ring_dir(world_dir)
         if found is not None and found[1].get("system_mode") != "planet_ring":
@@ -450,7 +486,7 @@ def world_calendar(world_dir: str, cfg) -> Dict[str, Any]:
 
 
 def _intercalation(year: float, synodic: float, whole_months: int,
-                   remainder: float) -> Dict[str, Any]:
+                   remainder: float, seasonless: bool = False) -> Dict[str, Any]:
     """What is left over when whole months are laid against the year.
 
     Every real civilisation has had to answer this and none of them found a
@@ -468,7 +504,7 @@ def _intercalation(year: float, synodic: float, whole_months: int,
         "note": (
             f"{whole_months} months fall {abs(drift_per_year):.2f} days "
             f"{'short of' if drift_per_year > 0 else 'beyond'} the year. "
-            "Left uncorrected the months walk through the seasons, and a "
+            f"Left uncorrected the months walk through the {'year' if seasonless else 'seasons'}, and a "
             "whole month has slipped after about "
             f"{years_to_a_month:.0f} years."),
     }
@@ -538,6 +574,8 @@ def describe(calendar: Mapping[str, Any]) -> List[str]:
                 "summer": "Summer's warmth stays all year"}.get(calendar.get("seasons_held"),
                                                               "Every month is about as warm as the last")
         lines.append(f"{held}, so the year is told by its light: the days lengthen and shorten.")
+    if calendar.get("seasonless"):
+        lines.append("The sun keeps the same path all year, so there are no seasons.")
     month = calendar.get("month")
     if month:
         lines.append(

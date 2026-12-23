@@ -1878,7 +1878,7 @@
         // Which of the climate's four worked-out moments the weather is
         // read from, said as the season, not as the solver's word.
         const [first, second] = (date.solved_seasons || []).map(solvedSeasonWord);
-        parts.push(`<em>${escapeHtml(date.solved
+        if (first) parts.push(`<em>${escapeHtml(date.solved
           ? t('the weather of {season}', { season: first || '' })
           : t('weather between {first} and {second}', { first: first || '', second: second || '' }))}</em>`);
         host.innerHTML = parts.join(' · ');

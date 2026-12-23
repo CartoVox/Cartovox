@@ -1402,7 +1402,7 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight', neighbours
         moon_set=moon_set(cfg, setup),
         solstice_eclipse_available=_has_solstice_calendar(cfg),
         authored_eclipse=_authored_eclipse(cfg, setup),
-        local_daylight_hours=local_daylight, day_length_hours=cfg.day_length_hours,
+        local_daylight_hours=local_daylight, day_length_hours=cfg.day_length_hours, still_sun=fixed,
         local_sun_altitude_deg=round(math.degrees(math.asin(float(np.clip(
             np.dot(sun_zenith, sun_geo), -1, 1)))), 2),
         local_sun_azimuth=round(sun_azimuth, 6),

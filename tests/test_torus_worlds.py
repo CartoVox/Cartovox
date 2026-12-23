@@ -153,6 +153,32 @@ def test_the_weather_year_counts_the_doughnuts_own_ground(worlds, preset):
     assert not [row for row in events["extremes"]["events"] if row["kind"] == "vortex_weakening"]
 
 
+def test_a_flat_worlds_own_page_states_only_what_it_has(worlds):
+    """It read as a planet with its figures missing: "None — None",
+    "— m/s²", "—° — mild seasons", and Earth's moon with its eclipses."""
+    from world.gazetteer import build_gazetteer_entry
+    page = build_gazetteer_entry(next(iter(worlds.values())), "world:world")
+    facts = {row["label"]: str(row["value"]) for part in page["sections"][:2] for row in part["facts"]}
+    assert facts["Kind of world"] == "Doughnut planet" and " × " in facts["Size"]
+    assert not {"Gravity", "Tilt", "Ice", "The moon", "Eclipses", "Sun at noon"} & set(facts)
+    assert not [value for value in facts.values() if "None" in value or value.startswith("—") or "— " in value]
+
+
+def test_a_flat_worlds_weather_is_dated_from_its_suns_turn(worlds):
+    """Its weather's midwinter was dated a globe's three quarters into the
+    year, where its almanac and its calendar begin the year with it."""
+    from world.weather_events import DayClock
+    from world.weather_year import load_year, step_date
+    year = load_year(next(iter(worlds.values())))
+    assert year.calendar["marks"][0]["id"] == "north_midwinter"
+    first = step_date(year, 0, 12)
+    assert first["day_of_year"] == year.calendar["marks"][0]["day_of_year"] == 0.0
+    assert first["solved_seasons"][0] == "midwinter"
+    quarter = year.orbit["year_length_days"] / 4.0
+    assert step_date(year, 3, 12)["day_of_year"] == pytest.approx(quarter, abs=0.01)
+    assert DayClock(year).phase_for_day(quarter) == pytest.approx(0.25, abs=1e-3)
+
+
 def test_a_flat_worlds_windward_slopes_are_read_on_its_own_cells():
     """The rows of a sheet do not narrow towards a pole."""
     from world.planar_grid import Sheet
