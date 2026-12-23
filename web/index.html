@@ -15242,7 +15242,7 @@
   <script src="world-opening.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-dashboard.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="health-repairs.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="realms-control.js" defer></script>
+  <script src="realms-control.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-panel-manager.js" defer></script>
   <script src="units.js" defer></script>
   <script src="formatting.js" defer></script>
@@ -15737,7 +15737,9 @@
   <script src="map-scale.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <!-- Town plans at their true size, once a town reads (world/town_plans.py). -->
   <script src="map-town-plans.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
-  <script src="map-dock.js" defer></script>
+  <!-- The map toolbar, its menus and the zoom corner belong to the World
+       map. The Library never draws them, so they load with that workspace. -->
+  <script src="map-dock.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <!-- Rearrange the workspace (F9): the World map's own pieces. -->
   <script src="ui-layout-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-workspace.js" defer></script>

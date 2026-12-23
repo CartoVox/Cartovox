@@ -1404,31 +1404,59 @@
         tick: caption && /^Years -?\d+–-?\d+:/.test(title) ? caption : null };
     }
 
+    /* The scheduled phase an era is saved under (world/geologic_history.py
+       cycle_phase), as the Deep Time viewer already names it. The generator
+       stores the lower-case English; the strip says it in the reader's
+       language. */
+    const PHASE_WORDS = Object.freeze({
+      'assembled supercontinent': 'Assembled supercontinent', breakup: 'Breakup',
+      dispersal: 'Dispersal', reassembly: 'Reassembly',
+    });
+
+    function phaseName(phase) {
+      if (!phase) return '';
+      const named = String(phase);
+      return t(PHASE_WORDS[named] || named);
+    }
+
     /* A history's clock runs from the first assembly, but the reader is
        standing in the era the world was built from: everything is said
-       relative to that present, and the frames beyond it are the future. */
+       relative to that present, and the frames beyond it are the future.
+       The words are made when the strip draws, so a language change
+       rewrites the same steps. */
     function deepTimeStep(row, presentAge) {
       const age = Number(row.age_myr || 0);
       const offset = Number.isFinite(presentAge) ? Math.round(age - presentAge) : null;
-      const phase = row.phase ? ` · ${row.phase}` : '';
+      return {
+        id: String(row.age_myr ?? row.index ?? ''),
+        age, offset, phase: row.phase || '',
+        frameUrl: row.frame_url, present: offset === 0, frames: true,
+      };
+    }
+
+    function deepTimeWords(step) {
+      const age = Math.round(Number(step.age) || 0);
+      const offset = step.offset;
+      const phase = step.phase ? ` · ${phaseName(step.phase)}` : '';
       let title, caption;
       if (offset === null) {
-        title = `${Math.round(age)} Myr`;
-        caption = `${Math.round(age)} million years after the first assembly${phase}`;
+        title = t('{age} Myr', { age });
+        caption = t('{years} million years after the first assembly', { years: age }) + phase;
       } else if (offset === 0) {
-        title = 'The present';
-        caption = `The era this world was built from${phase}`;
+        title = t('The present');
+        caption = t('The era this world was built from') + phase;
       } else if (offset < 0) {
-        title = `${-offset} Myr before`;
-        caption = `${-offset} million years before the present${phase}`;
+        title = t('{age} Myr before', { age: -offset });
+        caption = t('{years} million years before the present', { years: -offset }) + phase;
       } else {
-        title = `${offset} Myr ahead`;
-        caption = `${offset} million years after the present${phase}`;
+        title = t('{age} Myr ahead', { age: offset });
+        caption = t('{years} million years after the present', { years: offset }) + phase;
       }
-      return {
-        id: String(row.age_myr ?? row.index ?? ''), title, caption,
-        frameUrl: row.frame_url, present: offset === 0,
-      };
+      return { title, caption };
+    }
+
+    function stepShown(step) {
+      return step?.frames ? { ...step, ...deepTimeWords(step) } : step;
     }
 
     function ensureTimeline() {
@@ -1494,12 +1522,19 @@
       }
     }
 
+    function onTimelineLanguage() {
+      if (time.on && time.strip) renderTimeline();
+    }
+
     function renderTimeline() {
       const lane = time.lanes[time.lane];
       const n = time.nodes;
       n.lanePick.replaceChildren();
       time.lanes.forEach((row, index) => {
-        n.lanePick.appendChild(make('option', null, { value: String(index), text: row.label }));
+        n.lanePick.appendChild(make('option', null, {
+          value: String(index),
+          text: row.id === 'deep-time' ? t('Deep Time · this world’s plates') : row.label,
+        }));
       });
       n.lanePick.value = String(time.lane);
       n.lanePick.hidden = time.lanes.length < 2;
@@ -1520,7 +1555,8 @@
       n.range.max = String(Math.max(0, lane.steps.length - 1));
       if (time.index < 0 || time.index >= lane.steps.length) time.index = 0;
       n.range.value = String(time.index);
-      lane.steps.forEach((step, index) => {
+      lane.steps.forEach((raw, index) => {
+        const step = stepShown(raw);
         const tick = make('button', 'map-timeline-tick', { type: 'button', 'data-step': String(index), 'data-tip': t('Show the map at this point in time: {name}', { name: `${step.title}${step.caption ? ' · ' + step.caption : ''}` }) });
         if (step.present) tick.classList.add('is-present');
         tick.style.left = `${lane.steps.length > 1 ? (index / (lane.steps.length - 1)) * 100 : 50}%`;
@@ -1555,7 +1591,7 @@
       const lane = time.lanes[time.lane];
       const n = time.nodes;
       if (!lane) return;
-      const step = lane.steps[time.index];
+      const step = stepShown(lane.steps[time.index]);
       if (!step) return;
       n.title.textContent = step.title;
       n.caption.textContent = step.caption || '';
@@ -1572,8 +1608,8 @@
         if (time.frame.getAttribute('src') !== step.frameUrl) time.frame.src = step.frameUrl;
         n.legend.replaceChildren(make('span', 'map-timeline-note', {
           text: step.present
-            ? 'The plates this world was built from, drawn over its map. Frames to the right are its future.'
-            : 'Geological frame drawn over the present-day map. Close the strip to return to the present.',
+            ? t('The plates this world was built from, drawn over its map. Frames to the right are its future.')
+            : t('Geological frame drawn over the present-day map. Close the strip to return to the present.'),
         }));
         return;
       }
@@ -3064,6 +3100,7 @@
       doc.addEventListener('cartovox:map-turned', onMapTurned);
       doc.addEventListener('cartovox:projection-changed', onMapTurned);
       win.addEventListener?.('atlas:map-chrome-moved', onChromeMoved);
+      win.addEventListener?.('atlas:interface-language-changed', onTimelineLanguage);
       if (typeof win.MutationObserver === 'function') {
         observer = new win.MutationObserver(onStageChange);
         observer.observe(st, { attributes: true, attributeFilter: ['style'] });
@@ -3091,6 +3128,7 @@
       doc.removeEventListener('cartovox:map-turned', onMapTurned);
       doc.removeEventListener('cartovox:projection-changed', onMapTurned);
       win.removeEventListener?.('atlas:map-chrome-moved', onChromeMoved);
+      win.removeEventListener?.('atlas:interface-language-changed', onTimelineLanguage);
       setPlaying(false);
       setHd(false);
       clearSplitTiles();

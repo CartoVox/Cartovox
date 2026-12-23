@@ -157,7 +157,7 @@ def test_write_without_an_active_world_and_workspace_choices(atlas_page):
     page = _size(atlas_page, "light")
     launch(atlas_page, reduced=True)
     page.locator('[data-title-action="write"]').click()
-    expect(page.locator("#write-question")).to_be_visible()
+    expect(page.locator(".write-welcome h1")).to_be_visible()
     page.locator("[data-app-settings-launcher]:visible").first.click()
     page.locator('[data-settings-section="workspace"]').click()
     expect(page.locator("#settings-panel-workspace")).to_contain_text("How many tools?")

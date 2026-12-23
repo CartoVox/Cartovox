@@ -114,6 +114,8 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- The Deep Time strip on the map names each step in your language.
+- The Library loads less at start: the map toolbar and the borders control arrive with the World map.
 - A hidden place named in a custom field's name stays off the players' website.
 - Removing a lexicon root, a drawn tie, an invitation note or a detail section asks first, and every question uses the app's own window.
 - The family relation window keeps your choices until you save or cancel.
