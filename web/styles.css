@@ -7364,7 +7364,7 @@ circle.regional-sculpt-stroke.is-lower { fill: #7fb2e0; }
   border: 1px solid var(--dock-line); border-radius: var(--r-sm); background: var(--dock-surface);
 }
 #app .chronicle-disc-faces .btn { color: var(--dock-ink); background: none; border-color: transparent; }
-#app .chronicle-disc-faces .btn[aria-pressed="true"] { background: var(--dock-bg-sunken); border-color: var(--dock-line); }
+#app .chronicle-disc-faces .btn[aria-pressed="true"] { color: var(--dock-ink); background: var(--dock-bg-sunken); border-color: var(--dock-accent); box-shadow: inset 0 -2px 0 var(--dock-accent); }
 .chronicle-disc-faces[hidden] { display: none; }
 .chronicle-map > img:not([src]) { display: none; }
 .chronicle-map > svg { touch-action: none; }
