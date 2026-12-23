@@ -23,7 +23,7 @@ def test_a_globe_battle_still_asks_for_latitude_and_longitude():
 
 def test_a_disc_or_flat_battle_asks_for_the_hub_or_the_middle():
     text = _source()
-    assert "shapedPointText" in text or "discKm" in text
+    assert "discPointKm" in text or "discKm" in text
     assert "Distance from the hub in km" in text
     assert "Bearing (0–359°)" in text
     assert "East (km)" in text

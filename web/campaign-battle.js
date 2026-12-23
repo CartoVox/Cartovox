@@ -38,45 +38,23 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function openDisc() {
-    const disc = globalThis.AtlasContinentMaps?.instance?.disc?.() || null;
-    return disc && Number(disc.globe_radius_km) > 0 ? disc : null;
+    return globalThis.AtlasMapGeometry?.openDisc?.() || null;
   }
   function flatSheet() {
     return globalThis.AtlasMapGeometry?.flatSheet?.() || null;
   }
   function discKm(lat, lon) {
-    const disc = openDisc(); if (!disc) return null;
-    const plane = globalThis.AtlasContinentMaps?.discPlane;
-    if (plane?.reading) {
-      const at = plane.reading(disc, lat, lon);
-      return { distance: at.distance_km, bearing: Math.round(at.bearing_deg) % 360 };
-    }
-    const back = disc.face === 'back';
-    const arc = back ? 90 + Number(lat) : 90 - Number(lat);
-    const rho = 2 * Number(disc.globe_radius_km) * Math.sin(arc * Math.PI / 360);
-    const turn = Number(lon) * Math.PI / 180;
-    const x = back ? -rho * Math.sin(turn) : rho * Math.sin(turn);
-    const y = back ? -rho * Math.cos(turn) : -rho * Math.cos(turn);
-    return { distance: Math.hypot(x, y), bearing: Math.round((Math.atan2(x, y) * 180 / Math.PI + 360) % 360) % 360 };
+    const at = globalThis.AtlasMapGeometry?.discPointKm?.({ lat: Number(lat), lon: Number(lon) });
+    return at ? { distance: at.distance_km, bearing: Math.round(at.bearing_deg) % 360 } : null;
   }
   function discLatLon(distance, bearing) {
-    const disc = openDisc(); if (!disc) return null;
-    const turn = Number(bearing) * Math.PI / 180, far = Math.max(0, Number(distance));
-    const x = far * Math.sin(turn), y = far * Math.cos(turn);
-    const plane = globalThis.AtlasContinentMaps?.discPlane;
-    if (plane?.inverse) return plane.inverse(disc, x, y);
-    const back = disc.face === 'back', rho = Math.hypot(x, y);
-    const arc = 2 * Math.asin(Math.min(1, rho / (2 * Number(disc.globe_radius_km))));
-    return { lat: back ? arc * 180 / Math.PI - 90 : 90 - arc * 180 / Math.PI,
-      lon: Math.atan2(back ? -x : x, back ? y : -y) * 180 / Math.PI };
+    return globalThis.AtlasMapGeometry?.discLatLon?.(distance, bearing) || null;
   }
   function sheetKm(lat, lon) {
     return globalThis.AtlasMapGeometry?.sheetPointKm?.({ lat: Number(lat), lon: Number(lon) }, flatSheet()) || null;
   }
   function sheetLatLon(east, north) {
-    const sheet = flatSheet(); if (!sheet) return null;
-    return { lon: (Number(east) + sheet.width_km / 2) / sheet.width_km * 360 - 180,
-      lat: Number(north) / (sheet.height_km / 2) * 90 };
+    return globalThis.AtlasMapGeometry?.sheetLatLon?.(east, north, flatSheet()) || null;
   }
   // A unit's name inside a sentence ("foot 1,560"): its own message, since
   // only English writes it by lowering the label's first letter.
