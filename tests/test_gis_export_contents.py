@@ -128,3 +128,18 @@ def test_the_vector_bundle_holds_the_same_features_as_the_geojson_export(world):
     with open(get_geojson("w", str(world), {}, {}).path, encoding="utf-8") as stream:
         assert document == json.load(stream)
     assert {"Lake", "Label"} <= {feature["properties"]["type"] for feature in document["features"]}
+
+
+def test_a_reader_with_a_limit_meets_the_great_things_first():
+    from world.gis_places import reading_order
+    rows = [("Division", {}), ("River Reach", {"mean_discharge_m3s": 3.0}), ("Road", {"route_class": "track"}),
+            ("River Reach", {"mean_discharge_m3s": 900.0}), ("Label", {}), ("Road", {"route_class": "trunk"}),
+            ("Town", {}), ("Land", {})]
+    features = [{"properties": {"type": kind, **more}} for kind, more in rows]
+    features.sort(key=reading_order)
+    kinds = [row["properties"]["type"] for row in features]
+    assert kinds[:3] == ["Land", "Town", "Label"] and kinds[-1] == "Division"
+    assert [row["properties"]["mean_discharge_m3s"] for row in features
+            if row["properties"]["type"] == "River Reach"] == [900.0, 3.0]
+    assert [row["properties"]["route_class"] for row in features
+            if row["properties"]["type"] == "Road"] == ["trunk", "track"]

@@ -242,6 +242,37 @@ def underworld_features(world_dir: str) -> List[Dict[str, Any]]:
     return out
 
 
+#: The kinds a program that takes only so many names should meet first, and
+#: those it should meet last. Every other kind stands between them.
+FIRST_KINDS = ("Land", "Capital City", "Regional Centre", "City", "Town", "Label", "Story Pin",
+               "Continent", "Ocean", "Sea or bay", "Place of Power", "Mountain range", "Desert",
+               "Natural region")
+LAST_KINDS = ("Division", "Deposit")
+ROAD_ORDER = {"trunk": 0, "road": 1}
+
+
+def reading_order(feature: Mapping[str, Any]) -> Tuple[int, float]:
+    """Where a feature stands in the file: the great before the small.
+
+    A reader with a limit, our own import among them, takes features in the
+    order the file lists them. Provinces came before the author's labels and
+    a brook before the river it joins, so a world brought back lost those.
+    """
+    properties = feature.get("properties") or {}
+    kind = str(properties.get("type") or "")
+    if kind in FIRST_KINDS:
+        rank = FIRST_KINDS.index(kind)
+    elif kind in LAST_KINDS:
+        rank = 100 + LAST_KINDS.index(kind)
+    else:
+        rank = 50
+    if kind == "River Reach":
+        return rank, -float(properties.get("mean_discharge_m3s") or 0.0)
+    if kind == "Road":
+        return rank, float(ROAD_ORDER.get(str(properties.get("route_class")), 2))
+    return rank, 0.0
+
+
 def geojson_features(world_dir: str, saved: Any, existing: List[Mapping[str, Any]]
                      ) -> List[Dict[str, Any]]:
     """Realms, the remaining settlements and story pins, from an open archive."""

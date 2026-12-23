@@ -592,6 +592,8 @@ def _features_document(world_dir: str) -> dict:
     # are any; a world with no edits file keeps the document it had.
     from world.gis_places import underworld_features
     document["features"].extend(underworld_features(world_dir))
+    from world.gis_places import reading_order
+    document["features"].sort(key=reading_order)
     return document
 
 
