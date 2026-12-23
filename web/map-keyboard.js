@@ -19,7 +19,7 @@
       && visible(row)).sort((a, b) => compare(a.name, b.name) || a.id.localeCompare(b.id));
   }
 
-  function mount({ document, state, request, currentGeoRect, center, displayUnit, listen, openLocationMenu }) {
+  function mount({ document, state, request, currentGeoRect, center, displayUnit, listen, openLocationMenu, openPlace }) {
     const control = document.getElementById('keyboard-map-control');
     if (!control) return () => {};
     const button = document.getElementById('keyboard-map-start');
@@ -57,6 +57,11 @@
       if (!marker.hidden) {
         marker.style.left = (at.x - box.left) + 'px';
         marker.style.top = (at.y - box.top) + 'px';
+        // Its own panel steps aside (map-panel-move.js) rather than hide it.
+        const panel = control.getBoundingClientRect();
+        if (at.x > panel.left - 12 && at.x < panel.right + 12 && at.y > panel.top - 12 && at.y < panel.bottom + 12) {
+          root.AtlasMapPanelMove?.controller?.()?.sync?.();
+        }
       }
     }
 
@@ -242,7 +247,9 @@
       // the keyboard, unless what opened took it.
       pressing = true;
       try {
-        if (!opens && target.id === 'continent-canvas') maps?.pressKeyboardPlace?.(at.x, at.y);
+        // A name jumped to opens as itself, not as the road through it.
+        if (opens && currentEntry && !maps && openPlace) openPlace(point.lat, point.lon, currentName);
+        else if (!opens && target.id === 'continent-canvas') maps?.pressKeyboardPlace?.(at.x, at.y);
         else {
           target.dispatchEvent(new View(opens ? 'dblclick' : 'click', {
             bubbles: true, cancelable: true, view: document.defaultView, clientX: at.x, clientY: at.y,

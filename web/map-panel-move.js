@@ -491,7 +491,19 @@
           // the map and the toolbars at its top.
           if (e.short && members.length === 1 && side !== compactPin) {
             const own = Math.min(box.height, naturalHeight(e, box.width));
-            position(e.panel, rect(box.left, box.top + box.height - own, box.width, own));
+            const bottomTop = box.top + box.height - own;
+            const spots = [[box.left, bottomTop], [box.left, box.top]];
+            if (!groups[side === 'right' ? 'left' : 'right'].length) {
+              const far = side === 'right' ? area.left : area.right - box.width;
+              spots.push([far, bottomTop], [far, box.top]);
+            }
+            // Not over the map cursor it speaks for.
+            const cursor = doc.getElementById('keyboard-map-cursor');
+            const at = visible(cursor) ? cursor.getBoundingClientRect() : null;
+            const clear = at && spots.find(([x, top]) => at.right < x || at.left > x + box.width
+              || at.bottom < top || at.top > top + own);
+            const [x, top] = clear || spots[0];
+            position(e.panel, rect(x, top, box.width, own));
           } else position(e.panel, rect(box.left, box.top + strip, box.width, Math.max(1, height - strip)));
         }
       }

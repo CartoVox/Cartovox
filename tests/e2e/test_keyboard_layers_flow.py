@@ -206,6 +206,40 @@ def test_enter_twice_on_the_map_cursor_opens_the_place(atlas_page):
     expect(reading).not_to_contain_text('Press Enter again')
 
 
+def test_a_named_place_opens_as_itself_and_the_panel_uncovers_the_cursor(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.keyboard.press('Tab')
+    page.locator('#map-viewport').focus()
+    page.keyboard.press('Tab')
+    page.keyboard.press('Enter')
+    surface, reading = page.locator('#keyboard-map-surface'), page.locator('#keyboard-map-reading')
+    surface.focus()
+    expect(reading).to_contain_text('Elevation:', timeout=15000)
+    apart = """() => { const a = document.getElementById('keyboard-map-cursor').getBoundingClientRect();
+        const b = document.getElementById('keyboard-map-control').getBoundingClientRect();
+        return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom; }"""
+    panel = page.locator('#keyboard-map-control').bounding_box()
+    # Walk the cursor under the panel's corner.
+    for key, edge in (('ArrowRight', 'left'), ('ArrowDown', 'top')):
+        for _ in range(90):
+            box = page.locator('#keyboard-map-cursor').bounding_box()
+            if box and (box['x'] > panel['x'] + 20 if edge == 'left' else box['y'] > panel['y'] + 20):
+                break
+            page.keyboard.press(key)
+            page.wait_for_timeout(30)
+    page.wait_for_function(apart)
+    page.locator('#keyboard-map-next').press('Enter')
+    expect(surface).to_be_focused()
+    expect(reading).to_contain_text('Elevation:')
+    name = reading.text_content().split(',')[0]
+    page.keyboard.press('Enter')
+    expect(reading).to_contain_text('Press Enter again')
+    page.keyboard.press('Enter')
+    expect(page.locator('#cell-inspector')).to_be_visible()
+    expect(page.locator('#cell-inspector')).to_contain_text(name)
+
+
 def test_tab_from_a_dialog_body_given_focus_stays_in_the_dialog(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()

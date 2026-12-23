@@ -126,6 +126,7 @@
           repaintKeyboardCursor = win.AtlasMapKeyboard?.mount({
             document: doc, state, currentGeoRect, openLocationMenu: (...args) => locationMenu?.show(...args), displayUnit: context.displayUnit, listen,
             request: (...args) => win.fetch(...args),
+            openPlace: (lat, lon, name) => context.inspectMapCell?.(lat, lon, { selectionLabel: name }),
             center: (lat, lon) => {
               const rect = currentGeoRect();
               const point = geometry.latLonToPoint(rect, lat, lon);
