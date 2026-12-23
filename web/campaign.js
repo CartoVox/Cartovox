@@ -354,7 +354,8 @@
         const grants = globalThis.CartoVoxInviteGrants;
         if (grants) {
           grants.draw({players: inviteNode('players'), everyone: inviteNode('everyone'), extra: inviteNode('extra')}, onlineInvite,
-            {t, journeys: true, tokens: onlineInvite.tokens || [], command: inviteCommand, onJourney: planJourney});
+            {t, journeys: true, tokens: onlineInvite.tokens || [], command: inviteCommand, onJourney: planJourney,
+              requestConfirmation: context.requestConfirmation});
         } else {
           inviteNode('players').textContent = (onlineInvite.players || []).map(row => row.name).join(', ') || t('No one has joined yet.');
         }

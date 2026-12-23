@@ -1696,7 +1696,16 @@
     window.CartoVoxInviteGrants?.draw({players: node('tabletop-invite-players'), everyone: node('tabletop-invite-everyone'),
       extra: node('tabletop-invite-extra')}, invite, {
       t, journeys: false, command: inviteCommand,
-      tokens: (data?.state.tokens.filter(token => token.visible) || []).map(token => ({id: token.id, name: token.name}))});
+      tokens: (data?.state.tokens.filter(token => token.visible) || []).map(token => ({id: token.id, name: token.name})),
+      requestConfirmation: options => new Promise(resolve => {
+        const dialog = node('tabletop-confirm');
+        node('tabletop-confirm-heading').textContent = options.title || '';
+        node('tabletop-confirm-description').textContent = options.description || '';
+        dialog.querySelector('[value="accept"]').textContent = options.confirmLabel || t('Delete');
+        dialog.returnValue = 'cancel';
+        dialog.addEventListener('close', () => resolve(dialog.returnValue === 'accept'), {once: true});
+        dialog.showModal();
+      })});
   }
   function drawPings(pings) {
     const layer = node('tabletop-pings');
