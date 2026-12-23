@@ -221,6 +221,19 @@ def test_a_new_world_quotes_the_preflight_band():
     assert list(prior.band) == list(bands["full"])
 
 
+def test_a_real_earth_opens_on_the_time_its_card_quoted():
+    """Create's card said eleven minutes and the build window thirty seconds."""
+    from world.build_estimate import prior
+    from world.config import CONFIG
+    from world.real_earth import build_cost
+    invented = prior("generation", dataclasses.replace(CONFIG, width=720, height=360), history=[]).band
+    for mode, saved in (("simulated", "named"), ("observed", "observed")):
+        cfg = dataclasses.replace(CONFIG, width=720, height=360, real_earth=saved)
+        low, high = prior("generation", cfg, history=[]).band
+        assert low <= build_cost("quick", "standard", mode)["seconds"] <= high
+    assert high > invented[1]
+
+
 def test_this_machines_phases_replace_the_reference(monkeypatch):
     from world import build_estimate, build_history
     from world.config import CONFIG

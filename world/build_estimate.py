@@ -283,6 +283,17 @@ def _generation_band(cfg: Any, tier: str, request: Mapping[str, Any],
     return tuple(band) if band else None
 
 
+def _earth_band(earth: str, tier: str, memory_profile: str) -> Optional[tuple]:
+    """The band round what Create's Earth card quoted for the globe: read as
+    an invented world, one the card said takes ten minutes opened on "about
+    30 to 89 seconds left"."""
+    if tier not in ("quick", "full"):
+        return None
+    from .real_earth import build_cost
+    mode = "observed" if earth == "observed" else "simulated"
+    return _band(float(build_cost(tier, memory_profile, mode)["seconds"]), False)
+
+
 def _rebuild_skips(kind: str) -> tuple:
     """The phases ``kind`` of rebuild does not run, as world/override.py skips them."""
     from .override import LOCAL_SKIPPED_PHASES
@@ -423,7 +434,10 @@ def prior(kind: str, cfg: Any, *, skip: Sequence[str] = (),
         if measured:
             total += _outside_phases(rows)
         band = None
-        if family == "generation":
+        earth = str(getattr(cfg, "real_earth", "") or "")
+        if family == "generation" and earth:
+            band = _earth_band(earth, tier, memory_profile)
+        elif family == "generation":
             band = _generation_band(cfg, tier, request, history, memory_profile, source_kind)
         if band is None:
             band = _band(total, local)

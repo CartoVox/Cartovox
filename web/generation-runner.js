@@ -517,6 +517,7 @@
         resetReveal();
       }
 
+      let nextStage = {};
       function presentJob(job) {
         const copy = presentation.describe(job);
         if (job.kind && job.kind !== 'generation') context.setGenerationRecipeNote?.(null);
@@ -524,7 +525,9 @@
         if (title) title.textContent = copy.identity || copy.title;
         const note = node('build-source-note');
         if (note) {
-          note.textContent = copy.identity ? presentation.buildNotice(job) : '';
+          // A build that is one of two says what the second is.
+          const next = job.world_id === nextStage.worldId && job.kind === 'generation' ? nextStage.text : '';
+          note.textContent = copy.identity ? [next, presentation.buildNotice(job)].filter(Boolean).join(' ') : '';
           note.hidden = !note.textContent;
         }
         const library = node('btn-generation-library');
@@ -799,7 +802,7 @@
 
       function invokeHook(hook, data, label) {
         try {
-          hook?.(data);
+          return hook?.(data);
         } catch (error) {
           logError(`Generation ${label} hook failed:`, error);
         }
@@ -1083,6 +1086,7 @@
         const stepText = options.startText || t('Setting the world in motion…');
 
         hideLivePreview();
+        nextStage = { worldId, text: options.next || '' };
         elements.generationModal?.classList?.remove('hidden');
         presentJob({ kind, status: 'running', world_id: worldId });
         openingPicture(worldId, kind);
@@ -1399,10 +1403,21 @@
               // The reveal's moment: every rung lit, the finish said plainly
               // and the picture settling (is-revealed, generation-dock.css).
               setStage({ status: 'completed' });
-              sayInReveal(copy.title);
-              setRevealTime(null, `${elements.generationStepText?.textContent || ''} `
-                + t('Built in {time}.', { time: formatDuration(elapsed) }));
-              elements.generationModal?.classList?.add('is-revealed');
+              // The first of two builds is not the finish: the reveal and the
+              // dock stay, saying what comes next, until the second takes over
+              // (a region's globe read "Complete · Open the map" meanwhile).
+              const handover = Boolean(options.reveal && options.next);
+              if (handover) {
+                sayInReveal(options.nextStep);
+                setRevealTime(null, '');
+                context.showDock?.({ kind, world_id: data.world_id || worldId, world_name: data.world_name,
+                  status: 'running', progress: 100, current_step: options.nextStep, elapsed, eta: null });
+              } else {
+                sayInReveal(copy.title);
+                setRevealTime(null, `${elements.generationStepText?.textContent || ''} `
+                  + t('Built in {time}.', { time: formatDuration(elapsed) }));
+                elements.generationModal?.classList?.add('is-revealed');
+              }
               elements.btnViewGeneratedWorld?.classList?.remove('hidden');
               /* The last picture's caption said the maps and story were
                  "still being written" under "World ready" (fresh-eyes walk,
@@ -1442,18 +1457,27 @@
                   context.setGenerationRecipeNote?.(recipe);
                 }
               }
-              notifyBuildEnd(true, data.world_id || worldId, elements.generationStepText?.textContent);
+              if (!handover) notifyBuildEnd(true, data.world_id || worldId, elements.generationStepText?.textContent);
               if (!currentRequest()) return;
-              landReveal(data.world_id || worldId, copy);
+              if (!handover) landReveal(data.world_id || worldId, copy);
               // A caller that asked for the reveal opens its world itself
               // (region-create.js): the reveal gives way to that live map.
-              if (options.reveal) elements.generationModal?.classList?.add('hidden');
-              invokeHook(options.onComplete, data, 'completion');
+              if (options.reveal && !handover) elements.generationModal?.classList?.add('hidden');
+              const second = invokeHook(options.onComplete, data, 'completion');
+              if (handover) {
+                Promise.resolve(second).then(started => {
+                  // Refused: its starter says why on its own card.
+                  if (started === false && current()) {
+                    elements.generationModal?.classList?.add('hidden');
+                    node('btn-dock-dismiss')?.click?.();
+                  }
+                });
+              }
               const finishedId = data.world_id || worldId;
               // A rebuilt open world resumes drawing only after its fresh
               // catalogue is loaded, including when the progress modal closes.
               try {
-                if (!copy.sheets && kind !== 'large_map_export' && kind !== 'seasonal_plates' && finishedId
+                if (!handover && !copy.sheets && kind !== 'large_map_export' && kind !== 'seasonal_plates' && finishedId
                     && (!elements.generationModal?.classList?.contains('hidden')
                       || state.activeWorldId === finishedId)) {
                   await context.loadWorldIntoStudio?.(finishedId, {

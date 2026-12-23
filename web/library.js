@@ -1045,7 +1045,7 @@
         if (chooser.querySelector('.home-hero')) chooser.showModal();
         else context.newWorld();
       }
-      else if (chooser.open && target.closest('[data-panel-close], .home-start-card:not([data-home-shapes]), .home-shape-item')) chooser.close();
+      else if (chooser.open && target.closest('[data-panel-close], .home-start-card:not([data-home-shapes]), .home-shape-item, .home-start-earth')) chooser.close();
     }
 
     function onLibraryKey(event) {

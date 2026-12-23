@@ -357,11 +357,16 @@ export async function build(card, button, {prepareWorld, startJob, openWorld}) {
       // The host is only the region's ground: the region's own build opens
       // the reveal, so the host does not open a world in Studio first.
       options.reveal = true;
+      options.nextStep = t('Framing {name} on Earth’s ground…', {name: t(region.name)});
+      options.next = t('The whole globe is built first; {region} is drawn from it next.', {region: t(region.name)});
       options.subtitle = t(tier === 'quick' ? 'Quick Earth: {region}'
         : tier === 'fit' ? 'Fit to my memory: {region}' : 'Full Earth: {region}',
         {region: t(region.name)});
       options.onComplete = data => buildRegion(card, region, request.name, data.world_id || result.body.world_id,
-        openWorld, startJob).catch(() => show(card, t('That region could not be started just now.')));
+        openWorld, startJob).catch(() => {
+        show(card, t('That region could not be started just now.'));
+        return false;
+      });
     }
     startJob(result.body.world_id, options);
     show(card, '');
