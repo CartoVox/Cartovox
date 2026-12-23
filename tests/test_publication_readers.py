@@ -108,7 +108,7 @@ def lanes(monkeypatch):
     monkeypatch.setattr(render_cache, "app_revision", lambda: "test")
     monkeypatch.setattr(generation_performance, "build_cores", lambda: 8)
     monkeypatch.setattr(generation_performance, "current_limit", lambda: 4)
-    monkeypatch.setattr(generation_performance, "artwork_workers", lambda wanted, _bytes: wanted)
+    monkeypatch.setattr(generation_performance, "artwork_workers", lambda wanted, *_room: wanted)
     return monkeypatch
 
 
@@ -135,11 +135,37 @@ def test_readers_start_only_where_they_pay(lanes):
         assert readers_module.start(1000) is None
         lanes.setattr(generation_performance, "build_cores", lambda: 8)
         # Memory for the build and nothing beside it.
-        lanes.setattr(generation_performance, "artwork_workers", lambda wanted, _bytes: 1)
+        lanes.setattr(generation_performance, "artwork_workers", lambda wanted, *_room: 1)
         assert readers_module.start(1000) is None
-        lanes.setattr(generation_performance, "artwork_workers", lambda wanted, _bytes: wanted)
+        lanes.setattr(generation_performance, "artwork_workers", lambda wanted, *_room: wanted)
         lanes.setattr(generation_performance, "current_limit", lambda: 1)
         assert readers_module.start(1000) is None
+
+
+@pytest.mark.parametrize("size, free_gib, cores, count", [
+    ((1440, 720), 7.0, 4, 0),     # an 8 GB laptop with everything else closed
+    ((1440, 720), 11.0, 8, 1),    # 16 GB
+    ((1440, 720), 22.0, 8, 3),
+    ((720, 360), 4.0, 4, 0),      # 8 GB with a browser and other programs open
+    ((720, 360), 6.5, 4, 1),
+])
+def test_readers_leave_the_build_the_memory_it_still_needs(monkeypatch, size, free_gib, cores, count):
+    """They start before the ground is solved: the memory free then is not
+    yet the room beside the build."""
+    from world import generation_performance, performance, plate_memory, process_memory, render_cache
+    from world.generation_preflight import memory_estimate
+    need = memory_estimate(SimpleNamespace(width=size[0], height=size[1]), workers=1)["estimate_bytes"]
+    monkeypatch.setattr(readers_module, "Readers", _Lanes)
+    monkeypatch.setattr(render_cache, "app_revision", lambda: "test")
+    monkeypatch.setattr(generation_performance, "build_cores", lambda: cores)
+    monkeypatch.setattr(generation_performance, "foreground_cores", lambda: cores)
+    monkeypatch.setattr(generation_performance, "current_limit", lambda: 4)
+    monkeypatch.setattr(performance, "allowance_bytes", lambda: 0)
+    monkeypatch.setattr(process_memory, "current_rss_bytes", lambda: 400 * 1024**2)
+    monkeypatch.setattr(plate_memory, "machine_memory", lambda: (int(free_gib * 1024**3), 0))
+    with scope():
+        started = readers_module.start(size[0] * size[1], need)
+    assert (started.count if started else 0) == count
 
 
 def test_closing_waits_for_the_call_in_hand():

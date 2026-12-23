@@ -344,10 +344,13 @@ def publication_workers(bytes_per_worker: int, city_room: int = 0, *,
     return workers
 
 
-def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:
-    """Small independent drawings, bounded by spare RAM and the run's policy."""
+def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2,
+                    reserved: int = 0) -> int:
+    """Small independent drawings, bounded by spare RAM and the run's policy.
+
+    ``reserved`` is memory the build itself is still to take."""
     requested = min(current_limit(), max(1, count), foreground_cores())
-    return _admit_artwork(requested, bytes_per_worker)
+    return _admit_artwork(requested, bytes_per_worker, reserved)
 
 
 def _admit_artwork(requested: int, bytes_per_worker: int, reserved: int = 0) -> int:

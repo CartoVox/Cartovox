@@ -1413,7 +1413,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         # the ground is solved.
         if _opens_on_map(ctx):
             from . import publication_readers
-            ctx.readers = publication_readers.start(int(cfg.width) * int(cfg.height))
+            from .generation_preflight import memory_estimate
+            ctx.readers = publication_readers.start(
+                int(cfg.width) * int(cfg.height), memory_estimate(cfg, workers=1)["estimate_bytes"])
         if current_limit() > 1 and getattr(ctx, "readers", None) is None:
             from .dune_fields import work_out_ahead
             work_out_ahead()

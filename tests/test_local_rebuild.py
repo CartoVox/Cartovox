@@ -1865,7 +1865,7 @@ def test_live_local_rebuild_prices_goods_once_before_validation(worlds, monkeypa
 
     monkeypatch.setattr(override, "_reckon_goods", recorded)
     # In this process, as where no reader can be had.
-    monkeypatch.setattr(publication_readers, "start", lambda _cells: None)
+    monkeypatch.setattr(publication_readers, "start", lambda *_room: None)
     stats = {}
     with publication_work.map_first(str(target)):
         _rebuild(worlds.built, target, worlds.edits, True, stats=stats, preview=frames.append)
@@ -1881,7 +1881,7 @@ def _three_readers(monkeypatch, opened=None):
     from world import publication_readers
     from world.render_cache import app_revision
 
-    def start(_cells):
+    def start(_cells, _build_bytes=0):
         readers = publication_readers.Readers(3, app_revision())
         publication_readers._scope.get().append(readers)
         if opened is not None:
@@ -1900,7 +1900,7 @@ def test_readers_beside_a_live_rebuild_save_the_world_it_saves_alone(worlds, mon
     from world import override, publication_readers, publication_work, scientific_validation
     alone, beside = worlds.root / "live-alone", worlds.root / "live-beside"
     with monkeypatch.context() as patch:
-        patch.setattr(publication_readers, "start", lambda _cells: None)
+        patch.setattr(publication_readers, "start", lambda *_room: None)
         with publication_work.map_first(str(alone)):
             _rebuild(worlds.built, alone, worlds.edits, True)
         assert publication_work.wait(str(alone))

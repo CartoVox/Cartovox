@@ -169,8 +169,12 @@ def scope():
                 readers.close()
 
 
-def start(cells: int) -> Optional[Readers]:
-    """Readers for this build, or None where they would not pay."""
+def start(cells: int, build_bytes: int = 0) -> Optional[Readers]:
+    """Readers for this build, or None where they would not pay or fit.
+
+    They start before the ground is solved, so the memory free then is also
+    what the build itself still has to grow into: ``build_bytes`` is its
+    whole peak, and only what is left beside that is theirs."""
     from .generation_performance import artwork_workers, build_cores, current_limit
     from .render_cache import app_revision
     held = _scope.get()
@@ -182,7 +186,9 @@ def start(cells: int) -> Optional[Readers]:
         return None
     room = READER_BYTES + int(cells) * READER_BYTES_PER_CELL
     # The build's own share is counted with them: two admitted is one reader.
-    count = min(count, artwork_workers(count + 1, room) - 1)
+    from .process_memory import current_rss_bytes
+    growth = max(0, int(build_bytes) - current_rss_bytes() - room)
+    count = min(count, artwork_workers(count + 1, room, growth) - 1)
     if count < 1:
         return None
     try:
