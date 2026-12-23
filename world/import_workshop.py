@@ -2982,7 +2982,8 @@ def inspect(data: bytes, filename: str = "",
         uncovered = ~known if unknown_gaps else None
     result["placement"] = preview_world_placement(
         trace_land, regional, coverage_fraction, centre_latitude,
-        completion_fill, ocean_margin, target_land_fraction, unknown=uncovered)
+        completion_fill, ocean_margin, target_land_fraction, unknown=uncovered,
+        relief=_relief_tones(result, trace_land.shape))
     # The map's meaning, read from the cleaned colours and the confirmed
     # coastline at the reading size -- the same reading generation gets.
     cleaned = apply_operations(source, operations)
@@ -3840,21 +3841,30 @@ def render_river_overlay(reading: Mapping[str, Any], shape,
         buffer.getvalue()).decode("ascii")
 
 
-def render_preview_data_url(result: Mapping[str, Any], *, land: np.ndarray) -> str:
-    """Draw the reviewed land mask with the thumbnail's relief tones."""
+def _reading_palette() -> np.ndarray:
+    """The reading's colours: blue sea (0), land from green to cream by its
+    height (1 to 254) and its shore (255)."""
+    colours = np.linspace((90, 120, 80), (240, 230, 160), 254).astype(np.uint8)
+    return np.vstack(((28, 62, 104), colours, (250, 240, 210))).astype(np.uint8)
+
+
+def _relief_tones(result: Mapping[str, Any], shape: Sequence[int]) -> np.ndarray:
+    """How high the read ground stands, as palette tones 1 to 254, at ``shape``."""
     thumbnail_land = result["_land"]
     elevation = result["_elevation"]
     low, high = np.percentile(elevation[thumbnail_land], (2, 98)) if thumbnail_land.any() else (0, 1)
     ramp = np.clip((elevation - low) / max(high - low, 1.0), 0.0, 1.0)
     tones = Image.fromarray((1 + 253 * ramp).astype(np.uint8))
-    height, width = land.shape
-    tones = np.array(tones.resize((width, height), Image.Resampling.BILINEAR))
+    return np.array(tones.resize((int(shape[1]), int(shape[0])), Image.Resampling.BILINEAR))
+
+
+def render_preview_data_url(result: Mapping[str, Any], *, land: np.ndarray) -> str:
+    """Draw the reviewed land mask with the thumbnail's relief tones."""
+    tones = _relief_tones(result, land.shape)
     tones[~land] = 0
     tones[_coast(land)] = 255
-    colours = np.linspace((90, 120, 80), (240, 230, 160), 254).astype(np.uint8)
-    palette = np.vstack(((28, 62, 104), colours, (250, 240, 210)))
     image = Image.fromarray(tones)
-    image.putpalette(palette.astype(np.uint8).tobytes())
+    image.putpalette(_reading_palette().tobytes())
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=True)
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
@@ -4087,8 +4097,14 @@ def solve_coverage_fraction(land, target_land_fraction: float,
 def preview_world_placement(land, regional, fraction, latitude, fill,
                             ocean_margin: float = DEFAULT_OCEAN_MARGIN,
                             target_land_fraction: Optional[float] = None,
-                            unknown: Optional[np.ndarray] = None):
-    """Preview the same placed mask generation uses, with spherical area."""
+                            unknown: Optional[np.ndarray] = None,
+                            relief: Optional[np.ndarray] = None):
+    """Preview the same placed mask generation uses, with spherical area.
+
+    ``relief`` is the reading's height tones (:func:`_relief_tones`), as large
+    as ``land``. Given, the placed reading comes back in its own colours too,
+    as ``globe_data_url``: the whole 2:1 world the review wraps on a globe.
+    """
     if fill not in {"generated", "ocean"}:
         raise ValueError("World surroundings must be generated terrain or ocean")
     if not np.isfinite(fraction) or not np.isfinite(latitude):
@@ -4108,27 +4124,41 @@ def preview_world_placement(land, regional, fraction, latitude, fill,
             # A combined picture's uncovered parts join the surroundings.
             coverage = _mosaic_coverage(coverage, ~np.asarray(unknown, dtype=bool), report,
                                         fraction, latitude, trim)
+        if relief is not None:
+            relief = _place_on_world_canvas(
+                relief, fraction, centre_latitude=latitude, trim=trim)[0]
     else:
+        if relief is not None:
+            relief = np.asarray(Image.fromarray(np.asarray(relief, np.uint8)).resize(
+                (CANVAS_SHAPE[1], CANVAS_SHAPE[0]), Image.Resampling.BILINEAR))
         mask = np.asarray(Image.fromarray(np.asarray(land, np.uint8)).resize(
             (CANVAS_SHAPE[1], CANVAS_SHAPE[0]), Image.Resampling.NEAREST),
             dtype=bool)
         coverage = np.ones(mask.shape, bool)
         report = {}
     share = _spherical_land_share(mask)
+
+    def picture(pixels):
+        if regional and fill == "generated":
+            pixels[~coverage] = (89, 85, 104)
+        output = io.BytesIO()
+        Image.fromarray(pixels).save(output, format="PNG", optimize=True)
+        return "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+
     pixels = np.empty((*mask.shape, 3), np.uint8)
     pixels[:] = (28, 62, 104)
     pixels[mask] = (244, 230, 162)
-    if regional and fill == "generated":
-        pixels[~coverage] = (89, 85, 104)
-    output = io.BytesIO()
-    Image.fromarray(pixels).save(output, format="PNG", optimize=True)
+    if relief is not None:
+        tones = np.where(mask, np.clip(relief, 1, 254), 0).astype(np.uint8)
+        tones[_coast(mask)] = 255
+        report["globe_data_url"] = picture(_reading_palette()[tones])
     return {**report, "enabled": regional, "fill": fill,
             "imported_land_fraction": round(share, 6),
             "land_fraction_reach": ([round(reach[0], 6), round(reach[1], 6)]
                                     if reach else None),
             "max_coverage_fraction": round(ceiling, 3) if ceiling else None,
             "ocean_trim": ocean_trim_report(land, ocean_margin) if regional else None,
-            "preview_data_url": "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")}
+            "preview_data_url": picture(pixels)}
 
 
 def _cover_guided(guided: Mapping[str, Any]) -> bool:

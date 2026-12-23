@@ -79,6 +79,14 @@
           updateOverrideCount: actions.updateOverrideCount,
           viewer: services.importViewerDomain,
           openCanvas: () => services.worldCanvasDomain.open(),
+          // The coastline review's globe: three.js and globe.js load when
+          // it is first asked for.
+          globe: window.AtlasImportGlobe.create({
+            document,
+            window,
+            ensurePlanet: () => services.workspaceAssets.ensure('planet'),
+            get Globe() { return typeof PlanetGlobe === 'function' ? PlanetGlobe : null; },
+          }),
           // Several map files of one world, arranged and combined into one picture.
           openMosaic: options => services.importMosaicDomain.open(options),
           requestConfirmation: actions.requestConfirmation,

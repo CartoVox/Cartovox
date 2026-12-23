@@ -8953,6 +8953,24 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .import-preview-pair figcaption {
   margin-top: var(--space-1); color: var(--ink-3); font-size: var(--text-2xs); text-align: center;
 }
+/* The reading on a globe (import-globe.js), in the room the flat preview
+   had. The renderer sizes the canvas to the box, never the box to it. */
+.import-globe {
+  position: relative; width: 100%; aspect-ratio: 2 / 1; overflow: hidden;
+  /* Whole in a short window: under the page's head, over its action bar. */
+  max-height: max(160px, calc(100dvh - 476px));
+  border: 1px solid var(--line); background: var(--bg-sunken);
+}
+.import-globe canvas { position: absolute; inset: 0; display: block; cursor: grab; }
+.import-globe canvas:active { cursor: grabbing; }
+.import-globe-reset {
+  position: absolute; right: var(--space-2); bottom: var(--space-2);
+  display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--bg-raised); color: var(--ink-2); cursor: pointer;
+}
+.import-globe-reset:hover { color: var(--ink); border-color: var(--line-strong); }
+.import-globe-note { display: block; margin-top: var(--space-1); color: var(--ink-2); font-size: var(--text-xs); }
 .import-workshop .composer-field {
   display: grid; grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1); min-width: 0; margin: var(--space-2) 0; padding: 0;

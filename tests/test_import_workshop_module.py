@@ -905,6 +905,33 @@ def test_the_review_is_four_pages_each_saying_what_it_decides():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("target,webgl,offered", [
+    ("{}", True, True),
+    ("{complete_world:true}", True, True),
+    ("{}", False, False),
+    ("{shape:'disc'}", True, False),
+    ("{shape:'torus'}", True, False),
+    ("{region_world:{size:'custom',width:50,height:50,unit:'mi'}}", True, False),
+])
+def test_the_review_offers_a_globe_only_where_the_world_is_one(target, webgl, offered):
+    result = _run(f"""
+      const response={{using_kind:'land-water',after:{{land_share:.3,landmasses:2}},
+        detected:{{kind:'land-water'}},placement:{{enabled:false,imported_land_fraction:.2,
+          preview_data_url:'data:image/png;base64,PPPP',globe_data_url:'data:image/png;base64,GGGG'}},
+        world_extent:{{suggested:'planet',reason:'Land runs to the edge.'}}}};
+      const controller=workshopModule.create({{...base,globe:{{supported:()=>{json.dumps(webgl)}}},
+        fetch:async()=>({{ok:true,json:async()=>response}})}});
+      controller.restoreUpload({{name:'coast.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:{{kind:'land-water',confirmed:false,...{target}}}}});
+      await controller.whenSettled();
+      process.stdout.write(JSON.stringify({{html:nodes['import-workshop'].innerHTML}}));
+    """)
+    assert "Check the coastline" in result["html"]
+    assert ('data-import-preview-show="globe"' in result["html"]) is offered
+    assert ("data-import-globe hidden" in result["html"]) is offered
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_placing_the_map_keeps_the_confirmation_and_rereading_the_coastline_says_why():
     """A confirmed coastline is not silently lost on a later page: placing it
     on the planet keeps the confirmation; a change that reads land and sea

@@ -4366,6 +4366,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-switch {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   margin: 0 0 var(--space-2);
 }
@@ -4379,12 +4380,13 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   margin-top: 0;
 }
 
-:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-pair:is([data-show="placed"], [data-show="source"]) {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-pair:is([data-show="placed"], [data-show="source"], [data-show="globe"]) {
   grid-template-columns: minmax(0, 1fr);
 }
 
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-pair[data-show="placed"] > figure:first-child,
-:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-pair[data-show="source"] > figure:nth-child(2) {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-pair[data-show="source"] > figure:nth-child(2),
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-pair[data-show="globe"] > figure:not([data-import-globe]) {
   display: none;
 }
 

@@ -285,7 +285,9 @@ class PlanetGlobe {
   /* `options.ids` names the controls this globe answers to: the World
      map's planet card has its status, coordinates and four buttons; a
      small globe elsewhere (Create's Choose) passes none and is only turned
-     by hand or by its own spin. */
+     by hand or by its own spin. `options.home` ({lat, lon}) is the place it
+     opens on and returns to, north up, standing still until it is turned;
+     `options.distance` is how far back the camera starts. */
   constructor(canvasId, containerId, options = {}) {
     this.canvas = document.getElementById(canvasId);
     this.container = document.getElementById(containerId);
@@ -298,7 +300,8 @@ class PlanetGlobe {
     // Turning by itself is motion nobody asked for: an author who reduces
     // motion (the app's setting or the system's) starts with a still planet,
     // and the spin button turns it on.
-    this.isRotating = !(document.documentElement?.getAttribute('data-motion') === 'reduced'
+    this.isRotating = !options.home
+      && !(document.documentElement?.getAttribute('data-motion') === 'reduced'
       || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches));
     this.textureLoader = null;
     this.sphere = null;
@@ -340,7 +343,7 @@ class PlanetGlobe {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
-    this.camera.position.z = 2.45;
+    this.camera.position.z = this.options.distance || 2.45;
 
     try {
       this.renderer = new THREE.WebGLRenderer({
@@ -365,6 +368,7 @@ class PlanetGlobe {
       ? THREE.MathUtils.degToRad(12)
       : 0.21;
     this.sphere.rotation.z = tilt;
+    if (this.options.home) this.sphere.quaternion.copy(this._facing(this.options.home));
     this.scene.add(this.sphere);
     if (this._detailSections) this.showDetailSections(this._detailSections);
 
@@ -945,7 +949,8 @@ class PlanetGlobe {
       ? THREE.MathUtils.degToRad(12) : 0.21;
     // A ringed planet tips toward the camera so its rings open out.
     this.sphere.rotation.set(this.rings ? RING_PITCH : 0, 0, tilt);
-    this.camera.position.z = this._ringDistance(2.45, this.camera.aspect || 1);
+    if (this.options.home) this.sphere.quaternion.copy(this._facing(this.options.home));
+    this.camera.position.z = this._ringDistance(this.options.distance || 2.45, this.camera.aspect || 1);
     this._updateHud();
   }
 
@@ -1565,6 +1570,16 @@ class PlanetGlobe {
       radius * Math.sin(theta) * Math.sin(phi));
   }
 
+  /* The pose with `lat`, `lon` facing the viewer, north up: turned about
+     the pole until the place's meridian faces the viewer, then tipped about
+     the horizontal until the place does. */
+  _facing({ lat, lon }) {
+    const phi = (lon + 180) / 360 * 2 * Math.PI;
+    const tip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), lat * Math.PI / 180);
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - phi);
+    return tip.multiply(turn);
+  }
+
   /* The place a continent or region map shows (continent-maps.js): the
      planet turns to face `lat`, `lon`, north up, holds still while it is
      shown, and outlines `outline` ([[lat, lon], ...], a closed ring) on its
@@ -1574,12 +1589,7 @@ class PlanetGlobe {
     if (!this.sphere || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
     if (!this.placeHeld) this.placeHeld = { rotating: this.isRotating };
     this.isRotating = false;
-    // Turned about the pole until the place's meridian faces the viewer,
-    // then tipped about the horizontal until the place does.
-    const phi = (lon + 180) / 360 * 2 * Math.PI;
-    const tip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), lat * Math.PI / 180);
-    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - phi);
-    this.placeTarget = tip.multiply(turn);
+    this.placeTarget = this._facing({ lat, lon });
     this.placeTurn = null;
     if (!this.placeLine) {
       this.placeLine = new THREE.Mesh(new THREE.BufferGeometry(),

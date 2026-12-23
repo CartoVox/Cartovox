@@ -425,8 +425,10 @@ def test_viewer_loads_before_the_workshop_and_the_modal_exists():
                        "import-viewer-tool-land", "import-viewer-tool-water",
                        "import-viewer-apply", "import-viewer-opacity"):
         assert f'id="{identifier}"' in index
+    assert index.index('src="import-globe.js"') < index.index('src="import-workshop.js"')
     result = run_app_section('create-drawing', """
       let viewer,workshop;const calls=[];
+      window.AtlasImportGlobe={create:()=>({})};
       window.AtlasImportViewer={create:options=>{viewer=options;return {draft:images=>{calls.push(images);return 'draft';}};}};
       window.AtlasImportWorkshop={create:options=>{workshop=options;return {};}};
       services.importViewerDomain=section.composeImportViewerDomain();section.composeImportWorkshopDomain();

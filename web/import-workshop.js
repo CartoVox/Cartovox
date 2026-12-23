@@ -2297,6 +2297,12 @@
       function renderImportWorkshop(panel, data) {
         const upload = state.terrainImportUpload;
         pickSets = [];
+        const placed = data.placement || {};
+        globeReading = {
+          picture: placed.globe_data_url || '',
+          latitude: Array.isArray(placed.placed_latitudes)
+            ? (placed.placed_latitudes[0] + placed.placed_latitudes[1]) / 2 : 0,
+        };
         const after = data.after || {};
         const reading = (label, value) =>
           `<div class="cell-reading"><span>${escapeHtml(t(label))}</span>`
@@ -2361,6 +2367,7 @@
             <button type="button" class="pill-btn" data-tip="Inspect the original map before any coastline processing." data-import-preview-show="source">${
               escapeHtml(upload?.drawn ? t('Your drawing') : t('Your map'))}</button>
             <button type="button" class="pill-btn" data-tip="Compare your original map with the detected coastline." data-import-preview-show="both" data-i18n="Side by side">Side by side</button>
+            ${globePicture() ? '<button type="button" class="pill-btn" data-tip="Turn the land and sea CartoVox read on a globe, placed where a build would put them." data-import-preview-show="globe" data-i18n="Globe">Globe</button>' : ''}
           </div>
           <div class="import-preview-pair">
             <figure><img data-import-original data-import-zoom alt="${
@@ -2375,6 +2382,7 @@
                  offered a zoom it could not do; the inspector shows the
                  source with this interpretation over it either way. -->
             <figure><img src="${coastPreview}" alt="${escapeHtml(t('Interpreted coastline'))}" title="Zoom in" data-world-placement data-import-zoom data-i18n-attrs="title"${upload?.drawn ? ' data-drawn-coast-preview' : ''}><figcaption>${escapeHtml(t('Interpreted coastline'))}</figcaption></figure>
+            ${globePicture() ? `<figure data-import-globe hidden><figcaption>${escapeHtml(placedCaption())}<span class="import-globe-note" data-i18n="Nothing is simulated yet: you can still change the land.">Nothing is simulated yet: you can still change the land.</span></figcaption></figure>` : ''}
           </div>
           ${upload?.drawn
             ? `<p class="import-trace-note"><strong data-i18n="Drawn on the blank canvas">Drawn on the blank canvas</strong> · ${escapeHtml(
@@ -2558,11 +2566,7 @@
                preview takes the whole main area. -->
           <div class="import-review-layout import-page" data-import-page="placement">
           <div class="import-visuals import-placement-visuals">
-            <figure class="import-placement-figure"><img src="${(cleanup.shape ? data.land_mask_data_url : data.placement?.preview_data_url) || data.preview_data_url || ''}" alt="Your coastline placed on the world" title="Zoom in" data-import-zoom data-import-placement-preview data-i18n-attrs="title alt"><figcaption>${escapeHtml(cleanup.shape ? t('Coastline confirmed') : cleanup.complete_world
-              ? (cleanup.completion_fill === 'generated'
-                ? t('Your map within the world · purple: land CartoVox will generate around it')
-                : t('Your map within the world · ocean all around it'))
-              : t('Your map as the whole planet · left and right edges meet, top and bottom are the poles'))}</figcaption></figure>
+            <figure class="import-placement-figure"><img src="${(cleanup.shape ? data.land_mask_data_url : data.placement?.preview_data_url) || data.preview_data_url || ''}" alt="Your coastline placed on the world" title="Zoom in" data-import-zoom data-import-placement-preview data-i18n-attrs="title alt"><figcaption>${escapeHtml(cleanup.shape ? t('Coastline confirmed') : placedCaption())}</figcaption></figure>
           </div>
           <div class="import-controls" role="region" aria-label="Placement options" tabindex="0" data-i18n-attrs="aria-label">
           ${data.rebuild_snapshot ? '' : renderShapeOptions(data.shape_placement)}
@@ -3498,14 +3502,48 @@
         return written;
       }
 
+      /* The placed reading for the review's globe (import-globe.js): the
+         whole 2:1 world the server drew it on, and the latitude its middle
+         sits at. */
+      let globeReading = { picture: '', latitude: 0 };
+
+      /* Empty where a planet would be the wrong picture: a disc, a flat
+         world, a ringworld or a doughnut, a region at its true size, or a
+         device that draws no globe. */
+      function globePicture() {
+        const shape = cleanup.shape || state.settingsValues?.world_shape || 'globe';
+        return shape === 'globe' && !cleanup.region_world && context.globe?.supported?.()
+          ? globeReading.picture : '';
+      }
+
+      function placedCaption() {
+        return !cleanup.complete_world
+          ? t('Your map as the whole planet · left and right edges meet, top and bottom are the poles')
+          : cleanup.completion_fill === 'generated'
+            ? t('Your map within the world · purple: land CartoVox will generate around it')
+            : t('Your map within the world · ocean all around it');
+      }
+
       /* Which preview Create's step 2 shows large: the coastline CartoVox
-         read, the author's own map, or both. Kept across re-readings. */
+         read, the author's own map, both, or the reading on a globe. Kept
+         across re-readings. */
       let previewShow = 'placed';
 
       function showPreview(panel, show = previewShow) {
-        previewShow = ['placed', 'source', 'both'].includes(show) ? show : 'placed';
+        const views = ['placed', 'source', 'both', ...(globePicture() ? ['globe'] : [])];
+        previewShow = views.includes(show) ? show : 'placed';
         const pair = panel?.querySelector?.('.import-preview-pair');
         if (pair?.dataset) pair.dataset.show = previewShow;
+        const slot = panel?.querySelector?.('[data-import-globe]');
+        if (slot) slot.hidden = previewShow !== 'globe';
+        if (slot && previewShow === 'globe') {
+          context.globe.show(slot, globeReading.picture, globeReading.latitude).then(drawn => {
+            if (drawn || !slot.isConnected) return;
+            // No globe after all: the coastline says the same, flat.
+            panel.querySelector('[data-import-preview-show="globe"]')?.remove();
+            showPreview(panel, 'placed');
+          });
+        }
         for (const button of panel?.querySelectorAll?.('[data-import-preview-show]') || []) {
           button.setAttribute('aria-pressed', String(button.dataset.importPreviewShow === previewShow));
         }
@@ -4927,6 +4965,7 @@
         readingClock = null;
         inspectTimer = null;
         cleanup.request_id += 1;
+        context.globe?.dispose?.();
         initialized = false;
       }
 

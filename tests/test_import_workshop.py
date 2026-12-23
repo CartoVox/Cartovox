@@ -500,6 +500,34 @@ class InspectTests(unittest.TestCase):
         self.assertEqual(decoded.shape, land.shape)
         self.assertTrue(np.array_equal(decoded, land))
 
+    def test_the_globe_wears_the_placed_reading(self):
+        """The review's globe shows the 2:1 world a build reads: the sheet
+        inside its placed bounds and nothing of it outside them."""
+        import base64
+
+        def picture(url):
+            with Image.open(io.BytesIO(base64.b64decode(url.partition(",")[2]))) as image:
+                return np.asarray(image.convert("RGB")).astype(int)
+
+        sheet = png_bytes(reference_map())
+        for fill, outside in (("generated", (89, 85, 104)), ("ocean", (28, 62, 104))):
+            placed = iw.inspect(sheet, "t.png", complete_world=True, coverage_fraction=0.4,
+                                centre_latitude=30.0, completion_fill=fill)["placement"]
+            globe, flat = picture(placed["globe_data_url"]), picture(placed["preview_data_url"])
+            self.assertEqual(globe.shape[:2], iw.CANVAS_SHAPE)
+            # The same land in the same cells as the flat placement.
+            sea = np.array((28, 62, 104))
+            top, left, bottom, right = placed["placed_bounds_pixels"]
+            inside = np.zeros(iw.CANVAS_SHAPE, dtype=bool)
+            inside[top:bottom, left:right] = True
+            land = (flat == (244, 230, 162)).all(axis=2)
+            self.assertTrue(land.any())
+            self.assertTrue(np.array_equal(~(globe == sea).all(axis=2) & inside, land))
+            self.assertTrue((globe[~inside] == outside).all())
+        whole = iw.inspect(sheet, "t.png", complete_world=False)["placement"]
+        self.assertFalse(whole["enabled"])
+        self.assertEqual(picture(whole["globe_data_url"]).shape[:2], iw.CANVAS_SHAPE)
+
     def test_a_preview_plate_can_be_rendered(self):
         import os
         import tempfile
