@@ -335,7 +335,9 @@
       const ids = control.getAttribute('aria-describedby');
       if (ids) {
         const notes = ids.split(/\s+/).map(id => doc.getElementById(id)).filter(node =>
-          node && !node.matches('[aria-live], [role="status"], [role="alert"], .ui-tip'));
+          // Help written inside the control is already on the screen: a tip
+          // would only repeat it, over what stands below.
+          node && !control.contains(node) && !node.matches('[aria-live], [role="status"], [role="alert"], .ui-tip'));
         const text = notes.map(noteText).filter(Boolean).join(' ');
         if (text) return text;
       }

@@ -838,6 +838,9 @@
       // stays empty until they choose it (app-library.js), and so does this.
       const openNow = state.activeWorldId === world.id && state.quietWorldId !== world.id;
       section.classList?.toggle?.('book-cover', Boolean(cover.book));
+      // Drawn again under the keyboard (pressing Resume does): the same
+      // button of the new card keeps the focus.
+      const held = [...(section.querySelectorAll?.('button') || [])].indexOf(doc.activeElement);
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
                 data-world-shape="${escapeHtml(cover.shape || 'globe')}"
@@ -857,6 +860,7 @@
           </div>
         </div>`;
       section.hidden = false;
+      if (held >= 0) section.querySelectorAll('button')[held]?.focus?.({ preventScroll: true });
       wireThumbFallbacks(section);
     }
 

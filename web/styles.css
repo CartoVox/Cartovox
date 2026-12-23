@@ -4161,6 +4161,7 @@ g.plate-mark * { vector-effect: none; }
   --control-ink-muted:   var(--dock-ink-3);
   --control-border:      var(--dock-line-strong);
   --control-focus:       var(--dock-accent);
+  --focus-ring:          var(--dock-accent-hi);
   /* The state and removal tokens resolve at the root, so they would carry
      the theme's brass and red into the dock; restate them from the dock's. */
   --state-selected-ink:  var(--dock-accent-hi);

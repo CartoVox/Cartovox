@@ -380,6 +380,7 @@ body.has-generation-dock[data-active-workspace="create"].quiet-generation .main-
   --control-ink: var(--dock-ink);
   --control-border: var(--dock-line-strong);
   --control-focus: var(--dock-accent);
+  --focus-ring: var(--dock-accent-hi);
   --state-selected-ink: var(--dock-accent-hi);
   --state-selected-edge: var(--dock-accent);
   --state-selected-tint: var(--dock-accent-dim);

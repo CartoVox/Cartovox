@@ -162,17 +162,9 @@ def test_enter_on_the_map_cursor_clicks_the_map_there(atlas_page):
     page.keyboard.press('Enter')
     page.locator('#btn-atlas-rectangle').focus()
     page.keyboard.press('Enter')
-    expect(trigger).to_be_focused()
     rectangle = page.locator('#btn-atlas-rectangle')
     expect(rectangle).to_have_attribute('aria-pressed', 'true')
-    # Reach the map cursor from the map, as test_keyboard_map_flow does.
-    page.locator('#map-viewport').focus()
-    summary = page.locator('#keyboard-map-control > summary')
-    page.keyboard.press('Tab')
-    expect(summary).to_be_focused()
-    page.keyboard.press('Enter')
-    page.locator('#keyboard-map-start').focus()
-    page.keyboard.press('Enter')
+    # The tool waits for places on the map, so the map cursor comes with it.
     surface = page.locator('#keyboard-map-surface')
     expect(surface).to_be_focused()
     expect(page.locator('#keyboard-map-reading')).to_contain_text('Elevation:', timeout=15000)
@@ -181,6 +173,34 @@ def test_enter_on_the_map_cursor_clicks_the_map_there(atlas_page):
     expect(rectangle).to_have_text('Choose opposite atlas corner')
     expect(surface).to_be_focused()
     page.keyboard.press('Escape')
+    expect(trigger).to_be_focused()
+
+
+def test_enter_twice_on_the_map_cursor_opens_the_place(atlas_page):
+    """A click only selects a place, so one Enter could never open it."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.keyboard.press('Tab')
+    page.locator('#map-viewport').focus()
+    page.keyboard.press('Tab')
+    page.keyboard.press('Enter')
+    surface = page.locator('#keyboard-map-surface')
+    surface.focus()
+    reading = page.locator('#keyboard-map-reading')
+    expect(reading).to_contain_text('Elevation:', timeout=15000)
+    page.keyboard.press('Enter')
+    expect(reading).to_contain_text('Press Enter again to open it.')
+    expect(surface).to_be_focused()
+    expect(page.locator('#cell-inspector')).to_be_hidden()
+    # A step away selects anew: Enter there does not open the last place.
+    page.keyboard.press('ArrowRight')
+    expect(reading).not_to_contain_text('Press Enter again')
+    expect(reading).to_contain_text('Elevation:')
+    page.keyboard.press('Enter')
+    expect(page.locator('#cell-inspector')).to_be_hidden()
+    page.keyboard.press('Enter')
+    expect(page.locator('#cell-inspector')).to_be_visible()
+    expect(reading).not_to_contain_text('Press Enter again')
 
 
 def test_tab_from_a_dialog_body_given_focus_stays_in_the_dialog(atlas_page):

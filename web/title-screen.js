@@ -70,6 +70,7 @@
     /* Where the start screen was opened from, once the app is running: the
        workspace beneath it and the world open in it. Null at launch. */
     let returnTo = null;
+    let opener = null;
     let libraryListedAt = 0;
     let leaving = 0;
     let backdropLoading = false;
@@ -128,6 +129,10 @@
       emit('leave');
       if (screen.contains(doc.activeElement)) doc.activeElement.blur();
       root.setAttribute('data-title-screen', 'leaving');
+      // Opened over the running app and closed again, it hands the keyboard
+      // back to what opened it.
+      if (doc.activeElement === doc.body && opener?.isConnected) opener.focus({ preventScroll: true });
+      opener = null;
       leaving = win.setTimeout(() => {
         leaving = 0;
         root.setAttribute('data-title-screen', 'left');
@@ -145,6 +150,7 @@
       if (close) close.hidden = false;
       returnTo = { tab: context.activeTab(), world: context.activeWorldId?.() || null };
       if (summary !== undefined) summary = context.continueWorld();
+      opener = doc.activeElement !== doc.body ? doc.activeElement : null;
       touched = false;
       screen.classList.add('is-settled');
       root.setAttribute('data-title-screen', 'shown');

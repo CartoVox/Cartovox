@@ -5,6 +5,7 @@ import shutil
 import zipfile
 
 import pytest
+from playwright.sync_api import expect
 from browser_helpers import search_entry
 from test_standalone_scene_flow import navigating, open_scene_sections, studio_frame
 

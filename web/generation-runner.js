@@ -1381,6 +1381,11 @@
               if (elements.generationStepText) {
                 elements.generationStepText.textContent = resolutionUpgrade
                   ? t(doneText || 'The world is rebuilt in full detail.')
+                  // Opened at once as a Sketch: the finish says what is still
+                  // coming rather than naming a tier the author did not pick.
+                  : data.outputs?.refining
+                    ? t('Your world is ready to explore. Its {tier} detail is still being made, and place names may change when it arrives.',
+                      { tier: data.outputs.refining === 'full' ? t('Full') : t('Quick') })
                   : copy.sheets || copy.file ? copy.completed
                   : atlasRender.available_later
                     ? t(options.fit && doneText ? doneText

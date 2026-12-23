@@ -375,6 +375,9 @@ def test_completion_owns_logs_clock_dock_archive_and_resolution_copy():
      "Your Sketch world is saved. Its illustrated atlas plates can be drawn any time from Atlas."),
     ("{tier:'full',atlas_render:{available_later:true}}",
      "Your Full world is saved. Its illustrated atlas plates can be drawn any time from Atlas."),
+    # A Quick build opens as a Sketch: the finish names what is still coming.
+    ("{tier:'sketch',refining:'quick',atlas_render:{available_later:true}}",
+     "Your world is ready to explore. Its Quick detail is still being made, and place names may change when it arrives."),
     ("{rebuilt:'local'}", "rebuilt locally"),
     ("{rebuilt:'whole'}", "rebuilt whole"),
 ])

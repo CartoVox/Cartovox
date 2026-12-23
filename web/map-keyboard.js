@@ -30,6 +30,8 @@
     const viewport = document.getElementById('map-viewport');
     let point, cell, coordinates, flat, pending, catalogue, activeWorld, mapSubject, currentEntry, currentName;
     let serial = 0;
+    let selectedAt = null;
+    let pressing = false;
 
     const local = () => {
       const maps = root.AtlasContinentMaps?.instance;
@@ -78,6 +80,13 @@
           || (Number.isFinite(temperature) ? displayUnit('temperature-c', temperature, 1) : t('Unavailable')),
         elevation: Number.isFinite(elevation) ? displayUnit('length-m', elevation, 0) : t('Unavailable'),
       });
+      sayOpen();
+    }
+
+    function sayOpen() {
+      if (selectedAt === serial) {
+        reader.textContent = [reader.textContent, t('Press Enter again to open it.')].filter(Boolean).join(' ');
+      }
     }
 
     async function read(maps, place) {
@@ -203,9 +212,12 @@
 
     /* Enter (or Space) at the cursor is a click on the map there, so what
        waits for a click on the map -- an atlas frame's corners, a
-       measurement's points, a hotspot, the Cataclysm Lab's place, the cell
-       inspector -- can be done from the keyboard. Whatever the pointer
-       would have hit at that spot is clicked. */
+       measurement's points, a hotspot, the Cataclysm Lab's place -- can be
+       done from the keyboard. Whatever the pointer would have hit at that
+       spot is clicked. With no tool waiting a click only selects the place,
+       so Enter again on the same spot is the double-click that opens it. */
+    const toolWaits = () => Boolean(document.querySelector('.map-mode-exit:not([hidden])')
+      || state.mapMeasureEnabled || typeof state.mapPickHandler === 'function');
     function press(event) {
       if ((event.key !== 'Enter' && event.key !== ' ') || event.altKey || event.ctrlKey
           || event.metaKey || event.shiftKey) return;
@@ -221,12 +233,28 @@
       const target = hit && !control.contains(hit) && viewport.contains(hit)
         ? hit : document.getElementById('active-map-img');
       if (!target) return;
+      // Every move of the cursor reads its new place, under a new serial.
+      const opens = selectedAt === serial;
+      const selects = !opens && !toolWaits();
+      selectedAt = selects ? serial : null;
       const View = document.defaultView?.MouseEvent || root.MouseEvent;
-      target.dispatchEvent(new View('click', {
-        bubbles: true, cancelable: true, view: document.defaultView, clientX: at.x, clientY: at.y,
-      }));
-      // The cursor keeps the keyboard, whatever the click opened.
-      if (document.activeElement === document.body) surface.focus({ preventScroll: true });
+      // Selecting moves focus to the map or to the mark; the cursor keeps
+      // the keyboard, unless what opened took it.
+      pressing = true;
+      try {
+        if (!opens && target.id === 'continent-canvas') maps?.pressKeyboardPlace?.(at.x, at.y);
+        else {
+          target.dispatchEvent(new View(opens ? 'dblclick' : 'click', {
+            bubbles: true, cancelable: true, view: document.defaultView, clientX: at.x, clientY: at.y,
+          }));
+        }
+      } finally { pressing = false; }
+      const now = document.activeElement;
+      if (now === document.body || now === viewport || (selects && viewport.contains(now) && !control.contains(now))) {
+        surface.focus({ preventScroll: true });
+      }
+      if (opens) say();
+      else sayOpen();
     }
 
     function hide() {
@@ -234,6 +262,16 @@
       control.open = false;
     }
 
+    /* Escape puts the cursor away and leaves the reader on the map. A tool
+       still waiting for its place on the map is put down first. */
+    listen(control, 'keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !control.open
+          || document.querySelector('.map-mode-exit:not([hidden])')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      hide();
+      viewport.focus({ preventScroll: true });
+    });
     listen(viewport, 'focus', () => {
       if (viewport.matches(':focus-visible')) control.dataset.keyboardRevealed = '';
     });
@@ -247,8 +285,8 @@
     listen(viewport, 'focusout', event => {
       const from = event.target;
       const to = event.relatedTarget;
-      if ((from === viewport || control.contains(from))
-          && to !== viewport && !control.contains(to) && !to?.closest?.('.map-location-menu')) hide();
+      if (!pressing && (from === viewport || control.contains(from))
+          && to !== viewport && !control.contains(to) && !to?.closest?.('.map-location-menu, .map-panel-menu')) hide();
     });
     listen(document, 'pointerdown', event => {
       if (!control.contains(event.target)) hide();

@@ -952,7 +952,7 @@
     margin: var(--space-2) 0;
     font-size: var(--text-sm);
   }
-  .compendium-suggestions summary { cursor: pointer; padding: var(--space-2); }
+  .compendium-suggestions summary { cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-5) + 2px); }
   .compendium-edited, .record-actions, .record-studios, .record-rename-result {
     display: flex;
     flex-wrap: wrap;

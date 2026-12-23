@@ -6939,6 +6939,20 @@
           : t('Double-click to open');
       }
     }
+    /* A click on the map, from the pointer or the keyboard's map cursor
+       (map-keyboard.js). Tools > Close-up looks closer here; measuring takes
+       the click as a point; with no tool waiting it selects the place, and
+       a double-click opens it. Reports whether a tool took it. */
+    function pressAt(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      if (closeUpAt(x, y) || measurer?.click(x, y) || placeToolPoint(x, y)) return true;
+      if (appState().climateExplainArmed) { readAt(x, y); return true; }
+      if (pickToolPoint(x, y)) return true;
+      selectAt(clientX, clientY);
+      return false;
+    }
     /* What a double-click opens at a point of the canvas: a name's or a
        mark's card, else a reading. */
     function openAt(x, y) {
@@ -7008,20 +7022,7 @@
           draw();
           return;
         }
-        {
-          const rect = canvas.getBoundingClientRect();
-          const x = event.clientX - rect.left;
-          const y = event.clientY - rect.top;
-          // Tools > Close-up looks closer here; measuring takes the click
-          // as a point; passive place/cell cards open on double-click.
-          const took = () => { pressNotOpening = event.timeStamp ?? Date.now(); };
-          if (closeUpAt(x, y)) { took(); return; }
-          if (measurer?.click(x, y)) { took(); return; }
-          if (placeToolPoint(x, y)) { took(); return; }
-          if (appState().climateExplainArmed) { took(); readAt(x, y); return; }
-          if (pickToolPoint(x, y)) { took(); return; }
-          selectAt(event.clientX, event.clientY);
-        }
+        if (pressAt(event.clientX, event.clientY)) pressNotOpening = event.timeStamp ?? Date.now();
       });
       canvas.addEventListener('dblclick', event => {
         if (!open || toolPress || drag?.moved || sculptor?.active?.()) return;
@@ -7594,6 +7595,7 @@
          a point of the globe on the screen; the km one screen pixel spans. */
       placeAt,
       screenAt,
+      pressKeyboardPlace: pressAt,
       keyboardPlaceOnMap: (lat, lon) => Boolean(open && onMap(lat, lon)
         && (open.projection === 'laea' || sheetScreen(lat, lon))),
       panKeyboardPlace: (lat, lon, onlyOutside = false) => {

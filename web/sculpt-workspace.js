@@ -251,8 +251,11 @@ window.AtlasSculptWorkspace = {mount() {
     observer = new ResizeObserver(() => {
       if (!disposed && current === epoch) panel.style.setProperty('--sculpt-head-h',
         `${header.getBoundingClientRect().height}px`);
+      if (!disposed && current === epoch) panel.style.setProperty('--sculpt-picker-h',
+        `${picker.getBoundingClientRect().height}px`);
     });
     observer.observe(header);
+    observer.observe(picker);
   }
   observeHeader();
   /* One pair folds and closes the Sculptor: Hide controls and the ×. The

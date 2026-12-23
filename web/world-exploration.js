@@ -1825,23 +1825,9 @@
         if (key === 'textSize' || key === 'iconSize') listen(input,'input',event=>previewMapLettering({[key]:value(event)}));
         listen(input,'change',event=>setMapLettering({[key]:value(event)}));
       }
-      listen(regionButton, 'click', event => {
-        if (state.regionLensArmed) return cancelRegionSelection();
-        setRegionLensArmed(true);
-        if (event.detail !== 0 || !state.regionLensArmed) return;
-        // The dock closes its disclosure after the tool's click bubbles.
-        win.requestAnimationFrame(() => {
-          if (!state.regionLensArmed) return;
-          if (win.AtlasContinentMaps?.instance?.isOpen?.()) {
-            doc.getElementById('continent-canvas')?.focus({preventScroll: true});
-          } else {
-            const cursor = doc.getElementById('keyboard-map-control');
-            if (!cursor) return;
-            cursor.dataset.keyboardRevealed = '';
-            cursor.open = true;
-            doc.getElementById('keyboard-map-surface')?.focus({preventScroll: true});
-          }
-        });
+      listen(regionButton, 'click', () => {
+        if (state.regionLensArmed) cancelRegionSelection();
+        else setRegionLensArmed(true);
       });
       listen(doc, 'keydown', event => {
         if (event.key === 'Escape' && state.regionLensArmed && !event.defaultPrevented) {

@@ -1288,7 +1288,8 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
   }
   #app .write-empty-action .btn { margin-top: 0; white-space: normal; }
   #app #tab-manuscript[data-write-state="no-book"] .manuscript-book-actions > :disabled { display: none; }
-  #app #manuscript-new-chapter { color: var(--accent); border-color: var(--accent); }
+  /* In the rail only: on the empty desk it is the one filled button. */
+  #app #manuscript-new-chapter.btn-ghost { color: var(--accent); border-color: var(--accent); }
   #app .is-split > .write-focused-pane {
     outline: 2px solid var(--accent);
     outline-offset: -2px;

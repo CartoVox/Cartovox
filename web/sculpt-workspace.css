@@ -28,6 +28,8 @@
   padding: var(--space-3) var(--space-2);
   background: var(--dock-bg-sunken); border-bottom: 1px solid var(--dock-line);
 }
+/* A tool reached by Tab stops below the picker, not under it. */
+#editor-toolbar .sculpt-palette { scroll-padding-top: var(--sculpt-picker-h, 0px); }
 #editor-toolbar .sculpt-tool-picker > label { align-self: center; }
 #editor-toolbar #sculpt-browse-tools { grid-column: 1 / -1; height: auto; min-height: var(--control-h-sm); padding-block: var(--space-1); white-space: normal; line-height: 1.25; }
 #editor-toolbar #sculpt-tool-select {

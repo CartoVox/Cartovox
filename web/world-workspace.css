@@ -2970,6 +2970,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   background: var(--dock-bg);
   color: var(--dock-ink);
 }
+/* Folded, it waits in the middle: at the edge it lay on the header of
+   whichever tool panel stood there. */
+#app #keyboard-map-control:not([open]) { margin-inline: auto; }
 #app #keyboard-map-control:not([open], [data-keyboard-revealed]) {
   display: none;
 }
@@ -2988,6 +2991,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #keyboard-map-help { margin: var(--space-1) 0; }
 .keyboard-map-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #keyboard-map-reading { margin: 6px 0 0; }
+/* The map fills its frame, which cuts a ring drawn outside it. */
+#app #map-viewport:focus-visible { outline: 3px solid var(--dock-accent-hi); outline-offset: -3px; }
 #keyboard-map-surface:focus { outline: 2px solid currentColor; outline-offset: 2px; }
 #keyboard-map-cursor {
   position: absolute;

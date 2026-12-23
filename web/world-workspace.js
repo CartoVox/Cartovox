@@ -1231,12 +1231,47 @@
           const reset = node('map-turn-reset');
           line.append(position, exit);
           if (reset) line.insertBefore(reset,exit);
+          // A tool that waits for a click on the map, chosen from the
+          // keyboard, is answered from it too: the map's own cursor opens
+          // with it (map-keyboard.js), and Escape puts both away.
+          let byKey = '';
+          let cursorFor = null;
+          listen(doc, 'keydown', event => { byKey = event.key; }, true);
+          listen(doc, 'pointerdown', () => { byKey = ''; }, true);
+          const offerCursor = button => win.requestAnimationFrame?.(() => {
+            if (button.getAttribute('aria-pressed') !== 'true') return;
+            if (win.AtlasContinentMaps?.instance?.isOpen?.()) {
+              node('continent-canvas')?.focus({preventScroll: true});
+              return;
+            }
+            const cursor = node('keyboard-map-control');
+            if (!cursor) return;
+            cursorFor = button;
+            cursor.dataset.keyboardRevealed = '';
+            cursor.open = true;
+            node('keyboard-map-surface')?.focus({preventScroll: true});
+          });
+          const leaveCursor = () => {
+            const cursor = node('keyboard-map-control');
+            const held = byKey === 'Escape' && cursor?.contains(doc.activeElement);
+            cursorFor = null;
+            if (!held) return;
+            cursor.open = false;
+            delete cursor.dataset.keyboardRevealed;
+            toolMenu?.querySelector('summary')?.focus({preventScroll: true});
+          };
+          for (const button of pickControls) {
+            // Turning the world waits for a drag, not for a place.
+            if (button.id === 'btn-turn-world') continue;
+            listen(button, 'click', event => { if (event.detail === 0 && byKey && !releasing) offerCursor(button); });
+          }
           const syncPick = () => {
             const current = pickControls.find(button => button.getAttribute('aria-pressed') === 'true');
             exit.hidden = !current;
             position.textContent = '';
             if (reset) reset.hidden = current?.id !== 'btn-turn-world';
             line.classList.toggle('has-map-mode', Boolean(current));
+            if (cursorFor && cursorFor !== current) leaveCursor();
             if (!current) return;
             const done = current.id === 'btn-turn-world';
             // Hotspot and Atlas already include Escape in the instruction.
@@ -1319,9 +1354,23 @@
           listen(node(buttonId), 'click', event => {
             event.preventDefault();
             event.stopPropagation();
+            // Read before the panel goes: focus returns to what opened it,
+            // as Escape does, rather than falling off the page.
+            const opener = panelOpener(panelId);
             closeWorkbench(panelId);
+            opener?.focus?.({ preventScroll: true });
           });
         }
+        // Opened from the keyboard, the Sculptor takes the focus, as Render
+        // Studio and the labs do: Tab went on through the whole page first.
+        listen(node('btn-open-sculptor'), 'click', event => {
+          if (event.detail !== 0 || doc.activeElement !== event.currentTarget
+              || !event.currentTarget.matches?.(':focus-visible')) return;
+          win.requestAnimationFrame?.(() => {
+            const panel = node('editor-toolbar');
+            if (panel?.open) panel.querySelector('summary')?.focus({ preventScroll: true });
+          });
+        });
       }
 
       /* Escape puts the front tool panel away (fresh-eyes walk, Delta V16),

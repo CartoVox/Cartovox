@@ -486,7 +486,13 @@
           e.panel.dataset.panelDock = side;
           delete e.panel.dataset.panelSlot;
           const height = side === compactPin ? Math.min(320, Math.round(box.height * .65)) : box.height;
-          position(e.panel, rect(box.left, box.top + strip, box.width, Math.max(1, height - strip)));
+          // A few lines of help and one reading (Keyboard map) stand at their
+          // own height in the lower corner, not as a tall empty drawer over
+          // the map and the toolbars at its top.
+          if (e.short && members.length === 1 && side !== compactPin) {
+            const own = Math.min(box.height, naturalHeight(e, box.width));
+            position(e.panel, rect(box.left, box.top + box.height - own, box.width, own));
+          } else position(e.panel, rect(box.left, box.top + strip, box.width, Math.max(1, height - strip)));
         }
       }
       // Top and bottom bands: each slot is a column of the band; panels in
@@ -991,9 +997,11 @@
       if (before) before.before(grip);
       else head.append(grip);
       head.classList.add('map-panel-handle');
-      const e = {key, panel, head, grip, home: options.home || 'left', external: !studio.contains(panel), ambient: options.ambient, instrument: options.instrument, sheetOnPhone: options.sheetOnPhone, onChange: options.onChange, enabled: options.enabled, menu: null};
+      const e = {key, panel, head, grip, home: options.home || 'left', external: !studio.contains(panel), ambient: options.ambient, short: options.short, instrument: options.instrument, sheetOnPhone: options.sheetOnPhone, onChange: options.onChange, enabled: options.enabled, menu: null};
       if (e.external) panel.classList.add('world-panel-external');
       panels.set(key, e);
+      // Its height is that of its text, so a longer reading moves it.
+      if (e.short) for (const child of panel.children) observer.observe(child);
       const resize = doc.createElement('button');
       resize.type = 'button';
       resize.className = 'icon-btn map-panel-resize';
@@ -1319,7 +1327,7 @@
     ];
     for (const [id, selector, home, nativeFold, ambient] of extra) {
       const panel = doc.getElementById(id), head = panel?.querySelector(selector);
-      if (head) shared.attach(panel, {head, home, nativeFold, ambient,
+      if (head) shared.attach(panel, {head, home, nativeFold, ambient, short: id === 'keyboard-map-control',
         before: id === 'render-studio' ? panel.querySelector('#btn-close-render-studio') : null,
         sheetOnPhone:id === 'render-preview-stage' || id === 'map-build-preview'});
     }
