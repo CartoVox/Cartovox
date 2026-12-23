@@ -78,6 +78,13 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     expect(page.locator('#tab-studio')).to_have_class('tab-view active')
     expect(page.locator('.map-focus-marker')).to_have_count(1)
     expect(page.locator('#map-focus-status')).to_be_visible()
+    # The pin stands on the place: it covered the first letter of the name beside it.
+    above = page.evaluate('''() => {
+      const marker = document.querySelector('.map-focus-marker');
+      const pin = marker.querySelector('.map-point-affordance').getBBox();
+      return pin.y + pin.height;
+    }''')
+    assert -8 < above < 0
     source = page.locator('#active-map-img').get_attribute('src')
     # Clearing the marker also frees the inspector dock. Compare the
     # geographic centre and drawn scale, since zoom is relative to fit.

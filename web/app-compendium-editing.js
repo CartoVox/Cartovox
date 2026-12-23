@@ -170,7 +170,7 @@
           state,
           escapeHtml: actions.escapeHtml,
           fetch: (...args) => window.fetch(...args),
-          choose: (entityId, name, meaning) => services.codexContentDomain.lockName(entityId, name, {meaning}),
+          choose: (entityId, name, meaning, language) => services.codexContentDomain.lockName(entityId, name, {meaning, language}),
         });
       }
 

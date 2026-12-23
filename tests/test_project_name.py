@@ -156,3 +156,29 @@ def test_unbuilt_project_stores_name_without_fabricating_generated_lore(project)
     project=followed(project,result)
     assert not (project/'world_lore.generated.json').exists()
     assert get_lore_overrides(str(project))['renames']['world']=='First name'
+
+
+def test_a_lore_save_keeps_a_copys_own_library_name(project):
+    """Renaming a town in "Generated (Delta V14)", the version an update kept,
+    renamed the copy "Generated" in the Library and moved its folder. So did
+    any lore saved in a duplicate."""
+    from world.lore_override import lore_overrides_revision
+    from world.manifest import load_manifest, update_manifest
+    from studio_routes.world_mutations import patch_lore_overrides
+
+    # A first save writes the world's text; the copy then has a name of its own.
+    def save(overrides):
+        answer = patch_lore_overrides(project.name, str(project), {
+            'overrides': overrides, 'revision': lore_overrides_revision(str(project))}, {})
+        assert answer.status == 200, answer.body
+        return answer.body
+
+    save({'notes': {}})
+    update_manifest(str(project), {'name': 'Generated (Delta V14)'})
+    body = save({'notes': {'weir': {'text': 'The weir is failing.'}}})
+    assert load_manifest(str(project))['name'] == 'Generated (Delta V14)'
+    assert 'folder' not in body
+    # Renaming the whole world still renames it.
+    save({'renames': {'world': 'Saltholm'}})
+    assert [load_manifest(str(path))['name'] for path in project.parent.iterdir()
+            if (path / 'world.json').is_file()] == ['Saltholm']

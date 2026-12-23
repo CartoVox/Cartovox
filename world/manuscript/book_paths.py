@@ -21,8 +21,8 @@ from typing import Any, Dict, List, Optional, Sequence
 from ..glyph_fallback import ScriptDraw
 from .. import gazetteer as gz
 from .base import ManuscriptError
-from .chapter_figures import _font, _save, _slug
-from .scene_map import SHEETS
+from .chapter_figures import _font, _save
+from .scene_map import SHEETS, figure_slug
 from .storage import _book_dir, _load_manifest, _read_text
 
 #: One colour per character, in the order they are drawn.
@@ -181,7 +181,7 @@ def draw_figure(world_dir: str, book: Any, characters: Optional[Sequence[str]] =
         draw.text((40, y + 7), path["name"], font=font, fill=(20, 20, 20), anchor="lm",
                   stroke_width=3, stroke_fill=(255, 255, 255))
         y += 22
-    saved = _save(world_dir, crop, f"paths-{_slug(book)}.png")
+    saved = _save(world_dir, crop, f"paths-{figure_slug(book, 'book')}.png")
     names = ", ".join(path["name"] for path in result["paths"])
     return {**saved, "caption": f"Paths through the book: {names}. Numbers are chapters; hollow rounds and "
                                 f"dashed legs are flashbacks.", "characters": len(result["paths"])}

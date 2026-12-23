@@ -59,7 +59,8 @@ import numpy as np
 #: 13: a finer level that does not cover a view falls back to the finest
 #: one that does; Slope Detail Curve tiers on flat sheets.
 #: 14: relief draws the ground's lakes (:func:`draw_lakes`).
-VERSION = 14
+#: 15: every view draws them, as the World map and the exports do.
+VERSION = 15
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
@@ -1281,12 +1282,14 @@ def bedrock_table() -> np.ndarray:
 
 #: Still water over relief, on the viewers' tiles and the exports alike.
 LAKE_RGB = np.array((122, 168, 196), dtype=np.float32)
-#: What relief's lakes are drawn from, beside the view's own fields.
-RELIEF_LAKES = ("lake", "_lake_sign")
+#: What a view's lakes are drawn from, beside its own fields.
+LAKE_INK = ("lake", "_lake_sign")
+#: The views that paint their own water: natural colour, in the colours of the ground.
+OWN_WATER = frozenset({"natural_colour"})
 
 
 def draw_lakes(rgb: np.ndarray, lake: np.ndarray, shade: np.ndarray) -> np.ndarray:
-    """Relief's colours with its lakes over them, in the light they lie in."""
+    """A view's colours with its lakes over them, in the light they lie in."""
     return np.where(np.asarray(lake, dtype=bool)[..., None],
                     LAKE_RGB * (0.88 + 0.16 * shade[..., None]), rgb)
 
@@ -1551,8 +1554,8 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         names = ["_koppen", "_signed", "_shade"]
     if satellite:
         names += ["_satellite", "lake", "temp_annual", "_lake_sign"]
-    elif view == "relief":
-        names += RELIEF_LAKES
+    elif view not in OWN_WATER:
+        names += LAKE_INK
     atlas = view == "relief" and style == "shaded_atlas"
     if atlas:
         names += ["_atlas_aux"]
@@ -1606,11 +1609,11 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
                  if view in STRETCHED else None)
         rgb = colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale,
                      shallows=shallows, biome_tint=biome_tint, canopy_opacity=canopy_opacity)
-        if view == "relief":
-            rgb = draw_lakes(rgb, (sampled["_lake_sign"] > 0.0) & land, sampled["_shade"])
         if include is not None:
             rgb = hide_classes(world_dir, view, rgb, sampled[class_field(view)], land,
                                sampled["_shade"], include)
+        if view not in OWN_WATER:
+            rgb = draw_lakes(rgb, (sampled["_lake_sign"] > 0.0) & land, sampled["_shade"])
     # Pixels past the frame's edge are left clear.
     alpha = np.where(outside, 0, 255).astype(np.uint8)
     image = Image.fromarray(np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), alpha]), "RGBA")

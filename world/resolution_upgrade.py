@@ -18,6 +18,7 @@ from typing import Any, Dict, Tuple
 from .config import load_saved_config, write_world_config
 from .generation_quality import enforce_studio_quality, normalise_tier
 from .sheet_files import is_sheet
+from .storage import classify_path
 from .manifest import (AUTHORITATIVE_FILES, atomic_write_json, ensure_manifest,
                        load_manifest, read_json, update_manifest)
 
@@ -26,6 +27,13 @@ EXTRA_AUTHOR_FILES = (
     # This is author input but predates the revision-file registry.
     "nation_brief.json",
 )
+
+# Author content that belongs to the coarser world: what it read of its own
+# grid, states saved of its history, and copies kept for the sync.
+LEFT_WITH_SOURCE = frozenset({
+    "detail_sections.json", "sculpt_levels.json", "climate_review.json",
+    "history_states", "tester_reports", ".sync-preserved",
+})
 
 SOURCE_FIELDS = (
     "terrain_heightmap_path",
@@ -130,6 +138,26 @@ def _copy_author_file(source_dir: str, target_dir: str, filename: str) -> bool:
     return True
 
 
+def _carry_author_folders(source_dir: str, target_dir: str) -> None:
+    """Copy what the author wrote and drew that is kept in folders.
+
+    Chapters and Compendium pages, city plans, map documents, drawn region
+    maps and pictures: the finer world is the same world, and it used to open
+    without a word of the book. The rebuild that follows moves each to the
+    place it belongs to, as it does for a world rebuilt in place.
+    """
+    for folder, _folders, names in os.walk(source_dir):
+        for name in names:
+            source = os.path.join(folder, name)
+            relative = os.path.relpath(source, source_dir).replace(os.sep, "/")
+            target = os.path.join(target_dir, relative)
+            if (relative.split("/", 1)[0] in LEFT_WITH_SOURCE or os.path.islink(source)
+                    or os.path.exists(target) or classify_path(relative) != "authored"):
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy2(source, target)
+
+
 def _copy_configured_source(source_dir: str, target_dir: str,
                             configured_path: str) -> str:
     """Copy one recipe input beside the derivative and return its local name."""
@@ -221,6 +249,8 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
         for filename in (*AUTHORITATIVE_FILES, *EXTRA_AUTHOR_FILES):
             if filename != "world_config.json":
                 _copy_author_file(source_dir, target_dir, filename)
+
+        _carry_author_folders(source_dir, target_dir)
 
         path_updates = {}
         for field in SOURCE_FIELDS:

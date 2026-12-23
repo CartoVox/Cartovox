@@ -144,6 +144,27 @@ class LibraryIdentityTests(unittest.TestCase):
         self.assertEqual((entry["id"], entry["seed"]), ("world_racing", 20260827))
 
 
+    def test_saving_a_chapter_is_the_world_s_last_save(self):
+        from world.manager import list_worlds
+        from world.manifest import ensure_manifest, load_manifest
+        from world.manuscript import create_book, create_chapter, save_chapter
+
+        for name in ("world_written", "world_plain"):
+            folder = self._world(name)
+            ensure_manifest(str(folder), world_id=name, seed=7, name=name, project_status="ready")
+            record = folder / "world.json"
+            saved = json.loads(record.read_text())
+            record.write_text(json.dumps({**saved, "updated_at": 1000 if name == "world_written" else 2000}))
+        written = str(self.root / "world_written")
+        self.assertEqual([row["id"] for row in list_worlds()], ["world_plain", "world_written"])
+        create_book(written, "Salt")
+        create_chapter(written, "Salt", "One")
+        save_chapter(written, "Salt", "One", "She waited by the water.\n")
+        first = list_worlds()[0]
+        self.assertEqual(first["id"], "world_written")
+        self.assertGreater(first["updated_at"], 1_700_000_000)
+        self.assertEqual(load_manifest(written)["updated_at"], 1000)
+
     def test_a_world_whose_file_is_damaged_is_named_not_forgotten(self):
         from world.manager import list_worlds, unreadable_worlds
         from world.manifest import ensure_manifest

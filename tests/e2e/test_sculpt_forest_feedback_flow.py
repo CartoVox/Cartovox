@@ -102,7 +102,12 @@ def test_painting_forest_hatches_the_land_and_says_where_it_will_show(atlas_page
       return canvas?.width > 0 && canvas.height > 0
         && window.mapEditor.live.ready && !window.mapEditor.live.frame;
     }""")
+    # The stroke lies wherever the map is uncovered, on lowland or on a tan
+    # range, so read a patch of it: the hatch is what must be green.
+    patch = [(middle[0] + dx, middle[1] + dy)
+             for dx in range(-24, 1, 3) for dy in range(-6, 7, 3)]
     before = canvas_pixels(page, [middle])[0]
+    assert all(alpha == 0 for *_, alpha in canvas_pixels(page, patch)), 'nothing is painted yet'
 
     # While painting: the land under the brush is hatched at once, and the
     # status counts land, not the "0 km² changed" a moved-ground brush says.
@@ -114,7 +119,9 @@ def test_painting_forest_hatches_the_land_and_says_where_it_will_show(atlas_page
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     during = canvas_pixels(page, [middle])[0]
     assert during != before, 'the stroke is drawn on the map while it is painted'
-    assert during[1] - during[0] > before[1] - before[0], 'and it is drawn green'
+    painted = canvas_pixels(page, patch)
+    assert any(green - red >= 20 and green > blue and alpha > 100
+               for red, green, blue, alpha in painted), ('and it is drawn green', painted)
     page.mouse.move(run['end']['x'], run['end']['y'], steps=10)
     page.mouse.up()
 

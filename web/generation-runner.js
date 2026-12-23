@@ -288,6 +288,15 @@
         }
       }
 
+      /* The world as it now stands, for a finished build shown again. */
+      function finishedPicture(job) {
+        const world = (state.savedWorlds || []).find(row => row?.id === job.world_id);
+        const region = world?.region_world ? String(world.region_world.picture || '') : '';
+        if (!job.world_id) return;
+        stagePicture(region || `/api/worlds/${encodeURIComponent(job.world_id)}/file/02_biomes.png?caption=0`,
+          world?.name || t('The world'));
+      }
+
       /* The reveal's words for where the build stands: the stage's plain
          line, the ladder of six stages, and the time left. ``floor`` keeps
          the ladder from stepping back when a later step reads as an
@@ -545,8 +554,8 @@
         }
         // A finished card restored after reload has no active transcript
         // poll. Its Details dialog must still describe the saved result.
-        if (copy.sheets && job.status === 'completed') {
-          if (elements.generationStepText) elements.generationStepText.textContent = copy.completed;
+        if ((copy.sheets || (copy.reveal && !state.isGenerating)) && job.status === 'completed') {
+          if (elements.generationStepText) elements.generationStepText.textContent = copy.sheets ? copy.completed : presentation.stepText(job);
           if (elements.generationClock) {
             elements.generationClock.textContent = t('finished in {time}', { time: formatDuration(job.elapsed || 0) });
           }
@@ -558,6 +567,15 @@
           if (elements.generationModal) elements.generationModal.dataset.interactionState = 'completed';
           elements.btnViewGeneratedWorld?.classList?.remove('hidden');
           setCancellationAvailable(false);
+          // The full-screen reveal opened on an empty night with no words:
+          // its picture and lines had come from polls this page never made.
+          if (copy.reveal && !elements.generationModal?.classList?.contains('is-revealed')) {
+            setStage({ status: 'completed' });
+            sayInReveal(copy.title);
+            setRevealTime(null, presentation.stepText(job));
+            if (!elements.generationModal?.classList?.contains('has-picture')) finishedPicture(job);
+            elements.generationModal?.classList?.add('is-revealed');
+          }
         }
         return copy;
       }

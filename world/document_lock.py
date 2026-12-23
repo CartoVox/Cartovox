@@ -18,6 +18,10 @@ import weakref
 
 FILENAME = '.cartovox-documents.lock'
 TIMEOUT = 5.0
+#: How long an author's edit waits for its turn. On a large world the save
+#: before it, and the reads that follow that save, each hold the documents
+#: for five to seven seconds, so a second edit was refused.
+EDIT_TIMEOUT = 60.0
 _GUARD = threading.Lock()
 _LOCKS = weakref.WeakValueDictionary()
 _LOCAL = threading.local()

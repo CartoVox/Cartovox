@@ -135,6 +135,24 @@ def test_preparation_creates_a_separate_project_and_copies_author_state(
     assert prepared["target"]["width"] == 1440
 
 
+def test_the_finer_world_takes_the_book_and_the_city_plans_with_it(tmp_path):
+    """Upgraded, a world opened with no chapters, no city plans, no map
+    documents and none of the regions the author had drawn."""
+    source, target = tmp_path / "world_quick", tmp_path / "world_full_copy"
+    _quick_world(source)
+    kept = ("codex/novels/tide/chapter-one.md", "cities/t4/city.json", "map_documents/map-composition.json",
+            "regions/mine/region.json", "regions/mine/drawing.npz")
+    left = ("codex/_generated/page.md", "previews/one.png", "history_states/a.json", "sculpt_levels.json",
+            "regions/mine/built.npz")
+    for relative in (*kept, *left):
+        (source / relative).parent.mkdir(parents=True, exist_ok=True)
+        (source / relative).write_text(relative, encoding="utf-8")
+    prepare_resolution_upgrade(str(source), str(target), "world_full_copy")
+    for relative in kept:
+        assert (target / relative).read_text(encoding="utf-8") == relative
+    assert not [relative for relative in left if (target / relative).exists()]
+
+
 @pytest.mark.parametrize('feature', ['lake', 'river', 'brief'])
 def test_preserved_terrain_is_refused_before_the_upgrade_starts(tmp_path, feature):
     """Kept basins, valleys and areas hold heights saved on this grid; a

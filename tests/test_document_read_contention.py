@@ -169,3 +169,55 @@ def test_map_lore_and_gazetteer_reads_overlap(tmp_path, monkeypatch):
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(read, ['lore-map', 'gazetteer']))
     assert [response.status for response in responses] == [200, 200]
+
+
+def test_an_edit_waits_for_the_save_before_it(tmp_path, monkeypatch):
+    """Giving a second city its name was refused with "Another CartoVox
+    request is saving project documents" while the first was still saved."""
+    import studio
+    from world import document_lock as locks
+    assert locks.EDIT_TIMEOUT >= 30
+    path = _saved_world(tmp_path)
+    monkeypatch.setattr(locks, 'TIMEOUT', 0.05)
+    asked = []
+    real = locks.document_lock
+
+    def watched(directory, *, timeout=0.05, shared=False):
+        asked.append(timeout)
+        return real(directory, timeout=timeout, shared=shared)
+
+    monkeypatch.setattr(locks, 'document_lock', watched)
+    held, release = threading.Event(), threading.Event()
+
+    def saving():
+        with real(path):
+            held.set()
+            release.wait(10)
+
+    first = threading.Thread(target=saving, daemon=True)
+    first.start()
+    assert held.wait(5)
+    threading.Timer(0.4, release.set).start()
+    handler = type('Handler', (), {'command': 'PATCH', 'log_message': lambda *_: None})()
+    handler._resolve_world_dir = lambda world_id, must_exist=False: str(path)
+    assert studio.StudioHandler._with_project_edit(
+        handler, f'/api/worlds/{path.name}/names', {}, lambda: 'saved') == 'saved'
+    assert asked[0] == locks.EDIT_TIMEOUT
+
+
+def test_a_search_source_met_while_busy_is_read_again(tmp_path, monkeypatch):
+    from world import omni_search
+    path = _saved_world(tmp_path)
+    busy = [True]
+
+    def build(_root):
+        if busy.pop() if busy else False:
+            raise DocumentBusy('busy')
+        return [omni_search.record('view', 'views', 'view:1', 'Harbour view', '', kind_label='Saved view',
+                                   open={'type': 'view', 'id': '1'})]
+
+    monkeypatch.setattr(omni_search, 'SOURCES', (('views', lambda _root: 1, build),))
+    omni_search.forget(str(path))
+    assert not omni_search.search(str(path), 'harbour')['groups']
+    assert omni_search.search(str(path), 'harbour')['groups']
+    omni_search.forget(str(path))
