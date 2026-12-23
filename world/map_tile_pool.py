@@ -155,12 +155,15 @@ def _carried(exc: BaseException) -> BaseException:
     return WorkerFailed("".join(traceback.format_exception(exc))[-4000:])
 
 
-def _worker_draw(plan) -> int:
-    """Draw ``plan``'s tile into its files (``map_tiles.draw_planned``)."""
+def _worker_draw(*plans) -> int:
+    """Draw each plan's tile into its files (``map_tiles.draw_planned``).
+    Several are one place in several views: the second view reuses the
+    ground the first sampled, which this worker still holds."""
     try:
-        if not plan.drawn():
-            from . import map_tiles
-            map_tiles.draw_planned(plan)
+        from . import map_tiles
+        for plan in plans:
+            if not plan.drawn():
+                map_tiles.draw_planned(plan)
     except BaseException as exc:  # noqa: BLE001 - handed back, see _carried
         raise _carried(exc) from None
     return os.getpid()
@@ -315,6 +318,7 @@ class TilePool:
         self._ahead_done = True
         self._last_use = time.monotonic()
         self._world_used = 0.0
+        self._asked = float("-inf")
         self._thread: Optional[threading.Thread] = None
         self.stats = {"drawn": 0, "warmed": 0, "here": 0, "breaks": 0}
 
@@ -546,7 +550,7 @@ class TilePool:
             key = (world, plan.view, json.dumps(asked, sort_keys=True, default=list),
                    plan.stamp, plan.level)
             with self._cond:
-                self._last_use = time.monotonic()
+                self._last_use = self._asked = time.monotonic()
                 if self._world != world:
                     return
                 self._world_used = self._last_use
@@ -570,12 +574,18 @@ class TilePool:
         except Exception:  # noqa: BLE001 - never in a tile's way
             pass
 
-    def draw(self, plan) -> bool:
-        """Draw ``plan``'s tile on a worker; False when it was not (no
-        workers, or they stopped), and the caller draws it itself. Errors
-        the tile route answers come back as raised."""
+    def asked_lately(self, seconds: float) -> bool:
+        """Whether the page has asked for a tile in the last ``seconds``."""
+        with self._cond:
+            return time.monotonic() - self._asked < seconds
+
+    def draw(self, *plans) -> bool:
+        """Draw the plans' tiles, all of one world, on one worker; False
+        when they were not (no workers, or they stopped), and the caller
+        draws them itself. Errors the tile route answers come back as
+        raised."""
         from concurrent.futures.process import BrokenProcessPool
-        world = os.path.realpath(plan.world_dir)
+        world = os.path.realpath(plans[0].world_dir)
         with self._cond:
             self._last_use = time.monotonic()
             if self._closed or self._breaks >= MAX_BREAKS:
@@ -607,7 +617,7 @@ class TilePool:
                 self._waiting.remove(ticket)
                 self._cond.notify_all()
         try:
-            future = executor.submit(_worker_draw, plan)
+            future = executor.submit(_worker_draw, *plans)
             future.result()
         except BrokenProcessPool as exc:
             self._broke(executor, exc)
@@ -621,7 +631,7 @@ class TilePool:
                 self._busy -= 1
                 self._cond.notify_all()
         with self._cond:
-            self.stats["drawn"] += 1
+            self.stats["drawn"] += len(plans)
         return True
 
     def _here(self) -> bool:

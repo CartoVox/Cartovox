@@ -147,10 +147,21 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
     if "deferred" in atlas_render:
         card["atlas_deferred_count"] = len(atlas_render["deferred"] or [])
     # A finished large map's file, so the dock still offers its download
-    # after a reload (web/job-presentation.js).
+    # after a reload (web/job-presentation.js). The name review a finer
+    # rebuild left waiting is kept the same way, so the finish screen still
+    # offers Review after a reload.
+    outputs = {}
     large_map = (job.get("outputs") or {}).get("large_map")
     if isinstance(large_map, Mapping):
-        card["outputs"] = {"large_map": dict(large_map)}
+        outputs["large_map"] = dict(large_map)
+    name_review = (job.get("outputs") or {}).get("name_review")
+    if isinstance(name_review, Mapping):
+        outputs["name_review"] = {
+            "waiting": int(name_review.get("waiting") or 0),
+            "capitals": int(name_review.get("capitals") or 0),
+        }
+    if outputs:
+        card["outputs"] = outputs
     if job.get("queued_behind"):
         card["queued_behind"] = job["queued_behind"]
     if job.get("queued_at"):

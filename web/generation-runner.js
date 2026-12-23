@@ -64,7 +64,7 @@
         // A large map writes only its file: the open map keeps drawing and
         // is not opened again when it is done.
         return !presentation.describe({ kind }).sheets
-          && !['atlas_pdf', 'animation_export', 'large_map_export', 'seasonal_plates'].includes(kind);
+          && !['atlas_pdf', 'animation_export', 'large_map_export', 'seasonal_plates', 'web_export'].includes(kind);
       }
 
       function holdDrawing(worldId) {
@@ -91,6 +91,36 @@
 
       function node(id) {
         return doc.getElementById?.(id) || null;
+      }
+
+      function nameReview(job) {
+        if (job?.outputs?.name_review) return job.outputs.name_review;
+        const report = job?.outputs?.version_update?.report;
+        if (!report) return { waiting: 0, capitals: 0 };
+        return {
+          waiting: Number(report.names?.waiting || 0) + Number(report.entries_waiting || 0),
+          capitals: Number(report.capitals_waiting || 0),
+        };
+      }
+
+      function withNameReview(text, review) {
+        const waiting = Number(review?.waiting || 0), capitals = Number(review?.capitals || 0);
+        const extra = [];
+        if (waiting === 1) extra.push(t('One of your names or notes needs a new place.'));
+        else if (waiting) extra.push(t('{count} of your names and notes need a new place.', { count: waiting }));
+        if (capitals === 1) extra.push(t('A renamed capital waits in the name review.'));
+        else if (capitals) extra.push(t('{count} renamed capitals wait in the name review.', { count: capitals }));
+        if (!extra.length) return text;
+        const said = extra.join(' ');
+        return String(text || '').includes(said) ? text : `${text} ${said}`.trim();
+      }
+
+      function showNameReview(review) {
+        const button = node('btn-generation-name-review');
+        if (!button) return;
+        const show = Number(review?.waiting || 0) + Number(review?.capitals || 0) > 0;
+        button.classList.toggle('hidden', !show);
+        button.hidden = !show;
       }
 
       function formatDuration(seconds) {
@@ -286,6 +316,15 @@
           openingAlt = 'The candidate you chose';
           stagePicture(String(given), t(openingAlt));
         }
+      }
+
+      /* The world as it now stands, for a finished build shown again. */
+      function finishedPicture(job) {
+        const world = (state.savedWorlds || []).find(row => row?.id === job.world_id);
+        const region = world?.region_world ? String(world.region_world.picture || '') : '';
+        if (!job.world_id) return;
+        stagePicture(region || `/api/worlds/${encodeURIComponent(job.world_id)}/file/02_biomes.png?caption=0`,
+          world?.name || t('The world'));
       }
 
       /* The reveal's words for where the build stands: the stage's plain
@@ -545,8 +584,13 @@
         }
         // A finished card restored after reload has no active transcript
         // poll. Its Details dialog must still describe the saved result.
-        if (copy.sheets && job.status === 'completed') {
-          if (elements.generationStepText) elements.generationStepText.textContent = copy.completed;
+        if ((copy.sheets || (copy.reveal && !state.isGenerating)) && job.status === 'completed') {
+          const review = nameReview(job);
+          if (elements.generationStepText) {
+            const said = copy.sheets ? copy.completed : presentation.stepText(job);
+            elements.generationStepText.textContent = withNameReview(said, review);
+          }
+          showNameReview(review);
           if (elements.generationClock) {
             elements.generationClock.textContent = t('finished in {time}', { time: formatDuration(job.elapsed || 0) });
           }
@@ -558,6 +602,15 @@
           if (elements.generationModal) elements.generationModal.dataset.interactionState = 'completed';
           elements.btnViewGeneratedWorld?.classList?.remove('hidden');
           setCancellationAvailable(false);
+          // The full-screen reveal opened on an empty night with no words:
+          // its picture and lines had come from polls this page never made.
+          if (copy.reveal && !elements.generationModal?.classList?.contains('is-revealed')) {
+            setStage({ status: 'completed' });
+            sayInReveal(copy.title);
+            setRevealTime(null, presentation.stepText(job));
+            if (!elements.generationModal?.classList?.contains('has-picture')) finishedPicture(job);
+            elements.generationModal?.classList?.add('is-revealed');
+          }
         }
         return copy;
       }
@@ -1024,6 +1077,7 @@
           elements.generationLogTerminal.innerHTML = '';
         }
         elements.btnViewGeneratedWorld?.classList?.add('hidden');
+        showNameReview({ waiting: 0, capitals: 0 });
         setCancellationAvailable(true);
 
         try {
@@ -1155,6 +1209,7 @@
           elements.generationLogTerminal.innerHTML = '';
         }
         elements.btnViewGeneratedWorld?.classList?.add('hidden');
+        showNameReview({ waiting: 0, capitals: 0 });
         // An attached job may be committing a protected world edit. Keep
         // Work elsewhere available until the first poll reports cancellable.
         setCancellationAvailable(false, false, true);
@@ -1423,8 +1478,9 @@
               // A caller may word the finish from what the job reports it did.
               const doneText = typeof options.doneText === 'function'
                 ? options.doneText(data) : options.doneText;
+              const review = nameReview(data);
               if (elements.generationStepText) {
-                elements.generationStepText.textContent = resolutionUpgrade
+                const finished = resolutionUpgrade
                   ? t(doneText || 'The world is rebuilt in full detail.')
                   : copy.sheets || copy.file ? copy.completed
                   : atlasRender.available_later
@@ -1436,7 +1492,9 @@
                         : t('Your world is saved. {count} atlas plates are left to draw later from Atlas.', { count: deferred }))
                       : t(doneText
                         || 'Done. Everything you asked for is saved.');
+                elements.generationStepText.textContent = withNameReview(finished, review);
               }
+              showNameReview(review);
               if (elements.generationClock) {
                 elements.generationClock.textContent =
                   t('finished in {time}', { time: formatDuration(elapsed) });
@@ -1498,7 +1556,7 @@
               // A rebuilt open world resumes drawing only after its fresh
               // catalogue is loaded, including when the progress modal closes.
               try {
-                if (!copy.sheets && kind !== 'large_map_export' && kind !== 'seasonal_plates' && finishedId
+                if (!copy.sheets && kind !== 'large_map_export' && kind !== 'seasonal_plates' && kind !== 'web_export' && finishedId
                     && (!elements.generationModal?.classList?.contains('hidden')
                       || state.activeWorldId === finishedId)) {
                   await context.loadWorldIntoStudio?.(finishedId, {

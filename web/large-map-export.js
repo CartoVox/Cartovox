@@ -491,6 +491,7 @@
         detail.hidden = !detail.textContent;
       }
       start.disabled = !sum.fits || forecast?.fits === false;
+      win.AtlasHelpers?.tellUndrawableScripts?.(body, doc);
     }
 
     /* The finished file in the panel: its download and, for a PNG, the
@@ -546,6 +547,9 @@
     async function start() {
       if (!current) return;
       const asked = current;
+      await win.AtlasHelpers?.warnUndrawableScripts?.(asked.worldId, {
+        title: (el('#large-map-title')?.value || '').trim(),
+      }, win.fetch?.bind(win), doc);
       const key = subjectKey(asked.subject);
       const picked = choice();
       remember(picked);

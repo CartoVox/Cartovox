@@ -44,7 +44,7 @@ def _run(script):
         tierRadios.find(radio=>radio.value==='quick').checked=true;
         const ids=['header-atlas','btn-work-elsewhere',
           'generation-operation-note','import-workshop','terrain-heightfield-status','modal-title',
-          'create-foundation-map','btn-create-review-map'];
+          'create-foundation-map','btn-create-review-map','btn-generation-name-review'];
         const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
         nodes['header-atlas'].checked=true;
         const document={{getElementById:id=>nodes[id]||null,
@@ -1756,3 +1756,83 @@ def test_a_build_with_too_little_memory_asks_before_it_starts(answer, offer, pos
     assert asked["alternativeLabel"] == ("Build Quick anyway" if offer and possible else "")
     assert result["generating"] is (len(sent) == 2)
     assert "could not start" not in result["step"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_finished_build_met_after_a_reload_has_words_and_a_picture():
+    """Details on such a notice opened a dark, empty screen."""
+    result = _run("""
+      nodes['build-stage-line']={textContent:''};nodes['build-time-left']={textContent:''};
+      const controller=generationRunner.create({document,elements,setInterval,clearInterval,
+        state:{isGenerating:false,savedWorlds:[{id:'w1',name:'Manangaro'}]},
+        fetch:async()=>({ok:true,json:async()=>({})})});
+      controller.init();
+      controller.presentJob({kind:'version_update',status:'completed',world_id:'w1',elapsed:60,
+        current_step:'Updated to CartoVox 9 in 60s'});
+      process.stdout.write(JSON.stringify({line:nodes['build-stage-line']?.textContent,
+        time:nodes['build-time-left']?.textContent,step:elements.generationStepText?.textContent,
+        done:elements.generationModal.classList.contains('is-revealed')}));
+    """)
+    assert result == {"line": "World updated", "time": "Updated to CartoVox 9 in 60s",
+                      "step": "Updated to CartoVox 9 in 60s", "done": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_upgrade_finish_says_a_renamed_capital_waits_and_offers_the_review():
+    result = _run("""
+          nodes['btn-generation-name-review'].classList.add('hidden');
+          nodes['btn-generation-name-review'].hidden = true;
+          nodes['btn-generation-name-review'].setAttribute('data-ui-action','open-codex-view');
+          nodes['btn-generation-name-review'].setAttribute('data-view','names');
+      const payload={status:'completed',world_id:'world-full',logs:[],log_total:0,
+        progress:100,elapsed:12,eta:0,outputs:{resolution_upgrade:{source_world_id:'world-quick'},
+          name_review:{waiting:2,capitals:1}}};
+      const controller=generationRunner.create({document,elements,
+        state:{isGenerating:true,activeJobId:'world-full'},
+        fetch:async()=>({ok:true,async json(){return payload;}}),
+        sessionStorage:{setItem(){}},formatDuration:value=>`${value}s`,
+        setInterval,clearInterval,loadArchive:async()=>{},
+        loadWorldIntoStudio:async()=>{}});
+      elements.generationModal.classList.remove('hidden');
+      controller.init();controller.poll('world-full',{kind:'resolution_upgrade',
+        doneText:'Full-resolution simulation ready — the complete Map Library was rebuilt in a separate project.'});
+      timerCallbacks.get(2)().then(()=>process.stdout.write(JSON.stringify({
+        step:elements.generationStepText.textContent,
+        reviewHidden:nodes['btn-generation-name-review'].classList.contains('hidden')
+          || nodes['btn-generation-name-review'].hidden,
+        reviewAction:nodes['btn-generation-name-review'].getAttribute('data-ui-action'),
+        reviewView:nodes['btn-generation-name-review'].getAttribute('data-view')})));
+    """)
+    assert "2 of your names and notes need a new place" in result["step"]
+    assert "renamed capital waits in the name review" in result["step"]
+    assert result["reviewHidden"] is False
+    assert result["reviewAction"] == "open-codex-view"
+    assert result["reviewView"] == "names"
+    markup = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert 'id="btn-generation-name-review"' in markup
+    assert 'data-ui-action="open-codex-view" data-view="names"' in markup
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_upgrade_finish_met_after_a_reload_still_offers_the_name_review():
+    result = _run("""
+          nodes['btn-generation-name-review'].classList.add('hidden');
+          nodes['btn-generation-name-review'].hidden = true;
+          nodes['btn-generation-name-review'].setAttribute('data-ui-action','open-codex-view');
+          nodes['btn-generation-name-review'].setAttribute('data-view','names');
+          nodes['build-stage-line']={textContent:''};nodes['build-time-left']={textContent:''};
+      const controller=generationRunner.create({document,elements,setInterval,clearInterval,
+        state:{isGenerating:false,savedWorlds:[{id:'world-full',name:'Highcairn'}]},
+        fetch:async()=>({ok:true,json:async()=>({})})});
+      controller.init();
+      controller.presentJob({kind:'resolution_upgrade',status:'completed',world_id:'world-full',
+        elapsed:12,current_step:'Finished full-resolution rebuild in 12.0s',
+        outputs:{name_review:{waiting:2,capitals:1}}});
+      process.stdout.write(JSON.stringify({
+        step:elements.generationStepText.textContent,
+        reviewHidden:nodes['btn-generation-name-review'].classList.contains('hidden')
+          || nodes['btn-generation-name-review'].hidden}));
+    """)
+    assert "2 of your names and notes need a new place" in result["step"]
+    assert "renamed capital waits in the name review" in result["step"]
+    assert result["reviewHidden"] is False

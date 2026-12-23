@@ -435,8 +435,9 @@
       }
 
       /* One marker for a point the author asked to be taken to (the world's
-         highest or deepest point). It shares the numbered markers' layer and
-         look, and goes when the map view is redrawn or another point is
+         highest or deepest point): a pin standing on it, so neither its dot
+         nor the name lettered beside it is covered. It shares the numbered
+         markers' layer and look, and goes when the map view is redrawn or another point is
          located. */
       function showFocusMarker(marker) {
         const status = node('map-focus-status');
@@ -465,9 +466,9 @@
              aria-pressed="true"
              aria-label="${escape(t('{label}. {detail}. Open details', { label: marker.label || t('Located point'), detail: marker.detail || '' }))}">
             <g class="plate-mark">
-              <circle class="map-point-hit" r="20"></circle>
-              <circle class="map-point-affordance" r="12"></circle>
-              <text class="map-point-label" aria-hidden="true">${escape(marker.glyph || '')}</text></g>
+              <circle class="map-point-hit" cy="-16" r="20"></circle>
+              <path class="map-point-affordance" d="M0-4 -7.2-15.4A9.5 9.5 0 1 1 7.2-15.4Z"></path>
+              <text class="map-point-label" y="-21" aria-hidden="true">${escape(marker.glyph || '')}</text></g>
             <title>${escape(marker.label || t('Located point'))}${marker.detail ? ` — ${escape(marker.detail)}` : ''}</title>
           </g>`);
         overlay.classList?.remove('hidden');
@@ -528,6 +529,8 @@
           marker.setAttribute?.(
             'transform', `translate(${(fraction.x * plate.width).toFixed(3)} `
               + `${(fraction.y * plate.height).toFixed(3)})`);
+          // At the map's top edge the pin hangs below its place.
+          marker.classList?.toggle?.('is-at-top', fraction.y * plate.height < 34);
         });
       }
 

@@ -775,6 +775,15 @@ body.disc-world-open #app .export-disc-note { display: block; }
     border: 1px solid var(--dock-line-strong); background: var(--dock-surface);
   }
 }
+/* The rail stops short of the map's readout ("3.2 km cells") beside the
+   folded planet, and wraps: the scope goes to a row of its own whole. */
+@media (min-width: 621px) {
+  body.continent-map-open #app #tab-studio #world-task-rail {
+    max-width: calc(100% - max(190px, var(--world-planet-pill-width, 0px) + 32px) - var(--map-resolution-width, 0px) - var(--world-hint-width, 0px));
+  }
+  body.continent-map-open #app #tab-studio #world-task-rail .world-task-saved-tools { flex-wrap: wrap; }
+  body.continent-map-open #app #tab-studio .world-task-saved-tools > .continent-scope { flex: 0 0 auto; max-width: 100%; }
+}
 /* Below the desk width a map's panel (Large map, a dossier, Sculpt) stands
    over the map, and the folded Planet pill sat on its close button: the
    pill gives way while a panel is open, as it does for the cell inspector. */

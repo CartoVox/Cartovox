@@ -54,6 +54,7 @@ from studio_routes.map_symbols import get_map_names, get_map_symbols
 from studio_routes.large_maps import (get_large_map_download, get_large_map_latest, get_large_map_oblique,
                                       get_large_map_plan, get_large_map_poster, get_large_map_sheet)
 from studio_routes.seasonal_plates import get_seasonal_plates_download, get_seasonal_plates_plan
+from studio_routes.web_exports import get_web_export
 from studio_routes.observatory import (
     get_body_map_file, get_body_maps,
     get_constellation_lore, get_constellations, get_eclipse_calendar, get_impact_history, get_observatory,
@@ -597,6 +598,7 @@ WORLD_READ_ROUTES = (
                  get_seasonal_plates_plan),
     _world_route("/api/worlds/{world_id}/seasonal-plates/download", "seasonal-plates/download",
                  get_seasonal_plates_download),
+    _world_route("/api/worlds/{world_id}/web-exports/download", "web-exports/download", get_web_export),
     _world_route("/api/worlds/{world_id}/region-maps", "region-maps", get_region_maps),
     _world_route("/api/worlds/{world_id}/region-maps/{path}",
                  r"region-maps/(?P<path>[^/]+)", get_region_map),

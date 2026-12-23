@@ -42,6 +42,7 @@
     region_map: ['Building the region map', 'Region map ready', 'Region map failed', 'Region map stopped'],
     large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],
     seasonal_plates: ['Exporting seasonal plates', 'Seasonal plates ready', 'Seasonal plates export failed', 'Seasonal plates export stopped'],
+    web_export: ['Making a web map or website', 'Web export ready', 'Web export failed', 'Web export stopped'],
   });
   const ATLAS = ['Drawing the atlas plates', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
   /* A disc world's map is its disc (world/region_generation.run_job sets the
@@ -240,7 +241,9 @@
       ? { url: String(job.outputs.large_map.url), name: String(job.outputs.large_map.name || '') }
       : job.kind === 'seasonal_plates' && job.outputs?.seasonal_plates?.zip_url
         ? { url: String(job.outputs.seasonal_plates.zip_url), name: String(job.outputs.seasonal_plates.zip_name || '') }
-        : null;
+        : job.kind === 'web_export' && job.outputs?.web_export?.url
+          ? { url: String(job.outputs.web_export.url), name: String(job.outputs.web_export.name || '') }
+          : null;
     const kind = job.kind || 'generation';
     return {
       title, atlas, sheets, closer, file,
@@ -273,6 +276,7 @@
         : job.kind === 'animation_export' ? 'Previous animations are kept. Retry from the source’s Export animation controls.'
         : job.kind === 'large_map_export' ? 'Nothing was kept. Export it again from the same map.'
         : job.kind === 'seasonal_plates' ? 'Previous exports are kept. Retry from Export › Seasonal plates.'
+        : job.kind === 'web_export' ? 'Export it again; map tiles already drawn are kept.'
         : job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
           ? 'Completed sheets remain saved.'
           : 'Your recipe is kept.'),

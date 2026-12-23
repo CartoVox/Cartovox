@@ -2753,6 +2753,43 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
     return plan.json_path if geography else plan.png_path
 
 
+def render_place(world_dir: str, layers, level: int, x: int, y: int, *, before=None) -> list:
+    """The pictures of one tile place in each of ``layers`` (view: the
+    revision it must have), as :func:`render_tile` draws them, for an export
+    that wants every view of every place. One worker draws them together, so
+    the ground is sampled once for all of them, not once a view: about half
+    the work of a whole pyramid. ``before`` is
+    called when there is something to draw."""
+    plans = [tile_plan(world_dir, view, level, x, y, expected_revision=revision)
+             for view, revision in layers.items()]
+    missing = [plan for plan in plans if not plan.drawn()]
+    if missing:
+        if before is not None:
+            before()
+        from . import map_tile_pool
+        held = [(plan, hold_tile(plan)) for plan in missing]
+        taken = []
+        try:
+            # Always in the order of ``layers``, so two exports cannot each
+            # hold what the other waits for.
+            for plan, drawing in held:
+                drawing.acquire()
+                taken.append((plan, drawing))
+            missing = [plan for plan in missing if not plan.drawn()]
+            pool = map_tile_pool.active()
+            if missing and (pool is None or not pool.draw(*missing)):
+                for plan in missing:
+                    draw_planned(plan)
+        finally:
+            for _plan, drawing in taken:
+                drawing.release()
+            for plan, drawing in held:
+                let_go_tile(plan, drawing)
+    for plan in plans:
+        touch_tile(plan.png_path, plan.json_path)
+    return [plan.png_path for plan in plans]
+
+
 class TilePlan(SimpleNamespace):
     """Where a tile of a view is kept and what it is drawn from: all that
     ``_draw_into`` reads, so a worker process can draw it as well."""

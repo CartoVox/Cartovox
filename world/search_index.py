@@ -32,6 +32,8 @@ import json
 import os
 import re
 import time
+import zipfile
+import zlib
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 SCHEMA_VERSION = 2
@@ -167,7 +169,8 @@ def build_world_records(world_dir: str, world_id: str,
     try:
         from .lore_map import build_lore_overlay
         overlay = build_lore_overlay(world_dir)
-    except (FileNotFoundError, OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, EOFError, zipfile.BadZipFile, zlib.error):
+        # A map file cut short: the world's written pages are still searched.
         overlay = {}
     # A settlement is the one kind whose whole description is the author's.
     # Indexing only what the simulation knows about it would mean an author
@@ -220,7 +223,7 @@ def build_world_records(world_dir: str, world_id: str,
                         tiers.get(str(row.get("tier") or ""), ""),
                         "underworld", _text(row.get("reason"), 300)])),
                     lat=row["lat"], lon=row["lon"], reference=f"underworld:{row['id']}")
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile, zlib.error):
         pass
 
     # Anything written about a settlement the overlay does not carry still
@@ -451,8 +454,12 @@ def build_index(worlds_root: str, world_ids: Iterable[str] = None,
         # of that region world, not a world of its own.
         if unchosen_host(load_manifest(world_dir)):
             continue
-        records = build_world_records(world_dir, world_id,
-                                      names.get(world_id, ""))
+        try:
+            records = build_world_records(world_dir, world_id,
+                                          names.get(world_id, ""))
+        except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile, zlib.error):
+            # A damaged world is not searched; the other worlds still are.
+            records = []
         worlds[world_id] = records
         total += len(records)
     return {

@@ -185,6 +185,13 @@ def test_relief_on_continent_and_region_maps_draws_the_lakes(tmp_path, small_lev
         rgb = np.asarray(Image.open(io.BytesIO(get({}).body)).convert("RGB"), dtype=float)
         light = 0.88 + 0.16 * planes[2][lake][:, None] / 255.0
         np.testing.assert_allclose(rgb[lake], np.array((122, 168, 196)) * light, atol=1.6)
+        # So do the other views, which drew bare ground there: the World map and
+        # the exports draw their lakes.
+        for view in ("koppen", "biomes", "temperature"):
+            answer = get({"view": [view]})
+            assert answer.status == 200, answer.body
+            rgb = np.asarray(Image.open(io.BytesIO(answer.body)).convert("RGB"), dtype=float)
+            np.testing.assert_allclose(rgb[lake], np.array((122, 168, 196)) * light, atol=1.6, err_msg=view)
 
 
 def test_native_cache_keys_keep_block_position_and_author_choices(world, monkeypatch):

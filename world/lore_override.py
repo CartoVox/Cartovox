@@ -1716,9 +1716,13 @@ def _reapply_to_world(world_dir: str, *, strict: bool, refresh_city_plans: bool,
         _missed("the name registry was not rebuilt", e)
     try:
         from .manifest import update_manifest
-        manifest_update = {
-            "name": lore.get("world_name") or names.get("world") or "Untitled World",
-        }
+        # The Library's name is the author's, and need not be the planet's: a
+        # duplicate is "Vessa (copy)" and a kept version "Vessa (1.2)" until
+        # they are renamed. Only a save that renames the world renames it.
+        world_name = lore.get("world_name") or names.get("world") or "Untitled World"
+        manifest_update = {}
+        if world_name != current_lore.get("world_name") or not (load_manifest(world_dir) or {}).get("name"):
+            manifest_update["name"] = world_name
         labelled_atlas = any(
             str(plate.get("label_mode") or (
                 "none" if plate.get("variant") == "unlabelled" else "full"))
