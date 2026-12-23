@@ -91,6 +91,25 @@ def test_the_plan_reports_the_cost_before_anyone_waits(tmp_path):
     assert "sRGB" in " ".join(plan["limitations"])
 
 
+@pytest.mark.parametrize("colour", ["srgb", "cmyk"])
+def test_the_size_promised_is_the_size_of_the_file(tmp_path, colour):
+    """Plates are saved as WebP and a PDF holds them deflated, so the book is
+    larger than its plates, and half as large again in four inks."""
+    world = _world(tmp_path, plates=False)
+    y, x = np.mgrid[0:900, 0:1200]
+    rng = np.random.default_rng(4)
+    for name, turn in (("00-world.webp", 0.0), ("01-karesato.webp", 1.0)):
+        ground = 128 + 50 * np.sin(x / 90 + turn) + 40 * np.cos(y / 70) + rng.normal(0, 4, x.shape)
+        pixels = np.stack([ground, ground * 0.9 + 12, ground * 0.7 + 40], axis=-1)
+        pixels += rng.normal(0, 2, pixels.shape)  # each colour has its own grain
+        Image.fromarray(pixels.clip(0, 255).astype(np.uint8)).save(
+            os.path.join(world, "plates", name), lossless=True)
+    stamp_atlas(world)
+    plan = atlas_plan(world, colour=colour)
+    made = build_pdf_atlas(world, str(tmp_path / "book.pdf"), colour=colour)
+    assert plan["estimated_bytes"] == pytest.approx(made["bytes"], rel=0.3)
+
+
 def test_an_unknown_paper_size_is_refused_by_name(tmp_path):
     with pytest.raises(ValueError, match="Choose a page size"):
         atlas_plan(_world(tmp_path), page="poster")

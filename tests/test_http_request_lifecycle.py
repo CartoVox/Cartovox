@@ -11,12 +11,15 @@ from http_request_lifecycle import RequestLifecycle
 
 
 @contextmanager
-def serving(on_request):
+def serving(on_request, protocol='HTTP/1.0'):
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = protocol
+
         def do_GET(self):
             on_request(self.path)
             try:
                 self.send_response(200)
+                self.send_header('Content-Length', '4')
                 self.end_headers()
                 self.wfile.write(b'done')
             except (BrokenPipeError, ConnectionResetError):
@@ -135,6 +138,35 @@ def test_an_idle_connection_does_not_hold_up_cleanup_and_its_late_read_waits_for
             assert idle.recv(64).startswith(b'HTTP/1.0 200')
         finally:
             idle.close()
+
+
+def test_an_answered_connection_kept_open_does_not_hold_up_cleanup():
+    """HTTP/1.1 keeps the connection of an answered read for the next one: the
+    thread waits for a request, so nothing of the world is still being read."""
+    import socket
+    handled = []
+    with serving(handled.append, protocol="HTTP/1.1") as (address, lifecycle):
+        kept = socket.create_connection(address, timeout=3)
+        try:
+            for turn in range(3):
+                with lifecycle.quiesce(timeout=1):
+                    kept.sendall(b'GET /%d HTTP/1.1\r\nHost: a\r\n\r\n' % turn)
+                    kept.settimeout(0.2)
+                    with pytest.raises(TimeoutError):
+                        kept.recv(1)
+                    kept.settimeout(3)
+                answer = b''
+                while not answer.endswith(b'done'):
+                    answer += kept.recv(256)
+                assert answer.startswith(b'HTTP/1.1 200') and handled[-1] == f'/{turn}'
+            # Two sent together: the second is already in the reader's buffer.
+            kept.sendall(b'GET /a HTTP/1.1\r\nHost: a\r\n\r\nGET /b HTTP/1.1\r\nHost: a\r\n\r\n')
+            answer = b''
+            while answer.count(b'done') < 2:
+                answer += kept.recv(256)
+            assert handled[-2:] == ['/a', '/b']
+        finally:
+            kept.close()
 
 
 def test_recovery_fixture_outlives_browser_diagnostics_and_only_cleans_its_world(tmp_path):

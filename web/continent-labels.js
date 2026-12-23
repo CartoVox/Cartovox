@@ -308,6 +308,43 @@
     return out;
   }
 
+  /* The scripts whose letters join, stack or reorder, and among them the
+     ones read from right to left: drawn letter by letter they are other
+     words, or none (world/large_map_draw.py ``shaped``). */
+  const JOINED = /[\u0590-\u08ff\u0900-\u109f\u1780-\u18af\ufb1d-\ufdff\ufe70-\ufeff]/;
+  const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+  const MARK = /\p{M}/u;
+
+  /* A name's glyphs with the letters that must be shaped together as one
+     piece in their middle: a whole Arabic or Hebrew line, a Thai or Hindi
+     word, an accent with its letter. Any other name comes back as it is. */
+  function shapedGlyphs(glyphs) {
+    const text = glyphs.map(glyph => glyph.ch).join('');
+    if (!JOINED.test(text) && !MARK.test(text)) return glyphs;
+    const whole = RIGHT_TO_LEFT.test(text);
+    const groups = [];
+    for (const glyph of glyphs) {
+      const group = groups[groups.length - 1];
+      const last = group?.[group.length - 1];
+      const line = last && (glyph.angle || last.angle || Math.abs(glyph.y - last.y) < 0.01);
+      if (line && (whole || MARK.test(glyph.ch) || (JOINED.test(glyph.ch) && JOINED.test(last.ch)))) group.push(glyph);
+      else groups.push([glyph]);
+    }
+    return groups.map(group => {
+      if (group.length === 1) return group[0];
+      const first = group[0];
+      const last = group[group.length - 1];
+      const middle = group[group.length >> 1];
+      const straight = group.every(glyph => !glyph.angle);
+      return {
+        ch: group.map(glyph => glyph.ch).join(''),
+        x: straight ? (first.x - first.advance / 2 + last.x + last.advance / 2) / 2 : middle.x,
+        y: straight ? first.y : middle.y, angle: middle.angle,
+        advance: group.reduce((sum, glyph) => sum + glyph.advance, 0),
+      };
+    });
+  }
+
   function namePlates(shape) {
     // Follow a curved name in short steps and keep place markers outside the plate.
     const boxes = Array.isArray(shape.label.lines) && shape.label.lines.length > 1
@@ -507,7 +544,7 @@
       ctx.textBaseline = 'middle';
       ctx.lineWidth = Math.max(2, size * 0.28) * shape.outline;
       for (const pass of (shape.outline ? ['stroke', 'fill'] : ['fill'])) {
-        for (const glyph of shape.glyphs) {
+        for (const glyph of shapedGlyphs(shape.glyphs)) {
           if (!glyph.ch.trim()) continue;
           if (glyph.angle) {
             ctx.save();
@@ -640,6 +677,6 @@
 
   return {
     TILE_PX, textAdvances, labelZoom, cellPx, tilesAt, relay, textBox, overlap, geometry,
-    letteringFor, createLayer, bounds, namePlates,
+    letteringFor, createLayer, bounds, namePlates, shapedGlyphs,
   };
 }));

@@ -91,6 +91,26 @@ def test_two_details_of_one_world_are_two_files_not_one_that_changed(tmp_path):
     assert preview.endswith("terrain-preview.stl")
 
 
+@pytest.mark.parametrize("radius", (1737.4, 6100.0))
+def test_a_mesh_is_as_wide_as_its_own_world_with_each_height_at_its_cell(tmp_path, radius):
+    """Every world's STL, OBJ and glTF said metres and was as wide as Earth."""
+    import json
+    elevation = _elevation(64, 32)
+    np.savez(tmp_path / "world_data.npz", elevation=elevation)
+    (tmp_path / "world_config.json").write_text(json.dumps({"radius_km": radius}))
+    cell = 2 * np.pi * radius * 1000 / 64
+    lines = open(export_mesh(str(tmp_path), "obj"), encoding="utf-8").read().splitlines()
+    points = np.array([line.split()[1:] for line in lines if line.startswith("v ")], float).reshape(32, 64, 3)
+    assert np.allclose(points[0, :, 0], (np.arange(64) + .5) * cell, rtol=1e-6)
+    assert np.allclose(points[:, 0, 1], (31.5 - np.arange(32)) * cell, rtol=1e-6)
+    assert np.allclose(points[..., 2], elevation, atol=.01)
+    with open(export_mesh(str(tmp_path), "glb"), "rb") as stream:
+        document, _binary = _glb(stream.read())
+    box = document["accessors"][0]
+    assert np.allclose([box["min"][0], box["max"][0], box["min"][2], box["max"][2]],
+                       np.array([-31.5, 31.5, -15.5, 15.5]) * cell, rtol=1e-6)
+
+
 def test_the_route_asks_for_full_detail_unless_told_otherwise(tmp_path):
     import struct
     from studio_routes.world_exports import dispatch_world_export_route
@@ -161,7 +181,8 @@ def test_a_glb_wears_the_relief_sheet_when_given_one():
     uv = document["accessors"][2]
     coords = np.frombuffer(binary, "<f4", uv["count"] * 2,
                            document["bufferViews"][2]["byteOffset"]).reshape(-1, 2)
-    assert coords.min() == 0.0 and coords.max() == 1.0
+    # Each height stands at the middle of its cell, so the picture is read there too.
+    assert np.allclose([coords.min(), coords.max()], [.5 / 40, 1 - .5 / 40])
 
 
 def test_the_glb_route_names_its_file_and_a_printed_glb_is_refused(tmp_path):

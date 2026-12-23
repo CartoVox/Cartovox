@@ -1368,7 +1368,8 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         from world.shape_import import plan
         if preparation.get("rebuild_snapshot"):
             raise ValueError(Text("A saved rebuild map keeps its original world shape."))
-        placement = plan(shape, *preparation["report"]["working_shape"])
+        placement = plan(shape, *preparation["report"]["working_shape"],
+                         sheet=preparation["report"].get("sheet"))
         preparation["shape_placement"] = placement
     preparation["report"]["source_sha256"] = sha256_of(source_bytes)
     if isinstance(preparation["report"].get("mosaic"), dict):

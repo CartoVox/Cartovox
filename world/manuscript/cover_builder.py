@@ -11,10 +11,10 @@ import io
 import math
 import os
 import re
-import textwrap
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from .. import author_fonts
+from ..glyph_fallback import draw_text, font_length, wrap_text
 from ..paths import resource_path
 from . import books
 from .base import ManuscriptError
@@ -82,7 +82,7 @@ _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 def _slug(value: str) -> str:
-    s = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or "").strip()).strip("._-")
+    s = re.sub(r"[^\w.-]+", "_", str(value or "").strip()).strip("._-")
     return s[:64] or "book_cover"
 
 
@@ -269,6 +269,18 @@ def _load_pil_font(font_path: Optional[str], px_size: int):
     return ImageFont.load_default()
 
 
+def _fit(text: str, font_path: Optional[str], size: int, width: int, most: int, least: int = 10):
+    """``text`` as at most ``most`` lines of ``width``: the face, made smaller
+    until every word of it fits, and the lines."""
+    while True:
+        font = _load_pil_font(font_path, size)
+        lines = wrap_text(text, font, width)
+        whole = all(not word.isascii() or font_length(word, font) <= width for word in text.split())
+        if size <= least or (whole and len(lines) <= most):
+            return font, lines
+        size = max(least, int(size * 0.93))
+
+
 def _resolve_map_image(world_dir: str, map_choice: str) -> Optional[str]:
     choice = str(map_choice or "").strip()
     if not choice:
@@ -341,46 +353,55 @@ def render_cover_pdf(world_dir: str, options: Mapping[str, Any], *, dpi: int = 3
     draw.rectangle([fx + safe, fy + safe, fx + fw - safe, fy + fh - safe], outline=accent_rgb, width=max(1, dpi_val // 100))
 
     # Front cover typography
-    title_font = _load_pil_font(font_path, max(18, int(round(fw * 0.085))))
-    sub_font = _load_pil_font(body_font_path, max(12, int(round(fw * 0.042))))
-    author_font = _load_pil_font(font_path, max(14, int(round(fw * 0.05))))
+    front_w = fw - 2 * safe - px(0.2)
+    title_font, title_lines = _fit(title, font_path, max(18, int(round(fw * 0.085))), front_w, 5)
+    sub_font, sub_lines = _fit(subtitle, body_font_path, max(12, int(round(fw * 0.042))), front_w, 4)
+    author_font, author_lines = _fit(author, font_path, max(14, int(round(fw * 0.05))), front_w, 2)
 
     front_cx = fx + fw // 2
     y_cursor = fy + int(fh * 0.16)
-    for line in textwrap.wrap(title, width=18)[:4]:
-        draw.text((front_cx, y_cursor), line, fill=ink_rgb, font=title_font, anchor="ma")
-        y_cursor += int(round(fw * 0.10))
+    for line in title_lines:
+        draw_text(draw, (front_cx, y_cursor), line, title_font, ink_rgb, anchor="ma")
+        y_cursor += int(round(title_font.size * 1.18))
     if subtitle:
         y_cursor += int(round(fh * 0.02))
-        for line in textwrap.wrap(subtitle, width=32)[:3]:
-            draw.text((front_cx, y_cursor), line, fill=ink_rgb, font=sub_font, anchor="ma")
-            y_cursor += int(round(fw * 0.055))
-    if author:
-        draw.text((front_cx, fy + int(fh * 0.86)), author, fill=accent_rgb, font=author_font, anchor="ma")
+        for line in sub_lines:
+            draw_text(draw, (front_cx, y_cursor), line, sub_font, ink_rgb, anchor="ma")
+            y_cursor += int(round(sub_font.size * 1.31))
+    for back, line in enumerate(reversed(author_lines)):
+        draw_text(draw, (front_cx, fy + int(fh * 0.86) - int(back * author_font.size * 1.2)), line,
+                  author_font, accent_rgb, anchor="ma")
 
     # Spine typography (rotated 90° clockwise, when spine >= 0.25 in)
     if geom["spine_text_allowed"] and sw >= 24:
         spine_label = f"{title}   —   {author}" if author else title
         spine_px = max(12, min(int(round(sw * 0.48)), int(round(dpi_val * 0.24))))
-        spine_font = _load_pil_font(font_path, spine_px)
+        spine_font, spine_lines = _fit(spine_label, font_path, spine_px, sh - 2 * safe, 1, least=8)
         strip = Image.new("RGBA", (sh, sw), (0, 0, 0, 0))
         sdraw = ImageDraw.Draw(strip)
-        sdraw.text((sh // 2, sw // 2), spine_label[:90], fill=(*ink_rgb, 255), font=spine_font, anchor="mm")
+        draw_text(sdraw, (sh // 2, sw // 2), " ".join(spine_lines), spine_font, (*ink_rgb, 255), anchor="mm")
         rotated = strip.rotate(-90, expand=True)
         canvas.paste(rotated, (sx, sy), rotated)
 
     # Back cover blurb
     if blurb:
-        blurb_font = _load_pil_font(body_font_path, max(11, int(round(bw * 0.036))))
+        blurb_px = max(11, int(round(bw * 0.036)))
         by_cursor = by + int(bh * 0.14)
         max_blurb_y = bcy - px(0.3)
-        for para in blurb.split("\n"):
-            for line in textwrap.wrap(para.strip(), width=42) or [""]:
-                if by_cursor > max_blurb_y:
-                    break
-                draw.text((bx + safe, by_cursor), line, fill=ink_rgb, font=blurb_font)
-                by_cursor += int(round(bw * 0.052))
-            by_cursor += int(round(bw * 0.025))
+        while True:
+            # A long blurb is set smaller until the whole of it stands above the barcode.
+            blurb_font = _load_pil_font(body_font_path, blurb_px)
+            step, gap = blurb_px * 1.44, blurb_px * 0.7
+            paragraphs = [wrap_text(para, blurb_font, bw - 2 * safe) or [""] for para in blurb.split("\n")]
+            tall = sum(len(lines) * step + gap for lines in paragraphs)
+            if by_cursor + tall <= max_blurb_y or blurb_px <= 10:
+                break
+            blurb_px -= 1
+        for lines in paragraphs:
+            for line in lines:
+                draw_text(draw, (bx + safe, int(by_cursor)), line, blurb_font, ink_rgb)
+                by_cursor += step
+            by_cursor += gap
 
     # Back cover white ISBN / barcode zone (2.0" x 1.2")
     draw.rectangle([bcx, bcy, bcx + bcw, bcy + bch], fill=(255, 255, 255), outline=(40, 40, 40), width=max(1, dpi_val // 150))

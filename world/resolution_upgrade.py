@@ -334,7 +334,7 @@ def _validate_keep_ground(world_dir, cfg, finer_cfg):
     from .region_briefs import terrain_operations
     from .sphere import Grid
     from .terrain_protection import TerrainProtection, sculpt_protection_mask
-    from .terrain_snapshot import validate_saved_plates, bake_edits
+    from .terrain_snapshot import saved_plates, bake_edits
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
         if not {"elevation", "land"}.issubset(saved.files):
             raise ValueError("Keep current ground requires saved elevations and a categorical coastline.")
@@ -343,7 +343,7 @@ def _validate_keep_ground(world_dir, cfg, finer_cfg):
                 or not np.isfinite(elevation).all() or not np.isin(land, (0, 1)).all()):
             raise ValueError("Keep current ground requires finite saved elevations and a categorical coastline on the saved recipe grid.")
         if "plate_id" in saved.files:
-            validate_saved_plates(saved["plate_id"])
+            saved_plates(saved["plate_id"])
             if saved["plate_id"].shape != elevation.shape:
                 raise ValueError("Saved plate regions must match the saved terrain grid.")
     edits = get_world_overrides(world_dir)

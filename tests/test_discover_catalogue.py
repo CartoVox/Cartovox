@@ -17,11 +17,20 @@ NODE = shutil.which("node")
 
 
 def test_the_catalogue_was_made_with_this_generator():
-    assert CATALOGUE["generator_epoch"] == GENERATOR_EPOCH, (
+    assert discover.pictures_current(CATALOGUE["generator_epoch"], GENERATOR_EPOCH), (
         f"web/{discover.CATALOGUE_PATH} was built with generator epoch "
         f"{CATALOGUE['generator_epoch']}, but this build is epoch {GENERATOR_EPOCH}. Its "
         "pictures may no longer match what the recipes build: run "
-        "`python tools/build_discover_catalogue.py` (about 20 minutes) and commit the result.")
+        "`python tools/build_discover_catalogue.py` (about 20 minutes) and commit the result, or, if the "
+        "change cannot reach a recipe's world, add its epoch to discover_catalogue.PICTURES_UNCHANGED_BY.")
+
+
+def test_only_named_epochs_keep_the_pictures_true():
+    assert discover.pictures_current(253, 253)
+    assert discover.pictures_current(253, 255)
+    assert not discover.pictures_current(252, 255)
+    assert not discover.pictures_current(253, max(discover.PICTURES_UNCHANGED_BY) + 1)
+    assert not discover.pictures_current(None, 255)
 
 
 def test_the_catalogue_is_sound_and_every_picture_is_there():

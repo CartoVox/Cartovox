@@ -13,7 +13,7 @@ def test_a_town_is_written_about_without_leaving_the_map(atlas_page, tmp_path):
     atlas_page.open_world_tool("#btn-lore-overlay")
     marker = page.locator('.lore-marker[aria-label="Westhaven"]')
     marker.wait_for(state="attached")
-    marker.dispatch_event("click")
+    marker.dispatch_event("dblclick")
     card = page.locator("#lore-feature-card")
     # Write lore sits in the place-action row the card shares with the cell
     # inspector and the dossier.

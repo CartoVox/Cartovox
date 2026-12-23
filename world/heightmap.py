@@ -30,7 +30,7 @@ DEFAULT_GROUND = "surface"
 #: The projections a heightmap may be drawn in, as its PNG text names them:
 #: a world's sheet, or a region map's own plane (world/region_views.py).
 PROJECTION_NAMES = {"equirectangular": "Equirectangular", "laea": "Lambert azimuthal equal-area",
-                    "flat_sheet": "A window of a flat world's sheet, no projection",
+                    "flat_sheet": "A flat world's sheet, no projection",
                     "ring_sheet": "Unrolled ring floor", "torus_sheet": "Unrolled torus surface"}
 
 
@@ -79,7 +79,8 @@ def heightmap_pnginfo(scale: Dict[str, Any], world_name: str = "") -> PngImagePl
         f"{what}, {scale['low_m']:z.0f} m (black) to {scale['high_m']:z.0f} m (white), "
         f"{scale['metres_per_step']:.4g} m per grey step; sea level is grey "
         f"{scale['sea_level_grey']}. {PROJECTION_NAMES.get(scale.get('projection'), 'Equirectangular')}, "
-        f"{scale['width']} x {scale['height']}."))
+        f"{scale['width']} x {scale['height']}"
+        + (f", {scale['width_km']:g} x {scale['height_km']:g} km." if scale.get("width_km") else ".")))
     info.add_text("Software", "CartoVox")
     info.add_text("cartovox:heightmap", json.dumps(scale, sort_keys=True))
     return info
@@ -128,6 +129,12 @@ def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS,
         # Said only where there is an ice sheet to tell apart, so the
         # heightmap of a world without one reads as it always did.
         scale["ground"] = ground
+    from .planar_grid import sheet_of
+    sheet = sheet_of(world_dir)
+    if sheet is not None:
+        # A plane has kilometres, not longitude and latitude.
+        scale["projection"] = ("torus_sheet" if sheet.torus else "ring_sheet" if sheet.wraps else "flat_sheet")
+        scale["width_km"], scale["height_km"] = float(sheet.width_km), float(sheet.height_km)
     image = heightmap_png(levels, scale)
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)

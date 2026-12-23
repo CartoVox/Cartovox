@@ -275,6 +275,7 @@
         header.gravity_ms2, header.sheet);
       this.saved = elevation;
       this.families = header.island_families || [];
+      this.pickable = null;
       this.hollow = hollowMask(header);
       this.water = null;
       this.protections = Array.isArray(header.protections) ? header.protections : [];
@@ -293,8 +294,23 @@
       this.recompute();
     }
 
+    /** The ground an island is picked up from and the authored islands on it:
+        the saved ground, or with an archipelago drawn and not applied yet,
+        the ground every pending edit makes, its islands among them. */
+    islandGround() {
+      const fresh = this.ops.some(op => op.mode === 'archipelago' && op.group_id && op.enabled !== false);
+      if (!fresh) return { field: this.saved, families: this.families || [] };
+      const key = this.opKeys.join('|');
+      if (this.pickable?.key !== key) {
+        this.pickable = { key, field: this.committed, families: this.engine.islandFamilies(
+          this.grid, this.saved, [...this.protections, ...this.ops], this.families || []) };
+      }
+      return this.pickable;
+    }
+
     unload() {
       this.families = [];
+      this.pickable = null;
       this.worldId = null;
       this.revision = null;
       this.grid = null;

@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 from PIL import Image, ImageColor, ImageDraw
 
-from .glyph_fallback import needs_fallback, svg_fallback_css
+from .glyph_fallback import face_for, needs_fallback, svg_fallback_css
 
 DEFAULT = {'text': 'New caption', 'role': 'caption', 'source': '',
            'x': 50, 'y': 10, 'size': 1, 'angle': 0, 'curve': 0,
@@ -108,7 +108,7 @@ def layout(record, appearance, width, height, cache):
     spec = appearance.get('layer_styles', {}).get('captions', {})
     size = max(9, round(width / 75 * record['size'] * spec.get('size', 1)))
     face = spec.get('font', 'display') if record['font'] == 'layer' else record['font']
-    font = _font_for(cache, size, face)
+    font = face_for(record['text'], _font_for(cache, size, face))
     contextual = None
     if CONTEXTUAL_SCRIPTS.search(record['text']):
         from .contextual_lettering import shape
@@ -179,7 +179,7 @@ def _sprite(item, glyph, phase, cache):
     else:
         color = ImageColor.getrgb(spec.get(
             'color', ROLE_COLORS.get(item['record']['role'], '#282621'))) + (255,)
-    key = (glyph['text'], item['face'], size, stroke, color, round(glyph['angle'], 6), round(fit, 10))
+    key = (glyph['text'], item['face'], getattr(item['font'], 'path', ''), size, stroke, color, round(glyph['angle'], 6), round(fit, 10))
     sprites = cache.setdefault('caption_glyphs', OrderedDict())
     if key in sprites:
         sprites.move_to_end(key)

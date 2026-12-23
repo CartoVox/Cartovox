@@ -18,6 +18,8 @@ import io
 import math
 from typing import Any, Dict, Optional, Tuple
 
+from .glyph_fallback import ScriptDraw
+
 #: Page sizes in inches, portrait.
 PAPERS = {"a4": (8.27, 11.69), "letter": (8.5, 11.0)}
 ORIENTATIONS = ("portrait", "landscape")
@@ -151,7 +153,7 @@ def tile(picture: Any, paper: str = "a4", orientation: str = "portrait", *, px_p
     thumb = source.resize((max(1, round(source.width * scale)), max(1, round(source.height * scale))))
     origin = (round(margin + (usable_w - thumb.width) / 2), round(margin + dpi * 0.6))
     index.paste(thumb, origin)
-    draw = ImageDraw.Draw(index)
+    draw = ScriptDraw(ImageDraw.Draw(index))
     heading = (title + " · " if title else "") + (f"{shape['across']} × {shape['down']} pages, "
                                                   f"{shape['picture_in'][0]:.1f} × {shape['picture_in'][1]:.1f} in, "
                                                   f"{paper.upper() if paper == 'a4' else 'Letter'} {orientation}")
@@ -176,7 +178,7 @@ def tile(picture: Any, paper: str = "a4", orientation: str = "portrait", *, px_p
                 part = source.crop(box)
                 size = (max(1, round(part.width / ppi * dpi)), max(1, round(part.height / ppi * dpi)))
                 page.paste(part.resize(size, Image.LANCZOS), (round(margin), round(margin)))
-            draw = ImageDraw.Draw(page)
+            draw = ScriptDraw(ImageDraw.Draw(page))
             _marks(draw, (margin, margin, page_w - margin, page_h - margin), (page_w, page_h), ink, dpi)
             # Where the next page's strip begins: trim one page along it.
             if column + 1 < shape["across"]:

@@ -132,7 +132,6 @@ from .links import (
     list_link_targets,
 )
 from .export import (
-    _INLINE_RE,
     _book_docx,
     _book_markdown,
     _book_pages,

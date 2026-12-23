@@ -16,12 +16,14 @@ import json
 import os
 import re
 import time
+import unicodedata
 import zipfile
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Sequence
 from xml.etree import ElementTree as ET
 
 from . import scrivener_project
+from .inline_text import BREAK, Piece, escape, join_breaks, pieces, plain_text
 from .manifest import atomic_write_json, read_json
 
 try:
@@ -66,6 +68,7 @@ TARGET_EXTENSIONS = {
     "ellipsus": {".docx", ".md", ".markdown", ".txt"},
 }
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 # "Part" and "Book" divide a manuscript exactly as "Chapter" does, and some
 # novels use nothing else. Reading only "Chapter" left those books as one
 # section per named piece of front matter and a single enormous middle.
@@ -163,37 +166,41 @@ def _shown_source(page: dict) -> str:
 
 
 def _archive_name(index: int, page: dict) -> str:
-    source = re.sub(r"[^A-Za-z0-9._-]+", "-", _shown_source(page)).strip(".-")
-    return f"pages/{index:03d}-{source or 'page.md'}"
+    return "pages/" + numbered_name(index, _shown_source(page))
 
 
-#: Inline markdown emphasis, in the order a line has to be split on it.
-INLINE_MARKDOWN_RE = re.compile(r"(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|`[^`]+`)")
+def numbered_name(index: int, source: str) -> str:
+    """A page's file name in a transfer: its place in the order, then its own
+    name in whatever script it is written."""
+    stem = re.sub(r"\.(?:md|markdown)$", "", str(source), flags=re.I)
+    stem = re.sub(r"[^\w.-]+", "-", unicodedata.normalize("NFC", stem)).strip(".-")
+    return f"{index:03d}-{stem or 'page'}.md"
+
+
+#: A bullet or a numbered item, on one line of Markdown.
+LIST_ITEM_RE = re.compile(r"^(?P<indent>[ \t]*)(?!(?:[-*_][ \t]*){3,}$)(?:(?P<bullet>[-*+])|(?P<number>\d{1,9})[.)])[ \t]+(?P<text>\S.*)$")
+
+
+def list_level(item: re.Match, indents: list[int]) -> int:
+    """How deep a list item sits. ``indents`` holds the indents of the items
+    it may sit under, and is kept for the next one; clear it when a list ends."""
+    indent = len(item["indent"].expandtabs(4))
+    while indents and indent < indents[-1] + 2:
+        indents.pop()
+    indents.append(indent)
+    return min(8, len(indents) - 1)
 
 
 def inline_markdown(text: str) -> list[tuple[str, bool, bool, bool]]:
     """A markdown line as `(text, bold, italic, code)` pieces.
 
-    One definition, used by everything that writes a word-processor file.
-    The book export had its own and the two world transfers had none at all,
-    so a page of notes left CartoVox with `*its emphasis*` spelled out in
-    asterisks -- the same loss the import used to inflict, in the other
-    direction.
+    One definition (world/inline_text.py), used by everything that writes a
+    word-processor file. The book export had its own and the two world
+    transfers had none at all, so a page of notes left CartoVox with `*its
+    emphasis*` spelled out in asterisks -- the same loss the import used to
+    inflict, in the other direction.
     """
-    pieces: list[tuple[str, bool, bool, bool]] = []
-    for part in INLINE_MARKDOWN_RE.split(str(text or "")):
-        if not part:
-            continue
-        if part.startswith("**") and part.endswith("**") and len(part) > 4:
-            pieces.append((part[2:-2], True, False, False))
-        elif ((part.startswith("*") and part.endswith("*")
-               or part.startswith("_") and part.endswith("_")) and len(part) > 2):
-            pieces.append((part[1:-1], False, True, False))
-        elif part.startswith("`") and part.endswith("`") and len(part) > 2:
-            pieces.append((part[1:-1], False, False, True))
-        else:
-            pieces.append((part, False, False, False))
-    return pieces
+    return [(piece.text, piece.bold, piece.italic, piece.code) for piece in pieces(text)]
 
 
 def _rtf_escape(text: str) -> str:
@@ -204,23 +211,28 @@ def _rtf_escape(text: str) -> str:
             parts.append("\\" + char)
         elif char == "\n":
             parts.append("\\par\n")
+        elif char == BREAK:
+            parts.append("\\line ")
         elif 32 <= code < 127:
             parts.append(char)
         else:
-            signed = code if code < 32768 else code - 65536
-            parts.append(f"\\u{signed}?")
+            # RTF counts in signed 16-bit units: an emoji is two of them.
+            units = char.encode("utf-16-le")
+            for at in range(0, len(units), 2):
+                parts.append(f"\\u{int.from_bytes(units[at:at + 2], 'little', signed=True)}?")
     return "".join(parts)
 
 
 def _rtf_inline(text: str) -> str:
     """One markdown line as RTF, with its emphasis carried rather than typed."""
     out = []
-    for piece, bold, italic, code in inline_markdown(text):
+    for piece, bold, italic, code, href, _note, _at in pieces(text, links=True):
         opening = ("\\b " if bold else "") + ("\\i " if italic else "") \
             + ("\\f1 " if code else "")
         closing = ("\\b0 " if bold else "") + ("\\i0 " if italic else "") \
             + ("\\f0 " if code else "")
-        out.append(opening + _rtf_escape(piece) + closing)
+        words = opening + _rtf_escape(piece) + closing
+        out.append(r'{\field{\*\fldinst HYPERLINK "%s"}{\fldrslt %s}}' % (_rtf_escape(href), words) if href else words)
     return "".join(out)
 
 
@@ -235,12 +247,21 @@ def _combined_rtf(pages: Iterable[dict]) -> bytes:
                 body.append(r"\fs36\i " + _rtf_escape(part["title"]) + r"\i0\par ")
             body.append(r"\ql\fs24 ")
         body.append(r"\page\f0\fs36\b " + _rtf_escape(page["title"]) + r"\b0\fs24\par ")
-        for line in page["markdown"].splitlines():
-            clean = re.sub(r"^#{1,6}\s+", "", line)
-            if line.startswith("#"):
-                body.append(r"\b " + _rtf_escape(clean) + r"\b0\par ")
+        indents: list[int] = []
+        for line in join_breaks(page["markdown"]).splitlines():
+            heading = re.match(r"^#{1,6}\s+(.*)$", line)
+            item = LIST_ITEM_RE.match(line)
+            if line.strip() and not item:
+                indents.clear()
+            if heading:
+                body.append(r"\b " + _rtf_escape(plain_text(heading[1])) + r"\b0\par ")
+            elif item:
+                body.append(rf"\li{360 * (list_level(item, indents) + 1)} " + (r"\u8226?" if item["bullet"] else item["number"] + ".")
+                            + r"\tab " + _rtf_inline(item["text"]) + r"\par\li0 ")
+            elif line.startswith(">"):
+                body.append(r"\li720 " + _rtf_inline(line.lstrip("> ")) + r"\par\li0 ")
             else:
-                body.append(_rtf_inline(clean) + r"\par ")
+                body.append(_rtf_inline(line) + r"\par ")
     body.append("}")
     return "".join(body).encode("ascii", errors="strict")
 
@@ -273,24 +294,42 @@ def _opml(pages: Iterable[dict], title: str = "CartoVox Compendium") -> bytes:
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
+def docx_run(text: str, bold: bool = False, italic: bool = False, code: bool = False) -> str:
+    """One stretch of words as a Word run, its line breaks as Word's own."""
+    props = ("<w:b/>" if bold else "") + ("<w:i/>" if italic else "")
+    if code:
+        props = '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>' + props
+    props = f"<w:rPr>{props}</w:rPr>" if props else ""
+    body = "<w:br/>".join(
+        f'<w:t xml:space="preserve">{html.escape(part, quote=False)}</w:t>' if part else ""
+        for part in re.split(f"[\n{BREAK}]", text))
+    return f"<w:r>{props}{body}</w:r>"
+
+
 def _docx_paragraph(text: str, style: str = "", *, emphasis: bool = True) -> str:
     props = (f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else "")
     runs = []
-    for index, line in enumerate(str(text).split("\n")):
-        if index:
-            runs.append("<w:r><w:br/></w:r>")
-        pieces = (inline_markdown(line) if emphasis
-                  else [(line, False, False, False)])
-        for piece, bold, italic, code in pieces:
-            run_props = ("<w:b/>" if bold else "") + ("<w:i/>" if italic else "")
-            if code:
-                run_props += ('<w:rFonts w:ascii="Courier New" '
-                              'w:hAnsi="Courier New"/>')
-            run_props = f"<w:rPr>{run_props}</w:rPr>" if run_props else ""
-            runs.append(
-                f'<w:r>{run_props}<w:t xml:space="preserve">'
-                + html.escape(piece, quote=False) + "</w:t></w:r>")
+    for piece in pieces(text, links=True) if emphasis else [Piece(str(text))]:
+        run = docx_run(piece.text, piece.bold, piece.italic, piece.code)
+        runs.append(f'<w:fldSimple w:instr=" HYPERLINK &quot;{html.escape(piece.href, quote=True)}&quot; ">{run}</w:fldSimple>'
+                    if piece.href else run)
     return f"<w:p>{props}{''.join(runs)}</w:p>"
+
+
+#: The look of the headings the world transfers use: Word shows a style a file
+#: never describes as ordinary text.
+_DOCX_STYLES = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    f'<w:styles xmlns:w="{W_NS}">'
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>'
+    '<w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="24"/></w:rPr></w:style>'
+    + "".join(
+        f'<w:style w:type="paragraph" w:styleId="{key}"><w:name w:val="{name}"/><w:basedOn w:val="Normal"/>'
+        f'<w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/></w:pPr>'
+        f'<w:rPr><w:b/><w:sz w:val="{size}"/></w:rPr></w:style>'
+        for key, name, size in (("Title", "Title", 48), ("Heading1", "heading 1", 36),
+                                ("Heading2", "heading 2", 30), ("Heading3", "heading 3", 26)))
+    + "</w:styles>")
 
 
 def _combined_docx(pages: Iterable[dict]) -> bytes:
@@ -299,7 +338,7 @@ def _combined_docx(pages: Iterable[dict]) -> bytes:
         if page_index:
             paragraphs.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
         paragraphs.append(_docx_paragraph(page["title"], "Title", emphasis=False))
-        for line in page["markdown"].splitlines():
+        for line in join_breaks(page["markdown"]).splitlines():
             heading = re.match(r"^(#{1,6})\s+(.+)$", line)
             if heading:
                 paragraphs.append(_docx_paragraph(
@@ -321,6 +360,7 @@ def _combined_docx(pages: Iterable[dict]) -> bytes:
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
         '</Types>')
     relationships = (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -332,6 +372,13 @@ def _combined_docx(pages: Iterable[dict]) -> bytes:
         archive.writestr("[Content_Types].xml", content_types)
         archive.writestr("_rels/.rels", relationships)
         archive.writestr("word/document.xml", document)
+        archive.writestr("word/styles.xml", _DOCX_STYLES)
+        archive.writestr(
+            "word/_rels/document.xml.rels",
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+            '</Relationships>')
     return output.getvalue()
 
 
@@ -459,7 +506,39 @@ def _note_marker(notes: dict, kind: str, identifier: Any) -> str:
         number = len(notes["numbers"]) + 1
         notes["numbers"][key] = number
     notes["pending"].append(f"[^{number}]: {text}")
-    return f"[^{number}]"
+    return _Markdown(f"[^{number}]")
+
+
+class _Markdown(str):
+    """Text an import has already written as Markdown: a note's mark, a link."""
+
+
+class _ListLine(str):
+    """A line of a list: the items of one list stand on neighbouring lines."""
+
+
+def _hard_breaks(text: str) -> str:
+    """A paragraph's line breaks as Markdown's, so a poem or an address keeps
+    its lines; a chapter's label over its title stays two plain lines, as
+    the chapter detector reads them."""
+    text = re.sub(f"[ \\t]*{BREAK}(?:[ \\t]*{BREAK})*[ \\t]*", BREAK, text).strip(BREAK)
+    lines = text.split(BREAK)
+    if len(lines) == 1:
+        return text
+    return ("\n" if any(_chapter_title(line) for line in lines) else "\\\n").join(lines)
+
+
+def _not_a_list(text: str) -> str:
+    """A paragraph that opens with a typed dash, as speech does in Spanish or
+    Polish, is a paragraph, not an item of a list."""
+    return re.sub(r"^([ \t]*)([-+>])(?=[ \t]+\S*\w)", r"\1\\\2", text)
+
+
+def _same_list(before: str, line: str) -> bool:
+    """Whether two list lines stand together: a number other than one cannot
+    follow a bullet's text without a blank line between."""
+    old, new = LIST_ITEM_RE.match(before), LIST_ITEM_RE.match(line)
+    return bool(old and new and (new["bullet"] or old["number"] or int(new["number"]) == 1))
 
 
 def _emphasised(pieces: Sequence[tuple[str, str]]) -> str:
@@ -472,9 +551,13 @@ def _emphasised(pieces: Sequence[tuple[str, str]]) -> str:
     surrounding spaces: markdown does not read `* text *` as emphasis at all.
     """
     merged: list[list[str]] = []
+    words = any(character.isalnum() for _markers, text in pieces for character in text)
     for markers, text in pieces:
         if not text:
             continue
+        # The words' own asterisks, underscores and backslashes stay words.
+        if not isinstance(text, _Markdown):
+            text = escape(text, words=words and "\n" not in text)
         if merged and merged[-1][0] == markers:
             merged[-1][1] += text
         else:
@@ -505,7 +588,8 @@ _DOCX_REVISION_DROPPED = frozenset({
 
 
 def _docx_paragraph_text(paragraph: Any, *, emphasis: bool,
-                         notes: Optional[dict] = None) -> str:
+                         notes: Optional[dict] = None,
+                         links: Optional[Mapping[str, str]] = None) -> str:
     """One paragraph's text, keeping the emphasis a novelist wrote into it.
 
     Only the words used to survive this. Every italic in an imported
@@ -534,6 +618,12 @@ def _docx_paragraph_text(paragraph: Any, *, emphasis: bool,
         for child in node:
             if child.tag in _DOCX_REVISION_DROPPED:
                 continue
+            if child.tag == f"{{{W_NS}}}hyperlink" and emphasis:
+                url = (links or {}).get(child.get(f"{{{R_NS}}}id") or "", "")
+                label = _docx_paragraph_text(child, emphasis=True)
+                if url and label.strip():
+                    pieces.append(("", _Markdown(label.strip() and f"[{label.strip()}]({url})")))
+                    continue
             if child.tag != run_tag:
                 walk(child)
                 continue
@@ -543,7 +633,8 @@ def _docx_paragraph_text(paragraph: Any, *, emphasis: bool,
                 if item.tag == text_tag:
                     parts.append(item.text or "")
                 elif item.tag == break_tag:
-                    parts.append("\n")
+                    parts.append(BREAK if emphasis and item.get(f"{{{W_NS}}}type") in (None, "textWrapping")
+                                 else "\n")
                 elif item.tag == tab_tag:
                     parts.append("\t")
                 elif item.tag in reference_tags and notes is not None:
@@ -557,7 +648,8 @@ def _docx_paragraph_text(paragraph: Any, *, emphasis: bool,
                 pieces.append((markers, text))
 
     walk(paragraph)
-    return _emphasised(pieces)
+    text = _emphasised(pieces) if emphasis else "".join(text for _none, text in pieces)
+    return _hard_breaks(text)
 
 
 def _docx_note_texts(archive: zipfile.ZipFile) -> dict:
@@ -595,8 +687,81 @@ def _docx_note_texts(archive: zipfile.ZipFile) -> dict:
     return notes
 
 
+def _docx_links(archive: zipfile.ZipFile) -> dict[str, str]:
+    """The web and mail addresses a DOCX's links lead to, by relationship."""
+    try:
+        root = ET.fromstring(archive.read("word/_rels/document.xml.rels"))
+    except (ET.ParseError, KeyError, OSError):
+        return {}
+    return {str(row.get("Id")): str(row.get("Target")) for row in root
+            if re.match(r"(?:https?://|mailto:)[^\s()<>]+$", str(row.get("Target") or ""))}
+
+
+class _DocxLists:
+    """Which paragraphs of a DOCX are list items, and what stands before them.
+
+    Word keeps a list's bullets and numbers in a part of their own; read
+    without it, a list arrived as loose paragraphs."""
+
+    def __init__(self, archive: zipfile.ZipFile) -> None:
+        self.kinds: dict[tuple[str, int], tuple[str, int]] = {}
+        self.styles: dict[str, tuple[str, int]] = {}
+        self.counts: dict[tuple[str, int], int] = {}
+        w = f"{{{W_NS}}}"
+
+        def value(node: Any, name: str, fallback: str = "") -> str:
+            found = node.find(w + name) if node is not None else None
+            return str(found.get(w + "val", fallback)) if found is not None else fallback
+
+        def number(text: str, fallback: int = 0) -> int:
+            return int(text) if text.isdigit() else fallback
+
+        try:
+            root = ET.fromstring(archive.read("word/numbering.xml"))
+        except (ET.ParseError, KeyError, OSError):
+            return
+        shapes = {row.get(w + "abstractNumId"): {
+            number(level.get(w + "ilvl", "0")): (value(level, "numFmt", "decimal"), number(value(level, "start"), 1))
+            for level in row.findall(w + "lvl")} for row in root.findall(w + "abstractNum")}
+        for row in root.findall(w + "num"):
+            levels = dict(shapes.get(value(row, "abstractNumId"), {}))
+            for change in row.findall(w + "lvlOverride"):
+                level = number(change.get(w + "ilvl", "0"))
+                kind, start = levels.get(level, ("decimal", 1))
+                levels[level] = kind, number(value(change, "startOverride"), start)
+            for level, shape in levels.items():
+                self.kinds[str(row.get(w + "numId")), level] = shape
+        try:
+            root = ET.fromstring(archive.read("word/styles.xml"))
+        except (ET.ParseError, KeyError, OSError):
+            return
+        for row in root.findall(w + "style"):
+            props = row.find(f"{w}pPr/{w}numPr")
+            if props is not None:
+                self.styles[str(row.get(w + "styleId"))] = (value(props, "numId"), number(value(props, "ilvl")))
+
+    def marker(self, paragraph: Any, style: str) -> str:
+        """``- `` or ``3. `` with its indent, or nothing for a plain paragraph."""
+        w = f"{{{W_NS}}}"
+        props = paragraph.find(f"{w}pPr/{w}numPr")
+        name, level = self.styles.get(style, ("", 0))
+        if props is not None:
+            found = props.find(w + "numId")
+            name = str(found.get(w + "val", "")) if found is not None else name
+            found = props.find(w + "ilvl")
+            level = int(found.get(w + "val", "0") or 0) if found is not None else level
+        kind, start = self.kinds.get((name, level), ("none", 1))
+        if kind == "none":
+            return ""
+        for key in [key for key in self.counts if key[0] == name and key[1] > level]:
+            del self.counts[key]
+        count = self.counts[name, level] = self.counts.get((name, level), start - 1) + 1
+        return "   " * level + ("- " if kind == "bullet" else f"{count}. ")
+
+
 def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None,
-                          titles: Optional[list] = None) -> Iterable[str]:
+                          titles: Optional[list] = None, lists: Optional[_DocxLists] = None,
+                          links: Optional[Mapping[str, str]] = None) -> Iterable[str]:
     """Markdown lines from a DOCX body, one paragraph at a time.
 
     Incremental on purpose. Reading the body whole and calling `fromstring`
@@ -636,7 +801,7 @@ def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None,
             # nothing a reader of the binder wants, and an italic `*Nazar I*`
             # is a heading the chapter detector no longer recognises.
             text = _docx_paragraph_text(element, emphasis=not is_heading,
-                                        notes=notes)
+                                        notes=notes, links=links)
             if style.lower() == "title":
                 if titles is not None and text.strip():
                     titles.append(text.strip())
@@ -644,7 +809,8 @@ def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None,
             elif heading:
                 yield "#" * int(heading.group(1)) + " " + text
             else:
-                yield text
+                marker = lists.marker(element, style) if lists is not None and text.strip() else ""
+                yield _ListLine(marker + text) if marker else _not_a_list(text)
             # A note's text follows the paragraph that raised it, so it stays
             # in that chapter when the book is split.
             if notes is not None and notes["pending"]:
@@ -674,11 +840,14 @@ def _docx_to_markdown(raw: bytes, titles: Optional[list] = None) -> str:
             _validate_docx(archive)
             notes = _docx_note_texts(archive)
             with archive.open("word/document.xml") as stream:
-                lines = [line for line in _docx_paragraph_lines(stream, notes, titles)
+                lines = [line for line in _docx_paragraph_lines(
+                             stream, notes, titles, _DocxLists(archive), _docx_links(archive))
                          if line.strip()]
     except zipfile.BadZipFile as exc:
         raise ValueError("That DOCX file is damaged or incomplete") from exc
-    return "\n\n".join(lines).strip() + "\n"
+    text = "".join(("" if not index else "\n" if isinstance(line, _ListLine) and isinstance(lines[index - 1], _ListLine)
+                    and _same_list(lines[index - 1], line) else "\n\n") + line for index, line in enumerate(lines))
+    return text.strip() + "\n"
 
 
 #: RTF groups holding machinery rather than writing. Anything marked `\*`
@@ -810,7 +979,7 @@ def _rtf_to_markdown(raw: bytes) -> str:
                 # of markdown the moment anything rendered it.
                 take("\n\n")
             elif word == "line":
-                take("\n")
+                take(BREAK)
             elif word == "tab":
                 take("\t")
             elif word in {"i", "b"}:
@@ -837,7 +1006,7 @@ def _rtf_to_markdown(raw: bytes) -> str:
                 take(character)
             index += 1
     flush()
-    text = _emphasised(pieces)
+    text = "\n\n".join(_not_a_list(_hard_breaks(part)) for part in _emphasised(pieces).split("\n\n"))
     # A note's definition follows the paragraph that raised it, so it stays in
     # that chapter when the book is split.
     if notes["pending"]:

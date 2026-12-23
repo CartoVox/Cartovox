@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 from . import map_tiles, offline_web_map as owm
+from .inline_text import html_line, join_breaks
 from .manifest import load_world_brief, read_json
 from .ui_text import Text
 from .web_assets import WebAssets
@@ -58,7 +59,8 @@ def _clean_level(max_level: Any) -> int:
 
 def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], float]:
     """Collect wiki pages and map pins respecting the player-safe boundary."""
-    from .lore_scope import catalog as lore_catalog, split_secrets
+    from .lore_scope import catalog as lore_catalog
+    from .player_vault import hidden_names, player_text, player_value
     from .lore_structured import dossier_payload, search_terms as structured_terms
 
     taken: set = set()
@@ -85,7 +87,7 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> 
             "facts": [],
             "structured": None,
             "search": " ".join(filter(None, [
-                name, row.get("kind_label"), row.get("subtitle"), row.get("search"), desc[:400],
+                name, row.get("kind_label"), row.get("subtitle"), row.get("search"), _words(desc),
             ])).lower(),
         }
         pages.append(page)
@@ -105,12 +107,17 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> 
         entries = lore_catalog(world_dir, text=True).get("entries") or []
     except Exception:  # noqa: BLE001
         entries = []
+    if campaign is not None:
+        # The pages shared with the players, as the player vault gives them:
+        # a page can be shared and still name a place they have not found.
+        entries = [row for row in entries if row.get("players")]
+        hidden = hidden_names(world_dir, campaign) if entries else set()
+        entries = [{**row, "text": player_text(row.get("text"), hidden),
+                    "structured": player_value(row.get("structured"), hidden),
+                    "fields": player_value(row.get("fields") or {}, hidden),
+                    "scope": player_value(row.get("scope") or {}, hidden)} for row in entries]
     for row in entries:
-        if campaign is not None and not row.get("players"):
-            continue
-        raw_text = str(row.get("text") or "")
-        public_text, _secrets = split_secrets(raw_text)
-        body = public_text if campaign is not None else raw_text
+        body = str(row.get("text") or "")
         name = str(row.get("title") or "").strip()
         if not name:
             continue
@@ -136,10 +143,15 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> 
                 name, row.get("category_label"), scope_label,
                 structured_terms(row.get("structured")),
                 " ".join(row.get("tags") or ()),
-                body[:400],
+                _words(body),
             ])).lower(),
         })
     return pages, places, radius
+
+
+def _words(text: str) -> str:
+    """Every word of ``text`` once, for the site's search."""
+    return " ".join(dict.fromkeys(str(text or "").lower().split()))
 
 
 def _timeline_events(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> List[Dict[str, str]]:
@@ -168,7 +180,7 @@ def _timeline_events(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> L
                 "title": title,
                 "date": date,
                 "context": era_title,
-                "summary": str(ev.get("description") or ev.get("summary") or "").strip()[:300],
+                "summary": str(ev.get("description") or ev.get("summary") or "").strip(),
             })
     return events
 
@@ -279,61 +291,91 @@ def estimate(world_dir: str, *, players: bool = False, campaign_id: Optional[str
 
 
 def _render_inline(text: str, name_to_slug: Mapping[str, str], prefix: str = "") -> str:
-    raw = str(text or "")
-    out: List[str] = []
-    last = 0
-    for match in _WIKI_LINK_RE.finditer(raw):
-        out.append(html.escape(raw[last:match.start()]))
+    raw = _PICTURE_RE.sub("", str(text or "")).replace("\ue100", "").replace("\ue101", "")
+    links: List[str] = []
+
+    def link(match: re.Match) -> str:
         target = match.group(1).strip()
-        label = (match.group(2) or target).strip()
+        label = html.escape((match.group(2) or target).strip())
         slug = name_to_slug.get(target.casefold())
-        if slug:
-            out.append(f'<a class="wikilink" href="{prefix}{html.escape(slug)}.html">{html.escape(label)}</a>')
-        else:
-            out.append(f'<span class="wikilink is-plain">{html.escape(label)}</span>')
-        last = match.end()
-    out.append(html.escape(raw[last:]))
-    return "".join(out)
+        links.append(f'<a class="wikilink" href="{prefix}{html.escape(slug)}.html">{label}</a>' if slug
+                     else f'<span class="wikilink is-plain">{label}</span>')
+        return f"\ue100{len(links) - 1}\ue101"
+
+    made = html_line(_WIKI_LINK_RE.sub(link, raw))
+    return re.sub("\ue100(\\d+)\ue101", lambda match: links[int(match[1])], made)
+
+
+#: A picture in a page's text: the site has none of the vault's files.
+_PICTURE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]")
+_TABLE_RULE_RE = re.compile(r"^\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?$")
+
+
+def _table_cells(line: str) -> List[str]:
+    return [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", line.strip().removeprefix("|").removesuffix("|"))]
 
 
 def _markdown_to_html(body: str, name_to_slug: Mapping[str, str], prefix: str = "") -> str:
-    lines = str(body or "").splitlines()
-    blocks: List[str] = []
-    in_list = False
-    for raw in lines:
-        line = raw.strip()
-        if not line:
-            if in_list:
-                blocks.append("</ul>")
-                in_list = False
-            continue
-        if line.startswith("# "):
-            continue  # Page h1 already renders the title.
-        if line.startswith("## "):
-            if in_list:
-                blocks.append("</ul>")
-                in_list = False
-            blocks.append(f"<h2>{_render_inline(line[3:].strip(), name_to_slug, prefix)}</h2>")
-        elif line.startswith("### "):
-            if in_list:
-                blocks.append("</ul>")
-                in_list = False
-            blocks.append(f"<h3>{_render_inline(line[4:].strip(), name_to_slug, prefix)}</h3>")
-        elif line.startswith("- ") or line.startswith("* "):
-            if not in_list:
-                blocks.append("<ul>")
-                in_list = True
-            item = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", _render_inline(line[2:].strip(), name_to_slug, prefix))
-            blocks.append(f"<li>{item}</li>")
+    """A Compendium page's text for readers: its properties, the prompts for
+    pages nobody has written yet, and headings with nothing under them are
+    the author's tools and stay in the vault."""
+    from .vault_sync import PLACEHOLDERS
+    text = re.sub(r"\A---[ \t]*\n.*?\n---[ \t]*(?:\n|\Z)", "", str(body or "").replace("\r\n", "\n"), flags=re.S)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    lines = [line.strip() for line in join_breaks(text).splitlines()]
+    blocks: List[Tuple[int, str]] = []          # (heading level or 0, html)
+    index = 0
+
+    def inline(value: str) -> str:
+        return _render_inline(value.strip(), name_to_slug, prefix)
+
+    def run(pattern: str) -> List[str]:
+        """The neighbouring lines from here that match, without their mark."""
+        nonlocal index
+        found = []
+        while index < len(lines) and re.match(pattern, lines[index]):
+            found.append(re.sub(pattern, "", lines[index], count=1))
+            index += 1
+        return found
+
+    while index < len(lines):
+        line = lines[index]
+        heading = re.match(r"^(#{1,6})\s+(.*?)\s*#*$", line)
+        if not line or line in PLACEHOLDERS or re.fullmatch(r"(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}", line):
+            index += 1
+        elif heading:
+            level = len(heading[1])
+            if level > 1:                       # The page's h1 already renders the title.
+                blocks.append((level, f"<h{level}>{inline(heading[2])}</h{level}>"))
+            index += 1
+        elif re.match(r"^[-*+]\s+", line):
+            blocks.append((0, "<ul>\n" + "\n".join(f"<li>{inline(row)}</li>" for row in run(r"^[-*+]\s+")) + "\n</ul>"))
+        elif re.match(r"^\d+[.)]\s+", line):
+            start = int(re.match(r"\d+", line)[0])
+            blocks.append((0, f'<ol{f" start={chr(34)}{start}{chr(34)}" if start != 1 else ""}>\n'
+                           + "\n".join(f"<li>{inline(row)}</li>" for row in run(r"^\d+[.)]\s+")) + "\n</ol>"))
+        elif line.startswith(">"):
+            blocks.append((0, "<blockquote>" + "".join(
+                f"<p>{inline(row)}</p>" for row in run(r"^>\s?") if row.strip()) + "</blockquote>"))
+        elif line.startswith("|") and index + 1 < len(lines) and _TABLE_RULE_RE.match(lines[index + 1]):
+            head = "".join(f"<th>{inline(cell)}</th>" for cell in _table_cells(line))
+            index += 2
+            rows = []
+            while index < len(lines) and lines[index].startswith("|"):
+                rows.append("<tr>" + "".join(f"<td>{inline(cell)}</td>" for cell in _table_cells(lines[index])) + "</tr>")
+                index += 1
+            blocks.append((0, f'<div class="table-scroll"><table><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'))
         else:
-            if in_list:
-                blocks.append("</ul>")
-                in_list = False
-            para = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", _render_inline(line, name_to_slug, prefix))
-            blocks.append(f"<p>{para}</p>")
-    if in_list:
-        blocks.append("</ul>")
-    return "\n".join(blocks)
+            made = inline(line)
+            if made.strip():
+                blocks.append((0, f"<p>{made}</p>"))
+            index += 1
+    out: List[Tuple[int, str]] = []
+    for level, made in reversed(blocks):
+        # Read from the end, so a heading over only empty headings goes too.
+        if not level or (out and not 0 < out[-1][0] <= level):
+            out.append((level, made))
+    return "\n".join(made for _level, made in reversed(out))
 
 
 def _structured_html(st: Mapping[str, Any], name_to_slug: Mapping[str, str], prefix: str = "") -> str:
@@ -495,6 +537,9 @@ h1, h2, h3 { font-family: var(--font-serif); margin-top: 0; }
 .wiki-item small { color: var(--ink-muted); }
 .wiki-article { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; align-items: start; }
 @media (max-width: 780px) { .wiki-article { grid-template-columns: 1fr; } }
+blockquote { margin: 0 0 1em; padding: 2px 14px; border-left: 3px solid var(--line); color: var(--ink-muted); }
+.table-scroll { overflow-x: auto; margin-bottom: 1em; } .table-scroll table { border-collapse: collapse; }
+.table-scroll th, .table-scroll td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
 .infobox { background: var(--bg-panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
 .infobox dl { margin: 0; display: grid; gap: 8px; }
 .infobox dt { font-size: 0.78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted); }

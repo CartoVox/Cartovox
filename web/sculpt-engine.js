@@ -3629,6 +3629,76 @@
     return out;
   }
 
+  /* The authored islands' own cells go with a move (island_moves.apply); one
+     detached from its chain has none where it lands. */
+  function carryTags(tags, ride, op) {
+    if (!ride.weight) return;
+    const carried = ride.sources.map(source => tags[source]);
+    for (let i = 0; i < tags.length; i += 1) if (ride.weight[i] >= 1) tags[i] = 0;
+    if (!op.family_selection?.detach) ride.cells.forEach((cell, k) => { tags[cell] = carried[k]; });
+  }
+
+  /** The authored islands standing on the ground a list of edits makes, an
+      archipelago's of that list included, as rows of world/island_families.py
+      Family.built; ``families`` are the ones the saved ground has. */
+  function islandFamilies(grid, elevation, operations, families = []) {
+    const members = [null];
+    const tags = new Int32Array(grid.size);
+    for (const member of families) {
+      for (const [start, count] of member.runs) tags.fill(members.length, start, start + count);
+      members.push(member);
+    }
+    const list = (operations || []).filter(enabled);
+    const out = Float64Array.from(elevation);
+    const sequence = createSequence(grid, elevation, list);
+    sequence.tags = tags;
+    restoreProtection(sequence, out);
+    for (const op of list) {
+      if (op.mode !== 'archipelago' || !op.group_id) {
+        applyOperation(sequence, out, op);
+        continue;
+      }
+      // Each island owns the sea it raised, the first of two where they meet.
+      const { islands } = archGenerate(op, grid.radiusKm, Math.PI * grid.radiusKm / grid.h);
+      const ground = Float64Array.from(out);
+      const wet = Uint8Array.from(ground, value => (value <= 0 ? 1 : 0));
+      islands.forEach((island, index) => {
+        applyOutlinedIsland(grid, ground, island);
+        for (let i = 0; i < grid.size; i += 1) {
+          if (wet[i] && ground[i] > 0) { tags[i] = members.length; wet[i] = 0; }
+        }
+        members.push({ id: `${op.group_id}:${index + 1}`, group: op.group_id });
+      });
+      applyOperation(sequence, out, op);
+    }
+    const land = landOf(grid, out);
+    const joined = new Set();
+    const runs = members.map(() => []);
+    const group = tag => members[tag]?.group || '';
+    for (let i = 0; i < grid.size; i += 1) {
+      if (!land[i]) continue;
+      const row = Math.floor(i / grid.w);
+      const col = i - row * grid.w;
+      const mine = tags[i];
+      if (mine) {
+        const last = runs[mine].at(-1);
+        if (last && last[0] + last[1] === i) last[1] += 1;
+        else runs[mine].push([i, 1]);
+      }
+      const east = (col + 1) % grid.w;
+      const near = [row * grid.w + east];
+      if (row + 1 < grid.h) {
+        for (const c of [(col + grid.w - 1) % grid.w, col, east]) near.push((row + 1) * grid.w + c);
+      }
+      for (const j of near) {
+        if (land[j] && tags[j] !== mine && group(tags[j]) !== group(mine)) { joined.add(mine); joined.add(tags[j]); }
+      }
+    }
+    return members.slice(1).map((member, k) => ({ id: member.id, group: member.group, runs: runs[k + 1],
+      status: member.status === 'unknown' ? 'unknown'
+        : !runs[k + 1].length ? 'submerged' : joined.has(k + 1) ? 'joined' : 'present' }));
+  }
+
   /** The outline of every island in a chain's saved cells (a move's
       ``family_selection``): one closed loop each, one cell out from its
       coast. Read from the cells alone, so a move already applied, whose old
@@ -4063,6 +4133,7 @@
       const ride = { cells: [], sources: [], weight: null };
       span = applyIslandMove(grid, out, op, ride);
       rideIsland(sequence, out, ride);
+      if (sequence.tags) carryTags(sequence.tags, ride, op);
     } else if (mode === 'range') {
       const result = rangeChange(grid, op);
       if (result && result.cells.length) {
@@ -4287,6 +4358,7 @@
     applyIslandMove,
     traceLandmass,
     selectionOutlines,
+    islandFamilies,
     moveHolds,
     insideOutline,
     cellIndexAt,

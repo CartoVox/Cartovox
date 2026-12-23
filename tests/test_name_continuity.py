@@ -433,6 +433,56 @@ def test_features_keep_their_numbers_and_readers_follow_the_order():
     assert nc.keep_features(None, again, grid) == {"pairs": {"lakes": {}}, "order": {}, "kept": 0, "of": 0}
 
 
+def test_a_desert_that_shrank_past_the_named_ones_keeps_its_number_and_name():
+    """Only the twenty largest deserts are named. One whose link cell turned
+    to grass splits, falls past the twentieth and is the same desert still:
+    it lost its name, and the desert that took its number got a new one."""
+    from types import SimpleNamespace
+    import numpy as np
+    from world.analysis import label_components, numbered
+    from world.biomes import BIOME_INDEX
+    from worldbook import DESERTS_NAMED, measure_only
+    grid = Grid(192, 96, 6371.0)
+    land = np.ones((96, 192), bool)
+    land[:6] = False
+    grass, sand = BIOME_INDEX["temperate_grass"], BIOME_INDEX["hot_desert"]
+    biome = np.full(land.shape, grass)
+    # Twenty-two deserts on two rows of cells of the same area: fourteen large
+    # ones, number 15 (three cells, a link and two), then seven of five cells.
+    for place in range(22):
+        row, col = (40, 55)[place // 11], 4 + 17 * (place % 11)
+        biome[row, col:col + (8 if place < 14 else 5 if place != 14 else 6)] = sand
+    row, col = 55, 4 + 17 * 3
+    hyd = SimpleNamespace(rivers=[], lake_nodes=[], lake=np.zeros(land.shape, bool),
+                          lake_id=np.full(land.shape, -1))
+    measure = lambda: measure_only(grid, SimpleNamespace(), None, None, hyd, None,
+                                   np.where(land, 100.0, -3000.0), land, biome, None)
+    first = measure()
+    assert len(first["deserts"]) == DESERTS_NAMED and len(first["spare"]["deserts"]) == 2
+    sites = nc._measured_points(grid, first)["deserts"]
+    at = lambda rows: next(i for i, item in enumerate(rows, 1)
+                           if any(int(r) == row and int(c) == col for r, c in item["cells"]))
+    number = at(first["deserts"])
+    assert number == 15
+    biome[row, col + 3] = grass
+    after = measure()
+    whole = after["deserts"] + after["spare"]["deserts"]
+    assert at(whole) > DESERTS_NAMED              # past the named ones now
+    report = nc.keep_features({"sites": {"deserts": sites}}, after, grid)
+    assert at(after["deserts"]) == number
+    assert report["pairs"]["deserts"][f"D{number}"] == f"D{number}"
+    assert set(report["pairs"]["deserts"].values()) == set(sites)  # every named one held
+    # Every reader that labels the map again finds the same desert there.
+    _, components = label_components(grid, biome == sand, min_area_km2=60000.0)
+    labelled = dict(numbered(components, report["order"]["deserts"]))
+    assert (row, col) in {tuple(map(int, cell)) for cell in labelled[number]["cells"]}
+    # What was never named is not named for having been measured, and a world
+    # built fresh names its twenty largest as ever.
+    assert "spare" not in after and len(after["deserts"]) == DESERTS_NAMED + 1
+    fresh = measure()
+    assert nc.keep_features(None, fresh, grid)["order"] == {} and len(fresh["deserts"]) == DESERTS_NAMED
+
+
 def test_a_river_now_the_upper_course_of_another_is_released_not_kept_nameless():
     """A traced river that ran into a lake was named on its own (R2). The
     river leaving the lake now carries it as its upper course (world/

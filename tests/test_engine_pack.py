@@ -219,3 +219,48 @@ def test_the_world_route_sends_the_pack_and_refuses_an_unknown_engine(tmp_path):
         "/api/worlds/packed/export/engine-pack", query={"engine": ["cryengine"]},
         worlds_root=str(tmp_path))
     assert refused.status == 400 and refused.body["i18n"]["error"]
+
+
+def test_a_river_over_the_date_line_is_not_drawn_across_the_world(tmp_path):
+    """Its two ends lie at the sheet's two edges: joined, they were a river
+    the width of the world. And a town in the outer half of an edge cell is
+    on the sheet, not left out."""
+    world = tmp_path / "w"
+    world.mkdir()
+    h, w = 36, 72
+    cells = [10 * w + c for c in (4, 3, 2, 1, 0, 71, 70, 69)]
+    np.savez(world / "world_data.npz", elevation=np.full((h, w), 90.0, np.float32), land=np.ones((h, w), bool),
+             discharge_mean_m3s=np.full((h, w), 40.0, np.float32))
+    (world / "world_summary.json").write_text(json.dumps({
+        "names": {"rivers": {"R1": "Seam Water"}, "cities": {"t1": "Edge"}},
+        "towns": [{"row": 12, "col": 71, "site_row": 12.0, "site_col": 71.4}]}))
+    (world / "hydrology_graph.json").write_text(json.dumps({
+        "river_reaches": [{"id": 1, "cells": cells, "upstream_reaches": [], "downstream_reach": -1}],
+        "main_rivers": [{"head": cells[0], "mouth": cells[-1], "drainage_km2": 10.0}], "river_courses": []}))
+    archive = _zip(ep.build(ep.world_ground(str(world)), "godot", 1024))
+    rivers = json.loads(archive.read("rivers.json"))["rivers"]
+    assert sorted(river["id"] for river in rivers) == ["R1", "R1-2"]
+    assert {river["name"] for river in rivers} == {"Seam Water"}
+    assert max(abs(a[0] - b[0]) for river in rivers for a, b in zip(river["points"], river["points"][1:])) < 20
+    row, = csv.DictReader(io.StringIO(archive.read("settlements.csv").decode()))
+    assert (row["name"], float(row["x_px"])) == ("Edge", 1023.0)
+
+
+def test_a_length_in_the_readme_is_never_in_powers_of_ten():
+    from world.engine_pack import _km
+    assert [_km(m) for m in (7_732_026.8, 999_600.0, 13_308.0, 400.0)] == ["7,732 km", "1,000 km", "13.3 km", "400 m"]
+
+
+def test_a_drawn_town_that_stands_is_listed_once(tmp_path):
+    """Its mark on the drawing is a layer of the World map; a continent's own
+    places and its files would hold the same town twice."""
+    import json
+    from types import SimpleNamespace
+    from world.continent_places import _seated_marks
+    (tmp_path / "drawn_placement.json").write_text(json.dumps({"cities": [
+        {"name": "Ash", "drawn": {"lat": -12.2501, "lon": -1.4923}, "at": {"lat": -12.5, "lon": -1.5}, "placed": True},
+        {"name": "Moved", "drawn": {"lat": 10.0, "lon": 10.0}, "at": {"lat": 20.5, "lon": 30.5}, "placed": True},
+        {"name": "Drowned", "drawn": {"lat": 0.0, "lon": 0.0}, "placed": False}]}))
+    grid = SimpleNamespace(h=180, w=360)
+    assert _seated_marks(str(tmp_path), {(102, 178), (5, 5)}, grid) == {("Ash", -12.25, -1.492)}
+    assert _seated_marks(str(tmp_path / "none"), {(102, 178)}, grid) == set()

@@ -95,7 +95,7 @@ def test_faiths_and_peoples_are_filled_and_markers_are_landmarks(azgaar_page, tm
     # The marker is an author landmark carrying the note written for it.
     marker = page.locator('.lore-marker[data-lore-feature="imported_marker_1"]')
     marker.wait_for(state="attached")
-    marker.dispatch_event("click")
+    marker.dispatch_event("dblclick")
     card = page.locator("#lore-feature-card")
     expect(card).to_contain_text("Mount Ember")
     expect(card).to_contain_text("Smokes every spring.")

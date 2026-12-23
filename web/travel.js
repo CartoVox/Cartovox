@@ -368,8 +368,9 @@
       // temperatures (world/region_travel.py route_weather).
       const region = result.scope === 'region';
       return {
-        ...(region ? { scope: 'region' } : {}), ...(result.face ? { face: result.face } : {}),
-        route: { coordinates: result.route.coordinates },
+        ...(region ? { scope: 'region' } : {}), ...(result.across_edge ? { face: 'edge' } : result.face ? { face: result.face } : {}),
+        // Over the Edge a leg's days are not its km: the route says each one's share.
+        route: { coordinates: result.route.coordinates, ...(result.route.stages ? { stages: result.route.stages } : {}) },
         travel_days: result.travel_days,
         mode: region && result.mode !== 'ship' ? 'foot' : result.mode,
         departure_day: Number(el.departure?.value || 0),
@@ -588,6 +589,8 @@
       doc.querySelector?.('#travel-route-overlay .travel-weather-marks')?.remove();
       if (!encounters.length) return;
       const marks = encounters.map(row => {
+        // A journey over the Edge is on both sides: this map shows its own.
+        if (state.travelResult?.across_edge && (row.lat < 0) !== (mapFace() === 'back')) return '';
         const at = sheetFraction(row);
         if (!at) return '';
         const r = row.kind === 'cyclone' ? 5 : 3.5;
@@ -1243,7 +1246,7 @@
       fit() {
         // With fewer than two points it is the whole map.
         if (drawsWay()) { fitTravelRoute(draw.points(), true); return; }
-        const route = state.travelResult?.route;
+        const route = state.travelResult && shownRoute(state.travelResult);
         if (route?.coordinates?.length > 1) fitTravelRoute(route.coordinates, true);
         else resetTravelView(true);
       },
@@ -1434,9 +1437,7 @@
       if (el.saveCampaign) el.saveCampaign.disabled = !ready;
       // A scene is set at a place: a drawn line's are the ones nearest its ends.
       if (el.writeScene) {
-        // A two-sided disc's back has no places of its own in the manuscript.
-        const placeless = Boolean((result?.drawn && !result.end?.nearest)
-          || [result?.start, result?.end].some(end => end?.face === 'back') || result?.face === 'back');
+        const placeless = Boolean(result?.drawn && !result.end?.nearest);
         el.writeScene.disabled = !ready || placeless;
         el.writeScene.hidden = placeless;
       }

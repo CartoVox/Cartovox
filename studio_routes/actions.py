@@ -554,7 +554,15 @@ def scene_vtt_pack(kind: str, folder: Any, geojson: Any, image: bytes, *, name: 
                   body=note["flags"]["cartovox"].get("body") or note["flags"]["cartovox"].get("leads_to") or "")
              for index, note in enumerate(scene["notes"])]
     exporter = {"fgu": fgu_module, "owlbear": owlbear_pack, "roll20": roll20_pack}[kind]
-    return exporter(image, name=name, grid_px=pixels, walls=scene["walls"], lights=scene["lights"], pins=marks)
+    return exporter(image, name=name, grid_px=pixels, walls=scene["walls"], lights=scene["lights"], pins=marks,
+                    **_square(kind, scene))
+
+
+def _square(kind, scene) -> dict[str, Any]:
+    """What one grid square is, for an exporter's lights and ruler. A Fantasy
+    Grounds light is measured in squares, so it takes no unit."""
+    unit = {} if kind == "fgu" else {"grid_units": scene["grid"]["units"]}
+    return {"grid_distance": scene["grid"]["distance"], **unit}
 
 
 def post_vtt_export(body: Body, _params: Mapping[str, str],
@@ -775,15 +783,9 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
             lights = fdoc.get("lights") or []
             pins = body.get("pins") or []
             terrain = body.get("terrain") or []
-            if kind == "fgu":
-                document = fgu_module(image, name=name, grid_px=int(pixels), walls=walls,
-                                      terrain=terrain, lights=lights, pins=pins)
-            elif kind == "owlbear":
-                document = owlbear_pack(image, name=name, grid_px=int(pixels), walls=walls,
-                                        terrain=terrain, lights=lights, pins=pins)
-            else:
-                document = roll20_pack(image, name=name, grid_px=int(pixels), walls=walls,
-                                       terrain=terrain, lights=lights, pins=pins)
+            exporter = {"fgu": fgu_module, "owlbear": owlbear_pack, "roll20": roll20_pack}[kind]
+            document = exporter(image, name=name, grid_px=int(pixels), walls=walls, terrain=terrain,
+                                lights=lights, pins=pins, **_square(kind, fdoc))
             mime = "application/zip"
         else:
             document = foundry_scene(geojson, name=name, grid=grid,
@@ -946,7 +948,9 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
         if shape is not None:
             from world.shape_import import plan
             reading = result["source"]
-            result["shape_placement"] = plan(shape, *(reading.get("working_shape") or reading["shape"])).public()
+            result["shape_placement"] = plan(
+                shape, *(reading.get("working_shape") or reading["shape"]),
+                sheet=reading.get("sheet")).public()
     except (TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
     return JsonResponse(json_safe(result))

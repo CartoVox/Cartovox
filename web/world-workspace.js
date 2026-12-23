@@ -1633,12 +1633,14 @@
         const chronicle = node('btn-map-chronicle');
         if (chronicle) savedTools.appendChild(chronicle);
         rail.appendChild(savedTools);
-        // On a phone the row sits under the rail and may wrap: the drawers
-        // start below however tall it is (map-saved-views.css).
+        // The rail wraps to two rows at 960 px, and on a phone its saved
+        // tools are a row of their own. The body has its height because the
+        // body computes --world-drawer-top from it: that is the one place
+        // every drawer, card and bar under the rail starts.
         if (typeof win.ResizeObserver === 'function') {
           const measure = new win.ResizeObserver(() => {
             const railHeight = Math.ceil(rail.getBoundingClientRect().height);
-            if (railHeight) layout.style.setProperty('--world-rail-measured', `${railHeight}px`);
+            if (railHeight) doc.body.style.setProperty('--world-rail-measured', `${railHeight}px`);
             const hint = node('untried-tools')?.getBoundingClientRect?.().width || 0;
             layout.style.setProperty('--world-hint-width', `${Math.ceil(hint)}px`);
             const height = savedTools.getBoundingClientRect().height;
