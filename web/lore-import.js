@@ -12,6 +12,9 @@
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  function shapedPlace(lat,lon){
+    return globalThis.AtlasMapGeometry?.shapedPointText?.({lat:Number(lat),lon:Number(lon)})||null;
+  }
   const mergeCount=count=>count===1?t('Merge 1 page'):t('Merge {count} pages',{count});
   function create(context){
     const {document:doc,state,renderMarkdown}=context;
@@ -320,7 +323,7 @@
       const target=doc.getElementById('lore-import-page');target.replaceChildren();
       target.append(element('h3',page.title||t('Untitled page')));
       target.append(element('p',t('Record type: {type}. Source kind: {kind}.',{type:page.entity_type||'note',kind:page.kind})));
-      if(page.import_point&&!opened)target.append(element('p',t('Source place coordinates: {latitude}° latitude, {longitude}° longitude. These will be copied on import.',{latitude:page.import_point.lat,longitude:page.import_point.lon})));
+      if(page.import_point&&!opened){const place=shapedPlace(page.import_point.lat,page.import_point.lon);target.append(element('p',place?t('Source place: {place}. These will be copied on import.',{place}):t('Source place coordinates: {latitude}° latitude, {longitude}° longitude. These will be copied on import.',{latitude:page.import_point.lat,longitude:page.import_point.lon})));}
       if(opened?.report===report&&report.selected.includes(page.id)&&!opened.trash){
         locationEditor.mount(target,{page,record:opened,disabled:busy,
           save:(operation,point,index)=>saveLocation(page.id,operation,point,index),
@@ -424,10 +427,11 @@
           const locationId='lore-source-location-'+page.id,locationLabel=element('label',null),location=element('input',null,{type:'checkbox',id:locationId,'aria-label':t('Use source coordinates for row {row}',{row:page.id})});
           location.checked=!!review.conversion?.[page.id]?.coordinates;location.disabled=busy;
           location.addEventListener('change',()=>convert(page.id,'place',location.checked,locationId));
-          locationLabel.append(location,doc.createTextNode(` ${t('Copy source latitude {latitude}, longitude {longitude}',{latitude:page.source_coordinates.latitude||t('(missing)'),longitude:page.source_coordinates.longitude||t('(missing)')})}`));item.append(locationLabel);
+          const sourcePlace=shapedPlace(page.source_coordinates.latitude,page.source_coordinates.longitude);
+          locationLabel.append(location,doc.createTextNode(` ${sourcePlace?t('Copy source place {place}',{place:sourcePlace}):t('Copy source latitude {latitude}, longitude {longitude}',{latitude:page.source_coordinates.latitude||t('(missing)'),longitude:page.source_coordinates.longitude||t('(missing)')})}`));item.append(locationLabel);
         }
         if(page.entity_type==='place'&&!page.import_point)item.append(element('p',t('No location will be copied. Place it on the world map after import.')));
-        if(page.import_point)item.append(element('p',t('Place location to import: {latitude}° latitude, {longitude}° longitude.',{latitude:page.import_point.lat,longitude:page.import_point.lon})));
+        if(page.import_point){const place=shapedPlace(page.import_point.lat,page.import_point.lon);item.append(element('p',place?t('Place location to import: {place}.',{place}):t('Place location to import: {latitude}° latitude, {longitude}° longitude.',{latitude:page.import_point.lat,longitude:page.import_point.lon})));}
         const fields=Object.entries(page.fields||{});
         if(fields.length&&page.entity_type&&page.entity_type!=='note')
           item.append(element('p',t('Custom fields kept on the record: {list}.',{list:fields.slice(0,6).map(([key,value])=>`${key}: ${value}`).join('; ')+(fields.length>6?`; ${t('and {count} more',{count:fields.length-6})}`:'')})));
