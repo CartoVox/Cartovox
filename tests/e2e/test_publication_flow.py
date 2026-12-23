@@ -3,6 +3,7 @@ import threading
 
 import pytest
 from playwright.sync_api import expect
+from browser_helpers import wait_for_answer
 
 
 pytestmark = pytest.mark.e2e
@@ -145,13 +146,13 @@ def test_quick_opens_sketch_then_updates_the_same_map(atlas_page):
           && state.activeWorldData.notes === 'Written while refining';
     }""", first)
     # The names are the refined world's, not the Sketch's on finer ground.
-    page.wait_for_function("""async () => {
+    wait_for_answer(page, """async () => {
         const layer = document.getElementById('map-name-layer');
         const read = await (await fetch(`/api/worlds/${state.activeWorldId}/map-names?z=${layer.dataset.zoom}`)).json();
         const known = new Set(read.labels.map(label => label.text.toUpperCase()));
         const drawn = [...layer.querySelectorAll('g.map-name')].map(name => name.textContent.toUpperCase());
         return drawn.length > 0 && drawn.every(name => known.has(name));
-    }""", timeout=30_000)
+    }""", timeout=30)
 
 
 @pytest.mark.viewports("desktop", "minimum", reason="Keep Sketch must stay reachable in the smallest window")

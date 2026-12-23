@@ -7,6 +7,7 @@ from playwright.sync_api import expect
 from conftest import reveal
 from test_art_capacity_flow import open_scene
 from test_map_objects import item
+from browser_helpers import wait_for_answer
 
 pytestmark = pytest.mark.e2e
 
@@ -43,10 +44,10 @@ def test_the_room_key_numbers_rooms_keeps_an_edit_and_puts_numbers_on_the_map(at
     page.locator('#scene-room-key-numbers').check()
     expect(page.locator('#scene-room-key-numbers')).to_be_checked()
     scene = page.evaluate("async () => (await (await fetch('/api/scenes')).json()).scenes[0].id")
-    page.wait_for_function("""async id => {
+    wait_for_answer(page, """async id => {
       const key = await (await fetch('/api/scenes/' + id + '/room-key')).json();
       return key.numbers_shown && key.rooms[0].title === 'Tomb of the Ash King';
-    }""", arg=scene)
+    }""", scene, timeout=30)
     with page.expect_download() as event:
         page.locator('#scene-room-key-players').click()
     text = open(event.value.path(), encoding='utf-8').read()

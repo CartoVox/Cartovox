@@ -5,6 +5,7 @@ import pytest
 from playwright.sync_api import expect
 from world import scene_projects as scenes
 from test_tabletop_flow import open_table, player_window
+from browser_helpers import wait_for_answer
 
 pytestmark = pytest.mark.e2e
 
@@ -31,10 +32,10 @@ def test_ambience_plays_at_the_desk_and_on_the_player_window(atlas_page):
     # A layer set by hand plays at that level, and the players are sent it.
     gm.locator('[data-ambience-layer="fire"]').select_option('high')
     expect(gm.locator('[data-ambience-level="fire"]')).to_have_text('90%')
-    gm.wait_for_function('''async id => {
+    wait_for_answer(gm, '''async id => {
       const sent = (await (await fetch(`/api/scenes/${id}/tabletop/player`)).json()).display.ambience;
       return Boolean(sent?.on && sent.layers.fire === .9);
-    }''', arg=identifier, polling=250, timeout=10000)
+    }''', identifier, timeout=10)
     players.locator('#tabletop-hear').wait_for(state='visible', timeout=10000)
 
     players.locator('#tabletop-hear').click()

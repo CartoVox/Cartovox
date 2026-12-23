@@ -19,6 +19,7 @@ from urllib.parse import quote
 from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
+from browser_helpers import wait_for_answer
 
 pytestmark = pytest.mark.e2e
 
@@ -138,7 +139,7 @@ def _assert_side_revealed(page, name):
     expect(heading).to_be_in_viewport()
     expect(heading).to_be_focused()
     # Not tucked under the panel's sticky top bar either.
-    page.wait_for_function("""async () => {
+    wait_for_answer(page, """async () => {
       const panel = document.getElementById('manuscript-side');
       const start = panel.scrollTop;
       for (let frame = 0; frame < 3; frame++) {
@@ -148,7 +149,7 @@ def _assert_side_revealed(page, name):
       const title = document.getElementById('manuscript-side-title').getBoundingClientRect();
       const bar = panel.querySelector('.manuscript-side-top').getBoundingClientRect();
       return title.top >= bar.bottom - 1 && title.bottom <= panel.getBoundingClientRect().bottom + 1;
-    }""", timeout=5000)
+    }""", timeout=5)
     assert page.evaluate("window.scrollY") == 0
 
 

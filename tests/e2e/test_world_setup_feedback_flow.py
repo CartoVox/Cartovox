@@ -4,6 +4,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 from e2e.test_v082_flow import open_create, story_box
+from browser_helpers import wait_for_answer
 
 pytestmark = pytest.mark.e2e
 
@@ -19,7 +20,7 @@ def map_point(page, selector, horizontal, vertical):
     page.locator(selector).evaluate("""map => map.scrollIntoView({
       block: 'center', inline: 'nearest', behavior: 'instant'
     })""")
-    point = page.wait_for_function("""async args => {
+    point = wait_for_answer(page, """async args => {
       const [selector, horizontal, vertical] = args;
       const map = document.querySelector(selector);
       if (!map) return false;
@@ -38,7 +39,7 @@ def map_point(page, selector, horizontal, vertical):
       return rect.width && rect.height
         && document.elementFromPoint(x, y)?.closest(selector) === map
         && {x, y};
-    }""", arg=[selector, horizontal, vertical]).json_value()
+    }""", [selector, horizontal, vertical], timeout=30)
     # Keep the coordinate space used by the click handler. A locator offset
     # separately scrolls the SVG and resolves its protocol box.
     page.mouse.click(point['x'], point['y'])

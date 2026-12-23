@@ -173,6 +173,16 @@ def wait_until(condition, what, *, timeout, ignore=(), interval=0.05):
         time.sleep(interval)
 
 
+def wait_for_answer(page, script, arg=None, *, timeout=30, what='the page to answer yes'):
+    """Ask an async page function until it answers something truthy.
+
+    ``page.wait_for_function`` takes the promise itself for a yes and goes on
+    at once, so a question that must wait for a fetch or a frame is asked
+    here (tests/test_source_and_documentation_hygiene.py keeps it so).
+    """
+    return wait_until(lambda: page.evaluate(script, arg), what, timeout=timeout, interval=0.1)
+
+
 def wait_for_saved(predicate, what, timeout=300):
     # A publisher may not have completed its atomic write yet.
     wait_until(predicate, what, timeout=timeout,
