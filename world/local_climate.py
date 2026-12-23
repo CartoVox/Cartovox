@@ -269,11 +269,11 @@ def _let_go() -> None:
     _HELD.clear()
 
 
-def _solve_held(elev, land, narrow: bool, cores: int, world: Optional[bytes] = None) -> Tuple[Any, ...]:
+def _solve_held(elev, land, cores: int, world: Optional[bytes] = None) -> Tuple[Any, ...]:
     """The window's air over ``elev``, on the held climate (or ``world``,
     :func:`_hold`'s) and the saved coast, or the edited world's ``land``.
-    ``narrow`` drives it from the strip round the window (climate_strip).
-    Only the cells of the window's reach come back."""
+    It is driven from the strip round the window where one fits
+    (climate_strip). Only the cells of the window's reach come back."""
     from . import climate_strip
     from .climate import Climate
     from .generation_performance import lent_cores
@@ -282,14 +282,15 @@ def _solve_held(elev, land, narrow: bool, cores: int, world: Optional[bytes] = N
             _hold(world)
         grid, cfg, clim, saved_land, footprint, prepared = _HELD
         window, inside, boundary, soil_reach, evaporation = prepared
-        strip = climate_strip.strip_around(grid, cfg, clim, window) if narrow else None
+        strip = climate_strip.strip_around(grid, cfg, clim, window)
         if land is not None and not np.array_equal(land[soil_reach], saved_land[soil_reach]):
             from .soil_water import climate_evaporation
             evaporation = climate_evaporation(grid, cfg, clim, land, precip_scale=boundary.precip_scale,
                                               within=soil_reach)
         land = saved_land if land is None else land
         if strip is not None:
-            air = climate_strip.run(strip, cfg, clim, elev, land, boundary, evaporation)
+            air = climate_strip.run(strip, cfg, clim, elev, land, boundary, evaporation,
+                                    climate_strip.sea_distance(grid, clim, saved_land, land))
         else:
             air = Climate(grid, cfg, elev, land, orbital_state=clim.orbital_state).run(
                 window=window, boundary=boundary, land_evaporation=evaporation)
@@ -328,7 +329,7 @@ class ReaderSolve:
         world = pickle.dumps((packed_grid(grid), cfg, SimpleNamespace(**vars(clim)), self.land, self.footprint),
                              protocol=pickle.HIGHEST_PROTOCOL)
         self._saved = readers.submit("ground", "local_climate", "_solve_held", None,
-                                     old_elev, None, True, self.cores, world)
+                                     old_elev, None, self.cores, world)
         readers.submit("goods", "local_climate", "_hold", None, world)
 
         self._spent = False
@@ -345,17 +346,12 @@ class ReaderSolve:
 
     def both(self, new_elev, new_land):
         """The airs of the saved and the edited ground, or None when they
-        must be solved here. ``new_land`` is the edited coast when it moved:
-        neither is then driven from the strip."""
+        must be solved here. ``new_land`` is the edited coast when it moved."""
         from .publication_readers import result_or
-
-        def ask(lane, elev, land):
-            return self.readers.submit(lane, "local_climate", "_solve_held", None,
-                                       elev, land, new_land is None, self.cores)
-        new = ask("goods", new_elev, new_land)
-        old = self._saved if new_land is None else ask("ground", self.elev, None)
+        new = self.readers.submit("goods", "local_climate", "_solve_held", None,
+                                  new_elev, new_land, self.cores)
         self.drop()
-        old, new = result_or(old, lambda: None), result_or(new, lambda: None)
+        old, new = result_or(self._saved, lambda: None), result_or(new, lambda: None)
         return None if old is None or new is None else (old, new)
 
 
@@ -419,20 +415,22 @@ def _solve_pair(grid, cfg, clim, old_elev, new_elev, lands, footprint, *, moved:
     from . import climate_strip
     from .soil_water import climate_evaporation
     prepared = (ahead.inputs.result() if ahead is not None
-                else _prepare(grid, cfg, clim, lands["new"], footprint))
-    window, inside, boundary, soil_reach, new_soil = prepared
-    strip = climate_strip.strip_around(grid, cfg, clim, window) if not moved else None
-    # A moving coast invalidates the speculative strip. Only a change
-    # inside the actual soil halo needs a second pair of soil years.
-    evaporation = {"new": new_soil, "old": new_soil}
+                else _prepare(grid, cfg, clim, lands["old"], footprint))
+    window, inside, boundary, soil_reach, saved_soil = prepared
+    strip = climate_strip.strip_around(grid, cfg, clim, window)
+    # Only a coast moved inside the actual soil halo needs a second pair of
+    # soil years.
+    evaporation = {"new": saved_soil, "old": saved_soil}
     if moved and not np.array_equal(
             lands["old"][soil_reach], lands["new"][soil_reach]):
-        evaporation["old"] = climate_evaporation(
-            grid, cfg, clim, lands["old"], precip_scale=boundary.precip_scale, within=soil_reach)
+        evaporation["new"] = climate_evaporation(
+            grid, cfg, clim, lands["new"], precip_scale=boundary.precip_scale, within=soil_reach)
 
     def run(key, elev):
         if strip is not None:
-            return climate_strip.run(strip, cfg, clim, elev, lands[key], boundary, evaporation[key])
+            return climate_strip.run(
+                strip, cfg, clim, elev, lands[key], boundary, evaporation[key],
+                climate_strip.sea_distance(grid, clim, lands["old"], lands[key]))
         return Climate(grid, cfg, elev, lands[key], orbital_state=clim.orbital_state).run(
             window=window, boundary=boundary, land_evaporation=evaporation[key])
 
@@ -487,8 +485,8 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
         else:
             ahead.drop()
         ahead = None
-    if ahead is not None and (old_land is not None or not ahead.answers(
-            grid, cfg, clim, old_elev, lands["old"], footprint)):
+    if ahead is not None and not ahead.answers(
+            grid, cfg, clim, old_elev, lands["old"], footprint):
         ahead.drop()
         ahead = None
     if airs is not None:

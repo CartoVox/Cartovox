@@ -9,9 +9,11 @@ insolation calibration, north/south distances and the meridional circulation.
 Closing the strip changes zonal averages and the carrier projection. This
 is a paired approximation: both grounds read exactly the same strip, halo
 and saved inflow. Only the difference, tapered inside the original footprint,
-is ever used. Wide edits and polar, fixed-sun or coast changes keep the
-whole-planet dynamics. The separate edit review catches barriers large
-enough to invalidate even the saved air outside the footprint.
+is ever used. An edit that moves the coast reads the distance to its own sea,
+measured over the whole planet (:func:`sea_distance`). Wide edits and polar
+or fixed-sun windows keep the whole-planet dynamics. The separate edit review
+catches barriers large enough to invalidate even the saved air outside the
+footprint.
 """
 from __future__ import annotations
 
@@ -28,10 +30,11 @@ from .sphere import Grid
 
 
 class _StripClimate(Climate):
-    def __init__(self, strip, cfg, elevation, land, clim):
+    def __init__(self, strip, cfg, elevation, land, clim, sea_distance_km=None):
+        sea_distance_km = clim.dist_to_sea if sea_distance_km is None else sea_distance_km
         super().__init__(strip.grid, cfg, strip.cut(elevation), strip.cut(land),
                          orbital_state=clim.orbital_state,
-                         sea_distance_km=strip.cut(clim.dist_to_sea))
+                         sea_distance_km=strip.cut(sea_distance_km))
         # Both look-ahead kernels convert angles to indices assuming a
         # 2π-wide plane. Express their starting longitudes in that chart
         # and stretch eastward steps by the same factor. Noise, sunlight,
@@ -69,8 +72,18 @@ def strip_around(grid, cfg, clim, window):
     return Crop(grid, 0, grid.h, cols), ClimateWindow(window.rows, (margin, margin + c1 - c0))
 
 
-def run(strip, cfg, clim, elevation, land, boundary, evaporation):
+def sea_distance(grid, clim, saved_land, land):
+    """How far every cell of the planet lies from the sea of ``land``, km: the
+    saved climate's own reading on the saved coast."""
+    if land is saved_land or np.array_equal(land, saved_land):
+        return clim.dist_to_sea
+    from .sphere import jump_flood_distance
+    return jump_flood_distance(grid, ~np.asarray(land, dtype=bool))[0]
+
+
+def run(strip, cfg, clim, elevation, land, boundary, evaporation, sea_distance_km=None):
     """Cut already expanded saved fields, including every moisture tracer.
+    ``sea_distance_km`` is :func:`sea_distance` where the coast moved.
 
     Expand only the planes consumed by local_climate's splice. Zeros in
     uncomputed columns are never read inside the change mask.
@@ -86,7 +99,7 @@ def run(strip, cfg, clim, elevation, land, boundary, evaporation):
             return [cut(v) for v in value]
         return value
 
-    air = _StripClimate(crop, cfg, elevation, land, clim)
+    air = _StripClimate(crop, cfg, elevation, land, clim, sea_distance_km)
     air.run(window=window, boundary=type(boundary)(**cut(vars(boundary))),
             land_evaporation=cut(evaporation))
 

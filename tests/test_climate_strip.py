@@ -70,6 +70,42 @@ def test_polar_wide_fixed_sun_and_missing_distance_keep_global_drivers():
     assert climate_strip.strip_around(g, replace(cfg, illumination_mode="fixed"), saved, w) is None
 
 
+def test_a_moved_coast_is_read_on_the_strip_with_its_own_sea(monkeypatch):
+    grid, cfg, z, land = _island()
+    footprint = (np.abs(grid.lon2d_deg) > 167) & (np.abs(grid.lat2d_deg + 24) < 11)
+    # A bay two cells wide opened into the island's middle.
+    shore, ground = land.copy(), z.copy()
+    shore[74:76, -2:] = False
+    ground[74:76, -2:] = -40.
+    with worker_limit(2):
+        saved = Climate(grid, cfg, z, land).run()
+        assert climate_strip.sea_distance(grid, saved, land, land.copy()) is saved.dist_to_sea
+        moved = climate_strip.sea_distance(grid, saved, land, shore)
+        assert (moved[74:76, -2:] < 1e-3).all() and moved[76, -1] < saved.dist_to_sea[76, -1]
+        widths, original = [], Climate.run
+
+        def measured(air, *args, **kwargs):
+            widths.append((air.g.w, float(air.dist_to_sea.max())))
+            return original(air, *args, **kwargs)
+
+        monkeypatch.setattr(Climate, "run", measured)
+        # The saved ground's air, started ahead, serves an edit that moves
+        # the coast: two solves in all, both on the strip.
+        ahead = local_climate.SavedSolve(grid, cfg, saved, z, land, footprint)
+        out, record = local_climate.solve(grid, cfg, saved, z, ground, shore, footprint,
+                                          old_land=land, ahead=ahead)
+        assert [w for w, _ in widths] == [record["atmosphere_columns"]] * 2
+        assert widths[0][1] != widths[1][1]
+        # Summer by the new bay cools as the whole planet's own solve cools it.
+        monkeypatch.setattr(climate_strip, "strip_around", lambda *args: None)
+        whole, _ = local_climate.solve(grid, cfg, saved, z, ground, shore, footprint,
+                                       old_land=land)
+    changed = whole.temp_warmest != saved.temp_warmest
+    assert changed.any()
+    error = np.abs(out.temp_warmest - whole.temp_warmest)[changed].mean()
+    assert error < 0.1 * np.abs(whole.temp_warmest - saved.temp_warmest)[changed].mean()
+
+
 def test_local_edit_warms_both_grounds_and_holds_every_cell_outside(monkeypatch):
     grid, cfg, z, land = _island()
     with worker_limit(1):
