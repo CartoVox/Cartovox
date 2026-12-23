@@ -633,3 +633,19 @@ def test_a_summit_keeps_its_name_while_its_range_is_the_same_range():
     named = {"peaks": {"S5": "Fresh"}}
     assert nc.carry_peaks(before, named, {"M5": "M2"}) == 1
     assert named["peaks"]["S5"] == "Gulloscaer Horn"
+
+
+def test_a_renamed_capital_waiting_in_the_review_is_counted(tmp_path):
+    """A finer rebuild leaves a renamed capital in the name review. The
+    finish screen has to know that, not only that some names need a place."""
+    (tmp_path / nc.RELEASED_FILE).write_text(json.dumps({
+        "released_names": [
+            {"bucket": "cities", "feature_id": "C1", "name": "Highcairn",
+             "rename": "Highcairn", "released_by": "rebuild"},
+            {"bucket": "cities", "feature_id": "t4", "name": "Port Wren",
+             "rename": "Port Wren", "released_by": "rebuild"},
+        ],
+        "released_entries": [],
+    }), encoding="utf-8")
+    waiting = nc.review_waiting(str(tmp_path))
+    assert waiting == {"waiting": 2, "capitals": 1}

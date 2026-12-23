@@ -197,7 +197,7 @@ def test_dashboard_distinguishes_drawing_quality_from_simulation_upgrade():
         GENERATION_RUNNER.index("function poll"):
         GENERATION_RUNNER.index("function init")]
     assert "const resolutionUpgrade = data.outputs?.resolution_upgrade" in poller
-    assert poller.index("elements.generationStepText.textContent = resolutionUpgrade") \
+    assert poller.index("const finished = resolutionUpgrade") \
         < poller.index("atlasRender.available_later")
 
 
@@ -314,3 +314,43 @@ def test_the_upgrade_carries_names_and_records_its_build(tmp_path):
     assert "fail" not in calls, calls.get("fail")
     assert calls["resimulate"]["name_continuity"] is True
     assert calls["record"]["tier"] == "full"
+
+
+def test_the_upgrade_finish_reports_names_and_a_renamed_capital_waiting(tmp_path):
+    """The finish screen reads the job outputs: names that need a place, and
+    a renamed capital that waits in the name review."""
+    source = tmp_path / "world_quick"
+    _quick_world(source)
+    target = tmp_path / "world_full_copy"
+    spec = world_update_job_runners.ResolutionUpgradeSpec(
+        "world_quick", str(source), "world_full_copy", str(target), 7319, "balanced", "full")
+    done = {}
+
+    def fake_resimulate(*args, **kwargs):
+        target.mkdir(exist_ok=True)
+        (target / "world_name_reconciliation.json").write_text(json.dumps({
+            "released_names": [
+                {"bucket": "cities", "feature_id": "C1", "name": "Highcairn",
+                 "rename": "Highcairn", "released_by": "rebuild"},
+            ],
+            "released_entries": [
+                {"section": "history", "bucket": "cities", "feature_id": "t2",
+                 "name": "Port Wren", "released_by": "rebuild"},
+            ],
+        }), encoding="utf-8")
+        return {"atlas_render": {}}
+
+    handle = SimpleNamespace(checkpoint=SimpleNamespace(world_dir=None), log=lambda *a, **k: None,
+                             progress=lambda *a, **k: None, cancel=lambda *a, **k: None,
+                             complete=lambda *a, **k: done.update(args=a, kwargs=k),
+                             fail=lambda exc, *a, **k: done.setdefault("fail", exc))
+    with patch("world.override.resimulate_with_overrides", fake_resimulate), \
+            patch("world.build_history.record"), \
+            patch("world.manager.rebuild_index"), patch("world.manager.invalidate_search_index"):
+        world_update_job_runners.run_resolution_upgrade(handle, spec)
+    assert "fail" not in done, done.get("fail")
+    outputs = done["kwargs"]["outputs"]
+    assert outputs["name_review"] == {"waiting": 2, "capitals": 1}
+    said = str(done["args"][0])
+    assert "need a new place" in said
+    assert "renamed capital waits in the name review" in said
