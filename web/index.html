@@ -1398,6 +1398,15 @@
                         <option value="tropical" data-i18n="Tropical">Tropical</option>
                         <option value="arid" data-i18n="Arid">Arid</option>
                       </select></label>
+                    <label class="region-select"><span data-i18n="Seasons">Seasons</span>
+                      <select id="region-seasons" data-region-choice="seasons">
+                        <option value="any" data-i18n="From the planet">From the planet</option>
+                        <option value="no_summer" data-i18n="No summers">No summers</option>
+                        <option value="no_winter" data-i18n="No winters">No winters</option>
+                        <option value="gentle" data-i18n="Gentle">Gentle</option>
+                        <option value="extreme" data-i18n="Extreme">Extreme</option>
+                        <option value="none" data-i18n="No seasons">No seasons</option>
+                      </select></label>
                     <label class="region-select"><span data-i18n="Wetness">Wetness</span>
                       <select id="region-wetness" data-region-choice="wetness">
                         <option value="any" data-i18n="Any">Any</option>
@@ -1797,7 +1806,7 @@
                       <select id="brief-wetness"><option value="arid" data-i18n="Arid">Arid</option><option value="auto" selected data-i18n="From the planet">From the planet</option><option value="lush" data-i18n="Lush">Lush</option></select>
                     </label>
                     <label class="brief-field"><span data-i18n="Seasons">Seasons</span>
-                      <select id="brief-seasons"><option value="gentle" data-i18n="Gentle">Gentle</option><option value="auto" selected data-i18n="From the planet">From the planet</option><option value="extreme" data-i18n="Extreme">Extreme</option></select>
+                      <select id="brief-seasons"><option value="gentle" data-i18n="Gentle">Gentle</option><option value="auto" selected data-i18n="From the planet">From the planet</option><option value="extreme" data-i18n="Extreme">Extreme</option><option value="no_summer" data-i18n="No summers">No summers</option><option value="no_winter" data-i18n="No winters">No winters</option><option value="none" data-i18n="No seasons">No seasons</option></select>
                     </label>
                     <label class="brief-field"><span data-i18n="Great rivers">Great rivers</span>
                       <select id="brief-rivers"><option value="few" data-i18n="A few dominant">A few dominant</option><option value="auto" selected data-i18n="From the world">From the world</option><option value="many" data-i18n="Many river systems">Many river systems</option></select>
@@ -4360,7 +4369,7 @@
                           <option value="temperate_forest" selected data-i18n="Temperate broadleaf forest">Temperate broadleaf forest</option>
                           <option value="temperate_rain" data-i18n="Temperate rainforest">Temperate rainforest</option>
                           <option value="temperate_grass" data-i18n="Temperate grassland">Temperate grassland</option>
-                          <option value="mediterranean" data-i18n="Mediterranean woodland">Mediterranean woodland</option>
+                            <option value="mediterranean" data-i18n="Mediterranean woodland">Mediterranean woodland</option>
                           <option value="hot_desert" data-i18n="Subtropical desert">Subtropical desert</option>
                           <option value="semi_arid" data-i18n="Semi-arid scrub">Semi-arid scrub</option>
                           <option value="savanna" data-i18n="Tropical savanna">Tropical savanna</option>
@@ -7047,6 +7056,23 @@
                   <input id="climate-adjust-temperature" type="range" min="-10" max="10" step="0.5" value="0"
                          aria-describedby="climate-adjust-temperature-note">
                   <p id="climate-adjust-temperature-note" class="side-note" data-keep-note></p>
+                  <label class="climate-adjust-select" for="climate-adjust-seasons"><span data-i18n="Seasons">Seasons</span>
+                    <select id="climate-adjust-seasons" aria-describedby="climate-adjust-seasons-note">
+                      <option value="earth" data-strength="1" data-hold="year" data-i18n="As on Earth">As on Earth</option>
+                      <option value="no_summer" data-strength="0.2" data-hold="winter" data-i18n="No summers">No summers</option>
+                      <option value="no_winter" data-strength="0.2" data-hold="summer" data-i18n="No winters">No winters</option>
+                      <option value="gentle" data-strength="0.5" data-hold="year" data-i18n="Gentle seasons">Gentle seasons</option>
+                      <option value="strong" data-strength="1.3" data-hold="year" data-i18n="Strong seasons">Strong seasons</option>
+                      <option value="none" data-strength="0" data-hold="year" data-i18n="No seasons">No seasons</option>
+                      <option value="own" data-i18n="Your own" hidden>Your own</option>
+                    </select></label>
+                  <label class="climate-adjust-control" for="climate-adjust-strength">
+                    <span data-i18n="Season strength">Season strength</span>
+                    <output id="climate-adjust-strength-value" for="climate-adjust-strength">100%</output>
+                  </label>
+                  <input id="climate-adjust-strength" type="range" min="0" max="200" step="5" value="100"
+                         aria-describedby="climate-adjust-seasons-note">
+                  <p id="climate-adjust-seasons-note" class="side-note" data-keep-note></p>
                   <!-- A disc world's warm and cold rings (world/disc_worlds.py ring_changes). -->
                   <fieldset id="climate-adjust-disc" class="climate-adjust-disc" hidden>
                     <legend data-i18n="The disc’s rings">The disc’s rings</legend>
@@ -15517,15 +15543,35 @@
     <label class="real-earth-region"><span data-i18n="Where">Where</span>
       <select data-earth-region title="Choose the whole globe, a named region, or your own bounds." data-i18n-attrs="title">
         <option value="" data-i18n="Whole Earth">Whole Earth</option>
-        <option value="europe" data-i18n="Europe">Europe</option>
-        <option value="africa" data-i18n="Africa">Africa</option>
-        <option value="asia" data-i18n="Asia">Asia</option>
-        <option value="north-america" data-i18n="North America">North America</option>
-        <option value="south-america" data-i18n="South America">South America</option>
-        <option value="oceania" data-i18n="Oceania">Oceania</option>
-        <option value="antarctica" data-i18n="Antarctica">Antarctica</option>
-        <option value="mediterranean" data-i18n="Mediterranean">Mediterranean</option>
         <option value="box" data-i18n="Draw a box on the map">Draw a box on the map</option>
+        <optgroup label="Countries and islands" data-i18n-attrs="label">
+          <option value="southern-scandinavia" data-i18n="Denmark and southern Scandinavia">Denmark and southern Scandinavia</option>
+          <option value="scandinavia" data-i18n="Scandinavia">Scandinavia</option>
+          <option value="iceland" data-i18n="Iceland">Iceland</option>
+          <option value="british-isles" data-i18n="British Isles">British Isles</option>
+          <option value="france" data-i18n="France and the Low Countries">France and the Low Countries</option>
+          <option value="central-europe" data-i18n="Central Europe">Central Europe</option>
+          <option value="iberia" data-i18n="Iberia">Iberia</option>
+          <option value="italy" data-i18n="Italy">Italy</option>
+          <option value="balkans" data-i18n="Greece and the Balkans">Greece and the Balkans</option>
+          <option value="anatolia" data-i18n="Anatolia">Anatolia</option>
+          <option value="egypt-levant" data-i18n="Egypt and the Levant">Egypt and the Levant</option>
+          <option value="india" data-i18n="Indian subcontinent">Indian subcontinent</option>
+          <option value="southeast-asia" data-i18n="Southeast Asia">Southeast Asia</option>
+          <option value="japan" data-i18n="Japan">Japan</option>
+          <option value="new-zealand" data-i18n="New Zealand">New Zealand</option>
+          <option value="caribbean" data-i18n="Caribbean">Caribbean</option>
+        </optgroup>
+        <optgroup label="Continents and seas" data-i18n-attrs="label">
+          <option value="europe" data-i18n="Europe">Europe</option>
+          <option value="africa" data-i18n="Africa">Africa</option>
+          <option value="asia" data-i18n="Asia">Asia</option>
+          <option value="north-america" data-i18n="North America">North America</option>
+          <option value="south-america" data-i18n="South America">South America</option>
+          <option value="oceania" data-i18n="Oceania">Oceania</option>
+          <option value="antarctica" data-i18n="Antarctica">Antarctica</option>
+          <option value="mediterranean" data-i18n="Mediterranean">Mediterranean</option>
+        </optgroup>
       </select>
     </label>
     <figure class="real-earth-box" data-earth-box hidden>
@@ -15543,6 +15589,31 @@
         <label><span data-i18n="North">North</span><input type="number" step="any" min="-90" max="90" data-earth-edge="north" title="Latitude in degrees, from −90 to 90." data-i18n-attrs="title"></label>
       </div>
     </figure>
+    <fieldset class="real-earth-seasons" data-earth-seasons>
+      <legend data-i18n="Seasons and temperature">Seasons and temperature</legend>
+      <label><span data-i18n="Seasons">Seasons</span>
+        <select data-season-preset title="How warm the year’s summer and winter are. The length of the days stays Earth’s." data-i18n-attrs="title">
+          <option value="earth" data-strength="1" data-hold="year" data-i18n="As on Earth">As on Earth</option>
+          <option value="no_summer" data-strength="0.2" data-hold="winter" data-i18n="No summers">No summers</option>
+          <option value="no_winter" data-strength="0.2" data-hold="summer" data-i18n="No winters">No winters</option>
+          <option value="gentle" data-strength="0.5" data-hold="year" data-i18n="Gentle seasons">Gentle seasons</option>
+          <option value="strong" data-strength="1.3" data-hold="year" data-i18n="Strong seasons">Strong seasons</option>
+          <option value="none" data-strength="0" data-hold="year" data-i18n="No seasons">No seasons</option>
+        </select>
+      </label>
+      <label><span data-i18n="Season strength">Season strength</span>
+        <span class="real-earth-strength"><input type="range" data-season-strength min="0" max="200" step="5" value="100" title="How much of the usual difference between summer and winter is left." data-i18n-attrs="title"><output data-season-strength-value>100%</output></span>
+      </label>
+      <label><span data-i18n="Warmer or colder, °C">Warmer or colder, °C</span>
+        <input type="number" data-season-warmer min="-30" max="30" step="0.5" value="0" inputmode="decimal" title="Degrees added to every temperature on the planet, all year." data-i18n-attrs="title">
+      </label>
+      <p data-season-meaning></p>
+      <p data-season-reading role="status"></p>
+    </fieldset>
+    <div class="real-earth-ground" data-earth-ground hidden>
+      <p data-earth-ground-note role="status"></p>
+      <button type="button" class="btn btn-ghost btn-sm" data-earth-ground-get hidden title="Download measured heights about 1.8 km apart. New Earth regions use them from then on." data-i18n-attrs="title"></button>
+    </div>
     <div class="real-earth-tiers">
       <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build Earth on a 720 × 360 grid for a faster simulation." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
       <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build Earth on a 1440 × 720 grid for more detailed terrain." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>

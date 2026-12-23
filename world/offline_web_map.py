@@ -15,7 +15,8 @@ from PIL import Image
 
 from . import campaign_fog, map_tiles
 from .manifest import read_json
-from .player_handout import _campaign, visible
+from .player_handout import _campaign, campaign_features, visible
+from .region_share import features as region_features, home_map
 from .ui_text import Text
 from .web_assets import WebAssets
 
@@ -50,6 +51,14 @@ def _layers(world_dir, campaign):
     available = LAYERS if campaign is None else (
         set(campaign.get("visible_map_views") or ()) & PLAYER_LAYERS)
     layers = {}
+    home = home_map(world_dir)
+    if home is not None:
+        # A region world's web map is its region's own map.
+        from .region_views import describe, revision
+        drawn = {row["id"] for row in describe(world_dir, home.rid, home.level)["views"]}
+        layers = {key: revision(world_dir, home.rid, home.level)
+                  for key in LAYERS if key in available and key in drawn}
+        available = ()
     for key in LAYERS:
         if key in available:
             capability = map_tiles.capability("offline", world_dir, key)
@@ -74,7 +83,12 @@ def estimate(world_dir, for_players=False, campaign_id=None, *, max_level=None):
     campaign = _campaign(world_dir, campaign_id) if for_players else None
     layers = _layers(world_dir, campaign)
     top = _clamped_level(max_level)
-    count = len(layers) * sum(2 * 4 ** level for level in range(top + 1))
+    home = home_map(world_dir)
+    if home is not None:
+        levels = home.levels(top)
+        top, count = len(levels) - 1, len(layers) * sum(row["columns"] * row["rows"] for row in levels)
+    else:
+        count = len(layers) * sum(2 * 4 ** level for level in range(top + 1))
     return {"layers": len(layers), "tiles": count, "max_level": top,
             "low_mib": max(.1, round(count * 1.5 / 1024, 1)),
             "high_mib": max(2, round(count * 96 / 1024)),
@@ -82,18 +96,27 @@ def estimate(world_dir, for_players=False, campaign_id=None, *, max_level=None):
 
 
 def _places(world_dir, campaign):
+    """The places the map lists, and the planet's radius. In a region world
+    those of its region alone, each with where it stands on the region's
+    sheet (``at``, fractions from its north-west corner)."""
+    home = home_map(world_dir)
     if campaign is None:
         from .gazetteer import build_gazetteer_index
         index = build_gazetteer_index(world_dir, write_cache=False)
         root = (Path(world_dir) / "codex" / "_generated").resolve()
         places = []
         for row in index.get("entries", ()):
+            if home is not None and (row.get("in_region") is False or row.get("kind") == "cities" or (
+                    row.get("lat") is not None and not home.holds(row["lon"], row["lat"]))):
+                continue
             place = {key: row.get(key) for key in ("name", "subtitle", "kind_label", "lat", "lon", "search")}
             if row.get("page"):
                 note = (Path(world_dir) / row["page"]).resolve()
                 if note.is_relative_to(root) and note.suffix.lower() == ".md" and note.is_file():
                     with note.open(encoding="utf-8", errors="replace") as stream:
                         place["description"] = stream.read(2400)
+            if home is not None and row.get("lat") is not None:
+                place["at"] = _at(home, row)
             places.append(place)
         return places, 6371.0
     from .lore_map import build_lore_overlay
@@ -101,11 +124,19 @@ def _places(world_dir, campaign):
     radius = float((overlay.get("planet") or {}).get("radius_km") or 6371)
     categories = {row["id"]: row["label"] for row in overlay.get("categories", ())}
     rows = []
-    for row in overlay.get("features", ()):
+    features = overlay.get("features", ())
+    if home is not None:
+        features = campaign_features({"features": region_features(world_dir, overlay, home)}, campaign)
+    for row in features:
         if visible(row, campaign) and campaign_fog.visible(campaign["fog"], row["lon"], row["lat"], radius):
             rows.append({"name": row["name"], "kind_label": categories.get(row["category"], ""),
-                         "lon": row["lon"], "lat": row["lat"]})
+                         "lon": row["lon"], "lat": row["lat"],
+                         **({"at": _at(home, row)} if home is not None else {})})
     return rows, radius
+
+
+def _at(home, row):
+    return [round(value, 5) for value in home.at(row["lon"], row["lat"])]
 
 
 def _timeline(world_dir, campaign):
@@ -133,9 +164,13 @@ def _raster(path, level, x, y, fog, radius):
         pixels = np.asarray(image).copy()
         pixels[~seen] = (11, 12, 15)
         image = Image.fromarray(pixels)
+    return _encoded(image, bool(fog))
+
+
+def _encoded(image, fogged):
     output = io.BytesIO()
     # A fresh encoding drops metadata, including all tile source references.
-    if fog:
+    if fogged:
         image.save(output, "PNG", compress_level=3)
     else:
         image.save(output, "JPEG", quality=86, optimize=True)
@@ -188,7 +223,8 @@ def build(world_dir, *, for_players=False, campaign_id=None, language="en", asse
         raise ValueError(Text("This campaign’s fog is too complex for an offline web map."))
     if campaign is None:
         summary = read_json(os.path.join(world_dir, "world_summary.json"), {})
-        title = summary.get("world_name") or summary.get("name") or Path(world_dir).name
+        manifest = read_json(os.path.join(world_dir, "world.json"), {}) or {}
+        title = manifest.get("name") or summary.get("world_name") or summary.get("name") or Path(world_dir).name
     else:
         title = campaign["player_title"]
     lang = language if language in {"de", "fr", "es", "pt", "pl"} else "en"
@@ -213,6 +249,10 @@ def build(world_dir, *, for_players=False, campaign_id=None, language="en", asse
             "defaultLayer": ((campaign or {}).get("base_map_view") if
                              (campaign or {}).get("base_map_view") in layers else next(iter(layers))),
             "layers": layer_rows, "suffix": suffix, "maxLevel": top, "tileSize": map_tiles.TILE_SIZE}
+    home = home_map(world_dir)
+    if home is not None:
+        data["levels"] = home.levels(top)
+        data["maxLevel"] = top = len(data["levels"]) - 1
     # The data file is a classic script because file:// browsers restrict
     # fetch() of sibling JSON. No content is interpolated into HTML.
     encoded = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
@@ -223,7 +263,8 @@ def build(world_dir, *, for_players=False, campaign_id=None, language="en", asse
             for name in ("index.html", "viewer.js", "viewer.css"):
                 archive.writestr(name, _asset(assets, f"offline-web-map/{name}"))
             archive.writestr("map-data.js", f"globalThis.cartovoxMap = {encoded};\n")
-            for name, body in tile_files(world_dir, layers, top, fog, radius, suffix):
+            for name, body in (tile_files(world_dir, layers, top, fog, radius, suffix) if home is None
+                               else home.tiles(layers, top, campaign, suffix)):
                 archive.writestr(name, body, ZIP_STORED)
         if campaign is not None:
             current = _campaign(world_dir, campaign["id"])

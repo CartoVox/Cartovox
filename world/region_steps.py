@@ -991,7 +991,8 @@ def floor_flood(z: np.ndarray, mask: np.ndarray, seeds: np.ndarray):
 
 def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
                 boundary: Mapping[str, Any], cfg, seed: int,
-                stream_km2: Optional[float] = None) -> Dict[str, np.ndarray]:
+                stream_km2: Optional[float] = None,
+                earth: Optional[Mapping[str, Any]] = None) -> Dict[str, np.ndarray]:
     """A procedural tile's water, carried down from the step above
     (:data:`CARRIED_FIELDS`) rather than simulated:
 
@@ -1023,7 +1024,8 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     as no climate is solved here. The closed hollows they cross hold ponds
     at their spill level or are filled, and the carried rivers' small
     hollows are filled (:func:`stream_ponds`), so no channel is cut through
-    a hollow's rim as a trench.
+    a hollow's rim as a trench. ``earth`` (None off Real Earth) holds the
+    lakes to their surveyed shores (world/earth_region_ground.py).
     """
     from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _course_hold,
                                       _direction_codes, _drainable, _lake_entry, _move_to_land,
@@ -1041,7 +1043,11 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     footprint = fields.get("sealed_runoff_mask")
     paved = (np.zeros_like(land) if footprint is None else
              np.asarray(footprint, dtype=bool)[row, col] & land)
-    lake, level, lake_id = world_lakes(window, crop, z, land & ~paved)
+    may = None
+    if earth:
+        from .earth_region_ground import lake_ground
+        z, may = lake_ground(z, land, window, crop, earth, float(getattr(cfg, "sea_level_m", 0.0)))
+    lake, level, lake_id = world_lakes(window, crop, z, land & ~paved, may)
     flowing = land & ~lake & ~paved
     # The step above's rivers, cell by cell (its own grid, with the ring).
     above_land = np.asarray(fields["land"], dtype=bool)
@@ -1339,7 +1345,8 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
             water_ground = {**ground, "land": np.asarray(ground["land"], dtype=bool) & ~space}
         carried = carry_water(window, above_water, water_ground, boundary, cfg, task["seed"],
                               stream_km2=own_stream_km2(cfg, task["parent"].get("factor"),
-                                                        window))
+                                                        window),
+                              earth=task.get("drawing"))
         if space is not None and space.any():
             # Nor a corridor carried down from a cell above astride the field.
             for name in ("is_river", "lake", "discharge_mean_m3s", "drainage_km2",
@@ -1348,13 +1355,10 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
                                          carried[name])
             carried["lake_id"] = np.where(space, -1, carried["lake_id"])
         if task.get("drawing"):
-            # A region's drawn rivers run where the author drew them.
-            from .region_drawing import tile_rivers
-            drawn = tile_rivers(task["drawing"], window)
-            if drawn is not None:
-                carried["is_river"] = np.asarray(carried["is_river"], dtype=bool) | (
-                    drawn & np.asarray(ground["land"], dtype=bool)
-                    & ~np.asarray(carried["sealed_runoff_mask"], dtype=bool))
+            # A region's drawn rivers and lakes are where the author drew them.
+            from .region_drawing import hold_water
+            hold_water(carried, task["drawing"], window, ground["land"],
+                       float(getattr(cfg, "sea_level_m", 0.0)))
         timings["water"] = round(time.perf_counter() - clock, 4)
         # The heights with the carried rivers' channels cut in.
         arrays.update(pack_heights(carried["elevation"], owned))

@@ -1393,10 +1393,10 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     if river_guide:
         # The river guide's rivers, lakes and basins, placed as a drawing's
         # are (world/river_guide.py).
-        from world.river_guide import MAX_RIVERS, as_geometry
+        from world.river_guide import as_geometry
         from world.drawn_rivers import normalise_rivers
         geometry = as_geometry(river_guide)
-        geometry["rivers"] = normalise_rivers(geometry["rivers"], limit=MAX_RIVERS)
+        geometry["rivers"] = normalise_rivers(geometry["rivers"])
         river_guide["placed"] = _place_drawn_geometry(geometry, preparation)
     drawn = terrain_upload.get("drawn")
     # A replicated world brings its import's geometry back as `drawn`, saying
@@ -1781,12 +1781,18 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
             record["real_earth"]["earth_mode"] = mode
         record["earth_extent"] = earth_regions.extent(region)
         extras = {region_worlds.MANIFEST_KEY: record}
+    from world import author_seasons
+    try:
+        seasons = author_seasons.settings(body.get("seasons"))
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
     checked = precheck(body, estimate)
     if checked is not None:
         if fit_memory is not None and isinstance(checked.body, dict):
             checked.body["fit"] = fit_memory
         return checked
-    request = {"tier": tier, "atlas": False, "overrides": planet_settings(mode), "memory_profile": profile,
+    request = {"tier": tier, "atlas": False, "overrides": {**planet_settings(mode), **seasons},
+               "memory_profile": profile,
                "seed": body.get("seed", secrets.randbelow(2**31)), "name": body.get("name", "Earth"),
                "atlas_options": {"projection": "equirectangular"}}
     if region and not body.get("name"):

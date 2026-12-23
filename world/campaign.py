@@ -918,7 +918,9 @@ def clock_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any],
         dated = Text("year {year}", year=year)
     parts = [label, dated]
     if date.get("season"):
-        parts.append(Text("northern {season}", season=Text(str(date["season"]))))
+        from .weather_year import season_words
+        parts.append(season_words("northern", str(date["season"]), True) if date.get("by_light")
+                     else Text("northern {season}", season=Text(str(date["season"]))))
     return Joined(parts, " · ")
 
 

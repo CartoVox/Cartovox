@@ -45,7 +45,10 @@
     const solvedSeasonWord = value => known({
       midwinter: t('midwinter'), spring: t('spring'), midsummer: t('midsummer'), autumn: t('autumn'),
     }, value);
-    const southernSeasonWord = value => known({
+    const southernSeasonWord = (value, byLight) => byLight ? known({
+      spring: t('southern lengthening days'), summer: t('southern light season'),
+      autumn: t('southern shortening days'), winter: t('southern dark season'),
+    }, value) : known({
       spring: t('southern spring'), summer: t('southern summer'),
       autumn: t('southern autumn'), winter: t('southern winter'),
     }, value);
@@ -1869,7 +1872,7 @@
         if (!civil) parts.unshift(escapeHtml(t('Model climate year')));
         else if (year.civil.year != null) parts.push(escapeHtml(t('Year {year}', {year: year.civil.year})));
         if (year.civil?.error) parts.push(escapeHtml(year.civil.error));
-        if (date.southern_season) parts.push(escapeHtml(southernSeasonWord(date.southern_season)));
+        if (date.southern_season) parts.push(escapeHtml(southernSeasonWord(date.southern_season, date.by_light)));
         const moon = moonPhaseName(date.moon_phase);
         if (moon) parts.push(escapeHtml(moon));
         // Which of the climate's four worked-out moments the weather is

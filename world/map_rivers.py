@@ -53,8 +53,9 @@ MIN_ENCLOSURE = 0.55
 #: not reach the sea is a pit, not a river.
 MIN_LAKE_CELLS_FACTOR = 2.0
 
-#: Ceilings, so a noisy scan cannot produce a hundred thousand fragments.
-MAX_RIVERS = 240
+#: A ceiling against a scan that is all lines, far past any drawn map: every
+#: river of a densely drawn continent (about 1,300) is read and held.
+from .drawn_rivers import MAX_RIVERS  # noqa: E402  (one limit for all of them)
 MAX_POINTS_PER_RIVER = 400
 
 #: Narrow water is only a river when it looks like a stroke someone drew.
@@ -139,25 +140,21 @@ def _dilate(mask: np.ndarray, rounds: int, wrap_x: bool) -> np.ndarray:
 def open_sea(wide: np.ndarray, wrap_x: bool) -> np.ndarray:
     """The body of open water the sheet's edges open onto.
 
-    Flood-filled with Pillow rather than traced in Python: an ocean is half a
-    million cells, and a per-cell walk over it turned a preview that answers
-    while the author is still looking at it into a four-second wait.
+    Every body of water is numbered in one pass (joined edge to edge), then
+    the ones at the sheet's edge are the sea. A fill of an ocean cell by cell
+    was four seconds of the author's wait for the preview.
     """
-    from PIL import Image, ImageDraw
+    import cv2
 
     wide = np.asarray(wide, dtype=bool)
     if not wide.any():
         return np.zeros(wide.shape, dtype=bool)
-    height, width = wide.shape
-    # `.copy()` is load-bearing: an image wrapped straight around a NumPy
-    # buffer is read-only, and `floodfill` fills nothing at all on one.
-    image = Image.fromarray(
-        np.where(wide, 255, 0).astype(np.uint8), mode="L").copy()
-    seeds = [(int(x), int(y)) for y in (0, height - 1)
-             for x in np.nonzero(wide[y])[0]]
-    seeds += [(int(x), int(y)) for x in (0, width - 1)
-              for y in np.nonzero(wide[:, x])[0]]
-    if not seeds:
+    count, bodies = cv2.connectedComponents(wide.astype(np.uint8), connectivity=4)
+    open_bodies = np.zeros(count, dtype=bool)
+    for edge in (bodies[0], bodies[-1], bodies[:, 0], bodies[:, -1]):
+        open_bodies[edge] = True
+    open_bodies[0] = False
+    if not open_bodies.any():
         # A sheet with no water at its edge: take the widest water instead,
         # which is the one place an ocean can still be hiding.
         core = _erode(wide, 3, wrap_x)
@@ -165,11 +162,8 @@ def open_sea(wide: np.ndarray, wrap_x: bool) -> np.ndarray:
         if not len(candidates[0]):
             return np.zeros(wide.shape, dtype=bool)
         middle = len(candidates[0]) // 2
-        seeds = [(int(candidates[1][middle]), int(candidates[0][middle]))]
-    for x, y in seeds:
-        if image.getpixel((x, y)) == 255:
-            ImageDraw.floodfill(image, (x, y), 128)
-    sea = np.asarray(image) == 128
+        open_bodies[bodies[candidates[0][middle], candidates[1][middle]]] = True
+    sea = open_bodies[bodies]
     if wrap_x:
         # The seam is not a shore. Anything wide that meets a flooded cell
         # across it is the same ocean, so carry the fill round the back.
@@ -178,10 +172,8 @@ def open_sea(wide: np.ndarray, wrap_x: bool) -> np.ndarray:
                       & wide & ~sea)
             if not joined.any():
                 break
-            for y, x in zip(*np.nonzero(joined)):
-                if image.getpixel((int(x), int(y))) == 255:
-                    ImageDraw.floodfill(image, (int(x), int(y)), 128)
-            sea = np.asarray(image) == 128
+            open_bodies[bodies[joined]] = True
+            sea = open_bodies[bodies]
     return sea
 
 

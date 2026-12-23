@@ -490,6 +490,22 @@ def test_a_region_world_is_chosen_built_and_opened(small_world, monkeypatch):
     picture = get("/api/worlds/world_r2/region-world/picture")
     assert picture.status == 200 and picture.body[:4] == b"\x89PNG"
     assert get("/api/worlds/world_r2/region-view", region=rid, level="ultra").status == 409
+    # What it hands to players is that region, its towns and its map.
+    from world import offline_web_map, region_share
+    sheet = region_share.home_map(str(world))
+    assert sheet.rid == rid and 140 <= sheet.width_km < 200
+    towns = rw.home_towns(str(world))
+    assert towns and all(sheet.holds(row["lon"], row["lat"]) for row in towns)
+    assert {f"regionplaces:{row['id']}" for row in region_share.own_places(str(world))} >= {
+        row["link_id"] for row in towns if row["tier"] != "village"}
+    drawn = sheet.picture("relief", 512, sheet.marks())
+    assert drawn.size == sheet.size(512)
+    size = offline_web_map.estimate(str(world))
+    assert size["max_level"] == region_share.MAX_LEVEL and size["layers"] == len(offline_web_map.LAYERS)
+    # The World Bible binds the region's picture and the region's places.
+    from world import world_bible
+    pictures = list(world_bible._atlas(str(world), None, 6371.0))
+    assert len(pictures) == 1 and pictures[0][1][:3] == b"\xff\xd8\xff"
     # Only the manifest, its card's marker and regions/ changed.
     marker = json.loads((world / "collection-card.json").read_text(encoding="utf-8"))
     assert (root.parent / "world-collection" / marker["id"] / "card.json").is_file()

@@ -139,6 +139,8 @@ EXACT_ROUTES = (
     ExactRoute("GET", "/api/discover", "discover:get_discover"),
     # Earth's ground as a small map, for the Real Earth card's drawn box.
     ExactRoute("GET", "/api/real-earth/preview", "earth:get_preview", "query"),
+    # What the author's seasons make of a place on Earth, before building.
+    ExactRoute("GET", "/api/real-earth/seasons", "earth:get_seasons", "query"),
     # Optional close-zoom height packs (world/earth_heights.py): listed, and
     # downloaded, cancelled or removed only on the author's click.
     ExactRoute("GET", "/api/real-earth/heights", "earth:get_heights"),

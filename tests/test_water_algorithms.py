@@ -91,7 +91,7 @@ def test_a_solve_memo_changes_nothing():
     memo = {}
     first = solve_equilibrium(geometry, forcing, memo=memo)
     again = solve_equilibrium(geometry, forcing, memo=memo)
-    assert len(memo) == 1
+    assert [key for key in memo if isinstance(key, tuple)] == [()]
     def pools(result):
         return [(p.node, p.level_m, p.full, p.cells.tolist(), p.shoreline_cells.tolist(),
                  p.runoff_in_m3, p.outflow_m3, p.evaporation_m3) for p in result.pools]
@@ -99,3 +99,41 @@ def test_a_solve_memo_changes_nothing():
     for result in (first, again):
         assert pools(result) == pools(plain) and result.transfers == plain.transfers
         np.testing.assert_array_equal(result.depth_m, plain.depth_m)
+
+
+def test_solves_sharing_a_memo_and_a_routing_agree_with_solves_apart():
+    """A drawn map keeps a few more hollows dry at every solve; pools and
+    runoff an earlier solve worked out are handed on only where they are the
+    very same (world/settled_water.py ``solve_with_author_constraints``)."""
+    rng = np.random.default_rng(5)
+    grid, elevation, land = terrain(72, 36, 11, 50.)
+    geometry = StorageGeometry(grid, elevation, land)
+    z = geometry.elevation
+    runoff = np.where(geometry.land, rng.uniform(1e7, 4e8, z.shape), 0.).ravel()
+    forcing = AnnualForcing(runoff, np.full(z.size, .3), np.full(z.size, .5), np.zeros(z.size))
+    ids = [node.id for node in geometry.hierarchy.nodes]
+    assert len(ids) > 20
+    receiver = np.asarray(geometry.flow.receiver, dtype=np.int64).ravel()
+    memo = {}
+    reused = 0
+    for routing in (None, receiver):
+        rounds = {}
+        dry = set()
+        # Growing, as the author's hollows are found, and then none again.
+        for more in [(), *np.array_split(rng.permutation(ids)[:len(ids) // 2], 5), None]:
+            dry = set() if more is None else dry | {int(node) for node in more}
+            before = {id(pool[1]) for pool in memo.get('pools', {}).values()}
+            shared = solve_equilibrium(geometry, forcing, pass_through=dry, receiver=routing,
+                                       memo=memo, rounds=rounds)
+            apart = solve_equilibrium(geometry, forcing, pass_through=dry, receiver=routing)
+            reused += sum(id(pool) in before for pool in shared.pools)
+            for name in ("depth_m", "pool_node", "wet_fraction", "node_pool"):
+                np.testing.assert_array_equal(getattr(shared, name), getattr(apart, name))
+            assert shared.transfers == apart.transfers
+            assert (shared.ocean_runoff_m3, shared.ocean_spill_m3, shared.consumed_m3,
+                    shared.unresolved_m3) == (apart.ocean_runoff_m3, apart.ocean_spill_m3,
+                                              apart.consumed_m3, apart.unresolved_m3)
+            for ours, theirs in zip(shared.pools, apart.pools, strict=True):
+                for name in ours.__dataclass_fields__:
+                    np.testing.assert_array_equal(getattr(ours, name), getattr(theirs, name))
+    assert reused > len(ids)

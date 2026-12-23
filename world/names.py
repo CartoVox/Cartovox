@@ -3510,6 +3510,14 @@ class NameForge:
                                       "area_km2": rec.get("area_km2", 0.0),
                                       **({"lake_id": rec["lake_id"]} if "lake_id" in rec else {})})
 
+        # Lakes standing where the author set them (drawn on a river guide, or
+        # held at a level) are drawn on every map, named or not
+        # (world/lake_display.py): their lowest cells.
+        drawn = [int(lake.pit) for lake in getattr(hydro, "lake_nodes", None) or []
+                 if (getattr(lake, "routing", None) or {}).get("authored_level")]
+        if drawn:
+            out["drawn_lake_sites"] = [{"row": cell // g.w, "col": cell % g.w} for cell in drawn]
+
         # Rivers, and the second name a frontier river carries.
         #
         # A border river is named twice in reality -- once on each bank, in each

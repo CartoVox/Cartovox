@@ -181,6 +181,10 @@ MODULE_SYSTEM: Dict[str, str] = {
     "planet_ring": "orbit",
     "real_earth": "terrain_import",
     "earth_coast": "render",
+    # Whether a region map holds Earth's measured coast.
+    "earth_region_ground": "terrain_import",
+    # The measured climate, with the author's warming and seasons laid on it.
+    "observed_earth": "climate",
     # The Shaded atlas look (FK-2).
     "shaded_atlas": "render",
     "data_sheets": "render",
@@ -224,6 +228,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "climate_strip": "climate",
     # A tidally locked world's standing circulation, read by the climate.
     "locked_climate": "climate",
+    "author_seasons": "climate",
     "climate_zones": "climate",
     # The climate solved again on a saved world's kept terrain.
     "climate_rebuild": "climate",
@@ -1054,6 +1059,10 @@ INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
       "obliquity_cycle_period_years", "precession_year"),
      "The tilt swings round the axial tilt over its cycle; the year of the "
      "wobble says which tilt of the swing the build simulates."),
+    (("season_strength", "season_hold", "axial_tilt_deg"),
+     "The tilt makes the seasons and the length of the days; season strength "
+     "keeps more or less of the warmth they bring, held at the part of the "
+     "year chosen. A world with no summers keeps its long summer nights."),
     (("axial_tilt_deg", "rotation_direction"),
      "Both decide which way the planet really turns. A tilt past 90° turns "
      "the planet over, so it spins against its orbit with the direction on "
@@ -1448,6 +1457,15 @@ DEFINITIONS: Dict[str, str] = {
     "substellar_lon_deg": "Longitude in degrees east of the point facing the star "
                           "in permanent day/night mode. Moving it moves the "
                           "stationary light/dark boundary around the world.",
+    "season_strength": "How much of its yearly temperature swing every place "
+                       "keeps. 1 is the seasons the sun gives, 0 the same "
+                       "warmth all year, 1.5 hotter summers and colder "
+                       "winters. The days still lengthen and shorten with "
+                       "the axial tilt.",
+    "season_hold": "The part of the year each place stays at as its seasons "
+                   "weaken: its yearly average, its winter, for a world "
+                   "whose summer never comes, or its summer, for one without "
+                   "winters. It does nothing at full season strength.",
     "rotation_direction": "Which way the planet turns against its orbit. "
                           "Prograde is Earth's: the sun rises in the east, "
                           "the trades blow from the east and the storm "
@@ -2892,6 +2910,8 @@ HINTS: Dict[str, str] = {
     "gravity": "Only the tide model reads it for now.",
     "day_length_hours": "A shorter day gives more, narrower wind and rain bands.",
     "rotation_direction": "Retrograde reverses Coriolis and sunrise; a tilt past 90° reverses it again.",
+    "season_strength": "1 keeps the sun's seasons; 0 is the same warmth all year.",
+    "season_hold": "The part of the year that stays as the seasons weaken.",
     "axial_tilt_deg": "Past 90° the planet is turned over and spins backwards; 97° has 83°'s seasons.",
     "illumination_mode": "Permanent day/night changes generated climate; spin remains independently authored.",
     "substellar_lat_deg": "Star-facing point, degrees north; used with permanent day/night.",
@@ -3383,7 +3403,8 @@ QUESTIONS: Tuple[Dict[str, Any], ...] = (
                 "lapse_rate_c_per_km", "glacial_history_strength",
                 "tundra_line_c", "tropical_line_c")},
     {"id": "seasons", "question": "How strong are the seasons?",
-     "fields": ("axial_tilt_deg", "orbital_eccentricity", "year_length_days",
+     "fields": ("axial_tilt_deg", "season_strength", "season_hold",
+                "orbital_eccentricity", "year_length_days",
                 "seasons", "max_seasonal_swing_c", "continentality_gain")},
     {"id": "relief", "question": "How high and rugged is the land?",
      "fields": ("relief_scale", "max_orogeny_m", "volcanism", "n_plates",
@@ -3686,6 +3707,8 @@ LABEL_OVERRIDES = {
     "companion_longitude_deg": "Companion position along the ecliptic",
     # A tester looked for "global temperature" and found only a greenhouse.
     "atmospheric_greenhouse_c": "Global temperature (greenhouse)",
+    "season_strength": "Season strength",
+    "season_hold": "Part of the year kept",
     "rotation_direction": "Spin direction",
     "spin_orbit_resonance": "Spin–orbit lock",
     "stellar_irradiance_wm2": "Solar constant",

@@ -3575,14 +3575,14 @@
       for (const [id, worldReason] of Object.entries(WORLD_TOOL_REASONS)) {
         const control = el(id);
         if (!control) continue;
-        if (closer) {
+        // A region world's climate is changed from its own map: the panel
+        // reads and rebuilds the planet under it, then the region follows.
+        if (closer && !(open.home && id === 'btn-climate-lab')) {
           if (control.disabled && !Object.hasOwn(control.dataset, 'closerDisabled')) continue;
           control.dataset.closerDisabled = '';
           let reason = worldReason;
           if (open.home && id === 'btn-director-audit') {
             reason = 'Choose Show the planet to inspect plates across the whole world.';
-          } else if (open.home && id === 'btn-climate-lab') {
-            reason = 'Choose Show the planet to adjust the climate of the whole world.';
           }
           setDisabled(control, true, reason);
           // Task menus and shortcuts read data-tip directly, even while

@@ -1,4 +1,5 @@
 """A coastline map with a river guide beside it is reviewed before Build."""
+import json
 from pathlib import Path
 
 import pytest
@@ -35,6 +36,8 @@ def test_the_river_guide_is_read_over_the_coastline_and_its_choices_reach_build(
     assert read['river_count'] == 5 and read['lake_count'] == 1
     row = page.locator('[data-import-guide-row="rivers"]')
     assert '5 river lines, 1 lake' in row.inner_text()
+    # What each detail can hold of them, before anything is built.
+    assert row.locator('[data-river-fits] [data-river-fit]').count() == 3
     assert row.locator('img[data-import-guide-picture="rivers"]').is_visible()
     assert row.locator('[data-import-rivers-mode]').input_value() == 'only-mine'
     row.scroll_into_view_if_needed()
@@ -76,3 +79,29 @@ def test_the_river_guide_is_read_over_the_coastline_and_its_choices_reach_build(
     page.locator('#create-stage-build').wait_for(state='visible')
     assert page.evaluate('state.terrainImportUpload.guides.rivers.mode') == 'with-tributaries'
     assert page.evaluate('state.terrainImportUpload.guides.rivers.legend')[read['lake_colour']] == 'ignore'
+
+
+def test_rivers_in_a_map_file_are_counted_at_every_detail(atlas_page, tmp_path):
+    """The count a river guide gets, for a GeoJSON map's own rivers."""
+    page = open_create(atlas_page)
+    land = {'type': 'Feature', 'properties': {'kind': 'land'}, 'geometry': {
+        'type': 'Polygon', 'coordinates': [[[-60, -35], [60, -35], [60, 35], [-60, 35], [-60, -35]]]}}
+    rivers = [{'type': 'Feature', 'properties': {'waterway': 'river'}, 'geometry': {
+        'type': 'LineString', 'coordinates': [[-55 + index * .3, 34], [-55 + index * .3, 20]]}}
+        for index in range(300)]
+    with page.expect_response('**/api/import-workshop/inspect', timeout=90000) as response:
+        page.locator('#terrain-heightfield-file').set_input_files({
+            'name': 'rivers.geojson', 'mimeType': 'application/json',
+            'buffer': json.dumps({'type': 'FeatureCollection', 'features': [land] + rivers}).encode()})
+    settle(page)
+    fit = response.value.json()['river_fit']
+    assert [row['rivers'] for row in fit] == [300, 300, 300]
+    assert fit[0]['rivers_apart'] < fit[2]['rivers_apart'] == 300
+    counts = page.locator('[data-river-fits="map"]')
+    assert counts.locator('[data-river-fit]').count() == 3
+    assert '300' in counts.inner_text()
+    page.set_viewport_size({'width': 960, 'height': 640})
+    counts.scroll_into_view_if_needed()
+    expect(counts).to_be_visible()
+    assert counts.evaluate('node => node.scrollWidth <= node.clientWidth + 1')
+    page.screenshot(path=str(tmp_path / 'river-counts.png'))

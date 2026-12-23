@@ -1176,6 +1176,11 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
 
     land_t = eg.up(balance.land.reshape(shape_e))
     sea_t = eg.up(balance.sea.reshape(shape_e))
+    from . import author_seasons
+    if author_seasons.changed(cfg):
+        # The author's own seasons: the air, the ground and the sea are held
+        # alike, before the ice, the rain and the snow read them.
+        land_t, sea_t, air = (author_seasons.held_months(t, cfg) for t in (land_t, sea_t, air))
     sea_ice_c = cg.down((sea_t < SEA_FREEZE_C).astype(float))
     moist = moisture(cg, air, u_c, v_c, land_share, ground_c, sea_ice_c,
                      wetness=planet_wetness(cfg))

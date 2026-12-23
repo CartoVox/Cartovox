@@ -1508,7 +1508,8 @@ def _generated_with_memo(lore: Mapping[str, Any], summary: Mapping[str, Any],
                 [summary.get(part) for part in ("cradles", "secondary_centres", "towns")],
                 names, None if names else summary.get("names"),
                 [(row.get("id"), row.get("capital")) for row in lore.get("realms") or []],
-                lore.get("market_counts"), realm_settlements)
+                lore.get("market_counts"), realm_settlements,
+                *(["seasons_by_light"] if lore.get("seasons_by_light") else []))
         except (pickle.PicklingError, TypeError, AttributeError):
             key = None
         held = _memo_get(key) if key else None
@@ -1661,6 +1662,9 @@ def _generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settle
             family = namer.family(capital.get(realm_of.get(key, ""))) if namer is not None else None
             record = _specialty(key, row, made, why, reading.get(key) or {}, namer, family, makers)
             if record:
+                if lore.get("seasons_by_light"):
+                    # No summer stands apart in this world (world/author_seasons.py).
+                    record["description"] = record["description"].replace("the summer meadows", "the open meadows")
                 found.append(record)
         # The catch of coastal towns whose own market is inland.
         for key in sorted(landed.get(market["id"]) or {}):

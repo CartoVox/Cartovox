@@ -169,6 +169,8 @@ def get_build_record(world_id: str | None, world_dir: str | None,
                       if isinstance(foundation, dict) else None)
     interview = (import_report.get("interview")
                  if isinstance(import_report, dict) else None)
+    from world.author_seasons import record as author_seasons_record
+    author_climate = author_seasons_record(saved_raw)
     return JsonResponse({
         "world_id": world_id,
         "recorded": True,
@@ -186,6 +188,7 @@ def get_build_record(world_id: str | None, world_dir: str | None,
         # relief, or elevations from the file, and its guide layers.
         **({"real_earth": saved_raw["real_earth"]} if saved_raw.get("real_earth") else {}),
         **({"earth_sources": observed_sources()} if saved_raw.get("real_earth") == "observed" else {}),
+        **({"author_seasons": author_climate} if author_climate else {}),
         **({"real_earth_names": real_earth_names} if real_earth_names else {}),
         "terrain_source": (terrain_provenance(import_report)
                            if saved_raw.get("terrain_heightmap_path") else None),

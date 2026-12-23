@@ -1327,11 +1327,11 @@
     // -- Surprise me -----------------------------------------------------------
 
     /* The menus a roll may set: the region's or the disc's, without the
-       planet (an exotic planet is a choice to make, not a surprise). */
+       planet or its seasons (an exotic planet is a choice to make, not a surprise). */
     function rollableMenus() {
       const disc = shape() === 'disc';
       return [...(section()?.querySelectorAll('[data-region-choice]') || [])]
-        .filter(select => select.dataset.regionChoice !== 'planet'
+        .filter(select => !['planet', 'seasons'].includes(select.dataset.regionChoice)
           && !(disc && select.closest('.region-only')));
     }
 

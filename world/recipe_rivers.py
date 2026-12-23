@@ -63,7 +63,7 @@ def _operation(points: List[List[float]], origin: str, index: int) -> Dict[str, 
     }
 
 
-def _rivers(recipe: Mapping[str, Any]):
+def rivers_of(recipe: Mapping[str, Any]):
     """Every river a recipe holds, as ``(section, origin, index, points,
     held)``: ``held`` when the author asked the world to keep it."""
     from .drawn_rivers import normalise_rivers
@@ -79,20 +79,20 @@ def _rivers(recipe: Mapping[str, Any]):
     # would only lie beside its own.
     if (isinstance(read, Mapping) and read.get("enabled") is not False
             and not isinstance(guide, Mapping)):
+        from .map_rivers import as_geometry
         placed = read.get("placed")
         if not placed:
-            from .map_rivers import as_geometry
             placed = as_geometry(read)
         held = str(read.get("mode") or "author") == "author"
         for index, river in enumerate(normalise_rivers(placed), 1):
             yield "map_rivers", "imported-map", index, river["points"], held
     if isinstance(guide, Mapping):
         # Every river a guide draws is the author's, held as drawn.
-        from .river_guide import MAX_RIVERS, as_geometry
+        from .river_guide import as_geometry
         placed = (guide.get("placed") or {}).get("rivers") if isinstance(
             guide.get("placed"), Mapping) else None
         for index, river in enumerate(normalise_rivers(
-                placed or as_geometry(guide)["rivers"], limit=MAX_RIVERS), 1):
+                placed or as_geometry(guide)["rivers"]), 1):
             yield "river_guide", "river-guide", index, river["points"], True
 
 
@@ -104,7 +104,7 @@ def river_operations(recipe: Mapping[str, Any]) -> List[Dict[str, Any]]:
     ``edit_map_river_002``), so the same recipe always gives the same edits.
     """
     return [_operation(points, origin, index)
-            for section, origin, index, points, held in _rivers(recipe)
+            for section, origin, index, points, held in rivers_of(recipe)
             if held and not recipe[section].get(ADOPTED)]
 
 
@@ -119,7 +119,7 @@ def recorded(world_dir: str, *, ground_kept: bool = False) -> List[Dict[str, Any
     if not isinstance(recipe, Mapping):
         return []
     rows = []
-    for _section, origin, index, points, held in _rivers(recipe):
+    for _section, origin, index, points, held in rivers_of(recipe):
         row = {"points": points, "origin": origin,
                "id": _operation(points, origin, index)["id"],
                "forced": held and not ground_kept}
