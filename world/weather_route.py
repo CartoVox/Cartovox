@@ -101,17 +101,56 @@ def _clean_route(coordinates: Any, *, ends_east: bool = False) -> List[Tuple[flo
     return out
 
 
-class RouteWalk:
-    """Positions along a route at an even pace, with the heading at each."""
+def _clean_stages(value: Any, points: int) -> List[Tuple[int, float, bool]]:
+    """The stages of a route whose parts take different times: for each, the
+    index of its last point, its share of the days and whether it is sailed.
+    Empty for a route travelled at one pace."""
+    if not value:
+        return []
+    out: List[Tuple[int, float, bool]] = []
+    try:
+        for row in value:
+            last, share = int(row["last"]), float(row["share"])
+            if not (out[-1][0] if out else 0) < last < points or not 0.0 < share <= 1.0:
+                raise ValueError("stage out of order")
+            out.append((last, share, bool(row["sea"])))
+    except (TypeError, KeyError, ValueError) as exc:
+        raise ValueError("Route stages must run in order along the route") from exc
+    total = sum(share for _last, share, _sea in out)
+    if out[-1][0] != points - 1 or abs(total - 1.0) > 0.01:
+        raise ValueError("Route stages must cover the whole route")
+    return [(last, share / total, sea) for last, share, sea in out]
 
-    def __init__(self, route: Sequence[Tuple[float, float]], radius_km: float):
+
+class RouteWalk:
+    """Positions along a route at an even pace, with the heading at each; or,
+    with ``stages`` (:func:`_clean_stages`), at each stage's own pace."""
+
+    def __init__(self, route: Sequence[Tuple[float, float]], radius_km: float,
+                 stages: Sequence[Tuple[int, float, bool]] = ()):
         self.points = list(route)
         self.sheet = current_sheet()
         lons = np.array([p[0] for p in route])
         lats = np.array([p[1] for p in route])
         legs = _haversine_km(lats[:-1], lons[:-1], lats[1:], lons[1:], radius_km)
+        self.stages = []
+        begin = done = 0
+        for last, share, sea in stages:
+            # Each stage fills its own share of the days, whatever its length.
+            length = float(legs[begin:last].sum())
+            legs[begin:last] = share * (legs[begin:last] / length if length > 0 else 1.0 / (last - begin))
+            begin, done = last, done + share
+            self.stages.append((done, sea))
         self.cumulative = np.concatenate([[0.0], np.cumsum(legs)])
         self.total_km = float(self.cumulative[-1])
+
+    def at_sea(self, fraction: float) -> Optional[bool]:
+        """Whether the stage at a share of the way sails, where the route
+        says; None where it does not."""
+        for until, sea in self.stages:
+            if fraction <= until:
+                return sea
+        return self.stages[-1][1] if self.stages else None
 
     def position(self, fraction: float) -> Tuple[float, float, float, float]:
         """(lat, lon, east_heading, north_heading) at a share of the way."""
@@ -331,7 +370,9 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
             else later[min(turn, len(later)) - 1])
         phase = clock.phase_for_day(day)
         row, col = _cell(year, lat, lon)
-        at_sea = sea_at(lat, lon) if sea_at is not None else None
+        at_sea = walk.at_sea(fraction)
+        if at_sea is None and sea_at is not None:
+            at_sea = sea_at(lat, lon)
         if at_sea is None:
             at_sea = not bool(year.land[row, col])
         u = _blend_at(year, "wind_u", phase, row, col)
@@ -553,11 +594,13 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
                   frequency: Any = None, intensity: Any = None,
                   variability: Any = None, sweep: Any = DEFAULT_SWEEP,
                   start_name: str = "", end_name: str = "",
-                  sea_at=None) -> Dict[str, Any]:
+                  sea_at=None, stages: Any = None) -> Dict[str, Any]:
     """Weather for one departure of a solved route, and the year's
-    alternatives; ``sea_at`` as :func:`walk_departure` takes it."""
+    alternatives; ``sea_at`` as :func:`walk_departure` takes it, ``stages``
+    as :func:`_clean_stages`."""
     sheet = sheet_of(world_dir)
     route = _clean_route(coordinates, ends_east=sheet is not None and not sheet.wraps)
+    stages = _clean_stages(stages, len(route))
     try:
         days = float(travel_days)
     except (TypeError, ValueError) as exc:
@@ -621,13 +664,13 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
     with measuring(year.sheet):
         return _read_route(world_dir, year, clock, route, mode, days, departure, seed_value, count,
                            (frequency, intensity, variability), storms_year, sweep_count,
-                           (start_name, end_name), sea_at, resolved["sheet_saved"], source_stamp)
+                           (start_name, end_name), sea_at, resolved["sheet_saved"], source_stamp, stages)
 
 
 def _read_route(world_dir: str, year: YearData, clock: DayClock, route, mode: str, days: float,
                 departure: float, seed_value: int, count: int, options, storms_year: Dict[str, Any],
                 sweep_count: int, names: Tuple[str, str], sea_at, sheet_saved: bool,
-                source_stamp) -> Dict[str, Any]:
+                source_stamp, stages=()) -> Dict[str, Any]:
     """The checked journey read day by day, measured where it is (a flat
     world's on its sheet)."""
     from .freshness import input_stamp
@@ -637,7 +680,7 @@ def _read_route(world_dir: str, year: YearData, clock: DayClock, route, mode: st
     storms = StormField(storms_year.get("events") or [])
     spells = ExtremeField((storms_year.get("extremes") or {}).get("events") or [])
     bergs = IcebergField((storms_year.get("ice") or {}).get("icebergs") or [])
-    walk = RouteWalk(route, radius_km)
+    walk = RouteWalk(route, radius_km, stages)
     # A departure late in the year runs on into the next: the years the
     # latest departure of the sweep reaches, each with its own storms. The
     # slowest journey takes about twice its planned days against the wind.

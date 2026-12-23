@@ -435,3 +435,141 @@ CHANGED_IN_STRIP = """([before, x0, y0, x1, y1]) => {
 }"""
 
 
+
+
+def _chain_world():
+    """The journey's world with two of its islands, both on one continent's
+    map, kept as one authored chain."""
+    import json
+    import shutil
+    from types import SimpleNamespace
+
+    import cv2
+    from world import continent_generation as gen
+    from world import continent_island_moves as cim
+    from world import continents as cn
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, read_json, record_revision
+
+    source = _build_world()
+    world_dir = source.parent / "world_continent_chain_journey"
+    if not world_dir.exists():
+        shutil.copytree(source, world_dir, ignore=shutil.ignore_patterns("continents", "world.json"))
+        ensure_manifest(str(world_dir), world_id=world_dir.name, seed=11, name=CHAIN_WORLD,
+                        project_status="completed")
+        record_revision(str(world_dir), kind="generate", label="Sketch",
+                        resolved_config=read_json(str(world_dir / "world_config.json"), {}))
+    path = world_dir / "world_data.npz"
+    with np.load(path) as saved:
+        fields = {key: saved[key] for key in saved.files if key != "island_families"}
+    height, width = fields["elevation"].shape
+    land = fields["elevation"] > 0
+    left = land.copy()
+    from world.region_island_moves import _world_component
+    islands = []
+    while left.any():
+        cells = _world_component(left, int(np.flatnonzero(left)[0]))
+        left.reshape(-1)[cells] = False
+        alone = np.zeros(land.shape, dtype=np.uint8)
+        alone.reshape(-1)[cells] = 1
+        # Standing in open sea, so the fine coast there is this island's own.
+        round_it = cv2.dilate(alone, np.ones((5, 5), np.uint8)) > 0
+        if 3 <= cells.size <= 300 and land[round_it].sum() == cells.size:
+            islands.append(np.sort(cells))
+    for number in [row["number"] for row in cn.list_continents(str(world_dir))["continents"]
+                   if row["levels"]["standard"]["tile_count"] <= 12]:
+        frame = cn.frame_continent(str(world_dir), number).frame
+        near = []
+        for cells in islands:
+            row, col = divmod(int(cells[cells.size // 2]), width)
+            lat, lon = 90 - (row + .5) * 180 / height, -180 + (col + .5) * 360 / width
+            x, y = frame.forward_km(np.array([lat]), np.array([lon]))
+            at = ((frame.y_max_km - float(y[0])) / frame.cell_km, (float(x[0]) - frame.x_min_km) / frame.cell_km)
+            if 40 < at[0] < frame.h - 40 and 40 < at[1] < frame.w - 40:
+                near.append(SimpleNamespace(cells=cells, at=at, lat=lat, lon=lon))
+        if len(near) < 2:
+            continue
+        pairs = sorted(((a, b) for i, a in enumerate(near) for b in near[i + 1:]),
+                       key=lambda pair: np.hypot(*np.subtract(pair[0].at, pair[1].at)))
+        rows = []
+        for i, island in enumerate(pairs[0], 1):
+            runs = [[int(part[0]), int(part.size)] for part in
+                    np.split(island.cells, np.flatnonzero(np.diff(island.cells) != 1) + 1)]
+            rows.append({"id": f"edit_isles:{i}", "group": "edit_isles", "runs": runs,
+                         "touching": False, "status": "present"})
+        np.savez_compressed(path, **fields,
+                            island_families=np.frombuffer(json.dumps(rows).encode(), dtype=np.uint8))
+        cn._ANALYSES.clear()
+        gen.generate(str(world_dir), number)
+        try:
+            told = [cim.pick(str(world_dir), number, i.lat, i.lon).get("chain") for i in pairs[0]]
+        except ValueError:
+            continue
+        if told != [{"count": 2, "scope": "one"}] * 2:
+            continue
+        rebuild_index()
+        return world_dir, number, frame, pairs[0], rows
+    pytest.fail("no continent of this world has two world islands on its map")
+
+
+CHAIN_WORLD = "Continent Chain Journey"
+
+
+@pytest.mark.viewports('desktop', reason='one pick-up and drag on a continent map; no rebuild')
+def test_a_whole_chain_is_picked_up_and_moved_on_a_continent_map(atlas_page):
+    page = atlas_page.page
+    _world_dir, number, frame, (first, second), rows = _chain_world()
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {CHAIN_WORLD}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    atlas_page.open_world_tool("#btn-continents")
+    page.locator(f'#continents-panel .continent-card[data-continent="{number}"] '
+                 '[data-continent-action="open"]').click()
+    page.wait_for_function(
+        "() => { const s = document.getElementById('continent-stage');"
+        " return s && !s.hidden && s.getAttribute('aria-busy') === 'false'; }", timeout=120_000)
+    page.locator(SCULPT).click()
+    page.locator('[data-sculpt-tool="move_island"]').click()
+    together = page.locator("#continent-sculpt-chain")
+    assert together.is_hidden()
+    apart = float(np.hypot(*np.subtract(first.at, second.at)))
+    page.evaluate("([fx, fy, scale]) => AtlasContinentMaps.instance.flyTo(fx, fy, scale)",
+                  [(first.at[1] + second.at[1]) / 2 / frame.w,
+                   (first.at[0] + second.at[0]) / 2 / frame.h, min(3, 380 / max(apart, 60))])
+    page.wait_for_function("() => !document.getElementById('continent-stage').hasAttribute('data-flying')")
+    camera = page.evaluate("() => AtlasContinentMaps.instance.camera()")
+    box = page.locator("#continent-canvas").bounding_box()
+    x = box["x"] + (first.at[1] - camera["cx"]) * camera["scale"] + box["width"] / 2
+    y = box["y"] + (first.at[0] - camera["cy"]) * camera["scale"] + box["height"] / 2
+
+    # One of a chain picked up: the panel says so and offers the rest.
+    page.mouse.click(x, y)
+    page.wait_for_function("() => AtlasContinentMaps.instance.sculpt().held()?.kind === 'world'", timeout=60_000)
+    together.wait_for(state="visible")
+    status = page.locator("#continent-sculpt-status")
+    assert "chain of 2" in status.inner_text()
+    together.select_option("group")
+    page.wait_for_function("() => document.getElementById('continent-sculpt-status')"
+                           ".textContent.startsWith('Picked up a chain of 2 islands')", timeout=60_000)
+    SHOTS = Path("out")
+    SHOTS.mkdir(exist_ok=True)
+    page.screenshot(path=str(SHOTS / "continent-chain-held.png"))
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 50, y + 30, steps=8)
+    page.mouse.up()
+    page.wait_for_function(
+        "() => document.getElementById('continent-sculpt')?.dataset.pending === '1'"
+        " && document.getElementById('continent-sculpt').getAttribute('aria-busy') === 'false'", timeout=60_000)
+    record = page.evaluate("() => AtlasContinentMaps.instance.sculpt().pending()[0]")
+    assert record["mode"] == "island_move" and record["family_selection"]["id"] == "edit_isles"
+    assert record["family_selection"]["runs"] == sorted(run for row in rows for run in row["runs"])
+    assert "Moved island chain" in page.locator("#continent-sculpt-pending").inner_text()
+    page.screenshot(path=str(SHOTS / "continent-chain-moved.png"))
+    clipped = page.evaluate("""() => [...document.querySelectorAll(
+        '#continent-sculpt button, #continent-sculpt label, #continent-sculpt li, #continent-sculpt-status')]
+      .filter(node => node.offsetParent && getComputedStyle(node).display !== 'inline'
+        && (node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1))
+      .map(node => node.textContent.trim())""")
+    assert clipped == []

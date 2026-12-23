@@ -16,6 +16,7 @@ import json
 import math
 import os
 import re
+import unicodedata
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
@@ -28,8 +29,18 @@ DEFAULT_GRID_PX = 140
 _SAFE_SLUG_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
+#: Letters that are one letter, not a letter and a mark, in plain ASCII.
+_ASCII = str.maketrans({"ß": "ss", "æ": "ae", "Æ": "AE", "ø": "o", "Ø": "O", "œ": "oe", "Œ": "OE", "ł": "l",
+                        "Ł": "L", "đ": "d", "Đ": "D", "ð": "d", "Ð": "D", "þ": "th", "Þ": "Th", "ı": "i"})
+
+
 def _slug(value: str, fallback: str = "cartovox_map") -> str:
-    s = _SAFE_SLUG_RE.sub("_", str(value or "").strip()).strip("._-")
+    """The name of a file inside a pack, in plain ASCII: "Terra Ñova" is
+    ``Terra_Nova``, and a name in another alphabet is ``fallback`` (the pack
+    itself is saved under the name as it is written)."""
+    plain = unicodedata.normalize("NFKD", str(value or "").translate(_ASCII))
+    plain = "".join(char for char in plain if not unicodedata.combining(char))
+    s = _SAFE_SLUG_RE.sub("_", plain.strip()).strip("._-")
     return s[:60] or fallback
 
 
@@ -44,6 +55,8 @@ def _image_dimensions(image_bytes: bytes) -> Tuple[int, int]:
 
 def _normalize_png(image_bytes: bytes) -> Tuple[bytes, int, int]:
     with Image.open(io.BytesIO(image_bytes)) as img:
+        if img.format == "PNG" and img.mode in ("RGB", "RGBA"):
+            return bytes(image_bytes), int(img.width), int(img.height)
         rgb = img.convert("RGBA")
         w, h = rgb.size
         buf = io.BytesIO()
@@ -156,7 +169,7 @@ def _norm_pins(pins: Sequence[Mapping[str, Any]], width: int, height: int) -> Li
         if not isinstance(row, Mapping):
             continue
         label = str(row.get("label") or row.get("text") or row.get("name") or f"Pin {idx + 1}").strip()[:120]
-        body = str(row.get("body") or row.get("description") or row.get("text") or "").strip()[:2000]
+        body = str(row.get("body") or row.get("description") or row.get("text") or "").strip()
         if row.get("px") is not None and row.get("py") is not None:
             px, py = float(row["px"]), float(row["py"])
         elif row.get("x") is not None and row.get("y") is not None:
@@ -188,12 +201,20 @@ def fgu_module(image_png: bytes, *, name: str = "CartoVox Map",
                terrain: Sequence[Mapping[str, Any]] = (),
                lights: Sequence[Mapping[str, Any]] = (),
                pins: Sequence[Mapping[str, Any]] = (),
-               author: str = "CartoVox") -> bytes:
+               author: str = "CartoVox", grid_distance: float = 5.0) -> bytes:
     """Build a Fantasy Grounds Unity .mod (ZIP) archive with definition.xml, db.xml,
     XML occluders (wall/door/terrain), lights, and linked encounter story pins.
 
     FGU image layer coordinates are centered at the image midpoint with +Y upward:
-    ``fx = px - width/2``, ``fy = height/2 - py``.
+    ``fx = px - width/2``, ``fy = height/2 - py``, to one decimal place.
+
+    An occluder says what it is with empty tags: none is a wall,
+    ``toggleable`` a door (``closed`` while it is shut), ``allow_vision`` a
+    window and ``terrain`` an object seen but not seen past. FGU shows every
+    toggleable occluder as a door to the players, so a secret door is a plain
+    wall with a game master's pin on it. A light's ``range`` is its bright and
+    dim radius in grid squares, each with its falloff; ``grid_distance`` is
+    what one square of the lights' own unit is.
     """
     png_bytes, width, height = _normalize_png(image_png)
     slug = _slug(name)
@@ -207,7 +228,15 @@ def fgu_module(image_png: bytes, *, name: str = "CartoVox Map",
     norm_pins = _norm_pins(pins, width, height)
 
     def to_fgu(px: float, py: float) -> Tuple[float, float]:
-        return round(px - width / 2.0, 2), round(height / 2.0 - py, 2)
+        # "+ 0.0" writes minus zero as zero.
+        return round(px - width / 2.0, 1) + 0.0, round(height / 2.0 - py, 1) + 0.0
+
+    norm_pins += [{
+        "id": f"secret_{idx}", "label": "Secret door",
+        "body": "The wall here is a secret door. Once it is found, change this piece of the wall into a door.",
+        "x": sum(p[0] for p in occ["points"]) / len(occ["points"]),
+        "y": sum(p[1] for p in occ["points"]) / len(occ["points"]),
+    } for idx, occ in enumerate(all_occluders, 1) if occ["kind"] == "secret"]
 
     # definition.xml
     def_root = ET.Element("root", {"version": "4.5", "dataversion": "20230911", "release": "8.1|CoreRPG:6"})
@@ -228,8 +257,9 @@ def fgu_module(image_png: bytes, *, name: str = "CartoVox Map",
     ET.SubElement(img_el, "gridsize").text = f"{grid},{grid}"
     ET.SubElement(img_el, "gridoffset").text = "0,0"
     ET.SubElement(img_el, "gridsnap").text = "on"
-    ET.SubElement(img_el, "lighting").text = "on"
-    ET.SubElement(img_el, "los").text = "on"
+    # Lighting with no light, or sight with nothing to block it, is a black map.
+    ET.SubElement(img_el, "lighting").text = "on" if norm_lights else "off"
+    ET.SubElement(img_el, "los").text = "on" if all_occluders else "off"
 
     layers_el = ET.SubElement(img_el, "layers")
     layer_el = ET.SubElement(layers_el, "layer")
@@ -245,27 +275,19 @@ def fgu_module(image_png: bytes, *, name: str = "CartoVox Map",
         occ_el = ET.SubElement(occluders_el, "occluder")
         ET.SubElement(occ_el, "id").text = str(idx)
         coords: List[str] = []
-        for px, py in occ["points"]:
+        points = [list(p) for p in occ["points"]]
+        if occ["closed"] and points[0] != points[-1]:
+            points.append(points[0])
+        for px, py in points:
             fx, fy = to_fgu(px, py)
             coords.append(f"{fx},{fy}")
         ET.SubElement(occ_el, "points").text = ",".join(coords)
         kind = occ["kind"]
-        if kind == "door":
-            ET.SubElement(occ_el, "door").text = "true"
-            ET.SubElement(occ_el, "closed").text = "false" if occ["is_open"] else "true"
-            ET.SubElement(occ_el, "locked").text = "true" if occ["is_locked"] else "false"
-        elif kind == "secret":
-            ET.SubElement(occ_el, "secret").text = "true"
-            ET.SubElement(occ_el, "closed").text = "false" if occ["is_open"] else "true"
-        elif kind == "terrain":
-            ET.SubElement(occ_el, "terrain").text = "true"
-            ET.SubElement(occ_el, "closedpolygon").text = "true"
-        elif kind == "window":
-            ET.SubElement(occ_el, "window").text = "true"
-        else:
-            ET.SubElement(occ_el, "wall").text = "true"
-            if occ["closed"]:
-                ET.SubElement(occ_el, "closedpolygon").text = "true"
+        tags = {"door": ("toggleable",) if occ["is_open"] else ("toggleable", "closed"),
+                "window": ("toggleable", "closed", "allow_vision"),
+                "terrain": ("terrain",)}.get(kind, ())
+        for tag in tags:
+            ET.SubElement(occ_el, tag)
 
     if norm_lights:
         lights_el = ET.SubElement(layer_el, "lights")
@@ -274,12 +296,11 @@ def fgu_module(image_png: bytes, *, name: str = "CartoVox Map",
             ET.SubElement(lt_el, "id").text = str(idx)
             fx, fy = to_fgu(lt["x"], lt["y"])
             ET.SubElement(lt_el, "position").text = f"{fx},{fy}"
-            # FGU uses AARRGGBB hex without '#'
-            ET.SubElement(lt_el, "color").text = "FF" + lt["color"].lstrip("#").upper()
-            ET.SubElement(lt_el, "bright").text = str(lt["bright"])
-            ET.SubElement(lt_el, "dim").text = str(lt["dim"])
-            ET.SubElement(lt_el, "falloff").text = "0.5"
-            ET.SubElement(lt_el, "type").text = "point"
+            # Alpha first: #AARRGGBB.
+            ET.SubElement(lt_el, "color").text = "#ff" + lt["color"].lstrip("#").lower()
+            bright, dim = (round(lt[key] / (float(grid_distance) or 5.0), 2) for key in ("bright", "dim"))
+            ET.SubElement(lt_el, "range").text = f"{bright},0.75,{dim},0.5"
+            ET.SubElement(lt_el, "on")
 
     encounter_sec = ET.SubElement(db_root, "encounter")
     shortcuts_el = ET.SubElement(img_el, "shortcuts")
@@ -317,7 +338,8 @@ def owlbear_pack(image_png: bytes, *, name: str = "CartoVox Map",
                  walls: Sequence[Mapping[str, Any]] = (),
                  terrain: Sequence[Mapping[str, Any]] = (),
                  lights: Sequence[Mapping[str, Any]] = (),
-                 pins: Sequence[Mapping[str, Any]] = ()) -> bytes:
+                 pins: Sequence[Mapping[str, Any]] = (),
+                 grid_distance: float = 5.0, grid_units: str = "ft") -> bytes:
     """Build an Owlbear Rodeo 2.0 scene + fog JSON pack (.zip).
 
     Follows Owlbear Rodeo 2.0's documented Scene / Image / Curve (FOG layer) /
@@ -356,7 +378,8 @@ def owlbear_pack(image_png: bytes, *, name: str = "CartoVox Map",
                 "dpi": dpi,
                 "offset": {"x": 0, "y": 0},
             },
-            "text": {"richText": [], "plainText": "", "style": {}},
+            "text": {"richText": [], "plainText": "", "style": {}, "type": "PLAIN", "width": "AUTO", "height": "AUTO"},
+            "textItemType": "LABEL",
             "metadata": {"cartovox/source": "map"},
         }
     ]
@@ -395,7 +418,7 @@ def owlbear_pack(image_png: bytes, *, name: str = "CartoVox Map",
         })
 
     for idx, lt in enumerate(norm_lights, 1):
-        radius_px = round((lt["dim"] / 5.0) * dpi, 2)
+        radius_px = round((lt["dim"] / (float(grid_distance) or 5.0)) * dpi, 2)
         items.append({
             "id": _stable_uuid(f"light:{slug}:{idx}"),
             "type": "SHAPE",
@@ -419,7 +442,7 @@ def owlbear_pack(image_png: bytes, *, name: str = "CartoVox Map",
                 "strokeDash": [],
             },
             "metadata": {
-                "cartovox/light": {"brightFt": lt["bright"], "dimFt": lt["dim"], "color": lt["color"]},
+                "cartovox/light": {"bright": lt["bright"], "dim": lt["dim"], "units": grid_units, "color": lt["color"]},
             },
         })
 
@@ -467,7 +490,7 @@ def owlbear_pack(image_png: bytes, *, name: str = "CartoVox Map",
             "dpi": dpi,
             "type": "SQUARE",
             "measurement": "CHEBYSHEV",
-            "scale": "5ft",
+            "scale": f"{float(grid_distance):g}{grid_units}",
             "style": {
                 "lineType": "SOLID",
                 "lineOpacity": 0.35,
@@ -524,8 +547,16 @@ def roll20_pack(image_png: bytes, *, name: str = "CartoVox Map",
                 walls: Sequence[Mapping[str, Any]] = (),
                 terrain: Sequence[Mapping[str, Any]] = (),
                 lights: Sequence[Mapping[str, Any]] = (),
-                pins: Sequence[Mapping[str, Any]] = ()) -> bytes:
-    """Build a Roll20 Updated Dynamic Lighting Mod/API script + 70px grid-aligned WebP pack."""
+                pins: Sequence[Mapping[str, Any]] = (),
+                grid_distance: float = 5.0, grid_units: str = "ft") -> bytes:
+    """Build a Roll20 Updated Dynamic Lighting Mod/API script + 70px grid-aligned WebP pack.
+
+    The script writes objects the way Roll20's own UniversalVTTImporter does:
+    a ``pathv2``'s points are measured from the top left of its own box and
+    its ``x``/``y`` are the middle of that box; a ``door``'s ``y``, and its
+    handles', count up the page, so they are negated; and a game still on
+    Roll20's older table takes the older ``path`` for both.
+    """
     webp_bytes, out_w, out_h, cols, rows, scale = _grid_aligned_webp(image_png, grid_px, ROLL20_GRID_PX)
     slug = _slug(name)
     webp_rel = f"images/{slug}.webp"
@@ -585,6 +616,10 @@ def roll20_pack(image_png: bytes, *, name: str = "CartoVox Map",
         "rows": rows,
         "width": out_w,
         "height": out_h,
+        "scaleNumber": float(grid_distance),
+        "scaleUnits": grid_units,
+        # With nothing to block or give light, lighting is a black page.
+        "lighting": bool(r20_walls or r20_doors or r20_lights),
         "walls": r20_walls,
         "doors": r20_doors,
         "lights": r20_lights,
@@ -599,7 +634,8 @@ def roll20_pack(image_png: bytes, *, name: str = "CartoVox Map",
         "(function cartovoxRoll20DynamicLighting() {\n"
         "  'use strict';\n"
         f"  const DATA = {payload_json};\n\n"
-        "  function createPathV2(pageId, pts, stroke) {\n"
+        "  const jumpgate = () => Campaign().get('release') === 'jumpgate';\n\n"
+        "  function createWall(pageId, pts, stroke) {\n"
         "    if (!pts || pts.length < 2) return null;\n"
         "    const xs = pts.map(p => p[0]);\n"
         "    const ys = pts.map(p => p[1]);\n"
@@ -607,32 +643,30 @@ def roll20_pack(image_png: bytes, *, name: str = "CartoVox Map",
         "    const maxX = Math.max.apply(null, xs);\n"
         "    const minY = Math.min.apply(null, ys);\n"
         "    const maxY = Math.max.apply(null, ys);\n"
-        "    const cx = (minX + maxX) / 2;\n"
-        "    const cy = (minY + maxY) / 2;\n"
-        "    const rel = pts.map(p => [+(p[0] - cx).toFixed(2), +(p[1] - cy).toFixed(2)]);\n"
-        "    return createObj('pathv2', {\n"
-        "      _pageid: pageId,\n"
-        "      layer: 'walls',\n"
-        "      shape: 'pol',\n"
-        "      x: +cx.toFixed(2),\n"
-        "      y: +cy.toFixed(2),\n"
-        "      points: JSON.stringify(rel),\n"
-        "      stroke: stroke || '#ff9900',\n"
-        "      stroke_width: 5,\n"
-        "      fill: 'transparent',\n"
-        "      barrierType: 'wall',\n"
-        "    });\n"
+        "    const cx = +((minX + maxX) / 2).toFixed(2);\n"
+        "    const cy = +((minY + maxY) / 2).toFixed(2);\n"
+        "    const rel = pts.map(p => [+(p[0] - minX).toFixed(2), +(p[1] - minY).toFixed(2)]);\n"
+        "    const shared = { pageid: pageId, layer: 'walls', stroke: stroke || '#ff9900', stroke_width: 5, fill: 'transparent' };\n"
+        "    if (jumpgate()) {\n"
+        "      return createObj('pathv2', Object.assign(shared, { shape: 'pol', x: cx, y: cy, points: JSON.stringify(rel), barrierType: 'wall' }));\n"
+        "    }\n"
+        "    return createObj('path', Object.assign(shared, {\n"
+        "      left: cx, top: cy, width: maxX - minX, height: maxY - minY,\n"
+        "      path: JSON.stringify(rel.map((p, i) => [i ? 'L' : 'M', p[0], p[1]])),\n"
+        "    }));\n"
         "  }\n\n"
-        "  function createDoorObj(pageId, d) {\n"
+        "  function createDoor(pageId, d) {\n"
         "    if (!d.points || d.points.length < 2) return null;\n"
         "    const [p1, p2] = d.points;\n"
+        "    if (!jumpgate()) return d.isOpen ? null : createWall(pageId, d.points, d.secret ? '#aa44ff' : '#44cc88');\n"
         "    const cx = (p1[0] + p2[0]) / 2;\n"
         "    const cy = (p1[1] + p2[1]) / 2;\n"
+        "    const handle = p => ({ x: +(p[0] - cx).toFixed(2), y: +(cy - p[1]).toFixed(2) });\n"
         "    return createObj('door', {\n"
-        "      _pageid: pageId,\n"
+        "      pageid: pageId,\n"
         "      x: +cx.toFixed(2),\n"
-        "      y: +cy.toFixed(2),\n"
-        "      path: JSON.stringify({ handle0: { x: p1[0] - cx, y: p1[1] - cy }, handle1: { x: p2[0] - cx, y: p2[1] - cy } }),\n"
+        "      y: -cy.toFixed(2),\n"
+        "      path: { handle0: handle(p1), handle1: handle(p2) },\n"
         "      color: d.secret ? '#aa44ff' : '#44cc88',\n"
         "      isOpen: !!d.isOpen,\n"
         "      isLocked: !!d.isLocked,\n"
@@ -645,9 +679,10 @@ def roll20_pack(image_png: bytes, *, name: str = "CartoVox Map",
         "    const pageId = Campaign().get('playerpageid');\n"
         "    const page = getObj('page', pageId);\n"
         "    if (!page) return;\n"
-        "    page.set({ width: DATA.cols, height: DATA.rows, dynamic_lighting_enabled: true, showlighting: true });\n"
-        "    DATA.walls.forEach(w => createPathV2(pageId, w.points, w.kind === 'terrain' ? '#44aaee' : '#ff9900'));\n"
-        "    DATA.doors.forEach(d => createDoorObj(pageId, d));\n"
+        "    page.set({ width: DATA.cols, height: DATA.rows, scale_number: DATA.scaleNumber, scale_units: DATA.scaleUnits });\n"
+        "    if (DATA.lighting) page.set({ dynamic_lighting_enabled: true });\n"
+        "    DATA.walls.forEach(w => createWall(pageId, w.points, w.kind === 'terrain' ? '#44aaee' : '#ff9900'));\n"
+        "    DATA.doors.forEach(d => createDoor(pageId, d));\n"
         "    DATA.lights.forEach(lt => createObj('graphic', {\n"
         "      _pageid: pageId, _subtype: 'token', layer: 'walls', left: lt.x, top: lt.y, width: 35, height: 35,\n"
         "      name: 'CartoVox Light', emits_bright_light: true, bright_light_distance: lt.bright,\n"
@@ -697,8 +732,41 @@ def roll20_pack(image_png: bytes, *, name: str = "CartoVox Map",
 # World-level convenience exports (beside world/foundry_module.py)
 # ==========================================================================
 
-def _world_map_and_pins(world_dir: str) -> Tuple[bytes, str, List[Dict[str, Any]]]:
+#: The most places a pack pins. A page of every place of a world this full
+#: opens slowly; the pack's own list says when some were left out.
+MAX_WORLD_PINS = 5000
+
+
+def world_picture(world_dir: str, view: str = "relief") -> str:
+    """The path of the plain picture of the whole world a tabletop shows.
+
+    The saved relief source has one pixel a cell, so a sketch was a map 360
+    pixels across. The same view is drawn from the world's own fields at up
+    to four pixels a cell, as the World map draws it.
+    """
+    from .planar_grid import sheet_of
+    if sheet_of(world_dir):
+        return os.path.join(world_dir, "maps", f"{view}.png")
+    single = os.path.join(world_dir, "projection_sources",
+                          "01_relief.png" if view == "relief" else "02_biomes.png")
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return single
+    from .upsample import sharp_source
+    try:
+        return sharp_source(world_dir, view)
+    except (OSError, KeyError, ValueError):
+        pass    # a view this world keeps no field for
+    if not os.path.isfile(single):
+        from .projection import render_saved_projection_source
+        render_saved_projection_source(world_dir, view)
+    return single
+
+
+def _world_map_and_pins(world_dir: str) -> Tuple[bytes, str, List[Dict[str, Any]], float]:
+    """The world's picture, its name, its places as pins on that picture, and
+    the kilometres one pixel is (on the equator)."""
     from .manifest import read_json
+    from .planar_grid import sheet_of
     cfg = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     manifest = read_json(os.path.join(world_dir, "world.json"), {}) or {}
     # A built world's name is in its manifest; its config holds only the
@@ -708,91 +776,127 @@ def _world_map_and_pins(world_dir: str) -> Tuple[bytes, str, List[Dict[str, Any]
 
     # The pins below are placed by longitude and latitude, so the picture is
     # the whole world drawn plain (equirectangular), as the Foundry module's
-    # is: a flat world's own sheet, or a globe's saved relief source. None
-    # of the names this used to look for is written by a build, so every
-    # VTT export of a real world was refused.
-    from .planar_grid import sheet_of
-    if not sheet_of(world_dir) and not os.path.isfile(
-            os.path.join(world_dir, "projection_sources", "01_relief.png")) and os.path.isfile(
-            os.path.join(world_dir, "world_data.npz")):
-        from .projection import render_saved_projection_source
-        render_saved_projection_source(world_dir, "relief")
-    img_bytes: Optional[bytes] = None
-    for candidate in ("world_map.png", "maps/relief.png", "projection_sources/01_relief.png",
-                      "01_relief.png"):
-        p = os.path.join(world_dir, candidate)
-        if os.path.isfile(p):
-            with open(p, "rb") as fh:
-                img_bytes = fh.read()
-            break
+    # is: a flat world's own sheet, or a globe's relief.
+    path = next((name for name in ("world_map.png", os.path.join("maps", "relief.png"))
+                 if os.path.isfile(os.path.join(world_dir, name))), None)
+    path = os.path.join(world_dir, path) if path else world_picture(world_dir)
+    if not os.path.isfile(path):
+        path = os.path.join(world_dir, "01_relief.png")
+    img_bytes = b""
+    if os.path.isfile(path):
+        with open(path, "rb") as fh:
+            img_bytes = fh.read()
     if not img_bytes:
         raise FileNotFoundError("Complete and save the world map before exporting to a VTT.")
 
     width, height = _image_dimensions(img_bytes)
-    pins: List[Dict[str, Any]] = []
+    rows: List[Dict[str, Any]] = []
+    # The author's own pins come first: a capped or crowded map keeps them. A
+    # pin of one regional map belongs to that map's sheet, not to this one.
+    hotspots = read_json(os.path.join(world_dir, "world_hotspots.json"), {}) or {}
+    for row in hotspots.get("pins") or []:
+        if not isinstance(row, Mapping) or row.get("map"):
+            continue
+        target = row.get("target") if isinstance(row.get("target"), Mapping) else {}
+        rows.append({"id": row.get("id"), "label": row.get("label") or row.get("name") or "Pin", "kind": "Story pin",
+                     "body": row.get("note") or target.get("name") or target.get("title") or "",
+                     "lat": row.get("lat"), "lon": row.get("lon")})
     try:
         from .gazetteer import build_gazetteer_index
         entries = build_gazetteer_index(world_dir, write_cache=False).get("entries") or []
     except Exception:  # noqa: BLE001
         entries = []
-
-    for row in entries[:120]:
-        lat, lon = row.get("lat"), row.get("lon")
-        if lat is None or lon is None:
+    # "Capital · Hold of Mearhawald · Tropical savanna", not the index's
+    # category id ("cities").
+    rows += [{"id": row.get("id"), "label": row.get("name") or "Place", "kind": row.get("kind_label") or "",
+              "body": row.get("subtitle") or row.get("kind_label") or row.get("name") or "",
+              "lat": row.get("lat"), "lon": row.get("lon")} for row in entries]
+    pins: List[Dict[str, Any]] = []
+    for row in rows:
+        if row["lat"] is None or row["lon"] is None:
             continue
-        px = (float(lon) + 180.0) / 360.0 * width
-        py = (90.0 - float(lat)) / 180.0 * height
         pins.append({
-            "id": str(row.get("id") or f"gz_{len(pins) + 1}"),
-            "label": str(row.get("name") or "Place"),
-            # "Capital · Hold of Mearhawald · Tropical savanna", not the
-            # index's category id ("cities").
-            "body": str(row.get("subtitle") or row.get("kind_label") or row.get("name") or ""),
-            "x": round(px, 2),
-            "y": round(py, 2),
+            **row, "id": str(row["id"] or f"pin_{len(pins) + 1}"), "label": str(row["label"]), "body": str(row["body"]),
+            "x": round((float(row["lon"]) + 180.0) / 360.0 * width, 2),
+            "y": round((90.0 - float(row["lat"])) / 180.0 * height, 2),
         })
+    sheet = sheet_of(world_dir)
+    around = float(sheet.width_km) if sheet else 2.0 * math.pi * float(cfg.get("radius_km") or 6371.0)
+    return img_bytes, world_name, pins, around / width
 
-    # Include saved world hotspots if present.
-    hotspots = read_json(os.path.join(world_dir, "world_hotspots.json"), {}) or {}
-    for row in (hotspots.get("pins") or hotspots.get("hotspots") or [])[:60]:
-        if not isinstance(row, Mapping):
+
+def _apart(pins: Sequence[Mapping[str, Any]], size: float) -> List[Dict[str, Any]]:
+    """The pins whose names can be read: each one that does not lie over a
+    name already kept, in their own order."""
+    kept: List[Dict[str, Any]] = []
+    boxes: Dict[Tuple[int, int], List[Tuple[float, float, float]]] = {}
+    tall, block = size * 1.4, size * 12
+    for pin in pins:
+        half = len(str(pin["label"])) * size * 0.3
+        x, y = float(pin["x"]), float(pin["y"])
+        cells = [(col, row) for col in range(int((x - half) // block), int((x + half) // block) + 1)
+                 for row in range(int((y - tall) // block), int((y + tall) // block) + 1)]
+        if any(abs(x - ox) < half + ohalf and abs(y - oy) < tall
+               for cell in cells for ox, oy, ohalf in boxes.get(cell, ())):
             continue
-        if row.get("x") is not None and row.get("y") is not None:
-            pins.append({
-                "id": str(row.get("id") or f"hs_{len(pins) + 1}"),
-                "label": str(row.get("label") or row.get("name") or "Hotspot"),
-                "body": str(row.get("note") or row.get("description") or ""),
-                "x": float(row["x"]),
-                "y": float(row["y"]),
-                "percent": True,
-            })
+        for cell in cells:
+            boxes.setdefault(cell, []).append((x, y, half))
+        kept.append(dict(pin))
+    return kept
 
-    return img_bytes, world_name, pins
+
+def _places_csv(pins: Sequence[Mapping[str, Any]], scale: float = 1.0) -> bytes:
+    """Every place of the pack with where it is, for a spreadsheet."""
+    import csv
+    out = io.StringIO()
+    table = csv.writer(out)
+    table.writerow(["name", "kind", "about", "latitude", "longitude", "x_px", "y_px"])
+    for pin in pins:
+        table.writerow([pin["label"], pin["kind"], pin["body"], pin["lat"], pin["lon"],
+                        round(pin["x"] * scale, 1), round(pin["y"] * scale, 1)])
+    # The mark a spreadsheet reads as "these letters are UTF-8".
+    return b"\xef\xbb\xbf" + out.getvalue().encode("utf-8")
 
 
 def export_world_vtt(world_dir: str, platform: str) -> Dict[str, Any]:
     """Export a saved world map, its story pins, and any composed character/creature tokens
     for FGU (.mod), Owlbear Rodeo, or Roll20."""
+    from .download_names import clean_name
     from .token_composer import export_vtt_tokens
     kind = str(platform or "").strip().lower()
-    img_bytes, world_name, pins = _world_map_and_pins(world_dir)
-    slug = _slug(world_name)
-    if kind == "fgu":
-        raw = fgu_module(img_bytes, name=world_name, grid_px=DEFAULT_GRID_PX, pins=pins)
-        dl = f"{slug}_fgu.mod"
-    elif kind == "owlbear":
-        raw = owlbear_pack(img_bytes, name=world_name, grid_px=DEFAULT_GRID_PX, pins=pins)
-        dl = f"{slug}_owlbear.zip"
-    elif kind == "roll20":
-        raw = roll20_pack(img_bytes, name=world_name, grid_px=DEFAULT_GRID_PX, pins=pins)
-        dl = f"{slug}_roll20.zip"
-    else:
+    if kind not in ("fgu", "owlbear", "roll20"):
         raise ValueError(f"Unsupported VTT target: {platform}")
-    vtt_tokens = export_vtt_tokens(world_dir, size_px=ROLL20_GRID_PX * 2 if kind == "roll20" else DEFAULT_GRID_PX)
-    if vtt_tokens:
+    img_bytes, world_name, places, km_per_px = _world_map_and_pins(world_dir)
+    grid = ROLL20_GRID_PX
+    # One square's side in kilometres, to three figures.
+    square = km_per_px * grid
+    square = round(square, 2 - int(math.floor(math.log10(square)))) if square > 0 else 1.0
+    extras: Dict[str, bytes] = {}
+    if kind == "fgu":
+        # A Fantasy Grounds pin is a small mark that opens its story, so the
+        # map holds them all.
+        raw = fgu_module(img_bytes, name=world_name, grid_px=grid, pins=places[:MAX_WORLD_PINS])
+        ending = "fgu.mod"
+    else:
+        # These two letter each place's name on the map, so a name that would
+        # lie over another is left to the list beside it.
+        pins = _apart(places, 18.0)[:MAX_WORLD_PINS]
+        pack = owlbear_pack if kind == "owlbear" else roll20_pack
+        raw = pack(img_bytes, name=world_name, grid_px=grid, pins=pins, grid_distance=square, grid_units="km")
+        ending = f"{kind}.zip"
+        extras["places.csv"] = _places_csv(places)
+        extras["PLACES.txt"] = (
+            f"{len(pins)} of {len(places)} places are lettered on the map, where their names do not lie over "
+            "one another.\nplaces.csv lists every place with its latitude, longitude and position on the picture.\n"
+            f"One grid square is {square:g} km at the equator.\n").encode("utf-8")
+    for tok in export_vtt_tokens(world_dir, size_px=ROLL20_GRID_PX * 2 if kind == "roll20" else DEFAULT_GRID_PX):
+        extras[tok["filename"]] = tok["bytes"]
+    if extras:
         buf = io.BytesIO(raw)
         with zipfile.ZipFile(buf, "a", zipfile.ZIP_DEFLATED) as zf:
-            for tok in vtt_tokens:
-                zf.writestr(tok["filename"], tok["bytes"])
+            for filename, data in extras.items():
+                zf.writestr(filename, data)
         raw = buf.getvalue()
-    return {"bytes": raw, "download_name": dl, "content_type": "application/zip"}
+    # The name as the author wrote it: "Terra Ñova & Sons_owlbear.zip".
+    return {"bytes": raw, "download_name": f"{clean_name(world_name) or 'cartovox_map'}_{ending}",
+            "content_type": "application/zip"}

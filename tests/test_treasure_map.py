@@ -87,3 +87,10 @@ def test_without_a_tongues_script_the_map_goes_without(world, monkeypatch):
     assert tm._script_strokes(world, "The Grey Hoard") == []
     assert tm.spots(world)["script"] is False
     assert tm.render(world, tm.clean_request({"site": "site_hoard_cave_x", "edges": "burnt"})).startswith(b"\x89PNG")
+
+
+def test_every_named_place_can_be_marked(world, monkeypatch):
+    rows = [{"id": f"peak_{index}", "name": f"Peak {index:04d}", "category": "peaks", "lat": 1.0, "lon": 2.0}
+            for index in range(900)]
+    monkeypatch.setattr(tm, "_overlay", lambda _dir: rows)
+    assert tm.spots(world)["places"][-1]["name"] == "Peak 0899"

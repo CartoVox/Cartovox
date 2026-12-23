@@ -354,6 +354,96 @@ def test_archipelago_rebuilds_as_one_edit_and_moves_as_a_whole_chain(atlas_page)
         page.screenshot(path=str(SHOTS / f"pick-{scope}.png"))
 
 
+@pytest.mark.viewports("desktop", reason="a real rebuild of a drawn and moved chain is the point")
+def test_a_chain_still_pending_moves_whole_and_an_old_one_is_known_from_its_stroke(atlas_page):
+    page = atlas_page.page
+    name = "Pending Chain Journey"
+    world_dir = _fresh_world("world_pending_chain", name)
+
+    def open_move():
+        atlas_page.reload()
+        page.get_by_role("button", name=f"Open {name}", exact=True).click()
+        page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+        atlas_page.wait_for_map_ready()
+        raise_sculptor(page)
+
+    def pick(member, scope, h, w):
+        start, count = max(member["runs"], key=lambda run: run[1])
+        row, col = divmod(start + count // 2, w)
+        point = {"lat": 90 - (row + .5) * 180 / h, "lon": -180 + (col + .5) * 360 / w}
+        page.locator("#editor-chain-scope").select_option(scope)
+        assert page.evaluate("point => window.mapEditor.pickIslandAt(point)", point)
+        return point
+
+    open_move()
+    _open_archipelago(page)
+    page.locator("#editor-archipelago-count").fill("4")
+    page.locator("#editor-archipelago-count").dispatch_event("input")
+    record = _drag_archipelago(page, world_dir)
+
+    # Not applied yet: Move together is offered, and the whole chain comes along.
+    page.get_by_label("Sculpt tool", exact=True).select_option("move-island")
+    page.locator("#editor-chain-options").wait_for(state="visible")
+    drawn = page.evaluate("window.mapEditor.live.islandGround().families")
+    assert [m["id"] for m in drawn] == [f"{record['id']}:{i}" for i in range(1, 5)]
+    h, w = page.evaluate("[window.mapEditor.live.grid.h, window.mapEditor.live.grid.w]")
+    present = [m for m in drawn if m["runs"]]
+    pick(present[0], "group", h, w)
+    held = _held(page)
+    assert "chain of" in held["message"] and held["loops"] >= len(present) >= 2, held
+    grip = page.evaluate("window.mapEditor.islandMove.at")
+    _hide_controls(page)
+    start = _screen(page, grip["lat"], grip["lon"])
+    _on_map(page, start)
+    page.mouse.move(*start)
+    page.mouse.down()
+    for k in range(1, 7):
+        page.mouse.move(start[0] + 10 * k, start[1] + 40 * k / 6)
+    page.mouse.up()
+    page.wait_for_function("""() => window.mapEditor.pendingEdits.elevation_nudges
+      .some(row => row.mode === 'island_move')""", timeout=30_000)
+    _show_controls(page)
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(SHOTS / "pending-chain.png"))
+    told = page.evaluate("window.mapEditor.live.islandGround().families")
+    _apply_and_open(atlas_page)
+    built = _families(world_dir)
+    # One rebuild draws it and carries it: the islands stand where they were shown.
+    assert [m["id"] for m in built] == [m["id"] for m in drawn]
+    for before, shown, after in zip(drawn, told, built):
+        if before["runs"]:
+            assert after["runs"] and after["runs"] != before["runs"]
+            a = {i for s, n in shown["runs"] for i in range(s, s + n)}
+            b = {i for s, n in after["runs"] for i in range(s, s + n)}
+            assert len(a & b) >= 0.8 * len(a | b), after["id"]
+
+    # The same world as one made before chains were kept: the stroke has no
+    # chain of its own and the file names no islands.
+    path = world_dir / "world_data.npz"
+    with np.load(path) as saved:
+        fields = {key: saved[key] for key in saved.files if key != "island_families"}
+    np.savez_compressed(path, **fields)
+    edits = world_dir / "overrides.json"
+    overrides = json.loads(edits.read_text())
+    for row in overrides["elevation_nudges"]:
+        row.pop("group_id", None)
+    edits.write_text(json.dumps(overrides))
+    open_move()
+    page.get_by_label("Sculpt tool", exact=True).select_option("move-island")
+    page.wait_for_function("window.mapEditor.live?.ready === true", timeout=120_000)
+    known = page.evaluate("window.mapEditor.live.families")
+    # Its islands have moved since, so the stroke cannot tell them: it says so.
+    assert known and {m["status"] for m in known} == {"unknown"}
+    overrides["elevation_nudges"] = [r for r in overrides["elevation_nudges"] if r["mode"] != "island_move"]
+    edits.write_text(json.dumps(overrides))
+    open_move()
+    page.get_by_label("Sculpt tool", exact=True).select_option("move-island")
+    page.wait_for_function("window.mapEditor.live?.ready === true", timeout=120_000)
+    known = page.evaluate("window.mapEditor.live.families")
+    assert [m["id"] for m in known] == [m["id"] for m in drawn]
+    assert "unknown" not in {m["status"] for m in known}
+
+
 @pytest.mark.viewports("desktop", reason="all supported desktop sizes and languages are swept in one journey")
 def test_archipelago_controls_fit_every_desktop_size_language_and_theme(atlas_page):
     from clipped_text import format_rows, scan

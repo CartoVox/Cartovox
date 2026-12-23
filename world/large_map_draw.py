@@ -38,6 +38,7 @@ import functools
 import math
 import os
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from xml.sax.saxutils import escape, quoteattr
@@ -86,6 +87,8 @@ def rgba(text: str, alpha: Optional[float] = None) -> Colour:
 # ---------------------------------------------------------------------------
 
 def _face_path(face: str) -> str:
+    if face.startswith("file:"):
+        return face[5:]
     if face in FACES:
         return os.path.join(FONT_DIR, FACES[face][0])
     import matplotlib
@@ -99,34 +102,92 @@ def _charmap(face: str) -> frozenset:
 
 
 def face_for(face: str, ch: str) -> str:
-    """The face that draws ``ch``: the one asked for, else the fallback."""
-    return face if ord(ch) in _charmap(face) else "fallback"
+    """The face that draws ``ch``: the one asked for, else the fallback, else
+    the first bundled or system face that has it (world/glyph_fallback.py)."""
+    if ch.isspace() or ord(ch) in _charmap(face):
+        return face
+    if ord(ch) in _charmap("fallback"):
+        return "fallback"
+    from .glyph_fallback import SCRIPT_FACES, host_script_faces, path_covers
+    for path in (*(os.path.join(FONT_DIR, name) for name in SCRIPT_FACES), *host_script_faces()):
+        if os.path.isfile(path) and path_covers(path, ch):
+            return "file:" + path
+    return "fallback"
 
 
 @functools.lru_cache(maxsize=4096)
 def glyph(face: str, ch: str) -> Tuple[np.ndarray, Optional[np.ndarray], float]:
     """``ch``'s outline in ems (x right, y down, origin on the baseline at
-    the glyph's left), its path codes, and its advance in ems."""
+    the glyph's left), its path codes, and its advance in ems. ``ch`` is one
+    character, or a piece whose letters are shaped together (:func:`shaped`)."""
     from matplotlib.font_manager import FontProperties
     from matplotlib.ft2font import FT2Font, LoadFlags
     from matplotlib.textpath import TextPath
-    used = face_for(face, ch)
-    path = _face_path(used)
+    lead = next((c for c in ch if not c.isspace()), ch[:1])
+    path = _face_path(face_for(face, lead))
     font = FT2Font(path)
     font.set_size(100, 72)
-    advance = font.load_char(ord(ch), flags=LoadFlags.NO_HINTING).linearHoriAdvance / 65536 / 100.0
+
+    def reach(c: str) -> float:
+        # Glyph 0 is the face's own box for a letter it lacks.
+        index = font.get_char_index(ord(c))
+        return font.load_glyph(index, flags=LoadFlags.NO_HINTING).linearHoriAdvance / 65536 / 100.0
     if ch.isspace():
-        return np.zeros((0, 2)), None, advance
+        return np.zeros((0, 2)), None, reach(lead)
     outline = TextPath((0, 0), ch, size=1.0, prop=FontProperties(fname=path))
-    vertices = np.array(outline.vertices, dtype=float)
+    vertices = np.array(outline.vertices, dtype=float).reshape(-1, 2)
     vertices[:, 1] = -vertices[:, 1]
+    advance = reach(ch) if len(ch) == 1 else float(vertices[:, 0].max()) if len(vertices) else 0.0
     return vertices, np.array(outline.codes, dtype=np.uint8), advance
+
+
+#: Right-to-left letters, and the scripts whose letters join, stack or
+#: reorder: set one by one they are other words, or none.
+_RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")
+_JOINED = re.compile("[\u0590-\u08ff\u0900-\u109f\u1780-\u18af\ufb1d-\ufdff\ufe70-\ufeff]")
+
+
+def shaped(glyphs: Sequence[Tuple[str, float, float, float, Optional[float]]]) -> List[tuple]:
+    """A line's glyphs with the letters that must be shaped together as one
+    piece in their middle: a whole Arabic or Hebrew line, a Thai or Hindi
+    word, an accent with its letter. Any other line comes back as it is."""
+    text = "".join(g[0] for g in glyphs)
+    if not _JOINED.search(text) and not any(unicodedata.combining(c) for c in text):
+        return list(glyphs)
+    groups: List[List[tuple]] = []
+    whole = bool(_RIGHT_TO_LEFT.search(text))
+    for item in glyphs:
+        ch, last = item[0], groups[-1][-1][0] if groups else ""
+        if groups and (whole or (ch.strip() and unicodedata.combining(ch))
+                       or (_JOINED.match(ch) and _JOINED.match(last))):
+            groups[-1].append(item)
+        else:
+            groups.append([item])
+    out = []
+    for group in groups:
+        if len(group) == 1:
+            out.append(group[0])
+            continue
+        first, last, middle = group[0], group[-1], group[len(group) // 2]
+        slots = [g[4] for g in group]
+        straight = all(abs(g[3]) < 1e-6 for g in group)
+        x, y = (((first[1] - (first[4] or 0.0) / 2 + last[1] + (last[4] or 0.0) / 2) / 2, first[2])
+                if straight else (middle[1], middle[2]))
+        out.append(("".join(g[0] for g in group), x, y, middle[3],
+                    None if None in slots else float(sum(slots))))
+    return out
+
+
+def text_pieces(text: str) -> List[str]:
+    """``text`` as :func:`shaped` would piece it, each piece set on its own."""
+    return [g[0] for g in shaped([(ch, 0.0, 0.0, 0.0, None) for ch in text])]
 
 
 def text_width(face: str, text: str, size: float, tracking_em: float = 0.0) -> float:
     """A line's width in px when set in its face (not the engine's estimate)."""
-    total = sum(glyph(face, ch)[2] for ch in text) * size
-    return total + max(len(text) - 1, 0) * tracking_em * size
+    pieces = text_pieces(text)
+    total = sum(glyph(face, ch)[2] for ch in pieces) * size
+    return total + max(len(pieces) - 1, 0) * tracking_em * size
 
 
 # ---------------------------------------------------------------------------
@@ -562,7 +623,7 @@ def _svg_lettering(item: Lettering) -> str:
     glyphs = [g for g in item.glyphs if g[0].strip()]
     if not glyphs:
         return ""
-    if all(abs(g[3]) < 1e-6 for g in glyphs) and len({round(g[2], 2) for g in glyphs}) == 1:
+    if all(abs(g[3]) < 1e-6 and len(g[0]) == 1 for g in glyphs) and len({round(g[2], 2) for g in glyphs}) == 1:
         xs = " ".join(_num(g[1]) for g in glyphs)
         text = escape("".join(g[0] for g in glyphs))
         return f'<text x="{xs}" y="{_num(glyphs[0][2])}" {common}>{text}</text>\n'

@@ -2049,6 +2049,23 @@ static double cvx_pairwise_products(const double *f, const double *a, int64_t n)
     }
 }
 
+/* sphere.smoothstep of a float64 plane: t = clip((x - edge0) / denom, 0, 1),
+ * t * t * (3 - 2 t), each step rounded as NumPy rounds it. A NaN stays one.
+ * GCC clamps two values at once only where told no comparison traps, which
+ * moves no rounding. */
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("no-trapping-math")))
+#endif
+CVX_EXPORT void cvx_smoothstep(const double *x, double edge0, double denom,
+                               double *out, int64_t n) {
+    for (int64_t i = 0; i < n; i++) {
+        double t = (x[i] - edge0) / denom;
+        t = t < 0.0 ? 0.0 : t;
+        t = t > 1.0 ? 1.0 : t;
+        out[i] = t * t * (3.0 - 2.0 * t);
+    }
+}
+
 /* climate.Climate._area_total: np.sum(field * area) of two contiguous
  * float64 planes, the products summed pairwise as NumPy sums their array.
  * Loaded with the noise by world/grid_kernel.py. */
@@ -2457,6 +2474,80 @@ CVX_EXPORT int cvx_priority_flood(const int64_t *adjacent, int64_t degree,
             distance[neighbour] = fabs(next_level - here.level) <= 1e-12
                 ? distance[here.cell] + 1 : 0;
             cvx_flood_push(heap, &size, next_level, neighbour);
+        }
+    }
+    free(heap);
+    return 0;
+}
+
+/* Which seed each cell of an `h` by `w` plane is nearest by travel: the
+ * search of biogeography._flood, history_ground._flood and
+ * provinces._flood, whose steps differ only in what is handed in.
+ * `open` is one byte a cell; `group` a label a step may not leave, or NULL;
+ * `moves` the `degree` (rows, columns) steps, in the Python's order, and
+ * `lengths` their lengths from each row (h * degree: Python's math.hypot,
+ * worked out there, for a libm's may differ in the last bit). A step costs
+ * its length times the cost of the cell it enters, or with `mean` times the
+ * two cells' sum (the half is in the lengths), times its seed's `weight`
+ * when there are any, and `river_step` more where it enters `river` from
+ * dry ground. `owner` and `reach` return each cell's seed (-1 for none) and
+ * its distance. A cell's distances only fall, so the (distance, cell) keys
+ * in the heap are unique and leave it as heapq gives them. Returns 0, or 1
+ * when it cannot hold its heap. */
+CVX_EXPORT int cvx_nearest_seed(int64_t h, int64_t w, const uint8_t *open,
+                                const int64_t *group, const double *cost, int mean,
+                                const uint8_t *river, double river_step,
+                                const int64_t *moves, int64_t degree,
+                                const double *lengths, int wraps,
+                                const int64_t *seeds, const int64_t *names,
+                                int64_t seed_count, const double *weight,
+                                double *reach, int64_t *owner) {
+    cvx_flood_entry *heap;
+    int64_t count = h * w, room = count / 2 + seed_count + degree + 1, size = 0, i, k;
+    heap = (cvx_flood_entry *)malloc((size_t)room * sizeof(cvx_flood_entry));
+    if (!heap) return 1;
+    for (i = 0; i < count; ++i) {
+        reach[i] = HUGE_VAL;
+        owner[i] = -1;
+    }
+    for (i = 0; i < seed_count; ++i) {
+        reach[seeds[i]] = 0.0;
+        owner[seeds[i]] = names[i];
+        cvx_flood_push(heap, &size, 0.0, seeds[i]);
+    }
+    while (size > 0) {
+        cvx_flood_entry here = cvx_flood_pop(heap, &size);
+        int64_t from = here.cell, row = from / w, column = from % w, seed = owner[from];
+        if (here.level > reach[from]) continue;
+        if (size + degree > room) {
+            cvx_flood_entry *more;
+            room = 2 * room + degree;
+            more = (cvx_flood_entry *)realloc(heap, (size_t)room * sizeof(cvx_flood_entry));
+            if (!more) {
+                free(heap);
+                return 1;
+            }
+            heap = more;
+        }
+        for (k = 0; k < degree; ++k) {
+            int64_t to_row = row + moves[2 * k], to_column = column + moves[2 * k + 1], to;
+            double step;
+            if (to_row < 0 || to_row >= h) continue;
+            if (to_column < 0 || to_column >= w) {
+                if (!wraps) continue;
+                to_column = (to_column % w + w) % w;
+            }
+            to = to_row * w + to_column;
+            if (!open[to] || (group && group[to] != group[from])) continue;
+            step = lengths[row * degree + k] * (mean ? cost[from] + cost[to] : cost[to]);
+            if (weight) step *= weight[seed];
+            if (river && river[to] && !river[from]) step += river_step;
+            step = here.level + step;
+            if (step < reach[to]) {
+                reach[to] = step;
+                owner[to] = seed;
+                cvx_flood_push(heap, &size, step, to);
+            }
         }
     }
     free(heap);

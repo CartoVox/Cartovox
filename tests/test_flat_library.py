@@ -558,3 +558,22 @@ def test_sheet_treasure_map_refuses_only_the_download(flat_world):
     assert places.status == 200 and places.body["available"] is False
     image = intercept("world_read", WORLD_READ_ROUTES, path, None, root, query={"format": ["png"]})
     assert image.status == 409 and image.body["available"] is False
+
+
+def test_a_thousand_cells_of_one_flat_world_decode_its_fields_once(tmp_path, monkeypatch):
+    """A Foundry module of a flat world took over a minute, most of it here."""
+    import numpy as np
+    from world import flat_library
+    reads = []
+    real = flat_library._fields
+    monkeypatch.setattr(flat_library, "_fields", lambda *a: reads.append(a) or real(*a))
+    monkeypatch.setattr(flat_library, "_KEPT", {})
+    path = tmp_path / "world_data.npz"
+    np.savez_compressed(path, elevation=np.ones((4, 8), np.float32))
+    first = flat_library._cell_fields(str(tmp_path))
+    assert flat_library._cell_fields(str(tmp_path)) is first and len(reads) == 1
+    np.savez_compressed(path, elevation=np.full((4, 8), 2.0, np.float32), land=np.ones((4, 8), bool))
+    assert flat_library._cell_fields(str(tmp_path))["elevation"][0, 0] == 2.0
+    monkeypatch.setattr(flat_library, "KEEP_FIELD_BYTES", 0)
+    monkeypatch.setattr(flat_library, "_KEPT", {})
+    assert flat_library._cell_fields(str(tmp_path)) is not flat_library._cell_fields(str(tmp_path))

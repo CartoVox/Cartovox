@@ -1698,6 +1698,20 @@ def _overlaps(a, b, pad: float = 2.0) -> bool:
     return not (a[2] + pad <= b[0] or a[0] - pad >= b[2] or a[3] + pad <= b[1] or a[1] - pad >= b[3])
 
 
+def _shaped_lines(glyphs: Sequence[tuple]) -> List[tuple]:
+    """Each line of a name's glyphs, shaped (world/large_map_draw.shaped)."""
+    from .large_map_draw import shaped
+    straight = all(abs(g[3]) < 1e-6 for g in glyphs)
+    out: List[tuple] = []
+    line: List[tuple] = []
+    for item in glyphs:
+        if straight and line and abs(item[2] - line[-1][2]) > 1e-6:
+            out += shaped(line)
+            line = []
+        line.append(item)
+    return out + shaped(line)
+
+
 def _lettering_items(names: Sequence[Mapping[str, Any]], ratio: float,
                      satellite: bool, style: str = "natural",
                      lettering: Optional[Mapping[str, str]] = None,
@@ -1741,7 +1755,7 @@ def _lettering_items(names: Sequence[Mapping[str, Any]], ratio: float,
             if rectangles:
                 plate = Path.make_compound_path(*rectangles)
                 letters.append(Shape(plate.vertices, plate.codes, fill=mark_halo[:3] + (opacity,)))
-        letters.append(Lettering(name["glyphs"], name["face"], size, ink,
+        letters.append(Lettering(_shaped_lines(name["glyphs"]), name["face"], size, ink,
                                  halo=mark_halo,
                                  halo_width=max(2.0 * ratio, size * width) * OUTLINE[typography["outline"]],
                                  bold=name["bold"]))
@@ -1779,11 +1793,11 @@ def _text_line(text: str, face: str, size: float, x: float, y: float, ink, *,
                anchor: str = "start", tracking_em: float = 0.0) -> Lettering:
     """A straight line of the cartouche, set at its face's own widths;
     ``y`` is the line's middle."""
-    from .large_map_draw import glyph
+    from .large_map_draw import glyph, text_pieces
     width = text_width(face, text, size, tracking_em)
     x0 = x if anchor == "start" else x - width / 2.0 if anchor == "middle" else x - width
     glyphs = []
-    for ch in text:
+    for ch in text_pieces(text):
         advance = glyph(face, ch)[2] * size
         glyphs.append((ch, x0 + advance / 2.0, y, 0.0, None))
         x0 += advance + tracking_em * size

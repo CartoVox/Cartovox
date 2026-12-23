@@ -248,6 +248,39 @@ def test_a_line_is_drawn_and_a_way_found_on_the_back_of_a_two_sided_disc(region_
     sheets = [region_sheet.render(str(world), size=1024, face=face) for face in ("front", "back")]
     assert sheets[0] != sheets[1]
 
+    # The back's places are the manuscript's too: a scene starts there, and
+    # its journey is measured on the back's ground.
+    from world import gazetteer as gz
+    from world.manuscript.handoff import review_scene_start
+    from world.manuscript.journeys import RouteReader
+    from world.place_finder import catalog as finder
+    monkeypatch.setattr(gz, "_back_home", lambda _world: (back, "standard"))
+    gz._INDEX_CACHE.clear()
+    rows = {row["id"]: row for row in gz.build_gazetteer_index(str(world))["entries"]}
+    ends = [rows[f"regionplaces:back:{row['id']}"] for row in (a, b)]
+    assert [row["name"] for row in ends] == [a["name"], b["name"]]
+    assert all("back of the disc" in row["subtitle"] for row in ends)
+    assert not any("back of the disc" in row["subtitle"] for key, row in rows.items()
+                   if row["kind"] == "regionplaces" and ":back:" not in key)
+    review = review_scene_start(str(world), ends[1]["id"])
+    assert review["place"]["id"] == ends[1]["id"] and review["place"]["name"] == b["name"]
+    reader = RouteReader(str(world))
+    for line, distance in ((None, found["distance_km"]), (found["route"]["coordinates"], drawn["distance_km"])):
+        kept = reader.read(*ends, "foot", season="annual", drawn=line)
+        assert kept["status"] == "available", kept
+        assert kept["result"]["face"] == "back" and kept["result"]["distance_km"] == distance
+    # Its dossier is the back's own, and every place it names is on the back.
+    dossier = gz.build_gazetteer_entry(str(world), ends[1]["id"])
+    assert dossier["name"] == b["name"] and dossier["region_map"] == f"{back}:standard"
+    assert dossier["neighbours"] and all(n["id"].startswith("regionplaces:back:") for n in dossier["neighbours"])
+    for row in [*dossier["neighbours"], *dossier["related"]]:
+        if row["id"].startswith("region"):
+            assert rows[row["id"]]["name"] == row["name"]
+    listed = {row["id"]: row for row in finder(str(world))["entries"]}
+    assert listed[ends[1]["id"]]["region_map"] == f"{back}:standard"
+    assert listed[f"regionplaces:{_pair(rp.read(str(world), front, 'standard'))[0]['id']}"]["region_map"] \
+        == f"{front}:standard"
+
 
 def test_a_world_with_no_back_refuses_a_line_on_it(region_world):  # noqa: F811
     with pytest.raises(rt.RegionTravelError, match="no back"):

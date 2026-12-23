@@ -602,11 +602,78 @@ def _picked(world_dir: str, rid: str, level: str, lat: float, lon: float) -> Dic
             "bounds": bounds, "z": z, "known": known, "island": island}
 
 
+#: What Move together takes: one island, its whole chain, or one island for good.
+SCOPES = ("one", "group", "detach")
+
+
+def chain_scope(value: Any) -> str:
+    return str(value) if value in SCOPES else "one"
+
+
+def _refuse_chain() -> None:
+    from .ui_text import Text
+    raise ValueError(Text("Pick an island in a chain."))
+
+
+def _chain(world_dir: str, grid, landmass: np.ndarray, scope: str) -> Optional[Dict[str, Any]]:
+    """The authored chain the world's landmass is an island of, as the
+    Sculptor's Move together reads it (web/editor.js pickChain): how many
+    islands it has and the ``family_selection`` that takes ``scope`` of it.
+    None for land in no chain."""
+    from .island_families import UNKNOWN, of_world
+    from .ui_text import Text
+    rows = [row for row in of_world(world_dir, grid=grid) if row["runs"]]
+    cells = np.sort(landmass)
+
+    def on(row) -> bool:
+        return any(np.searchsorted(cells, start) < np.searchsorted(cells, start + count)
+                   for start, count in row["runs"])
+
+    picked = next((row for row in rows if on(row)), None)
+    if picked is None:
+        if rows and scope != "one":
+            _refuse_chain()
+        return None
+    members = [row for row in rows if row["group"] == picked["group"]]
+    if picked["status"] == UNKNOWN:
+        return {"count": len(members), "scope": "one", "unknown": True}
+    chosen = members if scope == "group" else [picked]
+    if any(row["status"] == "joined" for row in chosen):
+        if scope != "one":
+            raise ValueError(Text("This chain touches other land. Separate it with Paint sea and rebuild first."))
+        return None
+    runs = sorted(run for row in chosen for run in row["runs"])
+    return {"count": len(members), "scope": scope, "selection": {
+        "id": picked["group"] if scope == "group" else picked["id"], "detach": scope == "detach",
+        "width": int(grid.w), "height": int(grid.h), "runs": runs}}
+
+
+def _chain_outlines(grid, selection: Mapping[str, Any]) -> List[List[Dict[str, float]]]:
+    """Every island of a selection outlined, one cell out from its coast."""
+    from .island_families import selected
+    left = selected(grid, selection)
+    out = []
+    while left.any():
+        start = int(np.flatnonzero(left)[0])
+        cells = _world_component(left, start)
+        field = np.full(left.shape, -1000.0)
+        field.reshape(-1)[cells] = 1.0
+        left.reshape(-1)[cells] = False
+        row, col = divmod(start, grid.w)
+        trace = trace_landmass(grid, field, 90.0 - (row + 0.5) * 180.0 / grid.h,
+                               -180.0 + (col + 0.5) * 360.0 / grid.w)
+        if trace.get("outline"):
+            out.append(trace["outline"])
+    return out
+
+
 def world_pick(world_dir: str, grid, landmass: np.ndarray, where: Mapping[str, Any],
-               frame) -> Dict[str, Any]:
+               frame, scope: str = "one") -> Dict[str, Any]:
     """The world's landmass (its flat cells) picked up on a finer map: the
     ``island_move`` record to set down, made on ``where``, and its outline
-    and middle in the viewer's cells (``frame``'s)."""
+    and middle in the viewer's cells (``frame``'s). An island of an authored
+    chain says so (``chain``), and with ``scope`` "group" the record takes
+    the whole chain: ``chain_cells`` outlines each of its islands."""
     row, col = divmod(int(landmass[0]), grid.w)
     trace = trace_landmass(grid, _world_heights(world_dir),
                            90.0 - (row + 0.5) * 180.0 / grid.h,
@@ -623,19 +690,35 @@ def world_pick(world_dir: str, grid, landmass: np.ndarray, where: Mapping[str, A
               "area_km2": int(round(trace["area_km2"])), "made_on": dict(where)}
     if trace.get("wraps"):
         record["wraps"] = True
-    return {"kind": "world", "record": record, "area_km2": record["area_km2"],
+    chain = _chain(world_dir, grid, landmass, scope)
+    more = {}
+    if chain is not None:
+        selection = chain.pop("selection", None)
+        more["chain"] = chain
+        if selection:
+            record["family_selection"] = selection
+        if selection and scope == "group":
+            areas = np.asarray(grid.cell_area_km2, dtype=float)
+            areas = np.broadcast_to(areas.reshape(-1, 1) if areas.ndim == 1 else areas, (grid.h, grid.w)).reshape(-1)
+            record["area_km2"] = int(round(sum(float(areas[start:start + count].sum())
+                                               for start, count in selection["runs"])))
+            more["chain_cells"] = [on_cells(frame, [(p["lat"], p["lon"]) for p in outline])
+                                   for outline in _chain_outlines(grid, selection)]
+    return {"kind": "world", "record": record, "area_km2": record["area_km2"], **more,
             "outline_cells": on_cells(frame, [(p["lat"], p["lon"]) for p in trace["outline"]]),
             "centre_cells": (on_cells(frame, [(source["lat"], source["lon"])]) or [None])[0]}
 
 
-def pick(world_dir: str, rid: str, level: str, lat: float, lon: float) -> Dict[str, Any]:
+def pick(world_dir: str, rid: str, level: str, lat: float, lon: float,
+         scope: str = "one") -> Dict[str, Any]:
     """The island under (lat, lon) on region ``rid``'s map, picked up.
 
     ``kind`` "world": the world's own landmass, with the ``island_move``
     record to set down (its target and turn filled in by the move). ``kind``
     "region": an island only the region holds; :func:`move` makes its edit.
     Both give the outline to hold it by, one cell out from its coast, and its
-    middle, in the viewer's cells (the finest step's). Reads only."""
+    middle, in the viewer's cells (the finest step's). ``scope`` is what of
+    an authored chain goes along (:data:`SCOPES`). Reads only."""
     found = _picked(world_dir, rid, level, float(lat), float(lon))
     steps = found["steps"]
     if found["world"] is not None:
@@ -643,7 +726,9 @@ def pick(world_dir: str, rid: str, level: str, lat: float, lon: float) -> Dict[s
         where = {"map": "region", "region": rid, "level": level, "step": int(found["painted"]),
                  "detail_km": round(float(painted.frame.cell_km), 6)}
         return world_pick(world_dir, found["plan"]["grid"], found["world"], where,
-                          steps[-1].frame)
+                          steps[-1].frame, chain_scope(scope))
+    if chain_scope(scope) != "one":
+        _refuse_chain()
     sf = found["sf"]
     island = found["island"]
     _whole(island, found["known"])

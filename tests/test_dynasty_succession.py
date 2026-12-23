@@ -351,3 +351,20 @@ def test_saved_throne_keeps_its_law_until_the_author_changes_it(tmp_path):
     assert written["thrones"][1]["current_heir"]["id"] == "Corvin"
     poster = dynasty.poster_svg(wdir, throne_id="t1")
     assert "Youngest daughter" in poster
+
+
+def test_a_poster_grows_with_the_family_and_cuts_no_name(tmp_path, monkeypatch):
+    import re
+    long = "Archduchess Maximiliana Theodora of the Northern Isles"
+    members = [{"id": f"m{index}", "name": f"{long} {index}", "regnal_number": "III", "branch": "main",
+                "house": "The Most Ancient House of Vane-Tempest", "born": "1180", "died": "1250",
+                "reign_start": "1200", "reign_end": "1249", "spouses": [],
+                "parents": [f"m{(index - 1) // 3}"] if index else []} for index in range(40)]
+    monkeypatch.setattr(dynasty, "read", lambda _dir: {"members": members, "thrones": []})
+    svg = dynasty.poster_svg(str(tmp_path))
+    assert all(f"{long} {index} III<" in svg for index in range(40)) and "r. 1200–1249 · 1180 – 1250<" in svg
+    pdf = dynasty.poster_pdf(str(tmp_path))
+    width, height = map(float, re.search(rb"/MediaBox \[ 0 0 ([\d.]+) ([\d.]+)", pdf).groups())
+    # Twenty-seven cards stand side by side in the widest row, each over two inches wide.
+    assert width / 72 > 27 * 2 and height / 72 >= 8.27
+    assert dynasty._fitted("Ann", 14, 186) == 14 and dynasty._fitted(long, 14, 186, bold=True) < 8

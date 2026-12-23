@@ -470,7 +470,8 @@ def field_payload(world_dir: str) -> bytes:
     with np.load(data_path, allow_pickle=False) as saved:
         if "elevation" not in saved.files:
             raise KeyError("The saved numerical archive has no elevation field")
-        families = (json.loads(saved["island_families"].tobytes()) if "island_families" in saved.files else [])
+        from .island_families import of_world
+        families = of_world(world_dir, saved)
         elevation = np.asarray(saved["elevation"], dtype=np.float32)
         land = (np.asarray(saved["land"], dtype=bool) if "land" in saved.files
                 else None)

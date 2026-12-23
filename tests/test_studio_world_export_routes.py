@@ -294,6 +294,21 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
     assert refused.status == 409 and refused.body["reason"] == "cmyk_unavailable"
 
 
+def test_a_flat_worlds_heightmap_gives_its_kilometres_not_a_globes_projection(tmp_path):
+    import numpy as np
+    from PIL import Image
+    world = _world(tmp_path)
+    np.savez(world / "world_data.npz", elevation=np.linspace(-4000.0, 3000.0, 12 * 24).reshape(12, 24))
+    for edge, projection, words in (("sea", "flat_sheet", "A flat world's sheet"),
+                                    ("ring", "ring_sheet", "Unrolled ring floor")):
+        (world / "world_config.json").write_text(json.dumps({
+            "world_shape": "flat", "flat_edge": edge, "flat_width_km": 6000.0, "flat_height_km": 3000.0}))
+        with Image.open(_dispatch(tmp_path, "export/heightmap", query={"bits": ["16"]}).path) as image:
+            scale, said = json.loads(image.text["cartovox:heightmap"]), image.text["Description"]
+        assert (scale["projection"], scale["width_km"], scale["height_km"]) == (projection, 6000.0, 3000.0)
+        assert words in said and "24 x 12, 6000 x 3000 km." in said and "quirectangular" not in said
+
+
 def test_heightmap_route_writes_a_16_bit_png_with_its_scale(tmp_path):
     import numpy as np
     from PIL import Image

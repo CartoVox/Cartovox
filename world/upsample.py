@@ -2543,6 +2543,29 @@ def scaled_frozen_sea(world_dir: str, scale: int = 1, land=None) -> np.ndarray |
     return np.clip(cover, 0.0, 1.0).astype(np.float32)
 
 
+#: The most pixels an export asks this for: a Sketch world at 4x, and one of
+#: 1,440 by 720 cells at 3x (4,320 across, 13 seconds, 1.4 GB). At 4x that
+#: one takes 2.5 GB, which a picture is not worth on an ordinary computer.
+MAX_PICTURE_PIXELS = 10_000_000
+
+
+def sharp_source(world_dir: str, source_key: str, max_width: int | None = None) -> str:
+    """The clean picture an export is made from: drawn at up to four pixels a
+    cell, no wider than it needs (``max_width``).
+
+    The saved sheet has one pixel a cell, so a Sketch world's exports were
+    360 pixels across, and one that took "the sharpest copy saved" depended
+    on what had been looked at before.
+    """
+    with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as stream:
+        config = json.load(stream)
+    width, height = int(config["width"]), int(config["height"])
+    wanted = [n for n in SUPPORTED_SCALES if n == 1 or width * height * n * n <= MAX_PICTURE_PIXELS]
+    if max_width:
+        wanted = [n for n in wanted if n == 1 or width * (n - 1) < max_width]
+    return render_scaled_source(world_dir, source_key, wanted[-1])
+
+
 def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                          variant: str | None = None) -> str:
     """Re-render one registered saved-field view at `scale`, and cache it.

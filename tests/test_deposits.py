@@ -467,7 +467,8 @@ def test_early_placement_is_reused_only_for_identical_saved_fields(tmp_path, mon
     monkeypatch.setattr(deposits, "_PLACED", {})
     cfg = SimpleNamespace(seed=991, radius_km=6100, resource_abundance=1, resource_mountain_bias=0)
     fields = _fields()
-    deposits.warm_placement({**fields, "land": lambda: fields["land"]}, cfg, None)
+    deposits.warm_placement(*deposits.placement_inputs(
+        {**fields, "land": lambda: fields["land"]}, cfg, None))
     assert len(calls) == 1
     deposits.build(str(world))
     assert len(calls) == 1

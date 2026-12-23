@@ -7,8 +7,8 @@ that is a pure function of the world's saved files and the running code.
 Kept here, a new session reads it back in a few milliseconds.
 
 The default key is every saved file's name, size and content digest under the world
-folder, less the folders a read itself writes (hidden caches at any depth and
-the projection warps) and ``sky_names.json``, plus the code revision (in an
+folder, less the folders a read itself writes (hidden caches at any depth,
+:data:`SAVED_HIDDEN_FOLDERS` apart, and the projection warps) and ``sky_names.json``, plus the code revision (in an
 installed build, a product's own version where it names one:
 :data:`PRODUCT_VERSIONS`) and the request's own parts. A save of any file the answer could have read is a new
 key, so an answer can be stale only if its reader reads something outside
@@ -46,6 +46,11 @@ VERSION = 2
 #: Written by reads (the Library's search names), never read by a kept
 #: answer's reader.
 UNSTAMPED_FILES = frozenset({"sky_names.json"})
+#: The hidden folders that hold saved work, not a cache: an imported lore
+#: batch keeps its pins, edits and relationships here (world/lore_import.py),
+#: and the map and the gazetteer read them. Skipped, a note placed on the map
+#: stayed off it until some other file of the world was saved.
+SAVED_HIDDEN_FOLDERS = frozenset({".import"})
 
 #: ``01_relief@2x.png`` and its record, drawn from the saved fields by a read.
 DENSITY_FILE = re.compile(r"@\d+x\.[a-z]+(\.cache\.json)?$")
@@ -186,7 +191,8 @@ def _tree(path: str, top: bool, rows: list) -> None:
         # continent's drawn tiles (continents/<n>/.tile_cache), its Trash,
         # a save's temporary file. A tile drawn used to be a new key for
         # every kept answer of the world, its map catalogue among them.
-        if name.startswith(".") or (top and name in UNSTAMPED_FILES):
+        if (name.startswith(".") and name not in SAVED_HIDDEN_FOLDERS) \
+                or (top and name in UNSTAMPED_FILES):
             continue
         if warps and name.startswith("presentation"):
             continue

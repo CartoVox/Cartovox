@@ -128,8 +128,7 @@ def capture(world_dir, guide=None, *, preserve_world=False):
     arrays = {'elevation': elevation, 'authored_land': land,
               'cartovox_rebuild': np.array(json.dumps(metadata, allow_nan=False))}
     if plates is not None:
-        validate_saved_plates(plates)
-        arrays['plate_id'] = plates
+        arrays['plate_id'] = saved_plates(plates)
     # Where the author marked mountains on the map the world was imported
     # from (world/mountain_guide.py): it travels with the ground it shaped.
     from .mountain_guide import snapshot_arrays
@@ -169,6 +168,18 @@ def world_source(world_dir, *, preserve_world=True):
     payload = capture(world_dir, preserve_world=preserve_world)
     _SOURCE_CACHE['last'] = (key, payload)
     return payload
+
+
+def saved_plates(ids):
+    """A finished world's plate regions, numbered from 0 with no gaps.
+
+    Fitting the plates to an imported coast can leave some with no ground, so
+    a saved world may skip numbers. A rebuild map holds only the regions."""
+    ids = np.asarray(ids)
+    if ids.ndim == 2 and ids.dtype.kind in 'iu' and ids.size and ids.min() >= 0:
+        ids = np.unique(ids, return_inverse=True)[1].reshape(ids.shape).astype(np.int16)
+    validate_saved_plates(ids)
+    return ids
 
 
 def validate_saved_plates(ids):

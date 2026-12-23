@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .glyph_fallback import font_length
 from .print_text import PAPERS, _wrap
 from .ui_text import Text, say
 
@@ -386,7 +387,7 @@ class _Pages:
         if key not in self._fonts:
             self._fonts[key] = self._truetype(_font(FACES[face]), int(round(size * 10)))
         font = self._fonts[key]
-        return lambda value: font.getlength(value) / 10.0
+        return lambda value: font_length(value, font) / 10.0
 
     def new(self) -> None:
         import matplotlib.pyplot as plt

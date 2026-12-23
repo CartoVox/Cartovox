@@ -26,16 +26,18 @@ MAX_LINE = 240
 MAX_IMPORT_BYTES = 4_000_000
 MAX_IMPORT_PEOPLE = 400
 _YEAR = re.compile(r"^\d{1,4}( BC)?$")
+#: A date already written the way genealogy programs write one.
+_GEDCOM_DATE = re.compile(r"^((ABT|BEF|AFT|CAL|EST) )?((\d{1,2} )?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) )?\d{3,4}$")
 _LINE = re.compile(r"^\s*(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)(?:\s(.*))?$")
 
 
 def _date(text: str) -> str:
-    """A written date as GEDCOM keeps it: a plain year as it is, anything
-    else as a date phrase."""
+    """A written date as GEDCOM keeps it: a plain year or a GEDCOM date as it
+    is, anything else as a date phrase."""
     text = str(text or "").strip()
     if not text:
         return ""
-    if _YEAR.match(text):
+    if _YEAR.match(text) or _GEDCOM_DATE.match(text):
         return text
     return f"({text.replace('(', '[').replace(')', ']')})"
 
@@ -128,6 +130,10 @@ def export(world_dir: str, world_name: str = "") -> str:
         lines.append(f"2 GIVN {given}")
         if house:
             lines.append(f"2 SURN {house}")
+            if f"{given} {house}" != person["name"]:
+                # The page is "Mira", not "Mira Vale": without its own name
+                # the file would come back as a second page for them.
+                lines.append(f"2 _CVX_NAME {person['name']}")
         lines.append(f"1 SEX {_sex(fields.get(key, {}).get('pronouns'))}")
         if person.get("born") or person.get("birthplace"):
             lines.append("1 BIRT")
@@ -237,6 +243,8 @@ def parse(text: str) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any
                 record["born" if event == "BIRT" else "died"] = _undate(value)
             elif level == 2 and tag == "PLAC" and event == "BIRT":
                 record["birthplace"] = value.strip()
+            elif level == 2 and tag == "_CVX_NAME" and event == "NAME" and value.strip():
+                record["name"] = value.strip()
             elif level == 2 and tag == "GIVN":
                 record["given"] = value.strip()
         elif level == 1:

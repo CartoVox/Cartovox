@@ -95,6 +95,15 @@ from .sheet_files import is_sheet, sheet_stem
 from .windows_safe import replace_file, replacing
 from .ui_text import Text
 
+#: What the finished file weighs, measured on a 19-page A4 book of 12 plates
+#: (13.3 MB of WebP: 17.6 MB in RGB, 27.2 MB in Print CMYK). A PDF holds its
+#: pictures deflated, which is larger than the lossless WebP they are saved as,
+#: and a fourth ink on coated paper compresses worse than three.
+WEBP_IN_PDF = 1.3
+CMYK_IN_PDF = 1.55
+#: Type, the legend's swatches and the index.
+TYPE_BYTES = 400_000
+
 #: Paper, in millimetres, long edge second. Chosen because they are the sizes a
 #: print shop quotes without a conversation.
 PAGE_SIZES_MM: Dict[str, Tuple[float, float]] = {
@@ -362,14 +371,17 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
         legend = {"inputs": None, "modes": {}}
     facts = {**_world_facts(world_dir), **(facts or {})}
     source_bytes = 0
+    image_bytes = 0.0
     density = []
     printed_width: Dict[str, float] = {}
     from PIL import Image
     for plate in plates:
         try:
-            source_bytes += os.path.getsize(plate["path"])
+            plate_bytes = os.path.getsize(plate["path"])
+            source_bytes += plate_bytes
             with Image.open(plate["path"]) as image:
                 pixel_width, pixel_height = image.size
+                image_bytes += plate_bytes * (WEBP_IN_PDF if image.format == "WEBP" else 1.0)
             plate["pixel_width"] = pixel_width
             placement = _plate_placement(
                 page, pixel_width, pixel_height)
@@ -422,9 +434,7 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
             for kind in ("world", "continent", "region")
         },
         "source_bytes": source_bytes,
-        # The PDF embeds the PNGs rather than re-encoding them, so the file
-        # lands close to the artwork it carries.
-        "estimated_bytes": int(source_bytes * 1.05) + 120_000,
+        "estimated_bytes": int(image_bytes * (CMYK_IN_PDF if cmyk else 1.0)) + TYPE_BYTES,
         "density": {
             "minimum_dpi": min((row["dpi"] for row in density), default=0),
             "maximum_dpi": max((row["dpi"] for row in density), default=0),

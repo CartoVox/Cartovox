@@ -148,18 +148,17 @@ def channel_tree(down: np.ndarray, order: np.ndarray, land_flat: np.ndarray,
     down = np.asarray(down, dtype=np.int64)
     land = np.asarray(land_flat, dtype=bool)
     sink = np.asarray(sink_flat, dtype=bool)
-    tree = np.where(land, np.asarray(area_flat, dtype=float), 0.0).copy()
-    path = np.ones(down.size, dtype=np.int32)
-    for idx in order:
-        if not land[idx] or sink[idx]:
-            continue
-        destination = int(down[idx])
-        if destination < 0:
-            continue
+    # Walked as Python's own numbers, the same float64 sums: one array
+    # element at a time NumPy boxes each value it hands over.
+    tree = np.where(land, np.asarray(area_flat, dtype=float), 0.0).tolist()
+    path = [1] * down.size
+    order = np.asarray(order, dtype=np.int64)
+    order = order[land[order] & ~sink[order] & (down[order] >= 0)]
+    for idx, destination in zip(order.tolist(), down[order].tolist()):
         tree[destination] += tree[idx]
         if path[destination] <= path[idx]:
             path[destination] = path[idx] + 1
-    return tree, path
+    return np.array(tree, dtype=float), np.array(path, dtype=np.int32)
 
 
 def catchment_top(down, order, land_flat, height_flat, trap_flat):
@@ -168,14 +167,13 @@ def catchment_top(down, order, land_flat, height_flat, trap_flat):
     down = np.asarray(down, dtype=np.int64)
     land = np.asarray(land_flat, dtype=bool)
     trap = np.asarray(trap_flat, dtype=bool)
-    top = np.where(land, np.asarray(height_flat, dtype=float), -np.inf)
-    for idx in order:
-        destination = int(down[idx])
-        if destination < 0 or not land[idx] or trap[idx]:
-            continue
+    top = np.where(land, np.asarray(height_flat, dtype=float), -np.inf).tolist()
+    order = np.asarray(order, dtype=np.int64)
+    order = order[land[order] & ~trap[order] & (down[order] >= 0)]
+    for idx, destination in zip(order.tolist(), down[order].tolist()):
         if top[idx] > top[destination]:
             top[destination] = top[idx]
-    return top
+    return np.array(top, dtype=float)
 
 
 #: Braiding (van den Berg 1995): a reach braids where its potential specific
@@ -402,11 +400,18 @@ def strahler_orders(reaches, lake_links=None):
         maximum = max(incoming)
         return maximum + 1 if incoming.count(maximum) >= 2 else maximum
 
-    orders = np.zeros(len(reaches), dtype=np.int16)
+    orders = [0] * len(reaches)
+    # A river through a town's culverts reaches the channel below it
+    # as it would at a junction (world/built_ground.link_culverts).
+    feeders = [(int(reach["id"]),
+                [int(value) for value in reach["upstream_reaches"]]
+                + [int(value) for value in reach.get("culvert_inflow_reaches", ())],
+                source_lakes.get(int(reach["id"]), []))
+               for reach in reaches]
     for _ in range(len(reaches) + len(lake_ids) + 1):
         changed = False
         for lake in lake_ids:
-            incoming = ([int(orders[value]) for value in lake_inflow.get(lake, [])]
+            incoming = ([orders[value] for value in lake_inflow.get(lake, [])]
                         + [lake_order[value] for value in upstream_lakes.get(lake, [])])
             if not incoming or any(value == 0 for value in incoming):
                 continue
@@ -414,17 +419,11 @@ def strahler_orders(reaches, lake_links=None):
             if lake_order[lake] != value:
                 lake_order[lake] = value
                 changed = True
-        for reach in reaches:
-            rid = int(reach["id"])
-            # A river through a town's culverts reaches the channel below it
-            # as it would at a junction (world/built_ground.link_culverts).
-            upstream = [int(value) for value in reach["upstream_reaches"]] + [
-                int(value) for value in reach.get("culvert_inflow_reaches", ())]
-            lakes = source_lakes.get(rid, [])
+        for rid, upstream, lakes in feeders:
             if not upstream and not lakes:
                 value = 1
             else:
-                incoming = ([int(orders[value]) for value in upstream]
+                incoming = ([orders[value] for value in upstream]
                             + [lake_order[value] for value in lakes])
                 if any(value == 0 for value in incoming):
                     continue
@@ -434,7 +433,7 @@ def strahler_orders(reaches, lake_links=None):
                 changed = True
         if not changed:
             break
-    return orders, {int(lake): int(value)
+    return np.array(orders, dtype=np.int16), {int(lake): int(value)
                     for lake, value in lake_order.items() if value}
 
 
@@ -692,7 +691,11 @@ class Hydrology:
 
     def _prepare_sources(self):
         """Seasonal runoff and direct liquid input, before any routing."""
-        runoff, names, weights = self._seasonal_runoff()
+        # A local rebuild's saved world, drawn ahead (world/local_sources.py):
+        # the same numbers, drawn again only where an input differs.
+        saved = getattr(self, "saved_sources", None)
+        laid = None if saved is None else saved.laid_on(self)
+        runoff, names, weights = laid if laid is not None else self._seasonal_runoff()
         self.discharge_season_names = tuple(names)
         self.discharge_season_weights = np.asarray(weights, dtype=float)
         return runoff
@@ -1594,17 +1597,19 @@ class Hydrology:
             junction = junction.copy()
             junction[extra] = True
             nodes = np.concatenate((nodes, extra[river[extra]]))
+        # Read once a cell of every channel: Python's own numbers, not a
+        # NumPy scalar a look.
+        stops = (water | excluded).tolist()
+        river, junction = river.tolist(), np.asarray(junction, dtype=bool).tolist()
+        downstream = downstream.tolist()
         reaches = []
-        for start in nodes:
-            start = int(start)
+        for start in nodes.tolist():
             path = [start]
             cursor = start
             seen = {start}
             for _ in range(g.h * g.w):
-                nxt = int(downstream[cursor])
-                if nxt < 0:
-                    break
-                if water[nxt] or excluded[nxt]:
+                nxt = downstream[cursor]
+                if nxt < 0 or stops[nxt]:
                     break
                 path.append(nxt)
                 if not river[nxt]:
@@ -1854,7 +1859,7 @@ class Hydrology:
         owned = own_paths(reaches)
         land_flat = self.land.reshape(-1)
         from .channel_wander import valley_width_field
-        from .river_course import meander_sinuosity_target
+        from .river_course import _clip, meander_sinuosity_target
         valley_w_cells = valley_width_field(
             self.elev, self.land, float(g.dlat_km), wraps_x=True, wraps_y=False
         ).reshape(-1)
@@ -1874,16 +1879,16 @@ class Hydrology:
             own = owned[int(reach["id"])]
             own = own[land_flat[own]]
             flow = own if own.size else sample
-            mean_q = float(np.nanmax(q_mean[flow]))
-            minimum_q = float(np.nanmin(q_min[flow]))
-            peak_q = float(np.nanmax(q_peak[flow]))
+            mean_q = float(np.fmax.reduce(q_mean[flow]))
+            minimum_q = float(np.fmin.reduce(q_min[flow]))
+            peak_q = float(np.fmax.reduce(q_peak[flow]))
             slope = _reach_median(np.maximum(slope_field[sample], 0.0))
             variability = peak_q / max(mean_q, 1e-6)
             permanence = minimum_q / max(mean_q, 1e-6)
             valley_cells = _reach_median(valley_w_cells[sample])
             valley_km = valley_cells * float(g.dlat_km)
             ice = _reach_median(glacial[sample] / max_glacial)
-            base_conf = float(np.clip(
+            base_conf = float(_clip(
                 0.18 + 18.0 * slope + 0.28 * ice, 0.0, 1.0))
             if slope > 0.010 or base_conf > 0.78:
                 # Steep or glacially confined valleys stay strictly neutral.
@@ -1891,14 +1896,14 @@ class Hydrology:
             else:
                 # Narrow valleys confine low-gradient reaches; wide flat
                 # valleys open up room for floodplains and sweeping meanders.
-                valley_conf = float(np.clip(1.0 - (valley_cells - 1.5) / 5.5, 0.0, 1.0))
-                confinement = float(np.clip(0.55 * base_conf + 0.45 * valley_conf, 0.0, 1.0))
-            sediment = float(np.clip(
+                valley_conf = float(_clip(1.0 - (valley_cells - 1.5) / 5.5, 0.0, 1.0))
+                confinement = float(_clip(0.55 * base_conf + 0.45 * valley_conf, 0.0, 1.0))
+            sediment = float(_clip(
                 float(cfg.sediment_supply_scale)
                 * (0.18 + 12.0 * slope
                    + 0.42 * ice),
                 0.0, 1.0))
-            cohesion = float(np.clip(
+            cohesion = float(_clip(
                 float(cfg.bank_cohesion_scale)
                 * (0.28 + 3.2 * _reach_median(vegetation[sample])
                    + 0.22 * (1.0 - _reach_median(permeability[sample]))),
@@ -1910,7 +1915,7 @@ class Hydrology:
             above = catchment[int(reach["id"])]
             mean_km3_yr = mean_q * 365.25 * 86400.0 / 1e9
             load_mt_yr = sediment_load_mt_yr(
-                mean_km3_yr, float(np.nanmax(tree_km2[flow])),
+                mean_km3_yr, float(np.fmax.reduce(tree_km2[flow])),
                 above["relief_m"] / 1000.0, above["temperature_c"],
                 float(cfg.sediment_supply_scale) * (1.0 + 9.0 * above["ice_share"]))
             concentration = load_mt_yr / max(mean_km3_yr, 1e-9)
@@ -1918,7 +1923,7 @@ class Hydrology:
             gradient = (max(float(routing[sample[0]] - routing[sample[-1]]), 0.0)
                         / (run_km * 1000.0) if run_km > 0.0 else slope)
             bankfull = max(peak_q, mean_q, 0.01)
-            depth_m = float(np.clip(0.42 * bankfull ** 0.30, 0.18, 45.0))
+            depth_m = float(_clip(0.42 * bankfull ** 0.30, 0.18, 45.0))
             bed = channel_bed(gradient, depth_m,
                               float(np.max(ground_top[flow])) - float(routing[sample[-1]]))
             grain = bed_grain_m(gradient, depth_m, bed)
@@ -1948,8 +1953,8 @@ class Hydrology:
             # Regional hydraulic-geometry relationships.  Exact cross-sections
             # are unresolved, but downstream reaches are now consistently wider
             # and deeper in physical units rather than only thicker ink.
-            width_m = float(np.clip(4.8 * bankfull ** 0.50, 1.2, 2600.0))
-            floodplain_km = float(np.clip(
+            width_m = float(_clip(4.8 * bankfull ** 0.50, 1.2, 2600.0))
+            floodplain_km = float(_clip(
                 width_m / 1000.0 * (8.0 + 34.0 * (1.0 - confinement))
                 * float(cfg.floodplain_development), 0.0, 95.0))
             step_km = np.asarray(self.channel_step_km, dtype=float).reshape(-1)

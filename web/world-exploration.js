@@ -178,6 +178,8 @@
     let initialized = false, regionRequest = 0;
     let regionReturn = null;
     let loadVersion = 0;
+    // The place card last asked for while its places were still being read.
+    let featureAsked = 0;
     let powerDrag = null;
     let powerSaving = false;
     let draggedPower = false;
@@ -1280,6 +1282,7 @@
 
     function closeLoreFeature() {
       const power = activePowerId();
+      featureAsked += 1;
       state.activeLoreFeatureId = null;
       elements.loreFeatureCard?.classList.add('hidden');
       if (power) renderLoreOverlay();
@@ -1295,9 +1298,21 @@
     }
 
     function openLoreFeature(featureId) {
+      if (!elements.loreFeatureCard) return;
+      const worldId = state.activeWorldId;
+      if (worldId && state.loreMapData?.worldId !== worldId) {
+        // The places are still being read, or were just changed: Back, a
+        // scene's link and a saved move can all ask first.
+        const asked = ++featureAsked;
+        worldPlaces(worldId).then(ready => {
+          if (ready && asked === featureAsked) openLoreFeature(featureId);
+        });
+        return;
+      }
+      featureAsked += 1;
       const feature = state.loreMapData?.features?.find(
         row => row.id === featureId);
-      if (!feature || !elements.loreFeatureCard) return;
+      if (!feature) return;
       state.activeLoreFeatureId = feature.id;
       doc.getElementById('lore-feature-kind').textContent =
         feature.kind || t('Mapped lore');
@@ -1702,7 +1717,30 @@
       if (selectedView) view.value = selectedView;
     }
 
-    async function loadWorldExploration(options = {}) {
+    /* The newest reading of the places; an older one gives way to it. */
+    let placesReading = null;
+
+    function loadWorldExploration(options = {}) {
+      const reading = readWorldExploration(options);
+      placesReading = reading;
+      const done = () => { if (placesReading === reading) placesReading = null; };
+      reading.then(done, done);
+      return reading;
+    }
+
+    /* Resolves when the open world's places are here, or cannot be read: a
+       reading that a newer one replaced waits for the newer. */
+    async function worldPlaces(worldId) {
+      let reading = null;
+      while (state.activeWorldId === worldId && state.loreMapData?.worldId !== worldId) {
+        if (reading && !placesReading) return false;
+        reading = placesReading || loadWorldExploration();
+        await reading;
+      }
+      return state.activeWorldId === worldId;
+    }
+
+    async function readWorldExploration(options = {}) {
       const { signal } = options;
       if (signal?.aborted || !state.activeWorldId) return;
       if (state.loreMapData?.worldId === state.activeWorldId

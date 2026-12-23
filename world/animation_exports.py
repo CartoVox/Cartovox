@@ -18,6 +18,7 @@ from typing import Any, Mapping
 import numpy as np
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
+from .glyph_fallback import draw_text, font_length
 from .freshness import digest, file_hash
 from .jobs import GenerationCancelled
 from .manifest import atomic_write_json, read_json
@@ -658,7 +659,7 @@ def caption(image, width, text, subtitle=None, aspect=2.0, *, subtitle_lines=1):
         font = ImageFont.load_default(size=size)
         small = ImageFont.load_default(size=size - 3)
     draw = ImageDraw.Draw(canvas)
-    draw.text((12, 14), text, fill="#f2f2e6", font=font)
+    draw_text(draw, (12, 14), text, font, "#f2f2e6")
     if subtitle:
         lines = [subtitle]
         if subtitle_lines > 1:
@@ -666,7 +667,7 @@ def caption(image, width, text, subtitle=None, aspect=2.0, *, subtitle_lines=1):
             line = ""
             for word in subtitle.split():
                 combined = f"{line} {word}" if line else word
-                if line and draw.textlength(combined, font=small) > width - 24:
+                if line and font_length(combined, small) > width - 24:
                     lines.append(line)
                     line = word
                 else:
@@ -676,9 +677,9 @@ def caption(image, width, text, subtitle=None, aspect=2.0, *, subtitle_lines=1):
         for i, line in enumerate(lines[:subtitle_lines]):
             if i == subtitle_lines - 1 and len(lines) > subtitle_lines:
                 line += "…"
-            while len(line) > 4 and draw.textlength(line, font=small) > width - 24:
+            while len(line) > 4 and font_length(line, small) > width - 24:
                 line = line[:-2].rstrip(" …") + "…"
-            draw.text((12, 14 + size + 10 + 18 * i), line, fill="#c9c2a8", font=small)
+            draw_text(draw, (12, 14 + size + 10 + 18 * i), line, small, "#c9c2a8")
     return canvas
 
 

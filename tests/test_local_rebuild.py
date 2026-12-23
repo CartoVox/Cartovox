@@ -858,18 +858,15 @@ def test_a_hollow_by_a_cut_outlet_rebuilds_locally_as_a_full_rebuild_does(worlds
     shutil.rmtree(full)
 
 
-def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
-    """The lakes the first outlet pass settled, settled again on the saved
-    ground before its outlets and the kept first climate, overflow as that
-    pass recorded them."""
+def _saved_ground(built: Path):
+    """The ground ``built`` was last rebuilt on, with the context it was read in."""
     from world.generation_policy import story_config
-    from world.hydrology import Hydrology
-    from world.local_rebuild import on_first_climate, saved_ground
+    from world.local_rebuild import saved_ground
     from world.manifest import read_json
     from world.override import _resolved_config_for_world, get_world_overrides
     from world.sphere import Grid
     from world.terrain_datum import generation_config
-    world = str(worlds.built)
+    world = str(built)
     cfg = generation_config(_resolved_config_for_world(world, 7, "balanced", {}),
                             saved_world=True)
     ctx = SimpleNamespace(out_dir=world, cfg=cfg, grid=Grid(cfg.width, cfg.height, cfg.radius_km),
@@ -877,7 +874,17 @@ def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
                           previous_summary=read_json(os.path.join(world, "world_summary.json"), {}))
     ctx.story_cfg = story_config(cfg)
     ctx.story_seed = int(ctx.story_cfg.seed)
-    ground = saved_ground(ctx, get_world_overrides(world))
+    return ctx, saved_ground(ctx, get_world_overrides(world))
+
+
+def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
+    """The lakes the first outlet pass settled, settled again on the saved
+    ground before its outlets and the kept first climate, overflow as that
+    pass recorded them."""
+    from world.hydrology import Hydrology
+    from world.local_rebuild import on_first_climate
+    ctx, ground = _saved_ground(worlds.built)
+    cfg = ctx.cfg
     hyd = ground.hyd
     assert hyd.first_climate["seasons"], "the full rebuild kept no first climate"
     repaired = (np.asarray(hyd.terrain_repair_before_m, dtype=np.float64)
@@ -911,6 +918,32 @@ def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
     final = outflows(ground.clim)
     assert any(abs(final.get(row["pit"], 0.0) - row["outflow_m3s"]) > 0.05 * row["outflow_m3s"]
                for row in lakes)
+
+
+def test_the_first_climate_carries_the_edits_own_rain(worlds):
+    """The first outlet pass and the mouths' rivers read the first climate. A
+    full rebuild solves it on the edited ground; the local rebuild lays the
+    window's change on the saved one, and keeps it for the next edit."""
+    saved, local, full = (_saved_ground(world)[1].hyd.first_climate
+                          for world in (worlds.built, worlds.local, worlds.full))
+    window = worlds.influence.masks["climate"]
+    land = window & _fields(worlds.built, "land")["land"].astype(bool)
+    ridge = worlds.influence.masks["height"] & land
+
+    def off(first, name, where):
+        return float(np.abs(np.asarray(first[name], dtype=float)
+                            - np.asarray(full[name], dtype=float))[where].mean())
+
+    assert off(local, "precip_annual", land) < 0.6 * off(saved, "precip_annual", land)
+    assert off(local, "temp_annual", ridge) < 0.2 * off(saved, "temp_annual", ridge)
+    for name in ("precip_annual", "temp_annual"):
+        assert saved[name][~window].tobytes() == local[name][~window].tobytes(), name
+    for name, season in saved["seasons"].items():
+        assert set(local["seasons"][name]) == set(season)
+        for key, values in season.items():
+            there = local["seasons"][name][key]
+            assert there.dtype == values.dtype
+            assert values[~window].tobytes() == there[~window].tobytes(), (name, key)
 
 
 def _ice_edit(world: Path, near_fjords: bool, ring=None):
@@ -1812,7 +1845,7 @@ def test_a_second_edit_elsewhere_leaves_the_first_edits_area_as_it_saved_it(worl
 
 def test_live_local_rebuild_prices_goods_once_before_validation(worlds, monkeypatch):
     """Studio must validate a real market reading before it can release the map."""
-    from world import override, publication_work, scientific_validation
+    from world import override, publication_readers, publication_work, scientific_validation
 
     target = worlds.root / "live-local"
     reckon = override._reckon_goods
@@ -1831,6 +1864,8 @@ def test_live_local_rebuild_prices_goods_once_before_validation(worlds, monkeypa
         return reckon(*args, **kwargs)
 
     monkeypatch.setattr(override, "_reckon_goods", recorded)
+    # In this process, as where no reader can be had.
+    monkeypatch.setattr(publication_readers, "start", lambda _cells: None)
     stats = {}
     with publication_work.map_first(str(target)):
         _rebuild(worlds.built, target, worlds.edits, True, stats=stats, preview=frames.append)
@@ -1839,6 +1874,141 @@ def test_live_local_rebuild_prices_goods_once_before_validation(worlds, monkeypa
     assert checks == [str(target)]
     assert calls == [str(target)]
     assert stats["rebuilt"] == "local"
+
+
+def _three_readers(monkeypatch, opened=None):
+    """The three lanes, however few cores or little memory there is here."""
+    from world import publication_readers
+    from world.render_cache import app_revision
+
+    def start(_cells):
+        readers = publication_readers.Readers(3, app_revision())
+        publication_readers._scope.get().append(readers)
+        if opened is not None:
+            opened.append(readers)
+        return readers
+    monkeypatch.setattr(publication_readers, "start", start)
+
+
+#: What tells one build of a world from another of the same world.
+OF_THE_BUILD = {"build_timings", "local_rebuild", "moisture_provenance"}
+
+
+def test_readers_beside_a_live_rebuild_save_the_world_it_saves_alone(worlds, monkeypatch):
+    """The products of the ground, the air, the markets, the checks and the
+    library worked out in other processes are the ones worked out here."""
+    from world import override, publication_readers, publication_work, scientific_validation
+    alone, beside = worlds.root / "live-alone", worlds.root / "live-beside"
+    with monkeypatch.context() as patch:
+        patch.setattr(publication_readers, "start", lambda _cells: None)
+        with publication_work.map_first(str(alone)):
+            _rebuild(worlds.built, alone, worlds.edits, True)
+        assert publication_work.wait(str(alone))
+    with monkeypatch.context() as patch:
+        _three_readers(patch)
+
+        def here(*_args, **_kwargs):
+            raise AssertionError("worked out in the build's own process")
+        patch.setattr(override, "_reckon_goods", here)
+        # The early answer about the ground stands: no second whole reading.
+        patch.setattr(scientific_validation, "publication_checks", here)
+        with publication_work.map_first(str(beside)):
+            _rebuild(worlds.built, beside, worlds.edits, True)
+        assert publication_work.wait(str(beside))
+    with np.load(alone / "world_data.npz") as one, np.load(beside / "world_data.npz") as other:
+        assert one.files == other.files
+        for name in one.files:
+            assert one[name].dtype == other[name].dtype, name
+            assert one[name].tobytes() == other[name].tobytes(), name
+    for name in ("world_lore.json", "physiography.json", "aquifers.json", "domestication.json",
+                 "biogeographic_realms.json", "world_features.geojson", "provinces.json"):
+        assert json.loads((alone / name).read_text()) == json.loads((beside / name).read_text()), name
+    one, other = (json.loads((world / "world_summary.json").read_text()) for world in (alone, beside))
+    assert one.keys() == other.keys()
+    # The seconds each solve took are in the last two.
+    assert {key for key in one if one[key] != other[key]} <= OF_THE_BUILD
+    pages = [{path.relative_to(world): path.read_bytes() for path in (world / "codex").rglob("*.md")}
+             for world in (alone, beside)]
+    assert pages[0] and pages[0] == pages[1]
+
+
+def test_the_grounds_early_checks_read_nothing_the_story_writes_later(worlds, monkeypatch):
+    """They run while the last build's summary and lore are still on disk: an
+    edit that moved a town failed the new roads against the old towns."""
+    from world import scientific_validation as checks
+    from world.markets import world_goods
+    world = worlds.root / "early-ground"
+    shutil.copytree(worlds.local, world)
+    with world_goods(str(world)):
+        whole = checks.publication_checks(world)
+        kept = {name: (world / name).read_bytes() for name in ("world_summary.json", "world_lore.json")}
+        summary = json.loads(kept["world_summary.json"])
+        for row in summary["towns"]:
+            row["row"] = 0
+        (world / "world_summary.json").write_text(json.dumps(summary))
+        (world / "world_lore.json").unlink()
+        early = checks.publication_ground_checks(world)
+        for name, text in kept.items():
+            (world / name).write_bytes(text)
+        with monkeypatch.context() as patch:
+            patch.setattr(checks, "publication_checks", lambda _root: pytest.fail("read again"))
+            assert checks.publication_story_checks(world, early) == whole
+        assert whole["passed"]
+        # A changed file of the ground, or a half that found an error, sends
+        # the finished world back through all of them.
+        calls = []
+        monkeypatch.setattr(checks, "publication_checks", lambda root: calls.append(root) or whole)
+        os.utime(world / "hydrology_graph.json", (1, 1))
+        assert checks.publication_story_checks(world, early) is whole
+        early = checks.publication_ground_checks(world)
+        early["ground"]["checks"].append(checks.InvariantResult("test.row", "error", "wrong", {}))
+        assert checks.publication_story_checks(world, early) is whole
+        assert calls == [world, world]
+
+
+@pytest.mark.parametrize("fails_at", ["checks", "map"])
+def test_a_failed_live_rebuild_ends_its_readers_and_checkpoint_before_the_folder_is_put_back(
+        worlds, monkeypatch, fails_at):
+    import threading
+    import time as clock
+    from world import publication, publication_work, stage_checkpoint
+    target = worlds.root / f"live-failed-{fails_at}"
+    opened, order = [], []
+    _three_readers(monkeypatch, opened)
+    save_both, abandon = stage_checkpoint.save_both, publication.abandon
+
+    def slow(*args, **kwargs):
+        # Still writing when the build fails.
+        clock.sleep(0.5)
+        try:
+            return save_both(*args, **kwargs)
+        finally:
+            order.append("checkpoint written")
+
+    def abandoned(*args, **kwargs):
+        order.append("folder put back")
+        assert not opened[0]._lanes
+        assert not [thread.name for thread in threading.enumerate()
+                    if thread.name.startswith(("local-checkpoint", "checkpoint-save", "cartovox-archive",
+                                               "local-rebuild-beside"))]
+        return abandon(*args, **kwargs)
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("stopped here")
+    monkeypatch.setattr(stage_checkpoint, "save_both", slow)
+    monkeypatch.setattr(publication, "abandon", abandoned)
+    if fails_at == "checks":
+        monkeypatch.setattr(publication_work.LocalChecks, "begin", classmethod(lambda cls, *_args: fail))
+    else:
+        monkeypatch.setattr(publication_work, "open_map", fail)
+    with pytest.raises(RuntimeError, match="stopped here"):
+        with publication_work.map_first(str(target)):
+            _rebuild(worlds.built, target, worlds.edits, True)
+    assert order == ["checkpoint written", "folder put back"]
+    assert not list(target.glob(".tmp-*"))
+    for name in ("world_data.npz", "world_summary.json", "world_lore.json", "hydrology_graph.json",
+                 "world_features.geojson"):
+        assert (target / name).read_bytes() == (worlds.built / name).read_bytes(), name
 
 
 def test_stroke_updates_match_whole_field_solvers_on_both_sides_of_the_brush(
@@ -1888,6 +2058,42 @@ def test_stroke_updates_match_whole_field_solvers_on_both_sides_of_the_brush(
     monkeypatch.setattr(local_rebuild, "saved_ground", without_readings)
     reference, _, _ = _rebuild(worlds.built, tmp_path / "reference", edits, True)
     with np.load(updated / "world_data.npz") as a, np.load(reference / "world_data.npz") as b:
+        assert set(a.files) == set(b.files)
+        for key in a.files:
+            np.testing.assert_array_equal(a[key], b[key], err_msg=key)
+
+
+def test_sources_drawn_ahead_give_the_world_a_whole_solve_gives(worlds, monkeypatch, tmp_path):
+    """The saved world's runoff sources, drawn while the build waits for the
+    edit's air (world/local_sources.py), and the last solve without them."""
+    from concurrent.futures import Future
+    from world import local_rebuild
+    from world.local_sources import SavedSources
+    laid = []
+    original, beside = SavedSources.laid_on, local_rebuild._beside
+
+    def lay(self, water):
+        answer = original(self, water)
+        laid.append(answer is not None)
+        return answer
+
+    def unhurried(call, *args, **kwargs):
+        # However fast this small world's air is solved, the build finds it
+        # still under way once, as on a world of the usual size.
+        job = beside(call, *args, **kwargs)
+        waiting = Future()
+        waiting.result = job.result
+        return waiting
+
+    monkeypatch.setattr(SavedSources, "laid_on", lay)
+    monkeypatch.setattr(local_rebuild, "_beside", unhurried)
+    ahead, log, _ = _rebuild(worlds.built, tmp_path / "ahead", worlds.edits, True)
+    assert "not possible" not in log and laid and all(laid), (laid, log[-2000:])
+    monkeypatch.setattr(SavedSources, "refuses", staticmethod(lambda water: True))
+    laid.clear()
+    alone, _, _ = _rebuild(worlds.built, tmp_path / "alone", worlds.edits, True)
+    assert not laid
+    with np.load(ahead / "world_data.npz") as a, np.load(alone / "world_data.npz") as b:
         assert set(a.files) == set(b.files)
         for key in a.files:
             np.testing.assert_array_equal(a[key], b[key], err_msg=key)

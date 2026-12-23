@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 import hashlib
 from pathlib import Path
@@ -1492,6 +1492,140 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
 
 
 def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
+    return _story_checks(world_dir, _ground_checks(world_dir))
+
+
+@contextmanager
+def _publication_reads():
+    from .manifest import shared_reads
+    token = _PUBLISHING_CHECKS.set(True)
+    try:
+        with shared_reads(SHARED_CHECK_DOCUMENTS, frozen=True):
+            yield
+    finally:
+        _PUBLISHING_CHECKS.reset(token)
+
+
+#: What the ground half does not read: files a build writes, or writes
+#: again, after its ground is saved.
+STORY_FILES = frozenset({
+    "world_summary.json", "world_lore.json", "world_lore.generated.json", "overrides.json",
+    "settlement-goods.json", "market-local-goods.json", "deposits.json", "provinces.json",
+    "provinces.npz", "divisions.json", "divisions.npz", "archive-field-checks.json",
+    "world.json", "publication_state.json", ".cartovox-edit-session.json", "name_choices.json",
+    "name_registry.json", "name_sites.json", "world_names.generated.json",
+    "world_naming_baseline.json"})
+
+
+def _ground_stamps(root: Path) -> dict[str, tuple]:
+    from .freshness import stat_stamp
+    return {path.name: stat_stamp(path) for path in root.iterdir()
+            if path.suffix in (".json", ".npz", ".geojson") and path.name not in STORY_FILES
+            # Another writer's file before it has its name; under that name
+            # it is stamped, and changes the stamp there.
+            and not path.name.startswith(".tmp-")}
+
+
+def publication_ground_checks(world_dir: Path | str) -> dict[str, Any]:
+    """The half of :func:`publication_checks` that reads the saved ground.
+
+    A local rebuild asks for it as soon as the archive and the documents
+    beside it are written, in another process, while it prices the markets.
+    The files' stamps go with the answer: :func:`publication_story_checks`
+    takes it only while they are the files on disk.
+    """
+    root = Path(world_dir)
+    before = _ground_stamps(root)
+    with _publication_reads():
+        ground = _ground_checks(root)
+    return {"ground": ground, "files": before if before == _ground_stamps(root) else None}
+
+
+def publication_story_checks(world_dir: Path | str, early: Mapping[str, Any] | None,
+                             rows: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """:func:`publication_checks`, finishing a ground half read earlier.
+
+    ``rows`` holds calls for story checks another process is making, by the
+    names :data:`STORY_CHECKS` gives them. Anything about the ground's files
+    that changed since sends the whole world back through both halves.
+    """
+    root = Path(world_dir)
+    if not early or early["files"] is None or early["files"] != _ground_stamps(root):
+        return publication_checks(root)
+    with _publication_reads():
+        report = _story_checks(root, early["ground"], rows)
+    # An error is the finished world's to answer for, read whole.
+    return report if report.get("integrity_passed", report["passed"]) else publication_checks(root)
+
+
+def _check_coupling(root: Path) -> InvariantResult:
+    from .climate_coupling import saved_check as saved_climate_coupling_check
+    with np.load(root / "world_data.npz", allow_pickle=False) as archive_file:
+        return saved_climate_coupling_check(root, _ArchiveReads(archive_file))
+
+
+def _check_routes(root: Path) -> InvariantResult:
+    from .transport_integrity import saved_route_ground_check
+    with np.load(root / "world_data.npz", allow_pickle=False) as archive_file:
+        return saved_route_ground_check(root, _ArchiveReads(archive_file))
+
+
+def _check_metrics(root: Path) -> InvariantResult:
+    from .hydrology_metrics import hydrology_metrics
+    try:
+        measured = hydrology_metrics(root)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+        return InvariantResult(
+            "hydrology.metrics", "warning",
+            f"Hydrology metrics could not be measured: {error}", {})
+    diagnosis = measured["diagnosis"]
+    return InvariantResult(
+        "hydrology.metrics", "warning" if diagnosis else "pass",
+        (f"{len(diagnosis)} hydrology metric(s) sit outside their "
+         "broad Earth-like band; see the named pipeline stages"
+         if diagnosis else
+         "Every measured hydrology metric sits inside its broad band"),
+        {"metrics": measured["metrics"],
+         "reference_ranges": measured["reference_ranges"],
+         "diagnosis": diagnosis, "scope": measured["scope"]})
+
+
+def _check_lore(root: Path) -> InvariantResult:
+    from .lore_evidence import check_saved_lore
+    return check_saved_lore(root)
+
+
+def _check_economy(root: Path) -> InvariantResult:
+    from .economic_validation import check_saved_economy
+    return check_saved_economy(root)
+
+
+def _check_military(root: Path) -> InvariantResult:
+    from .military_validation import check_saved_military
+    return check_saved_military(root)
+
+
+#: The checks that read the finished summary. The first three (the climate's
+#: own evidence in it, where the roads' towns stand, the rivers' measures)
+#: are listed among the ground's; the story's follow in the report's order.
+STORY_CHECKS = {"coupling": _check_coupling, "routes": _check_routes, "metrics": _check_metrics,
+                "lore": _check_lore, "economy": _check_economy, "military": _check_military}
+#: Those of them that read the lore too, and are not asked of a world without.
+LORE_CHECKS = ("lore", "economy", "military")
+
+
+def publication_story_check(world_dir: Path | str, name: str, references=None) -> InvariantResult:
+    """One of :data:`STORY_CHECKS`, in a process of its own. ``references``
+    are the population answers this publication worked out: as in its own
+    process, one stands only for the ground its fingerprint is of."""
+    from .population import publication_references
+    with _publication_reads(), publication_references(references):
+        return STORY_CHECKS[name](Path(world_dir))
+
+
+def _ground_checks(world_dir: Path | str) -> dict[str, Any]:
+    """The checks of the archive and the documents written with it, and
+    where among them the ones that need the finished summary belong."""
     from .manifest import load_json
 
     root = Path(world_dir)
@@ -1503,7 +1637,7 @@ def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
     # Do not feed rejected shapes, dtypes, or unreadable members into dependent
     # diagnostics. Their failures would obscure the actionable archive error.
     if not report["passed"]:
-        return report
+        return {"report": report, "checks": None}
     checks: list[InvariantResult] = []
     invalid_companions = set()
     from .datum_migration_validation import saved_check as saved_datum_migration_check
@@ -1561,8 +1695,9 @@ def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
         checks.append(saved_ground_slope_check(root, archive))
         from .conditioning_validation import saved_check as saved_conditioning_check
         checks.append(saved_conditioning_check(root, archive))
-        from .climate_coupling import saved_check as saved_climate_coupling_check
-        checks.append(saved_climate_coupling_check(root, archive))
+        # A name stands for a check that reads the finished summary, here in
+        # the report's order; :func:`_story_checks` fills its row in.
+        checks.append("coupling")
         from .drainage_validation import saved_checks as saved_drainage_checks
         checks.extend(saved_drainage_checks(root, archive))
         from .channel_validation import channel_height_check
@@ -1572,8 +1707,7 @@ def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
                 archive["elevation"], archive["land"],
                 archive["lake"] if "lake" in names else None,
                 graph.get("river_reaches") or [])))
-        from .transport_integrity import saved_route_ground_check
-        checks.append(saved_route_ground_check(root, archive))
+        checks.append("routes")
         shape = tuple(archive["elevation"].shape) if "elevation" in names else None
         width = shape[1] if shape else None
     provenance_path = root / "moisture_provenance.json"
@@ -1586,24 +1720,7 @@ def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
         checks.append(InvariantResult(
             "hydrology.basin_outlets", "warning",
             "No hydrology graph was saved", {"basin_count": 0}))
-    from .hydrology_metrics import hydrology_metrics
-    try:
-        measured = hydrology_metrics(root)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
-        checks.append(InvariantResult(
-            "hydrology.metrics", "warning",
-            f"Hydrology metrics could not be measured: {error}", {}))
-    else:
-        diagnosis = measured["diagnosis"]
-        checks.append(InvariantResult(
-            "hydrology.metrics", "warning" if diagnosis else "pass",
-            (f"{len(diagnosis)} hydrology metric(s) sit outside their "
-             "broad Earth-like band; see the named pipeline stages"
-             if diagnosis else
-             "Every measured hydrology metric sits inside its broad band"),
-            {"metrics": measured["metrics"],
-             "reference_ranges": measured["reference_ranges"],
-             "diagnosis": diagnosis, "scope": measured["scope"]}))
+    checks.append("metrics")
     source_path = root / "atlas_source.json"
     transport_path = root / "transport_source.json"
     if transport_path.is_file():
@@ -1615,13 +1732,25 @@ def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
             "routes.connectivity", "warning",
             "No atlas source was saved, so the settlement graph is unknown",
             {"node_count": 0, "edge_count": 0}))
+    return {"report": report, "checks": checks}
+
+
+def _story_checks(world_dir: Path | str, ground: Mapping[str, Any],
+                  rows: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """The checks of the summary, the lore, the markets and the armies,
+    added to the ground's: the whole report."""
+    root = Path(world_dir)
+    report = ground["report"]
+    if ground["checks"] is None:
+        return report
+    asked = [name for name in ground["checks"] if isinstance(name, str)]
     if (root / "world_lore.json").is_file():
-        from .lore_evidence import check_saved_lore
-        checks.append(check_saved_lore(root))
-        from .economic_validation import check_saved_economy
-        checks.append(check_saved_economy(root))
-        from .military_validation import check_saved_military
-        checks.append(check_saved_military(root))
+        asked.extend(LORE_CHECKS)
+    here = {name: STORY_CHECKS[name](root) for name in asked if name not in (rows or {})}
+    found = {name: here[name] if name in here else rows[name]() for name in asked}
+    checks: list[InvariantResult] = [found.pop(row) if isinstance(row, str) else row
+                                     for row in ground["checks"]]
+    checks.extend(found.values())
     payload = report["checks"] + [result.to_dict() for result in checks]
     errors = [row for row in payload if row["status"] == "error"]
     physical = [row for row in errors

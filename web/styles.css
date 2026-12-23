@@ -3900,13 +3900,12 @@ g.plate-mark * { vector-effect: none; }
   display: flex; align-items: center; justify-content: space-between;
   pointer-events: none;
 }
-/* The Sculptor's messages: over the map's top edge, wrapped rather than
-   clipped, so a refusal can be read on any screen width. The World task
-   rail (z 19) lies over that edge at every width and hid the middle of
-   each message ("Added pending stamp at …" read as "d … °, 70.04°"), so
-   the message stands over the rail for its few seconds; it has its close. */
+/* The Sculptor's messages: at the top of the map under the World task rail,
+   wrapped rather than clipped, so a refusal can be read on any screen width
+   and the rail's buttons stay free. It stands over a drawer for its few
+   seconds; it has its close. */
 .map-editor-feedback {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  position: absolute; top: var(--world-drawer-top, 12px); left: 50%; transform: translateX(-50%);
   z-index: 20; box-sizing: border-box;
   display: flex; align-items: flex-start; gap: 10px;
   width: max-content; max-width: min(60ch, calc(100% - 24px));
@@ -4186,7 +4185,7 @@ g.plate-mark * { vector-effect: none; }
 .lore-feature-card { top: 14px; right: 14px; width: min(340px, calc(100% - 28px)); }
 /* Writing about a place from the map (web/place-canon.js): taller and wider
    than the card it opens from, and it scrolls. */
-.place-canon-drawer { top: 14px; right: 14px; bottom: 14px; width: min(460px, calc(100% - 28px)); z-index: 17;
+.place-canon-drawer { top: var(--world-drawer-top, 14px); right: 14px; bottom: 14px; width: min(460px, calc(100% - 28px)); z-index: 17;
   display: flex; flex-direction: column; overflow: hidden; }
 .place-canon-drawer.hidden { display: none; }
 .place-canon-body { overflow-y: auto; padding: var(--space-1) 14px 14px; display: grid; gap: var(--space-2); }
@@ -7416,7 +7415,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 #trade-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--text-sm); }
 #trade-key span::before { content: ""; display: inline-block; inline-size: .75em; block-size: .75em; border-radius: 50%; background: var(--trade-dot, currentColor); margin-inline-end: .35em; }
 #trade-overlay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
-#trade-bar { position: absolute; z-index: 6; inset-inline: 12%; top: 56px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: var(--bg-panel); padding: 6px; border: 1px solid var(--line); border-radius: var(--r); }
+#trade-bar { position: absolute; z-index: 6; inset-inline: 12%; top: var(--world-drawer-top, 56px); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: var(--bg-panel); padding: 6px; border: 1px solid var(--line); border-radius: var(--r); }
 #trade-bar input { flex: 1; min-width: 64px; }
 .trade-layer { pointer-events: none; }
 #trade-trend { inline-size: 100%; block-size: 40px; cursor: pointer; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel); }
@@ -13535,11 +13534,11 @@ body.flat-world-open .finder-map { display: none; }
   position: absolute;
   z-index: 4;
   right: var(--space-3);
-  top: 62px;
+  top: var(--world-drawer-top, 62px);
   width: min(300px, calc(100% - 2 * var(--space-3)));
   /* Clear of the dock and the zoom bar, which it ran under once Day & night
      and Sculpt were open. */
-  max-height: calc(100% - 62px - var(--world-readout-clearance, var(--world-bar-clearance, 112px)));
+  max-height: calc(100% - var(--world-drawer-top, 62px) - var(--world-readout-clearance, var(--world-bar-clearance, 112px)));
   overflow: auto;
   display: grid;
   gap: var(--space-2);
@@ -13562,7 +13561,7 @@ body.flat-world-open .finder-map { display: none; }
   position: absolute;
   z-index: 4;
   left: var(--space-3);
-  top: 62px;
+  top: var(--world-drawer-top, 62px);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .glyph_fallback import ScriptDraw
 from .manifest import atomic_write_json, read_json
 from .paths import data_root
 from .ui_text import Text
@@ -538,7 +539,7 @@ def diagram_pdf(series_id: Any, *, base: Optional[str] = None, worlds_dir: Optio
     scale = 2
     W, H = 1000 * scale, 600 * scale
     img = Image.new("RGB", (W, H), rgb(pal["bg"]))
-    draw = ImageDraw.Draw(img)
+    draw = ScriptDraw(ImageDraw.Draw(img))
     font_title = ImageFont.load_default()
 
     # Background grid/rings

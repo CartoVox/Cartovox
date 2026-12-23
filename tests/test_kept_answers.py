@@ -497,3 +497,22 @@ def test_the_catalogue_waits_for_the_library(tmp_path, monkeypatch):
     monkeypatch.setattr(kept_answers, "_idle_open", lambda *a, **k: False)
     kept_answers.keep_catalogue_when_quiet(str(world)).join(10)
     assert made == ["maps"]
+
+
+def test_a_note_placed_on_the_map_is_a_change(tmp_path):
+    """An imported note's pins are saved in its batch's hidden ``.import``
+    folder. Hidden folders were taken for caches, so the map kept its answer
+    from before the pin and "Show note on world map" had nothing to open."""
+    world = _world(tmp_path)
+    batch = world / "codex" / "Imported lore" / "lore-1" / ".import"
+    batch.mkdir(parents=True)
+    build, calls = _counting({"features": []})
+    kept_answers.kept(str(world), "lore-map", build)
+    (batch / "locations.json").write_text('{"points": {"a": {"lat": 1, "lon": 2}}}')
+    kept_answers.kept(str(world), "lore-map", build)
+    assert len(calls) == 2
+    # A cache beside it is still no change.
+    (batch.parent / ".tile_cache").mkdir()
+    (batch.parent / ".tile_cache" / "x.png").write_bytes(b"tile")
+    kept_answers.kept(str(world), "lore-map", build)
+    assert len(calls) == 2
