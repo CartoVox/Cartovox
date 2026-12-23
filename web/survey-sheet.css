@@ -1899,11 +1899,9 @@ body.cmdk-open > .ui-tip { display: none; }
 /* The era the world was built from: a ring, so it reads as the present at
    any scrub position, not only while it is current. */
 #app .map-timeline-tick.is-present i { box-shadow: 0 0 0 2px var(--dock-surface), 0 0 0 3.5px var(--dock-accent-hi); }
-/* A name has the room to its neighbour, not a fixed 96px: three eras on a
-   wide strip cut "I. Before the hearths" short with half the strip empty.
-   Only a crowded strip (Deep Time's many frames) still shortens them. */
-#app .map-timeline-tick { max-width: max(48px, calc(100% / var(--tick-gaps, 1) - 8px)); }
-#app .map-timeline-tick span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-2xs); }
+/* A name is written whole; one with no room beside its neighbours is left
+   out (placeTickNames in map-extras.js) and read above the rail instead. */
+#app .map-timeline-tick span { white-space: nowrap; font-size: var(--text-2xs); }
 #app .map-timeline-tick.is-current span { color: var(--dock-ink); font-weight: 600; }
 #app .map-timeline-legend { display: flex; flex-wrap: wrap; gap: 6px; min-height: 18px; }
 #app .map-timeline-event { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--space-2) 2px 6px; border-radius: var(--r-pill); background: var(--dock-bg-panel); color: var(--dock-ink-2); font-size: var(--text-xs); }

@@ -236,6 +236,7 @@
     if (!(at > 0) || now - at > HOST_KEPT_MS) return null;
     return {
       worldId: row.worldId, key: row.key, at,
+      ...(Number.isInteger(row.seed) ? { seed: row.seed } : {}),
       step: KEPT_STEPS.includes(row.step) ? row.step : 'candidates',
       chosen: Number.isInteger(row.chosen) && row.chosen >= 0 ? row.chosen : null,
     };
@@ -249,6 +250,7 @@
     else {
       out[shape] = {
         worldId: String(row.worldId), key: String(row.key || ''), at: Number(row.at) || Date.now(),
+        ...(Number.isInteger(row.seed) ? { seed: row.seed } : {}),
         step: KEPT_STEPS.includes(row.step) ? row.step : 'candidates',
         chosen: Number.isInteger(row.chosen) ? row.chosen : null,
       };
@@ -534,7 +536,7 @@
     async function revive() {
       const kept = keptSheet(sheets, shape());
       if (!kept || host || busy) return;
-      host = { worldId: kept.worldId, key: kept.key, at: kept.at };
+      host = { worldId: kept.worldId, key: kept.key, at: kept.at, ...(kept.seed == null ? {} : { seed: kept.seed }) };
       busy = true;
       try {
         show('candidates');
@@ -728,6 +730,8 @@
       plan = body;
       if (el('region-describe-status')?.dataset.tone === 'error') status('region-describe-status', '');
       renderPlan();
+      // A Build step put back from the last visit was drawn before this.
+      if (chosen) renderBuildFacts();
     }
 
     /* The words of a disc's brief choose its settings (world/disc_worlds.py

@@ -445,10 +445,48 @@ def _clean_throne(raw: Mapping[str, Any], idx: int) -> Optional[Dict[str, Any]]:
     return throne
 
 
-def read(world_dir: str) -> Dict[str, Any]:
+def _only_changes(world_dir: str, members: Mapping[str, Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """What the studio says about each member beyond the member's own page.
+
+    A person with a character page keeps living there: a renamed page, a new
+    birth year or a changed parent must reach the tree. The studio sends the
+    whole tree on every save, so a field that only repeats the page is not
+    kept, or that save would hold the old name for good.
+    """
+    pages = {row["id"]: row for row in
+             read(world_dir, saved={"version": 1, "members": {}, "thrones": []})["members"]
+             if row["from_character"]}
+    out: Dict[str, Dict[str, Any]] = {}
+    for mid, row in members.items():
+        page = pages.get(mid)
+        if page is None or row.get("deleted"):
+            out[mid] = dict(row)
+            continue
+        kept = {}
+        for key, value in row.items():
+            own = page.get(key)
+            if key in ("parents", "spouses"):
+                same = set(value) == set((own or [])[:2 if key == "parents" else 6])
+            else:
+                same = (value or "") == (own or "") or (key == "sex" and value == "U" and not own)
+            if not same:
+                kept[key] = value
+        if kept:
+            out[mid] = kept
+    return out
+
+
+def _reign(member: Mapping[str, Any]) -> str:
+    """"r. 420–451"; a reign with no end written ends with the ruler's life."""
+    if not (member.get("reign_start") or member.get("reign_end")):
+        return ""
+    return f"r. {member.get('reign_start') or '?'}–{member.get('reign_end') or member.get('died') or 'present'}"
+
+
+def read(world_dir: str, saved: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Read merged dynasty data (characters/GEDCOM + dynasties.json + heraldry + succession)."""
     from .manuscript import characters as ms_chars
-    saved = _load_saved(world_dir)
+    saved = _load_saved(world_dir) if saved is None else saved
     chars = ms_chars.list_characters(world_dir)
     g = family.graph(chars)
     arms_map = _house_arms_map(world_dir)
@@ -611,6 +649,8 @@ def update(world_dir: str, payload: Mapping[str, Any]) -> Dict[str, Any]:
             if cleaned:
                 thrones.append(cleaned)
 
+    if "members" in payload:
+        members = _only_changes(world_dir, members)
     saved = {"version": 1, "members": members, "thrones": thrones}
     atomic_write_json(_path(world_dir), saved)
     return read(world_dir)
@@ -835,9 +875,7 @@ def poster_svg(world_dir: str, *, title: Optional[str] = None, throne_id: Option
             house_line = f"{house_line} (illegitimate)".strip()
         if house_line:
             svg_parts.append(f'<text x="{x + 12}" y="{y + 42}" class="sub" style="font-size:{_fitted(house_line, 11, w - 24)}px">{html.escape(house_line)}</text>')
-        reign = ""
-        if n.get("reign_start") or n.get("reign_end"):
-            reign = f"r. {n.get('reign_start') or '?'}–{n.get('reign_end') or 'present'}"
+        reign = _reign(n)
         life = " – ".join(v for v in (n.get("born"), n.get("died")) if v)
         meta = " · ".join(v for v in (reign, life) if v)
         if meta:
@@ -940,7 +978,7 @@ def poster_pdf(world_dir: str, *, title: Optional[str] = None, throne_id: Option
             house_line = f"{house_line} ({n['branch']})".strip()
         if house_line:
             ax.text(x + 10, y + 40, house_line, fontsize=_fitted(house_line, 7 * small, (w - 20) * unit_pt), color="#5f5344")
-        reign = f"r. {n.get('reign_start') or '?'}–{n.get('reign_end') or 'present'}" if (n.get("reign_start") or n.get("reign_end")) else ""
+        reign = _reign(n)
         life = " – ".join(v for v in (n.get("born"), n.get("died")) if v)
         meta = " · ".join(v for v in (reign, life) if v)
         if meta:

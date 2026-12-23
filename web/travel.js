@@ -795,12 +795,28 @@
       if (drawsWay() && draw.points().length > 1 && !draw.drawing()) solveDrawn();
     }
 
-    /* What of a journey lies on the side shown: over the Edge, its leg there. */
+    /* What of a journey lies on the side shown: over the Edge, its legs
+       there by land and by sea, out to the rim or in from it. */
     function shownRoute(result) {
       if (!regionCatalog()?.faces) return result.route;
-      const on = result.across_edge ? result.legs.find(leg => leg.face === mapFace())?.route
-        : (result.face || 'front') === mapFace() ? result.route : null;
-      return on || { coordinates: [] };
+      if (result.across_edge) return edgeRoute(result.route);
+      return (result.face || 'front') === mapFace() ? result.route : { coordinates: [] };
+    }
+
+    function edgeRoute(route) {
+      const back = mapFace() === 'back';
+      const here = point => Boolean(point) && (Number(point[1]) < 0) === back;
+      const all = route?.coordinates || [];
+      const parts = [];
+      let from = 0;
+      for (const stage of route?.stages || []) {
+        // A stage begins where the one before it ended.
+        const points = all.slice(from, stage.last + 1).filter(here);
+        if (points.length > 1) parts.push({ sea: Boolean(stage.sea), points });
+        from = stage.last;
+      }
+      return { coordinates: all.filter(here), parts,
+        start: here(all[0]) ? all[0] : null, end: here(all.at(-1)) ? all.at(-1) : null };
     }
 
     function syncScope() {
@@ -2021,11 +2037,10 @@
 
     function renderTravelRouteGeometry(route, colour = null) {
       const el = travelElements();
-      const segments = travelSvgGeometry(route?.coordinates);
-      const polylines = segments.map(points => {
+      const polylines = (route?.parts || [{ points: route?.coordinates }]).flatMap(part => travelSvgGeometry(part.points).map(points => {
         const value = points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
-        return `<polyline class="travel-route-shadow" points="${value}"></polyline><polyline class="travel-route-line" ${colour ? `style="--travel-route-colour:${escapeHtml(colour)}"` : ''} points="${value}"></polyline>`;
-      }).join('');
+        return `<polyline class="travel-route-shadow" points="${value}"></polyline><polyline class="travel-route-line${part.sea ? ' is-sea' : ''}" ${colour ? `style="--travel-route-colour:${escapeHtml(colour)}"` : ''} points="${value}"></polyline>`;
+      })).join('');
       const first = route.coordinates[0];
       const last = route.coordinates[route.coordinates.length - 1];
       const marker = (point, cls) => {
@@ -2035,7 +2050,8 @@
       // Where a drawn line crosses what the party cannot, broken.
       const assumed = (route === state.travelResult?.route ? state.travelResult.drawn?.crossings || [] : [])
         .flatMap(row => row.stretches || []).map(points => drawnLine('travel-route-assumed', points)).join('');
-      el.overlay.innerHTML = polylines + assumed + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
+      el.overlay.innerHTML = polylines + assumed + marker(route.parts ? route.start : first, 'travel-route-start')
+        + marker(route.parts ? route.end : last, 'travel-route-end');
       if (picking) el.overlay.insertAdjacentHTML?.('beforeend', pickLayer());
       /* A world is huge and a journey is not: bring the road into view. */
       if (!holdView && first) fitTravelRoute(route.coordinates, true);

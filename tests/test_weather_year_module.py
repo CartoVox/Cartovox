@@ -170,6 +170,28 @@ def test_opening_loads_the_year_fills_the_layers_and_preloads_every_frame():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_picture_has_the_worlds_own_proportions_and_a_discs_map_plays_its_year():
+    """A ringworld six times longer than it is wide was drawn two by one, and
+    a disc's panel showed the whole of the hidden globe."""
+    script = FAKE_DOM + """
+      nodes.set('weather-year-stage', { ...control('weather-year-stage'), style: {} });
+      SHEET
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: WINDOW });
+      domain.init();
+      fire('btn-weather-year', 'click');
+      return new Promise(resolve => setTimeout(() => {
+        const canvas = nodes.get('weather-year-canvas'), stage = nodes.get('weather-year-stage');
+        resolve([canvas.width, canvas.height, stage.style.aspectRatio, stage.hidden]);
+      }, 20));
+    """
+    assert _run(script.replace("SHEET", "index.sheet_km = [12000, 2000];").replace("WINDOW", "{}")) == [720, 120, "720 / 120", False]
+    assert _run(script.replace("SHEET", "").replace("WINDOW", "{}")) == [720, 360, "720 / 360", False]
+    disc = "{ AtlasContinentMaps: { instance: { disc: () => ({ rim_km: 1000 }) } } }"
+    assert _run(script.replace("SHEET", "").replace("WINDOW", disc))[3] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_scrubbing_and_playing_step_through_the_year_and_wrap():
     result = _run(FAKE_DOM + """
       const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,

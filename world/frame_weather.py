@@ -50,7 +50,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-VERSION = 1
+#: How these pictures are drawn (web/continent-weather.js DRAWN follows it).
+VERSION = 2
 #: The long side of a picture over the frame, in pixels.
 SHEET_PX = 1024
 #: Rows of the sheet drawn at a time.
@@ -157,6 +158,17 @@ class FrameMap:
     def km_per_px(self) -> float:
         h, _w = self.shape()
         return self.frame.cell_km * self.frame.h / float(h)
+
+
+def past_rim(fm: FrameMap, lat: np.ndarray) -> Optional[np.ndarray]:
+    """The pixels of a disc's map past its rim, where there is no sky to
+    draw; None on any other map."""
+    disc = fm.disc()
+    if disc is None:
+        return None
+    side = -1.0 if disc.get("face") == "back" else 1.0
+    arc = np.radians(90.0 - side * np.nan_to_num(lat))
+    return 2.0 * float(disc["globe_radius_km"]) * np.sin(arc / 2.0) > float(disc["rim_km"])
 
 
 def frame_map(world_dir: str, number: Any = None, region: Any = None,
@@ -379,6 +391,10 @@ def radar_png(world_dir: str, fm: FrameMap, layer: str, step: Any = 0,
     out = np.zeros((h, w, 4), dtype=np.uint8)
     out[..., :3] = np.clip(rgb + 0.5, 0, 255)
     out[..., 3] = np.where(np.isfinite(lat), 255, 0)
+    beyond = past_rim(fm, lat)
+    if beyond is not None:
+        from .disc_worlds import VOID_RGB
+        out[beyond, :3] = VOID_RGB.astype(np.uint8)
     wy.assert_year_current(year)
     return _keep(key, _png(out))
 
@@ -456,6 +472,9 @@ def clouds_webp(world_dir: str, fm: FrameMap, season: str, frame: Any = 0) -> by
         rows = slice(top, top + BAND_ROWS)
         out[rows] = sc.cloud_pixels(alpha[rows], brightness[rows], cast[rows])
     out[~finite] = 0
+    beyond = past_rim(fm, lat_all)
+    if beyond is not None:
+        out[beyond] = 0
     return _keep(key, _webp(out))
 
 
@@ -656,6 +675,9 @@ def night_png(world_dir: str, fm: FrameMap, season: str, hour: Any,
             if paired_light:
                 paired_light.shade_overlay(out[rows], at, np.nan_to_num(lon[rows]), sun, phase)
     out[~np.isfinite(lat)] = 0
+    beyond = past_rim(fm, lat)
+    if beyond is not None:
+        out[beyond] = 0
     return _keep(key, _png(out))
 
 

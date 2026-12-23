@@ -902,6 +902,7 @@
        them, and their stories on the back (world/star_chart.py handout). */
     async function handout(format) {
       if (!worldId) return;
+      await globalThis.AtlasHelpers?.warnUndrawableScripts?.(worldId, {}, request, doc);
       const lang = globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
       const params = new URLSearchParams({kind: 'handout', format, lang, style: 'print',
         stories: node('sky-cons-handout-stories')?.checked ? '1' : '0'});

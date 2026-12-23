@@ -8,7 +8,7 @@ from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 from world.freshness import stat_stamp
 from world.manifest import load_json
 from world.read_cache import ReadCache
-from world.travel_settings import FLYING, LAND_COSTS, MODES, NAVIGABLE_M, PROFILES, SEASONS
+from world.travel_settings import FLYING, LAND_COSTS, MODES, NAVIGABLE_M, PROFILES, season_choices
 from world.ui_text import Text
 
 
@@ -84,7 +84,7 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
         "places": places,
         "modes": [{"id": key, **value} for key, value in MODES.items()
                   if (key != "rail" or railed) and (key != "rim" or ringed)],
-        "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
+        "seasons": season_choices(world_dir),
         "profiles": [{"id": key, **value} for key, value in PROFILES.items()],
         "history_branches": choices(world_dir),
         "history": history.metadata if history else None,

@@ -1148,7 +1148,8 @@
       const left = make('span', 'map-split-label map-split-label-left');
       const rightWrap = make('div', 'map-split-label map-split-label-right');
       const rightCaption = make('span', null, { text: t('Compare with'), 'data-i18n': 'Compare with' });
-      split.pick = make('select', 'map-split-pick', { 'aria-label': t('Second map view') });
+      split.pick = make('select', 'map-split-pick', { 'aria-label': t('Second map view'),
+        'data-tip': 'This map is drawn beside the first one, or over it.' });
       rightWrap.append(rightCaption, split.pick);
       /* Split at a divider, or stacked over the whole map. */
       const modes = make('span', 'map-split-modes', { role: 'group', 'aria-label': t('How the second map is shown') });
@@ -1182,7 +1183,7 @@
       });
       multiplyLabel.append(multiply, make('span', null, { text: t('Multiply'), 'data-i18n': 'Multiply' }));
       split.stackControls.append(opacity, multiplyLabel);
-      const closeSplit = make('button', 'map-split-close', { type: 'button', 'aria-label': t('Close split view'), 'data-tip': 'Close the split view', 'data-panel-close': '', text: '×' });
+      const closeSplit = make('button', 'map-split-close', { type: 'button', 'aria-label': t('Close split view'), 'data-tip': 'Go back to one map.', 'data-panel-close': '', text: '×' });
       closeSplit.addEventListener('click', () => setSplit(false));
       rightWrap.append(modes, split.stackControls, closeSplit);
       split.labels.append(left, rightWrap);
@@ -1227,7 +1228,8 @@
       const current = appState().activeLayer || null;
       split.pick.replaceChildren();
       views.forEach(view => {
-        const option = make('option', null, { value: view.id, text: view.title ? t(view.title) : view.id });
+        const option = make('option', null, { value: view.id, text: view.title ? t(view.title) : view.id,
+          ...(view.description ? { title: t(view.description) } : {}) });
         split.pick.appendChild(option);
       });
       if (!split.view || !views.some(view => view.id === split.view)) {
@@ -1337,12 +1339,16 @@
       playing: false, timer: 0, loadedFor: null, nodes: {}, hasHistory: false,
     };
 
+    // Read each time the strip is opened: a history run again, or an era
+    // written since, was never shown until another world had been opened.
     async function loadTimeline() {
       const id = worldId();
-      if (!id || time.loadedFor === id) return;
+      if (!id) return;
       time.loadedFor = id;
       time.lanes = [];
+      const calendar = win.AtlasWorldCalendar;
       try {
+        await calendar?.load?.(id);
         const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/historical-map`);
         const data = await response.json();
         const eras = Array.isArray(data.eras) ? data.eras : [];
@@ -1350,7 +1356,7 @@
           time.lanes.push({
             id: 'chronicle', label: 'Chronicle', kind: 'events',
             steps: eras.map(era => ({
-              id: era.id, title: era.title || 'Era', caption: era.year_label || '',
+              id: era.id, ...eraWords(era, calendar),
               events: Array.isArray(era.events) ? era.events : [],
             })),
           });
@@ -1384,6 +1390,16 @@
           }
         }
       } catch (_error) { /* no saved deep-time history */ }
+    }
+
+    /* An era as the strip names it, its years in the world's calendar. Under
+       its dot a run's era ("Years 0–99: the rise of Arn") is its years alone:
+       the whole name of the chosen one stands above the rail. */
+    function eraWords(era, calendar) {
+      const title = era.title || 'Era';
+      const caption = calendar?.eraLabel?.(era.year_label || '') ?? (era.year_label || '');
+      return { title: calendar?.eraTitle?.(title) ?? title, caption,
+        tick: caption && /^Years -?\d+–-?\d+:/.test(title) ? caption : null };
     }
 
     /* A history's clock runs from the first assembly, but the reader is
@@ -1429,7 +1445,7 @@
 
       time.strip = make('div', 'map-timeline', { hidden: '', role: 'region', 'aria-label': t('Time strip') });
       const head = make('div', 'map-timeline-head');
-      const play = make('button', 'map-timeline-play', { type: 'button', 'aria-label': t('Play'), 'data-tip': 'Play through the eras' });
+      const play = make('button', 'map-timeline-play', { type: 'button', 'aria-label': t('Play'), 'data-tip': 'Show each point in time on the map in turn; press again to stop.' });
       const lanePick = make('select', 'map-timeline-lane', { 'aria-label': t('Timeline source') });
       const title = make('strong', 'map-timeline-title');
       const caption = make('span', 'map-timeline-caption');
@@ -1437,12 +1453,14 @@
       head.append(play, lanePick, title, caption, close);
       const rail = make('div', 'map-timeline-rail');
       const ticks = make('div', 'map-timeline-ticks');
-      const range = make('input', 'map-timeline-range', { type: 'range', min: '0', max: '0', step: '1', value: '0', 'aria-label': t('Scrub through time') });
+      const range = make('input', 'map-timeline-range', { type: 'range', min: '0', max: '0', step: '1', value: '0', 'aria-label': t('Scrub through time'),
+        'data-tip': 'Drag to choose the point in time the map shows.' });
       rail.append(ticks, range);
       const legend = make('div', 'map-timeline-legend');
       time.strip.append(head, rail, legend);
       host.appendChild(time.strip);
       time.nodes = { play, lanePick, title, caption, close, ticks, range, legend };
+      if (typeof win.ResizeObserver === 'function') new win.ResizeObserver(placeTickNames).observe(rail);
 
       play.addEventListener('click', () => setPlaying(!time.playing));
       close.addEventListener('click', () => setTimeline(false));
@@ -1500,18 +1518,35 @@
       n.range.max = String(Math.max(0, lane.steps.length - 1));
       if (time.index < 0 || time.index >= lane.steps.length) time.index = 0;
       n.range.value = String(time.index);
-      // Each name may take the room to its neighbour (survey-sheet.css).
-      n.ticks.style.setProperty('--tick-gaps', String(Math.max(1, lane.steps.length - 1)));
       lane.steps.forEach((step, index) => {
-        const tick = make('button', 'map-timeline-tick', { type: 'button', 'data-step': String(index), 'data-tip': `${step.title}${step.caption ? ' · ' + step.caption : ''}` });
+        const tick = make('button', 'map-timeline-tick', { type: 'button', 'data-step': String(index), 'data-tip': t('Show the map at this point in time: {name}', { name: `${step.title}${step.caption ? ' · ' + step.caption : ''}` }) });
         if (step.present) tick.classList.add('is-present');
         tick.style.left = `${lane.steps.length > 1 ? (index / (lane.steps.length - 1)) * 100 : 50}%`;
         const dot = make('i');
-        const label = make('span', null, { text: step.title });
+        const label = make('span', null, { text: step.tick || step.title });
         tick.append(dot, label);
         n.ticks.appendChild(tick);
       });
       renderStep();
+    }
+
+    /* The names under the dots are written whole or not at all: the chosen
+       era's first, then the two ends, then each that touches no other. */
+    function placeTickNames() {
+      const ticks = [...(time.nodes.ticks?.querySelectorAll('.map-timeline-tick') || [])];
+      const rail = time.nodes.ticks?.getBoundingClientRect?.();
+      if (!ticks.length || !rail?.width) return;
+      const taken = [];
+      const last = ticks.length - 1;
+      for (const index of new Set([time.index, 0, last, ...ticks.keys()])) {
+        const name = ticks[index]?.querySelector('span');
+        if (!name) continue;
+        const box = name.getBoundingClientRect();
+        const clear = box.left >= rail.left - 8 && box.right <= rail.right + 8
+          && taken.every(row => box.right + 8 <= row.left || box.left >= row.right + 8);
+        name.style.visibility = clear ? '' : 'hidden';
+        if (clear) taken.push(box);
+      }
     }
 
     function renderStep() {
@@ -1527,6 +1562,7 @@
         tick.classList.toggle('is-current', index === time.index);
         tick.classList.toggle('is-past', index < time.index);
       });
+      placeTickNames();
       if (lane.kind === 'frames') {
         time.overlay.setAttribute('hidden', '');
         time.frame.hidden = false;
@@ -1547,6 +1583,10 @@
 
     function drawEvents(lane, upto) {
       const svgNS = 'http://www.w3.org/2000/svg';
+      // The overlay is stretched from a 2:1 box over the map: on a ringworld's
+      // long belt a circle came out as a flat dash.
+      const plate = currentPlate();
+      const upright = plate?.width && plate?.height ? plate.width / plate.height / 2 : 1;
       time.overlay.replaceChildren();
       const shown = [];
       lane.steps.forEach((step, index) => {
@@ -1563,9 +1603,10 @@
             const pair = Array.isArray(coords[0]) ? coords[0] : coords;
             const point = lonLatToPlate(pair[0], pair[1]);
             if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
-            const ring = doc.createElementNS(svgNS, 'circle');
+            const radius = current ? 7 : 4;
+            const ring = doc.createElementNS(svgNS, 'ellipse');
             ring.setAttribute('cx', point.x.toFixed(2)); ring.setAttribute('cy', point.y.toFixed(2));
-            ring.setAttribute('r', current ? '7' : '4');
+            ring.setAttribute('rx', String(radius)); ring.setAttribute('ry', (radius * upright).toFixed(2));
             ring.setAttribute('class', `map-timeline-point${current ? ' is-current' : ''}`);
             ring.style.setProperty('--event-colour', colour);
             ring.style.opacity = String(opacity);
@@ -1734,8 +1775,10 @@
         'data-tip': 'Download the HD plate at its full drawn size.' });
       hd.nodes.redo = make('button', 'map-hd-again', { type: 'button', text: t('New rectangle'),
         'data-tip': 'Choose another rectangle.' });
-      hd.nodes.leave = make('button', 'map-hd-leave', { type: 'button', text: t('Leave detail preview') });
-      hd.nodes.prepare = make('button', 'map-hd-again map-hd-prepare', { type: 'button', text: t('Use Stretched & draw'), hidden: '' });
+      hd.nodes.leave = make('button', 'map-hd-leave', { type: 'button', text: t('Leave detail preview'),
+        'data-tip': 'Return to the whole map. The preview is dropped; the saved world stays unchanged.' });
+      hd.nodes.prepare = make('button', 'map-hd-again map-hd-prepare', { type: 'button', text: t('Use Stretched & draw'), hidden: '',
+        'data-tip': 'Switch the map to the Stretched projection at its original meridian, then draw the rectangle to refine.' });
       controls.append(hd.nodes.style, hd.nodes.scale, hd.nodes.save, hd.nodes.redo, hd.nodes.prepare, hd.nodes.leave);
       hd.nodes.note = make('p', 'map-hd-note', { text: '' });
       hd.card.append(head, controls, hd.nodes.note);

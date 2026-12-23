@@ -67,6 +67,10 @@ SUBSIDENCE_MM_YR = 0.5
 DENUDATION_MM_YR = 0.1
 #: A filled hollow this deep or deeper may hold a lake, m.
 LAKE_DEPTH_M = 3.0
+#: :func:`flood` lifts level ground a millimetre a cell so that it drains. A
+#: hollow no deeper than this is such a plain (the equal greys of a
+#: heightmap make many), never a lake, whoever shaped the ground.
+LEVEL_GROUND_M = 0.1
 #: The share of the runoff that goes through the ground and returns as
 #: baseflow, and how long the ground holds it, months.
 BASEFLOW_SHARE = 0.4
@@ -335,7 +339,12 @@ def settle_hollows(grid, elevation, land, *, preserve_ground=False) -> Hollows:
     flat_catchment = catchment.reshape(-1)
     hollow_cells = filled_cells = 0
     kept_count = filled_count = 0
-    for cells in hollow_parts(grid, depth > 1e-6):
+    shallowest = 1e-6
+    if preserve_ground:
+        shallowest = LEVEL_GROUND_M
+        level = (flat_depth > 1e-6) & (flat_depth <= LEVEL_GROUND_M)
+        ground[level] = flat_filled[level]
+    for cells in hollow_parts(grid, depth > shallowest):
         deepest = float(flat_depth[cells].max())
         hollow_cells += cells.size
         shape = float(flat_depth[cells].mean()) / max(deepest, 1e-9)

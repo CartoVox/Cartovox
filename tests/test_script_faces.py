@@ -162,3 +162,32 @@ def test_the_viewer_pieces_a_name_as_the_large_map_does():
     drawn = json.loads(run.stdout)
     for name, rows in lines.items():
         assert drawn[name] == [list(piece) for piece in shaped([tuple(row) for row in rows])]
+
+
+def test_a_missing_cjk_font_is_named_before_an_export(monkeypatch, tmp_path):
+    """Without a system face, Chinese, Japanese and Korean are named, and
+    the export check says that installing a font helps."""
+    monkeypatch.setattr(glyph_fallback, "host_script_faces", lambda: ())
+    assert glyph_fallback.undrawable_scripts(["Ash", "Москва", "กรุงเทพ"]) == ()
+    assert glyph_fallback.undrawable_scripts(["北京"]) == ("Chinese",)
+    assert glyph_fallback.undrawable_scripts(["とうきょう"]) == ("Japanese",)
+    assert glyph_fallback.undrawable_scripts(["東京"]) == ("Chinese",)
+    assert glyph_fallback.undrawable_scripts(["서울"]) == ("Korean",)
+    warning = glyph_fallback.script_font_warning(["北京", "서울"])
+    assert warning and "Chinese, Korean" in warning
+    assert "Installing a font for them helps." in warning
+    world = tmp_path / "named"
+    world.mkdir()
+    (world / "world_summary.json").write_text(
+        json.dumps({"names": {"cities": {"C1": "とうきょう"}}}), encoding="utf-8")
+    notice = glyph_fallback.world_script_font_notice(str(world))
+    assert notice["scripts"] == ["Japanese"]
+    assert "Japanese cannot be drawn on this computer." in notice["warning"]
+    assert "Installing a font for it helps." in notice["warning"]
+    plan = glyph_fallback.with_script_font_notice({"ready": True}, str(world))
+    assert plan["ready"] is True and plan["undrawable_scripts"] == ["Japanese"]
+    from studio_routes.world_exports import WORLD_EXPORT_ROUTES, get_script_fonts
+    assert any(route.pattern.endswith("/export/script-fonts") for route in WORLD_EXPORT_ROUTES)
+    body = get_script_fonts("named", str(world), {}, {}).body
+    assert body["scripts"] == ["Japanese"]
+    assert "Installing a font for it helps." in body["warning"]

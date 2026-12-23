@@ -368,3 +368,36 @@ def test_a_poster_grows_with_the_family_and_cuts_no_name(tmp_path, monkeypatch):
     # Twenty-seven cards stand side by side in the widest row, each over two inches wide.
     assert width / 72 > 27 * 2 and height / 72 >= 8.27
     assert dynasty._fitted("Ann", 14, 186) == 14 and dynasty._fitted(long, 14, 186, bold=True) < 8
+
+
+def test_a_saved_tree_still_follows_the_characters_own_pages(tmp_path):
+    """The studio sends every member on every save. A save that changed only a
+    regnal number used to freeze each name, year and parent it repeated: a
+    character renamed later kept the old name in the tree, for good."""
+    wdir = _make_world(tmp_path)
+    state = dynasty.read(wdir)
+    sent = {row["id"]: {key: row[key] for key in (
+        "name", "house", "cadet_house", "branch", "parents", "spouses", "sex", "born", "died",
+        "regnal_number", "reign_start", "reign_end")} for row in state["members"]}
+    sent["Aldric"].update({"regnal_number": "III", "reign_start": "420"})
+    sent["dyn-1"] = {"name": "Oswin", "parents": ["Aldric"], "born": "430"}
+    dynasty.update(wdir, {"revision": state["revision"], "members": sent})
+    page = Path(wdir) / "codex" / "characters" / "Corvin.md"
+    text = page.read_text(encoding="utf-8")
+    page.write_text(text.replace("name: Corvin", "name: Corvinus", 1).replace("425", "427", 1), encoding="utf-8")
+    after = {row["id"]: row for row in dynasty.read(wdir)["members"]}
+    assert after["Corvin"]["name"] == "Corvinus" and after["Corvin"]["born"] == "427"
+    assert set(after["Corvin"]["parents"]) == {"Aldric", "Seraphina"}
+    assert after["Aldric"]["regnal_number"] == "III" and after["dyn-1"]["parents"] == ["Aldric"]
+    # A deleted page takes its person off the tree.
+    page.unlink()
+    assert "Corvin" not in {row["id"] for row in dynasty.read(wdir)["members"]}
+    # A sketched member the author removes is gone too.
+    dynasty.update(wdir, {"members": {"dyn-1": None}})
+    assert "dyn-1" not in {row["id"] for row in dynasty.read(wdir)["members"]}
+
+
+def test_a_dead_ruler_does_not_reign_to_the_present():
+    assert dynasty._reign({"reign_start": "420", "died": "451"}) == "r. 420–451"
+    assert dynasty._reign({"reign_start": "420"}) == "r. 420–present"
+    assert dynasty._reign({"died": "451"}) == ""

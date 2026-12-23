@@ -1710,7 +1710,8 @@ def _host_realm_id(ref: Any) -> Optional[str]:
 
 
 def _home_peoples(world_dir: str) -> Optional[Tuple[Mapping[str, Any], Mapping[str, Any]]]:
-    """A built region world's home record and its settled peoples, or None."""
+    """A built region world's home record and its settled peoples (both
+    faces' on a two-sided disc), or None."""
     from . import region_peoples as rp
     from .manifest import load_manifest, read_json
     record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
@@ -1721,7 +1722,15 @@ def _home_peoples(world_dir: str) -> Optional[Tuple[Mapping[str, Any], Mapping[s
                                             str(record["level"])), None)
     except (KeyError, ValueError, OSError):
         return None
-    return (record, peoples) if isinstance(peoples, Mapping) else None
+    if not isinstance(peoples, Mapping):
+        return None
+    if record.get("back_region"):
+        # A two-sided disc is settled on both its faces.
+        back = read_json(rp.peoples_path(world_dir, str(record["back_region"]), str(record["level"])), None)
+        if isinstance(back, Mapping):
+            peoples = {**peoples, **{key: [*(peoples.get(key) or []), *(back.get(key) or [])]
+                                     for key in ("places", "divisions", "realms")}}
+    return record, peoples
 
 
 #: Region place classes as the campaign's living world ranks towns.
@@ -1784,10 +1793,40 @@ def present_host_realms(world_dir: str) -> Optional[set]:
     return {f"C{rid.split('_', 1)[1]}" for rid in map(_host_realm_id, refs) if rid}
 
 
+def globe_radius_km(world_dir: str) -> float:
+    """The radius of the globe a world is, or a region or a disc lies on."""
+    from .manifest import read_json
+    try:
+        radius = float((read_json(os.path.join(world_dir, "world_config.json"), {}) or {})["radius_km"])
+    except (KeyError, TypeError, ValueError, OSError):
+        return EARTH_RADIUS_KM
+    return radius if math.isfinite(radius) and radius > 0 else EARTH_RADIUS_KM
+
+
+def surface_km(world_dir: str):
+    """How far apart two points of a world are, in km (``km(lat0, lon0, lat1,
+    lon1)``): over its own globe, or straight across a flat world's sheet or
+    a disc's plane."""
+    from .disc_worlds import disc_of, plane_km
+    from .flat_closer import sheet_for
+    from .measurements import spherical_distance_km
+    sheet, disc = sheet_for(world_dir), disc_of(world_dir)
+    if sheet is not None:
+        return sheet.km
+    if disc is not None:
+        def across(lat0: float, lon0: float, lat1: float, lon1: float) -> float:
+            x, y = plane_km(disc, [lat0, lat1], [lon0, lon1])
+            return math.hypot(float(x[1] - x[0]), float(y[1] - y[0]))
+        return across
+    radius = globe_radius_km(world_dir)
+    return lambda lat0, lon0, lat1, lon1: spherical_distance_km((lat0, lon0), (lat1, lon1), radius)
+
+
 def window_test(world_dir: str, margin: float = 0.0):
     """A built region world's test of whether a point lies in its region's
-    window (``inside(lat, lon) -> bool``), or None for any other world.
-    ``margin`` is the share of each side left out along its edges."""
+    window (``inside(lat, lon) -> bool``), or on a disc inside its rim (on
+    either face); None for any other world. ``margin`` is the share of each
+    side of a window left out along its edges."""
     found = _home_peoples(world_dir)
     if found is None:
         return None
@@ -1797,10 +1836,32 @@ def window_test(world_dir: str, margin: float = 0.0):
         return None
     lat0, lon0 = float(centre[0]), float(centre[1])
     half_w, half_h = (float(size[side]) * (0.5 - margin) for side in ("width_km", "height_km"))
+    radius = globe_radius_km(world_dir)
+    disc = record.get("disc")
+    if isinstance(disc, Mapping):
+        from .disc_worlds import outside, plane_km
+
+        def within_rim(lat: Any, lon: Any) -> bool:
+            try:
+                return not bool(outside(*plane_km(disc, float(lat), float(lon)), disc))
+            except (TypeError, ValueError):
+                return False
+        return within_rim
+    from .flat_closer import sheet_for
+    sheet = sheet_for(world_dir)
+
+    def on_sheet(lat: Any, lon: Any) -> bool:
+        try:
+            east, north = sheet.offsets(lat0, lon0, float(lat), float(lon))
+        except (TypeError, ValueError):
+            return False
+        return bool(abs(east) <= half_w and abs(north) <= half_h)
+    if sheet is not None:
+        return on_sheet
 
     def inside(lat: Any, lon: Any) -> bool:
         try:
-            x, y = forward_laea(lat0, lon0, float(lat), float(lon))
+            x, y = forward_laea(lat0, lon0, float(lat), float(lon), radius)
         except (TypeError, ValueError):
             return False
         return bool(abs(float(x)) <= half_w and abs(float(y)) <= half_h)

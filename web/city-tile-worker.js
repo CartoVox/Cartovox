@@ -15,6 +15,7 @@
  *   sheet of `area` at `mpp`, kept off its furniture and its walls (placeLabels)
  * {action: 'pick', payload: {point, reach}}    → {id, district, cls, serial} or null
  * {action: 'legend', payload: {area, mpp, style}} → [legend key]
+ * {action: 'building-boxes', payload: {area}} → [[x0, y0, x1, y1], ...] building boxes in frame metres
  * {action: 'places', payload: {area, marker}}   → {places: [{n, id, kind, x, y, name, mx?, my?, leader?}], inset}: the numbered places,
  *   each figure (`marker` metres in radius) moved off the walls and streets
  * {action: 'place-candidates', payload: {}} → [{id, kind, at, name}]: every place the key may list
@@ -36,7 +37,7 @@
 import {placesWithInset,placeCandidates} from './cartovox-city-places.js';
 import {cityKey} from './cartovox-city-key.js';
 import {cityGazetteer} from './cartovox-city-gazetteer.js';
-import {loadDocView,renderTile,liveLabels,setNames,setLight,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
+import {loadDocView,renderTile,liveLabels,setNames,setLight,updateDistrict,renderPagePart,legendFor,buildingBoxes,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
 import {pick} from './cartovox-city-index.js';
 import {placeLabels,labelsIn} from './cartovox-city-labels.js';
 import {featureId} from './cartovox-city-doc.js';
@@ -143,6 +144,10 @@ self.onmessage=async event=>{
   }
   if(action==='legend'){
    self.postMessage({id,result:legendFor(view,payload.area,payload.mpp,payload.style)});
+   return;
+  }
+  if(action==='building-boxes'){
+   self.postMessage({id,result:buildingBoxes(view,payload.area)});
    return;
   }
   if(action==='render'){

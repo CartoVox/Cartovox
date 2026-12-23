@@ -55,3 +55,43 @@ def test_dynasty_studio_add_members_calculate_heir_and_export_svg(atlas_page):
     with page.expect_download(timeout=30_000) as dl_info:
         page.locator("#dynasty-export-svg").click()
     assert dl_info.value.suggested_filename.endswith(".svg")
+
+
+def test_a_save_keeps_a_second_parent_and_a_member_can_leave_the_tree(atlas_page):
+    """The form shows one parent; saving must not drop the other. A member added
+    by mistake can be taken off again."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    read = """async members => {
+      const url = `/api/worlds/${encodeURIComponent(state.activeWorldId)}/dynasty`;
+      const now = await (await fetch(url)).json();
+      if (!members) return now;
+      const done = await fetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({revision: now.revision, members})});
+      return done.json();
+    }"""
+    page.evaluate(read, {
+        "dyn-father": {"name": "Aldric", "born": "400"}, "dyn-mother": {"name": "Seraphina", "born": "402"},
+        "dyn-child": {"name": "Elara", "born": "422", "parents": ["dyn-father", "dyn-mother"]},
+        "dyn-stray": {"name": "Stray", "born": "430"}})
+    trigger = page.locator("#btn-open-dynasty")
+    group = trigger.locator("xpath=ancestor::details[1]")
+    if group.count() and group.get_attribute("open") is None:
+        group.locator(":scope > summary").click()
+    trigger.click()
+    member = page.locator("#dynasty-member-select")
+    expect(member.locator("option")).to_have_count(5)
+    member.select_option("dyn-stray")
+    page.locator("#dynasty-remove-member").click()
+    expect(page.locator("#dynasty-canvas")).not_to_contain_text("Stray")
+    member.select_option("dyn-child")
+    page.locator("#dynasty-member-died").fill("490")
+    page.locator("#dynasty-save").click()
+    expect(page.locator("#dynasty-status")).to_contain_text("saved", timeout=15_000)
+    rows = {row["id"]: row for row in page.evaluate(read, None)["members"]}
+    assert set(rows) == {"dyn-father", "dyn-mother", "dyn-child"}
+    assert set(rows["dyn-child"]["parents"]) == {"dyn-father", "dyn-mother"}
+    assert rows["dyn-child"]["died"] == "490"
+    inspector = page.locator(".dynasty-inspector")
+    assert inspector.evaluate("node => node.scrollWidth <= node.clientWidth")

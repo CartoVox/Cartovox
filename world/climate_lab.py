@@ -886,6 +886,9 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
     # sea the disc never shows.
     from .disc_worlds import disc_of
     disc = disc_of(world_dir)
+    from .calendar import seasonless
+    from .planar_grid import sheet_grid, sheet_of
+    sheet = sheet_of(cfg)
 
     frames = []
     point_series = []
@@ -940,6 +943,9 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
             # and longitude factors cancel in the global mean.
             latitudes = np.pi / 2 - (np.arange(values.shape[0]) + .5) * np.pi / values.shape[0]
             area = np.broadcast_to(np.cos(latitudes)[:, None], values.shape)
+            if sheet is not None:
+                # A flat world's rows are no parallels: its cells are its own.
+                area = np.broadcast_to(sheet_grid(sheet, *values.shape).dlon_km[:, :1], values.shape)
             region = values
             if disc is not None:
                 on_disc = np.broadcast_to(
@@ -1001,6 +1007,8 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
         "layers": [{"id": key, **value}
                    for key, value in SEASONAL_LAYERS.items()],
         "frames": frames,
+        "seasonless": seasonless(cfg, world_dir),
+        "flat": sheet is not None,
         "disc": disc is not None,
         "disc_map": on_map,
         "at_point": point_series or None,
@@ -1018,6 +1026,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
             "mean_scope": ("land, weighted by spherical cell area"
                            if SEASONAL_LAYERS[layer].get("land_only")
                            else "the disc, weighted by its cells' area" if disc is not None
+                           else "the whole sheet, weighted by its cells' area" if sheet is not None
                            else "whole globe, weighted by spherical cell area"),
             "point_scope": ("bounded seasonal rainfall sample at native cell, scaled to its annual total"
                             if point_rain is not None else "containing saved seasonal cell"),

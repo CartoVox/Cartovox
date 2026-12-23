@@ -38,6 +38,8 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
+from .windows_safe import atomic_write_bytes
+
 ALGORITHM = "earth-region-ground-1"
 #: How a region's tiles hold it; a change builds Real Earth's regions again.
 #: earth-region-rules-2: the finest step's own ponds stand only on surveyed
@@ -118,10 +120,7 @@ def task(world_dir: str, spec: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     if not kept:
         out = io.BytesIO()
         np.savez(out, digest=digest, shape=np.array(cells.shape), cells=packed)
-        part = path + ".part"
-        with open(part, "wb") as handle:
-            handle.write(out.getvalue())
-        os.replace(part, path)
+        atomic_write_bytes(path, out.getvalue())
     return {"earth": True, "path": path, "digest": digest, "heights": held.get("heights")}
 
 

@@ -327,3 +327,29 @@ def test_binary_export_does_not_download_a_json_refusal_even_when_it_says_ok():
         blob:async () => 'archive'}, 'failed');
       return [reasons, bytes];
     """) == [["Not on this map", "Not on this map"], "archive"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_missing_script_font_is_told_before_an_export():
+    assert _run("""
+      const notices = [];
+      globalThis.AtlasInteractionState = { notify(_doc, input) { notices.push(input); } };
+      const told = helpers.tellUndrawableScripts({
+        script_warning: 'Japanese cannot be drawn on this computer. Installing a font for it helps.',
+      });
+      const fetched = [];
+      const warned = await helpers.warnUndrawableScripts('world-a', { title: '東京' }, async url => {
+        fetched.push(url);
+        return { json: async () => ({ warning: 'Japanese cannot be drawn on this computer. Installing a font for it helps.',
+          scripts: ['Japanese'] }) };
+      });
+      return { told, warned, fetched, notices: notices.map(row => row.title) };
+    """) == {
+        "told": "Japanese cannot be drawn on this computer. Installing a font for it helps.",
+        "warned": "Japanese cannot be drawn on this computer. Installing a font for it helps.",
+        "fetched": ["/api/worlds/world-a/export/script-fonts?title=%E6%9D%B1%E4%BA%AC"],
+        "notices": [
+            "Japanese cannot be drawn on this computer. Installing a font for it helps.",
+            "Japanese cannot be drawn on this computer. Installing a font for it helps.",
+        ],
+    }

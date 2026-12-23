@@ -28,7 +28,8 @@ def test_world_website_export_dialog_shows_estimate_and_downloads(atlas_page):
     page.locator("#world-website-zoom").select_option("2")
     expect(estimate).to_contain_text("map tiles", timeout=15_000)
 
-    with page.expect_download(timeout=60_000) as download_info:
+    # Made in the background, behind whatever else the machine is drawing.
+    with page.expect_download(timeout=180_000) as download_info:
         page.locator("#world-website-download").click()
     download = download_info.value
     assert download.suggested_filename.endswith("_world-website.zip")

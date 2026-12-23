@@ -177,6 +177,8 @@ def test_download_formats_are_named_by_the_apps_table_not_the_platforms(monkeypa
 ROUTE_NAMES = {
     # A flat world's features in km (world/flat_library.py).
     ("animation_exports.py", "get_animation"): ["_saved_as(path, query_value(query, 'name', ''))"],
+    # Named when made, always .zip (world/web_exports.py download_name).
+    ("web_exports.py", "get_web_export"): ["name"],
     # Named with its extension when made (world/large_maps.py run_export).
     ("large_maps.py", "_download"): ["name"],
     # A large PNG map printed as a tiled poster; the walk finds it in the
@@ -346,8 +348,8 @@ COMPUTED_PAGE_NAMES = {
     ("map-catalog.js", "downloadName"): "the map catalogue's file names (map-detail.js downloadName)",
     ("map-exports.js", "served"):
         "attachmentName(): the server's Content-Disposition name, else one ending .zip or .pdf",
-    ("map-exports.js", "attachmentName(response, 'web-map.zip')"):
-        "the offline author or player archive always ends .zip",
+    ("web-exports.js", "file.name"):
+        "a finished web map's or world website's name, which world/web_exports.py ends .zip (download_name)",
     ("map-exports.js", "attachmentName(response, `world-bible.${format}`)"):
         "format is pdf or epub",
     ("render-oblique.js", "session.entry.name + '-flyover.' + format"):
@@ -391,8 +393,6 @@ COMPUTED_PAGE_NAMES = {
         "format is svg, png or pdf (the chart menu's kind:format)",
     ("sky-constellation-editor.js", "`star-chart-handout.${format}`"):
         "format is pdf or png (the handout menu)",
-    ("world-website.js", "attachmentName(res, 'world-website.zip')"):
-        "Content-Disposition filename or world-website.zip",
     ("vtt-exporters.js", "attachmentName(res, FALLBACK_NAMES[kind] || 'world-roll20.zip')"):
         "Content-Disposition filename (`<world>_fgu.mod`, `_owlbear.zip`, `_roll20.zip`) or its fallback",
     ("dynasty-studio.js", "`dynasty-poster.${format}`"):

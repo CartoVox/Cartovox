@@ -34,6 +34,11 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
+  /* How the server draws these pictures (world/frame_weather.py VERSION): the
+     browser keeps them for a year, so one drawn another way has its own
+     address. */
+  const DRAWN = '2';
+
   /* Pictures kept in the page (radar steps, cloud drift frames, nights). */
   const KEPT = 48;
   const DRIFT_FRAMES = 8;
@@ -61,7 +66,7 @@
     const kind = current.region ? 'region' : 'continent';
     const subject = current.region
       ? { region: current.region, level: current.level || 'standard' } : { number: String(current.number) };
-    const query = new URLSearchParams({ ...subject, ...params });
+    const query = new URLSearchParams({ ...subject, ...params, drawn: DRAWN });
     return `/api/worlds/${encodeURIComponent(current.worldId)}/${kind}-weather?${query}`;
   }
 
@@ -203,7 +208,23 @@
       return waiting;
     }
 
+    /* A disc's weather stops at its rim: nothing storms in the dark past it. */
     function paintStorms(ctx, open, toScreen) {
+      const frame = open.info.frame;
+      const disc = open.info.disc;
+      if (!disc || !ctx.clip) { drawStorms(ctx, open, toScreen); return; }
+      const hub = [-frame.x_min_km / frame.cell_km, frame.y_max_km / frame.cell_km];
+      const [x, y] = toScreen(hub[0], hub[1]);
+      const [edge] = toScreen(hub[0] + Number(disc.rim_km) / frame.cell_km, hub[1]);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, edge - x, 0, Math.PI * 2);
+      ctx.clip();
+      drawStorms(ctx, open, toScreen);
+      ctx.restore();
+    }
+
+    function drawStorms(ctx, open, toScreen) {
       const frame = open.info.frame;
       const laea = win.AtlasLaea;
       // Heatwaves and cold snaps of the step: a ring at each one's heart.

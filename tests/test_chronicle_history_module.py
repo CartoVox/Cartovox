@@ -222,3 +222,39 @@ def test_disposed_poll_cannot_clear_a_new_worlds_run(waiting_for_status):
     """.replace("WAITING", json.dumps(waiting_for_status)))
     assert result == {"disposed": False, "newRun": True, "queued": 1,
                       "statusRequests": int(waiting_for_status)}
+
+
+def test_realm_names_do_not_lie_over_one_another():
+    """Two capitals side by side: the larger realm keeps the spot, the next goes a line up or down."""
+    result = _run("""
+        const close = {...eras, centres: eras.centres.map(([, , area], at) => [at * 2, 45, area - at])};
+        const markup = history.politicalMarkup(close, 70, {annotations: require('./web/map-annotations.js')});
+        return [...markup.matchAll(/history-realm-label" x="([\\d.]+)" y="([\\d.]+)">([^<]*)/g)]
+          .map(match => ({x: Number(match[1]), y: Number(match[2]), half: match[3].length * 2.8}));
+    """)
+    assert len(result) == 3
+    for i, one in enumerate(result):
+        for other in result[i + 1:]:
+            assert abs(one["x"] - other["x"]) >= one["half"] + other["half"] or abs(one["y"] - other["y"]) >= 12
+
+
+def test_reading_a_history_older_than_its_world_says_so():
+    """A place renamed since the run keeps its old name in the run's events: Read tells why."""
+    result = _run("""
+        const nodes = {};
+        const node = id => nodes[id] ??= {textContent: '', hidden: null,
+          classList: {toggle(name, on) { if (name === 'hidden') nodes[id].hidden = on; }, contains() { return false; }}};
+        const wanted = ['chronicle-stale-note', 'chronicle-stale-text'];
+        const document = {getElementById: id => (wanted.includes(id) ? node(id) : null), activeElement: null};
+        const read = async stale => {
+          const fetch = async url => ({ok: true, status: 200, json: async () => (url.includes('/eras') ? eras
+            : {has_run: true, pins: [], pin_kinds: [], realms: [], settlements: [], stale,
+               params: {span: 100, tempo: 'steady', start_year: 0}})});
+          await history.create({document, state: {activeWorldId: 'w'}, fetch,
+            annotations: require('./web/map-annotations.js')}).load();
+          return [node('chronicle-stale-note').hidden, node('chronicle-stale-text').textContent];
+        };
+        return read([]).then(async fresh => ({fresh, old: await read(['world'])}));
+    """)
+    assert result["fresh"] == [True, ""]
+    assert result["old"] == [False, "Out of date: the world changed since this run. Run it again to update."]

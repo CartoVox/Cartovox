@@ -283,6 +283,7 @@ SERVICE_OWNER_RULES = (
     ("/region-weather", "world.frame_weather"),
     ("/large-map/", "world.large_maps"),
     ("/seasonal-plates/", "world.seasonal_plates"),
+    ("/web-exports", "world.web_exports"),
     ("/historical-map", "world.historical_maps"),
     ("/chronicle-connections", "world.chronicle_connections"),
     ("}/history", "world.living_history"),
@@ -616,6 +617,9 @@ def _side_effect(method: str, pattern: str) -> str:
         return "derived-artifact-write"
     if pattern.endswith("/seasonal-plates/export"):
         # A background job writing twelve seasonal plates and a GIF into .seasonal-plates.
+        return "derived-artifact-write"
+    if pattern.endswith("/web-exports"):
+        # A background job writing a web map or website archive into .web-exports.
         return "derived-artifact-write"
     if pattern.endswith("/region-maps/{path}/generate"):
         # A background job writing a region's tiles under regions/.

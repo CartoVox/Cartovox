@@ -157,9 +157,10 @@
    const names=data?.disc?(data.disc.sun==='hub'?{}:DISC_SEASONS):SEASONS;
    return season&&names[season.id]?`${said} · ${t(names[season.id])}`:said;
   }
-  /* Local solar time: midnight is 0 and noon is half the world's day. */
+  /* Local solar time: midnight is 0 and noon is half the world's day. Under
+     a sun that never moves only the stars turn, and the hours count that. */
   function hourText(hour){
-   const day=Number(data?.day_length_hours)||24,step=day/96;
+   const day=Number(data?.day_length_hours)||24,step=data?.still_sun?0:day/96;
    if(Math.abs(hour-day/2)<step/2)return t('Noon');
    if(hour<step/2||hour>day-step/2)return t('Midnight');
    const minutes=Math.round(hour*60);
@@ -196,7 +197,7 @@
    node('sky-day-label').textContent=date;node('sky-day').setAttribute('aria-valuetext',date);
    node('sky-hour-label').textContent=time;node('sky-hour').setAttribute('aria-valuetext',time);
    const dayHours=Number(data?.day_length_hours)||24;
-   node('sky-hour-caption').textContent=Math.abs(dayHours-24)<.01?t('Local solar time'):t('Local solar time · {hours}-hour day',{hours:Number(dayHours.toFixed(2))});
+   node('sky-hour-caption').textContent=data?.still_sun?t('Turn of the stars · {hours} hours',{hours:Number(dayHours.toFixed(2))}):Math.abs(dayHours-24)<.01?t('Local solar time'):t('Local solar time · {hours}-hour day',{hours:Number(dayHours.toFixed(2))});
    node('sky-observer-readout').textContent=observerText();
    const marker=node('sky-marker'),lat=Math.max(-90,Math.min(90,Number(node('sky-lat').value)||0)),lon=Number(node('sky-lon').value)||0;
    const at=discPoint(lat,lon),half=data?.disc?.half_km;
@@ -391,6 +392,9 @@
    node('sky-neighbour-toggle').hidden=!stars||node('sky-orrery').hidden;
    if(stars)drawStars();else node('sky-map').src=data.image;
    node('sky-hour').max=String(data.day_length_hours);node('sky-hour').step=String(data.day_length_hours/96);node('sky-day').max=String(Math.max(0,Math.ceil(data.year_days)-1));
+   // A year of one day (a planet locked to its star) has no other date.
+   const oneDay=Math.ceil(data.year_days)<=1;node('sky-day').closest('.sky-slider').hidden=oneDay;node('sky-play').hidden=oneDay;
+   host.querySelector('#sky-assumptions .side-note').hidden=Boolean(data.still_sun);
    readouts();
    const report=node('sky-report');
    const expanded=new Set([...report.querySelectorAll('details[open]')].map(el=>el.dataset.skyReading));
@@ -434,7 +438,7 @@
    const other=data.second_suns?.[0];
    const binary=other?reading('second-sun',t('Second sun'),other.altitude_deg>=0?t('{altitude}° up',{altitude:other.altitude_deg}):t('Below the horizon'),
     [['Apparent magnitude',other.apparent_magnitude],['Share of the light',`${decimalText(unsignedZero((other.share_of_light*100).toFixed(1)))}%`],['Angular diameter',`${other.angular_diameter_deg}°`]]):'';
-   report.innerHTML=metrics([['Daylight',`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+twin+binary+poleReading+history+showers+hostReading+
+   report.innerHTML=metrics([['Daylight',data.still_sun?t(data.local_daylight_hours>0?'Sun never sets':'Sun never rises'):`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+twin+binary+poleReading+history+showers+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
      reading(`moon-${index}`,t(moon.name),`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]],moonMapId(index))).join('')+
     data.planets.map((planet,index)=>planet.warning?`<article class="sky-body-reading"><strong>${escape(planet.name)}</strong><p>${escape(planet.warning)}</p></article>`:
@@ -818,6 +822,7 @@
   /* A star chart: a hemisphere or both for print, or the sky now over the
      observer at the chosen day and hour, as a night sky. */
   async function exportChart(what){const id=worldId||state.activeWorldId;if(!id)return;
+   await globalThis.AtlasHelpers?.warnUndrawableScripts?.(id,{},request,doc);
    const[kind,format]=what.split(':');
    if(kind==='poster'){
     pause();

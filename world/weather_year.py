@@ -362,6 +362,34 @@ class YearData:
     def shape(self) -> Tuple[int, int]:
         return self.land.shape
 
+    def cells_km(self) -> Tuple[np.ndarray, float]:
+        """Each row's cell across (east to west), and every cell's height, km.
+
+        On a globe a row narrows with its latitude. On a flat world
+        ``latitude_deg`` is where a globe spins as hard as the row does, no
+        place on a sphere, so the sheet gives its own cells: all one size on
+        a plane or a ring, wider round a doughnut's outside than its hole."""
+        rows, columns = self.shape
+        if self.sheet is not None:
+            from .planar_grid import sheet_grid
+            grid = sheet_grid(self.sheet, rows, columns)
+            return grid.dlon_km[:, 0], float(self.sheet.height_km / rows if grid.torus is None else grid.dy_km)
+        width = 2.0 * np.pi * float(self.radius_km) / columns
+        return (width * np.maximum(np.cos(np.deg2rad(self.latitude_deg)), 0.0),
+                np.pi * float(self.radius_km) / rows)
+
+    def day_for_phase(self, phase: float) -> float:
+        """The day of the year a phase of the solved year falls on. A flat
+        world's year is counted from its sun's turn, as its almanac counts it
+        (world/flat_almanac.py); a globe's from its spring equinox."""
+        length = float(self.orbit["year_length_days"])
+        if self.flat_world:
+            return (float(phase) % 1.0) * length
+        from .calendar import day_for_solar_longitude
+        return day_for_solar_longitude(
+            (PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360.0 * float(phase)) % 360.0, length,
+            self.orbit["orbital_eccentricity"], self.orbit["periapsis_phase_deg"])
+
     @property
     def itcz_land_pull(self) -> Optional[np.ndarray]:
         if callable(self.land_pull_source):
@@ -567,7 +595,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     # Use the same solved orbit as Calendar, including a selected Deep Time era.
     orbital_state = fixed_orbital_state(
         cfg, saved_climate_orbit(world_dir, archive_orbit=climate_orbit))
-    calendar = build_calendar(cfg, orbital_state=orbital_state)
+    calendar = build_calendar(cfg, orbital_state=orbital_state, world_dir=world_dir)
     orbit = {
         **illumination,
         "year_length_days": float(getattr(cfg, "year_length_days", 365.25)),
@@ -858,9 +886,19 @@ LIGHT_SEASON_WORDS = {
 }
 
 
+#: Where a disc's seasons are told (world/calendar.py ``seasons_at``).
+DISC_SEASON_WORDS = {"hub": "{season} at the hub", "front": "{season} on the front", "back": "{season} on the back"}
+LIGHT_SEASON_NAMES = {"spring": "lengthening days", "summer": "light season",
+                      "autumn": "shortening days", "winter": "dark season"}
+
+
 def season_words(hemisphere: str, season: str, by_light: bool = False) -> Any:
     """"northern spring" as a message; a season the calendar names some
-    other way stays as it is."""
+    other way stays as it is. On a disc (``hemisphere`` as its calendar's
+    ``seasons_at``) it is the hub's season, or the front's or the back's."""
+    if hemisphere in DISC_SEASON_WORDS:
+        name = LIGHT_SEASON_NAMES.get(season, season) if by_light else season
+        return Text(DISC_SEASON_WORDS[hemisphere], season=Text(name))
     if by_light and (hemisphere, season) in LIGHT_SEASON_WORDS:
         return LIGHT_SEASON_WORDS[hemisphere, season]
     return SEASON_WORDS.get((hemisphere, season)) or f"{hemisphere} {season}"
@@ -876,7 +914,7 @@ def date_label(day: float, date: Dict[str, Any], eclipse_season: bool = False) -
         parts.append(Text("month {month}, day {day}", month=int(date["month_index"]) + 1,
                           day=int(math.floor(date["day_of_month"])) + 1))
     if date.get("season"):
-        parts.append(season_words("northern", date["season"], bool(date.get("by_light"))))
+        parts.append(season_words(date.get("at") or "northern", date["season"], bool(date.get("by_light"))))
     if eclipse_season:
         parts.append(Text("eclipse season"))
     return Joined(parts, " · ")
@@ -884,14 +922,11 @@ def date_label(day: float, date: Dict[str, Any], eclipse_season: bool = False) -
 
 def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
     """Where a step lands in the world's own calendar."""
-    from .calendar import date_for_day, day_for_solar_longitude
+    from .calendar import date_for_day
 
     phase = step_phase(step, steps)
     longitude = (PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360.0 * phase) % 360.0
-    day = day_for_solar_longitude(
-        longitude, year.orbit["year_length_days"],
-        year.orbit["orbital_eccentricity"], year.orbit["periapsis_phase_deg"])
-    day = round(day, 3)
+    day = round(year.day_for_phase(phase), 3)
     date = date_for_day(year.calendar, day)
     low, high, weight = season_blend(len(year.seasons), phase)
     northern = date.get("season")
@@ -914,11 +949,14 @@ def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
         "northern_season": northern,
         "southern_season": southern,
         **({"by_light": True} if date.get("by_light") else {}),
+        **({"seasons_at": date["at"]} if date.get("at") else {}),
         "month_index": date.get("month_index"),
         "day_of_month": date.get("day_of_month"),
         "moon_phase": date.get("moon_phase"),
         "month_length_days": month.get("synodic_days"),
-        "solved_seasons": [year.seasons[low], year.seasons[high]],
+        # The four saved moments are one weather where the sun never moves.
+        "solved_seasons": ([] if year.calendar.get("seasonless")
+                           else [year.seasons[low], year.seasons[high]]),
         "blend": round(weight, 3),
         "solved": weight <= 1e-9,
         **extra,
@@ -1714,6 +1752,9 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
         "reading_version": WEATHER_READING_VERSION,
         "steps": count,
         "shape": [int(height), int(width)],
+        # A flat world's own proportions, which its picture is drawn in.
+        **({"sheet_km": [round(year.sheet.width_km, 1), round(year.sheet.height_km, 1)]}
+           if year.sheet is not None else {}),
         "solved_seasons": list(year.seasons),
         "seasonal_frame_version": year.seasonal_frame_version,
         "legacy_cropped_extent": year.legacy_cropped_extent,

@@ -351,7 +351,7 @@ COLOUR_LITERAL_BUDGET = {
     # 315: a river service on the sheet uses the maps' teal ink, halo and
     # landing dots (#135d6e, #eef6f7), which are the symbol, not chrome.
     "scene-studio.css": 6, "styles.css": 315,
-    "survey-sheet.css": 36, "voxels.css": 13, "world-workspace.css": 9,
+    "survey-sheet.css": 36, "voxels.css": 12, "world-workspace.css": 9,
 }
 
 #: What a colour literal is allowed to paint. The audit kept literals only

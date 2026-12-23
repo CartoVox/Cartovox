@@ -2172,7 +2172,9 @@ function starterCard(row, deviceWidth) {
     ? t('Starts at {town}, {realm}', { town: row.start.name, realm: row.start.realm })
     : t('Starts at {town}', { town: row.start.name });
   const season = t((row.by_light ? STARTER_LIGHT : STARTER_SEASONS)[row.season] || row.season);
-  const when = row.date
+  const when = !row.season ? (row.date ? t('First day: {date} in the {calendar}', {
+    date: say(row.i18n?.date, row.date), calendar: say(row.i18n?.calendar_name, row.calendar_name) }) : '')
+    : row.date
     ? t('First day: {date} in the {calendar}, {season}', {
       date: say(row.i18n?.date, row.date), calendar: say(row.i18n?.calendar_name, row.calendar_name), season })
     : t('First day: the first of {season}', { season });

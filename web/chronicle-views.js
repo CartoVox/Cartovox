@@ -50,10 +50,14 @@
         || (a.event.day_of_year ?? Infinity) - (b.event.day_of_year ?? Infinity)
         || String(a.event.title).localeCompare(String(b.event.title)));
   }
+  const cal = year => globalThis.AtlasWorldCalendar?.year?.(year) ?? year;
+  const eraTitle = title => globalThis.AtlasWorldCalendar?.eraTitle?.(title) ?? title;
   function date(row) {
     if (row.start === null) return t('Undated');
-    const cal = year => globalThis.AtlasWorldCalendar?.year?.(year) ?? year;
-    const years = row.end !== null ? t('Year {start}–{end} (end exclusive)', {start: cal(row.start), end: cal(row.end)}) : t('Year {year}', {year: cal(row.start)});
+    // Told by its last year, as the Read list tells it: an end year is the
+    // first year the event no longer holds.
+    const years = row.end !== null && row.end - 1 > row.start
+      ? t('Year {start}–{end}', {start: cal(row.start), end: cal(row.end - 1)}) : t('Year {year}', {year: cal(row.start)});
     return `${years}${finite(row.event.day_of_year) ? ` · ${t('day {day}', {day: row.event.day_of_year})}` : ''}${row.inherited ? ` · ${t('era start')}` : ''}`;
   }
   /* The Gantt's own unit is the year the Chronicle dates every event in, so
@@ -74,7 +78,7 @@
     const provenance = esc(status.startsWith('generated_') ? t('Suggested') : status === 'measured_foundation' ? t('Measured') : t('Canon'));
     const ages = participantAges(row);
     const keys = movable ? ' aria-keyshortcuts="ArrowLeft ArrowRight"' : '';
-    return `<div class="date-event-entry"><button type="button" class="date-event" data-tip="Read this event, or edit it while Edit is open." data-chronicle-edit-event="${esc(row.event.id)}"${keys}><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(row.era.title)} · ${provenance}</small>${ages ? `<small class="date-event-ages">${esc(ages)}</small>` : ''}</button><button type="button" class="text-btn chronicle-connect-event" data-tip="Read the places and writing linked to this event." data-chronicle-connect-event="${esc(row.event.id)}" aria-label="${esc(t('Places and writing for {title}', {title: row.event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></div>`;
+    return `<div class="date-event-entry"><button type="button" class="date-event" data-tip="Read this event, or edit it while Edit is open." data-chronicle-edit-event="${esc(row.event.id)}"${keys}><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(eraTitle(row.era.title))} · ${provenance}</small>${ages ? `<small class="date-event-ages">${esc(ages)}</small>` : ''}</button><button type="button" class="text-btn chronicle-connect-event" data-tip="Read the places and writing linked to this event." data-chronicle-connect-event="${esc(row.event.id)}" aria-label="${esc(t('Places and writing for {title}', {title: row.event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></div>`;
   }
   function timeline(list) {
     if (!list.length) return '<p class="side-note" data-i18n="No matching events. Add an event in the Chronicle editor.">No matching events. Add an event in the Chronicle editor.</p>';
@@ -91,7 +95,7 @@
       const right = ((row.end ?? row.start) - min) / width * 100;
       return `<li>${button(row, true)}<div class="gantt-track" aria-hidden="true" data-gantt-min="${min}" data-gantt-max="${max}"><i class="${row.end === null ? 'gantt-point' : 'gantt-bar'}" data-chronicle-gantt-event="${esc(row.event.id)}" style="left:${left}%;width:${Math.max(0, right-left)}%"></i></div></li>`;
     }).join('');
-    return `<p class="side-note">${esc(t('Years {min}–{max}. Bars show how long events lasted; dots mark events with no end year. Lasting effects stay noted in each event.', {min, max}))}</p><p class="side-note gantt-hint">${esc(t('Drag an event along the years to move it in time. With an event focused, press Left or Right.'))}</p><ol class="date-gantt">${plotted}</ol>${list.some(row => row.start === null) ? `<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row => row.start === null))}` : ''}`;
+    return `<p class="side-note">${esc(t('Years {min}–{max}. Bars show how long events lasted; dots mark events with no end year. Lasting effects stay noted in each event.', {min: cal(min), max: cal(max)}))}</p><p class="side-note gantt-hint">${esc(t('Drag an event along the years to move it in time. With an event focused, press Left or Right.'))}</p><ol class="date-gantt">${plotted}</ol>${list.some(row => row.start === null) ? `<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row => row.start === null))}` : ''}`;
   }
   /* One bar per character from birth to death (to the last dated year for
      the living), with a dot at each Chronicle event they take part in and
@@ -128,7 +132,7 @@
         globalThis.AtlasFamilyChart?.label(link.status) || link.status, link.secret ? t('Secret') : ''].filter(Boolean).join(' · ')).join('\n');
       return `<li><div class="lifeline-who"><strong${family ? ` title="${esc(family)}"` : ''}>${esc(person.name)}</strong><small>${esc(span)}${person.house ? ` · ${esc(person.house)}` : ''}</small>${heard.length ? `<span class="sr-only">${esc(heard.join('; '))}</span>` : ''}</div><div class="gantt-track lifeline-track" aria-hidden="true"><i class="gantt-bar${Number.isInteger(person.died) ? '' : ' lifeline-living'}" style="left:${at(person.born)}%;width:${Math.max(0, at(end) - at(person.born))}%"></i>${dots}</div></li>`;
     }).join('');
-    return `${filter}<p class="side-note">${esc(t('Years {min}–{max}. Each bar runs from birth to death; round dots are Chronicle events, square dots are dated scenes.', {min, max}))}</p><ol class="date-gantt date-lifelines">${plotted}</ol>`;
+    return `${filter}<p class="side-note">${esc(t('Years {min}–{max}. Each bar runs from birth to death; round dots are Chronicle events, square dots are dated scenes.', {min: cal(min), max: cal(max)}))}</p><ol class="date-gantt date-lifelines">${plotted}</ol>`;
   }
   function monthBlocks(calendar) {
     const length = Number(calendar?.year?.days);
@@ -243,7 +247,6 @@
        dates events in: no save is made until the pointer lets go. */
     function dragDate(row, year) {
       const end = row.end === null ? null : row.end + (year - row.start);
-      const cal = value => globalThis.AtlasWorldCalendar?.year?.(value) ?? value;
       return end === null ? t('Year {year}', {year: cal(year)}) : t('Year {start}–{end}', {start: cal(year), end: cal(end)});
     }
     /* Move the event a step along the years (the keyboard's way), saving it

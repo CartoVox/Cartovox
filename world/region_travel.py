@@ -39,6 +39,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .travel_settings import season_choices
 from .ui_text import Figure, Joined, Text
 
 #: The ways to travel a region. Speeds are km/h on level ground in good
@@ -346,7 +347,7 @@ def catalog(world_dir: str) -> Dict[str, Any]:
         "places": places,
         "modes": [{"id": key, "label": row["label"], "hours_per_day": row["hours_per_day"]}
                   for key, row in MODES.items()],
-        "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
+        "seasons": season_choices(world_dir),
         "profiles": [{"id": key, "label": row["label"], "description": row["description"]}
                      for key, row in PROFILES.items()],
         "history_branches": [{"id": "canon", "title": "Canon"}],
@@ -965,48 +966,108 @@ def _back_face(world_dir: str) -> Optional[Dict[str, Any]]:
     return {**disc, "region": str(disc["back_region"]), "front": str(disc["region"])}
 
 
+def _rim_cells(held, disc: Mapping[str, Any]) -> Dict[int, Tuple[int, int]]:
+    """The open-water cells at the rim, by whole longitude (every second degree)."""
+    g = held["g"]
+    side = -1.0 if held["back_face"] else 1.0
+    cells = {}
+    for lon in range(-180, 180, 2):
+        cell = g.cell_of(side * (90.0 - float(disc["rim_deg"])), float(lon))
+        cell = cell and _nearest(g.sea, cell, 2)
+        if cell is not None:
+            cells[lon] = cell
+    return cells
+
+
+#: How far up an inlet or a river mouth a port may stand from the open sea:
+#: the working ground closes water narrower than its own cells.
+INLET_KM = 20.0
+
+
+def _quay(held, port: Mapping[str, Any], disc: Mapping[str, Any]) -> Optional[Tuple[int, int]]:
+    """Where a port meets the sea that reaches the rim; None for a port on
+    a sea shut in by land."""
+    parts = held["sea_parts"]
+    rim = {int(parts[cell]) for cell in _rim_cells(held, disc).values()}
+    return _nearest(np.isin(parts, sorted(rim)), _cell(port), INLET_KM / held["g"].cell_km)
+
+
 def _harbour(held, place: Mapping[str, Any], disc: Mapping[str, Any]):
     """The harbour a journey over the Edge takes ship at from ``place``:
-    itself if it is a port, else the port nearest the rim's way, by plane km."""
+    itself if it is a port on water that reaches the rim, else the nearest
+    such port, by plane km."""
     from .disc_worlds import plane_km
-    ports = [p for p in held["record"]["places"] if p.get("port")]
-    if place.get("port"):
+
+    if place.get("port") and _quay(held, place, disc):
         return place
-    if not ports:
-        return None
     x0, y0 = plane_km(disc, float(place["lat"]), float(place["lon"]))
-    return min(ports, key=lambda p: math.hypot(*(np.subtract(
-        plane_km(disc, float(p["lat"]), float(p["lon"])), (x0, y0)))))
+    ranked = sorted((p for p in held["record"]["places"] if p.get("port")),
+                    key=lambda p: math.hypot(*(np.subtract(
+                        plane_km(disc, float(p["lat"]), float(p["lon"])), (x0, y0)))))
+    return next((p for p in ranked if _quay(held, p, disc)), None)
 
 
-def edge_sea_km(disc: Mapping[str, Any], a: Mapping[str, Any], b: Mapping[str, Any]) -> Dict[str, float]:
-    """The sea way between harbours ``a`` and ``b`` on opposite faces: out to
-    the rim from ``a``, round the rim to the meridian of ``b``, over the
-    Edge (the band between the rims, the disc's thickness: its globe's arc
-    there) and in from the rim to ``b``."""
-    from .disc_worlds import plane_km
-    rim = float(disc["rim_km"])
-    ra = float(np.hypot(*plane_km(disc, float(a["lat"]), float(a["lon"]))))
-    rb = float(np.hypot(*plane_km(disc, float(b["lat"]), float(b["lon"]))))
-    turn = abs((float(a["lon"]) - float(b["lon"]) + 180.0) % 360.0 - 180.0)
-    edge = math.radians(180.0 - 2.0 * float(disc["rim_deg"])) * float(disc["globe_radius_km"])
-    return {"out_km": round(max(rim - ra, 0.0), 1), "round_km": round(rim * math.radians(turn), 1),
-            "edge_km": round(edge, 1), "in_km": round(max(rim - rb, 0.0), 1)}
+#: The sea is weighed at about this many cells across to choose where a ship
+#: goes over the Edge; the way itself is then found on the working ground.
+CROSSING_CELLS = 250
 
 
-def edge_way(disc: Mapping[str, Any], a: Mapping[str, Any], b: Mapping[str, Any]) -> List[List[float]]:
-    """The sea way :func:`edge_sea_km` measures, as [longitude, latitude]
-    points on the disc's globe: the front's rim north of its equator, the
-    back's south of it."""
+def _sea_cells_from(held, quay: Tuple[int, int], disc: Mapping[str, Any]) -> Dict[int, float]:
+    """The sailing km from a quay to the rim at each of its longitudes,
+    round the land, on a coarser sea."""
+    g = held["g"]
+    k = max(1, math.ceil(max(g.h, g.w) / CROSSING_CELLS))
+    h, w = math.ceil(g.h / k), math.ceil(g.w / k)
+    part = held["sea_parts"] == held["sea_parts"][quay]
+    padded = np.zeros((h * k, w * k), dtype=bool)
+    padded[:g.h, :g.w] = part & g.sea
+    water = padded.reshape(h, k, w, k).any(axis=(1, 3))
+    done: Dict[Tuple[int, int], float] = {}
+    heap = [(0.0, (quay[0] // k, quay[1] // k))]
+    while heap:
+        km, cell = heapq.heappop(heap)
+        if cell in done:
+            continue
+        done[cell] = km
+        for dr, dc in STEPS8:
+            r, c = cell[0] + dr, cell[1] + dc
+            if 0 <= r < h and 0 <= c < w and water[r, c] and (r, c) not in done:
+                heapq.heappush(heap, (km + k * g.cell_km * math.hypot(dr, dc), (r, c)))
+    return {lon: done[r // k, c // k] for lon, (r, c) in _rim_cells(held, disc).items()
+            if part[r, c] and (r // k, c // k) in done}
+
+
+def edge_km(disc: Mapping[str, Any]) -> float:
+    """The band between the rims, the disc's thickness: its globe's arc there."""
+    return math.radians(180.0 - 2.0 * float(disc["rim_deg"])) * float(disc["globe_radius_km"])
+
+
+def sail_over(disc: Mapping[str, Any], sides: Sequence[Mapping[str, Any]],
+              harbours: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """The sea way between harbours on opposite faces: round the land out to
+    the rim, over the Edge at the longitude that makes the whole way shortest,
+    and in round the land of the other face. ``coordinates`` are [longitude,
+    latitude] points on the disc's globe (the front north of its equator, the
+    back south of it)."""
+    quays = [_quay(side, port, disc) for side, port in zip(sides, harbours)]
+    out, home = (_sea_cells_from(side, quay, disc) for side, quay in zip(sides, quays))
+    both = sorted(set(out) & set(home))
+    if not both:
+        raise RegionRouteUnavailable(_unreachable("ship"))
+    lon = min(both, key=lambda at: (out[at] + home[at], at))
+    ways = []
+    for side, port, quay in zip(sides, harbours, quays):
+        path, _hours = search(side, "ship", quay, _rim_cells(side, disc)[lon])
+        inlet = math.dist(_cell(port), quay) * side["g"].cell_km
+        ways.append((inlet + _path_km(side["g"], path), _geometry(side["g"], path)["coordinates"]))
     rim = 90.0 - float(disc["rim_deg"])
-    lon_a, lon_b = float(a["lon"]), float(b["lon"])
-    side = 1.0 if float(a["lat"]) >= 0.0 else -1.0
-    turn = (lon_b - lon_a + 180.0) % 360.0 - 180.0
-    steps = max(1, math.ceil(abs(turn) / 10.0))
-    lons = [(lon_a + turn * k / steps + 180.0) % 360.0 - 180.0 for k in range(steps + 1)]
-    points = [[lon_a, float(a["lat"])], *([lon, side * rim] for lon in lons),
-              [lon_b, -side * rim], [lon_b, float(b["lat"])]]
-    return [p for k, p in enumerate(points) if not k or p != points[k - 1]]
+    facing = -1.0 if sides[0]["back_face"] else 1.0
+    ends = [[float(port["lon"]), float(port["lat"])] for port in harbours]
+    coordinates = [ends[0], *ways[0][1], [float(lon), facing * rim],
+                   [float(lon), -facing * rim], *reversed(ways[1][1]), ends[1]]
+    return {"out_km": round(ways[0][0], 1), "edge_km": round(edge_km(disc), 1),
+            "in_km": round(ways[1][0], 1), "lon": float(lon),
+            "coordinates": [p for k, p in enumerate(coordinates) if not k or p != coordinates[k - 1]]}
 
 
 def _whole_way(legs: Sequence[Mapping[str, Any]], sea: Sequence[Sequence[float]]) -> Dict[str, Any]:
@@ -1054,6 +1115,7 @@ def solve_across(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
         own = str(place_id)[len(BACK_PREFIX):] if on_back else str(place_id)
         if own not in held["places"]:
             raise RegionTravelError(Text("Unknown route endpoint"))
+        held = {**held, "back_face": on_back}
         faces.append({"held": held, "place": held["places"][own],
                       "face": "back" if on_back else "front"})
     if faces[0]["face"] == faces[1]["face"]:
@@ -1080,8 +1142,9 @@ def solve_across(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
         leg["route"] = _geometry(side["held"]["g"], leg.pop("path"))
         leg["face"] = side["face"]
         legs.append(leg)
-    sea = edge_sea_km(back, harbours[0], harbours[1])
-    sea_km = sum(sea.values())
+    sea = sail_over(back, [side["held"] for side in faces], harbours)
+    sea_way = sea.pop("coordinates")
+    sea_km = sea["out_km"] + sea["edge_km"] + sea["in_km"]
     ship = MODES["ship"]
     sail_hours = sea_km / ship["speed"] + EDGE_CROSSING_HOURS
     sea_leg = {"mode": "ship", "mode_label": ship["label"], "kind": "sea",
@@ -1113,7 +1176,7 @@ def solve_across(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
 
     # Each side's map draws the leg on it; the whole way is what the
     # journey's weather is read along and what a campaign keeps.
-    route = _whole_way(legs, edge_way(back, harbours[0], harbours[1]))
+    route = _whole_way(legs, sea_way)
     return {
         "scope": "region", "region": back["front"], "level": level, "across_edge": True,
         "start": endpoint(faces[0]), "end": endpoint(faces[1]),
@@ -1186,6 +1249,8 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
         from .region_peoples import _sample_world
         offsets = [np.asarray(g.fields["temp_annual"], dtype=np.float64)
                    - _sample_world(data, "temp_annual", g.lat, g.lon, False) for g in grounds]
+    from .disc_worlds import disc_of
+    other_half = "back" if disc_of(world_dir) is not None else "southern"
     rows = (result.get("chosen") or {}).get("timeline") or []
     for row in rows:
         k = side_of(float(row["lat"]))
@@ -1205,7 +1270,7 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
             date = row.get("date", "")
             if isinstance(date, Joined) and date.parts:
                 # The date's last piece is its season (weather_year.date_label).
-                row["date"] = Joined([*date.parts[:-1], season_words("southern", local, bool(row.get("by_light")))],
+                row["date"] = Joined([*date.parts[:-1], season_words(other_half, local, bool(row.get("by_light")))],
                                      date.separator)
             else:
                 row["date"] = str(date).replace("northern " + northern, "southern " + local)

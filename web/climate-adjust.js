@@ -244,10 +244,10 @@
         const rainNote = el('climate-adjust-rain-note');
         if (rainNote) {
           rainNote.textContent = Number.isFinite(budget) && budget > 0
-            ? (rain ? t('{from} → {to} of rain a year over the planet', {
+            ? (rain ? t('{from} → {to} of rain a year over this world', {
               from: Units.format('precipitation-mm', budget),
               to: Units.format('precipitation-mm', budget * (1 + rain / 100)) })
-              : t('This world: {value} of rain a year over the planet', {
+              : t('This world: {value} of rain a year', {
                 value: Units.format('precipitation-mm', budget) }))
             : '';
         }
