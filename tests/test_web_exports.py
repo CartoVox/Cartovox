@@ -159,8 +159,8 @@ def test_the_time_left_waits_for_a_pace_and_counts_what_is_left_to_draw(monkeypa
         clock[0] += 2
         watch.place(8.0, 4)
     left = watch.left()
-    # 44 s for 20 drawn places, 40 more to draw.
-    assert left["eta"] == 88 and left["confidence"] == "medium"
+    # A drawn place every 2 s, 40 more to draw.
+    assert left["eta"] == 80 and left["confidence"] == "medium"
     assert watch.pace() == pytest.approx(8 / 6)
     fractions = [row[0] for row in said]
     assert fractions == sorted(fractions) and said[-1][1] == "Map tiles: 360 of 600"

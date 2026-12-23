@@ -33,6 +33,8 @@ LAYERS = {
 # In player copies avoid tiles with political, settlement or annotation data.
 PLAYER_LAYERS = {"relief", "biomes", "koppen", "precipitation", "natural_colour"}
 MAX_LEVEL = 4
+#: The map's categories that are towns.
+TOWN_CATEGORIES = ("capitals", "settlements", "ports", "drawn_cities")
 #: The author is looking at the map if it asked for a tile this lately.
 AUTHOR_LOOKING_S = 3.0
 #: What a fogged pixel is, in a player's copy.
@@ -103,10 +105,12 @@ def estimate(world_dir, for_players=False, campaign_id=None, *, max_level=None):
             **({"campaign": campaign["id"]} if campaign is not None else {})}
 
 
-def _places(world_dir, campaign):
+def _places(world_dir, campaign, *, ids=False):
     """The places the map lists, and the planet's radius. In a region world
     those of its region alone, each with where it stands on the region's
-    sheet (``at``, fractions from its north-west corner)."""
+    sheet (``at``, fractions from its north-west corner). ``ids`` adds what
+    each is (``id``: its Compendium entry's, a town's ``cities:`` one for
+    players), which no page carries."""
     home = home_map(world_dir)
     if campaign is None:
         from .gazetteer import build_gazetteer_index
@@ -125,6 +129,8 @@ def _places(world_dir, campaign):
                         place["description"] = stream.read(2400)
             if home is not None and row.get("lat") is not None:
                 place["at"] = _at(home, row)
+            if ids:
+                place["id"] = str(row.get("id") or "")
             places.append(place)
         return places, 6371.0
     from .lore_map import build_lore_overlay
@@ -139,7 +145,9 @@ def _places(world_dir, campaign):
         if visible(row, campaign) and campaign_fog.visible(campaign["fog"], row["lon"], row["lat"], radius):
             rows.append({"name": row["name"], "kind_label": categories.get(row["category"], ""),
                          "lon": row["lon"], "lat": row["lat"],
-                         **({"at": _at(home, row)} if home is not None else {})})
+                         **({"at": _at(home, row)} if home is not None else {}),
+                         **({"id": ("cities:" if row["category"] in TOWN_CATEGORIES else "") + str(row["id"])}
+                            if ids else {})})
     return rows, radius
 
 

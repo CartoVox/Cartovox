@@ -157,7 +157,7 @@ def test_a_shared_page_does_not_name_a_place_the_players_have_not_found(tmp_path
     lore_override.save_lore_overrides(str(world_dir), overrides)
     monkeypatch.setattr(player_vault, "build_lore_overlay", lambda _w, **_kw: {"features": [
         {"id": "s1", "name": "Sunken Door", "category": "story_pins", "lon": 5, "lat": 5}]})
-    monkeypatch.setattr(offline_web_map, "_places", lambda _w, _c: ([], 6371.0))
+    monkeypatch.setattr(offline_web_map, "_places", lambda _w, _c, **_k: ([], 6371.0))
     campaign = {"id": "c", "visible_lore_categories": ["story_pins"], "revealed_feature_ids": []}
     said = json.dumps(world_website._pages_and_places(str(world_dir), campaign)[0], ensure_ascii=False)
     assert "Sunken Door" not in said and "back room" not in said

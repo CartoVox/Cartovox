@@ -20,7 +20,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 from . import map_tiles, offline_web_map as owm
 from .inline_text import html_line, join_breaks
 from .manifest import load_world_brief, read_json
-from .ui_text import Text
+from .ui_text import Text, say
 from .web_assets import WebAssets
 
 THEMES: Tuple[str, ...] = ("parchment", "atlas-day", "atlas-dark", "midnight")
@@ -57,8 +57,13 @@ def _clean_level(max_level: Any) -> int:
     return max(0, min(owm.MAX_LEVEL, value))
 
 
-def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], float]:
-    """Collect wiki pages and map pins respecting the player-safe boundary."""
+def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]], *, language: str = "en",
+                      told: bool = False) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], float]:
+    """Collect wiki pages and map pins respecting the player-safe boundary.
+
+    ``told`` also fills the pages of rivers, seas, ranges and the like with
+    their facts and every page with its linked places (world/website_nature.py);
+    an estimate only counts the pages."""
     from .lore_scope import catalog as lore_catalog
     from .player_vault import hidden_names, player_text, player_value
     from .lore_structured import dossier_payload, search_terms as structured_terms
@@ -67,14 +72,22 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> 
     pages: List[Dict[str, Any]] = []
     places: List[Dict[str, Any]] = []
 
-    raw_places, radius = owm._places(world_dir, campaign)
-    for idx, row in enumerate(raw_places):
+    raw_places, radius = owm._places(world_dir, campaign, ids=True)
+    from . import website_nature
+    from .region_share import home_map
+    home = home_map(world_dir)
+    nature = website_nature.Nature(world_dir, campaign.get("fog") if campaign is not None else None, radius, home)
+    for row in website_nature.entries(world_dir, nature, {str(row.get("id")) for row in raw_places},
+                                      players=campaign is not None):
+        raw_places.append({**row, "search": "", **({"at": owm._at(home, row)} if home is not None else {})})
+    for row in raw_places:
         name = str(row.get("name") or "").strip()
         if not name:
             continue
         slug = _slug(name, taken)
         desc = str(row.get("description") or "").strip()
         page = {
+            "id": str(row.get("id") or ""),
             "slug": slug,
             "name": name,
             "kind_label": str(row.get("kind_label") or "Place"),
@@ -101,6 +114,9 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> 
             "search": page["search"],
             **({"at": row["at"]} if row.get("at") else {}),
         })
+
+    if told:
+        _link_pages(world_dir, nature, pages, campaign, language)
 
     # Author lore entries (structured magic systems, pantheons, org charts, notes).
     try:
@@ -147,6 +163,36 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]]) -> 
             ])).lower(),
         })
     return pages, places, radius
+
+
+def _link_pages(world_dir: str, nature: Any, pages: List[Dict[str, Any]],
+                campaign: Optional[Mapping[str, Any]], language: str) -> None:
+    """The facts of the natural features' pages, and each page's linked
+    places (``linked``: ``[(heading, [(name, slug)])]``), only ever to pages
+    the site has."""
+    from . import website_nature
+    known = {page["id"]: page for page in pages if page["id"]}
+    players = campaign is not None
+    links = nature.links([page for key, page in known.items() if key.startswith(("cities:", "regionplaces:"))],
+                         peoples=not players)
+    for key, groups in links.items():
+        page = known.get(key)
+        if page is None:
+            continue
+        rows = []
+        for kind, heading in website_nature.LINKED.items():
+            found = [known[other] for other in groups.get(kind, ()) if other in known]
+            if found:
+                rows.append((say(heading, language), [(other["name"], other["slug"])
+                                                      for other in found[:website_nature.MAX_LINKS]]))
+        page["linked"] = rows
+        page["linked_title"] = say(website_nature.TITLES.get(key.split(":", 1)[0], website_nature.TITLE), language)
+    unknown = website_nature.unknown_names(world_dir, nature, {page["name"] for page in pages}) if players else ()
+    told = website_nature.told(world_dir, nature, [key for key in known if key.split(":", 1)[0] in website_nature.KINDS],
+                               links, players=players, unknown=unknown, language=language)
+    for key, record in told.items():
+        known[key].update(facts=record["facts"], said=record["said"], sections=record["sections"],
+                          caveats=record["caveats"])
 
 
 def _words(text: str) -> str:
@@ -444,6 +490,22 @@ def _structured_html(st: Mapping[str, Any], name_to_slug: Mapping[str, str], pre
     return ""
 
 
+def _nature_html(page: Mapping[str, Any]) -> str:
+    """How a natural feature's name is said, the places a page is linked
+    with, and the rest of what is told of it."""
+    made = [f'<p class="said">{html.escape(page["said"])}</p>'] if page.get("said") else []
+    if page.get("linked"):
+        rows = "".join(f'<dt>{html.escape(heading)}</dt><dd><ul>' + "".join(
+            f'<li><a href="{html.escape(slug)}.html">{html.escape(name)}</a></li>' for name, slug in found) + "</ul></dd>"
+            for heading, found in page["linked"])
+        made.append(f'<section class="linked-places"><h2>{html.escape(page["linked_title"])}</h2><dl>{rows}</dl></section>')
+    for section in page.get("sections") or ():
+        rows = "".join(f'<dt>{html.escape(fact["label"])}</dt><dd>{html.escape(fact["value"])}</dd>' for fact in section["facts"])
+        made.append(f'<section class="told"><h2>{html.escape(section["title"])}</h2><dl>{rows}</dl></section>')
+    made += [f'<p class="tree-sub">{html.escape(note)}</p>' for note in page.get("caveats") or ()]
+    return "\n".join(made)
+
+
 def _family_html(tree: Mapping[str, Any]) -> str:
     def render_person(node: Mapping[str, Any], depth: int) -> str:
         kids = "".join(render_person(c, depth + 1) for c in node.get("children") or ())
@@ -544,6 +606,11 @@ blockquote { margin: 0 0 1em; padding: 2px 14px; border-left: 3px solid var(--li
 .infobox dl { margin: 0; display: grid; gap: 8px; }
 .infobox dt { font-size: 0.78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted); }
 .infobox dd { margin: 0; }
+.linked-places dl, .told dl { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 8px 16px; margin: 0 0 1.2em; }
+.linked-places dt, .told dt { color: var(--ink-muted); }
+.linked-places dd, .told dd { margin: 0; }
+.linked-places ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+@media (max-width: 560px) { .linked-places dl, .told dl { grid-template-columns: 1fr; gap: 2px; } }
 .chips, .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .chip, .pill { display: inline-block; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-panel); font-size: 0.8rem; color: var(--ink); }
 .structured-grid { display: grid; gap: 14px; margin: 18px 0; }
@@ -841,7 +908,8 @@ def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] =
     top = _clean_level(max_level)
     campaign = owm._campaign(world_dir, campaign_id) if players else None
     layers = owm._layers(world_dir, campaign)
-    pages, places, radius = _pages_and_places(world_dir, campaign)
+    lang = language if language in {"de", "fr", "es", "pt", "pl"} else "en"
+    pages, places, radius = _pages_and_places(world_dir, campaign, language=lang, told=True)
     timeline = _timeline_events(world_dir, campaign)
     graphs = _graphs(world_dir, pages, campaign)
 
@@ -859,7 +927,6 @@ def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] =
         world_title = str(campaign["player_title"])
         thesis = str(campaign.get("player_summary") or "").strip()
 
-    lang = language if language in {"de", "fr", "es", "pt", "pl"} else "en"
     locale = json.loads(owm._asset(assets, f"locales/{lang}.json"))
     words = locale.get("messages", locale)
     from .dynamic_map_controls import dynamic_map_spec
@@ -1044,7 +1111,7 @@ def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] =
                 if p.get("tags"):
                     facts_html += f'<dt>Tags</dt><dd>{" ".join("#" + html.escape(tag) for tag in p["tags"])}</dd>'
                 st_block = _structured_html(p["structured"], name_to_slug, prefix="") if p.get("structured") else ""
-                prose = _markdown_to_html(p["body"], name_to_slug, prefix="")
+                prose = _nature_html(p) + _markdown_to_html(p["body"], name_to_slug, prefix="")
                 article_body = (
                     f'<p><a href="../compendium.html">← Compendium</a></p>'
                     f'<h1>{html.escape(p["name"])}</h1>'

@@ -13,6 +13,7 @@ drawn are only read, so they are counted apart.
 """
 from __future__ import annotations
 
+from collections import deque
 import os
 from pathlib import Path
 import re
@@ -41,6 +42,9 @@ REGION_PICTURE_SECONDS = (0.4, 3.0)
 FIXED_SECONDS = (1.0, 6.0)
 #: One worker's share of the server's memory while it reads tiles.
 PEAK_BYTES = 512 * 1024**2
+#: Drawn places the time left is read from: the first are the slowest, as the
+#: workers warm up, and would promise too long a wait.
+RECENT_PLACES = 60
 EXPORT_ID = re.compile(r"webexport_[a-f0-9]{32}")
 
 
@@ -118,6 +122,7 @@ class Watch:
         self.seconds = 0.0
         self.workers = 1
         self.began = self._said = 0.0
+        self._recent: deque = deque(maxlen=RECENT_PLACES)
 
     def check(self) -> None:
         if self._stop():
@@ -138,6 +143,7 @@ class Watch:
         if seconds is not None:
             self.drawn += 1
             self.seconds += seconds
+            self._recent.append(time.monotonic())
         self.check()
         if self.done == self.total or time.monotonic() - self._said >= 0.5:
             self._say()
@@ -148,15 +154,15 @@ class Watch:
 
     def left(self) -> Optional[Dict[str, Any]]:
         """The time left, or None before there is a pace to read. Places
-        still to draw are told at the pace of the drawn ones: those the map
-        had already drawn go by in no time and say nothing of the rest."""
+        still to draw are told at the pace of the last drawn ones: those the
+        map had already drawn go by in no time and say nothing of the rest."""
         elapsed = time.monotonic() - self.began
         to_draw = min(self.to_draw - self.drawn, self.total - self.done)
         if self.done < max(8, self.workers) or elapsed < 3:
             return None
         if to_draw > 0 and self.drawn < 8:
             return None
-        remaining = (elapsed / self.drawn * to_draw if to_draw > 0 else
+        remaining = ((self._recent[-1] - self._recent[0]) / (len(self._recent) - 1) * to_draw if to_draw > 0 else
                      elapsed / self.done * (self.total - self.done))
         return {"eta": round(remaining), "range": None,
                 "confidence": "low" if self.done < self.total * 0.1 else "medium"}
