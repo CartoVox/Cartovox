@@ -9,6 +9,10 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Translations and layouts checked again.
 
 ## Faster
+- Maps open much sooner after a build and when you come back to a world: on a small four-core laptop with 8 GB, about 5 seconds to the first picture instead of 12, and the first zoom sharpens in about 5 seconds instead of 20.
+- The first picture of a world being built appears sooner: about 7 seconds instead of 16 on the same laptop.
+- The Atlas opens as soon as its own sheets are ready, and the map is sharp again a little sooner after a Sculpt stroke.
+- Sculpting leaves more memory free on computers with 8 GB, and copied, restored and imported worlds open faster.
 - Sculpting is much faster: a stroke on a Quick world finishes in about 14 to 16 seconds, and a large ridge rebuilds just the area around it instead of the whole world (it took up to 55 seconds).
 
 - Worlds build faster: about a fifth quicker at Full size and a tenth at Quick. The first rough climate pass is shorter, so a rebuilt world's rivers and coasts may shift slightly.
@@ -35,6 +39,8 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - New Quick and Full worlds open as soon as their Sketch is ready, after about 20–25 seconds on our 24-core test laptop instead of about a minute for Quick and three minutes for Full. They refine in the background and swap in place without losing your notes or edits; the finished world arrives about a minute later than a build that waits for it. Keep Sketch stops the refining.
 
 ## New
+- Create asks before a build that does not fit in your computer's free memory, and offers a size that does. A build that would freeze the computer is stopped with a plain message, and CartoVox keeps working.
+- Create, the manual and the README say how long builds take on a four-core computer.
 - Region worlds have an atlas of their own: the PDF shows the region, not the whole planet, and a player atlas hides what fog and secrecy hide.
 - The finer heights can be downloaded from the Create card, and give Real Earth regions much truer hills and lakes. A Real Earth region builds in one go, and the build screen shows the time left.
 - The brief understands "no summer", "eternal winter" and their opposites in German, French, Spanish, Portuguese and Polish.
@@ -114,6 +120,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- Braided rivers and oxbow lakes no longer disappear from some maps.
 - Regions you describe or draw, child maps, divisions and map lenses are measured on your world's own size, also on flat worlds. Regions you described before keep their size.
 - Homelands drawn on a flat world now get the right size.
 - The Chronicle's event and era forms, its Undo and Redo labels and the city key show years in your world's calendar, and you can type years that way too.
