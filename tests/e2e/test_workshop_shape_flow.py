@@ -1,5 +1,4 @@
 """Workshop cards enter the same Shape dialog as generated globes."""
-from dataclasses import replace
 import hashlib
 import json
 
@@ -7,6 +6,7 @@ import numpy as np
 import pytest
 from playwright.sync_api import expect
 
+import shrunken_grid
 from browser_helpers import open_library_shape, ring_step, show_flat_world_card
 
 pytestmark = pytest.mark.e2e
@@ -14,14 +14,7 @@ pytestmark = pytest.mark.e2e
 
 @pytest.fixture
 def workshop_grid(monkeypatch):
-    from world import generation_quality
-    full = generation_quality.enforce_studio_quality
-
-    def diagnostic(cfg, *, tier):
-        cfg, changes = full(cfg, tier=tier)
-        return replace(cfg, width=180, height=90, moisture_iterations=12, current_iterations=24), changes
-
-    monkeypatch.setattr(generation_quality, "enforce_studio_quality", diagnostic)
+    shrunken_grid.install(monkeypatch)
 
 
 def paint(page, opener):
@@ -102,8 +95,8 @@ def test_shape_sheet_build_and_reopen(atlas_page, atlas_server, workshop_grid, k
 
 
 def test_shape_back_of_disc_keeps_original_host(atlas_page, atlas_server, workshop_grid, monkeypatch):
-    from world import region_maps, job_costs
-    monkeypatch.setitem(region_maps.DETAIL_LEVELS, 'standard', 200)
+    from world import job_costs
+    shrunken_grid.install_region(monkeypatch, 200)
     monkeypatch.setattr(job_costs, 'machine_room', lambda: (24 << 30, 32 << 30))
     page = atlas_page.page
     atlas_page.open_workspace('create', 'explorer')
