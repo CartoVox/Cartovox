@@ -13150,6 +13150,7 @@ body.has-beside-build #map-build-preview { display: none; }
 :is(#lore-map-overlay, #deposit-map-overlay, #map-point-overlay)[data-layout-scale] * {
   vector-effect: none;
 }
+.deposits-panel.is-unavailable .deposits-body > :not(#deposits-summary) { display: none; }
 .deposits-panel .deposits-body {
   padding: 10px var(--space-3) var(--space-3);
   display: grid;

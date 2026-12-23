@@ -398,10 +398,11 @@
           setStatus(body?.error ? t('The facts could not be read: {reason}', { reason: body.error }) : t('The facts could not be read.'));
           return;
         }
-        facts = body;
+        const unavailable = Helpers.notOnFlatWorld(body);
+        facts = unavailable ? null : body;
         factsWorld = id;
         render();
-        setStatus('');
+        setStatus(unavailable);
       } catch (_error) {
         if (mine === version) setStatus(t('The facts could not be read. Try again in a moment.'));
       }
