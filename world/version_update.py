@@ -661,8 +661,17 @@ def outcome(world_dir: str, before: Dict[str, Any]) -> Dict[str, Any]:
         "names": {"yours": len(names_before), "kept": kept_names,
                   "waiting": max(0, waiting_after["names"] - waiting_before["names"])},
         "entries_waiting": max(0, waiting_after["entries"] - waiting_before["entries"]),
+        "capitals_waiting": _capitals_waiting(world_dir),
         "edits": {"before": int(before.get("edits") or 0), "after": _edit_count(world_dir)},
     }
+
+
+def _capitals_waiting(world_dir: str) -> int:
+    from .name_continuity import review_waiting
+    try:
+        return int(review_waiting(world_dir).get("capitals") or 0)
+    except Exception:  # noqa: BLE001 - a count is never worth a failed update
+        return 0
 
 
 def summary_line(report: Dict[str, Any]) -> str:
@@ -700,12 +709,41 @@ def finish_text(running: str, seconds: float, report: Dict[str, Any]) -> Any:
     waiting = int(names.get("waiting") or 0) + int(report.get("entries_waiting") or 0)
     said = {"running": running, "seconds": Figure(seconds, ".0f")}
     if waiting == 1:
-        return Text("Updated to {running} in {seconds}s. One of your names or notes needs a new place: "
-                    "see Write, Naming studio.", **said)
-    if waiting:
-        return Text("Updated to {running} in {seconds}s. {count} of your names and notes need a new place: "
-                    "see Write, Naming studio.", count=waiting, **said)
-    return Text("Updated to {running} in {seconds}s", **said)
+        said_waiting = Text("Updated to {running} in {seconds}s. One of your names or notes needs a new place: "
+                            "see Write, Naming studio.", **said)
+    elif waiting:
+        said_waiting = Text("Updated to {running} in {seconds}s. {count} of your names and notes need a new place: "
+                            "see Write, Naming studio.", count=waiting, **said)
+    else:
+        said_waiting = Text("Updated to {running} in {seconds}s", **said)
+    return _with_capital_review(said_waiting, report)
+
+
+def _with_capital_review(said: Any, report: Dict[str, Any]) -> Any:
+    from .ui_text import Joined, Text
+    capitals = int(report.get("capitals_waiting") or 0)
+    if capitals == 1:
+        extra = Text("A renamed capital waits in the name review.")
+    elif capitals:
+        extra = Text("{count} renamed capitals wait in the name review.", count=capitals)
+    else:
+        return said
+    return Joined([said, extra], " ")
+
+
+def upgrade_finish_text(seconds: float, review: Dict[str, Any]) -> Any:
+    """What a finished finer rebuild says: names and notes that need a place,
+    and a renamed capital that waits in the name review."""
+    from .ui_text import Figure, Joined, Text
+    waiting = int(review.get("waiting") or 0)
+    parts = [Text("Finished full-resolution rebuild in {seconds}s",
+                  seconds=Figure(seconds, ".1f"))]
+    if waiting == 1:
+        parts.append(Text("One of your names or notes needs a new place."))
+    elif waiting:
+        parts.append(Text("{count} of your names and notes need a new place.", count=waiting))
+    said = parts[0] if len(parts) == 1 else Joined(parts, " ")
+    return _with_capital_review(said, {"capitals_waiting": review.get("capitals")})
 
 
 def write_record(world_dir: str, record: Dict[str, Any]) -> None:
@@ -715,5 +753,6 @@ def write_record(world_dir: str, record: Dict[str, Any]) -> None:
 __all__ = [
     "GENERATOR_EPOCH", "KEPT_FIELD", "RECORD_NAME", "offer", "plan", "describe",
     "estimate", "kept_name", "copy_world_folder", "keep_previous_version", "discard_kept",
-    "measure_before", "outcome", "summary_line", "finish_text", "write_record", "last_update",
+    "measure_before", "outcome", "summary_line", "finish_text", "upgrade_finish_text",
+    "write_record", "last_update",
 ]

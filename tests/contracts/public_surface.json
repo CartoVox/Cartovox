@@ -946,6 +946,7 @@
     "id:btn-generation-adjust": "button",
     "id:btn-generation-details": "button",
     "id:btn-generation-library": "button",
+    "id:btn-generation-name-review": "button",
     "id:btn-generation-queue-show": "button",
     "id:btn-globe-background": "button",
     "id:btn-globe-gores-cancel": "button",

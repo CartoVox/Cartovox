@@ -115,6 +115,7 @@
       generationSubtitle: document.getElementById('generation-subtitle'),
       generationClock: document.getElementById('generation-clock'),
       btnViewGeneratedWorld: document.getElementById('btn-view-generated-world'),
+      btnGenerationNameReview: document.getElementById('btn-generation-name-review'),
       btnCancelGeneration: document.getElementById('btn-cancel-generation'),
       btnZoomIn: document.getElementById('btn-zoom-in'),
       btnZoomOut: document.getElementById('btn-zoom-out'),

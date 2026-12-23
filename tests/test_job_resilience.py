@@ -87,6 +87,17 @@ def test_finished_job_card_retains_atlas_completeness_without_the_full_output():
     assert 'outputs' not in card
 
 
+def test_a_finished_upgrade_card_keeps_the_name_review_for_the_finish_screen():
+    job = jobs.new_job('world_full', 1, 'balanced', 'start', 'done', kind='resolution_upgrade')
+    job.update(status='completed', outputs={
+        'resolution_upgrade': {'source_world_id': 'world_quick'},
+        'name_review': {'waiting': 2, 'capitals': 1},
+    })
+    card = jobs.job_card('world_full', job)
+    assert card['outputs'] == {'name_review': {'waiting': 2, 'capitals': 1}}
+    assert 'resolution_upgrade' not in card['outputs']
+
+
 def test_a_disc_maps_job_card_says_it_is_the_disc():
     # The dock reads the subject: "Disc map ready", and no pointer to the
     # Tools' closer maps a disc world puts away.

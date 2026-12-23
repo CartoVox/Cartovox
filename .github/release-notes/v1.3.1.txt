@@ -107,6 +107,8 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- The map key on a city PDF stands in the margin or on open ground, never on buildings.
+- The finish screen of a rebuilt world says when a renamed capital waits in the name review, with a button to it.
 - The Map grid card no longer covers the System view of a ring system.
 - Compare's map list, the time strip, the detail preview and the vector map's Preview button explain themselves on hover.
 - Choosing a place in search goes to it on the map again and marks it.

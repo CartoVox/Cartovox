@@ -476,11 +476,14 @@ def run_resolution_upgrade(handle: JobHandle,
             )
         except Exception:
             pass
+        from .name_continuity import review_waiting
+        from . import version_update as update
+        review = review_waiting(target_dir)
         handle.complete(
-            Text("Finished full-resolution rebuild in {seconds}s",
-                 seconds=Figure(time.time() - started, ".1f")),
+            update.upgrade_finish_text(time.time() - started, review),
             outputs={"resolution_upgrade": prepared,
-                     "atlas_render": stats.get("atlas_render") or {}},
+                     "atlas_render": stats.get("atlas_render") or {},
+                     "name_review": review},
             clear_atlas_phase=False)
     except GenerationCancelled as exc:
         if os.path.isdir(target_dir):
