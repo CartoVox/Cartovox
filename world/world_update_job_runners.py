@@ -884,7 +884,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             record["region"] = rebuilt
             update.write_record(world_dir, record)
             rebuild_index()
-        handle.complete(Text("Updated to {running} in {seconds}s", running=running, seconds=Figure(seconds, ".0f")),
+        handle.complete(update.finish_text(running, seconds, report),
                         outputs={"version_update": record},
                         eta=None, clear_atlas_phase=False)
     except GenerationCancelled as exc:

@@ -240,7 +240,7 @@
     const listeners = [];
     const ui = {
       world: null, source: null, data: null, loading: false, error: '',
-      family: null, query: '', usedOnly: true, selected: null, adding: false,
+      family: null, query: '', usedOnly: true, selected: null, adding: false, tongue: null,
       plan: null, status: '', statusError: false, busy: false,
       rules: null, rulesOpen: false, rulesPrice: null, formsOpen: false,
       importing: false, importText: '', importFilename: '',
@@ -365,6 +365,63 @@
       if (data?.shipped?.family) { ui.family = data.shipped.family; ui.selected = null; ui.usedOnly = false; render(); }
     }
 
+    /* A tongue of the author's own in the world that is open: the name, the
+       languages it sounds like and a few words, as Create's tongue card asks
+       for them, with names to look at before it is added. */
+    function defineMarkup() {
+      const tongue = ui.tongue;
+      const text = (key, label, holder, max) => `<label><span data-i18n="${label}">${label}</span>
+          <input type="text" data-lexicon-tongue="${key}" value="${escapeHtml(tongue[key])}" maxlength="${max}" spellcheck="false" autocomplete="off"
+            placeholder="${holder}" data-i18n-attrs="placeholder"></label>`;
+      return `<aside class="lexicon-detail" aria-label="${escapeHtml(t('Define a tongue'))}">
+          <h3 data-i18n="Define a tongue">Define a tongue</h3>
+          ${text('name', 'Tongue name', 'Name this tongue (Valoric, High Ashkani…)', 60)}
+          ${text('notes', 'Sounds like', 'Describe it: French and Russian with a little Latin', 200)}
+          ${text('samples', 'Sample words', 'Sample words you like (optional)', 240)}
+          ${tongue.names.length ? `<p data-i18n-ignore>${tongue.names.map(row => `<span title="${escapeHtml(row.gloss || '')}">${escapeHtml(row.name)}</span>`).join(', ')}</p>` : ''}
+          <div class="brief-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="define-add"${ui.busy ? ' disabled' : ''} data-i18n="Add tongue">Add tongue</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="define-preview"${ui.busy ? ' disabled' : ''} data-i18n="Show names">Show names</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="cancel-add" data-i18n="Cancel">Cancel</button>
+          </div>
+          ${statusLine()}
+        </aside>`;
+    }
+
+    function readTongue() {
+      for (const key of ['name', 'notes', 'samples']) {
+        ui.tongue[key] = host()?.querySelector?.(`[data-lexicon-tongue="${key}"]`)?.value ?? ui.tongue[key];
+      }
+      const { name, notes, samples } = ui.tongue;
+      return { name: name.trim(), notes: notes.trim(), samples: samples.trim() };
+    }
+
+    async function previewTongue() {
+      if (ui.busy) return;
+      const tongue = readTongue();
+      try {
+        ui.tongue.names = (await patch({ action: 'define', preview: true, tongue })).names || [];
+        setStatus('');
+      } catch (error) {
+        ui.tongue.names = [];
+        setStatus(String(error?.message || error), true);
+      }
+      render();
+      focusAction('define-preview');
+    }
+
+    async function defineTongue() {
+      const tongue = readTongue();
+      const data = await change({ action: 'define', tongue }, answer => t(
+        '{tongue} added. Add words to it, allow it under Families this world names in, or give it to a realm or a place.',
+        { tongue: answer.defined?.label || tongue.name }));
+      if (data?.defined?.family) {
+        ui.family = data.defined.family; ui.selected = null; ui.usedOnly = false; ui.adding = false; ui.tongue = null;
+        ui.rules = { allowed: [...ui.data.rules.allowed], forbidden: [...ui.data.rules.forbidden] };
+        render();
+      }
+    }
+
     function voiceButton(row, current = family()) {
       return globalThis.CartoVoxTongueVoice?.buttonHtml?.({
         text: row.form,
@@ -392,6 +449,7 @@
     function detail() {
       const current = family();
       if (!current) return '';
+      if (ui.adding && ui.tongue) return defineMarkup();
       if (ui.adding) {
         return `<aside class="lexicon-detail" aria-label="${escapeHtml(t('Add a root to {tongue}', { tongue: current.label }))}">
             <h3>${escapeHtml(t('A new root for {tongue}', { tongue: current.label }))}</h3>
@@ -699,6 +757,7 @@
             <span class="lexicon-actions">
               <button type="button" class="btn btn-ghost btn-sm" title="${escapeHtml(t('Enter a word and its meaning for this tongue.'))}" data-lexicon-action="new" data-i18n="Add a root">Add a root</button>
               <button type="button" class="btn btn-ghost btn-sm" title="${escapeHtml(t('Preview a word list before adding it to this tongue.'))}" data-lexicon-action="import-open" aria-expanded="${ui.importing ? 'true' : 'false'}" data-i18n="Import dictionary">Import dictionary</button>
+              <button type="button" class="btn btn-ghost btn-sm" title="${escapeHtml(t('Add a language and define how its names should sound.'))}" data-lexicon-action="define" data-i18n="Define a tongue">Define a tongue</button>
               ${shippedButtons()}
               <button type="button" class="btn btn-ghost btn-sm" title="${exportHelp}" data-lexicon-export="csv" data-i18n="Export CSV">Export CSV</button>
               <button type="button" class="btn btn-ghost btn-sm" title="${exportHelp}" data-lexicon-export="tsv" data-i18n="Export TSV">Export TSV</button>
@@ -1031,7 +1090,15 @@
       if (!button) return;
       const action = button.dataset.lexiconAction;
       const row = selectedRoot();
-      if (action === 'new') { ui.adding = true; ui.importing = false; ui.selected = null; ui.plan = null; setStatus(''); render(); return; }
+      if (action === 'define') {
+        ui.adding = true; ui.tongue = { name: '', notes: '', samples: '', names: [] };
+        ui.importing = false; ui.selected = null; ui.plan = null; setStatus(''); render();
+        host()?.querySelector?.('[data-lexicon-tongue="name"]')?.focus?.();
+        return;
+      }
+      if (action === 'define-preview') { previewTongue(); return; }
+      if (action === 'define-add') { defineTongue(); return; }
+      if (action === 'new') { ui.tongue = null; ui.adding = true; ui.importing = false; ui.selected = null; ui.plan = null; setStatus(''); render(); return; }
       if (action === 'import-open') { ui.importing = !ui.importing; if (ui.importing) { ui.adding = false; setStatus(''); } render(); return; }
       if (action === 'import-close') { ui.importing = false; ui.importPlan = null; setStatus(''); render(); return; }
       if (action === 'import-cancel') { ui.importPlan = null; setStatus(''); render(); return; }

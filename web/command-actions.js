@@ -200,7 +200,26 @@
         aliases: ['Unity, Unreal Engine and Godot terrain'],
         needsWorld: true,
         run: () => { go('studio'); after(() => click('btn-dl-engine-pack'), 80); } },
+      { id: 'act:world-tongue', group: 'Action', label: 'Define a tongue for this world',
+        hint: 'A language of your own in the open world’s Lexicon',
+        keywords: 'create make add new language conlang constructed names',
+        needsWorld: true,
+        run: () => {
+          go('dossier');
+          after(() => {
+            doc.querySelector('#tab-dossier [data-view="lexicon"]')?.click();
+            // The Lexicon reads the world's tongues before it draws its bar.
+            let tries = 0;
+            const press = () => {
+              const button = doc.querySelector('#dossier-content [data-lexicon-action="define"]');
+              if (button) button.click();
+              else if ((tries += 1) < 100) after(press, 200);
+            };
+            press();
+          }, 80);
+        } },
       { id: 'act:tongue', group: 'Action', label: 'Define a tongue', hint: 'Blend real-language sounds into a naming language',
+        keywords: 'create make add new language conlang constructed names',
         run: () => { go('explorer'); after(() => click('btn-add-tongue'), 80); } },
       ...shapes.map(([shape, label, selector, workshop, words]) => ({
         id: 'act:workshop-' + shape, group: 'Action', label, feature: true,

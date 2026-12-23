@@ -32,6 +32,8 @@ import re
 import shutil
 import sys
 import time
+import zipfile
+import zlib
 from typing import Any, Callable, Dict, Optional
 
 import numpy as np
@@ -575,7 +577,8 @@ def _land(world_dir: str) -> Optional[np.ndarray]:
             if "land" in data.files:
                 return np.asarray(data["land"], dtype=bool)
             return np.asarray(data["elevation"]) > 0
-    except (OSError, KeyError, ValueError):
+    except (OSError, KeyError, ValueError, EOFError, zipfile.BadZipFile, zlib.error):
+        # A damaged archive is why the world is being built again.
         return None
 
 
@@ -688,6 +691,23 @@ def summary_line(report: Dict[str, Any]) -> str:
     return line[:1].upper() + line[1:]
 
 
+def finish_text(running: str, seconds: float, report: Dict[str, Any]) -> Any:
+    """What a finished update says. A name or note whose place the rebuild
+    did not find is said here, with where it waits: it was only in the World
+    overview, below the brief, so an author saw their names gone."""
+    from .ui_text import Figure, Text
+    names = report.get("names") or {}
+    waiting = int(names.get("waiting") or 0) + int(report.get("entries_waiting") or 0)
+    said = {"running": running, "seconds": Figure(seconds, ".0f")}
+    if waiting == 1:
+        return Text("Updated to {running} in {seconds}s. One of your names or notes needs a new place: "
+                    "see Write, Naming studio.", **said)
+    if waiting:
+        return Text("Updated to {running} in {seconds}s. {count} of your names and notes need a new place: "
+                    "see Write, Naming studio.", count=waiting, **said)
+    return Text("Updated to {running} in {seconds}s", **said)
+
+
 def write_record(world_dir: str, record: Dict[str, Any]) -> None:
     atomic_write_json(os.path.join(world_dir, RECORD_NAME), record)
 
@@ -695,5 +715,5 @@ def write_record(world_dir: str, record: Dict[str, Any]) -> None:
 __all__ = [
     "GENERATOR_EPOCH", "KEPT_FIELD", "RECORD_NAME", "offer", "plan", "describe",
     "estimate", "kept_name", "copy_world_folder", "keep_previous_version", "discard_kept",
-    "measure_before", "outcome", "summary_line", "write_record", "last_update",
+    "measure_before", "outcome", "summary_line", "finish_text", "write_record", "last_update",
 ]

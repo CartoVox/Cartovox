@@ -155,6 +155,26 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(self.index["world_count"], 2)
         self.assertGreater(self.index["record_count"], 4)
 
+    def test_one_damaged_world_does_not_stop_the_others_being_searched(self):
+        import zipfile
+        from unittest import mock
+
+        from world import search_index
+
+        def cut_short(world_dir, *_args):
+            if world_dir.endswith(bad):
+                raise zipfile.BadZipFile("File is not a zip file")
+            return whole(world_dir, *_args)
+
+        whole = search_index.build_world_records
+        ids = sorted(self.index["worlds"])
+        bad = ids[0]
+        with mock.patch.object(search_index, "build_world_records", cut_short):
+            index = search_index.build_index(self.tmp.name)
+        self.assertEqual(index["worlds"][bad], [])
+        self.assertEqual({key: index["worlds"][key] for key in ids[1:]},
+                         {key: self.index["worlds"][key] for key in ids[1:]})
+
     def test_a_whole_word_match_outranks_a_prefix(self):
         whole = si.search(self.index, "Aurun")
         self.assertGreater(whole["total"], 0)

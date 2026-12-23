@@ -158,6 +158,35 @@ def test_a_rebuild_marks_the_ground_old_and_the_author_reads_it_again(world):
     assert [d['sha256'] for d in after['plan']['districts']] == [d['sha256'] for d in header['plan']['districts']]
 
 
+def test_the_ground_read_again_can_be_put_back(world):
+    """A river that had moved ran under the streets after the ground was read
+    again, with no way back; and a city sited off its place's record still
+    read as moved, so the page went on asking."""
+    folder = world / 'cities' / 'C1'
+    header = city_document.read_header(folder)
+    site = {**(header['frame'].get('site') or {}), 'recorded_lonlat': [170.0, 80.0]}
+    header = city_document.save('C1', {'document': {**header, 'frame': {**header['frame'], 'site': site}},
+                                       'base_revision': header['revision']}, world_dir=str(world))
+    before = city_document.read(folder), city_document.read_terrain(folder)
+    route = f'/api/worlds/{world.name}/city-ground'
+    assert city_world.place_city(str(world), 'C1')['ground']['reasons'] == ['moved']
+    fresh = dispatch_world_action_route(route, worlds_root=str(world.parent), body={'place_id': 'C1'})
+    assert fresh.status == 200, fresh.body
+    assert not fresh.body['ground']['stale']
+    assert city_world.place_city(str(world), 'C1')['ground']['previous']
+    back = dispatch_world_action_route(route, worlds_root=str(world.parent),
+                                       body={'place_id': 'C1', 'restore': True})
+    assert back.status == 200, back.body
+    after = city_document.read(folder)
+    assert city_document.read_terrain(folder) == before[1]
+    assert after['water'] == before[0]['water']
+    assert after['document']['frame'] == before[0]['document']['frame']
+    assert after['document']['terrain'] == before[0]['document']['terrain']
+    assert not city_world.place_city(str(world), 'C1')['ground']['previous']
+    assert dispatch_world_action_route(route, worlds_root=str(world.parent),
+                                       body={'place_id': 'C1', 'restore': True}).status == 400
+
+
 def test_a_city_follows_its_town_to_a_new_number(world):
     names = {'C1': 'Westhaven', 'C2': 'Eastmere'}
     moves = city_world.plan_moves(str(world), lambda ident: ('move', 'C2') if ident == 'C1' else ('keep', ident),

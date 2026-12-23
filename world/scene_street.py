@@ -112,11 +112,22 @@ def layout(geo, centre, look):
         if not polygon:
             if kind in ('road', 'street', 'bridge'):
                 width = max(.75, min(25, _number(props.get('width', 3))))
+                before = None
                 for a, b in zip(points, points[1:]):
                     length = math.dist(a, b)
                     dx, dy = (b[0]-a[0])/length, (b[1]-a[1])/length
                     quad = [[x+side*dy*width/2, y-side*dx*width/2]
                             for (x, y), side in ((a, 1), (b, 1), (b, -1), (a, -1))]
+                    # Two square-ended legs leave a wedge of bare ground on the
+                    # outside of a bend. The later leg takes it in.
+                    if before:
+                        turn = before[2][0]*dy - before[2][1]*dx
+                        if turn > 0:
+                            quad = [before[0], *quad, a]
+                        elif turn < 0:
+                            quad += [before[1], a]
+                    before = (
+                        [b[0]+dy*width/2, b[1]-dx*width/2], [b[0]-dy*width/2, b[1]+dx*width/2], (dx, dy))
                     road = _clip(quad)
                     if road:
                         paths.append((road, [a, b]))

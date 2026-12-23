@@ -7290,13 +7290,25 @@
       }
       event.preventDefault();
       event.stopPropagation();
+      showMapView(view);
+    }
+
+    /* A view asked for by its key or from Ask or do anything. A continent's
+       or region's map that has no such view gives way to the World map, which
+       has them all; a world that is one region has no other map to give. */
+    function showMapView(view, title = '') {
       const row = open.info.views.find(item => item.id === view);
-      if (!row) {
-        note(t('This map has no {view} view', { view: t(MAP_MODE_TITLES[view] || view) }));
-        return;
+      if (row) {
+        setView(view, null);
+        note(t('Map mode: {view}', { view: t(row.title) }));
+        return true;
       }
-      setView(view, null);
-      note(t('Map mode: {view}', { view: t(row.title) }));
+      if (title && !open.home) {
+        close();
+        return false;
+      }
+      note(t('This map has no {view} view', { view: title || t(MAP_MODE_TITLES[view] || view) }));
+      return true;
     }
 
     const MAP_MODE_TITLES = Object.freeze({ realms: 'Realm territories', civilization: 'Settlement',
@@ -7569,7 +7581,7 @@
     }
 
     return Object.freeze({
-      init, load, openContinent, openRegion, openHome, close, setView, zoomBy, fit, finishedInDock,
+      init, load, openContinent, openRegion, openHome, close, setView, showMapView, zoomBy, fit, finishedInDock,
       openHexWidth, setGridMode: mode => grid()?.setMode(mode),
       isOpen: () => Boolean(open),
       /* The open map's flat sheet in km (a flat world's, a ring's, a

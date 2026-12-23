@@ -124,14 +124,21 @@ def test_stages_by_size_a_hamlet_first_and_faubourgs_only_for_larger_towns():
     rows = run('''
 const sim=await import('./web/cartovox-city-growth-sim.js');
 const fp=await import('./web/cartovox-city-footprint.js');
-out(Object.fromEntries([800,8000,25000,60000,400000].map(p=>[p,sim.growthStages(fp.defaultEras(p),p).map(s=>[s.name,Math.round(s.part*100)/100])])));
+const era={id:'e1',name:'Old town',share:1,walled:true,density:300};
+const one=(e,p)=>sim.growthStages([e],p).map(s=>s.name);
+out({sizes:Object.fromEntries([800,8000,25000,60000,400000].map(p=>[p,sim.growthStages(fp.defaultEras(p),p).map(s=>[s.name,Math.round(s.part*100)/100])])),
+ one:{5000:one(era,5000),210000:one(era,210000),named:one({...era,name:'Fortress quarter'},210000)}});
 ''')
+    # A city of 210,000 that grew in one era was called a market town.
+    rows, one = rows['sizes'], rows['one']
     names = {p: [s[0] for s in v] for p, v in rows.items()}
     assert names['800'] == ['Hamlet', 'Market town', 'Outskirts']
     assert names['8000'] == ['Hamlet', 'Market town', 'Outskirts']
     assert names['25000'] == ['Hamlet', 'Market town', 'Faubourgs', 'Outskirts']
     assert names['60000'] == ['Hamlet', 'Market town', 'Medieval town', 'Faubourgs', 'Suburbs']
     assert names['400000'][:2] == ['Hamlet', 'Market town'] and names['400000'][-2:] == ['Faubourgs', 'Suburbs']
+    assert one['210000'] == ['Hamlet', 'City'] and one['5000'] == ['Hamlet', 'Market town']
+    assert one['named'] == ['Hamlet', 'Fortress quarter']
     # A hamlet is a few hundred people, however big the town became: a small part of a
     # city's old town, half a village's at most.
     assert rows['60000'][0][1] <= .05 and rows['800'][0][1] == .5

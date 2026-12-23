@@ -1319,7 +1319,7 @@
                 ${building ? `<button class="btn btn-ghost" disabled>${escapeHtml(t('Open'))}</button>`
                   : pending ? recovery?.available
                   ? `<button class="btn btn-primary btn-sm" data-ui-action="rebuild-world" data-world-id="${worldId}"${updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is being rebuilt.'))}"` : ''}>${escapeHtml(t('Rebuild saved world'))}</button>`
-                  : `<button class="btn btn-primary" disabled>${escapeHtml(t('Unavailable until committed'))}</button>`
+                  : `<button class="btn btn-ghost" disabled>${escapeHtml(t('Open'))}</button>`
                   : `<button class="btn btn-ghost" data-tip="Open this saved world in the World workspace." data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
                 ${shelfView.layout === 'list' ? secondary : ''}
                 ${w.archived && !pending ? `<button class="btn btn-ghost" data-ui-action="archive-world" data-world-id="${worldId}" data-archived="false"

@@ -33,6 +33,8 @@ import threading
 import unicodedata
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from .document_lock import DocumentBusy
+
 SCHEMA_VERSION = 1
 
 #: The most results one answer carries, and the most from one group.
@@ -759,6 +761,12 @@ def shards(world_dir: str) -> List[Tuple[str, Shard]]:
         if held is None or held[0] != stamp:
             try:
                 shard = Shard(build(root))
+            except DocumentBusy:
+                # A save holds the documents: answer without this source now
+                # and read it next time. Kept as read, its records stayed out
+                # of the search until their file changed again.
+                out.append((name, held[1] if held else Shard(())))
+                continue
             except Exception:  # noqa: BLE001 - one damaged source must not hide the rest
                 shard = Shard(())
             held = (stamp, shard)
