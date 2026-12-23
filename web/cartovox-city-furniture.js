@@ -465,3 +465,72 @@ export function furnitureOps(spec,styleId,width,height,mpp){
  }
  return ops;
 }
+
+const boxesOverlap=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
+const boxHits=(box,others)=>others.reduce((n,other)=>n+(boxesOverlap(box,other)?1:0),0);
+
+/**
+ * Where a PDF map key of `size` [w, h] sits on a poster of `inner` [w, h] points,
+ * with the city drawn at `map` [x, y, w, h]. The empty margin around the map is
+ * tried first, including the sheet's print `margin`; if none holds the key, the
+ * map corner that covers the fewest buildings, then any slot that covers none.
+ * `buildings` and `occupied` are boxes in the same poster points.
+ */
+export function placePdfMapKey({inner,map,size,buildings=[],occupied=[],pad=8,margin=0,inset=4}){
+ const [iw,ih]=inner,[mx,my,mw,mh]=map,[kw,kh]=size;
+ const x0=-margin+inset,y0=-margin+inset,x1=iw+margin-inset,y1=ih+margin-inset;
+ const onPage=(x,y)=>x>=x0-1e-6&&y>=y0-1e-6&&x+kw<=x1+1e-6&&y+kh<=y1+1e-6;
+ const boxAt=(x,y)=>[x,y,x+kw,y+kh];
+ const clear=box=>boxHits(box,occupied)===0;
+ const empty=box=>clear(box)&&boxHits(box,buildings)===0;
+ const clamp=(x,y)=>[Math.max(x0,Math.min(x1-kw,x)),Math.max(y0,Math.min(y1-kh,y))];
+ const right=mx+mw,bottom=my+mh;
+ const gaps=[
+  {side:'right',gap:x1-right,fit:x1-right>=kw},
+  {side:'left',gap:mx-x0,fit:mx-x0>=kw},
+  {side:'bottom',gap:y1-bottom,fit:y1-bottom>=kh},
+  {side:'top',gap:my-y0,fit:my-y0>=kh},
+ ].filter(row=>row.fit).sort((a,b)=>b.gap-a.gap);
+ for(const {side,gap} of gaps){
+  const slots=[];
+  if(side==='right'||side==='left'){
+   const slack=Math.max(0,gap-kw),away=Math.min(pad,slack);
+   const x=side==='right'?right+away:mx-away-kw;
+   slots.push([x,bottom-kh],[x,my+(mh-kh)/2],[x,my],[x,y0],[x,y1-kh]);
+  }else{
+   const slack=Math.max(0,gap-kh),away=Math.min(pad,slack);
+   const y=side==='bottom'?bottom+away:my-away-kh;
+   slots.push([right-kw,y],[mx+(mw-kw)/2,y],[mx,y],[x0,y],[x1-kw,y]);
+  }
+  for(const [sx,sy] of slots){
+   const [x,y]=clamp(sx,sy);
+   if(!onPage(x,y))continue;
+   const box=boxAt(x,y);
+   if(empty(box))return {x,y,box,where:'margin'};
+  }
+ }
+ const corners=[[mx+pad,my+pad],[right-kw-pad,my+pad],[mx+pad,bottom-kh-pad],[right-kw-pad,bottom-kh-pad]];
+ let best=null;
+ const consider=(x,y,where)=>{
+  const [cx,cy]=clamp(x,y);
+  if(!onPage(cx,cy))return null;
+  const box=boxAt(cx,cy),hits=boxHits(box,buildings),busy=clear(box)?0:1;
+  // Covering a building is worse than sitting on other furniture: the furniture can move.
+  const score=hits*1e6+busy;
+  if(!best||score<best.score)best={x:cx,y:cy,box,where,score,hits};
+  return hits===0?best:null;
+ };
+ for(const [x,y] of corners){
+  const found=consider(x,y,'corner');
+  if(found)return found;
+ }
+ // No corner is empty: walk the sheet for a slot that covers no building.
+ const step=4;
+ for(let y=y0;y<=y1-kh+1e-6;y+=step)for(let x=x0;x<=x1-kw+1e-6;x+=step){
+  const found=consider(x,y,'empty');
+  if(found)return found;
+ }
+ if(best)return best;
+ const [x,y]=clamp(right-kw-pad,bottom-kh-pad);
+ return {x,y,box:boxAt(x,y),where:'corner'};
+}

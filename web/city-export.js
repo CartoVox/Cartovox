@@ -11,9 +11,9 @@
  * dialog opens from the city view's Export button (city-view.js).
  */
 import {pngWriter,encodePng,zipStored,base64} from './cartovox-city-art-png.js';
-import {furnitureOps,furnitureBoxes,MARKER_PX} from './cartovox-city-furniture.js';
+import {furnitureOps,furnitureBoxes,legend,placePdfMapKey,MARKER_PX} from './cartovox-city-furniture.js';
 import {PAGE_SIZES,PX_PT} from './cartovox-city-art-pdf.js';
-import {posterLayout} from './cartovox-city-tiles.js';
+import {posterLayout,legendFor,buildingBoxes as cityBuildingBoxes} from './cartovox-city-tiles.js';
 import {styleFor,letterBoost} from './cartovox-city-art-styles.js';
 import {legendEntries} from './city-view.js';
 import {animationFormat} from './city-animate.js';
@@ -203,15 +203,94 @@ export async function exportSvg(view,{area,mpp,show={},print={}}){
  return {parts:[svg],type:'image/svg+xml',ext:'svg',width,height};
 }
 
+async function pdfBuildingBoxes(view,area){
+ if(view.chunks)return cityBuildingBoxes(view,area);
+ try{return await view.pool.run('building-boxes',{area},{priority:5});}
+ catch{return [];}
+}
+
+function pdfLegendEntries(view){
+ return legendEntries(view.legendKeys||[]);
+}
+
+function innerAvoid(furniture,area,map,mpp){
+ const [left,top]=map;
+ return furnitureBoxes(furniture).map(([x0,y0,x1,y1])=>[
+  area[0]+(x0-left)*mpp,area[1]+(y0-top)*mpp,area[0]+(x1-left)*mpp,area[1]+(y1-top)*mpp]);
+}
+
+const boxesOverlap=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
+
+function opBox(op){
+ const boxes=furnitureBoxes([op]);
+ return boxes[0]||null;
+}
+
+/** Slide title, scale or compass off the map key when the only empty ground is under them. */
+function moveFurnitureOffKey(ops,keyBox,page){
+ const [x0,y0,x1,y1]=page,pad=6;
+ const hitting=ops.filter(op=>{const box=opBox(op);return box&&boxesOverlap(box,keyBox);});
+ if(!hitting.length)return ops;
+ let u=[Infinity,Infinity,-Infinity,-Infinity];
+ for(const op of hitting){
+  const box=opBox(op);
+  u=[Math.min(u[0],box[0]),Math.min(u[1],box[1]),Math.max(u[2],box[2]),Math.max(u[3],box[3])];
+ }
+ const deltas=[
+  [keyBox[2]+pad-u[0],0],[keyBox[0]-pad-u[2],0],[0,keyBox[3]+pad-u[1]],[0,keyBox[1]-pad-u[3]],
+ ];
+ let chosen=null;
+ for(const [dx,dy] of deltas){
+  const moved=[u[0]+dx,u[1]+dy,u[2]+dx,u[3]+dy];
+  if(moved[0]<x0-1e-6||moved[1]<y0-1e-6||moved[2]>x1+1e-6||moved[3]>y1+1e-6)continue;
+  if(boxesOverlap(moved,keyBox))continue;
+  chosen=[dx,dy];break;
+ }
+ if(!chosen)return ops;
+ const hit=new Set(hitting);
+ return ops.map(op=>hit.has(op)?shift(op,chosen[0],chosen[1]):op);
+}
+
+/**
+ * Furniture for a PDF poster: title, scale and compass stay on the map; the map
+ * key sits in an empty margin when one holds it, else on the map corner that
+ * covers the fewest buildings. Coordinates are poster inner points.
+ */
+export async function layoutPdfFurniture(view,{area,paper='A3',landscape=true,cols=1,rows=1,show={}}){
+ const sheet=sheetOf(paper,landscape);
+ const margin=PRINT_MARGIN,{map,total}=posterLayout(area,{sheet,margin,cols,rows});
+ const [left,top,mw,mh]=map,mppPt=(area[2]-area[0])/mw;
+ const unit=Math.max(PX_PT,Math.min(mw,mh)/1100);
+ const style=view.style||'plan';
+ if(show.legend){
+  if(view.chunks)view.legendKeys=legendFor(view,area,Math.max(mppPt,.25),style);
+  else view.legendKeys=await legendKeys(view,area,mppPt);
+ }
+ const rest={...show,legend:false};
+ const onMap=await furnitureFor(view,area,mw,mh,mppPt,rest,unit);
+ const furniture=onMap.map(op=>shift(op,left,top));
+ let keyBox=null;
+ const entries=show.legend?pdfLegendEntries(view):[];
+ if(entries.length){
+  const styleObj=styleFor(style),family=styleObj.type.family;
+  const measured=legend({x:0,y:0,entries,heading:view.legendHeading||'Map key',style:styleObj,family,unit,anchor:'top-left'});
+  const buildings=(await pdfBuildingBoxes(view,area)).map(([x0,y0,x1,y1])=>[
+   left+(x0-area[0])/mppPt,top+(y0-area[1])/mppPt,left+(x1-area[0])/mppPt,top+(y1-area[1])/mppPt]);
+  const occupied=furnitureBoxes(furniture);
+  const placed=placePdfMapKey({inner:total,map,size:[measured.width,measured.height],buildings,occupied,pad:8*unit,margin});
+  const heading=(view.furnitureSpec?view.furnitureSpec({unit,show}).legendHeading:null)||'Map key';
+  const moved=moveFurnitureOffKey(furniture,placed.box,[-margin+4,-margin+4,total[0]+margin-4,total[1]+margin-4]);
+  furniture.length=0;furniture.push(...moved);
+  furniture.push(...legend({x:placed.x,y:placed.y,entries,heading,style:styleObj,family,unit,anchor:'top-left'}).ops);
+  keyBox=placed.box;
+ }
+ return {furniture,keyBox,mapBox:[left,top,left+mw,top+mh],inner:total,map,mppPt,sheet,margin,avoid:innerAvoid(furniture,area,map,mppPt)};
+}
+
 /** A PDF of `area`: one sheet or a poster of cols × rows sheets of `paper`. */
 export async function exportPdf(view,{area,paper='A3',landscape=true,cols=1,rows=1,show={}}){
- const sheet=sheetOf(paper,landscape);
- const margin=PRINT_MARGIN,{map}=posterLayout(area,{sheet,margin,cols,rows});
- const [left,top,mw,mh]=map,mppPt=(area[2]-area[0])/mw;
- // Furniture over the map itself, in points from the poster's printed corner.
- const ops=await furnitureFor(view,area,mw,mh,mppPt,show,Math.max(PX_PT,Math.min(mw,mh)/1100));
- const furniture=ops.map(op=>shift(op,left,top));
- const {bytes}=await view.pool.run('pdf',{area,sheet,margin,cols,rows,style:view.style,furniture,avoid:furnitureAvoid(ops,area,mppPt),
+ const laid=await layoutPdfFurniture(view,{area,paper,landscape,cols,rows,show});
+ const {bytes}=await view.pool.run('pdf',{area,sheet:laid.sheet,margin:laid.margin,cols,rows,style:view.style,furniture:laid.furniture,avoid:laid.avoid,
   title:view.header.name||'',description:cityAbout(view.header)},{priority:5});
  return {parts:[bytes],type:'application/pdf',ext:'pdf',pages:cols*rows};
 }

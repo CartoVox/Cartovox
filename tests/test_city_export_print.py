@@ -210,3 +210,80 @@ out({side:exp.PNG_MAX_SIDE,width:wide.width,height:wide.height,tiled:wide.tiled,
     assert result['types'][0] == 'IHDR' and result['types'][-1] == 'IEND'
     assert set(result['types']) <= {'IHDR', 'IDAT', 'IEND'}
     assert result['bytes'] < 40000 * 128
+
+
+def _pdf_key_layout(population):
+    """Lay a whole city's PDF furniture out the way the export does, and say
+    where the map key sits against the buildings and the empty page margin."""
+    return _town() + f"""
+const furniture=await import('./web/cartovox-city-furniture.js');
+const styles=await import('./web/cartovox-city-art-styles.js');
+const generatedCity=await city.generateCity(inputFor({population},{{seed:7}}));
+const cityView=tiles.loadDocView(generatedCity.header,{{terrain:{{height:generatedCity.terrainFiles.height,water:generatedCity.terrainFiles.water}},chunks:Object.fromEntries(generatedCity.chunks)}});
+cityView.style='plan';
+cityView.furnitureSpec=({{unit,show}})=>({{show,title:generatedCity.header.name||'City',subtitle:'',legend:[],legendHeading:'Map key',north:'N',unit}});
+const [cx,cy,cw,ch]=generatedCity.header.frame.extent,cityArea=[cx,cy,cx+cw,cy+ch];
+function buildingBoxes(view,area,mpp){{
+ const boxes=[];
+ for(const chunk of view.chunks.values()){{
+  const c=chunk.chunk,[ox,oy]=c.origin;
+  for(let i=0;i<c.buildings.count;i++){{
+   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+   for(let v=c.buildings.offsets[i];v<c.buildings.offsets[i+1];v++){{
+    const px=(c.buildings.coords[2*v]+ox-area[0])/mpp,py=(c.buildings.coords[2*v+1]+oy-area[1])/mpp;
+    if(px<x0)x0=px;if(py<y0)y0=py;if(px>x1)x1=px;if(py>y1)y1=py;
+   }}
+   boxes.push([x0,y0,x1,y1]);
+  }}
+ }}
+ return boxes;
+}}
+function overlapCount(box,buildings){{
+ return buildings.filter(b=>b[0]<=box[2]&&b[2]>=box[0]&&b[1]<=box[3]&&b[3]>=box[1]).length;
+}}
+const rows=[];
+for(const paper of Object.keys(PAGE_SIZES)){{
+ for(const landscape of [true,false]){{
+  const sheet=landscape?[Math.max(...PAGE_SIZES[paper]),Math.min(...PAGE_SIZES[paper])]:[Math.min(...PAGE_SIZES[paper]),Math.max(...PAGE_SIZES[paper])];
+  const margin=28,{{map,inner}}=tiles.posterLayout(cityArea,{{sheet,margin}});
+  const [left,top,mw,mh]=map,mppPt=(cityArea[2]-cityArea[0])/mw;
+  const unit=Math.max(PX_PT,Math.min(mw,mh)/1100);
+  const keys=tiles.legendFor(cityView,cityArea,Math.max(mppPt,.25),'plan');
+  const {{legendEntries}}=await import('./web/city-view.js');
+  const laid=typeof exp.layoutPdfFurniture==='function'
+   ?await exp.layoutPdfFurniture(cityView,{{area:cityArea,paper,landscape,show:{{title:true,legend:true,scale:true,compass:true}}}})
+   :null;
+  let ops,keyBox,mapBox;
+  if(laid){{
+   ops=laid.furniture;keyBox=laid.keyBox;mapBox=laid.mapBox;
+  }}else{{
+   const spec={{show:{{title:true,legend:true,scale:true,compass:true}},title:generatedCity.header.name||'City',
+    legend:legendEntries(keys),legendHeading:'Map key',north:'N',unit}};
+   ops=furniture.furnitureOps(spec,'plan',mw,mh,mppPt).map(op=>exp.shift(op,left,top));
+   const boxes=furniture.furnitureBoxes(ops);
+   keyBox=boxes.find(b=>(b[2]-b[0])>60&&(b[3]-b[1])>80)||boxes[0];
+   mapBox=[left,top,left+mw,top+mh];
+  }}
+  const buildings=buildingBoxes(cityView,cityArea,mppPt).map(([x0,y0,x1,y1])=>[x0+left,y0+top,x1+left,y1+top]);
+  const keyW=keyBox[2]-keyBox[0],keyH=keyBox[3]-keyBox[1];
+  const marginFits=left+margin>=keyW||inner[0]-(left+mw)+margin>=keyW||top+margin>=keyH||inner[1]-(top+mh)+margin>=keyH;
+  const inMargin=keyBox[2]<=mapBox[0]+1||keyBox[0]>=mapBox[2]-1||keyBox[3]<=mapBox[1]+1||keyBox[1]>=mapBox[3]-1;
+  rows.push({{paper,landscape,hit:overlapCount(keyBox,buildings),marginFits,inMargin,keyBox,mapBox,inner}});
+ }}
+}}
+out({{rows,buildings:cityView.buildingCounts}});
+"""
+
+
+def test_a_whole_city_pdf_puts_the_map_key_off_every_building():
+    """A whole city on A3: the map key sat on the town while the page margins
+    were empty. The key goes in a margin that holds it, else the emptiest
+    corner, and covers no building, for every page size and both orientations."""
+    small = run(_pdf_key_layout(15000), timeout=180)
+    large = run(_pdf_key_layout(80000), timeout=300)
+    for label, result in (('town', small), ('city', large)):
+        assert result['rows'], label
+        for row in result['rows']:
+            assert row['hit'] == 0, (label, row)
+            if row['marginFits']:
+                assert row['inMargin'], (label, row)
