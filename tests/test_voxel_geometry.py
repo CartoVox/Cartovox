@@ -207,3 +207,68 @@ assert.throws(()=>geometry.validate(plain),/Invalid voxel grid/);
 assert.throws(()=>geometry.decode(buffer.slice(0,buffer.byteLength-8)),/Invalid voxel sample/);
 assert.throws(()=>geometry.decode(new TextEncoder().encode('garbage').buffer),/Invalid voxel sample/);
 ''')
+
+
+DISC = '''
+const continuous = require('./web/terrain-geometry.js');
+function disc(n, edge='falls') {
+ // A square of cells round the hub: land right of it, sea left.
+ const cell=2000/(n-2), d=data(Array(n*n).fill(0),n,n), outside=Array(n*n).fill(0);
+ for(let z=0;z<n;z++)for(let x=0;x<n;x++){
+  const east=-1000+(x-.5)*cell, north=1000-(z-.5)*cell;
+  outside[z*n+x]=Number(Math.hypot(east,north)>1000);
+  d.fields.elevation[z*n+x]=east>0?800:-3000;
+ }
+ d.fields.outside=outside;
+ return Object.assign(d,{shape:'disc',edge,rim_km:1000,cell_km:cell,x0_km:-1000-cell,y0_km:1000+cell});
+}
+const R=80*(n=>(n-2)/n)(40);
+const reach=(p,i,r)=>Math.hypot(p[i*3],p[i*3+2])/R;
+'''
+
+
+def test_a_discs_smooth_ground_ends_on_its_rim():
+    run(DISC + '''
+const d=disc(40), r=continuous.build(d,{}), p=r.terrain.position;
+const used=new Set(r.terrain.index), drawn=d.fields.outside.filter(v=>!v).length;
+assert.equal(r.terrain.index.length,drawn*6);
+let far=0; for(const i of used) far=Math.max(far,reach(p,i));
+assert.ok(Math.abs(far-1)<1e-5,far);
+// Every triangle still faces up: moving the last corners folds none over.
+for(let i=0;i<r.terrain.index.length;i+=3){
+ const [a,b,c]=[0,1,2].map(k=>r.terrain.index[i+k]*3);
+ const up=(p[b+2]-p[a+2])*(p[c]-p[a])-(p[b]-p[a])*(p[c+2]-p[a+2]);
+ assert.ok(up>-1e-2,up);
+}
+// Its sides stand on the rim all the way round, with no box under it.
+const s=r.skirt.position; let around=0;
+for(let i=0;i<s.length;i+=18){
+ assert.ok(Math.abs(Math.hypot(s[i],s[i+2])/R-1)<1e-5);
+ around+=Math.hypot(s[i+3]-s[i],s[i+5]-s[i+2]);
+}
+assert.ok(Math.abs(around-2*Math.PI*R)<1,around);
+assert.equal(r.stand,false);
+assert.equal(continuous.build(data([1,2,3,4],2,2),{}).stand,true);
+''')
+
+
+def test_the_sea_falls_over_a_discs_edge_and_an_ice_wall_is_ice():
+    run(DISC + '''
+const colours=edge=>{const r=continuous.build(disc(40,edge),{}),p=r.skirt.position,c=r.skirt.color,out={};
+ for(let i=0;i<p.length;i+=18) out[p[i]>10?'land':p[i]<-10?'sea':'']=c[i];return out;};
+const falls=colours('falls'), ice=colours('ice');
+assert.ok(falls.sea>.7); assert.ok(Math.abs(falls.land-.095)<1e-6);
+assert.ok(ice.sea>.5&&ice.land>.5);
+''')
+
+
+def test_a_disc_in_blocks_and_its_cells_stop_at_the_rim():
+    run(DISC + '''
+const d=disc(20), r=geometry.build(d,{step:500}), drawn=d.fields.outside.filter(v=>!v).length;
+assert.equal(r.columns,drawn); assert.equal(r.stand,false);
+const p=r.terrain.position; for(let i=0;i<p.length;i+=3) assert.ok(Math.hypot(p[i],p[i+2])<=80+r.cell);
+assert.equal(geometry.cellAt(d,r.cell,{x:-79,z:-79}),null);
+const hub=geometry.cellAt(d,r.cell,{x:.1,z:.1});
+assert.deepEqual([hub.x_km,hub.y_km].map(Math.round),[56,-56]); assert.equal(hub.lat,undefined);
+assert.throws(()=>geometry.validate({...d,fields:{...d.fields,outside:undefined}}));
+''')

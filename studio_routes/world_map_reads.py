@@ -1904,6 +1904,7 @@ def get_voxels(_world_id: str, world_dir: str, query: Query,
             lat=_finite_query(query, "lat", "0"),
             lon=_finite_query(query, "lon", "0"),
             span=_finite_query(query, "span", "45") if "span" in query else None,
+            face=str(query.get("face", ["front"])[0]),
         )
         # One packed body: two million cells are 40 MB here and were 149 MB
         # as JSON text, most of it digits the display never needed.
