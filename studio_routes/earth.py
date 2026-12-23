@@ -82,8 +82,9 @@ def get_preview(query: Query) -> BinaryResponse:
 
 def get_seasons(query: Query) -> JsonResponse:
     """What an author's seasons make of a Real Earth place, before building:
-    ``region`` (a named one, or ``box`` with its four edges), ``preset``,
-    ``strength`` (a share) and ``warmer`` (°C), against Earth's own year."""
+    ``region`` (a named one, or ``box`` with its four edges) or, for a built
+    world, ``lat`` and ``lon``; ``preset``, ``strength`` (a share) and
+    ``warmer`` (°C), against Earth's own year."""
     from studio_routes.parsers import JsonResponse
     from world import author_seasons, earth_regions
     from world.ui_text import Text, error_body, sidecars
@@ -109,10 +110,14 @@ def get_seasons(query: Query) -> JsonResponse:
         if one("region") not in (None, "", "whole", "earth"):
             region = earth_regions.clean({"region": one("region"), "box": {
                 edge: number(edge) for edge in ("west", "east", "south", "north")}})
+        at = (number("lat"), number("lon"))
+        if None not in at and not (abs(at[0]) <= 90.0 and abs(at[1]) <= 360.0):
+            raise ValueError("Enter a number.")
     except ValueError as error:
         return JsonResponse(error_body(error), 400)
     # The whole globe has no one middle: a temperate place everyone can judge.
-    lat, lon = (region["lat"], region["lon"]) if region else (50.0, 10.0)
+    lat, lon = ((region["lat"], region["lon"]) if region
+                else at if None not in at else (50.0, 10.0))
     seen = author_seasons.measured_preview(lat, lon, settings)
     ground = earth_regions.heights_note(region) if region else None
     pack = None

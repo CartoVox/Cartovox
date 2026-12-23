@@ -109,6 +109,18 @@ def test_the_reading_says_the_months_of_the_region_asked_for():
     assert get_seasons({"region": ["southern-scandinavia"], "preset": ["mud"]}).status == 400
 
 
+def test_the_climate_panel_reads_the_same_months_at_a_built_regions_middle():
+    """Its seasons are asked by strength and hold, at the frame's middle."""
+    from studio_routes.earth import get_seasons
+    from world import earth_regions
+    place = earth_regions.clean({"region": "southern-scandinavia"})
+    at = {"lat": [str(place["lat"])], "lon": [str(place["lon"])]}
+    seen = get_seasons({**at, "preset": ["own"], "strength": ["0.2"], "hold": ["winter"]})
+    named = get_seasons({"region": ["southern-scandinavia"], "preset": ["no_summer"]})
+    assert seen.status == 200 and seen.body["reading"] == named.body["reading"]
+    assert get_seasons({"lat": ["400"], "lon": ["0"]}).status == 400
+
+
 def test_a_malformed_choice_is_refused_not_crashed_on():
     import pytest
     from world import author_seasons
