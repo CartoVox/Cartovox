@@ -208,9 +208,10 @@ def _whole_world_maps(atlas_page, front):
 
     with page.expect_response(lambda r: "voxel" in r.url and "face=back" in r.url, timeout=120_000) as sampled:
         page.evaluate("() => document.getElementById('btn-open-voxels').click()")
-    assert sampled.value.ok and sampled.value.json()["shape"] == "disc"
+    # The ground comes as bytes behind a header that names its shape.
+    header = sampled.value.body()[:8192].replace(b" ", b"")
+    assert sampled.value.ok and b'"shape":"disc"' in header
     page.wait_for_function("() => document.getElementById('voxel-dialog').dataset.ready === 'true'", timeout=120_000)
-    page.screenshot(path="out/two-sided-terrain.png")
     page.keyboard.press("Escape")
     page.locator("#voxel-dialog").wait_for(state="hidden")
 
