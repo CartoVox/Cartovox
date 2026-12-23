@@ -886,9 +886,19 @@ LIGHT_SEASON_WORDS = {
 }
 
 
+#: Where a disc's seasons are told (world/calendar.py ``seasons_at``).
+DISC_SEASON_WORDS = {"hub": "{season} at the hub", "front": "{season} on the front", "back": "{season} on the back"}
+LIGHT_SEASON_NAMES = {"spring": "lengthening days", "summer": "light season",
+                      "autumn": "shortening days", "winter": "dark season"}
+
+
 def season_words(hemisphere: str, season: str, by_light: bool = False) -> Any:
     """"northern spring" as a message; a season the calendar names some
-    other way stays as it is."""
+    other way stays as it is. On a disc (``hemisphere`` as its calendar's
+    ``seasons_at``) it is the hub's season, or the front's or the back's."""
+    if hemisphere in DISC_SEASON_WORDS:
+        name = LIGHT_SEASON_NAMES.get(season, season) if by_light else season
+        return Text(DISC_SEASON_WORDS[hemisphere], season=Text(name))
     if by_light and (hemisphere, season) in LIGHT_SEASON_WORDS:
         return LIGHT_SEASON_WORDS[hemisphere, season]
     return SEASON_WORDS.get((hemisphere, season)) or f"{hemisphere} {season}"
@@ -904,7 +914,7 @@ def date_label(day: float, date: Dict[str, Any], eclipse_season: bool = False) -
         parts.append(Text("month {month}, day {day}", month=int(date["month_index"]) + 1,
                           day=int(math.floor(date["day_of_month"])) + 1))
     if date.get("season"):
-        parts.append(season_words("northern", date["season"], bool(date.get("by_light"))))
+        parts.append(season_words(date.get("at") or "northern", date["season"], bool(date.get("by_light"))))
     if eclipse_season:
         parts.append(Text("eclipse season"))
     return Joined(parts, " · ")
@@ -939,6 +949,7 @@ def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
         "northern_season": northern,
         "southern_season": southern,
         **({"by_light": True} if date.get("by_light") else {}),
+        **({"seasons_at": date["at"]} if date.get("at") else {}),
         "month_index": date.get("month_index"),
         "day_of_month": date.get("day_of_month"),
         "moon_phase": date.get("moon_phase"),
@@ -1741,6 +1752,9 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
         "reading_version": WEATHER_READING_VERSION,
         "steps": count,
         "shape": [int(height), int(width)],
+        # A flat world's own proportions, which its picture is drawn in.
+        **({"sheet_km": [round(year.sheet.width_km, 1), round(year.sheet.height_km, 1)]}
+           if year.sheet is not None else {}),
         "solved_seasons": list(year.seasons),
         "seasonal_frame_version": year.seasonal_frame_version,
         "legacy_cropped_extent": year.legacy_cropped_extent,

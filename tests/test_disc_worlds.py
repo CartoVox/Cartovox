@@ -861,3 +861,35 @@ def test_a_two_sided_disc_counts_the_realms_of_both_its_faces(tmp_path):
         with open(path, "w", encoding="utf-8") as handle:
             json.dump({"places": [{"id": "C1", "name": rid, "realm": {"id": realm}}], "divisions": []}, handle)
     assert present_host_realms(str(tmp_path)) == {"C1", "C4"}
+
+
+def test_a_discs_dates_name_its_hubs_or_its_fronts_season_never_the_norths():
+    """The weather year and its storms were dated "northern winter" on a disc."""
+    from world import calendar as cal
+    from world.weather_year import date_label
+    for faces, at in ((1, "winter at the hub"), (2, "winter on the front")):
+        calendar = cal.build_calendar({"world_shape": "disc", "disc_faces": faces, "year_length_days": 400.0})
+        day = next(row["day_of_year"] for row in calendar["marks"] if row["id"] == "winter_solstice") + 1.0
+        assert str(date_label(day, cal.date_for_day(calendar, day))).endswith(at)
+
+
+def test_a_discs_weather_stops_at_its_rim():
+    """The radar, the clouds and the night were painted over the dark past the Edge."""
+    from types import SimpleNamespace
+    from world.frame_weather import past_rim
+    disc = dw.clean_disc({"size": "2000km"})
+    lat = np.array([89.0, 60.0, 21.0, 19.0, 5.0, -27.0])
+    beyond = past_rim(SimpleNamespace(disc=lambda: disc), lat)
+    assert beyond.tolist() == [bool(dw.hub_of(disc, float(la), 0.0)["distance_km"] > disc["rim_km"]) for la in lat]
+    assert beyond.any() and not beyond.all()
+    # The back's own hub is the other pole.
+    assert past_rim(SimpleNamespace(disc=lambda: {**disc, "face": "back"}), -lat).tolist() == beyond.tolist()
+    assert past_rim(SimpleNamespace(disc=lambda: None), lat) is None
+
+
+def test_the_browser_asks_for_the_weather_as_it_is_drawn_now():
+    """A map's weather pictures are kept a year: one drawn a new way needs its own address."""
+    from pathlib import Path
+    from world import frame_weather
+    source = (Path(__file__).resolve().parents[1] / "web" / "continent-weather.js").read_text(encoding="utf-8")
+    assert f"const DRAWN = '{frame_weather.VERSION}';" in source and "drawn: DRAWN" in source

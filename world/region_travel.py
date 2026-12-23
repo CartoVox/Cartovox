@@ -1187,6 +1187,8 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
         from .region_peoples import _sample_world
         offsets = [np.asarray(g.fields["temp_annual"], dtype=np.float64)
                    - _sample_world(data, "temp_annual", g.lat, g.lon, False) for g in grounds]
+    from .disc_worlds import disc_of
+    other_half = "back" if disc_of(world_dir) is not None else "southern"
     rows = (result.get("chosen") or {}).get("timeline") or []
     for row in rows:
         k = side_of(float(row["lat"]))
@@ -1206,7 +1208,7 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
             date = row.get("date", "")
             if isinstance(date, Joined) and date.parts:
                 # The date's last piece is its season (weather_year.date_label).
-                row["date"] = Joined([*date.parts[:-1], season_words("southern", local, bool(row.get("by_light")))],
+                row["date"] = Joined([*date.parts[:-1], season_words(other_half, local, bool(row.get("by_light")))],
                                      date.separator)
             else:
                 row["date"] = str(date).replace("northern " + northern, "southern " + local)

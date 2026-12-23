@@ -342,6 +342,10 @@ def build_calendar(cfg: Mapping[str, Any] = None, *, orbital_state: Optional[Orb
         "marks": marks,
         "seasons": seasons,
     }
+    if setting("world_shape", "globe") == "disc":
+        # A disc has no north: its seasons are told at its hub, or on the
+        # front of one with two faces (world/disc_shape.py).
+        calendar["seasons_at"] = "front" if int(setting("disc_faces", 1) or 1) == 2 else "hub"
     from .author_seasons import by_light, choice
     author_seasons = {name: setting(name, None) for name in ("season_strength", "season_hold")}
     if still_sun:
@@ -536,6 +540,8 @@ def date_for_day(calendar: Mapping[str, Any], day_of_year: float,
     }
     if calendar.get("seasons_by_light"):
         result["by_light"] = True
+    if calendar.get("seasons_at"):
+        result["at"] = calendar["seasons_at"]
     month = calendar.get("month")
     if month:
         synodic = float(month["synodic_days"])
