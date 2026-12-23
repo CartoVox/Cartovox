@@ -2578,14 +2578,21 @@ def lake_crossing(start: int, goal: int, width: int, height: int, *, ground: np.
     passable = wet | dry
     source = (start_row - row0, -col0)
     target = (goal_row - row0, delta - col0)
-    cost = np.full(passable.shape, np.inf)
-    steps = np.zeros(passable.shape, dtype=np.int64)
-    parent = np.full(passable.shape, -1, dtype=np.int64)
-    cost[source] = 0.0
+    box_h = len(rows)
+    # Walked as Python's own numbers, row by row: the same float64 sums.
+    wet, dry = wet.ravel().tolist(), dry.ravel().tolist()
+    passable, height_m = passable.ravel().tolist(), height_m.ravel().tolist()
+    cost = [math.inf] * (box_h * box_w)
+    steps = [0] * (box_h * box_w)
+    parent = [-1] * (box_h * box_w)
+    cost[source[0] * box_w + source[1]] = 0.0
+    goal_at = target[0] * box_w + target[1]
+    shore_m = height_m[source[0] * box_w + source[1]]
     queue = [(0.0, source[0], source[1])]
     while queue:
         value, r, c = heapq.heappop(queue)
-        if value > cost[r, c]:
+        here = r * box_w + c
+        if value > cost[here]:
             continue
         if (r, c) == target:
             break
@@ -2594,32 +2601,33 @@ def lake_crossing(start: int, goal: int, width: int, height: int, *, ground: np.
                 if not dr and not dc:
                     continue
                 nr, nc = r + dr, c + dc
-                if not (0 <= nr < passable.shape[0] and 0 <= nc < box_w):
+                if not (0 <= nr < box_h and 0 <= nc < box_w):
                     continue
-                if not passable[nr, nc] and (nr, nc) != target:
+                there = nr * box_w + nc
+                if not passable[there] and there != goal_at:
                     continue
                 step = math.sqrt(2.0) if dr and dc else 1.0
-                if wet[nr, nc]:
+                if wet[there]:
                     step *= LAKE_CROSSING_WATER_COST
                 else:
                     # Up from dry ground, or out of the water above where
                     # the river came in: no lake stands higher than that.
-                    below = height_m[r, c] if dry[r, c] else height_m[source]
-                    step += max(0.0, height_m[nr, nc] - below) / LAKE_CROSSING_CLIMB_M
+                    below = height_m[here] if dry[here] else shore_m
+                    step += max(0.0, height_m[there] - below) / LAKE_CROSSING_CLIMB_M
                 trial = value + step
-                if trial < cost[nr, nc]:
-                    cost[nr, nc] = trial
-                    steps[nr, nc] = steps[r, c] + 1
-                    parent[nr, nc] = r * box_w + c
+                if trial < cost[there]:
+                    cost[there] = trial
+                    steps[there] = steps[here] + 1
+                    parent[there] = here
                     heapq.heappush(queue, (trial, nr, nc))
-    if not np.isfinite(cost[target]) or steps[target] > LAKE_CROSSING_MAX_CELLS:
+    if not math.isfinite(cost[goal_at]) or steps[goal_at] > LAKE_CROSSING_MAX_CELLS:
         return None
     walk = []
-    cursor = target[0] * box_w + target[1]
+    cursor = goal_at
     while cursor >= 0:
-        r, c = divmod(int(cursor), box_w)
+        r, c = divmod(cursor, box_w)
         walk.append(int(rows[r]) * width + int(columns[c]))
-        cursor = int(parent[r, c])
+        cursor = parent[cursor]
     walk.reverse()
     return walk
 
