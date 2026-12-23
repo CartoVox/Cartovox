@@ -168,3 +168,78 @@ def _journey(atlas_page):
     assert set(named) == {"Harrowmere", "Saltby"}
     assert named["Harrowmere"]["class"] == "capital"
     assert sum(1 for row in rows if row["class"] in ("village", "hamlet")) >= 5
+
+
+@pytest.mark.viewports('desktop', reason='a real build is the point; one viewport is enough')
+def test_a_big_picture_keeps_its_own_coast_in_the_region_built_from_it(atlas_page, tmp_path):
+    """A 6,000 x 3,000 picture, its shore toothed finer than the import's
+    2,048 pixel copy: the built region has the picture's teeth."""
+    y, x = np.mgrid[:3000, :6000]
+    around = np.arctan2(y - 1500, x - 3000)
+    drawn = np.hypot(x - 3000, y - 1500) < 1100 + 14 * np.sign(np.sin(around * 260))
+    picture = tmp_path / "big-island.png"
+    Image.fromarray(np.where(drawn[..., None], (196, 180, 140), (70, 130, 180)).astype(np.uint8)).save(
+        picture, compress_level=1)
+    page = atlas_page.page
+    worlds = atlas_page.server.data_root / "worlds"
+    before = {path.name for path in worlds.iterdir()}
+    try:
+        atlas_page.open_workspace("create", "explorer")
+        if page.locator("#create-start").is_visible():
+            page.get_by_role("button", name="Generate a world").click()
+            page.get_by_role("button", name="Writing and world building").click()
+        page.locator('.create-route-segment[data-create-segment="own"]').click()
+        page.locator("#terrain-heightfield-file").set_input_files(str(picture))
+        page.locator("[data-confirm-import]").wait_for()
+        page.wait_for_function(
+            "document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+        page.locator("[data-confirm-import]").click()
+        atlas_page.open_create_step("placement")
+        with page.expect_response("**/api/import-workshop/inspect"):
+            page.locator('[data-import-extent][value="region-world"]').check()
+        page.wait_for_function(
+            "document.querySelector('#import-workshop')?.getAttribute('aria-busy') !== 'true'")
+        page.locator('[data-import-region="size"][value="50mi"]').check()
+        atlas_page.open_create_step("choices")
+        page.locator("#import-region-choices").wait_for(state="visible")
+        page.locator("#import-region-count").select_option("6")
+        page.locator("#btn-import-region-find").click()
+        card = page.locator("#import-region-cards .region-candidate").first
+        card.wait_for(state="visible", timeout=400_000)
+        card.click()
+        page.locator("#import-region-build").wait_for(state="visible")
+        page.locator("#btn-import-region-build").click()
+        page.wait_for_function(
+            "() => globalThis.AtlasContinentMaps?.instance?.current()?.home === true", timeout=400_000)
+        world_id = page.evaluate("() => state.activeWorldId")
+        record = api(page, f"/api/worlds/{world_id}/region-world")
+        from world import region_drawing as rd
+        from world import region_generation as rg
+        from world import region_maps as rm
+        world_dir = str(worlds / world_id)
+        rid, level = record["region"], record["level"]
+        spec = rm.read_spec(world_dir, rid)
+        assert spec["drawing"]["fine_shape"] == [3000, 6000]
+        plan = rm.plan_level(world_dir, spec, level)
+        finest = plan["steps"][-1]
+        land = np.asarray(rg.level_fields(world_dir, rid, level, ["land"], step=finest.step,
+                                          plan=plan)["land"], dtype=bool)
+        sheet = rd.load(rd.region_path(world_dir, rid), spec["drawing"]["digest"])
+        f = finest.frame
+        u, _ = rd.sheet_of(f.x_min_km + (np.arange(f.w) + 0.5) * f.cell_km, 0.0,
+                           sheet["width_km"], sheet["height_km"])
+        _, v = rd.sheet_of(0.0, f.y_max_km - (np.arange(f.h) + 0.5) * f.cell_km,
+                           sheet["width_km"], sheet["height_km"])
+        row, col = np.floor(v * 3000).astype(int), np.floor(u * 6000).astype(int)
+        inside = np.ix_((row >= 0) & (row < 3000), (col >= 0) & (col < 6000))
+        want = drawn[np.ix_(row[(row >= 0) & (row < 3000)], col[(col >= 0) & (col < 6000)])]
+        small = sheet["land"]
+        coarse = small[np.ix_(row[(row >= 0) & (row < 3000)] * small.shape[0] // 3000,
+                              col[(col >= 0) & (col < 6000)] * small.shape[1] // 6000)]
+        assert (land[inside] != want).mean() < 0.5 * (coarse != want).mean()
+    finally:
+        from world.manager import rebuild_index
+        for path in worlds.iterdir():
+            if path.is_dir() and path.name not in before:
+                shutil.rmtree(path, ignore_errors=True)
+        rebuild_index()
