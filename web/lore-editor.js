@@ -847,6 +847,7 @@ async function reloadLatest() {
   const status = document.getElementById('lore-editor-status');
   // Asking for the latest lore is the author setting their drafts aside.
   writeLoreDrafts({});
+  Helpers.rowDrafts(state).clear();
   await loadLoreOverrides();
   await refreshWorldData();
   if (status && !status.dataset.unreadable) {
