@@ -284,6 +284,10 @@ def test_region_reaches_take_the_names_the_map_shows():
     letters the river."""
     river = np.zeros((12, 12), dtype=bool)
     river[5, 2:6] = True
+    discharge = np.zeros((12, 12), dtype=np.float32)
+    discharge[5, 2:6] = [10.0, 20.0, 30.0, 40.0]
+    flow = np.full((12, 12), -1, dtype=np.int8)
+    flow[5, 2:5] = 4
     record = {
         "frame": {"height": 12, "width": 12},
         "earth_features": [
@@ -292,13 +296,15 @@ def test_region_reaches_take_the_names_the_map_shows():
         ],
     }
     frame = type("Frame", (), {"h": 12, "w": 12})()
-    features = ep._region_river_features("/no/such/world", record, frame, {"is_river": river})
+    fields = {"is_river": river, "discharge_mean_m3s": discharge, "flow_direction": flow}
+    features = ep._region_river_features("/no/such/world", record, frame, fields)
     rivers = [
         {"id": "reach-0", "cols": [2.0, 3.0, 4.0, 5.0], "rows": [5.0, 5.0, 5.0, 5.0],
          "discharge_m3s": 40.0},
         {"id": "reach-1", "cols": [8.0, 9.0], "rows": [1.0, 1.0], "discharge_m3s": 2.0},
     ]
-    named = ep._name_continent_rivers(rivers, features)
+    named = ep._name_region_rivers(rivers, "/no/such/world", record, frame, fields)
+    assert features and features[0]["name"] == "The Long"
     assert named[0]["name"] == "The Long"
     assert named[1].get("name") in (None, "")
     ground = _ground()
@@ -311,8 +317,65 @@ def test_region_reaches_take_the_names_the_map_shows():
     start = source.index("def region_ground")
     end = source.index("def file_stem")
     body = source[start:end]
-    assert "_region_river_features" in body
-    assert "_name_continent_rivers" in body
+    assert "_name_region_rivers" in body
+    assert "_river_cells_from" not in source
+
+
+def test_region_river_names_follow_each_course_not_the_whole_network():
+    """A connected network used to give every reach the first name. Main
+    down column 15, a named tributary joining at row 15, and a second
+    tributary with no name of its own."""
+    river = np.zeros((30, 30), dtype=bool)
+    discharge = np.zeros((30, 30), dtype=np.float32)
+    flow = np.full((30, 30), -1, dtype=np.int8)
+    river[0:30, 15] = True
+    discharge[0:15, 15] = 10.0
+    discharge[15:30, 15] = 18.0
+    flow[0:29, 15] = 6
+    for step in range(7):
+        river[8 + step, 8 + step] = True
+        discharge[8 + step, 8 + step] = 5.0
+        flow[8 + step, 8 + step] = 7
+    river[15, 15] = True
+    discharge[15, 15] = 18.0
+    flow[15, 15] = 6
+    for step in range(7):
+        river[8 + step, 22 - step] = True
+        discharge[8 + step, 22 - step] = 3.0
+        flow[8 + step, 22 - step] = 5
+    record = {
+        "frame": {"height": 30, "width": 30},
+        "earth_features": [
+            {"kind": "river", "name": "Main", "cell": [25, 15]},
+            {"kind": "river", "name": "Trib", "cell": [8, 8]},
+        ],
+    }
+    frame = type("Frame", (), {"h": 30, "w": 30})()
+    fields = {"is_river": river, "discharge_mean_m3s": discharge, "flow_direction": flow}
+    reaches = ep._reaches_from_fields(fields)
+    rivers = []
+    for reach in reaches:
+        rivers.append({
+            "id": f"reach-{reach['index']}",
+            "cols": [float(col) for _row, col in reach["cells"]],
+            "rows": [float(row) for row, _col in reach["cells"]],
+            "discharge_m3s": reach["discharge_m3s"],
+        })
+    named = ep._name_region_rivers(rivers, "/no/such/world", record, frame, fields)
+
+    def reach_at(row, col):
+        hits = [river_row for river_row, reach in zip(named, reaches)
+                if (row, col) in set(reach["cells"])]
+        assert hits, (row, col)
+        return max(hits, key=lambda river_row: river_row["discharge_m3s"])
+
+    assert reach_at(5, 15)["name"] == "Main"
+    assert reach_at(25, 15)["name"] == "Main"
+    assert reach_at(8, 8)["name"] == "Trib"
+    unnamed = reach_at(8, 22)
+    assert unnamed.get("name") in (None, "")
+    assert {reach_at(5, 15)["id"], reach_at(25, 15)["id"], reach_at(8, 8)["id"]} == {
+        river_row["id"] for river_row in named if river_row.get("name") in ("Main", "Trib")}
 
 
 def test_a_drawn_town_that_stands_is_listed_once(tmp_path):
