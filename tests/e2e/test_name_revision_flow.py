@@ -94,6 +94,8 @@ def test_bulk_conflict_keeps_pending_rows_and_a_reviewed_retry_survives_reopen(a
         atlas_page.finish_label_refresh()
         atlas_page.reload()
         atlas_page.open_workspace('write', 'dossier')
+        # After a fresh start Write asks which world the author means.
+        first.get_by_role('button', name='Write in this world', exact=True).click()
         open_compendium_section(first, 'renames')
         expect(first.locator('[data-rename-entity="cities:C1"]')).to_have_value('My Pending Haven')
         expect(first.locator('[data-rename-meaning="cities:C1"]')).to_have_value('the safe quay')
