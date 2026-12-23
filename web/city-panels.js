@@ -22,7 +22,7 @@ import {EXPORT_LIMITS,illustratedScene,sceneSvg,sheetPixels,sheetStyle,sheetLege
  cityFeatures,settlementSource,squareBox,buildingScenePoint,scenePercent,sceneSheetMetres} from './city-sheet.js';
 import {furnitureOps,MARKER_PX} from './cartovox-city-furniture.js';
 import {legendEntries} from './city-view.js';
-import {growthSteps,GrowthMask} from './city-growth.js';
+import {growthSteps,GrowthMask,yearText,eventTitle} from './city-growth.js';
 import {SupplyLayer} from './city-layers.js';
 import {isCastleDoc,isSketch} from './city-editor.js';
 import {addExportFormat,furnitureAvoid} from './city-export.js';
@@ -429,17 +429,17 @@ export function createPanels(ctx){
    if(growth.planned)parts.push(t('It was laid out as a grid on its main road.'));
   }
   if(growth.kind==='stages'&&step>0&&s.built)parts.push(t('{count} of them raised in this stage.',{count:number(s.built)}));
-  if(s.fire)parts.push(t('{count} buildings burnt in {year} ({title}): the burnt quarter, rebuilt by the next stage.',{count:number(s.burnt),year:String(s.fire.year),title:s.fire.title}));
+  if(s.fire)parts.push(t('{count} buildings burnt in {year} ({title}): the burnt quarter, rebuilt by the next stage.',{count:number(s.burnt),year:yearText(s.fire.year),title:eventTitle(s.fire)}));
   // The years the world's history gives the step, and the history's events in them.
   if(s.years){
    const {from,to}=s.years,founded=growth.chronicle?.founded;
-   const span=from!==null&&to!==null?t('From {from} to {to}.',{from:String(from),to:String(to)})
-    :from!==null?t('From {from}.',{from:String(from)}):to!==null?t('Before {to}.',{to:String(to)}):null;
+   const span=from!==null&&to!==null?t('From {from} to {to}.',{from:yearText(from),to:yearText(to)})
+    :from!==null?t('From {from}.',{from:yearText(from)}):to!==null?t('Before {to}.',{to:yearText(to)}):null;
    const lead=[];
-   if(step===0&&Number.isFinite(founded))lead.push(growth.kind==='stages'?t('Founded in {year}.',{year:String(founded)}):t('Founded in {year}: the old town stands where it was first settled.',{year:String(founded)}));
+   if(step===0&&Number.isFinite(founded))lead.push(growth.kind==='stages'?t('Founded in {year}.',{year:yearText(founded)}):t('Founded in {year}: the old town stands where it was first settled.',{year:yearText(founded)}));
    if(span)lead.push(span);
    parts.unshift(...lead);
-   if(s.events?.length)parts.push(t('In its history: {events}.',{events:s.events.slice(0,4).map(e=>`${e.year} ${e.title}`).join('; ')}));
+   if(s.events?.length)parts.push(t('In its history: {events}.',{events:s.events.slice(0,4).map(e=>`${yearText(e.year)} ${eventTitle(e)}`).join('; ')}));
   }
   if(growth.inferred)parts.push(t('Read from the plan: every building’s age is the walk to it from the market. Not simulated.'));
   node('city-growth-note').textContent=parts.join(' ');

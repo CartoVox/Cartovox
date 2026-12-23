@@ -7,7 +7,7 @@
  */
 import {defaultEras,eraStats,fullIntent,nextId} from './city-editor.js';
 import {ui} from './city-tools-overlay.js';
-import {stepYears} from './city-growth.js';
+import {stepYears,yearText} from './city-growth.js';
 
 export function createEraStrip(container,ctx){
  const {t,editor}=ctx;
@@ -49,9 +49,9 @@ export function createEraStrip(container,ctx){
   const span=k=>{
    const y=years?.[k];
    if(!y)return '';
-   if(y.from!==null&&y.to!==null)return ' · '+t('From {from} to {to}.',{from:String(y.from),to:String(y.to)});
-   if(y.from!==null)return ' · '+t('From {from}.',{from:String(y.from)});
-   return y.to!==null?' · '+t('Before {to}.',{to:String(y.to)}):'';
+   if(y.from!==null&&y.to!==null)return ' · '+t('From {from} to {to}.',{from:yearText(y.from),to:yearText(y.to)});
+   if(y.from!==null)return ' · '+t('From {from}.',{from:yearText(y.from)});
+   return y.to!==null?' · '+t('Before {to}.',{to:yearText(y.to)}):'';
   };
   const strip=document.createElement('ol');strip.className='city-eras-strip';
   intent.eras.forEach((era,k)=>{

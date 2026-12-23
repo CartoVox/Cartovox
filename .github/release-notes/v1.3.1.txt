@@ -114,6 +114,9 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- Regions you describe or draw, child maps, divisions and map lenses are measured on your world's own size, also on flat worlds. Regions you described before keep their size.
+- Homelands drawn on a flat world now get the right size.
+- The Chronicle's event and era forms, its Undo and Redo labels and the city key show years in your world's calendar, and you can type years that way too.
 - Disc worlds: 3D terrain, weather recordings, animations, the season map, wind maps, the time strip and the Chronicle's map now show the disc, front or back, instead of the globe behind it.
 - The Chronicle draws a ringworld at its true length.
 - A heightmap keeps its lakes when you import it again, on discs too, and lakes that were fresh stay fresh.

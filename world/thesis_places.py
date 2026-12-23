@@ -291,12 +291,16 @@ def normalise_places(raw):
     return result
 
 
-def materialise_places(world_dir, brief):
+def materialise_places(world_dir, brief, radius_km=None):
     """Install initial author areas; saved edits and deletions win on rebuild.
 
     Called only when creating a world, not whenever its brief is read.
+    ``radius_km`` is the new world's globe, which the areas are measured on.
     """
+    from .region_briefs import on_planet
     regions = normalise_places((brief or {}).get('region_briefs'))
+    if radius_km:
+        regions = [on_planet(row, radius_km) for row in regions]
     from .edit_schema import normalise_operation
     regions = [normalise_operation('region_briefs', row, index) for index, row in enumerate(regions)]
     if not regions:
@@ -316,11 +320,11 @@ def preview_places(cfg, grid, elevation, land, regions):
     conditional on climate, as the generation woodland multiplier is.
     """
     import numpy as np
-    from .region_briefs import terrain_operations, climate_masks, region_mask, read_region, explain
+    from .region_briefs import terrain_operations, climate_masks, on_planet, region_mask, read_region, explain
     from .override import apply_elevation_nudges
     from .card_climate import solve, aridity, TINTS
     from .climate_zones import apply_zones, climate_holds
-    regions = [region for region in normalise_places(regions) if region["enabled"]]
+    regions = [on_planet(region, cfg.radius_km) for region in normalise_places(regions) if region["enabled"]]
     # A card has no plates to build a mountain guide on: its mountains are
     # stamped, as a world whose map gives its own heights stamps them.
     operations = terrain_operations(regions, mountain_guide=False)

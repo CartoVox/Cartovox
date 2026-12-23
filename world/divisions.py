@@ -1017,8 +1017,8 @@ def region_mask(world_dir: str, region_id: str) -> Tuple[np.ndarray, Dict[str, A
 
 def region_frame(world_dir: str, region_id: str) -> Dict[str, Any]:
     """Where a regional child map of this region looks: its centre and the
-    radius that takes it all in, in the regional lens's own measure (a
-    degree is 111.2 km, as world/regions.py frames its windows)."""
+    radius that takes it all in, in the regional lens's own measure
+    (world/regions.py)."""
     mask, info = region_mask(world_dir, region_id)
     if not mask.any():
         raise KeyError("That region holds no ground")
@@ -1033,8 +1033,15 @@ def region_frame(world_dir: str, region_id: str) -> Dict[str, Any]:
         west, east = -180.0, 180.0
     lat = (north + south) / 2.0
     lon = ((west + east) / 2.0 + 180.0) % 360.0 - 180.0
-    half = max((north - south) / 2.0 * 111.2,
-               (east - west) / 2.0 * 111.2 * max(0.15, math.cos(math.radians(lat))))
+    from .planar_grid import sheet_of
+    from .regions import globe_radius_km, km_per_degree
+    sheet = sheet_of(world_dir)
+    if sheet is None:
+        north_km = km_per_degree(globe_radius_km(world_dir))
+        east_km = north_km * max(0.15, math.cos(math.radians(lat)))
+    else:
+        north_km, east_km = sheet.height_km / 180.0, sheet.width_km / 360.0
+    half = max((north - south) / 2.0 * north_km, (east - west) / 2.0 * east_km)
     return {"region_id": f"{info['kind']}:{info['id']}", "title": info["name"], "level": info["level"],
             "center": {"lat": round(lat, 5), "lon": round(lon, 5)},
             "radius_km": round(max(250.0, min(5000.0, half * 1.12)))}

@@ -582,6 +582,26 @@
     return Math.abs(twice) / 2;
   }
 
+  /** Km per degree north and east at a latitude: on a flat world's sheet, or
+      on the saved world's globe as the server frames a working map there
+      (world/regions.py km_per_degree: 111.2 km on an Earth). */
+  function degreeKm(lat, radiusKm, sheet = flatSheet()) {
+    if (sheet) return { north: sheet.height_km / 180, east: sheet.width_km / 360 };
+    const north = 111.2 * (Number(radiusKm) / 6371);
+    return { north, east: north * Math.cos(Number(lat) * Math.PI / 180) };
+  }
+
+  /** How far a realm's homeland reaches when its border says so: half the
+      border's longer side in degrees, or in km on a flat world's sheet, within
+      the roster's own limits. */
+  function borderReachKm(latSpan, lonSpan, radiusKm, sheet = flatSheet()) {
+    const degree = Math.PI * (Number(radiusKm) || 6371) / 180;
+    const side = sheet
+      ? Math.max(latSpan * sheet.height_km / 180, lonSpan * sheet.width_km / 360)
+      : Math.max(latSpan, lonSpan) * degree;
+    return Math.max(150, Math.min(3000, Math.round(side / 2)));
+  }
+
   /** Great-circle distance on the saved world's sphere, never an Earth
       default; on a flat world's sheet, the straight distance across it. */
   function greatCircleDistanceKm(from, to, radiusKm) {
@@ -925,6 +945,8 @@
     latLonToGridCell,
     normaliseLongitude,
     centralAngleRadians,
+    borderReachKm,
+    degreeKm,
     greatCircleDistanceKm,
     flatSheet,
     groundSheet,

@@ -1051,12 +1051,14 @@ def place_geometry(geometry: Mapping[str, Any], placement: Mapping[str, Any], *,
     return output
 
 
-def homeland_radius_km(points: Sequence[Sequence[float]], radius_km: float) -> float:
+def homeland_radius_km(points: Sequence[Sequence[float]], radius_km: float, sheet=None) -> float:
     """How far a realm's homeland reaches when its border says so: three
     quarters of the circle its drawn ground covers on a globe of
-    ``radius_km``, within the roster's own limits."""
+    ``radius_km``, or on a flat world's ``sheet``, within the roster's own
+    limits."""
     from .nation_brief import MAX_HOMELAND_KM, MIN_HOMELAND_KM
-    radius = math.sqrt(max(polygon_area_km2(points, radius_km), 1.0) / math.pi) * 0.75
+    area = polygon_area_km2(points, radius_km) if sheet is None else sheet.area_km2(points)
+    radius = math.sqrt(max(area, 1.0) / math.pi) * 0.75
     return round(max(MIN_HOMELAND_KM, min(MAX_HOMELAND_KM, radius)), 1)
 
 
@@ -1074,7 +1076,7 @@ def roster_realms_from_drawing(drawn: Mapping[str, Any]) -> List[Dict[str, Any]]
 
 def roster_from_drawing(realms: Sequence[Mapping[str, Any]],
                         cities: Sequence[Mapping[str, Any]],
-                        radius_km: float = 6371.0) -> List[Dict[str, Any]]:
+                        radius_km: float = 6371.0, sheet=None) -> List[Dict[str, Any]]:
     """Realm roster rows from drawn borders and placed cities.
 
     Each border becomes a realm whose homeland is its capital if one was
@@ -1117,7 +1119,7 @@ def roster_from_drawing(realms: Sequence[Mapping[str, Any]],
             "homeland": {
                 "lat": float(capital["lat"]) if capital else centre_lat,
                 "lon": float(capital["lon"]) if capital else centre_lon,
-                "radius_km": homeland_radius_km(points, radius_km),
+                "radius_km": homeland_radius_km(points, radius_km, sheet),
                 "pinned": capital is not None,
             },
             # Where the hearth is founded when no capital was placed: inside

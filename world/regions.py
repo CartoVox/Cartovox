@@ -44,6 +44,11 @@ def regional_view_options(world_dir: str):
             if has_terrain or key not in ART_VIEWS]
 
 
+def globe_radius_km(world_dir: str) -> float:
+    from .region_worlds import globe_radius_km as saved
+    return saved(world_dir)
+
+
 def _json(path: str, default):
     try:
         return load_json(path)
@@ -149,7 +154,14 @@ def _radius(value: float, floor_km: float = LEGACY_FLOOR_KM) -> float:
     return max(float(floor_km), min(5000.0, value))
 
 
-def _bounds(lat: float, lon: float, radius_km: float, sheet: Sheet | None = None) -> list[float]:
+def km_per_degree(planet_radius_km: float = 6371.0) -> float:
+    """A degree of latitude on a globe of that radius, as every window here
+    is framed: 111.2 km on an Earth."""
+    return 111.2 * (float(planet_radius_km) / 6371.0)
+
+
+def _bounds(lat: float, lon: float, radius_km: float, sheet: Sheet | None = None,
+            planet_radius_km: float = 6371.0) -> list[float]:
     if sheet is not None:
         dy = min(90.0, radius_km * 180.0 / sheet.height_km)
         dx = min(180.0, radius_km * 360.0 / sheet.width_km)
@@ -157,9 +169,11 @@ def _bounds(lat: float, lon: float, radius_km: float, sheet: Sheet | None = None
             return [lat - dy, lat + dy, lon - dx, lon + dx]
         return [max(-90.0, lat - dy), min(90.0, lat + dy),
                 max(-180.0, lon - dx), min(180.0, lon + dx)]
-    lat_delta = min(88.0, radius_km / 111.2)
+    degree_km = km_per_degree(planet_radius_km)
+    lat_delta = min(88.0, radius_km / degree_km)
     lon_delta = min(180.0, radius_km /
-                    max(12.0, 111.2 * math.cos(math.radians(lat))))
+                    max(12.0 * (float(planet_radius_km) / 6371.0),
+                        degree_km * math.cos(math.radians(lat))))
     return [max(-90.0, lat - lat_delta), min(90.0, lat + lat_delta),
             lon - lon_delta, lon + lon_delta]
 
@@ -199,6 +213,7 @@ def region_catalog(world_dir: str) -> Dict[str, Any]:
     if not summary:
         raise FileNotFoundError("This world has no saved summary")
     sheet = sheet_of(world_dir)
+    degree_km = km_per_degree(globe_radius_km(world_dir))
     rows = []
     for index, plate in enumerate(summary.get("atlas_plates") or []):
         if plate.get("kind") != "region" or len(plate.get("region") or []) != 4:
@@ -211,9 +226,9 @@ def region_catalog(world_dir: str) -> Dict[str, Any]:
             span = east - west
         lon = ((west + span / 2.0 + 180.0) % 360.0) - 180.0
         lat = (south + north) / 2.0
-        north_km = sheet.height_km / 180 if sheet is not None else 111.2
+        north_km = sheet.height_km / 180 if sheet is not None else degree_km
         east_km = (sheet.width_km / 360 if sheet is not None
-                   else 111.2 * max(.15, math.cos(math.radians(lat))))
+                   else degree_km * max(.15, math.cos(math.radians(lat))))
         radius = max(350.0, min(4200.0, max(abs(north - south) * north_km, span * east_km) / 2))
         title = plate.get("title") or Text("Region {number}", number=index + 1)
         rows.append({
@@ -360,7 +375,7 @@ def lens_summary(world_dir: str, lat: float, lon: float,
         "title": title,
         "center": {"lat": round(lat, 5), "lon": round(lon, 5)},
         "radius_km": round(radius_km),
-        "bounds": [round(value, 5) for value in _bounds(lat, lon, radius_km, sheet)],
+        "bounds": [round(value, 5) for value in _bounds(lat, lon, radius_km, sheet, planet_radius)],
         "stats": stats,
         "nearby_features": nearby[:40],
         "narrative": narrative,
@@ -501,7 +516,7 @@ def render_regional_image(world_dir: str, lat: float, lon: float,
     sheet = sheet_of(world_dir)
     lat, lon = _clamp_center(lat, lon, sheet)
     radius_km = _radius(radius_km, lens_floor_km(world_dir))
-    south, north, west, east = _bounds(lat, lon, radius_km, sheet)
+    south, north, west, east = _bounds(lat, lon, radius_km, sheet, globe_radius_km(world_dir))
     if sheet is not None:
         if view not in FLAT_VIEW_FILES:
             raise ValueError("unsupported regional map view")
