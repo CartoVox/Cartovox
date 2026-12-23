@@ -65,9 +65,10 @@ def test_continue_history_publishes_new_timeline_and_keeps_original(atlas_page):
         expect(page.locator('#history-grid-scale')).to_contain_text('798 km')
         expect(page.locator('.history-frame-shell #history-hotspot-label')).to_have_text('Volcanic hotspots')
         expect(page.locator('#history-hotspot-label')).to_be_visible()
-        keep = page.locator('.history-timeline #btn-select-era')
+        # The era is kept under its picture (af7b564d1).
+        keep = page.locator('.history-era-actions #btn-select-era')
         expect(keep).to_be_visible()
-        assert timeline.bounding_box()['y'] < keep.bounding_box()['y'] < page.locator('#history-frame').bounding_box()['y']
+        assert timeline.bounding_box()['y'] < page.locator('#history-frame').bounding_box()['y'] < keep.bounding_box()['y']
 
         expect(page.locator('#history-play-loop')).not_to_be_checked()
         page.locator('#history-step-earlier').click()

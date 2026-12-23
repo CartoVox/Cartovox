@@ -287,6 +287,9 @@
       const RUN = {
         async shape(ticket) {
           await go('explorer');
+          // Create may still be asking how to begin; the steps are past that.
+          const step = await until(() => visible('#create-start-skip') || visible('#create-step-candidates'), ticket);
+          if (step?.id === 'create-start-skip') step.click();
           // The Candidates step: Shape is there once a globe is chosen,
           // and the search that finds the globes is there before that.
           (await until(() => visible('#create-step-candidates'), ticket))?.click();

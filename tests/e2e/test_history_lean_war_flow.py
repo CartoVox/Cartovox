@@ -89,7 +89,10 @@ def test_lean_war_annual_receipt_and_model_rule_are_reachable(history_page, monk
     chosen.click()
     page.locator('#chronicle-connections [data-connection-edit]').click()
     description = page.locator('#chronicle-event-description')
-    expect(description).to_have_value(__import__('world.history_events', fromlist=['describe']).describe(war))
+    # The form shows its years in the calendar's words, without the marks
+    # that carry them in the saved text (3636f60bc).
+    said = __import__('world.history_events', fromlist=['describe']).describe(war)
+    expect(description).to_have_value(said.replace('\ue0f0', '').replace('\ue0f1', ''))
     assert 'recorded lean year' in description.input_value()
     assert 'war remains a chance' in description.input_value()
     description.scroll_into_view_if_needed()
