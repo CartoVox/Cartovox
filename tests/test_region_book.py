@@ -114,6 +114,24 @@ def test_players_sheets_hide_every_pixel_under_the_fog(home, monkeypatch):
     assert maps >= 1 + len(rb.CLIMATE)
 
 
+def test_the_players_sheets_are_framed_on_the_ground_they_know(home, monkeypatch):
+    world, _rid, record = home
+    book = rb.player_book(world, _campaign(monkeypatch, fog=_fog(record)), "x")
+    tall, wide = book.shape
+    first = next(row for row in book._sheets if row["kind"] == "home")
+    r0, r1, c0, c1 = first["window"]
+    assert 0 <= r0 < r1 <= tall and 0 <= c0 < c1 <= wide and r1 - r0 == c1 - c0 < 0.8 * min(tall, wide)
+    assert all(row["window"] == first["window"] for row in book._sheets if row["kind"] == "climate")
+    assert first["subtitle"] == "The ground the party knows"
+    # Nothing they know is off the sheet.
+    seen = book.seen_pixels((0.0, 1.0, 0.0, 1.0), wide, tall)
+    inside = seen[r0:r1, c0:c1].sum()
+    assert inside == seen.sum() > 0
+    # Without fog, and for the author, the whole region.
+    for other in (rb.player_book(world, _campaign(monkeypatch), "x"), rb.author_book(world)):
+        assert next(row for row in other._sheets if row["kind"] == "home")["window"] == [0, tall, 0, wide]
+
+
 def _covered(book, row):
     """A players' sheet with every pixel of its ground covered."""
     climate = row["kind"] == "climate"

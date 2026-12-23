@@ -40,7 +40,7 @@ from .ui_text import Joined, Text
 from .windows_safe import replace_file
 
 #: Names the book's own sheets' rules; a change draws them again.
-ALGORITHM = "region-book-3"
+ALGORITHM = "region-book-4"
 #: The climate sheets in order: the view drawn and the sheet's title.
 CLIMATE = (("koppen", Text("Climate")), ("temperature", Text("Warmth")),
            ("precipitation", Text("Rainfall")), ("biomes", Text("What grows")))
@@ -52,6 +52,9 @@ CLIMATE_SUBTITLES = {
 }
 #: The towns whose year is charted, capital first.
 MAX_CHARTS = 6
+#: The players' whole sheets are framed on the ground they know: this many
+#: times its extent, and only while that is less than this share of the region.
+KNOWN_ROOM, KNOWN_MOST = 1.5, 0.8
 #: Layers of a climate sheet: the ground's own colours, and where the towns are.
 CLIMATE_LAYERS = ("coast", "rivers", "places", "furniture")
 UNLETTERED = ("coast", "rivers", "borders", "symbols", "furniture")
@@ -170,14 +173,18 @@ class Book:
 
     def _list(self) -> List[Dict[str, Any]]:
         out = []
+        known = self._known_window()
         for row in ra.series(self.record, self.title):
             if self.fog is not None and not self._any_seen(row):
                 continue
             kind = "home" if row["kind"] == "region" else row["kind"]
             section = {"home": "The region", "own_region": "Regions", "town": "Towns"}.get(
                 kind, SECTIONS.get(str(self.record.get("term")), "Divisions"))
+            row = dict(row)
+            if kind == "home" and known is not None:
+                row.update(window=known, subtitle=Text("The ground the party knows"))
             out.append({**row, "kind": kind, "section": section, "plate": row})
-        whole = [0, self.shape[0], 0, self.shape[1]]
+        whole = known or [0, self.shape[0], 0, self.shape[1]]
         for view, title in CLIMATE:
             out.append({"id": f"climate-{view}", "kind": "climate", "view": view, "title": title,
                         "subtitle": CLIMATE_SUBTITLES[view], "window": whole, "section": "Climate"})
@@ -189,6 +196,30 @@ class Book:
             row["path"] = self._path(row)
             row["file"] = os.path.basename(row["path"])
         return out
+
+    def _known_window(self) -> Optional[List[int]]:
+        """The part of the region its players' whole sheets show: the ground
+        they know with room about it, rather than a small circle on an empty
+        page. None without fog, with nothing known, or with most of it."""
+        if self.fog is None:
+            return None
+        tall, wide = self.shape
+        scale = min(1.0, 512 / max(tall, wide))
+        seen = self.seen_pixels((0.0, 1.0, 0.0, 1.0), max(1, round(wide * scale)), max(1, round(tall * scale)))
+        rows, cols = np.flatnonzero(seen.any(axis=1)), np.flatnonzero(seen.any(axis=0))
+        if not rows.size:
+            return None
+        r0, r1 = rows[0] / seen.shape[0] * tall, (rows[-1] + 1) / seen.shape[0] * tall
+        c0, c1 = cols[0] / seen.shape[1] * wide, (cols[-1] + 1) / seen.shape[1] * wide
+        # Never closer than a town's own plate, and square, so the page is
+        # used; at the map's edge it moves inward instead of being cut.
+        side = max(KNOWN_ROOM * max(r1 - r0, c1 - c0), ra.TOWN_MIN_CELLS)
+        if side >= KNOWN_MOST * min(tall, wide):
+            return None
+        side = int(round(side))
+        top = int(round(min(max((r0 + r1 - side) / 2, 0), tall - side)))
+        left = int(round(min(max((c0 + c1 - side) / 2, 0), wide - side)))
+        return [top, top + side, left, left + side]
 
     def _path(self, row: Mapping[str, Any]) -> str:
         if self.campaign is None and self.labelled and row["kind"] != "climate":

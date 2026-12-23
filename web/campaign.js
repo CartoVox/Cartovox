@@ -251,8 +251,11 @@
   /* What Present shows first while the fog is on: the known (unfogged)
      ground with room about it, never the whole world, where a 60 km sight
      is a few pixels. Nothing known yet frames the party token (or the
-     starting place). Fog off, the players know the whole map. */
-  function startingFrame(campaign, project, fog, summary, planet) {
+     starting place). Fog off, the players know the whole map. ``sheet`` is
+     where the map lies on the 1000 by 500 plate, when it does not fill it
+     (a region's), and ``least`` the narrowest frame its picture bears. */
+  function startingFrame(campaign, project, fog, summary, planet,
+      { sheet = { left: 0, top: 0, width: 1, height: 1 }, least = 8 } = {}) {
     if (!fog || !campaign?.fog?.enabled) return null;
     const measure = fog.measureFor(summary, planet);
     const reveals = (campaign.fog.steps || []).filter(step => step.op === 'reveal' && step.points?.length);
@@ -275,12 +278,15 @@
     }
     const shown = known.map(([lon, lat]) => project(lon, lat)).filter(Boolean);
     if (!shown.length) return null;
-    const xs = shown.map(point => point.x), ys = shown.map(point => point.y);
+    const [west, east, north, south] = [sheet.left * 1000, (sheet.left + sheet.width) * 1000,
+      sheet.top * 500, (sheet.top + sheet.height) * 500];
+    const within = (value, low, high) => (high < low ? (low + high) / 2 : Math.max(low, Math.min(high, value)));
+    const xs = shown.map(point => within(point.x, west, east)), ys = shown.map(point => within(point.y, north, south));
     const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const width = Math.min(1000, Math.max(8, (right - left) * 1.6, (bottom - top) * 2 * 1.6));
+    const width = Math.min(1000, Math.max(least, (right - left) * 1.6, (bottom - top) * 2 * 1.6));
     const height = width / 2;
-    return { x: Math.max(0, Math.min(1000 - width, (left + right) / 2 - width / 2)),
-      y: Math.max(0, Math.min(500 - height, (top + bottom) / 2 - height / 2)), width, height };
+    return { x: within((left + right) / 2 - width / 2, west, east - width),
+      y: within((top + bottom) / 2 - height / 2, north, south - height), width, height };
   }
   function starterSheetFrame(aspect, places = []) {
     const tall = Number(aspect) > 0 ? Number(aspect) : 0.5;
@@ -1024,7 +1030,7 @@ function paintCampaignTiles(view) {
 let presentationFrame = null;
 
 function projectPresentation(lon, lat) {
-  const point = annotations.projectWorld(lon, lat);
+  const point = (campaignRegion()?.plate?.project || annotations.projectWorld)(lon, lat);
   const frame = presentationFrame;
   if (!point || !frame) return point;
   return { x: (point.x - frame.x) * 1000 / frame.width,
@@ -1187,6 +1193,10 @@ function placeSheet(image, box) {
   });
 }
 
+/* A region's sheet is one picture, not tiles: framed closer than this
+   (of the plate's 1000), it would only be larger, not clearer. */
+const REGION_LEAST_FRAME = 220;
+
 /* The overview on a region world: the region's sheet in the chosen view,
    the campaign's own story pins and its journeys on it. Its places and
    their names are on the sheet itself; the table's tokens, operations and
@@ -1206,7 +1216,14 @@ function renderRegionCampaignMap(campaign, region) {
   const plate = region.plate;
   const chosen = region.views.some(view => view.id === el.playerMap?.value) ? el.playerMap.value : region.views[0].id;
   const url = globalThis.AtlasCampaignRegion.sheetUrl(state.activeWorldId, chosen);
-  placeSheet(el.image, plate.box);
+  if (state.campaignPlayerMode) presentationFrame = startingFrame(campaign, plate.projectAll,
+    globalThis.AtlasCampaignFog, state.activeWorldData?.summary, state.loreMapData?.planet,
+    { sheet: plate.box, least: REGION_LEAST_FRAME });
+  const frame = presentationFrame || { x: 0, y: 0, width: 1000, height: 500 };
+  placeSheet(el.image, {
+    left: (plate.box.left * 1000 - frame.x) / frame.width, top: (plate.box.top * 500 - frame.y) / frame.height,
+    width: plate.box.width * 1000 / frame.width, height: plate.box.height * 500 / frame.height,
+  });
   if (el.image?.getAttribute('src') !== url) el.image.src = url;
   el.emptyAction?.classList.add('hidden');
   el.empty?.classList.add('hidden');
@@ -1220,18 +1237,18 @@ function renderRegionCampaignMap(campaign, region) {
     colourVar: annotations.COLOUR_VARIABLES.campaignPin, colour: categories.get(feature.category)?.colour || '#e4b85f',
     radius: 4.8, labelOffset: 9, label: feature.name, title: feature.name,
     attributes: { 'data-campaign-place': feature.id },
-  }, plate.project)).join('');
+  }, projectPresentation)).join('');
   const tracks = (campaign.tracks || []).filter(track => !state.campaignPlayerMode || track.player_visible);
   const trackMarkup = tracks.map(track => {
     const paths = annotations.pathMarkup(track.coordinates, {
       line: 'campaign-track-line', shadow: 'campaign-track-shadow',
       colourVar: annotations.COLOUR_VARIABLES.track, colour: track.colour,
-    }, plate.project);
+    }, projectPresentation);
     const handles = state.campaignPlayerMode ? '' : annotations.handleMarkup(track.coordinates, {
       className: 'campaign-track-handle', target: 10,
       attributes: { 'data-campaign-track': track.id }, indexAttribute: 'data-track-index',
       title: t('Drag to adjust {name}', { name: track.title }),
-    }, plate.project);
+    }, projectPresentation);
     return `<g><title>${escapeHtml(track.title)}</title>${paths}${handles}</g>`;
   }).join('');
   el.overlay.innerHTML = pinMarkup + trackMarkup;

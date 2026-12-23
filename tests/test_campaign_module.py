@@ -431,15 +431,24 @@ def test_present_frames_the_known_ground_never_the_whole_world():
         const covered = {tokens: [party], fog: {enabled: true, steps: [
           march, {op: 'cover', kind: 'area', points: [[0, -10], [30, -10], [30, 20], [0, 20]]}]}};
         const off = {tokens: [party], fog: {enabled: false, steps: [march]}};
+        // A region's sheet in the middle of the plate, the party at its west edge.
+        const sheet = {left: 0.55, top: 0, width: 0.4, height: 1};
+        const region = campaign.startingFrame({tokens: [], fog: {enabled: true, steps: [
+          {op: 'reveal', kind: 'circle', points: [[18, 9]], radius_km: 60}]}}, project, fog, {}, planet, {sheet, least: 220});
+        const beside = fog.svg(explored.fog, project, {sheet});
+        const alone = fog.svg(explored.fog, project, {});
         return {explored: campaign.startingFrame(explored, project, fog, {}, planet),
           covered: campaign.startingFrame(covered, project, fog, {}, planet),
           off: campaign.startingFrame(off, project, fog, {}, planet),
-          from: project(10, 5), to: project(18, 9), party: project(18, 9)};
+          region, beside, alone, from: project(10, 5), to: project(18, 9), party: project(18, 9)};
     """)
     frame = result["explored"]
     assert frame is not None and frame["width"] < 100            # a few hundred km, not the world
     inside = lambda point, f: f["x"] <= point["x"] <= f["x"] + f["width"] and f["y"] <= point["y"] <= f["y"] + f["height"]
     assert inside(result["from"], frame) and inside(result["to"], frame)
+    region = result["region"]                                    # on its sheet, not beside it
+    assert region["width"] == 220 and region["x"] == pytest.approx(550) and region["height"] == 110
+    assert "M550.0 0.0h400.0v500.0h-400.0z" in result["beside"] and "evenodd" not in result["alone"]
     covered = result["covered"]                                  # nothing known: the party token
     assert covered["width"] < 40 and inside(result["party"], covered)
     assert covered["x"] + covered["width"] / 2 == pytest.approx(result["party"]["x"], abs=1)
