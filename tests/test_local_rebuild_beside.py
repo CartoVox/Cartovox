@@ -87,3 +87,34 @@ def test_beside_hands_back_the_result_or_the_error(monkeypatch, limit):
     job = local_rebuild._beside(fails, room=1)
     with pytest.raises(local_rebuild.LocalUnavailable):
         job.result()
+
+
+def test_the_first_climate_takes_the_windows_change_and_nothing_else():
+    """Rain by the factor the window gives it, temperature and wind by the
+    step; a cell the window left alone keeps its value to the byte."""
+    from types import SimpleNamespace
+    names = local_rebuild.FIRST_CLIMATE_YEAR + local_rebuild.FIRST_CLIMATE_SEASON
+
+    def air(rain, warmth):
+        fields = {name: np.array(rain if name.startswith("precip") else warmth, dtype=float)
+                  for name in names}
+        return SimpleNamespace(**{name: fields[name] for name in local_rebuild.FIRST_CLIMATE_YEAR},
+                               seasons={"dry": {name: fields[name]
+                                                for name in local_rebuild.FIRST_CLIMATE_SEASON}})
+
+    before = air([100.0, 200.0, 0.0, 1.0], [10.0, 10.0, 10.0, 10.0])
+    after = air([100.0, 50.0, 30.0, 100.0], [10.0, 4.0, 10.0, 11.0])
+    first = local_rebuild.first_climate(air([0.1, 80.0, 7.0, 2.0], [0.3, 12.0, 5.0, 5.0]))
+    carried = local_rebuild.carried_first_climate(first, before, after)
+    rain = np.array([0.1, 20.0, 37.0, 10.0], dtype=np.float32)
+    warmth = np.array([0.3, 6.0, 5.0, 6.0], dtype=np.float32)
+    for name in local_rebuild.FIRST_CLIMATE_YEAR:
+        assert np.array_equal(carried[name], rain if name.startswith("precip") else warmth), name
+    for name, values in carried["seasons"]["dry"].items():
+        assert np.array_equal(values, rain if name.startswith("precip") else warmth), name
+        assert values.dtype == np.float32
+    # What the saved world holds is not written to.
+    assert first["precip_annual"][1] == np.float32(80.0)
+    # No climate solved, or none kept: the saved one as it is.
+    assert local_rebuild.carried_first_climate(first, before, before) is first
+    assert local_rebuild.carried_first_climate(None, before, after) is None

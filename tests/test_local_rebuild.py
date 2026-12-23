@@ -858,18 +858,15 @@ def test_a_hollow_by_a_cut_outlet_rebuilds_locally_as_a_full_rebuild_does(worlds
     shutil.rmtree(full)
 
 
-def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
-    """The lakes the first outlet pass settled, settled again on the saved
-    ground before its outlets and the kept first climate, overflow as that
-    pass recorded them."""
+def _saved_ground(built: Path):
+    """The ground ``built`` was last rebuilt on, with the context it was read in."""
     from world.generation_policy import story_config
-    from world.hydrology import Hydrology
-    from world.local_rebuild import on_first_climate, saved_ground
+    from world.local_rebuild import saved_ground
     from world.manifest import read_json
     from world.override import _resolved_config_for_world, get_world_overrides
     from world.sphere import Grid
     from world.terrain_datum import generation_config
-    world = str(worlds.built)
+    world = str(built)
     cfg = generation_config(_resolved_config_for_world(world, 7, "balanced", {}),
                             saved_world=True)
     ctx = SimpleNamespace(out_dir=world, cfg=cfg, grid=Grid(cfg.width, cfg.height, cfg.radius_km),
@@ -877,7 +874,17 @@ def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
                           previous_summary=read_json(os.path.join(world, "world_summary.json"), {}))
     ctx.story_cfg = story_config(cfg)
     ctx.story_seed = int(ctx.story_cfg.seed)
-    ground = saved_ground(ctx, get_world_overrides(world))
+    return ctx, saved_ground(ctx, get_world_overrides(world))
+
+
+def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
+    """The lakes the first outlet pass settled, settled again on the saved
+    ground before its outlets and the kept first climate, overflow as that
+    pass recorded them."""
+    from world.hydrology import Hydrology
+    from world.local_rebuild import on_first_climate
+    ctx, ground = _saved_ground(worlds.built)
+    cfg = ctx.cfg
     hyd = ground.hyd
     assert hyd.first_climate["seasons"], "the full rebuild kept no first climate"
     repaired = (np.asarray(hyd.terrain_repair_before_m, dtype=np.float64)
@@ -911,6 +918,32 @@ def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
     final = outflows(ground.clim)
     assert any(abs(final.get(row["pit"], 0.0) - row["outflow_m3s"]) > 0.05 * row["outflow_m3s"]
                for row in lakes)
+
+
+def test_the_first_climate_carries_the_edits_own_rain(worlds):
+    """The first outlet pass and the mouths' rivers read the first climate. A
+    full rebuild solves it on the edited ground; the local rebuild lays the
+    window's change on the saved one, and keeps it for the next edit."""
+    saved, local, full = (_saved_ground(world)[1].hyd.first_climate
+                          for world in (worlds.built, worlds.local, worlds.full))
+    window = worlds.influence.masks["climate"]
+    land = window & _fields(worlds.built, "land")["land"].astype(bool)
+    ridge = worlds.influence.masks["height"] & land
+
+    def off(first, name, where):
+        return float(np.abs(np.asarray(first[name], dtype=float)
+                            - np.asarray(full[name], dtype=float))[where].mean())
+
+    assert off(local, "precip_annual", land) < 0.6 * off(saved, "precip_annual", land)
+    assert off(local, "temp_annual", ridge) < 0.2 * off(saved, "temp_annual", ridge)
+    for name in ("precip_annual", "temp_annual"):
+        assert saved[name][~window].tobytes() == local[name][~window].tobytes(), name
+    for name, season in saved["seasons"].items():
+        assert set(local["seasons"][name]) == set(season)
+        for key, values in season.items():
+            there = local["seasons"][name][key]
+            assert there.dtype == values.dtype
+            assert values[~window].tobytes() == there[~window].tobytes(), (name, key)
 
 
 def _ice_edit(world: Path, near_fjords: bool, ring=None):
