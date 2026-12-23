@@ -284,6 +284,54 @@ def test_continent_reaches_take_the_names_the_map_shows():
     assert "_name_continent_rivers" in source[start:end]
 
 
+def _reach_file(path, reaches):
+    """A saved reach graph (world/continent_hydrology.py) of one-km cells on
+    a frame whose top left corner is 0, 0. ``reaches``: (cells as row and
+    col, discharge, downstream, end)."""
+    points, start, count = [], [], []
+    for cells, _flow, _down, _end in reaches:
+        start.append(len(points))
+        count.append(len(cells))
+        points += [(col + 0.5, -(row + 0.5)) for row, col in cells]
+    np.savez(path, points_km=np.array(points, dtype=float), reach_start=start, reach_count=count,
+             reach_discharge_m3s=np.array([row[1] for row in reaches], dtype=float),
+             reach_downstream=[row[2] for row in reaches], reach_end=[row[3] for row in reaches])
+    return str(path)
+
+
+def test_region_river_names_follow_each_course_not_the_whole_network(tmp_path):
+    """A region pack listed its reaches with no name, though the region map
+    letters the rivers. A name covers its own course: Main down column 15,
+    a named tributary joining at row 15, and a second one with no name."""
+    from types import SimpleNamespace
+    path = _reach_file(tmp_path / "reaches.npz", [
+        ([(row, 15) for row in range(16)], 10.0, 1, 0),
+        ([(row, 15) for row in range(15, 30)], 18.0, -1, 1),
+        ([(8 + step, 8 + step) for step in range(8)], 5.0, 1, 0),
+        ([(8 + step, 22 - step) for step in range(8)], 3.0, 1, 0)])
+    frame = SimpleNamespace(h=30, w=30, x_min_km=0.0, y_max_km=0.0, cell_km=1.0)
+    river = np.zeros((30, 30), dtype=bool)
+    river[:, 15] = True
+    for step in range(8):
+        river[8 + step, 8 + step] = river[8 + step, 22 - step] = True
+    labels = {"Main": [25, 15], "Trib": [8, 8]}
+
+    def names(lettered):
+        record = {"frame": {"height": 30, "width": 30}, "earth_features": [
+            {"kind": "lake", "name": "Still", "cell": [8, 22]},
+            *({"kind": "river", "name": name, "cell": cell} for name, cell in lettered.items())]}
+        rivers = ep._name_region_rivers(ep._reach_rivers(path, frame), str(tmp_path), record, frame,
+                                        {"is_river": river}, path)
+        return [row.get("name") for row in rivers]
+    assert names(labels) == ["Main", "Main", "Trib", None]
+    # Lettered on its upper course, the river keeps its name down to the sea.
+    assert names({"Main": [4, 15], "Trib": [8, 8]}) == ["Main", "Main", "Trib", None]
+    # A tributary's name never runs on into the river it joins.
+    assert names({"Trib": [8, 8]}) == [None, None, "Trib", None]
+    assert names({}) == [None] * 4
+
+
+
 def test_a_drawn_town_that_stands_is_listed_once(tmp_path):
     """Its mark on the drawing is a layer of the World map; a continent's own
     places and its files would hold the same town twice."""
