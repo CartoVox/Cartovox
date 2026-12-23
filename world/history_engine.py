@@ -1061,7 +1061,7 @@ class Engine:
         where = self.realms[target]["name"] if target >= 0 else f"unclaimed country {self._bearing(end)}"
         told = ([row[2] for row in realm.get("famine_tolls") or [] if row[0] == year]
                 + ([realm["lean_event"]] if realm.get("lean_year") == year and realm.get("lean_event") else []))
-        causes = [ev.cause("Famine", f"The famine of {year} killed {ev.pct(fraction)} of {realm['name']}'s people.",
+        causes = [ev.cause("Famine", f"The famine of {year} killed {ev.share_text(fraction)} of {realm['name']}'s people.",
                            "food balance", events=told[:1])]
         causes.append(ev.cause("Bread", f"The connected receiving region had covered its annual food need, "
                                f"with {spare_before:,.0f} person-years of simulated harvest surplus still available "
@@ -1567,7 +1567,7 @@ class Engine:
         realm["stability"] = max(0.0, realm["stability"] - 0.12)
         realm["plague_year"] = year
         realm["plague_event"] = plague.get("event_id")
-        self.note(r, year, "plague", f"{plague['name']} ({year}), which killed {ev.pct(rate)} of its people",
+        self.note(r, year, "plague", f"{plague['name']} ({year}), which killed {ev.share_text(rate)} of its people",
                   plague.get("event_id"))
 
     # 6b. Collapse ------------------------------------------------------

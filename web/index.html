@@ -9573,6 +9573,8 @@
                 <button type="button" id="chronicle-edit-era" class="text-btn" data-i18n="Edit this era" data-i18n-attrs="title" title="Edit the selected era’s title, date and description.">Edit this era</button>
               </div>
               <p id="chronicle-read-line" class="chronicle-read-line" data-i18n="No history yet">No history yet</p>
+              <p id="chronicle-stale-note" class="chronicle-draft-note hidden" role="status"><span id="chronicle-stale-text"></span>
+                <button type="button" id="chronicle-stale-open" class="text-btn" data-i18n="Run history">Run history</button></p>
               <p id="chronicle-draft-note" class="chronicle-draft-note hidden" role="status"><span id="chronicle-draft-text"></span>
                 <button type="button" id="chronicle-draft-resume" class="text-btn" data-i18n="Continue editing">Continue editing</button></p>
               <section id="chronicle-why" class="chronicle-why hidden" aria-labelledby="chronicle-why-title">
@@ -14563,6 +14565,7 @@
           </div>
           <div class="btn-row">
             <button type="button" class="btn btn-ghost btn-sm" id="dynasty-apply-member" data-i18n="Update member">Update member</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="dynasty-remove-member" data-i18n="Remove member">Remove member</button>
             <button type="button" class="btn btn-primary btn-sm" id="dynasty-save" data-i18n="Save dynasty">Save dynasty</button>
           </div>
         </fieldset>
