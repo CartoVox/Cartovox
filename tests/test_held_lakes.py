@@ -39,7 +39,8 @@ def world(tmp_path):
     z, levels = _ground(), _levels()
     lake = np.isfinite(levels)
     np.savez(folder / "world_data.npz", elevation=z.astype(np.float32), land=z > 0, lake=lake,
-             lake_depth_m=np.where(lake, levels - z, 0.0).astype(np.float32))
+             lake_depth_m=np.where(lake, levels - z, 0.0).astype(np.float32),
+             lake_regime_id=np.where(lake, 1, 0).astype(np.int8))
     return str(folder)
 
 
@@ -101,7 +102,8 @@ def test_the_levels_survive_the_png_and_every_turn_of_the_sheet(world):
         # Water still stands over its own ground.
         assert wet.any() and (turned["lakes"][wet] > turned["field"][wet]).all()
         assert turned["field"][wet].max() < 190.0
-    assert "lakes" not in apply_operations(source, [{"op": "invert"}])
+        np.testing.assert_array_equal(turned["lakes_fresh"], wet)
+    assert not {"lakes", "lakes_fresh"} & set(apply_operations(source, [{"op": "invert"}]))
 
 
 def test_the_import_report_says_the_lakes_are_held(world):
@@ -146,3 +148,36 @@ def test_a_damaged_note_leaves_the_ground_to_be_read():
     """Lists inside lists, 200,000 deep, stopped the whole import."""
     for text in ("[" * 200_000, "[1]", "5", '{"height": 4}', '{"height": 1e999, "width": 4}'):
         assert held_lakes.decode(text, (4, 4)) is None
+
+
+@pytest.mark.parametrize("regime, kept", [(1, 2), (4, 2), (3, 3), (None, 3)])
+def test_a_lake_that_was_fresh_comes_back_fresh(world, tmp_path, regime, kept):
+    """The hollow alone is a closed basin under the drier sky, and closed
+    basins are salt; a heightmap that does not say leaves it to the sky."""
+    path = tmp_path / "old" / "world_data.npz"
+    with np.load(path) as data:
+        fields = {name: data[name] for name in data.files}
+    del fields["lake_regime_id"]
+    if regime:
+        fields["lake_regime_id"] = np.where(fields["lake"], regime, 0).astype(np.int8)
+    np.savez(path, **fields)
+    clim = _built(_png(world), tmp_path / "new")
+    want = np.isfinite(_levels())
+    assert np.unique(clim.water.lake_regime_id[want]).tolist() == [kept]
+
+
+@pytest.mark.parametrize("fresh, regime", [(None, "closed_saline"), (False, "closed_saline"), (True, "closed_fresh")])
+def test_a_globes_carried_lake_that_was_fresh_is_not_salt(fresh, regime):
+    """The globe's settled water (world/settled_water.py) under a dry sky."""
+    from test_basin_outlets import CENTRE, basin_world
+    from world.hydrology import Hydrology
+    cfg, grid, ground, land = basin_world()
+    levels = np.full(ground.shape, np.nan)
+    levels[CENTRE[0] - 1:CENTRE[0] + 2, CENTRE[1] - 1:CENTRE[1] + 2] = 160.0
+    water = Hydrology(grid, cfg, ground, land, np.full(land.shape, 60.0), np.full(land.shape, 28.0))
+    water.authored_lake_fills = held_lakes.fills(grid, levels, ground, land)
+    if fresh is not None:
+        water.carried_lake_sign = np.where(np.isfinite(levels), 1 if fresh else -1, 0)
+    model = water.settle_lakes() or water
+    held = [node for node in model.lake_nodes if node.routing.get("authored_level")]
+    assert [node.regime.replace("small_freshwater_lake", "closed_fresh") for node in held] == [regime]

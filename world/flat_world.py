@@ -1282,7 +1282,7 @@ def _draw_rivers(grid, land, shade, water, reservoir=None):
         strength = np.clip(np.log10(np.maximum(water.discharge_mean_m3s[cells], 1.0)) / 4.0, 0.35, 1.0)
         rgb[cells] = (np.asarray(ink, dtype=float)[None] * (1.25 - 0.35 * strength[:, None])
                       ).clip(0, 255)
-    rgb[water.lake_regime_id == 1] = OPEN_LAKE_RGB
+    rgb[(water.lake_regime_id == 1) | (water.lake_regime_id == 2)] = OPEN_LAKE_RGB
     rgb[water.lake_regime_id == 3] = CLOSED_LAKE_RGB
     if reservoir is not None:
         rgb[reservoir] = OPEN_LAKE_RGB

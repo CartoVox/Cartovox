@@ -137,6 +137,19 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
             return night && !night.hidden && night.style.backgroundImage.startsWith('url("data:image/png');
         }''')
         unturned_night = page.locator('#flat-night-overlay').get_attribute('data-src')
+        # The Chronicle's map keeps the belt's own length: it was squeezed
+        # to two by one.
+        from world.historical_maps import update_historical_map
+        update_historical_map(str(world_dir), {'action': 'add_era', 'era': {
+            'id': 'belt', 'title': 'The first years', 'start_year': 1, 'end_year': 100}})
+        atlas_page.open_workspace('write', 'chronicle')
+        page.wait_for_function('''() => {
+            const image = document.getElementById('chronicle-map-image');
+            return image.complete && image.naturalWidth > 5 * image.naturalHeight;
+        }''')
+        belt = page.locator('#chronicle-map').bounding_box()
+        assert belt['width'] / belt['height'] == pytest.approx(6, abs=0.2)
+        atlas_page.open_workspace('world', 'studio')
         page.locator('#map-view-menu > summary').click()
         loop = page.locator('#ringworld-loop-toggle')
         assert loop.is_checked()

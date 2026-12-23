@@ -21,6 +21,9 @@
     const span = data.horizontal_span_km;
     return data.edge === 'ring' && Number.isFinite(span) && span > 0 ? 160 / (span * 1000) : .0012;
   }
+  // A disc's round map (world/disc_terrain.py): its cells past the rim are
+  // sampled only so that the ground ends on the rim, and are never drawn.
+  const pastRim = data => (data.shape === 'disc' && data.fields.outside) || null;
   function sampling(data, smoothness = 0) {
     const w = data.width, h = data.height, wrapX = fullWorld(data), f = data.fields;
     const at = (array, x, z) => array[clamp(z, 0, h - 1) * w + (wrapX ? wrap(x, w) : clamp(x, 0, w - 1))];
@@ -88,6 +91,8 @@
         throw new Error(t('Invalid voxel field: {field}', { field: key }));
       }
     }
+    if (data.shape === 'disc' && (data.fields.outside?.length !== count || !(data.cell_km > 0) || !(data.rim_km > 0)
+        || ![data.x0_km, data.y0_km].every(Number.isFinite))) throw new Error(t('Invalid voxel grid.'));
     if (!Array.isArray(data.biomes) || data.fields.biome_id.some(id => !data.biomes[id]
         || data.biomes[id].color?.length !== 3)) throw new Error(t('Invalid voxel palette.'));
   }
@@ -142,9 +147,11 @@
     const film = Math.min(1, metersToScene / .0012);
     const scale = metersToScene * relief, quantum = step * scale, cell = 160 / Math.max(w, h);
     const heights = options.smoothness ? sampling(data, options.smoothness).heights : f.elevation;
-    const levels = new Float32Array(count);
-    let min = 0, max = 0;
+    const levels = new Float32Array(count), past = pastRim(data);
+    let min = 0, max = 0, columns = 0;
     for (let i = 0; i < count; i++) {
+      if (past?.[i]) continue;
+      columns++;
       const e = options.seafloor === false && f.elevation[i] <= 0 ? -step * 2 : heights[i];
       // Preserve every sampled coast crossing, including land below one step.
       const level = e > 0 ? Math.ceil(e / step) : Math.floor(e / step);
@@ -153,11 +160,12 @@
       min = Math.min(min, levels[i]); max = Math.max(max, levels[i]);
     }
     const base = min - 2 * quantum;
-    const neighbor = (x, z) => x < 0 || z < 0 || x >= w || z >= h ? base : levels[z * w + x];
-    let faces = count, waterCount = 0;
+    const neighbor = (x, z) => x < 0 || z < 0 || x >= w || z >= h || past?.[z * w + x] ? base : levels[z * w + x];
+    let faces = columns, waterCount = 0;
     const wet = i => f.elevation[i] <= 0 || (options.inland !== false && (f.lake[i] || f.is_river[i]));
     for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
       const i = z * w + x, y = levels[i];
+      if (past?.[i]) continue;
       for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if (y > neighbor(x + dx, z + dz)) faces++;
       if (wet(i)) waterCount++;
     }
@@ -186,6 +194,7 @@
       return offset;
     }
     for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
+      if (past?.[z * w + x]) continue;
       const i = z * w + x, y = levels[i], rgb = color(data, i, options.mode || 'biomes');
       const x0 = (x - w / 2) * cell, x1 = x0 + cell;
       const z0 = (z - h / 2) * cell, z1 = z0 + cell;
@@ -204,17 +213,20 @@
         f.elevation[i] <= 0 ? mix([14,53,78], [73,157,166], Math.exp(f.elevation[i] / 700)) : [62,123,135]);
     }
     return {surface: 'voxel', terrain, water, levels, cell, quantum, base, max, width: w * cell, depth: h * cell,
-      faces, columns: count, waterCount};
+      faces, columns, waterCount, stand: !past};
   }
   function cellAt(data, cell, point) {
     const x = Math.floor(point.x / cell + data.width / 2);
     const z = Math.floor(point.z / cell + data.height / 2);
     if (x < 0 || z < 0 || x >= data.width || z >= data.height) return null;
     const index = z * data.width + x;
+    // A disc's place is read on its plane, in km from the hub.
+    if (data.shape === 'disc') return data.fields.outside[index] ? null : {index, x, z,
+      x_km: data.x0_km + (x + .5) * data.cell_km, y_km: data.y0_km - (z + .5) * data.cell_km};
     return {index, x, z,
       lat: 90 - (data.source_rows[z] + .5) / data.source_height * 180,
       lon: -180 + (data.source_columns[x] + .5) / data.source_width * 360};
   }
   function linear(v) { return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }
-  return {build, cellAt, color, validate, linear, fullWorld, landscapeScale, sampling, LIMITS, compactFields, decode};
+  return {build, cellAt, color, validate, linear, fullWorld, landscapeScale, sampling, pastRim, LIMITS, compactFields, decode};
 }));

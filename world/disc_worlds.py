@@ -924,18 +924,15 @@ def saved_level(world_dir: str) -> str:
 PLANE_PROJECTION = "disc_plane"
 
 
-def ground_heights(world_dir: str, disc: Mapping[str, Any], most_cells: int
-                   ) -> Tuple[np.ndarray, Dict[str, Any]]:
-    """A disc world's whole ground and what a heightmap says of it: one
-    square with the hub in the middle, a little wider than the rim, or a
-    two-sided disc's front with its back on the right, as an import reads
-    them. Past the rim is the lowest height. No side is over ``most_cells``."""
+def _whole_ground(world_dir: str, disc: Mapping[str, Any], most_cells: int):
+    """Each face's region, plan and finest step no wider than ``most_cells``
+    with the faces side by side, for a heightmap; the level they are at."""
     from . import region_generation as rg
     from . import region_maps as rm
     from .ui_text import Text
     faces = ("front", "back") if two_sided(disc) else ("front",)
     level = saved_level(world_dir)
-    parts, frame = [], None
+    found = []
     for face in faces:
         rid = face_region(disc, face)
         try:
@@ -947,8 +944,22 @@ def ground_heights(world_dir: str, disc: Mapping[str, Any], most_cells: int
         if not rid or not ready:
             raise FileNotFoundError(Text("This disc's own map is not built yet."))
         steps = plan["steps"]
-        sf = next((s for s in reversed(steps)
-                   if s.frame.w * len(faces) <= most_cells and s.frame.h <= most_cells), steps[0])
+        found.append((rid, plan, next((s for s in reversed(steps)
+                                       if s.frame.w * len(faces) <= most_cells and s.frame.h <= most_cells),
+                                      steps[0])))
+    return found, level
+
+
+def ground_heights(world_dir: str, disc: Mapping[str, Any], most_cells: int
+                   ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """A disc world's whole ground and what a heightmap says of it: one
+    square with the hub in the middle, a little wider than the rim, or a
+    two-sided disc's front with its back on the right, as an import reads
+    them. Past the rim is the lowest height. No side is over ``most_cells``."""
+    from . import region_generation as rg
+    found, level = _whole_ground(world_dir, disc, most_cells)
+    parts, frame = [], None
+    for rid, plan, sf in found:
         frame = sf.frame
         heights = rg.level_fields(world_dir, rid, level, ["elevation"], step=sf.step,
                                   plan=plan)["elevation"]
@@ -958,6 +969,25 @@ def ground_heights(world_dir: str, disc: Mapping[str, Any], most_cells: int
         past = past_rim(frame, disc)
         parts = [np.where(past, low, part).astype(part.dtype) for part in parts]
     return np.concatenate(parts, axis=1), {**plane_facts(disc, frame, len(parts)), "detail": level}
+
+
+def ground_lakes(world_dir: str, disc: Mapping[str, Any], most_cells: int
+                 ) -> Tuple[np.ndarray, np.ndarray]:
+    """The lakes of that same ground, cell for cell: each one's level (NaN
+    where there is none) and whether it is fresh (world/held_lakes.py)."""
+    from . import region_generation as rg
+    from .continent_hydrology import lake_levels
+    from .held_lakes import saved_fresh
+    found, level = _whole_ground(world_dir, disc, most_cells)
+    levels, fresh = [], []
+    for rid, plan, sf in found:
+        fields = rg.level_fields(world_dir, rid, level,
+                                 ["land", "elevation", "lake", "lake_id", "lake_depth_m", "lake_regime_id"],
+                                 step=sf.step, plan=plan)
+        past = past_rim(sf.frame, disc)
+        levels.append(np.where(past, np.nan, lake_levels(fields)).astype(np.float32))
+        fresh.append(saved_fresh(fields) & ~past)
+    return np.concatenate(levels, axis=1), np.concatenate(fresh, axis=1)
 
 
 def plane_facts(disc: Mapping[str, Any], frame, faces: int = 1) -> Dict[str, Any]:

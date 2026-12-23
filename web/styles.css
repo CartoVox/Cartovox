@@ -7350,13 +7350,26 @@ circle.regional-sculpt-stroke.is-lower { fill: #7fb2e0; }
 .chronicle-head .chronicle-playback-controls { display: flex; align-items: center; gap: var(--space-3); }
 .chronicle-playback-controls label { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: var(--text-2xs); }
 .chronicle-map {
-  position: relative; width: 100%; aspect-ratio: 2 / 1; overflow: hidden;
+  --chronicle-aspect: 2; /* chronicle.js fitPlate sets the sheet's own */
+  position: relative; width: 100%; aspect-ratio: var(--chronicle-aspect); overflow: hidden;
   border: 1px solid var(--line-strong); border-radius: var(--r-lg);
   background: var(--map-canvas); box-shadow: var(--shadow-2);
 }
+/* The box is the sheet's own shape: a globe's two by one, a ring its true
+   length (scrolled along when it would be too thin to read), a disc round. */
+.chronicle-map:not(.is-disc) { min-height: 120px; overflow: auto hidden; }
+.chronicle-map.is-disc { width: min(100%, 40rem, max(18rem, 100vh - 20rem)); margin-inline: auto; }
+.chronicle-map:not(.is-disc) > .map-fullscreen-toggle { position: sticky; margin: 10px; }
 .chronicle-map > img,
-.chronicle-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.chronicle-map > img { object-fit: fill; opacity: .86; }
+.chronicle-map > svg { position: absolute; inset: 0 auto 0 0; width: max(100%, 120px * var(--chronicle-aspect)); height: 100%; }
+.chronicle-map > img { object-fit: contain; opacity: .86; }
+.chronicle-disc-faces {
+  position: absolute; top: 10px; right: 10px; z-index: 5; display: flex; gap: var(--space-1); padding: 2px var(--space-1);
+  border: 1px solid var(--dock-line); border-radius: var(--r-sm); background: var(--dock-surface);
+}
+#app .chronicle-disc-faces .btn { color: var(--dock-ink); background: none; border-color: transparent; }
+#app .chronicle-disc-faces .btn[aria-pressed="true"] { color: var(--dock-ink); background: var(--dock-bg-sunken); border-color: var(--dock-accent); box-shadow: inset 0 -2px 0 var(--dock-accent); }
+.chronicle-disc-faces[hidden] { display: none; }
 .chronicle-map > img:not([src]) { display: none; }
 .chronicle-map > svg { touch-action: none; }
 .chronicle-event circle { fill: var(--event-colour); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }

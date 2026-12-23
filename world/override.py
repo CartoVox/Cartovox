@@ -2173,6 +2173,7 @@ def _simulate_water(ctx, point):
 
     from . import held_lakes
     carried_lakes = held_lakes.for_build(cfg, grid) if terrain_import is not None else None
+    fresh_lakes = held_lakes.fresh_for_build(cfg, grid) if carried_lakes is not None else None
 
     def make_hydrology(height, climate, *, final=False, sources=None):
         water = Hydrology(
@@ -2212,6 +2213,9 @@ def _simulate_water(ctx, point):
             if getattr(water, "authored_land_mask", None) is not None:
                 water.authored_land_mask = (np.asarray(water.authored_land_mask, dtype=bool)
                                             & ~np.isfinite(carried_lakes))
+            if fresh_lakes is not None:
+                # Each carried lake's cells for fresh (1) or for salt (-1).
+                water.carried_lake_sign = np.where(np.isfinite(carried_lakes), np.where(fresh_lakes, 1, -1), 0)
             water.authored_lake_fills = [*held_lakes.fills(grid, carried_lakes, height, land),
                                          *getattr(water, "authored_lake_fills", ())]
         if author_ground is not None and author_ground.lakes.any():

@@ -6,7 +6,9 @@ under a warmer one. So the PNG says where the world's lakes stood and how
 high (one more text chunk, :data:`KEY`), the import carries them with the
 ground through its cleanups, and the build holds water there.
 
-The lakes travel as one grid of levels in metres, NaN where there is none.
+The lakes travel as one grid of levels in metres, NaN where there is none,
+and a second saying which of them were fresh: a lake that was fresh stays
+fresh, for the hollow alone would turn to salt under a drier sky.
 """
 from __future__ import annotations
 
@@ -24,14 +26,22 @@ from PIL import Image
 KEY = "cartovox:lakes"
 #: What the import's foundation (npz) calls them.
 ARRAY = "lake_level_m"
+#: And the cells of those that were fresh.
+FRESH_ARRAY = "lake_fresh"
+#: What a sheet being read calls the two.
+SHEET = ("lakes", "lakes_fresh")
+#: The lake classes that are fresh (world/hydrology.py ``LAKE_REGIME_NAMES``):
+#: open, closed and fresh, and small.
+FRESH_REGIMES = (1, 2, 4)
 #: Levels are kept in centimetres.
 STEP_M = 0.01
 #: The most cells a heightmap's lakes are read from (a side of 8192 twice over).
 MOST_CELLS = 8192 * 16384
 
 
-def encode(levels: np.ndarray) -> str:
-    """``levels`` as text for the PNG, or "" where there is no lake."""
+def encode(levels: np.ndarray, fresh: Optional[np.ndarray] = None) -> str:
+    """``levels`` as text for the PNG, or "" where there is no lake.
+    ``fresh`` marks the cells of those known to be fresh."""
     levels = np.asarray(levels, dtype=np.float64)
     wet = np.isfinite(levels)
     if not wet.any():
@@ -45,7 +55,10 @@ def encode(levels: np.ndarray) -> str:
     return json.dumps({
         "height": int(levels.shape[0]), "width": int(levels.shape[1]), "low_m": low,
         "step_m": STEP_M,
-        "cells": base64.b64encode(zlib.compress(steps.tobytes(), 6)).decode("ascii")})
+        "cells": base64.b64encode(zlib.compress(steps.tobytes(), 6)).decode("ascii"),
+        **({"fresh": base64.b64encode(zlib.compress(
+            np.packbits(np.asarray(fresh, dtype=bool) & wet).tobytes(), 6)).decode("ascii")}
+           if fresh is not None else {})})
 
 
 def decode(text: Any, shape: Tuple[int, int]) -> Optional[np.ndarray]:
@@ -67,6 +80,44 @@ def decode(text: Any, shape: Tuple[int, int]) -> Optional[np.ndarray]:
     counts = np.cumsum(np.frombuffer(raw, dtype="<i4"), dtype=np.int64).reshape(height, width)
     levels = np.where(counts > 0, low + (counts - 1) * step, np.nan).astype(np.float32)
     return levels if (counts > 0).any() else None
+
+
+def decode_fresh(text: Any, shape: Tuple[int, int]) -> Optional[np.ndarray]:
+    """The cells of the lakes that heightmap says were fresh, or None where
+    it does not say: this world's own water then decides."""
+    try:
+        found = json.loads(str(text or ""))
+        height, width = int(shape[0]), int(shape[1])
+        if (int(found["height"]), int(found["width"])) != (height, width):
+            return None
+        size = (height * width + 7) // 8
+        raw = zlib.decompressobj().decompress(base64.b64decode(found["fresh"], validate=True), size + 1)
+        if len(raw) != size:
+            return None
+    except (KeyError, TypeError, ValueError, OverflowError, binascii.Error, zlib.error):
+        return None
+    return np.unpackbits(np.frombuffer(raw, dtype=np.uint8), count=height * width).reshape(
+        height, width).astype(bool)
+
+
+def read_sheet(text: Any, original: Tuple[int, int], shape: Tuple[int, int]) -> Dict[str, np.ndarray]:
+    """What a heightmap's text says of its lakes, on the sheet's working
+    grid ``shape``, by the :data:`SHEET` names; empty where it says nothing."""
+    levels = decode(text, original)
+    if levels is None:
+        return {}
+    fresh = decode_fresh(text, original)
+    return {"lakes": resized(levels, shape),
+            **({"lakes_fresh": resized(fresh, shape) > 0.5} if fresh is not None else {})}
+
+
+def saved_fresh(fields: Mapping[str, np.ndarray]) -> Optional[np.ndarray]:
+    """The cells of a saved ground's lakes that are fresh, or None where
+    their classes are not saved."""
+    names = getattr(fields, "files", fields)
+    if not {"lake", "lake_regime_id"} <= set(names):
+        return None
+    return np.asarray(fields["lake"], dtype=bool) & np.isin(fields["lake_regime_id"], FRESH_REGIMES)
 
 
 def resized(levels: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
@@ -101,24 +152,36 @@ def saved_levels(fields: Mapping[str, np.ndarray]) -> Optional[np.ndarray]:
 def for_build(cfg, grid) -> Optional[np.ndarray]:
     """The levels the world's imported foundation carries, on ``grid``, or
     None. A foundation's own sea level moves them with its ground."""
+    levels = _foundation(cfg, ARRAY)
+    if levels is None or not np.isfinite(levels).any():
+        return None
+    from .terrain_datum import numeric_source_level
+    levels = resized(levels - np.float32(numeric_source_level(cfg) or 0.0), (grid.h, grid.w))
+    return levels if np.isfinite(levels).any() else None
+
+
+def fresh_for_build(cfg, grid) -> Optional[np.ndarray]:
+    """The cells of those lakes that were fresh, on ``grid``, or None."""
+    fresh = _foundation(cfg, FRESH_ARRAY)
+    return None if fresh is None else resized(fresh, (grid.h, grid.w)) > 0.5
+
+
+def _foundation(cfg, name: str) -> Optional[np.ndarray]:
+    """One grid of the world's imported foundation, or None without it."""
     if not str(getattr(cfg, "terrain_heightmap_path", "") or "").strip():
         return None
     from .terrain_import import _resolve_source
-    from .terrain_datum import numeric_source_level
     try:
         source = _resolve_source(cfg)
         if os.path.splitext(source)[1].lower() != ".npz":
             return None
         with np.load(source, allow_pickle=False) as archive:
-            if ARRAY not in archive.files:
+            if name not in archive.files:
                 return None
-            levels = np.asarray(archive[ARRAY], dtype=np.float32)
+            grid = np.asarray(archive[name], dtype=np.float32)
     except (OSError, ValueError):
         return None
-    if levels.ndim != 2 or not np.isfinite(levels).any():
-        return None
-    levels = resized(levels - np.float32(numeric_source_level(cfg) or 0.0), (grid.h, grid.w))
-    return levels if np.isfinite(levels).any() else None
+    return grid if grid.ndim == 2 else None
 
 
 def fills(grid, levels: np.ndarray, elevation: np.ndarray, land: np.ndarray) -> List[Dict[str, float]]:

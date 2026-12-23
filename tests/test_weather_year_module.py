@@ -187,8 +187,53 @@ def test_the_picture_has_the_worlds_own_proportions_and_a_discs_map_plays_its_ye
     """
     assert _run(script.replace("SHEET", "index.sheet_km = [12000, 2000];").replace("WINDOW", "{}")) == [720, 120, "720 / 120", False]
     assert _run(script.replace("SHEET", "").replace("WINDOW", "{}")) == [720, 360, "720 / 360", False]
-    disc = "{ AtlasContinentMaps: { instance: { disc: () => ({ rim_km: 1000 }) } } }"
-    assert _run(script.replace("SHEET", "").replace("WINDOW", disc))[3] is True
+    disc = f"{{ AtlasContinentMaps: require({json.dumps((WEB / 'continent-maps.js').as_posix())}) }}"
+    assert _run(script.replace("SHEET", DISC).replace("WINDOW", disc)) == [720, 720, "720 / 720", True]
+
+
+#: The open world as a disc of one face, its rim 70 degrees from the hub.
+DISC = """state.activeWorldData = { id: state.activeWorldId, region_world: { built: true,
+  disc: { rim_km: 1500, globe_radius_km: 1307.585, rim_deg: 70 } } };"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_discs_season_map_is_its_own_face_and_counts_what_passes_over_it():
+    """It was a strip of the whole hidden globe, with the storms of the
+    ground past the rim among its own."""
+    result = _run(FAKE_DOM + DISC + """
+      const track = lat => [{ lat, lon: 0, wind: 20 }, { lat: lat + 4, lon: 10, wind: 60 }];
+      events.events = [
+        { id: 'a', kind: 'cyclone', name: 'Seen', peak_wind: 60, start_day: 1, days: 2, track: track(50),
+          landfalls: [{ lat: 52, lon: 4 }, { lat: -60, lon: 4 }] },
+        { id: 'b', kind: 'cyclone', name: 'Hidden', peak_wind: 80, start_day: 1, days: 2, track: track(-60), landfalls: [] }];
+      const drawn = [], words = [], arcs = [];
+      const ctx = new Proxy({}, { get: (own, name) => own[name] ?? (name === 'measureText' ? () => ({ width: 10 })
+        : (...args) => { if (name === 'drawImage') drawn.push(args.slice(1)); if (name === 'fillText') words.push(args[0]);
+          if (name === 'arc') arcs.push(args.slice(0, 3)); }) });
+      const canvas = { getContext: () => ctx, toBlob: done => done(null) };
+      const make = doc.createElement;
+      doc.createElement = name => name === 'canvas' ? canvas : make?.(name);
+      nodes.set('btn-weather-year-season-map', control('btn-weather-year-season-map'));
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''),
+        window: { setTimeout, clearTimeout, AtlasContinentMaps: require(CONTINENT) } });
+      domain.init();
+      fire('btn-weather-year', 'click');
+      return new Promise(resolve => setTimeout(() => {
+        const before = images.length;
+        fire('btn-weather-year-season-map', 'click');
+        images.at(-1).onload();
+        setTimeout(() => resolve({ before, url: images.at(-1).url, size: [canvas.width, canvas.height], drawn, words,
+          rim: arcs[0], summary: nodes.get('weather-year-summary').innerHTML }), 5);
+      }, 20));
+    """.replace("CONTINENT", json.dumps((WEB / "continent-maps.js").as_posix())))
+    assert result["before"] == 0, "the map plays the year; no frame is drawn for the hidden panel"
+    assert "&disc=front" in result["url"]
+    assert result["size"] == [1440, 1512] and result["drawn"] == [[0, 0, 1440, 1440]]
+    assert result["rim"] == pytest.approx([720, 720, 720 / 1.06])
+    assert "Seen" in result["words"] and "Hidden" not in result["words"]
+    assert any("1 cyclone ·" in word and "1 landfall" in word for word in result["words"])
+    assert "1 cyclone" in result["summary"] and "Seen" in result["summary"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

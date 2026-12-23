@@ -179,11 +179,13 @@ def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS,
     disc = disc_of(world_dir)
     levels, scale = (_saved_heightmap(world_dir, data_path, bits, ground) if disc is None
                      else _disc_heightmap(world_dir, disc, bits))
-    lakes = ""
     if disc is None:
         with np.load(data_path, allow_pickle=False) as data:
-            water = held_lakes.saved_levels(data)
-        lakes = held_lakes.encode(water) if water is not None else ""
+            water, fresh = held_lakes.saved_levels(data), held_lakes.saved_fresh(data)
+    else:
+        from .disc_worlds import ground_lakes
+        water, fresh = ground_lakes(world_dir, disc, MAX_CELLS)
+    lakes = held_lakes.encode(water, fresh) if water is not None else ""
     image = heightmap_png(levels, scale)
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)

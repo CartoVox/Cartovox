@@ -9,6 +9,7 @@ side and the rim unrolled, and turns back to the front.
 import json
 import shutil
 
+from PIL import Image
 import pytest
 
 pytestmark = pytest.mark.e2e
@@ -190,3 +191,68 @@ def _journey(atlas_page):
         assert ((x / 1000 - .5) ** 2 + (y / 500 - .5) ** 2) ** .5 > .4, (face, x, y)
         page.wait_for_timeout(600)
         page.screenshot(path=f"out/two-sided-edge-{face}.png")
+    _whole_world_maps(atlas_page, front)
+
+
+def _whole_world_maps(atlas_page, front):
+    """The maps that draw a whole world at once draw the face shown, never
+    the hidden globe: 3D terrain, the season map, the time strip and the
+    Chronicle's map, which turns by itself."""
+    page = atlas_page.page
+    atlas_page.open_workspace("world", "studio")
+    _stage_ready(page)
+    page.locator('#disc-faces [data-disc-face="back"]').click()
+    page.wait_for_function("front => AtlasContinentMaps.instance.current()?.region !== front", arg=front,
+                           timeout=120_000)
+    _stage_ready(page)
+
+    with page.expect_response(lambda r: "voxel" in r.url and "face=back" in r.url, timeout=120_000) as sampled:
+        page.evaluate("() => document.getElementById('btn-open-voxels').click()")
+    # The ground comes as bytes behind a header that names its shape.
+    header = sampled.value.body()[:8192].replace(b" ", b"")
+    assert sampled.value.ok and b'"shape":"disc"' in header
+    page.wait_for_function("() => document.getElementById('voxel-dialog').dataset.ready === 'true'", timeout=120_000)
+    page.keyboard.press("Escape")
+    page.locator("#voxel-dialog").wait_for(state="hidden")
+
+    # The time strip is offered on a disc's own map and stands over it.
+    page.evaluate("() => document.getElementById('btn-map-timeline').click()")
+    page.locator(".map-timeline").wait_for(state="visible")
+    assert page.locator(".map-timeline-overlay").is_hidden(), "the globe's own overlay stays away"
+    page.locator(".map-timeline-close").click()
+
+    # The season map is a round of the face shown, its seasons that side's.
+    page.evaluate("() => document.getElementById('btn-weather-year').click()")
+    page.wait_for_function("""() => !document.getElementById('btn-weather-year-season-map').disabled
+      && document.querySelector('#weather-year-summary strong')""", timeout=180_000)
+    with page.expect_download(timeout=180_000) as saved:
+        page.evaluate("() => document.getElementById('btn-weather-year-season-map').click()")
+    assert "-back-" in saved.value.suggested_filename
+    saved.value.save_as("out/two-sided-season.png")
+    with Image.open("out/two-sided-season.png") as image:
+        assert image.size == (1440, 1512)
+        assert max(image.convert("RGB").getpixel((20, 20))) < 40, "dark past the rim"
+
+    # One thing that happened under the disc, near the back's hub.
+    page.evaluate("""async world => {
+      for (const body of [{action: 'add_era', era: {id: 'faces', title: 'The first years', start_year: 1, end_year: 100}},
+          {action: 'save_event', era_id: 'faces', event: {id: 'faces-e', title: 'A hall is raised', type: 'settlement',
+            year: 50, geometry: {type: 'point', coordinates: [0, -80]}}}]) {
+        const said = await fetch(`/api/worlds/${world}/historical-map`, {method: 'PATCH',
+          headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+        if (!said.ok) throw Error(await said.text());
+      }
+    }""", page.evaluate("() => state.activeWorldId"))
+    atlas_page.open_workspace("write", "chronicle")
+    drawn = """face => { const image = document.getElementById('chronicle-map-image');
+      return image.src.includes(`/disc-sheet?face=${face}`) && image.complete && image.naturalWidth === image.naturalHeight
+        && image.naturalWidth > 0; }"""
+    page.wait_for_function(drawn, arg="back", timeout=180_000)
+    marks = page.locator("#chronicle-map-overlay [data-chronicle-marker]")
+    assert marks.count() == 1 and "on the back" in page.locator("#chronicle-events").inner_text()
+    page.locator('[data-chronicle-face="front"]').click()
+    page.wait_for_function(drawn, arg="front", timeout=180_000)
+    assert marks.count() == 0, "it happened on the other face"
+    box = page.locator("#chronicle-map").bounding_box()
+    assert abs(box["width"] - box["height"]) < 3
+    assert page.locator("#chronicle-map-overlay").get_attribute("viewBox") == "0 0 720 720"

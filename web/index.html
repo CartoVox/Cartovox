@@ -9806,7 +9806,11 @@
             <div id="chronicle-map" class="chronicle-map" data-map-surface
                  data-map-label="Chronicle map">
               <img id="chronicle-map-image" alt="Chronicle map for the active human era" data-i18n-attrs="alt">
-              <svg id="chronicle-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none" role="group" aria-label="Chronicle events and authored boundaries" data-i18n-attrs="aria-label"></svg>
+              <svg id="chronicle-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Chronicle events and authored boundaries" data-i18n-attrs="aria-label"></svg>
+              <div id="chronicle-disc-faces" class="chronicle-disc-faces" role="group" aria-label="The disc’s two faces" data-i18n-attrs="aria-label" hidden>
+                <button type="button" class="btn btn-ghost btn-sm" data-chronicle-face="front" aria-pressed="true" data-i18n="The front" data-i18n-attrs="data-tip" data-tip="Draw the Chronicle on the front of the disc.">The front</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-chronicle-face="back" aria-pressed="false" data-i18n="The back" data-i18n-attrs="data-tip" data-tip="Draw the Chronicle on the back of the disc.">The back</button>
+              </div>
               <div id="chronicle-map-empty" class="travel-map-empty">
                 <div class="chronicle-empty-content">
                   <span class="eyebrow" data-i18n="Chronicle">Chronicle</span>

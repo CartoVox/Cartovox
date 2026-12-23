@@ -1532,7 +1532,63 @@
       if (time.on && time.strip) renderTimeline();
     }
 
+    /* A disc's own map stands where the World map would: the strip plays on
+       it, through the disc's plane, on the face it shows
+       (continent-maps.js setToolLayer). Null on any other map. */
+    function discMap() {
+      const maps = win.AtlasContinentMaps?.instance;
+      const sheet = win.AtlasContinentMaps?.discSheet;
+      const disc = maps?.setToolLayer && sheet ? maps.disc?.() : null;
+      return disc ? { maps, sheet, disc } : null;
+    }
+    const clearDiscMap = () => {
+      if (time.onDisc) win.AtlasContinentMaps?.instance?.setToolLayer?.('time-strip', null);
+      time.onDisc = false;
+    };
+
+    /* One event's marks on the disc: a point on this face, a line's runs
+       to the rim, an area cut along it. */
+    function discMarks(open, event, current, into) {
+      const { sheet, disc } = open;
+      const coords = event.geometry.coordinates;
+      const colour = event.colour || '#e4b85f';
+      const type = event.geometry.type || 'point';
+      // The canvas takes no color-mix() in every window: an alpha on the hex.
+      const thin = alpha => (/^#[0-9a-f]{6}$/i.test(colour) ? colour + alpha : colour);
+      const faded = thin('73');
+      if (type === 'point') {
+        const [lon, lat] = Array.isArray(coords[0]) ? coords[0] : coords;
+        into.points.push({ id: event.id, lat: Number(lat), lon: Number(lon), colour: current ? colour : faded, radius: current ? 7 : 4 });
+        return;
+      }
+      const stroke = { colour: current ? colour : faded, width: type === 'area' ? 2 : 3 };
+      if (type !== 'area') {
+        sheet.lineRuns(disc, coords).forEach(run => into.lines.push({ ...stroke, points: run.map(at => [at.lon, at.lat]) }));
+        return;
+      }
+      const side = sheet.sideKm(disc);
+      sheet.ringPieces(disc, coords).forEach(piece => {
+        // A hair inside the rim, where the map still draws.
+        const points = piece.map(([fx, fy]) => sheet.placeAt(disc, (fx - 0.5) * side * 0.9999, (0.5 - fy) * side * 0.9999))
+          .map(at => [at.lon, at.lat]);
+        into.lines.push({ ...stroke, points: [...points, points[0]],
+          fill: thin(current ? '47' : '21') });
+      });
+    }
+
+    /* Why an event of the era is not on the face shown, or nothing. */
+    function discAway(open, event) {
+      const { sheet, disc } = open;
+      const coords = event.geometry?.coordinates || [];
+      const points = Array.isArray(coords[0]) ? coords : [coords];
+      const faces = new Set(points.map(([lon, lat]) => sheet.faceOf(disc, Number(lat), Number(lon))).filter(Boolean));
+      if (!faces.size) return t('past the rim, off the map');
+      if (disc.faces !== 'two' || faces.has(disc.face || 'front')) return '';
+      return faces.has('back') ? t('on the back') : t('on the front');
+    }
+
     function renderTimeline() {
+      clearDiscMap();
       const lane = time.lanes[time.lane];
       const n = time.nodes;
       n.lanePick.replaceChildren();
@@ -1607,11 +1663,17 @@
         tick.classList.toggle('is-past', index < time.index);
       });
       placeTickNames();
+      const open = discMap();
       if (lane.kind === 'frames') {
         time.overlay.setAttribute('hidden', '');
-        time.frame.hidden = false;
-        fitToPlate(time.frame);
-        if (time.frame.getAttribute('src') !== step.frameUrl) time.frame.src = step.frameUrl;
+        time.frame.hidden = Boolean(open);
+        if (open) {
+          time.onDisc = true;
+          open.maps.setToolLayer('time-strip', { picture: { url: step.frameUrl, opacity: 0.92 } });
+        } else {
+          fitToPlate(time.frame);
+          if (time.frame.getAttribute('src') !== step.frameUrl) time.frame.src = step.frameUrl;
+        }
         n.legend.replaceChildren(make('span', 'map-timeline-note', {
           text: step.present
             ? t('The plates this world was built from, drawn over its map. Frames to the right are its future.')
@@ -1620,12 +1682,12 @@
         return;
       }
       time.frame.hidden = true;
-      time.overlay.removeAttribute('hidden');
-      fitOnScreen(time.overlay);
-      drawEvents(lane, time.index);
+      time.overlay.toggleAttribute('hidden', Boolean(open));
+      if (!open) fitOnScreen(time.overlay);
+      drawEvents(lane, time.index, open);
     }
 
-    function drawEvents(lane, upto) {
+    function drawEvents(lane, upto, open = null) {
       const svgNS = 'http://www.w3.org/2000/svg';
       // The overlay is stretched from a 2:1 box over the map: on a ringworld's
       // long belt a circle came out as a flat dash.
@@ -1633,6 +1695,7 @@
       const upright = plate?.width && plate?.height ? plate.width / plate.height / 2 : 1;
       time.overlay.replaceChildren();
       const shown = [];
+      const onDisc = { points: [], lines: [] };
       lane.steps.forEach((step, index) => {
         step.events.forEach(event => {
           const current = index === upto;
@@ -1640,6 +1703,11 @@
           if (!current && !persists) return;
           const coords = event.geometry?.coordinates;
           if (!Array.isArray(coords) || !coords.length) return;
+          if (open) {
+            discMarks(open, event, current, onDisc);
+            shown.push({ event, current, away: discAway(open, event) });
+            return;
+          }
           const colour = event.colour || '#e4b85f';
           const type = event.geometry?.type || 'point';
           const opacity = current ? 1 : 0.45;
@@ -1676,6 +1744,10 @@
           shown.push({ event, current });
         });
       });
+      if (open) {
+        time.onDisc = true;
+        open.maps.setToolLayer('time-strip', onDisc);
+      }
       const legend = time.nodes.legend;
       legend.replaceChildren();
       if (!shown.length) {
@@ -1686,7 +1758,8 @@
         const chip = make('span', 'map-timeline-event');
         const swatch = make('i');
         swatch.style.setProperty('--event-colour', row.event.colour || '#e4b85f');
-        chip.append(swatch, make('span', null, { text: win.AtlasWorldCalendar?.told?.(row.event, 'title') || row.event.title || row.event.type || 'Event' }));
+        const name = win.AtlasWorldCalendar?.told?.(row.event, 'title') || row.event.title || row.event.type || 'Event';
+        chip.append(swatch, make('span', null, { text: row.away ? `${name} · ${row.away}` : name }));
         legend.appendChild(chip);
       });
     }
@@ -1701,6 +1774,7 @@
         time.strip.hidden = true;
         time.overlay.setAttribute('hidden', '');
         time.frame.hidden = true;
+        clearDiscMap();
         viewport()?.classList.remove('has-timeline');
         return;
       }
@@ -3091,6 +3165,13 @@
         ?.addEventListener('click', () => setSplit(!split.on));
       hudButton('btn-map-timeline', 'Time strip', 'Scrub Chronicle eras and Deep Time frames')
         ?.addEventListener('click', () => setTimeline(!time.on));
+      // A disc's map opened, closed or turned over: its layers were cleared.
+      time.follow = () => {
+        if (!time.on) return;
+        if (time.loadedFor !== worldId()) setTimeline(true);
+        else if (time.lanes.length) renderStep();
+      };
+      doc.addEventListener?.('cartovox:own-map', time.follow);
       hudButton('btn-map-hd', 'Detail preview', 'Finer ground re-simulated for a rectangle you draw, up to 8×, while you look; nothing is kept')
         ?.addEventListener('click', toggleHd);
       hudButton('btn-map-grid', 'Grid', 'Square graticule, hex grid in kilometres, or none')
@@ -3134,6 +3215,7 @@
       doc.removeEventListener('cartovox:projection-changed', onMapTurned);
       win.removeEventListener?.('atlas:map-chrome-moved', onChromeMoved);
       win.removeEventListener?.('atlas:interface-language-changed', onTimelineLanguage);
+      if (time.follow) doc.removeEventListener('cartovox:own-map', time.follow);
       setPlaying(false);
       setHd(false);
       clearSplitTiles();

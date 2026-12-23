@@ -207,6 +207,19 @@ def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
                 hour=query_value(query, "hour", "0") or "0",
                 **_weather_revision(query))
             return BinaryResponse(body, "image/webp", body_etag=True)
+        face = query_value(query, "disc", "")
+        if face:
+            # A disc's own face, as its map plays the year (world/disc_sheet.py).
+            from world.disc_sheet import weather_png
+            from world.disc_worlds import disc_of
+            disc = disc_of(world_dir)
+            if disc is None:
+                from world.ui_text import Text
+                raise LookupError(Text("This world is not a disc."))
+            return BinaryResponse(weather_png(
+                world_dir, disc, face, query_value(query, "layer", "rain") or "rain",
+                query_value(query, "step", "0"), query_value(query, "steps", str(DEFAULT_STEPS)),
+                ice=ice, **_weather_revision(query)), "image/png", body_etag=True)
         body = frame_png(
             world_dir, query_value(query, "layer", "rain") or "rain",
             query_value(query, "step", "0"),

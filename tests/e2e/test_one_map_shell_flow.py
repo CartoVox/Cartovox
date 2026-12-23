@@ -153,10 +153,12 @@ def _acts_on_the_map(atlas_page, kind):
         page.locator("#map-view-menu > summary").click()
     page.locator("#btn-map-split").click()
     page.locator("#continent-swipe-grip").wait_for(state="hidden")
-    # The World sheet's own detail, time strip and symbols wait on the World map.
-    for name in ("#map-detail-control", "#btn-map-timeline", "#btn-map-hd", "#map-political-layers",
+    # The World sheet's own detail, time strip and symbols wait on the World
+    # map. A disc has no other map, so its time strip plays on this one.
+    for name in ("#map-detail-control", "#btn-map-hd", "#map-political-layers",
                  ".map-symbols-control", ".map-symbols-drawing-control"):
         assert page.locator(name).is_hidden(), (kind, name)
+    assert page.locator("#btn-map-timeline").is_visible() == (kind == "disc"), kind
     page.locator("#map-view-menu > summary").click()
 
     # The world's own exports open over the map, which stays open; a disc,
@@ -238,6 +240,11 @@ def _shown_on_the_open_map(atlas_page, world_dir, number):
     }""", arg=before)
     assert page.evaluate("() => AtlasContinentMaps.instance.isOpen()")
     assert page.evaluate("() => state.mapZoom") == world_zoom
+    # The way back to the results stands in the rail until it is taken; the
+    # rail's own places are measured without it.
+    page.locator("#finder-return").click()
+    page.locator("#finder-close").click()
+    page.locator("#finder-return").wait_for(state="hidden")
 
 
 @pytest.fixture(autouse=True)

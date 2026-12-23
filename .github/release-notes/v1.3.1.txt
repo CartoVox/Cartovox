@@ -114,6 +114,9 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- Disc worlds: 3D terrain, weather recordings, animations, the season map, wind maps, the time strip and the Chronicle's map now show the disc, front or back, instead of the globe behind it.
+- The Chronicle draws a ringworld at its true length.
+- A heightmap keeps its lakes when you import it again, on discs too, and lakes that were fresh stay fresh.
 - Sculpt strokes that move a coastline finish much sooner, and rain and biomes around an edit are closer to a full rebuild.
 - In a region world, Read the climate and What changed speak of your region, not the whole planet. On a disc, What changed counts only the disc.
 - Word files, e-books and Fantasy Grounds modules stay readable when a text holds stray control characters or a line break pasted from Word.
