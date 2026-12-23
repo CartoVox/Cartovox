@@ -138,7 +138,7 @@ def _world(tilt):
     return SimpleNamespace(summary={"planet": planet},
                            config={"axial_tilt_deg": tilt,
                                    "rotation_direction": "prograde"},
-                           calendar={})
+                           calendar={}, sheet=None, disc=None)
 
 
 def test_daylight_at_45_north_in_midsummer_is_long_not_nil():

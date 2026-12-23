@@ -189,3 +189,18 @@ def _no_writes_to_the_real_library(monkeypatch):
     monkeypatch.setattr(search_index, "write_index", guarded_write_index)
     monkeypatch.setattr(manager, "save_index", guarded_save_index)
     yield
+
+
+@_pytest.fixture(autouse=True)
+def _no_tile_workers_left_behind(request):
+    """A unit test that runs the server itself leaves the World map's tile
+    workers on (studio.start_map_tile_pool); they are other processes, so the
+    next test's monkeypatches would not reach the tiles they draw."""
+    yield
+    if "/e2e/" in str(request.path).replace("\\", "/"):
+        return  # The journeys' own server keeps its workers (tests/e2e/conftest.py).
+    import sys
+    tiles = sys.modules.get("world.map_tile_pool")
+    if tiles is not None and tiles.active() is not None:
+        tiles.active().close()
+        tiles._POOL = None
