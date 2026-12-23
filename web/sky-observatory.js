@@ -818,6 +818,7 @@
   /* A star chart: a hemisphere or both for print, or the sky now over the
      observer at the chosen day and hour, as a night sky. */
   async function exportChart(what){const id=worldId||state.activeWorldId;if(!id)return;
+   await globalThis.AtlasHelpers?.warnUndrawableScripts?.(id,{},request,doc);
    const[kind,format]=what.split(':');
    if(kind==='poster'){
     pause();

@@ -270,6 +270,7 @@
 
   async function download(format) {
     const place = current;
+    await globalThis.AtlasHelpers?.warnUndrawableScripts?.(place.worldId, { name: place.name || '' }, place.fetch, host?.ownerDocument);
     status(t('Preparing the download…'));
     try {
       const response = await place.fetch(fileUrl(place, place.view, format));
