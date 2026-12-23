@@ -698,7 +698,7 @@ body.has-generation-dock[data-active-workspace="create"].quiet-generation .main-
   animation: cv-arrive-up calc(var(--dur-3) * 2) var(--ease) both;
 }
 /* Two lines of note under the ladder: the picture ends above the words. */
-#generation-modal.is-reveal:not(.is-beside-map, .next-steps-open):has(#build-source-note:not([hidden])) { --reveal-foot: 268px; }
+#generation-modal.is-reveal.source-note-open:not(.is-beside-map, .next-steps-open) { --reveal-foot: 268px; }
 #generation-modal.is-reveal:not(.is-beside-map).next-steps-open { --reveal-foot: 316px; }
 .build-next-steps {
   display: grid;

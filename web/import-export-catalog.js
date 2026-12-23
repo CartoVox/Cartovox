@@ -43,7 +43,7 @@
     row('rebuild', 'GET /api/worlds/{id}/export/heightmap (npz)', '_rebuild-map.npz', { page: true, why: 'rebuild' }),
     row('scientific', 'GET /api/worlds/{id}/export/scientific_zip', '_scientific_data.zip', { page: true, why: 'other' }),
     row('sea', 'GET /api/worlds/{id}/export/vector-map/pdf (sea chart)', '_vector_map', { page: true, why: 'vector' }),
-    row('website', 'GET /api/worlds/{id}/export/world-website', 'world-website.zip', { page: true, why: 'other' }),
+    row('website', 'GET /api/worlds/{id}/export/world-website', 'world-website.zip', { page: true, why: 'other', fileIn: 'studio_routes/world_exports.py' }),
     row('bible', 'GET /api/worlds/{id}/export/world-bible', 'world-bible.', { page: true, why: 'other' }),
     row('turntable', 'spinning globe chooser', 'spinning-globe', { page: true, why: 'other' }),
     row('hexcrawl', 'GET /api/worlds/{id}/export/hexcrawl', '_hexcrawl_', { page: true, why: 'other' }),
