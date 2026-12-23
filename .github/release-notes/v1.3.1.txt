@@ -1,287 +1,297 @@
-CartoVox 1.3.1 — in development
+CartoVox 1.3.1 — 23 December 2026
 
 CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 
 ## Highlights
 
-- Fixes from your reports after CartoVox 1.3.
-- Rough edges smoothed across the app.
-- Translations and layouts checked again.
+- Choose the seasons of any world, Real Earth included
+- Much faster sculpting, opening and building
+- Region worlds with an atlas, campaigns and a players’ map of their own
+- Journeys drawn by hand, growing empires and finer slopes
+- CartoVox is now open source
 
-## Faster
+The source code is public under the GNU AGPL: https://github.com/CartoVox/Cartovox
+
+## Speed
+
 - Maps open much sooner after a build and when you come back to a world: on a small four-core laptop with 8 GB, about 5 seconds to the first picture instead of 12, and the first zoom sharpens in about 5 seconds instead of 20.
 - The first picture of a world being built appears sooner: about 7 seconds instead of 16 on the same laptop.
+- New Quick and Full worlds open as soon as their Sketch is ready, after about 20 to 25 seconds on our 24-core test laptop instead of about a minute for Quick and three minutes for Full. They refine in the background and swap in place without losing your notes or edits; the finished world arrives about a minute later than a build that waits for it. Keep Sketch stops the refining.
+- Sculpting is much faster: a stroke on a Quick world finishes in about 14 to 16 seconds, and a large ridge rebuilds just the area around it instead of the whole world (it took up to 55 seconds). Strokes that move a coastline finish much sooner too, and rain and biomes around an edit are closer to a full rebuild.
+- Small edits such as a Sculpt stroke rewrite only the files that changed, about a third as many, and take half the time; a local edit no longer turns into a whole-world rebuild by mistake.
 - The Atlas opens as soon as its own sheets are ready, and the map is sharp again a little sooner after a Sculpt stroke.
 - Sculpting leaves more memory free on computers with 8 GB, and copied, restored and imported worlds open faster.
-- Sculpting is much faster: a stroke on a Quick world finishes in about 14 to 16 seconds, and a large ridge rebuilds just the area around it instead of the whole world (it took up to 55 seconds).
-
 - Worlds build faster: about a fifth quicker at Full size and a tenth at Quick. The first rough climate pass is shorter, so a rebuilt world's rivers and coasts may shift slightly.
-- Settings › About now shows whether the fast climate engine is loaded; if it is not, builds run several times slower.
-- After an update, maps and checkpoints you already built are kept instead of being redrawn, so the first map after updating opens at once.
-- If you chose the Metal setting on a Mac, an edit now rebuilds only from the stage it changed instead of from scratch.
-- Continent maps reopen quickly, with their names straight away, even after the app has been idle.
-- The Library opens faster with many worlds: card maps load as you scroll to them, and at the card's size.
-- The app starts and opens worlds faster: about half a second quicker on a Mac, and a large Library opens in half the time.
-- The title screen, its globe and the System view rest when you are not watching them, and the title no longer downloads every release note.
-- The frame meter now shows how long each frame takes to draw, not just frames per second.
-- World map pictures are about a third of their old size, so zooming and moving load faster; on a Retina screen a zoom sharpens about twice as fast.
-- Typing in long chapters of the Write tab is smoother.
-- Continent maps with many pins drag smoothly.
-- You can open a new world while CartoVox finishes writing its Library in the background; data maps and atlas plates are drawn the first time you look at them or export them.
-- The World map does about half the work when you move, pan and zoom it, most of all on Windows and Linux and slower machines.
-- Worlds build in their own process, so CartoVox stays responsive during a build, and map drawing uses far less memory.
-- The World map draws only the landmarks and hotspots near the view when there are hundreds, so zooming stays smooth.
 - Large worlds calculate rainfall faster and with less memory: rain is carried on a coarser grid but still follows the detailed mountains. Full builds use about 40% less processor time, and rivers and lakes may shift slightly.
 - The climate stops simulating once the seasons have settled: its step takes about a third less time at Full size, Quick worlds build about a fifth faster, and Quick builds use about 260 MB less memory.
 - Lakes and rivers are worked out by compiled code: Full builds finish about an eighth sooner, with the same rivers and lakes as before.
-- Small edits such as a Sculpt stroke rewrite only the files that changed, about a third as many, and take half the time; a local edit no longer turns into a whole-world rebuild by mistake.
-- The World map and closer continent and region maps can draw on your graphics card (Settings › Performance › GPU World map: Auto, On or Off). All 25 World map looks are covered: a zoom sharpens in about a tenth of a second instead of many, and moving the map stays at full frame rate. Settings › Performance shows which renderer is in use and why. Exports still use the pictures, and CartoVox falls back to them on slow or software graphics.
-- New Quick and Full worlds open as soon as their Sketch is ready, after about 20–25 seconds on our 24-core test laptop instead of about a minute for Quick and three minutes for Full. They refine in the background and swap in place without losing your notes or edits; the finished world arrives about a minute later than a build that waits for it. Keep Sketch stops the refining.
-
-## New
-- Create asks before a build that does not fit in your computer's free memory, and offers a size that does. A build that would freeze the computer is stopped with a plain message, and CartoVox keeps working.
+- Worlds build in their own process, so CartoVox stays responsive during a build, and map drawing uses far less memory.
+- You can open a new world while CartoVox finishes writing its Library in the background; data maps and atlas plates are drawn the first time you look at them or export them.
+- After an update, maps and checkpoints you already built are kept instead of being redrawn, so the first map after updating opens at once.
+- If you chose the Metal setting on a Mac, an edit now rebuilds only from the stage it changed instead of from scratch.
+- Settings › About now shows whether the fast climate engine is loaded; if it is not, builds run several times slower.
 - Create, the manual and the README say how long builds take on a four-core computer.
-- Region worlds have an atlas of their own: the PDF shows the region, not the whole planet, and a player atlas hides what fog and secrecy hide.
+- World map pictures are about a third of their old size, so zooming and moving load faster; on a Retina screen a zoom sharpens about twice as fast.
+- The World map and closer continent and region maps can draw on your graphics card (Settings › Performance › GPU map rendering: Auto, On or Off). All 25 World map looks are covered: a zoom sharpens in about a tenth of a second instead of many, and moving the map stays at full frame rate. Settings › Performance shows which renderer is in use and why. Exports still use the pictures, and CartoVox falls back to them on slow or software graphics.
+- The World map does about half the work when you move, pan and zoom it, most of all on Windows and Linux and slower machines.
+- The World map draws only the landmarks and hotspots near the view when there are hundreds, so zooming stays smooth.
+- Continent maps reopen quickly, with their names straight away, even after the app has been idle.
+- Continent maps with many pins drag smoothly.
+- The Library opens faster with many worlds: card maps load as you scroll to them, and at the card's size. It also loads less at the start, because the map toolbar and the borders control arrive with the World map.
+- The app starts and opens worlds faster: about half a second quicker on a Mac, and a large Library opens in half the time.
+- The title screen, its globe and the System view rest when you are not watching them, and the title no longer downloads every release note.
+- Typing in long chapters of the Write tab is smoother.
+- The frame meter (F8) now shows how long each frame takes to draw, not just frames per second, with times under a millisecond to two decimals.
+
+## Seasons, climate and Real Earth
+
+- Seasons and temperature: choose no summers, no winters, gentle, strong or no seasons, and a warmer or colder world, for any world you make, Real Earth included, before or after building. The card says what the year will be like first, and ice, rivers, farming, season names and lore follow.
+- The world brief understands "no summer", "eternal winter" and their opposites in English, German, French, Spanish, Portuguese and Polish.
+- Real Earth: 16 country-sized regions, from Denmark and southern Scandinavia to Japan and New Zealand, with measured coasts and lakes.
 - The finer heights can be downloaded from the Create card, and give Real Earth regions much truer hills and lakes. A Real Earth region builds in one go, and the build screen shows the time left.
-- The brief understands "no summer", "eternal winter" and their opposites in German, French, Spanish, Portuguese and Polish.
 - The Climate panel says what a season choice will do to a Real Earth region.
+- On region maps, bogs follow the ground instead of showing as blocks, no trees grow where it is too cold for them, and changing or restoring the climate updates the region too.
+- The number of storms in a year fits the planet's size and the length of its year, and heatwaves on small planets stay possible.
+- A world whose sun never moves no longer shows seasons it does not have, and doughnut worlds have their own seasons and weather year.
 
-- The Lexicon imports real dictionaries: up to 10,000 words per tongue, single letters and multi-word phrases (phrases are never used inside place names), plain "word = meaning" .txt files, a Merge meanings option for repeated words, and Show more to page through long lists. Naming stays fast with a dictionary that size.
-- A world can now hold up to 25,000 hotspots instead of 200.
-- Shaded Atlas: close-up mountains no longer show a faint polygon pattern, and crests and spurs are sharper.
-- The frame meter (F8) shows times under a millisecond to two decimals.
-- Submaps on the World map: open any continent or region map you have built straight from the task strip.
-- Tool sheet: see every World-map tool at once, grouped like the task strip, from the strip or the command palette.
-- Lexicon: "Rename generated names with this tongue" redraws every generated name in a tongue with its current words after a preview, and never touches names you chose.
-- Empire Builder (thanks gibbothicus): grow slime-mold empires on any part of your world from the map's right-click menu, then save the run as Compendium pages and map pins.
-- Slope Detail Curve (thanks gibbothicus): on flat worlds and ringworlds, Tools › Closer maps › Slope detail rebuilds the map with finer ground where it is steep, keeps the usual fine terrain texture, carves tapering valleys along the winding rivers, and keeps the previous version for a one-click swap back.
-- Rearrange the workspace (thanks gibbothicus): move the World map's task strip, key, view controls and toolbar along the top or bottom of the map with F9, from Settings › Customise or the command palette. Your layout is kept across worlds and restarts, and Reset to default layout puts everything back.
+## Rivers and Sculpt
 
-- Library: each world's card is filled with its map, with the name on a shaded edge. Details opens beside it with the version the world was created with, the version it was last built with, its seed, folder, copies and build history. Update is now "Review update", with any reason it is unavailable shown beside the version.
-- Back returns to where you were: one Back from a world goes to the Library, and the Library keeps its search, layout, open Details and row.
-- Export: the Grid folds away under Planet while you export and comes back afterwards; the five export cards show what each format is for, with print sizes, tabletop previews and a format search.
-- Scene, City and Tabletop share one header with a way back, the saved state, Preview and Output. In the City builder, Save city is the main button, finer settings sit in a Fine-tune fold, and a failed save offers Retry. The GM sees a thumbnail of what players see, and Reveal all asks first.
-- Settings: choose what CartoVox opens with, search one Customise list, find Editing & recovery on its own page, and see a live sample under the themes.
-- Write: Manuscript, Chronicle and Compendium all offer the same world chooser and return to the tab that asked; a writer with no saved world is offered Discover or a project backup.
-- Create: six candidate maps you can compare side by side, a planet shortlist, an Advanced view that shows only what you changed, a region ruler and live diagrams.
-- Start screen: "Write in" your last world, separate Discord and bug report buttons, and Locate for a last world that was moved.
+- Move island shows and grips every island of a chain, and tells you when an island belongs to one. You can move a whole chain on continent and region maps too, even before you apply it, and in most older worlds.
+- Slope Detail Curve (thanks gibbothicus): on flat worlds and ringworlds, Tools › Closer maps › Slope detail rebuilds the map with finer ground where it is steep, keeps the usual fine terrain texture, carves tapering valleys along the winding rivers, and keeps the previous version for a one-click swap back. It follows the ground after you sculpt a continent, chapters and lore you write during or after a rebuild are kept, and Rebuild and Swap come back if the page reloads while one is running.
 
-- The isometric city now stands on a terrain block with rock layers on its sides, and the sea shows its depth where it meets the edge.
-- One sun lights the isometric city: sunlit walls are warm, shaded walls cool, hills are shaded, and shadows are on and correct from the first picture.
-- City water fades from pale shallows to deep blue with soft depth lines; churches raise spires, stadiums rise in tiers, and trees stand up.
+## Regions, discs and flat worlds
 
-- City builder: paint lakes of water, lava, acid or magic, set their depth, sand banks and docks, and draw rivers your streets bridge.
-- City builder: measure along streets, walls and shores (M).
-- City builder: copy, paste, duplicate and Alt+drag places.
-- City builder: choose from six layouts for great houses and temples.
+- Region worlds have an atlas of their own: the PDF shows the region, not the whole planet, and a player atlas hides what fog and secrecy hide.
+- Region worlds: campaigns, the players' live view, web map, website, vault and World Bible all stay inside the region.
+- Region worlds made from your map carry its lakes and all its rivers.
+- On discs and flat worlds, climate, weather, map readings, measuring, notes, battles, homelands and Go to coordinates speak of the hub, the rim or the middle instead of latitude, poles and the equator, and places can be typed that way.
+- Flat worlds and discs describe themselves in their own terms: distances from the hub, and no latitude, tilt or tectonics where there are none. A disc's weather stops at its rim.
+- An area on a flat world shows and takes its true width and height in kilometres.
 
-- The isometric city stands on its real hills, with fields, hedgerows, woods and turquoise coasts painted like an illustrated map.
-- Castles and town walls stand taller in sandstone, with battlements and turreted keeps; roofs are more varied and lit by the sun.
-
-- City builder: a Showcase of four finished cities (Porto Lumen, Marrowford, Highcairn, Skelvik). Look them over from the Studios menu and open a copy to make your own.
-- City builder: About this city. Give your city a few lines of description; it is saved with the city and travels with its exports and shares.
-
-- Add Enochian in one click from the Lexicon or Create: John Dee's angelic language with 824 words, Dee's own English for each, pronunciations you can hear, and names that sound Enochian.
-- City builder: a lake with "Allow docks", or a painted coast, gets a docks quarter: a quay with jetties and boats, warehouses and docks blocks, following the lake when you move it.
+## Travel and campaigns
 
 - Travel: draw a route by hand and get its distance, days and conditions at once, with no route search. The line stays exactly where you put it, and the result says what was assumed wherever it crosses open sea or other ground the party cannot take.
 - Campaign: open a saved journey in Travel again.
 - Travel: weather along the route on flat worlds, rings and doughnuts, and "Write a scene" for a route you drew.
-- Travel: turn a two-sided disc over, draw on its back, and find routes between places there.
+- Two-sided discs: turn the disc over, draw on its back, and find routes between places there. Journeys over the Edge show their weather, and you can write scenes for journeys on the back. A journey over the Edge shows its sea leg on both sides, and the ship sails round the land to the nearest harbour that can be reached over the ground, so days and distances are more accurate and the journey is no longer refused.
 - Contagion map: carry a plague or an idea along the route you drew.
 - Cataclysm Lab: point the way an eruption's ash blows.
+
+## Importing maps
+
 - Import: choose land, towns, rivers and borders as separate files and they become one map. Shapefiles build worlds too, and bring their names, towns and roads.
 - Import: GeoJSON and Azgaar maps bring up to 600 towns, 400 roads and 40 realms, and the review counts anything left out. A whole Azgaar map's lore fits in one import.
 - Import: project files from other map makers now tell you what to export.
-- Sculpt: Move island shows and grips every island of a chain, and tells you when an island belongs to one.
-- Seasons and temperature: choose no summers, no winters, gentle, strong or no seasons, and a warmer or colder world, for any world you make, Real Earth included, before or after building. The card says what the year will be like first, and ice, rivers, farming, season names and lore follow.
-- Real Earth: 16 country-sized regions, from Denmark and southern Scandinavia to Japan and New Zealand, with measured coasts and lakes.
-- Briefs understand "no summer", "eternal winter" and their opposites (English).
-- Region worlds: campaigns, the players' live view, web map, website, vault and World Bible all stay inside the region.
 - Import: river guides keep every river and lake you draw, up to 20,000 of each, even from a compressed picture. Rivers drawn on the canvas or read from GeoJSON, Azgaar and Merak files are kept the same way, and the review says how many Sketch, Quick and Full can each hold.
 - Import: "Only my rivers" now means only yours: no invented rivers, and no invented lakes once you draw some. Your own rivers appear on the map sooner as you zoom.
-- Region worlds made from your map carry its lakes and all its rivers.
-- Sculpt: move a whole island chain on continent and region maps too, even before you apply it, and in most older worlds.
-- On a two-sided disc, journeys over the Edge show their weather, and you can write scenes for journeys on the back.
+- A CartoVox heightmap of a region, flat world or ringworld comes back as that shape, at its own size, and project backups keep the map you drew for a region world.
+- Rebuild maps work for imported worlds, and imported towns no longer appear twice on continent maps.
+
+## Exports and your website
+
 - Exports: names in any script are drawn in PDFs, charts, covers, posters and large maps, and map tiles, projections, interactive maps and handouts are sharp.
+- Before a PDF, poster, cover, chart or large map is made, CartoVox says if Chinese, Japanese or Korean names cannot be drawn on this computer. When a name is written in Han characters, the notice says it may be Chinese or Japanese.
 - GIS files hold every small island, lake shapes, your labels, and the names of seas, ranges and regions; scientific rasters open in the right place, at your planet's size.
 - Tabletop packs have a sharp map, your own pins, every place, the right scale and doors that open. Foundry modules work for worlds with up to 20,000 places.
-- A beta reader's Word file adds only their changes and comments, and leaves your scenes, notes and formatting alone. Books keep bold italics, lists, links, line breaks and emoji, both ways.
-- The web map and the world website are made in the background, with progress, the time left and a Stop button; the first web map takes about half as long.
+- A disc world's heightmap, engine pack and print tiles stop at its rim, and its heightmap imports again as a disc of the same size. A two-sided disc's engine pack holds both faces, front and back, on one height scale.
+- Continent and region maps in game-engine packs name their rivers as the map does, each along its own course.
+- The web map and the world website are made in the background, with progress, the time left and a Stop button that works from the first moment; the first web map takes about half as long. If a world is building at the same time, CartoVox says what slows the export down, and only this world's file is offered.
 - The world website has pages for rivers, seas, mountain ranges, lakes, deserts and continents, linked with the places they pass and found by search. The players' website shows only what the party has seen.
-- World website articles show their pictures, and players get only the ones they may see.
-- The published website shows Compendium pages as clean text with real tables, and its search knows every word.
-- A CartoVox heightmap of a region, flat world or ringworld comes back as that shape, at its own size, and project backups keep the map you drew for a region world.
-- Lexicon: define your own tongue in a finished world, and names keep the tongue you give them.
-- On a two-sided disc, a journey over the Edge shows its sea leg on both sides, and the ship sails round the land, so days and distances are more accurate.
-- Word's quote styles come in as block quotes and stay quotes when the chapter goes back to Word.
-- Before a PDF, poster, cover, chart or large map is made, CartoVox says if Chinese, Japanese or Korean names cannot be drawn on this computer.
-- Continent maps in game-engine packs name their rivers as the map does.
-- The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
+- World website articles appear whole and show their pictures, and players get only the ones they may see. Compendium pages are clean text with real tables, the search knows every word, and tags on the players' website no longer name hidden places.
 
-## Fixes
-- Braided rivers and oxbow lakes no longer disappear from some maps.
-- Regions you describe or draw, child maps, divisions and map lenses are measured on your world's own size, also on flat worlds. Regions you described before keep their size.
-- Homelands drawn on a flat world now get the right size.
-- The Chronicle's event and era forms, its Undo and Redo labels and the city key show years in your world's calendar, and you can type years that way too.
-- Disc worlds: 3D terrain, weather recordings, animations, the season map, wind maps, the time strip and the Chronicle's map now show the disc, front or back, instead of the globe behind it.
-- The Chronicle draws a ringworld at its true length.
-- A heightmap keeps its lakes when you import it again, on discs too, and lakes that were fresh stay fresh.
-- Sculpt strokes that move a coastline finish much sooner, and rain and biomes around an edit are closer to a full rebuild.
-- In a region world, Read the climate and What changed speak of your region, not the whole planet. On a disc, What changed counts only the disc.
-- Word files, e-books and Fantasy Grounds modules stay readable when a text holds stray control characters or a line break pasted from Word.
-- Text from Word with doubled underscores or an address in angle brackets keeps every character, and a long run of spaces no longer stalls a book export.
-- Damaged or far too large height files are refused in plain words, and a heightmap with a damaged lake note imports as plain ground.
-- On Windows, maps keep drawing when an old map tile is still in use.
-- Lexicon: typed words survive a refused save or a build, and always stay in their own world.
-- Dynasty studio: details you typed stay when you add or choose another member, or while a save is running.
-- Vector editor: a point moved during a save stays where you put it.
-- A name saved just as a world finishes refining is kept.
-- Manuscript: words count towards the book they were written in, and Find works after switching books.
-- Empire Builder: runs stay with their world, and a new run keeps the last one's Compendium pages. A simulated town opens in the City Builder with its own name and population.
-- Website export: Stop works from the first moment, and only this world's file is offered.
+## Writing, history and names
+
+- Write: Manuscript, Chronicle and Compendium all offer the same world chooser and return to the tab that asked; a writer with no saved world is offered Discover or a project backup.
+- A beta reader's Word file adds only their changes and comments, and leaves your scenes, notes and formatting alone. Books keep bold italics, lists, links, line breaks and emoji, both ways.
+- Word's quote styles come in as block quotes and stay quotes when the chapter goes back to Word.
 - The time strip and the multi-track timeline show only this world's entries, each era once.
-- Slope Detail Curve: Rebuild and Swap come back after a rebuild that was running when the page reloaded.
-- The hotspot editor is translated, the map's dock stays at the bottom edge, and narrow panels no longer cut words.
-- History texts give their years in your world's own calendar and follow when you change it. Run the history again to update older ones.
-- Changing the language keeps the era you had open in the Chronicle.
-- On worlds that turn very slowly, calendars, weather and dates count days of 24 hours and say so, and culture calendars have proper months.
-- The number of storms in a year fits the planet's size and the length of its year, and heatwaves on small planets stay possible.
-- Homelands drawn for a realm, and archipelagos, are sized for your planet instead of Earth.
-- The World Bible can be made again for player copies and for worlds without atlas plates.
-- The Deep Time strip on the map names each step in your language.
-- The Library loads less at start: the map toolbar and the borders control arrive with the World map.
-- A hidden place named in a custom field's name stays off the players' website.
-- Removing a lexicon root, a drawn tie, an invitation note or a detail section asks first, and every question uses the app's own window.
-- The family relation window keeps your choices until you save or cancel.
-- Saving an Empire Builder run again with fewer empires removes the leftover pages, except those you edited.
-- On region maps, bogs follow the ground instead of showing as blocks, no trees grow where it is too cold for them, and changing or restoring the climate updates the region too.
-- In Real Earth regions, small islands take the climate of the nearby shore instead of turning to ice, and the sea floor no longer shows a straight seam.
-- On region worlds, a frontier campaign no longer starts at the edge of the map, and the players' page, player view and player atlas open on what the party has seen.
-- The choices in the campaign invitation can be read in full.
-- Chapters and lore you write during or after a Slope Detail rebuild are kept.
-- Comments from a second beta reader no longer replace the first reader's, and a paragraph added at the top of a chapter lands on its own line.
-- The Empire Builder keeps your edits to its pages, uses your world's real size, and pins places past the date line.
-- ~~~ in a chapter is a scene break in every book file and on import.
-- Long articles appear whole on the world website, and tags on the players' website no longer name hidden places.
-- A world whose files could not all be written can be deleted.
-- Slope detail follows the ground after you sculpt a continent.
-- A stray dot from the river tool no longer stops a drawn region from being built.
-- Gazetteer pages for boreal forest and prairie mention summer again.
-- The cover size preview follows your printer, trim, paper and page count.
-- Links between worlds of a series open again, and seals and tokens offer your imported fonts.
-- Stopping a player atlas is reported as stopped, not failed.
-- Tokens keep the name, ring and picture you gave them.
-- Notes and entries you are writing survive Escape and a reload, and provinces, armies, markets and creatures being edited are kept until you save.
-- The family tree, token, compass and tongue studios ask before unsaved work is lost, and deleting a series, token, compass design, creature or culture asks first.
-- Escape in a deposit's form no longer closes the panel, and a new deposit can go where another pin stands.
-- Press Enter on the map to open a place. Keyboard focus is easier to see and returns to where you were, and every Help guide closes with Escape.
-- Panels, Find places and Saved views read whole at the largest text size, and the buttons beside a saved measurement are easier to hit.
-- The world brief understands more everyday descriptions, and the first steps use plainer words.
-- A renamed place shows its new name straight away, and Trash tells you how to bring things back.
-- On discs and flat worlds, climate, weather, map readings, measuring, notes, battles, homelands and Go to coordinates speak of the hub, the rim or the middle instead of latitude, poles and the equator, and places can be typed that way.
-- An area on a flat world shows and takes its true width and height in kilometres.
-- Two exports side by side no longer stop each other.
-- A world made from its own heightmap keeps its lakes (heightmaps exported from this version on; not yet discs).
-- Deltas, harbours and sea lanes name the sea they really touch.
-- A two-sided disc's engine pack holds both faces, front and back, on one height scale.
-- A web map or website asked for while a world is building says what slows it down.
-- Region engine packs name each river along its own course.
-- A journey over a disc's edge takes the nearest harbour that can be reached over the ground, instead of being refused.
-- When no installed font can draw a name written in Han characters, the notice says it may be Chinese or Japanese.
-- Escape closes the Export menu from an open format group and returns to the Export button.
-- A long book title wraps in the Manuscript instead of being cut off.
-- A setting you change right after choosing a planet or a land shape is kept, also when that choice's starting values arrive a moment later.
-- In a small window, Sculpt opens wide enough to use beside World overview, and a repair's Discard and Re-simulate buttons are always within reach.
-- In Draw, changing tools no longer nudges the drawing under your pointer, and Render Studio's Save now button stays whole in German at larger text sizes.
-- A world whose sun never moves no longer shows seasons it does not have, and doughnut worlds have their own seasons and weather year.
-- Flat worlds and discs describe themselves in their own terms: distances from the hub, and no latitude, tilt or tectonics where there are none. A disc's weather stops at its rim.
-- History pins and dated map changes stay with their place when a world is rebuilt, and you are told when a place is gone.
-- The dynasty tree follows your character pages, keeps both parents and lets you remove a member.
-- The Chronicle, its charts and the map's time strip write years in your world's calendar, and the Chronicle says when its history is older than the world.
 - Famines and migrations have their own place on the timeline, apart from wars.
-- Deep Time says when an aged world is ready to be aged again, and the 3D terrain buttons are readable again.
-- A disc world's heightmap, engine pack and print tiles stop at its rim, and its heightmap imports again as a disc of the same size.
-- A flat world's or ringworld's heightmap keeps its enclosed seas when you import it again, and level ground no longer turns into shallow lakes.
-- Projections, paper globe gores and the polyhedral sheet say why a disc or flat world cannot be unrolled, and name the exports that hold it.
-- The map key on a city PDF stands in the margin or on open ground, never on buildings.
-- The finish screen of a rebuilt world says when a renamed capital waits in the name review, with a button to it.
-- The Map grid card no longer covers the System view of a ring system.
-- Compare's map list, the time strip, the detail preview and the vector map's Preview button explain themselves on hover.
-- Choosing a place in search goes to it on the map again and marks it.
-- A world rebuilt at finer detail keeps its chapters, city plans, map documents and drawn regions, and says which names and notes still need a place.
-- Editing a city from an earlier version changes only the part you edit, and city ground read again from the map can be put back.
-- A road through a town wall gets a gate, and squares and halls stay out of the river.
-- A second rename waits for the first to finish instead of being refused.
-- Lakes behind a mountain range you raise in Sculpt keep the level their new, drier climate gives them, instead of sometimes draining away.
-- On worlds with an eccentric orbit, lakes near a Sculpt stroke use each season's own sunlight.
-- Secrets on a shown campaign card stay with the game master, and the players' website no longer names undiscovered places.
-- 3D terrain files have your world's own size, and engine packs no longer draw a river across the whole world.
-- A note's pin shows as soon as it is placed, and a place's card opens even while places are loading.
-- Every place can be chosen for props and treasure maps, book covers show the whole title and blurb, and the atlas PDF states its real size before you make it.
-- Rebuild maps work for imported worlds, and imported towns no longer appear twice on continent maps.
-- A named desert, mountain range or lake keeps its name when it shrinks.
-- In small windows, panels, cards and messages on the World map no longer hide behind the top bar, and a Sculpt message never covers the Sculpt panel's buttons.
-- Imported mountains stay whole: rivers find their own way to the sea and no longer cut canyons through ranges.
-- Lakes you draw hold their water and show on every map, however small.
-- Dithered GIFs and noisy pictures no longer hang the import review.
-- Observed Earth builds at Quick size again.
-- The map on an exported world website is no longer blank.
-- Library: a world with a damaged file is named and keeps its undo history instead of vanishing, and a full disk or a read-only folder is explained in plain words.
-- Region and continent maps: Physical relief draws lakes, Escape closes an open panel before the map, and links and notices are readable.
-- World map: names are no longer crowded, cut or missing from the current map image, the map key shows its roads, sea lanes and towns, and a refined map uses its own names.
-- Print a poster shows its choices clearly, and US Letter is the right size.
-- Create: "Fit to my memory" quotes the time and space of the map it will build, and Cancel run says it is stopping.
-- Tabletop: fog covers the map right to its edge on the players' screen.
-- Write: "Chapter not saved" goes away once the chapter is saved.
-- Help and hints: the tutorial's first step always points at something, and the reason for a blocked button never covers the button.
-- Sculpt: the edits list and buttons stay readable in narrow panels and with larger text.
-- Lexicon: nothing shows above the pinned search while you scroll, and the root details stay clear of it.
-- World map: the "Magnified" card is only as tall as its text and no longer covers the Planet button, and the sharpening note is visible in small windows.
-- Import: heightmaps with a white or transparent sea, and height files with a blank or zero sea, come in with the right coast and heights.
-- Import: coloured ground maps and political maps keep their colours and coast, lakes in a GeoJSON file stay lakes, and towns that sit close together are all kept.
-- Regions made from your map keep its full detail and 16-bit heights, and come back as regions from a saved recipe.
-- Drawings keep their painted biomes, springs, railways, road kinds and river choice when built.
-- Travel: disc and large region maps are readable again, undoing Clear brings the journey back too, and a journey too long for weather no longer shows the previous arrival date.
-- Render Studio's "whole-world layered export" badge wraps inside its box on small windows and in longer languages instead of running past its edge.
-- The Lexicon keeps every column readable at large text and small windows: the root's panel moves above the table when they don't fit side by side, and on the narrowest pages each root reads as a short entry.
-- The folded Planet button no longer slips off the bottom of the map while Compare or the detail preview is open.
-- City builder: streets and country roads no longer cross a painted lake; they bridge a narrow crossing, go round, or stop at the shore.
-- City builder: great houses and temples are fitted to their plot and never stand on a street; the lake panel opens away from the selected water.
-- City builder: the status line no longer stays on "Filling districts" after a change.
-- Render Studio stays usable in a small window at large text: the panel scrolls and each task keeps room to work.
-- Split view's map menu shows every map name in full, and the Split view card is translated.
-- The direct vector editor shows layer names and its own made-up names (Coastline 2, River 3) in your language.
-- Measure on continent and region maps now closes with a × in its header, like the World map's; Esc still works.
-- Tab no longer stops on an invisible resize handle in the tilted view and other editor windows.
-- Small dark squares no longer appear on paved squares on sloping ground in the isometric city.
+- History pins and dated map changes stay with their place when a world is rebuilt, and you are told when a place is gone.
+- The Lexicon imports real dictionaries: up to 10,000 words per tongue, single letters and multi-word phrases (phrases are never used inside place names), plain "word = meaning" .txt files, a Merge meanings option for repeated words, and Show more to page through long lists. Naming stays fast with a dictionary that size.
+- Add Enochian in one click from the Lexicon or Create: John Dee's angelic language with 824 words, Dee's own English for each, pronunciations you can hear, and names that sound Enochian.
+- Lexicon: "Rename generated names with this tongue" redraws every generated name in a tongue with its current words after a preview, and never touches names you chose.
+- Lexicon: define your own tongue in a finished world, and names keep the tongue you give them.
+- Empire Builder (thanks gibbothicus): grow slime-mold empires on any part of your world from the map's right-click menu, then save the run as Compendium pages and map pins. It uses your world's real size, places pins correctly past the date line, and agrees with your map and calendar everywhere. Runs stay with their world, your edits to its pages are kept, and a new run keeps the last one's pages. Saving a run again with fewer empires removes the leftover pages, except those you edited. A simulated town opens in the City builder with its own name and population.
+
+## City builder and studios
+
+- The isometric city stands on its real hills, with fields, hedgerows, woods and turquoise coasts painted like an illustrated map. It rests on a terrain block with rock layers on its sides, and the sea shows its depth where it meets the edge.
+- One sun lights the isometric city: sunlit walls are warm, shaded walls cool, hills are shaded, and shadows are on and correct from the first picture. Castles and town walls stand taller in sandstone, with battlements and turreted keeps, and roofs are more varied.
+- City water fades from pale shallows to deep blue with soft depth lines; churches raise spires, stadiums rise in tiers, and trees stand up.
+- Paint lakes of water, lava, acid or magic, set their depth, sand banks and docks, and draw rivers your streets bridge.
+- A lake with "Allow docks", or a painted coast, gets a docks quarter: a quay with jetties and boats, warehouses and docks blocks, following the lake when you move it.
+- Measure along streets, walls and shores (M), and copy, paste, duplicate and Alt+drag places.
+- Choose from six layouts for great houses and temples. They are fitted to their plot and never stand on a street, and the lake panel opens away from the selected water.
+- A Showcase of four finished cities (Porto Lumen, Marrowford, Highcairn, Skelvik). Look them over from the Studios menu and open a copy to make your own.
+- About this city: give your city a few lines of description. It is saved with the city and travels with its exports and shares.
+- Scene, City and Tabletop share one header with a way back, the saved state, Preview and Output. In the City builder, Save city is the main button, finer settings sit in a Fine-tune fold, and a failed save offers Retry. The GM sees a thumbnail of what players see, and Reveal all asks first.
 - Hovering a tool in the City Builder, Scene Studio, Tabletop or Empire Builder now shows what it does and its shortcut, in the same tooltip as the rest of the app.
-- Make now looks like the rest of CartoVox: the Library's page width and ruled headings, the app's type sizes, and its one selected style.
-- Library cards are smaller and tidier: four to a row on laptops, five on wide screens, three at the minimum window size.
+
+## Library, Create and Settings
+
+- Library: each world's card is filled with its map, with the name on a shaded edge. Cards are smaller and tidier: four to a row on laptops, five on wide screens, three at the minimum window size. Details opens beside the card with the version the world was created with, the version it was last built with, its seed, folder, copies and build history. Update is now "Review update", with any reason it is unavailable shown beside the version.
 - The Library bar has one way into the studios: the Studios menu opens Scene Studio, the City builder or Tabletop, starts new work, or reopens recent work.
 - Every item in a world card's More menu now has an icon.
-- Map layers: the groups and their maps lead the window; search sits behind a button (Cmd/Ctrl+F or /); Favourites is a group of its own; Help me choose is folded at the foot.
-- Split view: the compared map now sharpens as you zoom, like the main map.
-- Tools: Compare maps, Detail preview and Time strip are back in Tools, and still in Map appearance.
-- The Direct vector editor no longer draws stray dashed lines; crest guides follow real ridges and lines crossing the map edge are split.
-- The World map top bar no longer has a Tool sheet; the Tools menu is the one list of map tools.
-- 3D terrain no longer shows a floating controls hint over the view.
-- Submaps lets you generate a continent map straight from its row, and "Continents & regions" is a proper button.
-- The Measure window closes with × like every other tool window.
+- Back returns to where you were: one Back from a world goes to the Library, and the Library keeps its search, layout, open Details and row.
+- Create: six candidate maps you can compare side by side, a planet shortlist, an Advanced view that shows only what you changed, a region ruler and live diagrams.
+- Create asks before a build that does not fit in your computer's free memory, and offers a size that does. A build that would freeze the computer is stopped with a plain message, and CartoVox keeps working.
+- CartoVox has no usage reports any more, not even as an option, and no licence to sign at first launch.
+- Start screen: "Write in" your last world, separate Discord and bug report buttons, and Locate for a last world that was moved.
+- Settings: choose what CartoVox opens with, search one Customise list, find Editing & recovery on its own page, and see a live sample under the themes.
+- Rearrange the workspace (thanks gibbothicus): move the World map's task strip, key, view controls and toolbar along the top or bottom of the map with F9, from Settings › Customise or the command palette. Your layout is kept across worlds and restarts, and Reset to default layout puts everything back.
 - Discover's catalogue pictures and build times are refreshed for this version, and build times now count only what a build writes up front.
+- Make now looks like the rest of CartoVox: the Library's page width and ruled headings, the app's type sizes, and its one selected style.
+- Export: the Grid folds away under Planet while you export and comes back afterwards; the five export cards show what each format is for, with print sizes, tabletop previews and a format search.
+
+## The World map
 
 - A click on the map now selects a place; double-click it or press Enter to open its card. Dragging the map never opens anything. This applies to the World map, its pins, and continent, region and disc maps.
-- Fine detail on continent maps builds reliably under the view again and reuses prepared terrain between requests.
-- Cancelling a build in its first seconds now cancels it cleanly; the region planner returns to its description instead of waiting.
-- Empire Builder: positions on the map and calendar years now agree everywhere, including the years saved to Compendium pages and pins.
+- Submaps on the World map: open any continent or region map you have built straight from the task strip, or generate a continent map from its row. "Continents & regions" is now a proper button.
+- The Tools menu is the one list of World map tools. Compare maps, Detail preview and Time strip are back in it, and still in Map appearance.
+- Map layers: the groups and their maps lead the window; search sits behind a button (Cmd/Ctrl+F or /); Favourites is a group of its own; Help me choose is folded at the foot.
+- Split view: the compared map now sharpens as you zoom, like the main map. Its map menu shows every map name in full, and its card is translated.
+- Shaded Atlas: close-up mountains no longer show a faint polygon pattern, and crests and spurs are sharper.
+- A world can now hold up to 25,000 hotspots instead of 200.
 
-- On continent and region maps, a card's or Render Studio's close button is no longer hidden under the World task rail, and the resolution line no longer covers a card docked on the right in small windows.
+## Fixes
 
-- Every dialog now has the same buttons in the same order, keeps keyboard focus inside while open, and returns it to the button that opened it.
-- New controls in Start, Create and Settings explain themselves on hover, and German and Polish labels no longer clip on the new screens.
+These come from your reports after CartoVox 1.3, with rough edges smoothed across the app.
+
+### Climate
+
+- In Real Earth regions, small islands take the climate of the nearby shore instead of turning to ice, and the sea floor no longer shows a straight seam.
+- On worlds that turn very slowly, calendars, weather and dates count days of 24 hours and say so, and culture calendars have proper months.
+- Gazetteer pages for boreal forest and prairie mention summer again.
+- Observed Earth builds at Quick size again.
+
+### Rivers, lakes and sculpting
+
+- Braided rivers and oxbow lakes no longer disappear from some maps.
+- Imported mountains stay whole: rivers find their own way to the sea and no longer cut canyons through ranges.
+- Lakes you draw hold their water and show on every map, however small.
+- Lakes behind a mountain range you raise in Sculpt keep the level their new, drier climate gives them, instead of sometimes draining away.
+- On worlds with an eccentric orbit, lakes near a Sculpt stroke use each season's own sunlight.
+- Deltas, harbours and sea lanes name the sea they really touch.
+- A named desert, mountain range or lake keeps its name when it shrinks.
+- A stray dot from the river tool no longer stops a drawn region from being built.
+- In a small window, Sculpt opens wide enough to use beside World overview, a repair's Discard and Re-simulate buttons are always within reach, and panels, cards and messages on the World map no longer hide behind the top bar. A Sculpt message never covers the Sculpt panel's buttons.
+- Sculpt's edits list and buttons stay readable in narrow panels and with larger text, and the folded Sculpt panel no longer blocks brush clicks on the map in laptop-sized and small windows.
+
+### Regions and world shapes
+
+- Regions made from your map keep its full detail and 16-bit heights, and come back as regions from a saved recipe.
+- On region worlds, a frontier campaign no longer starts at the edge of the map, and the players' page, player view and player atlas open on what the party has seen.
+- In a region world, Read the climate and What changed speak of your region, not the whole planet. On a disc, What changed counts only the disc.
+- Regions you describe or draw, child maps, divisions, map lenses, homelands and archipelagos are measured on your world's own size instead of Earth's, also on flat worlds. Regions you described before keep their size.
+- Disc worlds: 3D terrain, weather recordings, animations, the season map, wind maps, the time strip and the Chronicle's map now show the disc, front or back, instead of the globe behind it.
+- Projections, paper globe gores and the polyhedral sheet say why a disc or flat world cannot be unrolled, and name the exports that hold it.
+- The Chronicle draws a ringworld at its true length.
 - The ringworld place panel no longer squeezes its "Place on the map" heading to one letter per line in small windows.
-- A map picked from "Maps by question" stays in view instead of sliding under the legend.
-- The folded Sculpt panel no longer blocks brush clicks on the map in laptop-sized and small windows.
-- Updating from inside the app on a Mac or a portable Linux copy no longer stops at the last step and reopens the old version when the new one is a two-number release such as 1.3.
+
+### Journeys and the game table
+
+- Travel: disc and large region maps are readable again, undoing Clear brings the journey back too, and a journey too long for weather no longer shows the previous arrival date.
+- Secrets on a shown campaign card stay with the game master, and the players' website no longer names undiscovered places.
+- The choices in the campaign invitation can be read in full.
+- Tabletop: fog covers the map right to its edge on the players' screen.
+- Stopping a player atlas is reported as stopped, not failed.
+
+### Imports
+
+- A heightmap exported from this version keeps its lakes and enclosed seas when you import it again, on flat worlds, ringworlds and discs too. Lakes that were fresh stay fresh, and level ground no longer turns into shallow lakes.
+- Import: heightmaps with a white or transparent sea, and height files with a blank or zero sea, come in with the right coast and heights.
+- Import: coloured ground maps and political maps keep their colours and coast, lakes in a GeoJSON file stay lakes, and towns that sit close together are all kept.
+- Damaged or far too large height files are refused in plain words, and a heightmap with a damaged lake note imports as plain ground.
+- Dithered GIFs and noisy pictures no longer hang the import review.
+- Drawings keep their painted biomes, springs, railways, road kinds and river choice when built.
+
+### Files, print and the website
+
+- 3D terrain files have your world's own size, and engine packs no longer draw a river across the whole world.
+- A hidden place named in a custom field's name stays off the players' website.
+- The map on an exported world website is no longer blank.
+- The World Bible can be made again for player copies and for worlds without atlas plates.
+- The cover size preview follows your printer, trim, paper and page count.
+- Every place can be chosen for props and treasure maps, book covers show the whole title and blurb, and the atlas PDF states its real size before you make it.
+- Print a poster shows its choices clearly, and US Letter is the right size.
+- The map key on a city PDF stands in the margin or on open ground, never on buildings.
+- Two exports side by side no longer stop each other.
+
+### Books, dates and names
+
+- Comments from a second beta reader no longer replace the first reader's, and a paragraph added at the top of a chapter lands on its own line.
+- Word files, e-books and Fantasy Grounds modules stay readable when a text holds stray control characters or a line break pasted from Word.
+- Text from Word with doubled underscores or an address in angle brackets keeps every character, and a long run of spaces no longer stalls a book export.
+- A line of ~~~ in a chapter is a scene break in every book file and on import.
+- Manuscript: words count towards the book they were written in, and Find works after switching books.
+- Write: "Chapter not saved" goes away once the chapter is saved.
+- A long book title wraps in the Manuscript instead of being cut off.
+- Notes and entries you are writing survive Escape and a reload, and provinces, armies, markets and creatures being edited are kept until you save.
+- The Chronicle, its charts, its event and era forms, its Undo and Redo labels, the city key and the map's time strip show years in your world's calendar, and you can type years that way too. The Chronicle says when its history is older than the world.
+- History texts give their years in your world's own calendar and follow when you change it. Run the history again to update older ones.
+- Changing the language keeps the era you had open in the Chronicle.
+- Deep Time says when an aged world is ready to be aged again, and the 3D terrain buttons are readable again.
+- The Deep Time strip on the map names each step in your language.
+- The dynasty tree follows your character pages, keeps both parents and lets you remove a member. Details you typed stay when you add or choose another member, or while a save is running, and the family relation window keeps your choices until you save or cancel.
+- Lexicon: typed words survive a refused save or a build, and always stay in their own world.
+- The Lexicon keeps every column readable at large text and in small windows: nothing shows above the pinned search while you scroll, the root's panel moves above the table when they don't fit side by side, and on the narrowest pages each root reads as a short entry.
+- A name saved just as a world finishes refining is kept.
+- A second rename waits for the first to finish instead of being refused.
+- The finish screen of a rebuilt world says when a renamed capital waits in the name review, with a button to it.
+- A world rebuilt at finer detail keeps its chapters, city plans, map documents and drawn regions, and says which names and notes still need a place.
+
+### Cities, tokens and Render Studio
+
+- Small dark squares no longer appear on paved squares on sloping ground in the isometric city.
+- Streets and country roads no longer cross a painted lake; they bridge a narrow crossing, go round, or stop at the shore.
+- A road through a town wall gets a gate, and squares and halls stay out of the river.
+- Editing a city from an earlier version changes only the part you edit, and city ground read again from the map can be put back.
+- The City builder's status line no longer stays on "Filling districts" after a change.
+- Tokens keep the name, ring and picture you gave them, and the family tree, token, compass and tongue studios ask before unsaved work is lost.
+- Links between worlds of a series open again, and seals and tokens offer your imported fonts.
+- Render Studio stays usable in a small window at large text: the panel scrolls, each task keeps room to work, and the "whole-world layered export" badge wraps inside its box.
+- In Draw, changing tools no longer nudges the drawing under your pointer, and Render Studio's Save now button stays whole in German at larger text sizes.
+- The direct vector editor shows layer names and its own made-up names (Coastline 2, River 3) in your language.
+- The direct vector editor no longer draws stray dashed lines; crest guides follow real ridges, lines crossing the map edge are split, and a point moved during a save stays where you put it.
+
+### The Library and Create
+
+- Library: a world with a damaged file is named and keeps its undo history instead of vanishing, and a full disk or a read-only folder is explained in plain words.
+- A world whose files could not all be written can be deleted, a renamed place shows its new name straight away, and Trash tells you how to bring things back.
+- Create: "Fit to my memory" quotes the time and space of the map it will build, and Cancel run says it is stopping.
+- A setting you change right after choosing a planet or a land shape is kept, also when that choice's starting values arrive a moment later.
+- The world brief understands more everyday descriptions, and the first steps use plainer words.
+- Cancelling a build in its first seconds now cancels it cleanly; the region planner returns to its description instead of waiting.
+
+### On the map
+
+- Keyboard focus on the map is easier to see and returns to where you were, and every Help guide closes with Escape.
 - Zooming in on the World map and moving it while it sharpens no longer leaves the whole map blurry until you nudge it again: nearby detail now appears straight away, the sharp picture fills in from the middle of the view as each piece arrives, and keeps arriving while you drag.
-- Clicking a place on the World map, or opening Sculpt terrain or another World panel, no longer pushes the map aside and re-draws it: panels now open over the map, and Sculpt terrain is a window you can drag anywhere over it.
+- Opening a place's card, Sculpt terrain or another World panel no longer pushes the map aside and redraws it: panels now open over the map, and Sculpt terrain is a window you can drag anywhere over it.
+- Fine detail on continent maps builds reliably under the view again and reuses prepared terrain between requests.
+- Region and continent maps: Physical relief draws lakes, Escape closes an open panel before the map, and links and notices are readable.
+- World map: names are no longer crowded, cut or missing from the current map image, the map key shows its roads, sea lanes and towns, and a refined map uses its own names.
+- A note's pin shows as soon as it is placed, and a place's card opens even while places are loading.
+- Choosing a place in search goes to it on the map again and marks it.
+- On Windows, maps keep drawing when an old map tile is still in use.
+
+### Everywhere in the app
+
+- Updating from inside the app on a Mac or a portable Linux copy no longer stops at the last step and reopens the old version when the new one is a two-number release such as 1.3.
+- Translations and layouts were checked again: this release's German, French, Spanish, Portuguese and Polish texts were corrected, and the help and guides describe this version's features.
+- The hotspot editor is translated, the map's dock stays at the bottom edge, and narrow panels no longer cut words.
+- Every dialog now has the same buttons in the same order, keeps keyboard focus inside while open, and returns it to the button that opened it.
+- Removing a lexicon root, a drawn tie, an invitation note or a detail section, and deleting a series, token, compass design, creature or culture, asks first, and every question uses the app's own window.
+- New controls in Start, Create and Settings explain themselves on hover, and German and Polish labels no longer clip on the new screens.
+- Compare's map list, the time strip, the detail preview and the vector map's Preview button explain themselves on hover.
+- Help and hints: the tutorial's first step always points at something, and the reason for a blocked button never covers the button.
+- Panels, Find places and Saved views read whole at the largest text size, and the buttons beside a saved measurement are easier to hit.
+- On continent and region maps, a card's or Render Studio's close button is no longer hidden under the World task rail, and the resolution line no longer covers a card docked on the right in small windows.
+- The Measure window closes with a × like every other tool window, on continent and region maps too; Esc still works there.
+- The "Magnified" card is only as tall as its text and no longer covers the Planet button, the folded Planet button no longer slips off the bottom of the map while Compare or the detail preview is open, and the sharpening note is visible in small windows.
+- The Map grid card no longer covers the System view of a ring system.
+- A map picked from "Maps by question" stays in view instead of sliding under the legend.
+- 3D terrain no longer shows a floating controls hint over the view.
+- Tab no longer stops on an invisible resize handle in the tilted view and other editor windows.
+- Escape in a deposit's form no longer closes the panel, and a new deposit can go where another pin stands.
+- Escape closes the Export menu from an open format group and returns to the Export button.

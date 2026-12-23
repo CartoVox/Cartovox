@@ -88,7 +88,7 @@ def _assert_on_top(page):
         const y = r.top + r.height / 2;
         const inFoot = item.closest('.world-chip-foot');
         // Rows scrolled away inside the list, or passing under the pinned foot.
-        if (!inFoot && (y < box.top || y > foot.top)) continue;
+        if (!inFoot && (y < box.top + 1 || y > foot.top - 1)) continue;
         seen += 1;
         const hit = document.elementFromPoint(r.left + r.width / 2, y);
         if (!hit || !item.contains(hit)) {
@@ -277,8 +277,8 @@ def test_every_world_is_listed_and_the_way_out_stays_in_reach(
     rows = page.locator(".world-chip-row")
     expect(rows).to_have_count(len(saved))
 
-    # The last world is reachable by scrolling the list, and a long name is
-    # cut short inside its row rather than widening the menu.
+    # The last world is reachable by scrolling the list, and a long name
+    # stays inside its row rather than widening the menu.
     last = rows.nth(len(saved) - 1)
     last.scroll_into_view_if_needed()
     expect(last).to_be_visible()
@@ -289,11 +289,15 @@ def test_every_world_is_listed_and_the_way_out_stays_in_reach(
     assert overflow <= 0
     page.locator(f'.world-chip-row[data-world-id="{LONG_ID}"]').click()
     _assert_switched_to(page, LONG_ID, LONG_NAME)
-    width = page.locator(".world-chip-button").bounding_box()["width"]
-    assert width <= 262
+    # The open world's name wraps whole in the section bar, inside its share
+    # of it, and leaves the tabs their room.
     assert page.evaluate("""() => {
       const name = document.querySelector('.world-chip-name');
-      return name.scrollWidth > name.clientWidth;
+      const chip = document.querySelector('.world-chip-button').getBoundingClientRect();
+      const tabs = [...document.querySelectorAll('.context-nav-row .tab-btn')].filter(tab => tab.offsetParent);
+      return name.scrollWidth <= name.clientWidth + 1 && name.scrollHeight <= name.clientHeight + 1
+        && chip.width <= Math.min(innerWidth * .36, 512) + 1 && chip.right <= innerWidth
+        && tabs.length > 1 && tabs.every(tab => tab.getBoundingClientRect().right <= chip.left);
     }""")
 
 
