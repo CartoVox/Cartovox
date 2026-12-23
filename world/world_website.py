@@ -834,7 +834,7 @@ _MAP_VIEWER_JS = r"""'use strict';
 def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] = None,
           theme: str = DEFAULT_THEME, max_level: Any = DEFAULT_MAX_LEVEL,
           language: str = "en", assets: Any = None,
-          progress: Optional[Callable[[int, int, str], None]] = None) -> str:
+          progress: Optional[Callable[[int, int, str], None]] = None, watch: Any = None) -> str:
     """Build a standalone multi-page static website ZIP and return its temp file path."""
     assets = assets or WebAssets.default()
     chosen_theme = _clean_theme(theme)
@@ -1059,8 +1059,8 @@ def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] =
                     theme=chosen_theme, lang=lang, body=article_body, root="../"))
                 tick("wiki")
 
-            for name, body in (owm.tile_files(world_dir, layers, top, fog, radius, suffix) if home is None
-                               else home.tiles(layers, top, campaign, suffix)):
+            for name, body in (owm.tile_files(world_dir, layers, top, fog, radius, suffix, watch) if home is None
+                               else home.tiles(layers, top, campaign, suffix, watch)):
                 archive.writestr(name, body, ZIP_STORED)
                 tick("tiles")
 

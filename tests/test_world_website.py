@@ -16,7 +16,8 @@ def _setup_world(tmp_path: Path, monkeypatch):
     tile = tmp_path / "tile.png"
     Image.new("RGB", (516, 516), (120, 160, 90)).save(tile)
     monkeypatch.setattr(offline_web_map.map_tiles, "capability", lambda *_: {"revision": "rev1"})
-    monkeypatch.setattr(offline_web_map.map_tiles, "render_tile", lambda *args, **_kw: tile)
+    monkeypatch.setattr(offline_web_map.map_tiles, "render_place",
+                        lambda _world, layers, *_place, before=None: [tile for _layer in layers])
 
     world_dir = tmp_path / "world"
     world_dir.mkdir()

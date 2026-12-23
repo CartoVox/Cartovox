@@ -14457,10 +14457,33 @@
       <p class="side-note" data-keep-note data-i18n="Player-safe mode leaves out GM-only notes, unshared lore, secrets, fogged areas and private timeline spoilers.">Player-safe mode leaves out GM-only notes, unshared lore, secrets, fogged areas and private timeline spoilers.</p>
       <details hidden id="world-website-pages"><summary data-i18n="Pages">Pages</summary><ul></ul></details>
       <p id="world-website-estimate" class="side-note" role="status" aria-live="polite"></p>
-      <progress id="world-website-progress" hidden></progress>
+      <p id="world-website-time" class="side-note"></p>
+      <progress id="world-website-progress" hidden aria-label="Export progress" data-i18n-attrs="aria-label"></progress>
       <p id="world-website-status" class="side-note" role="status" aria-live="polite"></p>
-      <button type="submit" class="btn btn-primary" id="world-website-download" data-i18n="Export world website">Export world website</button>
+      <div class="modal-actions">
+        <a id="world-website-file" class="btn btn-ghost" href="#" hidden></a>
+        <button type="button" class="btn btn-ghost" id="world-website-stop" data-i18n="Stop" hidden>Stop</button>
+        <button type="submit" class="btn btn-primary" id="world-website-download" data-i18n="Export world website">Export world website</button>
+      </div>
     </form>
+  </dialog>
+  <dialog id="web-map-dialog" class="terrain-foundation-dialog" aria-labelledby="web-map-title">
+    <header class="panel-title-row">
+      <h3 id="web-map-title" data-i18n="Share as a web map">Share as a web map</h3>
+      <button type="button" class="icon-btn" id="web-map-close" data-panel-close
+              aria-label="Close web map" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <p id="web-map-sharing" class="side-note" data-keep-note></p>
+    <p class="side-note" data-keep-note data-i18n="Unzip the download and open index.html. No server is needed.">Unzip the download and open index.html. No server is needed.</p>
+    <p id="web-map-estimate" class="side-note" role="status" aria-live="polite"></p>
+    <p id="web-map-time" class="side-note"></p>
+    <progress id="web-map-progress" hidden aria-label="Export progress" data-i18n-attrs="aria-label"></progress>
+    <p id="web-map-status" class="side-note" role="status" aria-live="polite"></p>
+    <div class="modal-actions">
+      <a id="web-map-file" class="btn btn-ghost" href="#" hidden></a>
+      <button type="button" class="btn btn-ghost" id="web-map-stop" data-i18n="Stop" hidden>Stop</button>
+      <button type="button" class="btn btn-primary" id="web-map-start" data-i18n="Export web map">Export web map</button>
+    </div>
   </dialog>
   <dialog id="dynasty-dialog" class="dynasty-dialog" aria-labelledby="dynasty-title">
     <header class="panel-title-row">
@@ -15333,6 +15356,7 @@
   <script src="lore-starters.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-structured.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="multitrack-timeline.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>
+  <script src="web-exports.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-website.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="vtt-exporters.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="vector-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

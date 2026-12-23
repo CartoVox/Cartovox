@@ -135,14 +135,17 @@ class HomeMap:
         return rows
 
     def tiles(self, layers: Mapping[str, Any], top: int, campaign: Optional[Mapping[str, Any]],
-              suffix: str) -> Iterator[Tuple[str, bytes]]:
+              suffix: str, watch: Any = None) -> Iterator[Tuple[str, bytes]]:
         """Every tile of the web map, as (path in the archive, encoded bytes)."""
         from .offline_web_map import _encoded
         fog = (campaign or {}).get("fog") or {}
         fog = fog if fog.get("enabled") else None
         marks = self.marks(campaign)
+        rows = self.levels(top)
+        if watch is not None:
+            watch.begin(len(layers) * len(rows), 1, 0)
         for layer in layers:
-            for level, row in enumerate(self.levels(top)):
+            for level, row in enumerate(rows):
                 image = self.picture(layer, max(row["width"], row["height"]), marks)
                 if image.size != (row["width"], row["height"]):
                     from PIL import Image
@@ -154,6 +157,8 @@ class HomeMap:
                         box = (x * TILE, y * TILE, min(row["width"], (x + 1) * TILE),
                                min(row["height"], (y + 1) * TILE))
                         yield f"tiles/{layer}/{level}/{x}/{y}.{suffix}", _encoded(image.crop(box), bool(fog))
+                if watch is not None:
+                    watch.picture()
 
     def concealed(self, image, fog: Mapping[str, Any], radius_km: float):
         """The picture with everything under the campaign's fog blacked out.
