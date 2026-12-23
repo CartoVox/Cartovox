@@ -128,10 +128,13 @@ def _author_sections(world_dir, lang):
 
     places, peoples, tongues = [], [], []
     root = (Path(world_dir) / "codex" / "_generated").resolve()
+    here = set()  # The host realms a region world's region holds, by name.
     for row in build_gazetteer_index(world_dir, write_cache=False).get("entries", ()):
         kind = row.get("kind")
-        if kind in {"world", "characters", "manuscript"}:
+        if kind in {"world", "characters", "manuscript"} or row.get("in_region") is False:
             continue
+        if kind == "realms":
+            here.add(str(row["name"]))
         text = row.get("subtitle") or ""
         if row.get("page"):
             path = (Path(world_dir) / row["page"]).resolve()
@@ -191,6 +194,11 @@ def _author_sections(world_dir, lang):
         dashboards = dashboard_rows(world_dir, lang)
     except (OSError, ValueError, KeyError):
         dashboards = []
+    from .region_share import home_map
+    if home_map(world_dir) is not None:
+        cuisine = [row for row in cuisine if str(row[0]) in here]
+        dashboards = [row for row in dashboards if str(row[0]) in here]
+        handbooks = [row for row in handbooks if row[0].split(" — ", 1)[-1] in here]
     return [("Compendium", places), ("Timeline", [("", history)] if history else []),
             ("Peoples", peoples), ("Realm dashboards", dashboards), ("Cuisine and material culture", cuisine),
             ("Cities", cities), ("Realm handbooks", handbooks),
@@ -250,6 +258,19 @@ def _atlas(world_dir, campaign, radius):
         layers = {"relief": layers["relief"]}
     fog = campaign["fog"] if campaign is not None and campaign["fog"].get("enabled") else None
     size = map_tiles.TILE_SIZE
+    from .region_share import home_map
+    home = home_map(world_dir)
+    if home is not None:
+        # A region world's own map, as its other shared copies show it.
+        marks = home.marks(campaign)
+        for layer in layers:
+            picture = home.picture(layer, 2048, marks)
+            if fog:
+                picture = home.concealed(picture, fog, radius)
+            file = io.BytesIO()
+            picture.save(file, "JPEG", quality=88, optimize=True)
+            yield LAYERS[layer][0], file.getvalue()
+        return
     for layer, revision in layers.items():
         picture = Image.new("RGB", (2 * size, size))
         for x in range(2):

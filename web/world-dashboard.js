@@ -1100,6 +1100,19 @@
         showEarthHeights();
       }
 
+      // The seasons and warmth the author chose (world/author_seasons.py record).
+      function authorSeasons(row) {
+        if (!row) return '';
+        const lines = [`${say(row.i18n?.label, row.label)}: ${say(row.i18n?.meaning, row.meaning)}`];
+        if (Number(row.warmer_c)) {
+          lines.push(t('Every temperature is moved by {change}.', {
+            change: globalThis.Units.format('temperature-delta-c', Number(row.warmer_c), { sign: true }) }));
+        }
+        if (row.measured) lines.push(say(row.i18n?.measured, row.measured));
+        return `<section data-author-seasons><h3>${escapeHtml(t('Seasons'))}</h3>${
+          lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}</section>`;
+      }
+
       function realEarthNameLine(counts) {
         if (!counts || !Object.keys(counts).length) return '';
         const parts = REAL_NAME_KINDS.filter(([key]) => Number(counts[key]) > 0).map(([key, forms]) =>
@@ -1139,6 +1152,7 @@
             <div class="earth-heights" data-earth-heights data-no-hints>${renderEarthHeights()}</div>
             ${data.earth_sources?.length ? `<h4>${escapeHtml(t('Sources'))}</h4><ul>${data.earth_sources.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}
             ${data.real_earth === 'named' ? `<p>${escapeHtml(t('Matched physical features use names from Natural Earth (public domain).'))}</p>${realEarthNameLine(data.real_earth_names)}` : ''}</section>` : ''}
+          ${authorSeasons(data.author_seasons)}
           <dl class="build-record">
             <dt data-i18n="Seed">Seed</dt><dd>${escapeHtml(String(data.seed ?? t('not recorded')))}</dd>
             <dt data-i18n="Preset">Preset</dt><dd>${escapeHtml(String(data.preset || 'balanced'))}</dd>

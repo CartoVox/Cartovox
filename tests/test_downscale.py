@@ -1332,3 +1332,29 @@ def test_concurrent_parts_of_one_sharpened_plate_share_the_simulation(tmp_path):
         parts = [pool.submit(part) for _ in range(4)]
         windows = [part.result() for part in parts]
     assert all(window is windows[0] for window in windows)
+
+
+def test_a_river_at_a_windows_edge_is_not_drawn_across_it(monkeypatch):
+    """The course model's columns go round the globe; a window's do not. A
+    river swinging past the window's first column came back at its last, and
+    was drawn as a straight line across the picture."""
+    from world.downscale import river_lines
+    height, width = 30, 40
+    river = np.zeros((height, width), dtype=bool)
+    river[:-1, 0] = True
+    receiver = np.full((height, width), -1)
+    receiver[:-1, 0] = np.arange(1, height) * width
+    result = {"is_river": river, "receiver": receiver, "land": np.ones_like(river), "lake": None,
+              "flow_accumulation_km2": np.where(river, 5e4, 1.0), "km_per_cell": 10.0,
+              "elevation": np.linspace(60, 1, height)[:, None] * np.ones((1, width)),
+              "extent": (40.0, 37.0, 0.0, 4.0)}
+
+    def swung(reaches, columns, *_args, **_kwargs):
+        for reach in reaches:
+            rows = np.asarray(reach["path"]) // columns
+            reach["geometry_xy"] = np.column_stack([(0.2 + 0.6 * np.sin(rows)) % columns, rows + 0.5])
+
+    monkeypatch.setattr("world.river_course.courses_for_reaches", swung)
+    (line,) = river_lines(result)
+    across = np.asarray(line["points"])[:, 0]
+    assert np.abs(np.diff(across)).max() < 2.0 and np.abs(across).max() < 2.0

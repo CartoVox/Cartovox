@@ -164,12 +164,18 @@ def ensure(world_dir, *, stats=None):
     """One receipt per project; a world without one gets a card without a new draw.
 
     Called when a build or an import finishes, and when this session edits a
-    finished world whose card is missing; it writes only what changed.
+    finished world whose card is missing; it writes only what changed. The
+    planet a region world is still being looked for on gets none: it is no
+    world of the author's yet, and is deleted if no region is chosen. Its
+    card would open it as one, and stay behind after it.
     """
+    from .region_worlds import unchosen_host
     directory = safe_folder(world_dir)
     with transaction(), document_lock(directory):
         manifest = load_manifest(str(directory)) or {}
         if not manifest.get('active_revision') or manifest.get('project_status') not in (None,'completed'):
+            return None
+        if unchosen_host(manifest):
             return None
         marker = project_marker(directory)
         if marker and manifest.get('collection_card_id') and marker['id']!=manifest['collection_card_id']:

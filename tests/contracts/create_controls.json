@@ -352,6 +352,7 @@
       "region-orbit": "MODE:region",
       "region-planet": "MODE:region",
       "region-polity": "MODE:region",
+      "region-seasons": "MODE:region",
       "region-size-1000mi": "MODE:region",
       "region-size-100mi": "MODE:region",
       "region-size-300mi": "MODE:region",

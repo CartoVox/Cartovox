@@ -1041,6 +1041,9 @@ COMPARABLE = {
     "day_length_hours": "Day length",
     "rotation_direction": "Spin direction",
     "year_length_days": "Year length",
+    # The author's own seasons (world/author_seasons.py).
+    "season_strength": "Season strength",
+    "season_hold": "Part of the year kept",
     "surface_pressure_bar": "Surface pressure",
     "stellar_irradiance_wm2": "Stellar flux",
     "orbital_eccentricity": "Orbital eccentricity",
@@ -1099,6 +1102,11 @@ def _value_for(name: str, value: Any) -> Any:
     if name == "rotation_direction":
         if value not in ("prograde", "retrograde"):
             raise ValueError("spin direction must be prograde or retrograde")
+        return value
+    if name == "season_hold":
+        from .author_seasons import HOLDS
+        if value not in HOLDS:
+            raise ValueError("the part of the year kept must be year, winter or summer")
         return value
     if isinstance(value, bool):
         raise ValueError(f"{COMPARABLE[name].lower()} must be a number")
@@ -1173,7 +1181,27 @@ def requested_changes(base_cfg: Any, changes: Mapping[str, Any]):
             changed[name]["change"] = round(float(wanted) - float(current or 0.0), 3)
         elif name == RAINFALL_CHANGE:
             changed[name]["change"] = round((float(wanted) / float(current) - 1.0) * 100.0, 3)
+    seasons = [name for name in ("season_strength", "season_hold") if name in fields]
+    if seasons:
+        # Two numbers, one choice: the label says it as the author made it.
+        from .author_seasons import choice
+        before = choice(base_cfg)
+        after = (float(fields.get("season_strength", before[0])), fields.get("season_hold", before[1]))
+        for name in seasons:
+            changed[name]["seasons"] = [list(before), list(after)]
     return fields, changed, rejected
+
+
+def _season_words(strength: float, hold: str) -> Any:
+    """A choice of seasons by its name, or its strength where it has none."""
+    from .author_seasons import LABELS, preset_of
+    preset = preset_of({"season_strength": strength, "season_hold": hold})
+    if preset != "own":
+        return LABELS[preset]
+    held = {"winter": LABELS["no_summer"], "summer": LABELS["no_winter"]}.get(hold)
+    percent = _number(round(strength * 100))
+    return (Text("{choice} at {percent}% strength", choice=held, percent=percent) if held
+            else Text("{percent}% strength", percent=percent))
 
 
 def current_settings(world_dir: str) -> Dict[str, Any]:
@@ -1214,6 +1242,7 @@ _SETTING_WORDS = {
     "atmospheric_greenhouse_c": Text("greenhouse warming"),
     "global_mean_precip_mm": Text("planetary rainfall"), "target_ice_fraction": Text("ice target"),
     "climate_samples_per_year": Text("climate samples a year"),
+    "season_strength": Text("season strength"), "season_hold": Text("the part of the year kept"),
     "disc_warm": Text("the warmest ring"), "disc_band": Text("the warm band"),
     "disc_cold": Text("the cold ring"),
     # A flat world's sun and spin (world/flat_lab.py).
@@ -1224,7 +1253,7 @@ _SETTING_WORDS = {
 #: Words a setting's value may be (a spin, a disc ring's place).
 _VALUE_WORDS = {"prograde", "retrograde", "toward the rim", "two-thirds of the way out",
                 "halfway out", "at the hub", "usual", "narrow", "wide",
-                "a third of the way out", "none"}
+                "a third of the way out", "none", "year", "winter", "summer"}
 
 
 def _value_text(value: Any, unit: str) -> Any:
@@ -1246,7 +1275,13 @@ def change_label(changed: Mapping[str, Mapping[str, Any]]) -> str:
     history says it in the reader's language; its English is the name.
     """
     parts = []
+    seasons = next((row["seasons"] for row in changed.values() if row.get("seasons")), None)
+    if seasons:
+        parts.append(Text("seasons {before} → {after}", before=_season_words(*seasons[0]),
+                          after=_season_words(*seasons[1])))
     for name, row in changed.items():
+        if row.get("seasons"):
+            continue
         unit = UNITS.get(name, "")
         if name in CHANGES:
             step = float(row.get("change") or 0.0)

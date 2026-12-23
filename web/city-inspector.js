@@ -134,17 +134,17 @@ export function createInspector(container,ctx){
 
  function wall(item,intent){
   const era=intent.eras.find(e=>e.id===item.era);
-  heading(era?t('Wall of the {era} city',{era:era.name}):t('City wall'),item.circuit==='auto'?t('Laid round the city by the planner'):t('Drawn by hand'));
+  heading(era?t('Wall of the {era} city',{era:era.name}):t('City wall'),Array.isArray(item.circuit)?t('Drawn by hand'):t('Laid round the city by the planner'));
   container.append(ui.field(t('Era'),ui.select([{id:'',label:t('No era')},...intent.eras.map(e=>({id:e.id,label:e.name}))],item.era||'',v=>set('walls',item.id,{era:v||null},t('Change a wall’s era')))));
   container.append(ui.field(t('Towers every'),ui.number({min:0,max:500,step:5,value:item.towers_m??60,label:t('Towers every'),onChange:v=>set('walls',item.id,{towers_m:v},t('Change the towers'))}),{hint:t('metres; 0 for none')}));
   container.append(ui.field(t('Gates'),ui.select([{id:'auto',label:t('Where the roads cross it')},{id:'placed',label:t('Where I place them')}],item.gates==='auto'?'auto':'placed',v=>set('walls',item.id,{gates:v==='auto'?'auto':[]},t('Change how gates are placed')))));
   container.append(ui.check(t('Becomes a ring road when outgrown'),item.ringRoad!==false,v=>set('walls',item.id,{ringRoad:v},t('Change a wall’s ring road'))));
   container.append(ui.check(t('Demolished: leave a boulevard on its line'),item.demolished,v=>set('walls',item.id,{demolished:v},v?t('Demolish a wall'):t('Rebuild a wall'))));
-  const s=wallStats(item);
+  const planWall=editor.doc.header.plan?.walls?.find(row=>row.id===item.id);
+  const s=wallStats(item,planWall);
   figures([[t('Length'),s.length?metres(s.length):null],[t('Gates'),s.gates??t('Where the roads cross it')],[t('Towers'),s.towers]]);
   // A bastioned enceinte's plan carries its own named works: the bastions at the
   // salients, the ravelins in the ditch and the glacis outside them.
-  const planWall=editor.doc.header.plan?.walls?.find(row=>row.id===item.id);
   if(planWall?.trace==='bastioned'){
    figures([[t('Bastions'),planWall.bastions?.length||0],
     [t('Ravelins'),planWall.ravelins?.length||0],

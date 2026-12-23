@@ -110,6 +110,18 @@
       }
     }
 
+    /* "Chapter not saved" stands until it is dismissed, so it goes when that
+       chapter is saved after all: it said so beside "Saved". */
+    const failures = new Map();
+    function sayFailure(chapterKey, ...words) {
+      withdrawFailure(chapterKey);
+      failures.set(chapterKey, announceInteraction('failed', ...words));
+    }
+    function withdrawFailure(chapterKey) {
+      failures.get(chapterKey)?.remove?.();
+      failures.delete(chapterKey);
+    }
+
     function clearDraft(worldId, book, chapter) {
       if (!storage) return;
       try { storage.removeItem(draftKey(worldId, book, chapter)); } catch (error) { /* ignore */ }
@@ -646,6 +658,7 @@
       // another book must not save this text over a same-named chapter there.
       const bookId = chapter.book || view.bookId;
       const chapterId = chapter.chapter;
+      const chapterKey = draftKey(worldId, bookId, chapterId);
       const stillOpen = () => view.worldId === worldId && view.bookId === bookId
         && slot.chapter === chapter;
       slot.saving = true;
@@ -676,16 +689,16 @@
                 // An empty save over a written chapter is held back the same
                 // way (world/manuscript/books.py save_chapter).
                 if (!text.trim()) {
-                  announceInteraction('failed', t('Chapter not emptied'),
+                  sayFailure(chapterKey, t('Chapter not emptied'),
                     t('Saving would empty this chapter. Choose which text to keep.'));
                 } else {
-                  announceInteraction('failed', t('Chapter changed elsewhere'),
+                  sayFailure(chapterKey, t('Chapter changed elsewhere'),
                     t('The saved copy differs from the one you opened. Choose which to keep.'));
                 }
               } else {
                 setStatus('error', result.body?.error || t('The chapter could not be saved'), slot);
                 if (reason !== 'idle') {
-                  announceInteraction('failed', t('Chapter not saved'),
+                  sayFailure(chapterKey, t('Chapter not saved'),
                     slot.statusDetail, t('Your text is kept in this browser until it saves.'));
                 }
               }
@@ -699,6 +712,7 @@
           // different world, reopened chapter, or newer draft is independent.
           const draft = readDraft(worldId, bookId, chapterId);
           if (draft?.text === text) clearDraft(worldId, bookId, chapterId);
+          withdrawFailure(chapterKey);
           if (!stillOpen()) return saved;
           slot.savedText = text;
           slot.version = saved.version || slot.version;
@@ -790,6 +804,7 @@
       slot.version = slot.conflict.version || slot.version;
       slot.conflict = null;
       clearDraft(view.worldId, view.bookId, slot.chapter.chapter);
+      withdrawFailure(draftKey(view.worldId, view.bookId, slot.chapter.chapter));
       setStatus('saved', '', slot);
       render();
     }

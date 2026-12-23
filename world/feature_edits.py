@@ -189,7 +189,7 @@ def apply_hydrology_feature_removals(
     """
     from . import river_branches as branches
     from .river_inclusion import (is_line, replaces_course, report as line_report,
-                                  retire_courses)
+                                  retire_courses, traced_fields)
     from .river_sources import evaluate_source_outcome, is_source
     reports: list[dict] = []
     lines: list[tuple[int, dict]] = []
@@ -271,8 +271,9 @@ def apply_hydrology_feature_removals(
             exclusion |= retired.reshape(exclusion.shape)
             hydrology.channel_exclusion_mask = exclusion
             hydrology.trace_rivers()
+    traced = traced_fields(hydrology) if lines else None
     for index, operation in lines:
-        reports[index] = line_report(grid, hydrology, operation, replaced.get(index))
+        reports[index] = line_report(grid, hydrology, operation, replaced.get(index), traced)
     for index, operation in sources:
         reports[index] = evaluate_source_outcome(grid, hydrology, operation)
     return reports

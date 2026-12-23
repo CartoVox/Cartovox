@@ -243,7 +243,8 @@ def test_projected_disc_edge_and_airless_strip_match_the_saved_picture(atlas_pag
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    _choose(page, 'auto')
+    # 'auto' leaves a software renderer, as a headless browser's is, to the pictures.
+    _choose(page, 'on')
     frame = SimpleNamespace(cell_km=1., x_min_km=-506., y_max_km=251.)
     y, x = np.mgrid[:512, :512]
     land = y < 245
@@ -252,7 +253,10 @@ def test_projected_disc_edge_and_airless_strip_match_the_saved_picture(atlas_pag
         rows = y[:, 0]
         for tile in (0, 1):
             cols = x[0] + tile*512
-            values = dict(elevation=np.where(land, 450., -850.), _shade=y / 512.)
+            # A lake across the tile join: water on land, never on the sea.
+            lake = (y > 90) & (y < 300) & (x + tile*512 > 420) & (x + tile*512 < 640)
+            values = dict(elevation=np.where(land, 450., -850.), _shade=y / 512.,
+                          _lake_sign=np.where(lake, 1., -1.))
             if not edge:
                 values["_airless"] = (x + tile*512 > 330) & (x + tile*512 < 610)
             rim = map_fields.disc_rim(disc, frame, rows, cols, 1) if disc else None
@@ -276,6 +280,7 @@ def test_projected_disc_edge_and_airless_strip_match_the_saved_picture(atlas_pag
                 pytest.skip("No accelerated closer-map renderer")
             actual = np.asarray(Image.open(io.BytesIO(base64.b64decode(pixels))).convert("RGB"), dtype=float)
             rgb = continent_views.colour("relief", values, land, values["_shade"])
+            rgb = continent_views.draw_lakes(rgb, lake & land, values["_shade"])
             expected = region_views.disc_edge(disc, frame, rows, cols, 1, rgb)
             delta = abs(actual - expected.clip(0, 255))
             print(edge or 'airless', tile, delta.mean(), delta.max())

@@ -466,6 +466,8 @@
     "climate-adjust-disc-warm": "NESTED:btn-climate-lab",
     "climate-adjust-disc-warm-km": "NESTED:btn-climate-lab",
     "climate-adjust-rain": "NESTED:btn-climate-lab",
+    "climate-adjust-seasons": "NESTED:btn-climate-lab",
+    "climate-adjust-strength": "NESTED:btn-climate-lab",
     "climate-adjust-temperature": "NESTED:btn-climate-lab",
     "climate-lab-layer": "NESTED:btn-climate-lab",
     "climate-lab-parameter": "NESTED:btn-climate-lab",

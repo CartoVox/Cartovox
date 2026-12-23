@@ -18,10 +18,14 @@ reader's decimal mark.
 """
 from __future__ import annotations
 
+import errno
 import json
+import os
 import re
 import threading
 from typing import Any, Dict, Iterable, Mapping, Optional, Union
+
+from . import paths
 
 _TOKEN = re.compile(r"\{([A-Za-z][A-Za-z0-9_]*)\}")
 # A key may end in its context, "Plates|tectonic": one English word that
@@ -208,6 +212,28 @@ def unavailable_note(error: BaseException) -> Dict[str, Any]:
     return {"note": str(error), **({"i18n": {"note": said.message()}} if said is not None else {})}
 
 
+def write_refusal(error: BaseException) -> Optional[Text]:
+    """What a refused write means to the author, or None for any other error.
+
+    The disk is full, or the folder does not take changes. The system's own
+    words for it name a temporary file nobody has heard of."""
+    if not isinstance(error, OSError):
+        return None
+    if error.errno in (errno.ENOSPC, errno.EDQUOT):
+        return Text("The disk is full. Free some space and save again.")
+    # 32 and 33: another program has the file open, and that passes.
+    if (error.errno not in (errno.EACCES, errno.EPERM, errno.EROFS) or not error.filename
+            or getattr(error, "winerror", None) in (32, 33)):
+        return None
+    folder = os.path.dirname(os.path.abspath(os.fsdecode(error.filename)))
+    root = str(paths.worlds_root())
+    if folder.startswith(root + os.sep):
+        # A world's own folder, not the cache inside it that was refused.
+        folder = os.path.join(root, folder[len(root) + 1:].split(os.sep, 1)[0])
+    return Text("CartoVox was not allowed to change the folder {folder}. "
+                "Make sure it is not locked or read-only, then try again.", folder=folder)
+
+
 def error_body(error: Union[BaseException, Text, Joined], english: Optional[str] = None) -> Dict[str, Any]:
     """A route's error answer: ``english``, with the message ``error`` was
     raised with beside it when it was raised with a ``Text``.
@@ -220,6 +246,9 @@ def error_body(error: Union[BaseException, Text, Joined], english: Optional[str]
         english = str(error) if english is None else english
     else:
         said = error.args[0] if error.args and isinstance(error.args[0], (Text, Joined)) else None
+        refusal = write_refusal(error) if said is None and english in (None, str(error)) else None
+        if refusal is not None:
+            said, english = refusal, str(refusal)
         english = str(error) if english is None else english
     return {"error": english, **({"i18n": {"error": said.message()}} if said is not None else {})}
 

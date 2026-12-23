@@ -1368,19 +1368,22 @@
         return PANEL_TASK[panelId] === 'tools' ? toolMenu?.querySelector('summary') : null;
       }
 
+      function closeWorldOverview() {
+        const layout = node('tab-studio')?.querySelector('.studio-layout');
+        if (!layout || layout.classList.contains('world-panel-collapsed')
+            || !node('world-context-panel')?.getClientRects?.().length) return false;
+        setWorldPanel(false);
+        syncFromPanels();
+        doc.querySelector('[data-world-task="world"]')?.focus?.({ preventScroll: true });
+        return true;
+      }
+
       /* After the tool panels, Escape goes on down the stack: the World
          overview closes, then the planet card folds to its header. Each
          press puts one thing away, so the map is never more than a few
          presses from bare. Reports whether something was put away. */
       function closeAmbientPanel() {
-        const layout = node('tab-studio')?.querySelector('.studio-layout');
-        if (layout && !layout.classList.contains('world-panel-collapsed')
-            && node('world-context-panel')?.getClientRects?.().length) {
-          setWorldPanel(false);
-          syncFromPanels();
-          doc.querySelector('[data-world-task="world"]')?.focus?.({ preventScroll: true });
-          return true;
-        }
+        if (closeWorldOverview()) return true;
         const planet = node('world-planet');
         if (planet && !planet.classList.contains('is-folded')
             && !planet.classList.contains('is-put-away')
@@ -1392,27 +1395,30 @@
         return false;
       }
 
+      // Reports whether a panel was open to put away.
+      function closeFrontToolPanel() {
+        const panelId = frontToolPanel();
+        if (!panelId) return false;
+        const opener = panelOpener(panelId);
+        if (WORKBENCH_BUTTONS[panelId]) {
+          closeWorkbench(panelId);
+        } else {
+          const close = node(panelId)?.querySelector?.('[data-panel-close]');
+          if (close) close.click();
+          else hideCompetingPanel(panelId);
+        }
+        syncFromPanels();
+        opener?.focus?.({ preventScroll: true });
+        return true;
+      }
+
       function closeFrontPanel(event) {
         if (!escapeIsFree(event)) return;
         // Controllers that answer Escape (the Sculptor's gestures, a picker,
         // the Close-up) mark it handled as it passes; they all run first.
         win.setTimeout?.(() => {
           if (event.defaultPrevented) return;
-          const panelId = frontToolPanel();
-          if (!panelId) {
-            closeAmbientPanel();
-            return;
-          }
-          const opener = panelOpener(panelId);
-          if (WORKBENCH_BUTTONS[panelId]) {
-            closeWorkbench(panelId);
-          } else {
-            const close = node(panelId)?.querySelector?.('[data-panel-close]');
-            if (close) close.click();
-            else hideCompetingPanel(panelId);
-          }
-          syncFromPanels();
-          opener?.focus?.({ preventScroll: true });
+          if (!closeFrontToolPanel()) closeAmbientPanel();
         }, 0);
       }
 
@@ -1768,6 +1774,9 @@
         syncFromPanels,
         activePick, endPick,
         panelIsOpen,
+        // A continent or region map over the World map: its Escape puts these
+        // away before the map (continent-maps.js onKey).
+        closeOpenPanel: () => closeFrontToolPanel() || closeWorldOverview(),
         activeTask: () => activeTask,
         isInitialized: () => active,
       });

@@ -1,9 +1,11 @@
 """Interactive fields share the picture tile cache, revision and river ink."""
+import io
 import json
 from pathlib import Path
 import zlib
 
 import numpy as np
+from PIL import Image
 import pytest
 
 from studio_routes.world_map_reads import get_map_tile
@@ -149,6 +151,40 @@ def test_closer_fields_and_picture_routes_have_separate_cache_entries(tmp_path, 
         assert get({"kind": ["fields"]}).body == fields.body
         assert get({}).body == original
         assert get({"kind": ["fields"], "view": ["temperature"]}).status == 204
+
+
+def test_relief_on_continent_and_region_maps_draws_the_lakes(tmp_path, small_levels, monkeypatch):
+    """Physical relief promises lakes and the exports drew them; the maps on
+    screen left them out, with borders and rivers stopping at bare hills."""
+    from studio_routes.continent_reads import get_continent_tile
+    from studio_routes.region_world_reads import get_region_tile
+    from tests.test_region_maps import _world, EXTENT
+    from world import continent_generation, continent_views, region_generation, region_maps
+
+    traced = continent_views.lake_sign
+
+    def with_a_lake(z, lake, *rest):
+        # This continent holds no lake of its own: one is laid on its ground.
+        sign = traced(z, lake, *rest)
+        if not np.any(np.asarray(lake)):
+            sign = np.where(np.asarray(z) > np.median(z), 1.0, -1.0).astype(np.float32)
+        return sign
+
+    monkeypatch.setattr(continent_views, "lake_sign", with_a_lake)
+    directory = str(_world(tmp_path))
+    continent_generation.generate(directory, 1, workers=1)
+    region = region_maps.create_region(directory, EXTENT, "Coast")["id"]
+    region_generation.generate(directory, region, "standard")
+    for get in (lambda q: get_continent_tile("world_r1", directory, dict(q, number=["1"]), {}),
+                lambda q: get_region_tile("world_r1", directory, dict(q, region=[region]), {})):
+        _meta, planes = decode(get({"kind": ["fields"]}).body)
+        lake = (planes[3] & 4) > 0
+        assert lake.sum() > 100, "the shader's ground marks the lakes"
+        assert np.all(planes[3][lake] & 1), "on land"
+        # The picture tiles paint the exports' water (large_maps.LAKE_RGB).
+        rgb = np.asarray(Image.open(io.BytesIO(get({}).body)).convert("RGB"), dtype=float)
+        light = 0.88 + 0.16 * planes[2][lake][:, None] / 255.0
+        np.testing.assert_allclose(rgb[lake], np.array((122, 168, 196)) * light, atol=1.6)
 
 
 def test_native_cache_keys_keep_block_position_and_author_choices(world, monkeypatch):

@@ -73,6 +73,12 @@ def test_a_game_master_plans_on_the_board_and_players_see_only_shown_cards(atlas
     pick = editor.locator('[data-link-pick]').first
     pick.wait_for(state='visible')
     place = pick.locator('strong').text_content()
+    # The found names start on one line, and Today stands beside its day.
+    starts = editor.locator('[data-link-pick] strong').evaluate_all(
+        'names => names.map(name => Math.round(name.getBoundingClientRect().left))')
+    assert len(set(starts)) == 1, starts
+    day, today = (editor.locator(css).bounding_box() for css in ('[data-card-field="day"]', '[data-card-today]'))
+    assert abs(day['y'] + day['height'] - today['y'] - today['height']) < 1.5, (day, today)
     pick.click()
     status(page, f'Linked {place}.')
     expect(editor.locator('[data-link-open]')).to_have_count(1)

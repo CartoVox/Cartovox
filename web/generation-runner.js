@@ -715,8 +715,10 @@
       /* ``running``: the job is still going though it cannot be stopped
          (a flat world's build, a rebuild past the point where it rewrites
          the world). Cancel then stays in view, unavailable, saying why: a
-         build with no visible way out reads as a trap. */
-      function setCancellationAvailable(available, atlasPhase = false, running = false) {
+         build with no visible way out reads as a trap. ``stopping``: Cancel
+         was pressed and the run is on its way to a safe point; a button
+         offering Cancel again read as a click that was lost. */
+      function setCancellationAvailable(available, atlasPhase = false, running = false, stopping = false) {
         const button = elements.btnCancelGeneration;
         if (available && elements.generationModal) {
           elements.generationModal.dataset.interactionState = 'loading';
@@ -735,11 +737,13 @@
         button.classList?.toggle('hidden', !shown);
         button.hidden = !shown;
         interactionState?.setDisabled?.(
-          button, !available,
-          running ? 'This part of the build cannot be stopped; it is safe to work elsewhere while it finishes.'
+          button, stopping || !available,
+          stopping ? 'The run stops at the next safe point.'
+            : running ? 'This part of the build cannot be stopped; it is safe to work elsewhere while it finishes.'
             : 'Cancellation becomes available after a run starts.');
         button.setAttribute?.('aria-hidden', shown ? 'false' : 'true');
-        button.textContent = atlasPhase ? t('Stop after this plate') : t('Cancel run');
+        button.textContent = stopping ? t('Stopping…')
+          : atlasPhase ? t('Stop after this plate') : t('Cancel run');
       }
 
       function clearTimers(timers = activeTimers) {
@@ -1320,7 +1324,8 @@
               && !data.skip_remaining_atlas;
             const going = data.status === 'running' || data.status === 'queued';
             lastProgress = going ? { ...data, kind } : null;
-            setCancellationAvailable(Boolean(data.cancellable && going), atlasStop, going);
+            setCancellationAvailable(Boolean(data.cancellable && going), atlasStop, going,
+              Boolean(going && data.cancel_requested));
             state.generationAtlasPhase = atlasStop;
 
             const followingLog = elements.generationLogTerminal

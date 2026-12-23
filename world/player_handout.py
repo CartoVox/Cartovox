@@ -106,15 +106,24 @@ def _base(campaign: Mapping[str, Any]) -> str:
     return choice
 
 
-def _point(lon: float, lat: float, width: int, height: int) -> str:
+def _world_point(lon: float, lat: float, width: int, height: int) -> str:
     return f"{(lon + 180.0) / 360.0 * width:.1f},{(90.0 - lat) / 180.0 * height:.1f}"
 
 
 def _overlay(campaign: Mapping[str, Any], width: int, height: int, radius_km: float,
-             realms: Optional[Mapping[str, Mapping[str, str]]] = None) -> str:
-    """The fog, today's known borders, then player-visible journeys, regions and the table."""
+             realms: Optional[Mapping[str, Mapping[str, str]]] = None, home: Any = None) -> str:
+    """The fog, today's known borders, then player-visible journeys, regions and the table.
+    ``home`` is a region world's own sheet (world/region_share.py)."""
     parts: List[str] = []
-    fog = campaign_fog.svg_fog(campaign.get("fog"), width, height, radius_km)
+
+    def _point(lon: float, lat: float, width: int, height: int) -> str:
+        if home is None:
+            return _world_point(lon, lat, width, height)
+        across, down = home.at(lon, lat)
+        return f"{across * width:.1f},{down * height:.1f}"
+
+    # A region's sheet is already black wherever the fog lies (HomeMap.concealed).
+    fog = campaign_fog.svg_fog(campaign.get("fog"), width, height, radius_km) if home is None else ""
     if fog:
         parts.append(fog)
     for change in territory_in_force(campaign):
@@ -159,6 +168,9 @@ def _overlay(campaign: Mapping[str, Any], width: int, height: int, radius_km: fl
             # A flat world's lens is a circle in the sheet's km.
             rx = float(region["radius_km"]) / sheet.width_km * width
             ry = float(region["radius_km"]) / sheet.height_km * height
+        if home is not None:
+            rx = float(region["radius_km"]) / home.width_km * width
+            ry = float(region["radius_km"]) / home.height_km * height
         centre = _point(lon, lat, width, height).split(",")
         title = html.escape(str(region.get("title") or "Region"))
         parts.append(f'<ellipse class="region" cx="{centre[0]}" cy="{centre[1]}" rx="{rx:.1f}" ry="{ry:.1f}">'
@@ -266,7 +278,17 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, max_width=4096) 
     radius_km = float((overlay.get("planet") or {}).get("radius_km") or 6371.0)
     transform = (lambda image: _conceal_sheet(image, campaign['fog'], radius_km, max_width)
                  ) if (campaign.get('fog') or {}).get('enabled') else None
-    sheet, relative = _sheet(world_dir, source, max_width=max_width, transform=transform)
+    from .region_share import features as region_features, home_map
+    home = home_map(world_dir)
+    if home is not None:
+        # A region world's players see its region, never the planet round it.
+        overlay = {**overlay, "features": region_features(world_dir, overlay, home)}
+        sheet = home.picture(source, min(max_width, 4096), home.marks(campaign))
+        if transform is not None:
+            sheet = home.concealed(sheet, campaign["fog"], radius_km)
+        relative = f"regions/{home.rid}"
+    else:
+        sheet, relative = _sheet(world_dir, source, max_width=max_width, transform=transform)
     for feature in campaign_features(overlay, campaign):
         if not visible(feature, campaign):
             continue
@@ -309,7 +331,8 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, max_width=4096) 
     if news:
         intro += " News: " + " ".join(news)
     data = {"world": title, "map": SOURCES[source][0], "places": rows, "groups": groups,
-            "width": sheet.width, "height": sheet.height, "subtitle": subtitle, "intro": intro}
+            "width": sheet.width, "height": sheet.height, "subtitle": subtitle, "intro": intro,
+            **({"frame": home.record()} if home is not None else {})}
     # The campaign board's cards shown to players, never a GM-only one.
     calendar = world_calendar(world_dir)
     design = campaign_calendar(world_dir, campaign, calendar)
@@ -321,7 +344,7 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, max_width=4096) 
     battles = campaign_battles.player_battles(campaign)
     if battles:
         data["battles"] = battles
-    page = render_page(title, sheet, data, _overlay(campaign, sheet.width, sheet.height, radius, realms))
+    page = render_page(title, sheet, data, _overlay(campaign, sheet.width, sheet.height, radius, realms, home))
     return {"html": page, "places": len(rows), "known": rows, "source": relative, "campaign": campaign.get("id"),
             "board_cards": len(board), "battles": len(battles),
             "size": [sheet.width, sheet.height], "bytes": len(page.encode("utf-8"))}

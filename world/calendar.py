@@ -305,6 +305,13 @@ def build_calendar(cfg: Mapping[str, Any] = None, *, orbital_state: Optional[Orb
         "marks": marks,
         "seasons": seasons,
     }
+    from .author_seasons import by_light, choice
+    author_seasons = {name: setting(name, None) for name in ("season_strength", "season_hold")}
+    if by_light(author_seasons):
+        # The author's year stays near one season's warmth: its quarters are
+        # told by the length of the days (world/author_seasons.py).
+        calendar["seasons_by_light"] = True
+        calendar["seasons_held"] = choice(author_seasons)[1]
     cycle = precession_cycle(precession["periapsis_phase_deg"],
                              signed_climatic_period_years(precession),
                              precession["precession_year"], resolved_phase=periapsis)
@@ -491,6 +498,8 @@ def date_for_day(calendar: Mapping[str, Any], day_of_year: float,
         "day_of_year": round(day, 3),
         "season": season,
     }
+    if calendar.get("seasons_by_light"):
+        result["by_light"] = True
     month = calendar.get("month")
     if month:
         synodic = float(month["synodic_days"])
@@ -524,6 +533,11 @@ def describe(calendar: Mapping[str, Any]) -> List[str]:
                f"place in the sky ({solar / 24.0:,.1f} Earth days)."
                if solar else
                "always with the same face to its sun: there is no solar day."))
+    if calendar.get("seasons_by_light"):
+        held = {"winter": "Winter's cold stays all year",
+                "summer": "Summer's warmth stays all year"}.get(calendar.get("seasons_held"),
+                                                              "Every month is about as warm as the last")
+        lines.append(f"{held}, so the year is told by its light: the days lengthen and shorten.")
     month = calendar.get("month")
     if month:
         lines.append(

@@ -2289,8 +2289,26 @@ def without_suggestions(lore: Dict[str, Any]) -> Dict[str, Any]:
     return lore
 
 
+#: What a government's line says instead where the author's year has no
+#: summer to gather or reap in (world/author_seasons.py).
+_WITHOUT_SUMMER = (
+    ("the summer gathering grounds", "the yearly gathering grounds"),
+    ("exchange harvest levies", "exchange yearly levies"),
+    ("held together by harvest and oath", "held together by custom and oath"),
+)
+
+
 def apply_generated_lore_setting(lore: Dict[str, Any], cfg: Any) -> Dict[str, Any]:
     """Keep the generated lore, or take its suggestions out (``generated_lore``)."""
+    from .author_seasons import by_light, summerless
+    if by_light(cfg):
+        lore["seasons_by_light"] = True
+    if summerless(cfg):
+        for realm in lore.get("realms") or []:
+            line = realm.get("government_desc")
+            for said, instead in _WITHOUT_SUMMER if isinstance(line, str) else ():
+                line = line.replace(said, instead)
+            realm["government_desc"] = line
     if str(getattr(cfg, "generated_lore", "suggestions") or "suggestions") == "none":
         return without_suggestions(lore)
     return lore

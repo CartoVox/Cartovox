@@ -299,6 +299,8 @@ def _view_names(view: str, season: Optional[str], satellite: bool = False, world
     names = list(cv._field_names(view, season))
     if satellite:
         names += ["_satellite", "lake", "temp_annual", "_lake_sign"]
+    elif view == "relief":
+        names += cv.RELIEF_LAKES
     for name in list(names):
         names += list(_INPUTS.get(name, ()))
     if world_dir and "biome_id" in names:
@@ -689,6 +691,8 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
                  if view in cv.STRETCHED else None)
         rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale,
                         shallows=shallows, biome_tint=biome_tint, canopy_opacity=canopy_opacity)
+        if view == "relief":
+            rgb = cv.draw_lakes(rgb, (sampled["_lake_sign"] > 0.0) & land, sampled["_shade"])
         if include is not None:
             rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
                                   sampled["_shade"], include)
@@ -1196,6 +1200,8 @@ def _picture(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, width
         land = cells["_signed"] > 0
         cells["elevation"] = cells.get("elevation", cells["_signed"])
         rgb = cv.colour(view, cells, land, cells["_shade"], None, style=style, shallows=shallows)
+        if view == "relief":
+            rgb = cv.draw_lakes(rgb, (cells["_lake_sign"] > 0.0) & land, cells["_shade"])
         strip = Image.fromarray(np.clip(np.round(rgb), 0, 255).astype(np.uint8), "RGB")
         # Each pixel the mean of the cells it covers.
         strip = strip.resize((width_px, bottom - top), filter_,

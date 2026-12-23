@@ -156,6 +156,13 @@ BASE_DURATION_SECONDS_WITHOUT_KERNEL = {
     "full": (255, 495),
 }
 
+# The bands above are for the three committed grids. "Fit to my memory" builds
+# a finer one (2880 x 1440), which quoted a Full world's time and size. From
+# Quick to Full, four times the cells took 1.8-3 times as long and saved
+# 2.3-2.7 times as much; a 2880 x 1440 build took about 500 s on the reference
+# machine, inside the 0.7-power band.
+FINER_GRID_POWER = 0.7
+
 # The plate stage of the Full starter with all publication plates: 814.3 s in
 # all on the earlier reference machine on 22 November, of which the plates
 # took 731.9 s. The band is that machine's whole-job band less its Full band
@@ -722,6 +729,16 @@ def _reference_plate_work(cfg: Any, shape: Mapping[str, Any]) -> float:
     return max(0.0, selected / standard) if standard else 0.0
 
 
+def _finer_grid_factor(shape: Mapping[str, Any]) -> float:
+    """How far a grid finer than its tier's own raises the reference bands."""
+    from .generation_quality import TIER_MINIMUMS
+    tier = TIER_MINIMUMS[shape["tier"]]
+    grid = shape["grid"]
+    cells = int(grid["width"]) * int(grid["height"])
+    committed = int(tier["width"]) * int(tier["height"])
+    return max(1.0, cells / committed) ** FINER_GRID_POWER
+
+
 def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
                   shape: Mapping[str, Any], samples_per_year: int = 4) -> Dict[str, Any]:
     rows = [row for row in (history or [])
@@ -770,6 +787,8 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
     kernel = kernel_available()
     base = (BASE_DURATION_SECONDS if kernel
             else BASE_DURATION_SECONDS_WITHOUT_KERNEL)[shape["tier"]]
+    finer = _finer_grid_factor(shape)
+    base = (base[0] * finer, base[1] * finer)
     if shape["atlas"]:
         work = _reference_plate_work(cfg, shape)
         # The standard publication set's plate stage, scaled by the selected
@@ -925,6 +944,8 @@ def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any
     else:
         low, high = (FLAT_OUTPUT_BYTES.get(shape["tier"]) if getattr(cfg, "world_shape", "globe") == "flat"
                      else None) or BASE_OUTPUT_BYTES[shape["tier"]]
+        finer = _finer_grid_factor(shape)
+        low, high = low * finer, high * finer
         pixels = _plate_output_pixels(cfg, shape)
         # Illustrated sheets measured in this renderer usually land well below
         # raw RGBA.  The wide 0.45--1.5 byte/pixel band covers sparse parchment

@@ -58,7 +58,8 @@ import numpy as np
 #: (world/shaded_atlas.py facets: triangular-lattice crests).
 #: 13: a finer level that does not cover a view falls back to the finest
 #: one that does; Slope Detail Curve tiers on flat sheets.
-VERSION = 13
+#: 14: relief draws the ground's lakes (:func:`draw_lakes`).
+VERSION = 14
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
@@ -1278,6 +1279,18 @@ def bedrock_table() -> np.ndarray:
     return np.asarray(BEDROCK_COLORS, dtype=np.float32)
 
 
+#: Still water over relief, on the viewers' tiles and the exports alike.
+LAKE_RGB = np.array((122, 168, 196), dtype=np.float32)
+#: What relief's lakes are drawn from, beside the view's own fields.
+RELIEF_LAKES = ("lake", "_lake_sign")
+
+
+def draw_lakes(rgb: np.ndarray, lake: np.ndarray, shade: np.ndarray) -> np.ndarray:
+    """Relief's colours with its lakes over them, in the light they lie in."""
+    return np.where(np.asarray(lake, dtype=bool)[..., None],
+                    LAKE_RGB * (0.88 + 0.16 * shade[..., None]), rgb)
+
+
 def _field_names(view: str, season: Optional[str]) -> Tuple[str, ...]:
     if view not in VIEWS:
         raise ValueError(f"{view!r} is not on continent maps yet")
@@ -1538,6 +1551,8 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         names = ["_koppen", "_signed", "_shade"]
     if satellite:
         names += ["_satellite", "lake", "temp_annual", "_lake_sign"]
+    elif view == "relief":
+        names += RELIEF_LAKES
     atlas = view == "relief" and style == "shaded_atlas"
     if atlas:
         names += ["_atlas_aux"]
@@ -1591,6 +1606,8 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
                  if view in STRETCHED else None)
         rgb = colour(view, sampled, land, sampled["_shade"], season, style=style, scale=scale,
                      shallows=shallows, biome_tint=biome_tint, canopy_opacity=canopy_opacity)
+        if view == "relief":
+            rgb = draw_lakes(rgb, (sampled["_lake_sign"] > 0.0) & land, sampled["_shade"])
         if include is not None:
             rgb = hide_classes(world_dir, view, rgb, sampled[class_field(view)], land,
                                sampled["_shade"], include)

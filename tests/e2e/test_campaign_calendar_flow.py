@@ -53,6 +53,10 @@ def test_the_clock_reads_in_a_cultures_calendar_with_the_partys_weather(atlas_pa
     chosen = calendar.locator('option').nth(1).get_attribute('value')
     calendar.select_option(chosen)
     status(page, 'The clock reads in')
+    # The picker has its line to itself: beside its label, a calendar's full
+    # name was cut short.
+    label = page.locator('.campaign-calendar-line .campaign-clock-days > span').bounding_box()
+    assert calendar.bounding_box()['y'] >= label['y'] + label['height']
     expect(page.locator('#campaign-clock-label')).to_have_text(re.compile(r'^Day 1 · .+, 1 .+'))
     campaign = next(row for row in saved(atlas_page)['campaigns'] if row['id'] == saved(atlas_page)['active_id'])
     assert campaign['calendar'] == chosen

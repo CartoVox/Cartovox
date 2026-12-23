@@ -3575,14 +3575,14 @@
       for (const [id, worldReason] of Object.entries(WORLD_TOOL_REASONS)) {
         const control = el(id);
         if (!control) continue;
-        if (closer) {
+        // A region world's climate is changed from its own map: the panel
+        // reads and rebuilds the planet under it, then the region follows.
+        if (closer && !(open.home && id === 'btn-climate-lab')) {
           if (control.disabled && !Object.hasOwn(control.dataset, 'closerDisabled')) continue;
           control.dataset.closerDisabled = '';
           let reason = worldReason;
           if (open.home && id === 'btn-director-audit') {
             reason = 'Choose Show the planet to inspect plates across the whole world.';
-          } else if (open.home && id === 'btn-climate-lab') {
-            reason = 'Choose Show the planet to adjust the climate of the whole world.';
           }
           setDisabled(control, true, reason);
           // Task menus and shortcuts read data-tip directly, even while
@@ -7309,7 +7309,7 @@
       event.preventDefault();
       // Esc steps back one thing at a time: a line being drawn or the
       // Sculpt panel, the export menu and panels, the focus, the card, the
-      // continent.
+      // World map's own panels, the continent.
       if (el('continent-export-items')?.hidden === false) {
         closeExportMenu();
         el('btn-export-dropdown')?.focus({preventScroll:true});
@@ -7328,6 +7328,9 @@
       else if (!el('continent-plates')?.hidden) closePlates();
       else if (open.focus) leaveFocus();
       else if (!el('continent-dossier')?.hidden) closeCard();
+      // Map layers, Saved views or another of the World map's panels, open
+      // over this map: it goes before the map under it does.
+      else if (win.AtlasWorldWorkspaceController?.closeOpenPanel?.()) return;
       // A disc world's disc is the world: Esc does not leave it for its globe.
       else if (!(open.home && open.info.disc)) close();
     }

@@ -1516,7 +1516,9 @@ body {
 
 /* Candidate cards: every control in the row is a .btn and inherits this
    layer's button skin, so nothing here re-describes them. The generic
-   disclosure chevron is the one thing to take back — More carries an icon. */
+   disclosure chevron, and the room kept for it, are the one thing to take
+   back — More carries an icon, which that room pushed against the star. */
+#app .candidate-card .candidate-more > summary { justify-content: center; padding: 0; }
 #app .candidate-card .candidate-more > summary::before { display: none; }
 
 /* Custom theme editor: a swatch and a hex field per token, always in view. */
@@ -4077,7 +4079,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   #app #tab-studio :is(#map-layer-legend, #generated-map-library, #world-context-panel,
     #world-planet, .map-measure-panel, .map-dock-popover, .sculptor, #render-studio,
     .cell-inspector, .lore-overlay-panel, .lore-feature-card, .region-explorer,
-    .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel)
+    .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel,
+    .continent-stage, .continent-grid, .continent-resolution)
   :is(.text-btn, a[href]:not(.btn, .icon-btn)) {
   color: var(--dock-info);
   text-decoration-color: currentColor;

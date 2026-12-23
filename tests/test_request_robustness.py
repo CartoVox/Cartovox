@@ -6,12 +6,15 @@ BaseHTTPRequestHandler with no status line to send: the client sees a dropped
 connection (curl reports HTTP 000) and cannot tell refusal from a crash.
 """
 
+import errno
 import json
 import math
 import os
 import tempfile
 import unittest
 from pathlib import Path
+
+import pytest
 
 import studio
 from world.campaign import load_campaigns, save_campaigns
@@ -250,3 +253,43 @@ def test_an_unexpected_failure_answers_500_with_its_reason(monkeypatch):
     assert body["error"].startswith(
         "The local CartoVox server could not complete that request (")
     assert "OSError" in body["error"] and "The handle is invalid" in body["error"]
+
+
+@pytest.mark.parametrize("number, said", [
+    (errno.EACCES, "CartoVox was not allowed to change the folder {folder}. "
+                   "Make sure it is not locked or read-only, then try again."),
+    (errno.EROFS, "CartoVox was not allowed to change the folder {folder}. "
+                  "Make sure it is not locked or read-only, then try again."),
+    (errno.ENOSPC, "The disk is full. Free some space and save again."),
+])
+def test_a_refused_write_says_what_to_do_and_names_the_world_folder(number, said, monkeypatch):
+    # A read-only world answered "PermissionError: [Errno 13] Permission
+    # denied: '…/.sync-preserved/session-1797….json'" to a chapter's save.
+    from world import paths
+    from world.ui_text import error_body
+
+    world = paths.worlds_root() / "peris-1"
+    refused = OSError(number, os.strerror(number), str(world / ".map-tiles" / "tmp1.tmp"))
+    expected = said.replace("{folder}", str(world))
+    answer = error_body(refused)
+    assert answer["error"] == expected and answer["i18n"]["error"]["key"] == said
+    # The handler that answers anything unforeseen says the same.
+    sent = []
+    handler = studio.StudioHandler.__new__(studio.StudioHandler)
+    monkeypatch.setattr(studio.traceback, "print_exc", lambda: None)
+    handler._send_json = lambda body, status=200: sent.append((body["error"], status))
+
+    def refuse():
+        raise refused
+    handler._guarded(refuse)
+    assert sent == [(expected, 500)]
+
+
+def test_an_error_that_is_not_a_refused_write_keeps_its_own_words():
+    from world.ui_text import error_body, write_refusal
+
+    assert write_refusal(ValueError("Pick a location")) is None
+    # A refused signal names no file, and a file another program holds is let go.
+    assert write_refusal(PermissionError(errno.EPERM, "Operation not permitted")) is None
+    missing = FileNotFoundError(errno.ENOENT, "No such file", "/x/y.json")
+    assert error_body(missing) == {"error": str(missing)}

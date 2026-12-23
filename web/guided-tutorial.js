@@ -75,7 +75,9 @@
        optionally what to say while the app works (`waiting`), what Show me
        opens on the way (`prepare`) and, when nothing is outlined, the corner
        that keeps the card off the controls (`corner`). */
-    const FIRST_WORLD = Object.freeze({
+    /* Create's own Generate page, from Region world or a world shape. */
+  const GENERATE_PAGE = '.create-route-segment[data-create-segment="generate"]';
+  const FIRST_WORLD = Object.freeze({
       id: 'first-world',
       name: 'Your first world in ten minutes',
       steps: Object.freeze([
@@ -84,9 +86,10 @@
           title: 'Describe a world',
           text: 'In Create, write a sentence or two about the world you want under Your world in a few sentences. Three words are enough to start.',
           tab: 'explorer',
-          targets: probe => probe.createAsking?.() === 'path'
+          targets: probe => probe.createElsewhere?.() ? [GENERATE_PAGE] : probe.createAsking?.() === 'path'
             ? ['#create-start-choices [data-route-choice="generate"]'] : ['#brief-thesis', '#create-start-choices'],
-          waiting: probe => probe.createAsking?.() === 'path' ? 'Choose Generate a world.'
+          waiting: probe => probe.createElsewhere?.() ? 'Choose Generate at the top of Create.'
+            : probe.createAsking?.() === 'path' ? 'Choose Generate a world.'
             : probe.createAsking?.() === 'purpose' ? 'Choose a starting setup for this world.' : '',
           begin: probe => ({ text: probe.value('#brief-thesis') }),
           done: (probe, memory) => {
@@ -104,6 +107,7 @@
              not start: the chooser is outlined first, and said, until it
              has its answers. */
           targets: probe => {
+            if (probe.createElsewhere?.()) return [GENERATE_PAGE];
             const asking = probe.createAsking();
             if (asking === 'path') return ['#create-start-choices [data-route-choice="generate"]', '#create-start-choices'];
             if (asking === 'purpose') return ['#create-start-choices'];
@@ -114,6 +118,7 @@
           },
           done: probe => probe.createView() === 'build',
           waiting: probe => {
+            if (probe.createElsewhere?.()) return 'Choose Generate at the top of Create.';
             const asking = probe.createAsking();
             if (asking === 'path') return 'Choose Generate a world.';
             if (asking === 'purpose') return 'Choose a starting setup for this world.';
@@ -800,6 +805,11 @@
           const start = query('#tab-explorer .create-start');
           return shown(start) ? String(start.dataset?.createQuestion || '') : '';
         },
+        /* Create is on a page of its own that has no brief and no candidates:
+           Region world, or a disc, a ring or a flat sheet. */
+        createElsewhere: () => !shown(query('#brief-thesis')) && !shown(query('#create-start-choices'))
+          && shown(query('#tab-explorer .create-route-segment:is([data-create-segment="region"], '
+            + '[data-create-segment="shapes"])[aria-pressed="true"]')),
         worldIds: () => (appState()?.savedWorlds || [])
           .map(world => world?.id ?? world?.world_id).filter(Boolean).map(String),
         pending: () => pendingEdits(win),

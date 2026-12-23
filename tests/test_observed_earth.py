@@ -83,7 +83,8 @@ def test_seasons_close_to_observed_annual_rain_and_report_unknown_origin():
         temp_annual=z, temp_warmest=z, temp_coldest=z, precip_annual=z, precip_scale=2.,
         precip_ocean_source_mm=z.copy(), precip_recycled_source_mm=z.copy(),
         precip_unresolved_source_mm=z.copy(), moisture_unresolved_fraction=z.copy(),
-        moisture_provenance={}, _area_total=np.sum)
+        moisture_provenance={}, _area_total=np.sum,
+        cfg=SimpleNamespace(atmospheric_greenhouse_c=0.0))
     data = observed.Observations(t, rain, z, z, z, z, z, z, None, z, {})
     data.apply_climate(model)
     assert model.seasons["midsummer"]["temperature"].item() > model.seasons["midwinter"]["temperature"].item()
@@ -412,6 +413,11 @@ def test_observed_water_preserves_seas_lakes_and_dry_depressions(tmp_path, width
         dry.append(at(31.875, 35.625))
     for cell in dry:
         assert land[cell] and ground[cell] < 0 and survey.lakes[cell] == 0
+
+    # The erosion routes on this ground: low land open to the sea would stop
+    # the build (every Quick Observed Earth did, 22 Dec 2026).
+    from world.surface_water_boundary import surface_heads
+    surface_heads(grid, survey.water_surface(ground, land), land)
 
     def key(cells):
         index = tuple(zip(*cells))

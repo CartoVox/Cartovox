@@ -848,9 +848,21 @@ SEASON_WORDS = {
 }
 
 
-def season_words(hemisphere: str, season: str) -> Any:
+#: The same quarters where the author's year keeps one warmth and only its
+#: light turns (world/author_seasons.py by_light).
+LIGHT_SEASON_WORDS = {
+    ("northern", "spring"): Text("northern lengthening days"), ("northern", "summer"): Text("northern light season"),
+    ("northern", "autumn"): Text("northern shortening days"), ("northern", "winter"): Text("northern dark season"),
+    ("southern", "spring"): Text("southern lengthening days"), ("southern", "summer"): Text("southern light season"),
+    ("southern", "autumn"): Text("southern shortening days"), ("southern", "winter"): Text("southern dark season"),
+}
+
+
+def season_words(hemisphere: str, season: str, by_light: bool = False) -> Any:
     """"northern spring" as a message; a season the calendar names some
     other way stays as it is."""
+    if by_light and (hemisphere, season) in LIGHT_SEASON_WORDS:
+        return LIGHT_SEASON_WORDS[hemisphere, season]
     return SEASON_WORDS.get((hemisphere, season)) or f"{hemisphere} {season}"
 
 
@@ -864,7 +876,7 @@ def date_label(day: float, date: Dict[str, Any], eclipse_season: bool = False) -
         parts.append(Text("month {month}, day {day}", month=int(date["month_index"]) + 1,
                           day=int(math.floor(date["day_of_month"])) + 1))
     if date.get("season"):
-        parts.append(season_words("northern", date["season"]))
+        parts.append(season_words("northern", date["season"], bool(date.get("by_light"))))
     if eclipse_season:
         parts.append(Text("eclipse season"))
     return Joined(parts, " · ")
@@ -901,6 +913,7 @@ def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
         "label": label,
         "northern_season": northern,
         "southern_season": southern,
+        **({"by_light": True} if date.get("by_light") else {}),
         "month_index": date.get("month_index"),
         "day_of_month": date.get("day_of_month"),
         "moon_phase": date.get("moon_phase"),

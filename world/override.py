@@ -1871,20 +1871,26 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         author_lines = lines or river_guide.author_lines(ctx.overrides_data.get("feature_removals", []))
         author_guide = river_guide.guide_from_recipe(out_dir)
         if (author_lines or author_guide) and not ground_as_supplied(cfg):
-            graded, shaped = river_guide.shape_ground(
+            network = river_guide.author_network(
                 grid, elev, land, author_lines, author_guide,
+                heights_win=river_guide.author_heights(
+                    terrain_import.report if terrain_import is not None else None))
+            graded, shaped = river_guide.shape_ground(
+                grid, elev, land, author_lines, author_guide, network=network,
                 lake_depth_m=float(cfg.lake_min_depth_m) + 5.0)
             elev = np.asarray(graded, dtype=np.asarray(elev).dtype)
             point.tec.elevation = point.elev = elev
             point.author_ground = SimpleNamespace(
-                lines=author_lines, guide=author_guide, report=shaped,
-                lakes=river_guide.lake_mask(author_guide, grid.w, grid.h) & np.asarray(land, dtype=bool))
+                lines=author_lines, guide=author_guide, report=shaped, network=network,
+                lakes=(network.lake > 0).reshape(grid.h, grid.w))
             step(f"  author rivers: {shaped['networks']} network"
                  f"{'' if shaped['networks'] == 1 else 's'} graded toward "
                  f"{'their' if shaped['networks'] != 1 else 'its'} mouth"
                  f"{'s' if shaped['networks'] != 1 else ''}, {len(shaped['lakes'])} drawn lake"
                  f"{'' if len(shaped['lakes']) == 1 else 's'} cut to "
-                 f"{'their' if len(shaped['lakes']) != 1 else 'its'} drawn extent")
+                 f"{'their' if len(shaped['lakes']) != 1 else 'its'} drawn extent"
+                 + (f"; {shaped['ended_short']} river stretches end short of ground too high to cut"
+                    if shaped["ended_short"] else ""))
     step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
          f"relief {elev.min():z.0f} m to {elev.max():z.0f} m")
     # The first moment there is a world to look at, rather than a bar.
@@ -2067,8 +2073,11 @@ def _simulate_water(ctx, point):
                 land_evaporation=land_evaporation)
         if observations is not None:
             observations.apply_climate(clim)
-            clim.observed_koppen = np.where(land, observations.koppen, -1)
-            clim.observed_land_cover = np.where(land, observations.cover, 255).astype(np.uint8)
+            surveyed, classes = land, observations.koppen
+            if observations.moved is not None:
+                surveyed, classes = land & ~observations.moved, observations.moved_koppen
+            clim.observed_koppen = np.where(land, classes, -1)
+            clim.observed_land_cover = np.where(surveyed, observations.cover, 255).astype(np.uint8)
             ctx.observations = observations
         climate_workers = getattr(clim, 'execution_workers', 1)
         step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
@@ -2161,6 +2170,10 @@ def _simulate_water(ctx, point):
         water.built_deltas = built_deltas
         water.estuary_mouths = estuary_mouths
         water.course_memo = course_memo(ctx)
+        if final and author_ground is not None and (author_ground.guide or {}).get("mode") == "only-mine":
+            # ``river_guide.only_mine`` traces the channels again without the
+            # world's own, and draws their courses then.
+            water.draw_courses = False
         if terrain_import is not None:
             from .drawn_rivers import drawn_sources_from_recipe
             recipe_sources = drawn_sources_from_recipe(out_dir)
@@ -2184,9 +2197,38 @@ def _simulate_water(ctx, point):
             if getattr(water, "authored_land_mask", None) is not None:
                 water.authored_land_mask = (np.asarray(water.authored_land_mask, dtype=bool)
                                             & ~author_ground.lakes)
+            if author_ground.guide["mode"] == "only-mine":
+                # The lakes they drew are the lakes: no other hollow of
+                # their map holds one, and its water passes on.
+                covered = getattr(terrain_import, "coverage", None)
+                undrawn = land & ~author_ground.lakes
+                if covered is not None:
+                    undrawn &= np.asarray(covered, dtype=bool)
+                water.authored_land_mask = (undrawn if water.authored_land_mask is None
+                                            else undrawn | water.authored_land_mask)
             lines = getattr(water, "channel_inclusion_mask", None)
             if lines is not None:
                 water.channel_inclusion_mask = np.asarray(lines, dtype=bool) & ~author_ground.lakes
+            # Held at its level, as a lake level the author set is, whatever
+            # the climate would leave standing there.
+            water.authored_lake_fills = [
+                *({"lon": row["lon"], "lat": row["lat"], "level_m": row["level_m"]}
+                  for row in author_ground.report["lakes"]),
+                *getattr(water, "authored_lake_fills", ())]
+        if author_ground is not None and author_ground.lines:
+            # Its rivers run the way they were found to on the ground they
+            # were drawn on (world/author_drainage.py), not each connected
+            # patch of them to its one lowest cell.
+            network = author_ground.network
+            water.line_downstream = network.down.reshape(land.shape)
+            water.author_channels = ((network.down != -2) & (network.lake == 0)).reshape(land.shape)
+            joined = np.zeros(land.shape, dtype=bool)
+            joined.flat[network.joined] = True
+            held_lines = getattr(water, "channel_inclusion_mask", None)
+            if held_lines is not None:
+                water.channel_inclusion_mask = np.asarray(held_lines, dtype=bool) | (joined & land)
+            if network.heights_win:
+                water.line_ground_kept = (network.down != -2).reshape(land.shape)
         return water
 
     # The eroded terrain's own water is needed only where the drainage repair
@@ -2211,7 +2253,8 @@ def _simulate_water(ctx, point):
         held, author_ground.report["after_erosion"] = river_guide.shape_ground(
             grid, hyd.elev, land, author_ground.lines, author_ground.guide, basins=False,
             lake_depth_m=float(cfg.lake_min_depth_m) + 5.0,
-            levels={row["key"]: row["level_m"] for row in author_ground.report["lakes"]})
+            levels={row["key"]: row["level_m"] for row in author_ground.report["lakes"]},
+            network=author_ground.network)
         hyd.elev = np.asarray(held, dtype=np.asarray(hyd.elev).dtype)
     if sculpt_layer is not None:
         # The strokes painted on continent and region maps, back on the
@@ -2239,6 +2282,11 @@ def _simulate_water(ctx, point):
         mapping = (terrain_import.report or {}).get("mapping") or {}
         if "borrowed_relief_drainage" not in mapping:
             repair_protected |= np.asarray(terrain_import.authored_land, dtype=bool)
+    if author_ground is not None:
+        # A drawn lake is a hollow on purpose: its shore and its outlet's
+        # sill stay, or the repair would drain it as a stray pit.
+        drawn = np.asarray(author_ground.lakes, dtype=bool)
+        repair_protected |= (drawn | grid.neighbors8(drawn).any(axis=0)) & land
     # The repair reads the eroded ground as the archive keeps it, as a local
     # rebuild (world/local_rebuild.py) reads it back.
     elev, repair_delta, terrain_repair = repair_drainage_terrain(
@@ -2253,11 +2301,8 @@ def _simulate_water(ctx, point):
     from .basin_outlets import incise as incise_outlets
     outlet_protected = repair_protected.copy()
     if author_ground is not None:
-        # The author's drawn lakes, their shores and their river lines.
-        from . import river_guide
-        drawn = np.asarray(author_ground.lakes, dtype=bool)
-        outlet_protected |= drawn | (grid.neighbors8(drawn).any(axis=0) & land)
-        outlet_protected |= river_guide.line_mask(author_ground.lines, grid.w, grid.h) & land
+        # Their river lines too (the lakes are in the repair's mask).
+        outlet_protected |= (author_ground.network.down != -2).reshape(land.shape)
     lines = getattr(make_hydrology(elev, clim), "channel_inclusion_mask", None)
     if lines is not None:
         # A river the author drew keeps the ground it was drawn on.
@@ -2495,12 +2540,13 @@ def _simulate_water(ctx, point):
     if author_ground is not None and author_ground.guide is not None:
         from . import river_guide
         if author_ground.guide["mode"] == "only-mine":
-            # Where the water reaches the author's rivers, theirs are the
-            # only channels; elsewhere the simulation still adds its own.
+            # The author's rivers are the only channels on their map.
+            network = author_ground.network
             author_ground.report["channels"] = river_guide.only_mine(
-                hyd, author_ground.lines, author_ground.guide)
+                hyd, (network.down != -2) & (network.lake == 0),
+                getattr(terrain_import, "coverage", None))
         author_ground.report["mode"] = author_ground.guide["mode"]
-        author_ground.report["lakes_kept"] = river_guide.lakes_kept(hyd, author_ground.guide)
+        author_ground.report["lakes_kept"] = river_guide.lakes_kept(hyd, author_ground.network)
     feature_edit_report = {
         "hydrology": apply_hydrology_feature_removals(
             grid, hyd, feature_removals),

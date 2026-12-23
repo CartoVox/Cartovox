@@ -177,6 +177,8 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             record["lake_inflow_reaches"] = [
                 int(value) for value in reach["lake_inflow_reaches"]]
             record["source_lakes"] = [int(value) for value in reach["source_lakes"]]
+        if reach.get("authored"):
+            record["authored"] = True
         # A river under built ground runs on in a culvert to the reach below
         # (world/built_ground.link_culverts), written only where one does.
         if "culvert" in reach:

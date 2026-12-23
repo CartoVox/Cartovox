@@ -75,6 +75,19 @@ def _journey(atlas_page, world_dir, rid):
     # The resolution line offers it, and with the Planet open keeps it whole
     # and clear of the Planet.
     finer = page.locator("#continent-finer")
+    # Read against the map's dark surround, not in the page's own link ink.
+    assert finer.evaluate("""button => {
+      const channel = value => { const v = value / 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+      const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const light = colour => {
+        pen.fillStyle = colour; pen.fillRect(0, 0, 1, 1);
+        const [r, g, b] = pen.getImageData(0, 0, 1, 1).data;
+        return .2126 * channel(r) + .7152 * channel(g) + .0722 * channel(b);
+      };
+      const stage = getComputedStyle(document.getElementById('continent-stage') || document.querySelector('.continent-stage'));
+      const [a, b] = [light(getComputedStyle(button).color), light(stage.backgroundColor)].sort((x, y) => y - x);
+      return (a + .05) / (b + .05);
+    }""") >= 4.5
     assert finer.is_visible()
     assert page.locator("#world-planet").is_visible()
     _nothing_clipped(page, "#continent-resolution")

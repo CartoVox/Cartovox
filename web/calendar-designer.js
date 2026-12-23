@@ -23,6 +23,8 @@
     ['sowing', 'Sowing'], ['harvest', 'Harvest'], ['faith', 'Faith'], ['founding', 'Founding'],
     ['rising', 'A constellation rises'], ['custom', 'Other']];
   const SEASONS = {spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter'};
+  // Quarters told by light, in a world that keeps one warmth all year (world/author_seasons.py).
+  const LIGHT_SEASONS = {spring: 'lengthening days', summer: 'light season', autumn: 'shortening days', winter: 'dark season'};
   const MAX_FESTIVALS = 80;
 
   let host = null;
@@ -298,7 +300,7 @@
       <section><h3 data-i18n="Months">${escape(t('Months'))}</h3>
         <ol class="calendar-designer-months">${draft.months.map((row, index) => `<li>
           <input maxlength="60" value="${escape(row.name)}" data-month="${index}" aria-label="${escape(t('Month {number}', {number: index + 1}))}">
-          <small>${escape([row.season ? t(SEASONS[row.season] || row.season) : '', row.meaning ? t('Means “{meaning}”', {meaning: row.meaning}) : ''].filter(Boolean).join(' · '))}</small>
+          <small>${escape([row.season ? t((session.list?.world?.by_light ? LIGHT_SEASONS : SEASONS)[row.season] || row.season) : '', row.meaning ? t('Means “{meaning}”', {meaning: row.meaning}) : ''].filter(Boolean).join(' · '))}</small>
         </li>`).join('')}</ol></section>
       <section><h3 data-i18n="Weekdays">${escape(t('Weekdays'))}</h3>
         <ol class="calendar-designer-weekdays">${draft.weekdays.map((row, index) => `<li>

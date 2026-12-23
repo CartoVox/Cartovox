@@ -1267,6 +1267,21 @@ def test_the_side_panel_is_the_chosen_world_or_what_the_set_spans(browser):
         page.close()
 
 
+def test_the_more_mark_of_a_card_is_inside_its_own_button(browser):
+    """The disclosure chevron's room pushed the three dots out of the More
+    button and against the favourite star beside it."""
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page)
+        mark, button = page.evaluate("""() => {
+          const more = document.querySelector('#seed-grid .candidate-card .candidate-more > summary');
+          return [more.querySelector('.icon'), more].map(node => {
+            const box = node.getBoundingClientRect(); return [box.left, box.right]; }); }""")
+        assert mark[0] >= button[0] and mark[1] <= button[1], (mark, button)
+    finally:
+        page.close()
+
+
 def test_a_redraw_keeps_every_card_it_does_not_change(browser):
     """A search in progress redraws the grid every half second. A card that
     reads the same is the same element afterwards, so a press on it is not

@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
+from types import SimpleNamespace
 from typing import Any, Dict, Iterable, List, Mapping
 
 import numpy as np
@@ -194,7 +195,39 @@ def _line_components(adjacent, line, height, rank):
         yield mouth, queue, distance
 
 
-def route_lines(grid, heads, land, native, mask, *, receivers=None):
+def _line_trees(adjacent, line, height, rank, downstream=None):
+    """Each line that drains to one mouth, as ``(cells, each after the one
+    below it, the next cells down each may take)``.
+
+    ``downstream`` says which way the author's own rivers run
+    (world/author_drainage.py: the next cell, -1 at a mouth, -2 where it has
+    nothing to say). Every other connected line drains to its lowest cell."""
+    rest = line
+    if downstream is not None:
+        down = np.asarray(downstream, dtype=np.int64).ravel()
+        known = line & (down > -2)
+        rest = line & ~known
+        above: Dict[int, List[int]] = {}
+        mouths = []
+        for cell in np.flatnonzero(known).tolist():
+            below = int(down[cell])
+            if below >= 0 and known[below]:
+                above.setdefault(below, []).append(cell)
+            else:
+                mouths.append(cell)
+        for mouth in mouths:
+            queue = [mouth]
+            for cell in queue:
+                queue.extend(above.get(cell, ()))
+            # A river's last cell above a lake still steps down into it.
+            yield queue, {cell: [int(down[cell])] for cell in queue if down[cell] >= 0}
+    for _mouth, queue, distance in _line_components(adjacent, rest, height, rank):
+        yield queue, {cell: sorted({int(other) for other in adjacent[:, cell]
+                                    if distance.get(int(other), -1) == distance[cell] - 1})
+                      for cell in queue[1:]}
+
+
+def route_lines(grid, heads, land, native, mask, *, receivers=None, downstream=None):
     """The native forest with line cells pointed along their lines.
 
     ``heads`` and ``native`` are the geometry's own surface heads and native
@@ -230,11 +263,12 @@ def route_lines(grid, heads, land, native, mask, *, receivers=None):
         blocked[cells[~usable]] = 1
         outlet[line & (supplied < 0)] = True
     else:
-        for mouth, queue, distance in _line_components(adjacent, line, height, rank):
-            outlet[mouth] = True
-            for cell in queue[1:]:
-                closer = {int(other) for other in adjacent[:, cell]
-                          if distance.get(int(other), -1) == distance[cell] - 1}
+        for queue, ways in _line_trees(adjacent, line, height, rank, downstream):
+            outlet[queue[0]] = queue[0] not in ways
+            for cell in queue:
+                closer = ways.get(cell)
+                if closer is None:
+                    continue
                 steps = [other for other in closer
                          if height[other] < height[cell]
                          or (height[other] == height[cell] and rank[other] > rank[cell])]
@@ -309,7 +343,8 @@ def valley_profiles(grid, operations, active, land):
     return profiles
 
 
-def carve_valleys(grid, elevation, land, mask, *, depth=VALLEY_DEPTH_M, bank_taper=None):
+def carve_valleys(grid, elevation, land, mask, *, depth=VALLEY_DEPTH_M, bank_taper=None,
+                  downstream=None):
     """One erosion pass of the author's held rivers cutting their valleys.
 
     A river the author holds to a line has run there while the ground
@@ -342,13 +377,11 @@ def carve_valleys(grid, elevation, land, mask, *, depth=VALLEY_DEPTH_M, bank_tap
     floor = np.minimum(floor, original)
     adjacent = neighbours(grid)
     order = np.arange(line.size)
-    for mouth, queue, distance in _line_components(adjacent, line, original, -order):
+    for queue, ways in _line_trees(adjacent, line, original, -order, downstream):
         step = min(VALLEY_STEP_M, VALLEY_MAX_PROFILE_M / max(len(queue) - 1, 1))
         toward = {}
         for cell in queue[1:]:
-            closer = [int(other) for other in adjacent[:, cell]
-                      if distance.get(int(other), -1) == distance[cell] - 1]
-            toward[cell] = min(closer, key=lambda other: (original[other], other))
+            toward[cell] = min(ways[cell], key=lambda other: (original[other], other))
         # Down the line from its heads: below its own ground, and below the
         # channel above it.
         above = {}
@@ -416,25 +449,11 @@ def _field(hydrology, name: str, dtype=bool) -> np.ndarray:
     return np.asarray(value, dtype=dtype).reshape(-1)
 
 
-def report(grid, hydrology, operation: Mapping[str, Any],
-           replaced: Mapping[str, Any] | None = None) -> Dict[str, Any]:
-    """What became of one line, after the rivers are traced.
-
-    Every cell of the line on land is accounted for: carried along the line
-    (``routed_cells``), under standing water, under built ground or a
-    removed river, too dry to hold a channel, or blocked with a reason.
-    """
-    cells = line_cells(operation, grid.w, grid.h)
-    base = {"id": operation.get("id"), "feature_id": operation.get("feature_id"),
-            "feature_type": "river", "action": "draw"}
+def traced_fields(hydrology) -> SimpleNamespace:
+    """The traced world's fields every line's :func:`report` reads: worked
+    out once for all the lines of a map, which may be a thousand."""
     routing_land = np.asarray(getattr(hydrology, "routing_land", hydrology.land),
                               dtype=bool).ravel()
-    on_land = cells[routing_land[cells]]
-    if not on_land.size:
-        return {**base, "status": "unmatched", "affected_cells": 0,
-                "reason": "The line does not cross land.",
-                **({"replaced": replaced_report(grid, hydrology, replaced)}
-                   if replaced is not None else {})}
     routing = getattr(hydrology, "channel_inclusion", None)
     wet = _field(hydrology, "water") | (_field(hydrology, "shoreline_wet_fraction", float) > 0.)
     excluded = _field(hydrology, "channel_exclusion_mask")
@@ -445,45 +464,73 @@ def report(grid, hydrology, operation: Mapping[str, Any],
     # whose own water could not step.
     blocked = (np.zeros(routing_land.size, dtype=np.int8) if routing is None
                else np.where(wet | routed, 0, routing.blocked))
+    ends: Dict[int, str] = {}
+    for summary in getattr(hydrology, "drainage_basins", []):
+        ends.setdefault(int(summary["id"]), summary["terminal_kind"])
+    cut = getattr(hydrology, "line_valley_cut_m", None)
+    return SimpleNamespace(
+        routing_land=routing_land, wet=wet, excluded=excluded, routed=routed, river=river,
+        blocked=blocked, dry=routed & ~river & ~wet & ~excluded,
+        drain=_field(hydrology, "channel_drainage_km2", float),
+        basin_id=_field(hydrology, "drainage_basin_id", np.int64), ends=ends,
+        discharge=_field(hydrology, "discharge_mean_m3s", float),
+        drainage=_field(hydrology, "drainage_km2", float),
+        cut=None if cut is None else np.asarray(cut, dtype=float).reshape(-1))
+
+
+def report(grid, hydrology, operation: Mapping[str, Any],
+           replaced: Mapping[str, Any] | None = None,
+           fields: SimpleNamespace | None = None) -> Dict[str, Any]:
+    """What became of one line, after the rivers are traced. ``fields`` are
+    the world's :func:`traced_fields`, kept by a caller with many lines.
+
+    Every cell of the line on land is accounted for: carried along the line
+    (``routed_cells``), under standing water, under built ground or a
+    removed river, too dry to hold a channel, or blocked with a reason.
+    """
+    cells = line_cells(operation, grid.w, grid.h)
+    base = {"id": operation.get("id"), "feature_id": operation.get("feature_id"),
+            "feature_type": "river", "action": "draw"}
+    fields = traced_fields(hydrology) if fields is None else fields
+    on_land = cells[fields.routing_land[cells]]
+    if not on_land.size:
+        return {**base, "status": "unmatched", "affected_cells": 0,
+                "reason": "The line does not cross land.",
+                **({"replaced": replaced_report(grid, hydrology, replaced)}
+                   if replaced is not None else {})}
+    wet, blocked = fields.wet, fields.blocked
     counts = {name: int(np.sum(blocked[on_land] == code)) for code, name in BLOCKED.items()}
     listed = [{**_place(grid, cell), "reason": BLOCKED[int(blocked[cell])]}
               for cell in on_land if blocked[cell]][:LISTED_CELLS]
-    dry = routed & ~river & ~wet & ~excluded
     open_cells = on_land[~wet[on_land]]
-    drain = _field(hydrology, "channel_drainage_km2", float)
     row = {
         **base,
         "affected_cells": int(on_land.size),
-        "routed_cells": int(routed[on_land].sum()),
-        "river_cells": int(river[on_land].sum()),
+        "routed_cells": int(fields.routed[on_land].sum()),
+        "river_cells": int(fields.river[on_land].sum()),
         "under_water": int(wet[on_land].sum()),
-        "under_built_ground": int((excluded & ~wet)[on_land].sum()),
-        "dry_cells": int(dry[on_land].sum()),
+        "under_built_ground": int((fields.excluded[on_land] & ~wet[on_land]).sum()),
+        "dry_cells": int(fields.dry[on_land].sum()),
         "blocked": counts,
         "blocked_cells": listed,
     }
-    cut = getattr(hydrology, "line_valley_cut_m", None)
-    if cut is not None:
+    if fields.cut is not None:
         # How deep the erosion passes cut its valley (:func:`carve_valleys`).
-        along = np.asarray(cut, dtype=float).reshape(-1)[on_land]
+        along = fields.cut[on_land]
         row["valley_cut_m"] = {"max": round(float(along.max()), 1),
                                "mean": round(float(along.mean()), 1)}
     if open_cells.size:
-        mouth = int(open_cells[np.argmax(drain[open_cells])])
-        basin_id = _field(hydrology, "drainage_basin_id", np.int64)
-        basin = int(basin_id[mouth])
-        summaries = getattr(hydrology, "drainage_basins", [])
-        kind = next((summary["terminal_kind"] for summary in summaries
-                     if int(summary["id"]) == basin), "")
+        mouth = int(open_cells[np.argmax(fields.drain[open_cells])])
+        basin = int(fields.basin_id[mouth])
+        kind = fields.ends.get(basin, "")
         from .catchments import path_basins
         row["mouth"] = {
             **_place(grid, mouth),
-            "discharge_mean_m3s": round(float(
-                _field(hydrology, "discharge_mean_m3s", float)[mouth]), 3),
-            "drainage_km2": round(float(_field(hydrology, "drainage_km2", float)[mouth]), 1),
+            "discharge_mean_m3s": round(float(fields.discharge[mouth]), 3),
+            "drainage_km2": round(float(fields.drainage[mouth]), 1),
             "basin_id": basin, "ends_in": ENDS.get(kind, kind),
         }
-        row["basins"] = path_basins(basin_id, on_land)["basins"]
+        row["basins"] = path_basins(fields.basin_id, on_land)["basins"]
     row["status"] = ("applied" if not any(counts.values()) and not row["dry_cells"]
                      else "partial" if row["routed_cells"] else "unmatched")
     if replaced is not None:

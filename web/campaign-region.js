@@ -216,6 +216,10 @@
       const section = node('campaign-region-table');
       if (!section) return;
       const current = campaign.active();
+      // The atlas's plates are of the planet a region world lies on; its
+      // players have the handout, the web map and the live map of the region.
+      const atlas = node('campaign-atlas');
+      if (atlas) atlas.hidden = regionWorld();
       if (!regionWorld() || !current) { section.hidden = true; return; }
       const world = state.activeWorldId;
       try {

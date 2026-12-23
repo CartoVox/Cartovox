@@ -25,12 +25,22 @@
     return doc.getElementById(id === 'header-preset-select' ? 'preset-pills' : id);
   }
 
+  /* A label's own words: ui-hints puts its "i" mark inside the label, and
+     the link then read "Climatei". */
+  function labelWords(node) {
+    if (!node) return '';
+    const words = [...(node.childNodes || [])]
+      .filter(child => !child.classList?.contains('hint-mark'))
+      .map(child => child.textContent).join('') || node.textContent || '';
+    return words.replace(/\s+/g, ' ').trim();
+  }
+
   function controlLabel(element, fallback) {
     const label = element.labels?.[0] || element.closest?.('.brief-field, .field, .setting-row');
-    return element.getAttribute?.('aria-label') || label?.querySelector?.(
-      'span[data-i18n], .setting-name, .field-label, strong')?.textContent.trim()
+    return element.getAttribute?.('aria-label') || labelWords(label?.querySelector?.(
+      'span[data-i18n], .setting-name, .field-label, strong'))
       || element.previousElementSibling?.classList.contains('field-label')
-        && element.previousElementSibling.textContent.trim() || fallback;
+        && labelWords(element.previousElementSibling) || fallback;
   }
 
   function destinations(cue, doc, state = {}) {

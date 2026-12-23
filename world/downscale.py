@@ -2719,8 +2719,23 @@ def _window_courses(result, chains, flow, width: int, height: int) -> list:
                         lake=None if lake is None else np.asarray(lake, dtype=bool),
                         elevation=np.asarray(result["elevation"], dtype=float),
                         dlon_km=dlon, dlat_km=km)
-    return [None if reach.get("geometry_xy") is None else np.asarray(reach["geometry_xy"], float)
+    return [None if reach.get("geometry_xy") is None
+            else _beside_its_cells(np.asarray(reach["geometry_xy"], float), reach["path"], width)
             for reach in reaches]
+
+
+def _beside_its_cells(points: np.ndarray, path: np.ndarray, width: int) -> np.ndarray:
+    """A course's points on its own side of the window. The course model's
+    columns go round the globe, but a window's do not: a river swinging a
+    hair past the window's edge came back at the other one, and was drawn as
+    a straight line across the picture."""
+    if len(points) < 2:
+        return points
+    out = points.copy()
+    out[:, 0] = np.unwrap(out[:, 0], period=width)
+    beside = float(np.median(np.asarray(path) % width)) + 0.5
+    out[:, 0] += width * round((beside - float(np.median(out[:, 0]))) / width)
+    return out
 
 
 def window_geography(result: Mapping[str, Any], pixels=None,

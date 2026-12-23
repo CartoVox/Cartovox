@@ -1921,7 +1921,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         # The author's map is the region's own: its coast and heights win
         # over the world's cells, and a coast form left inland goes.
         from .region_drawing import hold_tile
-        z, land, moved = hold_tile(z, land, window, drawing, sea_level=sea_level)
+        z, land, moved = hold_tile(z, land, window, drawing, sea_level=sea_level,
+                                   strokes=stroke_cut)
         held = held & land
         coast_kind = np.where(moved, 0, coast_kind).astype(np.int8)
         lap("drawing")

@@ -577,6 +577,24 @@ def test_the_preflight_and_make_choices_quote_the_fit_grid(tmp_path):
     assert resolved["choices"]["fit"]["too_small"] is False
 
 
+def test_a_grid_finer_than_full_quotes_more_time_and_space_than_full(tmp_path):
+    """"Fit to my memory" at 2880 x 1440 quoted a Full world's 2-6 min and
+    360-1000 MiB beside 3.4 times its memory."""
+    full = preflight(cfg=CONFIG, tier="full", history=[], storage_path=tmp_path)
+    fit = preflight(cfg=CONFIG, tier="full", history=[], storage_path=tmp_path,
+                    width=2880, height=1440)
+    for ask in (lambda report: report["time"]["reference_range_seconds"],
+                lambda report: report["storage"]["range_bytes"]):
+        assert ask(fit)[0] >= 2 * ask(full)[0]
+        assert ask(fit)[1] >= 2 * ask(full)[1]
+    # The one 2880 x 1440 build timed on the reference machine: about 500 s.
+    low, high = fit["time"]["reference_range_seconds"]
+    assert low <= 500 <= high
+    coarser = preflight(cfg=CONFIG, tier="full", history=[], storage_path=tmp_path,
+                        width=1200, height=600)
+    assert coarser["storage"]["range_bytes"] == full["storage"]["range_bytes"]
+
+
 def test_sizes_are_said_with_the_readers_decimal_mark(tmp_path):
     """German read "14.1 GiB" in Create and Real Earth: the size was English
     text the client could not write again (QA116S turn 2)."""
