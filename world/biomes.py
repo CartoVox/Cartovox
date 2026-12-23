@@ -820,10 +820,15 @@ def wetland_classes(grid, out, land, *, elev, climate, hydro, aridity,
     # twice the grade in a hyper-oceanic climate; a tropical peat swamp needs
     # the flattest plains there are.
     warm = t_hot >= SWAMP_WARMEST_MIN_C
-    grade = np.where(moisture >= BLANKET_BOG_MOISTURE_INDEX,
+    # A region map's ground holds its rain in patches finer than the world's
+    # cells (region_surface.peat_ground); the world's own ground does not say.
+    patches = getattr(hydro, "peat_ground", None)
+    kept, wet_grade, warmth = patches or (1.0, 1.0, 0.0)
+    surplus = moisture * kept
+    grade = np.where(surplus >= BLANKET_BOG_MOISTURE_INDEX,
                      BLANKET_BOG_MAX_SLOPE, BOG_MAX_SLOPE)
-    grade = cover * np.where(warm, PEAT_SWAMP_MAX_SLOPE, grade)
-    paludified = open_to_wet & (moisture >= BOG_MOISTURE_INDEX) & (slope < grade)
+    grade = cover * np.where(warm, PEAT_SWAMP_MAX_SLOPE, grade) * wet_grade
+    paludified = open_to_wet & (surplus >= BOG_MOISTURE_INDEX) & (slope < grade)
 
     kind = wetland_kind(out, t_hot=t_hot, moisture=moisture)
     result = np.asarray(out, dtype=np.int16).copy()
@@ -832,8 +837,9 @@ def wetland_classes(grid, out, land, *, elev, climate, hydro, aridity,
     # Rain alone makes a wetland only where it makes peat: bog in the cool
     # country, peat-swamp forest in the hot. A rain-fed surplus on open
     # tropical ground is a wet savanna, not a marsh.
-    rain_fed = paludified & (kind != idx["marsh"])
-    result = np.where(rain_fed, kind, result)
+    grown = kind if patches is None else wetland_kind(out, t_hot=t_hot + warmth, moisture=surplus)
+    rain_fed = paludified & (grown != idx["marsh"])
+    result = np.where(rain_fed, grown, result)
 
     # The tide: salt marsh on the coasts mangrove does not reach -- temperate
     # and cold ones, and tropical ones too dry for it, as behind the

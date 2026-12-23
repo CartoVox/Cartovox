@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 255
+GENERATOR_EPOCH = 256
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -704,6 +704,8 @@ GENERATOR_CHANGES = (
      "Imported height files without depths get a sea floor, and imported towns that share a cell are all founded."),
     (255, "CartoVox 1.3.1",
      "Imported maps keep every river and lake you drew, and their mountains stay whole."),
+    (256, "CartoVox 1.3.1",
+     "On region maps, bogs follow the ground, not squares, and regions of Real Earth keep only Earth's own lakes."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -748,6 +750,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     232,  # Real Earth river names by basin
     234,  # river mouths where the drawn line ends (summary only)
     251,  # compiled hydrology planes (canopy's last float bit only)
+    256,  # region maps' bogs, and Real Earth regions' lakes
 })
 
 
@@ -858,6 +861,8 @@ CHANGE_TEXT_ELSEWHERE: Dict[int, tuple] = {
           "Ice sheets rise smoothly without seams across them."),
     240: (lambda saved: bool(saved.get("real_earth")),
           "Lakes: mountain ranges lose cell-sized pits finer than their relief."),
+    256: (lambda saved: bool(saved.get("real_earth")),
+          "On region maps, bogs follow the ground, not squares."),
 }
 
 

@@ -16,6 +16,8 @@ own map holds the drawing's (world/region_drawing.py ``hold_tile``).
 * A lake the globe holds as whole cells takes its surveyed shore
   (:func:`lake_ground`): held as cells, Observed Earth's half-degree lakes
   covered a quarter of Sweden and Norway in squares.
+* The finest step's own ponds stand only where a lake was surveyed
+  (:func:`pond_ground`).
 * An island the globe holds as sea takes the climate of the nearest land,
   not the open sea's (:func:`shore_climate`): Bornholm, Oland and Lolland
   stood under ice in a Denmark whose coasts were 9 C.
@@ -37,6 +39,10 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import numpy as np
 
 ALGORITHM = "earth-region-ground-1"
+#: How a region's tiles hold it; a change builds Real Earth's regions again.
+#: earth-region-rules-2: the finest step's own ponds stand only on surveyed
+#: lakes (:func:`pond_ground`).
+RULES = "earth-region-rules-2"
 FILE_NAME = "earth-ground.npz"
 #: Land stands at least this far above the sea, and sea this far below.
 SHORE_M = 0.5
@@ -98,7 +104,7 @@ def task(world_dir: str, spec: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     if cells is None:
         return None
     packed = np.packbits(cells)
-    digest = hashlib.sha256(repr((held.get("algorithm"), held.get("coast"), held.get("heights"),
+    digest = hashlib.sha256(repr((RULES, held.get("algorithm"), held.get("coast"), held.get("heights"),
                                   cells.shape)).encode() + packed.tobytes()).hexdigest()[:32]
     path = os.path.join(os.path.dirname(spec_path(world_dir, spec["id"])), FILE_NAME)
     try:
@@ -255,6 +261,20 @@ def _trusted_here(earth: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray) ->
     rows, cols = cells.shape
     return cells[np.clip(np.floor((90.0 - lat) * rows / 180.0).astype(np.int64), 0, rows - 1),
                  np.floor((lon + 180.0) * cols / 360.0).astype(np.int64) % cols]
+
+
+def pond_ground(window, earth: Mapping[str, Any]) -> Optional[np.ndarray]:
+    """Where a procedural tile's own streams may leave a pond: on Earth's
+    surveyed lakes, and anywhere on ground that is not Earth's as measured.
+    The fine ground's hollows are invented, and the ponds in them drowned
+    3.8% of an Iceland whose lakes cover 0.6%. None (anywhere) off Real
+    Earth or without the survey."""
+    if not earth.get("earth"):
+        return None
+    lat = np.asarray(window.lat, float)
+    lon = (np.asarray(window.lon, float) + 180.0) % 360.0 - 180.0
+    lakes = measured_lakes(lat, lon, float(window.cell_km))
+    return None if lakes is None else lakes | ~_trusted_here(earth, lat, lon)
 
 
 def lake_ground(z: np.ndarray, land: np.ndarray, window, crop, earth: Optional[Mapping[str, Any]],

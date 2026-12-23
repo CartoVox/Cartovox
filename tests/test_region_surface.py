@@ -3,6 +3,7 @@ R3): classified at every simulated step, derived at the procedural ones."""
 
 import io
 import os
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -15,7 +16,7 @@ from world import region_generation as rg
 from world import region_maps as rm
 from world import region_surface as rsf
 from world import region_views as rv
-from world.biomes import BIOME_INDEX, BIOME_NAMES
+from world.biomes import BIOME_INDEX, BIOME_NAMES, wetland_classes
 
 EXTENT = {"kind": "centre", "lat": 2.0, "lon": 179.0, "width": 140, "height": 120}
 
@@ -232,3 +233,59 @@ def test_a_procedural_steps_class_edge_follows_the_climate_not_the_rows():
     part, _ = rsf._read_between(rows[20:60], cols[30:70], ratio, 7, classes, heights,
                                 fine_z[20:60, 30:70], 0, 0, climate=small)
     assert np.array_equal(part, read[20:60, 30:70])
+
+
+def _bog_case(cell_km=1.0, size=256):
+    """Flat cool ground under a rain surplus read smoothly between world
+    cells: the bog's own line runs straight down the middle."""
+    x = (np.arange(size) + 0.5) * cell_km
+    surplus = np.broadcast_to(1.5 + 2.4 * (0.5 - x / x.max()), (size, size)).copy()
+    window = SimpleNamespace(x_km=x, y_km=-x, shape=(size, size))
+    return window, surplus
+
+
+def _bogs(window, moisture, patches, slope=5e-4):
+    shape = window.shape
+    grid = SimpleNamespace(cell_area_km2=1.0, smooth_km=lambda v, _km: v,
+                           neighbors8=lambda v: np.stack([v] * 8))
+    zero = np.zeros(shape, dtype=bool)
+    hydro = SimpleNamespace(max_slope=np.full(shape, slope), lake=zero, salt_pan=zero,
+                            is_river=zero)
+    if patches is not None:
+        hydro.peat_ground = patches
+    climate = SimpleNamespace(temp_warmest=np.full(shape, 14.0))
+    out = np.full(shape, BIOME_INDEX["temperate_forest"], dtype=np.int16)
+    kinds, _why = wetland_classes(grid, out, np.ones(shape, bool), elev=np.full(shape, 50.0),
+                                  climate=climate, hydro=hydro, aridity=np.full(shape, 1.5),
+                                  moisture=moisture, sources=np.zeros(shape, np.int8))
+    return kinds == BIOME_INDEX["bog"]
+
+
+def test_a_region_maps_bog_breaks_up_along_the_worlds_line():
+    window, moisture = _bog_case()
+    peat = {"world_cell_km": 40.0, "seed": 7}
+    plain = _bogs(window, moisture, None)
+    assert (plain[:, 1:] != plain[:, :-1]).sum() == window.shape[0]
+    for seed in range(8):
+        patched = _bogs(window, moisture, rsf.peat_ground(window, {**peat, "seed": seed}))
+        # Cell to cell along the world's straight line the bog now comes and
+        # goes: its shore is many times the line's length.
+        assert (patched[:, 1:] != patched[:, :-1]).sum() > 3 * window.shape[0]
+        # Well inside the line it is still mostly bog, and well past it none.
+        assert patched[:, :40].mean() > 0.6 and patched[:, -40:].mean() < 0.1
+
+
+def test_peat_ground_is_the_planes_own_in_any_window_and_at_any_step():
+    peat = {"world_cell_km": 40.0, "seed": 7}
+    whole = SimpleNamespace(x_km=np.arange(-60, 60) + 0.5, y_km=60 - np.arange(120) - 0.5)
+    part = SimpleNamespace(x_km=whole.x_km[30:70], y_km=whole.y_km[50:90])
+    for a, b in zip(rsf.peat_ground(whole, peat), rsf.peat_ground(part, peat)):
+        assert np.array_equal(a[50:90, 30:70], b)
+
+
+def test_a_continents_finer_detail_keeps_its_bogs_and_its_stamp():
+    # A continent is not a region map: its finer detail's tasks carry no
+    # patches, and its stamp is the one its built levels already have.
+    from world import continent_detail as cd
+    assert rsf.CONTINENT_ALGORITHM == "region-surface-5" != rsf.ALGORITHM
+    assert not issubclass(cd.ContinentLayout, rg.RegionLayout)
