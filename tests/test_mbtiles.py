@@ -143,4 +143,9 @@ def test_an_export_draws_the_sheet_as_sharp_as_it_needs(tmp_path, monkeypatch):
     # A picture of ten million pixels at most, and no wider than was asked for.
     assert [scale(1440, 720), scale(2880, 1440), scale(8640, 4320)] == [3, 1, 1]
     assert [scale(360, 180), scale(360, 180, 700), scale(360, 180, 300)] == [4, 2, 1]
+    # A world saved without its size has its picture as it is, and no refusal.
+    (world / "world_config.json").write_text("{}")
+    upsample.sharp_source(str(world), "relief")
+    assert asked[-1] == 1
+    assert scale(360, 180) == 4
     assert mbtiles.build(str(world), str(tmp_path / "w.mbtiles"))["max_zoom"] == 2
