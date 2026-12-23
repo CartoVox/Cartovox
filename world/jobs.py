@@ -160,6 +160,17 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
             "waiting": int(name_review.get("waiting") or 0),
             "capitals": int(name_review.get("capitals") or 0),
         }
+    # A finished version update's report, so a reload still offers Review
+    # (web/generation-runner.js nameReview).
+    version_update = (job.get("outputs") or {}).get("version_update")
+    report = version_update.get("report") if isinstance(version_update, Mapping) else None
+    if isinstance(report, Mapping):
+        names = report.get("names") if isinstance(report.get("names"), Mapping) else {}
+        outputs["version_update"] = {"report": {
+            "names": {"waiting": int(names.get("waiting") or 0)},
+            "entries_waiting": int(report.get("entries_waiting") or 0),
+            "capitals_waiting": int(report.get("capitals_waiting") or 0),
+        }}
     if outputs:
         card["outputs"] = outputs
     if job.get("queued_behind"):

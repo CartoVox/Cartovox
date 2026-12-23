@@ -408,6 +408,18 @@ def test_an_updated_world_and_its_kept_copy_point_at_each_other():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_updated_overview_offers_review_when_a_renamed_capital_waits():
+    """A renamed capital can wait even when the names-and-notes delta is 0.
+    The overview still has to offer Review."""
+    html = _findings_for(json.dumps({"version_update": {"last": {
+        "from_label": "Delta V4", "to_label": "Delta V6", "kept_present": True,
+        "summary": "1 waiting for review", "kept": {"world_id": "world_kept"},
+        "report": {"names": {"waiting": 0}, "entries_waiting": 0,
+                   "capitals_waiting": 1}}}}))
+    assert 'data-ui-action="open-codex-view" data-view="names"' in html
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize('measured', [False, True])
 def test_rift_review_is_separate_from_measured_saved_promises(measured):
     result = _run("""
