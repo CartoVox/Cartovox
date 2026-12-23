@@ -27,6 +27,7 @@ from .ui_text import Figure, Text, language, say
 
 MAX_FRAMES = 96
 WIDTHS = (640, 960, 1280)
+#: A disc's frames are one of its faces, on its own map (world/disc_sheet.py).
 KINDS = ("deep-time", "realm-growth", "weather-year", "chronicle-borders", "contagion", "cataclysm")
 FORMATS = ("gif", "webp", "mp4", "webm")
 #: The longest event line a Chronicle frame prints beneath its year.
@@ -241,10 +242,29 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
                 raise ValueError("Enable realm growth in Chronicle and save its beginning and end years first.")
             options = {"start_year": start, "end_year": end, "branch": branch}
             inputs += ("historical_map.json", "world_lore.json")
+    disc = None if options.get("film") else _disc(source_dir)
+    if disc is not None:
+        from .disc_sheet import clean_face
+        options["face"] = clean_face(disc, body.get("face"))
     if before != fingerprint(source_dir, core_inputs):
         raise ValueError("The saved source changed while preparing the export. Retry from this view.")
     return AnimationSpec(str(source_dir), str(output_root), animation_id, kind, fmt, width,
                          fps, frames, options, inputs, fingerprint(source_dir, inputs))
+
+
+def _disc(source_dir):
+    """The world's disc record, or None on a globe or a flat world."""
+    from .disc_worlds import disc_of
+    return disc_of(str(source_dir))
+
+
+def _face_sheet(spec):
+    """The face of the disc these frames draw, or None for a world drawn
+    whole on its own flat map."""
+    if not spec.options.get("face"):
+        return None
+    from .disc_sheet import DiscSheet
+    return DiscSheet(spec.source_dir, _disc(spec.source_dir), spec.options["face"], spec.width)
 
 
 def _choice(body, name, default, allowed, message):
@@ -691,6 +711,14 @@ def source_frames(spec, check=lambda: None):
     if spec.kind == RING_NIGHT:
         yield from _ring_night_frames(spec, check)
         return
+    sheet = _face_sheet(spec)
+
+    def whole(picture):
+        """A picture of the whole hidden globe as the world's own: itself,
+        or on a disc the face it lies on."""
+        return picture if sheet is None else sheet.finish(sheet.lay(picture))
+
+    aspect = 2.0 if sheet is None else 1.0
     if spec.kind == "deep-time":
         from .geologic_history import HISTORY_FRAME_BANNER_HEIGHT
 
@@ -713,14 +741,24 @@ def source_frames(spec, check=lambda: None):
                 # drawing and use one caption in the interface's language.
                 if image.height * 2 - image.width == HISTORY_FRAME_BANNER_HEIGHT * 2:
                     with image.crop((0, HISTORY_FRAME_BANNER_HEIGHT, image.width, image.height)) as map_image:
-                        yield caption(map_image, spec.width, heading, subtitle, subtitle_lines=3)
+                        yield caption(whole(map_image), spec.width, heading, subtitle, aspect, subtitle_lines=3)
                 else:
-                    yield caption(image, spec.width, heading, subtitle, subtitle_lines=3)
+                    yield caption(whole(image), spec.width, heading, subtitle, aspect, subtitle_lines=3)
         return
     if spec.kind == "weather-year":
         from .weather_year import LAYERS, display_factor, load_year, paint_frame, step_date
         year = load_year(spec.source_dir)
         layer = spec.options["layer"]
+        if sheet is not None:
+            from .disc_sheet import date_words, weather_image
+            for index in range(spec.frames):
+                check()
+                # The date with the season the disc is in at its hub.
+                date = step_date(year, index, spec.frames)
+                yield caption(weather_image(sheet, layer, index, spec.frames, ice=spec.options["ice"]), spec.width,
+                              f"{LAYERS[layer]['label']} | {date_words(date, sheet.face)} | saved seasonal blend {index + 1}/{spec.frames}",
+                              aspect=1.0)
+            return
         for index in range(spec.frames):
             rgb = paint_frame(year, layer, index, spec.frames, ice=spec.options["ice"],
                               factor=display_factor(year.shape), display=True)
@@ -729,13 +767,15 @@ def source_frames(spec, check=lambda: None):
                           f"{LAYERS[layer]['label']} | day {date['day_of_year'] + 1:g} | saved seasonal blend {index + 1}/{spec.frames}")
         return
     if spec.kind == "chronicle-borders":
-        yield from _chronicle_frames(spec)
+        yield from _chronicle_frames(spec, sheet)
         return
     if spec.kind == "contagion":
         from .contagion import animation_frames
-        for picture, text in animation_frames(spec.source_dir, spec.options, spec.frames, spec.width):
+        # A disc is a small part of its globe's picture: drawn twice as wide.
+        for picture, text in animation_frames(spec.source_dir, spec.options, spec.frames,
+                                              spec.width * (1 if sheet is None else 2)):
             check()
-            yield caption(picture, spec.width, text)
+            yield caption(whole(picture), spec.width, text, aspect=aspect)
         return
     if spec.kind == "cataclysm" and spec.options.get("film"):
         from .eruption_film import film
@@ -747,13 +787,14 @@ def source_frames(spec, check=lambda: None):
         from .cataclysm import caption as event_caption, frame_image, relief_base, simulate
         event = spec.options["event"]
         result = simulate(spec.source_dir, event)
-        base = relief_base(spec.source_dir, spec.width).convert("RGBA")
+        across = spec.width * (1 if sheet is None else 2)
+        base = relief_base(spec.source_dir, across).convert("RGBA")
         for index in spec.options["indices"]:
             check()
             frame = base.copy()
-            frame.alpha_composite(frame_image(spec.source_dir, event, index, width=spec.width)
+            frame.alpha_composite(frame_image(spec.source_dir, event, index, width=across)
                                   .resize(base.size))
-            yield caption(frame, spec.width, event_caption(result, index))
+            yield caption(whole(frame), spec.width, event_caption(result, index), aspect=aspect)
         return
     from .settlement import fit_reach
     from .history_eras import realm_colour
@@ -773,6 +814,10 @@ def source_frames(spec, check=lambda: None):
     base = np.empty((*realm.shape, 3), dtype=np.uint8)
     base[:] = (24, 32, 44)
     base[land] = (55 + shade[land, None] * np.array([70, 65, 55])).astype(np.uint8)
+    if sheet is not None:
+        # The disc's own ground, each pixel held as its place on the globe is.
+        base = sheet.quiet_ground()
+        held, realm, reach = sheet.at(held) & sheet.land, sheet.at(realm), sheet.at(reach)
     from .nations import author_colours
     author = author_colours(str(spec.source_dir))
     palette = {int(value): ImageColor.getrgb(realm_colour(int(value), author))
@@ -788,11 +833,11 @@ def source_frames(spec, check=lambda: None):
         for value, colour in palette.items():
             rgb[visible & (realm == value)] = colour
         when = start + share * (end - start)
-        yield caption(Image.fromarray(rgb), spec.width,
-                      f"Realm growth | year {when:g} | inferred from saved reach {index + 1}/{spec.frames}")
+        yield caption(Image.fromarray(rgb) if sheet is None else sheet.finish(rgb), spec.width,
+                      f"Realm growth | year {when:g} | inferred from saved reach {index + 1}/{spec.frames}", aspect=aspect)
 
 
-def _chronicle_frames(spec):
+def _chronicle_frames(spec, sheet=None):
     """Each year's borders as the Chronicle holds them on the branch: the
     accepted Living History owners and the dated territory changes."""
     from .campaign import world_realms
@@ -808,6 +853,11 @@ def _chronicle_frames(spec):
     base = np.empty((height, width, 3), dtype=np.uint8)
     base[:] = (24, 32, 44)
     base[land] = (55 + shade[land, None] * np.array([70, 65, 55])).astype(np.uint8)
+    if sheet is not None:
+        base = sheet.quiet_ground()
+        ground = sheet.land
+    else:
+        ground = land
     author = author_colours(str(spec.source_dir))
     # A realm is the colour the map gives it, found by its name.
     by_name = {row["name"]: row["colour"] for row in world_realms(str(spec.source_dir))}
@@ -821,24 +871,37 @@ def _chronicle_frames(spec):
         if state.metadata.get("status") == "unavailable":
             raise ValueError(state.metadata.get("note") or "The Chronicle's dated state is unavailable.")
         owners, known = state.realm_grid(height, width)
+        if sheet is not None:
+            owners, known = sheet.at(owners), sheet.at(known)
         rgb = base.copy()
         for value in np.unique(owners[known & (owners >= 0)]):
             name = state.realm_names.get(int(value))
             colour = by_name.get(name) or realm_colour(int(value), author)
-            rgb[known & (owners == value) & land] = ImageColor.getrgb(colour)
+            rgb[known & (owners == value) & ground] = ImageColor.getrgb(colour)
         happened = [title for when, title in events
                     if (previous is None and when <= year) or (previous is not None and previous < when <= year)]
         subtitle = " · ".join(happened[-4:])
         if len(happened) > 4:
             subtitle = f"+{len(happened) - 4} · " + subtitle
-        picture = Image.fromarray(rgb)
+        picture = Image.fromarray(rgb) if sheet is None else sheet.finish(rgb)
         draw = ImageDraw.Draw(picture)
+        # Places and routes in pixels: on a disc about as large as on a
+        # globe's map, which is drawn smaller and enlarged.
+        dot = 2 if sheet is None else max(2, round(spec.width / 240))
 
         def point(lon, lat):
+            if sheet is not None:
+                return sheet.point(lon, lat)
             return ((float(lon) + 180) * width / 360, (90 - float(lat)) * height / 180)
 
         def line(segment, colour, stroke=1):
             for a, b in zip(segment, segment[1:]):
+                if sheet is not None:
+                    # Nothing is drawn past the rim or from the other face.
+                    ends = point(*a[:2]), point(*b[:2])
+                    if None not in ends:
+                        draw.line((*ends[0], *ends[1]), fill=colour, width=stroke * max(1, dot // 2))
+                    continue
                 x, y = point(*a[:2])
                 nx, ny = point(*b[:2])
                 if abs(x - nx) > width / 2:
@@ -856,23 +919,30 @@ def _chronicle_frames(spec):
                     line(segment, "#e8c991")
         for place in state.places.values():
             if place.get("kind") == "settlement" and place.get("presence") == "present":
-                x, y = point(place["lon"], place["lat"])
-                draw.ellipse((x-2, y-2, x+2, y+2), fill="#f7edcf", outline="#1a2330")
+                at = point(place["lon"], place["lat"])
+                if at is None:
+                    continue
+                x, y = at
+                draw.ellipse((x-dot, y-dot, x+dot, y+dot), fill="#f7edcf", outline="#1a2330")
         for when, geometry in spec.options.get("marks", ()):
             if when > year or (previous is not None and when <= previous):
                 continue
             coords = geometry["coordinates"]
             kind = geometry["type"]
             if kind == "point" and len(coords) == 2:
-                x, y = point(*coords)
-                draw.polygon([(x, y-4), (x+4, y), (x, y+4), (x-4, y)], fill="#f49370")
+                at = point(*coords)
+                if at is None:
+                    continue
+                x, y = at
+                arm = 2 * dot
+                draw.polygon([(x, y-arm), (x+arm, y), (x, y+arm), (x-arm, y)], fill="#f49370")
             elif kind in ("line", "area") and len(coords) >= 2:
                 line(coords + coords[:1] if kind == "area" else coords, "#f49370", 2)
         previous = year
         basis = "saved simulation" if state.snapshot else "recorded changes only"
         yield caption(picture, spec.width,
                       f"Chronicle | {year:g} | {basis} | {index + 1}/{len(years)}",
-                      subtitle[:MAX_SUBTITLE * 2])
+                      subtitle[:MAX_SUBTITLE * 2], aspect=2.0 if sheet is None else 1.0)
 
 
 def encode_mp4(path, frames, fps, check, codecs=("avc1", "mp4v")):

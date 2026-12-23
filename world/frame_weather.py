@@ -117,6 +117,9 @@ class FrameMap:
             self.target = continent_target(self.world_dir, self.number)
             self.key = ("continent", self.world_dir, self.number, self.target.rev)
         self.frame = self.target.display
+        # The ground bands read so far: one map drawn step after step (an
+        # exported year, world/disc_sheet.py) reads its ground once.
+        self._bands: Dict[Tuple[int, int], Dict[str, np.ndarray]] = {}
 
     def disc(self) -> Optional[Dict[str, Any]]:
         """The disc this map draws, when it is a disc world's own region
@@ -151,9 +154,14 @@ class FrameMap:
         f = self.frame
         scale = h / float(f.h)
         band = np.arange(h)[rows]
+        held = self._bands.get((int(band[0]), len(band)))
+        if held is not None:
+            return held
         cell_rows = (band + 0.5) / scale - 0.5
         cell_cols = (np.arange(w) + 0.5) / scale - 0.5
-        return self.target.ground(cell_rows, cell_cols, scale)
+        ground = self.target.ground(cell_rows, cell_cols, scale)
+        self._bands[(int(band[0]), len(band))] = ground
+        return ground
 
     def km_per_px(self) -> float:
         h, _w = self.shape()
