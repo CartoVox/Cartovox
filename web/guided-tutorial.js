@@ -1195,6 +1195,7 @@
 
       /* Closing keeps the place: Help and the palette resume it. */
       function close() {
+        const held = node('guided-tutorial')?.contains?.(doc.activeElement);
         restoreCard();
         open = false;
         stopTimer();
@@ -1202,6 +1203,7 @@
         stopHearingTable();
         outline(null);
         render();
+        if (held) doc.querySelector?.('#app [data-open-manual]')?.focus?.({ preventScroll: true });
       }
 
       function skip() {
