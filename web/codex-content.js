@@ -1197,6 +1197,9 @@ function releasedEntriesSection(world, actionTargets) {
         : row.section === 'board' ? uiText('The campaign board card {owner} links to it; the link stays on the card, marked as not found, and opens nothing.', {owner})
         : row.section === 'quest' ? uiText('The quest {owner} listed it; the place was removed from the quest.', {owner})
         : row.section === 'link' ? uiText('{owner} links to it; the link is left as you wrote it, with nothing to open.', {owner: row.owner || uiText('Your writing')})
+        : row.section === 'history_pin' ? uiText('A history pin held it; the pin was removed.')
+        : row.section === 'chronicle' ? uiText('The Chronicle event “{owner}” changed it on the map; that map change was removed from the event.', {owner})
+        : row.section === 'atlas_plates' ? uiText('An atlas plate had been edited for it; that edit was removed.')
         : row.section === 'atlas_labels' ? uiText('Its name had been moved or restyled on an atlas plate; that edit was removed.')
         : uiText('The scene {owner} was linked to it; the link now names the world only.', {owner});
       return `<article class="name-record released-name">
