@@ -217,19 +217,24 @@ def swing_channels(grid, heads, land, adjacent, seed: int, down, fixed=None,
     other = np.where(take_second, first, second)
     turned = np.where(height[turned] < height, turned, other)
     # Where the even slope through the cell puts each neighbour: its height
-    # less the gradient times the step, east and north, on the ground.
-    xyz = np.asarray(grid.xyz, dtype=float).reshape(-1, 3)
-    lat = np.asarray(grid.lat2d, dtype=float).ravel()
-    lon = np.asarray(grid.lon2d, dtype=float).ravel()
-    east = np.column_stack((-np.sin(lon), np.cos(lon), np.zeros_like(lon)))
-    north = np.column_stack((-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon),
-                             np.cos(lat)))
-    step = (xyz[turned] - xyz) * float(grid.radius_km)
-    even = (height + de.ravel() * np.sum(step * east, axis=1)
-            + dn.ravel() * np.sum(step * north, axis=1))
-    fall = height - height[np.maximum(down, 0)]
-    swing = (land & (down >= 0) & (turned != down) & (height[turned] < height)
-             & (height[turned] - even <= (SWING_RISE + extra_rise) * fall))
+    # less the gradient times the step, east and north, on the ground. Read
+    # only where a channel could turn: land with a lower neighbour that way.
+    swing = land & (down >= 0) & (turned != down) & (height[turned] < height)
+    asked = np.flatnonzero(swing)
+    if asked.size:
+        to = turned[asked]
+        xyz = np.asarray(grid.xyz, dtype=float).reshape(-1, 3)
+        lat = np.broadcast_to(grid.lat2d, heads.shape).ravel()[asked].astype(float)
+        lon = np.broadcast_to(grid.lon2d, heads.shape).ravel()[asked].astype(float)
+        east = np.column_stack((-np.sin(lon), np.cos(lon), np.zeros_like(lon)))
+        north = np.column_stack((-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon),
+                                 np.cos(lat)))
+        step = (xyz[to] - xyz[asked]) * float(grid.radius_km)
+        even = (height[asked] + de.ravel()[asked] * np.sum(step * east, axis=1)
+                + dn.ravel()[asked] * np.sum(step * north, axis=1))
+        fall = height[asked] - height[down[asked]]
+        rise = SWING_RISE + (extra_rise[asked] if lowland_wander else extra_rise)
+        swing[asked] = height[to] - even <= rise * fall
     if flat_distance is not None:
         steps = np.asarray(flat_distance, dtype=np.int64).ravel()
         cells = np.flatnonzero(land & (down >= 0) & (steps > 0))
@@ -362,6 +367,14 @@ def _grid_flat_grain(grid, cell_km: float, seed: int) -> np.ndarray:
         grain.flags.writeable = False
         kept[key] = grain
     return kept[key]
+
+
+def keep_fields(grid, seed: int) -> None:
+    """Draw now the fields a lake settle on ``grid`` will ask for."""
+    for stream in (0, 1):
+        wander_field(grid, seed, stream)
+    _grid_flat_grain(grid, float(getattr(grid, "dlat_km",
+                                         math.pi * float(grid.radius_km) / float(grid.h))), seed)
 
 
 def cell_dither(rows, cols, seed: int) -> np.ndarray:

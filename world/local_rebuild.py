@@ -1387,7 +1387,24 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             old_land=None if np.array_equal(early_land, land) else land, ahead=saved_air,
             room=int(np.size(land)) * ROUTING_BYTES_PER_CELL)
         early_elev = None
-    first_airs = []
+    first_airs, ahead_sources = [], []
+
+    def saved_sources_ahead():
+        # The build waits here for the edit's air. The saved world's runoff
+        # sources and the wander its channels take, which read nothing of the
+        # edit, are drawn meanwhile for the last solve (world/local_sources.py).
+        from .channel_wander import keep_fields
+        from .local_sources import SavedSources
+        air = saved.clim
+        water = Hydrology(
+            grid, cfg, old_elev, saved.land, air.precip_annual, air.temp_annual, climate=air,
+            glaciation=saved.glacial, tectonics=saved.tec, sealed=sealed)
+        if SavedSources.refuses(water):
+            return
+        if prior is not None:
+            water.local_descent = (old_elev, prior[0])
+        ahead_sources.append(SavedSources(water))
+        keep_fields(grid, int(getattr(cfg, "seed", 0)))
 
     def first_air():
         # The saved climate and the first one the outlets and the mouths are
@@ -1399,6 +1416,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             first = getattr(hyd_saved, "first_climate", None)
             air = saved.clim
             if early_air is not None:
+                if not early_air.done():
+                    saved_sources_ahead()
                 try:
                     air = early_air.result()[0]
                 except ValueError as exc:
@@ -1952,6 +1971,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     def final_water(height):
         water = hydrology(height, land, clim, built_deltas)
         water.source_memo = final_sources
+        water.saved_sources = ahead_sources[0] if ahead_sources else None
         if saved_drainage is not None:
             water.local_drainage_routing = saved_drainage
         return water
@@ -2022,7 +2042,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         del hyd.local_descent
     # Reuse belongs to the outlet passes, not the published hydrology or
     # its checkpoint. Release it before the remaining ground stages peak.
-    del hyd.source_memo, final_sources
+    del hyd.source_memo, final_sources, hyd.saved_sources
+    ahead_sources.clear()
     del hyd.local_soil_readings, hyd.local_lake_readings
     del hyd.local_annual_routing, hyd.local_seasonal_routing, hyd.local_drainage_routing
     soil_readings.clear()
