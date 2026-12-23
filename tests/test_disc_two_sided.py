@@ -296,48 +296,94 @@ def test_a_large_map_of_the_back_is_saved_under_the_face():
                                          {"view": "relief", "long_px": 4096})
 
 
-def test_a_journey_over_the_edge_measures_the_sea_round_and_over_the_rim():
-    from world.region_travel import edge_sea_km
-    disc = dw.clean_disc({"size": "2000km", "faces": "two"})
-    a = {"lat": 90.0 - 0.5 * disc["rim_deg"], "lon": 0.0}
-    b = {"lat": -(90.0 - 0.5 * disc["rim_deg"]), "lon": 90.0}
-    sea = edge_sea_km(disc, a, b)
-    # The Edge is the band between the rims: its globe's arc there.
-    assert sea["edge_km"] == pytest.approx(math.radians(40.0) * disc["globe_radius_km"], abs=0.1)
-    assert sea["round_km"] == pytest.approx(disc["rim_km"] * math.pi / 2.0, abs=0.1)
-    assert 0.0 < sea["out_km"] < disc["rim_km"] and sea["in_km"] == pytest.approx(sea["out_km"])
+def _face(disc, land, back=False, n=201):
+    """One face's working ground for a ship: the disc's plane in ``n`` cells
+    across, dry where ``land(x_km, y_km)`` says."""
+    import cv2
+    from types import SimpleNamespace
+    side, rim = -1.0 if back else 1.0, disc["rim_km"]
+    cell = 2.0 * rim / n
+    at = (np.arange(n) + 0.5) * cell - rim
+    x, y = np.meshgrid(at, -at)
+
+    def latlon(r, c):
+        share = math.hypot(x[r, c], y[r, c]) / rim
+        return side * (90.0 - share * disc["rim_deg"]), math.degrees(math.atan2(y[r, c], x[r, c]))
+
+    def cell_of(lat, lon):
+        far = (90.0 - abs(lat)) / disc["rim_deg"] * rim
+        c = math.floor((far * math.cos(math.radians(lon)) + rim) / cell)
+        r = math.floor((rim - far * math.sin(math.radians(lon))) / cell)
+        return min(n - 1, max(0, r)), min(n - 1, max(0, c))
+
+    sea = ~land(x, y)
+    g = SimpleNamespace(h=n, w=n, cell_km=cell, sea=sea, elevation=np.zeros((n, n)), latlon=latlon,
+                        cell_of=cell_of, fraction=lambda r, c: [c / n, r / n])
+    return {"g": g, "back_face": back, "record": {"places": []},
+            "sea_parts": cv2.connectedComponents(sea.astype(np.uint8), connectivity=8)[1]}
 
 
-def test_a_journey_over_the_edge_has_a_way_from_door_to_door_at_each_leg_s_pace():
-    """A journey that sets out from a port on the front has no way on the
-    front's ground: its weather was refused, and its campaign kept nothing."""
-    from world.region_travel import _whole_way, edge_way
+def _port(side, lat, lon):
+    return {"id": f"p{lat}{lon}", "lat": lat, "lon": lon, "port": True, "work_cell": side["g"].cell_of(lat, lon)}
+
+
+def test_a_journey_over_the_edge_sails_round_the_land_to_the_rim_and_over_it():
+    from world.region_travel import _harbour, _whole_way, edge_km, sail_over
     from world.weather_route import RouteWalk, _clean_route, _clean_stages
-    disc = dw.clean_disc({"size": "2000km", "faces": "two"})
-    rim = 90.0 - disc["rim_deg"]
-    a, b = {"lat": 80.0, "lon": 170.0}, {"lat": -80.0, "lon": -150.0}
-    sea = edge_way(disc, a, b)
-    assert sea[0] == [170.0, 80.0] and sea[-1] == [-150.0, -80.0]
-    # Out to the rim, round it the short way (over 180), over the Edge, in.
-    assert sea[1] == [170.0, rim] and sea[-3] == [-150.0, rim] and sea[-2] == [-150.0, -rim]
-    assert all(abs((q[0] - p[0] + 180.0) % 360.0 - 180.0) <= 10.0 for p, q in zip(sea, sea[1:]))
-    assert edge_way(disc, b, a)[1] == [-150.0, -rim]
-    walk = {"kind": "land", "travel_days": 3.0, "route": {"coordinates": [sea[-1], [-149.0, -81.0]]}}
+    disc = {**dw.clean_disc({"size": "2000km", "faces": "two"})}
+    rim, back_rim = 90.0 - disc["rim_deg"], disc["rim_deg"] - 90.0
+    # The Edge is the band between the rims: its globe's arc there.
+    assert edge_km(disc) == pytest.approx(math.radians(40.0) * disc["globe_radius_km"])
+    # On open water it is straight out and straight in, on the harbours' own line.
+    open_sea = lambda x, y: np.zeros(x.shape, bool)  # noqa: E731
+    front, back = _face(disc, open_sea), _face(disc, open_sea, back=True)
+    a, b = _port(front, 55.0, 0.0), _port(back, -55.0, 0.0)
+    way = sail_over(disc, (front, back), (a, b))
+    assert way["lon"] == 0.0 and way["out_km"] == pytest.approx(500.0, abs=15) == way["in_km"]
+    # A wall of land east of the front's harbour: the ship goes round it, on
+    # the map as in the count, and the crossing moves to suit.
+    wall = _face(disc, lambda x, y: (x > 550) & (x < 650) & (abs(y) < 500))
+    way = sail_over(disc, (wall, back), (a, b))
+    assert way["out_km"] > 550 and way["lon"] != 0.0
+    points = way["coordinates"]
+    cross = next(k for k, p in enumerate(points) if p[1] < 0)
+    assert points[cross - 1] == [way["lon"], rim] and points[cross] == [way["lon"], back_rim]
+    assert points[0] == [0.0, 55.0] and points[-1] == [0.0, -55.0]
+    for p, q in zip(points[1:cross], points[2:cross - 1]):
+        (r0, c0), (r1, c1) = wall["g"].cell_of(p[1], p[0]), wall["g"].cell_of(q[1], q[0])
+        assert all(wall["g"].sea[round(r0 + (r1 - r0) * t), round(c0 + (c1 - c0) * t)]
+                   for t in np.linspace(0.0, 1.0, 40))
+    # From the back it is the same way about.
+    home = sail_over(disc, (back, wall), (b, a))
+    assert home["lon"] == way["lon"] and home["coordinates"][0] == [0.0, -55.0]
+    assert home["in_km"] == way["out_km"]
+    # A port on a sea shut in by land is no harbour for the Edge.
+    shut = _face(disc, lambda x, y: (np.hypot(x, y) > 200) & (np.hypot(x, y) < 300))
+    inner, outer = _port(shut, 85.0, 0.0), _port(shut, 50.0, 90.0)
+    shut["record"]["places"] = [inner, outer]
+    assert _harbour(shut, inner, disc) is outer and _harbour(shut, outer, disc) is outer
+    # One a little way up an inlet narrower than the ground's cells still is.
+    creek = _port(shut, 90.0 - 285.0 / disc["rim_km"] * disc["rim_deg"], 0.0)
+    assert _harbour(shut, creek, disc) is creek
+
+    # Door to door, each leg at its own pace: a journey from a port on the
+    # front has no way on the front's ground, and its weather was refused.
+    sea = way["coordinates"]
+    walk = {"kind": "land", "travel_days": 3.0, "route": {"coordinates": [sea[-1], [1.0, -56.0]]}}
     sail = {"kind": "sea", "travel_days": 9.0, "route": None}
     from_port = _whole_way([sail], sea)
     assert from_port["coordinates"] == sea and from_port["stages"] == [
         {"last": len(sea) - 1, "share": 1.0, "sea": True}]
-    way = _whole_way([sail, walk], sea)
-    route = _clean_route(way["coordinates"])
-    stages = _clean_stages(way["stages"], len(route))
+    whole = _whole_way([sail, walk], sea)
+    route = _clean_route(whole["coordinates"])
+    stages = _clean_stages(whole["stages"], len(route))
     walked = RouteWalk(route, disc["globe_radius_km"], stages)
     # Three days in four are at sea, though the walk is a sliver of the way.
     assert walked.at_sea(0.74) and not walked.at_sea(0.76)
-    assert walked.position(0.75)[:2] == pytest.approx((-80.0, -150.0), abs=0.05)
-    assert walked.position(1.0)[:2] == pytest.approx((-81.0, -149.0), abs=0.01)
-    even = RouteWalk(route, disc["globe_radius_km"])
-    assert even.at_sea(0.5) is None and even.position(0.75)[0] > -80.0
-    for bad in ([{"last": 1, "share": 1.0, "sea": True}], [{"last": 99, "share": 1.0, "sea": True}],
+    assert walked.position(0.75)[:2] == pytest.approx((-55.0, 0.0), abs=0.05)
+    assert walked.position(1.0)[:2] == pytest.approx((-56.0, 1.0), abs=0.01)
+    assert RouteWalk(route, disc["globe_radius_km"]).at_sea(0.5) is None
+    for bad in ([{"last": 1, "share": 1.0, "sea": True}], [{"last": 99999, "share": 1.0, "sea": True}],
                 [{"last": len(sea), "share": 0.2, "sea": True}], "stages"):
         with pytest.raises(ValueError):
             _clean_stages(bad, len(route))

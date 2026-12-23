@@ -577,7 +577,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             elif item:
                 body.append(list_paragraph(item, open_lists, notes)); first = False
             elif line.startswith(">"):
-                body.append(paragraph(line.lstrip("> "), "", '<w:ind w:left="720" w:right="720"/>', notes))
+                body.append(paragraph(line.lstrip("> "), "Quote", "", notes))
             elif line.strip():
                 if not first and indent and not (layout and layout[1]) and style_name in ("", "plain"): extra += '<w:ind w:firstLine="480"/>'
                 if spaced: extra += '<w:spacing w:after="240"/>'
@@ -690,6 +690,8 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         f'<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:keepNext/><w:spacing w:before="480" w:after="360"/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="40"/></w:rPr></w:style>'
         f'<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:keepNext/><w:spacing w:before="360" w:after="200"/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="32"/></w:rPr></w:style>'
         f'<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:pPr><w:keepNext/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:i/><w:sz w:val="28"/></w:rPr></w:style>'
+        + '<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/>'
+        '<w:pPr><w:ind w:left="720" w:right="720"/></w:pPr></w:style>'
         + ('<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/>'
            '<w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>'
            f'<w:rPr><w:sz w:val="{max(12, font_size - 6)}"/></w:rPr></w:style>'

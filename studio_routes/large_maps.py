@@ -72,8 +72,11 @@ def _answer(read: Callable[[], RouteResponse]) -> RouteResponse:
 def get_large_map_plan(_world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     """What a large map export will make and what it will take."""
+    from world.glyph_fallback import with_script_font_notice
     from world.large_maps import plan
-    return _answer(lambda: JsonResponse(plan(world_dir, request_from_query(query))))
+    from world.ui_text import sidecars
+    return _answer(lambda: JsonResponse(sidecars(with_script_font_notice(
+        plan(world_dir, request_from_query(query)), world_dir))))
 
 
 def _download(world_dir: str, export_id: str) -> RouteResponse:

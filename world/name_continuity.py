@@ -1134,6 +1134,26 @@ def read_released(world_dir: str) -> Dict[str, List[Dict[str, Any]]]:
     return out
 
 
+def _author_named(row: Mapping[str, Any]) -> bool:
+    rename = row.get("rename")
+    choice = row.get("choice")
+    selected = choice.get("selected") if isinstance(choice, Mapping) else None
+    return (isinstance(rename, str) and bool(rename)) or (isinstance(selected, str) and bool(selected))
+
+
+def review_waiting(world_dir: str) -> Dict[str, int]:
+    """How many names and notes wait in the review, and how many of those
+    are renamed capitals the finer grid left unpaired."""
+    held = read_released(world_dir)
+    names, entries = held["released_names"], held["released_entries"]
+    capitals = 0
+    for row in names:
+        ident = str(row.get("feature_id") or "")
+        if row.get("bucket") == "cities" and ident.startswith("C") and _author_named(row):
+            capitals += 1
+    return {"waiting": len(names) + len(entries), "capitals": capitals}
+
+
 def write_released(world_dir: str, report: Mapping[str, Any], named: Mapping[str, Any]) -> Optional[str]:
     """Write the released-names review after the commit point.
 

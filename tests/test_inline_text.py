@@ -114,6 +114,70 @@ def test_transfers_keep_words_scripts_and_emoji():
     assert numbered_name(4, "....md") == "004-page.md"
 
 
+def _quote_docx(paragraphs, styles):
+    """A Word file whose paragraphs name the given styles."""
+    body = "".join(
+        f'<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>'
+        f'<w:r><w:t>{text}</w:t></w:r></w:p>'
+        for style, text in paragraphs)
+    document = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:document xmlns:w="{W[1:-1]}"><w:body>{body}</w:body></w:document>')
+    style_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:styles xmlns:w="{W[1:-1]}">'
+        + "".join(styles) + "</w:styles>")
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("[Content_Types].xml",
+                         '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                         '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+                         "</Types>")
+        archive.writestr("_rels/.rels",
+                         '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+                         "</Relationships>")
+        archive.writestr("word/document.xml", document)
+        archive.writestr("word/styles.xml", style_xml)
+        archive.writestr("word/_rels/document.xml.rels",
+                         '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+                         "</Relationships>")
+    return output.getvalue()
+
+
+def test_a_word_quote_style_comes_back_as_a_markdown_quote():
+    """Word's Quote and Intense Quote, including a style based on Quote and
+    a shown name in another language, arrive as Markdown quotes. Exporting
+    the chapter to Word and importing it again keeps the quote."""
+    raw = export._book_docx(MANIFEST, [_page("He said:\n\n> Stay here.\n\nThen left.\n")])
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        document = archive.read("word/document.xml").decode()
+        styles = archive.read("word/styles.xml").decode()
+    assert 'w:styleId="Quote"' in styles
+    assert 'w:val="Quote"' in document
+    back = _docx_to_markdown(raw)
+    assert "> Stay here." in back
+    german = _quote_docx(
+        [("Quote", "Bleib hier."), ("IntenseQuote", "Geh."),
+         ("MeinZitat", "Warte."), ("Normal", "Dann ging er.")],
+        ['<w:style w:type="paragraph" w:styleId="Normal"><w:name w:val="Normal"/></w:style>',
+         '<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Zitat"/>'
+         '<w:basedOn w:val="Normal"/></w:style>',
+         '<w:style w:type="paragraph" w:styleId="IntenseQuote"><w:name w:val="Intensives Zitat"/>'
+         '<w:basedOn w:val="Normal"/></w:style>',
+         '<w:style w:type="paragraph" w:styleId="MeinZitat"><w:name w:val="Mein Zitat"/>'
+         '<w:basedOn w:val="Quote"/></w:style>'])
+    imported = _docx_to_markdown(german)
+    assert "> Bleib hier." in imported
+    assert "> Geh." in imported
+    assert "> Warte." in imported
+    assert "Dann ging er." in imported
+    assert "> Dann ging er." not in imported
+
+
 @pytest.mark.parametrize("typed", ["* * *", "***", "#", "~"])
 def test_an_ornament_from_word_stays_a_scene_break(typed):
     assert inline_text.escape(typed) == typed

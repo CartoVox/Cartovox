@@ -1752,6 +1752,7 @@
           : await request(`/api/worlds/${worldId}/export/vector-map/plan?format=${choices.format}&${vectorQuery(choices)}`);
         const plan = await response.json();
         if (!response.ok) throw new Error(plan.error || t('The PDF plan could not be read'));
+        Helpers.tellUndrawableScripts?.(plan, doc);
         return plan;
       }
       function predictVectorPreflight(choices, problem) {
@@ -2085,6 +2086,7 @@
           || customSizeProblem(choices) || starPosterColourProblem(choices)) return false;
         if (!choices.starPoster) rememberVectorChoices(choices);
         const query = choices.starPoster ? starPosterQuery(choices) : vectorQuery(choices);
+        Helpers.warnUndrawableScripts?.(worldId, {}, request, doc);
         if (choices.format === 'pdf') {
           // The setup stays open while the PDF is drawn, to say what the
           // saved file measured: the print shop's checks, read from it.
@@ -2324,6 +2326,7 @@
         const choices = renderPolyhedralSetup();
         if (!worldId || !choices.source) return false;
         rememberPolyhedralChoices();
+        Helpers.warnUndrawableScripts?.(worldId, {}, request, doc);
         exportWork('the polyhedral map', () => openExternal(
           `/api/worlds/${worldId}/export/polyhedral?${polyhedralQuery(choices)}`, '_blank'));
         closePolyhedralSetup();
@@ -2458,6 +2461,7 @@
         const worldId = node('globe-gores-modal')?.dataset?.worldId || state.activeWorldId;
         const choices = goreChoices();
         if (!worldId || !choices.source) return false;
+        Helpers.warnUndrawableScripts?.(worldId, {}, request, doc);
         exportWork('the paper globe gores', () => openExternal(
           `/api/worlds/${worldId}/export/globe-gores?${goreQuery(choices)}`, '_blank'));
         closeGoreSetup();
@@ -3624,6 +3628,7 @@
         const query = new URLSearchParams({format, players: node('world-bible-players').checked ? '1' : '0',
           language: doc.documentElement.lang || 'en'});
         node('world-bible-dialog').close();
+        await Helpers.warnUndrawableScripts?.(worldId, {}, request, doc);
         try {
           await exportWork('the World Bible', async () => {
             const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/export/world-bible?${query}`);
@@ -3942,6 +3947,7 @@
           if (!initialized || version !== pdfPlanVersion) return null;
           if (!response.ok) throw new Error(plan.error || t('The PDF plan could not be read'));
           renderPdfPlan(plan);
+          Helpers.tellUndrawableScripts?.(plan, doc);
           modal.dataset.interactionState = plan.ready ? 'ready' : 'unavailable';
           setPdfStatus('');
           return plan;

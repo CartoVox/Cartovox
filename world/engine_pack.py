@@ -686,6 +686,45 @@ def _reach_rivers(path: str, frame, discharge_floor: float = MIN_REACH_DISCHARGE
     return out
 
 
+def _name_continent_rivers(rivers: List[Dict[str, Any]],
+                           features: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """Give each continent reach the name the map letters on that water.
+
+    The World pack reads ``names.rivers`` (``R1`` …). A continent map names
+    its own rivers and tributaries in the catalogue (world/continent_gazetteer.py),
+    along each feature's path. A reach takes the name of the named water
+    whose path shares the most of its cells."""
+    named = []
+    for feature in features or ():
+        if feature.get("kind") not in ("river", "tributary"):
+            continue
+        label = feature.get("name")
+        name = label.get("name") if isinstance(label, Mapping) else label
+        path = feature.get("path") or []
+        if not name or len(path) < 2:
+            continue
+        cells = {(int(round(float(point[0]))), int(round(float(point[1]))))
+                 for point in path if isinstance(point, (list, tuple)) and len(point) >= 2}
+        if cells:
+            named.append((cells, str(name)))
+    if not named:
+        return rivers
+    nearby: Dict[tuple, List[str]] = {}
+    for cells, name in named:
+        for row, col in cells:
+            for d_row in (-1, 0, 1):
+                for d_col in (-1, 0, 1):
+                    nearby.setdefault((row + d_row, col + d_col), []).append(name)
+    for river in rivers:
+        votes: Dict[str, int] = {}
+        for col, row in zip(river.get("cols") or [], river.get("rows") or []):
+            for name in nearby.get((int(round(float(row))), int(round(float(col)))), ()):
+                votes[name] = votes.get(name, 0) + 1
+        if votes:
+            river["name"] = max(votes, key=votes.get)
+    return rivers
+
+
 def _frame_facts(frame) -> Dict[str, Any]:
     from .flat_closer import sheet_facts
     flat = sheet_facts(frame)
@@ -736,7 +775,9 @@ def continent_ground(world_dir: str, number: int) -> Ground:
         biome_id=fields.get("biome_id"), canopy=fields.get("canopy"),
         snow_mm=fields.get("snowpack_mm"), ice=fields.get("land_ice"), water=_water(fields),
         lake=fields.get("lake"),
-        rivers=_reach_rivers(reaches_path(world_dir, number), frame),
+        rivers=_name_continent_rivers(
+            _reach_rivers(reaches_path(world_dir, number), frame),
+            cat.get("features") or []),
         places=places, simulated_m=world_m,
         detail_notes=[
             f"The world is simulated on cells about {_km(world_m)} wide. This continent's "

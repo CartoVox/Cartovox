@@ -171,4 +171,22 @@ def _journey(atlas_page):
     assert rows[0]["lat"] > 0 > rows[-1]["lat"] and all(row["at_sea"] for row in rows[:-1])
     page.wait_for_function("() => document.querySelector('.travel-weather-verdict')")
     assert page.locator("#travel-write-scene").is_visible()
-    page.screenshot(path="out/two-sided-edge-weather.png")
+    # The map draws the way on the side shown: the sea leg out to the rim on
+    # the front, and in from it on the back, joined at one longitude.
+    ends_at_rim = []
+    for face, point, other in (("front", "start", "end"), ("back", "end", "start")):
+        page.locator(f"#travel-face-{face}").click()
+        page.wait_for_function("face => document.querySelector(`#travel-face-${face}`).getAttribute('aria-pressed') === 'true'",
+                               arg=face)
+        sea = page.locator("#travel-route-overlay .travel-route-line.is-sea")
+        sea.first.wait_for(state="attached")
+        assert sea.count() == 1
+        assert page.locator(f"#travel-route-overlay .travel-route-{point}").count() == 1
+        assert page.locator(f"#travel-route-overlay .travel-route-{other}").count() == 0
+        points = [[float(v) for v in p.split(",")] for p in sea.get_attribute("points").split()]
+        ends_at_rim.append(points[-1] if face == "front" else points[0])
+        # On the disc's sheet, 1000 by 500, the rim stands well away from the middle.
+        x, y = ends_at_rim[-1]
+        assert ((x / 1000 - .5) ** 2 + (y / 500 - .5) ** 2) ** .5 > .4, (face, x, y)
+        page.wait_for_timeout(600)
+        page.screenshot(path=f"out/two-sided-edge-{face}.png")
