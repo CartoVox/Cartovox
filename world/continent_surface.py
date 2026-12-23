@@ -45,6 +45,7 @@ from typing import Any, Dict, Mapping, Optional, Sequence
 import numpy as np
 
 from .continent_tiles import TileWindow, WorldCrop
+from .sphere import smoothstep
 
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 
@@ -268,6 +269,9 @@ def world_scale_grade(window: TileWindow, crop: WorldCrop, z: np.ndarray,
     return base * ground_texture(z, window.cell_km, window.factor, texture)
 
 
+#: Below the tundra's line on a region map the canopy thins to nothing over
+#: this many degrees of the warmest month, °C.
+TREELESS_C = 4.0
 #: The flattest grade the texture reads, m/m: a lake's floor or a delta
 #: has no grade to compare.
 TEXTURE_FLOOR = 1e-4
@@ -492,6 +496,14 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     biome = np.where(authored, world_biome, biome).astype(np.int16)
     biome = _world_folded_deserts(biome, world_biome, nearest("aridity", 1.0), land)
     canopy = np.where(authored, 0.0, canopy)
+    if peat and painted is None:
+        # A region map: past the tundra's line no month is warm enough to
+        # grow a tree, and the last ones stand in the first few degrees. The
+        # world's canopy reads the year's mean, and a land held at 4 °C all
+        # year stood in conifers.
+        from .biomes import biome_lines
+        line = biome_lines(cfg)["tundra"]
+        canopy = canopy * smoothstep(line - TREELESS_C, line, climate.temp_warmest)
     if "_airless" in fields:
         # A ring's strip beyond its field: bare regolith, nothing grows
         # (the world's class for it, world/flat_climate.py).

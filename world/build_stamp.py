@@ -705,7 +705,7 @@ GENERATOR_CHANGES = (
     (255, "CartoVox 1.3.1",
      "Imported maps keep every river and lake you drew, and their mountains stay whole."),
     (256, "CartoVox 1.3.1",
-     "On region maps, bogs follow the ground, not squares, and regions of Real Earth keep only Earth's own lakes."),
+     "On region maps, bogs follow the ground and tundra grows no trees; Real Earth's regions keep only Earth's own lakes."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -862,7 +862,7 @@ CHANGE_TEXT_ELSEWHERE: Dict[int, tuple] = {
     240: (lambda saved: bool(saved.get("real_earth")),
           "Lakes: mountain ranges lose cell-sized pits finer than their relief."),
     256: (lambda saved: bool(saved.get("real_earth")),
-          "On region maps, bogs follow the ground, not squares."),
+          "On region maps, bogs follow the ground and tundra grows no trees."),
 }
 
 

@@ -289,3 +289,24 @@ def test_a_continents_finer_detail_keeps_its_bogs_and_its_stamp():
     from world import continent_detail as cd
     assert rsf.CONTINENT_ALGORITHM == "region-surface-5" != rsf.ALGORITHM
     assert not issubclass(cd.ContinentLayout, rg.RegionLayout)
+
+
+def test_a_region_maps_tundra_grows_no_trees(tmp_path, small_levels, monkeypatch):
+    """The world's canopy reads the year's mean, so a land held near 4 °C all
+    year stood in conifers under a card that said no tree would grow. Here
+    the same mild world, its tundra line set above its warmest month."""
+    from tests.test_continent_surface import _surface_world
+    from world import biomes
+    lines = biomes.biome_lines
+    canopies = []
+    for name, line in (("mild", 10.0), ("cold", 60.0)):
+        (tmp_path / name).mkdir()
+        world = _surface_world(tmp_path / name)
+        monkeypatch.setattr(biomes, "biome_lines", lambda cfg, at=line: {**lines(cfg), "tundra": at})
+        rid = rm.create_region(str(world), EXTENT, "Kerrow Fells", room=_room())["id"]
+        rg.generate(str(world), rid, "high", workers=1, room=_room())
+        sf = rm.plan_level(str(world), rm.read_spec(str(world), rid), "high")["steps"][1]
+        fields, known = _whole(world, rid, "high", sf, ["canopy", "land"])
+        canopies.append(fields["canopy"][known & fields["land"]])
+    assert np.median(canopies[0]) > 0.1
+    assert canopies[1].max() == 0.0

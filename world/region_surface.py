@@ -67,7 +67,8 @@ from .region_steps import LevelCrop
 #: between the simulated cells as well as their weights (_climate_cost), so
 #: an edge follows the climate's line, as a sharpened window's biomes do.
 #: region-surface-6: a region map's rain-fed bogs follow the lie of the
-#: ground between the world's cells (:func:`peat_ground`).
+#: ground between the world's cells (:func:`peat_ground`), and its canopy
+#: ends where no month is warm enough for a tree (continent_surface.TREELESS_C).
 ALGORITHM = "region-surface-6"
 #: The same rules as a continent's finer detail reads them
 #: (world/continent_detail.py), which is not a region map: its bogs are read
