@@ -59,9 +59,11 @@ def get_place_city(_world_id: str, world_dir: str, _query: Query,
 
 def post_city_ground(world_id: str, world_dir: str, body: Body, _context: Context) -> JsonResponse:
     from world.city_document import CityConflict
-    from world.city_world import refresh_ground
+    from world.city_world import refresh_ground, restore_ground
     from world.document_lock import DocumentBusy
     try:
+        if body.get('restore') is True:
+            return JsonResponse(restore_ground(world_dir, str(body.get('place_id') or '')))
         return JsonResponse(refresh_ground(world_dir, world_id, str(body.get('place_id') or ''),
                                            region=body.get('region') or None))
     except (CityConflict, DocumentBusy) as error:

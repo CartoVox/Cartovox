@@ -1809,13 +1809,18 @@
        (world/city_world.py refresh_ground). */
     function cityGroundHtml(dossier) {
       const ground = dossier.city?.ground;
+      const said = '<span class="ms-note" role="status" data-gazetteer-city-ground-status></span>';
+      if (ground?.previous) return `<div class="place-actions gazetteer-city-ground" role="group" aria-label="${escapeHtml(t('City ground'))}">
+        <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="city-ground-back">${escapeHtml(t('Put the old ground back'))}</button>
+        <span class="ms-note">${escapeHtml(t('The ground was read again. Streets and buildings stay where they were, so a river may now cross them.'))}</span>
+        ${said}</div>`;
       if (!ground?.stale) return '';
       return `<div class="place-actions gazetteer-city-ground" role="group" aria-label="${escapeHtml(t('City ground'))}">
         <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="city-ground" title="${escapeHtml(t('Read this city’s ground, rivers and coast from the map as it is now; its quarters and names stay'))}">${escapeHtml(t('Refresh ground from the map'))}</button>
-        <span class="ms-note" role="status" data-gazetteer-city-ground-status></span></div>`;
+        ${said}</div>`;
     }
 
-    async function refreshCityGround(button) {
+    async function refreshCityGround(button, restore = false) {
       const worldId = forWorld();
       const city = view.dossier?.city;
       if (!worldId || !city) return;
@@ -1825,7 +1830,7 @@
       try {
         const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/city-ground`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ place_id: city.place_id, region: city.region_id || null }),
+          body: JSON.stringify({ place_id: city.place_id, region: city.region_id || null, ...(restore ? { restore: true } : {}) }),
         });
         const body = await answer.json().catch(() => ({}));
         if (!answer.ok) throw new Error(body.error || t('The ground could not be read.'));
@@ -2277,6 +2282,8 @@
           saveCityArea(action);
         } else if (kind === 'city-ground') {
           refreshCityGround(action);
+        } else if (kind === 'city-ground-back') {
+          refreshCityGround(action, true);
         } else if (kind === 'back') back();
         return true;
       }
