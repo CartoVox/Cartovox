@@ -8,7 +8,8 @@ own year:
 * **Months.** A month is a moon when the moon makes between six and
   twenty-four of them in a year, as the climate charts count them
   (world/climograph.py); otherwise the year is cut into twelve months by
-  agreement. Month names are made in the culture's tongue from what the
+  agreement, or into fewer, of a week or more, when a year is so short that
+  a twelfth of it is a day or two (a planet locked close to its star). Month names are made in the culture's tongue from what the
   month is like at the culture's hearth (frost, thaw, sun, storm and the
   moon), through the same dictionary the world's place names come from
   (world/name_by_meaning.py), or typed by the author.
@@ -63,6 +64,10 @@ MAX_FESTIVALS = 80
 #: charts' range, world/climograph.py MONTH_RANGE).
 MONTH_RANGE = (6, 24)
 DEFAULT_MONTHS = 12
+#: A twelfth of the year shorter than this is no month; the year is then cut
+#: into months of at least SHORTEST_MONTH_DAYS.
+SHORTEST_TWELFTH_DAYS = 3.0
+SHORTEST_MONTH_DAYS = 7.0
 #: What becomes of the days the months leave over.
 RULES = ("outside_days", "last_month")
 FESTIVAL_KINDS = ("solstice", "equinox", "full_moon", "new_year", "sowing", "harvest",
@@ -119,11 +124,14 @@ def layout(world_calendar: Mapping[str, Any], rule: str = "outside_days") -> Dic
     month = world_calendar.get("month") or {}
     count = int(month.get("whole_months_in_a_year") or 0)
     lunar = bool(month) and MONTH_RANGE[0] <= count <= MONTH_RANGE[1]
+    if lunar and float(month["synodic_days"]) < SHORTEST_TWELFTH_DAYS:
+        lunar = False
     rule = rule if rule in RULES else RULES[0]
     if lunar:
         length = float(month["synodic_days"])
     else:
-        count = DEFAULT_MONTHS
+        count = (DEFAULT_MONTHS if year / DEFAULT_MONTHS >= SHORTEST_TWELFTH_DAYS
+                 else max(1, int(year // SHORTEST_MONTH_DAYS)))
         length = year / count if rule == "last_month" else max(1.0, math.floor(year / count))
     whole = math.floor(year)
     left = max(0, whole - int(math.ceil(count * length - 1e-9))) if rule == "outside_days" else 0
@@ -660,6 +668,7 @@ def generate(world_dir: str, culture: Mapping[str, Any],
         "festivals": festivals,
         "hearth": hearth,
         "status": "generated",
+        **_counted_mark(world_cal),
     }
     said = messages(design, ("name",))
     if said:
@@ -854,8 +863,32 @@ def _festival(value: Any, design: Mapping[str, Any], world_cal: Mapping[str, Any
     return out
 
 
+def _counted_mark(world_cal: Mapping[str, Any]) -> Dict[str, Any]:
+    """What says a slow world's calendar counts its days in 24 hours."""
+    return {"counted_days": True} if world_cal["day"].get("per_turn") else {}
+
+
+def _in_counted_days(value: Mapping[str, Any], world_cal: Mapping[str, Any]) -> Mapping[str, Any]:
+    """A calendar saved while a slow world's days were still the planet's own
+    turns, with its feasts and its hearth's year on the same moments in days
+    of 24 hours (world/calendar.py ``counted_calendar``)."""
+    per_turn = world_cal["day"].get("per_turn")
+    if not per_turn or value.get("counted_days"):
+        return value
+
+    def moved(row, keys):
+        if not isinstance(row, Mapping):
+            return row
+        return {**row, **{key: float(row[key]) * per_turn for key in keys
+                          if isinstance(row.get(key), (int, float)) and not isinstance(row.get(key), bool)}}
+    feasts = value.get("festivals")
+    return {**value, "festivals": [moved(row, ("day_of_year",)) for row in feasts] if isinstance(feasts, list) else feasts,
+            "hearth": moved(value.get("hearth"), ("sowing_day", "harvest_day", "growing_days"))}
+
+
 def normalise(value: Mapping[str, Any], world_cal: Mapping[str, Any]) -> Dict[str, Any]:
     """A calendar as saved: bounded, every name a name, every feast on a day."""
+    value = _in_counted_days(value, world_cal)
     shape_rule = _text((value.get("intercalation") or {}).get("rule"), 20)
     rule = shape_rule if shape_rule in RULES else RULES[0]
     shape = layout(world_cal, rule)
@@ -881,6 +914,7 @@ def normalise(value: Mapping[str, Any], world_cal: Mapping[str, Any]) -> Dict[st
                           "meaning": _text((value.get("intercalation") or {}).get("meaning"), 120)},
         "festivals": [],
         "status": "authored",
+        **_counted_mark(world_cal),
         "updated_at": int(value.get("updated_at") or time.time()),
     }
     leap = leap_month(value, shape)
@@ -930,6 +964,8 @@ def _decorate(design: Dict[str, Any], world_cal: Mapping[str, Any]) -> Dict[str,
     """What a read adds: the layout, and each festival's date in the calendar."""
     shape = _shape(design, world_cal)
     design["layout"] = describe_layout(shape, leap_month(design, shape))
+    if world_cal["day"].get("turn_hours"):
+        design["layout"]["turn_hours"] = world_cal["day"]["turn_hours"]
     for row in design.get("festivals") or []:
         date = civil_date({**design, "festivals": []}, world_cal, math.floor(row["day_of_year"]))
         row["month_index"] = date["month_index"]

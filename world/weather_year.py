@@ -486,7 +486,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     season_names = list(getattr(cfg, "seasons", ()) or
                         ("midwinter", "spring", "midsummer", "autumn"))
 
-    from .calendar import build_calendar, saved_climate_orbit
+    from .calendar import build_calendar, counted_calendar, saved_climate_orbit
     from .climate import ocean_freezing_onset_c
 
     frames: Dict[str, Dict[str, np.ndarray]] = {}
@@ -595,14 +595,21 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     # Use the same solved orbit as Calendar, including a selected Deep Time era.
     orbital_state = fixed_orbital_state(
         cfg, saved_climate_orbit(world_dir, archive_orbit=climate_orbit))
-    calendar = build_calendar(cfg, orbital_state=orbital_state, world_dir=world_dir)
+    # Every day the year tells (a date, a storm's length, a hot spell) is the
+    # calendar's: 24 hours where the planet's turn is too slow to be one.
+    calendar = counted_calendar(build_calendar(cfg, orbital_state=orbital_state, world_dir=world_dir))
+    spin_hours = float(getattr(cfg, "day_length_hours", 24.0) or 24.0)
+    per_turn = float(calendar["day"].get("per_turn") or 1.0)
+    year_days = float(getattr(cfg, "year_length_days", 365.25)) * per_turn
     orbit = {
         **illumination,
-        "year_length_days": float(getattr(cfg, "year_length_days", 365.25)),
+        "year_length_days": year_days,
         "orbital_eccentricity": orbital_state.eccentricity,
         "periapsis_phase_deg": orbital_state.precession_deg,
         # Storm tracks move a day's wind on this planet's day and size.
-        "day_length_hours": float(getattr(cfg, "day_length_hours", 24.0) or 24.0),
+        "day_length_hours": spin_hours / per_turn,
+        # The planet's own turn, which its winds and tides feel.
+        "turn_hours": spin_hours,
         # How much bigger the spring tides are than the neaps here (the tide
         # model's own ratio; the saved coastal range is the spring range).
         "spring_to_neap": spring_to_neap,
@@ -614,8 +621,8 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         orbit["exomoon_eclipses"] = eclipse_geometry(cfg)
     bounds, reference = _layer_bounds(frames, coastal_tide)
     bounds['ice_albedo'] = (0., max(1., diagnostic_inputs['ice_albedo_cooling_c']))
-    # Heatwave days count the world's own days: a long year has more.
-    year_scale = float(getattr(cfg, "year_length_days", 365.25)) / 365.25
+    # Heatwave days count the calendar's days: a long year has more.
+    year_scale = year_days / 365.25
     bounds['heatwave_days'] = (0., round(bounds['heatwave_days'][1] * max(year_scale, .05), 1))
     from .climate import RHO_AIR
     from .loop_layers import overturning_limb
@@ -675,8 +682,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         radius_km=radius_km, flat_world=flat_world, sheet=sheet,
         diagnostics=diagnostic_inputs, observed_months=observed_months,
         land_native=land_full,
-        rain_mm_day=_rain_calibration(frames, annual_rain,
-                                      float(getattr(cfg, "year_length_days", 365.25))),
+        rain_mm_day=_rain_calibration(frames, annual_rain, year_days),
         storm_shift_c=storm_warmth_shift_c(world_dir),
         snowpack_mm=snowpack,
         overturning_limb=limb,
@@ -1821,6 +1827,11 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
                  "finer display does not add climate detail.", width=int(width), height=int(height)),
             Text("These legacy frames use a cropped extent. Re-simulate for full coverage.")
             if year.legacy_cropped_extent else Text("The cell inspector reads the full grid.")]
+    from .calendar import counted_day_note
+    counted = counted_day_note(calendar)
+    if counted:
+        payload["calendar"]["turn_hours"] = calendar["day"]["turn_hours"]
+        note.append(counted)
     if year.orbit.get("illumination_mode") == "fixed":
         # The steps are moments of the year, never hours of a day: under a
         # star that never moves there is no day and night to step through.

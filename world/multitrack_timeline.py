@@ -276,7 +276,8 @@ def build(world_dir: str) -> Dict[str, Any]:
     from .manuscript import books as ms_books, characters as ms_chars, scenes as ms_scenes
 
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    year_days = float(config.get("year_length_days") or 365.0)
+    from .calendar import counted_per_turn
+    year_days = float(config.get("year_length_days") or 365.0) * counted_per_turn(config.get("day_length_hours"))
     if year_days <= 0:
         year_days = 365.0
     lore = read_shared_json(os.path.join(world_dir, "world_lore.json"), {}) or {}

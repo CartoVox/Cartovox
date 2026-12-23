@@ -379,7 +379,8 @@ def _sky_issues(scene: dict[str, Any], label: str, text: str, entry: dict[str, A
             add("daylight", f"mentions “{sun_up.group(0)}” but the sun does not rise at {where}.", sun_up)
         elif night_sky and never_sets:
             add("daylight", f"mentions “{night_sky.group(0)}” but the sun does not set at {where}.", night_sky)
-        elif scene.get("hour") is not None and not (never_sets or never_rises):
+        elif (scene.get("hour") is not None and not (never_sets or never_rises)
+              and not ((calendar.get("day") or {}).get("per_turn"))):
             from .scene_context import _fmt_hours
             hour = float(scene["hour"])
             noon = day_hours / 2.0
@@ -450,7 +451,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
     already uses a name the Chronicle gives a place only in a later year.
     """
     from .. import gazetteer as gz
-    from ..calendar import date_for_day, is_moonless
+    from ..calendar import date_for_day, hours_in_day, is_moonless
     from .scenes import split_scenes
     from .scene_context import illumination_for_world
     from .continuity_checks import excerpt, finding, route_between
@@ -478,6 +479,9 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
     planet = world.summary.get("planet") or {}
     tilt = gz.season_tilt(planet, world.config)  # 0-90: a turned-over planet's seasons
     day_hours = gz._num(planet.get("day_length_hours")) or gz._num(world.config.get("day_length_hours")) or 24.0
+    # A scene's hour is an hour of the calendar's day; the light is the turn's.
+    turn_hours = day_hours
+    day_hours = hours_in_day(calendar, turn_hours)
     # The calendar's own test, so a world these checks call moonless is one
     # whose calendar keeps no months.
     moonless = is_moonless(world.config.get("moon_mass_lunar"))
@@ -601,7 +605,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
                 issues.extend(season_issues(scene, label, text, entry, local, temperature, day))
         if family in {None, "sky"} and day is not None and entry is not None and entry.get("lat") is not None and calendar:
             issues.extend(_sky_issues(scene, label, segments.get(scene["id"], ""), entry,
-                                      calendar, year_days, tilt, day_hours, moonless, illumination))
+                                      calendar, year_days, tilt, turn_hours, moonless, illumination))
             issues.extend(_festival_issues(world_dir, scene, label, entry, day, readings))
         if family in {None, "characters"} and people:
             names = [str(scene.get("pov") or "")]

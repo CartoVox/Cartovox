@@ -331,9 +331,12 @@ def _sky_part(root: str) -> Dict[str, Any]:
         ra, dec = _radec(now[index[ref]])
         stars.append({"id": ref, "name": named.get("name") or "", "meaning": named.get("meaning") or "",
                       "magnitude": round(magnitude, 2), "ra_deg": round(ra, 3), "dec_deg": round(dec, 3)})
+    # Risings are dated by the calendar's days (world/calendar.py).
+    from .calendar import counted_per_turn
     return {"figures": figures, "stars": stars, "tilt_rad": tilt,
             "flat_sheet": cfg.world_shape == "flat",
-            "year_days": float(cfg.year_length_days), "eccentricity": float(cfg.orbital_eccentricity),
+            "year_days": float(cfg.year_length_days) * counted_per_turn(cfg.day_length_hours),
+            "eccentricity": float(cfg.orbital_eccentricity),
             "periapsis": float(precessed_periapsis_phase_deg(cfg))}
 
 

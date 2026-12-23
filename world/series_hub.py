@@ -74,8 +74,12 @@ def _world_meta(wdir: Path) -> Dict[str, Any]:
     cfg = read_json(str(wdir / "world_config.json"), {}) or {}
     name = _clean(manifest.get("name") or cfg.get("name") or wid, MAX_NAME, wid)
     pclass = _clean(cfg.get("planet_class") or manifest.get("planet_class") or "", 60)
-    year_days = float(cfg.get("year_length_days") or 365.0)
+    # In the days its calendar counts (world/calendar.py ``counted_calendar``).
+    from .calendar import counted_per_turn
     day_hours = float(cfg.get("day_length_hours") or 24.0)
+    per_turn = counted_per_turn(day_hours)
+    year_days = float(cfg.get("year_length_days") or 365.0) * per_turn
+    day_hours /= per_turn
     if year_days <= 0:
         year_days = 365.0
     if day_hours <= 0:

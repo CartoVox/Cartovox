@@ -2632,8 +2632,12 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
     facts = []
     if day_hours:
         facts.append(_fact(Text("A day"), Text("{hours} hours", hours=_fmt(day_hours, 1)), MEASURED))
+    counted = bool((calendar.get("day") or {}).get("per_turn"))
     if year_days:
-        facts.append(_fact(Text("A year"), Text("1 local day") if round(year_days, 1) == 1.0
+        facts.append(_fact(Text("A year"), Text(
+            "{days} days of 24 hours; turns of the world in it: {turns}",
+            days=_fmt(calendar["year"]["days"], 1), turns=_fmt(year_days, 1)) if counted
+                           else Text("1 local day") if round(year_days, 1) == 1.0
                            else Text("{days} local days", days=_fmt(year_days)), MEASURED))
     month = (calendar.get("month") or {})
     synodic = _num(month.get("synodic_days"))
@@ -2642,7 +2646,7 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
     brief = synodic is not None and synodic < 2.0 and bool(day_hours)
     if synodic:
         facts.append(_fact(Text("A month"), Text(
-            "{hours} hours from full moon to full moon", hours=_fmt(synodic * day_hours, 1)) if brief else Text(
+            "{hours} hours from full moon to full moon", hours=_fmt(synodic * (24.0 if counted else day_hours), 1)) if brief else Text(
             "{days} days from full moon to full moon; {months} in a year",
             days=_fmt(synodic, 1), months=month.get("whole_months_in_a_year")), DERIVED))
     week = calendar.get("week") or {}

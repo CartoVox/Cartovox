@@ -146,13 +146,19 @@
      moon (world/calendar.py), else the day of its year, with the northern
      season either way; on a disc the hub's season, or none under a sun
      standing over the hub. */
-  function yearDays(){return Number(data?.year_days||calendar?.year?.days)||365;}
-  function dateText(day){
+  function yearDays(){return Number(data?.year_days||calendar?.year?.days/(Number(calendar?.day?.per_turn)||1))||365;}
+  /* The Sky window goes by turns of the world. Where one is too long to be a
+     day, the calendar, and the date shared with the Weather year, count days
+     of 24 hours: this many in a turn (world/calendar.py counted_calendar). */
+  function perTurn(){const hours=Number(state.activeWorldData?.summary?.planet?.day_length_hours||data?.day_length_hours);return hours>48?hours/24:1;}
+  function turnOf(day){const counted=perTurn();return counted===1?Math.round(Number(day)||0):Math.floor((Number(day)||0)/counted);}
+  function dateText(turn){
+   const counted=perTurn(),day=turn*counted;
    const synodic=Number(calendar?.month?.synodic_days),whole=Math.floor(day);
    const said=synodic>0
     ?t('Month {month}, day {day}',{month:Math.floor(day/synodic)+1,day:Math.floor(day-Math.floor(day/synodic)*synodic)+1})
-    :t('Day {day} of {days}',{day:whole+1,days:Math.round(yearDays())});
-   const year=yearDays();
+    :t('Day {day} of {days}',{day:whole+1,days:Math.round(yearDays()*counted)});
+   const year=yearDays()*counted;
    const season=(calendar?.seasons||[]).find(row=>((day-Number(row.starts_on_day))%year+year)%year<Number(row.length_days));
    const names=data?.disc?(data.disc.sun==='hub'?{}:DISC_SEASONS):SEASONS;
    return season&&names[season.id]?`${said} · ${t(names[season.id])}`:said;
@@ -798,7 +804,7 @@
    node('sky-map').removeAttribute('src');node('sky-stars').getContext?.('2d')?.clearRect(0,0,720,400);
    // The year's length arrives with the first view; until then the slider
    // must not clamp a late day of a long year.
-   node('sky-day').max='100000';node('sky-day').value=String(Math.round(context.getDay?.()??0));node('sky-hour').value='0';
+   node('sky-day').max='100000';node('sky-day').value=String(turnOf(context.getDay?.()??0));node('sky-hour').value='0';
    // A place's Night sky here stands the observer there.
    if(Number.isFinite(Number(options.lat))&&Number.isFinite(Number(options.lon))){node('sky-lat').value=unsignedZero(Number(options.lat).toFixed(3));node('sky-lon').value=unsignedZero(Number(options.lon).toFixed(3));}
    if(node('sky-layer').value==='eclipse')loadEclipses();else renderEclipses();
@@ -939,10 +945,10 @@
    for(const id of ['sky-day','sky-hour']){listen(node(id),'input',()=>{pause();refreshSoon();});listen(node(id),'change',()=>{pause();readouts();refresh();});}
    // One date with the Weather year and the Satellite look (shared-helpers.js shareWorldDate).
    const Helpers=globalThis.AtlasHelpers;
-   listen(node('sky-day'),'input',()=>Helpers?.shareWorldDate?.(doc,state.activeWorldId,Number(node('sky-day').value)||0,'sky'));
+   listen(node('sky-day'),'input',()=>Helpers?.shareWorldDate?.(doc,state.activeWorldId,(Number(node('sky-day').value)||0)*perTurn(),'sky'));
    listen(doc,Helpers?.WORLD_DATE_EVENT||'cartovox:world-date',event=>{const d=event.detail||{};
     if(!host.open||playing||d.source==='sky'||d.worldId!==state.activeWorldId)return;
-    const day=String(Math.round(Number(d.day)||0));if(node('sky-day').value!==day){node('sky-day').value=day;refreshSoon();}});
+    const day=String(turnOf(d.day));if(node('sky-day').value!==day){node('sky-day').value=day;refreshSoon();}});
    listen(node('sky-stage'),'click',placeObserver);
    listen(node('sky-home-epoch'),'change',moveHomeEpoch);
    if(win.ResizeObserver){stageObserver=new win.ResizeObserver(()=>{if(host.open&&node('sky-layer').value==='stars')drawStars();});stageObserver.observe(node('sky-stage'));}
@@ -952,7 +958,7 @@
    listen(node('sky-orrery'),'toggle',()=>{if(node('sky-orrery').open)loadOrrery();else orreryView?.stop();});
    listen(node('sky-time-reset'),'click',()=>{
      pause();
-     node('sky-day').value=String(Math.round(context.getDay?.()??0));
+     node('sky-day').value=String(turnOf(context.getDay?.()??0));
      node('sky-hour').value='0';
      refresh();
    });

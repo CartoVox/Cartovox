@@ -424,11 +424,22 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
                         else "short days" if hours <= day_hours * 0.3 else "")
                 out["daylight"] = {"hours": round(hours, 1), "sunrise": _fmt_hours(sunrise), "sunset": _fmt_hours(sunset),
                                    "day_hours": day_hours, "note": note}
-                if 0.05 < hours < day_hours - 0.05:
+                if (calendar.get("day") or {}).get("per_turn"):
+                    # The sun is up for days on end: no hour of the scene's
+                    # own day is its rising or its setting.
+                    out["daylight"].update(sunrise=None, sunset=None)
+                    if 0.05 < hours < day_hours - 0.05:
+                        out["daylight"]["note"] = (f"the sun is up for {round(hours / 24.0, 1)} days of 24 hours "
+                                                   "at a time")
+                        prose.append(f"Here the sun is up for {round(hours / 24.0, 1)} days of 24 hours, "
+                                     f"then down for {round((day_hours - hours) / 24.0, 1)}.")
+                    elif note:
+                        prose.append(f"This far from the equator, {note} at this time of year.")
+                elif 0.05 < hours < day_hours - 0.05:
                     prose.append(f"The sun rises at {_fmt_hours(sunrise)} and sets at {_fmt_hours(sunset)}, {round(hours, 1)} hours of daylight.")
                 elif note:
                     prose.append(f"This far from the equator, {note} at this time of year.")
-                if hour_number is not None:
+                if hour_number is not None and out["daylight"]["sunrise"] is not None:
                     when = ("before dawn" if hour_number < sunrise - 0.5 else "at dawn" if hour_number < sunrise + 1
                             else "in the morning" if hour_number < noon - 1 else "at midday" if hour_number < noon + 1
                             else "in the afternoon" if hour_number < sunset - 1 else "at dusk" if hour_number < sunset + 0.5

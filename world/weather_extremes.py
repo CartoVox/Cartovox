@@ -78,6 +78,11 @@ WIND_SPREAD_FLOOR_MS = 1.8
 WIND_SPREAD_LAND = 0.6
 #: Earth's winter mid-latitude zonal-mean gradient, K per 1000 km.
 REFERENCE_GRADIENT = 9.0
+#: Eddies carry air a mixing length across the gradient, but never far round a
+#: small globe: under this radius they shrink with it, or a world with Earth's
+#: warm middle and cold ends packed into a sixth of the way would have six
+#: times Earth's swings from day to day, and heatwaves past boiling.
+SMALLEST_FULL_EDDY_RADIUS_KM = 4200.0
 
 #: Tropical cyclone swaths: track length and gale-swath width (km), the
 #: exponential tail of winds at a passage above gale force, inland decay.
@@ -152,10 +157,13 @@ def _smoothstep(edge0, edge1, x):
 
 
 def _zonal_gradient(year, temperature: np.ndarray) -> np.ndarray:
-    """|d(zonal-mean T)/dy| per row, K per 1000 km, smoothed over latitude."""
+    """|d(zonal-mean T)/dy| per row, K per 1000 km, smoothed over latitude,
+    as the weather feels it (:data:`SMALLEST_FULL_EDDY_RADIUS_KM`)."""
     zonal = np.nanmean(temperature, axis=1)
     dy = _row_spacing_km(year) / 1000.0
     gradient = np.abs(np.gradient(zonal, dy))
+    if year.sheet is None:
+        gradient = gradient * min(1.0, float(year.radius_km) / SMALLEST_FULL_EDDY_RADIUS_KM)
     kernel = np.ones(max(1, year.shape[0] // 18))
     kernel /= kernel.sum()
     padded = np.concatenate((gradient[:1].repeat(kernel.size), gradient, gradient[-1:].repeat(kernel.size)))
@@ -417,7 +425,7 @@ def spin_factor(year) -> float:
     """Thermal wind goes as 1/(f a): a slower or smaller planet's vortex is
     stronger for the same contrast, until the spin is too slow to hold a
     vortex at all (a day of many Earth days), when it fades."""
-    day = float(year.orbit.get("day_length_hours") or EARTH_DAY_HOURS)
+    day = float(year.orbit.get("turn_hours") or year.orbit.get("day_length_hours") or EARTH_DAY_HOURS)
     thermal = (day / EARTH_DAY_HOURS) * (EARTH_RADIUS_KM / max(float(year.radius_km), 1.0))
     held = (1.0 + (EARTH_DAY_HOURS / 120.0) ** 2) / (1.0 + (day / 120.0) ** 2)
     return float(np.clip(thermal, 0.5, 2.0) * held)
