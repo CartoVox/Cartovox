@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 import time
@@ -243,7 +244,8 @@ def _writing_saved_at(world_dir: str) -> int:
             continue
         for row in (book, *(book.get("chapters") or [])):
             stamp = row.get("updated_at") if isinstance(row, dict) else None
-            if isinstance(stamp, (int, float)) and not isinstance(stamp, bool):
+            if (isinstance(stamp, (int, float)) and not isinstance(stamp, bool)
+                    and math.isfinite(stamp)):
                 saved = max(saved, int(stamp))
     return saved
 

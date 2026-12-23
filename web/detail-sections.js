@@ -15,8 +15,9 @@ precheck before it runs.
     return language()?.say?.(message, english) ?? english ?? '';
   }
 
-  function text(key) {
-    return language()?.t?.(key) ?? key;
+  function text(key, values) {
+    return language()?.t?.(key, values) ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (
+      values && name in values ? String(values[name]) : match));
   }
 
   function worldId() {
@@ -172,7 +173,7 @@ precheck before it runs.
       remove.className = 'btn btn-secondary btn-sm';
       remove.dataset.detailRemove = section.id;
       remove.textContent = text('Remove');
-      remove.addEventListener('click', () => removeSection(section.id));
+      remove.addEventListener('click', () => askRemoveSection(section));
       actions.appendChild(remove);
       item.appendChild(actions);
       list.appendChild(item);
@@ -208,6 +209,16 @@ precheck before it runs.
       return;
     }
     if (result.body?.sections) render(result.body);
+  }
+
+  async function askRemoveSection(section) {
+    const ask = globalThis.AtlasEditorBridge?.requestConfirmation || globalThis.requestConfirmation;
+    const name = section.name || section.id;
+    if (typeof ask === 'function' && !await ask({
+      title: text('Delete {name}? This cannot be undone.', { name }),
+      confirmLabel: text('Delete'),
+    })) return;
+    await removeSection(section.id);
   }
 
   async function removeSection(id) {

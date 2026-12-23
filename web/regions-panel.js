@@ -1370,9 +1370,11 @@
         if (into) send({ action: 'merge', id, into });
       } else if (action === 'delete') {
         const row = region(id);
-        if (row && win.confirm?.(t('Delete {name}? This cannot be undone.', { name: row.name })) !== false) {
-          send({ action: 'delete', id });
-        }
+        if (!row) return;
+        const ask = context.requestConfirmation || win.AtlasEditorBridge?.requestConfirmation;
+        Promise.resolve(typeof ask === 'function'
+          ? ask({ title: t('Delete {name}? This cannot be undone.', { name: row.name }), confirmLabel: t('Delete') })
+          : false).then(ok => { if (ok) send({ action: 'delete', id }); });
       } else if (action === 'hide') send({ action: 'hide', id });
       else if (action === 'unhide') send({ action: 'show', id });
       else if (action === 'reset') send({ action: 'reset', id });

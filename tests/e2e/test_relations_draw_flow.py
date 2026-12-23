@@ -52,5 +52,6 @@ def test_a_tie_is_drawn_named_and_removed(province_page):
     assert [row["label"] for row in saved["relations"]] == ["sworn to"]
     expect(web.locator(".relations-edge.is-drawn")).to_have_count(1)
     page.locator(".relations-drawn [data-relation-remove]").click()
+    page.locator("#text-input-submit").click()
     expect(page.locator(".relations-drawn [data-relation-id]")).to_have_count(0)
     assert json.loads((world / "relations.json").read_text())["relations"] == []

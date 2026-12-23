@@ -718,7 +718,7 @@
         const ok = typeof confirm === 'function'
           ? await confirm({ eyebrow: t('Slope Detail Curve'), title: t('Rebuild the world map with this curve?'),
             description, confirmLabel: t('Rebuild') })
-          : win.confirm(description);
+          : false;
         if (!ok) return;
       }
       state.running = true;

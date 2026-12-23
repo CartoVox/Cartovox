@@ -62,7 +62,16 @@
       const status = document.getElementById('scene-status') || (button.hasAttribute('data-tabletop-current-world')
         ? document.getElementById('campaign-status') : button.dataset.tabletopWorld ? document.getElementById('region-project-status') : null);
       if (status) status.textContent = error.message;
-      else window.alert(error.message);
+      else {
+        let fallback = document.getElementById('tabletop-launch-status');
+        if (!fallback) {
+          fallback = document.createElement('p');
+          fallback.id = 'tabletop-launch-status';
+          fallback.setAttribute('role', 'status');
+          document.body.append(fallback);
+        }
+        fallback.textContent = error.message;
+      }
     });
   });
 }());

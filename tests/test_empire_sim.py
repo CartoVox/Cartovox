@@ -162,6 +162,41 @@ def test_saving_again_keeps_the_page_it_replaces_inside_the_world(world):
     assert len(json.loads((world / "world_hotspots.json").read_text())["pins"]) == 1
 
 
+def _two_empires():
+    body = _run([])
+    body["empires"] = [
+        {"name": "Empire I", "pop": 5000, "towns": 3, "capital_name": "Ashford"},
+        {"name": "Empire II", "pop": 4000, "towns": 2, "capital_name": "Westford"},
+    ]
+    return body
+
+
+def test_saving_again_with_fewer_empires_drops_untouched_pages_and_keeps_edited_ones(world):
+    empires = world / "codex" / "Empire Chronicles" / "empires-of-the-vale" / "Empires"
+    gone = "codex/Empire Chronicles/empires-of-the-vale/Empires/Empire II.md"
+    two = _two_empires()
+    one = {**two, "empires": [two["empires"][0]]}
+    assert post_empire_lore("w", str(world), two, {}).status == 200
+    assert (empires / "Empire II.md").is_file()
+    answer = post_empire_lore("w", str(world), one, {})
+    assert answer.status == 200, answer.body
+    assert not (empires / "Empire II.md").exists()
+    assert (empires / "Empire I.md").is_file()
+    assert gone not in json.loads((world / REGISTRY_FILE).read_text())["pages"]
+    assert answer.body.get("pages_left") == []
+
+    assert post_empire_lore("w", str(world), two, {}).status == 200
+    (empires / "Empire II.md").write_text("The author's own notes.\n", encoding="utf-8")
+    answer = post_empire_lore("w", str(world), one, {})
+    assert answer.status == 200, answer.body
+    assert (empires / "Empire II.md").read_text(encoding="utf-8") == "The author's own notes.\n"
+    assert answer.body["pages_left"] == [gone]
+    assert "edited" in answer.body["note"]
+    assert answer.body["i18n"]["note"]["key"].startswith("These empire pages were left")
+    page = (WEB / "empire-sim.js").read_text(encoding="utf-8")
+    assert "These empire pages were left because they were edited: {pages}." in page
+
+
 def test_the_authors_notes_survive_every_later_save(world):
     page = world / "codex" / "Empire Chronicles" / "empires-of-the-vale" / "Locations" / "Ashford.md"
     kept = world / "revisions" / "empire-chronicles" / "codex" / "Empire Chronicles" / "empires-of-the-vale"
