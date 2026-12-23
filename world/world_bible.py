@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from PIL import Image
 
 from .manifest import read_json
-from .offline_web_map import _asset, _layers, _places, _raster, _timeline, LAYERS
+from .offline_web_map import _asset, _layers, _places, _raster, _seen, _timeline, LAYERS
 from .player_handout import _campaign
 from .ui_text import Text, say as translate
 from .web_assets import WebAssets
@@ -275,7 +275,7 @@ def _atlas(world_dir, campaign, radius):
         picture = Image.new("RGB", (2 * size, size))
         for x in range(2):
             path = map_tiles.render_tile(world_dir, layer, 0, x, 0, expected_revision=revision)
-            with Image.open(io.BytesIO(_raster(path, 0, x, 0, fog, radius))) as tile:
+            with Image.open(io.BytesIO(_raster(path, _seen(0, x, 0, fog, radius)))) as tile:
                 picture.paste(tile, (x * size, 0))
         file = io.BytesIO()
         picture.save(file, "JPEG", quality=88, optimize=True)

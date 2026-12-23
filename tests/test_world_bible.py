@@ -1,10 +1,12 @@
 import hashlib
+import io
 import json
 import re
 from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+from PIL import Image
 from pypdf import PdfReader
 import pytest
 
@@ -109,3 +111,22 @@ def test_saved_calendars_are_tables_with_player_visible_festivals(tmp_path, monk
         finally:
             path.unlink()
     assert [hashlib.sha256(path.read_bytes()).hexdigest() for path in sources] == before
+
+
+def test_a_player_atlas_draws_the_globe_and_blacks_out_what_the_party_has_not_seen(tmp_path, monkeypatch):
+    from world import map_tiles
+
+    size = map_tiles.TILE_SIZE
+    tile = tmp_path / "tile.png"
+    Image.new("RGB", (size + 8, size + 8), (200, 60, 20)).save(tile)
+    monkeypatch.setattr(world_bible, "_layers", lambda *_: {"relief": "r1"})
+    monkeypatch.setattr(map_tiles, "render_tile", lambda *_args, **_kwargs: str(tile))
+
+    def drawn(fog):
+        [(_label, data)] = world_bible._atlas(str(tmp_path), {"fog": fog}, 6371.0)
+        return Image.open(io.BytesIO(data)).convert("RGB")
+
+    seen = drawn({"enabled": False})
+    assert seen.size == (2 * size, size) and seen.getpixel((size, size // 2))[0] > 180
+    hidden = drawn({"enabled": True, "reveals": []})
+    assert max(channel[1] for channel in hidden.getextrema()) < 60
