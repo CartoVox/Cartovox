@@ -279,103 +279,52 @@ def test_continent_reaches_take_the_names_the_map_shows():
     assert "_name_continent_rivers" in source[start:end]
 
 
-def test_region_reaches_take_the_names_the_map_shows():
+def _reach_file(path, reaches):
+    """A saved reach graph (world/continent_hydrology.py) of one-km cells on
+    a frame whose top left corner is 0, 0. ``reaches``: (cells as row and
+    col, discharge, downstream, end)."""
+    points, start, count = [], [], []
+    for cells, _flow, _down, _end in reaches:
+        start.append(len(points))
+        count.append(len(cells))
+        points += [(col + 0.5, -(row + 0.5)) for row, col in cells]
+    np.savez(path, points_km=np.array(points, dtype=float), reach_start=start, reach_count=count,
+             reach_discharge_m3s=np.array([row[1] for row in reaches], dtype=float),
+             reach_downstream=[row[2] for row in reaches], reach_end=[row[3] for row in reaches])
+    return str(path)
+
+
+def test_region_river_names_follow_each_course_not_the_whole_network(tmp_path):
     """A region pack listed its reaches with no name, though the region map
-    letters the river."""
-    river = np.zeros((12, 12), dtype=bool)
-    river[5, 2:6] = True
-    discharge = np.zeros((12, 12), dtype=np.float32)
-    discharge[5, 2:6] = [10.0, 20.0, 30.0, 40.0]
-    flow = np.full((12, 12), -1, dtype=np.int8)
-    flow[5, 2:5] = 4
-    record = {
-        "frame": {"height": 12, "width": 12},
-        "earth_features": [
-            {"kind": "river", "name": "The Long", "cell": [5, 3]},
-            {"kind": "lake", "name": "Still", "cell": [1, 8]},
-        ],
-    }
-    frame = type("Frame", (), {"h": 12, "w": 12})()
-    fields = {"is_river": river, "discharge_mean_m3s": discharge, "flow_direction": flow}
-    features = ep._region_river_features("/no/such/world", record, frame, fields)
-    rivers = [
-        {"id": "reach-0", "cols": [2.0, 3.0, 4.0, 5.0], "rows": [5.0, 5.0, 5.0, 5.0],
-         "discharge_m3s": 40.0},
-        {"id": "reach-1", "cols": [8.0, 9.0], "rows": [1.0, 1.0], "discharge_m3s": 2.0},
-    ]
-    named = ep._name_region_rivers(rivers, "/no/such/world", record, frame, fields)
-    assert features and features[0]["name"] == "The Long"
-    assert named[0]["name"] == "The Long"
-    assert named[1].get("name") in (None, "")
-    ground = _ground()
-    ground.rivers = named
-    pack = ep.build(ground, "godot", 1024)
-    drawn = json.loads(pack["files"]["rivers.json"])["rivers"]
-    assert {row["name"] for row in drawn} == {"The Long", None}
-    from pathlib import Path
-    source = (Path(__file__).resolve().parents[1] / "world" / "engine_pack.py").read_text(encoding="utf-8")
-    start = source.index("def region_ground")
-    end = source.index("def file_stem")
-    body = source[start:end]
-    assert "_name_region_rivers" in body
-    assert "_river_cells_from" not in source
-
-
-def test_region_river_names_follow_each_course_not_the_whole_network():
-    """A connected network used to give every reach the first name. Main
-    down column 15, a named tributary joining at row 15, and a second
-    tributary with no name of its own."""
+    letters the rivers. A name covers its own course: Main down column 15,
+    a named tributary joining at row 15, and a second one with no name."""
+    from types import SimpleNamespace
+    path = _reach_file(tmp_path / "reaches.npz", [
+        ([(row, 15) for row in range(16)], 10.0, 1, 0),
+        ([(row, 15) for row in range(15, 30)], 18.0, -1, 1),
+        ([(8 + step, 8 + step) for step in range(8)], 5.0, 1, 0),
+        ([(8 + step, 22 - step) for step in range(8)], 3.0, 1, 0)])
+    frame = SimpleNamespace(h=30, w=30, x_min_km=0.0, y_max_km=0.0, cell_km=1.0)
     river = np.zeros((30, 30), dtype=bool)
-    discharge = np.zeros((30, 30), dtype=np.float32)
-    flow = np.full((30, 30), -1, dtype=np.int8)
-    river[0:30, 15] = True
-    discharge[0:15, 15] = 10.0
-    discharge[15:30, 15] = 18.0
-    flow[0:29, 15] = 6
-    for step in range(7):
-        river[8 + step, 8 + step] = True
-        discharge[8 + step, 8 + step] = 5.0
-        flow[8 + step, 8 + step] = 7
-    river[15, 15] = True
-    discharge[15, 15] = 18.0
-    flow[15, 15] = 6
-    for step in range(7):
-        river[8 + step, 22 - step] = True
-        discharge[8 + step, 22 - step] = 3.0
-        flow[8 + step, 22 - step] = 5
-    record = {
-        "frame": {"height": 30, "width": 30},
-        "earth_features": [
-            {"kind": "river", "name": "Main", "cell": [25, 15]},
-            {"kind": "river", "name": "Trib", "cell": [8, 8]},
-        ],
-    }
-    frame = type("Frame", (), {"h": 30, "w": 30})()
-    fields = {"is_river": river, "discharge_mean_m3s": discharge, "flow_direction": flow}
-    reaches = ep._reaches_from_fields(fields)
-    rivers = []
-    for reach in reaches:
-        rivers.append({
-            "id": f"reach-{reach['index']}",
-            "cols": [float(col) for _row, col in reach["cells"]],
-            "rows": [float(row) for row, _col in reach["cells"]],
-            "discharge_m3s": reach["discharge_m3s"],
-        })
-    named = ep._name_region_rivers(rivers, "/no/such/world", record, frame, fields)
+    river[:, 15] = True
+    for step in range(8):
+        river[8 + step, 8 + step] = river[8 + step, 22 - step] = True
+    labels = {"Main": [25, 15], "Trib": [8, 8]}
 
-    def reach_at(row, col):
-        hits = [river_row for river_row, reach in zip(named, reaches)
-                if (row, col) in set(reach["cells"])]
-        assert hits, (row, col)
-        return max(hits, key=lambda river_row: river_row["discharge_m3s"])
+    def names(lettered):
+        record = {"frame": {"height": 30, "width": 30}, "earth_features": [
+            {"kind": "lake", "name": "Still", "cell": [8, 22]},
+            *({"kind": "river", "name": name, "cell": cell} for name, cell in lettered.items())]}
+        rivers = ep._name_region_rivers(ep._reach_rivers(path, frame), str(tmp_path), record, frame,
+                                        {"is_river": river}, path)
+        return [row.get("name") for row in rivers]
+    assert names(labels) == ["Main", "Main", "Trib", None]
+    # Lettered on its upper course, the river keeps its name down to the sea.
+    assert names({"Main": [4, 15], "Trib": [8, 8]}) == ["Main", "Main", "Trib", None]
+    # A tributary's name never runs on into the river it joins.
+    assert names({"Trib": [8, 8]}) == [None, None, "Trib", None]
+    assert names({}) == [None] * 4
 
-    assert reach_at(5, 15)["name"] == "Main"
-    assert reach_at(25, 15)["name"] == "Main"
-    assert reach_at(8, 8)["name"] == "Trib"
-    unnamed = reach_at(8, 22)
-    assert unnamed.get("name") in (None, "")
-    assert {reach_at(5, 15)["id"], reach_at(25, 15)["id"], reach_at(8, 8)["id"]} == {
-        river_row["id"] for river_row in named if river_row.get("name") in ("Main", "Trib")}
 
 
 def test_a_drawn_town_that_stands_is_listed_once(tmp_path):

@@ -741,7 +741,6 @@ def _densify_path(path: Sequence[Sequence[float]]) -> List[List[float]]:
     return out
 
 
-_FLOW_OFFSETS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
 #: Reach ends that stop a named course: the sea, a lake, dry land, the
 #: frame's edge, a closed sink (world/continent_hydrology.py ``REACH_ENDS``).
 _COURSE_ENDS = {1, 2, 3, 4, 5}
@@ -774,194 +773,20 @@ def _snap_river_cell(river: Optional[np.ndarray], row: float, col: float
     return None
 
 
-def _river_receivers(river: np.ndarray, flow: Optional[np.ndarray],
-                     discharge: Optional[np.ndarray], lake: Optional[np.ndarray]
-                     ) -> np.ndarray:
-    """Where each river cell's water goes, as a flat index, or -1."""
-    height, width = river.shape
-    receiver = np.full(height * width, -1, dtype=np.int64)
-    river_flat = np.asarray(river, dtype=bool).ravel()
-    lake_flat = None if lake is None else np.asarray(lake, dtype=bool).ravel()
-    flow_flat = None if flow is None else np.asarray(flow, dtype=np.int64).ravel()
-    discharge_flat = None if discharge is None else np.asarray(discharge, dtype=float).ravel()
-    rows, cols = np.nonzero(river)
-    for row, col in zip(rows.tolist(), cols.tolist()):
-        here = row * width + col
-        nxt = -1
-        if flow_flat is not None:
-            code = int(flow_flat[here])
-            if 0 <= code < len(_FLOW_OFFSETS):
-                next_row = row + _FLOW_OFFSETS[code][0]
-                next_col = col + _FLOW_OFFSETS[code][1]
-                if 0 <= next_row < height and 0 <= next_col < width:
-                    nxt = next_row * width + next_col
-        elif discharge_flat is not None:
-            best = None
-            here_q = float(discharge_flat[here])
-            for d_row, d_col in _FLOW_OFFSETS:
-                next_row, next_col = row + d_row, col + d_col
-                if not (0 <= next_row < height and 0 <= next_col < width):
-                    continue
-                there = next_row * width + next_col
-                wet = river_flat[there] or (lake_flat is not None and lake_flat[there])
-                if not wet:
-                    continue
-                flow_q = float(discharge_flat[there])
-                if flow_q > here_q and (best is None or flow_q > best[0]):
-                    best = (flow_q, there)
-            if best is not None:
-                nxt = best[1]
-        receiver[here] = nxt
-    return receiver
-
-
-def _reaches_from_fields(fields: Mapping[str, Any]) -> List[Dict[str, Any]]:
-    """Reaches traced on the heightmap's river mask, when no reach file is
-    at hand: each from a head or a junction down to the next junction, the
-    sea or a lake."""
-    river = fields.get("is_river")
-    if river is None:
-        return []
-    river = np.asarray(river, dtype=bool)
-    height, width = river.shape
-    lake = fields.get("lake")
-    discharge = fields.get("discharge_mean_m3s")
-    flow = fields.get("flow_direction")
-    lake_mask = None if lake is None else np.asarray(lake, dtype=bool)
-    discharge_grid = (np.zeros(river.shape, dtype=float) if discharge is None
-                      else np.asarray(discharge, dtype=float))
-    if flow is None and discharge is None:
-        return _reaches_from_mask_chains(river)
-    receiver = _river_receivers(river, None if flow is None else np.asarray(flow),
-                                None if discharge is None else discharge_grid, lake_mask)
-    river_flat = river.ravel()
-    lake_flat = None if lake_mask is None else lake_mask.ravel()
-    cells = np.flatnonzero(river_flat)
-    targets = receiver[cells]
-    feeding = cells[(targets >= 0) & river_flat[np.maximum(targets, 0)]]
-    upstream = np.bincount(receiver[feeding], minlength=river.size)
-    starts = cells[upstream[cells] != 1]
-    starts_set = set(starts.tolist())
-    reaches: List[Dict[str, Any]] = []
-    first_cells: List[int] = []
-    last_cells: List[int] = []
-    along: Dict[int, int] = {}
-    visited = np.zeros(river.size, dtype=bool)
-    for start in starts.tolist():
-        path = [start]
-        cursor = start
-        end = 0
-        while True:
-            visited[cursor] = True
-            nxt = int(receiver[cursor])
-            if nxt < 0:
-                end = 4
-                break
-            if lake_flat is not None and lake_flat[nxt]:
-                end = 2
-                break
-            if not river_flat[nxt]:
-                end = 1
-                break
-            if upstream[nxt] != 1:
-                path.append(nxt)
-                end = 0
-                break
-            if visited[nxt]:
-                end = 5
-                break
-            path.append(nxt)
-            cursor = nxt
-        cells_rc = [divmod(cell, width) for cell in path]
-        own = path[:-1] if end == 0 and len(path) > 1 else path
-        flow_q = float(discharge_grid.ravel()[own[-1]]) if own else 0.0
-        reaches.append({
-            "index": len(reaches),
-            "cells": [(int(r), int(c)) for r, c in cells_rc],
-            "discharge_m3s": flow_q,
-            "downstream": -1,
-            "end": end,
-        })
-        first_cells.append(path[0])
-        last_cells.append(path[-1])
-        for cell in path[1:]:
-            along.setdefault(cell, len(first_cells) - 1)
-    by_first = {cell: index for index, cell in enumerate(first_cells)}
-    for index, (last, reach) in enumerate(zip(last_cells, reaches)):
-        if reach["end"] == 0:
-            reach["downstream"] = by_first.get(last, -1)
-    return reaches
-
-
-def _reaches_from_mask_chains(river: np.ndarray) -> List[Dict[str, Any]]:
-    """Unbranched river chains, when the mask has no flow to tell the way."""
-    height, width = river.shape
-    neighbours: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
-    rows, cols = np.nonzero(river)
-    for row, col in zip(rows.tolist(), cols.tolist()):
-        near = []
-        for d_row in (-1, 0, 1):
-            for d_col in (-1, 0, 1):
-                if d_row == 0 and d_col == 0:
-                    continue
-                next_row, next_col = row + d_row, col + d_col
-                if (0 <= next_row < height and 0 <= next_col < width
-                        and river[next_row, next_col]):
-                    near.append((next_row, next_col))
-        neighbours[(row, col)] = near
-    junctions = {cell for cell, near in neighbours.items() if len(near) != 2}
-    heads = [cell for cell, near in neighbours.items() if len(near) <= 1]
-    seen = set()
-    reaches: List[Dict[str, Any]] = []
-
-    def walk(start: Tuple[int, int], first: Tuple[int, int]) -> List[Tuple[int, int]]:
-        path = [start, first]
-        seen.add(start)
-        seen.add(first)
-        previous, cursor = start, first
-        while cursor not in junctions:
-            nxt = [cell for cell in neighbours[cursor] if cell != previous]
-            if len(nxt) != 1:
-                break
-            previous, cursor = cursor, nxt[0]
-            path.append(cursor)
-            seen.add(cursor)
-            if cursor in junctions:
-                break
-        return path
-
-    for head in heads:
-        for first in neighbours[head]:
-            if first in seen and head in seen:
-                continue
-            path = walk(head, first)
-            reaches.append({"index": len(reaches), "cells": path, "discharge_m3s": 0.0,
-                            "downstream": -1, "end": 4})
-    for junction in junctions:
-        for first in neighbours[junction]:
-            if first in seen:
-                continue
-            path = walk(junction, first)
-            reaches.append({"index": len(reaches), "cells": path, "discharge_m3s": 0.0,
-                            "downstream": -1, "end": 4})
-    return reaches
-
-
-def _reaches_from_file(path: str, frame) -> List[Dict[str, Any]]:
+def _reaches_from_file(path: Optional[str], frame) -> List[Dict[str, Any]]:
     """The saved reach graph, with each reach's cells on ``frame``."""
     names = ("points_km", "reach_start", "reach_count", "reach_discharge_m3s",
              "reach_downstream", "reach_end")
     if not path or not os.path.isfile(path):
         return []
     with np.load(path, allow_pickle=False) as data:
-        if not all(name in data.files for name in names[:4]):
+        if not all(name in data.files for name in names):
             return []
-        arrays = {name: np.asarray(data[name]) for name in names if name in data.files}
+        arrays = {name: np.asarray(data[name]) for name in names}
     points = arrays["points_km"].astype(float)
     cols = (points[:, 0] - frame.x_min_km) / frame.cell_km - 0.5
     rows = (frame.y_max_km - points[:, 1]) / frame.cell_km - 0.5
-    downstream = arrays.get("reach_downstream")
-    ends = arrays.get("reach_end")
+    downstream, ends = arrays["reach_downstream"], arrays["reach_end"]
     reaches = []
     for index, (start, count, flow) in enumerate(zip(
             arrays["reach_start"].tolist(), arrays["reach_count"].tolist(),
@@ -973,29 +798,10 @@ def _reaches_from_file(path: str, frame) -> List[Dict[str, Any]]:
             "index": index,
             "cells": cells,
             "discharge_m3s": float(flow),
-            "downstream": int(downstream[index]) if downstream is not None else -1,
-            "end": int(ends[index]) if ends is not None else 0,
+            "downstream": int(downstream[index]),
+            "end": int(ends[index]),
         })
-    if downstream is None:
-        _link_reaches_by_cells(reaches)
     return reaches
-
-
-def _link_reaches_by_cells(reaches: List[Dict[str, Any]]) -> None:
-    """Join reaches whose last cell is another reach's first, when the file
-    kept no downstream links."""
-    by_first: Dict[Tuple[int, int], int] = {}
-    for reach in reaches:
-        if reach["cells"]:
-            by_first.setdefault(reach["cells"][0], reach["index"])
-    for reach in reaches:
-        if reach["downstream"] >= 0 or not reach["cells"]:
-            continue
-        nxt = by_first.get(reach["cells"][-1], -1)
-        if nxt != reach["index"]:
-            reach["downstream"] = nxt
-            if nxt >= 0:
-                reach["end"] = 0
 
 
 def _reach_index_at(reaches: Sequence[Mapping[str, Any]], row: int, col: int
@@ -1055,9 +861,7 @@ def _course_reaches(home: int, by_index: Mapping[int, Mapping[str, Any]],
         # A tributary joining a larger river ends where that river takes over.
         main = _main_feeder(nxt, feeders, by_index)
         if main is not None and main != current:
-            holder = stop_homes.get(nxt) or stop_homes.get(main)
-            if holder and holder != name:
-                break
+            break
         claimed.append(nxt)
         seen.add(nxt)
         current = nxt
@@ -1105,39 +909,6 @@ def _earth_river_labels(record: Mapping[str, Any], frame, fields: Mapping[str, A
             continue
         labels.append((name, snapped[0], snapped[1]))
     return labels
-
-
-def _region_reaches(frame, fields: Mapping[str, Any], reaches_file: Optional[str]
-                    ) -> List[Dict[str, Any]]:
-    if reaches_file:
-        loaded = _reaches_from_file(reaches_file, frame)
-        if loaded:
-            if all(reach["discharge_m3s"] == 0.0 for reach in loaded):
-                discharge = fields.get("discharge_mean_m3s")
-                if discharge is not None:
-                    grid = np.asarray(discharge, dtype=float)
-                    height, width = grid.shape
-                    for reach in loaded:
-                        values = [float(grid[row, col]) for row, col in reach["cells"]
-                                  if 0 <= row < height and 0 <= col < width]
-                        if values:
-                            reach["discharge_m3s"] = max(values)
-            return loaded
-    return _reaches_from_fields(fields)
-
-
-def _path_of_reaches(reaches: Sequence[Mapping[str, Any]], indices: Sequence[int]
-                     ) -> List[List[float]]:
-    path = []
-    seen = set()
-    by_index = {int(reach["index"]): reach for reach in reaches}
-    for index in indices:
-        for row, col in by_index[index]["cells"]:
-            if (row, col) in seen:
-                continue
-            seen.add((row, col))
-            path.append([float(row), float(col)])
-    return path if len(path) >= 2 else path + path
 
 
 #: The World course is drawn on the World grid and projected onto the finer
@@ -1254,33 +1025,11 @@ def _names_along_courses(reaches: Sequence[Mapping[str, Any]],
     return names
 
 
-def _river_reach_index(river: Mapping[str, Any],
-                       reaches: Sequence[Mapping[str, Any]]) -> Optional[int]:
-    ident = str(river.get("id") or "")
-    if ident.startswith("reach-"):
-        try:
-            index = int(ident.split("-", 1)[1])
-        except ValueError:
-            index = -1
-        if any(int(reach["index"]) == index for reach in reaches):
-            return index
-    cells = {(int(round(float(row))), int(round(float(col))))
-             for col, row in zip(river.get("cols") or [], river.get("rows") or [])}
-    if not cells:
-        return None
-    best = None
-    for reach in reaches:
-        hit = len(cells & set(reach["cells"]))
-        if hit and (best is None or hit > best[0]):
-            best = (hit, int(reach["index"]))
-    return None if best is None else best[1]
-
-
 def _name_region_rivers(rivers: List[Dict[str, Any]], world_dir: str,
                         record: Mapping[str, Any], frame, fields: Mapping[str, Any],
                         reaches_file: Optional[str] = None) -> List[Dict[str, Any]]:
     """Name each region reach along its own course, as the map letters it."""
-    reaches = _region_reaches(frame, fields, reaches_file)
+    reaches = _reaches_from_file(reaches_file, frame)
     if not reaches:
         return rivers
     labels = _earth_river_labels(record, frame, fields)
@@ -1291,9 +1040,10 @@ def _name_region_rivers(rivers: List[Dict[str, Any]], world_dir: str,
         world_features = []
     names = _names_along_courses(reaches, labels, world_features)
     for river in rivers:
-        index = _river_reach_index(river, reaches)
-        if index is not None and index in names:
-            river["name"] = names[index]
+        # The pack's rows are the same file's reaches, by the same number.
+        name = names.get(int(str(river["id"]).removeprefix("reach-")))
+        if name:
+            river["name"] = name
     return rivers
 
 
@@ -1361,33 +1111,6 @@ def _world_rivers_on_region(world_dir: str, frame) -> List[Dict[str, Any]]:
                 path.extend(_densify_path(run))
             if len(path) >= 2:
                 features.append({"kind": "river", "name": str(name), "path": path})
-    return features
-
-
-def _region_river_features(world_dir: str, record: Mapping[str, Any], frame,
-                           fields: Mapping[str, Any],
-                           reaches_file: Optional[str] = None) -> List[Dict[str, Any]]:
-    """The river names a region map letters, each along its own course."""
-    features: List[Dict[str, Any]] = []
-    reaches = _region_reaches(frame, fields, reaches_file)
-    labels = _earth_river_labels(record, frame, fields)
-    world_features: List[Dict[str, Any]] = []
-    try:
-        world_features = _world_rivers_on_region(world_dir, frame)
-    except (LookupError, ValueError, OSError, KeyError):
-        world_features = []
-    names = _names_along_courses(reaches, labels, world_features) if reaches else {}
-    by_name: Dict[str, List[int]] = {}
-    for index, name in names.items():
-        by_name.setdefault(name, []).append(index)
-    for name, indexes in by_name.items():
-        path = _path_of_reaches(reaches, indexes)
-        if len(path) >= 2:
-            features.append({"kind": "river", "name": name, "path": path})
-    for feature in world_features:
-        name = _feature_label(feature)
-        if name and name not in by_name:
-            features.append(feature)
     return features
 
 
@@ -1500,14 +1223,7 @@ def region_ground(world_dir: str, rid: str, level: str) -> Ground:
         rows = record.get("places") or []
     except (LookupError, ValueError, OSError):
         rows = []
-    name_fields = dict(fields)
-    extra = [name for name in ("discharge_mean_m3s", "flow_direction") if name not in name_fields]
-    if extra:
-        try:
-            name_fields.update(level_fields(world_dir, rid, level, extra, step=sf.step, plan=plan))
-        except (LookupError, ValueError, OSError, KeyError):
-            pass
-    rivers = _name_region_rivers(rivers, world_dir, record, frame, name_fields, reach_file)
+    rivers = _name_region_rivers(rivers, world_dir, record, frame, fields, reach_file)
     for place in rows:
         x, y = frame.forward_km(np.array([place["lat"]]), np.array([place["lon"]]))
         places.append({"id": place["id"], "name": place["name"], "class": place["class"],
