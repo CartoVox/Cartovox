@@ -149,10 +149,11 @@
     let heirStale = false;
     // Sketched members taken off the tree since the last save.
     let removed = new Set();
-    // The member whose fields were typed in since the form was filled, and
-    // whether anything at all waits for Save.
-    let typed = false, unsaved = false;
+    // The member whose fields were typed in since the form was filled.
+    let typed = false;
     let loading = 0;
+    // Changes since the last save, counted: closing asks before they go.
+    let edited = 0;
 
     function readCustomForm() {
       return {
@@ -351,7 +352,7 @@
       // Until this world's family is read there is none to show or to save.
       data = { revision: '', members: [], thrones: [], houses: [], laws: [] };
       selectedId = '';
-      unsaved = false;
+      edited = 0;
       removed = new Set();
       syncAll();
       svgHost?.replaceChildren?.();
@@ -419,7 +420,9 @@
       throne.ruler_id = throneRuler?.value || '';
       throne.elective_heir_id = throneElect?.value || '';
       if (throne.law === 'custom') throne.custom = readCustomForm();
-      const membersMap = Object.fromEntries([...removed].map(id => [id, null]));
+      const sent = edited, visit = loading;
+      const gone = [...removed];
+      const membersMap = Object.fromEntries(gone.map(id => [id, null]));
       for (const m of data.members) {
         membersMap[m.id] = {
           name: m.name, house: m.house, cadet_house: m.cadet_house, branch: m.branch,
@@ -441,11 +444,18 @@
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || t('Could not save dynasty.'));
-        data = body;
-        heirStale = false;
-        removed = new Set();
-        unsaved = false;
-        syncAll();
+        if (visit !== loading) return;
+        if (edited === sent) {
+          data = body;
+          heirStale = false;
+          removed = new Set();
+          edited = 0;
+          syncAll();
+        } else {
+          // Changed again while this was saved: that stays, for the next Save.
+          data.revision = body.revision;
+          for (const id of gone) removed.delete(id);
+        }
         globalThis.CartovoxRecords?.kept(dialog, worldId);
         if (statusEl) statusEl.textContent = t('Dynasty and succession saved. Manuscript continuity checks now read this heir.');
       } catch (err) {
@@ -484,33 +494,18 @@
       if (!dialog.open) dialog.showModal();
       load();
     });
-    /* Unsaved work on the tree is asked about, never dropped by a close. */
-    let asking = false;
-    async function leave() {
-      const ask = globalThis.requestConfirmation;
-      if (asking) return;
-      if (unsaved) keepTyped();
-      asking = true;
-      const stay = unsaved && ask && !await ask({
-        title: t('Discard your changes to “{title}”?', { title: activeThrone().name || t('The Crown') }),
-        description: t('They have not been saved.'), confirmLabel: t('Discard changes'),
-      });
-      asking = false;
-      if (stay) return;
-      unsaved = false;
-      dialog.close();
-    }
-    closeBtn?.addEventListener('click', leave);
-    dialog.addEventListener('cancel', event => { event.preventDefault(); leave(); });
-    for (const kind of ['input', 'change']) dialog.addEventListener(kind, event => {
+    closeBtn?.addEventListener('click', () => dialog.close());
+    const note = event => {
       if (event.target === memberSelect) return;
-      unsaved = true;
+      edited += 1;
       if (event.target.id?.startsWith('dynasty-member-')) typed = true;
-    });
+    };
+    dialog.addEventListener('input', note);
+    dialog.addEventListener('change', note);
+    globalThis.CartoVoxClose?.guard(dialog, () => edited > 0, { closers: '#dynasty-close' });
     memberSelect?.addEventListener('change', () => { keepTyped(); selectedId = memberSelect.value; syncMemberForm(); renderCanvas(); });
     addMemberBtn?.addEventListener('click', () => {
       keepTyped();
-      unsaved = true;
       const id = uid('dyn');
       const created = {
         id, name: t('New member'), house: activeThrone().house || '', cadet_house: '',
@@ -518,6 +513,7 @@
         sex: 'U', born: '', died: '', regnal_number: '', reign_start: '', reign_end: '',
       };
       data.members.push(created);
+      edited += 1;
       selectedId = id;
       syncAll();
       memberName?.focus?.();
@@ -525,8 +521,8 @@
     removeMemberBtn?.addEventListener('click', () => {
       const gone = data.members.find(row => row.id === selectedId);
       if (!gone || gone.from_character) return;
-      unsaved = true;
       removed.add(gone.id);
+      edited += 1;
       data.members = data.members.filter(row => row.id !== gone.id);
       for (const row of data.members) {
         row.parents = (row.parents || []).filter(id => id !== gone.id);

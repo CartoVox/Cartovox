@@ -171,6 +171,24 @@ def test_a_changed_world_marks_its_region_and_continent_maps_out_of_date(library
     assert cn.continent_record(str(world), 1)["status"] == "out_of_date"
 
 
+def test_a_rebuild_of_the_world_brings_its_region_along(library):
+    """A climate change ended with the region as it was before it, shown
+    under "Climate change applied"."""
+    from types import SimpleNamespace
+
+    from world.world_update_job_runners import _follow_home
+    world = library["world"]
+    steps, lines = [], []
+    handle = SimpleNamespace(log=lines.append, progress=lambda fraction, label, left=None:
+                             steps.append((fraction, left() if left else None)))
+    _follow_home(str(world), handle)
+    assert not steps, "a region the change did not reach is left alone"
+    _change_the_world(world)
+    _follow_home(str(world), handle)
+    assert _state(world) == "ready", lines
+    assert steps and all(0.95 <= fraction <= 1.0 and left["eta"] >= 5 for fraction, left in steps)
+
+
 def test_a_continent_missing_tiles_reads_partly_generated(library):
     world = library["world"]
     record = cg.generate(str(world), 1, workers=1)

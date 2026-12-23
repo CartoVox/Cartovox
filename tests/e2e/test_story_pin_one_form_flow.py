@@ -51,6 +51,8 @@ def test_a_story_pin_is_one_form_saved_at_once_and_waits_for_its_rebuild(atlas_p
     assert (pin['name'], pin['kind'], pin['magical'], pin['description'], pin['lat'], pin['lon']) == (
         'Lantern Observatory', 'Observatory', True, PROSE, 12.5, -40)
     assert page.evaluate('window.mapEditor.pendingEdits.custom_pois.length') == 0
+    # Its mark joins the landmarks at once, with no reload.
+    page.wait_for_function("(state.loreMapData?.features || []).some(row => row.name === 'Lantern Observatory')")
     # Not in the maps yet, and the Sculptor says what the rebuild that adds it does.
     status = page.locator('#sculpt-status')
     expect(status).to_contain_text('1 story pin is saved and not in the maps yet.')
@@ -60,6 +62,14 @@ def test_a_story_pin_is_one_form_saved_at_once_and_waits_for_its_rebuild(atlas_p
     expect(entry).to_have_count(1)
     expect(entry).to_contain_text('Lantern Observatory')
     expect(entry).to_contain_text('saved, not in the maps yet')
+    # The list, the count on the button and the header tell one story.
+    expect(page.locator('#sculpt-pending-empty')).to_be_hidden()
+    expect(page.locator('#btn-apply-resimulate')).to_have_attribute('data-pending', '1')
+    # A press on the open header's words is not a way to close the Sculptor.
+    page.locator('#editor-toolbar > summary .world-tool-scope').click()
+    page.wait_for_timeout(500)
+    expect(page.locator('#sculpt-pending-empty')).to_be_hidden()
+    assert page.locator('#editor-toolbar').evaluate('panel => panel.open')
     page.screenshot(path=str(tmp_path / 'story-pin-saved.png'))
 
     # A reload keeps it: it is the world's, not the browser's.

@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .config import PlanetConfig, apply_dict_overrides
 from .presets import PRESETS, get_preset_config
+from . import season_words
 from .names import FAMILY_ORDER, LEGACY_FAMILY_ORDER
 from .ui_text import Figure, Joined, Text, message as ui_message
 
@@ -512,7 +513,8 @@ THESIS_CUES = (
     (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands|"
      r"shattered isles|island realms?|sea of islands|island kingdoms|"
      r"chains? of islands|strings? of islands|scattering of islands|islands scattered across|"
-     r"island nations|countless islands|islands everywhere|island-?strewn)\b",
+     r"island nations|countless islands|islands everywhere|island-?strewn|"
+     r"island (?:worlds?|planets?)|(?:world|planet) (?:made |full )?(?:up )?of (?:\w+ )?islands)\b",
      "topology.archetype", "archipelago", Text("a shattered archipelago")),
     # A plain "sea" is an inner one only where the words put it inside the
     # land: "a central sea", "a sea at its heart", "a sea in the middle";
@@ -528,7 +530,7 @@ THESIS_CUES = (
      "topology.archetype", "inland_sea", Text("an inner sea")),
     (r"\b(supercontinent|one great continent|single continent|pangaea|"
      r"one landmass|a single landmass|world-?continent|one vast continent|"
-     r"one (?:huge|giant|enormous|massive) continent)\b",
+     r"one (?:huge|giant|enormous|massive|(?:big|large|great)(?= continent(?! and\b))) continent)\b",
      "topology.archetype", "pangaea", Text("one great continent")),
     # The other four land shapes had no words at all, so the app's own
     # example descriptions for them suggested some other shape.
@@ -559,7 +561,8 @@ THESIS_CUES = (
      r"beyond the (?:great|endless|western|eastern|outer|trackless) ocean)\b",
      "topology.ocean_divide", "wide", Text("two worlds across a wide ocean")),
     # --- how much of the world is land -----------------------------------
-    (r"\b(ocean world|water world|world of water|mostly (ocean|sea|water)|"
+    (r"\b(water covers (?:most|almost all|nearly all)|covered (?:mostly )?(?:in|by|with) water|"
+     r"ocean world|water world|world of water|mostly (ocean|sea|water)|"
      r"little land|scattered land|endless ocean|sea-?covered|waterworld|"
      r"ocean planet|water planet|endless (?:seas?|waters)|vast oceans)\b",
      "topology.land_fraction", "low", Text("an oceanic world, little land")),
@@ -585,7 +588,7 @@ THESIS_CUES = (
      r"deep (?:forests?|woods)|boreal forests?|taiga|old-growth forests?|"
      r"(?:elven|enchanted|dark|haunted|primeval|primordial|tangled|thick|ancient|"
      r"dense|wild|misty|endless) (?:forests?|woods|woodlands?)|"
-     r"forests? everywhere|wooded|woodlands?|forest-?clad|"
+     r"forests? everywhere|covered (?:in|by|with) (?:\w+ )?(?:forests?|woods|trees)|wooded|woodlands?|forest-?clad|"
      r"forest (?:kingdoms?|realms?))\b",
      "climate.forests", "abundant", Text("a heavily forested world")),
     (r"\b(few forests|little forest|hardly any (?:forests?|trees)|"
@@ -624,7 +627,8 @@ THESIS_CUES = (
     (r"\b(deserts?|arid|droughts?|world of ergs|sandy ergs|dry ?lands?|drylands?|parched|dust ?bowls?|"
      r"waste(?:land)?s?|badlands?|salt ?flats?|salt ?pans?|dunes?|rainless|"
      r"scrub|sun-?baked|dusty|sand ?seas?|thirsty lands?|"
-     r"dry (?:world|planet|continents?|climate|country|interior))\b",
+     r"dry,? (?:(?:dying|dead|dusty|barren|harsh|hot|cold|windy) )?"
+     r"(?:world|planet|continents?|climate|country|interior|lands))\b",
      "climate.wetness", "arid", Text("arid lands")),
     # A year without a summer is no extreme season: "endless winters" used to
     # read as one, whose steeper tilt gives the hottest summers of all.
@@ -663,6 +667,8 @@ THESIS_CUES = (
     (r"\b(gentle seasons?|even seasons?|little seasonal|"
      r"mild seasons?|(?:endless|eternal) spring|mild winters?)\b",
      "climate.seasonality", "gentle", Text("gentle seasons")),
+    # The same five in German, French, Spanish, Portuguese and Polish.
+    *season_words.CUES,
     # --- geology ----------------------------------------------------------
     (r"\b(volcan\w*|young mountains|violent geology|earthquakes?|lava|"
      r"calderas?|eruptions?|fresh crust|raw ranges?|still rising|"
@@ -676,7 +682,8 @@ THESIS_CUES = (
      r"an old (?:world|planet|land))\b",
      "geology.age", "old", Text("old, eroded geology")),
     (r"\b(towering|colossal peaks?|sky-?piercing|great ranges?|high ranges?|"
-     r"soaring peaks?|roof of the world|immense mountains?|mountainous|"
+     r"soaring peaks?|roof of the world|"
+     r"(?:immense|huge|giant|enormous|massive) mountains?|mountainous|"
      r"jagged peaks?|snow-?capped (?:peaks?|mountains?|ranges?)|alpine|"
      r"high mountains?|craggy|mountain ranges everywhere)\b",
      "geology.mountains", "towering", Text("towering mountains")),
@@ -1353,12 +1360,10 @@ THESIS_UNSUPPORTED = (
      r"[0-9]{1,3})\s+(?:\w+\s+)?"
      r"(?:realms?|kingdoms?|territor(?:y|ies)|regions?|nations?|states?|"
      r"polities|empires?|duch(?:y|ies)|principalit(?:y|ies)|factions?)\b",
-     Text("An exact number of realms is not something CartoVox can aim at. "
-          "Realms grow from the finished geography by travel cost, after the "
-          "seed search that counts continents has already run. What you can set "
-          "is how crowded the world is, with Peoples density — sparse gives few "
-          "cradles and few minor realms, dense gives many — and then rename or "
-          "merge what it grows. The count stays author canon.")),
+     Text("An exact number of realms is not something CartoVox can aim at: "
+          "realms grow out of the finished land. Peoples density sets how "
+          "crowded the world is, from a few realms to many. Once the world is "
+          "built, rename or merge them in Nations.")),
     # Said, not silent: an author who wrote "ancient observatories" should
     # see that the word was understood, and what it was understood to mean.
     (ANCIENT_BUILT,
@@ -2104,11 +2109,19 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         # "Few deserts" asks for the opposite of "deserts". A negating word
         # just before the phrase flips the cue where an opposite exists, and
         # the evidence quotes the whole request so the author sees why.
-        negated = _negated(lowered, match)
+        abroad = _pattern in season_words.PATTERNS
+        if abroad and season_words.titled(lowered, match.start()):
+            # A queen of eternal winter, not a year of it.
+            continue
+        negated = season_words.refused(lowered, match) if abroad else _negated(lowered, match)
         if negated and (field, value) in THESIS_INVERSE:
             value, label = THESIS_INVERSE[(field, value)]
             evidence = negated
-        elif value in ("no_summer", "no_winter") \
+        elif negated and abroad:
+            refused_silhouettes.append(Text(
+                "“{said}” refuses a year without seasons, so the seasons stay as they are.", said=negated))
+            continue
+        elif not abroad and value in ("no_summer", "no_winter") \
                 and _DENIES_HELD_SEASON.search(lowered[max(0, match.start() - 60):match.start()]):
             denied = _DENIES_HELD_SEASON.search(lowered[max(0, match.start() - 60):match.start()])
             refused_silhouettes.append(Text(
@@ -3854,6 +3867,7 @@ PHRASE_EXAMPLES = {
                          "three kingdoms", "4 rival nations"),
     r"\bancient\s+": ("ancient observatories", "ancient temples", "ancient ruins",
                       "ancient stone towers", "ancient city walls"),
+    **season_words.EXAMPLES,
 }
 
 

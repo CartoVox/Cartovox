@@ -59,6 +59,9 @@ def test_add_a_subculture_and_hide_a_generated_culture(atlas_page):
     hidden.get_by_role("button", name="Bring back").click()
     expect(page.locator(".culture-tree-node", has_text="Seed People")).to_be_visible()
     page.locator(".culture-tree-node", has_text="Net Menders").get_by_role("button", name="Remove").click()
+    # The author's own is gone for good, so it asks first.
+    ask = page.get_by_role("dialog", name="Delete Net Menders? This cannot be undone.")
+    ask.get_by_role("button", name="Remove").click()
     expect(page.locator(".culture-tree-node", has_text="Net Menders")).to_have_count(0)
 
     assert (world / "world_lore.generated.json").read_bytes() == generated

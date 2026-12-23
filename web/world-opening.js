@@ -63,9 +63,12 @@
           refining = true;
           const tier = progress.refining === 'full' ? t('Full') : t('Quick');
           stopping = progress.stopping;
+          // The finer land names its places afresh: said while an author can
+          // still keep the Sketch they have begun to write about.
           text.textContent = progress.stopping ? t('Stopping…')
-            : !progress.percent ? t('Preparing to refine to {tier}…', { tier })
-            : t('Refining to {tier}… {percent}%', { tier, percent: progress.percent });
+            : [!progress.percent ? t('Preparing to refine to {tier}…', { tier })
+              : t('Refining to {tier}… {percent}%', { tier, percent: progress.percent }),
+            t('Place names may still change')].join(' · ');
           button.textContent = t('Keep Sketch');
           button.dataset.tip = t('Stop refinement and keep this world and your edits at Sketch resolution.');
           button.disabled = progress.stopping;

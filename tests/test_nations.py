@@ -525,10 +525,11 @@ def _unchanged_nation_outputs(world, summary):
 
 def test_no_capital_edit_keeps_the_saved_nation_outputs_byte_identical(tmp_path):
     world, summary = _capital_world(tmp_path)
-    # Captured with the same fixture on origin/main before applying K4.
+    # Captured with the same fixture without edits. The second digest is from
+    # after e85701b7f, which starts an outline at another of its corners.
     assert _unchanged_nation_outputs(world, summary) == (
         "c891dd28f730f540b1672d21e7857242ae2d27c02e296641bfda75645df68309",
-        "b40ed5ec0afa39987c928c7a52c1f26e8d5d0fffefaf2dccad50631272dc4984",
+        "a8abd18d877ea4e1ab6da347de998cdd93314b741e6d3c034e7f96fac7884300",
     )
 
 

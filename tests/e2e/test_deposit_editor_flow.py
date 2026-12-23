@@ -324,3 +324,34 @@ def test_rename_kind_and_bulk_edit_filtered_deposits(atlas_page):
     panel.get_by_role("button", name="Undo", exact=True).click()
     expect(page.locator("#deposits-edit-status")).to_have_text("Undone.", timeout=45_000)
     assert json.loads((world / "deposit_edits.json").read_text())["edits"] == []
+
+
+def test_a_deposit_being_written_is_asked_about_and_a_pin_never_takes_the_new_spot(atlas_page):
+    """Escape in the form closed the whole Deposits panel and dropped the
+    notes; a new deposit could not go where another pin stood."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool("#btn-deposits")
+    pin = page.locator("#deposit-map-overlay .deposit-pin").first
+    expect(pin).to_be_attached()
+    pin.dispatch_event("click")
+    page.locator("#deposit-card").get_by_role("button", name="Edit", exact=True).click()
+    form = page.locator("[data-deposit-form]")
+    form.locator("textarea").fill("Dug by the old kings.")
+    ask = page.get_by_role("dialog", name="Discard changes?")
+    page.keyboard.press("Escape")
+    ask.locator(".btn", has_text="Cancel").click()
+    expect(form.locator("textarea")).to_have_value("Dug by the old kings.")
+    page.locator("#btn-close-deposits").click()
+    ask.locator(".btn", has_text="Cancel").click()
+    form.locator("textarea").focus()
+    page.keyboard.press("Escape")
+    ask.get_by_role("button", name="Discard changes").click()
+    expect(form).to_be_hidden()
+    expect(page.locator("#deposits-panel")).to_be_visible()
+    expect(pin).to_be_focused()
+
+    page.locator('[data-deposit-edit="add"]').click()
+    assert pin.evaluate("node => getComputedStyle(node).pointerEvents") == "none"
+    page.keyboard.press("Escape")
+    assert pin.evaluate("node => getComputedStyle(node).pointerEvents") == "auto"

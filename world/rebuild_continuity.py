@@ -16,14 +16,22 @@ def _number(value):
     return result if math.isfinite(result) else None
 
 
-def metric_record(config):
+def metric_record(config, directory=None):
     """Persist the original world's measure for later identity decisions."""
     sheet = sheet_of(config)
     if sheet is not None:
         return {"sheet": {"width_km": sheet.width_km, "height_km": sheet.height_km, "wraps": sheet.wraps,
                           **({"wraps_y": False} if sheet.wraps != sheet.wraps_y else {})}}
     radius = _number(config.get("radius_km")) if isinstance(config, dict) else None
-    return {"radius_km": radius if radius and radius > 0 else None}
+    record = {"radius_km": radius if radius and radius > 0 else None}
+    if directory:
+        from .disc_worlds import disc_of
+        disc = disc_of(str(directory))
+        if isinstance(disc, dict) and _number(disc.get("globe_radius_km")):
+            record["disc"] = {key: disc[key] for key in
+                              ("diameter_km", "rim_km", "globe_radius_km", "rim_deg", "face")
+                              if key in disc}
+    return record
 
 
 def saved_metric(record):
@@ -169,7 +177,7 @@ def _public_route(row):
 
 def compare(before, after, old, new):
     config = read_json(str(Path(before) / "world_config.json"), {}) or {}
-    measure = metric_record(config)
+    measure = metric_record(config, before)
     rows, links, missing, invalid = _places(old, new, saved_metric(measure))
     a, bad_a = _routes(before); b, bad_b = _routes(after)
     route_available = a is not None and b is not None

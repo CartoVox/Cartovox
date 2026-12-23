@@ -1141,7 +1141,7 @@ def patch_tokens(_world_id: str, world_dir: str, body: Body,
         if action == "delete":
             return JsonResponse(token_composer.delete_token(world_dir, body.get("id")))
         if action == "save":
-            return JsonResponse(token_composer.save_token(world_dir, body))
+            return JsonResponse(token_composer.save_token(world_dir, body.get("token") or body))
         raise ValueError(Text("Unknown token composer action."))
     except (OSError, KeyError, TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)

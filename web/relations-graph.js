@@ -176,6 +176,16 @@
   function create(context) {
     const {document: doc, state, escapeHtml, host, openEntry} = context;
     const request = context.fetch;
+    async function askRemove(name) {
+      const ask = context.requestConfirmation
+        || globalThis.AtlasEditorBridge?.requestConfirmation
+        || globalThis.requestConfirmation;
+      if (typeof ask !== 'function') return true;
+      return Boolean(await ask({
+        title: t('Delete {name}? This cannot be undone.', { name }),
+        confirmLabel: t('Delete'),
+      }));
+    }
     let data = null, loadedFor = null, shown = new Set(['stance', 'vassal', 'people', 'family', 'imported', 'drawn']);
     // Drawing relations: on, a drag from one name to another draws a tie,
     // and `pending` is the tie waiting for its name.
@@ -642,7 +652,11 @@
         row.querySelector('[data-relation-retype]')?.addEventListener('click', () => {
           changeTie({action: 'retype', id, label: row.querySelector('[data-relation-label]')?.value || ''});
         });
-        row.querySelector('[data-relation-remove]')?.addEventListener('click', () => { changeTie({action: 'remove', id}); });
+        row.querySelector('[data-relation-remove]')?.addEventListener('click', async () => {
+          const edge = (data.edges || []).find(item => item.relation_id === id);
+          if (!await askRemove(edge?.label || id)) return;
+          changeTie({action: 'remove', id});
+        });
       });
     }
 

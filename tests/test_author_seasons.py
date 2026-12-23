@@ -81,6 +81,21 @@ def test_a_dossier_names_the_season_as_its_world_has_it():
     assert str(_local_season("midsummer", -30.0, config)) == "dark season"
 
 
+def test_a_biomes_page_loses_its_summer_only_in_a_world_without_one(tmp_path):
+    """Every world's page was given the words of a world without a summer:
+    the biome's page was handed the settings where it asks whether there is one."""
+    import json
+    from world import gazetteer
+    from world.biomes import BIOME_NAMES
+
+    def page(config):
+        (tmp_path / "world_config.json").write_text(json.dumps(config))
+        world = gazetteer._World(str(tmp_path))
+        return gazetteer._biome_dossier(world, str(list(BIOME_NAMES).index("Boreal forest")))["senses"]["touch"][0]
+    assert "insects in summer" in str(page({"seed": 1}))
+    assert "frost in the bark" in str(page({"seed": 1, **seasons.settings({"preset": "no_summer"})}))
+
+
 def test_a_real_earth_build_carries_the_seasons_and_refuses_ones_it_cannot_read(monkeypatch):
     from studio_routes import jobs
     from studio_routes.parsers import JsonResponse
@@ -107,6 +122,18 @@ def test_the_reading_says_the_months_of_the_region_asked_for():
     reading = seen.body["reading"]
     assert reading["earth"] == {"coldest_c": 2.0, "warmest_c": 17.2} and reading["warmest_c"] == 5.0
     assert get_seasons({"region": ["southern-scandinavia"], "preset": ["mud"]}).status == 400
+
+
+def test_the_climate_panel_reads_the_same_months_at_a_built_regions_middle():
+    """Its seasons are asked by strength and hold, at the frame's middle."""
+    from studio_routes.earth import get_seasons
+    from world import earth_regions
+    place = earth_regions.clean({"region": "southern-scandinavia"})
+    at = {"lat": [str(place["lat"])], "lon": [str(place["lon"])]}
+    seen = get_seasons({**at, "preset": ["own"], "strength": ["0.2"], "hold": ["winter"]})
+    named = get_seasons({"region": ["southern-scandinavia"], "preset": ["no_summer"]})
+    assert seen.status == 200 and seen.body["reading"] == named.body["reading"]
+    assert get_seasons({"lat": ["400"], "lon": ["0"]}).status == 400
 
 
 def test_a_malformed_choice_is_refused_not_crashed_on():

@@ -2341,6 +2341,18 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 ):has(> .world-tool-ledge[data-tool-scope="view"]) > :is(.icon-btn, [data-panel-close], .cell-inspector-actions) {
   order: 100;
 }
+/* At the largest text the pin's words left the title a word a line, and the
+   header took most of a short window's panel: the pin takes the next row. */
+:root[data-text-scale="1.25"] :where(body.world-workspace-ready) #tab-studio :is(
+  .explorer-panel-head, .cell-inspector-head
+):has(> .world-tool-ledge[data-tool-scope="view"]) { flex-wrap: wrap; }
+:root[data-text-scale="1.25"] :where(body.world-workspace-ready) #tab-studio :is(
+  .explorer-panel-head, .cell-inspector-head
+):has(> .world-tool-ledge[data-tool-scope="view"]) > div:not(.world-tool-ledge) { flex: 1 1 0; min-width: 0; }
+:root[data-text-scale="1.25"] :where(body.world-workspace-ready) #tab-studio .world-tool-ledge[data-tool-scope="view"] {
+  order: 101;
+  flex: 1 0 100%;
+}
 
 /* Hide controls leaves one header row; the line returns with Show controls. */
 :where(body.world-workspace-ready) #tab-studio #editor-toolbar.is-minimized > summary > .world-tool-ledge {
@@ -2970,6 +2982,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   background: var(--dock-bg);
   color: var(--dock-ink);
 }
+/* Folded, it waits in the middle: at the edge it lay on the header of
+   whichever tool panel stood there. */
+#app #keyboard-map-control:not([open]) { margin-inline: auto; }
 #app #keyboard-map-control:not([open], [data-keyboard-revealed]) {
   display: none;
 }
@@ -2988,6 +3003,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #keyboard-map-help { margin: var(--space-1) 0; }
 .keyboard-map-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #keyboard-map-reading { margin: 6px 0 0; }
+#keyboard-map-reading:empty { margin: 0; }
+/* The map fills its frame, which cuts a ring drawn outside it. */
+#app #map-viewport:focus-visible { outline: 3px solid var(--dock-accent-hi); outline-offset: -3px; }
 #keyboard-map-surface:focus { outline: 2px solid currentColor; outline-offset: 2px; }
 #keyboard-map-cursor {
   position: absolute;
@@ -3615,7 +3633,7 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1);
 }
 #app .active-aids:empty { display: none; }
-#app .art-scope { position: sticky; top: 0; z-index: 2; background: var(--dock-bg-panel); padding-block: var(--space-1); }
+#app .art-scope { position: sticky; top: 0; z-index: 2; background: var(--dock-bg-panel); padding: var(--space-1) var(--space-3); }
 #app #btn-apply-resimulate[data-pending]::after { content: ' (' attr(data-pending) ')'; flex: none; white-space: nowrap; }
 }
 

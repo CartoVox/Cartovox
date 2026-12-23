@@ -513,8 +513,36 @@
       }
     }
 
-    function onCardClick(event) {
-      if (event.target.closest?.('[data-deposit-edit="cancel"]')) act('cancel');
+    /* The card's form as it opened: each one focuses a field of its own. */
+    let held = null, began = '';
+    const read = form => JSON.stringify([...new FormData(form)]);
+    const openForm = () => node('deposit-card')?.querySelector?.('form') || null;
+    function onCardFocus() {
+      const form = openForm();
+      if (form && form !== held) { held = form; began = read(form); }
+    }
+    const changed = () => Boolean(held?.checkVisibility?.()) && held === openForm() && read(held) !== began;
+    const mayLeave = async () => !globalThis.CartoVoxClose || globalThis.CartoVoxClose.discard(changed);
+
+    /* Out of the form to where it was opened from; the panel stays. */
+    function leaveForm() {
+      const row = held?.dataset?.row;
+      act('cancel');
+      const pin = row && [...doc.querySelectorAll('[data-deposit-id]')].find(item => item.dataset.depositId === row);
+      (pin || node('deposits-editing')?.querySelector?.('[data-deposit-edit="add"]'))?.focus?.({ preventScroll: true });
+    }
+
+    async function onCardClick(event) {
+      const button = event.target.closest?.('[data-deposit-edit="cancel"]');
+      // Cancel says that it discards; the corner's × asks.
+      if (button && (!button.hasAttribute?.('data-panel-close') || await mayLeave())) leaveForm();
+    }
+
+    async function onCardKey(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || !openForm()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (await mayLeave()) leaveForm();
     }
 
     function onKey(event) {
@@ -527,6 +555,8 @@
     function init() {
       node('deposits-editing')?.addEventListener('click', onPanelClick);
       node('deposit-card')?.addEventListener('click', onCardClick);
+      node('deposit-card')?.addEventListener('focusin', onCardFocus);
+      node('deposit-card')?.addEventListener('keydown', onCardKey);
       doc.addEventListener?.('keydown', onKey);
       renderPanel();
     }
@@ -541,12 +571,15 @@
     function dispose() {
       node('deposits-editing')?.removeEventListener('click', onPanelClick);
       node('deposit-card')?.removeEventListener('click', onCardClick);
+      node('deposit-card')?.removeEventListener('focusin', onCardFocus);
+      node('deposit-card')?.removeEventListener('keydown', onCardKey);
       doc.removeEventListener?.('keydown', onKey);
     }
 
     return {
       init, dispose, reset, renderPanel, act, addAt, placeAt, undoLast, cardChips, cardNotes, cardActions,
       isPlacing: () => Boolean(placing),
+      mayLeave,
       isMoving: () => Boolean(placing?.row),
     };
   }

@@ -787,3 +787,27 @@ def test_channel_between_continents_keeps_both_the_count_and_local_limit():
     assert any(cue["field"] == "must_have.continent_count" for cue in reading["cues"])
     assert any("Inspect the channels" in note for note in reading["unsupported"])
     assert not any(cue["value"] == "twin_hemispheres" for cue in reading["cues"])
+
+
+@pytest.mark.parametrize("thesis, field, value", [
+    ("An island world", "topology.archetype", "archipelago"),
+    ("A world made of islands", "topology.archetype", "archipelago"),
+    ("One big continent with a few small islands", "topology.archetype", "pangaea"),
+    ("Water covers most of the planet", "topology.land_fraction", "low"),
+    ("A world covered in thick forest", "climate.forests", "abundant"),
+    ("A dry, dying world", "climate.wetness", "arid"),
+    ("Huge mountains and deep valleys", "geology.mountains", "towering"),
+    ("Lots of small islands and pirates", "prefer.island_count", "many islands"),
+    ("Thousands of islands in a stormy sea", "prefer.island_count", "many islands"),
+])
+def test_a_first_description_in_everyday_words_is_read(thesis, field, value):
+    """What a newcomer types first; each of these read as nothing."""
+    found = {cue["field"]: cue["value"] for cue in B.read_thesis(thesis)["cues"]}
+    assert value in str(found.get(field)), found
+
+
+def test_islands_beside_a_big_continent_do_not_break_it_up():
+    fields = {cue["field"] for cue in B.read_thesis("A big continent with lots of islands around it")["cues"]}
+    assert "topology.archetype" not in fields and "prefer.island_count" in fields
+    ranked = {cue["field"] for cue in B.read_thesis("One big continent and two small ones.")["cues"]}
+    assert "topology.archetype" not in ranked

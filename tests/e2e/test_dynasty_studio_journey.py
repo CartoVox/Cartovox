@@ -160,3 +160,27 @@ def test_a_family_that_cannot_be_read_leaves_nothing_to_save(atlas_page):
     expect(page.locator("#dynasty-status")).to_have_text("The disk is away.")
     expect(page.locator("#dynasty-save")).to_be_disabled()
     atlas_page.failures.console_errors.clear()
+
+
+@pytest.mark.viewports("laptop", reason="what a save keeps does not depend on the window")
+def test_details_typed_while_a_save_is_out_are_kept(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    _open(page)
+    page.locator("#dynasty-add-member").click()
+    page.locator("#dynasty-member-name").fill("Ysolde")
+    held = []
+    page.route("**/dynasty", lambda route: held.append(route) if route.request.method == "PATCH" and not held
+               else route.continue_())
+    page.locator("#dynasty-save").click()
+    page.wait_for_timeout(300)
+    page.locator("#dynasty-member-house").fill("Tarn")
+    with page.expect_response(lambda r: r.request.method == "PATCH"):
+        held[0].continue_()
+    expect(page.locator("#dynasty-status")).to_contain_text("saved")
+    expect(page.locator("#dynasty-member-house")).to_have_value("Tarn")
+    with page.expect_response(lambda r: r.request.method == "PATCH") as again:
+        page.locator("#dynasty-save").click()
+    assert again.value.ok
+    assert [row["house"] for row in again.value.json()["members"] if row["name"] == "Ysolde"] == ["Tarn"]

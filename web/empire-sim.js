@@ -5272,6 +5272,11 @@ async function executeCommitToWorld() {
         max: out.max_pins,
         path: out.chronicle_path,
       });
+      if (Array.isArray(out.pages_left) && out.pages_left.length) {
+        msgEl.textContent += " " + uiText("These empire pages were left because they were edited: {pages}.", {
+          pages: out.pages_left.join(", "),
+        });
+      }
     }
     setStatus(uiText("Saved {title} to the world, with its Compendium pages. New pins: {pins}.", { title: runTitle, pins: out.pins_added }));
     await loadWorldCalendarAndVaults(state.worldId);

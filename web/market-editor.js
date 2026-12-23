@@ -208,6 +208,7 @@
 
   function create({document: doc, state, escapeHtml, save, changed: onChanged = () => {}, fetch: request = null}) {
     const node = id => doc.getElementById(id);
+    const stored = globalThis.AtlasHelpers?.rowDrafts?.(state);
     let mounted = false;
     let townDrafts = {}, currentTown = '', saving = false;
     const lore = () => state.activeWorldData?.lore || null;
@@ -252,8 +253,15 @@
           <p id="le-markets-status" class="side-note" role="status"></p>
         </div>`;
       anchor.after(group);
-      const changed = () => { node('le-markets-keep').disabled = false; status('Not kept yet.'); };
-      group.addEventListener('input', event => { if (!event.target.matches('[data-market-add]')) changed(); });
+      const changed = target => {
+        unkept();
+        const row = target?.closest?.('[data-market]');
+        if (!row) { storeWorldDrafts(); return; }
+        stored?.note(target);
+        const goods = goodsOf(row);
+        stored?.put(`${row.dataset.draftRow}/goods`, goods.join(' ') === row.dataset.goods ? undefined : goods);
+      };
+      group.addEventListener('input', event => { if (!event.target.matches('[data-market-add]')) changed(event.target); });
       group.addEventListener('change', event => {
         if (event.target.id === 'le-specialty-town') return;
         const add = event.target.closest('[data-market-add]');
@@ -263,7 +271,7 @@
           add.querySelector(`option[value="${add.value}"]`)?.remove();
           add.value = '';
         }
-        changed();
+        changed(event.target);
       });
       group.addEventListener('click', event => {
         const prices = event.target.closest('[data-market-price-list]');
@@ -280,7 +288,7 @@
         const group = picker.querySelector(`optgroup[data-category="${categoryOf(good)}"]`) || picker;
         group.insertAdjacentHTML('beforeend',
           `<option value="${escapeHtml(good)}">${escapeHtml(labelOf(good))}</option>`);
-        changed();
+        changed(item);
       });
       // The currency and town specialties are the world's, not the realm's:
       // choosing another realm keeps their unkept edits.
@@ -349,6 +357,26 @@
         <button type="button" class="btn btn-ghost btn-sm" data-specialty-default data-i18n="Use generated specialty">Use generated specialty</button>`;
     }
 
+    const unkept = () => { node('le-markets-keep').disabled = false; status('Not kept yet.'); };
+    const goodsOf = item => [...item.querySelectorAll('[data-good]')].map(chipNode => chipNode.dataset.good);
+    const savedTowns = () => state.loreOverrides?.markets?.town_specialties || {};
+    /* The currency as typed, and only the towns that differ from the saved
+       ones, so a town kept elsewhere meanwhile is not taken back. */
+    function storeWorldDrafts() {
+      if (!stored) return;
+      const {currency, towns} = worldDrafts(), saved = savedTowns();
+      const differ = [...new Set([...Object.keys(towns), ...Object.keys(saved)])]
+        .filter(id => JSON.stringify(towns[id]) !== JSON.stringify(saved[id]));
+      stored.put('markets/world', {currency, towns: Object.fromEntries(differ.map(id => [id, towns[id] || null]))});
+    }
+    function storedWorldDrafts() {
+      const kept = stored?.get('markets/world');
+      if (!kept) return null;
+      const towns = JSON.parse(JSON.stringify(savedTowns()));
+      for (const [id, entry] of Object.entries(kept.towns || {})) { if (entry) towns[id] = entry; else delete towns[id]; }
+      return {currency: kept.currency, towns};
+    }
+
     /* Unkept currency and town-specialty edits, when there are any. */
     function worldDrafts() {
       if (!mounted || node('le-markets-keep').disabled) return null;
@@ -370,7 +398,7 @@
           .catch(error => console.warn('The world’s markets could not be read:', error))
           .finally(() => { if (state.activeWorldData === world) render({keepWorldDrafts, detailRead: true}); });
       }
-      const drafts = keepWorldDrafts ? worldDrafts() : null;
+      const drafts = (keepWorldDrafts && worldDrafts()) || storedWorldDrafts();
       const realm = chosen(), rows = node('le-markets-rows');
       const currency = drafts?.currency || state.loreOverrides?.markets?.currency || {};
       node('le-currency-name').value = currency.name || '';
@@ -402,9 +430,10 @@
         return;
       }
       rows.innerHTML = markets.map(row => {
-        const goods = Object.keys(row.supply || {});
+        const saved = Object.keys(row.supply || {});
+        const goods = stored?.get(`market:${row.id}/goods`) || saved;
         const world = Object.keys(row.generated_supply || row.supply || {});
-        return `<div class="le-market" data-market="${escapeHtml(row.id)}" data-world="${escapeHtml(world.join(' '))}"
+        return `<div class="le-market" data-market="${escapeHtml(row.id)}" data-draft-row="market:${escapeHtml(row.id)}" data-goods="${escapeHtml(saved.join(' '))}" data-world="${escapeHtml(world.join(' '))}"
                      data-generated-famous="${escapeHtml(row.generated_famous_for || '')}">
           <header class="le-market-head"><h4>${escapeHtml(row.name)}</h4>
             <button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="cities:${escapeHtml(row.settlement)}" data-section="market">${escapeHtml(t('Edit all fields'))}</button>
@@ -412,7 +441,7 @@
             ${globalThis.AtlasPriceList ? `<button type="button" class="btn btn-ghost btn-sm" data-market-price-list="${escapeHtml(row.id)}"
               title="This market's goods and a traveller's costs in the realm's own coins" data-i18n="Coins and prices" data-i18n-attrs="title">Coins and prices</button>` : ''}</header>
           <p class="le-market-meta">${escapeHtml(row.tier || 'market')} · ${escapeHtml(t('{count} towns', {count: (row.towns || []).length}))}</p>
-          <label class="le-market-famous" data-i18n="Famous for">Famous for <input type="text" maxlength="200" data-market-famous value="${escapeHtml(row.famous_for || '')}"
+          <label class="le-market-famous" data-i18n="Famous for">Famous for <input type="text" maxlength="200" data-draft="famous" data-market-famous value="${escapeHtml(row.famous_for || '')}"
                  aria-label="${escapeHtml(t('What {name} is famous for', {name: row.name}))}"></label>
           <fieldset class="lore-card-goods"><legend data-i18n="Potential goods">Potential goods</legend>
             <div class="le-market-goods">${goods.map(chip).join('')}</div>
@@ -429,10 +458,12 @@
             <p>${escapeHtml(row.market_connections != null ? t('Towns bring their goods to the market they reach most cheaply along recorded routes, and every good, its own towns’ too, is priced along the route to its nearest maker; a town with no route is listed, its goods unpriced. Travel costs assume sea routes cost half as much per kilometre as roads.') : t('This saved market uses straight-line access estimates; mapped connectivity is unverified.'))}</p>
             ${(row.provenance?.ground_evidence?.missing || []).length ? `<p>${escapeHtml(t('Missing evidence: {items}.', {items: row.provenance.ground_evidence.missing.join(', ')}))}</p>` : ''}
           </details>
-          <label data-i18n="Market notes">Market notes<textarea rows="2" maxlength="2000" data-market-notes aria-label="${escapeHtml(t('Notes on {name}', {name: row.name}))}"
+          <label data-i18n="Market notes">Market notes<textarea rows="2" maxlength="2000" data-draft="notes" data-market-notes aria-label="${escapeHtml(t('Notes on {name}', {name: row.name}))}"
                     placeholder="Its fairs, its guilds, what is smuggled through it" data-i18n-attrs="placeholder">${escapeHtml(row.notes || '')}</textarea></label>
         </div>`;
       }).join('');
+      const struck = [...rows.querySelectorAll('[data-market]')].some(item => goodsOf(item).join(' ') !== item.dataset.goods);
+      if (stored?.restore(rows) || struck) unkept();
     }
 
     async function keep() {
@@ -443,7 +474,7 @@
       const rows = [...node('le-markets-rows').querySelectorAll('.le-market')].map(item => ({
         id: item.dataset.market,
         world: (item.dataset.world || '').split(' ').filter(Boolean),
-        goods: [...item.querySelectorAll('[data-good]')].map(chipNode => chipNode.dataset.good),
+        goods: goodsOf(item),
         famous: item.querySelector('[data-market-famous]').value,
         generatedFamous: item.dataset.generatedFamous,
         notes: item.querySelector('[data-market-notes]').value,
@@ -466,7 +497,7 @@
       const name = realm?.name || 'this world';
       let kept = false;
       try {
-        if (await save(`markets and town specialties of ${name}`)) { kept = true; onChanged(); render(); status('Kept as the markets of {name}. Town specialties kept.', {name: realm?.name || t('this world')}); }
+        if (await save(`markets and town specialties of ${name}`)) { kept = true; stored?.forget(node('le-markets-rows')); stored?.put('markets/world', undefined); onChanged(); render(); status('Kept as the markets of {name}. Town specialties kept.', {name: realm?.name || t('this world')}); }
         else { state.loreOverrides.markets = previous; node('le-markets-keep').disabled = false; status('Could not keep these edits. Your draft is still here.'); }
       } finally {
         saving = false;
@@ -491,6 +522,7 @@
       try {
         if (await save(`going back to the world's markets for ${name}`)) {
           restored = true;
+          stored?.forget(node('le-markets-rows'));
           onChanged();
           render();
           status("{name} has the world's markets again.", {name});

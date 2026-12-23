@@ -26,10 +26,14 @@
   const SHAPES = [['pin', 'A pin'], ['area', 'An area']];
   const MAX_AREA_POINTS = 120;
 
+  /* A page by the name a reader knows: a natural region's file also carries
+     its number ("Aearil (phys_0208)"), and a file name's spaces can be
+     underscores ("Author_Notes"). */
   function describeTarget(target) {
     if (!target) return '';
     if (target.kind === 'view') return `${target.scene?.name || 'a scene'}: ${target.name}`;
-    return target.kind === 'article' ? target.title : target.name;
+    return target.kind === 'article'
+      ? target.title.replace(/ \(phys_\d+\)$/, '').replaceAll('_', ' ').trim() : target.name;
   }
 
   /* Where an area's label sits: the middle of its points, or its first point
@@ -179,6 +183,9 @@
       return el;
     }
 
+    // The empty first option is no choice: Number('') would name the first.
+    const chosenOf = (options, select) => (select?.value ? options[Number(select.value)] : undefined);
+
     function place(lat, lon) {
       return `${decimalText(Math.abs(lat).toFixed(2))}°${lat >= 0 ? 'N' : 'S'} · ${decimalText(Math.abs(lon).toFixed(2))}°${lon >= 0 ? 'E' : 'W'}`;
     }
@@ -188,7 +195,7 @@
       if (!draft || !node('hotspot-editor')) return;
       draft.label = node('hotspot-label')?.value ?? draft.label;
       draft.note = node('hotspot-note')?.value ?? draft.note;
-      const chosen = choicesFor(draft.kind)[Number(node('hotspot-target')?.value)];
+      const chosen = chosenOf(choicesFor(draft.kind), node('hotspot-target'));
       if (chosen) draft.target = chosen;
     }
 
@@ -252,16 +259,19 @@
       const target = field('select', { id: 'hotspot-target' }, targetRow);
       const options = choicesFor(draft.kind);
       if (!options.length) target.append(new Option(t('Nothing of this kind yet'), ''));
+      // Several destinations: the author chooses. The first of a thousand
+      // pages in the alphabet is never the one a new pin is about.
+      else if (options.length > 1) target.append(new Option(t('Choose a destination'), ''));
       options.forEach((choice, index) => target.append(new Option(describeTarget(choice), String(index))));
       const current = options.findIndex(choice => sameTarget(choice, draft.target));
-      target.value = current >= 0 ? String(current) : (options.length ? '0' : '');
+      target.value = current >= 0 ? String(current) : (options.length === 1 ? '0' : '');
       const preview = field('output', { id:'hotspot-link-preview', class:'lore-feature-meta' }, form);
       const update = () => {
-        const destination = options[Number(target.value)];
+        const destination = chosenOf(options, target);
         preview.textContent = destination
           ? (label.value.trim() || place(draft.lat,draft.lon)) + ' → ' + t(kind.selectedOptions[0].textContent)
             + ' · ' + describeTarget(destination)
-          : t('Nothing of this kind yet');
+          : t(options.length ? 'Choose what it opens.' : 'Nothing of this kind yet');
       };
       target.addEventListener('change', update);
       label.addEventListener('input', update);
@@ -358,9 +368,9 @@
       if (!draft || busy) return;
       capture();
       const label = (draft.label || '').trim();
-      const chosen = choicesFor(node('hotspot-kind').value)[Number(node('hotspot-target').value)];
+      const chosen = chosenOf(choicesFor(node('hotspot-kind').value), node('hotspot-target'));
       if (!label) { status('Give the hotspot a label.'); node('hotspot-label').focus(); return; }
-      if (!chosen) { status('Choose what it opens.'); return; }
+      if (!chosen) { status('Choose what it opens.'); node('hotspot-target').focus(); return; }
       const area = draft.shape === 'area' ? draft.area : null;
       if (area && area.length < 3) { status('An area needs at least three points. Click the map to add them.'); return; }
       if (area && crossesDateLine(area)) { status('An area cannot cross the date line (180°). Undo points until it keeps to one side.'); return; }

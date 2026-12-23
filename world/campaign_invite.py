@@ -101,6 +101,7 @@ class Invitation(tabletop_invite.Invitation):
     def _snapshot_checked(self):
         from .campaign import _radius_km
         from .player_handout import build, _campaign
+        from .region_worlds import home_peoples_file
         with self.render_lock:
             if self._snapshot and time.monotonic() - self._checked < RECHECK_SECONDS:
                 return self._snapshot[1:3]
@@ -115,7 +116,10 @@ class Invitation(tabletop_invite.Invitation):
                     steps = (campaign.get('fog') or {}).get('steps', []) if (campaign.get('fog') or {}).get('enabled') else []
                     work = sum(3 * len(s['points']) if s['kind'] == 'area' else
                                8 * max(1, len(s['points']) - 1) if s['kind'] == 'path' else 1 for s in steps)
-                    width = min(1440, int(math.sqrt(60_000_000 / max(1, work))))
+                    # A region world's sheet opens on the part the party has
+                    # seen, so it is drawn finer than a planet's.
+                    most = 2160 if home_peoples_file(str(folder)) else 1440
+                    width = min(most, int(math.sqrt(60_000_000 / max(1, work))))
                     if width < 360:
                         raise Refused('This fog is too complex for a live player map. Export a player handout instead.', 503)
                     built = build(str(folder), self.campaign_id, max_width=width)

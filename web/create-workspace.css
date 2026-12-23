@@ -7491,6 +7491,8 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 
 /* The selected map and the full set of build choices share the first view. */
 @layer overrides {
+  /* The pane scrolls, so it clips: room at its edge for a focus ring. */
+  #app #tab-explorer .brief-panel.create-frame-pane { margin-inline-start: calc(-1 * var(--space-1)); padding-inline-start: var(--space-1); }
   #app #tab-explorer #brief-thesis {
     font: 400 max(16px, var(--text-md))/1.6 var(--serif);
     background-color: var(--well); padding: var(--space-3);

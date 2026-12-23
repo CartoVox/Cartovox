@@ -147,6 +147,7 @@
       dialog.addEventListener('change', onChange);
       dialog.addEventListener('pointerdown', onPointerDown);
       dialog.addEventListener('close', () => { clearTimeout(previewTimer); });
+      globalThis.CartoVoxClose?.guard(dialog, edited, { closers: '[data-panel-close]' });
       return dialog;
     }
 
@@ -176,13 +177,25 @@
       }
     }
 
-    /* A fresh studio answer: keep what the author is in the middle of. */
-    function adopt(view) {
+    /* What is drawn or written here and not saved yet. */
+    const differs = (mine, theirs) => JSON.stringify(mine ?? null) !== JSON.stringify(theirs ?? null);
+    const signEdited = () => Boolean(state?.view && state.strokes)
+      && differs(state.strokes, state.view.signs.find(row => row.unit === state.sign)?.strokes);
+    const grammarEdited = () => Boolean(state?.view) && differs(state.grammar, state.view.grammar);
+    const familyEdited = () => Boolean(state?.view) && differs(state.daughters, state.view.daughters || []);
+    const edited = () => signEdited() || grammarEdited() || familyEdited();
+    const mayLeave = async dirty => !globalThis.CartoVoxClose || globalThis.CartoVoxClose.discard(dirty);
+
+    /* A fresh studio answer: keep what the author is in the middle of.
+       `saved` names the part just saved; the other parts' edits stay. */
+    function adopt(view, saved = '') {
+      const grammar = saved && saved !== 'grammar' && grammarEdited() ? state.grammar : null;
+      const daughters = saved && saved !== 'family' && familyEdited() ? state.daughters : null;
       state.view = view;
       state.tongue = view.language || view.tongue || state.tongue;
       state.previewTables = null;
-      state.grammar = structuredClone(view.grammar);
-      state.daughters = structuredClone(view.daughters || []);
+      state.grammar = grammar || structuredClone(view.grammar);
+      state.daughters = daughters || structuredClone(view.daughters || []);
       state.noun = view.tables.noun;
       state.verb = view.tables.verb;
       state.pen = view.pen?.[state.weight] || state.pen;
@@ -193,6 +206,7 @@
       renderGrammar();
       renderFamily();
       loadFontPreview();
+      if (grammar) preview({ redraw: true });
     }
 
     /* The language, or a sub-language, this page is writing for. */
@@ -379,7 +393,7 @@
         const view = await change({ action: 'glyph', unit, strokes });
         state.sign = null;
         state.strokes = null;
-        adopt(view);
+        adopt(view, 'sign');
         chooseSign(unit);
         say(strokes.length ? t('The sign for {unit} is saved; the font, the map’s lettering and every page written in the script use it.', { unit })
           : t('The sign for {unit} is back to the generated one.', { unit }));
@@ -579,7 +593,7 @@
       try {
         const view = await change({ action: 'grammar', grammar: forget ? null : state.grammar });
         state.previewTables = null;
-        adopt(view);
+        adopt(view, 'grammar');
         showTab('grammar');
         say(forget ? t('The suggested grammar is back.') : t('The grammar is saved with the world and goes into the World Bible.'));
       } catch (error) {
@@ -620,7 +634,7 @@
     async function saveDaughters() {
       say(t('Tracing the root…'));
       try {
-        adopt(await change({ action: 'daughters', daughters: state.daughters.filter(row => row.name.trim()) }));
+        adopt(await change({ action: 'daughters', daughters: state.daughters.filter(row => row.name.trim()) }), 'family');
         showTab('family');
         say('');
       } catch (error) {
@@ -658,7 +672,7 @@
       const tab = target.closest?.('[data-tongue-studio-tab]');
       if (tab) { showTab(tab.dataset.tongueStudioTab); return; }
       const sign = target.closest?.('[data-tongue-sign]');
-      if (sign) { chooseSign(sign.dataset.tongueSign); return; }
+      if (sign) { mayLeave(signEdited).then(leave => { if (leave) chooseSign(sign.dataset.tongueSign); }); return; }
       const edit = target.closest?.('[data-tongue-edit]');
       if (edit) { editSign(edit.dataset.tongueEdit); return; }
       const add = target.closest?.('[data-tongue-font-add]');
@@ -717,7 +731,10 @@
       const target = event.target;
       if (!state?.view) return;
       if (target.matches?.('#tongue-studio-language')) {
-        chooseLanguage(target.value);
+        mayLeave(edited).then(leave => {
+          if (leave) chooseLanguage(target.value);
+          else target.value = state.view.language || state.view.tongue;
+        });
         return;
       }
       if (target.matches?.('[data-tongue-weight]')) {

@@ -14,6 +14,16 @@ def test_new_location_opens_its_town_at_the_clicked_coordinates(atlas_page):
     page.keyboard.press('Shift+F10')
     action = page.get_by_role('menuitem', name='New location here')
     expect(action).to_be_focused()
+    # The arrows walk the menu and go round, and its rows are the app's own.
+    items = page.locator('.map-location-menu [role=menuitem]')
+    assert items.count() > 1
+    page.keyboard.press('ArrowDown')
+    expect(items.nth(1)).to_be_focused()
+    page.keyboard.press('End')
+    expect(items.last).to_be_focused()
+    page.keyboard.press('ArrowDown')
+    expect(items.first).to_be_focused()
+    assert items.first.evaluate("el => getComputedStyle(el).borderTopWidth") == '0px'
     page.keyboard.press('Escape')
     expect(viewport).to_be_focused()
     box = viewport.bounding_box()
@@ -89,3 +99,33 @@ def test_new_location_uses_the_region_under_the_pointer(atlas_page, monkeypatch)
     status(frame, 'Planned ', timeout=180000)
     assert frame.evaluate("new URL(location.href).searchParams.get('region')") == f'{region}:standard'
     assert frame.evaluate(f'{BUILDER}.state.doc.header.recipe.worldContext.source.settlement_id') == pin['id']
+
+
+@pytest.mark.e2e
+@pytest.mark.viewports('laptop', reason='one fine region under the keyboard map cursor')
+def test_enter_twice_opens_a_place_on_a_finer_map(atlas_page, monkeypatch):
+    from world import region_generation, region_maps
+
+    folder = str(atlas_page.server.world_dir)
+    monkeypatch.setattr(region_maps, 'DETAIL_LEVELS', {**region_maps.DETAIL_LEVELS, 'standard': 200})
+    region = region_maps.create_region(folder, {'kind': 'centre', 'lat': 2, 'lon': -42,
+                                                'width': 140, 'height': 120}, 'Cursor country')['id']
+    region_generation.generate(folder, region, 'standard', workers=1)
+    atlas_page.open_fixture_world()
+    page = atlas_page.page
+    assert page.evaluate("id => AtlasContinentMaps.instance.openRegion(id, 'standard')", region)
+    page.wait_for_function("document.getElementById('continent-stage').getAttribute('aria-busy') === 'false'")
+    page.keyboard.press('Tab')
+    page.locator('#map-viewport').focus()
+    page.evaluate("document.getElementById('keyboard-map-control').open = true")
+    surface = page.locator('#keyboard-map-surface')
+    surface.focus()
+    reading = page.locator('#keyboard-map-reading')
+    expect(reading).to_contain_text('Elevation:', timeout=15000)
+    page.keyboard.press('Enter')
+    expect(reading).to_contain_text('Press Enter again to open it.')
+    expect(page.locator('#continent-selection')).to_be_visible()
+    expect(surface).to_be_focused()
+    page.keyboard.press('Enter')
+    page.wait_for_function("""() => ['cell-inspector', 'continent-place-card', 'lore-feature-card']
+        .some(id => document.getElementById(id)?.checkVisibility())""")

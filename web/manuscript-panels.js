@@ -1186,9 +1186,10 @@
       });
       const trashShortcut = el(ids.trashOpen);
       if (!trashShortcut?.hasAttribute?.('data-side-tab')) {
-        listen(trashShortcut, 'click', () => { setSideTab('trash'); });
+        // Its menu closes behind it; the keyboard goes into the panel.
+        listen(trashShortcut, 'click', () => { setSideTab('trash'); el(ids.sideClose)?.focus?.(); });
       }
-      listen(el(ids.sideClose), 'click', () => { setSideOpen(false); });
+      listen(el(ids.sideClose), 'click', () => { setSideOpen(false); hub.landFocus?.(); });
       // Review across all chapters (web/continuity-review.js), from Book tools.
       listen(el(ids.renameReview), 'click', () => { openContinuityReview('names'); });
       listen(el(ids.refreshMaps), 'click', () => { openContinuityReview('maps'); });

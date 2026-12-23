@@ -216,6 +216,13 @@ def player_value(value: Any, hidden_names: Set[str]) -> Any:
     return value
 
 
+def player_fields(fields: Any, hidden_names: Set[str]) -> Dict[str, Any]:
+    """A page's custom fields for the players. The author names these, so a
+    field whose own name holds something hidden is left out whole."""
+    return {key: player_value(item, hidden_names) for key, item in (fields or {}).items()
+            if not _mentions(str(key), hidden_names)}
+
+
 def hidden_names(world_dir: str, campaign: Mapping[str, Any]) -> Set[str]:
     """The names a campaign's players must not read."""
     return _entries(world_dir, campaign)[1]

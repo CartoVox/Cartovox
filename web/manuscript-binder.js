@@ -108,8 +108,8 @@
       const confirmed = await requestConfirmation({
         eyebrow: t('Move to trash'),
         title: t('Move “{title}” to the manuscript trash?', { title: book.title }),
-        description: book.chapters.length === 1 ? t('1 chapter goes with it.')
-          : t('{count} chapters go with it.', { count: book.chapters.length }),
+        description: `${book.chapters.length === 1 ? t('1 chapter goes with it.')
+          : t('{count} chapters go with it.', { count: book.chapters.length })} ${t('Manage › Trash brings it back.')}`,
         confirmLabel: t('Move to trash'),
       });
       if (!confirmed) return null;
@@ -124,7 +124,20 @@
       render();
       const next = currentBook();
       if (next?.chapters?.[0]) await openChapter(next.id, next.chapters[0].file);
+      landFocus();
       return result;
+    }
+
+    /* The control the keyboard stood on went with what was removed or
+       closed: it goes on to the open chapter, or to the button that makes
+       the next one. */
+    function landFocus() {
+      const tab = el(ids.tab);
+      const focused = tab?.ownerDocument?.activeElement;
+      if (focused && focused !== tab.ownerDocument.body && focused.checkVisibility?.()) return;
+      const next = [...(tab?.querySelectorAll?.('[data-chapter][aria-current="true"], #manuscript-new-chapter, #manuscript-new-book') || [])]
+        .find(node => node.checkVisibility?.());
+      next?.focus?.();
     }
 
     async function selectBook(bookId) {
@@ -368,6 +381,7 @@
       const confirmed = await requestConfirmation({
         eyebrow: t('Move to trash'),
         title: t('Move “{title}” to the manuscript trash?', { title: view.chapter.title }),
+        description: t('Manage › Trash brings it back.'),
         confirmLabel: t('Move to trash'),
       });
       if (!confirmed) return null;
@@ -393,6 +407,7 @@
       const next = currentBook()?.chapters?.find(row => row.file !== beside);
       if (next) await openChapter(view.bookId, next.file);
       else if (beside) { hub.dropSplit?.(); await openChapter(view.bookId, beside); }
+      landFocus();
       return result;
     }
 
@@ -541,6 +556,7 @@
       }
       announceInteraction('completed', t('Writing restored'),
         restored.kind === 'book' ? t('The book is back in the manuscript.') : t('The chapter is back in its book.'));
+      landFocus();
       return restored;
     }
 
@@ -991,7 +1007,7 @@
     }
 
     const binder = {
-      newBook, renameBook, deleteBook, selectBook,
+      newBook, renameBook, deleteBook, selectBook, landFocus,
       newChapter, importChapter, renameChapter, deleteChapter, moveChapter, moveChapterTo, exportWithPreset,
       duplicateChapter, restoreTrashItem, purgeTrash, restoreHistory, exportBook,
       renderBooks, renderChapters, renderTrash,

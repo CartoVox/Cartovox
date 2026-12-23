@@ -177,6 +177,8 @@ def test_stop_refinement_keeps_the_map(atlas_page, monkeypatch):
     strip = page.locator('#publication-strip')
     expect(strip).to_contain_text('Voll' if german else 'Full')
     expect(strip).to_contain_text('43')
+    # Said while the Sketch, and the names on it, can still be kept.
+    expect(strip).to_contain_text('Ortsnamen können sich noch ändern' if german else 'Place names may still change')
     assert strip.evaluate('el => el.scrollWidth <= el.clientWidth')
     # The strip lies beside the rail, as a build's dock does: it covered Help.
     assert page.evaluate("""() => {

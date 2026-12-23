@@ -140,6 +140,7 @@
       (doc.getElementById('app') || doc.body).append(host);
       host.querySelector('[data-panel-close]').addEventListener('click', () => close());
       host.addEventListener('cancel', event => { event.preventDefault(); close(); });
+      globalThis.CartoVoxClose?.guard(host, () => JSON.stringify(session.params) !== session.kept, { closers: '[data-panel-close]', close });
       host.addEventListener('click', onClick);
       host.addEventListener('input', onInput);
       host.addEventListener('change', onInput);
@@ -151,6 +152,9 @@
       const line = host?.querySelector('#compass-designer-status');
       if (line) line.textContent = session.status;
     }
+
+    /* The design as opened or kept: closing asks once it differs. */
+    const settled = () => { session.kept = JSON.stringify(session.params); };
 
     function renderFields() {
       const box = host.querySelector('#compass-designer-fields');
@@ -225,6 +229,7 @@
       if (target.id === 'compass-designer-kind') {
         session.kind = target.value;
         session.params = complete(session.kind);
+        settled();
         render();
         return;
       }
@@ -251,13 +256,17 @@
             : session.kind === 'cartouche' ? t('My cartouche') : t('My border'));
           const kept = session.designs.filter(row => !(row.name === name && row.kind === session.kind));
           await persist([...kept, { name, kind: session.kind, params: session.params }]);
+          settled();
           session.status = t('Kept on this world’s shelf as {name}.', { name });
           render();
         } else if (action === 'open' && chosen) {
           session.params = complete(chosen.kind, chosen.params);
+          settled();
           session.name = chosen.name;
           render();
         } else if (action === 'delete' && chosen) {
+          if (globalThis.requestConfirmation && !await globalThis.requestConfirmation({
+            title: t('Delete {name}? This cannot be undone.', { name: chosen.name }), confirmLabel: t('Delete') })) return;
           await persist(session.designs.filter(row => row.id !== chosen.id));
           session.status = t('Deleted {name}.', { name: chosen.name });
           render();
@@ -273,6 +282,7 @@
       session.kind = ['compass', 'border', 'cartouche'].includes(kind) ? kind : 'compass';
       session.fixedKind = Boolean(use);
       session.params = complete(session.kind, params);
+      settled();
       session.use = typeof use === 'function' ? use : null;
       session.name = '';
       session.status = '';

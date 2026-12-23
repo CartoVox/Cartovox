@@ -113,10 +113,12 @@ def test_a_tool_that_opens_no_panel_leaves_focus_where_the_author_can_go_on(atla
         page.locator(tool).focus()
         page.keyboard.press('Enter')
 
-    # A map mode: focus waits on Tools, not on the document.
+    # A map mode waits for a place on the map: the map cursor takes the
+    # keyboard, and Escape hands it back to Tools.
     choose('#btn-atlas-rectangle')
-    expect(trigger).to_be_focused()
+    expect(page.locator('#keyboard-map-surface')).to_be_focused()
     page.keyboard.press('Escape')
+    expect(trigger).to_be_focused()
     # Render Studio opens at the far side of the map: its title row takes focus.
     choose('#btn-open-render')
     expect(page.locator('#render-studio-summary')).to_be_focused()
@@ -140,7 +142,8 @@ def test_a_question_asked_from_a_dialog_is_drawn_above_it_and_answered_from_the_
     # The calendar designer asks this way when it closes with unsaved changes.
     page.evaluate("() => { window.__answer = requestConfirmation({title: 'Discard?', description: 'Unsaved'}); }")
     submit = page.locator('#text-input-submit')
-    expect(submit).to_be_focused()
+    # The safe answer waits under the keyboard, not the discarding one.
+    expect(page.locator('#text-input-modal .modal-foot [data-cancel-text-input]')).to_be_focused()
     # Drawn above the dialog's top layer, not behind it.
     assert submit.evaluate("""el => { const r = el.getBoundingClientRect();
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el; }""")
@@ -162,17 +165,9 @@ def test_enter_on_the_map_cursor_clicks_the_map_there(atlas_page):
     page.keyboard.press('Enter')
     page.locator('#btn-atlas-rectangle').focus()
     page.keyboard.press('Enter')
-    expect(trigger).to_be_focused()
     rectangle = page.locator('#btn-atlas-rectangle')
     expect(rectangle).to_have_attribute('aria-pressed', 'true')
-    # Reach the map cursor from the map, as test_keyboard_map_flow does.
-    page.locator('#map-viewport').focus()
-    summary = page.locator('#keyboard-map-control > summary')
-    page.keyboard.press('Tab')
-    expect(summary).to_be_focused()
-    page.keyboard.press('Enter')
-    page.locator('#keyboard-map-start').focus()
-    page.keyboard.press('Enter')
+    # The tool waits for places on the map, so the map cursor comes with it.
     surface = page.locator('#keyboard-map-surface')
     expect(surface).to_be_focused()
     expect(page.locator('#keyboard-map-reading')).to_contain_text('Elevation:', timeout=15000)
@@ -181,6 +176,68 @@ def test_enter_on_the_map_cursor_clicks_the_map_there(atlas_page):
     expect(rectangle).to_have_text('Choose opposite atlas corner')
     expect(surface).to_be_focused()
     page.keyboard.press('Escape')
+    expect(trigger).to_be_focused()
+
+
+def test_enter_twice_on_the_map_cursor_opens_the_place(atlas_page):
+    """A click only selects a place, so one Enter could never open it."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.keyboard.press('Tab')
+    page.locator('#map-viewport').focus()
+    page.keyboard.press('Tab')
+    page.keyboard.press('Enter')
+    surface = page.locator('#keyboard-map-surface')
+    surface.focus()
+    reading = page.locator('#keyboard-map-reading')
+    expect(reading).to_contain_text('Elevation:', timeout=15000)
+    page.keyboard.press('Enter')
+    expect(reading).to_contain_text('Press Enter again to open it.')
+    expect(surface).to_be_focused()
+    expect(page.locator('#cell-inspector')).to_be_hidden()
+    # A step away selects anew: Enter there does not open the last place.
+    page.keyboard.press('ArrowRight')
+    expect(reading).not_to_contain_text('Press Enter again')
+    expect(reading).to_contain_text('Elevation:')
+    page.keyboard.press('Enter')
+    expect(page.locator('#cell-inspector')).to_be_hidden()
+    page.keyboard.press('Enter')
+    expect(page.locator('#cell-inspector')).to_be_visible()
+    expect(reading).not_to_contain_text('Press Enter again')
+
+
+def test_a_named_place_opens_as_itself_and_the_panel_uncovers_the_cursor(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.keyboard.press('Tab')
+    page.locator('#map-viewport').focus()
+    page.keyboard.press('Tab')
+    page.keyboard.press('Enter')
+    surface, reading = page.locator('#keyboard-map-surface'), page.locator('#keyboard-map-reading')
+    surface.focus()
+    expect(reading).to_contain_text('Elevation:', timeout=15000)
+    apart = """() => { const a = document.getElementById('keyboard-map-cursor').getBoundingClientRect();
+        const b = document.getElementById('keyboard-map-control').getBoundingClientRect();
+        return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom; }"""
+    panel = page.locator('#keyboard-map-control').bounding_box()
+    # Walk the cursor under the panel's corner.
+    for key, edge in (('ArrowRight', 'left'), ('ArrowDown', 'top')):
+        for _ in range(90):
+            box = page.locator('#keyboard-map-cursor').bounding_box()
+            if box and (box['x'] > panel['x'] + 20 if edge == 'left' else box['y'] > panel['y'] + 20):
+                break
+            page.keyboard.press(key)
+            page.wait_for_timeout(30)
+    page.wait_for_function(apart)
+    page.locator('#keyboard-map-next').press('Enter')
+    expect(surface).to_be_focused()
+    expect(reading).to_contain_text('Elevation:')
+    name = reading.text_content().split(',')[0]
+    page.keyboard.press('Enter')
+    expect(reading).to_contain_text('Press Enter again')
+    page.keyboard.press('Enter')
+    expect(page.locator('#cell-inspector')).to_be_visible()
+    expect(page.locator('#cell-inspector')).to_contain_text(name)
 
 
 def test_tab_from_a_dialog_body_given_focus_stays_in_the_dialog(atlas_page):

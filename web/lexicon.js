@@ -237,6 +237,16 @@
     const openExternal = context.openExternal;
     const announce = context.announceInteraction || (() => {});
     const FamilyRules = context.FamilyRules || globalThis.AtlasFamilyRules;
+    async function askRemove(name) {
+      const ask = context.requestConfirmation
+        || globalThis.AtlasEditorBridge?.requestConfirmation
+        || globalThis.requestConfirmation;
+      if (typeof ask !== 'function') return true;
+      return Boolean(await ask({
+        title: t('Delete {name}? This cannot be undone.', { name }),
+        confirmLabel: t('Delete'),
+      }));
+    }
     const listeners = [];
     const ui = {
       world: null, source: null, data: null, loading: false, error: '', failed: null,
@@ -1264,7 +1274,11 @@
           ? t('{root} is locked: every rebuild keeps it in every dialect of the tongue.', { root: title(row.form) })
           : t('{root} can be changed again.', { root: title(row.form) })));
       } else if (action === 'remove') {
-        change({ action: 'remove', root: row.key }, () => { ui.selected = null; return t('{root} removed from the tongue.', { root: title(row.form) }); });
+        const name = title(row.form);
+        askRemove(name).then(ok => {
+          if (!ok) return;
+          change({ action: 'remove', root: row.key }, () => { ui.selected = null; return t('{root} removed from the tongue.', { root: name }); });
+        });
       }
     }
 

@@ -1587,8 +1587,15 @@
     status('The session recap is downloaded.');
   });
   node('tabletop-recap-clear').addEventListener('click', () => {
-    if (!window.confirm(t('Start a new recap? What this one holds so far is forgotten; download it first to keep it.'))) return;
-    change({action: 'events-clear'}, t('A new recap begins.'));
+    const dialog = node('tabletop-confirm');
+    node('tabletop-confirm-heading').textContent = t('Start a new recap');
+    node('tabletop-confirm-description').textContent = t('Start a new recap? What this one holds so far is forgotten; download it first to keep it.');
+    dialog.querySelector('[value="accept"]').textContent = t('Start a new recap');
+    dialog.returnValue = 'cancel';
+    dialog.addEventListener('close', () => {
+      if (dialog.returnValue === 'accept') change({action: 'events-clear'}, t('A new recap begins.'));
+    }, {once: true});
+    dialog.showModal();
   });
   /* The players' picture as a PNG handout: exactly what the player window
      shows (the map under their fog, their tokens and the placed areas),
@@ -1696,7 +1703,16 @@
     window.CartoVoxInviteGrants?.draw({players: node('tabletop-invite-players'), everyone: node('tabletop-invite-everyone'),
       extra: node('tabletop-invite-extra')}, invite, {
       t, journeys: false, command: inviteCommand,
-      tokens: (data?.state.tokens.filter(token => token.visible) || []).map(token => ({id: token.id, name: token.name}))});
+      tokens: (data?.state.tokens.filter(token => token.visible) || []).map(token => ({id: token.id, name: token.name})),
+      requestConfirmation: options => new Promise(resolve => {
+        const dialog = node('tabletop-confirm');
+        node('tabletop-confirm-heading').textContent = options.title || '';
+        node('tabletop-confirm-description').textContent = options.description || '';
+        dialog.querySelector('[value="accept"]').textContent = options.confirmLabel || t('Delete');
+        dialog.returnValue = 'cancel';
+        dialog.addEventListener('close', () => resolve(dialog.returnValue === 'accept'), {once: true});
+        dialog.showModal();
+      })});
   }
   function drawPings(pings) {
     const layer = node('tabletop-pings');

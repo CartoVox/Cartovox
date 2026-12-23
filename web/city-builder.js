@@ -83,6 +83,15 @@ const status=text=>{
  // Mirrored on the map while work runs (the chip is hidden from readers: the status line speaks).
  node('city-busy').textContent=text;
 };
+function ask(question){
+ const dialog=node('city-ask');
+ node('city-ask-text').textContent=question;
+ dialog.returnValue='cancel';
+ return new Promise(resolve=>{
+  dialog.addEventListener('close',()=>resolve(dialog.returnValue==='ok'),{once:true});
+  dialog.showModal();
+ });
+}
 
 const params=new URLSearchParams(location.search);
 /* `view=x,y,mpp`: where to open the map, in frame metres and metres a pixel. */
@@ -628,7 +637,7 @@ const inspector=createInspector(node('city-inspector'),{...toolContext,state,sav
 // Selected water's own panel, over the map beside the tools.
 createObjectPanel(document.querySelector('.city-stage'),{...toolContext,nameOf,commands:()=>author,canPaste:()=>author.canPaste()});
 const eras=createEraStrip(node('city-eras'),toolContext);
-const panels=createPanels({...toolContext,state,status,work,save,featureShape,renderEras:()=>eras.render()});
+const panels=createPanels({...toolContext,state,status,work,save,featureShape,ask,renderEras:()=>eras.render()});
 const underground=createUnderground({...toolContext,state,status,work,chunkOf,panels,run:(command,label)=>runCommand(command,label)});
 const gazetteer=createGazetteer({...toolContext,state,status,work});
 const about=createAbout({node,t,run:runCommand,doc:()=>editor.doc});
@@ -1179,7 +1188,7 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null,pal
   // A metropolis on a machine with little memory can run the window's page out of it,
   // and the window then goes dark: the author is told first and chooses.
   const memory=population>=ASK_FROM_PEOPLE?await machineMemory():{};
-  if(askBeforePlanning(population,memory)&&!confirm(memoryQuestion(population,memory))){status(t('Stopped.'));return;}
+  if(askBeforePlanning(population,memory)&&!await ask(memoryQuestion(population,memory))){status(t('Stopped.'));return;}
   status(t('Planning the city…'));
   const timer=setTimeout(()=>cancel(t('Planning took longer than two minutes, so it was stopped.')),DEADLINE_MS);
   try{
@@ -1961,7 +1970,7 @@ settingsPanel.addEventListener('submit',async event=>{
  let fromWorld=startsFromWorld();
  // Ground drawn on blank ground cannot be laid on a world place's own: rather than set
  // it aside unasked (the map seemed to go back to how it was), the author chooses.
- if(fromWorld&&drawnOnBlank(editor.doc)&&confirm(t('You drew ground on blank ground, but “A settlement in a world” is chosen, so Generate city would plan that place on its own ground and set your drawing aside. Plan the city on what you drew instead?'))){
+ if(fromWorld&&drawnOnBlank(editor.doc)&&await ask(t('You drew ground on blank ground, but “A settlement in a world” is chosen, so Generate city would plan that place on its own ground and set your drawing aside. Plan the city on what you drew instead?'))){
   startBlank();controls();
   fromWorld=false;
  }
@@ -2048,7 +2057,7 @@ node('city-open').addEventListener('click',()=>{if(node('city-saved').value)open
 /* The Showcase's finished cities: "Open a copy" saves the reader's own standalone copy
    and opens it (city-showcase.js). */
 const showcase=createShowcase({node,t,number,openCopy:async entry=>{
- if(state.doc&&!state.saved&&!confirm(t('Your changes to {name} are not saved. Open the copy and leave them?',{name:state.doc.header.name})))return false;
+ if(state.doc&&!state.saved&&!await ask(t('Your changes to {name} are not saved. Open the copy and leave them?',{name:state.doc.header.name})))return false;
  const response=await fetch('/'+entry.city);
  if(!response.ok)throw Error(t('The showcase could not be read.'));
  const saved=await fetch('/api/cities',{method:'POST',headers:{'Content-Type':'application/json',

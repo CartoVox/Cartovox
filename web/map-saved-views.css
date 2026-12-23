@@ -17,8 +17,8 @@
 #saved-map-form label { display: block; margin-bottom: var(--space-1); font-size: var(--text-xs); }
 #saved-map-views .saved-map-form-row { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 #saved-map-name { flex: 1 1 170px; min-width: 0; width: 100%; font: inherit; }
-#saved-map-views .saved-map-status-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) 0; }
-#saved-map-status { margin: 0; font-size: var(--text-xs); color: var(--ink-2); }
+#saved-map-views .saved-map-status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) 0; }
+#saved-map-status { flex: 1 1 15em; margin: 0; font-size: var(--text-xs); color: var(--ink-2); }
 #saved-map-views .saved-map-entry { border-top: 1px solid var(--rule); padding: var(--space-2) 0; }
 #saved-map-views .saved-map-open { display: flex; align-items: center; width: 100%; gap: var(--space-3); padding: var(--space-2); background: transparent; border: 0; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
 #saved-map-views .saved-map-open:hover { background: var(--bg); }

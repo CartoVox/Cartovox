@@ -295,3 +295,34 @@ class TestRiverSplineAndLevelSetShores(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_slope_tiers_are_cut_again_when_the_continent_changes(tmp_path, monkeypatch):
+    """An update after a sculpt put its new stamp on the slope tiers cut from
+    the old ground, which then drew over what the author had just sculpted."""
+    from world import continent_generation as cg
+    from world import continents as cn
+    world, built = str(tmp_path), []
+    curve = {"knots": [[0.0, 8.0], [30.0, 1.0]], "max_per": 8}
+    tile = {"digest": "a", "water_digest": "a", "surface_digest": "a", "bytes": 5}
+    steep = os.path.join(cg.continent_dir(world, 1), "steep", "2")
+    os.makedirs(steep)
+    cd._save(world, 1, {**cd._empty(10 ** 9), "stamp": "old", "slope_curve": curve, "slope_curve_active": True,
+                        "levels": {"steep_2": {"factor": 2, "cell_km": 4.0, "tiles": {"0-0": tile}}}})
+    monkeypatch.setattr(cd, "standard_stamp", lambda *_a: "new")
+    monkeypatch.setattr(cd, "steps_of", lambda *_a: [None, None, None])
+    monkeypatch.setattr(cd, "_world_inputs", lambda *_a: {"edits": []})
+    monkeypatch.setattr(cd, "summary", lambda *_a: {})
+    monkeypatch.setattr(cn, "continent_record", lambda *_a: {})
+    monkeypatch.setattr(cn, "analyse", lambda *_a: {})
+    monkeypatch.setattr(cn, "_find", lambda *_a: {"label": 1})
+    monkeypatch.setattr("world.continent_sculpt.fold_records", lambda *_a: [])
+    monkeypatch.setattr("world.region_maps.machine_room", lambda *_a: {})
+    monkeypatch.setattr(csd, "generate_slope_detail", lambda _dir, number, config, **_k: (
+        built.append((number, config)) or {"detail": {"status": "current"}}))
+    out = cd.update(world, 1)
+    record = cd.read_record(world, 1)
+    assert record["stamp"] == "new" and not cd.built_tiles(record, "steep_2")
+    assert not os.path.exists(steep)
+    assert [(number, config["knots"]) for number, config in built] == [(1, curve["knots"])]
+    assert out["summary"] == {"status": "current"}
