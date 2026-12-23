@@ -4951,6 +4951,9 @@ class MapEditor {
     this.refreshImmediatePreview();
   }
 
+  /** One degree of latitude on this world's own globe, in km. */
+  kmPerDegree() { return Math.PI * (this.currentPlanetRadiusKm() || 6371) / 180; }
+
   /** The corners the drag describes, as places on the ground. */
   shapeDragCorners(gesture) {
     const rect = this.sheetRect();
@@ -4966,7 +4969,7 @@ class MapEditor {
       // A plain click: the brush's size, a corner straight up.
       const reachKm = Math.max(10, Number(this.brushRadiusKm) || 250);
       const north = geometry.latLonToPoint(rect,
-        Math.min(89.9, gesture.anchor.lat + reachKm / 111.0), gesture.anchor.lon);
+        Math.min(89.9, gesture.anchor.lat + reachKm / this.kmPerDegree()), gesture.anchor.lon);
       const r = north ? Math.hypot(north.x - centre.x, north.y - centre.y) : 0;
       dx = gesture.equilateral ? 0 : r;
       dy = -r;
@@ -5071,7 +5074,7 @@ class MapEditor {
         return { shape: 'rect', lat: gesture.anchor.lat, lon: gesture.anchor.lon,
           lat_span_deg: 360 * radiusKm / sheet.height_km, lon_span_deg: 720 * radiusKm / sheet.width_km };
       }
-      const latSpan = (radiusKm * 2) / 111.0;
+      const latSpan = (radiusKm * 2) / this.kmPerDegree();
       const shrink = Math.max(0.08, Math.cos(gesture.anchor.lat * Math.PI / 180));
       return { shape: 'rect', lat: gesture.anchor.lat, lon: gesture.anchor.lon,
         lat_span_deg: latSpan, lon_span_deg: latSpan / shrink };
@@ -10888,7 +10891,7 @@ class MapEditor {
     if (site) {
       const span = Math.max(waiting.region.lat_span_deg || 0, waiting.region.lon_span_deg || 0);
       realm.homeland = { lat: site.lat, lon: site.lon, pinned: true,
-        radius_km: Math.max(150, Math.min(3000, Math.round(span * 111 / 2))) };
+        radius_km: Math.max(150, Math.min(3000, Math.round(span * this.kmPerDegree() / 2))) };
     }
     await this.saveDrawnRealm(realm);
     if (!this.isCurrent(lifecycle)) return;

@@ -277,6 +277,9 @@ for (const [name, action] of Object.entries(appActions)) {
 const workspaceAssets = appActions.composeWorkspaceAssets();
 workspaceAssets.register('world', async () => {
   await workspaceAssets.ready();
+  // map-dock.js starts the World shell as it loads; this covers a retry
+  // that finds the dock already present.
+  window.AtlasWorldWorkspace?.start?.();
   if (!window.mapEditor) window.mapEditor = new MapEditor();
   if (!window.planetGlobe) {
     window.planetGlobe = new PlanetGlobe('globe-canvas', 'globe-container');
@@ -648,7 +651,8 @@ const worldDashboardDomain = workspaceAssets.defer('world', () => appActions.com
 /* Realms & settlements on a saved world (realms-control.js): one control,
    filled into the dashboard row, the Sculptor's Realm tool and the Lore
    editor, and reached from the command palette. */
-const realmsControl = appActions.composeRealmsControl();
+const realmsControl = workspaceAssets.defer('world', () => appActions.composeRealmsControl(),
+  {render: () => {}, current: () => null, summary: () => ''});
 /* Published on AtlasEditorBridge as `realms`, never as a global of its own. */
 const realmsApi = appActions.composeRealmsApi();
 

@@ -1020,6 +1020,12 @@ def atlas_page(
             # rename, recolour or new nation gives the open map a new one,
             # and the <img> drops the picture it was still loading for it.
             return
+        if (request_.resource_type == "image" and "/map-thumbnail?" in request_.url
+                and "opening=1" in urlsplit(request_.url).query and aborted):
+            # A closer map's inset reads its world's picture off the page
+            # (continent-maps.js locatorImage) and drops it when another
+            # world or map opens before it came.
+            return
         if "/file/city_plans/" in request_.url and aborted:
             # The Atlas's plate list shows a city plan's thumbnail with
             # loading="lazy" (atlas-browser.js); one still waiting when the

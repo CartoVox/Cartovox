@@ -7,6 +7,8 @@ world/region_views.py).
 * ``GET …/disc-faces?view=both|rim[&size=S]``: a two-sided disc's two faces
   in one picture, side by side or with the Edge unrolled between them
   (world/disc_worlds.py ``faces_picture``).
+* ``GET …/disc-sheet?face=front|back[&view=V&size=S]``: one face of a disc
+  as a square picture of its whole ground (world/disc_sheet.py).
 * ``GET …/title-picture?size=S``: a disc, region or flat world's own map
   for the title screen, sharper than its card, or a globe's relief texture
   (world/title_picture.py). A temporary saved fallback is never cached.
@@ -116,6 +118,16 @@ def get_disc_faces(_world_id: str, world_dir: str, query: Query) -> RouteRespons
     body = faces_picture(world_dir, str(query_value(query, "view", "both") or "both"),
                          _integer_query(query, "size", "640"))
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
+
+
+@_guarded
+def get_disc_sheet(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """One face of a disc as a square picture of its whole ground."""
+    from world.disc_sheet import picture
+    body = picture(world_dir, query_value(query, "face", "front") or "front",
+                   str(query_value(query, "view", "relief") or "relief"),
+                   _integer_query(query, "size", "1024"))
+    return BinaryResponse(body, "image/png", cache_control="private, no-cache", body_etag=True)
 
 
 @_guarded

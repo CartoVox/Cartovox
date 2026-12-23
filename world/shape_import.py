@@ -265,7 +265,9 @@ def place_rasters(preparation: dict, placement: Placement) -> None:
                 elevation=_sample(archive["elevation"], samples, -1000),
                 authored_land=_sample(archive["authored_land"], samples, 0),
                 **({held_lakes.ARRAY: _sample(archive[held_lakes.ARRAY], samples, np.nan)}
-                   if held_lakes.ARRAY in archive.files else {}))
+                   if held_lakes.ARRAY in archive.files else {}),
+                **({held_lakes.FRESH_ARRAY: _sample(archive[held_lakes.FRESH_ARRAY], samples, 0)}
+                   if held_lakes.FRESH_ARRAY in archive.files else {}))
     else:
         with Image.open(source) as image:
             categorical = preparation["terrain_image_mode"] == "land-water"

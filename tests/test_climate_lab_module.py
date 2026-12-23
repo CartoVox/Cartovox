@@ -420,3 +420,20 @@ def test_each_field_starts_from_the_worlds_value_and_temperature_is_a_change():
     assert result["day"]["note"].startswith("Now 24 h · Earth 24 h. How fast the planet spins")
     # Reading another layer keeps what the author typed.
     assert result["kept"] == "30"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_region_worlds_year_is_said_of_the_region():
+    result = _run("""
+      const nodes={},get=id=>nodes[id]??={value:'0',textContent:'',innerHTML:'',options:[],
+        addEventListener(){},removeEventListener(){},setAttribute(){},
+        classList:{contains(){return true;},toggle(){},add(){}}};
+      const controller=climateLab.create({document:{getElementById:get},state:{activeWorldId:'w'},
+        displayMetricUnit:v=>String(v),fetch:async()=>({ok:true,json:async()=>({available:true,region:true,
+          evidence:{frame_grid_shape:[90,180],simulation_grid_shape:[180,360]},
+          frames:[{season:'midwinter',min:-3,max:4,mean:1}]})})});
+      controller.init();return controller.load().then(()=>({read:get('climate-lab-season-readout').innerHTML,
+        line:get('climate-season-summary').textContent}));
+    """)
+    assert "mean over the region 1" in result["read"] and "global" not in result["read"]
+    assert result["line"] == "Four seasons across the region."

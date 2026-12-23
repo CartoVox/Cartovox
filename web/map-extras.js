@@ -1345,9 +1345,12 @@
     // written since, was never shown until another world had been opened.
     async function loadTimeline() {
       const id = worldId();
-      if (!id) return;
+      if (!id) return false;
       time.loadedFor = id;
-      time.lanes = [];
+      // A slow answer of an earlier opening, or of the world before, is dropped.
+      const run = time.reading = {};
+      const lanes = [];
+      let hasHistory = false;
       const calendar = win.AtlasWorldCalendar;
       try {
         await calendar?.load?.(id);
@@ -1355,7 +1358,7 @@
         const data = await response.json();
         const eras = Array.isArray(data.eras) ? data.eras : [];
         if (eras.length) {
-          time.lanes.push({
+          lanes.push({
             id: 'chronicle', label: 'Chronicle', kind: 'events',
             steps: eras.map(era => ({
               id: era.id, ...eraWords(era, calendar),
@@ -1370,7 +1373,6 @@
          Time showed whichever plates had been simulated last, over its own
          map, and every world showed the same one. A world without a history
          has no lane and says so. */
-      time.hasHistory = false;
       try {
         const recordResponse = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/build-record`);
         const record = await recordResponse.json();
@@ -1383,8 +1385,8 @@
               ?? record.geologic_foundation_age_myr);
             const snapshots = (history.snapshots || []).filter(row => row.frame_url);
             if (snapshots.length) {
-              time.hasHistory = true;
-              time.lanes.push({
+              hasHistory = true;
+              lanes.push({
                 id: 'deep-time', label: 'Deep Time · this world’s plates', kind: 'frames',
                 steps: snapshots.map(row => deepTimeStep(row, present)),
               });
@@ -1392,6 +1394,10 @@
           }
         }
       } catch (_error) { /* no saved deep-time history */ }
+      if (time.reading !== run) return false;
+      time.lanes = lanes;
+      time.hasHistory = hasHistory;
+      return true;
     }
 
     /* An era as the strip names it, its years in the world's calendar. Under
@@ -1404,31 +1410,59 @@
         tick: caption && /^Years -?\d+–-?\d+:/.test(title) ? caption : null };
     }
 
+    /* The scheduled phase an era is saved under (world/geologic_history.py
+       cycle_phase), as the Deep Time viewer already names it. The generator
+       stores the lower-case English; the strip says it in the reader's
+       language. */
+    const PHASE_WORDS = Object.freeze({
+      'assembled supercontinent': 'Assembled supercontinent', breakup: 'Breakup',
+      dispersal: 'Dispersal', reassembly: 'Reassembly',
+    });
+
+    function phaseName(phase) {
+      if (!phase) return '';
+      const named = String(phase);
+      return t(PHASE_WORDS[named] || named);
+    }
+
     /* A history's clock runs from the first assembly, but the reader is
        standing in the era the world was built from: everything is said
-       relative to that present, and the frames beyond it are the future. */
+       relative to that present, and the frames beyond it are the future.
+       The words are made when the strip draws, so a language change
+       rewrites the same steps. */
     function deepTimeStep(row, presentAge) {
       const age = Number(row.age_myr || 0);
       const offset = Number.isFinite(presentAge) ? Math.round(age - presentAge) : null;
-      const phase = row.phase ? ` · ${row.phase}` : '';
+      return {
+        id: String(row.age_myr ?? row.index ?? ''),
+        age, offset, phase: row.phase || '',
+        frameUrl: row.frame_url, present: offset === 0, frames: true,
+      };
+    }
+
+    function deepTimeWords(step) {
+      const age = Math.round(Number(step.age) || 0);
+      const offset = step.offset;
+      const phase = step.phase ? ` · ${phaseName(step.phase)}` : '';
       let title, caption;
       if (offset === null) {
-        title = `${Math.round(age)} Myr`;
-        caption = `${Math.round(age)} million years after the first assembly${phase}`;
+        title = t('{age} Myr', { age });
+        caption = t('{years} million years after the first assembly', { years: age }) + phase;
       } else if (offset === 0) {
-        title = 'The present';
-        caption = `The era this world was built from${phase}`;
+        title = t('The present');
+        caption = t('The era this world was built from') + phase;
       } else if (offset < 0) {
-        title = `${-offset} Myr before`;
-        caption = `${-offset} million years before the present${phase}`;
+        title = t('{age} Myr before', { age: -offset });
+        caption = t('{years} million years before the present', { years: -offset }) + phase;
       } else {
-        title = `${offset} Myr ahead`;
-        caption = `${offset} million years after the present${phase}`;
+        title = t('{age} Myr ahead', { age: offset });
+        caption = t('{years} million years after the present', { years: offset }) + phase;
       }
-      return {
-        id: String(row.age_myr ?? row.index ?? ''), title, caption,
-        frameUrl: row.frame_url, present: offset === 0,
-      };
+      return { title, caption };
+    }
+
+    function stepShown(step) {
+      return step?.frames ? { ...step, ...deepTimeWords(step) } : step;
     }
 
     function ensureTimeline() {
@@ -1494,12 +1528,75 @@
       }
     }
 
+    function onTimelineLanguage() {
+      if (time.on && time.strip) renderTimeline();
+    }
+
+    /* A disc's own map stands where the World map would: the strip plays on
+       it, through the disc's plane, on the face it shows
+       (continent-maps.js setToolLayer). Null on any other map. */
+    function discMap() {
+      const maps = win.AtlasContinentMaps?.instance;
+      const sheet = win.AtlasContinentMaps?.discSheet;
+      const disc = maps?.setToolLayer && sheet ? maps.disc?.() : null;
+      return disc ? { maps, sheet, disc } : null;
+    }
+    const clearDiscMap = () => {
+      if (time.onDisc) win.AtlasContinentMaps?.instance?.setToolLayer?.('time-strip', null);
+      time.onDisc = false;
+    };
+
+    /* One event's marks on the disc: a point on this face, a line's runs
+       to the rim, an area cut along it. */
+    function discMarks(open, event, current, into) {
+      const { sheet, disc } = open;
+      const coords = event.geometry.coordinates;
+      const colour = event.colour || '#e4b85f';
+      const type = event.geometry.type || 'point';
+      // The canvas takes no color-mix() in every window: an alpha on the hex.
+      const thin = alpha => (/^#[0-9a-f]{6}$/i.test(colour) ? colour + alpha : colour);
+      const faded = thin('73');
+      if (type === 'point') {
+        const [lon, lat] = Array.isArray(coords[0]) ? coords[0] : coords;
+        into.points.push({ id: event.id, lat: Number(lat), lon: Number(lon), colour: current ? colour : faded, radius: current ? 7 : 4 });
+        return;
+      }
+      const stroke = { colour: current ? colour : faded, width: type === 'area' ? 2 : 3 };
+      if (type !== 'area') {
+        sheet.lineRuns(disc, coords).forEach(run => into.lines.push({ ...stroke, points: run.map(at => [at.lon, at.lat]) }));
+        return;
+      }
+      const side = sheet.sideKm(disc);
+      sheet.ringPieces(disc, coords).forEach(piece => {
+        // A hair inside the rim, where the map still draws.
+        const points = piece.map(([fx, fy]) => sheet.placeAt(disc, (fx - 0.5) * side * 0.9999, (0.5 - fy) * side * 0.9999))
+          .map(at => [at.lon, at.lat]);
+        into.lines.push({ ...stroke, points: [...points, points[0]],
+          fill: thin(current ? '47' : '21') });
+      });
+    }
+
+    /* Why an event of the era is not on the face shown, or nothing. */
+    function discAway(open, event) {
+      const { sheet, disc } = open;
+      const coords = event.geometry?.coordinates || [];
+      const points = Array.isArray(coords[0]) ? coords : [coords];
+      const faces = new Set(points.map(([lon, lat]) => sheet.faceOf(disc, Number(lat), Number(lon))).filter(Boolean));
+      if (!faces.size) return t('past the rim, off the map');
+      if (disc.faces !== 'two' || faces.has(disc.face || 'front')) return '';
+      return faces.has('back') ? t('on the back') : t('on the front');
+    }
+
     function renderTimeline() {
+      clearDiscMap();
       const lane = time.lanes[time.lane];
       const n = time.nodes;
       n.lanePick.replaceChildren();
       time.lanes.forEach((row, index) => {
-        n.lanePick.appendChild(make('option', null, { value: String(index), text: row.label }));
+        n.lanePick.appendChild(make('option', null, {
+          value: String(index),
+          text: row.id === 'deep-time' ? t('Deep Time · this world’s plates') : row.label,
+        }));
       });
       n.lanePick.value = String(time.lane);
       n.lanePick.hidden = time.lanes.length < 2;
@@ -1520,7 +1617,8 @@
       n.range.max = String(Math.max(0, lane.steps.length - 1));
       if (time.index < 0 || time.index >= lane.steps.length) time.index = 0;
       n.range.value = String(time.index);
-      lane.steps.forEach((step, index) => {
+      lane.steps.forEach((raw, index) => {
+        const step = stepShown(raw);
         const tick = make('button', 'map-timeline-tick', { type: 'button', 'data-step': String(index), 'data-tip': t('Show the map at this point in time: {name}', { name: `${step.title}${step.caption ? ' · ' + step.caption : ''}` }) });
         if (step.present) tick.classList.add('is-present');
         tick.style.left = `${lane.steps.length > 1 ? (index / (lane.steps.length - 1)) * 100 : 50}%`;
@@ -1555,7 +1653,7 @@
       const lane = time.lanes[time.lane];
       const n = time.nodes;
       if (!lane) return;
-      const step = lane.steps[time.index];
+      const step = stepShown(lane.steps[time.index]);
       if (!step) return;
       n.title.textContent = step.title;
       n.caption.textContent = step.caption || '';
@@ -1565,25 +1663,31 @@
         tick.classList.toggle('is-past', index < time.index);
       });
       placeTickNames();
+      const open = discMap();
       if (lane.kind === 'frames') {
         time.overlay.setAttribute('hidden', '');
-        time.frame.hidden = false;
-        fitToPlate(time.frame);
-        if (time.frame.getAttribute('src') !== step.frameUrl) time.frame.src = step.frameUrl;
+        time.frame.hidden = Boolean(open);
+        if (open) {
+          time.onDisc = true;
+          open.maps.setToolLayer('time-strip', { picture: { url: step.frameUrl, opacity: 0.92 } });
+        } else {
+          fitToPlate(time.frame);
+          if (time.frame.getAttribute('src') !== step.frameUrl) time.frame.src = step.frameUrl;
+        }
         n.legend.replaceChildren(make('span', 'map-timeline-note', {
           text: step.present
-            ? 'The plates this world was built from, drawn over its map. Frames to the right are its future.'
-            : 'Geological frame drawn over the present-day map. Close the strip to return to the present.',
+            ? t('The plates this world was built from, drawn over its map. Frames to the right are its future.')
+            : t('Geological frame drawn over the present-day map. Close the strip to return to the present.'),
         }));
         return;
       }
       time.frame.hidden = true;
-      time.overlay.removeAttribute('hidden');
-      fitOnScreen(time.overlay);
-      drawEvents(lane, time.index);
+      time.overlay.toggleAttribute('hidden', Boolean(open));
+      if (!open) fitOnScreen(time.overlay);
+      drawEvents(lane, time.index, open);
     }
 
-    function drawEvents(lane, upto) {
+    function drawEvents(lane, upto, open = null) {
       const svgNS = 'http://www.w3.org/2000/svg';
       // The overlay is stretched from a 2:1 box over the map: on a ringworld's
       // long belt a circle came out as a flat dash.
@@ -1591,6 +1695,7 @@
       const upright = plate?.width && plate?.height ? plate.width / plate.height / 2 : 1;
       time.overlay.replaceChildren();
       const shown = [];
+      const onDisc = { points: [], lines: [] };
       lane.steps.forEach((step, index) => {
         step.events.forEach(event => {
           const current = index === upto;
@@ -1598,6 +1703,11 @@
           if (!current && !persists) return;
           const coords = event.geometry?.coordinates;
           if (!Array.isArray(coords) || !coords.length) return;
+          if (open) {
+            discMarks(open, event, current, onDisc);
+            shown.push({ event, current, away: discAway(open, event) });
+            return;
+          }
           const colour = event.colour || '#e4b85f';
           const type = event.geometry?.type || 'point';
           const opacity = current ? 1 : 0.45;
@@ -1634,6 +1744,10 @@
           shown.push({ event, current });
         });
       });
+      if (open) {
+        time.onDisc = true;
+        open.maps.setToolLayer('time-strip', onDisc);
+      }
       const legend = time.nodes.legend;
       legend.replaceChildren();
       if (!shown.length) {
@@ -1644,7 +1758,8 @@
         const chip = make('span', 'map-timeline-event');
         const swatch = make('i');
         swatch.style.setProperty('--event-colour', row.event.colour || '#e4b85f');
-        chip.append(swatch, make('span', null, { text: row.event.title || row.event.type || 'Event' }));
+        const name = win.AtlasWorldCalendar?.told?.(row.event, 'title') || row.event.title || row.event.type || 'Event';
+        chip.append(swatch, make('span', null, { text: row.away ? `${name} · ${row.away}` : name }));
         legend.appendChild(chip);
       });
     }
@@ -1659,6 +1774,7 @@
         time.strip.hidden = true;
         time.overlay.setAttribute('hidden', '');
         time.frame.hidden = true;
+        clearDiscMap();
         viewport()?.classList.remove('has-timeline');
         return;
       }
@@ -1667,8 +1783,7 @@
       time.nodes.title.textContent = t('Reading the world’s history…');
       time.nodes.caption.textContent = '';
       const requestedWorld = worldId();
-      await loadTimeline();
-      if (!time.on || worldId() !== requestedWorld) return;
+      if (!await loadTimeline() || !time.on || worldId() !== requestedWorld) return;
       time.lane = 0;
       renderTimeline();
     }
@@ -3050,6 +3165,13 @@
         ?.addEventListener('click', () => setSplit(!split.on));
       hudButton('btn-map-timeline', 'Time strip', 'Scrub Chronicle eras and Deep Time frames')
         ?.addEventListener('click', () => setTimeline(!time.on));
+      // A disc's map opened, closed or turned over: its layers were cleared.
+      time.follow = () => {
+        if (!time.on) return;
+        if (time.loadedFor !== worldId()) setTimeline(true);
+        else if (time.lanes.length) renderStep();
+      };
+      doc.addEventListener?.('cartovox:own-map', time.follow);
       hudButton('btn-map-hd', 'Detail preview', 'Finer ground re-simulated for a rectangle you draw, up to 8×, while you look; nothing is kept')
         ?.addEventListener('click', toggleHd);
       hudButton('btn-map-grid', 'Grid', 'Square graticule, hex grid in kilometres, or none')
@@ -3064,6 +3186,7 @@
       doc.addEventListener('cartovox:map-turned', onMapTurned);
       doc.addEventListener('cartovox:projection-changed', onMapTurned);
       win.addEventListener?.('atlas:map-chrome-moved', onChromeMoved);
+      win.addEventListener?.('atlas:interface-language-changed', onTimelineLanguage);
       if (typeof win.MutationObserver === 'function') {
         observer = new win.MutationObserver(onStageChange);
         observer.observe(st, { attributes: true, attributeFilter: ['style'] });
@@ -3091,6 +3214,8 @@
       doc.removeEventListener('cartovox:map-turned', onMapTurned);
       doc.removeEventListener('cartovox:projection-changed', onMapTurned);
       win.removeEventListener?.('atlas:map-chrome-moved', onChromeMoved);
+      win.removeEventListener?.('atlas:interface-language-changed', onTimelineLanguage);
+      if (time.follow) doc.removeEventListener('cartovox:own-map', time.follow);
       setPlaying(false);
       setHd(false);
       clearSplitTiles();

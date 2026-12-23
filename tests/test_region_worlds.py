@@ -498,6 +498,13 @@ def test_a_region_world_is_chosen_built_and_opened(small_world, monkeypatch):
     assert towns and all(sheet.holds(row["lon"], row["lat"]) for row in towns)
     assert {f"regionplaces:{row['id']}" for row in region_share.own_places(str(world))} >= {
         row["link_id"] for row in towns if row["tier"] != "village"}
+    # The Climate panel reads the region, on its own map.
+    from world import climate_lab, home_climate
+    own = home_climate.window(str(world)).built(["precip_annual"])
+    measures = climate_lab.climate_measures(str(world))
+    assert measures["on_map"] and measures["planet_rain_mm"] == pytest.approx(
+        own["precip_annual"].astype(float).mean(), abs=.06)
+    assert measures["window"]["planet_rain_mm"] == pytest.approx(measures["planet_rain_mm"], rel=.35)
     # A campaign on the frontier starts off the sheet's edge where it can.
     from world.campaign_starters import REGION_EDGE, _World
     inside = rw.window_test(str(world), margin=REGION_EDGE)

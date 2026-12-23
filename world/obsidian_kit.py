@@ -83,7 +83,7 @@ def map_page(world_name: str, radius_km: float) -> str:
 #: ``tests/test_obsidian_kit.py`` records what a drawing reads and holds it
 #: to these.
 KIT_INPUTS = ("world_data.npz", "world_config.json", "world_brief.json", "calendars.json",
-              "historical_map.json", "lexicon.json", "orbital_forcing.json", "bestiary.json")
+              "historical_map.json", "calendar_eras.json", "lexicon.json", "orbital_forcing.json", "bestiary.json")
 SUMMARY_NAMES = ("cities", "cultures", "languages", "realms", "world")
 
 

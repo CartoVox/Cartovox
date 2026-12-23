@@ -379,6 +379,17 @@ def season_day(world_dir, season):
     return round(day, 2)
 
 
+def _calendar_clock(world_dir):
+    """The calendar's year in days, its day in hours, and its days in one turn
+    of the planet (world/calendar.py ``counted_calendar``): the weather year's
+    storms are dated by them, the sun (:func:`season_day`) by turns."""
+    from .calendar import counted_per_turn
+    cfg = _saved_config(world_dir)
+    turn = float(getattr(cfg, "day_length_hours", 24.0) or 24.0)
+    per_turn = counted_per_turn(turn)
+    return float(getattr(cfg, "year_length_days", 365.25)) * per_turn, turn / per_turn, per_turn
+
+
 def track_point(track, day, year_days, window=STORM_WINDOW_DAYS):
     """Where a storm stands on ``day``: (lat, lon, wind) along its track.
 
@@ -435,14 +446,13 @@ def storm_year(world_dir):
         if isinstance(kept, dict) and kept.get("revision") == stamp:
             return kept
         from .weather_events import weather_events
-        cfg = _saved_config(world_dir)
+        year_days, day_hours, _per_turn = _calendar_clock(world_dir)
         try:
             events = weather_events(world_dir, storms_only=True)
         except LookupError:
             events = {"available": False}
         out = {"revision": stamp, "available": bool(events.get("available")),
-               "year_days": float(getattr(cfg, "year_length_days", 365.25)),
-               "day_hours": float(getattr(cfg, "day_length_hours", 24.0) or 24.0),
+               "year_days": year_days, "day_hours": day_hours,
                "events": [{"kind": event["kind"], "name": event.get("name"),
                            "track": [{key: point[key] for key in ("day", "lat", "lon", "wind")
                                       if key in point} for point in event.get("track") or []]}
@@ -466,7 +476,7 @@ def season_storms(world_dir, season, hours=0.0):
     if not year["available"]:
         return []
     year_days = year["year_days"]
-    when = (day + float(hours) / year["day_hours"]) % year_days
+    when = (day * _calendar_clock(world_dir)[2] + float(hours) / year["day_hours"]) % year_days
     storms = []
     for event in year["events"]:
         stood = track_point(event["track"], when, year_days)
@@ -1103,14 +1113,19 @@ def season_summary(world_dir, season):
         return {"available": False, "season": season,
                 "note": "This world keeps no saved seasons to read clouds from."}
     storms = season_storms(world_dir, season)
-    day = season_day(world_dir, season)
+    year_days, _day_hours, per_turn = _calendar_clock(world_dir)
+
+    def dated(name):
+        turned = season_day(world_dir, name)
+        return None if turned is None else round(turned * per_turn, 2)
+    day = dated(season)
     # Every saved season's day, so the look can follow the date the Weather
     # year or the Sky window is moved to (web/shared-helpers.js shareWorldDate).
-    days = {name: season_day(world_dir, name) for name in SEASONS}
+    days = {name: dated(name) for name in SEASONS}
     return {"available": True, "season": season, "revision": revision(world_dir),
             "day_of_year": day,
             "season_days": {name: value for name, value in days.items() if value is not None},
-            "year_days": float(getattr(_saved_config(world_dir), "year_length_days", 365.25)),
+            "year_days": year_days,
             "cover": round(global_mean_cover(cover["cover"], cover["latitude"]), 3),
             # Each kind's own share of the sky (they overlap at random, so
             # they add up to more than the cover).

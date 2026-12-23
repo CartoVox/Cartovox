@@ -642,6 +642,9 @@ def run(year, storms: List[Storm], seed: int, first_day: int, days: int,
     climate = Climate(year, grid)
     year_days = climate.clock.year_days
     day_hours = float((year.calendar.get("day") or {}).get("hours") or 24.0)
+    # The sun goes round once a turn of the planet, which a slow world's
+    # calendar does not call a day (world/calendar.py ``counted_calendar``).
+    turn_hours = float((year.calendar.get("day") or {}).get("turn_hours") or day_hours)
     steps_per_day = max(1, int(round(day_hours * 60.0 / STEP_MINUTES)))
     seconds = day_hours * 3600.0 / steps_per_day
     relax = math.exp(-seconds / (RELAX_DAYS * day_hours * 3600.0))
@@ -684,7 +687,8 @@ def run(year, storms: List[Storm], seed: int, first_day: int, days: int,
             # The storms' own mean, ten days at a time.
             marks[key] = footprint(grid, storms, (key * 10 + 5) % year_days, year_days)
         mean_p, mean_shield = marks[key]
-        share = _local_day_share(grid, hour, day_hours)[None, :]
+        share = _local_day_share(
+            grid, hour if turn_hours == day_hours else whole * day_hours + hour, turn_hours)[None, :]
         warmth = diurnal / 2.0 * np.cos(2.0 * math.pi * (share - DIURNAL_RAIN_PEAK + 0.04))
         temperature = mean["temperature"] + anomaly + warmth
         theta = theta_mean + anomaly

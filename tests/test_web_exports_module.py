@@ -64,3 +64,25 @@ def test_a_refused_export_says_why():
       return {going, status: nodes.status.textContent, start: nodes.start.disabled};
     """)
     assert result == {"going": False, "status": "Show a layer first.", "start": False}
+
+
+def test_stop_pressed_while_the_export_starts_is_kept():
+    result = run_commonjs(MODULE, """
+      let stopped = false, begin;
+      const began = new Promise(resolve => { begin = resolve; });
+      const answer = url => url.endsWith('/web-exports') ? [true, {export_id: 'webexport_1'}]
+        : url.endsWith('/cancel') ? (stopped = true, [true, {}])
+        : [true, stopped ? {status: 'cancelled'} : {status: 'completed', outputs: {}}];
+    """ + SETUP + """
+      const quick = win.fetch;
+      win.fetch = async (url, options) => { if (url.endsWith('/web-exports')) await began; return quick(url, options); };
+      const going = made.start('w1', {});
+      nodes.stop.on.click();
+      const said = nodes.status.textContent;
+      begin();
+      await going;
+      return {said, cancels: asked.filter(row => row[0].endsWith('/cancel')), told};
+    """)
+    assert result["said"] == "Stopping…"
+    assert result["cancels"] == [["/api/generate/cancel", {"world_id": "webexport_1"}]]
+    assert result["told"][0][0] == "cancelled"

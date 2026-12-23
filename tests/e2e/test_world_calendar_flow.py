@@ -17,6 +17,8 @@ from playwright.sync_api import expect
 from compendium_helpers import open_gazetteer_entry
 from test_living_history_flow import WORLD_ID, _open_chronicle, _wait_for_the_run, history_page  # noqa: F401
 from tests.e2e.test_continent_map_flow import _nothing_clipped
+from world.calendar_eras import load as load_reckoning
+from world.history_years import told
 
 pytestmark = pytest.mark.e2e
 
@@ -106,6 +108,12 @@ def test_the_history_reads_in_the_world_calendar_and_clearing_it_restores_every_
     reckoned = _texts(page)
     assert any(" TA" in text for text in reckoned["events"]), reckoned
 
+    # So does the era's own story, whose years the run marked as it wrote them.
+    era = page.evaluate("() => state.historicalMapData.eras[state.historicalEraIndex]")
+    story = told(era, "summary", load_reckoning(str(world)))
+    assert " TA" in story and story != era["summary"], era
+    expect(page.locator("#chronicle-summary")).to_have_text(story)
+
     # The open dossier reads its years in the calendar too, without being opened again.
     history_page.open_tab("dossier")
     expect(article.locator("header h3")).to_have_text(place["name"])
@@ -135,6 +143,9 @@ def test_the_history_reads_in_the_world_calendar_and_clearing_it_restores_every_
     expect(page.locator("#chronicle-calendar-save")).to_have_text("Kalender speichern")
     _nothing_clipped(page, "#chronicle-calendar")
     assert fold.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), viewport
+    # The open era stays named, and its story keeps the calendar's years.
+    expect(page.locator("#chronicle-heading")).to_contain_text("TA")
+    expect(page.locator("#chronicle-summary")).to_have_text(story)
     page.evaluate("() => window.atlasAppSettings.set({appearance: {language: 'en'}})")
     expect(page.locator("html")).to_have_attribute("lang", "en")
 
@@ -145,6 +156,7 @@ def test_the_history_reads_in_the_world_calendar_and_clearing_it_restores_every_
     assert not (world / "calendar_eras.json").exists()
     history_page.open_chronicle_context("read")
     expect(page.locator("#chronicle-heading")).to_have_text(before["heading"])
+    expect(page.locator("#chronicle-summary")).to_have_text(era["summary"])
     assert _texts(page)["events"] == before["events"]
     # The dossier gives back the very years it showed before.
     history_page.open_tab("dossier")

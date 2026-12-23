@@ -76,6 +76,9 @@ def test_critical_control_contract_is_complete_and_reachable(atlas_page):
             tools = page.locator("#map-tools-menu")
             if tools.count():
                 tools.evaluate("details => { details.open = true; }")
+        if (contract.surface == "campaign"
+                and control.evaluate("element => Boolean(element.closest('#campaign-share'))")):
+            page.locator("#campaign-share-tab").click()
         if not control.is_visible():
             # A control kept in a disclosure menu (Campaign's Player exports)
             # is reached by opening that menu, as a person would.

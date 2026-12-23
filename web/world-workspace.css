@@ -3351,7 +3351,9 @@ body:not([data-active-tab="studio"]) .world-panel-external .map-panel-control {
   #app [data-panel-dock][data-panel-padding="compact"] > .sculptor-body, #app #tab-studio #editor-toolbar.sculpt-workspace-ready[data-panel-dock][data-panel-padding="compact"] > .sculptor-body { padding: var(--space-1); }
   #app [data-panel-dock][data-panel-padding="comfortable"] > :is(.world-drawer-body, .cell-inspector-body) { padding: var(--space-4); }
   #app [data-panel-dock][data-panel-padding="comfortable"] > .sculptor-body, #app #tab-studio #editor-toolbar.sculpt-workspace-ready[data-panel-dock][data-panel-padding="comfortable"] > .sculptor-body { padding: 0; }
-  #app [data-panel-dock][data-panel-text="wrap"] :is(p, li, dt, dd, label, button, small, strong, .side-note) { overflow-wrap: anywhere; white-space: normal; text-overflow: clip; }
+  #app [data-panel-dock][data-panel-text="wrap"] :is(p, li, dt, dd, label, small, strong, .side-note) { overflow-wrap: anywhere; white-space: normal; text-overflow: clip; }
+  /* A button in a tight row keeps its words whole: "anywhere" let it shrink to "Un / do". */
+  #app [data-panel-dock][data-panel-text="wrap"] :is(button, .btn) { overflow-wrap: break-word; white-space: normal; text-overflow: clip; }
   #app [data-panel-dock][data-panel-text="scroll"] { overflow-x: auto; }
   #app [data-panel-dock][data-panel-text="scroll"] :is(p, li, dt, dd, label, small, pre, .side-note, .world-drawer-body, .cell-inspector-body, .sculptor-body) { white-space: nowrap; }
   .map-panel-menu {

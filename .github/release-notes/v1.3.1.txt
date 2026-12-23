@@ -114,6 +114,33 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- Disc worlds: 3D terrain, weather recordings, animations, the season map, wind maps, the time strip and the Chronicle's map now show the disc, front or back, instead of the globe behind it.
+- The Chronicle draws a ringworld at its true length.
+- A heightmap keeps its lakes when you import it again, on discs too, and lakes that were fresh stay fresh.
+- Sculpt strokes that move a coastline finish much sooner, and rain and biomes around an edit are closer to a full rebuild.
+- In a region world, Read the climate and What changed speak of your region, not the whole planet. On a disc, What changed counts only the disc.
+- Word files, e-books and Fantasy Grounds modules stay readable when a text holds stray control characters or a line break pasted from Word.
+- Text from Word with doubled underscores or an address in angle brackets keeps every character, and a long run of spaces no longer stalls a book export.
+- Damaged or far too large height files are refused in plain words, and a heightmap with a damaged lake note imports as plain ground.
+- On Windows, maps keep drawing when an old map tile is still in use.
+- Lexicon: typed words survive a refused save or a build, and always stay in their own world.
+- Dynasty studio: details you typed stay when you add or choose another member, or while a save is running.
+- Vector editor: a point moved during a save stays where you put it.
+- A name saved just as a world finishes refining is kept.
+- Manuscript: words count towards the book they were written in, and Find works after switching books.
+- Empire Builder: runs stay with their world, and a new run keeps the last one's Compendium pages. A simulated town opens in the City Builder with its own name and population.
+- Website export: Stop works from the first moment, and only this world's file is offered.
+- The time strip and the multi-track timeline show only this world's entries, each era once.
+- Slope Detail Curve: Rebuild and Swap come back after a rebuild that was running when the page reloaded.
+- The hotspot editor is translated, the map's dock stays at the bottom edge, and narrow panels no longer cut words.
+- History texts give their years in your world's own calendar and follow when you change it. Run the history again to update older ones.
+- Changing the language keeps the era you had open in the Chronicle.
+- On worlds that turn very slowly, calendars, weather and dates count days of 24 hours and say so, and culture calendars have proper months.
+- The number of storms in a year fits the planet's size and the length of its year, and heatwaves on small planets stay possible.
+- Homelands drawn for a realm, and archipelagos, are sized for your planet instead of Earth.
+- The World Bible can be made again for player copies and for worlds without atlas plates.
+- The Deep Time strip on the map names each step in your language.
+- The Library loads less at start: the map toolbar and the borders control arrive with the World map.
 - A hidden place named in a custom field's name stays off the players' website.
 - Removing a lexicon root, a drawn tie, an invitation note or a detail section asks first, and every question uses the app's own window.
 - The family relation window keeps your choices until you save or cancel.

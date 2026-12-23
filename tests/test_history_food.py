@@ -8,6 +8,7 @@ import pytest
 from tests.test_history_transport import islands, parcel_of
 from world.history_food import balance, regions
 from world.history_ground import build_ground
+from world.history_years import plain
 from world.history_engine import Engine, RunParams, LABOUR_YIELD
 
 
@@ -258,8 +259,8 @@ def test_an_abandoned_town_cites_only_the_famines_that_reached_it():
     model._food(0, np.where(model.g.lon < 0, 0., 2.))
     model.food_store[:] = 0
     model._food(5, np.where(model.g.lon < 0, 2., 0.))
-    assert model._town_shocks(0, int(west[0]), 10) == ['the famine of 0']
-    assert model._town_shocks(0, int(east[0]), 10) == ['the famine of 5']
+    assert plain(model._town_shocks(0, int(west[0]), 10)) == ['the famine of 0']
+    assert plain(model._town_shocks(0, int(east[0]), 10)) == ['the famine of 5']
 
 
 def test_an_abandoned_town_names_no_famine_that_only_grazed_its_province():
@@ -277,13 +278,13 @@ def test_an_abandoned_town_names_no_famine_that_only_grazed_its_province():
     local = 0.5 * model.last_food['unmet'] / model.last_food['need']
     assert set(east) <= set(famine['affected_parcels']) and 0 < local[east].max() < FAMINE_LOCAL_SHARE
     assert famine['famine_parcels'] == sorted(west.tolist())
-    assert model._town_shocks(0, int(west[0]), 10) == ['the famine of 0']
+    assert plain(model._town_shocks(0, int(west[0]), 10)) == ['the famine of 0']
     assert model._town_shocks(0, int(east[0]), 10) == []
     # Running on, the famine's provinces are every year's.
     model.food_store[:] = 0
     model._food(1, np.where(model.g.lon < 0, 0., 0.))
     assert famine['end_year'] == 2 and famine['famine_parcels'] == list(range(model.P))
-    assert model._town_shocks(0, int(east[0]), 10) == ['the famine of 0']
+    assert plain(model._town_shocks(0, int(east[0]), 10)) == ['the famine of 0']
 
 
 def test_an_abandoned_town_names_only_the_plagues_that_struck_its_province():
@@ -377,7 +378,7 @@ def test_a_famine_says_what_made_it_one_and_a_war_says_which_famine_it_used():
     assert ("A famine is recorded when hunger kills 1.5% of one province's people in a year; "
             f"in 0 the worst-hit province lost {worst:.1%}.") in famine['causes'][1]['value']
     model.year = OPENING_YEARS
-    text = model._recent_famine(0)
+    text = plain(model._recent_famine(0))
     assert text.startswith("Realm 1 had suffered the famine of 0, which killed ")
     assert f"at worst {famine['deaths_share']:.1%} of its people in a year" in text
     assert ("that killed at least 0.1% of a realm's people in a year opens it to its neighbours in proportion "
@@ -456,7 +457,7 @@ def test_a_famine_under_the_floor_shakes_no_realm_and_no_collapse_names_it():
     fell = f"Stability fell to {realm['stability']:.2f}."
     assert mid['consequence'] == fell
     model.year = 3
-    shocks = [cause['value'] for cause in model._unrest_causes(0, model._sums()) if cause['label'] == 'Shocks']
+    shocks = [plain(cause['value']) for cause in model._unrest_causes(0, model._sums()) if cause['label'] == 'Shocks']
     assert shocks == ["Realm 1 had suffered the famine of 2."]
     # The same famine running on under the floor costs nothing, and the
     # famine still says where its last fall left the realm.
@@ -571,7 +572,7 @@ def test_a_lean_year_is_told_and_named_as_the_stability_it_cost():
     # A collapse or secession names it among the realm's shocks. The
     # famine-only helper stays empty; lean war openings use annual receipts.
     model.year = 1
-    shocks = [cause['value'] for cause in model._unrest_causes(0, model._sums()) if cause['label'] == 'Shocks']
+    shocks = [plain(cause['value']) for cause in model._unrest_causes(0, model._sums()) if cause['label'] == 'Shocks']
     assert shocks == ["Realm 1 had suffered the lean year of 0."]
     assert model._famine_opening(0) == (0.0, None)
     # A lean year running on is one event, named for its years.
@@ -580,7 +581,7 @@ def test_a_lean_year_is_told_and_named_as_the_stability_it_cost():
     assert (lean['title'], lean['end_year']) == ('Lean years in Realm 1', 2)
     assert lean['deaths'] == pytest.approx(hunger['in_lean_years']) and 'Over 2 years' in lean['causes'][1]['value']
     model.year = 2
-    shocks = [cause['value'] for cause in model._unrest_causes(0, model._sums()) if cause['label'] == 'Shocks']
+    shocks = [plain(cause['value']) for cause in model._unrest_causes(0, model._sums()) if cause['label'] == 'Shocks']
     assert shocks == ["Realm 1 had suffered the lean years of 0–1."]
     report = history_health(model.stats, model.events, model.realms, [], span=100, initial_realms=1)
     check = next(row for row in report['checks'] if row['id'] == 'history.hunger_told')
@@ -626,12 +627,12 @@ def test_a_town_founded_during_the_run_tells_its_growth_from_its_founding():
     world_town = next(town for town in model.towns if town['parcel'] >= 0)
     p = world_town['parcel']
     model.pop[p] = 300
-    assert model._growth_text(world_town, p) == (
+    assert plain(model._growth_text(world_town, p)) == (
         f"The country around {world_town['name']} grew from {people(model.initial_pop[p])} people in 0 to 300.")
     model.pop[p] = 180
     founded = model._found_town(40, p, model.realms[0])
     model.pop[p] = 260
-    assert model._growth_text(founded, p) == (
+    assert plain(model._growth_text(founded, p)) == (
         f"The country around {founded['name']} grew from 180 people when {founded['name']} was founded "
         "there in 40, settlers included, to 260.")
 

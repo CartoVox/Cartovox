@@ -37,7 +37,8 @@ COLOUR_FIELDS = ("natural_r", "natural_g", "natural_b")
 DTYPES = {"elevation": np.float32, "temp_annual": np.float32,
           "precip_annual": np.float32, "biome_id": np.uint8, "realm": np.int32,
           "lake": np.uint8, "is_river": np.uint8,
-          "natural_r": np.uint8, "natural_g": np.uint8, "natural_b": np.uint8}
+          "natural_r": np.uint8, "natural_g": np.uint8, "natural_b": np.uint8,
+          "outside": np.uint8}
 MAGIC = b"ATLASVOX"
 CONTENT_TYPE = "application/vnd.atlas.voxel-sample"
 
@@ -63,12 +64,13 @@ def _flat_summary(world_dir: Path) -> dict | None:
 def voxel_data(world_dir: str, *, detail: int = 160,
                lat: float = 0, lon: float = 0,
                span: float | None = None,
-               identity_dir: str | None = None) -> dict:
+               identity_dir: str | None = None, face: str = "front") -> dict:
     """Return at most MAX_SAMPLES cells, with a longest edge of MAX_DETAIL.
 
     ``identity_dir`` names the saved world whose id and revision the sample
     belongs to when the terrain is read from a ring system's sheet folder
-    (``rings/<ring_id>/``) rather than the world's root.
+    (``rings/<ring_id>/``) rather than the world's root. A disc's sample is
+    its own round map, the ``face`` named (world/disc_terrain.py).
     """
     if isinstance(detail, bool) or int(detail) != detail or not 32 <= detail <= MAX_DETAIL:
         raise ValueError("detail must be an integer between 32 and 2048")
@@ -81,6 +83,11 @@ def voxel_data(world_dir: str, *, detail: int = 160,
     path = Path(world_dir) / "world_data.npz"
     if not path.is_file():
         raise FileNotFoundError("Generate a full world to view its saved terrain as voxels.")
+    from .disc_worlds import disc_of
+    disc = disc_of(str(world_dir))
+    if disc is not None and identity_dir is None:
+        from .disc_terrain import sample
+        return sample(str(world_dir), disc, detail=int(detail), face=face, lat=lat, lon=lon, span=span)
     identity = Path(identity_dir) if identity_dir is not None else Path(world_dir)
     sheet = _flat_summary(Path(world_dir))
     flat = sheet is not None
@@ -183,9 +190,9 @@ def _natural_colour(world_dir, rows, columns) -> dict:
 
 
 def _carried(data: dict) -> tuple:
-    """The fields a sample carries: every source field, and the ground
-    colour when it has one."""
-    return FIELDS + tuple(name for name in COLOUR_FIELDS if name in data["fields"])
+    """The fields a sample carries: every source field, the ground colour
+    when it has one, and a disc's cells past its rim (world/disc_terrain.py)."""
+    return FIELDS + tuple(name for name in (*COLOUR_FIELDS, "outside") if name in data["fields"])
 
 
 def encode(data: dict) -> bytes:

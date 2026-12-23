@@ -744,7 +744,10 @@
             'atlas:map-readout-resized'));
         }
       }
-      host.style.setProperty('--map-timeline-clearance', `${timelineHeight + 24}px`);
+      // Docked by the panel mover the strip stands on this dock (or wherever the
+      // author put it), so there is no strip below to stand clear of.
+      host.style.setProperty('--map-timeline-clearance',
+        timeline?.dataset?.panelDock ? 'var(--world-workspace-inset, 12px)' : `${timelineHeight + 24}px`);
       if (opens) dock.dataset.opens = opens;
       else delete dock.dataset.opens;
       placePopovers();
@@ -968,7 +971,12 @@
   }
   root.AtlasMapDock = { create, STORE };
   if (typeof document !== 'undefined') {
-    const start = () => { root.AtlasMapDock.instance = create(); root.AtlasMapDock.instance.init(); };
+    const start = () => {
+      root.AtlasMapDock.instance = create();
+      root.AtlasMapDock.instance.init();
+      // The World shell waits for these menus and the zoom corner.
+      root.AtlasWorldWorkspace?.start?.();
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
     else start();
   }

@@ -2653,6 +2653,16 @@ def touch_tile(*paths: Path) -> None:
 _LEGACY_TILE = re.compile(r"[0-9a-f]{24}-[a-z0-9_]+-\d+-\d+-\d+-[0-9a-f]{12}\.png$")
 
 
+def _evict(path: Path) -> None:
+    """Delete a kept tile. Windows refuses while another request or a virus
+    scanner reads it: it goes at a later trim, and the tile being drawn now
+    is not lost for it."""
+    try:
+        path.unlink(missing_ok=True)
+    except PermissionError:
+        pass
+
+
 def _trim(cache_dir: Path):
     # Tiles are written side by side: a file another drawing is still
     # writing (its .tmp) or has just replaced may be gone by the time it is
@@ -2668,7 +2678,7 @@ def _trim(cache_dir: Path):
         if path.suffix == ".png" and _LEGACY_TILE.match(path.name) and stat.st_mtime < time.time() - 60:
             # A tile picture kept as PNG before tiles were WebP: never
             # served again (HD regions, also PNG, are named "hd-...").
-            path.unlink(missing_ok=True)
+            _evict(path)
             continue
         # A tile's picture and ink go together: one without the other is
         # drawn again whole.
@@ -2689,7 +2699,7 @@ def _trim(cache_dir: Path):
         if used < recent:
             total -= size
             for path in paths:
-                path.unlink(missing_ok=True)
+                _evict(path)
 
 
 #: When each cache folder was last trimmed, and the one trim allowed at a time.

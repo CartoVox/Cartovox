@@ -254,7 +254,7 @@ class Life:
         met = (a, b) not in self.known
         title = (f"{A['name']} and {B['name']} meet through trade" if met
                  else f"{A['name']} and {B['name']} open trade")
-        causes = [ev.cause("Trade", f"Goods first crossed between them in {year}, "
+        causes = [ev.cause("Trade", f"Goods first crossed between them in {ev.dated(year)}, "
                                     f"{volume:.2f} of a route's reference load.", "trade freight across borders")]
         if met:
             causes.append(ev.cause("Contact", "They shared no border when the run began.", "realm contacts"))
@@ -356,7 +356,7 @@ class Life:
                 causes=[ev.cause("Wild ground", f"The {noun} crossed ground {ev.pct(float(wild[i]))} wild "
                                                 "(high mountains, deep forest or desert) that no busy route had tamed.",
                                  "parcel elevation, canopy and rainfall; route traffic")],
-                consequence=f"It carried no goods until {year + RAID_YEARS + 1}.",
+                consequence=f"It carried no goods until {ev.dated(year + RAID_YEARS + 1)}.",
                 geometry=ev.line_geometry([(e.g.lon[a], e.g.lat[a]), (e.g.lon[b], e.g.lat[b])]),
                 end_year=year + RAID_YEARS))
 
@@ -482,11 +482,11 @@ class Life:
             e.events.append(ev.make_event(
                 year=year, kind="great_work", title=f"{realm['name']} completes the {text} of {town['name']}",
                 subject=work["id"], participants=[realm["name"], town["name"]], realms=[realm["id"]],
-                causes=[ev.cause("Treasury", f"Begun in {work['started']} from a treasury of {work['treasury']:.2f} "
+                causes=[ev.cause("Treasury", f"Begun in {ev.dated(work['started'])} from a treasury of {work['treasury']:.2f} "
                                              f"years' revenue, at {WORK_COST:.1f} a year for {WORK_YEARS} years.",
                                  "realm treasury and stability"),
                         ev.cause("Site", work["reason"], "trade roles and freight")],
-                consequence=f"From {year + 1} {effect}.", settlements=[town["id"]],
+                consequence=f"From {ev.dated(year + 1)} {effect}.", settlements=[town["id"]],
                 geometry=ev.point_geometry(town["lon"], town["lat"]), extra={"work": work["kind"]}))
         if len(self.works) >= 60:
             return
@@ -557,7 +557,7 @@ class Life:
         self.e.events.append(ev.make_event(
             year=year, kind="settled", title=f"{town['name']} rises on the ruins of {ruin[1]}", subject=town["id"],
             participants=[realm["name"], town["name"]], realms=[realm["id"]],
-            causes=[ev.cause("Ruins", f"{ruin[1]} was abandoned in {ruin[2]}; its old roads and wells drew "
+            causes=[ev.cause("Ruins", f"{ruin[1]} was abandoned in {ev.dated(ruin[2])}; its old roads and wells drew "
                                       "settlers back a year sooner.", "trade run ruins")],
             geometry=ev.point_geometry(town["lon"], town["lat"]), settlements=[town["id"]]))
 

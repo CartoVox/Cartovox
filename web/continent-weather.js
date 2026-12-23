@@ -458,7 +458,7 @@
       return `<div class="continent-weather-today" data-weather-today="${escapeHtml(reading.step)}">
         <h4 class="continent-reading-head">${escapeHtml(t('Weather today'))}</h4>
         <dl class="continent-reading">${rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
-        <p class="continent-reading-note">${escapeHtml(note)}</p>
+        <p class="continent-reading-note">${escapeHtml(reading.day_note ? `${note} ${say(reading.i18n?.day_note, reading.day_note)}` : note)}</p>
       </div>`;
     }
 

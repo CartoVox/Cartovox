@@ -168,10 +168,18 @@ def test_map_commands_are_reachable_at_both_depths(atlas_page):
             assert complete == set(ids)
         rows = page.evaluate("""() => AtlasCommand.instance.catalogue()
             .filter(c => c.group === 'Map tool').map(c => [c.id, c.previousId])""")
+        # A tile that presses a map aid (Compare maps, Time strip, Detail
+        # preview) is that aid's command, listed once under the aid.
+        aids = page.evaluate("AtlasWorldWorkspace.TOOL_AIDS")
+        assert set(aids) <= set(ids)
         for button in buttons.all():
             key = button.get_attribute('id')
-            assert rows.count(['tool:' + key, 'menu:' + key]) == 1, key
-            assert button.get_attribute('data-map-command') == 'tool:' + key
+            command = aids.get(key, key)
+            assert rows.count(['tool:' + command, 'menu:' + command]) == 1, key
+            if key in aids:
+                assert not any('tool:' + key in row for row in rows), key
+            else:
+                assert button.get_attribute('data-map-command') == 'tool:' + key
             button.focus()
             expect(button).to_be_focused()
             button.click(trial=True, timeout=4000)

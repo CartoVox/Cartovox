@@ -39,7 +39,7 @@ LABELS = {
 INPUT_FILES = (
     "world_data.npz", "world_config.json", "world_summary.json", "world_lore.json", "orbital_forcing.json",
     "world_overrides.json", "lore_overrides.json", "dynasties.json", "name_registry.json",
-    "name_choices.json", "name_transfers.json", "historical_map.json",
+    "name_choices.json", "name_transfers.json", "historical_map.json", "calendar_eras.json",
     "tongues.json", "physiography.json", "world_features.geojson",
     "history_run.json", "history_eras.json", "history_parcels.npz", "history_pins.json",
     "history_chronicle_ids.json", "world_name_reconciliation.json",

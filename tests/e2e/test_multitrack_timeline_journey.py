@@ -97,3 +97,31 @@ def test_multitrack_timeline_opens_zooms_and_toggles_swimlanes(atlas_page):
     # Close cleanly.
     page.locator("#mt-close").click()
     expect(dialog).not_to_be_visible()
+
+
+@pytest.mark.viewports("laptop", reason="whose entries are shown does not depend on the window")
+def test_a_timeline_that_cannot_be_read_does_not_offer_the_last_worlds_entries(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "chronicle")
+    trigger = page.locator("#btn-open-multitrack-timeline")
+    group = trigger.locator("xpath=ancestor::details[1]")
+    if group.count() and group.get_attribute("open") is None:
+        group.locator(":scope > summary").click()
+    trigger.click()
+    options = page.locator("#mt-link-source option")
+    expect(options).not_to_have_count(0, timeout=15_000)
+    page.route("**/api/worlds/another-world/**", lambda route: route.fulfill(status=500, json={"error": "Not readable."}))
+    page.evaluate("""() => {
+      document.getElementById('multitrack-timeline-dialog').close();
+      window.lastWorld = state.activeWorldId;
+      state.activeWorldId = 'another-world';
+      document.getElementById('btn-open-multitrack-timeline').click();
+    }""")
+    expect(page.locator("#mt-status")).to_have_text("Not readable.")
+    # A resized window draws the chart again: it drew the last world's.
+    page.evaluate("dispatchEvent(new Event('resize'))")
+    expect(options).to_have_count(0)
+    expect(page.locator("#mt-svg [data-mt-item]")).to_have_count(0)
+    page.evaluate("state.activeWorldId = lastWorld")
+    atlas_page.failures.console_errors.clear()

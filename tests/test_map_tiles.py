@@ -1218,6 +1218,27 @@ def test_the_tile_cache_is_trimmed_now_and_then_not_after_every_tile(monkeypatch
     assert len(calls) == 3
 
 
+def test_a_kept_tile_another_request_reads_does_not_stop_the_trim(monkeypatch, tmp_path):
+    """Windows refuses to delete an open file: the refusal went on to the
+    request that had just drawn its own tile, which was then not served."""
+    import os
+    old, reading = [tmp_path / f"{'a' * 24}-relief-1-{n}-0-{'b' * 12}{map_tiles.TILE_SUFFIX}" for n in (0, 1)]
+    legacy = tmp_path / f"{'a' * 24}-relief-1-2-0-{'b' * 12}.png"
+    for path in (old, reading, legacy):
+        path.write_bytes(b"x" * 100)
+        os.utime(path, (1, 1))
+    unlink = type(old).unlink
+
+    def refused(path, missing_ok=False):
+        if path in (reading, legacy):
+            raise PermissionError(32, "being used by another process", str(path))
+        unlink(path, missing_ok=missing_ok)
+    monkeypatch.setattr(type(old), "unlink", refused)
+    monkeypatch.setattr(map_tiles, "cache_budget", lambda _cache: 0)
+    map_tiles._trim(tmp_path)
+    assert reading.exists() and legacy.exists() and not old.exists()
+
+
 def test_mountain_slopes_keep_short_ridges_at_every_orientation():
     from types import SimpleNamespace
 

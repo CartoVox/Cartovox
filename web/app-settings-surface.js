@@ -900,7 +900,22 @@
       const said = doc.getElementById('arrange-status');
       if (button.hasAttribute('data-customise-arrange-reset')) {
         controller.set({ workspace: { layout: {} } });
-        context.AtlasMapDock?.instance?.goHome?.();
+        if (context.AtlasMapDock?.instance?.goHome) {
+          context.AtlasMapDock.instance.goHome();
+        } else {
+          // The dock loads with a world. Until then, still clear a saved
+          // drag so the next map opens with the toolbar at home.
+          try {
+            const key = 'cartovox.mapToolbar';
+            const saved = JSON.parse(storage?.getItem(key) || '{}');
+            if (saved && typeof saved === 'object') {
+              delete saved.x;
+              delete saved.y;
+              if (Object.keys(saved).length) storage?.setItem(key, JSON.stringify(saved));
+              else storage?.removeItem(key);
+            }
+          } catch (_error) { /* a blocked store keeps the last drag */ }
+        }
         if (said) said.textContent = t('Default layout restored.');
         return;
       }

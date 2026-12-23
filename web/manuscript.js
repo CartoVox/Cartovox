@@ -789,6 +789,11 @@
       binder.renderChapters();
     }
 
+    /* What was typed since the last count, counted before its chapter goes. */
+    function settleCounts() {
+      if (countsTimer) flushCounts();
+    }
+
     function render() {
       const back = document.getElementById?.('manuscript-source-return');
       if (back) {
@@ -886,7 +891,7 @@
           && chapters?.getAttribute('aria-expanded') === 'true') chapters.click();
     }
 
-    Object.assign(hub, { render, renderStatus, renderWords, renderSelectionWords, renderEditor, handleTextChange, onInput, makeRoomForBeside, flushCounts });
+    Object.assign(hub, { render, renderStatus, renderWords, renderSelectionWords, renderEditor, handleTextChange, onInput, makeRoomForBeside, settleCounts });
 
     function init() {
       if (initialized) return controller;

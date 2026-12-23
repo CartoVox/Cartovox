@@ -292,7 +292,8 @@
       const Animations = typeof module !== 'undefined' && module.exports
         ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
       const animation = Animations.create({document: doc, window: win, fetch: request,
-        id: 'weather-animation-export', source: () => ({kind: 'weather-year', world_id: state.activeWorldId || '', layer: year.layer, ice: iceEnabled()})});
+        id: 'weather-animation-export', source: () => ({kind: 'weather-year', world_id: state.activeWorldId || '', layer: year.layer, ice: iceEnabled(),
+          ...discSheet()?.named()})});
       const Sky = typeof module !== 'undefined' && module.exports
         ? require('./sky-observatory.js') : globalThis.AtlasSkyObservatory;
       const observatory = Sky?.create({document:doc, window:win, state, fetch:request,
@@ -342,6 +343,7 @@
         year.vectors.clear();
         year.values.clear();
         year.particles = { wind: [], current: [], ice_drift: [], cloud: [] };
+        year.adrift = {};
         year.index = null;
         year.events = null;
         clearFrame();
@@ -661,7 +663,7 @@
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || t('could not draw the storms'));
           if (!initialized || version !== eventsVersion || state.activeWorldId !== worldId) return;
-          year.events = data.available ? data : null;
+          year.events = data.available ? onThisDisc(data) : null;
           const seedInput = node('weather-year-seed');
           if (seedInput && data.available && seedInput.value === '') {
             seedInput.value = String(data.seed);
@@ -683,6 +685,62 @@
           // The new events' first days in the chosen calendar, if one is chosen.
           if (year.civil?.dates) loadEventDates();
         }
+      }
+
+      /* A disc's year is its hidden globe's, storms and all: what passes only
+         over the ground past the rim never happens there, and is neither
+         drawn, listed nor counted. */
+      function onFace(events, disc) {
+        if (!disc) return events || [];
+        const sheet = discSheet();
+        const seen = point => Boolean(sheet.toFraction(disc, Number(point?.lat), Number(point?.lon)));
+        return (events || []).filter(event => (event.track?.length ? event.track.some(seen) : seen(event)))
+          .map(event => (event.landfalls ? { ...event, landfalls: event.landfalls.filter(seen) } : event));
+      }
+
+      function stormCounts(storms) {
+        const cyclones = storms.filter(event => event.kind === 'cyclone');
+        return {
+          cyclones: cyclones.length, frontal: storms.length - cyclones.length,
+          landfalls: storms.reduce((sum, event) => sum + (event.landfalls || []).length, 0),
+          strongest: cyclones.reduce((best, event) => (!best || event.peak_wind > best.peak_wind ? event : best), null),
+        };
+      }
+
+      function onThisDisc(data) {
+        const disc = openDisc();
+        if (!disc) return data;
+        const faces = disc.faces === 'two' ? ['front', 'back'].map(face => discSheet().facing(disc, face)) : [disc];
+        const kept = rows => {
+          const held = new Map();
+          faces.forEach(face => onFace(rows, face).forEach(event => {
+            const before = held.get(event.id);
+            held.set(event.id, before?.landfalls ? { ...event, landfalls: [...before.landfalls, ...event.landfalls] } : event);
+          }));
+          return (rows || []).filter(event => held.has(event.id)).map(event => held.get(event.id));
+        };
+        const events = kept(data.events);
+        const out = { ...data, events, summary: { ...data.summary, ...stormCounts(events) } };
+        if (data.extremes) {
+          const spells = kept(data.extremes.events);
+          const heat = spells.filter(event => event.kind === 'heatwave');
+          const cold = spells.filter(event => event.kind === 'cold_snap');
+          out.extremes = { ...data.extremes, events: spells, summary: data.extremes.summary && {
+            ...data.extremes.summary, heatwaves: heat.length, cold_snaps: cold.length,
+            hottest: heat.reduce((best, event) => (!best || event.peak_c > best.peak_c ? event : best), null),
+            coldest: cold.reduce((best, event) => (!best || event.low_c < best.low_c ? event : best), null) } };
+        }
+        if (data.ice) {
+          const icebergs = kept(data.ice.icebergs);
+          // The sea ice of the globe's halves is not a disc's.
+          out.ice = { ...data.ice, icebergs, extent: null, summary: { ...data.ice.summary, icebergs: icebergs.length } };
+        }
+        if (data.blooms) {
+          const blooms = kept(data.blooms.events);
+          out.blooms = { ...data.blooms, events: blooms, summary: { ...data.blooms.summary,
+            blooms: blooms.length, toxic: blooms.filter(event => event.toxic).length } };
+        }
+        return out;
       }
 
       function randomize() {
@@ -712,6 +770,41 @@
           Number(year.index.calendar?.year_days) || 0);
       }
 
+      const discSheet = () => (win?.AtlasContinentMaps || globalThis.AtlasContinentMaps)?.discSheet;
+
+      /* The disc the open world is, its face as the map shows it, or null.
+         A disc's year is drawn on its own round face: the globe it is cut
+         from is never a picture of it. */
+      function openDisc() {
+        const world = state.activeWorldData;
+        const found = world && world.id === state.activeWorldId ? discSheet()?.of?.(world) : null;
+        return found ? found.disc : null;
+      }
+
+      /* A canvas that shows one face of a disc: its square, the rim inside
+         it. Places past the rim fall outside the round, where nothing is
+         drawn (inRim). */
+      function layOnDisc(canvas, disc) {
+        canvas.disc = disc || null;
+        canvas.project = disc ? (lat, lon) => {
+          const at = discSheet().spot(disc, lat, lon);
+          return [at.x * canvas.width, at.y * canvas.height];
+        } : null;
+        canvas.kmPx = disc ? canvas.width / discSheet().sideKm(disc) : null;
+        return canvas;
+      }
+
+      function inRim(ctx, canvas, paint) {
+        const disc = canvas.disc;
+        if (!disc || !ctx.clip) { paint(); return; }
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(canvas.width / 2, canvas.height / 2, Number(disc.rim_km) * canvas.kmPx, 0, 2 * Math.PI);
+        ctx.clip();
+        paint();
+        ctx.restore();
+      }
+
       function toCanvas(canvas, lat, lon) {
         // The World map's layer draws through the map's own lens.
         if (canvas.project) return canvas.project(lat, lon);
@@ -721,6 +814,13 @@
       /* Where a path must lift its pen: across the date line, or where a
          projected map tears it apart. */
       function seam(canvas, previous, point, from, to) {
+        if (canvas.disc) {
+          // A disc's plane has no date line; between two places past its rim
+          // there is no way across it.
+          const past = at => Math.hypot(at[0] - canvas.width / 2, at[1] - canvas.height / 2)
+            > Number(canvas.disc.rim_km) * canvas.kmPx;
+          return !previous || (past(from) && past(to));
+        }
         if (!previous || Math.abs(point.lon - previous.lon) > 180) return true;
         if (!canvas.project) return false;
         // A butterfly's or the icosahedron's cut, however narrow the gap.
@@ -812,7 +912,7 @@
         broadcast(marks);
         if (!ctx) return;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        paintStorms(ctx, canvas, marks, spellMarks());
+        inRim(ctx, canvas, () => paintStorms(ctx, canvas, marks, spellMarks()));
         drawMapStorms(marks);
       }
 
@@ -924,6 +1024,10 @@
       }
       const fullWidth = canvas => canvas.fullWidth || canvas.width;
       const fullHeight = canvas => canvas.fullHeight || canvas.height;
+      /* So many degrees of the globe as pixels up and down the canvas. */
+      const degreesPx = (canvas, degrees) => (canvas.disc
+        ? degrees * Math.PI / 180 * Number(canvas.disc.globe_radius_km) * canvas.kmPx
+        : (degrees / 180) * fullHeight(canvas));
 
       function syncMapLayer() {
         const holder = mapHolder();
@@ -1027,7 +1131,7 @@
       function paintAurora(ctx, canvas, scale) {
         const oval = year.index?.aurora;
         if (!oval || !node('weather-year-aurora')?.checked) return;
-        const band = Math.max(2 * scale, (2 * oval.half_width_deg / 180) * fullHeight(canvas));
+        const band = Math.max(2 * scale, degreesPx(canvas, 2 * oval.half_width_deg));
         auroraRings(oval).forEach(ring => {
           for (const [width, alpha] of [[band, 0.28], [1.2 * scale, 0.85]]) {
             ctx.lineWidth = width;
@@ -1059,8 +1163,10 @@
         // Heatwaves and cold snaps under the storms: dashed footprints.
         spells.forEach(spell => {
           const [x, y] = toCanvas(canvas, spell.lat, spell.lon);
-          const ry = Math.max(3, (spell.radius_deg / 180) * fullHeight(canvas));
-          const rx = Math.min(fullWidth(canvas) / 4, ry / Math.max(0.2, Math.cos(spell.lat * Math.PI / 180)));
+          const ry = Math.max(3, degreesPx(canvas, spell.radius_deg));
+          // Round on a disc's own plane; a degree of longitude narrows on a sheet.
+          const rx = canvas.disc ? ry
+            : Math.min(fullWidth(canvas) / 4, ry / Math.max(0.2, Math.cos(spell.lat * Math.PI / 180)));
           ctx.strokeStyle = spell.colour;
           ctx.lineWidth = 1.4;
           ctx.globalAlpha = 0.85;
@@ -1162,14 +1268,22 @@
         const canvas = doc.createElement?.('canvas');
         const ctx = canvas?.getContext?.('2d');
         if (!ctx) return;
-        canvas.width = CANVAS_WIDTH * 2;
-        canvas.height = CANVAS_HEIGHT * 2 + 72;
-        const map = { width: canvas.width, height: CANVAS_HEIGHT * 2 };
+        const disc = openDisc();
+        const worldId = year.worldId;
+        const events = year.events;
+        // A flat world's sheet, and a disc's round, at their own proportions.
+        const [wide, high] = disc ? [1, 1] : year.index.sheet_km || [2, 1];
+        const map = layOnDisc({ width: CANVAS_WIDTH * 2, height: Math.max(120, Math.round(CANVAS_WIDTH * 2 * high / wide)) }, disc);
+        const entry = frameImage(year.layer, displayStep());
+        if (disc) await entry?.loaded;
+        if (year.worldId !== worldId) return;
+        canvas.width = map.width;
+        canvas.height = map.height + 72;
         ctx.fillStyle = '#0d1118';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        const entry = frameImage(year.layer, displayStep());
         if (entry?.ready) ctx.drawImage(entry.image, 0, 0, map.width, map.height);
-        paintStorms(ctx, map, seasonTracks(year.events.events), []);
+        const storms = onFace(events.events, disc);
+        inRim(ctx, map, () => paintStorms(ctx, map, seasonTracks(storms), []));
         ctx.globalAlpha = 1;
         // The key: each band's colour, then the year's counts.
         const top = map.height + 22;
@@ -1186,10 +1300,11 @@
         };
         CATEGORY_WINDS.forEach(([, category]) => swatch(STORM_COLOURS[category], stormCategoryWord(category), false));
         swatch(STORM_COLOURS.gale, stormCategoryWord('gale'), true);
-        const total = year.events.summary || {};
+        const total = disc ? stormCounts(storms) : events.summary || {};
         ctx.fillStyle = '#aab3c0';
         ctx.fillText([
-          t('Seed {seed}', { seed: year.events.seed }),
+          ...(disc?.face ? [disc.face === 'back' ? t('The back') : t('The front')] : []),
+          t('Seed {seed}', { seed: events.seed }),
           t('{count} {count|one:cyclone|other:cyclones}', { count: total.cyclones }),
           t('{count} {count|one:front|other:fronts}', { count: total.frontal }),
           t('{count} {count|one:landfall|other:landfalls}', { count: total.landfalls }),
@@ -1199,7 +1314,7 @@
         const url = win.URL.createObjectURL(blob);
         const link = doc.createElement('a');
         link.href = url;
-        link.download = `${t('storm-season')}-${year.events.seed}.png`;
+        link.download = `${t('storm-season')}${disc?.face ? `-${disc.face}` : ''}-${events.seed}.png`;
         link.click();
         win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
       }
@@ -1223,7 +1338,8 @@
           recordStatus(t('This window cannot film the loop. Export saved frames makes a GIF or MP4 instead.'));
           return;
         }
-        const band = Math.round(frame.height / 9);
+        if (openDisc() && !framesHeld()) { holdFrames(); return; }
+        const band = Math.round(frame.width / 18);
         out.width = frame.width;
         out.height = frame.height + band;
         const ctx = out.getContext('2d');
@@ -1238,6 +1354,7 @@
         const session = { recorder, chunks, type, worldId: year.worldId, frame: null, seen: 0, last: -1,
           cancelled: false, failed: false };
         year.recording = session;
+        startAnimation();
         recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
         recorder.onstop = () => saveRecording(session);
         // A web view that offers the recorder but cannot run it (an older
@@ -1284,6 +1401,33 @@
         };
         session.frame = win.requestAnimationFrame(paint);
         play();
+      }
+
+      /* A disc's year is not played in the panel, so its frames are drawn
+         when it is filmed: all of them first, then the film. */
+      const yearFrames = () => Array.from({ length: layerMoves() ? year.steps : 1 }, (_row, step) => frameImage(year.layer, step));
+
+      function framesHeld() {
+        sizeRadar();
+        return Array.from({ length: layerMoves() ? year.steps : 1 }, (_row, step) =>
+          year.frames.get(frameKey(year.layer, step))?.ready).every(Boolean);
+      }
+
+      async function holdFrames() {
+        if (year.holding) return;
+        const [worldId, layer, face] = [year.worldId, year.layer, openDisc()?.face];
+        const still = () => isOpen() && year.worldId === worldId && year.layer === layer && openDisc()?.face === face;
+        year.holding = true;
+        try {
+          for (const [step, frame] of yearFrames().entries()) {
+            recordStatus(t('Drawing the disc’s year: {step} of {steps}', { step: step + 1, steps: layerMoves() ? year.steps : 1 }));
+            if (!await frame?.loaded || !still()) {
+              recordStatus(t('Recording stopped.'));
+              return;
+            }
+          }
+        } finally { year.holding = false; }
+        if (framesHeld()) recordLoop();
       }
 
       /* Stop keeps what was filmed; closing the panel or leaving the world
@@ -1348,6 +1492,10 @@
             wind: measure('wind-ms', total.strongest.peak_wind),
           })));
         }
+        // The world turns too slowly for its turn to be a day: which day the
+        // dates and the storms' lengths count (world/calendar.py).
+        const turn = Number(year.index?.calendar?.turn_hours);
+        if (turn) parts.push(escapeHtml(t('days of 24 hours (one turn of this world takes {hours} hours)', { hours: Math.round(turn) })));
         const extremes = data.extremes?.summary;
         if (extremes) {
           const hottest = extremes.hottest?.peak_c;
@@ -1501,7 +1649,7 @@
             + `<button type="button" data-tip="Go to the first date of this event." data-event-id="${escapeHtml(largest.id)}">${escapeHtml(t('Icebergs'))}</button>`
             + `<span class="side-note">${escapeHtml(bergs.length === 1
               ? t('1 adrift, calved {length} long', { length: measure('length-m', largest.length_m) })
-              : t('{count} adrift, the largest calved {length} m long', { count: bergs.length, length: measure('length-m', largest.length_m) }))}</span></li>`);
+              : t('{count} adrift, the largest calved {length} long', { count: bergs.length, length: measure('length-m', largest.length_m) }))}</span></li>`);
         }
         (data.blooms?.events || []).filter(event => (event.steps || []).includes(year.step)).slice(0, 6).forEach(event => {
           const line = [eventDate(event),
@@ -1565,7 +1713,8 @@
       }
 
       function frameKey(layer, step) {
-        return `${layer}:${year.steps}:${step}:${iceEnabled() ? 1 : 0}:${layerHour(layer)}`;
+        const disc = openDisc();
+        return `${layer}:${year.steps}:${step}:${iceEnabled() ? 1 : 0}:${layerHour(layer)}${disc ? `:${disc.face || 'front'}` : ''}`;
       }
 
       /* An hourly layer (the tide's sea level) is read at an hour of the
@@ -1618,7 +1767,13 @@
 
       function frameUrl(layer, step) {
         return worldPath(`/frame?layer=${encodeURIComponent(layer)}`
-          + `&step=${step}&steps=${year.steps}&ice=${iceEnabled() ? 1 : 0}` + hourQuery(layer) + revisionQuery());
+          + `&step=${step}&steps=${year.steps}&ice=${iceEnabled() ? 1 : 0}` + faceQuery() + hourQuery(layer) + revisionQuery());
+      }
+
+      /* The face of a disc the frame is drawn on (world/disc_sheet.py). */
+      function faceQuery() {
+        const disc = openDisc();
+        return disc ? `&disc=${disc.face || 'front'}` : '';
       }
 
       function revisionQuery() {
@@ -1631,19 +1786,22 @@
         if (entry) return entry;
         const image = createImage();
         if (!image) return null;
-        entry = { image, ready: false, layer, step, hour: layerHour(layer) };
+        entry = { image, ready: false, layer, step, hour: layerHour(layer), key };
+        entry.loaded = new Promise(resolve => { entry.settle = resolve; });
         const version = loadVersion, worldId = year.worldId;
         year.frames.set(key, entry);
         // Retain at most one 48-frame season cycle; visiting new diagnostic
         // layers must not retain every decoded frame of every old layer.
         while (year.frames.size > 48) year.frames.delete(year.frames.keys().next().value);
         image.onload = () => {
+          entry.settle(true);
           if (!currentWorld(version, worldId) || year.frames.get(key) !== entry) return;
           entry.ready = true;
           if (entry.layer === year.layer && entry.step === displayStep()
-            && entry.hour === layerHour()) drawFrame(entry);
+            && entry.hour === layerHour() && entry.key === frameKey(layer, step)) drawFrame(entry);
         };
         image.onerror = () => {
+          entry.settle(false);
           if (!currentWorld(version, worldId) || year.frames.get(key) !== entry) return;
           loadVersion += 1;
           eventsVersion += 1;
@@ -1668,7 +1826,9 @@
       }
 
       function preloadFrames() {
-        if (!year.index) return;
+        // A disc's own map plays its year; its frames are drawn for a film
+        // or a season map (holdFrames), not while the map plays.
+        if (!year.index || openDisc()) return;
         const count = layerMoves() ? year.steps : 1;
         for (let step = 0; step < count; step += 1) frameImage(year.layer, step);
       }
@@ -1676,6 +1836,12 @@
       function showFrame() {
         if (!year.index) return;
         syncMapLayer();
+        if (openDisc()) {
+          sizeRadar();
+          const held = year.frames.get(frameKey(year.layer, displayStep()));
+          if (held?.ready) drawFrame(held); else clearFrame();
+          return;
+        }
         const entry = frameImage(year.layer, displayStep());
         if (entry?.ready) drawFrame(entry);
         else clearFrame();
@@ -1836,6 +2002,81 @@
         if (mapCtx) mapCtx.stroke();
       }
 
+      /* A disc's particles live on its own plane, km from the hub, and drift
+         by the wind or current under them turned from the hidden globe's
+         north and east onto it. */
+      function setAdrift(kind, field, canvas) {
+        const recipe = PARTICLES[kind];
+        const rim = Number(canvas.disc.rim_km);
+        const particle = { x: 0, y: 0, age: Math.floor(Math.random() * recipe.maxAge) };
+        for (let attempt = 0; attempt < 12; attempt += 1) {
+          const reach = rim * Math.sqrt(Math.random());
+          const turn = 2 * Math.PI * Math.random();
+          particle.x = reach * Math.cos(turn);
+          particle.y = reach * Math.sin(turn);
+          if (!recipe.seaOnly || !field.sea || overSea(field, canvas.disc, particle)) return particle;
+        }
+        return particle;
+      }
+
+      function gridAt(field, disc, particle) {
+        const at = discSheet().placeAt(disc, particle.x, particle.y);
+        return { x: (at.lon + 180) / 360 * field.cols, y: (90 - at.lat) / 180 * field.rows };
+      }
+
+      function overSea(field, disc, particle) {
+        const at = gridAt(field, disc, particle);
+        const row = Math.min(field.rows - 1, Math.max(0, Math.floor(at.y)));
+        return Boolean(field.sea[row][Math.min(field.cols - 1, Math.max(0, Math.floor(at.x)))]);
+      }
+
+      function drawAdrift(ctx, kind, field, canvas) {
+        const recipe = PARTICLES[kind];
+        const disc = canvas.disc;
+        const rim = Number(disc.rim_km);
+        const [hub, scale] = [canvas.width / 2, canvas.kmPx];
+        year.adrift ||= {};
+        const list = year.adrift[kind] ||= Array.from({ length: recipe.count }, () => setAdrift(kind, field, canvas));
+        // Five of the panel's pixels for each step of a cell, as on a sheet.
+        const pace = recipe.speed * 5 * (canvas.width / CANVAS_WIDTH) / scale / (field.speed_reference || 1);
+        ctx.strokeStyle = recipe.colour;
+        ctx.lineWidth = recipe.width * Math.max(1, canvas.width / 720);
+        ctx.beginPath();
+        list.forEach(particle => {
+          const at = gridAt(field, disc, particle);
+          const u = sampleField(field.u, field.rows, field.cols, at.x, at.y);
+          const v = sampleField(field.v, field.rows, field.cols, at.x, at.y);
+          // North is toward the front's hub and away from the back's; east is
+          // a quarter turn clockwise of it.
+          const reach = Math.hypot(particle.x, particle.y) || 1;
+          const inward = disc.face === 'back' ? 1 : -1;
+          const north = [inward * particle.x / reach, inward * particle.y / reach];
+          const from = [particle.x, particle.y];
+          particle.x += (v * north[0] + u * north[1]) * pace;
+          particle.y += (v * north[1] - u * north[0]) * pace;
+          particle.age += 1;
+          if (particle.age >= recipe.maxAge || Math.hypot(particle.x, particle.y) > rim
+            || (recipe.seaOnly && field.sea && !overSea(field, disc, particle))) {
+            Object.assign(particle, setAdrift(kind, field, canvas), { age: 0 });
+            return;
+          }
+          const [x, y] = [hub + particle.x * scale, hub - particle.y * scale];
+          if (kind === 'cloud') {
+            const density = field.cloud ? sampleField(field.cloud, field.rows, field.cols, at.x, at.y) : 0;
+            if (density > 0.1) {
+              ctx.fillStyle = `rgba(240,245,255,${Math.min(0.4, density * 0.4)})`;
+              ctx.beginPath();
+              ctx.arc?.(x, y, 4 + 8 * density, 0, 2 * Math.PI);
+              ctx.fill();
+            }
+            return;
+          }
+          ctx.moveTo(hub + from[0] * scale, hub - from[1] * scale);
+          ctx.lineTo(x, y);
+        });
+        if (kind !== 'cloud') ctx.stroke();
+      }
+
       function activeOverlays() {
         const kinds = [];
         if (node('weather-year-wind')?.checked) kinds.push('wind');
@@ -1851,7 +2092,8 @@
         const canvas = node('weather-year-particles');
         const ctx = canvas?.getContext?.('2d');
         const kinds = activeOverlays();
-        if (!ctx || !kinds.length) {
+        // A disc's map plays the year itself; the panel's picture is filmed only.
+        if (!ctx || !kinds.length || (canvas.disc && !year.recording)) {
           if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
           return;
         }
@@ -1866,7 +2108,9 @@
         }
         kinds.forEach(kind => {
           const field = loadedVectors(kind, year.step);
-          if (field) drawParticles(ctx, kind, field, canvas, map);
+          if (!field) return;
+          if (canvas.disc) inRim(ctx, canvas, () => drawAdrift(ctx, kind, field, canvas));
+          else drawParticles(ctx, kind, field, canvas, map);
         });
         startAnimation();
       }
@@ -1938,6 +2182,12 @@
           lang: globalThis.__atlasInterfaceLanguage?.language?.() || 'en',
         });
         if (year.index.source_revision) params.set('revision', year.index.source_revision);
+        const disc = openDisc();
+        if (disc) {
+          // The face shown, as a picture; the other form is a whole globe's sheet.
+          params.delete('format');
+          params.set('disc', disc.face || 'front');
+        }
         const status = node('weather-year-wind-export-status');
         button.disabled = true;
         status.textContent = t('Drawing the wind map');
@@ -1952,7 +2202,7 @@
           const url = win.URL.createObjectURL(blob);
           const link = doc.createElement('a');
           link.href = url;
-          link.download = `${t('wind-map')}.${format}`;
+          link.download = `${t('wind-map')}${disc?.face ? `-${disc.face}` : ''}.${format}`;
           link.click();
           win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
           status.textContent = t('Wind map downloaded.');
@@ -1984,7 +2234,8 @@
           <p class="side-note weather-wind-note">${escapeHtml(say(spec.i18n?.note, spec.note))}</p>
           <div class="weather-year-row weather-wind-export">
             <button type="button" class="btn btn-ghost btn-sm" data-tip="The wind map downloads as PNG or SVG." data-wind-export="png">${escapeHtml(t('Export PNG'))}</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-tip="The wind map downloads as PNG or SVG." data-wind-export="svg">${escapeHtml(t('Export SVG'))}</button>
+            ${openDisc() ? `<span class="side-note">${escapeHtml(t('A disc’s wind map is a picture; the SVG draws a whole globe.'))}</span>`
+              : `<button type="button" class="btn btn-ghost btn-sm" data-tip="The wind map downloads as PNG or SVG." data-wind-export="svg">${escapeHtml(t('Export SVG'))}</button>`}
             <span id="weather-year-wind-export-status" class="side-note" role="status"></span>
           </div>`;
           return;
@@ -2262,6 +2513,7 @@
         year.particles.wind = [];
         year.particles.current = [];
         year.particles.ice_drift = []; year.particles.cloud = [];
+        year.adrift = {};
         ensureVectors();
         startAnimation();
       }
@@ -2284,7 +2536,8 @@
       /* The panel's picture has the world's own proportions: a globe's sheet
          is two by one, a flat world's as wide as it is (a ring is long). */
       function sizeRadar() {
-        const [wide, high] = year.index?.sheet_km || [2, 1];
+        const disc = openDisc();
+        const [wide, high] = disc ? [1, 1] : year.index?.sheet_km || [2, 1];
         const scale = node('weather-year-panel')?.classList.contains('is-enlarged') ? 2 : 1;
         const width = RADAR_WIDTH * scale;
         const height = Math.max(60 * scale, Math.round(width * high / wide));
@@ -2292,15 +2545,18 @@
         if (stage?.style) stage.style.aspectRatio = `${width} / ${height}`;
         // A disc's own map plays the year; the whole of the globe it is drawn
         // from is not a picture of the disc.
-        const disc = Boolean(win?.AtlasContinentMaps?.instance?.disc?.());
         for (const id of ['weather-year-stage', 'btn-weather-year-enlarge']) {
-          if (node(id)) node(id).hidden = disc;
+          if (node(id)) node(id).hidden = Boolean(disc);
         }
         for (const id of ['weather-year-canvas', 'weather-year-particles', 'weather-year-storms']) {
           const canvas = node(id);
-          if (!canvas || (canvas.width === width && canvas.height === height)) continue;
-          canvas.width = width;
-          canvas.height = height;
+          if (!canvas) continue;
+          if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+          }
+          if ((canvas.disc?.face || '') !== (disc?.face || '')) year.adrift = {};
+          layOnDisc(canvas, disc);
         }
       }
       function setEnlarged(on) {

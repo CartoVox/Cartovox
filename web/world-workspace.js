@@ -1844,13 +1844,27 @@
   }));
 
 if (typeof document !== 'undefined') {
+  let controller = null;
+  /* The shell composes the Tools and Map appearance menus and puts Focus
+     in the zoom corner. Those nodes are made by map-dock.js, which now
+     loads with the World workspace, after this file. Start only once that
+     dock exists: at Library boot it does not, and a first init without
+     the menus would never run again. */
   const start = () => {
-    const controller = globalThis.AtlasWorldWorkspace.create({
-      document, window,
-    });
-    globalThis.AtlasWorldWorkspaceController = controller;
+    if (!globalThis.AtlasMapDock?.instance) return controller;
+    if (!controller) {
+      controller = globalThis.AtlasWorldWorkspace.create({
+        document, window,
+      });
+      globalThis.AtlasWorldWorkspaceController = controller;
+    }
     controller.init();
+    return controller;
   };
+  globalThis.AtlasWorldWorkspace = Object.freeze({
+    ...globalThis.AtlasWorldWorkspace,
+    start,
+  });
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start, { once: true });
   } else {

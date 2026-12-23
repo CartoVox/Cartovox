@@ -213,7 +213,8 @@
       const reducedMotion = () => doc.documentElement?.getAttribute?.('data-motion') === 'reduced';
       const animation = Animations?.create({ document: doc, window: win, fetch: request,
         id: 'cataclysm-animation-export',
-        source: () => ({ kind: 'cataclysm', world_id: state.activeWorldId || '', event: lab.event || {} }) });
+        source: () => ({ kind: 'cataclysm', world_id: state.activeWorldId || '', event: lab.event || {},
+          ...(win?.AtlasContinentMaps || globalThis.AtlasContinentMaps)?.discSheet?.named() }) });
 
       const node = id => doc.getElementById?.(id) || null;
       const kindSpec = () => KINDS.find(kind => kind.id === lab.kind) || KINDS[0];

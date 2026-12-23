@@ -631,6 +631,7 @@
     "GET /api/worlds/{world_id}/cutaway-block": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/deposits": {"service": "world.deposits", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/disc-faces": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/disc-sheet": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/divisions": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/domestication": {"service": "world.domestication", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/downscale": {"service": "world.downscale", "side_effect": "read-only-computation"},

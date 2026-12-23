@@ -305,6 +305,12 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
     if not calendar:
         raise LookupError("This world has no saved orbit to keep an almanac by")
     cfg, _report = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+    slow = bool((calendar.get("day") or {}).get("per_turn"))
+    if slow:
+        # A year of sunrises goes by turns of the planet, not by the days of
+        # 24 hours its people count (world/calendar.py ``counted_calendar``).
+        from .calendar import turn_calendar
+        calendar = turn_calendar(world_dir, cfg)
     year_days = float(calendar["year"]["days"])
     day_hours = float(calendar["day"]["hours"])
     tilt = season_tilt(world.summary.get("planet") or {}, world.config)
@@ -424,6 +430,8 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
         out["planet_ring"] = paired_meta
     notes = [Text("Times are local solar time on this world's {hours}-hour clock; noon is "
                   "{noon}.", hours=f"{day_hours:g}", noon=clock(day_hours / 2.0))]
+    if slow:
+        notes.append(Text("A day here is one turn of the world; its calendar counts days of 24 hours instead."))
     if fixed and disc_world:
         notes.append(Text("The sun stands over the hub: it never sets on the disc, and stands "
                           "lower toward the rim."))

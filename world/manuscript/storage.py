@@ -197,8 +197,17 @@ def _history_key(name: str) -> tuple[str, int]:
         return base, int(index or 1)
     except ValueError:
         return base, 1
+
+
+def _printable(value: Any) -> str:
+    """Words without the control characters Word and e-book files have no
+    place for: one makes the whole book unreadable. A line or page break
+    pasted from Word (a vertical tab, a form feed) stays a line break."""
+    return re.sub(r"[\x00-\x08\x0e-\x1f]", "", re.sub(r"[\x0b\x0c]", "\n", str(value or "")))
+
+
 def _clean_detail(value: Any, *, limit: int, multiline: bool = False) -> str:
-    text = str(value or "").replace("\x00", "")
+    text = _printable(value)
     if multiline:
         text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     else:
@@ -552,7 +561,7 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
     incoming = value if isinstance(value, Mapping) else {}
     for key in ("author", "subtitle", "cover_title", "header_text", "footer_text", "series"):
         if key in incoming:
-            text = re.sub(r"\s+", " ", str(incoming.get(key) or "")).strip()
+            text = re.sub(r"\s+", " ", _printable(incoming.get(key))).strip()
             style[key] = text[:200]
     from ..author_fonts import is_author_font
     for key, choices in STYLE_CHOICES.items():
@@ -587,7 +596,7 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
     # lines, and an author's note may run to paragraphs.
     for key, _heading, _where in MATTER_PAGES:
         if key in incoming:
-            text = str(incoming.get(key) or "").replace("\r\n", "\n").replace("\r", "\n")
+            text = _printable(incoming.get(key)).replace("\r\n", "\n").replace("\r", "\n")
             text = re.sub(r"[ \t]+\n", "\n", re.sub(r"\n{3,}", "\n\n", text)).strip()
             if len(text) > MAX_MATTER_CHARS:
                 raise ManuscriptError(f"Front and back matter pages hold at most {MAX_MATTER_CHARS:,} characters")

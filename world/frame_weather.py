@@ -117,6 +117,9 @@ class FrameMap:
             self.target = continent_target(self.world_dir, self.number)
             self.key = ("continent", self.world_dir, self.number, self.target.rev)
         self.frame = self.target.display
+        # The ground bands read so far: one map drawn step after step (an
+        # exported year, world/disc_sheet.py) reads its ground once.
+        self._bands: Dict[Tuple[int, int], Dict[str, np.ndarray]] = {}
 
     def disc(self) -> Optional[Dict[str, Any]]:
         """The disc this map draws, when it is a disc world's own region
@@ -151,9 +154,14 @@ class FrameMap:
         f = self.frame
         scale = h / float(f.h)
         band = np.arange(h)[rows]
+        held = self._bands.get((int(band[0]), len(band)))
+        if held is not None:
+            return held
         cell_rows = (band + 0.5) / scale - 0.5
         cell_cols = (np.arange(w) + 0.5) / scale - 0.5
-        return self.target.ground(cell_rows, cell_cols, scale)
+        ground = self.target.ground(cell_rows, cell_cols, scale)
+        self._bands[(int(band[0]), len(band))] = ground
+        return ground
 
     def km_per_px(self) -> float:
         h, _w = self.shape()
@@ -787,10 +795,13 @@ def weather_at(world_dir: str, fm: FrameMap, fx: float, fy: float, step: Any = 0
     else:
         extra = {}
         toward = _compass(u, v)
+    from .calendar import counted_day_note
+    counted = counted_day_note(year.calendar)
     return {
-        **extra,
+        **extra, **({"day_note": counted} if counted else {}),
         "available": True, "step": index, "steps": count,
-        "date": date["label"], "i18n": {"date": date["i18n"]["label"]},
+        "date": date["label"], "i18n": {"date": date["i18n"]["label"],
+                                           **({"day_note": counted.message()} if counted else {})},
         "day_of_year": date["day_of_year"],
         "season": season, **({"by_light": True} if date.get("by_light") else {}), "hemisphere": "southern" if southern else "northern",
         "latitude": round(lat, 4), "longitude": round(lon, 4), "land": bool(cell["land"]),

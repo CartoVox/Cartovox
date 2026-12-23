@@ -83,7 +83,7 @@ SNOW_C = (-2.0, 2.0)
 LAKE_MIN_CELLS = 0.5
 #: The globe's channel and lake classes (world/hydrology.py).
 PERENNIAL, SEASONAL, EPHEMERAL = 1, 2, 3
-OPEN_LAKE, CLOSED_SALINE = 1, 3
+OPEN_LAKE, CLOSED_FRESH, CLOSED_SALINE = 1, 2, 3
 #: The globe archive's four seasons and the months each is the mean of
 #: (world/flat_world.py SEASON_MONTHS).
 SEASON_MONTHS = {"midwinter": (11, 0), "spring": (2, 3), "midsummer": (5, 6),
@@ -113,7 +113,7 @@ class FlatWater:
     channel_regime_id: np.ndarray   # 0 none, 1 perennial, 2 seasonal, 3 ephemeral
     river: np.ndarray
     lake: np.ndarray
-    lake_regime_id: np.ndarray      # 0 none, 1 open, 3 closed (saline)
+    lake_regime_id: np.ndarray      # 0 none, 1 open, 2 closed (fresh), 3 closed (saline)
     lake_depth_m: np.ndarray
     runoff_annual_mm: np.ndarray
     runoff_monthly_mm: np.ndarray   # (12, h, w)
@@ -423,13 +423,13 @@ def _baseflow(recharge):
 HELD_LEVEL_M = 1.0
 
 
-def _lakes(grid, kept, ground, brim, inflow_m3s, loss_m3s, held=None):
+def _lakes(grid, kept, ground, brim, inflow_m3s, loss_m3s, held=None, fresh=None):
     """Lakes in the surviving hollows: brim-full and open where the inflow
     outweighs the whole hollow's loss to the air, else filled from the lowest
     ground up until the loss balances the inflow (closed); none under half a
     cell. A hollow with lakes the imported map carries (``held``, their
     levels) holds those, as wide as they were drawn, whatever this world's
-    sky would leave of them. Returns the lake, its class and its depth."""
+    sky would leave of them, and those that were ``fresh`` there stay so. Returns the lake, its class and its depth."""
     shape = ground.shape
     z = ground.reshape(-1)
     inflow = inflow_m3s.reshape(-1)
@@ -457,7 +457,9 @@ def _lakes(grid, kept, ground, brim, inflow_m3s, loss_m3s, held=None):
             known = cells[levels[cells] > z[cells] - HELD_LEVEL_M]
             if known.size:
                 lake[known] = True
-                regime[known] = CLOSED_SALINE
+                regime[known] = (CLOSED_FRESH if fresh is not None
+                                 and np.asarray(fresh, dtype=bool).reshape(-1)[known].mean() >= 0.5
+                                 else CLOSED_SALINE)
                 depth[known] = np.maximum(np.minimum(levels[known], brim[known]) - z[known], 0.0)
                 held_count += 1
                 closed_count += 1
@@ -481,9 +483,10 @@ def _lakes(grid, kept, ground, brim, inflow_m3s, loss_m3s, held=None):
 
 
 def water(grid, cfg, ground, land, kept, monthly_c, rain_monthly_mm, pet_monthly_mm,
-          month_seconds, *, fill_depth=None, held=None) -> FlatWater:
+          month_seconds, *, fill_depth=None, held=None, fresh=None) -> FlatWater:
     """The flat world's rivers and lakes from its months (steps 2 and 3).
-    ``held``: the levels of lakes the imported map carries."""
+    ``held``: the levels of lakes the imported map carries, and ``fresh``
+    the cells of those that were fresh there."""
     from .channel_wander import swing_channels_planar, valley_width_field, wander_flats
     from .hydrology import CHANNEL_MORPHOLOGY_IDS
     from .river_course import classify_reach_morphology
@@ -552,7 +555,7 @@ def water(grid, cfg, ground, land, kept, monthly_c, rain_monthly_mm, pet_monthly
         open_loss = open_loss * weight.reshape(shape)
     lake, lake_regime, lake_depth, lake_counts = _lakes(
         grid, np.asarray(kept, dtype=bool) & land, ground, brim, inflow, open_loss,
-        held=held)
+        held=held, fresh=fresh)
     # A lake's surface takes the rain on it and loses its evaporation: the
     # months' flow, with what a lake loses taken from what it passes on.
     local = np.where(lake[None], rain_monthly_mm - pet_monthly_mm, runoff)

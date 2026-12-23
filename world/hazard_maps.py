@@ -1037,7 +1037,7 @@ def _draw_cyclones(world_dir: str) -> Dict[str, Any]:
     from .config import rotation_sign
     from .weather_events import (
         DayClock, _area_weights, _expected_counts, _genesis_potential, _genesis_windows,
-        _latlon_of, _trace_cyclone, _window_days, normalise_option)
+        _latlon_of, _trace_cyclone, _window_days, normalise_option, storm_room)
     from .weather_sheet import resolve_weather_options
     from .weather_year import load_year
 
@@ -1052,7 +1052,11 @@ def _draw_cyclones(world_dir: str) -> Dict[str, Any]:
     year_days = clock.year_days
     weights = _area_weights(year)
     windows = _genesis_windows(year, clock, 0.0, weights)
-    expected, _fronts, _c, _f = _expected_counts(windows, year_days, frequency)
+    # A larger world draws its many storms over fewer years, a smaller one its
+    # few over the same: the passages are counted per decade either way.
+    room = storm_room(year)
+    expected, _fronts, _c, _f = _expected_counts(windows, year_days, frequency, room)
+    years = max(1, min(CYCLONE_YEARS, int(round(CYCLONE_YEARS / max(room, 1e-9)))))
     shares = np.array([w["cyclone_share"] * _window_days(w, year_days)
                        for w in windows], dtype=float)
     # Counted on one-degree cells: a 250 km disc is a few of them, and the
@@ -1064,7 +1068,7 @@ def _draw_cyclones(world_dir: str) -> Dict[str, Any]:
     passages = severe = np.zeros(count_shape, dtype=float)
     if expected <= 0 or shares.sum() <= 0:
         return {"passages": passages, "severe": severe,
-                "years": CYCLONE_YEARS}
+                "years": years}
     # The windows keep only their shares; each window's map is redrawn.
     births = [np.cumsum((_genesis_potential(year, "cyclone", w["phase"], 0.0).astype(float) ** 2
                          * weights).ravel())
@@ -1073,7 +1077,7 @@ def _draw_cyclones(world_dir: str) -> Dict[str, Any]:
     disc = _disc_offsets(geo, CYCLONE_RADIUS_KM)
     rng = np.random.default_rng([int(getattr(cfg, "seed", 0) or 0), 7417])
     tracks: List[Tuple[np.ndarray, np.ndarray, np.ndarray]] = []
-    for _year in range(CYCLONE_YEARS):
+    for _year in range(years):
         sea_offset = float(variability * rng.normal(0.0, 1.5))
         wander = float(variability * 1.2)
         count = int(rng.poisson(expected))
@@ -1094,9 +1098,9 @@ def _draw_cyclones(world_dir: str) -> Dict[str, Any]:
                 tracks.append(_dense_track(traced["track"]))
     passages = _passages(tracks, geo, disc, 0.0)
     severe = _passages(tracks, geo, disc, HURRICANE_WIND_MS)
-    per_decade = 10.0 / CYCLONE_YEARS
+    per_decade = 10.0 / years
     return {"passages": passages * per_decade, "severe": severe * per_decade,
-            "years": CYCLONE_YEARS}
+            "years": years}
 
 
 def _disc_offsets(geo: _Geo, radius_km: float) -> Tuple[np.ndarray, np.ndarray]:

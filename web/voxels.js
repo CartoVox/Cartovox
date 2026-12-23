@@ -27,7 +27,7 @@
     const trigger = document.getElementById('btn-open-voxels');
     const T = root.THREE, geometry = root.AtlasVoxelGeometry, continuous = root.AtlasTerrainGeometry;
     let world = null, data = null, meshData = null, region = null, selection = null;
-    let sampleShape = null;
+    let sampleShape = null, face = null;
     let renderer = null, scene = null, camera = null, group = null, water = null, marker = null;
     let atmosphere = null, sky = null;
     let sun = null, ambient = null, observer = null, controller = null, worker = null;
@@ -321,8 +321,8 @@
       phi = Math.max(.015, Math.min(isPlanet() ? Math.PI - .015 : 1.52, phi - dy * speed));
     }
     function syncControls() {
-      const flat = sampleShape === 'flat';
-      // A flat world, a ring and a doughnut are sheets, not globes: the
+      const flat = sampleShape === 'flat' || sampleShape === 'disc';
+      // A flat world, a ring, a doughnut and a disc are not globes: the
       // sphere view would show a planet that is not this world. Say why
       // instead of offering a view that cannot draw it.
       const planetOption = $('surface').querySelector('option[value="planet"]');
@@ -521,9 +521,12 @@
           const skirt = new T.Mesh(bufferGeometry(result.skirt), new T.MeshStandardMaterial({vertexColors: true, roughness: 1}));
           skirt.castShadow = true; skirt.receiveShadow = true; group.add(skirt);
         }
-        const base = new T.Mesh(new T.BoxGeometry(result.width, result.quantum, result.depth),
-          new T.MeshStandardMaterial({color: 0x98938c, roughness: 1}));
-        base.position.y = result.base - result.quantum / 2; base.receiveShadow = true; group.add(base);
+        // A disc has no stand: its sides end at the rim, over nothing.
+        if (result.stand) {
+          const base = new T.Mesh(new T.BoxGeometry(result.width, result.quantum, result.depth),
+            new T.MeshStandardMaterial({color: 0x98938c, roughness: 1}));
+          base.position.y = result.base - result.quantum / 2; base.receiveShadow = true; group.add(base);
+        }
       }
       lighting();
       // Kept views belong to the scene they were kept in: a new world,
@@ -533,7 +536,8 @@
       if (selection) showSelection(selection);
       $('stats').textContent = t(result.surface === 'voxel' ? '{width} × {height} samples · {faces} exposed faces. Source: {sourceWidth} × {sourceHeight} cells.' : '{width} × {height} samples · {faces} triangles. Source: {sourceWidth} × {sourceHeight} cells.',
         {width: data.width, height: data.height, faces: deviceNumber(result.faces), sourceWidth: data.source_width, sourceHeight: data.source_height})
-        + ' ' + (region ? t('Regional view.') : t('Whole world.'));
+        + ' ' + (region ? t('Regional view.') : t('Whole world.'))
+        + (data.face ? ` ${t(data.face === 'back' ? 'Back face' : 'Front face')}.` : '');
       detailNote();
       $('legend').textContent = $('mode').value === 'temperature'
         ? t(legends.temperature, { cold: Units.format('temperature-c', -30, {digits: 0}),
@@ -611,6 +615,7 @@
         syncControls();
         const query = new URLSearchParams({detail: $('detail').value});
         if (world.ring_system?.active_ring_id) query.set('ring', world.ring_system.active_ring_id);
+        if (face) query.set('face', face);
         if (region) Object.entries(region).forEach(([key, value]) => query.set(key, String(value)));
         const response = await fetch(`/api/worlds/${encodeURIComponent(world.id)}/voxels?${query}`, {signal: controller.signal});
         if (!response.ok) {
@@ -621,6 +626,8 @@
         const payload = geometry.decode(await response.arrayBuffer());
         if (token !== generation || !dialog.open) return;
         sampleShape = payload.shape || null;
+        // A window as wide as the disc is the whole of it.
+        if (payload.whole) { region = null; $('whole').disabled = true; }
         syncControls();
         if (payload.world_id !== world.id || (world.active_revision && payload.active_revision !== world.active_revision)) {
           throw new Error(t('The saved world changed. Close this viewer and reopen the world.'));
@@ -636,7 +643,12 @@
       selection = cell;
       const f = data.fields, i = cell.index;
       const waterKind = t(f.elevation[i] <= 0 ? 'Ocean' : f.lake[i] ? 'Lake' : f.is_river[i] ? 'River' : 'Land');
-      $('inspection').textContent = t('{lat}° latitude · {lon}° longitude', {lat: decimalText(unsignedZero(cell.lat.toFixed(2))), lon: decimalText(unsignedZero(cell.lon.toFixed(2)))}) + '\n'
+      // A disc's place is its distance from the hub and its bearing: it has
+      // no latitude (web/continent-maps.js discPlane).
+      const plane = data.shape === 'disc' ? root.AtlasContinentMaps?.discPlane : null;
+      const place = plane ? plane.inverse(data, cell.x_km, cell.y_km) : cell;
+      $('inspection').textContent = (plane ? plane.where(data, place.lat, place.lon)
+        : t('{lat}° latitude · {lon}° longitude', {lat: decimalText(unsignedZero(cell.lat.toFixed(2))), lon: decimalText(unsignedZero(cell.lon.toFixed(2)))})) + '\n'
         + `${deviceNumber(f.elevation[i], {signDisplay: 'negative'})} m · ${data.biomes[f.biome_id[i]].name}\n`
         + t('{temperature} · {rain}', {temperature: Units.format('temperature-c', f.temp_annual[i]), rain: Units.format('precipitation-mm-year', f.precip_annual[i])}) + '\n'
         + `${waterKind}${f.realm[i] >= 0 ? ` · ${t('Territory {number}', {number: f.realm[i] + 1})}` : ''}`;
@@ -766,6 +778,8 @@
       world = getWorld(); if (!world?.id) return;
       const closer = root.AtlasContinentMaps?.instance;
       const point = closer?.viewCentre?.();
+      // A two-sided disc opens on the face its map shows.
+      face = closer?.disc?.()?.face || null;
       const reading = closer?.captureMap?.();
       const canvas = $('dialog').ownerDocument.getElementById('continent-canvas');
       const radius = Number(closer?.frame?.()?.radius_km);
@@ -792,7 +806,8 @@
     listen($('whole'), 'click', () => { region = null; load(); });
     listen($('region'), 'click', () => {
       if (!selection) return;
-      region = {lat: selection.lat, lon: selection.lon, span: Number($('span').value)};
+      const at = data?.shape === 'disc' ? root.AtlasContinentMaps.discPlane.inverse(data, selection.x_km, selection.y_km) : selection;
+      region = {lat: at.lat, lon: at.lon, span: Number($('span').value)};
       if ($('surface').value === 'planet') $('surface').value = 'smooth';
       syncControls(); load();
     });

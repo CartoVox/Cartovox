@@ -95,6 +95,44 @@ def test_an_area_hotspot_is_outlined_on_the_world_map_and_opens_from_inside(atla
     page.locator('#map-container').screenshot(path=str(artifact / f'area-{atlas_page.viewport["name"]}.png'))
 
 
+@pytest.mark.viewports('laptop', 'minimum', reason='longer German words must fit the editor and the card')
+def test_the_hotspot_editor_speaks_the_chosen_language(atlas_page):
+    _archive(atlas_page.server.world_dir)
+    page = atlas_page.page
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool('#btn-add-hotspot')
+    page.wait_for_function('document.querySelector("#btn-add-hotspot")?.getAttribute("aria-pressed")==="true"')
+    _click_map(page, .20, .40)
+    editor = page.locator('#hotspot-editor')
+    editor.wait_for()
+    assert page.locator('#hotspot-shape option').all_text_contents() == ['Eine Markierung', 'Eine Fläche']
+    assert 'Kompendium-Artikel' in page.locator('#hotspot-kind option').all_text_contents()
+    expect(editor).to_contain_text('Notiz (optional)')
+    page.locator('#hotspot-shape').select_option('area')
+    page.locator('#hotspot-area-draw').click()
+    expect(page.locator('#hotspot-area-draw')).to_have_text('Punkte hinzufügen')
+    page.locator('#hotspot-shape').select_option('pin')
+    page.locator('#hotspot-label').fill('Salz')
+    page.locator('#hotspot-kind').select_option('article')
+    page.locator('#hotspot-target').select_option(label='The Salt Archive')
+    editor.locator('button[type="submit"]').click()
+    expect(editor).to_be_hidden()
+    # The card a kept hotspot is read in, as a working map shows it.
+    page.route('**/api/worlds/x/hotspots', lambda route: route.fulfill(json={'revision': '1', 'choices': {}, 'pins': [
+        {'id': 'a', 'label': 'Salz', 'map': 'm', 'available': False, 'area': [[0, 0], [1, 0], [1, 1]],
+         'target': {'kind': 'chapter', 'name': 'Eins'}}]}))
+    card = page.evaluate("""async () => {
+      const host = document.createElement('div');
+      const spots = AtlasWorldHotspots.create({state: {activeWorldId: 'x'}, document});
+      await spots.show('a', host);
+      return [...host.querySelectorAll('p, button')].map(row => row.textContent);
+    }""")
+    assert card == ['Fläche auf dieser Arbeitskarte', 'Öffnet Eins.',
+                    'Sein Ziel existiert nicht mehr. Bearbeite den Hotspot, um ein anderes zu wählen.',
+                    'Kapitel öffnen', 'Hotspot bearbeiten', 'Schließen']
+
+
 def test_a_hotspot_on_a_regional_map_stays_on_that_map(atlas_page):
     world = atlas_page.server.world_dir
     _archive(world)

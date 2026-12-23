@@ -1231,7 +1231,8 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
     # Rivers end where the air does: the strip is no water's way to the sea.
     flow = flat_hydrology.water(grid, cfg, elevation, land & ~space if space.any() else land,
                                 hollows.kept, monthly, rain_monthly, pet_month, month_s,
-                                fill_depth=hollows.fill_depth, held=held)
+                                fill_depth=hollows.fill_depth, held=held,
+                                fresh=held_lakes.fresh_for_build(cfg, grid) if held is not None else None)
     flow.measures["hollows"] = hollows.measures
     lake = flow.lake
     biome = classify(cfg, annual, monthly, rain, koppen_class, elevation, land, lake, inside)

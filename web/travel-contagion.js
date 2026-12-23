@@ -194,7 +194,8 @@
       ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
     animation = Animations?.create({ document: doc, window: doc.defaultView || globalThis,
       fetch: (...args) => view.fetch(...args), id: 'travel-contagion-export',
-      source: () => ({ kind: 'contagion', world_id: view?.worldId || '', spread: inputs() }) });
+      source: () => ({ kind: 'contagion', world_id: view?.worldId || '', spread: inputs(),
+        ...globalThis.AtlasContinentMaps?.discSheet?.named() }) });
     animation?.init();
     return panel;
   }

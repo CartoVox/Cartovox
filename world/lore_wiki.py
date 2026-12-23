@@ -177,7 +177,8 @@ def _chronicle(world_dir: str) -> List[Dict[str, Any]]:
         data = load_historical_map(world_dir, branch="canon")
     except (OSError, KeyError, ValueError):
         return []
-    return [era for era in data.get("eras") or [] if isinstance(era, Mapping)]
+    from .history_years import reader_eras
+    return reader_eras(world_dir, [era for era in data.get("eras") or [] if isinstance(era, Mapping)])
 
 
 def _trade_runs(world_dir: str) -> List[Dict[str, Any]]:
@@ -427,11 +428,9 @@ class _Wiki:
 
     def pin_line(self, pin: Mapping[str, Any]) -> str:
         from .history_pins import describe
-        text = describe(pin, self.realm_ids, self.town_ids)
+        from .history_years import shown, split
         # The years a pin names, in the world's calendar.
-        for key in ("year", "from_year", "to_year"):
-            if pin.get(key) is not None:
-                text = text.replace(f"year {pin[key]}", f"year {self.year(pin[key])}")
+        text = shown(*split(describe(pin, self.realm_ids, self.town_ids)), self.reckoning)
         return f"- {_inline(text, 400)}" + (f" ({_inline(pin.get('note'), 300)})" if pin.get("note") else "")
 
     # Pages -----------------------------------------------------------
