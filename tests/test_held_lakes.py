@@ -140,3 +140,9 @@ def test_a_globes_carried_lakes_are_given_to_its_water_one_level_each():
     found = held_lakes.fills(grid, levels, ground, np.ones((30, W), bool))
     assert sorted(row["level_m"] for row in found) == [80.0, 95.0, 120.0]
     assert next(row for row in found if row["level_m"] == 120.0)["lon"] == pytest.approx(float(grid.lon_deg[59]))
+
+
+def test_a_damaged_note_leaves_the_ground_to_be_read():
+    """Lists inside lists, 200,000 deep, stopped the whole import."""
+    for text in ("[" * 200_000, "[1]", "5", '{"height": 4}', '{"height": 1e999, "width": 4}'):
+        assert held_lakes.decode(text, (4, 4)) is None
