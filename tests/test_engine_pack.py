@@ -251,6 +251,34 @@ def test_a_length_in_the_readme_is_never_in_powers_of_ten():
     assert [_km(m) for m in (7_732_026.8, 999_600.0, 13_308.0, 400.0)] == ["7,732 km", "1,000 km", "13.3 km", "400 m"]
 
 
+def test_continent_reaches_take_the_names_the_map_shows():
+    """A World pack names rivers from ``names.rivers``. A continent pack
+    listed the same water with no name, though the continent map letters it."""
+    rivers = [
+        {"id": "reach-0", "cols": [2.0, 3.0, 4.0, 5.0], "rows": [5.0, 5.0, 5.0, 5.0],
+         "discharge_m3s": 40.0},
+        {"id": "reach-1", "cols": [8.0, 9.0], "rows": [1.0, 1.0], "discharge_m3s": 2.0},
+    ]
+    features = [
+        {"kind": "river", "name": {"name": "The Long"},
+         "path": [[5.0, 2.0], [5.0, 3.0], [5.0, 4.0], [5.0, 5.0]]},
+        {"kind": "lake", "name": {"name": "Still"}, "path": [[1.0, 8.0], [1.0, 9.0]]},
+    ]
+    named = ep._name_continent_rivers(rivers, features)
+    assert named[0]["name"] == "The Long"
+    assert named[1].get("name") in (None, "")
+    ground = _ground()
+    ground.rivers = named
+    pack = ep.build(ground, "godot", 1024)
+    drawn = json.loads(pack["files"]["rivers.json"])["rivers"]
+    assert {row["name"] for row in drawn} == {"The Long", None}
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / "world" / "engine_pack.py").read_text(encoding="utf-8")
+    start = source.index("def continent_ground")
+    end = source.index("def region_ground")
+    assert "_name_continent_rivers" in source[start:end]
+
+
 def test_a_drawn_town_that_stands_is_listed_once(tmp_path):
     """Its mark on the drawing is a layer of the World map; a continent's own
     places and its files would hold the same town twice."""
