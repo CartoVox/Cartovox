@@ -164,6 +164,9 @@ def test_a_discs_pack_and_its_dialog_name_the_disc():
     assert "target.disc ? t('This disc’s ground, for Unity, Unreal Engine or Godot.')" in dialog
     maps = (root / "web" / "continent-maps.js").read_text(encoding="utf-8")
     assert "disc: Boolean(open.info?.disc)" in code_between(maps, "function openEnginePack", "function onStageClick")
+    # A two-sided disc's pack holds both faces, and its dialog says so.
+    assert "twoFaces: open.info?.disc?.faces === 'two'" in maps
+    assert "if (target.twoFaces)" in dialog and "each in its own folder: front and back" in dialog
 
 
 def test_world_ground_reads_a_saved_world(tmp_path):

@@ -38,10 +38,12 @@ PROJECTION_NAMES = {"equirectangular": "Equirectangular", "laea": "Lambert azimu
                     "ring_sheet": "Unrolled ring floor", "torus_sheet": "Unrolled torus surface"}
 
 
-def heightmap_levels(elevation: np.ndarray, bits: int = DEFAULT_BITS):
+def heightmap_levels(elevation: np.ndarray, bits: int = DEFAULT_BITS, span=None):
     """Grey levels for an elevation grid, and the scale that reads them back.
 
-    ``metres = low_m + level * metres_per_step``.
+    ``metres = low_m + level * metres_per_step``. ``span`` is the black and
+    the white in metres, for grids that share one scale; else the grid's own
+    lowest and highest.
     """
     if bits not in BITS:
         raise ValueError("A heightmap is 16-bit or 8-bit.")
@@ -49,8 +51,8 @@ def heightmap_levels(elevation: np.ndarray, bits: int = DEFAULT_BITS):
     finite = np.isfinite(elevation)
     if not finite.any():
         raise ValueError("This world has no saved elevation.")
-    low = float(elevation[finite].min())
-    high = float(elevation[finite].max())
+    low, high = ((float(elevation[finite].min()), float(elevation[finite].max()))
+                 if span is None else (float(span[0]), float(span[1])))
     top = (1 << bits) - 1
     step = (high - low) / top if high > low else 1.0
     filled = np.where(finite, elevation, low)

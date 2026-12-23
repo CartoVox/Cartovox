@@ -150,14 +150,16 @@ def get_region_terrain3d(_world_id: str, world_dir: str, query: Query) -> RouteR
 
 @_guarded
 def get_region_engine_pack(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
-    """The region's ground for Unity, Unreal Engine or Godot, as a zip."""
+    """The region's ground for Unity, Unreal Engine or Godot, as a zip; both
+    sides of a two-sided disc, whichever of them is open."""
     import os
-    from world.engine_pack import region_ground, write_pack
+    from world.engine_pack import disc_grounds, region_ground, write_pack, write_sides
     rid, level = _region(query)
-    ground = region_ground(world_dir, rid, level)
-    result = write_pack(ground, os.path.join(world_dir, "exports"),
-                        query_value(query, "engine", "unity"), query_value(query, "size"),
-                        query_value(query, "tiles", "1"))
+    sides = disc_grounds(world_dir, rid, level)
+    write = write_pack if sides is None else write_sides
+    result = write(sides or region_ground(world_dir, rid, level), os.path.join(world_dir, "exports"),
+                   query_value(query, "engine", "unity"), query_value(query, "size"),
+                   query_value(query, "tiles", "1"))
     return FileResponse(result["path"], download_name=result["download_name"],
                         content_type="application/zip", remove_after=True)
 

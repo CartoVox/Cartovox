@@ -173,16 +173,17 @@ class Placement:
 # The pictures
 # ---------------------------------------------------------------------------
 
-def heights(ground: Ground, placement: Placement):
+def heights(ground: Ground, placement: Placement, span=None):
     """The heights on the square, the outside at the lowest point, and the
-    16-bit levels with their scale (world/heightmap.py ``heightmap_levels``)."""
+    16-bit levels with their scale (world/heightmap.py ``heightmap_levels``,
+    whose ``span`` two faces of a disc share)."""
     from .heightmap import heightmap_levels
     elevation = np.asarray(ground.elevation, dtype=np.float32)
     finite = np.isfinite(elevation)
     low = float(elevation[finite].min()) if finite.any() else 0.0
     out = placement.bilinear(np.where(finite, elevation, low))
     out = np.where(placement.inside(), out, low).astype(np.float32)
-    levels, scale = heightmap_levels(out, 16)
+    levels, scale = heightmap_levels(out, 16, span)
     return out, levels.astype(np.uint16), scale
 
 
@@ -385,12 +386,13 @@ def tile_windows(size: int, tiles: int) -> List[tuple]:
 
 
 def build(ground: Ground, engine: Any = DEFAULT_ENGINE, size: Any = None,
-          tiles: Any = 1) -> Dict[str, Any]:
-    """The pack's files (name to bytes) and its ``terrain.json`` facts."""
+          tiles: Any = 1, *, span=None, face: str = "") -> Dict[str, Any]:
+    """The pack's files (name to bytes) and its ``terrain.json`` facts.
+    ``face``: the side of a two-sided disc it is (front or back)."""
     engine, size, tiles = choose(engine, size, tiles)
     h, w = ground.elevation.shape
     placement = Placement(w, h, size)
-    height, levels, scale = heights(ground, placement)
+    height, levels, scale = heights(ground, placement, span)
     metres_per_px = float(ground.cell_m) * placement.step
     row_lat = None
     if ground.row_lat is not None:
@@ -434,6 +436,7 @@ def build(ground: Ground, engine: Any = DEFAULT_ENGINE, size: Any = None,
         "layers": {"R": "rock", "G": "grass", "B": "sand", "A": "snow"},
         "frame": ground.frame, "rivers": len(rivers), "settlements": len(places),
         "detail": ground.detail_notes,
+        **({"face": face} if face else {}),
     }
     files["rivers.json"] = json.dumps({"pixel_space": "heightmap_16bit.png: x right from the west "
                                        "edge, y down from the north edge, a sample at each whole "
@@ -468,8 +471,11 @@ def readme(facts: Mapping[str, Any]) -> str:
     span = high - low
     scope = {"world": "the World map", "continent": "a continent map",
              "region": "a region map", "disc": "a disc world's map"}[facts["scope"]]
+    if facts.get("face"):
+        scope = f"the {facts['face']} of a two-sided disc"
     lines = [
-        f"# {facts['name'] or 'CartoVox'}: game engine terrain pack ({facts['engine_label']})",
+        f"# {facts['name'] or 'CartoVox'}" + (f", {facts['face']}" if facts.get("face") else "")
+        + f": game engine terrain pack ({facts['engine_label']})",
         "",
         f"Exported by CartoVox from {scope}. The heightmap is {size} x {size} samples,",
         f"{mpp:,.4g} m apart ({_km(facts['extent_m'])} a side). Black is {low:,.1f} m and white",
@@ -886,6 +892,83 @@ def file_stem(name: str, fallback: str) -> str:
     import unicodedata
     plain = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-") or fallback
+
+
+#: A disc's sides, in the order a pack holds them.
+FACES = ("front", "back")
+
+
+def disc_grounds(world_dir: str, rid: Optional[str] = None, level: Optional[str] = None
+                 ) -> Optional[Dict[str, Ground]]:
+    """Both sides of a two-sided disc, ``{"front": ..., "back": ...}``, for
+    the World map or for the disc's own map ``rid`` of either side; None for
+    any other map. A side not built yet is left out."""
+    from .disc_worlds import disc_for_region, disc_of, face_region, saved_level, two_sided
+    disc = disc_of(world_dir)
+    if not two_sided(disc) or (rid is not None and disc_for_region(world_dir, rid) is None):
+        return None
+    saved = saved_level(world_dir)
+    out: Dict[str, Ground] = {}
+    for face in FACES:
+        region = face_region(disc, face)
+        for detail in dict.fromkeys((level or saved, saved)):
+            try:
+                if region:
+                    out[face] = region_ground(world_dir, str(region), detail)
+                    break
+            except (LookupError, OSError, ValueError):
+                continue
+    return out or None
+
+
+def sides_readme(name: str, held: Sequence[str]) -> str:
+    """The README over a two-sided disc's folders."""
+    lines = [f"# {name or 'CartoVox'}: both sides of a disc", ""]
+    if len(held) > 1:
+        lines += [
+            "- `front/`: the front of the disc, a whole terrain pack of its own.",
+            "- `back/`: the back of the disc, another.",
+            "",
+            "Each has its own heightmap, splatmap, water, trees, rivers, settlements and",
+            "README with its import steps. Both heightmaps share one height scale, so the",
+            "same grey is the same height on either side.",
+            "",
+            "The back is laid as you see it standing on it: the front's right-hand rim is",
+            "the back's left-hand rim, like a coin turned over sideways.",
+        ]
+    else:
+        other = next(face for face in FACES if face not in held)
+        lines += [f"- `{held[0]}/`: the {held[0]} of the disc, a whole terrain pack.", "",
+                  f"The {other} is not built yet: open its map in CartoVox once, then export again."]
+    return "\n".join([*lines, ""])
+
+
+def write_sides(grounds: Mapping[str, Ground], directory: str, engine: Any = DEFAULT_ENGINE,
+                size: Any = None, tiles: Any = 1) -> Dict[str, Any]:
+    """A two-sided disc's pack: a folder for each side, on one height scale."""
+    import tempfile
+    engine, size, tiles = choose(engine, size, tiles)
+    lows, highs = zip(*((float(np.nanmin(ground.elevation)), float(np.nanmax(ground.elevation)))
+                        for ground in grounds.values()))
+    span = (min(lows), max(highs))
+    os.makedirs(directory, exist_ok=True)
+    handle, path = tempfile.mkstemp(prefix=".engine-pack-", suffix=".zip", dir=directory)
+    facts: Dict[str, Any] = {}
+    name = next(iter(grounds.values())).name
+    try:
+        with os.fdopen(handle, "wb") as stream, zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("README.md", sides_readme(name, list(grounds)))
+            for face, ground in grounds.items():
+                # One side in memory at a time.
+                pack = build(ground, engine, size, tiles, span=span, face=face)
+                facts[face] = pack["facts"]
+                for file, body in pack["files"].items():
+                    archive.writestr(f"{face}/{file}", body)
+    except BaseException:
+        os.unlink(path)
+        raise
+    return {"path": path, "facts": facts,
+            "download_name": f"{file_stem(name, 'disc')}_{engine}_terrain_{size}.zip"}
 
 
 def write_pack(ground: Ground, directory: str, engine: Any = DEFAULT_ENGINE,
