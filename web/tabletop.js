@@ -1016,7 +1016,7 @@
     if (!context || !data) return;
     const campaign = context.campaigns.find(row => row.id === node('tabletop-campaign').value);
     node('tabletop-campaign-clock').textContent = campaign?.clock_label || '';
-    const select = node('tabletop-source'); select.replaceChildren(new Option(t('Choose a character or campaign token'), ''));
+    const select = node('tabletop-source'); select.replaceChildren(new Option(t('Choose a character or token'), ''));
     for (const row of context.characters) select.add(new Option(row.name + ' · ' + t('Character'), 'character:' + row.id));
     for (const row of campaign?.tokens || []) select.add(new Option(row.name + ' · ' + t('Campaign token'), 'campaign:' + row.id));
     for (const row of context.composed_tokens || []) select.add(new Option(row.name + ' · ' + t('Composed token'), 'composed:' + row.id));
@@ -1033,7 +1033,7 @@
     // world, which it already was.
     const linked = ['linked', 'changed'].includes(context.link?.status);
     creatures.replaceChildren(new Option(context.creatures?.length ? t('Choose a creature')
-      : linked ? t('This world’s bestiary has no creatures yet') : t('Link this scene to a world with a bestiary'), ''));
+      : linked ? t('No creatures in this bestiary yet') : t('Link a world with a bestiary'), ''));
     for (const row of [...(context.creatures || [])].sort((a, b) => a.danger - b.danger || a.name.localeCompare(b.name))) {
       creatures.add(new Option(row.name + ' · ' + t('danger {danger}', {danger: row.danger}), row.id));
     }
