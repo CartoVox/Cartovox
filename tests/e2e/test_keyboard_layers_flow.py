@@ -142,7 +142,8 @@ def test_a_question_asked_from_a_dialog_is_drawn_above_it_and_answered_from_the_
     # The calendar designer asks this way when it closes with unsaved changes.
     page.evaluate("() => { window.__answer = requestConfirmation({title: 'Discard?', description: 'Unsaved'}); }")
     submit = page.locator('#text-input-submit')
-    expect(submit).to_be_focused()
+    # The safe answer waits under the keyboard, not the discarding one.
+    expect(page.locator('#text-input-modal .modal-foot [data-cancel-text-input]')).to_be_focused()
     # Drawn above the dialog's top layer, not behind it.
     assert submit.evaluate("""el => { const r = el.getBoundingClientRect();
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el; }""")

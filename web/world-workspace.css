@@ -2991,6 +2991,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #keyboard-map-help { margin: var(--space-1) 0; }
 .keyboard-map-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #keyboard-map-reading { margin: 6px 0 0; }
+#keyboard-map-reading:empty { margin: 0; }
 /* The map fills its frame, which cuts a ring drawn outside it. */
 #app #map-viewport:focus-visible { outline: 3px solid var(--dock-accent-hi); outline-offset: -3px; }
 #keyboard-map-surface:focus { outline: 2px solid currentColor; outline-offset: 2px; }
