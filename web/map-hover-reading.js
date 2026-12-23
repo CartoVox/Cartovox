@@ -42,6 +42,9 @@
     // A flat world's sheet is read in km from its middle (map-geometry.js).
     const onSheet = globalThis.AtlasMapGeometry?.sheetPointText?.({ lat, lon });
     if (onSheet) return onSheet;
+    // A disc is read as km from the hub, on a bearing.
+    const onDisc = globalThis.AtlasMapGeometry?.discPointText?.({ lat, lon });
+    if (onDisc) return onDisc;
     const ns = lat >= 0 ? 'N' : 'S';
     const ew = lon >= 0 ? 'E' : 'W';
     // In the reader's decimal mark (web/formatting.js); compass letters stay.

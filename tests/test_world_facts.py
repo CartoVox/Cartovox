@@ -237,3 +237,52 @@ def test_a_missing_world_is_not_found(tmp_path):
     response = dispatch_world_read_route("/api/worlds/nowhere/facts", query={},
                                          worlds_root=str(tmp_path))
     assert response.status == 404
+
+
+def _peak_notes(payload):
+    notes = []
+    for section in payload["sections"]:
+        for table in section.get("tables") or []:
+            if table.get("key") in ("tallest_peaks", "prominent_peaks") and table.get("note"):
+                notes.append(str(table["note"]))
+    return " ".join(notes).lower()
+
+
+def _mark_disc(world):
+    (world / "world.json").write_text(json.dumps({"id": "w1", "region_world": {
+        "region": "disc-home",
+        "disc": {"diameter_km": 2000.0, "rim_km": 1000.0, "sun": "rim",
+                 "span": "wide", "rim_deg": 70.0, "edge": "falls",
+                 "globe_radius_km": 871.723}}}), encoding="utf-8")
+    from world import disc_worlds
+    disc_worlds._CACHE.clear()
+
+
+def _mark_flat(world):
+    path = world / "world_config.json"
+    config = json.loads(path.read_text(encoding="utf-8"))
+    config.update({"world_shape": "flat", "flat_width_km": 6000.0,
+                   "flat_height_km": 3000.0, "flat_edge": "sea"})
+    path.write_text(json.dumps(config), encoding="utf-8")
+
+
+def test_a_globe_peak_note_still_names_the_equator(tmp_path):
+    world = build_professionalization_world(tmp_path)
+    said = _peak_notes(facts.world_facts(str(world)))
+    assert "equator" in said
+
+
+def test_a_disc_peak_note_names_the_hub_not_the_equator(tmp_path):
+    world = build_professionalization_world(tmp_path)
+    _mark_disc(world)
+    said = _peak_notes(facts.world_facts(str(world)))
+    assert "equator" not in said
+    assert "hub" in said
+
+
+def test_a_flat_peak_note_names_the_sheet_not_the_equator(tmp_path):
+    world = build_professionalization_world(tmp_path)
+    _mark_flat(world)
+    said = _peak_notes(facts.world_facts(str(world)))
+    assert "equator" not in said
+    assert "sheet" in said or "middle" in said

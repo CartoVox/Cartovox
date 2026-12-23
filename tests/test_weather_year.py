@@ -538,3 +538,70 @@ def test_wind_map_exports_the_same_season_as_a_png_and_as_vector(tmp_path):
         else:
             assert Image.open(io.BytesIO(response.body)).size == (1800, 1162)
     assert (tmp_path / 'world_data.npz').read_bytes() == saved
+
+
+def _mark_disc(directory):
+    with open(os.path.join(directory, "world.json"), "w", encoding="utf-8") as handle:
+        json.dump({"id": "w1", "region_world": {
+            "region": "disc-home",
+            "disc": {"diameter_km": 2000.0, "rim_km": 1000.0, "sun": "rim",
+                     "span": "wide", "rim_deg": 70.0, "edge": "falls",
+                     "globe_radius_km": 871.723}}}, handle)
+    from world import disc_worlds
+    disc_worlds._CACHE.clear()
+
+
+def _mark_flat(directory):
+    path = os.path.join(directory, "world_config.json")
+    with open(path, encoding="utf-8") as handle:
+        config = json.load(handle)
+    config.update({"world_shape": "flat", "flat_width_km": 6000.0,
+                   "flat_height_km": 3000.0, "flat_edge": "sea"})
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(config, handle)
+    with open(os.path.join(directory, "flat_world.json"), "w", encoding="utf-8") as handle:
+        json.dump({"edge": "sea", "grid": {"width": 120, "height": 60}}, handle)
+
+
+def _year_words(directory):
+    index = wy.year_index(directory)
+    said = []
+    for layer in index.get("layers") or []:
+        said.append(str(layer.get("note") or ""))
+        said.append(str(layer.get("label") or ""))
+        for row in layer.get("key") or []:
+            said.append(str(row.get("label") or ""))
+    for overlay in index.get("overlays") or []:
+        said.append(str(overlay.get("note") or ""))
+    said.append(str(index.get("note") or ""))
+    return " ".join(said).lower()
+
+
+class ShapeWordTests(unittest.TestCase):
+    """A disc has a hub and a rim; a flat sheet has a middle. Neither has a latitude."""
+
+    def test_a_globe_year_still_speaks_of_the_equator_and_latitude(self):
+        with tempfile.TemporaryDirectory() as directory:
+            said = _year_words(build_world(directory))
+        self.assertIn("equator", said)
+        self.assertIn("latitude", said)
+
+    def test_a_disc_year_speaks_of_the_hub_and_the_rim(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build_world(directory)
+            _mark_disc(directory)
+            said = _year_words(directory)
+        for word in ("latitude", "equator", "longitude", "hemisphere", "great-circle"):
+            self.assertNotIn(word, said)
+        self.assertNotIn("polar", said)
+        self.assertTrue("hub" in said or "rim" in said)
+
+    def test_a_flat_year_speaks_of_the_sheet(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build_world(directory)
+            _mark_flat(directory)
+            said = _year_words(directory)
+        for word in ("latitude", "equator", "longitude", "hemisphere", "great-circle"):
+            self.assertNotIn(word, said)
+        self.assertNotIn("polar", said)
+        self.assertIn("sheet", said)

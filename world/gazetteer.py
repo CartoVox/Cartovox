@@ -35,7 +35,7 @@ from .measurements import LAND_BASIS
 from .political_presentation import NO_REALMS_YET
 from .government_reading import reading_rows as government_reading_rows
 from . import author_seasons
-from .ui_text import Figure, Joined, Text
+from .ui_text import Figure, Joined, Text, disc_hub_text, sheet_middle_text
 
 SCHEMA_VERSION = 1
 
@@ -854,19 +854,11 @@ class _World:
         if self.disc is not None:
             from .disc_worlds import hub_of
             at = hub_of(self.disc, la, lo)
-            values = dict(distance=_fmt(at["distance_km"]), bearing=_fmt(at["bearing_deg"]))
-            return (Text("{distance} km from the hub on the back, bearing {bearing}°", **values)
-                    if at.get("face") == "back" else
-                    Text("{distance} km from the hub, bearing {bearing}°", **values))
+            return disc_hub_text(_fmt(at["distance_km"]), _fmt(at["bearing_deg"]), at.get("face"))
         if self.sheet is None:
             return _coord(lat, lon)
         east, north = self._sheet_offset(0.0, 0.0, la, lo)
-        values = dict(east=_fmt(abs(east)), north=_fmt(abs(north)))
-        if east >= 0:
-            return (Text("{east} km east and {north} km north of the middle", **values) if north >= 0
-                    else Text("{east} km east and {north} km south of the middle", **values))
-        return (Text("{east} km west and {north} km north of the middle", **values) if north >= 0
-                else Text("{east} km west and {north} km south of the middle", **values))
+        return sheet_middle_text(east, north, _fmt(abs(east)), _fmt(abs(north)))
 
     @cached_property
     def disc(self) -> Optional[Dict[str, Any]]:
@@ -2296,8 +2288,16 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
     elif (climate.get('ground_status') or {}).get('status') == 'unavailable':
         facts.append(_fact(Text('Ground underfoot'), climate['ground_status']['note'], DERIVED))
     if climate.get("sst_anomaly_c") is not None:
-        facts.append(_fact(Text("Sea surface anomaly"), Text("{anomaly} °C against the latitude norm",
-                                                              anomaly=_fmt(climate.get("sst_anomaly_c"), 1)), DERIVED))
+        anomaly = _fmt(climate.get("sst_anomaly_c"), 1)
+        if world.disc is not None:
+            sst = Text("{anomaly} °C against the norm at this distance from the hub",
+                       anomaly=anomaly)
+        elif world.sheet is not None:
+            sst = Text("{anomaly} °C against the norm of this band of the sheet",
+                       anomaly=anomaly)
+        else:
+            sst = Text("{anomaly} °C against the latitude norm", anomaly=anomaly)
+        facts.append(_fact(Text("Sea surface anomaly"), sst, DERIVED))
     current_from = _compass_from(climate.get("current_east"), climate.get("current_north"))
     if current_from:
         facts.append(_fact(Text("Current"), Text(
@@ -2728,10 +2728,15 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
     elif calendar.get("seasonless"):
         pass    # no noon and no season to read it by; the place's cell says its sun
     elif tilt is not None and la is not None and abs(la) + tilt >= 90.0:
-        facts.append(_fact(Text("Midnight sun"), Text(
-            "this far poleward the sun neither sets on the longest days nor rises on the shortest")
-            if author_seasons.by_light(world.config) else Text(
-            "this far poleward the sun neither sets in high summer nor rises in deep winter"), DERIVED))
+        if world.disc is not None:
+            midnight = (Text("this close to the hub the sun neither sets on the longest days nor rises on the shortest")
+                        if author_seasons.by_light(world.config) else Text(
+                        "this close to the hub the sun neither sets in high summer nor rises in deep winter"))
+        else:
+            midnight = (Text("this far poleward the sun neither sets on the longest days nor rises on the shortest")
+                        if author_seasons.by_light(world.config) else Text(
+                        "this far poleward the sun neither sets in high summer nor rises in deep winter"))
+        facts.append(_fact(Text("Midnight sun"), midnight, DERIVED))
     elif tilt is not None and la is not None:
         summer = 90.0 - abs(abs(la) - tilt)
         winter = max(0.0, 90.0 - (abs(la) + tilt))
@@ -7767,9 +7772,19 @@ def _sky_overview_dossier(world: _World) -> Dict[str, Any]:
     stories = [{"kind": "story", "title": row["name"], "text": excerpt(row["lore"]["story"]), "status": AUTHORED}
                for row in sky["figures"] if row["lore"].get("story")]
     dossier["sections"].append(_section("stories", Text("Stories in the stars"), items=stories, status=AUTHORED))
-    dossier["caveats"].append(Text("The constellations are the author's where they drew them, else the "
-                                   "observatory's; seasons are where the sun stands opposite a figure at "
-                                   "midnight, in the northern hemisphere's words."))
+    if world.disc is not None:
+        sky_caveat = Text("The constellations are the author's where they drew them, else the "
+                          "observatory's; seasons are where the sun stands opposite a figure at "
+                          "midnight, in the hub's and the rim's words.")
+    elif world.sheet is not None:
+        sky_caveat = Text("The constellations are the author's where they drew them, else the "
+                          "observatory's; seasons are where the sun stands opposite a figure at "
+                          "midnight.")
+    else:
+        sky_caveat = Text("The constellations are the author's where they drew them, else the "
+                          "observatory's; seasons are where the sun stands opposite a figure at "
+                          "midnight, in the northern hemisphere's words.")
+    dossier["caveats"].append(sky_caveat)
     return _finish(world, dossier)
 
 

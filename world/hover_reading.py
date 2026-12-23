@@ -138,6 +138,76 @@ def wind_belt(latitude: float, spin: float = 1.0) -> tuple[str, str]:
     return belts[-1][1], belts[-1][2]
 
 
+def world_shape(world_dir: str) -> str:
+    """``disc``, ``flat`` or ``globe``: how this world's hover words read."""
+    from .disc_worlds import disc_of
+    from .flat_closer import sheet_for
+    if disc_of(world_dir) is not None:
+        return "disc"
+    if sheet_for(world_dir) is not None:
+        return "flat"
+    return "globe"
+
+
+#: Globe belt names and causes, said as a disc or a flat sheet reads them.
+_SHAPE_WIND = {
+    "disc": {
+        "polar easterlies": Text("easterlies near the hub"),
+        "polar westerlies": Text("westerlies near the hub"),
+        "Cold, dense air sliding off the pole, bent west; dry and carrying little moisture.":
+            Text("Cold, dense air sliding out from the hub, bent west; dry and carrying little moisture."),
+        "Cold, dense air sliding off the pole, bent east by the retrograde spin; dry and carrying little moisture.":
+            Text("Cold, dense air sliding out from the hub, bent east by the retrograde spin; dry and carrying little moisture."),
+        "Air moving poleward from the subtropical high, bent east; the storm track lives here.":
+            Text("Air moving toward the hub from the subtropical high, bent east; the storm track lives here."),
+        "Air moving poleward from the subtropical high, bent west by the retrograde spin; the storm track lives here.":
+            Text("Air moving toward the hub from the subtropical high, bent west by the retrograde spin; the storm track lives here."),
+    },
+    "flat": {
+        "polar easterlies": Text("easterlies near the edge"),
+        "polar westerlies": Text("westerlies near the edge"),
+        "Cold, dense air sliding off the pole, bent west; dry and carrying little moisture.":
+            Text("Cold, dense air coming in from the edge, bent west; dry and carrying little moisture."),
+        "Cold, dense air sliding off the pole, bent east by the retrograde spin; dry and carrying little moisture.":
+            Text("Cold, dense air coming in from the edge, bent east by the retrograde spin; dry and carrying little moisture."),
+        "Air moving poleward from the subtropical high, bent east; the storm track lives here.":
+            Text("Air moving toward the edge from the subtropical high, bent east; the storm track lives here."),
+        "Air moving poleward from the subtropical high, bent west by the retrograde spin; the storm track lives here.":
+            Text("Air moving toward the edge from the subtropical high, bent west by the retrograde spin; the storm track lives here."),
+    },
+}
+
+_SHAPE_KOPPEN = {
+    "disc": {
+        "Equatorial: moist air rises under the intertropical convergence and rains most of the year.":
+            Text("Warm and wet: moist air rises under the intertropical convergence and rains most of the year."),
+        "Standing this high, the lapse rate makes it colder than its latitude alone would.":
+            Text("Standing this high, the lapse rate makes it colder than its distance from the hub alone would."),
+    },
+    "flat": {
+        "Equatorial: moist air rises under the intertropical convergence and rains most of the year.":
+            Text("Warm and wet: moist air rises under the intertropical convergence and rains most of the year."),
+        "Standing this high, the lapse rate makes it colder than its latitude alone would.":
+            Text("Standing this high, the lapse rate makes it colder than this band of the sheet alone would."),
+    },
+}
+
+
+def shaped_wind_belt(latitude: float, spin: float = 1.0, shape: str = "globe") -> tuple[str, str]:
+    name, why = wind_belt(latitude, spin)
+    words = _SHAPE_WIND.get(shape) or {}
+    return words.get(name, name), words.get(why, why)
+
+
+def shaped_koppen_why(why: str, shape: str = "globe") -> str:
+    return (_SHAPE_KOPPEN.get(shape) or {}).get(why, why)
+
+
+def shaped_lapse_note(shape: str = "globe") -> str:
+    globe = "Standing this high, the lapse rate makes it colder than its latitude alone would."
+    return shaped_koppen_why(globe, shape)
+
+
 def compass_from(u: float, v: float) -> Optional[str]:
     """The point the wind blows *from*, as sailors name it."""
     if not (math.isfinite(u) and math.isfinite(v)) or math.hypot(u, v) < 1e-9:
@@ -205,16 +275,17 @@ def read_point(world_dir: str, latitude: float, longitude: float,
             reading[key] = round(value, digits)
 
     koppen = fields.get("koppen")
+    said_as = world_shape(world_dir)
     if koppen is not None and land:
         index = _value(koppen, row, col, shape)
         if index is not None and 0 <= int(index) < len(KOPPEN_CLASSES):
             code, name, _colour = KOPPEN_CLASSES[int(index)]
             # The class name and its cause are said in the reader's language
             # (world/ui_text.py); the code stays a code.
-            causes = [Text(why) for why in (koppen_why(code, fields.get("spin", 1.0)),) if why]
+            causes = [Text(shaped_koppen_why(why, said_as))
+                      for why in (koppen_why(code, fields.get("spin", 1.0)),) if why]
             if elevation_m is not None and elevation_m > 1500.0 and code[0] in "CDE":
-                causes.append(Text("Standing this high, the lapse rate makes it colder "
-                                   "than its latitude alone would."))
+                causes.append(Text(shaped_lapse_note(said_as)))
             reading["koppen"] = {"code": code, "name": Text(name), "why": Joined(causes)}
 
     season_key = season if season in SEASONS else None
@@ -228,7 +299,7 @@ def read_point(world_dir: str, latitude: float, longitude: float,
         u = _value(fields.get("wind_u"), row, col, shape)
         v = _value(fields.get("wind_v"), row, col, shape)
     if u is not None and v is not None:
-        belt, why = wind_belt(lat, fields.get("spin", 1.0))
+        belt, why = shaped_wind_belt(lat, fields.get("spin", 1.0), said_as)
         reading["wind"] = {
             "season": season_key or "annual",
             "from": compass_from(u, v),

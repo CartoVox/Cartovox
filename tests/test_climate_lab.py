@@ -539,5 +539,59 @@ class ReviewBundleTests(Fixture):
                                      [{"lat": 20.0, "lon": 0.0}]))
 
 
+def _mark_disc(directory):
+    with open(os.path.join(directory, "world.json"), "w", encoding="utf-8") as handle:
+        json.dump({"id": "w1", "region_world": {
+            "region": "disc-home",
+            "disc": {"diameter_km": 2000.0, "rim_km": 1000.0, "sun": "rim",
+                     "span": "wide", "rim_deg": 70.0, "edge": "falls",
+                     "globe_radius_km": 871.723}}}, handle)
+    from world import disc_worlds
+    disc_worlds._CACHE.clear()
+
+
+def _mark_flat(directory):
+    path = os.path.join(directory, "world_config.json")
+    with open(path, encoding="utf-8") as handle:
+        config = json.load(handle)
+    config.update({"world_shape": "flat", "flat_width_km": 6000.0,
+                   "flat_height_km": 3000.0, "flat_edge": "sea"})
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(config, handle)
+
+
+def _lab_words(directory):
+    profile = lab.profiles(directory, 20.0, 0.0)
+    checks = lab.plausibility(directory)
+    said = [str(profile.get("note") or ""),
+            str((profile.get("by_elevation") or {}).get("lapse_method") or "")]
+    for check in checks.get("checks") or []:
+        said.append(str(check.get("summary") or ""))
+    return " ".join(said).lower()
+
+
+class ShapeWordTests(unittest.TestCase):
+    def test_a_globe_profile_and_check_still_speak_of_latitude(self):
+        with tempfile.TemporaryDirectory() as directory:
+            said = _lab_words(build_world(directory))
+        self.assertIn("latitude", said)
+
+    def test_a_disc_profile_and_check_speak_of_the_hub(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build_world(directory)
+            _mark_disc(directory)
+            said = _lab_words(directory)
+        self.assertNotIn("latitude", said)
+        self.assertIn("hub", said)
+
+    def test_a_flat_profile_and_check_speak_of_the_sheet(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build_world(directory)
+            _mark_flat(directory)
+            said = _lab_words(directory)
+        self.assertNotIn("latitude", said)
+        self.assertIn("sheet", said)
+
+
 if __name__ == "__main__":
     unittest.main()

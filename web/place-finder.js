@@ -122,13 +122,19 @@
       node('selection-count').textContent = t('{count} selected · up to 200 places per list', { count: selection.size });
     }
     /* Where a place is: on a disc world, so far from the hub on a bearing,
-       as the disc's map reads it (world/place_finder.py); else its degrees. */
+       as the disc's map reads it (world/place_finder.py); on a flat sheet,
+       km from the middle; else its degrees. */
     function where(found) {
-      if (!found.hub) return `${decimalText(unsignedZero(found.lat.toFixed(2)))}°, ${decimalText(unsignedZero(found.lon.toFixed(2)))}°`;
-      const values = { distance: localeNumber(Math.round(found.hub.distance_km)),
-        bearing: Math.round(found.hub.bearing_deg) };
-      return globalThis.AtlasInterfaceLanguage?.t('{distance} km from the hub, bearing {bearing}°', values)
-        ?? `${values.distance} km from the hub, bearing ${values.bearing}°`;
+      if (found.hub) {
+        const values = { distance: localeNumber(Math.round(found.hub.distance_km)),
+          bearing: Math.round(found.hub.bearing_deg) };
+        return globalThis.AtlasInterfaceLanguage?.t('{distance} km from the hub, bearing {bearing}°', values)
+          ?? `${values.distance} km from the hub, bearing ${values.bearing}°`;
+      }
+      const onSheet = globalThis.AtlasMapGeometry?.sheetMiddleText?.(
+        { lat: found.lat, lon: found.lon });
+      if (onSheet) return onSheet;
+      return `${decimalText(unsignedZero(found.lat.toFixed(2)))}°, ${decimalText(unsignedZero(found.lon.toFixed(2)))}°`;
     }
     /* One calm row a place: where it is on the map, its name, what it is
        and the one reading that places it (realm, else biome); the rest of

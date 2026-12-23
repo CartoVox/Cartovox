@@ -648,6 +648,7 @@
       nodes.size.hidden = hex;
       nodes.mode.options[0].textContent = flat() ? t('Squares') : t('Graticule');
       nodes.size.dataset.tip = flat() ? t('Grid spacing on the sheet, measured from its centre.')
+        : disc() ? t('Grid spacing on the disc, measured from the hub.')
         : t('Squares are degrees of latitude and longitude, finer than a degree on a small region.');
       grid.lines.toggle.hidden = hex || Boolean(flat());
       if (grid.lines.toggle.hidden) grid.lines.setOpen(false);
