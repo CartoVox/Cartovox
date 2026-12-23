@@ -888,7 +888,15 @@
    facts and the physical dossier in place, each in its own section, with a
    short contents list above them. */
 @layer workspaces {
-  .world-reference { display: grid; gap: var(--space-4); min-width: 0; }
+  .world-reference {
+    display: grid; gap: var(--space-4); min-width: 0;
+    /* World facts is drawn for the dark map panels; here it stands on the
+       page, so it takes the page's own ink and lines in every theme. */
+    --dock-ink: var(--ink); --dock-ink-2: var(--ink-2); --dock-ink-3: var(--ink-3);
+    --dock-line: var(--line); --dock-line-strong: var(--line-strong);
+    --dock-surface: transparent; --dock-bg-hover: var(--sheet-3); --dock-bg-sunken: var(--sheet-2);
+    --dock-accent-hi: var(--accent); --dock-accent-line: var(--accent);
+  }
   .world-reference > h1 { margin: 0; }
   .world-reference-contents {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
