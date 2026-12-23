@@ -321,6 +321,7 @@ def test_flat_world_uses_miles_and_places_a_target_mark(atlas_page, atlas_server
 def test_flat_sculpt_geometry(atlas_page, atlas_server, kind):
     """A round dab stays under the pointer and survives review and rebuild."""
     from test_sculpt_review_flow import wait_review
+    from world.flat_hydrology import LEVEL_GROUND_M
 
     page = atlas_page.page
     with opened_sheet(atlas_page, atlas_server, kind) as world_dir:
@@ -378,4 +379,8 @@ def test_flat_sculpt_geometry(atlas_page, atlas_server, kind):
         assert job.value.ok
         page.wait_for_function("!state.isGenerating", timeout=90000)
         with np.load(world_dir / "world_data.npz") as saved:
-            np.testing.assert_allclose(saved["elevation"] - old, live, atol=.002)
+            # The rebuild lifts hollows of up to 10 cm to level ground, so that
+            # they drain (flat_hydrology.LEVEL_GROUND_M). Nothing else moves.
+            lifted = saved["elevation"] - old - live
+            assert lifted.min() >= -.002 and lifted.max() <= LEVEL_GROUND_M + .002
+            assert np.count_nonzero(lifted > .002) <= 10
