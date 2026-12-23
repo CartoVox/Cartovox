@@ -1559,10 +1559,19 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
     relative = urllib.parse.unquote(params.get("path", "")).replace("\\", "/")
     parts = [part for part in relative.split("/") if part]
     from world.sheet_files import find_sheet, sheet_stem, sheet_suffix
-    if (len(parts) != 2 or parts[0] not in ("plates", "city_plans", "styles")
+    if (len(parts) != 2 or parts[0] not in ("plates", "city_plans", "styles", "region-book")
             or not sheet_suffix(parts[1]) or ".." in parts[1]):
         return JsonResponse(error_body(Text("Invalid preview path")), 400)
-    source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
+    if parts[0] == "region-book":
+        # A sheet of a region world's atlas (world/region_book.py), named by
+        # its own list and drawn when it is first looked at.
+        from world.region_book import sheet_path
+        found = sheet_path(world_dir, parts[1])
+        if found is None:
+            return JsonResponse(error_body(Text("Plate not found")), 404)
+        source = os.path.realpath(found)
+    else:
+        source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
     # A dot-name is a sheet still being written (".plan-*.png"), never a sheet.
     # Either suffix finds the stored sheet (world/sheet_files.py).
     if (_drawing(parts[1]) or not source.startswith(world_dir + os.sep)

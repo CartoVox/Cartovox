@@ -215,7 +215,7 @@ def standard_stamp(world_dir: str, number: int,
     from .continent_sculpt import digest as edits_digest
     from .continent_sculpt import fold_records
     from .region_generation import TILE_ALGORITHM
-    from .region_surface import ALGORITHM as SURFACE_ALGORITHM
+    from .region_surface import CONTINENT_ALGORITHM as SURFACE_ALGORITHM
     record = standard if standard is not None else cn.continent_record(world_dir, number)
     if record.get("status") != "generated":
         return None

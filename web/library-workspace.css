@@ -244,6 +244,7 @@
 #app .home-hero.is-compact .home-hero-logo,
 #app .home-hero.is-compact .home-hero-intro { display: none; }
 #app .home-hero.is-compact .home-start-title { display: block; }
+#app .home-start-earth { justify-self: start; margin-top: var(--space-3); white-space: normal; text-align: start; }
 #app .home-start-card { min-height: 42px; padding-block: var(--space-2); }
 #app .home-hero.is-compact .home-start-actions {
   display: grid;

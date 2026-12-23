@@ -2373,6 +2373,10 @@
         : open.info.name || t('Continent {number}', { number: open.number });
       // A region or disc world's own map is the whole world, not a region of it.
       const disc = Boolean(open.home && open.info.disc);
+      // Its name is the world's, already at the top of the window: said again
+      // here, a long one folded the rail into two rows.
+      const named = open.home && !disc;
+      el('continent-scope-here').hidden = named;
       el('continent-find-input')?.setAttribute('placeholder', disc ? t('A name on this disc')
         : open.home ? t('A name in this world')
           : open.region ? t('A name in this region') : t('A name on this continent'));
@@ -2380,7 +2384,7 @@
       // A region world's planet is shown only when asked for, by name; a
       // disc world's globe never: the disc is the world.
       back.hidden = disc;
-      el('continent-scope')?.querySelector('.continent-scope-dot')?.toggleAttribute('hidden', disc);
+      el('continent-scope')?.querySelector('.continent-scope-dot')?.toggleAttribute('hidden', disc || named);
       back.textContent = open.home ? t('Show the planet') : t('World');
       back.title = open.home ? t('Show the planet this region lies on (Esc)') : t('Back to the world (Esc)');
       // World › continent › region: the continent a region lies on, a step

@@ -21,6 +21,9 @@ the player vault read the same rules):
 * the gazetteer at the back indexes only what these plates letter where the
   party can read it (`player_places`).
 
+A region world's players get the sheets of its region instead, by the same
+rules (world/region_book.py).
+
 Author landmarks, hotspots and hand-written labels are never drawn on plates,
 so there is nothing of theirs to take out. What stays is public geography:
 coasts, seas, ranges, rivers, lakes, continents and realms.
@@ -395,10 +398,16 @@ def current_record(world_dir: str, campaign: Mapping[str, Any]) -> Dict[str, Any
     plates changed since) or ``none``.
     """
     from .manifest import read_json
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
-    manifest = read_json(os.path.join(world_dir, "world.json"), {}) or {}
-    stamp = fingerprint(campaign, summary, manifest)
+    from .region_book import player_book
     _root, plates_dir, record_path = _paths(world_dir, campaign["id"])
+    book = player_book(world_dir, campaign, plates_dir)
+    if book is not None:
+        # A region world's players get their region's own sheets.
+        stamp = book.stamp
+    else:
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        manifest = read_json(os.path.join(world_dir, "world.json"), {}) or {}
+        stamp = fingerprint(campaign, summary, manifest)
     record = read_json(record_path, {}) or {}
     if not record:
         state = "none"
@@ -409,6 +418,46 @@ def current_record(world_dir: str, campaign: Mapping[str, Any]) -> Dict[str, Any
     else:
         state = str(record.get("state") or "stopped")
     return {**record, "state": state, "fingerprint": stamp, "plates_dir": plates_dir}
+
+
+def _render_region(world_dir: str, campaign: Mapping[str, Any], before: Mapping[str, Any],
+                   progress, stop, log) -> Optional[Dict[str, Any]]:
+    """Draw a region world's players' sheets (world/region_book.py), the
+    ones already drawn under the same rules kept; None for other worlds."""
+    from .manifest import atomic_write_json
+    from .region_book import Stopped, player_book
+    _root, plates_dir, record_path = _paths(world_dir, campaign["id"])
+    book = player_book(world_dir, campaign, plates_dir)
+    if book is None:
+        return None
+    if before["state"] == "complete":
+        return {**before, "reused": True, "stopped": False}
+    if before["state"] in ("none", "stale") and os.path.isdir(plates_dir):
+        remove_tree(plates_dir)
+    os.makedirs(plates_dir, exist_ok=True)
+    rows = book.sheets()
+
+    def save(state: str) -> Dict[str, Any]:
+        record = {"fingerprint": book.stamp, "campaign": campaign["id"], "deferred": [], "state": state,
+                  "fogged": book.fog is not None, "hidden_count": 0, "region": True,
+                  "plates": [{key: row[key] for key in ("file", "title", "kind")} | {"source": row["id"]}
+                             for row in rows if os.path.isfile(row["path"])]}
+        atomic_write_json(record_path, record)
+        return record
+
+    def done(row) -> None:
+        save("stopped")
+        if log:
+            log(f"player sheet {row['title']} drawn")
+    save("stopped")
+    try:
+        book.draw(progress=progress or (lambda *_a: None), stop=stop or (lambda: False), done=done)
+    except Stopped:
+        return {**save("stopped"), "plates_dir": plates_dir, "reused": False, "stopped": True}
+    record = save("complete")
+    if progress:
+        progress(1.0, Text("The players' plates are drawn"))
+    return {**record, "plates_dir": plates_dir, "reused": False, "stopped": False}
 
 
 def render_plates(world_dir: str, campaign_id: Optional[str] = None, *,
@@ -430,6 +479,9 @@ def render_plates(world_dir: str, campaign_id: Optional[str] = None, *,
 
     campaign = _campaign(world_dir, campaign_id)
     before = current_record(world_dir, campaign)
+    region = _render_region(world_dir, campaign, before, progress, stop, log)
+    if region is not None:
+        return region
     stamp, plates_dir = before["fingerprint"], before["plates_dir"]
     _root, _dir, record_path = _paths(world_dir, campaign["id"])
     keep = before["state"] in ("complete", "partial", "stopped")
@@ -558,22 +610,28 @@ def export(world_dir: str, campaign_id: Optional[str] = None, *, page: str = "a4
                        "are out of date. Draw it first.")
     facts = {"name": str(campaign.get("player_title") or "The known world"),
              "thesis": str(campaign.get("player_summary") or "").strip()}
-    # The gazetteer is read again from the campaign's rules at binding time,
-    # as the plates were at drawing: the record is current only when those
-    # rules have not changed since.
-    shown, radius_km = shown_features(world_dir, campaign)
-    places = player_places(world_dir, campaign, shown, radius_km)
-    legend = player_legend(world_dir, campaign, record, shown)
+    from .region_book import player_book
+    book = player_book(world_dir, campaign, record["plates_dir"])
+    if book is not None:
+        # What the title page says of a region is its own, as its sheets are.
+        facts.update({**book.facts(), "name": book.title})
+        options = {"book": book}
+    else:
+        # The gazetteer is read again from the campaign's rules at binding
+        # time, as the plates were at drawing: the record is current only when
+        # those rules have not changed since.
+        shown, radius_km = shown_features(world_dir, campaign)
+        options = {"plates_dir": record["plates_dir"],
+                   "places": player_places(world_dir, campaign, shown, radius_km),
+                   "plate_regions": player_plate_regions(world_dir, record),
+                   "legend": player_legend(world_dir, campaign, record, shown)}
     directory = os.path.join(world_dir, "exports")
     target = os.path.join(directory, f"player-atlas-{campaign['id']}-{page}{atlas_file_suffix(True, edges)}.pdf")
     handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
     os.close(handle)
     try:
         result = build_pdf_atlas(world_dir, temporary, page=page, edges=edges,
-                                 plates_dir=record["plates_dir"], facts=facts,
-                                 places=places,
-                                 plate_regions=player_plate_regions(world_dir, record),
-                                 legend=legend)
+                                 facts=facts, **options)
         replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):

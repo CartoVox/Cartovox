@@ -429,6 +429,9 @@ body {
    Download) is the control itself; the disclosure chevron would sit under
    that icon. */
 #app details > summary.btn:has(> svg.icon)::before { display: none; }
+/* One without an icon keeps the chevron and leaves it room: a button's own
+   inset put it over the first letter ("Export journey"). */
+#app details > summary.btn:not(:has(> svg.icon)) { padding-left: var(--space-5); }
 #app .health-check-why > summary:hover { background: transparent; color: var(--accent-hi); }
 #app details > summary:hover { background: var(--bg-hover); }
 #app details > summary > strong { font-weight: 550; }

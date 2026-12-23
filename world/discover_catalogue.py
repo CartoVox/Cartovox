@@ -245,7 +245,8 @@ def generation_body(row: Mapping[str, Any], *, name: Optional[str] = None) -> Di
 #: Generator epochs that change no recipe's world, so its pictures stay true:
 #: they touch only maps an author imports or draws (build_stamp.GENERATOR_CHANGES).
 #: Add an epoch here instead of drawing the catalogue again when that is so.
-PICTURES_UNCHANGED_BY = frozenset({254, 255})
+#: Epoch 256 changes only region maps; the region shelf was drawn again with it.
+PICTURES_UNCHANGED_BY = frozenset({254, 255, 256})
 
 
 def pictures_current(made: Any, epoch: int) -> bool:

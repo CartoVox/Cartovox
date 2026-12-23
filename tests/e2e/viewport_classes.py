@@ -80,6 +80,7 @@ LAYOUT = frozenset({
     "test_arms_flag_import_flow.py",
     "test_library_navigation_flow.py",
     "test_place_canon_flow.py",
+    "test_river_guide_flow.py",
     "test_settings_review_flow.py",
     "test_workspace_polish_flow.py",
     "test_publication_flow.py",

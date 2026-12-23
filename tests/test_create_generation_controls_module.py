@@ -627,6 +627,9 @@ def test_init_is_idempotent_and_every_static_action_has_one_owner():
       elements.btnRollBatch.dispatch('click');
       elements.btnRollSimilar.dispatch('click');
       elements.btnViewGeneratedWorld.dispatch('click');
+      // A finished player atlas is downloaded from the campaign.
+      elements.generationModal.dataset={...elements.generationModal.dataset,jobDestination:'campaign'};
+      elements.btnViewGeneratedWorld.dispatch('click');
       elements.btnExportMarkdown.dispatch('click');
       elements.headerSeedInput.value='';elements.btnGenerateFull.dispatch('click');
       const beforeDispose={listenerCount,calls,focus:elements.headerSeedInput.focusCount,
@@ -642,7 +645,7 @@ def test_init_is_idempotent_and_every_static_action_has_one_owner():
     assert before["calls"]["preview"] == [[17, "archipelago"]]
     assert before["calls"]["generate"] == [[17, "archipelago"]]
     assert before["calls"]["search"] == [[12], [24, 17]]
-    assert before["calls"]["tabs"] == ["studio", "studio"]
+    assert before["calls"]["tabs"] == ["studio", "studio", "campaign"]
     assert before["calls"]["opened"] == [[
         "/api/worlds/world-7/file/WORLDBOOK.md", "_blank"]]
     assert before["focus"] == 1

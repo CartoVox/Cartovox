@@ -1679,10 +1679,11 @@
               </label>
               <p id="brief-story-privacy" class="side-note" data-keep-note
                  data-i18n="CartoVox reads your story on this computer using fixed rules. It uses no AI and sends nothing.">CartoVox reads your story on this computer using fixed rules. It uses no AI and sends nothing.</p>
-              <!-- The reading (world/brief.py) knows English words only, so a
+              <!-- The reading (world/brief.py) knows English words only, but for the
+                   seasons (world/season_words.py), so a
                    reader of another interface language is told before writing
                    a description it cannot act on. Hidden in English. -->
-              <p id="brief-language-note" class="brief-language-note" data-i18n="The description is read in English: write it in English and CartoVox sets the map from your words.">The description is read in English: write it in English and CartoVox sets the map from your words.</p>
+              <p id="brief-language-note" class="brief-language-note" data-i18n="The description is read in English: write it in English and CartoVox sets the map from your words. Only the seasons are also read in your language: “eternal winter” or “no summer”.">The description is read in English: write it in English and CartoVox sets the map from your words. Only the seasons are also read in your language: “eternal winter” or “no summer”.</p>
               <!-- Genres to start from (world/brief.py GENRE_STARTS): each
                    writes a description in words the reader acts on. -->
               <div id="brief-genres" class="brief-genres" role="group"
@@ -7073,6 +7074,7 @@
                   <input id="climate-adjust-strength" type="range" min="0" max="200" step="5" value="100"
                          aria-describedby="climate-adjust-seasons-note">
                   <p id="climate-adjust-seasons-note" class="side-note" data-keep-note></p>
+                  <p id="climate-adjust-seasons-reading" class="side-note" data-keep-note hidden></p>
                   <!-- A disc world's warm and cold rings (world/disc_worlds.py ring_changes). -->
                   <fieldset id="climate-adjust-disc" class="climate-adjust-disc" hidden>
                     <legend data-i18n="The disc’s rings">The disc’s rings</legend>
@@ -9157,6 +9159,27 @@
               <label class="travel-field"><span data-i18n="Player base map">Player base map</span>
                 <select id="campaign-base-map"></select>
               </label>
+              <!-- A region world's region as this campaign's table (campaign.js
+                   renderRegionTable, world/region_table.py). -->
+              <section id="campaign-region-table" class="campaign-region-table" aria-labelledby="campaign-region-heading" hidden>
+                <h3 id="campaign-region-heading" data-i18n="The region as the table">The region as the table</h3>
+                <p id="campaign-region-size" class="side-note"></p>
+                <div class="campaign-region-grid">
+                  <label class="travel-field"><span data-i18n="Map">Map</span><select id="campaign-region-view"></select></label>
+                  <label class="travel-field"><span data-i18n="Grid">Grid</span><select id="campaign-region-grid">
+                    <option value="hex" data-i18n="Hexes">Hexes</option><option value="square" data-i18n="Squares">Squares</option></select></label>
+                  <label class="travel-field"><span data-i18n="Cell size">Cell size</span><select id="campaign-region-cell"></select></label>
+                  <label class="travel-field"><span data-i18n="Measure in">Measure in</span><select id="campaign-region-unit">
+                    <option value="mi" data-i18n="Miles">Miles</option><option value="km" data-i18n="Kilometres">Kilometres</option></select></label>
+                </div>
+                <div class="campaign-region-station">
+                  <label class="travel-field"><span data-i18n="Regiment, fleet or party">Regiment, fleet or party</span><select id="campaign-region-token"></select></label>
+                  <label class="travel-field"><span data-i18n="Stationed at">Stationed at</span><select id="campaign-region-place" data-picker-threshold="12"></select></label>
+                  <button type="button" id="campaign-region-station" class="btn btn-ghost btn-sm" data-i18n="Station it there">Station it there</button>
+                </div>
+                <button type="button" id="campaign-region-open" class="btn btn-primary btn-block" data-i18n="Open the region on the tabletop">Open the region on the tabletop</button>
+                <p id="campaign-region-status" class="side-note" role="status"></p>
+              </section>
               <details data-focus-panel="maps" class="campaign-disclosure" open>
                 <summary data-i18n="Visible map layers">Visible map layers</summary>
                 <div id="campaign-map-views" class="campaign-check-list"></div>
@@ -9198,27 +9221,6 @@
               </div>
               </div>
             </div>
-            <!-- A region world's region as this campaign's table (campaign.js
-                 renderRegionTable, world/region_table.py). -->
-            <section id="campaign-region-table" class="campaign-region-table" aria-labelledby="campaign-region-heading" hidden>
-              <h3 id="campaign-region-heading" data-i18n="The region as the table">The region as the table</h3>
-              <p id="campaign-region-size" class="side-note"></p>
-              <div class="campaign-region-grid">
-                <label class="travel-field"><span data-i18n="Map">Map</span><select id="campaign-region-view"></select></label>
-                <label class="travel-field"><span data-i18n="Grid">Grid</span><select id="campaign-region-grid">
-                  <option value="hex" data-i18n="Hexes">Hexes</option><option value="square" data-i18n="Squares">Squares</option></select></label>
-                <label class="travel-field"><span data-i18n="Cell size">Cell size</span><select id="campaign-region-cell"></select></label>
-                <label class="travel-field"><span data-i18n="Measure in">Measure in</span><select id="campaign-region-unit">
-                  <option value="mi" data-i18n="Miles">Miles</option><option value="km" data-i18n="Kilometres">Kilometres</option></select></label>
-              </div>
-              <div class="campaign-region-station">
-                <label class="travel-field"><span data-i18n="Regiment, fleet or party">Regiment, fleet or party</span><select id="campaign-region-token"></select></label>
-                <label class="travel-field"><span data-i18n="Stationed at">Stationed at</span><select id="campaign-region-place" data-picker-threshold="12"></select></label>
-                <button type="button" id="campaign-region-station" class="btn btn-ghost btn-sm" data-i18n="Station it there">Station it there</button>
-              </div>
-              <button type="button" id="campaign-region-open" class="btn btn-primary btn-block" data-i18n="Open the region on the tabletop">Open the region on the tabletop</button>
-              <p id="campaign-region-status" class="side-note" role="status"></p>
-            </section>
             <button type="button" id="campaign-open-tabletop" class="btn btn-secondary btn-block" data-open-tabletop="" data-tabletop-current-world data-i18n="Open tabletop" data-i18n-attrs="title" title="Choose a saved scene to start or resume a table.">Open tabletop</button>
             <p id="campaign-status" class="side-note" role="status" data-i18n="Open a generated world to begin.">Open a generated world to begin.</p>
           </aside>
@@ -11252,6 +11254,7 @@
                 <span><strong data-i18n="Begin with Deep Time">Begin with Deep Time</strong></span>
               </button>
             </div>
+            <button type="button" class="btn btn-ghost btn-sm home-start-earth" data-open-tab="explorer" data-create-choice="earth"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n="Start with Earth: all of it, or a place such as Denmark or Iceland">Start with Earth: all of it, or a place such as Denmark or Iceland</span></button>
           </section>
           <header class="page-head">
             <div>

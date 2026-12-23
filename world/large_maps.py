@@ -288,6 +288,8 @@ class Subject:
     #: (``variant``) and its classes, parameters and switches
     #: (world/continent_catalog.py ``Choices``); None for its defaults.
     variant: Optional[str] = None
+    #: The world's name in the cartouche; None for the saved world's own.
+    world_title: Optional[str] = None
     choices: Any = None
     #: The units summits' heights are written in after their names, or None
     #: for names alone (the request's ``peak_heights``).
@@ -339,6 +341,11 @@ class Subject:
         (``origin``) the row and column of that frame the export's first
         cell is, when it shows only part of it."""
         return None
+
+    def shown_names(self, names: List[Dict[str, Any]], layout: "Layout") -> List[Dict[str, Any]]:
+        """The placed names this map letters: all of them, unless some must
+        not be read (a players' plate, world/region_book.py)."""
+        return names
 
     def describe(self) -> Dict[str, Any]:
         return {"kind": self.kind, "name": self.name, "width": self.frame.w,
@@ -2038,7 +2045,8 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         if request.get("season"):
             subtitle += f" · {request['season']}"
         shapes, texts, keep_out = furniture(layout, subject, title, subtitle,
-                                            world=_world_name(subject.world_dir),
+                                            world=(getattr(subject, "world_title", None)
+                                                   or _world_name(subject.world_dir)),
                                             code=request.get("language") or "en",
                                             world_detail=_world_detail(subject, request, view))
         furniture_items = (shapes, texts)
@@ -2147,6 +2155,8 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
                                         features="labels" in layers, places="places" in layers,
                                         satellite=satellite, keep_out=keep_out, origin=origin,
                                         geographic=bool(placed.get("geographic")), typography=typography)
+            shown = getattr(subject, "shown_names", None)
+            names = names if shown is None else shown(names, layout)
             _zoom, ratio = layout.label_zoom(placed["placed"]["zooms"],
                                              layout.labels_long_px(placed["shape"], origin))
             marks, letters = _lettering_items(names, ratio, satellite, subject.map_style,
@@ -2343,15 +2353,23 @@ def download_title(world_dir: str, subject: Subject, request: Mapping[str, Any])
     return f"{named}{face} - {view}{season}{sheet} {request['long_px']} px"
 
 
+#: What an export's veil never covers: the subject has already left out every
+#: name that must not be read (``Subject.shown_names``).
+OVER_VEIL = ("place-marks", "names", "furniture", "furniture-text")
+
+
 def export(world_dir: str, request: Mapping[str, Any], target: str, *,
            progress: Callable[[float, str], None] = lambda *_a: None,
            stop: Callable[[], bool] = lambda: False,
            subject: Optional[Subject] = None,
-           decorate: Optional[Callable[[Scene, Layout], None]] = None) -> Dict[str, Any]:
+           decorate: Optional[Callable[[Scene, Layout], None]] = None,
+           veil: Optional[Callable[[np.ndarray, int, Layout], None]] = None) -> Dict[str, Any]:
     """Draw ``request`` (as :func:`clean_request` writes it) into ``target``:
     band by band, tile by tile. Returns what was drawn and what it took.
     ``subject`` draws a subject made elsewhere (an atlas plate's part of a
-    region); ``decorate`` adds to the scene before it is drawn."""
+    region); ``decorate`` adds to the scene before it is drawn; ``veil``
+    covers part of each finished band of a PNG in place, under the names and
+    the cartouche (a players' plate, world/region_book.py)."""
     from .large_map_draw import draw_band, pdf_content, svg_content
     from .large_map_writers import BandedPNG, TiledPDF, TiledSVG
     started = time.time()
@@ -2374,6 +2392,14 @@ def export(world_dir: str, request: Mapping[str, Any], target: str, *,
                                    closer_sheet.sheet_ratio(subject.frame), subject.map_style)
     if decorate is not None:
         decorate(scene, layout)
+    over = None
+    if veil is not None:
+        if request["format"] != "png":
+            raise ValueError("Only a PNG can be veiled")
+        over = Scene(scene.width, scene.height, symbols=scene.symbols,
+                     layers=[row for row in scene.layers if row[0] in OVER_VEIL])
+        scene = Scene(scene.width, scene.height, symbols=scene.symbols,
+                      layers=[row for row in scene.layers if row[0] not in OVER_VEIL])
     scene_seconds = time.time() - started
     fmt = request["format"]
     title = request.get("title") or subject.name
@@ -2402,6 +2428,9 @@ def export(world_dir: str, request: Mapping[str, Any], target: str, *,
                         writer.image(x0, y0, painter.paint(tile, x0, y0))
                 if band is not None:
                     draw_band(scene, band, y0)
+                    if over is not None:
+                        veil(band, y0, layout)
+                        draw_band(over, band, y0)
                     writer.write(painter.paint(band, 0, y0))
                 progress(0.1 + 0.85 * (index + 1) / len(bands),
                          Text("Drawing band {number} of {total}…", number=index + 1, total=len(bands)))

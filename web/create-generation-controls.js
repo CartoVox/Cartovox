@@ -1462,7 +1462,7 @@
               : open());
           }
           elements.generationModal?.classList?.add('hidden');
-          switchTab(destination === 'atlas' ? 'atlas' : 'studio');
+          switchTab(['atlas', 'campaign'].includes(destination) ? destination : 'studio');
           node('btn-dock-dismiss')?.click?.(); // seen: no second Open
         });
         listen(elements.btnExportMarkdown, 'click', () => {

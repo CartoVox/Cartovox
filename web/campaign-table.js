@@ -87,7 +87,7 @@
        or the whole world. Every mark and pointer of the table goes through it. */
     const regionPlate = () => globalThis.AtlasCampaignRegion?.plate?.(state) || null;
     const project = (lon, lat) =>
-      (regionPlate()?.project || campaign.projectPresentation || annotations.projectWorld)(lon, lat);
+      (campaign.projectPresentation || regionPlate()?.project || annotations.projectWorld)(lon, lat);
     const marks = {
       pathMarkup: (coordinates, style) => annotations.pathMarkup(coordinates, style, project),
       pointMarkup: (lon, lat, style) => annotations.pointMarkup(lon, lat, style, project),
@@ -434,6 +434,7 @@
         ? `${frame.x} ${frame.y} ${frame.width} ${frame.height}` : '0 0 1000 500');
       layer.innerHTML = current && fog ? fog.svg(current.fog, regionPlate()?.projectAll || annotations.projectWorld, {
         radiusKm: fog.measureFor(state.activeWorldData?.summary, state.loreMapData?.planet),
+        sheet: regionPlate()?.box || null,
         className: playerMode() ? 'campaign-fog' : 'campaign-fog is-author'}) : '';
     }
 
