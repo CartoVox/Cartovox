@@ -120,11 +120,14 @@ body:not(.continent-map-open) #app .continent-shell-part { display: none; }
 body.continent-map-open #app :is(#map-resolution-badge, #map-projection-control, #map-polyhedral-turn-control,
   #map-meridian-control, label[for="map-planet-palette-select"], .map-keep-view-control,
   #map-detail-control, #map-detail-status-line, .map-sharpen-control, #map-political-layers,
-  #btn-map-lettering, #btn-map-timeline, #btn-map-hd, #btn-tool-time-strip, #btn-tool-detail-preview, #export-dropdown-menu:not(.continent-world-exports),
+  #btn-map-lettering, #btn-map-hd, #btn-tool-detail-preview, #export-dropdown-menu:not(.continent-world-exports),
   .map-symbols-control, .map-symbols-drawing-control, .map-minimap, .map-split-img,
-  .map-split-divider, .map-split-labels, .map-timeline, .map-timeline-frame, .map-timeline-overlay,
+  .map-split-divider, .map-split-labels, .map-timeline-frame, .map-timeline-overlay,
   #active-map-related, #map-compare-row, #btn-open-current-map, #map-download-menu, #btn-favourite-map) { display: none; }
 #app .continent-nations-editing .continent-canvas { cursor: crosshair; }
+/* The time strip plays over a disc's own map (map-extras.js); a continent's
+   leaves it to the World map. */
+body.continent-map-open:not(.disc-world-open) #app :is(#btn-map-timeline, #btn-tool-time-strip, .map-timeline) { display: none; }
 /* A disc has no globe for the locator to place it on. */
 body.disc-world-open #app #btn-map-minimap { display: none; }
 /* The scope, after Find places at the end of the top rail. */
