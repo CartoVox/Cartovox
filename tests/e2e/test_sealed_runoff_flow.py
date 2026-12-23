@@ -131,7 +131,8 @@ def test_existing_built_region_reopens_unchanged_and_explicit_update_accounts_ra
     text = notes.inner_text()
     assert 'Built ground drains its rain and melt' in text or 'more changes (see Settings' in text, text
     page.screenshot(path=str(evidence / 'legacy-rebuild-disclosure.png'), full_page=True)
-    page.locator('#text-input-modal .modal-foot').get_by_role('button', name='Update', exact=True).click()
+    page.locator('#text-input-modal .modal-foot').get_by_role(
+        'button', name='Keep a copy and rebuild', exact=True).click()
     # Await the completion outcome, including a build that finishes before polling.
     page.wait_for_function("""() => typeof state !== 'undefined' && !state.isGenerating
         && document.getElementById('generation-step-text')?.textContent.startsWith('Updated to ')
