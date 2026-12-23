@@ -1569,7 +1569,7 @@ def generate_world_slope_detail(
     of the world in staging and swapped in, so names, places, author data and
     publish steps are exactly those of any flat rebuild."""
     require_supported_world(world_dir)
-    from . import flat_atlas, flat_climate, flat_hydrology, flat_world
+    from . import flat_atlas, flat_climate, flat_hydrology, flat_world, held_lakes
     from .manifest import atomic_write_json
     from .flat_relief_tiles import routed_reaches
     from .planar_grid import sheet_of
@@ -1634,7 +1634,8 @@ def generate_world_slope_detail(
 
             _check_stop()
 
-            hollows = flat_hydrology.settle_hollows(grid, tec.elevation, tec.land)
+            hollows = flat_hydrology.settle_hollows(
+                grid, tec.elevation, tec.land, held=held_lakes.for_build(_cfg, grid))
             z_macro = hollows.filled_ground.astype(np.float32)
             z_macro = _cap_one_cell_upland_pits(z_macro, tec.land, hollows.kept, sea_level,
                                                 wrap_x=wrap_x, wrap_y=wrap_y, passes=3)

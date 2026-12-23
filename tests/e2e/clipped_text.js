@@ -119,10 +119,19 @@
       const width = canvas.measureText(text).width;
       const arrow = el.tagName === 'SELECT' && cs.appearance !== 'none' ? 18 : 0;
       const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - arrow;
-      if (width > room + 1) problems.push(`shows ${Math.round(room)}px of ${Math.round(width)}px`);
+      // A wrapping select shows a long chosen option on more than one line,
+      // so its words are whole when nothing spills out of the box.
+      const wraps = el.tagName === 'SELECT' && !/^(nowrap|pre)$/.test(cs.whiteSpace);
+      if (wraps) {
+        if (el.scrollWidth > el.clientWidth + 1)
+          problems.push(`shows ${Math.round(el.clientWidth)}px of ${Math.round(el.scrollWidth)}px`);
+        else if ((/hidden|clip|auto|scroll/.test(cs.overflowY) || /hidden|clip/.test(cs.overflow))
+            && el.scrollHeight > el.clientHeight + 1)
+          problems.push(`lines hidden by ${path(el)}`);
+      } else if (width > room + 1) problems.push(`shows ${Math.round(room)}px of ${Math.round(width)}px`);
       // A select wider than the bar it sits in is cut at the bar's edge,
       // however whole its own words are.
-      else {
+      if (!problems.length) {
         const cutter = clippers(el.parentElement || el).find(c => !c.scrolls && c.checkX
           && (box.right > c.right + 1 || box.left < c.left - 1));
         if (cutter) problems.push(`cut by ${path(cutter.node)}`);

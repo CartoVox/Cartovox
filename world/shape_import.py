@@ -9,6 +9,7 @@ import math
 import numpy as np
 from PIL import Image, PngImagePlugin
 
+from . import held_lakes
 from .ui_text import Text
 
 SHAPES = ("flat", "disc", "disc-two", "ringworld", "torus")
@@ -262,7 +263,9 @@ def place_rasters(preparation: dict, placement: Placement) -> None:
         with np.load(source, allow_pickle=False) as archive:
             np.savez_compressed(output,
                 elevation=_sample(archive["elevation"], samples, -1000),
-                authored_land=_sample(archive["authored_land"], samples, 0))
+                authored_land=_sample(archive["authored_land"], samples, 0),
+                **({held_lakes.ARRAY: _sample(archive[held_lakes.ARRAY], samples, np.nan)}
+                   if held_lakes.ARRAY in archive.files else {}))
     else:
         with Image.open(source) as image:
             categorical = preparation["terrain_image_mode"] == "land-water"

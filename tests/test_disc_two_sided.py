@@ -389,6 +389,90 @@ def test_a_journey_over_the_edge_sails_round_the_land_to_the_rim_and_over_it():
             _clean_stages(bad, len(route))
 
 
+def _travel_face(disc, land, back=False, n=81):
+    """A face whose working ground a land journey can walk: dry land as
+    ``land`` says, sea elsewhere, and the fields :func:`search` reads."""
+    held = _face(disc, land, back=back, n=n)
+    g = held["g"]
+    g.dry = ~g.sea
+    g.inside = np.ones((n, n), dtype=bool)
+    g.river_width_m = np.zeros((n, n))
+    g.fields = {"temp_annual": np.full((n, n), 15.0)}
+    held.update(roads=np.zeros((n, n), dtype=np.uint8),
+                terrain=np.ones((n, n)),
+                river=np.zeros((n, n), dtype=bool),
+                crossing=np.zeros((n, n), dtype=np.uint8),
+                sky=(23.4, 24.0), always_day=False)
+    return held
+
+
+def _town(side, pid, name, lat, lon, port=False):
+    cell = side["g"].cell_of(lat, lon)
+    return {"id": pid, "name": name, "class": "town", "lat": lat, "lon": lon,
+            "at": [0.5, 0.5], "port": port, "work_cell": cell}
+
+
+def _plane_ll(disc, x, y, back=False):
+    """Latitude and longitude of a point on a face's plane, km from the hub."""
+    share = math.hypot(x, y) / disc["rim_km"]
+    side = -1.0 if back else 1.0
+    return side * (90.0 - share * disc["rim_deg"]), math.degrees(math.atan2(y, x))
+
+
+def test_a_journey_over_the_edge_takes_the_nearest_harbour_reached_over_the_ground(monkeypatch):
+    from world import region_travel as rt
+    from world.disc_worlds import plane_km
+    from world.region_travel import BACK_PREFIX, RegionRouteUnavailable, solve_across
+    disc = {**dw.clean_disc({"size": "2000km", "faces": "two"}),
+            "region": "back", "back_region": "back", "front": "front"}
+    rim = disc["rim_km"]
+
+    def front_land(x, y):
+        mainland = (x < -200.0) & (np.hypot(x, y) < 0.85 * rim)
+        island = np.hypot(x + 80.0, y) < 90.0
+        return mainland | island
+
+    def back_land(x, y):
+        return np.hypot(x, y) < 0.70 * rim
+
+    front = _travel_face(disc, front_land, n=201)
+    back = _travel_face(disc, back_land, back=True, n=201)
+    start = _town(front, "inland", "Inland", *_plane_ll(disc, -700.0, 0.0))
+    island = _town(front, "isle", "Islehaven", *_plane_ll(disc, -160.0, 0.0), port=True)
+    coast = _town(front, "coast", "Coastport", *_plane_ll(disc, -220.0, 520.0), port=True)
+    far = _town(back, "far", "Farport", *_plane_ll(disc, 0.0, 690.0, back=True), port=True)
+    front["record"]["places"] = [start, island, coast]
+    back["record"]["places"] = [far]
+    front["places"] = {p["id"]: p for p in front["record"]["places"]}
+    back["places"] = {p["id"]: p for p in back["record"]["places"]}
+    start_xy = plane_km(disc, start["lat"], start["lon"])
+    island_km = math.hypot(*(np.subtract(plane_km(disc, island["lat"], island["lon"]), start_xy)))
+    coast_km = math.hypot(*(np.subtract(plane_km(disc, coast["lat"], coast["lon"]), start_xy)))
+    assert island_km < coast_km
+    assert rt._harbour(front, start, disc) is island
+    assert rt._quay(back, far, disc)
+
+    held = {"front": front, "back": back}
+
+    monkeypatch.setattr(rt, "_back_face", lambda _world_dir: disc)
+    monkeypatch.setattr(rt, "home_region", lambda _world_dir: ("front", "standard"))
+    monkeypatch.setattr(rt, "ground", lambda _world_dir, rid, _level: held[rid])
+    way = solve_across("/nonexistent/disc", start["id"], BACK_PREFIX + far["id"])
+    land = next(leg for leg in way["legs"] if leg.get("face") == "front")
+    assert land["to"] == "Coastport"
+    sea = next(leg for leg in way["legs"] if leg.get("face") == "edge")
+    assert sea["from"] == "Coastport" and sea["to"] == "Farport"
+
+    shut = _travel_face(disc, front_land, n=201)
+    alone = _town(shut, "alone", "Alone", *_plane_ll(disc, -700.0, 0.0))
+    shut_island = _town(shut, "isle", "Islehaven", *_plane_ll(disc, -160.0, 0.0), port=True)
+    shut["record"]["places"] = [alone, shut_island]
+    shut["places"] = {p["id"]: p for p in shut["record"]["places"]}
+    held["front"] = shut
+    with pytest.raises(RegionRouteUnavailable, match="No way over the ground"):
+        solve_across("/nonexistent/disc", alone["id"], BACK_PREFIX + far["id"])
+
+
 # ---------------------------------------------------------------------------
 # A realm is one face's
 # ---------------------------------------------------------------------------

@@ -2173,6 +2173,9 @@ def _simulate_water(ctx, point):
     built_deltas = []
     estuary_mouths = []
 
+    from . import held_lakes
+    carried_lakes = held_lakes.for_build(cfg, grid) if terrain_import is not None else None
+
     def make_hydrology(height, climate, *, final=False, sources=None):
         water = Hydrology(
             grid, cfg, height, land, climate.precip_annual, climate.temp_annual,
@@ -2204,6 +2207,15 @@ def _simulate_water(ctx, point):
             water.channel_exclusion_mask = ~lines
             water.authored_land_mask = land & ~lake
             water.authored_lake_fills = [*observed_levels, *getattr(water, "authored_lake_fills", ())]
+        if carried_lakes is not None and observations is None:
+            # The lakes the imported heightmap carries are its own water
+            # (world/held_lakes.py): they may stand on its confirmed land,
+            # each at its level, whatever this climate would leave of them.
+            if getattr(water, "authored_land_mask", None) is not None:
+                water.authored_land_mask = (np.asarray(water.authored_land_mask, dtype=bool)
+                                            & ~np.isfinite(carried_lakes))
+            water.authored_lake_fills = [*held_lakes.fills(grid, carried_lakes, height, land),
+                                         *getattr(water, "authored_lake_fills", ())]
         if author_ground is not None and author_ground.lakes.any():
             # A drawn lake is the author's water: it may stand on confirmed
             # land, and a river line crossing it ends at its shore and starts

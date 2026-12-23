@@ -15,6 +15,7 @@ the box, so it sees:
   fixed-height pill, a drawer narrower than its label),
 * text pushed past the edge of the window,
 * a select whose chosen option is wider than the select can show,
+  unless the select wraps that option onto more lines and nothing spills,
 * and, separately, a label that ends in an ellipsis.
 
 Text that is wholly outside a clipping box is not *cut*, it is scrolled away

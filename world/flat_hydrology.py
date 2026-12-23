@@ -317,11 +317,13 @@ def area_weight(grid):
     return (np.asarray(grid.cell_area_km2, dtype=float) / grid.cell_km ** 2).reshape(-1)
 
 
-def settle_hollows(grid, elevation, land, *, preserve_ground=False) -> Hollows:
+def settle_hollows(grid, elevation, land, *, preserve_ground=False, held=None) -> Hollows:
     """Fill the overfilled hollows to their brims and keep the underfilled
     ones, which may hold lakes (step 1 of the module's docstring).
     Sculpted ground has already settled. Route water through its new
-    hollows without burying the edit under a second round of sediment."""
+    hollows without burying the edit under a second round of sediment.
+    ``held`` are the levels of lakes the imported map carries
+    (world/held_lakes.py): a hollow with one of them stays a hollow."""
     land = np.asarray(land, dtype=bool)
     z = np.asarray(elevation, dtype=float)
     downstream, filled = flood(grid, z, land)
@@ -340,18 +342,22 @@ def settle_hollows(grid, elevation, land, *, preserve_ground=False) -> Hollows:
     hollow_cells = filled_cells = 0
     kept_count = filled_count = 0
     shallowest = 1e-6
+    wet = (np.zeros(z.shape, dtype=bool) if held is None
+           else np.isfinite(held) & land & (depth > 1e-6))
+    flat_wet = wet.reshape(-1)
     if preserve_ground:
         shallowest = LEVEL_GROUND_M
-        level = (flat_depth > 1e-6) & (flat_depth <= LEVEL_GROUND_M)
+        level = (flat_depth > 1e-6) & (flat_depth <= LEVEL_GROUND_M) & ~flat_wet
         ground[level] = flat_filled[level]
-    for cells in hollow_parts(grid, depth > shallowest):
+    for cells in hollow_parts(grid, (depth > shallowest) | wet):
         deepest = float(flat_depth[cells].max())
         hollow_cells += cells.size
         shape = float(flat_depth[cells].mean()) / max(deepest, 1e-9)
         count = cells.size if weight is None else float(weight[cells].sum())
         room = SUBSIDENCE_MM_YR * count * cell_km2 * shape
         sediment = DENUDATION_MM_YR * float(flat_catchment[cells].max())
-        if preserve_ground or (deepest >= LAKE_DEPTH_M and room > sediment):
+        if (preserve_ground or flat_wet[cells].any()
+                or (deepest >= LAKE_DEPTH_M and room > sediment)):
             kept[cells] = True
             kept_count += 1
         else:
@@ -412,11 +418,18 @@ def _baseflow(recharge):
     return out
 
 
-def _lakes(grid, kept, ground, brim, inflow_m3s, loss_m3s):
+#: A held lake's level may lie this far under its cell's ground and still wet
+#: it: a shallow lake's own cell, rounded by the heightmap's grey steps.
+HELD_LEVEL_M = 1.0
+
+
+def _lakes(grid, kept, ground, brim, inflow_m3s, loss_m3s, held=None):
     """Lakes in the surviving hollows: brim-full and open where the inflow
     outweighs the whole hollow's loss to the air, else filled from the lowest
     ground up until the loss balances the inflow (closed); none under half a
-    cell. Returns the lake, its class and its depth."""
+    cell. A hollow with lakes the imported map carries (``held``, their
+    levels) holds those, as wide as they were drawn, whatever this world's
+    sky would leave of them. Returns the lake, its class and its depth."""
     shape = ground.shape
     z = ground.reshape(-1)
     inflow = inflow_m3s.reshape(-1)
@@ -425,7 +438,8 @@ def _lakes(grid, kept, ground, brim, inflow_m3s, loss_m3s):
     regime = np.zeros(z.size, dtype=np.int8)
     depth = np.zeros(z.size, dtype=np.float32)
     brim = brim.reshape(-1)
-    open_count = closed_count = 0
+    open_count = closed_count = held_count = 0
+    levels = None if held is None else np.asarray(held, dtype=float).reshape(-1)
     for cells in hollow_parts(grid, kept):
         cells = cells[(brim[cells] - z[cells]) > 1e-6]
         if not cells.size:
@@ -438,6 +452,16 @@ def _lakes(grid, kept, ground, brim, inflow_m3s, loss_m3s):
             depth[cells] = brim[cells] - z[cells]
             open_count += 1
             continue
+        if levels is not None:
+            # NaN, no lake, is above nothing; ground raised over the level is dry.
+            known = cells[levels[cells] > z[cells] - HELD_LEVEL_M]
+            if known.size:
+                lake[known] = True
+                regime[known] = CLOSED_SALINE
+                depth[known] = np.maximum(np.minimum(levels[known], brim[known]) - z[known], 0.0)
+                held_count += 1
+                closed_count += 1
+                continue
         order = cells[np.argsort(z[cells], kind="stable")]
         spent = np.cumsum(loss[order])
         covered = int(np.searchsorted(spent, gathered, side="right"))
@@ -452,12 +476,14 @@ def _lakes(grid, kept, ground, brim, inflow_m3s, loss_m3s):
         depth[held] = np.maximum(level - z[held], 0.0)
         closed_count += 1
     return (lake.reshape(shape), regime.reshape(shape), depth.reshape(shape),
-            {"open": open_count, "closed": closed_count})
+            {"open": open_count, "closed": closed_count,
+             **({"held": held_count} if levels is not None else {})})
 
 
 def water(grid, cfg, ground, land, kept, monthly_c, rain_monthly_mm, pet_monthly_mm,
-          month_seconds, *, fill_depth=None) -> FlatWater:
-    """The flat world's rivers and lakes from its months (steps 2 and 3)."""
+          month_seconds, *, fill_depth=None, held=None) -> FlatWater:
+    """The flat world's rivers and lakes from its months (steps 2 and 3).
+    ``held``: the levels of lakes the imported map carries."""
     from .channel_wander import swing_channels_planar, valley_width_field, wander_flats
     from .hydrology import CHANNEL_MORPHOLOGY_IDS
     from .river_course import classify_reach_morphology
@@ -525,7 +551,8 @@ def water(grid, cfg, ground, land, kept, monthly_c, rain_monthly_mm, pet_monthly
     if weight is not None:
         open_loss = open_loss * weight.reshape(shape)
     lake, lake_regime, lake_depth, lake_counts = _lakes(
-        grid, np.asarray(kept, dtype=bool) & land, ground, brim, inflow, open_loss)
+        grid, np.asarray(kept, dtype=bool) & land, ground, brim, inflow, open_loss,
+        held=held)
     # A lake's surface takes the rain on it and loses its evaporation: the
     # months' flow, with what a lake loses taken from what it passes on.
     local = np.where(lake[None], rain_monthly_mm - pet_monthly_mm, runoff)

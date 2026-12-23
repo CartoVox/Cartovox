@@ -106,7 +106,7 @@
 
   /* Opens the dialog for a map: {document, worldId, scope ('world',
      'continent' or 'region'), number, region, level, name, disc (a disc
-     world's own map)}. */
+     world's own map), twoFaces (its pack holds both)}. */
   function open(options = {}) {
     const doc = options.document || globalThis.document;
     if (!doc || !options.worldId) return null;
@@ -121,6 +121,9 @@
       continent: t('This continent’s ground, for Unity, Unreal Engine or Godot.'),
       region: t('This region’s ground, for Unity, Unreal Engine or Godot.'),
     }[target.scope] || '';
+    if (target.twoFaces) {
+      node('what').textContent += ` ${t('The pack holds both faces, each in its own folder: front and back.')}`;
+    }
     node('status').textContent = '';
     fillSizes();
     if (!host.open) host.showModal?.();
