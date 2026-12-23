@@ -200,8 +200,8 @@ def _value_at(year: YearData, field: str, phase: float, row: int, col: int
 
 
 def _area_weights(year: YearData) -> np.ndarray:
-    weights = np.cos(np.deg2rad(year.latitude_deg))[:, None]
-    return np.repeat(weights, year.shape[1], axis=1)
+    across, _down = year.cells_km()
+    return np.repeat((across / across.max())[:, None], year.shape[1], axis=1)
 
 
 def frontal_potential(year: YearData, phase: float, sea_offset: float = 0.0

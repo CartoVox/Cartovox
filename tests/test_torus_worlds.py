@@ -132,3 +132,32 @@ def test_the_inspector_reads_the_row_gravity(worlds):
     facts = torus_world.properties(cfg)
     assert outer == pytest.approx(facts["gravity"]["outer"], rel=0.01)
     assert pole == pytest.approx(facts["gravity"]["poles"], rel=0.02)
+
+
+@pytest.mark.parametrize("preset", list(torus_world.PRESETS))
+def test_the_weather_year_counts_the_doughnuts_own_ground(worlds, preset):
+    """A row of a doughnut is as wide as its ring there, not as a globe's
+    latitude: read as latitudes its cells shrank to nothing where it spins
+    hardest, and a year of weather there could not be drawn at all."""
+    from world.weather_events import weather_events
+    from world.weather_extremes import _cell_area
+    from world.weather_year import load_year
+    year = load_year(worlds[preset])
+    major, minor = year.sheet.torus
+    area = _cell_area(year)
+    assert area.min() > 0.0
+    assert area.sum() == pytest.approx(year.sheet.cell_km2(1, 1), rel=0.01)
+    assert area[year.shape[0] // 2, 0] > area[0, 0]      # wider outside than round the hole
+    events = weather_events(worlds[preset])
+    # A doughnut has no pole for a winter vortex to stand over.
+    assert not [row for row in events["extremes"]["events"] if row["kind"] == "vortex_weakening"]
+
+
+def test_a_flat_worlds_windward_slopes_are_read_on_its_own_cells():
+    """The rows of a sheet do not narrow towards a pole."""
+    from world.planar_grid import Sheet
+    from world.year_diagnostics import gradient
+    height = np.tile(np.arange(40.0) * 100.0, (20, 1))
+    east, _north = gradient(height, 1000.0, Sheet(4000.0, 2000.0))
+    assert np.allclose(east[:, 1:-1], east[10, 10])
+    assert east[10, 10] == pytest.approx(100.0 / 100_000.0)

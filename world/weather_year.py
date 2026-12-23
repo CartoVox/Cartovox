@@ -362,6 +362,22 @@ class YearData:
     def shape(self) -> Tuple[int, int]:
         return self.land.shape
 
+    def cells_km(self) -> Tuple[np.ndarray, float]:
+        """Each row's cell across (east to west), and every cell's height, km.
+
+        On a globe a row narrows with its latitude. On a flat world
+        ``latitude_deg`` is where a globe spins as hard as the row does, no
+        place on a sphere, so the sheet gives its own cells: all one size on
+        a plane or a ring, wider round a doughnut's outside than its hole."""
+        rows, columns = self.shape
+        if self.sheet is not None:
+            from .planar_grid import sheet_grid
+            grid = sheet_grid(self.sheet, rows, columns)
+            return grid.dlon_km[:, 0], float(self.sheet.height_km / rows if grid.torus is None else grid.dy_km)
+        width = 2.0 * np.pi * float(self.radius_km) / columns
+        return (width * np.maximum(np.cos(np.deg2rad(self.latitude_deg)), 0.0),
+                np.pi * float(self.radius_km) / rows)
+
     @property
     def itcz_land_pull(self) -> Optional[np.ndarray]:
         if callable(self.land_pull_source):
