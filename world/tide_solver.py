@@ -75,6 +75,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from . import windows_safe
+from .blas_threads import BlasThreads
 
 SOLVER_VERSION = 1
 CACHE_DIR = ".tides-cache"
@@ -625,61 +626,6 @@ class TideSolution:
         return self.responses[c.response] * c.amplitude * c.ratio
 
 
-#: BLAS threads a solve uses. Its row blocks are a few hundred wide: more
-#: threads than this only wait on each other, and on a busy machine
-#: OpenBLAS's full count made one solve thirty times slower (measured,
-#: docs/design/tp3-tides.md).
-BLAS_THREADS = 4
-
-
-class _BlasThreads:
-    """Hold numpy's bundled OpenBLAS to ``BLAS_THREADS`` for a block, where
-    it can be reached; elsewhere (Accelerate on a Mac) nothing changes."""
-
-    _lib = None
-    _looked = False
-
-    @classmethod
-    def _library(cls):
-        if not cls._looked:
-            cls._looked = True
-            import ctypes
-            import glob
-            base = os.path.dirname(np.__file__)
-            for path in (glob.glob(os.path.join(base, os.pardir, "numpy.libs", "*openblas*"))
-                         + glob.glob(os.path.join(base, ".dylibs", "*openblas*"))):
-                try:
-                    lib = ctypes.CDLL(path)
-                except OSError:
-                    continue
-                for prefix in ("scipy_openblas", "openblas"):
-                    for suffix in ("64_", ""):
-                        setter = getattr(lib, f"{prefix}_set_num_threads{suffix}", None)
-                        getter = getattr(lib, f"{prefix}_get_num_threads{suffix}", None)
-                        if setter is not None and getter is not None:
-                            getter.restype = ctypes.c_int
-                            cls._lib = (setter, getter)
-                            return cls._lib
-        return cls._lib
-
-    def __enter__(self):
-        self.before = None
-        lib = self._library()
-        if lib is not None:
-            import ctypes
-            self.before = int(lib[1]())
-            if self.before > BLAS_THREADS:
-                lib[0](ctypes.c_int(BLAS_THREADS))
-        return self
-
-    def __exit__(self, *exc):
-        lib = self._library()
-        if lib is not None and self.before and self.before > BLAS_THREADS:
-            import ctypes
-            lib[0](ctypes.c_int(self.before))
-        return False
-
-
 def solve_world(grid, cfg, elevation, land, world_dir: Optional[str] = None,
                 **basin_options) -> TideSolution:
     """Solve the tide of a world: its dominant semidiurnal and diurnal
@@ -706,7 +652,9 @@ def solve_world(grid, cfg, elevation, land, world_dir: Optional[str] = None,
                 continue
             tick = time.perf_counter()
             pattern = forcing_pattern(basin, species, spin)
-            with _BlasThreads():
+            # Its row blocks are a few hundred wide, and OpenBLAS's full count
+            # made one solve thirty times slower (docs/design/tp3-tides.md).
+            with BlasThreads():
                 responses[c.name] = solve_frequency(basin, pattern, c.omega, faces)
             timings[c.name] = round(time.perf_counter() - tick, 2)
             c.solved, c.response = True, c.name

@@ -703,7 +703,7 @@ GENERATOR_CHANGES = (
     (254, "CartoVox 1.3.1",
      "Imported height files without depths get a sea floor, and imported towns that share a cell are all founded."),
     (255, "CartoVox 1.3.1",
-     "An imported map keeps every river and lake drawn on its guide; worlds made without one are unchanged."),
+     "Imported maps keep every river and lake you drew, and their mountains stay whole."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its

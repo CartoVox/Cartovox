@@ -72,23 +72,31 @@ def test_fgu_module_xml_occluders_lights_and_story_pins():
 
         layer = img.find("layers/layer")
         assert layer.findtext("bitmap") == "images/Ironkeep_Gatehouse.png"
-        occs = layer.findall("occluders/occluder")
-        # 4 wall/door segments + 1 terrain polygon
-        assert len(occs) == 5
-        assert any(o.findtext("wall") == "true" for o in occs)
-        assert any(o.findtext("door") == "true" and o.findtext("closed") == "true" for o in occs)
-        assert any(o.findtext("door") == "true" and o.findtext("closed") == "false" for o in occs)
-        assert any(o.findtext("secret") == "true" for o in occs)
-        terrain_occ = next(o for o in occs if o.findtext("terrain") == "true")
-        assert terrain_occ.findtext("closedpolygon") == "true"
+        # The published line-of-sight format says what an occluder is with
+        # empty tags; <door>true</door> and <wall>true</wall> are not in it,
+        # so every door was a wall that never opened.
+        def kinds(tag):
+            return [sorted(child.tag for child in occ if child.tag not in ("id", "points"))
+                    for occ in layer.findall("occluders/occluder")].count(sorted(tag))
+        assert kinds(()) == 2                         # the wall, and the secret door hidden in one
+        assert kinds(("toggleable", "closed")) == 1
+        assert kinds(("toggleable",)) == 1            # the open door
+        assert kinds(("terrain",)) == 1
+        boulder = next(o for o in layer.findall("occluders/occluder") if o.find("terrain") is not None)
+        points = [float(value) for value in boulder.findtext("points").split(",")]
+        assert points[:2] == points[-2:] == [-70.0, 80.0] and len(points) == 10
+        assert "-0.0" not in ET.tostring(db, encoding="unicode")
 
-        # Verify FGU center-origin Y-up coordinate transform on light (200, 180) in 500x400 -> (-50, +20)
+        # Centre-origin, Y-up: (200, 180) in 500x400 is (-50, +20). A range is in squares.
         lt = layer.find("lights/light")
         assert lt is not None
         assert lt.findtext("position") == "-50.0,20.0"
-        assert lt.findtext("color") == "FFFFAA44"
-        assert lt.findtext("bright") == "20.0"
-        assert lt.findtext("dim") == "40.0"
+        assert lt.findtext("color") == "#ffffaa44"
+        assert lt.findtext("range") == "4.0,0.75,8.0,0.5"
+        assert lt.find("on") is not None
+
+        # The game master sees where the secret door is.
+        assert [row.findtext("name") for row in db.find("encounter")] == ["Watchtower Entry", "Secret door"]
 
         # Story pin shortcut links to encounter record
         sc = img.find("shortcuts/shortcut")
@@ -230,3 +238,92 @@ def test_a_built_worlds_relief_and_name_are_what_the_vtt_packs_carry(tmp_path):
     assert resp.download_name == "Vellmora_owlbear.zip"
     with zipfile.ZipFile(io.BytesIO(resp.body)) as zf:
         assert json.loads(zf.read("scene.json"))["name"] == "Vellmora"
+
+
+def _built_world(tmp_path, name="Terra Ñova"):
+    world_dir = tmp_path / "built"
+    (world_dir / "projection_sources").mkdir(parents=True)
+    (world_dir / "world.json").write_text(json.dumps({"name": name}), encoding="utf-8")
+    (world_dir / "world_config.json").write_text(json.dumps({"seed": 1, "radius_km": 5000.0}), encoding="utf-8")
+    (world_dir / "projection_sources" / "01_relief.png").write_bytes(_sample_png(1400, 700))
+    return world_dir
+
+
+def test_the_authors_own_pins_are_on_the_world_map_a_tabletop_opens(tmp_path):
+    """The pack read a pin's x and y; a World map pin is saved by latitude and
+    longitude, so not one of the author's pins was ever exported."""
+    world_dir = _built_world(tmp_path)
+    (world_dir / "world_hotspots.json").write_text(json.dumps({"version": 1, "revision": 1, "pins": [
+        {"id": "a", "label": "Wreck of the Ñandú", "lat": 45, "lon": -90, "note": "Half buried.",
+         "target": {"kind": "article", "title": "Wrecks", "path": "codex/wrecks.md"}},
+        {"id": "b", "label": "On a regional map only", "lat": 0, "lon": 0, "map": "r1", "target": {}},
+    ]}), encoding="utf-8")
+    packs = {}
+    for handler in (get_fgu_module, get_owlbear_pack, get_roll20_pack):
+        answer = handler("built", str(world_dir), {}, {})
+        assert answer.status == 200
+        # Saved under the author's own letters, with plain ones inside.
+        assert answer.download_name.startswith("Terra Ñova_")
+        packs[handler] = zipfile.ZipFile(io.BytesIO(answer.body))
+        assert any(name.startswith("images/Terra_Nova.") for name in packs[handler].namelist())
+    db = ET.fromstring(packs[get_fgu_module].read("db.xml"))
+    assert [row.findtext("name") for row in db.find("encounter")] == ["Wreck of the Ñandú"]
+    # (350, 175) on 1400 by 700, from the middle and up.
+    pin = db.find("image/id-00001/image/shortcuts/shortcut")
+    assert (float(pin.findtext("x")), float(pin.findtext("y"))) == (-350, 175)
+    # A map with no walls and no lights is not a black one.
+    assert db.findtext("image/id-00001/image/los") == db.findtext("image/id-00001/image/lighting") == "off"
+    scene = json.loads(packs[get_owlbear_pack].read("scene.json"))
+    note = next(item for item in scene["items"] if item["layer"] == "NOTE")
+    assert note["position"] == {"x": 350.0, "y": 175.0} and note["visible"] is False
+    # 2 pi 5000 km over 1,400 pixels, 70 to a square.
+    assert scene["grid"]["scale"] == "1570km"
+    js = packs[get_roll20_pack].read("roll20-dynamic-lighting.js").decode()
+    assert '"scaleNumber": 1570.0' in js and '"scaleUnits": "km"' in js and '"lighting": false' in js
+    rows = packs[get_roll20_pack].read("places.csv").decode("utf-8-sig").splitlines()
+    assert rows[1] == "Wreck of the Ñandú,Story pin,Half buried.,45,-90,350.0,175.0"
+
+
+def test_a_crowded_map_letters_the_first_name_and_lists_them_all():
+    pins = [{"label": f"Place {n}", "x": 100 + n % 3, "y": 100 + 40 * (n // 3)} for n in range(30)]
+    kept = vtt_exporters._apart(pins, 18.0)
+    assert [pin["label"] for pin in kept] == [f"Place {n}" for n in range(0, 30, 3)]
+
+
+def test_the_roll20_script_writes_walls_and_doors_where_roll20_reads_them(tmp_path):
+    """Run the script against a stand-in table. Roll20 measures a pathv2's
+    points from its own box's corner and a door's y up the page."""
+    walls, terrain, lights, _pins = _sample_scene_elements()
+    raw = vtt_exporters.roll20_pack(_sample_png(700, 420), grid_px=70, walls=walls, lights=lights,
+                                    grid_distance=1.0, grid_units="m")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        script = archive.read("roll20-dynamic-lighting.js").decode()
+    harness = tmp_path / "table.js"
+    harness.write_text("""
+      const made = []; let run; const page = {};
+      const on = (_event, handler) => { run = handler; };
+      const Campaign = () => ({ get: key => key === 'release' ? process.argv[2] : 'page1' });
+      const getObj = () => ({ set: values => Object.assign(page, values) });
+      const playerIsGM = () => true, sendChat = () => {};
+      const createObj = (type, values) => { made.push({ type, ...values }); return {}; };
+    """ + script + """
+      run({ type: 'api', content: '!cartovox-import', playerid: 'x', who: 'GM' });
+      console.log(JSON.stringify({ made, page }));
+    """, encoding="utf-8")
+
+    def table(release):
+        ran = subprocess.run(["node", str(harness), release], capture_output=True, text=True, check=True)
+        return json.loads(ran.stdout)
+
+    new = table("jumpgate")
+    assert new["page"] == {"width": 10, "height": 6, "scale_number": 1, "scale_units": "m",
+                           "dynamic_lighting_enabled": True}
+    wall = next(row for row in new["made"] if row["type"] == "pathv2")
+    assert (wall["x"], wall["y"], json.loads(wall["points"])) == (250, 40, [[0, 0], [420, 0]])
+    door = next(row for row in new["made"] if row["type"] == "door")
+    assert (door["x"], door["y"]) == (460, -190)
+    assert door["path"] == {"handle0": {"x": 0, "y": 150}, "handle1": {"x": 0, "y": -150}}
+    old = table("legacy")["made"]
+    assert {row["type"] for row in old} == {"path", "graphic"}
+    wall = next(row for row in old if row["type"] == "path")
+    assert (wall["left"], wall["top"], json.loads(wall["path"])) == (250, 40, [["M", 0, 0], ["L", 420, 0]])

@@ -62,7 +62,7 @@ class Text(str):
     key: str
     values: Dict[str, Any]
 
-    def __new__(cls, key: str, **values: Any) -> "Text":
+    def __new__(cls, key: str, /, **values: Any) -> "Text":
         english = _TOKEN.sub(lambda match: str(values[match.group(1)]) if match.group(1) in values
                              else match.group(0), plain(key))
         text = super().__new__(cls, english)

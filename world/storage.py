@@ -141,8 +141,11 @@ CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cach
                         "continents", ".body-maps-cache", ".tides-cache", ".slope-detail"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Region maps (world/region_maps.py): regions/<id>/region.json is the
-# author's extent, everything else under regions/ is built from it.
+# author's extent, and drawing.npz with its JSON the map the author drew or
+# imported for it (world/region_drawing.py): no build can make that again.
+# Everything else under regions/ is built from those.
 REGIONS_DIR = "regions"
+REGION_AUTHORED_FILES = frozenset({"region.json", "drawing.npz", "drawing.json"})
 REGION_CARD_FILES = frozenset({"card.png", "card.json"})
 # Worlds built before the vault was packed on request kept a second copy of
 # ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.
@@ -178,10 +181,10 @@ def classify_path(relative: str) -> str:
     if relative == RENDER_PREVIEW or top in CACHE_DIRS or relative in CACHE_FILES:
         return "derived_cache"
     if top == REGIONS_DIR:
-        # A region's extent is the author's; what Generate builds from it is
-        # derived and built again on request.
+        # A region's extent and its drawn map are the author's; what Generate
+        # builds from them is derived and built again on request.
         parts = relative.split("/")
-        if len(parts) == 3 and parts[2] == "region.json" and not parts[1].startswith("."):
+        if len(parts) == 3 and parts[2] in REGION_AUTHORED_FILES and not parts[1].startswith("."):
             return "authored"
         # A region world's Library card (world/region_worlds.py): kept with
         # the world, so a copy or an evicted region still shows its region.

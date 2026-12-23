@@ -64,6 +64,26 @@ def test_export_import_preserves_metres_mask_plates_and_author_features(tmp_path
     assert np.any(apply_elevation_nudges(Grid(96,48,cfg.radius_km), elevation, edits['elevation_nudges']) != elevation)
 
 
+def test_plates_an_imported_coast_left_without_ground_do_not_stop_the_rebuild_map(tmp_path):
+    """Fitting the plates to an imported coast can leave some with no ground,
+    and the saved world then skips their numbers. The rebuild map, Recreate
+    and a finer copy all read the plates, and all refused such a world."""
+    saved(tmp_path)
+    with np.load(tmp_path / 'world_data.npz') as archive:
+        arrays = {name: archive[name] for name in archive.files}
+    plates = arrays['plate_id']
+    plates[plates == 1] = 5
+    plates[:10] = 11
+    np.savez_compressed(tmp_path / 'world_data.npz', **arrays)
+    prepared = prepare_generation(snapshot.capture(str(tmp_path)), 'rebuild.npz', sea_level=0,
+                                  import_rivers='generated')
+    assert prepared['tectonic_guide']['report']['plate_count'] == 3
+    held = prepared['tectonic_guide']['plate_id']
+    np.testing.assert_array_equal(held, np.searchsorted([0, 5, 11], plates))
+    with pytest.raises(ValueError, match='consecutive'):
+        snapshot.saved_plates(np.zeros((4, 8), np.int16))
+
+
 def test_install_restore_and_current_recipe(tmp_path):
     elevation, land, cfg = saved(tmp_path)
     record_revision(str(tmp_path), kind='generation', resolved_config=dataclasses.asdict(cfg))

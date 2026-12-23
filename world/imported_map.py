@@ -170,7 +170,7 @@ def compose(world_dir: str) -> Optional[Image.Image]:
     if shape:
         from .shape_import import placed_picture, plan
         size = recipe.get("working_shape") or (round(picture.height / scale_y), round(full_width))
-        return placed_picture(picture, plan(shape, *size))
+        return placed_picture(picture, plan(shape, *size, sheet=recipe.get("sheet")))
     completion = recipe.get("world_completion") or {}
     if not completion.get("enabled"):
         width = max(MIN_WIDTH, min(MAX_WIDTH, round(full_width)))

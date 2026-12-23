@@ -291,11 +291,13 @@ def _date(card_day: Optional[int], date_label) -> str:
 
 def player_cards(board: Any, date_label=None) -> List[Dict[str, Any]]:
     """The cards the players are shown, lane by lane: no links, no hidden
-    card, and never what in the world moves a clock."""
+    card, never a secret block of a card that is shown (world/lore_scope.py
+    ``split_secrets``), and never what in the world moves a clock."""
+    from .lore_scope import split_secrets
     board = clean(board)
     titles = {lane["id"]: lane["title"] for lane in board["lanes"]}
     return [{"lane": titles[card["lane"]], "title": card["title"], "kind": KIND_LABELS[card["kind"]],
-             "date": _date(card["day"], date_label), "body": card["body"],
+             "date": _date(card["day"], date_label), "body": split_secrets(card["body"])[0].strip(),
              **({"clock": {key: value for key, value in card["clock"].items() if key != "driver"}}
                 if card["clock"] else {})}
             for card in board["cards"] if card["player_visible"]]

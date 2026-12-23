@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import math
 import os
 import threading
 from typing import Any, Optional
@@ -314,6 +315,98 @@ def accumulate(order, receiver, accumulation) -> bool:
         return False
     _sweep(order.ctypes.data, order.size, receiver.ctypes.data, accumulation.ctypes.data)
     return True
+
+
+_seed_looked = False
+_seed_search: Any = None
+
+
+def _seed_function() -> Any:
+    """The library's nearest-seed search, or None: a library built before it
+    lacks it, and keeps every other sweep."""
+    global _seed_looked, _seed_search
+    library = _load()
+    if library is None:
+        return None
+    if _seed_looked:
+        return _seed_search
+    with _lock:
+        if not _seed_looked:
+            try:
+                function = library.cvx_nearest_seed
+                pointer, size = ctypes.c_void_p, ctypes.c_int64
+                flag, real = ctypes.c_int, ctypes.c_double
+                function.restype = ctypes.c_int
+                function.argtypes = [size, size, pointer, pointer, pointer, flag, pointer, real,
+                                     pointer, size, pointer, flag, pointer, pointer, size,
+                                     pointer, pointer, pointer]
+                _seed_search = function
+            except AttributeError:
+                _seed_search = None
+            _seed_looked = True
+    return _seed_search
+
+
+def nearest_seed(passable, cost, seeds, names, *, dy: float, dx, moves, wraps: bool,
+                 mean: bool = False, group=None, river=None, river_step: float = 0.0,
+                 weights=None):
+    """Which seed each passable cell is nearest by travel, as the searches of
+    ``biogeography._flood``, ``history_ground._flood`` and
+    ``provinces._flood`` find it: (h, w) int32, -1 where none reaches.
+
+    ``seeds`` are flat cells, each passable and given once, and ``names``
+    the label each one spreads; ``dx`` and ``dy`` the cells' km (``dx`` a
+    row); ``moves`` the (row, column) steps in the Python's order. A step is
+    its length times the cost of the cell it enters (``mean``: the mean of
+    the two cells'), times its label's entry in ``weights``, and
+    ``river_step`` more where it enters ``river``; none leaves its cell's
+    ``group``. None when the kernel does not take the call.
+    """
+    function = _seed_function()
+    if function is None:
+        return None
+    passable = np.ascontiguousarray(passable, dtype=np.uint8)
+    cost = np.ascontiguousarray(cost, dtype=np.float64)
+    if passable.ndim != 2 or cost.shape != passable.shape or not passable.size:
+        return None
+    seeds = np.ascontiguousarray(seeds, dtype=np.int64)
+    names = np.ascontiguousarray(names, dtype=np.int64)
+    if (seeds.shape != names.shape or seeds.size
+            and (seeds.min() < 0 or seeds.max() >= passable.size)):
+        return None
+    open_cells = passable != 0
+    # A cost that is no number, or below zero, is the Python's to answer for.
+    if not np.isfinite(cost[open_cells]).all() or (cost[open_cells] < 0).any():
+        return None
+    if group is not None:
+        group = np.ascontiguousarray(group, dtype=np.int64)
+    if river is not None:
+        river = np.ascontiguousarray(river, dtype=np.uint8)
+    if any(plane is not None and plane.shape != passable.shape for plane in (group, river)):
+        return None
+    if weights is not None:
+        weights = np.ascontiguousarray(weights, dtype=np.float64)
+        if names.size and (names.min() < 0 or names.max() >= weights.size):
+            return None
+    h, w = passable.shape
+    across = np.asarray(dx, dtype=np.float64).tolist()
+    if len(across) != h:
+        return None
+    half = 0.5 if mean else 1.0
+    lengths = np.array([[math.hypot(dj * 0.5 * (across[i] + across[i + di]), di * dy) * half
+                         if 0 <= i + di < h else 0.0 for di, dj in moves] for i in range(h)])
+    steps = np.array(moves, dtype=np.int64)
+    reach = np.empty(passable.size)
+    owner = np.empty(passable.size, dtype=np.int64)
+
+    def at(plane):
+        return None if plane is None else plane.ctypes.data
+
+    if function(h, w, at(passable), at(group), at(cost), int(mean), at(river), float(river_step),
+                at(steps), len(steps), at(lengths), int(wraps), at(seeds), at(names), seeds.size,
+                at(weights), at(reach), at(owner)):
+        return None
+    return owner.astype(np.int32).reshape(h, w)
 
 
 def native_flats(neighbours, height, land, flat_land, receiver, flat_distance):

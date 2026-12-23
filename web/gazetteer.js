@@ -2692,7 +2692,8 @@
       }
       const at = dossier.region_at;
       if (Array.isArray(at) && at.length === 2) maps.flyTo(at[0], at[1]);
-      maps.openCard(String(dossier.id).split(':').slice(1).join(':'));
+      // The back of a two-sided disc is a map of its own, with its own ids.
+      maps.openCard(String(dossier.id).split(':').slice(1).join(':').replace(/^back:/, ''));
     }
 
     /* A name from a tongue's dossier becomes a character page (the book's

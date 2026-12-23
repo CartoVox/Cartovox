@@ -45,6 +45,28 @@ SETTLEMENT_GROUPS = (("cradles", "C", "city"), ("secondary_centres", "s", "city"
                      ("towns", "t", "town"))
 
 
+def _seated_marks(world_dir: str, cells: set, grid) -> set:
+    """The drawn or imported towns that now stand as a settlement in one of
+    the world's ``cells``, as (name, lat, lon) of the mark.
+
+    The World map shows those marks as a layer of their own. Here every place
+    is on one map, and in one file, so a town and the mark it was seated from
+    would be the same town twice.
+    """
+    from .drawn_rivers import PLACEMENT_FILENAME
+    from .manifest import read_json
+    record = read_json(os.path.join(world_dir, PLACEMENT_FILENAME), {}) or {}
+    out = set()
+    for row in record.get("cities") or [] if isinstance(record, Mapping) else []:
+        at, drawn = (row.get(key) if isinstance(row, Mapping) else None for key in ("at", "drawn"))
+        if not (isinstance(at, Mapping) and isinstance(drawn, Mapping)):
+            continue
+        if (int((90.0 - float(at["lat"])) * grid.h / 180.0),
+                int((float(at["lon"]) + 180.0) * grid.w / 360.0)) in cells:
+            out.add((str(row.get("name")), round(float(drawn["lat"]), 3), round(float(drawn["lon"]), 3)))
+    return out
+
+
 def _haversine_km(lat0, lon0, lat1, lon1, radius_km):
     p0, p1 = math.radians(lat0), math.radians(lat1)
     dp, dl = p1 - p0, math.radians(lon1 - lon0)
@@ -242,6 +264,7 @@ def places(world_dir: str, sheet: Mapping[str, Any], *, summary: Optional[Mappin
                 **({"city": {"people": mark["people"], "size": mark["size"]}} if mark else {}),
             })
     settled = {p["id"] for p in out}
+    seated = _seated_marks(world_dir, {tuple(p["world_cell"]) for p in out}, grid)
     try:
         from . import underworld_edits
         underworld_edited = underworld_edits.active(world_dir)
@@ -254,6 +277,9 @@ def places(world_dir: str, sheet: Mapping[str, Any], *, summary: Optional[Mappin
         # The Underworld's ways down reach a map only once the author has
         # edited the Underworld; a no-edit world keeps the map it had.
         if category == "underworld_portals" and not underworld_edited:
+            continue
+        if category == "drawn_cities" and (
+                str(feature.get("name")), round(float(feature["lat"]), 3), round(float(feature["lon"]), 3)) in seated:
             continue
         cell = _point_cell(frame, float(feature["lat"]), float(feature["lon"]))
         if cell is None or not inside[cell]:

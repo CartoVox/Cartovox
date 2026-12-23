@@ -47,8 +47,30 @@ def disc_settings(shape: str) -> dict:
     return clean_disc({"faces": "two" if shape == "disc-two" else "one"})
 
 
-def plan(shape: str, height: int, width: int) -> Placement:
+def _own_size(shape: str, ratio: float, sheet) -> tuple[float, float] | None:
+    """The kilometres a CartoVox heightmap of the same kind of world was
+    drawn over (:func:`world.import_workshop.heightmap_sheet`)."""
+    from .config import LIMITS
+    if not sheet or sheet.get("projection") != {"flat": "flat_sheet", "ringworld": "ring_sheet"}.get(shape):
+        return None
+    across, down = float(sheet.get("width_km") or 0.0), float(sheet.get("height_km") or 0.0)
+    if across <= 0.0 or down <= 0.0 or not math.isclose(across / down, ratio, rel_tol=0.05):
+        return None
+    limits = (LIMITS["flat_width_km"], LIMITS["flat_height_km"])
+    if all(low <= size <= high for size, (low, high) in zip((across, down), limits)) \
+            and (shape == "flat" or down <= across / 2):
+        return across, down
+    return None
+
+
+def plan(shape: str, height: int, width: int, sheet=None) -> Placement:
+    """``sheet`` is what a CartoVox heightmap says about itself: a flat world
+    or a ringworld comes back at its own size, not at the usual one."""
     ratio = width / height
+    own = _own_size(shape, ratio, sheet)
+    if own:
+        # The cells of the picture divide the sheet evenly, so it fills it.
+        return Placement(shape, own[0] / own[1], *own)
     if shape == "flat":
         # Use a default 6,000 km across, widening a tall sheet when its
         # height would otherwise cross the flat workshop's size limits.
@@ -165,11 +187,28 @@ def _sample(array, samples, outside):
     return result
 
 
+def _placement_words(placement: Placement) -> str:
+    """What the import report says of the ground the sheet was laid on."""
+    if placement.disc:
+        return (f"The sheet is laid on the face of a disc {placement.width_km:,.0f} km across, "
+                "with sea around it." if placement.faces == 1 else
+                "The left half of the sheet is the front of a disc and the right half its back, "
+                f"each {placement.width_km:,.0f} km across, with sea around them.")
+    size = f"{placement.width_km:,.0f} × {placement.height_km:,.0f} km"
+    edges = {"flat": "none of its edges meet",
+             "ringworld": "its left and right edges meet around the belt",
+             "torus": "its left and right edges meet, and so do its top and bottom"}[placement.shape]
+    return f"The sheet becomes the whole surface, {size}: {edges}."
+
+
 def place_rasters(preparation: dict, placement: Placement) -> None:
     """Keep every guide in register with the imported land and water."""
     report = preparation["report"]
     source_shape = tuple(report["working_shape"])
     report["shape_placement"] = placement.public()
+    for row in (report.get("import_report") or {}).get("transformed") or []:
+        if row.get("what") == "Placement":
+            row["detail"] = _placement_words(placement)
     samples = _samples(placement, source_shape)
     if samples is None:
         return

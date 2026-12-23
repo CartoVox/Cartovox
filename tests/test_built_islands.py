@@ -335,6 +335,28 @@ def test_names_far_from_the_islands_are_all_kept(rebuilt):
         col = int((site[1] + 180.0) % 360.0 / 360.0 * w)
         return not desert[max(0, row - 1):row + 2, np.arange(col - 1, col + 2) % w].any()
 
+    # Or the drier weather grows a larger desert until it takes a small one in
+    # (this world's five-cell Himiyano into its neighbour Kitsuno, on a Mac's
+    # arithmetic): one desert then, under the larger one's name. The saved
+    # ground must show it: every desert cell left where the small one lay is
+    # of the desert that already bore the name it bears now.
+    from world.analysis import label_components
+    labels = np.zeros((h, w), dtype=int)
+    for number, part in enumerate(label_components(Grid(w, h, 6371.0), desert,
+                                                   min_area_km2=0.0)[1], 1):
+        cells = np.asarray(part["cells"])
+        labels[cells[:, 0], cells[:, 1]] = number
+
+    def around(site):
+        row = min(h - 1, int((90.0 - site[0]) / 180.0 * h))
+        col = int((site[1] + 180.0) % 360.0 / 360.0 * w)
+        return set(labels[max(0, row - 1):row + 2, np.arange(col - 1, col + 2) % w].ravel()) - {0}
+
+    def absorbed(key, site):
+        grown = [around(at) for other, (kept, at) in after.items()
+                 if other[0] == "deserts" and other != key and before.get(other, ("",))[0] == kept]
+        return bool(around(site)) and any(around(site) <= cells for cells in grown)
+
     # The same whole-world rainfall change can join a formerly separate
     # tributary through a lake to its lower course. It then bears the lower
     # course's name by design (river_courses), even while its river cells
@@ -367,6 +389,8 @@ def test_names_far_from_the_islands_are_all_kept(rebuilt):
         if (key[0] == "deserts" and now == "<gone>" and bare(site)
                 and name not in {kept for (bucket, _), (kept, _at) in after.items()
                                  if bucket == "deserts"}):
+            continue
+        if key[0] == "deserts" and absorbed(key, site):
             continue
         if key[0] == "rivers" and key[1] in joined:
             continue

@@ -53,6 +53,19 @@ def test_the_routes_answer_json_a_map_layer_and_csv(tmp_path):
     assert reached.status == 200 and reached.body['max_days'] == 14
     layer = get_travel_reach_file('w', root, {'origin': ['C1'], 'format': ['layer']}, {})
     assert layer.status == 200 and layer.body[:4] == b'\x89PNG'
+    picture = get_travel_reach_file('w', root, {'origin': ['C1'], 'days': ['14']}, {})
+    assert picture.status == 200 and picture.body[:4] == b'\x89PNG'
+    # The key shows each band's own colour (over the pale card), so the map can be read.
+    from io import BytesIO
+    import numpy as np
+    from PIL import Image
+    from world.travel_reach import BAND_COLOURS
+    pixels = np.asarray(Image.open(BytesIO(picture.body)).convert('RGB')).astype(int)
+    corner = pixels[int(pixels.shape[0] * .9):, :pixels.shape[1] // 2]
+    assert len(set(BAND_COLOURS)) >= 6  # one for every band a journey can have
+    for colour in BAND_COLOURS[:3]:
+        shown = np.array(colour) * (135 / 255) + np.array((0xfb, 0xf8, 0xf0)) * (1 - 135 / 255)
+        assert (np.abs(corner - shown).max(axis=-1) <= 3).sum() > 50, colour
     table = get_travel_reach_file('w', root, {'origin': ['C1'], 'format': ['csv']}, {})
     assert table.body.decode().startswith('town,tier,realm,days,km')
     news = get_travel_news('w', root, {'origin': ['C3'], 'format': ['csv']}, {})

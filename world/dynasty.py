@@ -827,21 +827,21 @@ def poster_svg(world_dir: str, *, title: Optional[str] = None, throne_id: Option
         dash = ' stroke-dasharray="4,3"' if n["branch"] == "cadet" else (' stroke-dasharray="2,3"' if n["branch"] == "illegitimate" else "")
         svg_parts.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}" stroke="{border}" stroke-width="2"{dash}/>')
         display = f"{n['name']} {n['regnal_number']}".strip()
-        svg_parts.append(f'<text x="{x + 12}" y="{y + 24}" font-size="14" font-weight="700">{html.escape(display[:24])}</text>')
+        svg_parts.append(f'<text x="{x + 12}" y="{y + 24}" font-size="{_fitted(display, 14, w - 24, bold=True)}" font-weight="700">{html.escape(display)}</text>')
         house_line = n.get("cadet_house") or n.get("house") or ""
         if n["branch"] == "cadet":
             house_line = f"{house_line} (cadet)".strip()
         elif n["branch"] == "illegitimate":
             house_line = f"{house_line} (illegitimate)".strip()
         if house_line:
-            svg_parts.append(f'<text x="{x + 12}" y="{y + 42}" class="sub">{html.escape(house_line[:28])}</text>')
+            svg_parts.append(f'<text x="{x + 12}" y="{y + 42}" class="sub" style="font-size:{_fitted(house_line, 11, w - 24)}px">{html.escape(house_line)}</text>')
         reign = ""
         if n.get("reign_start") or n.get("reign_end"):
             reign = f"r. {n.get('reign_start') or '?'}–{n.get('reign_end') or 'present'}"
         life = " – ".join(v for v in (n.get("born"), n.get("died")) if v)
         meta = " · ".join(v for v in (reign, life) if v)
         if meta:
-            svg_parts.append(f'<text x="{x + 12}" y="{y + 60}" class="sub">{html.escape(meta[:30])}</text>')
+            svg_parts.append(f'<text x="{x + 12}" y="{y + 60}" class="sub" style="font-size:{_fitted(meta, 11, w - 24)}px">{html.escape(meta)}</text>')
         if is_ruler:
             svg_parts.append(f'<text x="{x + 12}" y="{y + 80}" class="badge" fill="#8b5a0b">RULER</text>')
         elif is_heir:
@@ -856,6 +856,22 @@ def poster_svg(world_dir: str, *, title: Optional[str] = None, throne_id: Option
 
     svg_parts.append("</svg>")
     return "\n".join(svg_parts)
+
+
+def _fitted(text: str, size: float, room: float, *, bold: bool = False) -> float:
+    """The type size at which ``text`` fits ``room``, no larger than ``size``:
+    a long name is set smaller, never cut."""
+    from PIL import ImageFont
+    from .glyph_fallback import font_length, mpl_font_dir
+    face = ImageFont.truetype(os.path.join(mpl_font_dir() or "", "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"), 100)
+    wide = font_length(text, face) * size / 100.0
+    return round(size * min(1.0, room / wide), 2) if wide else size
+
+
+#: How the PDF poster grows with the family: card units to the inch, and the
+#: largest side a PDF page may have.
+POSTER_UNITS_PER_IN = 85.0
+POSTER_MAX_IN = 195.0
 
 
 def poster_pdf(world_dir: str, *, title: Optional[str] = None, throne_id: Optional[str] = None) -> bytes:
@@ -876,7 +892,13 @@ def poster_pdf(world_dir: str, *, title: Optional[str] = None, throne_id: Option
     by_id = {n["id"]: n for n in nodes}
 
     buf = io.BytesIO()
-    fig = Figure(figsize=(11.69, 8.27), facecolor="#faf5ea")
+    # The sheet grows with the family, so that every card stays readable; only
+    # past the largest page a PDF may have does the type grow smaller.
+    small = min(1.0, POSTER_MAX_IN * POSTER_UNITS_PER_IN / max(width, height))
+    page_w = max(11.69, width * small / POSTER_UNITS_PER_IN)
+    page_h = max(8.27, height * small / POSTER_UNITS_PER_IN)
+    unit_pt = page_w * 0.94 * 72.0 / width
+    fig = Figure(figsize=(page_w, page_h), facecolor="#faf5ea")
     ax = fig.add_axes((0.03, 0.04, 0.94, 0.92))
     ax.set_xlim(0, width)
     ax.set_ylim(height, 0)
@@ -912,19 +934,19 @@ def poster_pdf(world_dir: str, *, title: Optional[str] = None, throne_id: Option
                                facecolor=face, edgecolor=edge, linewidth=1.4)
         ax.add_patch(patch)
         display = f"{n['name']} {n['regnal_number']}".strip()
-        ax.text(x + 10, y + 22, display[:24], fontsize=8.5, fontweight="bold", color="#231c15")
+        ax.text(x + 10, y + 22, display, fontsize=_fitted(display, 8.5 * small, (w - 20) * unit_pt, bold=True), fontweight="bold", color="#231c15")
         house_line = n.get("cadet_house") or n.get("house") or ""
         if n["branch"] != "main":
             house_line = f"{house_line} ({n['branch']})".strip()
         if house_line:
-            ax.text(x + 10, y + 40, house_line[:28], fontsize=7, color="#5f5344")
+            ax.text(x + 10, y + 40, house_line, fontsize=_fitted(house_line, 7 * small, (w - 20) * unit_pt), color="#5f5344")
         reign = f"r. {n.get('reign_start') or '?'}–{n.get('reign_end') or 'present'}" if (n.get("reign_start") or n.get("reign_end")) else ""
         life = " – ".join(v for v in (n.get("born"), n.get("died")) if v)
         meta = " · ".join(v for v in (reign, life) if v)
         if meta:
-            ax.text(x + 10, y + 58, meta[:30], fontsize=6.5, color="#5f5344")
+            ax.text(x + 10, y + 58, meta, fontsize=_fitted(meta, 6.5 * small, (w - 20) * unit_pt), color="#5f5344")
         if is_ruler or is_heir:
-            ax.text(x + 10, y + 78, "RULER" if is_ruler else "CURRENT HEIR", fontsize=6.5,
+            ax.text(x + 10, y + 78, "RULER" if is_ruler else "CURRENT HEIR", fontsize=6.5 * small,
                     fontweight="bold", color="#8b5a0b" if is_ruler else "#1f5f7a")
 
     with PdfPages(buf, metadata={"Title": heading, "Author": "CartoVox"}) as pdf:

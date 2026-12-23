@@ -3109,6 +3109,10 @@ def _user_geographic(keys: Mapping[int, Any]) -> CRS:
     elif isinstance(keys.get(2057), float) and isinstance(keys.get(2059), float):
         inverse = keys[2059]
         ellipsoid = (keys[2057], 0.0 if inverse == 0 else 1.0 / inverse)
+    elif isinstance(keys.get(2057), float) and isinstance(keys.get(2058), float) \
+            and 0.0 < keys[2058] <= keys[2057]:
+        # The other way GeoTIFF gives an ellipsoid: its two axes.
+        ellipsoid = (keys[2057], 1.0 - keys[2058] / keys[2057])
     if known is None and ellipsoid is None:
         raise CRSError(_pretty(citation) or "a user-defined geographic system",
                        "names no datum or ellipsoid CartoVox knows")

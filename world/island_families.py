@@ -94,6 +94,84 @@ class Family:
                 for i, name in enumerate(self.names[1:], 1)]
 
 
+#: Of a chain drawn before chains were kept, when its islands cannot be told
+#: from the ground round them: its cells, for the reader to say why one
+#: island moves alone.
+UNKNOWN = 'unknown'
+
+
+def from_strokes(grid, land, nudges, known=()):
+    """The islands of archipelagos drawn before chains were kept (15 December
+    2026), as rows of :meth:`Family.built`, worked out from their saved
+    strokes. A rebuild registers them (world/archipelago.group_of); until
+    then the world's file has none.
+
+    The stroke draws the same islands again, so the land inside them is the
+    chain's. It no longer is once a move carried one off: then every row is
+    ``UNKNOWN``. ``known`` are the chains the file has already."""
+    from . import archipelago as ar
+    from .crisp_coasts import island_mask
+    from .edit_schema import enabled_operations
+    from .terrain_protection import polygon_mask
+    import math
+    operations = enabled_operations(nudges)
+    family, unknown = Family.empty(land.shape), set()
+    for place, op in enumerate(operations):
+        if op.get('mode') != ar.MODE or op.get('group_id'):
+            continue
+        group = ar.group_of(op)
+        if group is None or group in known or f'{group}:1' in family.names:
+            continue
+        try:
+            islands = ar.generate(op, grid.radius_km, cell_km=math.pi * grid.radius_km / grid.h)
+        except ValueError:
+            continue
+        first = family.register(group, len(islands))
+        drawn = np.zeros(land.shape, bool)
+        for index, island in enumerate(islands):
+            inside = island_mask(grid, island)
+            drawn |= inside
+            family.tags[inside & land & (family.tags == 0)] = first + index
+        for later in operations[place + 1:]:
+            if later.get('mode') != 'island_move':
+                continue
+            corners = [(float(p['lat']), float(p['lon'])) for p in later.get('polygon') or []]
+            if len(corners) > 2 and (polygon_mask(grid, corners) & drawn).any():
+                unknown.add(group)
+    if len(family.names) < 2:
+        return []
+    return [dict(row, status=UNKNOWN) if row['group'] in unknown else row
+            for row in family.built(land, operations, wrap_x=getattr(grid, 'wraps', True),
+                                    wrap_y=getattr(grid, 'wraps_y', False))]
+
+
+def of_world(world_dir, saved=None, grid=None, land=None):
+    """Every authored island of a world's saved ground: the rows its file
+    keeps, and those of older archipelagos (:func:`from_strokes`)."""
+    import json
+    import os
+    from .manifest import read_json
+    if saved is None:
+        with np.load(os.path.join(world_dir, 'world_data.npz'), allow_pickle=False) as opened:
+            return of_world(world_dir, opened, grid, land)
+    rows = json.loads(saved['island_families'].tobytes()) if 'island_families' in saved.files else []
+    nudges = (read_json(os.path.join(world_dir, 'overrides.json'), {}) or {}).get('elevation_nudges') or []
+    known = {row['group'] for row in rows}
+    if not any(isinstance(op, dict) and op.get('mode') == 'archipelago' and not op.get('group_id')
+               and op.get('id') not in known for op in nudges):
+        return rows
+    if grid is None:
+        from .grid_for import grid_for
+        from .manifest import load_manifest
+        from .sculpt_preview import _world_radius_km
+        height, width = saved['elevation'].shape
+        grid = grid_for(world_dir, width, height, _world_radius_km(world_dir, load_manifest(world_dir) or {}))
+    if land is None:
+        from .island_moves import _land
+        land = _land(grid, np.asarray(saved['elevation'], dtype=np.float32))
+    return rows + from_strokes(grid, land, nudges, known)
+
+
 def validate(selection):
     """Check a compact footprint without allocating a caller-sized grid."""
     if not isinstance(selection, dict):

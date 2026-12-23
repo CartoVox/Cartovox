@@ -15,6 +15,9 @@ import os
 import re
 from typing import List, Optional, Sequence, Tuple
 
+from .glyph_fallback import font_length
+from .inline_text import plain_text
+
 #: Page sizes in inches, portrait.
 PAPERS = {"a4": (8.27, 11.69), "letter": (8.5, 11.0)}
 MARGIN_IN = 0.7
@@ -32,7 +35,6 @@ MAX_PAGES = 400
 #: How far a sheet meant for one page may shrink its type to stay on it:
 #: 9-point body text down to about 6.5 points, still readable at the table.
 FIT_SCALES = (1.0, 0.93, 0.86, 0.79, 0.72)
-_EMPHASIS = re.compile(r"(\*\*|\*|__|`)(.+?)\1")
 
 
 def _font_path(bold: bool) -> str:
@@ -59,7 +61,7 @@ def blocks(text: str) -> List[Tuple[str, str]]:
             kind, body = "li", re.sub(r"^[-*]\s+", "", stripped)
         else:
             kind, body = "p", stripped
-        out.append((kind, _EMPHASIS.sub(r"\2", body)))
+        out.append((kind, plain_text(body)))
     return out
 
 
@@ -105,7 +107,7 @@ def layout(text: str, paper: str = "a4", scale: float = 1.0) -> List[List[Tuple[
             # Measured at ten times the size for sub-point precision.
             fonts[key] = ImageFont.truetype(_font_path(bold), int(round(size * 10)))
         font = fonts[key]
-        return lambda value: font.getlength(value) / 10.0
+        return lambda value: font_length(value, font) / 10.0
 
     pages: List[List[Tuple[float, float, str, float, bool]]] = [[]]
     y = MARGIN_IN

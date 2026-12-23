@@ -60,7 +60,7 @@ def test_waterworks_click_card_rename_flow_chart_and_gazetteer(atlas_page):
     expect(dam_path).to_be_attached(timeout=15_000)
 
     # Click/activate the dam on the World map to open its selection card.
-    dam_path.dispatch_event("click")
+    dam_path.dispatch_event("dblclick")
     card = page.locator("#lore-feature-card")
     expect(card).to_be_visible(timeout=15_000)
     expect(page.locator("#lore-feature-name")).to_have_text("Stonegate Dam")
@@ -100,7 +100,7 @@ def test_flat_world_dam_opens_from_the_map_and_can_be_renamed(atlas_page):
     atlas_page.open_world_tool("#btn-lore-overlay")
     dam = page.locator('#lore-map-overlay path.lore-route.is-dams[tabindex="0"]').first
     expect(dam).to_be_attached(timeout=30000)
-    dam.dispatch_event("click")
+    dam.dispatch_event("dblclick")
     card = page.locator("#lore-feature-card")
     expect(card.locator(".ww-flow-svg")).to_be_visible()
     page.get_by_role("textbox", name="Waterwork name").fill("East Bank Dam")

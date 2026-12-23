@@ -308,6 +308,41 @@ def test_a_journey_over_the_edge_measures_the_sea_round_and_over_the_rim():
     assert 0.0 < sea["out_km"] < disc["rim_km"] and sea["in_km"] == pytest.approx(sea["out_km"])
 
 
+def test_a_journey_over_the_edge_has_a_way_from_door_to_door_at_each_leg_s_pace():
+    """A journey that sets out from a port on the front has no way on the
+    front's ground: its weather was refused, and its campaign kept nothing."""
+    from world.region_travel import _whole_way, edge_way
+    from world.weather_route import RouteWalk, _clean_route, _clean_stages
+    disc = dw.clean_disc({"size": "2000km", "faces": "two"})
+    rim = 90.0 - disc["rim_deg"]
+    a, b = {"lat": 80.0, "lon": 170.0}, {"lat": -80.0, "lon": -150.0}
+    sea = edge_way(disc, a, b)
+    assert sea[0] == [170.0, 80.0] and sea[-1] == [-150.0, -80.0]
+    # Out to the rim, round it the short way (over 180), over the Edge, in.
+    assert sea[1] == [170.0, rim] and sea[-3] == [-150.0, rim] and sea[-2] == [-150.0, -rim]
+    assert all(abs((q[0] - p[0] + 180.0) % 360.0 - 180.0) <= 10.0 for p, q in zip(sea, sea[1:]))
+    assert edge_way(disc, b, a)[1] == [-150.0, -rim]
+    walk = {"kind": "land", "travel_days": 3.0, "route": {"coordinates": [sea[-1], [-149.0, -81.0]]}}
+    sail = {"kind": "sea", "travel_days": 9.0, "route": None}
+    from_port = _whole_way([sail], sea)
+    assert from_port["coordinates"] == sea and from_port["stages"] == [
+        {"last": len(sea) - 1, "share": 1.0, "sea": True}]
+    way = _whole_way([sail, walk], sea)
+    route = _clean_route(way["coordinates"])
+    stages = _clean_stages(way["stages"], len(route))
+    walked = RouteWalk(route, disc["globe_radius_km"], stages)
+    # Three days in four are at sea, though the walk is a sliver of the way.
+    assert walked.at_sea(0.74) and not walked.at_sea(0.76)
+    assert walked.position(0.75)[:2] == pytest.approx((-80.0, -150.0), abs=0.05)
+    assert walked.position(1.0)[:2] == pytest.approx((-81.0, -149.0), abs=0.01)
+    even = RouteWalk(route, disc["globe_radius_km"])
+    assert even.at_sea(0.5) is None and even.position(0.75)[0] > -80.0
+    for bad in ([{"last": 1, "share": 1.0, "sea": True}], [{"last": 99, "share": 1.0, "sea": True}],
+                [{"last": len(sea), "share": 0.2, "sea": True}], "stages"):
+        with pytest.raises(ValueError):
+            _clean_stages(bad, len(route))
+
+
 # ---------------------------------------------------------------------------
 # A realm is one face's
 # ---------------------------------------------------------------------------

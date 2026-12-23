@@ -117,19 +117,25 @@ def _region_facts(rows, world_dir):
     """A region world's towns and divisions: their people, height, climate
     and harbour as the region map settled them, and where to show them on
     it. Returns the ids filled."""
-    from .gazetteer import _region_record
-    found = _region_record(world_dir) if any(row['kind'] in REGION_KINDS for row in rows) else None
-    if found is None:
+    from .gazetteer import _region_records
+    places, divisions, maps = {}, {}, {}
+    for prefix, (rid, level, record) in (_region_records(world_dir)
+                                         if any(row['kind'] in REGION_KINDS for row in rows) else ()):
+        kept = [(places, record.get('places')), (divisions, record.get('divisions'))]
+        for held, listed in kept:
+            for item in listed or []:
+                held[prefix + item['id']] = item
+                maps[prefix + item['id']] = f'{rid}:{level}'
+    if not maps:
         return set()
-    rid, level, record = found
-    places = {p['id']: p for p in record.get('places') or []}
-    divisions = {d['id']: d for d in record.get('divisions') or []}
     filled = set()
     for row in rows:
         if row['kind'] not in REGION_KINDS:
             continue
         key = row['id'].split(':', 1)[1]
-        row['region_map'] = f'{rid}:{level}'
+        if key not in maps:
+            continue
+        row['region_map'] = maps[key]
         if row['kind'] == 'regiondivisions':
             division = divisions.get(key)
             if division:

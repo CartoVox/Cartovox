@@ -247,3 +247,41 @@ def test_range_on_a_local_sheet_crosses_the_date_line_without_splicing_the_page(
     picture = np.asarray(ps._range_crop(world, fit, "clean", sheet))
     assert picture.shape == (432, 720, 3)
     assert not np.array_equal(picture[:, 1], picture[:, -1])
+
+
+def test_a_range_is_shown_the_shortest_way_round_and_a_flat_sheet_is_never_turned():
+    import numpy as np
+    # Both sides of the date line: one piece, with its margin, not the whole world.
+    start, wide = ps._span(np.array([350, 355, 2, 10]), 360, 20, True)
+    assert (start, wide) == (330, 61)
+    # Scattered along one continent: the widest empty stretch is left out.
+    start, wide = ps._span(np.array([100, 101, 102, 130, 180]), 360, 20, True)
+    assert (start, wide) == (80, 121)
+    # All round the world: the map as it is.
+    assert ps._span(np.arange(0, 360, 10), 360, 20, True) == (0, 360)
+    # A flat sheet has edges: nothing is joined across them.
+    assert ps._span(np.array([2, 350]), 360, 20, False) == (0, 360)
+    assert ps._span(np.array([200, 210]), 360, 20, False) == (180, 51)
+
+
+def test_a_field_plate_leaves_none_of_its_facts_off(world, monkeypatch):
+    import numpy as np
+    printed = []
+    text = ps._Sheet.text
+    monkeypatch.setattr(ps._Sheet, "text", lambda self, x, y, words, *a, **k: (printed.append(words),
+                                                                               text(self, x, y, words, *a, **k))[1])
+    open(f"{world.dir}/world_data.npz", "wb").close()
+    rows = [(f"Fact {index}", f"value {index}") for index in range(8)]
+    monkeypatch.setattr(ps, "_species_fit", lambda *_: ({"id": "wheat", "name": "Wheat", "group": "crop"}, np.zeros((90, 180))))
+    monkeypatch.setattr(ps, "_climate_rows", lambda *_: rows)
+    monkeypatch.setattr(ps, "_range_crop", lambda *_: Image.new("RGB", (900, 450)))
+    monkeypatch.setattr("world.species_ranges.habits", lambda row: ["Near a river " * 8, "On level ground", "The last habit"])
+    ps._field_plate(world, request(kind="field_plate", subject="species:wheat"), 60)
+    assert "value 7" in printed and "The last habit" in printed
+
+
+def test_every_town_can_be_chosen(world):
+    rows = [{"id": f"t{index}", "name": f"Town {index}", "tier": "Town", "realm": ""} for index in range(700)]
+    import unittest.mock
+    with unittest.mock.patch.object(ps._World, "places", rows, create=True):
+        assert len(ps.options(world.dir)["places"]) == 700

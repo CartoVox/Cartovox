@@ -257,6 +257,20 @@ class Crop:
                                cells=local[2:count].tolist(), approach=local[count:].tolist()))
         return result
 
+    def _lake_cells(self, node) -> np.ndarray:
+        """The world's flat cells of a lake settled on the crop."""
+        local = np.asarray(node.cells, dtype=np.int64).reshape(-1, 2)
+        return self.flat[local[:, 0] * self.grid.w + local[:, 1]]
+
+    def _lake(self, node, flat: np.ndarray):
+        """A lake settled on the crop, on the world's cells ``flat``."""
+        width = self.shape[1]
+        return dataclasses.replace(
+            node, id=self.world_index(node.id), pit=self.world_index(node.pit),
+            spill_cell=self.world_index(node.spill_cell),
+            outlet_cell=self.world_index(node.outlet_cell),
+            cells=np.column_stack((flat // width, flat % width)).astype(np.int64))
+
     def settled(self, water, reached: np.ndarray):
         """The settled lakes of ``water`` (a Hydrology settled on the crop)
         on the world's cells: ``lake_nodes`` and ``lake_routing``, as
@@ -265,7 +279,6 @@ class Crop:
         spill path comes near the crop's edge; lakes of the margin that do
         are left out."""
         reached = np.asarray(reached, dtype=bool).ravel()
-        width = self.shape[1]
         routing = dict(getattr(water, "lake_routing", None) or {})
         transfers = []
         dropped = set()
@@ -283,16 +296,82 @@ class Crop:
             transfers.append(row)
         nodes = []
         for node in getattr(water, "lake_nodes", None) or []:
-            local = np.asarray(node.cells, dtype=np.int64).reshape(-1, 2)
-            flat = self.flat[local[:, 0] * self.grid.w + local[:, 1]]
+            flat = self._lake_cells(node)
             if self.edge[flat].any() or int(node.id) in dropped:
                 if reached[flat].any():
                     return None
                 continue
-            nodes.append(dataclasses.replace(
-                node, id=self.world_index(node.id), pit=self.world_index(node.pit),
-                spill_cell=self.world_index(node.spill_cell),
-                outlet_cell=self.world_index(node.outlet_cell),
-                cells=np.column_stack((flat // width, flat % width)).astype(np.int64)))
+            nodes.append(self._lake(node, flat))
         routing["transfers"] = transfers
         return SimpleNamespace(lake_nodes=nodes, lake_routing=routing, crop=self)
+
+    # -- the rivers it routes, on the world's cells ------------------------
+
+    def _from_the_edge(self, water) -> np.ndarray:
+        """The crop's land whose water may have come in over its edge: the
+        edge itself and everything down the channels and the lakes from it."""
+        down = np.asarray(water.channel_downstream, dtype=np.int64).ravel()
+        fed = self.edge[self.flat] & np.asarray(water.land, dtype=bool).ravel()
+        order = np.asarray(water.channel_order, dtype=np.int64)
+        lakes = []
+        for node in getattr(water, "lake_nodes", None) or []:
+            local = np.asarray(node.cells, dtype=np.int64).reshape(-1, 2)
+            lakes.append((local[:, 0] * self.grid.w + local[:, 1], int(node.outlet_cell)))
+        while True:
+            before = int(fed.sum())
+            for cell in order[down[order] >= 0].tolist():
+                if fed[cell]:
+                    fed[down[cell]] = True
+            for cells, outlet in lakes:
+                if fed[cells].any():
+                    fed[cells] = True
+                    if outlet >= 0:
+                        fed[outlet] = True
+            if int(fed.sum()) == before:
+                return fed
+
+    def routed(self, water, region: np.ndarray):
+        """The rivers of ``water`` (a Hydrology settled and traced on the
+        crop) on the world's cells, as world/coastal_forms.shape_coast reads
+        them ``within`` the world's cells ``region``. None when a cell of
+        ``region`` lies outside the crop, or drinks from its edge: the water
+        across it is not the world's. Outside the crop there is no river, so
+        only the rivers that meet ``region`` may be read."""
+        region = np.asarray(region, dtype=bool).ravel()
+        inside = np.zeros(region.size, dtype=bool)
+        inside[self.flat] = True
+        if (region & (~inside | self.edge)).any():
+            return None
+        if (self._from_the_edge(water) & region[self.flat]).any():
+            return None
+        from .delta_building import _lake_passage, basin_measures
+
+        def field(values, outside=0):
+            values = np.asarray(values)
+            return self.paste(np.full(self.shape, outside, dtype=values.dtype), values)
+
+        down = np.asarray(water.channel_downstream, dtype=np.int64).ravel()
+        down = np.where(down >= 0, self.flat[np.maximum(down, 0)], down)
+        rivers = []
+        for record in water.rivers:
+            path = self.flat[np.asarray(record["path"], dtype=np.int64)]
+            rivers.append(dict(record, path=path, mouth=int(path[-1])))
+        passage = _lake_passage(water)
+        nodes = [self._lake(node, self._lake_cells(node)) for node in water.lake_nodes]
+        out = SimpleNamespace(
+            cfg=water.cfg, g=self.world, rivers=rivers, lake_nodes=nodes,
+            channel_downstream=field(down, -1),
+            **{name: field(getattr(water, name)) for name in (
+                "water", "is_river", "channel_step_km", "drainage_km2",
+                "channel_drainage_km2", "drainage_basin_id")})
+        # What the rivers' loads read of their basins and their lakes
+        # (world/delta_building.river_load), already worked out on the crop.
+        out._delta_basin_measures = basin_measures(water)
+        out._delta_lake_passage = {
+            "through": {self.world_index(cell): [(self.world_index(lake), area)
+                                                 for lake, area in lakes]
+                        for cell, lakes in passage["through"].items()},
+            "passes": {self.world_index(lake): share
+                       for lake, share in passage["passes"].items()},
+            "nodes": nodes}
+        return out

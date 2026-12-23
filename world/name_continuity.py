@@ -183,8 +183,20 @@ def keep_features(before: Optional[Mapping[str, Any]], stats: Dict[str, Any], gr
     number now points at for every bucket whose order changed (saved as
     ``names["feature_order"]``; readers that label the map again pass it to
     world/analysis.numbered), and how many kept their number.
+
+    Only the largest of a kind are named, but a place already named stays
+    named while its ground is there: a desert one dry cell smaller than
+    another used to fall off the end of the list, and the one that overtook
+    it took its number under a new name. ``stats["spare"]`` holds the
+    features past the named ones; those that are still a previous one join
+    the list, and the rest are dropped.
     """
     old_sites = (before or {}).get("sites") or {}
+    named_rows = {key: len(rows) for _bucket, key, _prefix in FEATURE_LISTS
+                  if isinstance(rows := stats.get(key), list)}
+    for key, rows in (stats.pop("spare", None) or {}).items():
+        if rows:
+            stats[key] = [*(stats.get(key) or []), *rows]
     points = _measured_points(grid, stats)
     pairs: Dict[str, Dict[str, str]] = {}
     order: Dict[str, List[int]] = {}
@@ -226,12 +238,15 @@ def keep_features(before: Optional[Mapping[str, Any]], stats: Dict[str, Any], gr
         matched = {new: old for new, old in matched.items() if new not in upper}
         wanted = {int(new[1:]): int(old[1:]) for new, old in matched.items()
                   if old[:1] == prefix and old[1:].isdigit()}
-        slots = _slots(len(rows), wanted)
+        ranks = [index for index in range(1, len(rows) + 1)
+                 if index <= named_rows.get(key, 0) or f"{prefix}{index}" in matched]
+        wanted = {place: wanted[rank] for place, rank in enumerate(ranks, 1) if rank in wanted}
+        slots = [ranks[place - 1] for place in _slots(len(ranks), wanted)]
         stats[key] = [rows[index - 1] for index in slots]
         renumbered = {f"{prefix}{index}": f"{prefix}{slot}" for slot, index in enumerate(slots, 1)}
         pairs[bucket] = {renumbered[new]: old for new, old in matched.items()}
         kept += sum(1 for new, old in pairs[bucket].items() if new == old)
-        if slots != list(range(1, len(rows) + 1)):
+        if slots != list(range(1, len(slots) + 1)):
             order[bucket] = [index - 1 for index in slots]
     return {"pairs": pairs, "order": order, "kept": kept,
             "of": sum(len(old_sites.get(bucket) or {}) for bucket, _key, _prefix in FEATURE_LISTS)}

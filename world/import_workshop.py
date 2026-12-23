@@ -725,7 +725,8 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
             values, original_shape = _bounded_heightmap(picture, low, step)
             return {"kind": "elevation-metres", "field": values, "rgb": None,
                     "shape": original_shape, "working_shape": list(values.shape),
-                    "units": "metres, from the CartoVox PNG scale", "cartovox_heightmap": True}
+                    "units": "metres, from the CartoVox PNG scale", "cartovox_heightmap": True,
+                    "sheet": heightmap_sheet(scale)}
         original_mode = str(picture.mode)
         if extension in (".tif", ".tiff"):
             measured = _tiff_metres(picture)
@@ -2630,9 +2631,79 @@ def aspect_report(shape: Sequence[int]) -> Dict[str, Any]:
     return report
 
 
+#: The world shape a CartoVox heightmap of a sheet world was drawn on.
+SHEET_SHAPES = {"flat_sheet": "flat", "ring_sheet": "ringworld", "torus_sheet": "torus"}
+
+
+def heightmap_sheet(scale: Mapping[str, Any]) -> Dict[str, Any]:
+    """What ground a CartoVox heightmap shows, from its own PNG text.
+
+    ``projection`` is the name :mod:`world.heightmap` wrote. ``width_km`` and
+    ``height_km`` are there for a sheet world and for a map of one region,
+    and ``latitude`` is the middle of that region.
+    """
+    projection = str(scale.get("projection") or "")
+
+    def number(value: Any) -> Optional[float]:
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return None
+        return value if np.isfinite(value) else None
+
+    sheet: Dict[str, Any] = {"projection": projection}
+    if scale.get("ground") == "surface":
+        sheet["ice_on_top"] = True
+    width, height = number(scale.get("width_km")), number(scale.get("height_km"))
+    cell = number(scale.get("cell_m"))
+    if not (width and height) and cell:
+        width = (number(scale.get("width")) or 0.0) * cell / 1000.0
+        height = (number(scale.get("height")) or 0.0) * cell / 1000.0
+    if width and height and width > 0.0 and height > 0.0:
+        sheet["width_km"], sheet["height_km"] = round(width, 3), round(height, 3)
+    latitude = number(scale.get("lat0"))
+    if latitude is not None and -90.0 <= latitude <= 90.0:
+        sheet["latitude"] = latitude
+    return sheet
+
+
+ICE_ON_TOP_NOTE = ("These heights include the ice sheets, and CartoVox will grow its own ice on top "
+                   "of them. To bring back the ground itself, export Heightmap under the ice.")
+
+
+def _extent_of_sheet(sheet: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The extent a CartoVox heightmap says it has, or None when it does not."""
+    projection = sheet.get("projection")
+    if projection == "equirectangular":
+        return {"suggested": "planet",
+                "reason": "This CartoVox heightmap shows a whole planet, from pole to pole."}
+    if projection in SHEET_SHAPES:
+        return {"suggested": "planet", "shape": SHEET_SHAPES[projection],
+                "reason": "This CartoVox heightmap shows the whole sheet of a world that is not a globe."}
+    if projection != "laea" or not sheet.get("width_km"):
+        return None
+    from .region_maps import MAX_SIDE_KM
+    from .region_worlds import MIN_REGION_KM
+    width, height = float(sheet["width_km"]), float(sheet["height_km"])
+    if max(width, height) > MAX_SIDE_KM or min(width, height) < MIN_REGION_KM:
+        return {"suggested": "region",
+                "reason": "This CartoVox heightmap shows one part of a planet."}
+    latitude = abs(float(sheet.get("latitude") or 0.0))
+    band = next((name for top, name in ((23.0, "tropical"), (35.0, "subtropical"),
+                                        (55.0, "temperate"), (66.0, "subpolar"))
+                 if latitude < top), "polar")
+    return {"suggested": "region-world",
+            "region_world": {"size": "custom", "width": round(width, 1),
+                             "height": round(height, 1), "unit": "km",
+                             "latitude_band": band},
+            "reason": ("This CartoVox heightmap shows one region, and says how many "
+                       "kilometres it covers.")}
+
+
 def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str, Any]] = None,
                          *, shape: Optional[Sequence[int]] = None,
-                         vector: Optional[str] = None
+                         vector: Optional[str] = None,
+                         sheet: Optional[Mapping[str, Any]] = None
                          ) -> Dict[str, Any]:
     """Does this sheet look like a whole planet, or a region of one?
 
@@ -2648,6 +2719,9 @@ def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str,
     its coordinates already say where every coast is. Read as a region, the
     whole globe was squeezed into 68% of the world's width and every
     landmass moved off its own longitude and latitude.
+
+    A CartoVox heightmap says in its own text what it shows (``sheet``,
+    :func:`heightmap_sheet`), and that is believed before its coastline.
     """
     land = np.asarray(land, dtype=bool)
     height, width = land.shape
@@ -2665,6 +2739,10 @@ def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str,
     extent_share = ((rows[-1] - rows[0] + 1) / height) * ((cols[-1] - cols[0] + 1) / width)
     # The sheet's own proportions: the preview mask is resampled to 2:1.
     aspect = aspect_report(shape if shape is not None else land.shape)
+    known = _extent_of_sheet(sheet) if sheet else None
+    if known:
+        return {"edge_land_share": round(edge_land, 4),
+                "land_share": round(land_share, 4), "aspect": aspect, **known}
     if vector:
         return {
             "suggested": "planet", "edge_land_share": round(edge_land, 4),
@@ -2783,7 +2861,7 @@ def inspect(data: bytes, filename: str = "",
     result["world_extent"] = suggest_world_extent(
         land, result.get("interpretation"),
         shape=source.get("working_shape") or source["shape"],
-        vector=source.get("vector"))
+        vector=source.get("vector"), sheet=source.get("sheet"))
     if source.get("rebuild_snapshot") or source.get("cartovox_heightmap"):
         result["recommended_outcome"] = "as_supplied"
         result["rebuild_snapshot"] = bool(source.get("rebuild_snapshot"))
@@ -2794,6 +2872,8 @@ def inspect(data: bytes, filename: str = "",
                         "working_shape": source.get("working_shape",
                                                     source["shape"]),
                         "units": source["units"]}
+    if source.get("sheet"):
+        result["source"]["sheet"] = source["sheet"]
     if source.get("vector"):
         # The review hides "Remove small artifacts" for a vector file.
         result["source"]["vector"] = source["vector"]
@@ -2828,11 +2908,15 @@ def inspect(data: bytes, filename: str = "",
         # proportions, the whole way round, rather than at the default width.
         coverage_fraction = float(result["world_extent"]["coverage_fraction"])
     aspect = result["world_extent"].get("aspect") or {}
-    if aspect.get("distorted") and not regional:
+    if aspect.get("distorted") and not regional and not (
+            complete_world is None and (result["world_extent"].get("shape")
+                                        or result["world_extent"].get("region_world"))):
         # Chosen as a whole planet anyway: say what that does to it, where
         # the other warnings are read.
         result.setdefault("interpretation", {}).setdefault("warnings", []).append(
             aspect["note"])
+    if (source.get("sheet") or {}).get("ice_on_top"):
+        result.setdefault("interpretation", {}).setdefault("warnings", []).append(ICE_ON_TOP_NOTE)
     uncovered = None
     if source.get("mosaic"):
         # Several map files combined: what the picture says it is made of,
@@ -4229,6 +4313,8 @@ def prepare_generation(data: bytes, filename: str = "",
         auto_mask=kind in ("", "auto"), legend=coastline_legend(legend, guides))
     if any(step.get("op") == WHITE_SEA for step in cleaned["applied"]):
         interpretation.setdefault("warnings", []).append(WHITE_SEA_NOTE)
+    if (source.get("sheet") or {}).get("ice_on_top"):
+        interpretation.setdefault("warnings", []).append(ICE_ON_TOP_NOTE)
     reading_legend = interpretation.get("author_legend", legend)
     # Exactly the repair the preview showed: the author confirmed a continent
     # with its rivers filled in, so that is the continent generation gets.
@@ -4516,6 +4602,7 @@ def prepare_generation(data: bytes, filename: str = "",
             **({"source_crs": source["crs"]} if source.get("crs") else {}),
             "source_frame": source.get("frame"),
             "working_shape": [int(v) for v in land.shape],
+            **({"sheet": source["sheet"]} if source.get("sheet") else {}),
             "detected": detected,
             "using_kind": resolved,
             "sea_level": round(float(sea_level), 4),

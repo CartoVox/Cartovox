@@ -899,11 +899,13 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
 
 def export_vector_bundle(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                          civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any],
-                         elevation: np.ndarray | None = None) -> str:
-    """Generate both SVG and GeoJSON and package them into vectors_bundle.zip."""
+                         elevation: np.ndarray | None = None, geojson: str | None = None) -> str:
+    """Generate both SVG and GeoJSON and package them into vectors_bundle.zip.
+
+    ``geojson`` is this world's own when it is written already."""
     svg_path = export_svg(out_dir, grid, land, hydro, civ, fantasy, settle, names,
                           elevation=elevation)
-    geojson_path = export_geojson(out_dir, grid, land, hydro, civ, fantasy, settle, names)
+    geojson_path = geojson or export_geojson(out_dir, grid, land, hydro, civ, fantasy, settle, names)
 
     return _package_vectors(out_dir, svg_path, geojson_path)
 

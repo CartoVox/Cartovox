@@ -728,6 +728,37 @@ def test_app_commands_use_injected_controllers():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_cartovox_heightmap_brings_its_own_region_or_world_shape():
+    result = _run("""
+      const sent=[];
+      const answer=extent=>({using_kind:'elevation-metres',preview_data_url:'',
+        detected:{kind:'elevation-metres',confidence:1,reason:''},world_extent:extent,
+        recommended_outcome:'as_supplied',outcomes:[{id:'as_supplied',available:true}],
+        after:{land_share:.3,landmasses:1},applied:[]});
+      const read=async extent=>{
+        state.terrainImportUpload={name:'h.png',size:1024,data_url:'data:image/png;base64,AAAA',interpretation:null};
+        const controller=workshopModule.create({...base,
+          fetch:async(url,options)=>{sent.push(JSON.parse(options.body).shape||'');
+            return {ok:true,json:async()=>answer(extent)}}});
+        controller.init();
+        await controller.inspectImportSource();
+        await controller.whenSettled();
+        return state.terrainImportUpload.interpretation;
+      };
+      const region=await read({suggested:'region-world',region_world:{size:'custom',width:806.4,
+        height:409.6,unit:'km',latitude_band:'temperate'},reason:''});
+      const flat=await read({suggested:'planet',shape:'flat',reason:''});
+      const part=await read({suggested:'region',reason:''});
+      process.stdout.write(JSON.stringify({region,flat,part,sent}));
+    """)
+    assert result["region"]["region_world"]["width"] == 806.4
+    assert result["region"]["complete_world"] is False
+    assert result["flat"]["shape"] == "flat"
+    assert result["sent"] == ["", "", "flat", ""], "a sheet is read again on its own surface"
+    assert result["part"]["complete_world"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_reader_suggests_region_or_planet_and_the_author_has_the_last_word():
     result = _run("""
       state.terrainImportUpload={name:'isle.png',size:1024,

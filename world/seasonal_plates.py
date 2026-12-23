@@ -49,6 +49,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import planet_palette, satellite
 from .biomes import BIOME_INDEX
+from .glyph_fallback import draw_text, font_length
 from .freshness import digest, file_hash
 from .jobs import GenerationCancelled
 from .manifest import atomic_write_json, read_json
@@ -1184,10 +1185,10 @@ def _caption_plate(image: Image.Image, text: str) -> Image.Image:
         font = ImageFont.load_default(size=font_size)
     draw = ImageDraw.Draw(canvas)
     label = text
-    while len(label) > 6 and draw.textlength(label, font=font) > width - 24:
+    while len(label) > 6 and font_length(label, font) > width - 24:
         label = label[:-2].rstrip(" ·") + "…"
     y = max(4, (bar - font_size) // 2 - 1)
-    draw.text((12, y), label, fill=CAPTION_TEXT_RGB, font=font)
+    draw_text(draw, (12, y), label, font, CAPTION_TEXT_RGB)
     return canvas
 
 

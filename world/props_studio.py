@@ -645,7 +645,7 @@ def options(world_dir: str) -> Dict[str, Any]:
     from .closer_sheets import saved
     from .ui_text import sidecars
     campaign = world.campaign
-    return {"sheets": sidecars(saved(world_dir)), "places": places[:600], "ports": [{"id": row["id"], "name": row["name"]} for row in world.ports], "realms": realms,
+    return {"sheets": sidecars(saved(world_dir)), "places": places, "ports": [{"id": row["id"], "name": row["name"]} for row in world.ports], "realms": realms,
             "characters": [{"id": row["id"], "name": row["name"]} for row in world.characters],
             "creatures": [{"id": row["id"], "name": row["name"], "danger": row["danger"]} for row in world.creatures],
             "species": species, "fonts": fonts, "script": bool(world.realm_tongues or any(
@@ -1572,6 +1572,22 @@ def _wanted(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
 # Field plates
 # ---------------------------------------------------------------------------
 
+def _span(cols: np.ndarray, width: int, pad: int, wraps: bool) -> Tuple[int, int]:
+    """The first column and the number of columns that show ``cols`` with
+    ``pad`` beside them: on a globe the shortest way round, past the date line
+    where that is shorter. A range found all round keeps the map as it is."""
+    used = np.unique(cols)
+    if not wraps:
+        start = max(0, int(used[0]) - pad)
+        return start, min(width, int(used[-1]) + pad + 1) - start
+    gaps = np.diff(np.concatenate([used, [used[0] + width]])) - 1
+    widest = int(np.argmax(gaps))
+    if gaps[widest] <= 2 * pad:
+        return 0, width
+    start = int(used[(widest + 1) % used.size]) - pad
+    return start % width, width - int(gaps[widest]) + 2 * pad
+
+
 def _range_crop(world: _World, fit: np.ndarray, look: str, sheet=None):
     """The range on the world, cropped to where it lies, sepia on paper."""
     from PIL import Image
@@ -1599,19 +1615,8 @@ def _range_crop(world: _World, fit: np.ndarray, look: str, sheet=None):
     if rows.size:
         pad_r, pad_c = max(4, h // 12), max(6, w // 12)
         top, bottom = max(0, rows.min() - pad_r), min(h, rows.max() + pad_r + 1)
-        # The range's columns, the shortest way round the world.
-        used = np.zeros(w, bool)
-        used[cols] = True
-        if used.all():
-            left, right = 0, w
-        else:
-            gaps = np.flatnonzero(~used)
-            start = int(gaps[np.argmax(np.diff(np.concatenate([gaps, [gaps[0] + w]])))]) + 1
-            picture = np.roll(picture, -start, axis=1)
-            moved = np.roll(used, -start)
-            idx = np.flatnonzero(moved)
-            left, right = max(0, idx.min() - pad_c), min(w, idx.max() + pad_c + 1)
-        picture = picture[top:bottom, left:right]
+        start, wide = _span(cols, w, pad_c, world.wraps_map)
+        picture = np.roll(picture, -start, axis=1)[top:bottom, :wide]
     image = Image.fromarray(np.clip(picture, 0, 255).astype(np.uint8), "RGB")
     scale = max(1, int(900 / max(image.width, 1)))
     return image.resize((image.width * scale, image.height * scale), Image.NEAREST)
@@ -1735,11 +1740,18 @@ def _field_plate(world: _World, request: Mapping[str, Any], dpi: int) -> List[An
     face, _ = sheet.fit(heading, w - 2 * margin, 11, "display")
     sheet.text(margin, y, heading, face=face)
     range_picture = _range_crop(world, fit, request["look"], local)
-    lx, ly, lw, lh = sheet.paste(range_picture, margin, y + 0.28, w - 2 * margin, min(2.9, h * 0.25), align="top")
-    sheet.box(lx, ly, lw, lh, 0.8)
-    y = ly + lh + 0.25
     col_w = (w - 2 * margin - 0.3) / 2
     rows = _climate_rows(world, fit)
+    # The map gives way to the facts under it, so that none is left off.
+    small = sheet.face(8.5, "body")
+    lines = sum(len(sheet.wrap(value, col_w - 1.05, small)) for _label, value in rows) + sum(
+        len(sheet.wrap(text, col_w, sheet.face(8.5, "italic"))) for text in habits)
+    facts = lines * 8.5 * 1.28 / 72.0 + 0.05 * (len(rows) + len(habits)) + 0.6
+    room = h - margin - 0.1 - facts - (y + 0.28)
+    lx, ly, lw, lh = sheet.paste(range_picture, margin, y + 0.28, w - 2 * margin,
+                                 max(1.2, min(2.9, h * 0.25, room)), align="top")
+    sheet.box(lx, ly, lw, lh, 0.8)
+    y = ly + lh + 0.25
     sheet.text(margin, y, world.tr('Its country') + (' · ' + world.name if local else ''), 11, "display")
     cy = y + 0.3
     sheet.box(margin, cy - 0.06, col_w, 0.02, 0.4, fill=sheet.ink)

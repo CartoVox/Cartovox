@@ -33,7 +33,7 @@
   const DAYS = Object.freeze([3, 7, 14, 30, 60]);
   // Band fills, nearest first (world/travel_reach.py BAND_COLOURS).
   const BAND_FILLS = Object.freeze(['rgb(122 38 32)', 'rgb(196 92 44)', 'rgb(231 165 70)',
-    'rgb(126 160 112)', 'rgb(70 112 150)']);
+    'rgb(126 160 112)', 'rgb(70 112 150)', 'rgb(112 84 134)']);
   // world/travel_reach.py CARRIERS, said in the reader's language.
   const carrierWord = value => ({
     news: t('Word by courier'), army: t('An army on the march'), plague: t('A plague'),

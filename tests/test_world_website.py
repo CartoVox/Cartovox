@@ -140,3 +140,80 @@ def test_world_website_player_safe_strips_gm_entries_secrets_and_spoilers(tmp_pa
             assert all(n.startswith("tiles/relief/") for n in zf.namelist() if n.startswith("tiles/"))
     finally:
         Path(resp.path).unlink()
+
+
+def test_a_shared_page_does_not_name_a_place_the_players_have_not_found(tmp_path, monkeypatch):
+    """The player vault leaves such a paragraph out; the players' website
+    printed it, and the structured page beside it."""
+    from world import player_vault
+    world_dir = _setup_world(tmp_path, monkeypatch)
+    overrides = lore_override.get_lore_overrides(str(world_dir))
+    overrides["notes"]["gossip"] = ("# Gossip\n\nThe beer is thin.\n\nThe cellar leads to the Sunken Door.\n\n"
+                                    "Ask for [[Sunken Door|the back room]].\n\nBeds are two coppers.\n")
+    overrides["note_meta"]["gossip"] = {"category": "place", "players": True}
+    tides = overrides["note_meta"]["twelve-tides"]["structured"]
+    tides["deities"].append({"id": "d3", "name": "She of the Sunken Door", "domains": [], "parent": ""})
+    lore_override.save_lore_overrides(str(world_dir), overrides)
+    monkeypatch.setattr(player_vault, "build_lore_overlay", lambda _w, **_kw: {"features": [
+        {"id": "s1", "name": "Sunken Door", "category": "story_pins", "lon": 5, "lat": 5}]})
+    monkeypatch.setattr(offline_web_map, "_places", lambda _w, _c: ([], 6371.0))
+    campaign = {"id": "c", "visible_lore_categories": ["story_pins"], "revealed_feature_ids": []}
+    said = json.dumps(world_website._pages_and_places(str(world_dir), campaign)[0], ensure_ascii=False)
+    assert "Sunken Door" not in said and "back room" not in said
+    assert "The beer is thin." in said and "Beds are two coppers." in said and "Thalassa" in said
+    # The author's own site keeps every word.
+    assert "Sunken Door" in json.dumps(world_website._pages_and_places(str(world_dir), None)[0])
+    # Once the party has found it, the page says it.
+    campaign["revealed_feature_ids"] = ["s1"]
+    assert "back room" in json.dumps(world_website._pages_and_places(str(world_dir), campaign)[0])
+
+
+def test_the_search_knows_every_word_of_a_long_page():
+    body = " ".join(["The harbour is old."] * 60 + ["Lanterns hang over the quay."])
+    assert "lanterns" in world_website._words(body) and world_website._words(body).count("harbour") == 1
+
+
+def test_a_page_reads_as_prose_not_as_the_vaults_markdown():
+    """The published pages printed the vault's own marks: the property block,
+    "---", tables as pipes, asterisks, and a picture's Markdown."""
+    from world.world_website import _markdown_to_html
+    page = """---
+type: "settlement"
+tags:
+  - "cartovox/settlement"
+---
+# Ash
+
+**Role**: Capital of [[Kingdom of Alesund]], *old* and \\[sic\\], `12.5°S`
+![City plan](../assets/city_plans/C1-ash.webp)
+
+| Realm | Pressure |
+|---|---:|
+| [[Kingdom of Alesund\\|Alesund]] | 4 \\* 2 |
+
+## Geography
+### Nothing yet
+
+## History
+
+> *Unwritten — this page is yours.*
+
+## Notes
+
+> She said **no**.
+> Then left.
+
+3. third
+4. fourth
+
+---
+"""
+    made = _markdown_to_html(page, {"kingdom of alesund": "alesund"})
+    assert made == """<p><strong>Role</strong>: Capital of <a class="wikilink" href="alesund.html">Kingdom of Alesund</a>, <em>old</em> and [sic], <code>12.5°S</code></p>
+<div class="table-scroll"><table><thead><tr><th>Realm</th><th>Pressure</th></tr></thead><tbody><tr><td><a class="wikilink" href="alesund.html">Alesund</a></td><td>4 * 2</td></tr></tbody></table></div>
+<h2>Notes</h2>
+<blockquote><p>She said <strong>no</strong>.</p><p>Then left.</p></blockquote>
+<ol start="3">
+<li>third</li>
+<li>fourth</li>
+</ol>"""

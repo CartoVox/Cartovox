@@ -121,12 +121,23 @@
     return conflicts.length ? null : unkeyed(merged);
   }
 
+  /* A card's words without its "> [!secret]" quotes, which players never get
+     (world/lore_scope.py split_secrets reads the same lines). */
+  function withoutSecrets(text) {
+    let secret = false;
+    return String(text || '').split('\n').filter(line => {
+      if (/^[ \t]*>[ \t]*\[!secret\]/i.test(line)) secret = true;
+      else if (!/^\s*>/.test(line)) secret = false;
+      return !secret;
+    }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
   /* What player mode shows: the lanes, and only the cards shown to players,
-     without their links. */
+     without their links or the secrets in their notes. */
   function playerView(board) {
     return {lanes: clone(board?.lanes || []),
       cards: (board?.cards || []).filter(card => card.player_visible)
-        .map(({links: _links, ...card}) => clone(card))};
+        .map(({links: _links, ...card}) => clone({...card, body: withoutSecrets(card.body)}))};
   }
 
   function create({document: doc, state, campaign, escapeHtml, requestConfirmation, fetch: request, open = {}}) {

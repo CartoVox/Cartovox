@@ -49,6 +49,66 @@ def test_the_priority_flood_runs_compiled():
 
 
 
+@pytest.mark.parametrize("seed,w,h,wraps", [(31, 64, 32, True), (32, 63, 31, False),
+                                            (33, 40, 1, True), (34, 12, 9, True), (35, 96, 48, True)])
+def test_the_realms_flood_is_the_python_one(seed, w, h, wraps):
+    from types import SimpleNamespace
+    from world.biogeography import _flood
+    grid, z = _terrain(seed, w, h)
+    rng = np.random.default_rng(seed)
+    seeds = np.where(rng.random(z.shape) > 0.97, rng.integers(0, 9, z.shape), -1)
+    work = SimpleNamespace(dx=40.0 + np.arange(h) % 7, dy=37.5, wraps=wraps)
+    cost = np.where(rng.random(z.shape) > 0.7, 8.0, 1.0)
+    for passable in (z > 0.0, np.ones(z.shape, bool), np.zeros(z.shape, bool)):
+        compiled = _flood(work, passable, cost, seeds)
+        with flood_kernel.python_only():
+            assert _same(compiled, _flood(work, passable, cost, seeds))
+
+
+@pytest.mark.parametrize("seed", [41, 42, 43])
+def test_the_parcels_flood_is_the_python_one(seed):
+    """Within one realm's border, dearer into a river; equal costs tie often,
+    and two towns may stand on one cell (the first keeps it)."""
+    from world.history_ground import _flood
+    grid, z = _terrain(seed)
+    rng = np.random.default_rng(seed)
+    owner = (np.arange(z.shape[1]) // 9)[None, :].repeat(z.shape[0], axis=0) - 1
+    seeds = [tuple(cell) for cell in rng.integers(0, z.shape, (60, 2)).tolist()]
+    seeds.append(seeds[0])
+    args = (z > -200.0, owner, seeds, np.round(1.0 + rng.random(z.shape), 1),
+            rng.random(z.shape) > 0.9, 50.0, np.full(z.shape[0], 50.0))
+    compiled = _flood(*args)
+    with flood_kernel.python_only():
+        assert _same(compiled, _flood(*args))
+
+
+@pytest.mark.parametrize("seed", [51, 52, 53])
+def test_the_provinces_flood_is_the_python_one(seed):
+    from world.provinces import _flood
+    grid, z = _terrain(seed)
+    rng = np.random.default_rng(seed)
+    land = z > -100.0
+    seats = [{"row": int(r), "col": int(c), "tier": int(t), "lat": 0.0, "lon": 0.0}
+             for r, c, t in zip(*np.nonzero(land), rng.integers(0, 4, z.size)) if rng.random() > 0.97]
+    drainage = 10.0 ** rng.uniform(2, 6, z.shape)
+    for k in (1, 2):
+        compiled = _flood(land, seats, z, drainage, k, 3000.0)
+        with flood_kernel.python_only():
+            assert _same(compiled, _flood(land, seats, z, drainage, k, 3000.0))
+
+
+def test_the_nearest_seed_search_runs_compiled_or_declines():
+    around = ((0, 1), (0, -1))
+    row = dict(dy=1.0, dx=[1.0], moves=around, wraps=False)
+    open_cells = np.ones((1, 5), bool)
+    found = flood_kernel.nearest_seed(open_cells, np.ones((1, 5)), [0, 4], [7, 8], **row)
+    assert found.tolist() == [[7, 7, 7, 8, 8]]
+    bad = np.ones((1, 5))
+    bad[0, 2] = np.nan
+    assert flood_kernel.nearest_seed(open_cells, bad, [0], [7], **row) is None
+    assert flood_kernel.nearest_seed(open_cells, np.ones((1, 5)), [9], [7], **row) is None
+
+
 @pytest.mark.parametrize("seed,w,h", [(21, 64, 32), (22, 63, 31), (23, 40, 1), (24, 96, 48)])
 def test_the_patch_flood_is_the_python_one(seed, w, h):
     """A region or continent tile's flood (regional_refinement_hydrology):

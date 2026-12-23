@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -164,8 +165,10 @@ def test_an_error_while_applying_puts_the_world_back_at_once(world, monkeypatch)
     assert fixture.state(world) == state and not _journal_left(world)
 
 
-def test_the_ordinary_chronicle_filing_runs_unchanged_on_the_private_copy(tmp_path):
+def test_the_ordinary_chronicle_filing_runs_unchanged_on_the_private_copy(tmp_path, monkeypatch):
     """A verified run is filed by either caller to the same bytes (step 5)."""
+    # The two filings are stamped with the second they were made in.
+    monkeypatch.setattr("world.historical_maps.time", SimpleNamespace(time=lambda: 1_800_000_000.0))
     import living_history_world as lh_fixture
     from world import living_history as lh
     from world.historical_state import verified_state

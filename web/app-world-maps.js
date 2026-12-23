@@ -347,7 +347,8 @@
           if (!await maps.openRegion(region, level, { home: true })) return;
         }
         if (Array.isArray(row.region_at) && row.region_at.length === 2) maps.flyTo(row.region_at[0], row.region_at[1]);
-        maps.openCard(String(row.id).split(':').slice(1).join(':'));
+        // The back of a two-sided disc is a map of its own, with its own ids.
+        maps.openCard(String(row.id).split(':').slice(1).join(':').replace(/^back:/, ''));
       }
 
       function composeMapWrapDomain() {

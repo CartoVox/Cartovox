@@ -398,6 +398,8 @@
       craterKind: 'caldera', depthShare: 0.3, keepLake: true,
       stampShape: 'volcano', stampBlend: 'add', stampTurn: 0, stampDig: false, stampImage: null,
       stampHardness: STAMP_HARDNESS,
+      // What Move island takes of an authored chain; offered once one of a chain is picked up.
+      chain: 'one', chains: false,
       // Exact shape follows the shape until the author ticks it either way:
       // a drawn polygon is built to its outline, a round island is natural.
       islandShape: 'round', crisp: false, crispChosen: false, overwrite: false, planetRadiusKm: 6371,
@@ -621,6 +623,12 @@
         <fieldset class="continent-sculpt-group" id="continent-sculpt-move-group">
           <legend>${escapeHtml(t('Move the land'))}</legend>
           <div class="continent-sculpt-tools">${toolButtons([MOVE_TOOL], 'move')}</div>
+          <label class="continent-field" id="continent-sculpt-chain-field" hidden><span>${escapeHtml(t('Move together'))}</span>
+            <select id="continent-sculpt-chain">
+              <option value="one">${escapeHtml(t('This island'))}</option>
+              <option value="group">${escapeHtml(t('Whole chain'))}</option>
+              <option value="detach">${escapeHtml(t('Detach on move'))}</option>
+            </select></label>
         </fieldset>
         <div class="continent-sculpt-describe" id="continent-sculpt-describe" hidden>
           <label class="continent-field"><span>${escapeHtml(t('What is here?'))}</span>
@@ -942,6 +950,8 @@
       el('continent-sculpt-island-shape').value = settings.islandShape;
       el('continent-sculpt-crisp').checked = settings.crisp;
       el('continent-sculpt-overwrite').checked = settings.overwrite;
+      el('continent-sculpt-chain-field').hidden = !isMove() || !settings.chains;
+      el('continent-sculpt-chain').value = settings.chain;
       el('continent-sculpt-built-shape-field').hidden = tool !== 'built_island';
       el('continent-sculpt-straight-field').hidden = tool !== 'built_island';
       el('continent-sculpt-built-shape').value = settings.builtShape;
@@ -1012,6 +1022,7 @@
       if (row.island) {
         const area = grouped(row.island.pick.area_km2 || 0, row.island.pick.area_km2 < 100 ? 1 : 0);
         if (isDisc(current())) return t('Move island: {area} km² on the disc', { area });
+        if (row.island.pick.chain?.scope === 'group') return `${t('Moved island chain')} · ${win.AtlasUnits.format('area-km2', row.island.pick.area_km2, { digits: 0 })}`;
         if (row.island.kind === 'world') return t('Move island: {area} km² of the world’s land', { area });
         return row.island.kind === 'continent'
           ? t('Move island: {area} km² on the continent', { area })
@@ -1077,6 +1088,16 @@
         return;
       }
       if (id === 'continent-sculpt-stamp-blend') { settings.stampBlend = event.target.value; return; }
+      if (id === 'continent-sculpt-chain') {
+        settings.chain = event.target.value;
+        // An island picked up and not moved yet is picked up again at the new choice.
+        const again = held && held.row < 0 && held.kind === 'world' ? held.at : null;
+        held = null;
+        sync();
+        viewer.draw();
+        if (again) pickAt(again);
+        return;
+      }
       if (id === 'continent-sculpt-stamp-dig') { settings.stampDig = event.target.checked; return; }
       if (id === 'continent-sculpt-stamp-file') {
         const file = event.target.files?.[0];
@@ -1286,6 +1307,8 @@
       ground?.drop();
       groundRows = new Set();
       held = null;
+      settings.chain = 'one';
+      settings.chains = false;
       busy = false;
       opened = null;
       hide();
@@ -1666,13 +1689,19 @@
       if (!place) return null;
       const scale = current().camera.scale;
       let reach = 0;
-      for (const [x, y] of island.pick.outline_cells) {
+      for (const [x, y] of loopsOf(island).flat()) {
         reach = Math.max(reach, Math.hypot(x - place.from[0], y - place.from[1]) * scale);
       }
       const out = Math.min(160, reach + 24);
       const [cx, cy] = screenOf(place.to);
       const turn = island.turn * Math.PI / 180;
       return { px: cx + out * Math.sin(turn), py: cy - out * Math.cos(turn), cx, cy };
+    }
+
+    /* The outlines the held land is drawn by: its own, or each island's of
+       the chain it takes along. */
+    function loopsOf(island) {
+      return island.pick.chain_cells?.length ? island.pick.chain_cells : [island.pick.outline_cells];
     }
 
     /* Whether a point (viewer cells) lies on the island where it now stands. */
@@ -1685,14 +1714,15 @@
       const sin = Math.sin(-place.angle);
       const x = place.from[0] + dx * cos - dy * sin;
       const y = place.from[1] + dx * sin + dy * cos;
-      const outline = island.pick.outline_cells;
-      let hit = false;
-      for (let i = 0, j = outline.length - 1; i < outline.length; j = i, i += 1) {
-        const [xi, yi] = outline[i];
-        const [xj, yj] = outline[j];
-        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
-      }
-      return hit;
+      return loopsOf(island).some(outline => {
+        let hit = false;
+        for (let i = 0, j = outline.length - 1; i < outline.length; j = i, i += 1) {
+          const [xi, yi] = outline[i];
+          const [xj, yj] = outline[j];
+          if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
+        }
+        return hit;
+      });
     }
 
     function beginMove(at) {
@@ -1727,7 +1757,7 @@
       say(t('Picking up the island…'));
       let answer;
       try {
-        const pick = { lat: at.lat, lon: at.lon };
+        const pick = { lat: at.lat, lon: at.lon, together: settings.chain };
         answer = await (open.region
           ? post(route(open, 'region-sculpt'), { region: open.region, level: open.level, pick })
           : post(route(open, 'continent-sculpt'), { number: open.number, pick }));
@@ -1748,9 +1778,20 @@
       }
       const source = body.kind === 'world' ? body.record.source : body.source;
       held = { kind: body.kind, pick: body, source, target: { ...source }, turn: 0, row: -1,
+        at: { lat: at.lat, lon: at.lon },
         ref: body.kind === 'world' ? { lat: at.lat, lon: at.lon } : source,
         sea: seaInk(body.outline_cells) };
-      say(isDisc(open)
+      // The first island of a chain picked up here offers to take the others.
+      const chain = body.chain;
+      if (chain && !chain.unknown && chain.count > 1) settings.chains = true;
+      const lifted = win.AtlasUnits.format('area-km2', body.area_km2, { digits: 0 });
+      say(chain?.unknown
+        ? t('Picked up one island of {area}, by itself. This chain was drawn before CartoVox kept chains together and one of its islands has moved since. Rebuild the world and the whole chain can move.', { area: lifted })
+        : chain?.scope === 'group'
+        ? t('Picked up a chain of {count} islands, {area} · drag it to move them together', { count: chain.count, area: lifted })
+        : chain?.scope === 'one' && chain.count > 1
+        ? t('Picked up one island of a chain of {count} · set Move together to Whole chain to move them all', { count: chain.count })
+        : isDisc(open)
         ? t('Picked up an island of {area} km²; drag it to move it', {
           area: grouped(body.area_km2, body.area_km2 < 100 ? 1 : 0) })
         : wraps(held)
@@ -1887,17 +1928,19 @@
        turned, so it is as sharp as the map round it. */
     function paintIsland(ctx, island, toScreen, inks, live) {
       const place = placement(island);
-      const outline = island.pick.outline_cells;
-      if (!place || !outline?.length) return;
+      const loops = loopsOf(island).filter(loop => loop?.length);
+      if (!place || !loops.length) return;
       const scale = current().camera.scale;
       const [ox, oy] = toScreen(0, 0);
       ctx.save();
       const site = new win.Path2D();
-      outline.forEach(([x, y], k) => {
-        const [sx, sy] = toScreen(x, y);
-        if (k) site.lineTo(sx, sy); else site.moveTo(sx, sy);
-      });
-      site.closePath();
+      for (const loop of loops) {
+        loop.forEach(([x, y], k) => {
+          const [sx, sy] = toScreen(x, y);
+          if (k) site.lineTo(sx, sy); else site.moveTo(sx, sy);
+        });
+        site.closePath();
+      }
       ctx.fillStyle = island.sea || SEA_INK;
       ctx.fill(site);
       ctx.translate(ox, oy);
@@ -1910,12 +1953,14 @@
       let top = Infinity;
       let right = -Infinity;
       let bottom = -Infinity;
-      outline.forEach(([x, y], k) => {
-        if (k) shape.lineTo(x, y); else shape.moveTo(x, y);
-        left = Math.min(left, x); right = Math.max(right, x);
-        top = Math.min(top, y); bottom = Math.max(bottom, y);
-      });
-      shape.closePath();
+      for (const loop of loops) {
+        loop.forEach(([x, y], k) => {
+          if (k) shape.lineTo(x, y); else shape.moveTo(x, y);
+          left = Math.min(left, x); right = Math.max(right, x);
+          top = Math.min(top, y); bottom = Math.max(bottom, y);
+        });
+        shape.closePath();
+      }
       ctx.save();
       ctx.clip(shape);
       viewer.groundPictures(ctx, { left, top, right, bottom });

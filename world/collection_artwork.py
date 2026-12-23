@@ -13,6 +13,7 @@ import random
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from . import paths
+from .glyph_fallback import draw_text, font_length
 
 
 PALETTES = {
@@ -133,17 +134,17 @@ def render_card(card, thumbnail):
 
     def fitted(value, size, width, face='Archivo'):
         value = str(value)
-        if draw.textlength(value, font=font(size, face)) <= width:
+        if font_length(value, font(size, face)) <= width:
             return value
-        while value and draw.textlength(value + '…', font=font(size, face)) > width:
+        while value and font_length(value + '…', font(size, face)) > width:
             value = value[:-1]
         return value.rstrip() + '…'
 
     def text(x, y, value, size, color=paper, width=670, center=False, face='Archivo'):
         value = fitted(value, size, width, face)
         if center:
-            x -= draw.textlength(value, font=font(size, face)) / 2
-        draw.text((x, y), value, font=font(size, face), fill=color)
+            x -= font_length(value, font(size, face)) / 2
+        draw_text(draw, (x, y), value, font(size, face), color)
 
     text(400, 47, 'C A R T O V O X', 24, accent, center=True)
     draw.line((205, 64, 270, 64), fill=accent, width=1)
@@ -151,13 +152,13 @@ def render_card(card, thumbnail):
 
     name = str(card.get('name', 'World'))
     title_font = font(54, 'Newsreader')
-    if draw.textlength(name, font=title_font) <= 660:
+    if font_length(name, title_font) <= 660:
         text(400, 111, name, 54, width=660, center=True, face='Newsreader')
     else:
         # Prefer a word boundary, but bound unbroken names too. The complete
         # name remains available in More info and the viewer heading.
         split = 1
-        while split < len(name) and draw.textlength(name[:split+1], font=title_font) <= 660:
+        while split < len(name) and font_length(name[:split+1], title_font) <= 660:
             split += 1
         space = name.rfind(' ', 0, split+1)
         if space > split // 2:

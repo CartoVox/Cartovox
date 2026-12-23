@@ -117,3 +117,30 @@ def test_flat_pyramids_keep_the_full_sheet_and_register_its_kilometres(tmp_path)
         pixels = np.asarray(Image.open(io.BytesIO(jpg)).convert("RGB"))
         assert max(pixels[10, 10]) < 40 and max(pixels[245, 10]) < 40
         assert pixels[66, 10, 1] > 150 and pixels[189, 245, 2] > 150
+
+
+def test_an_export_draws_the_sheet_as_sharp_as_it_needs(tmp_path, monkeypatch):
+    """A Sketch world's tiles were one tile of 256 pixels: the saved sheet has
+    one pixel a cell. A sheet drawn sharper was used only if someone had
+    looked at the map that close before."""
+    import json
+    from world import upsample
+    asked = []
+
+    def drawn(world_dir, source, scale=1, variant=None):
+        asked.append(scale)
+        path = tmp_path / f"drawn{scale}.png"
+        Image.new("RGB", (360 * scale, 180 * scale), (90, 140, 80)).save(path)
+        return str(path)
+    monkeypatch.setattr(upsample, "render_scaled_source", drawn)
+    world = _world(tmp_path, width=360)
+    (world / "world_data.npz").write_bytes(b"")
+
+    def scale(width, height, limit=None):
+        (world / "world_config.json").write_text(json.dumps({"width": width, "height": height}))
+        upsample.sharp_source(str(world), "relief", limit)
+        return asked[-1]
+    # A picture of ten million pixels at most, and no wider than was asked for.
+    assert [scale(1440, 720), scale(2880, 1440), scale(8640, 4320)] == [3, 1, 1]
+    assert [scale(360, 180), scale(360, 180, 700), scale(360, 180, 300)] == [4, 2, 1]
+    assert mbtiles.build(str(world), str(tmp_path / "w.mbtiles"))["max_zoom"] == 2

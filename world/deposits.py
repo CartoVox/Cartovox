@@ -1813,10 +1813,12 @@ def fingerprint(world_dir: str) -> str:
 
 
 #: The parts of a world summary no deposit reads: its lore (rewritten by
-#: every lore save and by the markets a build reckons from these deposits)
-#: and the records of how the world was built and drawn.
+#: every lore save and by the markets a build reckons from these deposits),
+#: the records of how the world was built, drawn and lettered, and the
+#: pictures of its realms and cities.
 SUMMARY_UNREAD = frozenset({"lore", "lore_presentation", "build_timings", "atlas_render",
-                            "style_render", "acceleration"})
+                            "style_render", "acceleration", "arms", "flags", "city_plans",
+                            "city_maps_deferred", "data_sheets", "atlas_plates", "lake_display"})
 #: The summary's key by path: (file stamp, digest of what deposits read).
 _SUMMARY_KEYS: Dict[str, tuple] = {}
 
@@ -1934,16 +1936,21 @@ def _authored_deposits(world_dir, fields, seed, radius_km):
     return records, outcomes
 
 
-def warm_placement(members, cfg, routing):
-    """Prime the in-process placement memo without reading last turn's files."""
+def placement_inputs(members, cfg, routing):
+    """What :func:`_placed` is asked for a world whose archive holds ``members``."""
     from .manifest import _MadeWhenRead
     arrays = _MadeWhenRead(members)
-    fields = {name: arrays[name] for name in FIELDS if name in members}
-    _placed(fields, seed=int(cfg.seed), radius_km=float(cfg.radius_km),
-            abundance=float(cfg.resource_abundance or 1.0),
-            distributaries=[(row["cell"], row["arm"])
-                             for row in (routing or {}).get("distributary_splits") or []],
-            mountain_bias=float(cfg.resource_mountain_bias or 0.0))
+    return ({name: arrays[name] for name in FIELDS if name in members},
+            dict(seed=int(cfg.seed), radius_km=float(cfg.radius_km),
+                 abundance=float(cfg.resource_abundance or 1.0),
+                 distributaries=[(row["cell"], row["arm"])
+                                 for row in (routing or {}).get("distributary_splits") or []],
+                 mountain_bias=float(cfg.resource_mountain_bias or 0.0)))
+
+
+def warm_placement(fields, settings):
+    """Prime the in-process placement memo without reading last turn's files."""
+    _placed(fields, **settings)
 
 
 def build(world_dir: str) -> Dict[str, Any]:

@@ -343,7 +343,17 @@ def _label_boxes(labels: np.ndarray, count: int):
 def _flood(L: np.ndarray, owner_label: np.ndarray, seeds: Sequence[Tuple[int, int]],
            cost: np.ndarray, river: np.ndarray, dy: float, dx: np.ndarray) -> np.ndarray:
     """Which seed each land cell is nearest by travel, never across a realm border."""
+    from .flood_kernel import nearest_seed
     H, W = L.shape
+    first: Dict[int, int] = {}
+    for index, (r, c) in enumerate(seeds):
+        if L[r, c]:
+            first.setdefault(int(r * W + c), index)
+    swept = nearest_seed(L, cost, list(first), list(first.values()), dy=dy, dx=dx,
+                         moves=_NEIGHBOURS, wraps=_wraps(), group=owner_label,
+                         river=river, river_step=0.8 * dy)
+    if swept is not None:
+        return swept
     n = H * W
     ok = L.ravel().tolist()
     lab = owner_label.ravel().tolist()
@@ -353,11 +363,9 @@ def _flood(L: np.ndarray, owner_label: np.ndarray, seeds: Sequence[Tuple[int, in
     dist = [math.inf] * n
     own = [-1] * n
     heap: List[Tuple[float, int, int]] = []
-    for index, (r, c) in enumerate(seeds):
-        f = r * W + c
-        if ok[f] and own[f] < 0:
-            dist[f], own[f] = 0.0, index
-            heap.append((0.0, f, index))
+    for f, index in first.items():
+        dist[f], own[f] = 0.0, index
+        heap.append((0.0, f, index))
     heapq.heapify(heap)
     river_step = 0.8 * dy
     wraps = _wraps()
