@@ -1093,6 +1093,17 @@
             : (data.world_extent || null);
           if (!cleanup.extent_chosen && data.world_extent?.suggested) {
             cleanup.complete_world = data.world_extent.suggested === 'region';
+            const known = data.world_extent.region_world;
+            if (!cleanup.region_world && known) cleanup.region_world = { ...known };
+          }
+          if (!cleanup.extent_chosen && !cleanup.shape && !upload.drawn
+              && Object.hasOwn(importShapes, data.world_extent?.shape)) {
+            // A heightmap of a flat world or a ringworld says so: read it
+            // again on that surface, which places it.
+            cleanup.shape = data.world_extent.shape;
+            cleanup.extent_chosen = true;
+            void inspectImportSource();
+            return true;
           }
           // A preset region follows the sheet's own shape, known only now
           // when it was chosen before the map (Create › A region › Draw it).
@@ -1161,7 +1172,7 @@
           if (data.rebuild_snapshot) upload.rebuild_snapshot = true;
           if (data.recommended_outcome && !carry) {
             cleanup.outcome = data.recommended_outcome;
-            cleanup.complete_world = false;
+            if (data.rebuild_snapshot || data.world_extent?.suggested !== 'region') cleanup.complete_world = false;
             if (data.rebuild_snapshot) {
               cleanup.despeckle = false;
               cleanup.crop_frame = false;

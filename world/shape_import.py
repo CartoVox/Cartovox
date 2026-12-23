@@ -47,8 +47,30 @@ def disc_settings(shape: str) -> dict:
     return clean_disc({"faces": "two" if shape == "disc-two" else "one"})
 
 
-def plan(shape: str, height: int, width: int) -> Placement:
+def _own_size(shape: str, ratio: float, sheet) -> tuple[float, float] | None:
+    """The kilometres a CartoVox heightmap of the same kind of world was
+    drawn over (:func:`world.import_workshop.heightmap_sheet`)."""
+    from .config import LIMITS
+    if not sheet or sheet.get("projection") != {"flat": "flat_sheet", "ringworld": "ring_sheet"}.get(shape):
+        return None
+    across, down = float(sheet.get("width_km") or 0.0), float(sheet.get("height_km") or 0.0)
+    if across <= 0.0 or down <= 0.0 or not math.isclose(across / down, ratio, rel_tol=0.05):
+        return None
+    limits = (LIMITS["flat_width_km"], LIMITS["flat_height_km"])
+    if all(low <= size <= high for size, (low, high) in zip((across, down), limits)) \
+            and (shape == "flat" or down <= across / 2):
+        return across, down
+    return None
+
+
+def plan(shape: str, height: int, width: int, sheet=None) -> Placement:
+    """``sheet`` is what a CartoVox heightmap says about itself: a flat world
+    or a ringworld comes back at its own size, not at the usual one."""
     ratio = width / height
+    own = _own_size(shape, ratio, sheet)
+    if own:
+        # The cells of the picture divide the sheet evenly, so it fills it.
+        return Placement(shape, own[0] / own[1], *own)
     if shape == "flat":
         # Use a default 6,000 km across, widening a tall sheet when its
         # height would otherwise cross the flat workshop's size limits.

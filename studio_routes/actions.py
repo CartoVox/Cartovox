@@ -946,7 +946,9 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
         if shape is not None:
             from world.shape_import import plan
             reading = result["source"]
-            result["shape_placement"] = plan(shape, *(reading.get("working_shape") or reading["shape"])).public()
+            result["shape_placement"] = plan(
+                shape, *(reading.get("working_shape") or reading["shape"]),
+                sheet=reading.get("sheet")).public()
     except (TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
     return JsonResponse(json_safe(result))
