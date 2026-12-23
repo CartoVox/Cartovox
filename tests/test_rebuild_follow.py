@@ -451,3 +451,36 @@ def test_no_manuscript_books_means_no_chapter_enumeration(tmp_path, monkeypatch)
     assert follow._chapters(str(tmp_path)) == []
     (tmp_path / "codex" / "novels").mkdir(parents=True)
     assert follow._chapters(str(tmp_path)) == []
+
+
+def test_history_pins_and_dated_map_changes_follow_their_place(tmp_path):
+    """Removing a town shifted the numbers after it: a pin and a dated rename
+    written for one town then held for, and renamed, another."""
+    change = {"action": "rename", "target_id": "s1", "name": "Old Zhar", "realm_id": ""}
+    (tmp_path / "historical_map.json").write_text(json.dumps({
+        "eras": [{"id": "e", "events": [
+            {"id": "a", "title": "The siege", "state_changes": [change, {**change, "target_id": "s2", "name": "New Ryu"}]},
+            {"id": "b", "title": "The partition", "state_changes": [
+                {"action": "owner", "target_id": "", "realm_id": "realm_3"},
+                {"action": "close", "target_id": "road:7", "realm_id": ""}]}]}],
+        "branches": [{"id": "x", "eras": [{"id": "e", "events": [
+            {"id": "c", "title": "Elsewhere", "state_changes": [{**change, "target_id": "s2"}]}]}]}]}))
+    (tmp_path / "history_pins.json").write_text(json.dumps({"schema_version": 1, "dismissed": ["gone"], "pins": [
+        {"id": "p1", "kind": "settlement_endures", "settlement": "s1"},
+        {"id": "p2", "kind": "settlement_endures", "settlement": "s2"},
+        {"id": "p3", "kind": "never_annexed_by", "realm": "realm_1", "other": "realm_3"}]}))
+    places = {"C1": [0, 0], "C2": [5, 5], "C3": [9, 9], "s1": [1, 1], "s2": [2, 2]}
+    before = {"names": {"cities": {"s1": "Zhar'Azoth", "s2": "Ryugund"}, "realms": {}}, "sites": {"cities": places}}
+    report = nc.carry_author_data(str(tmp_path), {"cities": {"C1": "C1", "C2": "C3", "s1": "s2"},
+                                                  "realms": {"C1": "C1", "C2": "C3"}}, before)
+    chronicle = json.loads((tmp_path / "historical_map.json").read_text())
+    siege, partition = chronicle["eras"][0]["events"]
+    assert [(row["target_id"], row["name"]) for row in siege["state_changes"]] == [("s1", "New Ryu")]
+    assert [(row["target_id"], row["realm_id"]) for row in partition["state_changes"]] == [("", "realm_2"), ("road:7", "")]
+    assert chronicle["branches"][0]["eras"][0]["events"][0]["state_changes"][0]["target_id"] == "s1"
+    pins = json.loads((tmp_path / "history_pins.json").read_text())
+    assert [(pin["id"], pin.get("settlement"), pin.get("other")) for pin in pins["pins"]] == [
+        ("p2", "s1", None), ("p3", None, "realm_2")]
+    assert pins["dismissed"] == ["gone"]
+    assert [(row["section"], row["feature_id"], row.get("owner")) for row in report["released_entries"]] == [
+        ("history_pin", "s1", None), ("chronicle", "s1", "The siege")]

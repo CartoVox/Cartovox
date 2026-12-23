@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from . import gazetteer as gz
 from .manifest import atomic_write_json, read_json, read_shared_json
 from .map_documents import synchronized
+from .region_worlds import surface_km
 
 LINKS_FILE = "timeline_links.json"
 SWIMLANES: Tuple[Tuple[str, str], ...] = (
@@ -27,6 +28,8 @@ SWIMLANES: Tuple[Tuple[str, str], ...] = (
     ("chapters", "Book chapters"),
     ("cities", "Cities"),
 )
+#: Whole words, so "Warden" and "Edward" are not wars.
+_WAR_WORDS = re.compile(r"\b(?:wars?|battles?|sieges?|invasions?|rebellions?)\b")
 SCALES: Tuple[Tuple[str, str, float], ...] = (
     ("millennia", "Millennia", 2000.0),
     ("centuries", "Centuries", 200.0),
@@ -53,23 +56,14 @@ def _clean_text(value: Any, limit: int = 160) -> str:
     return " ".join(str(value or "").replace("\r", " ").split())[:limit]
 
 
-def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float, radius_km: float = 6371.0) -> float:
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlam = math.radians(lon2 - lon1)
-    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2
-    return 2.0 * radius_km * math.asin(min(1.0, math.sqrt(max(0.0, a))))
-
-
-def _travel_days(world_dir: str, a_entry: Mapping[str, Any], b_entry: Mapping[str, Any],
-                 radius_km: float) -> Tuple[float, float]:
+def _travel_days(world_dir: str, a_entry: Mapping[str, Any], b_entry: Mapping[str, Any]) -> Tuple[float, float]:
     """Return (distance_km, required_travel_days) using Travel's solver or great-circle fallback."""
     lat1, lon1 = a_entry.get("lat"), a_entry.get("lon")
     lat2, lon2 = b_entry.get("lat"), b_entry.get("lon")
     if None in (lat1, lon1, lat2, lon2):
         return 0.0, 0.0
     lat1, lon1, lat2, lon2 = float(lat1), float(lon1), float(lat2), float(lon2)
-    dist = _haversine_km(lat1, lon1, lat2, lon2, radius_km)
+    dist = surface_km(world_dir)(lat1, lon1, lat2, lon2)
     if dist < 1.0:
         return dist, 0.0
     # Prefer the world's real travel-cost solver when ground data is available.
@@ -274,7 +268,6 @@ def build(world_dir: str) -> Dict[str, Any]:
     year_days = float(config.get("year_length_days") or 365.0)
     if year_days <= 0:
         year_days = 365.0
-    radius_km = float(config.get("radius_km") or 6371.0)
     lore = read_shared_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     chronicle = read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}
 
@@ -358,7 +351,7 @@ def build(world_dir: str) -> Dict[str, Any]:
             ev_id = f"ev:{ev.get('id') or f'{e_idx}-{ev_idx}'}"
             chronicle_event_ids[str(ev.get("id") or "")] = ev_id
             chronicle_event_ids[title.casefold()] = ev_id
-            if ev_type in ("war", "disaster", "migration"):
+            if ev_type == "war":
                 lane = "wars"
             elif ev_type in ("faith", "religion") or "faith" in title.casefold() or "schism" in title.casefold():
                 lane = "faiths"
@@ -408,7 +401,7 @@ def build(world_dir: str) -> Dict[str, Any]:
             if yr is None or not title:
                 continue
             low = title.casefold()
-            lane = "wars" if any(w in low for w in ("war", "battle", "siege", "invasion", "rebellion")) else (
+            lane = "wars" if _WAR_WORDS.search(low) else (
                 "faiths" if any(w in low for w in ("faith", "church", "temple", "cult", "schism", "prophet")) else "realms"
             )
             items.append({
@@ -541,7 +534,7 @@ def build(world_dir: str) -> Dict[str, Any]:
             if prev["location"].casefold() == curr["location"].casefold():
                 continue
             elapsed = curr["abs_day"] - prev["abs_day"]
-            dist_km, req_days = _travel_days(world_dir, prev["loc_entry"], curr["loc_entry"], radius_km)
+            dist_km, req_days = _travel_days(world_dir, prev["loc_entry"], curr["loc_entry"])
             if req_days > 0 and elapsed < req_days:
                 impossibilities.append({
                     "kind": "travel_impossibility",

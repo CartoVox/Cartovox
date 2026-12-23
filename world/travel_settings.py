@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict
+from typing import Dict, List
 
 from .route_kinds import RAIL_SPEED_KM_DAY
 
@@ -108,6 +108,16 @@ SEASONS = {
     "midsummer": "Midsummer",
     "autumn": "Autumn",
 }
+
+
+def season_choices(world_dir: str) -> List[Dict[str, str]]:
+    """The seasons a journey may be planned in: only the typical year where
+    the sun keeps one path and no part of the year differs."""
+    from .calendar import seasonless
+    from .grid_for import world_config
+    still = seasonless(world_config(world_dir) or {}, world_dir)
+    return [{"id": key, "label": value} for key, value in SEASONS.items()
+            if key == "annual" or not still]
 
 
 PROFILES = {

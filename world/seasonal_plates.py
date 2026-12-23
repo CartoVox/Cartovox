@@ -426,7 +426,7 @@ def _month_metadata(world_dir: str, world_shape: str, cfg, data) -> Tuple[List[D
         northern = date.get("season")
         southern = {"spring": "autumn", "summer": "winter",
                     "autumn": "spring", "winter": "summer"}.get(northern)
-        season_part = f" · {season_words('northern', northern, bool(date.get('by_light')))}" if northern else ""
+        season_part = f" · {season_words(date.get('at') or 'northern', northern, bool(date.get('by_light')))}" if northern else ""
         months.append({
             "month": m + 1,
             "phase": round(phase, 4),

@@ -415,7 +415,7 @@ def _destination(world: _World, starter: Mapping[str, Any], start: Mapping[str, 
 
 
 def _story(starter: Mapping[str, Any], start: Mapping[str, Any], realm_name: str, biome: str,
-           destination: Optional[Mapping[str, Any]]) -> Dict[str, str]:
+           destination: Optional[Mapping[str, Any]], seasonless: bool = False) -> Dict[str, str]:
     """The profile's title and summary and the first session's strong start."""
     town, there = start["name"], (destination or {}).get("name") or start["name"]
     land = biome or _say("unmapped country")
@@ -435,6 +435,8 @@ def _story(starter: Mapping[str, Any], start: Mapping[str, Any], realm_name: str
                   "summary": _say("A task that leads from {town} across {realm} to {there}.", town=town,
                                   realm=realm, there=there),
                   "strong_start": _say("In {town}, the party is handed something that must reach {there} before "
+                                       "the year turns, and told not to open it." if seasonless else
+                                       "In {town}, the party is handed something that must reach {there} before "
                                        "the season turns, and told not to open it.", town=town, there=there)},
         "voyage": {"title": _say("The crossing from {town}", town=town),
                    "summary": _say("A ship out of {town}, bound for {there}.", town=town, there=there),
@@ -463,7 +465,8 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
     destination = _destination(world, starter, start)
     hooks = _hooks(world, starter["id"], start, realm, destination)
     secrets = _secrets(world, start, hooks)
-    story = _story(starter, start, realm_name, world.biome(start), destination)
+    seasonless = bool((world.facts.calendar or {}).get("seasonless"))
+    story = _story(starter, start, realm_name, world.biome(start), destination, seasonless)
     day = _season_day(world, starter["season"], float(start["lat"]))
     date = _local_date(world, start, day)
     realm_key = world.facts.realm_key(str((realm or {}).get("id") or "")) if realm else ""
@@ -537,7 +540,8 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
         "destination": {"id": destination["id"], "name": destination["name"],
                         "lat": round(float(destination["lat"]), 4),
                         "lon": round(float(destination["lon"]), 4)} if destination else None,
-        "season": starter["season"],
+        # A world whose sun stands still has no seasons to start in.
+        "season": "" if seasonless else starter["season"],
         **({"by_light": True} if (world.facts.calendar or {}).get("seasons_by_light") else {}),
         "southern": float(start["lat"]) < 0,
         "date": date.get("text") or "", "calendar_name": date.get("culture") or "",

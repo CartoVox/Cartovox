@@ -552,6 +552,9 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
             text = segments.get(scene["id"], "")
             season = (date_for_day(calendar, day - 1) if calendar else {}).get("season")
             key = {"spring": "spring", "summer": "midsummer", "autumn": "autumn", "winter": "midwinter"}.get(season)
+            if key is None and fixed_light and year_days:
+                # No season names the day under a still sun; the saved quarter still holds its climate.
+                key = ("spring", "midsummer", "autumn", "midwinter")[int((day - 1) % year_days / year_days * 4) % 4]
             seasonal = world.seasonal(entry["lat"], entry["lon"]) if key else {}
             values = seasonal.get(key) or {}
             temperature = values.get("temperature_c")

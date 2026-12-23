@@ -1663,6 +1663,11 @@
           if (!response.ok) throw new Error(data.error || t('the audit failed'));
           if (!initialized || version !== auditVersion
               || state.activeWorldId !== worldId) return null;
+          const unavailable = Helpers.notOnFlatWorld(data);
+          if (unavailable) {
+            summary.textContent = unavailable;
+            return null;
+          }
           /* A world built without a plate plan has nothing to check against;
              say what the panel shows instead, in the reader's language. */
           summary.textContent = data.directed === false

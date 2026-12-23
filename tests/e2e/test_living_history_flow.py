@@ -212,7 +212,7 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
     page.screenshot(path=str(tmp_path / 'living-history-food-ledger.png'))
     conditions.get_by_text("Food and granaries", exact=True).click()
     conditions.get_by_text("Political starting assumptions", exact=True).click()
-    expect(conditions).to_contain_text("Unverified legacy rivals")
+    expect(conditions).to_contain_text("Unverified legacy · Rivals")
     assert conditions.evaluate("el => el.scrollWidth <= el.clientWidth + 2")
     conditions.screenshot(path=str(tmp_path / "living-history-starting-conditions.png"))
     conditions.locator(":scope > summary").click()

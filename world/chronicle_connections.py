@@ -41,6 +41,10 @@ def event_connections(world_dir, event_id, branch='canon'):
     names = {str(name).casefold() for name in event.get('participants', []) + event.get('ends', [])}
     for rename in event.get('renames', []):
         names.update(str(rename[key]).casefold() for key in ('from', 'to'))
+    # A place renamed since the event was written is still the place it names.
+    from .naming import load_name_choices
+    renamed = {key for key, choice in load_name_choices(world_dir)['entities'].items()
+               if str(choice.get('replaced') or '').casefold() in names}
     targets = set()
     for change in event.get('state_changes', []):
         for key in ('target_id', 'from_id', 'to_id'):
@@ -58,7 +62,7 @@ def event_connections(world_dir, event_id, branch='canon'):
     point = geometry.get('coordinates') if geometry.get('type') == 'point' else None
     for place in places.values():
         place['relation'] = 'Map change target' if place['id'] in targets else (
-            'Named in this event' if place['name'].casefold() in names else '')
+            'Named in this event' if place['name'].casefold() in names or place['id'] in renamed else '')
         if not place['relation'] and point and len(point) == 2:
             lat, lon = place.get('lat'), place.get('lon')
             if all(isinstance(n, (int, float)) and math.isfinite(n) for n in (lat, lon)):

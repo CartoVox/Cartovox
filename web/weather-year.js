@@ -45,6 +45,7 @@
     const solvedSeasonWord = value => known({
       midwinter: t('midwinter'), spring: t('spring'), midsummer: t('midsummer'), autumn: t('autumn'),
     }, value);
+    const LIGHT_SEASONS = Object.freeze({ spring: 'lengthening days', summer: 'light season', autumn: 'shortening days', winter: 'dark season' });
     const southernSeasonWord = (value, byLight) => byLight ? known({
       spring: t('southern lengthening days'), summer: t('southern light season'),
       autumn: t('southern shortening days'), winter: t('southern dark season'),
@@ -373,6 +374,7 @@
             return;
           }
           year.index = data;
+          sizeRadar();
           setControlsEnabled(true);
           fillLayerSelect(data.layers || []);
           fillOverlayAvailability(data.overlays || []);
@@ -1872,13 +1874,18 @@
         if (!civil) parts.unshift(escapeHtml(t('Model climate year')));
         else if (year.civil.year != null) parts.push(escapeHtml(t('Year {year}', {year: year.civil.year})));
         if (year.civil?.error) parts.push(escapeHtml(year.civil.error));
-        if (date.southern_season) parts.push(escapeHtml(southernSeasonWord(date.southern_season, date.by_light)));
+        // A disc has no southern half: its other face, when it has one.
+        if (date.southern_season && date.seasons_at) {
+          if (date.seasons_at === 'front') {
+            parts.push(escapeHtml(t('{season} on the back', { season: t((date.by_light ? LIGHT_SEASONS : {})[date.southern_season] || date.southern_season) })));
+          }
+        } else if (date.southern_season) parts.push(escapeHtml(southernSeasonWord(date.southern_season, date.by_light)));
         const moon = moonPhaseName(date.moon_phase);
         if (moon) parts.push(escapeHtml(moon));
         // Which of the climate's four worked-out moments the weather is
         // read from, said as the season, not as the solver's word.
         const [first, second] = (date.solved_seasons || []).map(solvedSeasonWord);
-        parts.push(`<em>${escapeHtml(date.solved
+        if (first) parts.push(`<em>${escapeHtml(date.solved
           ? t('the weather of {season}', { season: first || '' })
           : t('weather between {first} and {second}', { first: first || '', second: second || '' }))}</em>`);
         host.innerHTML = parts.join(' · ');
@@ -2236,7 +2243,29 @@
          "make it larger / pop-out so I can get a better look". Enlarged, the
          panel floats over the map with its controls, and the three canvases
          draw at twice the resolution so the bigger picture stays sharp. */
-      const RADAR_BASE = Object.freeze({ width: 720, height: 360 });
+      const RADAR_WIDTH = 720;
+      /* The panel's picture has the world's own proportions: a globe's sheet
+         is two by one, a flat world's as wide as it is (a ring is long). */
+      function sizeRadar() {
+        const [wide, high] = year.index?.sheet_km || [2, 1];
+        const scale = node('weather-year-panel')?.classList.contains('is-enlarged') ? 2 : 1;
+        const width = RADAR_WIDTH * scale;
+        const height = Math.max(60 * scale, Math.round(width * high / wide));
+        const stage = node('weather-year-stage');
+        if (stage?.style) stage.style.aspectRatio = `${width} / ${height}`;
+        // A disc's own map plays the year; the whole of the globe it is drawn
+        // from is not a picture of the disc.
+        const disc = Boolean(win?.AtlasContinentMaps?.instance?.disc?.());
+        for (const id of ['weather-year-stage', 'btn-weather-year-enlarge']) {
+          if (node(id)) node(id).hidden = disc;
+        }
+        for (const id of ['weather-year-canvas', 'weather-year-particles', 'weather-year-storms']) {
+          const canvas = node(id);
+          if (!canvas || (canvas.width === width && canvas.height === height)) continue;
+          canvas.width = width;
+          canvas.height = height;
+        }
+      }
       function setEnlarged(on) {
         const panel = node('weather-year-panel');
         const button = node('btn-weather-year-enlarge');
@@ -2250,14 +2279,7 @@
           button.setAttribute('aria-label', enlarged
             ? t('Return the weather map to the panel') : t('Enlarge the weather map'));
         }
-        const scale = enlarged ? 2 : 1;
-        for (const id of ['weather-year-canvas', 'weather-year-particles',
-          'weather-year-storms']) {
-          const canvas = node(id);
-          if (!canvas) continue;
-          canvas.width = RADAR_BASE.width * scale;
-          canvas.height = RADAR_BASE.height * scale;
-        }
+        sizeRadar();
         showFrame();
         drawStorms();
         startAnimation();

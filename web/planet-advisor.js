@@ -78,6 +78,8 @@
 
   function verdictFor(report) {
     if (!report) return { title: t('What do the checks show?'), text: t('Reading the saved fields…'), tone: 'pending' };
+    const unavailable = Helpers.notOnFlatWorld(report);
+    if (unavailable) return { title: t('What do the checks show?'), text: unavailable, tone: 'pending' };
     const counts = report.counts || {};
     if (report.status === 'attention') {
       const count = counts.errors || 0;
@@ -253,13 +255,13 @@
           ${score != null ? `<div class="advisor-score" aria-label="${escapeHtml(t('Check score: {score} out of 100', { score }))}" data-tip="${escapeHtml(t('A summary of the available checks: 100 less 18 per integrity issue and 5 per pattern to review. Physical accuracy requires independent calibration.'))}"><strong>${score}</strong><small data-i18n="/100 · check score">/100 · check score</small></div>` : ''}
           <p>${escapeHtml(verdict.text)}</p>
         </div>
-        <section class="advisor-section">
+        ${Helpers.notOnFlatWorld(report) ? '' : `<section class="advisor-section">
           ${score != null ? `<details><summary>${escapeHtml(t('Check score: {score} out of 100',{score}))}</summary>
             <p>${escapeHtml(t('A summary of the available checks: 100 less 18 per integrity issue and 5 per pattern to review. Physical accuracy requires independent calibration.'))}</p></details>` : ''}
           ${consequences}
           <h4 data-i18n="What the ground says">What the ground says</h4>
           ${systems || '<p class="advisor-empty" data-i18n="No health report is saved for this world yet.">No health report is saved for this world yet.</p>'}
-        </section>
+        </section>`}
         <section class="advisor-section">
           <h4 data-i18n="Where people thrive">Where people thrive</h4>
           ${hearthRows ? `<ol class="advisor-hearths">${hearthRows}</ol>` : '<p class="advisor-empty" data-i18n="No settlement hearths were modelled for this world.">No settlement hearths were modelled for this world.</p>'}

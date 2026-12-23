@@ -68,6 +68,15 @@ def _ready(page):
                            timeout=180_000)
 
 
+def _contrast(first, second):
+    def luminance(colour):
+        channels = [float(value) / 255 for value in re.findall(r'[\d.]+', colour)[:3]]
+        return sum(weight * (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+                   for weight, c in zip((0.2126, 0.7152, 0.0722), channels))
+    low, high = sorted((luminance(first), luminance(second)))
+    return (high + 0.05) / (low + 0.05)
+
+
 def _tool(page, button):
     page.locator('#map-tools-menu > summary').click()
     page.locator(button).click()
@@ -375,6 +384,15 @@ def test_a_ringworld_shows_its_terrain_in_3d_terrain(atlas_page, tmp_path):
         expect(page.locator('#voxel-stats')).to_contain_text('Whole world')
         stats = page.locator('#voxel-stats').inner_text()
         assert int(re.search(r'([\d,]+) triangles', stats)[1].replace(',', '')) > 1000
+        # The camera's buttons are read on their own ground in the light theme.
+        for theme in ('parchment-light', 'cartovox-dark'):
+            before = page.evaluate('() => document.documentElement.dataset.theme || ""')
+            page.evaluate('theme => { document.documentElement.dataset.theme = theme; }', theme)
+            page.wait_for_timeout(400)
+            ink, ground = page.locator('.voxel-stage-actions .btn').first.evaluate(
+                'el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]')
+            assert _contrast(ink, ground) >= 4.5, (theme, ink, ground)
+            page.evaluate('theme => { document.documentElement.dataset.theme = theme; }', before)
         # A sheet has no globe: the planet view is not offered, and the note
         # beside the view style says why.
         assert page.evaluate(
@@ -397,6 +415,32 @@ def test_a_ringworld_shows_its_terrain_in_3d_terrain(atlas_page, tmp_path):
         expect(page.locator('#voxel-stats')).to_contain_text('exposed faces')
         page.locator('#voxel-close').click()
         expect(dialog).not_to_be_visible()
+    finally:
+        atlas_page.leave()
+        shutil.rmtree(world_dir, ignore_errors=True)
+
+
+@pytest.mark.viewports('desktop', reason='one ring build; the words are the point, not the layout')
+def test_a_ringworlds_panels_say_what_they_cannot_read_yet(atlas_page):
+    """World facts and Tectonics stood empty on a ring, Deposits blamed its
+    rock, the Advisor reported checks nobody ran, and Measure gave the belt
+    a planet's radius."""
+    world_dir = _build_ring()
+    try:
+        page = _open(atlas_page, WORLD_NAME)
+        for button, said in (('#btn-world-facts', '#world-facts-panel'),
+                             ('#btn-director-audit', '#director-audit-summary'),
+                             ('#btn-deposits', '#deposits-summary'),
+                             ('#btn-planet-advisor', '#planet-advisor-panel .advisor-verdict')):
+            atlas_page.open_world_tool(button)
+            expect(page.locator(said)).to_contain_text('Not on flat worlds yet')
+            if button == '#btn-deposits':
+                expect(page.locator('#deposits-search')).to_be_hidden()
+        expect(page.locator('#planet-advisor-panel')).not_to_contain_text('No flagged issues')
+        atlas_page.open_world_tool('#btn-map-measure')
+        panel = page.locator('#map-measure-panel')
+        expect(panel).to_contain_text(re.compile(r'World [\d\s,]+km × [\d\s,]+km'))
+        expect(panel).not_to_contain_text('radius')
     finally:
         atlas_page.leave()
         shutil.rmtree(world_dir, ignore_errors=True)

@@ -539,9 +539,8 @@ def hearth_seasons(world_dir: str, lat: Optional[float], lon: Optional[float],
     """
     if lat is None or lon is None:
         return None
-    from .calendar import day_for_solar_longitude
     from .weather_route import _blend_at, _cell, _rain_reference
-    from .weather_year import PHASE_ZERO_SOLAR_LONGITUDE_DEG, load_year
+    from .weather_year import load_year
     try:
         year = load_year(world_dir)
     except Exception:  # noqa: BLE001 - a world without frames has no hearth reading
@@ -553,12 +552,7 @@ def hearth_seasons(world_dir: str, lat: Optional[float], lon: Optional[float],
     days, warm, wet = [], [], []
     for step in range(samples):
         phase = step / samples
-        longitude = (PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360.0 * phase) % 360.0
-        if world_cal.get("flat_world"):
-            days.append(phase * length)
-        else:
-            days.append(day_for_solar_longitude(longitude, length, year.orbit["orbital_eccentricity"],
-                                                year.orbit["periapsis_phase_deg"]))
+        days.append(year.day_for_phase(phase))
         warm.append(_blend_at(year, "temperature", phase, row, col) >= FIELD_WARMTH_C)
         wet.append(_blend_at(year, "precip_raw", phase, row, col) / reference >= 0.04)
     growing = [a and b for a, b in zip(warm, wet)]
@@ -735,7 +729,7 @@ def _generated_festivals(world_dir, culture, world_cal, namer, southern, hearth)
             row["i18n"] = said
         rows.append(row)
 
-    new_year = (Text("New year") if world_cal.get("flat_world") else
+    new_year = (Text("New year") if world_cal.get("flat_world") or world_cal.get("seasonless") else
                 Text("The first day of the year, at the spring equinox."))
     add("new_year", 0.0, ["new", "year"], "Year's Turning", new_year,
         others=(["new", "time"], ["dawn"]))
