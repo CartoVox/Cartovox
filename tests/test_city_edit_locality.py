@@ -269,3 +269,20 @@ const fresh=await commands.apply(old,{type:'regenerate-all',seed:7},{});
 assert.notDeepEqual(at(fresh.doc.header),at(old.header));
 out({});
 """)
+
+
+def test_a_road_drawn_through_the_wall_has_a_gate():
+    """Drawn through a town's own wall, a high street ended at the stones."""
+    run("""
+const made=await city.generateCity(inputFor(8000,{settlement:{name:'Walled',population:8000,walls:true}}));
+const wall=made.header.plan.walls.find(w=>!w.citadel);
+const far=wall.ring.reduce((a,b)=>Math.hypot(...b)>Math.hypot(...a)?b:a);
+const points=[far.map(v=>v*1.3),far.map(v=>v*.7)];
+const drawn=await commands.apply(made,{type:'draw-arterial',id:'mine',points,class:'high'},{});
+const gates=h=>h.plan.walls.find(w=>w.id===wall.id).gates;
+const near=g=>Math.hypot(g.point[0]-far[0],g.point[1]-far[1])<30;
+assert.ok(gates(drawn.doc.header).some(near));
+const gone=await commands.apply(drawn.doc,{type:'delete',id:'mine'},{});
+assert.ok(!gates(gone.doc.header).some(g=>g.arterial==='mine'));
+out({});
+""")

@@ -552,6 +552,21 @@ function townCircuit(plan,chunks,wall){
  return {id:wall.id,era:wall.era,ring,gates,length_m:Math.round(length),demolished:!!wall.demolished};
 }
 
+// A wall with gates of its own finding opens one where the author's road now crosses it,
+// and closes the one a road was taken away from. Gates placed by hand stay as they are.
+function roadGates(plan,intent,roads){
+ for(const wall of plan.walls){
+  if(wall.citadel||wall.demolished||Array.isArray(intent.walls.find(w=>w.id===wall.id||w.source===wall.id)?.gates))continue;
+  const gates=(wall.gates||[]).filter(g=>!roads.some(r=>r.id===g.arterial));
+  for(const {id,now} of roads)for(let j=1;j<(now?.points.length||0);j++)for(const [i,a] of wall.ring.entries()){
+   const hit=segmentIntersect(a,wall.ring[(i+1)%wall.ring.length],now.points[j-1],now.points[j]);
+   if(hit.kind==='point'&&!gates.some(g=>dist(g.point,hit.point)<30))
+    gates.push({point:hit.point.map(v=>Math.round(v*100)/100),arterial:id});
+  }
+  wall.gates=gates;
+ }
+}
+
 async function localPlan(doc,intent,delta,force,runner,onProgress){
  const {validateIntent,cityGround}=await import('./cartovox-city-plan.js');
  validateIntent(intent);
@@ -603,6 +618,7 @@ async function localPlan(doc,intent,delta,force,runner,onProgress){
  const changedSquares=squares.filter(s=>delta.plazas.some(p=>p.id===s.id));
  const streets=delta.arterials.flatMap(({now})=>now?[now]:[]);
  if(delta.arterials.length||delta.plazas.length)await townRoads(next,runner);
+ if(delta.arterials.length)roadGates(plan,intent,delta.arterials);
  const changed=wards.filter(d=>force.has(d.id)||delta.districts.some(q=>q.id===d.id)||
   delta.ground.some(box=>meets(box,d.bbox))||patches.some(p=>touches(d.bbox,p.polygon))||
   sites.some(m=>m.owner===d.id||m.gone.some(g=>g.district===d.id)||m.rings.some(ring=>touches(d.bbox,ring)))||
@@ -711,9 +727,9 @@ async function townRoads(doc,runner){
  chunks.set(spec.district,fill.bytes);
 }
 
-/* Whether an earlier version planned this city: with nothing changed, this one's plan of
-   it has other districts. Asked only when an edit keeps less than half of the city, as
-   it costs a plan of its own. */
+/* Whether this version would lay the city out in other districts with nothing changed at
+   all, as it does many an earlier version planned. Asked only when an edit keeps less
+   than half of the city, as it costs a plan of its own. */
 async function plannedOtherwise(doc,runner){
  const plan=await runner.plan(inputOf(doc));
  if(!plan.layout)return true;
