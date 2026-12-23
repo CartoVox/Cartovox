@@ -900,16 +900,26 @@ def deposit_again(cfg, grid, saved: SimpleNamespace, edited: SimpleNamespace,
     together would close off the sea.
     """
     from .coastal_deposits import FIELD_DTYPES, deposit_coast
+    from .delta_building import mouth_forcing
     from .sea_basins import land_mask, sea_basins
 
     def run(inputs):
         if isinstance(inputs, Mapping):
             return inputs
+
+        def forcing_at(records):
+            # The waves and the tide at the shore read the ground and not the
+            # air: the edited coast's serve its second run, on the window's.
+            held = getattr(inputs, "shore_forcing", None)
+            if held is None or held[0] != records:
+                held = records, mouth_forcing(grid, cfg, inputs.elev, inputs.land, records)
+                inputs.shore_forcing = held
+            return held[1]
         return deposit_coast(cfg, grid, inputs.hydro, inputs.elev, inputs.land,
                              blocked=inputs.blocked, built_deltas=inputs.built_deltas,
                              drowned=inputs.drowned, climate=inputs.climate,
                              hotspots=hotspots, wear_m=wear_m, sinks=inputs.sinks,
-                             walls=inputs.walls)
+                             forcing_at=forcing_at, walls=inputs.walls)
 
     if isinstance(reference, Mapping):
         new, old = run(edited), reference
@@ -1124,6 +1134,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .stage_checkpoint import round_ground
     from .ui_text import Text
     from .local_crop import Crop
+    from .surface_water_boundary import OceanBoundaryError
 
     cfg, grid, step = ctx.cfg, ctx.grid, ctx.step
     started = time.perf_counter()
@@ -1418,6 +1429,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             if early_air is not None:
                 if not early_air.done():
                     saved_sources_ahead()
+                    if mouths_beside_the_edit()[1]:
+                        route_reference_ahead()
                 try:
                     air = early_air.result()[0]
                 except ValueError as exc:
@@ -1505,6 +1518,47 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # the deltas and the sea's rise read, before the second pass cut.
     first_cut_ground = (base + first_incision).astype(np.float32).astype(np.float64)
     saved_repaired = saved_before + np.asarray(hyd_saved.terrain_repair_delta_m, dtype=np.float64)
+    # The saved ground as its full rebuild read its mouths: with the first
+    # pass's cuts and not the second's.
+    saved_cut_ground = (saved_repaired + first_incision).astype(np.float32)
+    first_clim_saved = on_first_climate(saved.clim, getattr(hyd_saved, "first_climate", None))
+    references, reference_job, reference_sources = [], [], []
+
+    def mouths_beside_the_edit():
+        # Where the edited basins' rivers may end within reach of the edit,
+        # and whether any of it is coast.
+        mouths = (masks["water"] & coast_reach).reshape(-1)
+        for built in fans_taken:
+            mouths[int(built["apex"])] = True
+        mouths = mouths.reshape(land.shape)
+        return mouths, bool(fans_taken or (mouths & _dilate(~read_land, 1)).any())
+
+    def mouths_routing(height, ground_land=None, climate=None, readings=None):
+        # Read for its mouths and channels only (override.py routes the
+        # same way): its rivers are not drawn. On the first climate, as a
+        # full rebuild reads the mouths its deltas and drowned valleys are
+        # made at before it solves the final one: on the final rain a river
+        # carried another load, a fan taken out was not built again, and the
+        # sea drowned the valley the full rebuild's fan holds.
+        water = hydrology(height, read_land if ground_land is None else ground_land,
+                          first_air()[0] if climate is None else climate, [],
+                          readings=readings)
+        water.draw_courses = False
+        water.saved_sources = reference_sources[0] if reference_sources else None
+        return water.run(erosion_passes=0)
+
+    def route_reference_ahead():
+        # The saved world's mouths (:func:`reference_routing`) read nothing
+        # of the edit's air: they are routed while the build waits for it.
+        # Their sources and readings then serve the edited ground's routing,
+        # which draws again only what differs.
+        from .local_sources import SavedSources
+        ground = saved_cut_ground.astype(np.float64)
+        water = hydrology(ground, saved_read_land, first_clim_saved, [])
+        if not SavedSources.refuses(water):
+            reference_sources.append(SavedSources(water))
+        references.append(mouths_routing(ground, saved_read_land, first_clim_saved))
+
     changed = base != saved_repaired
     # The saved arms of the sea within reach of the ground moved so far are
     # drowned again below, so the outlet passes do not keep them; every other
@@ -1527,8 +1581,10 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         settled_last = []
         # The lakes these passes read are the edited basins' own: they are
         # settled on a crop of the world round them (world/local_crop.py),
-        # not over the whole world, unless one of them reaches its edge.
+        # not over the whole world, unless one of them reaches its edge and
+        # that of a wider crop.
         crop = Crop.around(grid, masks["water"] | changed)
+        crop_widened = crop_spent = False
         crop_reached = _dilate(masks["water"] | changed, 2)
         crop_readings = None if crop is None else fresh_readings()
 
@@ -1556,8 +1612,27 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             return water
 
         def settle_cropped(ground, trial_land, trial_climate, fans):
-            water = crop_hydrology(ground, trial_land, trial_climate, fans)
-            return crop.settled(water.settle_lakes(), crop_reached)
+            # None: the lakes the edit reaches are settled over the world.
+            nonlocal crop, crop_readings, crop_widened, crop_spent
+            while crop is not None and not crop_spent:
+                local = crop.deltas(fans)
+                if local is None:
+                    return None
+                water = crop_hydrology(ground, trial_land, trial_climate, local)
+                try:
+                    settled = crop.settled(water.settle_lakes(), crop_reached)
+                except OceanBoundaryError:
+                    # The seam opens enclosed low ground to the sea.
+                    settled = None
+                if settled is not None:
+                    return settled
+                # What reached this edge once does so on every ground below.
+                wider = None if crop_widened else crop.wider()
+                if wider is None:
+                    crop_spent = True
+                else:
+                    crop, crop_readings, crop_widened = wider, fresh_readings(), True
+            return None
 
         def settle_first(ground):
             # The outlets' last search and the first outlet pass settle the
@@ -1565,10 +1640,11 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             # last ground is handed back. Its readers only read it.
             if settled_last and np.array_equal(settled_last[0], ground):
                 return settled_last[1]
-            settled = None if crop is None else settle_cropped(
-                ground, read_land, first_clim, [])
+            settled = settle_cropped(ground, read_land, first_clim, [])
             if settled is None:
-                settled = hydrology(ground, read_land, first_clim, []).settle_lakes()
+                water = hydrology(ground, read_land, first_clim, [])
+                water.saved_sources = reference_sources[0] if reference_sources else None
+                settled = water.settle_lakes()
             settled_last[:] = [np.array(ground, copy=True), settled]
             return settled
 
@@ -1615,36 +1691,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # the water is routed on that ground once, as the full rebuild routes
     # the mouths its deltas and drowned valleys are read from.
     saved_land, land = land, edited_land
-    # The saved ground as its full rebuild read its mouths: with the first
-    # pass's cuts and not the second's.
-    saved_cut_ground = (saved_repaired + first_incision).astype(np.float32)
     built_deltas, fans_now, fans_record = saved_fans, fan, None
     delta_published = (saved.published or {}).get("delta_building")
     ground = np.where(fan_held, old_elev, repaired)
     ground_land = read_land | fan_held
-    mouths = (masks["water"] & coast_reach).reshape(-1)
-    for built in fans_taken:
-        mouths[int(built["apex"])] = True
-    mouths = mouths.reshape(land.shape)
+    mouths, at_the_coast = mouths_beside_the_edit()
     routed = None
-    references = []
-
-    first_clim_saved = on_first_climate(saved.clim, getattr(hyd_saved, "first_climate", None))
-
-    def mouths_routing(height, ground_land=None, climate=None, readings=None):
-        # Read for its mouths and channels only (override.py routes the
-        # same way): its rivers are not drawn. On the first climate, as a
-        # full rebuild reads the mouths its deltas and drowned valleys are
-        # made at before it solves the final one: on the final rain a river
-        # carried another load, a fan taken out was not built again, and the
-        # sea drowned the valley the full rebuild's fan holds.
-        water = hydrology(height, read_land if ground_land is None else ground_land,
-                          first_air()[0] if climate is None else climate, [],
-                          readings=readings)
-        water.draw_courses = False
-        return water.run(erosion_passes=0)
-
-    reference_job = []
 
     def route_reference_beside():
         # The reference reads nothing the edited routing writes, so it is
@@ -1670,7 +1722,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         return references[0]
 
     stage(0.55, Text("routing the rivers to the deltas at their mouths"))
-    if fans_taken or (mouths & _dilate(~read_land, 1)).any():
+    if at_the_coast:
         route_reference_beside()
         routed = mouths_routing(repaired)
         rebuilt = build_again(grid, routed, repaired, read_land, fans_held, mouths,
@@ -1730,6 +1782,20 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         return (len(deposit_fields) == len(DEPOSIT_FIELDS)
                 and bool((_dilate(masks["water"] & coast_reach, 1) & ~ground_land).any()))
 
+    # The saved coast as its full rebuild laid it out: before the second
+    # outlet pass, whose cuts no sea-made ground holds.
+    saved_change = (np.zeros(land.shape) if deposit is None
+                    else np.asarray(deposit, dtype=np.float64))
+    saved_protected = np.asarray(hyd_saved.terrain_repair_protected, dtype=bool)
+    saved_coast = old_elev - saved_change - late_incision
+    saved_rise = []
+
+    def drown_saved():
+        return drown_again(
+            cfg, grid, reference_routing(), saved_coast - saved_form, saved_read_land | fan,
+            old_elev, saved_form, region, taken, blocked=saved_protected,
+            built_deltas=saved_fans, glacial_intensity=getattr(glacial, "intensity", None))
+
     forms_record = forms_published = None
     coast = _dilate(~ground_land, reach + 1)
     if lowstand_m(cfg) > 0.0 and (taken.any() or (region & coast).any()):
@@ -1738,7 +1804,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             # Only the rivers that meet the edited reach are read here: those
             # of its own basins, routed on the crop. The coastal deposits
             # read the sand of every river along the coast.
-            from .surface_water_boundary import OceanBoundaryError
             water = crop_hydrology(repaired, read_land, first_air()[0], [])
             water.draw_courses = False
             try:
@@ -1749,6 +1814,10 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             water = None
         if arms is None:
             arms = routed = mouths_routing(repaired)
+        if lays_deposits(land):
+            # The deposits below read the saved coast drowned the same way.
+            saved_rise.append(_beside(drown_saved, room=int(np.size(land))
+                                      * ROUTING_BYTES_PER_CELL))
         again = drown_again(cfg, grid, arms, ground, ground_land, old_elev, saved_form,
                             region, taken, blocked=protected, built_deltas=built_deltas,
                             glacial_intensity=getattr(glacial, "intensity", None))
@@ -1819,12 +1888,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # there and differ only by the edit.
         sinks = [row for row in ((saved.published or {}).get("coastal_forms") or {})
                  .get("ria_mouths") or [] if isinstance(row, Mapping)]
-        saved_change = (np.zeros(land.shape) if deposit is None
-                        else np.asarray(deposit, dtype=np.float64))
-        saved_protected = np.asarray(hyd_saved.terrain_repair_protected, dtype=bool)
-        # The saved coast as its full rebuild laid it out: before the second
-        # outlet pass, whose cuts no sea-made ground holds.
-        saved_coast = old_elev - saved_change - late_incision
         reference_coast = SimpleNamespace(elev=saved_coast,
                                           land=saved_land & ~built_up, drowned=saved_form != 0)
         saved_sinks = [int(row["mouth"]) for row in sinks if isinstance(row.get("mouth"), int)]
@@ -1836,17 +1899,13 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                              and not any(isinstance(row.get(key), int)
                                          and 0 <= row[key] < flat.size and bool(flat[row[key]])
                                          for key in ("last_land", "mouth"))]
-            before_rise = saved_coast - saved_form
-            drowned_saved = drown_again(
-                cfg, grid, reference_routing(), before_rise, saved_read_land | fan, old_elev,
-                saved_form, region, taken, blocked=saved_protected, built_deltas=saved_fans,
-                glacial_intensity=getattr(glacial, "intensity", None))
+            drowned_saved = saved_rise.pop().result() if saved_rise else drown_saved()
             reference_coast = SimpleNamespace(
                 elev=np.where(deposited, saved_coast, drowned_saved["elevation"]),
                 land=drowned_saved["land"], drowned=drowned_saved["change_m"] != 0)
             saved_sinks = outside_sinks + list(drowned_saved["ria_mouths"])
             edited_sinks = outside_sinks + list(again["ria_mouths"])
-            drowned_saved = before_rise = None
+            drowned_saved = None
         stored_nudges = (list(stored.get("elevation_nudges", []))
                          + terrain_operations(stored.get("region_briefs", [])))
         before_land = land & ~built_up
@@ -1880,8 +1939,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             take_deposits(laid)
     routed = None
     references.clear()
-    routed = None
-    references.clear()
+    reference_sources.clear()
     # At the archive's precision, as a full rebuild routes its final ground.
     elev = np.where(fan_held | held_deposits, old_elev, ground).astype(np.float32).astype(
         np.float64)
@@ -1989,11 +2047,9 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # Otherwise keep the usual single solve for both outlets and rivers.
         if (crop is not None and (within & late_incised & ~late_held).any()
                 and not (within & ~crop_reached).any()):
-            fans = crop.deltas(built_deltas)
-            if fans is not None:
-                trial = settle_cropped(height, land, clim, fans)
-                if trial is not None:
-                    return trial
+            trial = settle_cropped(height, land, clim, built_deltas)
+            if trial is not None:
+                return trial
         settled = final_water(height)
         settled.fill_depressions()
         return settled.settle_lakes()
