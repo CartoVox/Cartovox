@@ -268,7 +268,7 @@ def test_the_plan_checks_the_bed_the_height_and_the_magnets():
     assert small["largest_mm"][0] > 160 and small["oversize"] and not small["fits_bed"]
     tall = pt.plan(ground, {"width_mm": 600, "exaggeration": 1000, "bed_z_mm": 100})
     assert tall["too_tall"] and not tall["fits_bed"]
-    assert tall["height_mm"] == pytest.approx(5 + 1000 * 600 / (200 * 5000.0) * (tall["relief_m"][1] - tall["relief_m"][0]), rel=1e-3)
+    assert tall["height_mm"] == pytest.approx(5 + 1000 * 600 / (200 * 5000.0) * (tall["relief_m"][1] - tall["relief_m"][0]), rel=2e-3)
     # A base too thin for the magnet is raised to the least that holds it,
     # and the plan says from what; a thick enough base is left alone.
     raised = pt.plan(ground, {"joint": "magnet", "magnet_d_mm": 8, "base_mm": 5})

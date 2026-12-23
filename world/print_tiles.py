@@ -222,10 +222,8 @@ class Relief:
         self.cell_mm = self.width_mm / self.w
 
     def printed_top(self, spacing: float) -> float:
-        """The highest point of the print itself: a peak narrower than the
-        printed detail is read lower than the map has it."""
-        if self.cell_mm >= spacing:
-            return self.top_mm
+        """The highest point of the print itself: a peak that falls between
+        the printed points is lower there than the map has it."""
         x = np.arange(0.0, self.width_mm + spacing / 2.0, spacing)
         return max(float(self.z(x, np.full_like(x, y)).max())
                    for y in np.arange(0.0, self.depth_mm + spacing / 2.0, spacing))
