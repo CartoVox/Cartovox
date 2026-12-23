@@ -900,6 +900,7 @@ def test_a_print_poster_asks_its_exact_size_and_colour_and_reports_the_checked_f
                  "layers=ocean%2Cland%2Cshaded-relief%2Clabels"):
         assert part in url, part
     assert all(plan.startswith("/api/worlds/world-a/export/vector-map/plan?format=pdf&")
+               or plan.startswith("/api/worlds/world-a/export/script-fonts")
                for plan in result["plans"])
 
 

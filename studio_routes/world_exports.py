@@ -507,7 +507,10 @@ def get_vector_map_plan(world_id: str, world_dir: str, query: Query,
             return BinaryResponse(to_svg(drawing).encode("utf-8"), "application/octet-stream",
                                   cache_control="no-store")
         fmt = "pdf" if _query_value(query, "format") == "pdf" else "svg"
-        return JsonResponse(vector_map_plan(world_dir, fmt=fmt, **_vector_map_options(query)))
+        from world.glyph_fallback import with_script_font_notice
+        from world.ui_text import sidecars
+        return JsonResponse(sidecars(with_script_font_notice(
+            vector_map_plan(world_dir, fmt=fmt, **_vector_map_options(query)), world_dir)))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
@@ -531,7 +534,10 @@ def get_star_poster_plan(_world_id: str, world_dir: str, query: Query,
                          _params: Mapping[str, str]) -> RouteResponse:
     from world.star_chart import poster_plan
     try:
-        return JsonResponse(poster_plan(world_dir, **_star_poster_options(query)))
+        from world.glyph_fallback import with_script_font_notice
+        from world.ui_text import sidecars
+        return JsonResponse(sidecars(with_script_font_notice(
+            poster_plan(world_dir, **_star_poster_options(query)), world_dir)))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
@@ -1434,15 +1440,28 @@ def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
     from world.pdf_atlas import DEFAULT_COLOUR, DEFAULT_EDGES, DEFAULT_PAGE, atlas_plan
 
     try:
-        return JsonResponse(atlas_plan(
+        from world.glyph_fallback import with_script_font_notice
+        from world.ui_text import sidecars
+        return JsonResponse(sidecars(with_script_font_notice(atlas_plan(
             world_dir,
             page=_query_value(query, "page", DEFAULT_PAGE),
             labelled=_query_value(query, "labels", "named") != "unlabelled",
             edges=_query_value(query, "edges", DEFAULT_EDGES),
             colour=_query_value(query, "colour", DEFAULT_COLOUR),
-            allow_older=query_flag(query, 'allow_older', False)))
+            allow_older=query_flag(query, 'allow_older', False)), world_dir)))
     except (OSError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
+
+
+def get_script_fonts(_world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> RouteResponse:
+    """Which Chinese, Japanese or Korean names this computer cannot draw."""
+    from world.glyph_fallback import world_script_font_notice
+    from world.ui_text import sidecars
+    extra = []
+    for key in ("title", "subtitle", "author", "blurb", "name", "text"):
+        extra.extend(str(value) for value in (query.get(key) or ()) if value)
+    return JsonResponse(sidecars(world_script_font_notice(world_dir, extra)))
 
 
 def get_vector_zip(world_id: str, world_dir: str, _query: Query,
@@ -1976,6 +1995,8 @@ WORLD_EXPORT_ROUTES = (
                  get_pdf_atlas),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf/plan",
                  "export/atlas_pdf/plan", get_pdf_atlas_plan),
+    _world_route("/api/worlds/{world_id}/export/script-fonts",
+                 "export/script-fonts", get_script_fonts),
     _world_route("/api/worlds/{world_id}/export/vector_zip",
                  "export/vector_zip", get_vector_zip),
     _world_route("/api/worlds/{world_id}/export/map-pack",
