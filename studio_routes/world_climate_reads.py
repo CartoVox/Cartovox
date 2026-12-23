@@ -194,7 +194,8 @@ def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
             from world.disc_worlds import disc_of
             disc = disc_of(world_dir)
             if disc is None:
-                raise LookupError("This world is not a disc.")
+                from world.ui_text import Text
+                raise LookupError(Text("This world is not a disc."))
             return BinaryResponse(weather_png(
                 world_dir, disc, face, query_value(query, "layer", "rain") or "rain",
                 query_value(query, "step", "0"), query_value(query, "steps", str(DEFAULT_STEPS)),

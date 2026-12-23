@@ -837,6 +837,7 @@
     "A disc's hub draws like the rest of it: smoothed coasts and ranges, round small lakes and salt flats.": "Le moyeu d’un disque se dessine comme le reste : côtes et chaînes lissées, petits lacs et salines ronds.",
     "A disc's map is 512, 1,024 or 2,048 pixels across.": "La carte d’un disque mesure 512, 1 024 ou 2 048 pixels de large.",
     "A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.": "Les cartes et grands exports propres à un disque sont dans l’Export de sa carte, à côté de Grille, et ses planches dans l’Atlas.",
+    "A disc’s wind map is a picture; the SVG draws a whole globe.": "La carte des vents d’un disque est une image ; le SVG dessine un globe entier.",
     "A dispatch caravel takes sealed letters overseas.": "Une caravelle porte des lettres scellées outre-mer.",
     "A distance reference using this world's radius, true at the sheet's centre latitude.": "Une référence de distance selon le rayon de ce monde, exacte à la latitude centrale de la feuille.",
     "A district": "Un quartier",

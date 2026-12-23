@@ -2141,6 +2141,12 @@
           lang: globalThis.__atlasInterfaceLanguage?.language?.() || 'en',
         });
         if (year.index.source_revision) params.set('revision', year.index.source_revision);
+        const disc = openDisc();
+        if (disc) {
+          // The face shown, as a picture; the other form is a whole globe's sheet.
+          params.delete('format');
+          params.set('disc', disc.face || 'front');
+        }
         const status = node('weather-year-wind-export-status');
         button.disabled = true;
         status.textContent = t('Drawing the wind map');
@@ -2155,7 +2161,7 @@
           const url = win.URL.createObjectURL(blob);
           const link = doc.createElement('a');
           link.href = url;
-          link.download = `${t('wind-map')}.${format}`;
+          link.download = `${t('wind-map')}${disc?.face ? `-${disc.face}` : ''}.${format}`;
           link.click();
           win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
           status.textContent = t('Wind map downloaded.');
@@ -2187,7 +2193,8 @@
           <p class="side-note weather-wind-note">${escapeHtml(say(spec.i18n?.note, spec.note))}</p>
           <div class="weather-year-row weather-wind-export">
             <button type="button" class="btn btn-ghost btn-sm" data-tip="The wind map downloads as PNG or SVG." data-wind-export="png">${escapeHtml(t('Export PNG'))}</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-tip="The wind map downloads as PNG or SVG." data-wind-export="svg">${escapeHtml(t('Export SVG'))}</button>
+            ${openDisc() ? `<span class="side-note">${escapeHtml(t('A disc’s wind map is a picture; the SVG draws a whole globe.'))}</span>`
+              : `<button type="button" class="btn btn-ghost btn-sm" data-tip="The wind map downloads as PNG or SVG." data-wind-export="svg">${escapeHtml(t('Export SVG'))}</button>`}
             <span id="weather-year-wind-export-status" class="side-note" role="status"></span>
           </div>`;
           return;
