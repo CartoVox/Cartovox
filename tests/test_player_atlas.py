@@ -384,6 +384,26 @@ def test_a_stopped_job_keeps_its_plates(world):
     assert "kept" in step and outputs["player_atlas"]["plates"] == 1
 
 
+def test_cancelling_the_job_is_not_a_failure(world, monkeypatch):
+    from inspect import signature
+    from world import atlas_job_runners
+    from world.jobs import GenerationCancelled, JobHandle
+    tmp_path, _offered = world
+    _write(tmp_path, _campaign())
+
+    class Cancelled(_Handle):
+        def progress(self, *_args):
+            raise GenerationCancelled("Cancelled by the author")
+
+        def cancelled(self, *args, **kwargs):
+            signature(JobHandle.cancelled).bind(self, *args, **kwargs)
+            super().cancelled(*args[:2])
+
+    handle = Cancelled()
+    atlas_job_runners.run_player_atlas(handle, atlas_job_runners.PlayerAtlasSpec(str(tmp_path), "c1"))
+    assert handle.result[0] == "cancelled" and "kept" in handle.result[1]
+
+
 def _summary_with_places():
     """The saved summary the gazetteer reads: the same places the plates are
     drawn from, two lakes (one in the party's sight, one under the fog) and

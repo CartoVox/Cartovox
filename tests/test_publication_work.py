@@ -338,3 +338,40 @@ def test_a_vector_bundle_is_only_packed_for_changed_inputs_or_damage(tmp_path, m
     _package_vectors(tmp_path, svg, features)
     with zipfile.ZipFile(bundle) as archive:
         assert archive.read(svg.name) == svg.read_bytes()
+
+
+def test_a_world_whose_library_cannot_be_written_can_still_be_deleted(tmp_path, monkeypatch):
+    """A full disk stopped the library, and every try to delete the world and
+    make room was refused until the library was written."""
+    import errno
+    import http.client
+    from pathlib import Path
+    import studio
+    from world import publication, publication_work as work
+
+    monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path))
+    root = Path(studio.worlds_dir()) / 'full-disk'
+    assert tmp_path in root.parents
+    root.parent.mkdir(parents=True)
+    map_files(root)
+    publication.map_ready(root, {'seed': 123})
+
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, 'No space left on device')
+
+    monkeypatch.setattr(work, '_products', full)
+    server, port = studio.create_server(port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert not work.wait(root)
+        client = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+        client.request('DELETE', '/api/worlds/full-disk', headers={
+            studio.SESSION_HEADER: server.atlas_session_token, 'Origin': f'http://127.0.0.1:{port}'})
+        answer = client.getresponse()
+        assert answer.status == 200, answer.read()
+        assert not root.exists()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(5)

@@ -251,7 +251,8 @@ def run_player_atlas(handle: JobHandle, spec: PlayerAtlasSpec) -> None:
             if deferred else Text("Player atlas ready"),
             outputs=outputs)
     except GenerationCancelled as exc:
-        handle.cancelled(exc, Text("Player atlas stopped; the plates already drawn are kept for next time"))
+        handle.cancelled(exc, Text("Player atlas stopped; the plates already drawn are kept for next time"),
+                         "[cancelled] The player atlas stopped between plates.")
     except Exception as exc:
         handle.fail(exc, Text("Player atlas failed: {error}", error=str(exc)))
 

@@ -134,7 +134,8 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]], *, 
                     "text": player_text(row.get("text"), hidden),
                     "structured": player_value(row.get("structured"), hidden),
                     "fields": player_value(row.get("fields") or {}, hidden),
-                    "scope": player_value(row.get("scope") or {}, hidden)} for row in entries]
+                    "scope": player_value(row.get("scope") or {}, hidden),
+                    "tags": [tag for tag in row.get("tags") or () if not _tag_names(tag, hidden)]} for row in entries]
     for row in entries:
         body = str(row.get("text") or "")
         name = str(row.get("title") or "").strip()
@@ -167,6 +168,14 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]], *, 
             ])).lower(),
         })
     return pages, places, radius
+
+
+def _tag_names(tag: str, names: Any) -> bool:
+    """Whether a tag holds one of ``names``; a tag has dashes where a name has spaces."""
+    def plain(text: Any) -> str:
+        return f" {' '.join(re.split(r'[\W_]+', str(text).casefold())).strip()} "
+    said = plain(tag)
+    return any(plain(name).strip() and plain(name) in said for name in names)
 
 
 def _link_pages(world_dir: str, nature: Any, pages: List[Dict[str, Any]],

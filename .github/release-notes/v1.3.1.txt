@@ -110,6 +110,18 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- Chapters and lore you write during or after a Slope Detail rebuild are kept.
+- Comments from a second beta reader no longer replace the first reader's, and a paragraph added at the top of a chapter lands on its own line.
+- The Empire Builder keeps your edits to its pages, uses your world's real size, and pins places past the date line.
+- ~~~ in a chapter is a scene break in every book file and on import.
+- Long articles appear whole on the world website, and tags on the players' website no longer name hidden places.
+- A world whose files could not all be written can be deleted.
+- Slope detail follows the ground after you sculpt a continent.
+- A stray dot from the river tool no longer stops a drawn region from being built.
+- Gazetteer pages for boreal forest and prairie mention summer again.
+- The cover size preview follows your printer, trim, paper and page count.
+- Links between worlds of a series open again, and seals and tokens offer your imported fonts.
+- Stopping a player atlas is reported as stopped, not failed.
 - Tokens keep the name, ring and picture you gave them.
 - Notes and entries you are writing survive Escape and a reload, and provinces, armies, markets and creatures being edited are kept until you save.
 - The family tree, token, compass and tongue studios ask before unsaved work is lost, and deleting a series, token, compass design, creature or culture asks first.

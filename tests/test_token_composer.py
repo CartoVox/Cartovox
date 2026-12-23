@@ -231,3 +231,13 @@ def test_the_composer_saves_the_design_it_sends(tmp_path):
         ("Captain Veyra", "VE", "silver", "Veyra")
     again = patch_tokens("w", str(wdir), {"action": "save", "token": {**saved, "ring": "iron"}}, {}).body
     assert [(row["id"], row["ring"]) for row in again["tokens"]] == [(saved["id"], "iron")]
+
+
+def test_a_seal_offers_the_authors_own_fonts(tmp_path, monkeypatch):
+    from world import author_fonts
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    raw = Path("web/vendor/fonts/AtkinsonHyperlegible-Regular.ttf").read_bytes()
+    entry = author_fonts.import_bytes(raw, "Seal.ttf", name="Seal Hand")["font"]
+    offered = {row["id"]: row["label"] for row in token_composer.list_tokens(str(_make_world(tmp_path)))["fonts"]}
+    assert offered.get(entry["spec"]) == "Seal Hand"
+    assert author_fonts.is_author_font(entry["spec"])

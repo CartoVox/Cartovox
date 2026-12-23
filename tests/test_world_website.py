@@ -151,7 +151,7 @@ def test_a_shared_page_does_not_name_a_place_the_players_have_not_found(tmp_path
     overrides = lore_override.get_lore_overrides(str(world_dir))
     overrides["notes"]["gossip"] = ("# Gossip\n\nThe beer is thin.\n\nThe cellar leads to the Sunken Door.\n\n"
                                     "Ask for [[Sunken Door|the back room]].\n\nBeds are two coppers.\n")
-    overrides["note_meta"]["gossip"] = {"category": "place", "players": True}
+    overrides["note_meta"]["gossip"] = {"category": "place", "players": True, "tags": ["Sunken-Door", "taverns"]}
     tides = overrides["note_meta"]["twelve-tides"]["structured"]
     tides["deities"].append({"id": "d3", "name": "She of the Sunken Door", "domains": [], "parent": ""})
     lore_override.save_lore_overrides(str(world_dir), overrides)
@@ -161,12 +161,28 @@ def test_a_shared_page_does_not_name_a_place_the_players_have_not_found(tmp_path
     campaign = {"id": "c", "visible_lore_categories": ["story_pins"], "revealed_feature_ids": []}
     said = json.dumps(world_website._pages_and_places(str(world_dir), campaign)[0], ensure_ascii=False)
     assert "Sunken Door" not in said and "back room" not in said
+    assert "sunken-door" not in said.lower() and "taverns" in said
     assert "The beer is thin." in said and "Beds are two coppers." in said and "Thalassa" in said
     # The author's own site keeps every word.
     assert "Sunken Door" in json.dumps(world_website._pages_and_places(str(world_dir), None)[0])
     # Once the party has found it, the page says it.
     campaign["revealed_feature_ids"] = ["s1"]
     assert "back room" in json.dumps(world_website._pages_and_places(str(world_dir), campaign)[0])
+
+
+def test_a_long_article_is_whole_on_the_site_and_an_opening_in_the_map(tmp_path, monkeypatch):
+    from world import gazetteer
+    world_dir = _setup_world(tmp_path, monkeypatch)
+    folder = world_dir / "codex" / "_generated" / "realms"
+    folder.mkdir(parents=True)
+    (folder / "Ash.md").write_text("# Ash\n\n" + "Rain falls on the hills. " * 200 + "\n\nThe last word is saffron.\n")
+    monkeypatch.setattr(gazetteer, "build_gazetteer_index", lambda _w, **_k: {"entries": [
+        {"id": "realms:C1", "name": "Ash", "kind": "realms", "kind_label": "Realm",
+         "page": "codex/_generated/realms/Ash.md"}]})
+    pages, places, _radius = world_website._pages_and_places(str(world_dir), None)
+    ash = next(page for page in pages if page["name"] == "Ash")
+    assert ash["body"].endswith("The last word is saffron.") and "saffron" in places[0]["search"]
+    assert len(offline_web_map._places(str(world_dir), None)[0][0]["description"]) == 2400
 
 
 def test_the_search_knows_every_word_of_a_long_page():
