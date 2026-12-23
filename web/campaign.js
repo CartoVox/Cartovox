@@ -1516,6 +1516,9 @@ function drawCampaignStudio() {
     regions: campaign.regions?.length || 0 });
   setCampaignStatus(`${counts}${skippedRecordNote(state.campaignData)}`
     + (recoveredDraft ? ` · ${t('unsaved profile draft recovered')}` : ''));
+  if (drawnAtlas?.worldId === state.activeWorldId && drawnAtlas.rules === JSON.stringify(campaign)) {
+    offerPlayerAtlas(campaign, drawnAtlas.worldId, drawnAtlas.result);
+  } else drawnAtlas = null;
   // The table (web/campaign-table.js) draws its own layer over this map.
   document.dispatchEvent(new CustomEvent('atlas:campaign-rendered'));
 }
@@ -1694,7 +1697,10 @@ function followPlayerAtlas(campaign, worldId, jobId) {
 }
 
 /* When the job is done: a link to the book, saying what is missing if a
-   plate did not fit in memory. */
+   plate did not fit in memory. It stays through a redraw of the desk (the
+   build's own "Open campaign" opens the page anew) until it is taken or the
+   campaign changes. */
+let drawnAtlas = null;
 function offerPlayerAtlas(campaign, worldId, result) {
   const target = campaignElements().status;
   if (!target) return;
@@ -1714,7 +1720,9 @@ function offerPlayerAtlas(campaign, worldId, result) {
   link.download = playerAtlasName(campaign);
   link.textContent = missing ? (missing === 1 ? t('Download it without 1 plate') : t('Download it without {count} plates', { count: missing }))
     : t('Download the player atlas');
+  link.addEventListener('click', () => { drawnAtlas = null; });
   target.append(link);
+  drawnAtlas = { worldId, rules: JSON.stringify(campaign), result };
 }
 
 /* Tokens to print and cut out for the table: the party and units, the
