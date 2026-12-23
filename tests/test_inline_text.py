@@ -199,3 +199,24 @@ def test_a_writers_tildes_break_a_scene_and_never_turn_the_chapter_into_code():
     from world.manuscript.scenes import marked_scene_breaks, split_scenes
     for line in ("~~~", "~ ~ ~", "~~~~~~", "\\~\\~\\~"):
         assert len(split_scenes(marked_scene_breaks(f"He left.\n\n{line}\n\nShe stayed.\n"))) == 2, line
+
+
+@pytest.mark.parametrize("typed", [
+    "__init__", "a __b__ c", "___", "x __y", "snake_case_name", "__\u00e9__",
+    "See <https://example.org/a_b> there", "<mailto:a@b.org>"])
+def test_words_from_word_read_back_as_the_same_words(typed):
+    """A doubled underscore kept one of the two, and an address in angle
+    brackets lost them."""
+    line = f"{typed} said"
+    assert inline_text.plain_text(inline_text.escape(line, words=True)) == line
+
+
+def test_a_long_run_of_spaces_is_read_at_once():
+    """Every space of the run was tried as the start of a line break: a
+    pasted line of 30,000 took seconds, and ten times that minutes."""
+    import time
+    started = time.perf_counter()
+    text = "a" + " " * 200_000 + "b"
+    assert inline_text.join_breaks(text) == text
+    assert time.perf_counter() - started < 2.0
+    assert inline_text.join_breaks("one   \n  two\\\nthree") == f"one{inline_text.BREAK}two{inline_text.BREAK}three"

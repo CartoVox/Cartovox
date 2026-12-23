@@ -294,6 +294,11 @@ def _opml(pages: Iterable[dict], title: str = "CartoVox Compendium") -> bytes:
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
+#: Control characters an imported text file can carry; one makes Word call the
+#: whole file damaged.
+_NOT_IN_WORD_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
 def docx_run(text: str, bold: bool = False, italic: bool = False, code: bool = False) -> str:
     """One stretch of words as a Word run, its line breaks as Word's own."""
     props = ("<w:b/>" if bold else "") + ("<w:i/>" if italic else "")
@@ -302,7 +307,7 @@ def docx_run(text: str, bold: bool = False, italic: bool = False, code: bool = F
     props = f"<w:rPr>{props}</w:rPr>" if props else ""
     body = "<w:br/>".join(
         f'<w:t xml:space="preserve">{html.escape(part, quote=False)}</w:t>' if part else ""
-        for part in re.split(f"[\n{BREAK}]", text))
+        for part in re.split(f"[\n{BREAK}]", _NOT_IN_WORD_RE.sub("", text)))
     return f"<w:r>{props}{body}</w:r>"
 
 

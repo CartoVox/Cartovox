@@ -62,7 +62,7 @@ def decode(text: Any, shape: Tuple[int, int]) -> Optional[np.ndarray]:
         raw = reader.decompress(base64.b64decode(found["cells"], validate=True), size + 1)
         if len(raw) != size or not np.isfinite([low, step]).all() or step <= 0:
             return None
-    except (KeyError, TypeError, ValueError, OverflowError, binascii.Error, zlib.error):
+    except (KeyError, TypeError, ValueError, OverflowError, RecursionError, binascii.Error, zlib.error):
         return None
     counts = np.cumsum(np.frombuffer(raw, dtype="<i4"), dtype=np.int64).reshape(height, width)
     levels = np.where(counts > 0, low + (counts - 1) * step, np.nan).astype(np.float32)
