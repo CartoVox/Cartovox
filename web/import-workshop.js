@@ -2270,7 +2270,9 @@
           const distance = km => globalThis.AtlasUnits.format('distance-km', km);
           const facts = [];
           if (shape === 'disc' || shape === 'disc-two') {
-            facts.push(t('Each face is {width} across. Seawater fills the space around your map.', { width: distance(width) }));
+            facts.push(fit === 'exact'
+              ? t('This is the whole map of a disc {width} across. It comes back at that size.', { width: distance(width) })
+              : t('Each face is {width} across. Seawater fills the space around your map.', { width: distance(width) }));
             if (shape === 'disc-two') {
               facts.push(t('The left half of the image goes on the front and the right half goes on the back.'));
             }

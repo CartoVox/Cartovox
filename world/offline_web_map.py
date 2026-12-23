@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import threading
+import time
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import numpy as np
@@ -31,6 +33,12 @@ LAYERS = {
 # In player copies avoid tiles with political, settlement or annotation data.
 PLAYER_LAYERS = {"relief", "biomes", "koppen", "precipitation", "natural_colour"}
 MAX_LEVEL = 4
+#: The map's categories that are towns.
+TOWN_CATEGORIES = ("capitals", "settlements", "ports", "drawn_cities")
+#: The author is looking at the map if it asked for a tile this lately.
+AUTHOR_LOOKING_S = 3.0
+#: What a fogged pixel is, in a player's copy.
+FOGGED = (11, 12, 15)
 UI_TEXT = (
     "Search places", "Layer", "Compendium", "Timeline", "Legend", "Zoom in", "Zoom out",
     "Fit map", "No matching places.", "No events to show.", "Show on map", "Made with CartoVox",
@@ -89,16 +97,20 @@ def estimate(world_dir, for_players=False, campaign_id=None, *, max_level=None):
         top, count = len(levels) - 1, len(layers) * sum(row["columns"] * row["rows"] for row in levels)
     else:
         count = len(layers) * sum(2 * 4 ** level for level in range(top + 1))
+    from .web_exports import seconds_for
     return {"layers": len(layers), "tiles": count, "max_level": top,
+            **seconds_for(world_dir, layers, top),
             "low_mib": max(.1, round(count * 1.5 / 1024, 1)),
             "high_mib": max(2, round(count * 96 / 1024)),
             **({"campaign": campaign["id"]} if campaign is not None else {})}
 
 
-def _places(world_dir, campaign):
+def _places(world_dir, campaign, *, ids=False):
     """The places the map lists, and the planet's radius. In a region world
     those of its region alone, each with where it stands on the region's
-    sheet (``at``, fractions from its north-west corner)."""
+    sheet (``at``, fractions from its north-west corner). ``ids`` adds what
+    each is (``id``: its Compendium entry's, a town's ``cities:`` one for
+    players), which no page carries."""
     home = home_map(world_dir)
     if campaign is None:
         from .gazetteer import build_gazetteer_index
@@ -117,6 +129,8 @@ def _places(world_dir, campaign):
                         place["description"] = stream.read(2400)
             if home is not None and row.get("lat") is not None:
                 place["at"] = _at(home, row)
+            if ids:
+                place["id"] = str(row.get("id") or "")
             places.append(place)
         return places, 6371.0
     from .lore_map import build_lore_overlay
@@ -131,7 +145,9 @@ def _places(world_dir, campaign):
         if visible(row, campaign) and campaign_fog.visible(campaign["fog"], row["lon"], row["lat"], radius):
             rows.append({"name": row["name"], "kind_label": categories.get(row["category"], ""),
                          "lon": row["lon"], "lat": row["lat"],
-                         **({"at": _at(home, row)} if home is not None else {})})
+                         **({"at": _at(home, row)} if home is not None else {}),
+                         **({"id": ("cities:" if row["category"] in TOWN_CATEGORIES else "") + str(row["id"])}
+                            if ids else {})})
     return rows, radius
 
 
@@ -150,21 +166,28 @@ def _timeline(world_dir, campaign):
             for event in era.get("events", ()) if isinstance(event, dict) and event.get("event")]
 
 
-def _raster(path, level, x, y, fog, radius):
+def _seen(level, x, y, fog, radius):
+    """Which of a tile's pixels the party has seen; None without fog."""
+    if not fog:
+        return None
+    size = map_tiles.TILE_SIZE
+    bounds = map_tiles.tile_bounds(level, x, y)
+    centres = np.arange(size) + .5
+    lon = -180 + (bounds["x"] + centres) * 360 / bounds["width"]
+    lat = 90 - (bounds["y"] + centres) * 180 / bounds["height"]
+    return campaign_fog.raster_visibility(fog, size, size, radius, longitudes=lon, latitudes=lat)
+
+
+def _raster(path, seen):
     with Image.open(path) as source:
         bleed = (source.width - map_tiles.TILE_SIZE) // 2
         size = map_tiles.TILE_SIZE
         image = source.crop((bleed, bleed, bleed + size, bleed + size)).convert("RGB")
-    if fog:
-        bounds = map_tiles.tile_bounds(level, x, y)
-        centres = np.arange(size) + .5
-        lon = -180 + (bounds["x"] + centres) * 360 / bounds["width"]
-        lat = 90 - (bounds["y"] + centres) * 180 / bounds["height"]
-        seen = campaign_fog.raster_visibility(fog, size, size, radius, longitudes=lon, latitudes=lat)
+    if seen is not None:
         pixels = np.asarray(image).copy()
-        pixels[~seen] = (11, 12, 15)
+        pixels[~seen] = FOGGED
         image = Image.fromarray(pixels)
-    return _encoded(image, bool(fog))
+    return _encoded(image, seen is not None)
 
 
 def _encoded(image, fogged):
@@ -177,41 +200,100 @@ def _encoded(image, fogged):
     return output.getvalue()
 
 
-def tile_files(world_dir, layers, top, fog, radius, suffix):
+def _workers(world_dir):
+    """Places drawn at once: one for each of the map's worker processes;
+    without them, as many as the server draws itself."""
+    from . import map_tile_pool
+    pool = map_tile_pool.active()
+    if pool is not None and pool.target(world_dir) and pool.size > 1:
+        return pool.size
+    return max(1, map_tiles.RENDER_WORKERS)
+
+
+class _Turns:
+    """While the author moves the open map, an export leaves two of the map's
+    workers to it, so its tiles never wait behind the archive's."""
+
+    def __init__(self, workers):
+        self.workers, self.busy = workers, 0
+        self.lock = threading.Lock()
+
+    def _room(self):
+        from . import map_tile_pool
+        pool = map_tile_pool.active()
+        looking = pool is not None and pool.asked_lately(AUTHOR_LOOKING_S)
+        return max(1, self.workers - 2) if looking else self.workers
+
+    def __enter__(self):
+        while True:
+            with self.lock:
+                if self.busy < self._room():
+                    self.busy += 1
+                    return self
+            time.sleep(.05)
+
+    def __exit__(self, *_error):
+        with self.lock:
+            self.busy -= 1
+
+
+def tile_files(world_dir, layers, top, fog, radius, suffix, watch=None):
     """Every tile of the pyramid, as (path in the archive, encoded bytes),
     in a fixed order.
 
-    Tiles are drawn side by side, as many as the live map draws
-    (map_tiles.RENDER_WORKERS), and handed back in order, so the archive is
-    the same whichever finishes first. Drawn one at a time, a Sketch world's
-    4,092 tiles took over ten minutes.
+    A place is drawn in all its layers together (map_tiles.render_place) and
+    places side by side, handed back in order, so the archive is the same
+    whichever finishes first. Under fog, a place the party has seen nothing
+    of is one black tile, and is not drawn at all. ``watch`` is told of each
+    place drawn (:class:`world.web_exports.Watch`) and may stop the work.
     """
-    jobs = [(layer, revision, level, x, y)
-            for layer, revision in layers.items()
-            for level in range(top + 1)
-            for y in range(2 ** level)
-            for x in range(2 ** (level + 1))]
+    places = [(level, x, y) for level in range(top + 1)
+              for y in range(2 ** level) for x in range(2 ** (level + 1))]
+    if watch is not None:
+        from .web_exports import undrawn
+        watch.begin(len(places), len(layers), -(-undrawn(world_dir, layers, top) // len(layers)))
+    size = map_tiles.TILE_SIZE
+    hidden = _encoded(Image.new("RGB", (size, size), FOGGED), True) if fog else b""
 
-    def draw(job):
-        layer, revision, level, x, y = job
-        path = map_tiles.render_tile(world_dir, layer, level, x, y,
-                                     expected_revision=revision, projection="equirectangular")
-        return f"tiles/{layer}/{level}/{x}/{y}.{suffix}", _raster(path, level, x, y, fog, radius)
+    def draw(place):
+        level, x, y = place
+        names = [f"tiles/{layer}/{level}/{x}/{y}.{suffix}" for layer in layers]
+        seen = _seen(level, x, y, fog, radius)
+        if seen is not None and not seen.any():
+            return [(name, hidden) for name in names], None
+        drawn = []
+        with turns:
+            started = time.monotonic()
+            paths = map_tiles.render_place(world_dir, layers, level, x, y, before=lambda: drawn.append(True))
+        rows = [(name, _raster(path, seen)) for name, path in zip(names, paths)]
+        return rows, time.monotonic() - started if drawn else None
 
-    workers = max(1, map_tiles.RENDER_WORKERS)
+    workers = _workers(world_dir)
+    turns = _Turns(workers)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         # A bounded window ahead of the writer, so finished tiles do not
         # pile up in memory while the archive catches up.
         pending = deque()
-        for job in jobs:
-            pending.append(pool.submit(draw, job))
-            if len(pending) >= workers * 4:
-                yield pending.popleft().result()
-        while pending:
-            yield pending.popleft().result()
+
+        def next_place():
+            rows, seconds = pending.popleft().result()
+            if watch is not None:
+                watch.place(seconds, workers)
+            return rows
+        try:
+            for place in places:
+                pending.append(pool.submit(draw, place))
+                if len(pending) >= workers * 3:
+                    yield from next_place()
+            while pending:
+                yield from next_place()
+        finally:
+            for future in pending:
+                future.cancel()
 
 
-def build(world_dir, *, for_players=False, campaign_id=None, language="en", assets=None, max_level=None):
+def build(world_dir, *, for_players=False, campaign_id=None, language="en", assets=None, max_level=None,
+          watch=None):
     assets = assets or WebAssets.default()
     campaign = _campaign(world_dir, campaign_id) if for_players else None
     layers = _layers(world_dir, campaign)
@@ -263,8 +345,8 @@ def build(world_dir, *, for_players=False, campaign_id=None, language="en", asse
             for name in ("index.html", "viewer.js", "viewer.css"):
                 archive.writestr(name, _asset(assets, f"offline-web-map/{name}"))
             archive.writestr("map-data.js", f"globalThis.cartovoxMap = {encoded};\n")
-            for name, body in (tile_files(world_dir, layers, top, fog, radius, suffix) if home is None
-                               else home.tiles(layers, top, campaign, suffix)):
+            for name, body in (tile_files(world_dir, layers, top, fog, radius, suffix, watch) if home is None
+                               else home.tiles(layers, top, campaign, suffix, watch)):
                 archive.writestr(name, body, ZIP_STORED)
         if campaign is not None:
             current = _campaign(world_dir, campaign["id"])

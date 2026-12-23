@@ -113,10 +113,12 @@ def test_a_tool_that_opens_no_panel_leaves_focus_where_the_author_can_go_on(atla
         page.locator(tool).focus()
         page.keyboard.press('Enter')
 
-    # A map mode: focus waits on Tools, not on the document.
+    # A map mode waits for a place on the map: the map cursor takes the
+    # keyboard, and Escape hands it back to Tools.
     choose('#btn-atlas-rectangle')
-    expect(trigger).to_be_focused()
+    expect(page.locator('#keyboard-map-surface')).to_be_focused()
     page.keyboard.press('Escape')
+    expect(trigger).to_be_focused()
     # Render Studio opens at the far side of the map: its title row takes focus.
     choose('#btn-open-render')
     expect(page.locator('#render-studio-summary')).to_be_focused()

@@ -368,6 +368,7 @@
 .terrain-foundation-head h2 { margin:0; font-size:var(--text-lg); }
 .terrain-foundation-dialog label { display:grid; gap:var(--space-1); margin-block:var(--space-3); font-size:var(--text-sm); }
 .terrain-foundation-dialog :is(input, select) { min-width:0; max-width:100%; }
+.terrain-foundation-dialog progress { width:100%; }
 .terrain-foundation-dialog .modal-actions { display:flex; flex-wrap:wrap; gap:var(--space-2); justify-content:flex-end; }
 
 #import-export-page[open] { display: grid; gap: var(--space-3); }

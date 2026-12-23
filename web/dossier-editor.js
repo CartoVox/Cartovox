@@ -105,7 +105,7 @@
     dialog.setAttribute('aria-labelledby', 'dossier-editor-title');
     dialog.innerHTML = '<form><div class="modal-head"><h2 id="dossier-editor-title"></h2></div>'
       + '<div class="modal-body"></div><div class="modal-foot"><span role="status"></span>'
-      + '<button type="button" data-close data-tip="Close the editor and discard unsaved changes.">' + esc(t('Cancel')) + '</button>'
+      + '<button type="button" class="btn btn-ghost" data-close data-tip="Close the editor and discard unsaved changes.">' + esc(t('Cancel')) + '</button>'
       + '<button type="submit" class="btn btn-primary" data-tip="Save the edited fields on this entry." disabled>' + esc(t('Save')) + '</button></div></form>';
     (document.getElementById('app') || document.body).append(dialog);
     const form = dialog.querySelector('form'), body = form.querySelector('.modal-body');

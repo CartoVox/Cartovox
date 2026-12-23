@@ -759,9 +759,70 @@ class _DocxLists:
         return "   " * level + ("- " if kind == "bullet" else f"{count}. ")
 
 
+def _style_token(value: Any) -> str:
+    """A Word style id or shown name, folded so Quote and Intense Quote match
+    in any of Word's languages."""
+    return re.sub(r"[\s_\-]+", "", str(value or "")).casefold()
+
+
+#: Built-in Quote and Intense Quote, by style id and by the names Word shows.
+_DOCX_QUOTE_STYLES = frozenset({
+    "quote", "intensequote",
+    "zitat", "intensiveszitat",
+    "citation", "citationintense",
+    "cita", "citaintensa",
+    "citacao", "citação", "citacaointensa", "citaçãointensa", "citaçãodestacada",
+    "cytat", "cytatintensywny",
+    "citazione", "citazioneintensa",
+    "引用", "強調引用", "强调引用", "明显引用", "明顯引用",
+    "인용", "강한인용",
+})
+
+
+class _DocxQuotes:
+    """Whether a paragraph is in Word's Quote or Intense Quote style.
+
+    The shown name follows Word's language; the style id and the style it
+    is based on do not. A custom style based on Quote is a quote too."""
+
+    def __init__(self, archive: zipfile.ZipFile) -> None:
+        self.styles: dict[str, tuple[str, str]] = {}
+        w = f"{{{W_NS}}}"
+        try:
+            root = ET.fromstring(archive.read("word/styles.xml"))
+        except (ET.ParseError, KeyError, OSError):
+            return
+        for row in root.findall(w + "style"):
+            style_id = str(row.get(w + "styleId") or "")
+            name_node = row.find(w + "name")
+            based = row.find(w + "basedOn")
+            name = str(name_node.get(w + "val") or "") if name_node is not None else ""
+            parent = str(based.get(w + "val") or "") if based is not None else ""
+            self.styles[style_id] = (name, parent)
+            self.styles.setdefault(style_id.casefold(), (name, parent))
+
+    def is_quote(self, style: str) -> bool:
+        seen = set()
+        current = str(style or "")
+        if _style_token(current) in _DOCX_QUOTE_STYLES:
+            return True
+        while current and current not in seen:
+            seen.add(current)
+            found = self.styles.get(current) or self.styles.get(current.casefold())
+            if not found:
+                return _style_token(current) in _DOCX_QUOTE_STYLES
+            name, parent = found
+            if (_style_token(current) in _DOCX_QUOTE_STYLES
+                    or _style_token(name) in _DOCX_QUOTE_STYLES):
+                return True
+            current = parent
+        return False
+
+
 def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None,
                           titles: Optional[list] = None, lists: Optional[_DocxLists] = None,
-                          links: Optional[Mapping[str, str]] = None) -> Iterable[str]:
+                          links: Optional[Mapping[str, str]] = None,
+                          quotes: Optional[_DocxQuotes] = None) -> Iterable[str]:
     """Markdown lines from a DOCX body, one paragraph at a time.
 
     Incremental on purpose. Reading the body whole and calling `fromstring`
@@ -808,6 +869,8 @@ def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None,
                 yield "# " + text
             elif heading:
                 yield "#" * int(heading.group(1)) + " " + text
+            elif quotes is not None and quotes.is_quote(style) and text.strip():
+                yield "> " + text
             else:
                 marker = lists.marker(element, style) if lists is not None and text.strip() else ""
                 yield _ListLine(marker + text) if marker else _not_a_list(text)
@@ -841,7 +904,8 @@ def _docx_to_markdown(raw: bytes, titles: Optional[list] = None) -> str:
             notes = _docx_note_texts(archive)
             with archive.open("word/document.xml") as stream:
                 lines = [line for line in _docx_paragraph_lines(
-                             stream, notes, titles, _DocxLists(archive), _docx_links(archive))
+                             stream, notes, titles, _DocxLists(archive), _docx_links(archive),
+                             _DocxQuotes(archive))
                          if line.strip()]
     except zipfile.BadZipFile as exc:
         raise ValueError("That DOCX file is damaged or incomplete") from exc

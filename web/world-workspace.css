@@ -3264,7 +3264,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 /* These instruments used to disappear under the next drawer. Open tools
    can now share its edge or keep a separate dock. */
 body:not(.world-map-focused) #app #tab-studio #map-viewport > .map-minimap:not([hidden]) { display: block; }
-body:not(.world-map-focused, .continent-map-open) #app #tab-studio #map-viewport > .map-grid-card:not([hidden]) { display: flex; }
+body:not(.world-map-focused, .continent-map-open, .ring-system-view-open) #app #tab-studio #map-viewport > .map-grid-card:not([hidden]) { display: flex; }
 /* Lines belongs inside the scrollable dock. Its floating 360px popover
    would start below the card and extend beyond a side dock. */
 #app #tab-studio .map-grid-card[data-panel-dock] { align-content: start; }

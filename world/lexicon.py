@@ -616,10 +616,10 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
     tongues_meta = names.get("tongues") or {}
     out = []
     spoken = spoken_families(names)
-    # A shipped tongue the author added reads as a dictionary before any
-    # place is named in it.
+    # A shipped tongue the author added, and one they defined, read as a
+    # dictionary before any place is named in them.
     shipped_keys = [key for key, spec in world_specs.items()
-                    if spec.get("shipped") and key not in spoken]
+                    if (spec.get("shipped") or key.startswith("tongue:")) and key not in spoken]
     with installed_tongues(world_specs):
         for family in spoken + shipped_keys:
             spec = base.get(family)
@@ -631,7 +631,9 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
             for row in roots.values():
                 row["uses"] = []
             for record in records:
-                if record["lang"] != family:
+                # A name the author changed is not built on the roots of the
+                # name it had.
+                if record["lang"] != family or record["renamed"]:
                     continue
                 seen = set()
                 for root in record["roots"]:
@@ -713,6 +715,51 @@ def add_shipped_tongue(world_dir: str, tongue_id: Any) -> Dict[str, Any]:
     naming = {**naming, "tongues": [*tongues, record]}
     save_world_brief(world_dir, {**brief, "naming": naming})
     return {**result, "family": key_for(record["id"]), "added": True}
+
+
+def _described_tongue(raw: Any) -> Dict[str, Any]:
+    """The tongue an author describes in the Lexicon: a name, the languages it
+    sounds like in a sentence, and words they like."""
+    from .tongues import flavours_from_text, normalise_tongue
+    raw = raw if isinstance(raw, Mapping) else {}
+    if not str(raw.get("name") or "").strip():
+        raise ValueError("Give the tongue a name.")
+    record = normalise_tongue({"name": raw.get("name"), "notes": raw.get("notes"),
+                               "samples": raw.get("samples"),
+                               "flavours": flavours_from_text(raw.get("notes"))})
+    if not record:
+        raise ValueError("Give the tongue a name with letters A to Z in it.")
+    if not record["flavours"]:
+        raise ValueError("Name at least one language it sounds like, such as Welsh or Arabic.")
+    return record
+
+
+def tongue_names(world_dir: str, raw: Any) -> List[Dict[str, Any]]:
+    """Names in the tongue described, before it joins the world."""
+    from .manifest import load_world_brief
+    from .tongues import preview
+    naming = (load_world_brief(world_dir) or {}).get("naming")
+    limit = naming.get("max_syllables") if isinstance(naming, Mapping) else None
+    return preview(_described_tongue(raw), count=12, max_syllables=limit)["names"]
+
+
+def define_tongue(world_dir: str, raw: Any) -> Dict[str, Any]:
+    """Give a built world a tongue of the author's own. The World Brief holds
+    it from then on, so realms and places can speak it and its roots read in
+    the Lexicon at once."""
+    from .manifest import load_world_brief, save_world_brief
+    from .tongues import MAX_TONGUES, key_for, slug
+    record = _described_tongue(raw)
+    brief = load_world_brief(world_dir) or {}
+    naming = brief.get("naming") if isinstance(brief.get("naming"), dict) else {}
+    tongues = [row for row in (naming.get("tongues") or []) if isinstance(row, Mapping)]
+    if any(slug(row.get("id") or row.get("name")) == record["id"] for row in tongues):
+        raise ValueError(Text("This world already has a tongue called {tongue}.", tongue=record["name"]))
+    if len(tongues) >= MAX_TONGUES:
+        raise ValueError(Text("A world has at most {count} tongues; remove one to add {tongue}",
+                              count=MAX_TONGUES, tongue=record["name"]))
+    save_world_brief(world_dir, {**brief, "naming": {**naming, "tongues": [*tongues, record]}})
+    return {"family": key_for(record["id"]), "label": record["name"]}
 
 
 def _family_spec(world_dir: str, family: str) -> Dict[str, Any]:

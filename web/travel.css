@@ -39,6 +39,8 @@
 .travel-draw-lead { stroke-dasharray: calc(5px / var(--travel-zoom, 1)); opacity: .8; }
 .travel-draw-point { r: calc(4.5px / var(--travel-zoom, 1)); fill: var(--dock-ink); stroke: var(--dock-bg); stroke-width: calc(1.6px / var(--travel-zoom, 1)); vector-effect: non-scaling-stroke; }
 /* Where the line crosses what the party cannot: the route, broken. */
+/* A ship's leg over the Edge of a disc, broken; light, as it lies on dark sea. */
+#app .travel-map .travel-route-line.is-sea { stroke: var(--dock-accent-hi); stroke-linecap: butt; stroke-dasharray: calc(9px / var(--travel-zoom, 1)) calc(5px / var(--travel-zoom, 1)); }
 #app .travel-map .travel-route-assumed { fill: none; stroke: var(--dock-ink); stroke-width: calc(3.2px / var(--travel-zoom, 1)); stroke-dasharray: calc(4px / var(--travel-zoom, 1)) calc(6px / var(--travel-zoom, 1)); vector-effect: non-scaling-stroke; }
 #app .travel-assumed { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-left: 3px solid var(--warning); background: var(--sheet-3); font-size: var(--text-sm); line-height: 1.5; }
 #app .travel-assumed p { margin: var(--space-1) 0; color: var(--ink-2); }

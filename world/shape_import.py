@@ -20,6 +20,10 @@ class Placement:
     source_ratio: float
     width_km: float
     height_km: float
+    #: A CartoVox heightmap of a disc: how many km one face's picture covers,
+    #: a little more than the disc, and the arc from its hub to its rim.
+    face_km: float | None = None
+    rim_deg: float | None = None
 
     @property
     def faces(self) -> int:
@@ -32,7 +36,7 @@ class Placement:
     @property
     def fit(self) -> str:
         if self.disc:
-            return "pad"
+            return "pad" if self.face_km is None else "exact"
         if math.isclose(self.source_ratio, self.width_km / self.height_km, rel_tol=0.005):
             return "exact"
         return "pad" if self.shape == "flat" else "stretch"
@@ -42,9 +46,36 @@ class Placement:
                 "width_km": self.width_km, "height_km": self.height_km, "fit": self.fit}
 
 
-def disc_settings(shape: str) -> dict:
-    from .disc_worlds import clean_disc
-    return clean_disc({"faces": "two" if shape == "disc-two" else "one"})
+def disc_settings(placement: Placement | str) -> dict:
+    """The disc an import makes: a usual one for a shape's name, and for the
+    heightmap of a disc its own size and span of climates."""
+    from .disc_worlds import SPANS, clean_disc
+    shape = placement if isinstance(placement, str) else placement.shape
+    asked = {"faces": "two" if shape == "disc-two" else "one"}
+    if not isinstance(placement, str) and placement.face_km is not None:
+        asked["diameter_km"] = placement.width_km
+        span = next((name for name, arc in SPANS.items() if arc == placement.rim_deg), None)
+        if span:
+            asked["span"] = span
+    return clean_disc(asked)
+
+
+def _own_disc(shape: str, ratio: float, sheet) -> Placement | None:
+    """A CartoVox heightmap of a disc on a disc of its own size."""
+    faces = 2 if shape == "disc-two" else 1
+    if not sheet or sheet.get("projection") != "disc_plane" or sheet.get("faces") != faces:
+        return None
+    face_km = float(sheet.get("height_km") or 0.0)
+    diameter = float(sheet.get("diameter_km") or 0.0)
+    # A sheet cropped or stretched since is only a picture.
+    if not 0.0 < diameter <= face_km <= 1.5 * diameter or not math.isclose(ratio, faces, rel_tol=0.01):
+        return None
+    own = Placement(shape, ratio, diameter, diameter, face_km, sheet.get("rim_deg"))
+    try:
+        disc_settings(own)
+    except ValueError:
+        return None
+    return own
 
 
 def _own_size(shape: str, ratio: float, sheet) -> tuple[float, float] | None:
@@ -68,6 +99,10 @@ def plan(shape: str, height: int, width: int, sheet=None) -> Placement:
     or a ringworld comes back at its own size, not at the usual one."""
     ratio = width / height
     own = _own_size(shape, ratio, sheet)
+    if own is None and shape in ("disc", "disc-two"):
+        disc = _own_disc(shape, ratio, sheet)
+        if disc is not None:
+            return disc
     if own:
         # The cells of the picture divide the sheet evenly, so it fills it.
         return Placement(shape, own[0] / own[1], *own)
@@ -105,7 +140,7 @@ def build_settings(placement: Placement) -> dict:
         return settings({"torus_aspect": placement.width_km / placement.height_km,
                          "torus_tube_scale": 0.0})
     from .disc_worlds import host_overrides
-    return host_overrides(disc_settings(placement.shape))
+    return host_overrides(disc_settings(placement))
 
 
 def _flat_spans(placement: Placement) -> tuple[float, float]:
@@ -116,6 +151,9 @@ def _flat_spans(placement: Placement) -> tuple[float, float]:
 def _disc_spans(placement: Placement) -> tuple[float, float]:
     # A rectangle with its corners on the rim, expressed as fractions of
     # the face diameter. Each half of a two-sided sheet is its own rectangle.
+    # A disc's own heightmap already has the rim on it.
+    if placement.face_km is not None:
+        return placement.face_km / placement.width_km, placement.face_km / placement.height_km
     ratio = placement.source_ratio / placement.faces
     diagonal = math.hypot(ratio, 1.0)
     return ratio / diagonal, 1.0 / diagonal
@@ -130,7 +168,7 @@ def _disc_frame(disc: dict, face: str):
 def map_point(placement: Placement, lon: float, lat: float) -> list[float]:
     """Move geometry with the same source-to-surface map as the raster."""
     if placement.disc:
-        disc = disc_settings(placement.shape)
+        disc = disc_settings(placement)
         x = (float(lon) + 180.0) / 360.0 * placement.faces
         face = "back" if placement.faces == 2 and x >= 1.0 else "front"
         x -= face == "back"
@@ -147,7 +185,7 @@ def map_point(placement: Placement, lon: float, lat: float) -> list[float]:
 def _samples(placement: Placement, source_shape: tuple[int, int]):
     """Fractions of the source at each output cell, with a mask for the sea pad."""
     if placement.disc:
-        disc = disc_settings(placement.shape)
+        disc = disc_settings(placement)
         columns = max(1024, min(2048, max(source_shape) * 2))
         rows = columns // 2
         lon = (np.arange(columns) + 0.5) * 360 / columns - 180
@@ -158,9 +196,12 @@ def _samples(placement: Placement, source_shape: tuple[int, int]):
             bx, by = _disc_frame(disc, "back").forward_km(lat[:, None], lon[None, :])
             back = lat[:, None] < 0
             x, y = np.where(back, bx, x), np.where(back, by, y)
+        # A disc's own sheet is at its lowest past the rim, a cliff no
+        # resampling may draw into the disc: plain sea stands there.
+        on_disc = np.hypot(x, y) <= disc["rim_km"] if placement.face_km is not None else True
         x = x / (width * disc["diameter_km"]) + 0.5
         y = 0.5 - y / (height * disc["diameter_km"])
-        inside = (x >= 0) & (x < 1) & (y >= 0) & (y < 1)
+        inside = (x >= 0) & (x < 1) & (y >= 0) & (y < 1) & on_disc
         if placement.faces == 2:
             x = (x + back) / 2
         return x, y, inside
@@ -189,6 +230,9 @@ def _sample(array, samples, outside):
 
 def _placement_words(placement: Placement) -> str:
     """What the import report says of the ground the sheet was laid on."""
+    if placement.face_km is not None:
+        return (f"The sheet is the whole map of a disc {placement.width_km:,.0f} km across"
+                + (": its front on the left, its back on the right." if placement.faces == 2 else "."))
     if placement.disc:
         return (f"The sheet is laid on the face of a disc {placement.width_km:,.0f} km across, "
                 "with sea around it." if placement.faces == 1 else

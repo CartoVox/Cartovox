@@ -37,7 +37,9 @@ def test_player_archive_has_only_visible_places_layers_and_pixels(tmp_path, monk
     monkeypatch.setattr(lore_map, "build_lore_overlay", lambda _world, **_kw: overlay)
     monkeypatch.setattr(offline_web_map.map_tiles, "capability", lambda *_: {"revision": "fixture"})
     calls = []
-    monkeypatch.setattr(offline_web_map.map_tiles, "render_tile", lambda *args, **_kw: calls.append(args) or tile)
+    monkeypatch.setattr(offline_web_map.map_tiles, "render_place",
+                        lambda _world, layers, *place, before=None: calls.append((list(layers), place)) or
+                        [tile for _layer in layers])
     (tmp_path / "world_summary.json").write_text(json.dumps({"name": author}))
     (tmp_path / "world_lore.json").write_text(json.dumps({"timeline": [
         {"era": "GM era", "events": [{"event": "GM ambush", "year": "2024"}]}]}))
@@ -50,8 +52,12 @@ def test_player_archive_has_only_visible_places_layers_and_pixels(tmp_path, monk
             assert data["language"] == "de" and data["ui"]["Search places"] == "Orte suchen"
             assert data["title"] == exported and data["timeline"] == []
             assert [row["name"] for row in data["places"]] == ["Known port"]
-            assert len(calls) == 10 and {row[1] for row in calls} == {"relief"}
-            assert all(name.startswith("tiles/relief/") for name in archive.namelist() if name.startswith("tiles/"))
+            assert all(layers == ["relief"] for layers, _place in calls)
+            tiles = [name for name in archive.namelist() if name.startswith("tiles/")]
+            assert len(tiles) == 10 and all(name.startswith("tiles/relief/") for name in tiles)
+            # A place the party has seen nothing of is black, and never drawn.
+            assert sorted(place for _layers, place in calls) == [
+                (0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 1, 1), (1, 2, 0), (1, 2, 1)]
             raw = archive.read("map-data.js").decode()
             for private in (author, "Fogged town", "GM vault", "GM mountain", "GM ambush", "historical_map"):
                 assert private not in raw
@@ -59,6 +65,8 @@ def test_player_archive_has_only_visible_places_layers_and_pixels(tmp_path, monk
             tile = Image.open(io.BytesIO(archive.read("tiles/relief/0/0/0.png")))
             assert tile.getpixel((0, 0)) == (11, 12, 15)
             assert tile.getpixel((509, 256)) == (250, 30, 40)
+            unseen = Image.open(io.BytesIO(archive.read("tiles/relief/1/0/0.png")))
+            assert unseen.size == (512, 512) and unseen.getcolors() == [(512 * 512, (11, 12, 15))]
     finally:
         Path(result.path).unlink()
 

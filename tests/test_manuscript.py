@@ -1277,6 +1277,26 @@ def _import_body(name: str, raw: bytes, mime: str) -> dict:
             "book_title": name.rsplit(".", 1)[0], "chapter_title": name.rsplit(".", 1)[0]}
 
 
+def test_one_imported_chapter_keeps_the_heading_it_opens_with(tmp_path):
+    # "chapter-three.txt" opening "Chapter Three: The Market" became the
+    # chapter "chapter-three", and its heading was nowhere.
+    root = _world(tmp_path).parent
+    _patch(root, {"action": "create_book", "title": "Book"})
+
+    def import_one(text, **extra):
+        body = {**_import_body("chapter-three.txt", text.encode(), "text/plain"),
+                "create_book": False, "book": "Book", **extra}
+        result = _post(root, "writing/import", body)
+        assert result.status == 201, result.body
+        return result.body["chapters"][0]["title"]
+
+    prose = "She waited by the water.\n"
+    assert import_one("Chapter Three: The Market\n\n" + prose) == "Chapter Three: The Market"
+    # Writing with no heading keeps the file's name, and a title asked for is kept.
+    assert import_one(prose) == "chapter-three"
+    assert import_one("Chapter Four\n\n" + prose, chapter_title="The Ferry") == "The Ferry"
+
+
 def test_an_imported_book_keeps_its_title_and_its_chapters_their_punctuation(tmp_path):
     """Titles were file names: "Chapter 1: Where?" read "Chapter 1- Where" in
     the binder and every export, the book was named after its file

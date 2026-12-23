@@ -676,6 +676,8 @@
           else resolution.style.removeProperty('--map-resolution-room');
           line = resolution.getBoundingClientRect();
         }
+        // The task rail at the map's top left stops short of the readout.
+        layout.style.setProperty('--map-resolution-width', `${line?.width > 0 ? Math.ceil(line.width) + GAP : 0}px`);
         // A compact inspection can take the whole map surface and hide the
         // bar with it, and the author can hide it. A hidden bar has nothing
         // to clear; measuring its empty box would push every sheet off the

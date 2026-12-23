@@ -465,3 +465,89 @@ export function furnitureOps(spec,styleId,width,height,mpp){
  }
  return ops;
 }
+
+const boxesOverlap=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
+const boxHits=(box,others)=>others.reduce((n,other)=>n+(boxesOverlap(box,other)?1:0),0);
+
+/** How near the paper's edge a printer still prints, in points (5 mm). */
+export const PRINTABLE_PT=14;
+
+/**
+ * Where a PDF map key of `size` [w, h] sits on a poster of `inner` [w, h] points,
+ * with the city drawn at `map` [x, y, w, h]. The empty margin around the map is
+ * tried first, including the sheet's print `margin`; if none holds the key, the
+ * map corner that covers the fewest buildings, then any slot that covers none.
+ * `buildings` and `occupied` are boxes in the same poster points.
+ */
+export function placePdfMapKey({inner,map,size,buildings=[],occupied=[],pad=8,margin=0,inset=PRINTABLE_PT}){
+ const [iw,ih]=inner,[mx,my,mw,mh]=map,[kw,kh]=size;
+ const x0=-margin+inset,y0=-margin+inset,x1=iw+margin-inset,y1=ih+margin-inset;
+ const onPage=(x,y)=>x>=x0-1e-6&&y>=y0-1e-6&&x+kw<=x1+1e-6&&y+kh<=y1+1e-6;
+ const boxAt=(x,y)=>[x,y,x+kw,y+kh];
+ const clear=box=>boxHits(box,occupied)===0;
+ const empty=box=>clear(box)&&boxHits(box,buildings)===0;
+ const clamp=(x,y)=>[Math.max(x0,Math.min(x1-kw,x)),Math.max(y0,Math.min(y1-kh,y))];
+ const right=mx+mw,bottom=my+mh;
+ const gaps=[
+  {side:'right',gap:x1-right,fit:x1-right>=kw},
+  {side:'left',gap:mx-x0,fit:mx-x0>=kw},
+  {side:'bottom',gap:y1-bottom,fit:y1-bottom>=kh},
+  {side:'top',gap:my-y0,fit:my-y0>=kh},
+ ].filter(row=>row.fit).sort((a,b)=>b.gap-a.gap);
+ for(const {side,gap} of gaps){
+  const slots=[];
+  if(side==='right'||side==='left'){
+   const slack=Math.max(0,gap-kw),away=Math.min(pad,slack);
+   const x=side==='right'?right+away:mx-away-kw;
+   slots.push([x,bottom-kh],[x,my+(mh-kh)/2],[x,my],[x,y0],[x,y1-kh]);
+  }else{
+   const slack=Math.max(0,gap-kh),away=Math.min(pad,slack);
+   const y=side==='bottom'?bottom+away:my-away-kh;
+   slots.push([right-kw,y],[mx+(mw-kw)/2,y],[mx,y],[x0,y],[x1-kw,y]);
+  }
+  for(const [sx,sy] of slots){
+   const [x,y]=clamp(sx,sy);
+   if(!onPage(x,y))continue;
+   const box=boxAt(x,y);
+   if(empty(box))return {x,y,box,where:'margin'};
+  }
+ }
+ const corners=[[mx+pad,my+pad],[right-kw-pad,my+pad],[mx+pad,bottom-kh-pad],[right-kw-pad,bottom-kh-pad]];
+ let best=null;
+ const consider=(x,y,where)=>{
+  const [cx,cy]=clamp(x,y);
+  if(!onPage(cx,cy))return null;
+  const box=boxAt(cx,cy),hits=boxHits(box,buildings),busy=clear(box)?0:1;
+  // Covering a building is worse than sitting on other furniture: the furniture can move.
+  const score=hits*1e6+busy;
+  if(!best||score<best.score)best={x:cx,y:cy,box,where,score,hits};
+  return hits===0?best:null;
+ };
+ for(const [x,y] of corners){
+  const found=consider(x,y,'corner');
+  if(found)return found;
+ }
+ // No corner is empty: walk the sheet for a slot that covers no building. The
+ // buildings are marked on a fine grid once and summed, so a slot is one look
+ // however many thousand buildings a large sheet holds.
+ const cell=Math.max(2,Math.sqrt((x1-x0)*(y1-y0)/2e6));
+ const nx=Math.ceil((x1-x0)/cell),ny=Math.ceil((y1-y0)/cell),row=nx+1;
+ const sum=new Int32Array(row*(ny+1));
+ for(const b of buildings){
+  const c0=Math.max(0,Math.floor((b[0]-x0)/cell)),c1=Math.min(nx-1,Math.floor((b[2]-x0)/cell));
+  const r0=Math.max(0,Math.floor((b[1]-y0)/cell)),r1=Math.min(ny-1,Math.floor((b[3]-y0)/cell));
+  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)sum[(r+1)*row+c+1]=1;
+ }
+ for(let r=1;r<=ny;r++)for(let c=1;c<=nx;c++)sum[r*row+c]+=sum[(r-1)*row+c]+sum[r*row+c-1]-sum[(r-1)*row+c-1];
+ const wide=Math.ceil(kw/cell),high=Math.ceil(kh/cell);
+ let least=null;
+ for(let r=0;r+high<=ny;r++)for(let c=0;c+wide<=nx;c++){
+  const covered=sum[(r+high)*row+c+wide]-sum[r*row+c+wide]-sum[(r+high)*row+c]+sum[r*row+c];
+  if(!least||covered<least.covered)least={r,c,covered};
+  if(!covered)return consider(x0+c*cell,y0+r*cell,'empty')||best;
+ }
+ if(least)consider(x0+least.c*cell,y0+least.r*cell,'empty');
+ if(best)return best;
+ const [x,y]=clamp(right-kw-pad,bottom-kh-pad);
+ return {x,y,box:boxAt(x,y),where:'corner'};
+}

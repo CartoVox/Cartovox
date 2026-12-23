@@ -953,6 +953,8 @@ def get_names_by_meaning(_world_id: str, world_dir: str, query: Query,
         if query_value(query, "draft", "") == "1":
             preferences["draft"] = {"name": query_value(query, "name", "your draft"),
                 "kind": query_value(query, "kind", "city"), "language": query_value(query, "language", "")}
+        else:
+            preferences["tongue"] = query_value(query, "language", "")
         if query_value(query, "mode", "") == "generated":
             return JsonResponse(generated_suggestions(world_dir, query_value(query, "entity", ""),
                 seed=query_value(query, "seed", "0"), **preferences))
