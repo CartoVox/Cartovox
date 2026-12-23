@@ -6319,8 +6319,8 @@ class MapEditor {
         ? editorText('{radius} radius', { radius: editorDisplayUnit('distance-km', region.radius_km, 0) })
         : editorFlatSheet()
           ? editorText('{height} km by {width} km', {
-            height: Math.round(Number(region.lat_span_deg) / 90 * editorFlatSheet().height_km),
-            width: Math.round(Number(region.lon_span_deg) / 180 * editorFlatSheet().width_km) })
+            height: Math.round(Number(region.lat_span_deg) / 180 * editorFlatSheet().height_km),
+            width: Math.round(Number(region.lon_span_deg) / 360 * editorFlatSheet().width_km) })
           : `${editorDecimal(region.lat_span_deg.toFixed(1))}° × ${editorDecimal(region.lon_span_deg.toFixed(1))}°`,
       ], editorText('release to describe it'));
     }
