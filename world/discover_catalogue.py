@@ -242,6 +242,17 @@ def generation_body(row: Mapping[str, Any], *, name: Optional[str] = None) -> Di
     return body
 
 
+#: Generator epochs that change no recipe's world, so its pictures stay true:
+#: they touch only maps an author imports or draws (build_stamp.GENERATOR_CHANGES).
+#: Add an epoch here instead of drawing the catalogue again when that is so.
+PICTURES_UNCHANGED_BY = frozenset({254, 255})
+
+
+def pictures_current(made: Any, epoch: int) -> bool:
+    """Whether pictures made at generator epoch ``made`` show what ``epoch`` builds."""
+    return isinstance(made, int) and made <= epoch and PICTURES_UNCHANGED_BY.issuperset(range(made + 1, epoch + 1))
+
+
 def public(catalogue: Mapping[str, Any], *, current_epoch: Optional[int] = None) -> Dict[str, Any]:
     """The catalogue as the Discover page reads it: everything but the
     recipes' bulk, and whether it was made with this generator."""
@@ -256,5 +267,5 @@ def public(catalogue: Mapping[str, Any], *, current_epoch: Optional[int] = None)
                          "preset": recipe.get("preset")})
     from .discover_shelves import with_build_time
     return {"generator_epoch": catalogue.get("generator_epoch"),
-            "current": catalogue.get("generator_epoch") == epoch,
+            "current": pictures_current(catalogue.get("generator_epoch"), epoch),
             "worlds": worlds, "entries": [with_build_time(row) for row in catalogue.get("entries", [])]}
