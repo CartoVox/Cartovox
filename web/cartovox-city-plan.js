@@ -577,6 +577,25 @@ function fillTraceFootprint(grid,foot,{eras,era,wall}){
 /* An irregular cluster of poor plots beside a gate road, beyond the ditch and glacis:
    the houses that grow up outside a wall. Deterministic from the city seed; the number
    and the people in them grow with the town. */
+/* A style sets its square and its landmark by the middle of the site, before the ground
+   is read. Where a river runs through the middle they stood in the water, off the town:
+   they move together to the nearest dry ground inside it. What the author placed stays. */
+function styleMarksAshore(intent,field,inside,radius){
+ const ours=row=>String(row.id||'').startsWith('style-')&&Array.isArray(row.point);
+ const marks=[...(intent.plazas||[]).filter(ours).map(p=>[p.point,Math.max(p.width||0,p.height||0,20)/2]),
+  ...(intent.landmarks||[]).filter(ours).map(m=>[m.point,15])];
+ const around=[[0,0],[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,.7],[.7,-.7],[-.7,-.7]];
+ const spots=(dx,dy)=>marks.flatMap(([p,r])=>around.map(u=>[p[0]+dx+u[0]*r,p[1]+dy+u[1]*r]));
+ if(!spots(0,0).some(p=>field.isWet(p)))return intent;
+ for(let d=10;d<=radius*2;d+=10)for(let k=0;k<24;k++){
+  const dx=Math.round(d*Det.cos(k*Math.PI/12)),dy=Math.round(d*Det.sin(k*Math.PI/12));
+  if(!spots(dx,dy).every(p=>inside(p)&&!field.isWet(p)))continue;
+  const move=row=>ours(row)?{...row,point:[row.point[0]+dx,row.point[1]+dy]}:row;
+  return {...intent,plazas:(intent.plazas||[]).map(move),landmarks:(intent.landmarks||[]).map(move)};
+ }
+ return intent;
+}
+
 function planShantyClusters({field,net,specs,eras,population,citySeed,recipe}){
  if(!recipe.settlement.shantyClusters||!net.walls?.length)return [];
  const wall=[...net.walls].sort((a,b)=>{
@@ -1038,7 +1057,8 @@ export function planCity(raw){
  const validated=validateCityInput(raw);
  const drawnIntent=validated.intent?{...emptyIntent(),...validated.intent}:emptyIntent();
  const styled=initialLayout(applyCityStyle(validated,drawnIntent));
- const input=styled.input,intent=styled.intent;
+ const input=styled.input;
+ let intent=styled.intent;
  const chosenStyle=cityStyleOf(input.recipe);
  const edits=intent.terrainEdits||[];
  const population=input.recipe.settlement.population;
@@ -1146,6 +1166,7 @@ export function planCity(raw){
  // then traces the same rectangle round it.
  const rectWall=intent.walls?.find(wall=>wall.circuit==='rect');
  if(rectWall)fillRectFootprint(grid,foot,{eras,era:Math.max(0,eras.findIndex(row=>row.id===rectWall.era))});
+ if(!kept)intent=styleMarksAshore(intent,field,p=>{const i=cellOf(grid,p);return i>=0&&foot.inside[i]===1;},radius);
  const harbours=planHarbours(field,grid,foot,population,!!(recipe.settlement.port||recipe.settlement.capital));
  // A replan keeps the high roads the city has, re-routing only those the changed edits reach.
  const roads=kept&&Array.isArray(input.state?.roads?.lines)?{lines:input.state.roads.lines,nodes:input.state.roads.nodes,boxes:reground}:null;
