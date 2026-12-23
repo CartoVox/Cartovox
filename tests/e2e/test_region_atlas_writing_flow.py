@@ -101,7 +101,7 @@ def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_p
     page.evaluate("code => { void window.__atlasInterfaceLanguage.set(code); }", "de")
     page.wait_for_function("""() => {
       const first = document.querySelector('#atlas-region-plate-list [data-region-plate="region"]');
-      const said = first && (first.getAttribute('aria-description') || first.getAttribute('title') || '');
+      const said = first && (first.getAttribute('data-tip') || first.getAttribute('title') || '');
       return document.documentElement.lang === 'de' && first?.dataset.url.includes('lang=de')
         && said.includes('Die ganze Region');
     }""", timeout=60_000)
