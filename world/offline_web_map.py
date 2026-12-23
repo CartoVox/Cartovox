@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 import io
 import json
 import os
@@ -278,7 +278,10 @@ def tile_files(world_dir, layers, top, fog, radius, suffix, watch=None):
         pending = deque()
 
         def next_place():
-            rows, seconds = pending.popleft().result()
+            future = pending.popleft()
+            while watch is not None and not wait([future], timeout=1).done:
+                watch.waiting()
+            rows, seconds = future.result()
             if watch is not None:
                 watch.place(seconds, workers)
             return rows
