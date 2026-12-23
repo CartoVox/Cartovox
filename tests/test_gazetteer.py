@@ -1452,3 +1452,16 @@ def test_a_flat_worlds_continent_states_only_what_its_record_holds(world: Path):
     facts = {fact["label"]: str(fact["value"]) for section in build_gazetteer_entry(str(world), "continents:L1")["sections"]
              for fact in section["facts"]}
     assert facts["Reach"] == "9,000 km across" and "Mean climate" not in facts
+
+
+def test_a_month_shorter_than_two_long_days_is_told_in_hours(world: Path, monkeypatch):
+    """A locked world's page said "A month: 1.0 days; 1 in a year", "A week: 1 days"."""
+    from world.gazetteer import _World, _sky
+    reader = _World(str(world))
+    reader.summary["planet"] = {**(reader.summary.get("planet") or {}), "day_length_hours": 900.0,
+                                "year_length_local_days": 1.0}
+    reader.__dict__["calendar"] = {"month": {"synodic_days": 1.04, "whole_months_in_a_year": 1},
+                                   "week": {"whole_days": 1}, "intercalation": {"note": "1 months fall short"}}
+    facts = {fact["label"]: str(fact["value"]) for fact in _sky(reader, None, None)["facts"]}
+    assert facts["A month"] == "936.0 hours from full moon to full moon"
+    assert "A week" not in facts and "Calendar drift" not in facts

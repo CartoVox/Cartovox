@@ -369,7 +369,7 @@
           + `<details><summary data-i18n="Route coverage">Route coverage</summary>${(transport.routes || []).map(row => `<p><strong>${escapeHtml(row.name || row.id)}</strong> · ${escapeHtml(row.kind)} · ${escapeHtml(row.omitted_reason || t('Represented in the history network.'))}</p>`).join('')}</details>`
           + '<details><summary data-i18n="Political starting assumptions">Political starting assumptions</summary><p data-i18n="Suggested relationships are optional story ideas used as initial conditions here. Authored choices retain their provenance.">Suggested relationships are optional story ideas used as initial conditions here. Authored choices retain their provenance.</p>'
           + (model.politics || []).filter(row => ['allies', 'rivals', 'disputes'].some(key => row[key]?.length)).map(row => `<p class="history-check"><strong>${escapeHtml(row.name)}</strong>`
-            + ['allies', 'rivals', 'disputes'].filter(key => row[key]?.length).map(key => `<small>${escapeHtml(provenance(row.political_sources?.[key]))} ${key}: ${escapeHtml(row[key].join(', '))}</small>`).join('') + '</p>').join('')
+            + ['allies', 'rivals', 'disputes'].filter(key => row[key]?.length).map(key => `<small>${escapeHtml(provenance(row.political_sources?.[key]))} · ${escapeHtml(t({allies: 'Allies', rivals: 'Rivals', disputes: 'Disputes'}[key]))}: ${escapeHtml(row[key].join(', '))}</small>`).join('') + '</p>').join('')
           + '</details></details>';
       }
     }

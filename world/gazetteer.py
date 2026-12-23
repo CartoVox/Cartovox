@@ -2621,15 +2621,20 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
         facts.append(_fact(Text("A year"), Text("1 local day") if round(year_days, 1) == 1.0
                            else Text("{days} local days", days=_fmt(year_days)), MEASURED))
     month = (calendar.get("month") or {})
-    if _num(month.get("synodic_days")):
+    synodic = _num(month.get("synodic_days"))
+    # A moon whose month is a day or two long, under a day that lasts weeks:
+    # "1.0 days; 1 in a year", "a week of 1 days" told nothing.
+    brief = synodic is not None and synodic < 2.0 and bool(day_hours)
+    if synodic:
         facts.append(_fact(Text("A month"), Text(
+            "{hours} hours from full moon to full moon", hours=_fmt(synodic * day_hours, 1)) if brief else Text(
             "{days} days from full moon to full moon; {months} in a year",
-            days=_fmt(month.get("synodic_days"), 1), months=month.get("whole_months_in_a_year")), DERIVED))
+            days=_fmt(synodic, 1), months=month.get("whole_months_in_a_year")), DERIVED))
     week = calendar.get("week") or {}
-    if week.get("whole_days"):
+    if _num(week.get("whole_days")) and week["whole_days"] > 1:
         facts.append(_fact(Text("A week"), Text("{days} days, the moon quartered", days=week["whole_days"]), DERIVED))
     intercalation = calendar.get("intercalation") or {}
-    if intercalation.get("note"):
+    if intercalation.get("note") and not brief:
         # Without a moon's month nothing drifts; the note says why there are
         # no months at all.
         label = Text("Calendar drift") if month else Text("A month")
