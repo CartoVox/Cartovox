@@ -1,5 +1,6 @@
 """The runoff sources a local rebuild draws ahead (world/local_sources.py):
-laid on an edited world they are the solver's own numbers, to the last bit."""
+laid on an edited world they are the solver's own numbers, to the rounding of
+one operation."""
 
 from __future__ import annotations
 
@@ -88,6 +89,17 @@ def _published(water):
     return fields
 
 
+def _same_numbers(found, expected, name):
+    """Equal, but for the last bits of a float: the matrix product that weighs
+    the seasons (world/soil_water.py ``forest_share``) is the BLAS library's,
+    and Apple's rounds a value by its place in the array, which a crop moves."""
+    if expected.dtype.kind != "f":
+        assert np.array_equal(found, expected), name
+        return
+    np.testing.assert_allclose(found, expected, rtol=4 * np.finfo(expected.dtype).eps,
+                               atol=1e-12, err_msg=name)
+
+
 @pytest.mark.parametrize("case", ["same", "window", "seam", "coast", "built"])
 def test_the_saved_sources_laid_on_an_edit_are_the_solvers(case, monkeypatch):
     world = _world()
@@ -116,7 +128,7 @@ def test_the_saved_sources_laid_on_an_edit_are_the_solvers(case, monkeypatch):
     for name, value in expected.items():
         if isinstance(value, np.ndarray):
             assert found[name].dtype == value.dtype and found[name].shape == value.shape, name
-            assert found[name].tobytes() == value.tobytes(), name
+            _same_numbers(found[name], value, name)
         elif isinstance(value, (int, float, str, tuple)):
             assert found[name] == value, name
     # The edited world owns what it publishes: the saved one's stay.
