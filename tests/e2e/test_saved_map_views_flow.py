@@ -277,3 +277,17 @@ def test_sheet_views_restore_both_cameras_and_offer_only_supported_formats(atlas
     finally:
         atlas_page.leave()
         shutil.rmtree(folder)
+
+
+def test_saved_views_status_keeps_a_readable_line_at_the_largest_text(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    show_tasks(page)
+    page.evaluate("atlasAppSettings.set({appearance: {textScale: 1.25, language: 'de'}})")
+    page.locator('#btn-map-views').click()
+    expect(page.locator('#saved-map-save')).to_be_enabled()
+    row = page.locator('.saved-map-status-row').bounding_box()
+    status = page.locator('#saved-map-status').bounding_box()
+    tour = page.locator('#saved-map-tour').bounding_box()
+    assert status['width'] > 180, status
+    assert tour['x'] + tour['width'] <= row['x'] + row['width'] + 1, (tour, row)
