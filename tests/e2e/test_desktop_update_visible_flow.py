@@ -4,7 +4,7 @@ updater has a version on offer.
 
 The title screen carries one line with the version, Update and restart and
 its notes, in view without scrolling and nothing cut off at a laptop and a
-phone; the title menu's Settings and the rail's Settings button wear a dot
+smallest window; the title menu's Settings and the rail's Settings button wear a dot
 and say so; Settings opened from the dot shows Updates & support with the
 update's own button focused.
 """
@@ -71,7 +71,7 @@ def test_an_update_on_offer_shows_on_the_title_screen_and_dots_settings(atlas_pa
     # The line is the notice here: no toast on top of it.
     expect(page.locator(".interaction-notice", has_text="is available")).to_have_count(0)
 
-    for name, (width, height) in {"laptop": (1180, 720), "phone": (390, 844)}.items():
+    for name, (width, height) in {"laptop": (1180, 720), "minimum": (960, 640)}.items():
         page.set_viewport_size({"width": width, "height": height})
         page.wait_for_function("document.getElementById('title-update').getBoundingClientRect().width > 0")
         page.locator("#title-screen").evaluate("screen => screen.scrollTo(0, 0)")

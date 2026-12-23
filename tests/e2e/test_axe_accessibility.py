@@ -876,7 +876,8 @@ def test_review_panels_keep_and_return_keyboard_focus(atlas_page, surface):
             card.press('Enter')
             panel.locator('#export-sheet-back').wait_for()
             _assert_tab_loop(page, panel)
-            page.keyboard.press('Escape')
+            # Back returns to the card; Escape puts the whole menu away.
+            panel.locator('#export-sheet-back').press('Enter')
             expect(card).to_be_focused()
     page.keyboard.press('Escape')
     expect(panel).to_be_hidden()
