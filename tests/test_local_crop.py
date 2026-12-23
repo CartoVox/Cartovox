@@ -199,3 +199,75 @@ def test_final_outlet_trial_keeps_whole_distributaries_across_the_date_line():
         dict(apex=619, mouth=620, cells=[620, 621], approach=[617, 618], form="river")]
     assert crop.deltas([dict(fan, approach=[apex - 19])]) is None
     assert crop.deltas([dict(fan, cells=[mouth, mouth + 20])]) is None
+
+
+def _island_rivers(grid, crop=None):
+    """The rivers of an island and of a far coast, on the world or a crop."""
+    from dataclasses import replace
+
+    from world.config import CONFIG
+    from world.hydrology import Hydrology
+
+    yy, xx = np.mgrid[:60, :120]
+    z = 1500.0 - 130.0 * np.hypot(yy - 30.3, xx - 50.4) + 40.0 * np.sin(xx * 1.7) * np.cos(yy * 1.3)
+    z = np.where((xx > 90) & (yy > 8) & (yy < 52), 200.0 + 30.0 * (xx - 90), z)
+    z = np.where(z > 0, z, -500.0)
+    # A hollow on the island's flank, for a lake on a river's way.
+    z[32, 52:54] = 900.0
+    rain = np.full(z.shape, 1800.0)
+    warm = np.broadcast_to(20.0 - 0.1 * yy, z.shape).copy()
+    cut = (lambda values: values) if crop is None else crop.cut
+    water = Hydrology(grid if crop is None else crop.grid, replace(CONFIG, width=120, height=60),
+                      cut(z), cut(z > 0), cut(rain), cut(warm))
+    water.draw_courses = False
+    return water.settle_water(), z > 0
+
+
+def test_rivers_routed_on_the_crop_carry_what_the_world_s_carry():
+    from world.delta_building import river_load
+
+    grid = _grid()
+    island = np.zeros((60, 120), dtype=bool)
+    island[17:45, 37:65] = True
+    crop = Crop.around(grid, island, halo=5)
+    world, land = _island_rivers(grid)
+    region = island & land
+    routed = crop.routed(_island_rivers(grid, crop)[0], region)
+
+    def loads(water):
+        found = {}
+        for river in water.rivers:
+            if region.reshape(-1)[river["path"][0]]:
+                last = int(river["path"][-2])
+                found[last] = (river["path"].tolist(), river["drainage_km2"],
+                               river_load(water, river, last))
+        return found
+
+    expected = loads(world)
+    assert len(expected) >= 3
+    assert any(row[2]["lake_trapped_share"] > 0 for row in expected.values())
+    actual = loads(routed)
+    assert actual.keys() == expected.keys()
+    for last, (path, drainage, load) in expected.items():
+        assert actual[last][0] == path
+        assert np.isclose(actual[last][1], drainage)
+        assert all(np.isclose(actual[last][2][key], load[key]) for key in load)
+    for name in ("is_river", "channel_downstream", "water"):
+        assert np.array_equal(np.asarray(getattr(routed, name)).reshape(60, 120)[region],
+                              np.asarray(getattr(world, name)).reshape(60, 120)[region]), name
+
+
+def test_water_from_over_the_crop_edge_routes_the_world():
+    grid = _grid()
+    # The crop cuts the island: its rivers run on past the crop's edge, and
+    # water of the part left out runs in over it.
+    part = np.zeros((60, 120), dtype=bool)
+    part[26:35, 57:61] = True
+    crop = Crop.around(grid, part, halo=4)
+    water, land = _island_rivers(grid, crop)
+    fed = np.zeros(60 * 120, dtype=bool)
+    fed[crop.flat] = crop._from_the_edge(water)
+    inner = fed & ~crop.edge
+    assert inner.any()
+    assert crop.routed(water, inner.reshape(60, 120)) is None
+    assert crop.routed(water, land) is None

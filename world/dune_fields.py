@@ -312,6 +312,14 @@ def work_out_ahead() -> None:
         threading.Thread(target=_drift_table, name="dune-drift-table", daemon=True).start()
 
 
+def adopt_table(table) -> None:
+    """Take a table another process of this build worked out."""
+    global _TABLE
+    if _TABLE is None and table is not None:
+        with _TABLE_LOCK:
+            _TABLE = table
+
+
 def _drift_table() -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Drift potential and resultant drift (VU a year) by seasonal mean wind,
     with the share of the time above threshold and the sand rose.
@@ -795,7 +803,7 @@ def _remove_small(grid, mask: np.ndarray, minimum_km2: float) -> np.ndarray:
     if not mask.any():
         return mask
     from .analysis import label_components
-    labels, components = label_components(grid, mask)
+    labels, components = label_components(grid, mask, describe=False)
     keep = [row["id"] for row in components if row["area_km2"] >= minimum_km2]
     return mask & np.isin(labels, keep)
 
@@ -949,21 +957,27 @@ def _shore_normal(grid, land: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     cell_km = float(grid.dlat_km)
     dx_km = np.maximum(np.broadcast_to(np.asarray(grid.dlon_km, dtype=float), (h, w)), 0.1 * cell_km)
     padded = np.pad(~land, ((1, 1), (0, 0)), mode="constant")
-    east = np.zeros((h, w))
-    north = np.zeros((h, w))
+    # Only the land with sea in the eight cells round it has a shore.
+    near = padded[:-2] | padded[1:-1] | padded[2:]
+    r, c = np.nonzero(land & (near | np.roll(near, 1, axis=1) | np.roll(near, -1, axis=1)))
+    dx = dx_km[r, c]
+    east = np.zeros(r.shape)
+    north = np.zeros(r.shape)
     for dr in (-1, 0, 1):
-        rows = padded[1 + dr:1 + dr + h]
         for dc in (-1, 0, 1):
             if dr or dc:
-                beside = np.roll(rows, -dc, axis=1)
-                de, dn = dc * dx_km, -dr * cell_km
+                beside = padded[1 + dr + r, (c + dc) % w]
+                de, dn = dc * dx, -dr * cell_km
                 length = np.hypot(de, dn)
                 east -= beside * de / length
                 north -= beside * dn / length
     size = np.hypot(east, north)
-    shore = land & (size > 1e-9)
-    return (np.where(shore, east / np.maximum(size, 1e-9), 0.0),
-            np.where(shore, north / np.maximum(size, 1e-9), 0.0))
+    shore = size > 1e-9
+    r, c, size = r[shore], c[shore], np.maximum(size[shore], 1e-9)
+    landward_e, landward_n = np.zeros((h, w)), np.zeros((h, w))
+    landward_e[r, c] = east[shore] / size
+    landward_n[r, c] = north[shore] / size
+    return landward_e, landward_n
 
 
 def coastal_dune_belts(grid, *, land, elevation, season_winds, season_weights=None,
@@ -987,20 +1001,24 @@ def coastal_dune_belts(grid, *, land, elevation, season_winds, season_weights=No
     from .sphere import jump_flood_distance
     land = np.asarray(land, dtype=bool)
     shape = land.shape
-    elevation = np.asarray(elevation, dtype=float)
+    heights = np.asarray(elevation, dtype=float)
     landward_e, landward_n = _shore_normal(grid, land)
     shore = (landward_e != 0.0) | (landward_n != 0.0)
+    # Everything below is asked of the shore's own cells alone.
+    r, c = np.nonzero(shore)
+    elevation = heights[r, c]
+    landward_e, landward_n = landward_e[r, c], landward_n[r, c]
     shares = _season_shares(len(season_winds), season_weights)
     temperatures = (list(season_temperatures) if season_temperatures is not None
                     else [None] * len(season_winds))
-    onshore = np.zeros(shape)
-    east = np.zeros(shape)
-    north = np.zeros(shape)
+    onshore = np.zeros(r.shape)
+    east = np.zeros(r.shape)
+    north = np.zeros(r.shape)
     for share, (u, v), temperature in zip(shares, season_winds, temperatures):
-        u = np.asarray(u, dtype=float)
-        v = np.asarray(v, dtype=float)
+        u = np.asarray(u, dtype=float)[r, c]
+        v = np.asarray(v, dtype=float)[r, c]
         speed = np.hypot(u, v)
-        part = share * (thawed(temperature) if temperature is not None else 1.0)
+        part = share * (thawed(np.asarray(temperature)[r, c]) if temperature is not None else 1.0)
         along = part * resultant_potential(speed) / np.maximum(speed, 1e-9)
         toward_land = along * (u * landward_e + v * landward_n)
         # Only a season blowing onto the land drives the beach's sand inland.
@@ -1009,44 +1027,48 @@ def coastal_dune_belts(grid, *, land, elevation, season_winds, season_weights=No
         east += np.where(inland, along * u, 0.0)
         north += np.where(inland, along * v, 0.0)
 
-    supply = np.zeros(shape)
+    supply = np.zeros(r.shape)
     if is_river is not None and drainage_km2 is not None:
         mouths = shore & np.asarray(is_river, dtype=bool) \
             & (np.asarray(drainage_km2, dtype=float) >= MOUTH_DRAINAGE_KM2)
         if mouths.any():
             distance, _ = jump_flood_distance(grid, mouths)
             supply = np.maximum(supply, COASTAL_SOURCES["river_mouth"]
-                                * np.exp(-np.asarray(distance) / ALONGSHORE_KM))
+                                * np.exp(-np.asarray(distance)[r, c] / ALONGSHORE_KM))
     if lithology_id is not None:
-        clastic = np.isin(np.asarray(lithology_id), (INDEX["sandstone"], INDEX["conglomerate"]))
+        clastic = np.isin(np.asarray(lithology_id)[r, c], (INDEX["sandstone"], INDEX["conglomerate"]))
         supply = np.maximum(supply, np.where(clastic, COASTAL_SOURCES["sandy_ground"], 0.0))
     if surface_cover is not None:
-        cover = np.asarray(surface_cover)
+        cover = np.asarray(surface_cover)[r, c]
         sandy = np.isin(cover, (COVERS.index("Alluvium"), COVERS.index("Sand deposits")))
         supply = np.maximum(supply, np.where(sandy, COASTAL_SOURCES["sandy_ground"], 0.0))
         supply = np.maximum(supply, np.where(cover == COVERS.index("Glacial deposits"),
                                              COASTAL_SOURCES["glacial"], 0.0))
     # A broad shallow shelf: the mean depth of the sea within two cells.
-    sea = ~land
-    depth_sum = np.zeros(shape)
-    sea_count = np.zeros(shape)
-    seabed = np.pad(np.where(sea, elevation, 0.0), ((2, 2), (0, 0)), mode="constant")
-    wet = np.pad(sea.astype(float), ((2, 2), (0, 0)), mode="constant")
+    depth_sum = np.zeros(r.shape)
+    sea_count = np.zeros(r.shape)
+    seabed = np.pad(np.where(land, 0.0, heights), ((2, 2), (0, 0)), mode="constant")
+    wet = np.pad(~land, ((2, 2), (0, 0)), mode="constant")
     for dr in range(-2, 3):
         for dc in range(-2, 3):
-            depth_sum += np.roll(seabed[2 + dr:2 + dr + shape[0]], -dc, axis=1)
-            sea_count += np.roll(wet[2 + dr:2 + dr + shape[0]], -dc, axis=1)
+            beside = 2 + dr + r, (c + dc) % shape[1]
+            depth_sum += seabed[beside]
+            sea_count += wet[beside]
     shelf = depth_sum / np.maximum(sea_count, 1.0) > -SHELF_DEPTH_M
     supply = np.maximum(supply, np.where(shelf, COASTAL_SOURCES["shelf"], 0.0))
-    supply = np.where(shore, supply, 0.0)
 
-    belt = shore & (elevation < COASTAL_LOW_M) & (onshore >= COASTAL_ONSHORE_VU) \
+    belt = (elevation < COASTAL_LOW_M) & (onshore >= COASTAL_ONSHORE_VU) \
         & (supply >= COASTAL_SUPPLY)
     if open_ground is not None:
-        belt &= np.asarray(open_ground, dtype=bool)
+        belt &= np.asarray(open_ground, dtype=bool)[r, c]
     drift = np.where(belt, np.degrees(np.arctan2(east, north)) % 360.0, NO_DRIFT)
-    return {"belt": belt, "drift_deg": drift, "supply": supply, "onshore_vu": onshore,
-            "shore": shore}
+
+    def on_map(values, elsewhere):
+        out = np.full(shape, elsewhere, dtype=values.dtype)
+        out[r, c] = values
+        return out
+    return {"belt": on_map(belt, False), "drift_deg": on_map(drift, NO_DRIFT),
+            "supply": on_map(supply, 0.0), "onshore_vu": on_map(onshore, 0.0), "shore": shore}
 
 
 def build_dune_fields(grid, *, land, elevation, aridity, canopy, biome_id,

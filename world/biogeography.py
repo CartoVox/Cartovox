@@ -306,15 +306,25 @@ class _Work:
         return labels[:, :-1], count
 
 
+#: The eight cells around one, in the order the flood asks them.
+_AROUND = tuple((di, dj) for di in (-1, 0, 1) for dj in (-1, 0, 1) if di or dj)
+
+
 def _flood(work: _Work, passable: np.ndarray, cost: np.ndarray, seeds: np.ndarray) -> np.ndarray:
     """Which seed each passable cell is nearest by travel (costed km)."""
+    from .flood_kernel import nearest_seed
+    cells = np.flatnonzero((seeds >= 0) & passable)
+    swept = nearest_seed(passable, cost, cells, seeds.ravel()[cells], dy=work.dy, dx=work.dx,
+                         moves=_AROUND, wraps=work.wraps, mean=True)
+    if swept is not None:
+        return swept
     h, w = passable.shape
     ok = passable.ravel().tolist()
     step_cost = cost.ravel().tolist()
     dist = [math.inf] * (h * w)
     own = [-1] * (h * w)
     heap: List[Tuple[float, int]] = []
-    for flat in np.flatnonzero((seeds >= 0) & passable):
+    for flat in cells:
         dist[int(flat)], own[int(flat)] = 0.0, int(seeds.ravel()[flat])
         heap.append((0.0, int(flat)))
     heapq.heapify(heap)
@@ -326,23 +336,20 @@ def _flood(work: _Work, passable: np.ndarray, cost: np.ndarray, seeds: np.ndarra
         if d > dist[f]:
             continue
         i, j = divmod(f, w)
-        for di in (-1, 0, 1):
+        for di, dj in _AROUND:
             ni = i + di
             if ni < 0 or ni >= h:
                 continue
-            for dj in (-1, 0, 1):
-                if not di and not dj:
-                    continue
-                if not wraps and not 0 <= j + dj < w:
-                    continue
-                g = ni * w + (j + dj) % w
-                if not ok[g]:
-                    continue
-                step = math.hypot(dj * 0.5 * (dx[i] + dx[ni]), di * dy) \
-                    * 0.5 * (step_cost[f] + step_cost[g])
-                if d + step < dist[g]:
-                    dist[g], own[g] = d + step, own[f]
-                    heapq.heappush(heap, (d + step, g))
+            if not wraps and not 0 <= j + dj < w:
+                continue
+            g = ni * w + (j + dj) % w
+            if not ok[g]:
+                continue
+            step = math.hypot(dj * 0.5 * (dx[i] + dx[ni]), di * dy) \
+                * 0.5 * (step_cost[f] + step_cost[g])
+            if d + step < dist[g]:
+                dist[g], own[g] = d + step, own[f]
+                heapq.heappush(heap, (d + step, g))
     return np.asarray(own, np.int32).reshape(h, w)
 
 

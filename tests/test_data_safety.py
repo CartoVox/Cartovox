@@ -24,6 +24,7 @@ from app_composition_probe import run_app_sections
 import io
 import json
 import os
+import zipfile
 import re
 import threading
 from pathlib import Path
@@ -89,8 +90,13 @@ def test_the_archive_is_byte_for_byte_what_numpy_writes(tmp_path):
               "names": np.array(["Ulndum", "Ost", ""]),
               "empty": np.zeros((0, 4)), "scalar": np.float32(2.5)}
     arrays.update({f"field_{n}": rng.random((60, 120)) for n in range(14)})
+    # As np.savez_compressed writes them, one by one, at the level a world is
+    # saved at (it has no way to say one).
     expected = io.BytesIO()
-    np.savez_compressed(expected, **arrays)
+    with zipfile.ZipFile(expected, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+        for name, value in arrays.items():
+            with archive.open(f"{name}.npy", "w", force_zip64=True) as member:
+                np.lib.format.write_array(member, np.asanyarray(value), allow_pickle=False)
     target = tmp_path / "world_data.npz"
     atomic_savez_compressed(str(target), **arrays)
     assert target.read_bytes() == expected.getvalue()
