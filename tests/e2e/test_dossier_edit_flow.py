@@ -213,3 +213,23 @@ def test_escape_asks_before_a_new_species_is_lost(atlas_page):
     page.keyboard.press('Escape')
     question.locator('#text-input-submit').click()
     expect(panel).to_be_hidden()
+
+
+@pytest.mark.viewports('laptop', reason='the place card beside the map')
+def test_a_rename_from_the_place_card_shows_on_it_at_once(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    entry = page.evaluate("""async () => (await (await fetch('/api/worlds/' + state.activeWorldId
+        + '/gazetteer')).json()).entries.find(row => row.id === 'cities:C1')""")
+    page.evaluate("([lat, lon, name]) => inspectMapCell(lat, lon, {selectionLabel: name})",
+                  [entry['lat'], entry['lon'], entry['name']])
+    card = page.locator('#cell-inspector')
+    button = card.get_by_role('button', name='Edit all fields', exact=True)
+    button.focus()
+    page.keyboard.press('Enter')
+    editor = page.locator('.dossier-editor')
+    group(editor, 'identity').get_by_label('Name', exact=True).fill('Rosehaven')
+    save(editor)
+    expect(card.locator('.cell-map-selection')).to_contain_text('Rosehaven', timeout=20000)
+    expect(card).not_to_contain_text(entry['name'])
+    expect(button).to_be_focused()

@@ -279,6 +279,8 @@
       hide();
       viewport.focus({ preventScroll: true });
     });
+    // A renamed place is found, and read, under its new name.
+    listen(document, 'cartovox:map-names-changed', () => { catalogue = null; });
     listen(viewport, 'focus', () => {
       if (viewport.matches(':focus-visible')) control.dataset.keyboardRevealed = '';
     });

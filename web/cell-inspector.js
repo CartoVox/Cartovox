@@ -146,6 +146,7 @@
         // to each transient button node.
         listen(doc, 'click', handleDocumentClick);
         listen(doc, 'change', handleDocumentChange);
+        listen(doc, 'cartovox:map-names-changed', () => { void refreshNames(); });
         return controller;
       }
 
@@ -606,6 +607,24 @@
         }
       }
 
+      let lastReading = null;
+      /* A name saved from this card (Edit all fields) or anywhere else: the
+         open card is read again where it stands, with its scroll and the
+         button the author is on. */
+      async function refreshNames() {
+        const { cellInspector: panel, cellInspectorBody: body } = elements;
+        if (!lastReading || !panel || panel.classList?.contains('hidden')
+            || lastReading.worldId !== state.activeWorldId) return;
+        const { lat, lon, options, town } = lastReading;
+        const top = body?.scrollTop || 0;
+        const buttons = () => [...body?.querySelectorAll?.('button, a, summary, select, input') || []];
+        const at = buttons().indexOf(doc.activeElement);
+        await inspect(lat, lon, { selectionLabel: options.selectionLabel, selectionDetail: options.selectionDetail,
+          renamedFrom: town || '\u0000' });
+        if (body) body.scrollTop = top;
+        if (at >= 0 && doc.activeElement === doc.body) buttons()[at]?.focus?.({ preventScroll: true });
+      }
+
       async function inspect(lat, lon, options = {}) {
         if (!state.activeWorldId || !elements.cellInspector) return;
         context.disposeRockEditor?.();
@@ -627,12 +646,12 @@
         };
         context.claimWorldPanel?.('cell-inspector');
         elements.cellInspector.classList?.remove('hidden');
-        if (elements.cellInspectorTitle) {
+        if (elements.cellInspectorTitle && !options.renamedFrom) {
           elements.cellInspectorTitle.textContent =
             `${decimalText(Math.abs(lat).toFixed(2))}°${lat >= 0 ? 'N' : 'S'} · `
             + `${decimalText(Math.abs(lon).toFixed(2))}°${lon >= 0 ? 'E' : 'W'}`;
         }
-        if (elements.cellInspectorBody) {
+        if (elements.cellInspectorBody && !options.renamedFrom) {
           elements.cellInspectorBody.innerHTML =
             '<p class="cell-loading" data-i18n="Reading saved simulation fields…">Reading saved simulation fields…</p>';
         }
@@ -655,6 +674,11 @@
             context.showLandRegionPage?.(data.natural_region.id);
             return;
           }
+          const town = data.civilization?.settlement?.name || '';
+          if (options.renamedFrom && town && options.selectionLabel) {
+            options.selectionLabel = String(options.selectionLabel).split(options.renamedFrom).join(town);
+          }
+          lastReading = { worldId, lat, lon, options, town };
           renderCell(data, options);
           fillStation(lat, lon, version, worldId);
           fillDeposits(lat, lon, version, worldId);
