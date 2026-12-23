@@ -21,40 +21,23 @@
     return t('{lat}° latitude, {lon}° longitude',{lat:decimalText(unsignedZero(Number(point.lat).toFixed(4))),lon:decimalText(unsignedZero(Number(point.lon).toFixed(4)))});
   }
   function openDisc(){
-    const disc=globalThis.AtlasContinentMaps?.instance?.disc?.()||null;
-    return disc&&Number(disc.globe_radius_km)>0?disc:null;
+    return globalThis.AtlasMapGeometry?.openDisc?.()||null;
   }
   function flatSheet(){
     return globalThis.AtlasMapGeometry?.flatSheet?.()||null;
   }
   function discKm(point){
-    const disc=openDisc();if(!disc||!point)return null;
-    const lat=Number(point.lat),lon=Number(point.lon);
-    if(!Number.isFinite(lat)||!Number.isFinite(lon))return null;
-    const back=disc.face==='back';
-    const arc=back?90+lat:90-lat;
-    const rho=2*Number(disc.globe_radius_km)*Math.sin(arc*Math.PI/360);
-    const turn=lon*Math.PI/180;
-    const x=back?-rho*Math.sin(turn):rho*Math.sin(turn);
-    const y=back?-rho*Math.cos(turn):-rho*Math.cos(turn);
-    return {distance:Math.hypot(x,y),bearing:Math.round((Math.atan2(x,y)*180/Math.PI+360)%360)%360,rim:Number(disc.rim_km)||0};
+    const at=globalThis.AtlasMapGeometry?.discPointKm?.(point);
+    return at?{distance:at.distance_km,bearing:Math.round(at.bearing_deg)%360}:null;
   }
   function discLatLon(distance,bearing){
-    const disc=openDisc();if(!disc)return null;
-    const rim=Number(disc.rim_km)||0,far=Math.max(0,Math.min(Number(distance),rim||Number(distance)));
-    const turn=Number(bearing)*Math.PI/180,x=far*Math.sin(turn),y=far*Math.cos(turn);
-    const back=disc.face==='back',rho=Math.hypot(x,y);
-    const arc=2*Math.asin(Math.min(1,rho/(2*Number(disc.globe_radius_km))));
-    const lat=back?arc*180/Math.PI-90:90-arc*180/Math.PI;
-    const lon=Math.atan2(back?-x:x,back?y:-y)*180/Math.PI;
-    return {lat,lon};
+    return globalThis.AtlasMapGeometry?.discLatLon?.(distance,bearing)||null;
   }
   function flatKm(point){
     return globalThis.AtlasMapGeometry?.sheetPointKm?.(point,flatSheet())||null;
   }
   function flatLatLon(east,north){
-    const sheet=flatSheet();if(!sheet)return null;
-    return {lon:(Number(east)+sheet.width_km/2)/sheet.width_km*360-180,lat:Number(north)/(sheet.height_km/2)*90};
+    return globalThis.AtlasMapGeometry?.sheetLatLon?.(east,north,flatSheet())||null;
   }
   function pointAt(box,x,y){if(!(box.width>0&&box.height>0))return null;const nx=(x-box.left)/box.width,ny=(y-box.top)/box.height;if(nx<0||nx>1||ny<0||ny>1)return null;return {lat:90-ny*180,lon:nx*360-180};}
   /* A note's pins, its location first; mirrors pins() in world/lore_import.py. */
