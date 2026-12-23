@@ -35,7 +35,8 @@ from .sphere import Grid
 #: Cells of ground round the footprint a crop takes in.
 HALO_CELLS = 16
 #: A lake or spill path the edit reaches this close to the crop's edge reads
-#: ground across the crop, not its own: the whole world is settled.
+#: ground across the crop, not its own: a wider crop is tried once
+#: (:meth:`Crop.wider`), then the whole world is settled.
 EDGE_CELLS = 3
 #: Past this share of the world's cells the whole world is settled.
 MAX_SHARE = 0.25
@@ -56,6 +57,8 @@ def crop_grid(parent: Grid, row0: int, row1: int, cols: np.ndarray) -> Grid:
     grid.lat = np.deg2rad(grid.lat_deg)
     grid.lon = np.deg2rad(grid.lon_deg)
     grid.dlat_km = parent.dlat_km
+    # From one column to the next, radians.
+    grid.lon_step = getattr(parent, "lon_step", 2.0 * np.pi / parent.w)
     grid._drawing = False
     # The world's cell widths: a crop is as many columns of the same sphere.
     dlon_km = 2.0 * np.pi * parent.radius_km / parent.w * np.cos(grid.lat2d)
@@ -133,16 +136,42 @@ class Crop:
         self.edge[self.flat[edge.ravel()]] = True
 
     @classmethod
-    def around(cls, grid: Grid, mask: np.ndarray, halo: int = HALO_CELLS) -> Optional["Crop"]:
-        """The crop holding ``mask`` and ``halo`` cells round it, or None when
-        it would be more than :data:`MAX_SHARE` of the world."""
-        bounds = cls.bounds(mask, halo)
-        return None if bounds is None else cls(grid, *bounds)
+    def around(cls, grid: Grid, mask: np.ndarray, halo: int = HALO_CELLS,
+               columns: Optional[int] = None) -> Optional["Crop"]:
+        """The crop holding ``mask`` and ``halo`` cells round it (``columns``
+        of them east and west), or None when it would be more than
+        :data:`MAX_SHARE` of the world."""
+        bounds = cls.bounds(mask, halo, columns)
+        if bounds is None:
+            return None
+        crop = cls(grid, *bounds)
+        crop.asked = np.array(mask, dtype=bool, copy=True), int(halo)
+        return crop
+
+    def wider(self) -> Optional["Crop"]:
+        """The crop to try when a lake the edit reaches meets this one's edge,
+        or None when none is worth cutting.
+
+        A halo is counted in cells, and near a pole a column is a tenth of a
+        row's width or less: 16 of them are a few tens of km, and a channel
+        beside the footprint ran out of the crop there and came back in on
+        its far side. The wider crop's halo is as wide east and west as it is
+        north and south, on the ground; where it was already, twice as wide.
+        """
+        mask, halo = self.asked
+        rows = np.flatnonzero(mask.any(axis=1))
+        cosine = np.cos(np.asarray(self.world.lat)[[rows[0], rows[-1]]]).min()
+        columns = min(int(np.ceil(halo / max(cosine, 1e-6))), self.shape[1])
+        if columns < 1.5 * halo:
+            halo, columns = 2 * halo, 2 * columns
+        crop = Crop.around(self.world, mask, halo, columns)
+        return None if crop is None or crop.flat.size <= self.flat.size else crop
 
     @staticmethod
-    def bounds(mask: np.ndarray, halo: int):
+    def bounds(mask: np.ndarray, halo: int, columns: Optional[int] = None):
         """Row bounds and wrapped columns, also usable without building a grid."""
         mask = np.asarray(mask, dtype=bool)
+        columns = halo if columns is None else columns
         height, width = mask.shape
         rows = np.flatnonzero(mask.any(axis=1))
         if not rows.size:
@@ -163,15 +192,15 @@ class Crop:
                 start = None
         best_length = min(best_length, width)
         span = width - best_length
-        if span + 2 * halo >= width:
+        if span + 2 * columns >= width:
             cols = np.arange(width, dtype=np.int64)
         else:
             first = (best_start + best_length) % width
-            count = span + 2 * halo
+            count = span + 2 * columns
             # An even width keeps the grid's polar neighbours as they are on
             # the world (world/surface_topology.py).
             count += count % 2
-            cols = (first - halo + np.arange(count, dtype=np.int64)) % width
+            cols = (first - columns + np.arange(count, dtype=np.int64)) % width
         if (row1 - row0) * cols.size > MAX_SHARE * height * width:
             return None
         return row0, row1, cols

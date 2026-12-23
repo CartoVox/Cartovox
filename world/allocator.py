@@ -59,6 +59,17 @@ def cache_limit_bytes(total_memory_bytes: int) -> int:
     return max(MIN_CACHE_BYTES, min(MAX_CACHE_BYTES, share))
 
 
+#: From this size a buffer is mapped on its own on Linux, and so given back
+#: the moment it is freed. Fresh memory is zeroed and faulted in page by page:
+#: with the line at 1 MiB a stroke on a Quick world, whose planes are 2 MiB,
+#: took four million faults and a fifth of its processor time so. Its planes
+#: are reused from the heap; those of the larger grids are still mapped.
+#: (Keeping the heaps' free ends as well halves the faults again, but the
+#: heaps of ended threads then hold on to some 50 MB more after every build:
+#: tests/test_memory_return.py.)
+LINUX_MAPPED_BYTES = 4 << 20
+
+
 @cache
 def _configure_linux_heap() -> None:
     """Return large transient simulation buffers to Linux when they are freed."""
@@ -76,7 +87,7 @@ def _configure_linux_heap() -> None:
     # large freed planes spread across partially occupied thread arenas.
     # M_MMAP_THRESHOLD (-3 in malloc.h) keeps those planes independently
     # releasable while leaving small allocations in the normal heap.
-    tune(-3, 1 << 20)
+    tune(-3, LINUX_MAPPED_BYTES)
 
 
 def install(*, force: bool = False) -> dict[str, Any]:

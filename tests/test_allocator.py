@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import os
 import sys
 
 import numpy as np
@@ -34,6 +35,43 @@ def test_linux_heap_respects_an_explicit_cutoff(monkeypatch, setting, value):
     monkeypatch.setenv(setting, value)
     monkeypatch.setattr(ctypes, "CDLL", lambda *_: pytest.fail("overrode the configured allocator"))
     allocator._configure_linux_heap.__wrapped__()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="glibc's heap")
+def test_a_quick_plane_is_reused_and_handed_back_when_the_job_ends():
+    """In a process of its own: the heap's settings hold for its whole life."""
+    import subprocess
+    code = """
+import resource
+import numpy as np
+from world import allocator
+faults = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_minflt
+resident = lambda: int(open("/proc/self/statm").read().split()[1]) * resource.getpagesize()
+allocator.install()
+first, above = np.ones((360, 720)), np.ones((360, 720))
+del first
+before = faults()
+for _ in range(100):
+    np.ones((360, 720))
+again = faults() - before
+start = resident()
+planes = [np.ones((360, 720)) for _ in range(200)]
+held = resident() - start
+del planes
+allocator.trim()
+print(again, held, resident() - start)
+"""
+    import ctypes
+    if not hasattr(ctypes.CDLL(None), "mallopt"):
+        pytest.skip("not glibc")
+    environment = {key: value for key, value in os.environ.items()
+                   if key not in ("GLIBC_TUNABLES", "MALLOC_MMAP_THRESHOLD_", allocator.ENV)}
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                          env=environment, check=True)
+    again, held, left = map(int, done.stdout.split())
+    # One plane is 507 pages: a hundred of them used to fault in every one.
+    assert again < 5_000
+    assert held > 350_000_000 and left < 0.1 * held
 
 
 def test_the_cache_is_wanted_on_windows_and_switchable_by_environment():

@@ -2061,12 +2061,16 @@ def test_stroke_updates_match_whole_field_solvers_on_both_sides_of_the_brush(
             np.testing.assert_array_equal(a[key], b[key], err_msg=key)
 
 
-def test_sources_drawn_ahead_give_the_world_a_whole_solve_gives(worlds, monkeypatch, tmp_path):
+@pytest.mark.parametrize("coast", [False, True])
+def test_sources_drawn_ahead_give_the_world_a_whole_solve_gives(
+        worlds, monkeypatch, tmp_path, coast):
     """The saved world's runoff sources, drawn while the build waits for the
-    edit's air (world/local_sources.py), and the last solve without them."""
+    edit's air (world/local_sources.py), and the last solve without them; at
+    the coast, also those of the saved world's mouths, routed in that wait."""
     from concurrent.futures import Future
     from world import local_rebuild
     from world.local_sources import SavedSources
+    edits = _coast_edit(worlds.built) if coast else worlds.edits
     laid = []
     original, beside = SavedSources.laid_on, local_rebuild._beside
 
@@ -2085,11 +2089,11 @@ def test_sources_drawn_ahead_give_the_world_a_whole_solve_gives(worlds, monkeypa
 
     monkeypatch.setattr(SavedSources, "laid_on", lay)
     monkeypatch.setattr(local_rebuild, "_beside", unhurried)
-    ahead, log, _ = _rebuild(worlds.built, tmp_path / "ahead", worlds.edits, True)
+    ahead, log, _ = _rebuild(worlds.built, tmp_path / "ahead", edits, True)
     assert "not possible" not in log and laid and all(laid), (laid, log[-2000:])
     monkeypatch.setattr(SavedSources, "refuses", staticmethod(lambda water: True))
     laid.clear()
-    alone, _, _ = _rebuild(worlds.built, tmp_path / "alone", worlds.edits, True)
+    alone, _, _ = _rebuild(worlds.built, tmp_path / "alone", edits, True)
     assert not laid
     with np.load(ahead / "world_data.npz") as a, np.load(alone / "world_data.npz") as b:
         assert set(a.files) == set(b.files)
