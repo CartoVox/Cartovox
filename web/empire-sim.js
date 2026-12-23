@@ -3592,7 +3592,9 @@ function renderInspector(town) {
     ? town.bearings.map((b) => `<span class="pill">${escapeHtml(modeNames[b.mode] || "")} ${b.deg}°</span>`).join(" ")
     : `<span class="muted">${escapeHtml(uiText("Local road only"))}</span>`;
 
-  const cbUrl = `/city-builder.html?world=${encodeURIComponent(state.worldId)}&lat=${town.lat}&lon=${town.lon}&archetype=${encodeURIComponent(town.archetype)}&tech=${encodeURIComponent(town.techTier.slug)}&pop=${town.population}`;
+  // A simulated town is no place of the world: the builder takes its name and people.
+  const cbUrl = "/city-builder.html?" + new URLSearchParams({ world_id: state.worldId, name: town.name || uiText(town.meta.name),
+    population: String(Math.max(1, Math.round(town.population))) });
   const sup = town.supply || { mix: {}, diversity: 0, totalQty: 0, capabilities: [], capMult: 1 };
   const capsHtml = sup.capabilities.length
     ? sup.capabilities.map((c) => `<span class="pill" style="border-color:#f0b44c; color:#f6d365;">${escapeHtml(c)}</span>`).join(" ")
@@ -3662,7 +3664,7 @@ function renderInspector(town) {
       <button class="btn full" id="btn-insp-provincial" style="border-color:#4cc9f0; color:#90e0ef;">${escapeHtml(uiText("Make it a provincial capital"))}</button>
       <button class="btn danger full" id="btn-insp-secede">${escapeHtml(uiText("Grant autonomy (resource sites: {count})", { count: town.secession.count }))}</button>
     ` : ""}
-    <a class="btn primary full" href="${cbUrl}" target="_blank" rel="noopener">${escapeHtml(uiText("Open in the City Builder ↗"))}</a>
+    <a class="btn primary full" href="${escapeHtml(cbUrl)}" target="_blank" rel="noopener">${escapeHtml(uiText("Open in the City Builder ↗"))}</a>
   `;
   bindPopHistoryInteraction(box);
   $("btn-town-rename")?.addEventListener("click", (ev) => {

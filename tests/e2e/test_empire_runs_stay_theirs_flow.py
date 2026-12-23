@@ -88,3 +88,18 @@ def test_a_new_run_keeps_the_last_runs_pages(atlas_page):
     assert titles[0].startswith("Empires of Meridian Test World")
     kept = page.evaluate("id => fetch(`/api/worlds/${id}/empire-lore`).then(r => r.json())", FIXTURE_ID)
     assert sorted(row["run_title"] for row in kept["vaults"]) == sorted(titles)
+
+
+def test_a_simulated_town_opens_in_the_city_builder_as_itself(atlas_page):
+    page = _builder(atlas_page)
+    _grow(page)
+    if page.locator("#btn-play").text_content() == "Pause":
+        page.locator("#btn-play").click()
+    page.locator("#empire-telemetry [data-focus-gi]").first.dispatch_event("click")
+    link = page.locator('#town-inspector a[href^="/city-builder.html"]')
+    expect(link).to_be_attached()
+    name = page.locator("#town-inspector .insp-title strong").first.text_content()
+    page.goto(atlas_page.server.url.rstrip("/") + link.get_attribute("href"))
+    page.wait_for_function("() => globalThis.CartoVoxCityBuilder")
+    expect(page.locator("#city-name")).to_have_value(name)
+    expect(page.locator("#city-population")).not_to_have_value("3000")
