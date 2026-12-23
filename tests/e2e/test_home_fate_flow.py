@@ -4,6 +4,7 @@ import re
 from playwright.sync_api import expect
 
 from clipped_text import CANDIDATES, SCAN, format_rows
+from e2e.test_v082_flow import open_create
 
 pytestmark = pytest.mark.e2e
 
@@ -27,7 +28,7 @@ def test_ruined_home_is_a_create_preset_and_a_quoted_copy(atlas_page):
     page = atlas_page.page
     atlas_page.failures.ignore_navigation_aborts = True
     page.emulate_media(reduced_motion="reduce")
-    atlas_page.open_workspace("create", "explorer")
+    open_create(atlas_page)
     page.locator("#brief-tab-planet").click()
     pills = page.locator("#home-fate-pills")
     expect(pills).to_be_visible()

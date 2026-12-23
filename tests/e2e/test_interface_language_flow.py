@@ -150,13 +150,14 @@ def test_a_manual_paragraph_is_one_message_around_its_own_markup(atlas_page):
     assert text == 'Einstellungen'
     assert scans == 0
     # The rail's German words ("Einstellungen") sit on one line, set tighter
-    # where they need it, never split by a guessed hyphen.
+    # where they need it, never split by a guessed hyphen. Two words
+    # ("Welt prüfen") may take a line each.
     wide=atlas_page.viewport['name']!='compact'
     if wide:page.locator('#app .header-actions [data-rail-fit]').first.wait_for(state='attached')
     split=page.evaluate("""() => [...document.querySelectorAll('#app .header-actions :is(button, a) > span, #app .workspace-nav > :is(button, a) > span')]
       .filter(span => span.offsetParent && span.textContent.trim())
       .filter(span => {const range=document.createRange();range.selectNodeContents(span);
-        return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size>1;})
+        return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size>span.textContent.trim().split(/\\s+/).length;})
       .map(span => span.textContent.trim())""")
     assert split==[] or not wide
     selector.select_option('en')

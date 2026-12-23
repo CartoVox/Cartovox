@@ -407,10 +407,9 @@ def _open_copy(page, button):
     return response.json()['sheet']
 
 
-# The built-in promise reads back at the card's 240 × 120. Its input
-# must be at least that large, just as in the smallest shipping tier.
-@pytest.mark.parametrize('small_grid', [240], indirect=True)
-def test_imported_card_moves_on_a_copy_and_keeps_the_original(atlas_page, atlas_server, small_grid):
+# Its build runs in its own process, so the grid is Sketch's own: the
+# smallest shipping tier, no smaller than the card's 240 × 120.
+def test_imported_card_moves_on_a_copy_and_keeps_the_original(atlas_page, atlas_server):
     import hashlib
     import json
     from e2e.test_import_candidates_flow import _coastline, _import, _open_candidates, _find, open_create
@@ -419,6 +418,8 @@ def test_imported_card_moves_on_a_copy_and_keeps_the_original(atlas_page, atlas_
     source = _coastline()
     _import(page, 'islands.png', source)
     page.locator('[data-confirm-import]').click()
+    atlas_page.open_create_step('own-build')
+    page.locator('.create-make-option:has(#create-make-sketch)').click()
     _open_candidates(atlas_page)
     _find(page)
     card = page.locator('#import-choices-grid .candidate-card').nth(2)
@@ -538,7 +539,7 @@ def _stroke(page, tool, points, **settings):
     _ready(page)
 
 
-def test_island_chain_looks_reroll_undo_and_move(atlas_page, atlas_server, candidate_grid, small_grid):
+def test_island_chain_looks_reroll_undo_and_move(atlas_page, atlas_server, candidate_grid):
     page, _ = candidate_grid
     choose_fourth(page)
     real = atlas_page.viewport['name'] == 'desktop'

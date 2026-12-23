@@ -92,6 +92,8 @@ def test_library_actions_have_icons_and_one_row_in_saved_and_empty_libraries(atl
     expect(page.locator('#tab-archive[data-library-state="ready"] .page-head > #library-actions')).to_be_visible()
     check_row(atlas_page)
     page.locator('#library-actions').evaluate('el => el.scrollLeft = 0')
+    # The row's own check scrolled down to it; the welcome is above it.
+    page.locator('#library-welcome-actions').scroll_into_view_if_needed()
     welcome = page.locator('#library-welcome-actions')
     expect(welcome.locator('#library-new-world')).to_be_in_viewport()
     expect(page.get_by_text('Restore a CartoVox project backup', exact=False)).to_be_visible()

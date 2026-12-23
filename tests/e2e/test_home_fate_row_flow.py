@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from e2e.test_v082_flow import open_create
+
 pytestmark = pytest.mark.e2e
 
 LOCALES = Path(__file__).resolve().parents[2] / "web" / "locales"
@@ -26,9 +28,7 @@ def _expected(language: str) -> dict[str, str]:
 
 def _open_planet(atlas_page) -> None:
     page = atlas_page.page
-    atlas_page.open_workspace("create", "explorer")
-    if page.locator("#create-start-question").is_visible():
-        page.locator('#create-start-choices [data-route-choice="generate"]').click()
+    open_create(atlas_page)
     page.locator("#brief-tab-planet").click()
     page.locator("#brief-section-planet").wait_for(state="visible")
     page.locator("#home-fate-pills").wait_for(state="visible")
