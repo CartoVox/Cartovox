@@ -42,7 +42,9 @@ ALGORITHM = "earth-region-ground-1"
 #: How a region's tiles hold it; a change builds Real Earth's regions again.
 #: earth-region-rules-2: the finest step's own ponds stand only on surveyed
 #: lakes (:func:`pond_ground`).
-RULES = "earth-region-rules-2"
+#: earth-region-rules-3: islands of a few score km² take the shore's climate
+#: too (:func:`_land_shares`).
+RULES = "earth-region-rules-3"
 FILE_NAME = "earth-ground.npz"
 #: Land stands at least this far above the sea, and sea this far below.
 SHORE_M = 0.5
@@ -200,9 +202,10 @@ def shore_climate(crop, earth: Optional[Mapping[str, Any]], cfg):
     land = np.asarray(fields["land"], dtype=bool)
     if land.all() or not land.any():
         return crop
-    share = _land_shares(crop.height, crop.width)[np.ix_(crop.rows, crop.cols)]
     cells = _cells(earth["path"], earth["digest"])[np.ix_(crop.rows, crop.cols)]
-    lit = ~land & cells & (share >= SHORE_SHARE)
+    lit = ~land & cells
+    lit[lit] = _land_shares(crop.height, crop.width, np.asarray(crop.rows)[np.nonzero(lit)[0]],
+                            np.asarray(crop.cols)[np.nonzero(lit)[1]]) >= SHORE_SHARE
     if not lit.any():
         return crop
     import cv2
@@ -227,10 +230,23 @@ def shore_climate(crop, earth: Optional[Mapping[str, Any]], cfg):
     return crop.with_fields(out)
 
 
-@lru_cache(maxsize=2)
-def _land_shares(rows: int, cols: int) -> np.ndarray:
+def _land_shares(rows: int, cols: int, row: np.ndarray, col: np.ndarray) -> np.ndarray:
+    """Earth's land share of cells of a ``rows`` x ``cols`` globe, read every
+    other sample of the coast: at sixteen points a cell a half-degree one
+    held no Aero and no Laeso, and they stood under the open sea's ice."""
     from . import earth_coast
-    return earth_coast.cell_land_share(earth_coast.bitmap(), rows, cols)
+    coast, side = earth_coast.bitmap(), earth_coast.SAMPLES_PER_DEGREE
+    count = max(4, int(np.ceil(180.0 / rows * side / 2)))
+    offsets = (np.arange(count) + 0.5) / count
+    out = np.zeros(row.size, dtype=np.float32)
+    for at in range(0, row.size, 1024):
+        r, c = row[at:at + 1024, None], col[at:at + 1024, None]
+        v = np.floor((r + offsets) * 180.0 / rows * side).astype(np.int64)
+        u = np.floor((c + offsets) * 360.0 / cols * side).astype(np.int64)
+        shape = (v.shape[0], count, count)
+        out[at:at + 1024] = coast.bits(np.broadcast_to(v[:, :, None], shape),
+                                       np.broadcast_to(u[:, None, :], shape)).mean(axis=(1, 2))
+    return out
 
 
 @lru_cache(maxsize=1)

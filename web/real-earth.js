@@ -153,43 +153,60 @@ function sayGround(card) {
   if (!holder) return;
   const answer = card.earthSeasons;
   const say = window.AtlasInterfaceLanguage?.say || ((_message, text) => text);
-  holder.hidden = !answer?.ground;
-  holder.querySelector('[data-earth-ground-note]').textContent = answer?.ground
-    ? say(answer.i18n?.ground, answer.ground) : '';
   const pack = answer?.pack;
   const get = holder.querySelector('[data-earth-ground-get]');
-  get.hidden = !pack || pack.phase === 'downloading';
-  if (pack) get.textContent = t('Download finer heights, {size} MB', {size: Math.round(pack.size / 1048576)});
+  // The card says this line again at every quote and language change: a
+  // running download keeps its own words until it ends.
+  const percent = card.heightsPercent;
+  const following = pack && percent !== undefined;
+  holder.hidden = !answer?.ground;
+  holder.querySelector('[data-earth-ground-note]').textContent = following
+    ? t('Downloading finer heights: {percent}%', {percent})
+    : [answer?.ground && say(answer.i18n?.ground, answer.ground), pack && card.heightsError]
+      .filter(Boolean).join(' ');
+  get.hidden = !pack;
+  if (pack) {
+    get.textContent = following ? t('Cancel')
+      : t('Download finer heights, {size} MB', {size: Math.round(pack.size / 1048576)});
+    // Started on another page, or before this one was opened again.
+    if (!following && pack.phase === 'downloading') followHeights(card);
+  }
 }
 
-async function followHeights(card, body) {
+async function followHeights(card, action = null) {
   clearTimeout(groundTimer);
-  const note = card.querySelector('[data-earth-ground-note]');
-  const get = card.querySelector('[data-earth-ground-get]');
-  get.hidden = true;
+  card.heightsError = '';
+  card.heightsPercent ??= 0;
+  sayGround(card);
   try {
-    const response = await fetch('/api/real-earth/heights', body ? {method: 'POST',
-      headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+    const response = await fetch('/api/real-earth/heights', action ? {method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({action, pack: GROUND_PACK})} : {});
     const answer = await response.json();
-    if (!response.ok) throw new Error(answer.error);
+    const say = window.AtlasInterfaceLanguage?.say || ((_message, text) => text);
+    if (!response.ok) throw new Error(say(answer.i18n?.error, answer.error));
     const pack = answer.packs.find(item => item.id === GROUND_PACK);
     if (pack.phase === 'downloading') {
-      note.textContent = t('Downloading finer heights: {percent}%', {
-        percent: Math.min(100, Math.round(100 * pack.received / pack.size))});
+      card.heightsPercent = Math.min(100, Math.round(100 * pack.received / pack.size));
+      sayGround(card);
+      clearTimeout(groundTimer);
       groundTimer = setTimeout(() => followHeights(card), 700);
       return;
     }
-    if (pack.error) throw new Error(pack.error);
-    readSeasons(card);
+    if (pack.error) throw new Error(say(pack.i18n?.error, pack.error));
   } catch (error) {
-    note.textContent = error.message;
-    get.hidden = false;
+    card.heightsError = error.message;
   }
+  delete card.heightsPercent;
+  // Installed or not, the card asks again what the hills come from.
+  if (card.earthSeasons?.pack) card.earthSeasons.pack.phase = 'idle';
+  sayGround(card);
+  readSeasons(card);
 }
 
 function wireSeasons(card) {
   card.querySelector('[data-earth-ground-get]')?.addEventListener('click', () => {
-    followHeights(card, {action: 'download', pack: GROUND_PACK});
+    followHeights(card, card.heightsPercent === undefined ? 'download' : 'cancel');
   });
   const select = card.querySelector('[data-season-preset]');
   const strength = card.querySelector('[data-season-strength]');
