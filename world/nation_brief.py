@@ -189,7 +189,7 @@ def _identity(value: Any) -> Optional[str]:
     return key if key in IDENTITIES else None
 
 
-def _normalise_realm(value: Mapping[str, Any], radius_km: float = EARTH_RADIUS_KM) -> Dict[str, Any]:
+def _normalise_realm(value: Mapping[str, Any], radius_km: float = EARTH_RADIUS_KM, sheet=None) -> Dict[str, Any]:
     homeland = value.get("homeland") or {}
     from .names import family_order
     requested_family = anno.text(value.get("language_family"), 60).lower()
@@ -255,7 +255,7 @@ def _normalise_realm(value: Mapping[str, Any], radius_km: float = EARTH_RADIUS_K
         from .drawn_rivers import homeland_radius_km, polygon_centroid
         centre_lon, centre_lat = polygon_centroid(realm["border"])
         homeland = {"lat": centre_lat, "lon": centre_lon, "pinned": False,
-                    "radius_km": homeland_radius_km(realm["border"], radius_km)}
+                    "radius_km": homeland_radius_km(realm["border"], radius_km, sheet)}
     if requested_family and not language_family:
         realm["warnings"].append(
             f"{requested_family!r} is not an installed language family, so "
@@ -321,7 +321,7 @@ def fit_homelands(roster: Mapping[str, Any], radius_km: float) -> Dict[str, Any]
     return out
 
 
-def normalise(document: Any, radius_km: float = EARTH_RADIUS_KM) -> Dict[str, Any]:
+def normalise(document: Any, radius_km: float = EARTH_RADIUS_KM, sheet=None) -> Dict[str, Any]:
     """Validate a realm roster, dropping realms it cannot read.
 
     One unreadable realm loses itself, not the author's whole roster — the
@@ -329,11 +329,11 @@ def normalise(document: Any, radius_km: float = EARTH_RADIUS_KM) -> Dict[str, An
 
     ``radius_km`` is the globe a border's homeland is measured on: the saved
     world's own, or an Earth while the planet is still being chosen
-    (:func:`fit_homelands`).
+    (:func:`fit_homelands`). A flat world's is measured on its ``sheet``.
     """
     document = document if isinstance(document, Mapping) else {}
     realms, skipped = anno.normalise_all(document.get("realms"),
-                                         lambda row: _normalise_realm(row, radius_km))
+                                         lambda row: _normalise_realm(row, radius_km, sheet))
     realms = realms[:MAX_REALMS]
 
     desired = document.get("desired_realm_count")
@@ -1123,9 +1123,10 @@ def load_roster(world_dir: str) -> Dict[str, Any]:
     from .drawn_rivers import (roster_from_drawing, drawn_cities_from_recipe,
                                drawn_realms_from_recipe)
     from .manifest import read_json
+    from .planar_grid import sheet_of
     from .region_worlds import globe_radius_km
-    radius_km = globe_radius_km(world_dir)
-    roster = normalise(read_json(os.path.join(world_dir, ROSTER_FILE), {}), radius_km)
+    radius_km, sheet = globe_radius_km(world_dir), sheet_of(world_dir)
+    roster = normalise(read_json(os.path.join(world_dir, ROSTER_FILE), {}), radius_km, sheet)
     # A realm traced on the canvas is founded inside the border it was
     # traced with. A roster whose realm lost its border (written before the
     # border travelled with the realm, or before a drawn realm with the same
@@ -1136,7 +1137,7 @@ def load_roster(world_dir: str) -> Dict[str, Any]:
         if drawn:
             roster["realms"] = merge_drawn_realms(
                 roster["realms"],
-                roster_from_drawing(drawn, drawn_cities_from_recipe(world_dir), radius_km))
+                roster_from_drawing(drawn, drawn_cities_from_recipe(world_dir), radius_km, sheet))
     return roster
 
 
@@ -1150,9 +1151,10 @@ def roster_revision(world_dir: str) -> str:
 
 def save_roster(world_dir: str, document: Any) -> Dict[str, Any]:
     from .manifest import atomic_write_json
+    from .planar_grid import sheet_of
     from .region_worlds import globe_radius_km
     validate_governments(document)
-    roster = normalise(document, globe_radius_km(world_dir))
+    roster = normalise(document, globe_radius_km(world_dir), sheet_of(world_dir))
     if os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         # A realm put on the roster of a world already built is added to its
         # nations. Taking one of the founding slots instead, as a roster
@@ -1201,9 +1203,10 @@ def ground_from_world(world_dir: str) -> Ground:
 
 def check(world_dir: str, document: Any) -> Dict[str, Any]:
     """Validate a roster and reconcile it against a world, without saving."""
+    from .planar_grid import sheet_of
     from .region_worlds import globe_radius_km
     validate_governments(document)
-    roster = normalise(document, globe_radius_km(world_dir))
+    roster = normalise(document, globe_radius_km(world_dir), sheet_of(world_dir))
     report = reconcile(roster, ground_from_world(world_dir))
     return {"brief": roster, "report": report,
             "anchors": anchors(roster, ground_from_world(world_dir))}

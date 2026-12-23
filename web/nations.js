@@ -918,8 +918,8 @@
         realm.border = adding.border;
         const lats = adding.border.map(point => point[1]);
         const lons = adding.border.map(point => point[0]);
-        const span = Math.max(Math.max(...lats) - Math.min(...lats), Math.max(...lons) - Math.min(...lons));
-        realm.homeland.radius_km = Math.max(150, Math.min(3000, Math.round(span * Math.PI * (ui.field?.radiusKm || 6371) / 360)));
+        realm.homeland.radius_km = geometry().borderReachKm(Math.max(...lats) - Math.min(...lats),
+          Math.max(...lons) - Math.min(...lons), ui.field?.radiusKm);
       }
       ui.busy = true;
       render();
