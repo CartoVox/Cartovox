@@ -23,7 +23,7 @@ from typing import Any, Collection, List, NamedTuple, Tuple
 #: private character, so a line stays one line for the block readers.
 BREAK = "\ue00a"
 _PUNCTUATION = frozenset(string.punctuation)
-_BREAK_RE = re.compile(r"(?<!\\)((?:\\\\)*)(?:\\| {2,})\n[ \t]*(?:>[ \t]?)*(?=\S)")
+_BREAK_RE = re.compile(r"(?<!\\)((?:\\\\)*)(?:\\|(?<! ) {2,})\n[ \t]*(?:>[ \t]?)*(?=\S)")
 _LINK_RE = re.compile(
     r"\[((?:\\.|[^\[\]\\])+)\]\(<?((?:https?://|mailto:)(?:\\.|[^\s()<>\\]|\([^\s()]*\))*)>?"
     r"(?:\s+\"(?:\\.|[^\"\\])*\")?\)")
@@ -237,11 +237,11 @@ def escape(text: str, *, words: bool = False) -> str:
     """Words from another program as Markdown that reads back as the same
     words. A line of ornament (``* * *``) is left as the scene break it is,
     unless ``words`` says it is part of a line that has some."""
-    if not any(character in text for character in "\\*_`["):
+    if not any(character in text for character in "\\*_`[<"):
         return text
     lines = []
     for line in text.split("\n"):
         if words or any(character.isalnum() for character in line):
-            line = re.sub(r"[\\*`]|(?<!\w)_|_(?!\w)|\[(?=[^\[\]]*\]\()", lambda match: "\\" + match[0], line)
+            line = re.sub(r"[\\*`]|(?<![^\W_])_|_(?![^\W_])|<(?=(?:https?://|mailto:)[^\s<>]*>)|\[(?=[^\[\]]*\]\()", lambda match: "\\" + match[0], line)
         lines.append(line)
     return "\n".join(lines)
