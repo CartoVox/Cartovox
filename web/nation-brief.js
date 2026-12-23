@@ -33,39 +33,17 @@
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\|[a-z][a-z0-9-]*$/, '').replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function openDisc() {
-      const disc = globalThis.AtlasContinentMaps?.instance?.disc?.() || null;
-      return disc && Number(disc.globe_radius_km) > 0 ? disc : null;
+      return globalThis.AtlasMapGeometry?.openDisc?.() || null;
     }
     function flatSheet() {
       return globalThis.AtlasMapGeometry?.flatSheet?.() || null;
     }
     function discKm(point) {
-      const disc = openDisc(); if (!disc || !point) return null;
-      const lat = Number(point.lat), lon = Number(point.lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-      const plane = globalThis.AtlasContinentMaps?.discPlane;
-      if (plane?.reading) {
-        const at = plane.reading(disc, lat, lon);
-        return { distance: at.distance_km, bearing: Math.round(at.bearing_deg) % 360 };
-      }
-      const back = disc.face === 'back';
-      const arc = back ? 90 + lat : 90 - lat;
-      const rho = 2 * Number(disc.globe_radius_km) * Math.sin(arc * Math.PI / 360);
-      const turn = lon * Math.PI / 180;
-      const x = back ? -rho * Math.sin(turn) : rho * Math.sin(turn);
-      const y = back ? -rho * Math.cos(turn) : -rho * Math.cos(turn);
-      return { distance: Math.hypot(x, y), bearing: Math.round((Math.atan2(x, y) * 180 / Math.PI + 360) % 360) % 360 };
+      const at = globalThis.AtlasMapGeometry?.discPointKm?.(point);
+      return at ? { distance: at.distance_km, bearing: Math.round(at.bearing_deg) % 360 } : null;
     }
     function discLatLon(distance, bearing) {
-      const disc = openDisc(); if (!disc) return null;
-      const turn = Number(bearing) * Math.PI / 180, far = Math.max(0, Number(distance));
-      const x = far * Math.sin(turn), y = far * Math.cos(turn);
-      const plane = globalThis.AtlasContinentMaps?.discPlane;
-      if (plane?.inverse) return plane.inverse(disc, x, y);
-      const back = disc.face === 'back', rho = Math.hypot(x, y);
-      const arc = 2 * Math.asin(Math.min(1, rho / (2 * Number(disc.globe_radius_km))));
-      return { lat: back ? arc * 180 / Math.PI - 90 : 90 - arc * 180 / Math.PI,
-        lon: Math.atan2(back ? -x : x, back ? y : -y) * 180 / Math.PI };
+      return globalThis.AtlasMapGeometry?.discLatLon?.(distance, bearing) || null;
     }
     function shownHomeland(realm) {
       if (!Number.isFinite(realm.lat) || !Number.isFinite(realm.lon)) return { first: '', second: '' };
@@ -574,13 +552,7 @@
           } else {
             const a = Number(first), b = Number(second);
             const point = openDisc() ? discLatLon(a, b)
-              : (() => {
-                const sheet = flatSheet();
-                return sheet ? {
-                  lon: (a + sheet.width_km / 2) / sheet.width_km * 360 - 180,
-                  lat: b / (sheet.height_km / 2) * 90,
-                } : null;
-              })();
+              : (globalThis.AtlasMapGeometry?.sheetLatLon?.(a, b, flatSheet()) || null);
             roster.realms[index].lat = point && Number.isFinite(a) && Number.isFinite(b) ? point.lat : undefined;
             roster.realms[index].lon = point && Number.isFinite(a) && Number.isFinite(b) ? point.lon : undefined;
           }
