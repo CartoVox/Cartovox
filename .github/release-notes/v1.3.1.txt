@@ -180,6 +180,7 @@ These come from your reports after CartoVox 1.3, with rough edges smoothed acros
 ### Regions and world shapes
 
 - Regions made from your map keep its full detail and 16-bit heights, and come back as regions from a saved recipe.
+- A large picture made into a region at its true size keeps far more of its coastline: the shore is traced on your own picture, up to 64 million pixels, instead of on the import's small preview.
 - On region worlds, a frontier campaign no longer starts at the edge of the map, and the players' page, player view and player atlas open on what the party has seen.
 - In a region world, Read the climate and What changed speak of your region, not the whole planet. On a disc, What changed counts only the disc.
 - Regions you describe or draw, child maps, divisions, map lenses, homelands and archipelagos are measured on your world's own size instead of Earth's, also on flat worlds. Regions you described before keep their size.

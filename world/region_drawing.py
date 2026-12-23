@@ -17,7 +17,9 @@ latitude is placed on it, and the region map is built at the chosen detail
   share of drawn land (more than half is land); a finer one reads the
   signed distance to the drawn coast between pixels, with a sub-pixel
   wander hashed from the plane, so the coast is the drawing's to within a
-  cell and never a staircase of its pixels (:func:`drawn_land`).
+  cell and never a staircase of its pixels (:func:`drawn_land`). A picture
+  larger than the sheet has its coast traced at its own detail
+  (world/fine_coast.py), and the finer steps read that.
 * **Heights.** The author's heights (a height guide, or a drawing's grey
   heights) set the ground's broad shape; without them each version raises
   its own (:func:`variant`). Each step keeps its own fine detail on top
@@ -279,6 +281,14 @@ def from_terrain(terrain: Mapping[str, Any]) -> Dict[str, Any]:
         from .river_guide import mode_of
         out["only_mine"] = mode_of(guide) == "only-mine"
     out["cities"] = cities
+    source = terrain.get("source_bytes")
+    if source is not None and preparation.get("extension") != ".npz":
+        from . import fine_coast
+        fine = fine_coast.trace(source, report, out["land"],
+                                heights=preparation.get("terrain_image_mode") == "heightfield"
+                                and report.get("using_kind") == "heightfield")
+        if fine is not None:
+            out["fine"], out["fine_shape"] = fine_coast.pack(fine), list(fine.shape)
     out["not_carried"] = {key: len(canvas[key]) for key in NOT_CARRIED if canvas.get(key)}
     out["digest"] = digest(out)
     return out
@@ -287,7 +297,7 @@ def from_terrain(terrain: Mapping[str, Any]) -> Dict[str, Any]:
 def digest(sheet: Mapping[str, Any]) -> str:
     """A stable name for a sheet: its arrays and what was drawn on it."""
     h = hashlib.sha256(ALGORITHM.encode())
-    for name in ("land", "relative", "metres", "classes", "height_m", "sdf"):
+    for name in ARRAYS:
         value = sheet.get(name)
         if value is not None:
             h.update(name.encode())
@@ -308,10 +318,10 @@ def heights_given(sheet: Mapping[str, Any]) -> bool:
 # Keeping a sheet
 # ---------------------------------------------------------------------------
 
-ARRAYS = ("land", "relative", "metres", "classes", "height_m", "sdf")
+ARRAYS = ("land", "relative", "metres", "classes", "height_m", "sdf", "fine")
 META = ("schema_version", "source_shape", "class_ids", "drawn", "rivers", "lakes", "only_mine",
         "river_beds", "cities", "digest", "variant", "character", "peak_m", "seed", "width_km",
-        "height_km", "base", "asked_peak_m", "not_carried")
+        "height_km", "base", "asked_peak_m", "not_carried", "fine_shape")
 
 
 def save(path: str, sheet: Mapping[str, Any]) -> None:
@@ -605,7 +615,7 @@ def variant(sheet: Mapping[str, Any], number: int, *, width_km: float, height_km
     height, beds, lakes = _shape_water(height, land, sheet, px_km, max(width_km, height_km),
                                        heights_given(sheet))
     out = {k: sheet.get(k) for k in META if k in sheet}
-    out.update({"land": land, "classes": sheet.get("classes"),
+    out.update({"land": land, "classes": sheet.get("classes"), "fine": sheet.get("fine"),
                 "height_m": np.where(land, np.maximum(height, 0.0), 0.0).astype(np.float32),
                 "sdf": signed_distance(land), "variant": int(number), "character": character,
                 "peak_m": round(float(peak_m), 1), "seed": seed, "width_km": float(width_km),
@@ -680,6 +690,8 @@ def drawn_land(sheet: Mapping[str, Any], y_km: np.ndarray, x_km: np.ndarray,
     _, v = sheet_of(0.0, np.asarray(y_km, dtype=float), width_km, height_km)
     on = (v[:, None] >= 0.0) & (v[:, None] <= 1.0) & (u[None, :] >= 0.0) & (u[None, :] <= 1.0)
     px_km = max(width_km / cols, height_km / rows)
+    if sheet.get("fine") is not None and cell_km <= 1.5 * px_km:
+        return _fine_land(sheet, u, v, y_km, x_km, cell_km) & on, on
     if cell_km > 1.5 * px_km:
         half_r = 0.5 * cell_km / height_km * rows
         half_c = 0.5 * cell_km / width_km * cols
@@ -696,6 +708,35 @@ def drawn_land(sheet: Mapping[str, Any], y_km: np.ndarray, x_km: np.ndarray,
     wander = coordinate_fbm(int(sheet.get("seed") or 0) ^ WANDER_SALT, y_km, x_km,
                             4.0 * px_km, 3, 0.7)
     return (distance + COAST_WANDER_PX * np.clip(wander / 1.2, -1.0, 1.0) > 0.0) & on, on
+
+
+def _fine_land(sheet: Mapping[str, Any], u: np.ndarray, v: np.ndarray, y_km: np.ndarray,
+               x_km: np.ndarray, cell_km: float) -> np.ndarray:
+    """:func:`drawn_land` on the coast traced at the picture's own detail
+    (world/fine_coast.py), of which only the window's part is opened."""
+    from .continent_tiles import coordinate_fbm
+    from .fine_coast import window
+    rows, cols = (int(value) for value in sheet["fine_shape"])
+    width_km, height_km = float(sheet["width_km"]), float(sheet["height_km"])
+    px_km = max(width_km / cols, height_km / rows)
+    # Room round the window for its cells' own width and for the distance to
+    # a shore, which is read no further than a few pixels off.
+    rim = 8 + int(np.ceil(cell_km / min(width_km / cols, height_km / rows)))
+    fr, fc = np.clip(v, 0.0, 1.0) * rows, np.clip(u, 0.0, 1.0) * cols
+    r0, r1 = max(0, int(fr.min()) - rim), min(rows, int(fr.max()) + rim + 1)
+    c0, c1 = max(0, int(fc.min()) - rim), min(cols, int(fc.max()) + rim + 1)
+    land = window(sheet["fine"], cols, r0, r1, c0, c1)
+    fr, fc = (fr - r0)[:, None], (fc - c0)[None, :]
+    if cell_km > 1.5 * px_km:
+        half_r = 0.5 * cell_km / height_km * rows
+        half_c = 0.5 * cell_km / width_km * cols
+        top, bottom = np.clip(fr - half_r, 0, r1 - r0), np.clip(fr + half_r, 0, r1 - r0)
+        left, right = np.clip(fc - half_c, 0, c1 - c0), np.clip(fc + half_c, 0, c1 - c0)
+        return _box_share(land, top + 0 * fc, bottom + 0 * fc, left + 0 * fr, right + 0 * fr) > 0.5
+    distance = _bilinear(signed_distance(land), fr - 0.5 + 0 * fc, fc - 0.5 + 0 * fr)
+    wander = coordinate_fbm(int(sheet.get("seed") or 0) ^ WANDER_SALT, y_km, x_km,
+                            4.0 * px_km, 3, 0.7)
+    return distance + COAST_WANDER_PX * np.clip(wander / 1.2, -1.0, 1.0) > 0.0
 
 
 def drawn_height(sheet: Mapping[str, Any], y_km: np.ndarray, x_km: np.ndarray
