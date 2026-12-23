@@ -9,7 +9,7 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - Translations and layouts checked again.
 
 ## Faster
-- Sculpting a large ridge now rebuilds just the area around it instead of the whole world (about 55 s to 21 s on a Quick world), and every Sculpt stroke finishes a few seconds sooner.
+- Sculpting is much faster: a stroke on a Quick world finishes in about 14 to 16 seconds, and a large ridge rebuilds just the area around it instead of the whole world (it took up to 55 seconds).
 
 - Worlds build faster: about a fifth quicker at Full size and a tenth at Quick. The first rough climate pass is shorter, so a rebuilt world's rivers and coasts may shift slightly.
 - Settings › About now shows whether the fast climate engine is loaded; if it is not, builds run several times slower.
