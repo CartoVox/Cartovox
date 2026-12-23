@@ -43829,6 +43829,7 @@
     "“{said}” refuses a land shape, and a shape has no opposite to ask for, so nothing was set. Add it to Avoid to have the search steer away from one.": "„{said}“ lehnt eine Landform ab, und eine Form hat kein Gegenteil, das man verlangen könnte, daher wurde nichts eingestellt. Füge sie zu Vermeiden hinzu, damit die Suche davon wegsteuert.",
     "“{said}” refuses a year without seasons, so the seasons stay as they are.": "„{said}“ lehnt ein Jahr ohne Jahreszeiten ab, daher bleiben die Jahreszeiten, wie sie sind.",
     "“{said}” says the same as “{won}”, which is already set": "„{said}“ sagt dasselbe wie „{won}“, das bereits eingestellt ist",
+    "“{text}” is not a year of this world’s calendar. Write it like {example}.": "„{text}“ ist kein Jahr im Kalender dieser Welt. Schreibe es wie {example}.",
     "“{text}” is not in this book.": "„{text}“ kommt in diesem Buch nicht vor.",
     "“{text}” is not in this chapter.": "„{text}“ steht nicht in diesem Kapitel.",
     "“{text}” was not found here.": "„{text}“ wurde hier nicht gefunden.",

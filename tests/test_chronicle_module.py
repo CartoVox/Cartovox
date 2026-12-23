@@ -93,7 +93,9 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     # adds one click listener (FK-11).
     # The multi-track selection adds a jump to the chosen year.
     # The out-of-date note opens Run history: one click listener.
-    assert len(result["added"]) == 82
+    # The seven year fields (event, era, compared year and growth) each write a
+    # typed year back in the world's calendar.
+    assert len(result["added"]) == 89
     assert result["removed"].count(["clear", 47]) == 1
     assert sorted(row[1:] for row in result["removed"] if row[0] == "remove") == sorted(
         row[1:] for row in result["added"]

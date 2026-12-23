@@ -26,6 +26,11 @@ import {hasStages,datedStages} from './cartovox-city-growth-view.js';
 import {cityFeatures} from './city-sheet.js';
 import {FrameLayer,pathOf,svgNode} from './city-layers.js';
 
+// The history's years and sentences as the world's calendar writes them (web/world-calendar.js).
+export const yearText=year=>String(globalThis.AtlasWorldCalendar?.year?.(year)??year);
+export const yearSpan=(from,to)=>globalThis.AtlasWorldCalendar?.span?.(from,to)??`${from}–${to}`;
+export const eventTitle=event=>globalThis.AtlasWorldCalendar?.told?.(event,'title')??String(event?.title??'');
+
 const wallRing=w=>w?.ring||w?.circuit||w?.points||w?.polygon||w?.line||null;
 
 // The years and events of a city's steps (moved to the pure module, which the plan's lore

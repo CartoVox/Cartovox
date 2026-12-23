@@ -43829,6 +43829,7 @@
     "“{said}” refuses a land shape, and a shape has no opposite to ask for, so nothing was set. Add it to Avoid to have the search steer away from one.": "“{said}” refuses a land shape, and a shape has no opposite to ask for, so nothing was set. Add it to Avoid to have the search steer away from one.",
     "“{said}” refuses a year without seasons, so the seasons stay as they are.": "“{said}” refuses a year without seasons, so the seasons stay as they are.",
     "“{said}” says the same as “{won}”, which is already set": "“{said}” says the same as “{won}”, which is already set",
+    "“{text}” is not a year of this world’s calendar. Write it like {example}.": "“{text}” is not a year of this world’s calendar. Write it like {example}.",
     "“{text}” is not in this book.": "“{text}” is not in this book.",
     "“{text}” is not in this chapter.": "“{text}” is not in this chapter.",
     "“{text}” was not found here.": "“{text}” was not found here.",

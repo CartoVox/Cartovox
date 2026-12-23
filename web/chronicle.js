@@ -17,6 +17,18 @@
   const calendarSpan = (first, last) => globalThis.AtlasWorldCalendar?.span?.(first, last) ?? `${first}–${last}`;
   const calendarEra = label => globalThis.AtlasWorldCalendar?.eraLabel?.(label) ?? label;
   const calendarTitle = title => globalThis.AtlasWorldCalendar?.eraTitle?.(title) ?? title;
+  // A form's input shown in the world's calendar and read back as the
+  // history keeps it; without the calendar module, the value itself.
+  const show = (input, kind, value) => {
+    if (!input) return;
+    const calendar = globalThis.AtlasWorldCalendar;
+    if (calendar?.show) calendar.show(input, kind, value);
+    else input.value = kind === 'prose' ? value.row?.[value.field] ?? '' : value ?? '';
+  };
+  const readShown = (input, kind) => {
+    const calendar = globalThis.AtlasWorldCalendar;
+    return calendar?.read ? calendar.read(input, kind) : String(input?.value ?? '');
+  };
   // A sentence of a history record, its years in the world's calendar.
   const told = (row, field) => globalThis.AtlasWorldCalendar?.told?.(row, field) ?? String(row?.[field] ?? '');
   const Helpers = typeof module !== 'undefined' && module.exports
@@ -501,10 +513,9 @@ function keepDrafts() {
   const el = chronicleElements();
   const kept = unsavedDrafts(), before = JSON.stringify(kept);
   const row = {
-    event: state.chronicleEventDirty ? writtenEvent() : undefined,
+    event: state.chronicleEventDirty ? {...writtenEvent(), dated: editingEvent()?.event?.dated} : undefined,
     editing: state.historicalEditingEventId, event_era: state.historicalEditingEraId,
-    era: state.chronicleEraDraftId ? {id: state.chronicleEraDraftId, title: el.eraTitle.value, year: el.eraYear.value,
-      start: el.eraStart?.value, end: el.eraEnd?.value, summary: el.eraSummary.value} : undefined,
+    era: state.chronicleEraDraftId ? {id: state.chronicleEraDraftId, ...writtenEra()} : undefined,
   };
   if (row.event || row.era) kept[key] = row; else delete kept[key];
   if (JSON.stringify(kept) === before) return;
@@ -516,8 +527,8 @@ function restoreDrafts(row) {
     const el = chronicleElements();
     state.chronicleEraDraftId = row.era.id;
     renderChronicle();
-    for (const [box, value] of [[el.eraTitle, row.era.title], [el.eraYear, row.era.year], [el.eraStart, row.era.start],
-      [el.eraEnd, row.era.end], [el.eraSummary, row.era.summary]]) if (box) box.value = value || '';
+    showEra({...eras.find(era => era.id === row.era.id), title: row.era.title || '', year_label: row.era.year || '',
+      start_year: storedYear(row.era.start), end_year: storedYear(row.era.end), summary: row.era.summary || ''});
   }
   if (row?.event) {
     editChronicleEvent({...row.event, id: row.editing}, eras.find(era => era.id === row.event_era));
@@ -528,6 +539,22 @@ function restoreDrafts(row) {
   } else renderDrafts();
 }
 
+/* The era editor's fields: an era's words and years in the world's
+   calendar, and what they say now, as the history keeps it. */
+function showEra(era) {
+  const el = chronicleElements();
+  show(el.eraTitle, 'title', era.title);
+  show(el.eraYear, 'label', era.year_label);
+  show(el.eraStart, 'year', era.start_year);
+  show(el.eraEnd, 'year', era.end_year);
+  show(el.eraSummary, 'prose', {row: era, field: 'summary'});
+}
+function writtenEra() {
+  const el = chronicleElements();
+  return {title: readShown(el.eraTitle, 'title'), year: readShown(el.eraYear, 'label'),
+    start: yearInput(el.eraStart), end: yearInput(el.eraEnd), summary: readShown(el.eraSummary, 'prose')};
+}
+
 /* The event as the form reads now. */
 function writtenEvent() {
   const el = chronicleElements();
@@ -535,8 +562,8 @@ function writtenEvent() {
   const coordinates = !state.historicalDrawPoints.length ? [] : geometryType === 'point'
     ? state.historicalDrawPoints[0] : state.historicalDrawPoints;
   return {
-    type: el.eventType.value, title: el.eventTitle.value,
-    description: el.eventDescription.value,
+    type: el.eventType.value, title: readShown(el.eventTitle, 'prose'),
+    description: readShown(el.eventDescription, 'prose'),
     participants: el.eventParticipants.value.split(',').map(value => value.trim()).filter(Boolean),
     geometry: { type: geometryType, coordinates },
     persistent: el.eventPersistent.checked,
@@ -558,19 +585,29 @@ function renderEventHeading() {
   if (el.eventHeading) el.eventHeading.textContent = event ? told(event, 'title') : t('New event');
   if (el.eventProvenance) {
     const from = event ? provenance(event) : {kind: 'new'};
-    el.eventProvenance.textContent = `${provenanceNote(event)}${target ? ` ${t('In {era}.', {era: target.title})}` : ''}`;
+    el.eventProvenance.textContent = `${provenanceNote(event)}${target ? ` ${t('In {era}.', {era: calendarTitle(target.title)})}` : ''}`;
     el.eventProvenance.dataset.provenance = from.kind;
   }
   el.deleteEvent?.classList?.toggle('hidden', !event);
   el.acceptEvent?.classList?.toggle('hidden', event?.canon_status !== 'generated_proposal');
 }
 
-/* An input's whole year, or null when it is empty. */
+/* An input's whole year, or null when it is empty or no year. */
 function yearInput(input) {
-  const text = String(input?.value ?? '').trim();
-  if (!text) return null;
-  const number = Math.round(Number(text));
-  return Number.isFinite(number) ? number : null;
+  const year = storedYear(readShown(input, 'year'));
+  return Number.isFinite(year) ? year : null;
+}
+function storedYear(value) {
+  const text = String(value ?? '').trim();
+  return text && Number.isFinite(Number(text)) ? Math.round(Number(text)) : null;
+}
+/* Saved words must be years: "5208 XY" is asked about, not dropped. */
+function requireYears(...inputs) {
+  const wrong = inputs.find(input => String(input?.value ?? '').trim() && yearInput(input) === null);
+  if (!wrong) return;
+  wrong.focus?.();
+  throw new Error(t('“{text}” is not a year of this world’s calendar. Write it like {example}.',
+    {text: wrong.value.trim(), example: globalThis.AtlasWorldCalendar?.example?.() ?? '0'}));
 }
 
 function displayRange(eras) {
@@ -595,7 +632,7 @@ async function openYear(year, branch = 'canon') {
   if (!line) throw new Error(t('The scene’s history branch is unavailable. Its date is kept.'));
   const range = yearRange(line.eras);
   if (!range || year < range.min || year > range.max) {
-    throw new Error(t('Year {year} is outside this history’s dated eras. Add the date in Chronicle before linking it.', { year }));
+    throw new Error(t('Year {year} is outside this history’s dated eras. Add the date in Chronicle before linking it.', { year: calendarYear(year) }));
   }
   if (state.historicalMapData.branch_id !== branch) {
     if (!await mayDiscardEvent() || !await mayDiscardEra()) return false;
@@ -1265,6 +1302,11 @@ function saveRealmGrowth() {
   growthSaves = growthSaves.then(async () => {
     const el = chronicleElements();
     const range = yearRange(state.historicalMapData?.eras);
+    try { requireYears(el.growthStart, el.growthEnd); } catch (error) {
+      growthPending -= 1;
+      setChronicleStatus(error.message, true);
+      return;
+    }
     const start = yearInput(el.growthStart);
     const end = yearInput(el.growthEnd);
     const realm_growth = {
@@ -1277,7 +1319,7 @@ function saveRealmGrowth() {
         {render: growthPending === 1, region: el.image});
       if (growthPending === 1) {
         setChronicleStatus(realm_growth.enabled
-          ? t('The realms grow from year {start} to year {end}.', {start: realm_growth.start_year, end: realm_growth.end_year})
+          ? t('The realms grow from year {start} to year {end}.', {start: calendarYear(realm_growth.start_year), end: calendarYear(realm_growth.end_year)})
           : t('The realms stand at their borders in every year.'));
       }
     } catch (error) { setChronicleStatus(error.message, true); }
@@ -1370,13 +1412,9 @@ function renderChronicle() {
   el.eraSelect.innerHTML = data.eras.map(row =>
     `<option value="${escapeHtml(row.id)}" ${row.id === editing.id ? 'selected' : ''}>${escapeHtml(calendarTitle(row.title))}</option>`).join('');
   if (state.chronicleEraDraftId !== editing.id) {
-    el.eraTitle.value = editing.title;
-    el.eraYear.value = editing.year_label;
-    if (el.eraStart) el.eraStart.value = Number.isFinite(editing.start_year) ? String(editing.start_year) : '';
-    if (el.eraEnd) el.eraEnd.value = Number.isFinite(editing.end_year) ? String(editing.end_year) : '';
-    el.eraSummary.value = editing.summary || '';
+    showEra(editing);
   }
-  if (el.eraHeading) el.eraHeading.textContent = editing.title;
+  if (el.eraHeading) el.eraHeading.textContent = calendarTitle(editing.title);
   const views = chronicleMapViews();
   el.baseMap.innerHTML = views.map(view =>
     `<option value="${escapeHtml(view.id)}" ${view.id === data.base_map_view ? 'selected' : ''}>${escapeHtml(t(view.title))}</option>`).join('');
@@ -1402,12 +1440,8 @@ function renderChronicle() {
   if (el.growthToggle && !growthPending) {
     const setting = data.realm_growth || {};
     el.growthToggle.checked = Boolean(setting.enabled);
-    if (document.activeElement !== el.growthStart && el.growthStart) {
-      el.growthStart.value = Number.isFinite(setting.start_year) ? String(setting.start_year) : '';
-    }
-    if (document.activeElement !== el.growthEnd && el.growthEnd) {
-      el.growthEnd.value = Number.isFinite(setting.end_year) ? String(setting.end_year) : '';
-    }
+    if (document.activeElement !== el.growthStart) show(el.growthStart, 'year', setting.start_year);
+    if (document.activeElement !== el.growthEnd) show(el.growthEnd, 'year', setting.end_year);
   }
   let listed = era.events || [];
   if (byYear()) {
@@ -1553,8 +1587,8 @@ function renderChronicleUndo() {
     button.title = text;
     button.setAttribute('aria-description', text);
   };
-  name(document.getElementById('chronicle-undo'), 'Undo', steps.undo);
-  name(document.getElementById('chronicle-redo'), 'Redo', steps.redo);
+  name(document.getElementById('chronicle-undo'), 'Undo', told(steps, 'undo'));
+  name(document.getElementById('chronicle-redo'), 'Redo', told(steps, 'redo'));
 }
 
 /* Unsaved work in the editor is asked about first: the step replaces the
@@ -1567,7 +1601,7 @@ async function stepChronicle(direction) {
     const result = await historicalMapCommand({ action: direction },
       { control, working: direction === 'undo' ? t('Undoing…') : t('Redoing…') });
     clearChronicleEventForm();
-    const label = result?.stepped?.label || t('the last Chronicle edit');
+    const label = told(result?.stepped, 'label') || t('the last Chronicle edit');
     setChronicleStatus(direction === 'undo' ? t('Undid {label}.', {label}) : t('Redid {label}.', {label}));
   } catch (error) { setChronicleStatus(error.message, true); }
 }
@@ -1759,13 +1793,13 @@ function clearChronicleEventForm() {
   state.historicalDrawing = false;
   state.historicalEditingEventId = null;
   state.historicalEditingEraId = null;
-  if (el.eventTitle) el.eventTitle.value = '';
-  if (el.eventDescription) el.eventDescription.value = '';
+  show(el.eventTitle, 'prose', {row: {}, field: 'title'});
+  show(el.eventDescription, 'prose', {row: {}, field: 'description'});
   if (el.eventParticipants) el.eventParticipants.value = '';
   if (el.eventPersistent) el.eventPersistent.checked = false;
-  if (el.eventYear) el.eventYear.value = '';
+  show(el.eventYear, 'year', null);
   if (el.eventDay) el.eventDay.value = '';
-  if (el.eventEnd) el.eventEnd.value = '';
+  show(el.eventEnd, 'year', null);
   if (el.eventEnds) el.eventEnds.value = '';
   if (el.eventRenames) el.eventRenames.value = '';
   renderStateChanges([]);
@@ -1848,14 +1882,14 @@ function editChronicleEvent(event, era = null) {
   // The era it belongs to, which read by year need not be the one shown.
   state.historicalEditingEraId = era?.id || null;
   el.eventType.value = event.type;
-  el.eventTitle.value = event.title;
-  el.eventDescription.value = event.description || '';
+  show(el.eventTitle, 'prose', {row: event, field: 'title'});
+  show(el.eventDescription, 'prose', {row: event, field: 'description'});
   el.eventParticipants.value = (event.participants || []).join(', ');
   el.eventGeometry.value = event.geometry?.type || 'point';
   el.eventPersistent.checked = Boolean(event.persistent);
-  if (el.eventYear) el.eventYear.value = Number.isFinite(event.year) ? String(event.year) : '';
+  show(el.eventYear, 'year', event.year);
   if (el.eventDay) el.eventDay.value = Number.isFinite(event.day_of_year) ? String(event.day_of_year) : '';
-  if (el.eventEnd) el.eventEnd.value = Number.isFinite(event.end_year) ? String(event.end_year) : '';
+  show(el.eventEnd, 'year', event.end_year);
   if (el.eventEnds) el.eventEnds.value = (event.ends || []).join(', ');
   if (el.eventRenames) el.eventRenames.value = (event.renames || []).map(row => (row.from ? `${row.from} → ${row.to}` : row)).join(', ');
   renderStateChanges(event.state_changes || []);
@@ -1961,7 +1995,7 @@ async function addChronicleEra() {
   try {
     if (!await mayDiscardEra()) return;
     await historicalMapCommand({
-      action: 'add_era', era: { title, year_label: year },
+      action: 'add_era', era: { title, year_label: globalThis.AtlasWorldCalendar?.parseLabel?.(year) ?? year },
     }, { control: [el.addEra, el.emptyAddEra], working: 'Adding…' });
     // A new era is selected, and selecting an era opens its editor.
     state.chronicleEraEditId = state.historicalMapData?.active_era_id || null;
@@ -2030,10 +2064,10 @@ function setupChronicle() {
     // Cleared first, so the render that follows the save shows the era as saved.
     state.chronicleEraDraftId = null;
     try {
+      requireYears(el.eraStart, el.eraEnd);
+      const said = writtenEra();
       await historicalMapCommand({ action: 'update_era', era_id: era.id, updates: {
-        title: el.eraTitle.value, year_label: el.eraYear.value,
-        start_year: yearInput(el.eraStart), end_year: yearInput(el.eraEnd),
-        summary: el.eraSummary.value,
+        title: said.title, year_label: said.year, start_year: said.start, end_year: said.end, summary: said.summary,
       }}, { control: document.getElementById('chronicle-save-era'), working: 'Saving…' });
       setChronicleStatus(t('Historical era saved.'));
     } catch (error) {
@@ -2046,7 +2080,7 @@ function setupChronicle() {
     const era = editingEra();
     if (!era) return;
     if (!await requestConfirmation({
-      title: t('Delete the “{title}” historical era?', {title: era.title}),
+      title: t('Delete the “{title}” historical era?', {title: calendarTitle(era.title)}),
       description: 'Its events go with it.',
       confirmLabel: 'Delete era',
     })) return;
@@ -2185,6 +2219,7 @@ function setupChronicle() {
     const saved = state.historicalEditingEventId || `event_${Date.now().toString(36)}`;
     const original = editingEvent()?.event;
     try {
+      requireYears(el.eventYear, el.eventEnd);
       await historicalMapCommand({ action: 'save_event', era_id: era.id, event: {
         id: saved, ...writtenEvent(), colour: typeRow?.colour,
         canon_status: editedStatus(original),
@@ -2433,7 +2468,17 @@ function setupChronicle() {
   });
   // The world calendar (FK-12): its fold, and every year redrawn when it changes.
   globalThis.AtlasWorldCalendar?.mountEditor?.(document);
+  show(el.compare, 'year', null);
+  // A year typed without its era is written with it, so the author sees
+  // which one was understood.
+  for (const input of [el.eventYear, el.eventEnd, el.eraStart, el.eraEnd, el.compare, el.growthStart, el.growthEnd]) {
+    if (input) listen(input, 'change', () => {
+      const year = yearInput(input);
+      if (year !== null) show(input, 'year', year);
+    });
+  }
   listen(globalThis, 'cartovox:world-calendar-changed', () => {
+    globalThis.AtlasWorldCalendar?.reshow?.();
     history?.render?.();
     if (state.historicalMapData) renderChronicle();
   });

@@ -163,6 +163,136 @@
   /* One sentence of a history record (its `title`, `description`, ...). */
   const told = (row, field) => prose(row?.[field], row?.dated?.[field]);
 
+  /* -- Forms: what an input shows in the world's calendar, read back ------ */
+  /* The history year a text names, or null when it is empty; undefined when
+     it is no year. "5208 TA" is that era's; a bare "5208" is the era's whose
+     years hold it, the one nearest `near` (or the history's start) when
+     several do. */
+  const same = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'accent' }) === 0;
+  function parseYear(value, list = eras(), near = null) {
+    const text = String(value ?? '').trim();
+    if (!text) return null;
+    if (!list.length) {
+      const number = Math.round(Number(text));
+      return Number.isFinite(number) ? number : undefined;
+    }
+    const match = /^([-+]?\d{1,9})(?:\s*(\D.*))?$/s.exec(text.replace(/^\u2212/, '-'));
+    if (!match) return undefined;
+    const mark = (match[2] || '').trim();
+    const found = list.filter(era => !mark || same(mark, era.short || era.name) || same(mark, era.name))
+      .map(era => ({ era, at: era.start + Number(match[1]) - era.first }));
+    const inside = found.filter(({ era, at }) => eraFor(list, at) === era);
+    if (!inside.length) return mark ? found[0]?.at : undefined;
+    if (inside.length === 1) return inside[0].at;
+    const from = Number.isInteger(near) ? near : 0;
+    return inside.reduce((best, row) => (Math.abs(row.at - from) < Math.abs(best.at - from) ? row : best)).at;
+  }
+
+  /* An era's year label typed in the calendar, as the history keeps it
+     ("5204–5303 TA" is "0–99"); the author's own words stay as they are. */
+  function parseLabel(value, list = eras()) {
+    const text = String(value ?? '');
+    if (!list.length) return text;
+    const one = parseYear(text, list);
+    if (Number.isInteger(one)) return String(one);
+    for (const match of text.matchAll(/[–-]/g)) {
+      if (!match.index) continue;
+      const last = parseYear(text.slice(match.index + 1), list);
+      if (!Number.isInteger(last)) continue;
+      const start = text.slice(0, match.index);
+      const mark = eraFor(list, last);
+      // One era's mark is written once, after the second year.
+      const first = /\D\s*$/.test(start.trim()) ? parseYear(start, list, last)
+        : parseYear(`${start.trim()} ${mark.short || mark.name}`, list, last);
+      if (Number.isInteger(first)) return `${first}–${last}`;
+    }
+    return text;
+  }
+
+  /* A sentence the author edited as the calendar writes it, with the run's
+     own numbers again, so its years still follow the calendar later. A year
+     whose sentence was rewritten round it stays as the author wrote it. */
+  const before = (text, at) => /([\p{L}\p{N}_]+)[^\p{L}\p{N}_]*$/u.exec(text.slice(Math.max(0, at - 40), at))?.[1]?.toLowerCase() || '';
+  function untold(value, row, field, list = eras()) {
+    const raw = String(row?.[field] ?? '');
+    const text = String(value ?? '');
+    const marks = row?.dated?.[field];
+    if (text === prose(raw, marks, list)) return raw;
+    if (!list.length || !marks) return text;
+    const places = yearsIn(raw, marks);
+    let out = '';
+    let from = 0;
+    for (let index = 0; index < places.length; index += 1) {
+      const { at, number } = places[index];
+      const next = places[index + 1];
+      let kept = number;
+      let said = String(year(Number(number), list));
+      if (next && raw.slice(at + number.length, next.at) === '–') {
+        kept = `${number}–${next.number}`;
+        said = span(Number(number), Number(next.number), list);
+        index += 1;
+      }
+      let found = text.indexOf(said, from);
+      while (found >= 0 && before(text, found) !== before(raw, at)) found = text.indexOf(said, found + 1);
+      if (found < 0) continue;
+      out += text.slice(from, found) + kept;
+      from = found + said.length;
+    }
+    return out + text.slice(from);
+  }
+
+  function untitled(value, title, list = eras()) {
+    const text = String(value ?? '');
+    const match = list.length ? TITLED.exec(String(title ?? '')) : null;
+    if (!match) return text;
+    const said = `Years ${span(Number(match[1]), Number(match[2]), list)}`;
+    return text.startsWith(said) ? `Years ${match[1]}–${match[2]}${text.slice(said.length)}` : text;
+  }
+
+  /* Each input's value and the calendar it was written in, so the same year
+     is read back whatever the calendar has become since. */
+  const shown = new Map();
+  const KINDS = {
+    year: { write: (value, list) => (Number.isInteger(value) ? String(year(value, list)) : ''),
+      read: (text, value, list) => parseYear(text, list, value) },
+    label: { write: (value, list) => eraLabel(value, list), read: (text, _value, list) => parseLabel(text, list) },
+    title: { write: (value, list) => eraTitle(value, list), read: (text, value, list) => untitled(text, value, list) },
+    prose: { write: ({ row, field }, list) => prose(row?.[field], row?.dated?.[field], list),
+      read: (text, { row, field }, list) => untold(text, row, field, list) },
+  };
+  function show(input, kind, value) {
+    if (!input) return;
+    const list = eras();
+    // A number box takes no era mark; without a calendar it is one, as before.
+    if (kind === 'year') input.type = list.length ? 'text' : 'number';
+    input.value = KINDS[kind].write(value, list);
+    shown.set(input, { kind, value, list, text: input.value });
+  }
+  /* What the input means: the value it was given while its text is untouched. */
+  function read(input, kind) {
+    const held = input && shown.get(input);
+    const text = String(input?.value ?? '');
+    if (!held) return KINDS[kind].read(text, kind === 'prose' ? {} : null, eras());
+    if (text === held.text) return kind === 'prose' ? String(held.value.row?.[held.value.field] ?? '') : held.value;
+    return KINDS[kind].read(text, held.value, held.list);
+  }
+  /* The calendar changed: every input is written in it again. A sentence or
+     title being edited is the author's text and is left, still read in the
+     calendar it was written in. */
+  function reshow() {
+    for (const [input, held] of shown) {
+      if (input.isConnected === false) { shown.delete(input); continue; }
+      const touched = input.value !== held.text;
+      if (touched && held.kind !== 'year') continue;
+      const value = touched ? read(input, held.kind) : held.value;
+      if (value === undefined) continue;
+      show(input, held.kind, value);
+      // Still an unsaved change, though it is written afresh.
+      if (touched) shown.set(input, { ...shown.get(input), value: held.value, text: null });
+    }
+  }
+  const example = () => String(year(eras()[0]?.start ?? 0));
+
   async function save(worldId, list, base) {
     const response = await root.fetch(`/api/worlds/${encodeURIComponent(worldId)}/history/calendar`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -303,7 +433,7 @@
     if (box?.open) box.dispatchEvent(new root.Event('toggle'));
   });
 
-  const api = { EVENT, load, eras, year, span, eraLabel, eraTitle, prose, told, save, mountEditor, _set(value) { held = { worldId: activeWorld(), updated_at: null, ...value }; } };
+  const api = { EVENT, load, eras, year, span, eraLabel, eraTitle, prose, told, parseYear, parseLabel, untold, show, read, reshow, example, save, mountEditor, _set(value) { held = { worldId: activeWorld(), updated_at: null, ...value }; } };
   root.AtlasWorldCalendar = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 }(typeof window !== 'undefined' ? window : globalThis));

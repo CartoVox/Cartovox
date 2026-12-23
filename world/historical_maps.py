@@ -947,12 +947,30 @@ def undo_summary(world_dir: str) -> Dict[str, Any]:
     stacks = _read_undo(world_dir)
     if (stacks["undo"] or stacks["redo"]) and not _current(stacks, _stored(world_dir)):
         return {"undo": None, "redo": None}
-    return {name: (stacks[name][-1].get("label") or "the last Chronicle edit") if stacks[name] else None
-            for name in ("undo", "redo")}
+    summary: Dict[str, Any] = {
+        name: (stacks[name][-1].get("label") or "the last Chronicle edit") if stacks[name] else None
+        for name in ("undo", "redo")}
+    dated = {name: stacks[name][-1][history_years.KEY]["label"] for name in ("undo", "redo")
+             if stacks[name] and (stacks[name][-1].get(history_years.KEY) or {}).get("label")}
+    return {**summary, history_years.KEY: dated} if dated else summary
 
 
-def _quoted(text: Any) -> str:
-    return f"“{_text(text, 120) or 'untitled'}”"
+def _quoted(text: Any, marks: Any = None) -> str:
+    return f"“{history_years.join(_text(text, 120), marks) or 'untitled'}”"
+
+
+def _named(row: Mapping[str, Any]) -> str:
+    """A record's quoted title, the history years in it marked."""
+    return _quoted(row.get("title"), (row.get(history_years.KEY) or {}).get("title"))
+
+
+_YEARS_TITLE = re.compile(r"Years (-?\d+)–(-?\d+)(?=: |”)")
+
+
+def _named_era(row: Mapping[str, Any]) -> str:
+    """Living History's eras name their years ("Years 0–99: ...")."""
+    return _YEARS_TITLE.sub(lambda m: f"Years {history_years.year(m[1])}–{history_years.year(m[2])}",
+                            _quoted(row.get("title")), count=1)
 
 
 class ChronicleConflict(ValueError):
@@ -960,7 +978,8 @@ class ChronicleConflict(ValueError):
 
 
 def _edit_label(data: Mapping[str, Any], action: str, command: Mapping[str, Any]) -> str:
-    """The edit as Undo names it, from the Chronicle as it stood before it."""
+    """The edit as Undo names it, from the Chronicle as it stood before it,
+    with the history years in it marked (world/history_years.py)."""
     eras = {row["id"]: row for row in data.get("eras") or []}
     era = eras.get(_text(command.get("era_id"), 100)) or {}
     event_id = _text(command.get("event_id"), 100)
@@ -968,23 +987,25 @@ def _edit_label(data: Mapping[str, Any], action: str, command: Mapping[str, Any]
     branches = {row["id"]: row for row in data.get("branches") or []}
     branch = branches.get(_text(command.get("branch_id"), 100)) or {}
     if action == "save_event":
-        return f"the event {_quoted((command.get('event') or {}).get('title'))}"
+        sent = command.get("event") or {}
+        old = next((row for row in era.get("events") or [] if row.get("id") == sent.get("id")), {})
+        return f"the event {_named(history_years.carry({'title': _text(sent.get('title'), 180)}, old, ('title',)))}"
     if action == "delete_event":
-        return f"deleting the event {_quoted(event.get('title'))}"
+        return f"deleting the event {_named(event)}"
     if action == "accept_proposal":
-        return f"accepting {_quoted(event.get('title'))}"
+        return f"accepting {_named(event)}"
     if action == "add_era":
-        return f"adding the era {_quoted((command.get('era') or {}).get('title'))}"
+        return f"adding the era {_named_era(command.get('era') or {})}"
     if action == "write_play":
         return f"writing the campaign {_quoted(command.get('name'))} into the Chronicle"
     if action == "write_events":
         return f"writing {_quoted((command.get('era') or {}).get('title'))} into the Chronicle"
     if action == "update_era":
-        return f"the era {_quoted(era.get('title'))}"
+        return f"the era {_named_era(era)}"
     if action == "order_events":
-        return f"the order of the events in {_quoted(era.get('title'))}"
+        return f"the order of the events in {_named_era(era)}"
     if action == "delete_era":
-        return f"deleting the era {_quoted(era.get('title'))}"
+        return f"deleting the era {_named_era(era)}"
     if action == "initialize":
         return "keeping the history drafted from the lore"
     if action == "set_aside_draft":
@@ -1018,11 +1039,12 @@ def _step(world_dir: str, action: str) -> Dict[str, Any]:
         raise ValueError("Nothing to undo" if action == "undo" else "Nothing to redo")
     entry = source.pop()
     document = entry.get("doc") or {}
-    target.append({"label": entry.get("label"), "doc": stored, "after": _fingerprint(document)})
+    named = {key: entry[key] for key in ("label", history_years.KEY) if key in entry}
+    target.append({**named, "doc": stored, "after": _fingerprint(document)})
     atomic_write_json(os.path.join(world_dir, HISTORY_FILE), document)
     _write_undo(world_dir, stacks)
     result = load_historical_map(world_dir, draft=True)   # undone to a draft, it reads as one
-    result["stepped"] = {"action": action, "label": entry.get("label")}
+    result["stepped"] = {"action": action, "label": None, **named}
     return result
 
 
@@ -1063,7 +1085,8 @@ def update_historical_map(world_dir: str,
             stacks = _read_undo(world_dir)
             if not _current(stacks, before):
                 stacks = {"undo": [], "redo": []}
-            stacks["undo"].append({"label": label, "doc": before, "after": _fingerprint(after)})
+            stacks["undo"].append(history_years.settle(
+                {"label": label, "doc": before, "after": _fingerprint(after)}, ("label",)))
             stacks["redo"] = []
             _write_undo(world_dir, stacks)
             result["undo"] = undo_summary(world_dir)

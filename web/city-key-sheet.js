@@ -21,7 +21,7 @@ import {measureEm} from './cartovox-city-labels.js';
 import {LAYERS,styleFor} from './cartovox-city-art-styles.js';
 import {PAGE_SIZES,PX_PT} from './cartovox-city-art-pdf.js';
 import {posterLayout} from './cartovox-city-tiles.js';
-import {stepYears,stepEvents} from './city-growth.js';
+import {stepYears,stepEvents,yearText,yearSpan,eventTitle} from './city-growth.js';
 import {districtTypeLabel} from './city-editor.js';
 import {LEGEND_LABELS} from './city-view.js';
 import {furnitureFor,furnitureAvoid,shift} from './city-export.js';
@@ -236,12 +236,14 @@ export async function exportCityKey(view,{area,paper='A3',landscape=true}){
    }
   }
  }
+ // The world's calendar is read before its years are written.
+ await globalThis.AtlasWorldCalendar?.load?.();
  const history=historyRows(header);
  if(history.length){
   flow.heading(t('History by era'));
   for(const era of history){
    flow.para(era.years?`${era.title} (${era.years})`:era.title,{weight:700});
-   for(const e of era.events)flow.para(`${e.year}  ${e.title}`,{size:8.5,indent:8});
+   for(const e of era.events)flow.para(`${yearText(e.year)}  ${eventTitle(e)}`,{size:8.5,indent:8});
    flow.gapLine(3);
   }
  }
@@ -276,7 +278,7 @@ export async function exportStreetDirectory(view,{area,paper='A3',landscape=true
  */
 export function historyRows(header){
  const chronicle=header.recipe?.worldContext?.chronicle||null,eras=header.plan?.eras||[];
- const span=y=>!y?'':y.from!=null&&y.to!=null?`${y.from}–${y.to}`:y.from!=null?t('from {year}',{year:y.from}):y.to!=null?t('to {year}',{year:y.to}):'';
+ const span=y=>!y?'':y.from!=null&&y.to!=null?yearSpan(y.from,y.to):y.from!=null?t('from {year}',{year:yearText(y.from)}):y.to!=null?t('to {year}',{year:yearText(y.to)}):'';
  if(eras.length){
   const years=stepYears(chronicle,eras.length);
   return eras.map((era,k)=>({title:String(era.name||era.id||''),years:years?span(years[k]):'',events:years?stepEvents(chronicle,years,k):[]}));
