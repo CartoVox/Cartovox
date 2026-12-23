@@ -983,6 +983,10 @@ def atlas_page(
                 and aborted):
             # Zoom, turn and layer changes cancel superseded viewport reads.
             return
+        if request_.resource_type == "image" and "/file/" in request_.url and aborted:
+            # A rebuilt world's pictures replace the ones still on their way:
+            # the element's new address cancels the old one's read.
+            return
         if "/downscale/sharpen?" in request_.url and aborted:
             # Sharpen as I zoom (on unless turned off) asks for the window
             # the map came to rest on and cancels it when the map moves on

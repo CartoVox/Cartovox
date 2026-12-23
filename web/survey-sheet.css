@@ -2835,10 +2835,10 @@ body.flat-world-open #app .map-grid-overlay { overflow: hidden; }
 
 
 /* The strip holds the group's tools; history and Close stay reachable. Its
-   floor is one row of the tallest control (a select is 2px taller than a
-   button), so fronting Water or World does not nudge the stage either. */
+   floor is one row of the tallest control (a button, 32px) with the group's
+   and the strip's padding and the rule beneath, so fronting Water or World does not nudge the stage either. */
 #app .wc-strip {
-  flex: 0 0 auto; flex-wrap: wrap; overflow: visible; max-width: 100%; min-height: 48px;
+  flex: 0 0 auto; flex-wrap: wrap; overflow: visible; max-width: 100%; min-height: 49px;
 }
 #app .wc-strip-group.is-active {
   flex: 1 1 260px; min-width: 0; max-width: 100%; padding-block: var(--space-1);
@@ -2883,7 +2883,7 @@ body.flat-world-open #app .map-grid-overlay { overflow: hidden; }
    history and Close, a relief brush's seven settings -- so a change of tool
    moved the stage by up to 51 px, and the drawing followed it half way.
    Here both bars keep two rows whatever is in hand. The strip's floor is a
-   second row of its tallest control (a select) under the one-row floor; a
+   second row of its tallest control (a button) under the one-row floor; a
    short group sits centred in it, and history and Close stay put. In the
    options bar every brush lays out the same two rows, sliders over switches,
    and a switch row is as tall as the Affect select whether or not the brush
@@ -2894,7 +2894,9 @@ body.flat-world-open #app .map-grid-overlay { overflow: hidden; }
 @media (min-width: 761px) and (max-width: 1099px) {
 @layer components {
 
-  #app .wc-strip { min-height: calc(48px + 30px + var(--space-1)); }
+  #app .wc-strip { min-height: calc(49px + 32px + var(--space-1)); }
+  /* Cover's region picker missed the second row by 1 px at 960 px. */
+  #app .wc-strip .btn-sm { padding-inline: 6px; }
   #app .wc-options { min-height: calc(1.5 * var(--text-xs) + 30px + 4 * var(--space-1) + 1px); }
   #app .wc-brush.is-active::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
   #app .wc-brush.is-active > :is(.wc-relief-only, .world-canvas-keep-coast, .world-canvas-mirror) { order: 2; min-height: 30px; }
@@ -2905,7 +2907,7 @@ body.flat-world-open #app .map-grid-overlay { overflow: hidden; }
    Linux fonts. Keep room for both rows when switching groups. */
 @media (min-width: 1100px) and (max-width: 1520px) {
 @layer components {
-  #app .wc-strip { min-height: calc(48px + 30px + var(--space-1)); }
+  #app .wc-strip { min-height: calc(49px + 32px + var(--space-1)); }
 }
 }
 
@@ -2919,7 +2921,7 @@ body.flat-world-open #app .map-grid-overlay { overflow: hidden; }
 
   /* At 125% Relief, Cover and World take a third row at the narrow end:
      the strip keeps three here, the third as tall as the second. */
-  :root[data-text-scale="1.25"] #app .wc-strip { min-height: calc(48px + 2 * (30px + var(--space-1))); }
+  :root[data-text-scale="1.25"] #app .wc-strip { min-height: calc(49px + 2 * (32px + var(--space-1))); }
   /* Flatten's switch row with the Mirror ran 35 px past the bar at 761 px
      and wrapped a third: its Level takes the rough edge's place among the
      sliders instead, at their height. */

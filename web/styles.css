@@ -10787,7 +10787,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
    drawing on it -- by up to 48 px under the pointer. As a band of its own,
    one row tall whatever the tool, the stage stays where it is. */
 .wc-options {
-  display: flex; align-items: center; gap: var(--space-1) 10px; min-height: 40px;
+  display: flex; align-items: center; gap: var(--space-1) 10px; min-height: 41px;
   padding: var(--space-1) 10px; border-bottom: 1px solid var(--line); background: var(--bg-panel);
 }
 .wc-options-note { margin: 0; color: var(--ink-2); font-size: var(--text-xs); }

@@ -17,6 +17,7 @@ import pytest
 from test_built_island_flow import (_hide_controls, _on_map, _open_sea,
                                     _screen, _show_controls)
 from test_sculpt_protection_flow import raise_sculptor
+from world.manifest import atomic_savez_compressed
 
 pytestmark = pytest.mark.e2e
 
@@ -422,7 +423,8 @@ def test_a_chain_still_pending_moves_whole_and_an_old_one_is_known_from_its_stro
     path = world_dir / "world_data.npz"
     with np.load(path) as saved:
         fields = {key: saved[key] for key in saved.files if key != "island_families"}
-    np.savez_compressed(path, **fields)
+    # Whole, as the app saves it: the open page may be reading it.
+    atomic_savez_compressed(str(path), **fields)
     edits = world_dir / "overrides.json"
     overrides = json.loads(edits.read_text())
     for row in overrides["elevation_nudges"]:

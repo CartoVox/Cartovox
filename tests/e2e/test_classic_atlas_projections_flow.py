@@ -72,8 +72,9 @@ def test_lenses_show_and_download_their_own_picture(atlas_page):
         open_world_export_formats(page)
         chip = page.locator(f"#btn-dl-{projection}")
         expect(chip).to_have_attribute("aria-current", "true")
+        page.select_option("#export-projection", f"btn-dl-{projection}")
         with page.expect_download(timeout=60_000) as result:
-            chip.click()
+            page.locator(".export-projection").get_by_role("button", name="Download").click()
         with Image.open(result.value.path()) as picture:
             assert picture.width / picture.height == pytest.approx(sheet_aspect(projection), abs=.05)
             alpha = np.asarray(picture.convert("RGBA"))[..., 3]
