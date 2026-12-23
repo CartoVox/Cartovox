@@ -76,7 +76,7 @@ MAX_RIVERS = 4000
 #: region's splines.
 MIN_REACH_DISCHARGE_M3S = 0.5
 #: Settlement classes written to settlements.csv.
-SETTLEMENT_CLASSES = ("capital", "city", "town", "village", "hamlet")
+SETTLEMENT_CLASSES = ("capital", "city", "town", "village", "hamlet", "castle")
 
 
 @dataclass
@@ -491,7 +491,8 @@ def readme(facts: Mapping[str, Any]) -> str:
         "- `rivers.json`: each river as a spline, source first, in the heightmap's pixels",
         "  (x right from the west edge, y down from the north edge), with its width at each",
         "  point in metres and in pixels.",
-        "- `settlements.csv`: towns and cities in the same pixels, with their height.",
+        "- `settlements.csv`: every city, town, village and castle in the same pixels, with",
+        "  its class and height.",
         "- `terrain.json`: every number in this file, for scripts.",
     ]
     if facts["tiles"] > 1:
