@@ -1143,8 +1143,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             # A publication a quit cut short is finished or put back before
             # anything reads the world (docs/design/es1-publication-journal.md).
             recover(world_dir)
-        from world.publication_work import needed, wait
-        if needed(urllib.parse.urlparse(self.path).path) and not wait(world_dir):
+        from world.publication_work import listed, needed, wait
+        path = urllib.parse.urlparse(self.path).path
+        if needed(path) and not wait(world_dir, only_listed=listed(path)):
             return self._unfinished_publication()
         # Hold the lease through rendering and response transmission so
         # Use this version cannot move the files mid-response.

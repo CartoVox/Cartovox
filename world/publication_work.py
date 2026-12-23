@@ -241,6 +241,8 @@ class _Run:
     checked: LocalChecks | None = None
     #: Something the author opened waits for the library: stop giving way.
     wanted: threading.Event = field(default_factory=threading.Event)
+    #: The arms, flags and city plans are drawn and the summary lists them.
+    listed: threading.Event = field(default_factory=threading.Event)
     started: float = field(default_factory=time.monotonic)
 
 
@@ -313,6 +315,15 @@ def _ended(root, run):
         if run.state == 'complete':
             _active.pop(root, None)
         run.done.set()
+        run.listed.set()
+
+
+def _finished(run, name):
+    """One product written. Under _lock."""
+    if name in run.pending:
+        run.pending.remove(name)
+    if name == 'summary':
+        run.listed.set()
 
 
 class SupervisedPublication:
@@ -346,8 +357,7 @@ class SupervisedPublication:
 
     def product(self, name):
         with _lock:
-            if name in self.run.pending:
-                self.run.pending.remove(name)
+            _finished(self.run, name)
 
     def sealing(self):
         # The child's own moving() cannot drain Studio's HTTP readers.
@@ -410,13 +420,31 @@ def needed(path):
     }
 
 
-def wait(directory):
-    """Consumers call before taking a folder lease: sealing needs the writer lease."""
+def listed(path):
+    """Whether a needed path shows only the sheets the summary lists.
+    The Atlas waited for the Compendium, the handbooks and the checks as
+    well, after its own city plans were drawn."""
+    suffix = path.split('/', 4)[4] if path.count('/') >= 4 else ''
+    section, _, relative = suffix.partition('/')
+    if section == 'file':
+        return relative.partition('/')[0] in {'plates', 'city_plans'}
+    return section in {'plates', 'plate-preview'}
+
+
+def wait(directory, only_listed=False):
+    """Consumers call before taking a folder lease: sealing needs the writer lease.
+
+    ``only_listed`` waits for what :func:`listed` shows, not the whole library."""
     root = os.path.realpath(directory)
     with _lock:
         run = _start(root, retry=True)
     if run:
         run.wanted.set()
+        if only_listed:
+            run.listed.wait()
+            with _lock:
+                if not run.done.is_set():
+                    return True
         run.done.wait()
         return run.state == 'complete'
     return True
@@ -439,8 +467,7 @@ def _publish(root, run, checkpoint, cleanup=None, *, reporter=None):
             reporter.publication("product", name)
             return
         with _lock:
-            if name in run.pending:
-                run.pending.remove(name)
+            _finished(run, name)
 
     try:
         if reporter:

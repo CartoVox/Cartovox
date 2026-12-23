@@ -97,6 +97,51 @@ def test_open_map_follows_create_rename_waits_for_writer_and_seals(tmp_path, mon
     assert not publication.verify(target)['verified']
 
 
+def test_the_atlas_waits_for_its_own_sheets_only(tmp_path, monkeypatch):
+    """Its city plans are listed in the summary long before the Compendium,
+    the handbooks and the checks are written."""
+    from world import publication, publication_work as work
+
+    root = tmp_path/'world'
+    map_files(root)
+    publication.map_ready(root, {'seed': 123})
+    drawn, release = threading.Event(), threading.Event()
+
+    def products(directory, plan, cache, cancelled, completed, **_):
+        assert drawn.wait(5)
+        completed('cities')
+        completed('summary')
+        assert release.wait(5)
+        return passed()
+
+    monkeypatch.setattr(work, '_products', products)
+    base = '/api/worlds/w'
+    for path in ('plates', 'plate-preview/city_plans/a.webp', 'file/city_plans/a.png', 'file/plates/a.webp'):
+        assert work.needed(f'{base}/{path}') and work.listed(f'{base}/{path}')
+    for path in ('codex', 'file/WORLDBOOK.md', 'plate-zoom', 'town-plans', 'flags'):
+        assert work.needed(f'{base}/{path}') and not work.listed(f'{base}/{path}')
+    answers = []
+    atlas = threading.Thread(target=lambda: answers.append(work.wait(root, only_listed=True)))
+    atlas.start()
+    atlas.join(.1)
+    assert atlas.is_alive()
+    drawn.set()
+    atlas.join(5)
+    assert answers == [True]
+    assert work.status(root)['state'] == 'writing'
+    release.set()
+    assert work.wait(root) and work.wait(root, only_listed=True)
+
+    # A library that stops before its sheets are drawn answers as before.
+    other = tmp_path/'other'
+    map_files(other)
+    publication.map_ready(other, {'seed': 123})
+    def broken(*_, **_options):
+        raise ValueError('no')
+    monkeypatch.setattr(work, '_products', broken)
+    assert not work.wait(other, only_listed=True)
+
+
 def test_resume_from_journal_after_process_exit_pause_and_retry(tmp_path, monkeypatch):
     from world import publication, publication_work as work
 
