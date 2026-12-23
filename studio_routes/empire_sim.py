@@ -1425,6 +1425,36 @@ def _write_text(path: str, content: str, *, world_dir: str, written: dict[str, s
     atomic_write_text(path, content)
 
 
+def _drop_gone_empire_pages(world_dir: str, run_slug: str, current: set[str],
+                            written: dict[str, str]) -> list[str]:
+    """Drop this run's empire pages that the new save no longer writes.
+
+    A page is removed only when the registry digest shows the author never
+    changed it. A page the author edited is left, and named in the list
+    returned so the answer can say so."""
+    prefix = f"codex/Empire Chronicles/{run_slug}/Empires/"
+    left: list[str] = []
+    for rel in list(written):
+        if not isinstance(rel, str) or not rel.startswith(prefix) or rel in current:
+            continue
+        path = os.path.join(world_dir, rel.replace("/", os.sep))
+        recorded = written.get(rel)
+        if not os.path.isfile(path):
+            written.pop(rel, None)
+            continue
+        try:
+            with open(path, encoding="utf-8") as fh:
+                found = fh.read()
+        except (OSError, UnicodeDecodeError):
+            found = None
+        if found is not None and isinstance(recorded, str) and _digest(found) == recorded:
+            os.remove(path)
+            written.pop(rel, None)
+        else:
+            left.append(rel)
+    return left
+
+
 def _chron_root(world_dir: str) -> str:
     return os.path.join(world_dir, "codex", "Empire Chronicles")
 
@@ -1902,6 +1932,8 @@ def post_empire_lore(
             )
         tl_lines.append("")
         _write_text(os.path.join(chron_root, "_Vault_Timeline.md"), "\n".join(tl_lines), world_dir=world_dir, written=written)
+        pages_left = _drop_gone_empire_pages(
+            world_dir, run_slug, {rel for _pop, rel in emp_page_map.values()}, written)
         atomic_write_json(_vault_registry_path(world_dir), reg)
 
         # 5) Commit map hotspot pins idempotently after Markdown files exist on disk
@@ -1911,7 +1943,7 @@ def post_empire_lore(
         world_hotspots.save(world_dir, {"revision": before["revision"], "pins": merged_pins})
         invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
 
-        return JsonResponse({
+        answer = {
             "ok": True,
             "run_slug": run_slug,
             "chronicle_path": chronicle_rel,
@@ -1921,7 +1953,14 @@ def post_empire_lore(
             "pins_added": len(new_pins),
             "pins_total": len(merged_pins),
             "max_pins": world_hotspots.MAX_PINS,
-        })
+            "pages_left": pages_left,
+        }
+        if pages_left:
+            note = Text("These empire pages were left because they were edited: {pages}.",
+                        pages=", ".join(pages_left))
+            answer["note"] = str(note)
+            answer["i18n"] = {"note": note.message()}
+        return JsonResponse(answer)
     except world_hotspots.HotspotConflict as exc:
         return JsonResponse(error_body(exc), 409)
     except (OSError, TypeError, ValueError) as exc:

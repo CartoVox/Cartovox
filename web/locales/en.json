@@ -32372,6 +32372,7 @@
     "These choices measure the incoming journey. An explicit season stays selected when the scene date changes.": "These choices measure the incoming journey. An explicit season stays selected when the scene date changes.",
     "These climate checks could not be read.": "These climate checks could not be read.",
     "These control points do not fit one scale and turn; the map may be mirrored. Check each point, or warp the reference instead.": "These control points do not fit one scale and turn; the map may be mirrored. Check each point, or warp the reference instead.",
+    "These empire pages were left because they were edited: {pages}.": "These empire pages were left because they were edited: {pages}.",
     "These feed the simulation itself.": "These feed the simulation itself.",
     "These heights include the ice sheets, and CartoVox will grow its own ice on top of them. To bring back the ground itself, export Heightmap under the ice.": "These heights include the ice sheets, and CartoVox will grow its own ice on top of them. To bring back the ground itself, export Heightmap under the ice.",
     "These images are already in the library.": "These images are already in the library.",

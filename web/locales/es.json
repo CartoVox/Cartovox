@@ -32372,6 +32372,7 @@
     "These choices measure the incoming journey. An explicit season stays selected when the scene date changes.": "Estas opciones miden el viaje de llegada. Una estación elegida explícitamente se mantiene si cambia la fecha de la escena.",
     "These climate checks could not be read.": "No se pudieron leer estas comprobaciones climáticas.",
     "These control points do not fit one scale and turn; the map may be mirrored. Check each point, or warp the reference instead.": "Estos puntos de control no encajan con una sola escala y giro; puede que el mapa esté reflejado. Revisa cada punto o deforma la referencia en su lugar.",
+    "These empire pages were left because they were edited: {pages}.": "Estas páginas de imperio se dejaron porque fueron editadas: {pages}.",
     "These feed the simulation itself.": "Estos alimentan la propia simulación.",
     "These heights include the ice sheets, and CartoVox will grow its own ice on top of them. To bring back the ground itself, export Heightmap under the ice.": "Estas alturas incluyen las capas de hielo, y CartoVox hará crecer su propio hielo encima. Para recuperar el suelo, exporta el mapa de alturas bajo el hielo.",
     "These images are already in the library.": "Estas imágenes ya están en la biblioteca.",
