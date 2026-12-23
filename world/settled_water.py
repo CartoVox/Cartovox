@@ -950,6 +950,8 @@ def _settle(hydrology, paved, *, footprint=None):
     cycle = prepare_hydrology_storage_cycle(
         geometry, sources, evaporation_cells=geometry.hierarchy.owner > 0)
     authored_fills = getattr(hydrology, "authored_lake_fills", None)
+    was_fresh = getattr(hydrology, "carried_lake_sign", None)
+    was_fresh = None if was_fresh is None else np.asarray(was_fresh, dtype=np.int64).reshape(-1)
     held_levels = (levels_for_ground(g, geometry.hierarchy, ground, authored_fills)
                    if authored_fills else None)
     forcing = annual_forcing(cycle)
@@ -1334,6 +1336,8 @@ def _settle(hydrology, paved, *, footprint=None):
         permanent = (maximum_depth >= float(cfg.lake_min_depth_m)
                      and wet_area >= float(cfg.lake_min_area_km2))
         saline = (not pool.full) and aridity >= float(cfg.lake_closed_salinity_aridity)
+        if saline and pool.authored_level and was_fresh is not None and was_fresh[pool.cells].sum() > 0:
+            saline = False  # An imported map's lake, fresh there (world/held_lakes.py).
         if permanent:
             regime = "open" if pool.full else ("closed_saline" if saline else "closed_fresh")
         else:

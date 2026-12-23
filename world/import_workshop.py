@@ -725,12 +725,12 @@ def read_source(data: bytes | os.PathLike[str], filename: str = "", *,
             values, original_shape = _bounded_heightmap(picture, low, step)
             # The lakes the world had, for the build to hold.
             from . import held_lakes
-            lakes = held_lakes.decode(picture.header_info.get(held_lakes.KEY), original_shape)
             return {"kind": "elevation-metres", "field": values, "rgb": None,
                     "shape": original_shape, "working_shape": list(values.shape),
                     "units": "metres, from the CartoVox PNG scale", "cartovox_heightmap": True,
                     "sheet": heightmap_sheet(scale),
-                    **({"lakes": held_lakes.resized(lakes, values.shape)} if lakes is not None else {})}
+                    **held_lakes.read_sheet(picture.header_info.get(held_lakes.KEY), original_shape,
+                                            values.shape)}
         original_mode = str(picture.mode)
         if extension in (".tif", ".tiff"):
             measured = _tiff_metres(picture)
@@ -1427,7 +1427,8 @@ def apply_operations(source: Mapping[str, Any],
     rgb = source.get("rgb")
     alpha = source.get("alpha")
     authored_land = source.get("authored_land")
-    lakes = source.get("lakes")  # A CartoVox heightmap's own (world/held_lakes.py).
+    # A CartoVox heightmap's own lakes (world/held_lakes.py SHEET).
+    held = {name: source[name] for name in ("lakes", "lakes_fresh") if source.get(name) is not None}
     applied: List[Dict[str, Any]] = []
     rejected: List[Dict[str, Any]] = []
 
@@ -1447,7 +1448,7 @@ def apply_operations(source: Mapping[str, Any],
                     if span > 0 else field
                 if authored_land is not None:
                     authored_land = ~authored_land
-                lakes = None  # Their hollows are hills now.
+                held = {}  # Their hollows are hills now.
                 applied.append({"op": name})
             elif name == "white_sea":
                 from .import_white_sea import apply as sink_white_sea
@@ -1457,7 +1458,7 @@ def apply_operations(source: Mapping[str, Any],
                 at = float(step.get("at", 0.5))
                 field = np.where(field >= at, 1.0, 0.0)
                 authored_land = None  # This explicit rereading replaces the saved coastline.
-                lakes = None
+                held = {}
                 applied.append({"op": name, "at": at})
             elif name == "crop":
                 top = max(0, int(step.get("top", 0)))
@@ -1471,8 +1472,7 @@ def apply_operations(source: Mapping[str, Any],
                 field = field[top:bottom, left:right]
                 if authored_land is not None:
                     authored_land = authored_land[top:bottom, left:right]
-                if lakes is not None:
-                    lakes = lakes[top:bottom, left:right]
+                held = {name: grid[top:bottom, left:right] for name, grid in held.items()}
                 if rgb is not None:
                     rgb = rgb[top:bottom, left:right]
                 if alpha is not None:
@@ -1483,8 +1483,7 @@ def apply_operations(source: Mapping[str, Any],
                 field = np.rot90(field, turns)
                 if authored_land is not None:
                     authored_land = np.rot90(authored_land, turns)
-                if lakes is not None:
-                    lakes = np.rot90(lakes, turns)
+                held = {name: np.rot90(grid, turns) for name, grid in held.items()}
                 if rgb is not None:
                     rgb = np.rot90(rgb, turns)
                 if alpha is not None:
@@ -1495,8 +1494,7 @@ def apply_operations(source: Mapping[str, Any],
                 field = np.flip(field, axis=axis)
                 if authored_land is not None:
                     authored_land = np.flip(authored_land, axis=axis)
-                if lakes is not None:
-                    lakes = np.flip(lakes, axis=axis)
+                held = {name: np.flip(grid, axis=axis) for name, grid in held.items()}
                 if rgb is not None:
                     rgb = np.flip(rgb, axis=axis)
                 if alpha is not None:
@@ -1509,8 +1507,7 @@ def apply_operations(source: Mapping[str, Any],
                 field = np.roll(field, by, axis=1)
                 if authored_land is not None:
                     authored_land = np.roll(authored_land, by, axis=1)
-                if lakes is not None:
-                    lakes = np.roll(lakes, by, axis=1)
+                held = {name: np.roll(grid, by, axis=1) for name, grid in held.items()}
                 if rgb is not None:
                     rgb = np.roll(rgb, by, axis=1)
                 if alpha is not None:
@@ -1546,7 +1543,7 @@ def apply_operations(source: Mapping[str, Any],
             "source_precision": source.get("source_precision"),
             "rejected": rejected,
             **({"authored_land": authored_land} if authored_land is not None else {}),
-            **({"lakes": lakes} if lakes is not None else {}),
+            **held,
             **({"mosaic": source["mosaic"]} if source.get("mosaic") else {}),
             **({"vector": source["vector"]} if source.get("vector") else {})}
 
@@ -4405,6 +4402,9 @@ def prepare_generation(data: bytes, filename: str = "",
     evidence = height_evidence(output_cleaned, land, output_kind)
     from . import held_lakes
     lakes = held_lakes.carried(output_cleaned, land, output_kind)
+    lake_grids = {held_lakes.ARRAY: lakes}
+    if output_cleaned.get("lakes_fresh") is not None:
+        lake_grids[held_lakes.FRESH_ARRAY] = np.asarray(output_cleaned["lakes_fresh"], dtype=np.uint8)
     interview = resolve_answers(answers or {}, build_interview(
         output_kind, reading, drawn=bool(drawn),
         painted_classes=[str(c) for c in painted_classes or ()
@@ -4484,12 +4484,14 @@ def prepare_generation(data: bytes, filename: str = "",
         if lakes is not None:
             if completion:
                 top, left, bottom, right = completion["placed_bounds_pixels"]
-                placed = np.full(completion["canvas_shape"], np.nan, dtype=np.float32)
-                placed[top:bottom, left:right] = held_lakes.resized(
-                    _crop_to_box(lakes, trim), (bottom - top, right - left))
-                arrays[held_lakes.ARRAY] = placed
+                for name, grid in lake_grids.items():
+                    placed = np.full(completion["canvas_shape"], np.nan if name == held_lakes.ARRAY else 0,
+                                     dtype=grid.dtype)
+                    placed[top:bottom, left:right] = held_lakes.resized(
+                        _crop_to_box(grid, trim), (bottom - top, right - left))
+                    arrays[name] = placed
             else:
-                arrays[held_lakes.ARRAY] = lakes
+                arrays.update(lake_grids)
         if source.get("rebuild_snapshot"):
             arrays["cartovox_rebuild"] = np.array(json.dumps(source["rebuild_snapshot"]))
             if reproduction is not None:

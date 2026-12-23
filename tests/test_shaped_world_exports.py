@@ -53,7 +53,16 @@ def built(monkeypatch, tmp_path):
             side = x[None, :] if rid == "r0000000001" else -x[None, :]
             z = np.where((side > 300.0) & (np.abs(x[:, None]) < 500.0), 800.0, -3000.0)
             past = np.hypot(x[None, :], x[:, None]) > disc["rim_km"]
-            return {"elevation": np.where(past, 5000.0, z).astype(np.float32)}
+            z = np.where(past, 5000.0, z).astype(np.float32)
+            if "lake" not in _names:
+                return {"elevation": z}
+            # Two lakes on the wedge, 30 m deep, a fresh one and a salt one,
+            # and one of the hidden globe's own past the rim.
+            fresh = (np.abs(side - 700.0) < 80.0) & (np.abs(x[:, None]) < 80.0)
+            salt = (np.abs(side - 1100.0) < 80.0) & (np.abs(x[:, None]) < 80.0)
+            lake = fresh | salt | (past & (side > 0))
+            return {"elevation": z, "land": z > 0, "lake": lake, "lake_id": np.select([fresh, salt, lake], [5, 6, 7], -1),
+                    "lake_depth_m": np.where(lake, 30.0, 0.0), "lake_regime_id": np.select([fresh, salt, lake], [4, 3, 1], 0)}
 
         monkeypatch.setattr(dw, "disc_of", lambda _dir: disc)
         monkeypatch.setattr(dw, "saved_level", lambda _dir: "standard")
@@ -107,7 +116,11 @@ def test_a_disc_s_heightmap_comes_back_as_the_same_disc(built, tmp_path, faces, 
                             "outcome": "as_supplied"}}, str(tmp_path))
     with np.load(io.BytesIO(prepared["bytes"])) as archive:
         land = archive["authored_land"].astype(bool)
+        # Its lakes come with it, each at its level, the fresh one fresh.
+        levels, fresh = archive["lake_level_m"], archive["lake_fresh"].astype(bool)
     rows, columns = land.shape
+    assert levels.shape == fresh.shape == land.shape
+    assert np.unique(np.round(levels[np.isfinite(levels)])).tolist() == [830.0]
     for face in ("front", "back")[:placement.faces]:
         frame = _disc_frame(own, face)
         east = 1.0 if face == "front" else -1.0
@@ -116,6 +129,10 @@ def test_a_disc_s_heightmap_comes_back_as_the_same_disc(built, tmp_path, faces, 
             lat, lon = (float(v) for v in frame.inverse_km(x * east, y))
             cell = land[int((90 - lat) / 180 * rows), int((lon + 180) / 360 * columns) % columns]
             assert bool(cell) is expected, (face, x, y)
+        for x, level, sweet in ((700.0, True, True), (1100.0, True, False), (900.0, False, False), (1550.0, False, False)):
+            lat, lon = (float(v) for v in frame.inverse_km(x * east, 0.0))
+            at = int((90 - lat) / 180 * rows), int((lon + 180) / 360 * columns) % columns
+            assert (bool(np.isfinite(levels[at])), bool(fresh[at])) == (level, sweet), (face, x)
     # A pin on the sheet lands where the sheet's ground did.
     lon, lat = map_point(placement, (700.0 / (SIDE * CELL_KM)) * 360.0 / placement.faces
                          - (90.0 if placement.faces == 2 else 0.0), 0.0)
