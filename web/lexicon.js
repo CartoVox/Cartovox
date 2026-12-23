@@ -239,20 +239,24 @@
     const FamilyRules = context.FamilyRules || globalThis.AtlasFamilyRules;
     const listeners = [];
     const ui = {
-      world: null, source: null, data: null, loading: false, error: '',
+      world: null, source: null, data: null, loading: false, error: '', failed: null,
       family: null, query: '', usedOnly: true, selected: null, adding: false, tongue: null,
       plan: null, status: '', statusError: false, busy: false,
       rules: null, rulesOpen: false, rulesPrice: null, formsOpen: false,
       importing: false, importText: '', importFilename: '',
       importFormat: 'auto', importDuplicates: 'update', importPlan: null,
       visibleLimit: VISIBLE_LIMIT, importPreviewLimit: IMPORT_PREVIEW_LIMIT,
-      rename: null, renameLimit: RENAME_PAGE, building: false,
+      rename: null, renameLimit: RENAME_PAGE,
+      // null until a build is heard of; then what its last poll said.
+      building: null,
       // The Compendium's Studios › Tongue studio: open the studio once drawn.
       studioPending: false,
     };
     let initialized = false;
     let rulesControl = null;
     let barWatch = null;
+    let painted = '';
+    let work = 0;
 
     /* The detail pane pins below the search bar, whose height follows its
        wrapped rows; at 64px it slid under a two-row bar. */
@@ -291,6 +295,67 @@
       return Boolean(ui.building || state.isGenerating);
     }
 
+    /* An answer belongs to the world that was asked: another one may be open
+       by the time it comes. `finish` says whether it is still wanted. */
+    function start() {
+      const id = worldId();
+      const mine = ++work;
+      ui.busy = true;
+      return { id, current: () => mine === work && worldId() === id };
+    }
+
+    function finish(task) {
+      if (!task.current()) return false;
+      ui.busy = false;
+      return true;
+    }
+
+    /* What is typed and not yet saved outlives a repaint (a build starting,
+       a refused save, a search). `sent` names the fields a save has taken. */
+    const formOf = () => JSON.stringify([ui.world, ui.family, ui.adding, Boolean(ui.tongue), ui.selected]);
+    const TYPED = ['data-lexicon-new', 'data-lexicon-tongue', 'data-lexicon-field', 'data-lexicon-forms-field'];
+
+    function typedFields(sent) {
+      const place = host();
+      const from = JSON.parse(painted || '[]');
+      const same = painted === formOf();
+      const sameTongue = from[0] === ui.world && from[1] === ui.family;
+      const kept = [];
+      for (const attribute of TYPED) {
+        if (!(attribute === 'data-lexicon-forms-field' ? sameTongue : same)) continue;
+        for (const input of place?.querySelectorAll?.(`[${attribute}]`) || []) {
+          const name = input.getAttribute(attribute);
+          if (sent.includes(name) || sent.includes(attribute)) continue;
+          const own = input.options ? [...input.options].find(option => option.defaultSelected)?.value ?? input.options[0]?.value
+            : input.defaultValue;
+          const focused = doc.activeElement === input;
+          if (input.value === own && !focused) continue;
+          kept.push({ at: `[${attribute}="${name}"]`, value: input.value, changed: input.value !== own, focused,
+            start: focused ? input.selectionStart : null, end: focused ? input.selectionEnd : null });
+        }
+      }
+      return kept;
+    }
+
+    function putBack(kept) {
+      for (const row of kept) {
+        const input = host()?.querySelector?.(row.at);
+        if (!input) continue;
+        if (row.changed) input.value = row.value;
+        if (row.focused) {
+          input.focus?.({ preventScroll: true });
+          if (row.start !== null) input.setSelectionRange?.(row.start, row.end);
+        }
+      }
+      if (kept.length) syncFormsFields();
+    }
+
+    function syncFormsFields() {
+      const none = formsField('marks') === 'none';
+      host()?.querySelectorAll?.('[data-lexicon-forms-field]:not([data-lexicon-forms-field="marks"])')
+        .forEach(input => { input.disabled = none; });
+    }
+
     function focusAction(action) {
       host()?.querySelector?.(`[data-lexicon-action="${action}"]`)?.focus?.();
     }
@@ -315,6 +380,7 @@
       if (!force && ui.world === id && ui.source === state.activeWorldData && ui.data) return ui.data;
       ui.loading = true;
       ui.error = '';
+      ui.failed = null;
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(id)}/lexicon`);
         const data = await response.json();
@@ -322,7 +388,12 @@
         if (worldId() !== id) return null;
         adopt(data, id);
       } catch (error) {
-        ui.error = String(error?.message || error);
+        if (worldId() === id) {
+          ui.error = String(error?.message || error);
+          ui.failed = { source: state.activeWorldData };
+          // The words on the page stay; a line says they were not read again.
+          if (ui.data && ui.world === id) setStatus(ui.error, true);
+        }
       } finally {
         ui.loading = false;
       }
@@ -333,7 +404,8 @@
       if (ui.world !== id) {
         ui.family = null; ui.selected = null; ui.plan = null; ui.adding = false;
         ui.importing = false; ui.importText = ''; ui.importFilename = ''; ui.importPlan = null;
-        ui.rename = null; ui.renameLimit = RENAME_PAGE; ui.building = false;
+        ui.rename = null; ui.renameLimit = RENAME_PAGE; ui.building = null;
+        ui.busy = false; ui.tongue = null; ui.failed = null; ui.rulesPrice = null;
         ui.rules = null; setStatus('');
       }
       ui.world = id;
@@ -399,11 +471,15 @@
     async function previewTongue() {
       if (ui.busy) return;
       const tongue = readTongue();
+      const draft = ui.tongue;
       try {
-        ui.tongue.names = (await patch({ action: 'define', preview: true, tongue })).names || [];
+        const names = (await patch({ action: 'define', preview: true, tongue })).names || [];
+        if (ui.tongue !== draft) return;
+        draft.names = names;
         setStatus('');
       } catch (error) {
-        ui.tongue.names = [];
+        if (ui.tongue !== draft) return;
+        draft.names = [];
         setStatus(String(error?.message || error), true);
       }
       render();
@@ -518,7 +594,8 @@
 
     function renameMarkup(current) {
       const pending = currentRename();
-      const busy = ui.busy || buildRunning();
+      // The last poll of a build comes before the app has put it away.
+      const busy = ui.busy || (ui.building ?? state.isGenerating);
       const button = `<button type="button" class="btn btn-ghost btn-sm lexicon-rename-open" title="${escapeHtml(t('Preview new names based on the current roots. Names you chose or locked stay.'))}" data-lexicon-action="rename-preview"
           aria-expanded="${pending ? 'true' : 'false'}"${busy ? ' disabled' : ''} data-disabled-hint="${escapeHtml(t('Wait for the build to finish.'))}"
           data-i18n="Rename generated names with this tongue">Rename generated names with this tongue</button>`;
@@ -706,7 +783,7 @@
         </details>`;
     }
 
-    function render() {
+    function render(sent = []) {
       const target = host();
       if (!target) return;
       if (!worldId()) {
@@ -714,15 +791,21 @@
         return;
       }
       if (!ui.data || ui.world !== worldId() || ui.source !== state.activeWorldData) {
-        if (!ui.loading) {
-          target.innerHTML = '<div class="lexicon"><h1 data-i18n="Lexicon">Lexicon</h1><p class="side-note" data-i18n="Reading the tongues…">Reading the tongues…</p></div>';
-          load().then(() => { if (state.activeCodexView === 'lexicon') render(); });
+        const readable = ui.data && ui.world === worldId();
+        // A read that failed is said once; Try again asks for it.
+        if (ui.failed && ui.failed.source === state.activeWorldData) {
+          if (!readable) {
+            target.innerHTML = `<div class="empty-state" data-lexicon><p>${escapeHtml(ui.error)}</p>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="reload" data-i18n="Try again">Try again</button></div>`;
+            return;
+          }
+        } else {
+          if (!readable) {
+            target.innerHTML = '<div class="lexicon"><h1 data-i18n="Lexicon">Lexicon</h1><p class="side-note" data-i18n="Reading the tongues…">Reading the tongues…</p></div>';
+          }
+          if (!ui.loading) load().then(() => { if (state.activeCodexView === 'lexicon') render(); });
+          if (!readable) return;
         }
-        if (!ui.data) return;
-      }
-      if (ui.error && !ui.data) {
-        target.innerHTML = `<div class="empty-state"><p>${escapeHtml(ui.error)}</p></div>`;
-        return;
       }
       const families = ui.data.families || [];
       if (!families.length) {
@@ -740,6 +823,7 @@
       }
       const current = family();
       const rows = filterRoots(current.roots, { query: ui.query, usedOnly: ui.usedOnly });
+      const kept = typedFields(sent);
       const exportHelp = escapeHtml(t('Download the roots of all tongues in this world.'));
       // A button held while a change saves said "Complete the required
       // information before saving." (fresh-eyes walk, Delta V16).
@@ -788,6 +872,8 @@
             ${detail()}
           </div>
         </div>`;
+      painted = formOf();
+      putBack(kept);
       mountRules();
       watchBar();
       if (ui.studioPending) {
@@ -812,8 +898,8 @@
 
     /* ---- requests ---- */
 
-    async function patch(body) {
-      const response = await request(`/api/worlds/${encodeURIComponent(worldId())}/lexicon`, {
+    async function patch(body, id = worldId()) {
+      const response = await request(`/api/worlds/${encodeURIComponent(id)}/lexicon`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ family: family()?.id, ...body }),
       });
@@ -822,21 +908,23 @@
       return data;
     }
 
-    async function change(body, done) {
+    async function change(body, done, sent = []) {
       if (ui.busy) return null;
-      ui.busy = true;
+      const task = start();
+      let saved = [];
       render();
       try {
-        const data = await patch(body);
+        const data = await patch(body, task.id);
+        if (!task.current()) return null;
         if (data.lexicon) { ui.data = data.lexicon; }
         setStatus(done(data));
+        saved = sent;
         return data;
       } catch (error) {
-        setStatus(String(error?.message || error), true);
+        if (task.current()) setStatus(String(error?.message || error), true);
         return null;
       } finally {
-        ui.busy = false;
-        render();
+        if (finish(task)) render(saved);
       }
     }
 
@@ -853,7 +941,7 @@
       if (!current || ui.busy) return;
       const box = host()?.querySelector?.('[data-lexicon-import-text]');
       if (box) ui.importText = String(box.value ?? '');
-      ui.busy = true;
+      const task = start();
       setStatus('');
       render();
       try {
@@ -864,16 +952,17 @@
           format: ui.importFormat,
           filename: ui.importFilename,
           on_duplicate: ui.importDuplicates,
-        });
+        }, task.id);
+        if (!task.current()) return;
         ui.importPlan = data.plan;
         ui.importPreviewLimit = IMPORT_PREVIEW_LIMIT;
         setStatus(importSummaryLine(data.plan));
       } catch (error) {
+        if (!task.current()) return;
         ui.importPlan = null;
         setStatus(String(error?.message || error), true);
       } finally {
-        ui.busy = false;
-        render();
+        if (finish(task)) render();
       }
     }
 
@@ -921,7 +1010,7 @@
       const id = worldId();
       if (!id || !current || ui.busy) return;
       if (buildRunning()) { setStatus(t('Wait for the build to finish.'), true); render(); return; }
-      ui.busy = true;
+      const task = start();
       render();
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(id)}/lexicon/rename/preview`, {
@@ -929,17 +1018,20 @@
           body: JSON.stringify({ family: current.id }),
         });
         const data = await response.json();
+        if (!task.current()) return;
         if (!response.ok) throw renameError(data, 'the lexicon was not changed');
         ui.rename = { family: current.id, plan: data.plan, token: data.plan_token || data.plan?.plan_token };
         ui.renameLimit = RENAME_PAGE;
         setStatus(renameSummary(data.plan));
       } catch (error) {
+        if (!task.current()) return;
         ui.rename = null;
         setStatus(String(error?.message || error), true);
       } finally {
-        ui.busy = false;
-        render();
-        focusAction('rename-preview');
+        if (finish(task)) {
+          render();
+          focusAction('rename-preview');
+        }
       }
     }
 
@@ -951,14 +1043,15 @@
       const applying = ((pending.plan?.rows || pending.plan?.renames || [])
         .filter(row => row.status === 'ok')).length;
       if (!applying) return;
-      ui.busy = true;
+      const task = start();
       render();
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(worldId())}/lexicon/rename/apply`, {
+        const response = await request(`/api/worlds/${encodeURIComponent(task.id)}/lexicon/rename/apply`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ family: current.id, plan_token: pending.token }),
         });
         const data = await response.json();
+        if (!task.current()) return null;
         if (!response.ok) throw renameError(data, 'the lexicon was not changed');
         if (data.lexicon) { ui.data = data.lexicon; }
         const count = Number(data.renamed ?? applying);
@@ -972,12 +1065,13 @@
         await context.refreshWorldData?.();
         return data;
       } catch (error) {
-        setStatus(String(error?.message || error), true);
+        if (task.current()) setStatus(String(error?.message || error), true);
         return null;
       } finally {
-        ui.busy = false;
-        render();
-        focusAction('rename-preview');
+        if (finish(task)) {
+          render();
+          focusAction('rename-preview');
+        }
       }
     }
 
@@ -986,10 +1080,13 @@
       if (!row || ui.busy) return;
       // Read what was typed before the busy repaint replaces the box.
       const form = field('form');
-      ui.busy = true;
+      const task = start();
+      let sent = [];
       render();
       try {
-        const data = await patch({ action: 'respell', preview: true, root: row.key, form });
+        const data = await patch({ action: 'respell', preview: true, root: row.key, form }, task.id);
+        if (!task.current()) return;
+        sent = ['form'];
         ui.plan = data.plan;
         const counts = data.plan.counts || {};
         const renamed = counts.ok || 0, left = data.plan.renames.length - renamed;
@@ -997,11 +1094,11 @@
           ? t(renamed === 1 ? '1 name would be renamed; {left} left as they are.' : '{count} names would be renamed; {left} left as they are.', { count: renamed, left })
           : t(renamed === 1 ? '1 name would be renamed.' : '{count} names would be renamed.', { count: renamed }));
       } catch (error) {
+        if (!task.current()) return;
         ui.plan = null;
         setStatus(String(error?.message || error), true);
       } finally {
-        ui.busy = false;
-        render();
+        if (finish(task)) render(sent);
       }
     }
 
@@ -1010,7 +1107,7 @@
       if (!plan) return;
       const data = await change({ action: 'respell', root: plan.root, form: plan.to }, result =>
         (result.renamed === 1 ? t('{from} is spelled {to} now; 1 name renamed.', { from: title(plan.from), to: title(plan.to) })
-          : t('{from} is spelled {to} now; {count} names renamed.', { from: title(plan.from), to: title(plan.to), count: result.renamed })));
+          : t('{from} is spelled {to} now; {count} names renamed.', { from: title(plan.from), to: title(plan.to), count: result.renamed })), ['form']);
       if (!data) return;
       ui.plan = null;
       ui.selected = plan.root;
@@ -1028,8 +1125,10 @@
           body: JSON.stringify({ preview: true, ...ui.rules }),
         });
         const data = await response.json();
+        if (worldId() !== id) return;
         ui.rulesPrice = response.ok ? data.price : null;
       } catch (_error) {
+        if (worldId() !== id) return;
         ui.rulesPrice = null;
       }
       const note = host()?.querySelector?.('[data-lexicon-price]');
@@ -1039,7 +1138,7 @@
     async function applyRules() {
       const id = worldId();
       if (!id || ui.busy) return;
-      ui.busy = true;
+      const task = start();
       setStatus(t('Starting the rebuild of the names…'));
       render();
       try {
@@ -1048,16 +1147,16 @@
           body: JSON.stringify(ui.rules),
         });
         const data = await response.json();
+        if (!task.current()) return;
         if (!response.ok) throw new Error(data.error || t('the rebuild could not start'));
         ui.data.rules = { ...ui.data.rules, allowed: [...data.allowed], forbidden: [...data.forbidden] };
         setStatus(`${data.label}. ${priceText(data.price)}`);
         announce('loading', data.label, priceText(data.price));
         context.followJob?.();
       } catch (error) {
-        setStatus(String(error?.message || error), true);
+        if (task.current()) setStatus(String(error?.message || error), true);
       } finally {
-        ui.busy = false;
-        render();
+        if (finish(task)) render();
       }
     }
 
@@ -1090,6 +1189,7 @@
       if (!button) return;
       const action = button.dataset.lexiconAction;
       const row = selectedRoot();
+      if (action === 'reload') { ui.failed = null; render(); return; }
       if (action === 'define') {
         ui.adding = true; ui.tongue = { name: '', notes: '', samples: '', names: [] };
         ui.importing = false; ui.selected = null; ui.plan = null; setStatus(''); render();
@@ -1126,7 +1226,7 @@
         ui.formsOpen = true;
         change({ action: 'forms', forms }, () => (forms
           ? t('{tongue} gives its given names these endings now.', { tongue })
-          : t('{tongue} gives its own endings again.', { tongue })));
+          : t('{tongue} gives its own endings again.', { tongue })), ['data-lexicon-forms-field']);
         return;
       }
       if (action === 'rules-reset') {
@@ -1156,9 +1256,9 @@
             return values.count
               ? t('{root} means “{meaning}” now, and so do the {count} names built on it.', values)
               : t('{root} means “{meaning}” now.', values);
-          });
+          }, ['meaning']);
       } else if (action === 'restore') {
-        change({ action: 'restore', root: row.key }, () => t('{root} means what the tongue first said again.', { root: title(row.form) }));
+        change({ action: 'restore', root: row.key }, () => t('{root} means what the tongue first said again.', { root: title(row.form) }), ['meaning']);
       } else if (action === 'lock' || action === 'unlock') {
         change({ action, root: row.key }, () => (action === 'lock'
           ? t('{root} is locked: every rebuild keeps it in every dialect of the tongue.', { root: title(row.form) })
@@ -1227,8 +1327,7 @@
       const marks = event.target?.closest?.('[data-lexicon-forms-field="marks"]');
       if (marks) {
         // No distinction leaves the endings nothing to say.
-        host()?.querySelectorAll?.('[data-lexicon-forms-field]:not([data-lexicon-forms-field="marks"])')
-          .forEach(input => { input.disabled = marks.value === 'none'; });
+        syncFormsFields();
         return;
       }
       const used = event.target?.closest?.('[data-lexicon-used]');
