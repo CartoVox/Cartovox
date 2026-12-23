@@ -107,3 +107,17 @@ console.log(JSON.stringify({html:m.calendarMarkup([],calendar,0,1),
     assert 'calendar-festival">Full moon night' in result['html']
     assert result['first'] == ['Year turning']
     assert result['moons'] == [['Full moon night']] * 3
+
+
+def test_event_views_write_era_titles_and_ranges_in_the_worlds_calendar():
+    """The dates followed the world calendar while the era beside them, and the
+    range above the chart, still counted in the history's own years."""
+    result = js('chronicle-views.js', r"""
+const cal=require('./web/world-calendar.js');globalThis.AtlasWorldCalendar=cal;
+cal._set({eras:[{name:'Third Age',short:'TA',start:0,first:1204}]});
+const rows=m.rows([{title:'Years 0–99: the rise of Arn',events:[{id:'b',title:'War',year:0,end_year:3}]}]);
+console.log(JSON.stringify({gantt:m.gantt(rows),line:m.timeline(rows)}));
+""")
+    assert 'Years 1204 TA–1207 TA. Bars show' in result['gantt']
+    for text in result.values():
+        assert 'Years 1204–1303 TA: the rise of Arn' in text and 'Years 0–' not in text
