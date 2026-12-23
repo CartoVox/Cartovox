@@ -531,7 +531,14 @@ def _fit_estimate(width, height):
         workers=1)["estimate_bytes"])
 
 
-def test_fit_grid_walks_the_tiers_step_and_keeps_the_coarsest():
+@pytest.fixture
+def roomy_machine(monkeypatch):
+    """The budget is clamped to the machine, which may be a small one."""
+    from world import read_caches
+    monkeypatch.setattr(read_caches, "room_for_work", lambda: (48 * 1024**3, 64 * 1024**3))
+
+
+def test_fit_grid_walks_the_tiers_step_and_keeps_the_coarsest(roomy_machine):
     for too_small in (0, 1):
         assert fit_grid(CONFIG, budget_bytes=too_small)["width"] == 360
         assert fit_grid(CONFIG, budget_bytes=too_small)["too_small"] is True
@@ -560,7 +567,7 @@ def test_fit_budget_defaults_to_free_memory_and_is_clamped_to_the_machine(monkey
     assert chosen["total_bytes"] == 8 * gib
 
 
-def test_fit_grid_says_when_a_real_earth_source_is_resampled():
+def test_fit_grid_says_when_a_real_earth_source_is_resampled(roomy_machine):
     finer = fit_grid(CONFIG, budget_bytes=_fit_estimate(2880, 1440),
                      source_kind="real_earth")
     assert finer["width"] == 2880

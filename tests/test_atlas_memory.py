@@ -142,7 +142,9 @@ class MemoryReadingTests(unittest.TestCase):
                     return real_open(path, *args, **kwargs)
                 return real_open(name, *args, **kwargs)
 
-            with patch("builtins.open", fake_open):
+            # The run itself may stand under a memory cap (world/machine.py).
+            with patch("builtins.open", fake_open), \
+                    patch("world.machine.group_memory", return_value=None):
                 from world.plate_memory import _linux_memory
                 available, total = _linux_memory()
         self.assertEqual(total, 16384000 * 1024)
