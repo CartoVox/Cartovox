@@ -12,6 +12,8 @@ The rules are CommonMark's for emphasis, escapes, code, and links.
 """
 from __future__ import annotations
 
+import html
+import itertools
 import re
 import string
 import unicodedata
@@ -205,6 +207,25 @@ def pieces(text: str, *, links: bool = False, notes: Collection[str] = ()) -> Li
         else:
             runs.append((kind, [node.text], list(node.at)))
     return [Piece("".join(words), *kind, tuple(spots)) for kind, words, spots in runs]
+
+
+def html_line(text: str, notes: Collection[str] = (), reference: Any = None) -> str:
+    """A line as well-formed XHTML: emphasis, code, links and line breaks,
+    everything else escaped. ``reference`` writes a footnote's mark."""
+    def wrap(rows: List[Piece], tags: Tuple[Tuple[str, str], ...]) -> str:
+        if not tags:
+            return "".join(reference(row.note) if row.note else
+                           html.escape(row.text, quote=False).replace(BREAK, "<br/>") for row in rows)
+        (field, tag), rest = tags[0], tags[1:]
+        out = []
+        for value, group in itertools.groupby(rows, key=lambda row: getattr(row, field)):
+            inner = wrap(list(group), rest)
+            opening = f'a href="{html.escape(value, quote=True)}"' if value and tag == "a" else tag
+            out.append(f"<{opening}>{inner}</{tag}>" if value else inner)
+        return "".join(out)
+
+    return wrap(pieces(text, links=True, notes=notes),
+                (("href", "a"), ("bold", "strong"), ("italic", "em"), ("code", "code")))
 
 
 def plain_text(text: str) -> str:

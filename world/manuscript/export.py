@@ -29,7 +29,7 @@ from .base import (
     SCHEMA_VERSION,
     W_NS,
 )
-from ..inline_text import BREAK, join_breaks, pieces
+from ..inline_text import html_line, join_breaks, pieces
 from ..writing_interchange import LIST_ITEM_RE, docx_run, inline_markdown, list_level, numbered_name
 from .figures import figure_file, figure_label, figure_options, is_figure_path
 from .book_language import book_language, book_parts, chapter_heading, chapter_numbers, copyright_text, words
@@ -915,20 +915,7 @@ def _inline_html(text: str, notes: Iterable[str] = (), reference=None) -> str:
     text = _MARKER_RE.sub("", _NOTE_RE.sub("", text))
     text = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: (m.group(2) or m.group(1).rsplit("/", 1)[-1]).strip(), text)
 
-    def wrap(rows, tags):
-        if not tags:
-            return "".join(reference(row.note) if row.note else
-                           html.escape(row.text, quote=False).replace(BREAK, "<br/>") for row in rows)
-        (field, tag), rest = tags[0], tags[1:]
-        out = []
-        for value, group in itertools.groupby(rows, key=lambda row: getattr(row, field)):
-            inner = wrap(list(group), rest)
-            opening = f'a href="{html.escape(value, quote=True)}"' if value and tag == "a" else tag
-            out.append(f"<{opening}>{inner}</{tag}>" if value else inner)
-        return "".join(out)
-
-    return wrap(pieces(text, links=True, notes=set(notes)),
-                (("href", "a"), ("bold", "strong"), ("italic", "em"), ("code", "code")))
+    return html_line(text, set(notes), reference)
 
 
 def _opening_html(text: str, opening: str, notes: Iterable[str] = (), reference=None) -> str:

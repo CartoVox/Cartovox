@@ -171,3 +171,49 @@ def test_a_shared_page_does_not_name_a_place_the_players_have_not_found(tmp_path
 def test_the_search_knows_every_word_of_a_long_page():
     body = " ".join(["The harbour is old."] * 60 + ["Lanterns hang over the quay."])
     assert "lanterns" in world_website._words(body) and world_website._words(body).count("harbour") == 1
+
+
+def test_a_page_reads_as_prose_not_as_the_vaults_markdown():
+    """The published pages printed the vault's own marks: the property block,
+    "---", tables as pipes, asterisks, and a picture's Markdown."""
+    from world.world_website import _markdown_to_html
+    page = """---
+type: "settlement"
+tags:
+  - "cartovox/settlement"
+---
+# Ash
+
+**Role**: Capital of [[Kingdom of Alesund]], *old* and \\[sic\\], `12.5°S`
+![City plan](../assets/city_plans/C1-ash.webp)
+
+| Realm | Pressure |
+|---|---:|
+| [[Kingdom of Alesund\\|Alesund]] | 4 \\* 2 |
+
+## Geography
+### Nothing yet
+
+## History
+
+> *Unwritten — this page is yours.*
+
+## Notes
+
+> She said **no**.
+> Then left.
+
+3. third
+4. fourth
+
+---
+"""
+    made = _markdown_to_html(page, {"kingdom of alesund": "alesund"})
+    assert made == """<p><strong>Role</strong>: Capital of <a class="wikilink" href="alesund.html">Kingdom of Alesund</a>, <em>old</em> and [sic], <code>12.5°S</code></p>
+<div class="table-scroll"><table><thead><tr><th>Realm</th><th>Pressure</th></tr></thead><tbody><tr><td><a class="wikilink" href="alesund.html">Alesund</a></td><td>4 * 2</td></tr></tbody></table></div>
+<h2>Notes</h2>
+<blockquote><p>She said <strong>no</strong>.</p><p>Then left.</p></blockquote>
+<ol start="3">
+<li>third</li>
+<li>fourth</li>
+</ol>"""

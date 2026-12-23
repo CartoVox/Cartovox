@@ -37,6 +37,7 @@ from typing import Any, Dict, List, Tuple
 from PIL import Image
 
 from . import gazetteer as gz
+from .inline_text import plain_text
 
 #: Saved whole-world sheets a page can be built on, clean of caption bands so
 #: that a place's longitude and latitude fall where the sheet draws them.
@@ -272,7 +273,7 @@ def _article_text(world_dir: str, path: str) -> List[str]:
     for block in re.split(r"\n\s*\n", text):
         lines = [re.sub(r"^\s*(#{1,6}\s+|[-*+]\s+|>\s?)", "", line) for line in block.splitlines()]
         words = " ".join(line.strip() for line in lines if line.strip())
-        words = re.sub(r"(\*\*|__|\*|_|`)", "", words).strip()
+        words = plain_text(words).strip()
         if words:
             paragraphs.append(words)
     if clipped:
