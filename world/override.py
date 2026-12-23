@@ -4428,6 +4428,17 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             return None
         return job
 
+    def keep_courses(memo=getattr(ctx, "course_memo", None)):
+        # The rivers of the map the author opens next (upsample.keep_drawn_courses).
+        if not (cfg.save_npz and cfg.save_json):
+            return
+        from .upsample import keep_drawn_courses
+        try:
+            keep_drawn_courses(out_dir, Grid(int(cfg.width), int(cfg.height), float(cfg.radius_km),
+                                             drawing=True), memo)
+        except (OSError, ValueError, KeyError) as exc:
+            saved.step(f"  the map's rivers will be drawn at its first open: {exc}")
+
     if local_map:
         # The checkpoint pair reads different files and can compress while
         # the checks inspect the saved world, so a Quick edit does not pay
@@ -4443,6 +4454,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             def overlapped(root):
                 # A fresh thread has no run policy of its own.
                 with worker_limit(limit):
+                    # First: the map is opened again within seconds. A first
+                    # drawing that comes sooner draws the rivers itself.
+                    keep_courses()
                     cache_simulation(root)
 
             pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='local-checkpoint')
@@ -4477,14 +4491,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     except Exception as e:
         print(f"Warning: snapshot failed: {e}")
 
-    if cfg.save_npz and cfg.save_json:
-        # The rivers of the map the author opens next (upsample.keep_drawn_courses).
-        from .upsample import keep_drawn_courses
-        try:
-            keep_drawn_courses(out_dir, Grid(int(cfg.width), int(cfg.height), float(cfg.radius_km),
-                                             drawing=True), getattr(ctx, "course_memo", None))
-        except (OSError, ValueError, KeyError) as exc:
-            step(f"  the map's rivers will be drawn at its first open: {exc}")
+    if checkpoint_job is None:
+        keep_courses()
 
     # Every file the saved world's checks read is final here, and the
     # checkpoints below are mostly compressing: the checks run beside them
