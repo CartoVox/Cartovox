@@ -78,6 +78,7 @@ def test_deleted_event_keeps_its_scene_reference_for_review(world):
 def test_an_event_still_leads_to_a_place_renamed_since_it_was_written(world):
     """The event keeps the author's own words; its link follows the place."""
     from world.naming import choose_name
+    (world / 'name_registry.json').write_text('{"records": [{"id": "cities:C1", "canonical": "Highport"}]}', encoding='utf-8')
     choose_name(str(world), 'cities:C1', 'Newport', locked=True)
     for name in ('world_summary.json', 'world_lore.json', 'names.json'):
         page = world / name

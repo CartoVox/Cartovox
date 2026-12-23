@@ -28,6 +28,8 @@ SWIMLANES: Tuple[Tuple[str, str], ...] = (
     ("chapters", "Book chapters"),
     ("cities", "Cities"),
 )
+#: Whole words, so "Warden" and "Edward" are not wars.
+_WAR_WORDS = re.compile(r"\b(?:wars?|battles?|sieges?|invasions?|rebellions?)\b")
 SCALES: Tuple[Tuple[str, str, float], ...] = (
     ("millennia", "Millennia", 2000.0),
     ("centuries", "Centuries", 200.0),
@@ -349,7 +351,7 @@ def build(world_dir: str) -> Dict[str, Any]:
             ev_id = f"ev:{ev.get('id') or f'{e_idx}-{ev_idx}'}"
             chronicle_event_ids[str(ev.get("id") or "")] = ev_id
             chronicle_event_ids[title.casefold()] = ev_id
-            if ev_type in ("war", "disaster", "migration"):
+            if ev_type == "war":
                 lane = "wars"
             elif ev_type in ("faith", "religion") or "faith" in title.casefold() or "schism" in title.casefold():
                 lane = "faiths"
@@ -399,7 +401,7 @@ def build(world_dir: str) -> Dict[str, Any]:
             if yr is None or not title:
                 continue
             low = title.casefold()
-            lane = "wars" if any(w in low for w in ("war", "battle", "siege", "invasion", "rebellion")) else (
+            lane = "wars" if _WAR_WORDS.search(low) else (
                 "faiths" if any(w in low for w in ("faith", "church", "temple", "cult", "schism", "prophet")) else "realms"
             )
             items.append({

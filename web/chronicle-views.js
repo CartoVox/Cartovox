@@ -53,7 +53,10 @@
   function date(row) {
     if (row.start === null) return t('Undated');
     const cal = year => globalThis.AtlasWorldCalendar?.year?.(year) ?? year;
-    const years = row.end !== null ? t('Year {start}–{end} (end exclusive)', {start: cal(row.start), end: cal(row.end)}) : t('Year {year}', {year: cal(row.start)});
+    // Told by its last year, as the Read list tells it: an end year is the
+    // first year the event no longer holds.
+    const years = row.end !== null && row.end - 1 > row.start
+      ? t('Year {start}–{end}', {start: cal(row.start), end: cal(row.end - 1)}) : t('Year {year}', {year: cal(row.start)});
     return `${years}${finite(row.event.day_of_year) ? ` · ${t('day {day}', {day: row.event.day_of_year})}` : ''}${row.inherited ? ` · ${t('era start')}` : ''}`;
   }
   /* The Gantt's own unit is the year the Chronicle dates every event in, so

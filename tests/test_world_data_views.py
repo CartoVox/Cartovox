@@ -62,7 +62,7 @@ const rows=m.rows(eras);console.log(JSON.stringify({years:rows.map(r=>r.start),f
 """)
     assert result['years'] == [-5, 0, 2, None]
     assert result['filtered'] == 1
-    assert 'Year 0–3 (end exclusive)' in result['gantt']
+    assert 'Year 0–2' in result['gantt'] and 'exclusive' not in result['gantt']
     assert 'Undated' in result['gantt']
     assert 'gantt-point' in result['gantt'] and 'gantt-bar' in result['gantt']
     assert '<script>' not in result['timeline']
