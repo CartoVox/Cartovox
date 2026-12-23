@@ -189,6 +189,35 @@ def _reading_value(value, unit):
     return Text("{number} {unit}", number=number, unit=_named(unit))
 
 
+def _euler_place(directory, latitude, longitude):
+    """Where an Euler pole sits: km from the hub on a disc, km from the
+    middle on a flat sheet, or None on a globe (degrees stay as they are)."""
+    from .disc_worlds import disc_of, hub_of
+    from .flat_closer import sheet_for
+    disc = disc_of(directory)
+    if disc is not None:
+        at = hub_of(disc, latitude, longitude)
+        values = dict(distance=f"{at['distance_km']:,.0f}", bearing=f"{at['bearing_deg']:g}")
+        return (Text("{distance} km from the hub on the back, bearing {bearing}°", **values)
+                if at.get("face") == "back" else
+                Text("{distance} km from the hub, bearing {bearing}°", **values))
+    sheet = sheet_for(directory)
+    if sheet is None:
+        return None
+    east = float(longitude) / 360.0 * sheet.width_km
+    north = float(latitude) / 180.0 * sheet.height_km
+    if sheet.wraps:
+        east -= sheet.width_km * round(east / sheet.width_km)
+    if sheet.wraps_y:
+        north -= sheet.height_km * round(north / sheet.height_km)
+    values = dict(east=f"{abs(east):,.0f}", north=f"{abs(north):,.0f}")
+    if east >= 0:
+        return (Text("{east} km east and {north} km north of the middle", **values) if north >= 0
+                else Text("{east} km east and {north} km south of the middle", **values))
+    return (Text("{east} km west and {north} km north of the middle", **values) if north >= 0
+            else Text("{east} km west and {north} km south of the middle", **values))
+
+
 def plate_reading(directory, fields, row, col, shape):
     """The plate under one cell: its number, size, age, rotation and speed here."""
     ids = fields.get("plate_id")
@@ -214,8 +243,12 @@ def plate_reading(directory, fields, row, col, shape):
         pole = {}
     if all(type(pole.get(key)) in (int, float) and np.isfinite(pole[key])
            for key in ("latitude_deg", "longitude_deg")):
-        parts.append(Text("Euler pole {latitude}°, {longitude}°", latitude=f"{pole['latitude_deg']:g}",
-                          longitude=f"{pole['longitude_deg']:g}"))
+        place = _euler_place(directory, pole["latitude_deg"], pole["longitude_deg"])
+        if place is not None:
+            parts.append(Text("Euler pole {where}", where=place))
+        else:
+            parts.append(Text("Euler pole {latitude}°, {longitude}°", latitude=f"{pole['latitude_deg']:g}",
+                              longitude=f"{pole['longitude_deg']:g}"))
     east, north = fields.get("plate_velocity_east"), fields.get("plate_velocity_north")
     if east is not None and north is not None and east.shape == north.shape == shape:
         from .species_ranges import saved_radius_km
