@@ -575,6 +575,74 @@ def test_the_explanation_opens_in_plain_words_and_offers_levers():
     assert 'data-lever-tool="btn-climate-lab"' in result
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_cell_place_words_follow_the_world_shape():
+    """A globe names a square by latitude; a disc and a flat sheet do not."""
+    cell = _cell()
+    result = _run(f"""
+      const cell = {json.dumps(cell)};
+      async function said(world, sheet) {{
+        globalThis.AtlasFlatSheet = sheet || null;
+        state.activeWorldData = world;
+        const controller=cellInspector.create({{...baseContext,
+          fetch:async()=>({{ok:true,json:async()=>cell}})}});
+        await controller.inspect(4.5,-6.5);
+        const extra={{innerHTML:''}};
+        controller.renderClimateContext(extra, {{
+          available:true, from_bearing_deg:90, wind_speed_ms:4, ocean_fetch_share:0.2,
+          wettest_on_path_location:{{latitude_deg:4.5, longitude_deg:-6.5}},
+          shortfall_mm:12,
+          upwind_evaporation_sites:[{{surface:'ocean', latitude_deg:4.5, longitude_deg:-6.5, evaporation_mm:3}}],
+        }}, null);
+        return body.innerHTML + extra.innerHTML;
+      }}
+      process.stdout.write(JSON.stringify({{
+        globe: await said({{planet_radius_km:6000}}),
+        disc: await said({{region_world:{{disc:{{globe_radius_km:871.723, rim_km:1000}}}}}}),
+        flat: await said({{}}, {{width_km:6000, height_km:3000}}),
+      }}));
+    """)
+    globe = result["globe"]
+    assert "°N" in globe or "°S" in globe
+    for shape in ("disc", "flat"):
+        said = result[shape]
+        assert "°N" not in said and "°S" not in said
+        assert "°E" not in said and "°W" not in said
+        assert "latitude" not in said.lower()
+        assert "longitude" not in said.lower()
+    assert "hub" in result["disc"].lower()
+    assert "middle" in result["flat"].lower() or "sheet" in result["flat"].lower()
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_climate_why_on_a_disc_or_flat_sheet_does_not_say_latitude():
+    result = _run("""
+      const payload = {
+        temperature:{label:'Annual mean temperature',unit:'C',value:4,latitude_average:12,
+          unexplained:-1,fit:{r_squared:0.8},attribution:[
+            {id:'ocean current',cause:'ocean current',effect:-0.5,note:''}]},
+        precipitation:{label:'Annual rainfall',unit:'mm',value:300,latitude_average:900,
+          unexplained:-100,fit:{r_squared:0.6},attribution:[]}};
+      function said(world, sheet, extra) {
+        globalThis.AtlasFlatSheet = sheet || null;
+        state.activeWorldData = world;
+        const controller=cellInspector.create({...baseContext});
+        controller.init();
+        const target={innerHTML:''};
+        controller.renderClimateWhy(target, {...payload, ...extra});
+        return target.innerHTML;
+      }
+      process.stdout.write(JSON.stringify({
+        globe: said({planet_radius_km:6000}),
+        disc: said({region_world:{disc:{globe_radius_km:871.723}}}, null, {disc:true}),
+        flat: said({}, {width_km:6000,height_km:3000}),
+      }));
+    """)
+    assert "latitude" in result["globe"].lower()
+    for shape in ("disc", "flat"):
+        assert "latitude" not in result[shape].lower()
+
+
 def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('world-inspection', 'cellInspectorDomain', [
