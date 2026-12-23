@@ -431,6 +431,7 @@
     async function exportPoster(format) {
       const worldId = activeWorldId();
       if (!worldId) return;
+      await globalThis.AtlasHelpers?.warnUndrawableScripts?.(worldId);
       const throne = activeThrone();
       const q = new URLSearchParams({ format, throne: throne?.id || '' });
       if (statusEl) statusEl.textContent = t('Preparing dynasty poster…');

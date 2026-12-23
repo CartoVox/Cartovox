@@ -1962,7 +1962,7 @@ def _name_section(world: _World, bucket: str, fid: str, name: str) -> Tuple[Opti
     if pronunciation["roots"]:
         facts.append(_fact(Text("Roots"), " + ".join(f"{r['form']} “{r['meaning']}”" for r in pronunciation["roots"]), DERIVED))
     if pronunciation["language"]:
-        facts.append(_fact(Text("Tongue"), str(pronunciation["language"]).title(), DERIVED))
+        facts.append(_fact(Text("Tongue"), _tongue_name(world.names, pronunciation["language"]), DERIVED))
     if pronunciation["borrowed"]:
         facts.append(_fact(Text("In other tongues"),
                            " · ".join(f"{row['label']}: {row['name']}" for row in pronunciation["borrowed"]),
@@ -5074,7 +5074,7 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if tongue.get("hearth_names"):
         facts.append(_fact(Text("Spoken from"), ", ".join(map(str, tongue["hearth_names"])), DERIVED))
     if tongue.get("loans"):
-        facts.append(_fact(Text("Borrows from"), ", ".join(str(x).title() for x in tongue["loans"]), DERIVED))
+        facts.append(_fact(Text("Borrows from"), ", ".join(_tongue_name(world.names, x) for x in tongue["loans"]), DERIVED))
     if tongue.get("parent"):
         facts.append(_fact(Text("Descends from"), str(tongue["parent"]), AUTHORED))
     intent = (world.names.get("language_intent") or {}).get(fid)
@@ -6128,7 +6128,7 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     if site.get("name_meaning"):
         facts.append(_fact(Text("The name means"), site["name_meaning"], DERIVED))
     if site.get("name_language"):
-        facts.append(_fact(Text("Tongue"), str(site["name_language"]).title(), DERIVED))
+        facts.append(_fact(Text("Tongue"), _tongue_name(world.names, site["name_language"]), DERIVED))
     town = site.get("nearest_settlement") or {}
     if town.get("name"):
         facts.append(_fact(Text("Nearest settlement"), f"{town['name']}, {_km(town.get('distance_km'))}", DERIVED))
@@ -6625,7 +6625,7 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
         _fact(Text("Named rivers"), str(len(published["rivers"] & set(world.names.get("rivers") or {}))), DERIVED),
         _fact(Text("Named ranges"), str(len(published["ranges"] & set(world.names.get("ranges") or {}))), DERIVED),
         _fact(Text("Natural regions"), str(len(world.regions)), DERIVED),
-        _fact(Text("Tongues"), ", ".join(str(k).title() for k in (world.names.get("tongues") or {})), DERIVED),
+        _fact(Text("Tongues"), ", ".join(_tongue_name(world.names, k) for k in (world.names.get("tongues") or {})), DERIVED),
     ]
     dossier["sections"].append(_section("counts", Text("What is in it"), counts))
     biomes = [Text("{biome} {area}", biome=_word(row.get("biome")), area=_km2(row.get("area_km2")))

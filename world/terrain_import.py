@@ -725,6 +725,7 @@ def import_heightfield(cfg, grid, reference_elevation=None,
     coverage = None
     authored_land = None
     snapshot = False
+    enclosed_seas = False
 
     if extension in (".npy", ".npz"):
         loaded = np.load(source, allow_pickle=False)
@@ -740,6 +741,9 @@ def import_heightfield(cfg, grid, reference_elevation=None,
                     loaded.close()
                     raise ValueError("Invalid authored land mask")
                 authored_land = np.asarray(mask, dtype=bool)
+            # A sheet world's own heightmap, back on a sheet: its enclosed
+            # seas are seas there (world/import_workshop.py).
+            enclosed_seas = "enclosed_seas" in loaded.files and bool(getattr(grid, "plane", False))
             if "coverage" in loaded.files:
                 coverage = _resize_float(
                     loaded["coverage"], grid.w, grid.h) >= 0.5
@@ -816,6 +820,8 @@ def import_heightfield(cfg, grid, reference_elevation=None,
             if snapshot:
                 mapping["coastline"].update(source="saved categorical coastline", height_reconciled_cells=0,
                     conflicting_land_height_m="retained", conflicting_water_height_m="retained")
+            if enclosed_seas:
+                mapping["coastline"]["enclosed_seas"] = "kept as sea"
             if source_level and not snapshot:
                 mapping["coastline"]["moved_with_source_sea_level_cells"] = moved_cells
         if not snapshot and not as_supplied and reference_elevation is not None:
@@ -1270,7 +1276,7 @@ def import_heightfield(cfg, grid, reference_elevation=None,
             mapping["measured_straits"] = {
                 "reopened_cells": int(reopened.sum()),
                 "source": "Natural Earth 1:10m coast (world/earth_coast.py)"}
-    if not snapshot:
+    if not snapshot and not enclosed_seas:
         from .sea_basins import lakes_are_land
         land = lakes_are_land(grid, land)
     land_share = float(grid.cell_area_km2[land].sum() / grid.total_area_km2)

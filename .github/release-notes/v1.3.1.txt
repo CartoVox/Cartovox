@@ -97,10 +97,30 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - GIS files hold every small island, lake shapes, your labels, and the names of seas, ranges and regions; scientific rasters open in the right place, at your planet's size.
 - Tabletop packs have a sharp map, your own pins, every place, the right scale and doors that open. Foundry modules work for worlds with up to 20,000 places.
 - A beta reader's Word file adds only their changes and comments, and leaves your scenes, notes and formatting alone. Books keep bold italics, lists, links, line breaks and emoji, both ways.
+- The web map and the world website are made in the background, with progress, the time left and a Stop button; the first web map takes about half as long.
+- The world website has pages for rivers, seas, mountain ranges, lakes, deserts and continents, linked with the places they pass and found by search. The players' website shows only what the party has seen.
 - The published website shows Compendium pages as clean text with real tables, and its search knows every word.
 - A CartoVox heightmap of a region, flat world or ringworld comes back as that shape, at its own size, and project backups keep the map you drew for a region world.
+- Lexicon: define your own tongue in a finished world, and names keep the tongue you give them.
+- On a two-sided disc, a journey over the Edge shows its sea leg on both sides, and the ship sails round the land, so days and distances are more accurate.
+- Word's quote styles come in as block quotes and stay quotes when the chapter goes back to Word.
+- Before a PDF, poster, cover, chart or large map is made, CartoVox says if Chinese, Japanese or Korean names cannot be drawn on this computer.
+- Continent maps in game-engine packs name their rivers as the map does.
+- The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- A disc world's heightmap, engine pack and print tiles stop at its rim, and its heightmap imports again as a disc of the same size.
+- A flat world's or ringworld's heightmap keeps its enclosed seas when you import it again, and level ground no longer turns into shallow lakes.
+- Projections, paper globe gores and the polyhedral sheet say why a disc or flat world cannot be unrolled, and name the exports that hold it.
+- The map key on a city PDF stands in the margin or on open ground, never on buildings.
+- The finish screen of a rebuilt world says when a renamed capital waits in the name review, with a button to it.
+- The Map grid card no longer covers the System view of a ring system.
+- Compare's map list, the time strip, the detail preview and the vector map's Preview button explain themselves on hover.
+- Choosing a place in search goes to it on the map again and marks it.
+- A world rebuilt at finer detail keeps its chapters, city plans, map documents and drawn regions, and says which names and notes still need a place.
+- Editing a city from an earlier version changes only the part you edit, and city ground read again from the map can be put back.
+- A road through a town wall gets a gate, and squares and halls stay out of the river.
+- A second rename waits for the first to finish instead of being refused.
 - Lakes behind a mountain range you raise in Sculpt keep the level their new, drier climate gives them, instead of sometimes draining away.
 - On worlds with an eccentric orbit, lakes near a Sculpt stroke use each season's own sunlight.
 - Secrets on a shown campaign card stay with the game master, and the players' website no longer names undiscovered places.

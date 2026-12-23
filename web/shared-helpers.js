@@ -674,8 +674,41 @@
       || body?.error || fallback);
   }
 
+  /* Before a PDF, poster, cover, chart or large map is drawn: if Chinese,
+     Japanese or Korean has no face on this computer, say so. The plan or
+     the script-fonts route carries the shared check (world/glyph_fallback.py). */
+  function tellUndrawableScripts(plan, doc) {
+    const warning = globalThis.AtlasInterfaceLanguage?.say?.(plan?.i18n?.script_warning, plan?.script_warning)
+      || plan?.script_warning || (plan?.warning && plan?.scripts?.length ? (
+        globalThis.AtlasInterfaceLanguage?.say?.(plan?.i18n?.warning, plan.warning) || plan.warning) : '');
+    if (!warning) return '';
+    globalThis.AtlasInteractionState?.notify?.(doc || globalThis.document, {
+      kind: 'unavailable', title: warning,
+    });
+    return warning;
+  }
+  async function warnUndrawableScripts(worldId, extra, fetchFn, doc) {
+    if (!worldId) return '';
+    const params = new URLSearchParams();
+    Object.entries(extra || {}).forEach(([key, value]) => {
+      if (value) params.set(key, String(value));
+    });
+    const query = params.toString() ? `?${params}` : '';
+    const url = `/api/worlds/${encodeURIComponent(worldId)}/export/script-fonts${query}`;
+    try {
+      const response = typeof fetchFn === 'function' ? await fetchFn(url)
+        : await fetch(`/api/worlds/${encodeURIComponent(worldId)}/export/script-fonts${query}`);
+      const body = await response.json().catch(() => ({}));
+      return tellUndrawableScripts(body, doc);
+    } catch (_error) {
+      return '';
+    }
+  }
+
   return {
     binaryExport,
+    tellUndrawableScripts,
+    warnUndrawableScripts,
     regionFacts,
     notOnFlatWorld,
     PROVENANCE,

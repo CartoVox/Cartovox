@@ -154,7 +154,7 @@ def _journey(atlas_page, tmp_path):
     row.get_by_role("button", name="Update to this version", exact=True).click()
     page.locator("#text-input-modal:not(.hidden)").wait_for()
     page.locator("#text-input-modal .modal-foot").get_by_role(
-        "button", name="Update", exact=True).click()
+        "button", name="Keep a copy and rebuild", exact=True).click()
     page.wait_for_function("() => typeof state !== 'undefined' && !state.isGenerating",
                            timeout=600_000)
     step = page.locator("#generation-step-text").inner_text()

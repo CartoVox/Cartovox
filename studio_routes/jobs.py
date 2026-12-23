@@ -34,6 +34,7 @@ from studio_routes.animation_exports import post_animation
 from studio_routes.job_costs import precheck
 from studio_routes.large_maps import post_large_map_export
 from studio_routes.seasonal_plates import post_seasonal_plates_export
+from studio_routes.web_exports import post_web_export
 from studio_routes.parsers import JsonResponse
 from studio_routes.request import resolve_world_directory
 from studio_routes.world_actions import render_studio_plan
@@ -1909,7 +1910,7 @@ def post_generate(body: Body, context: Context,
             atlas = False
             if placement.disc:
                 from world import disc_worlds as dw, region_worlds as rw
-                disc = disc_settings(placement.shape)
+                disc = disc_settings(placement)
                 record = rw.host_record(dw.region_size(disc), "standard", None, None, None, None, disc=disc)
                 manifest_extras = {**(manifest_extras or {}), rw.MANIFEST_KEY: record}
         # An Azgaar map's own name is the world's until the author types one.
@@ -3762,6 +3763,7 @@ WORLD_JOB_ROUTES = (
                  post_large_map_export),
     _world_route("/api/worlds/{world_id}/seasonal-plates/export", "seasonal-plates/export",
                  post_seasonal_plates_export),
+    _world_route("/api/worlds/{world_id}/web-exports", "web-exports", post_web_export),
     JobRoute("/api/worlds/{world_id}/revisions/{path}/restore",
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/revisions/"
                         r"(?P<path>[^/]+)/restore$"),

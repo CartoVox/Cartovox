@@ -129,6 +129,50 @@ def test_workers_draw_the_same_bytes_as_the_server(world, installed):
     assert pool.stats["drawn"] == len(tiles) and pool.stats["here"] == 0
 
 
+def test_a_place_drawn_in_all_its_views_is_the_same_bytes_as_each_alone(world, installed):
+    """An export draws every view of a place on one worker
+    (map_tiles.render_place): the same files, whoever draws them, and
+    nothing is drawn twice."""
+    views = ("relief", "biomes")
+    alone = {view: map_tiles.render_tile(str(world), view, 2, 3, 1) for view in views}
+    alone = {view: (path, path.read_bytes(), path.with_suffix(".json").read_bytes()) for view, path in alone.items()}
+    layers = {view: map_tiles.revision(str(world), view) for view in views}
+
+    def again():
+        for path in (world / ".map-tiles").iterdir():
+            path.unlink()
+        asked = []
+        for _twice in range(2):
+            paths = map_tiles.render_place(str(world), layers, 2, 3, 1, before=lambda: asked.append(True))
+            assert [(path, path.read_bytes(), path.with_suffix(".json").read_bytes()) for path in paths] == \
+                [alone[view] for view in views]
+        assert asked == [True]
+    again()
+    pool = installed(map_tile_pool.TilePool(size_for=lambda _world, _held: 1))
+    pool.warm_ahead = False
+    assert pool.target(str(world)) and pool.wait_ready(120)
+    again()
+    assert pool.stats["drawn"] == 2 and pool.stats["here"] == 0
+    with pytest.raises(map_tiles.StaleTileRevision):
+        map_tiles.render_place(str(world), {"relief": "older"}, 2, 3, 1)
+
+
+def test_an_export_leaves_workers_to_the_map_while_the_author_looks(monkeypatch):
+    from world import offline_web_map
+    asked = [True]
+    monkeypatch.setattr(map_tile_pool, "active", lambda: type(
+        "Pool", (), {"asked_lately": staticmethod(lambda _seconds: asked[0])}))
+    turns = offline_web_map._Turns(4)
+    with turns, turns:
+        third = threading.Thread(target=turns.__enter__, daemon=True)
+        third.start()
+        third.join(.3)
+        assert third.is_alive() and turns.busy == 2
+        asked[0] = False
+        third.join(5)
+        assert not third.is_alive() and turns.busy == 3
+
+
 def test_workers_draw_at_the_servers_revision_after_its_code_changed(world, installed,
                                                                      monkeypatch):
     """Run from source, a tile's revision names the renderer code

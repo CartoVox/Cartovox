@@ -31,6 +31,7 @@ DEFAULT_GROUND = "surface"
 #: a world's sheet, or a region map's own plane (world/region_views.py).
 PROJECTION_NAMES = {"equirectangular": "Equirectangular", "laea": "Lambert azimuthal equal-area",
                     "flat_sheet": "A flat world's sheet, no projection",
+                    "disc_plane": "A disc on its own plane, its hub in the middle",
                     "ring_sheet": "Unrolled ring floor", "torus_sheet": "Unrolled torus surface"}
 
 
@@ -69,6 +70,15 @@ def heightmap_png(levels: np.ndarray, scale: Dict[str, Any]) -> Image.Image:
     return Image.fromarray(np.ascontiguousarray(levels, dtype=dtype))
 
 
+def _disc_words(scale: Dict[str, Any]) -> str:
+    if scale.get("projection") != "disc_plane":
+        return ""
+    sides = (" The front is the left half and the back the right half."
+             if scale.get("faces") == 2 else "")
+    return (f" The disc is {scale['diameter_km']:g} km across.{sides} "
+            "Past the rim there is no ground: it is the lowest grey.")
+
+
 def heightmap_pnginfo(scale: Dict[str, Any], world_name: str = "") -> PngImagePlugin.PngInfo:
     info = PngImagePlugin.PngInfo()
     title = f"{world_name} heightmap".strip()
@@ -80,7 +90,8 @@ def heightmap_pnginfo(scale: Dict[str, Any], world_name: str = "") -> PngImagePl
         f"{scale['metres_per_step']:.4g} m per grey step; sea level is grey "
         f"{scale['sea_level_grey']}. {PROJECTION_NAMES.get(scale.get('projection'), 'Equirectangular')}, "
         f"{scale['width']} x {scale['height']}"
-        + (f", {scale['width_km']:g} x {scale['height_km']:g} km." if scale.get("width_km") else ".")))
+        + (f", {scale['width_km']:g} x {scale['height_km']:g} km." if scale.get("width_km") else ".")
+        + _disc_words(scale)))
     info.add_text("Software", "CartoVox")
     info.add_text("cartovox:heightmap", json.dumps(scale, sort_keys=True))
     return info
@@ -95,20 +106,22 @@ def _world_name(world_dir: str) -> str:
         return ""
 
 
-def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS,
-                     ground: Any = DEFAULT_GROUND) -> Dict[str, Any]:
-    """Write ``exports/heightmap_<bits>bit.png`` (``..._bed.png`` for the
-    ground under the ice) and say what it holds."""
-    try:
-        bits = int(bits)
-    except (TypeError, ValueError):
-        raise ValueError("A heightmap is 16-bit or 8-bit.") from None
-    ground = str(ground or DEFAULT_GROUND)
-    if ground not in GROUNDS:
-        raise ValueError("A heightmap is of the ice surface or of the ground under the ice.")
-    data_path = os.path.join(world_dir, "world_data.npz")
-    if not os.path.isfile(data_path):
-        raise FileNotFoundError("This world has no saved terrain to export.")
+#: A heightmap has no side longer than this, in cells.
+MAX_CELLS = 8192
+
+
+def _disc_heightmap(world_dir: str, disc: Dict[str, Any], bits: int):
+    """A disc world's levels and scale: the disc's own ground, never the
+    globe it was simulated on (world/disc_worlds.py ``ground_heights``)."""
+    from .disc_worlds import ground_heights
+    elevation, facts = ground_heights(world_dir, disc, MAX_CELLS)
+    levels, scale = heightmap_levels(elevation, bits)
+    scale.update(facts)
+    return levels, scale
+
+
+def _saved_heightmap(world_dir: str, data_path: str, bits: int, ground: str):
+    """A globe's or a sheet's levels and scale, from its saved elevation."""
     with np.load(data_path, allow_pickle=False) as data:
         elevation = np.asarray(data["elevation"])
         thickness = (np.asarray(data["ice_thickness_m"], dtype=float)
@@ -135,6 +148,27 @@ def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS,
         # A plane has kilometres, not longitude and latitude.
         scale["projection"] = ("torus_sheet" if sheet.torus else "ring_sheet" if sheet.wraps else "flat_sheet")
         scale["width_km"], scale["height_km"] = float(sheet.width_km), float(sheet.height_km)
+    return levels, scale
+
+
+def export_heightmap(world_dir: str, bits: Any = DEFAULT_BITS,
+                     ground: Any = DEFAULT_GROUND) -> Dict[str, Any]:
+    """Write ``exports/heightmap_<bits>bit.png`` (``..._bed.png`` for the
+    ground under the ice) and say what it holds."""
+    try:
+        bits = int(bits)
+    except (TypeError, ValueError):
+        raise ValueError("A heightmap is 16-bit or 8-bit.") from None
+    ground = str(ground or DEFAULT_GROUND)
+    if ground not in GROUNDS:
+        raise ValueError("A heightmap is of the ice surface or of the ground under the ice.")
+    data_path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(data_path):
+        raise FileNotFoundError("This world has no saved terrain to export.")
+    from .disc_worlds import disc_of
+    disc = disc_of(world_dir)
+    levels, scale = (_saved_heightmap(world_dir, data_path, bits, ground) if disc is None
+                     else _disc_heightmap(world_dir, disc, bits))
     image = heightmap_png(levels, scale)
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)

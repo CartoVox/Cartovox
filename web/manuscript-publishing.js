@@ -415,6 +415,12 @@
     downloadBtn?.addEventListener('click', async () => {
       const worldId = activeWorldId();
       if (!worldId) return;
+      await globalThis.AtlasHelpers?.warnUndrawableScripts?.(worldId, {
+        title: titleInput?.value || '',
+        subtitle: subtitleInput?.value || '',
+        author: authorInput?.value || '',
+        blurb: blurbInput?.value || '',
+      }, globalThis.fetch, doc);
       if (coverStatus) coverStatus.textContent = t('Rendering 300 DPI full-wrap cover PDF…');
       try {
         const qs = new globalThis.URLSearchParams({

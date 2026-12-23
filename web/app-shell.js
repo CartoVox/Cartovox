@@ -621,7 +621,7 @@
               break;
             case 'name-by-meaning':
               services.nameByMeaningDomain.show(control.dataset.entityId, {
-                preview: (id, name, meaning) => services.codexContentDomain.previewName(id, name, {meaning}),
+                preview: (id, name, meaning, language) => services.codexContentDomain.previewName(id, name, {meaning, language}),
               });
               break;
             case 'apply-name-batch':

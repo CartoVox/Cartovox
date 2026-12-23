@@ -14,6 +14,8 @@ import math
 import os
 import shutil
 import time
+import zipfile
+import zlib
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
@@ -3014,7 +3016,7 @@ def _saved_realms(out_dir: str, shape) -> Optional[np.ndarray]:
             if "realm" not in saved.files:
                 return None
             realm = np.asarray(saved["realm"])
-    except (OSError, ValueError):
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile, zlib.error):
         return None
     return realm if realm.shape == tuple(shape) else None
 

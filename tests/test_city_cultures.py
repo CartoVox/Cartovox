@@ -66,3 +66,21 @@ const town=await city.generateCity(grid);
 assert.ok(Math.abs(town.header.plan.area_km2-1.7)<.12);
 assert.ok(town.header.plan.walls.length);
 """)
+
+
+def test_a_river_through_the_middle_moves_the_square_and_hall_ashore():
+    """A Norse town whose site has a river in the middle was given its hall and
+    its square in the river, outside the walls."""
+    run("""
+const input=inputFor(6300,{settlement:{name:'Saltmere',population:6300,walls:true,culture:'norse',
+ coastlineGeometry:[[[-1500,-90],[1500,-90],[1500,50],[-1500,50]]]}});
+const {header}=await city.generateCity(input);
+const marks=[...header.intent.plazas,...header.intent.landmarks].filter(m=>m.id.startsWith('style-'));
+assert.equal(marks.length,2);
+for(const m of marks)assert.ok(m.point[1]< -90||m.point[1]>50,JSON.stringify(m));
+const [square]=header.plan.squares;
+assert.ok(square.ring.every(p=>p[1]< -90||p[1]>50));
+// A dry town's are where they always were.
+const dry=await city.generateCity(inputFor(6300,{settlement:{name:'Dry',population:6300,walls:true,culture:'norse'}}));
+assert.deepEqual(dry.header.intent.plazas[0].point,[0,0]);
+""")

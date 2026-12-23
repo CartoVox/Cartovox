@@ -307,6 +307,45 @@ def test_late_world_answers_put_the_cursor_on_the_first_row_not_the_settings_off
     assert palette.evaluate("document.querySelector('.cmdk-list').scrollTop") == 0
 
 
+def test_return_before_the_world_answers_opens_the_place_not_app_settings(palette):
+    """Typing a town's name and Return opened App settings, "No setting
+    matches", while a large world was still being searched."""
+    _late_world_answers(palette)
+    status = palette.locator('.cmdk-foot [role=status], .cmdk-foot-status, .cmdk-foot')
+    assert 'Searching this world…' in status.first.inner_text()
+    palette.evaluate("""() => {
+      window.__ran = [];
+      document.getElementById('app-settings-host').settingsSurface.open = () => {
+        window.__ran.push('settings'); return Promise.resolve(); };
+      globalThis.appActions = {openGazetteerEntry: id => { window.__ran.push(id); }};
+    }""")
+    palette.keyboard.press('Enter')
+    assert palette.evaluate('window.__ran') == []
+    palette.evaluate('window.__release()')
+    palette.wait_for_function("window.__ran.length === 1")
+    assert palette.evaluate('window.__ran') == ['p0']
+
+
+def test_a_place_found_is_shown_on_the_map_with_its_name(palette):
+    """Choosing a town in the search closed the search and did nothing: the
+    map was asked by a name that had not been there for many versions."""
+    palette.evaluate("""() => {
+      window.__shown = [];
+      window.fetch = url => String(url).includes('/omni-search')
+        ? Promise.resolve({ok: true, json: () => Promise.resolve({results: [{id: 'cities:t4', group: 'places',
+            title: 'Vessel', subtitle: 'Town', kind_label: 'Settlement', lat: -36.4, lon: 13.9, quality: 100,
+            open: {type: 'gazetteer', id: 'cities:t4'}}]})})
+        : Promise.resolve({ok: true, json: () => Promise.resolve({places: []})});
+      globalThis.appActions = {focusWorldMapCoordinate: (...args) => { window.__shown.push(args); }};
+    }""")
+    palette.fill('.cmdk-input', 'vess')
+    palette.locator('[data-cmd-id="find:cities:t4"]').click()
+    palette.wait_for_function("window.__shown.length === 1")
+    lat, lon, _layer, _inspect, marker = palette.evaluate('window.__shown[0]')
+    assert (lat, lon) == (-36.4, 13.9)
+    assert marker['label'] == 'Vessel'
+
+
 def test_late_world_answers_keep_a_cursor_the_reader_moved(palette):
     _late_world_answers(palette)
     palette.keyboard.press('ArrowUp')
@@ -588,3 +627,25 @@ def test_the_help_sheet_and_the_manual_name_no_old_release():
     headings += re.findall(r"^#+ .*$", manual, re.M)
     assert len(headings) > 5
     assert not [text for text in headings if re.search(r"CartoVox \d+\.\d+", text)]
+
+
+def test_a_map_view_opens_on_the_region_map_that_is_open(playwright_browser):
+    """Köppen chosen with a region's map open changed the World map behind it:
+    nothing the author could see happened."""
+    page = _ask_page(playwright_browser)
+    try:
+        asked = page.evaluate("""async () => {
+          const asked = [];
+          window.selectMapView = id => asked.push(['world', id]);
+          window.AtlasContinentMaps = {instance: {isOpen: () => true, close() {},
+            showMapView: (id, title) => { asked.push(['near', id, title]); return id === 'precipitation'; }}};
+          for (const id of ['view:precipitation', 'view:seasonal_precipitation']) {
+            AtlasCommand.instance.run(id);
+            await new Promise(done => setTimeout(done, 150));
+          }
+          return asked;
+        }""")
+        assert [row[:2] for row in asked] == [
+            ['near', 'precipitation'], ['near', 'seasonal_precipitation'], ['world', 'seasonal_precipitation']]
+    finally:
+        page.close()

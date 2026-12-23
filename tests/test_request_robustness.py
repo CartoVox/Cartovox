@@ -12,6 +12,7 @@ import math
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -293,3 +294,55 @@ def test_an_error_that_is_not_a_refused_write_keeps_its_own_words():
     assert write_refusal(PermissionError(errno.EPERM, "Operation not permitted")) is None
     missing = FileNotFoundError(errno.ENOENT, "No such file", "/x/y.json")
     assert error_body(missing) == {"error": str(missing)}
+
+
+def test_a_world_whose_map_file_is_cut_short_says_what_is_damaged_and_what_to_do(tmp_path, monkeypatch):
+    # The map said "(BadZipFile: File is not a zip file)".
+    import numpy as np
+
+    from world.ui_text import error_body
+    world = tmp_path / "peris-1"
+    world.mkdir()
+    fields = world / "world_data.npz"
+    np.savez_compressed(fields, land=np.zeros((40, 80)))
+    whole = fields.read_bytes()
+    monkeypatch.setattr(studio, "worlds_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(studio.traceback, "print_exc", lambda: None)
+
+    def answer(path, read):
+        sent = []
+        handler = studio.StudioHandler.__new__(studio.StudioHandler)
+        handler.path = path
+        handler._send_json = lambda body, status=200: sent.append((body["error"], status))
+        handler._guarded(read)
+        return sent[0]
+
+    def caught():
+        try:
+            np.load(fields)
+        except zipfile.BadZipFile as error:
+            raise ValueError(error_body(error)["error"]) from error
+
+    fields.write_bytes(whole[:len(whole) // 2])
+    said, status = answer("/api/worlds/peris-1/cell?lat=0", lambda: np.load(fields))
+    assert status == 500 and "world_data.npz" in said and "is damaged" in said and "rebuild the world" in said
+    # A route that answers the error itself says the same.
+    assert answer("/api/worlds/peris-1/cell", caught)[0] == said
+    # Another world's file, or an upload that is no zip, is not this world's damage.
+    assert "BadZipFile" in answer("/api/worlds/other-2/cell", lambda: np.load(fields))[0]
+    broken = world / "upload.npz"
+    broken.write_bytes(whole[:60])
+    fields.write_bytes(whole)
+    assert "is damaged" not in answer("/api/worlds/peris-1/cell", lambda: np.load(broken))[0]
+
+
+def test_a_rebuild_reads_past_a_map_file_cut_short(tmp_path):
+    # Rebuilding is how a damaged world is mended, and it stopped on the damage.
+    from world import name_continuity, override, rebuild_follow, version_update
+    (tmp_path / "world_data.npz").write_bytes(b"PK\x03\x04 cut")
+    (tmp_path / "regional_projects.json").write_text('{"projects": [{"id": "a"}]}')
+    folder = str(tmp_path)
+    assert version_update._land(folder) is None
+    assert override._saved_realms(folder, (4, 8)) is None
+    assert name_continuity._previous_region_map(folder) is None
+    assert rebuild_follow.previous_ground(folder) is None

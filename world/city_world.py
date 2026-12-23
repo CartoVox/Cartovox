@@ -19,6 +19,8 @@ city builder never disagree.
 """
 from __future__ import annotations
 
+import base64
+import json
 import math
 import os
 import re
@@ -30,6 +32,7 @@ from uuid import uuid4
 
 from . import city_document as documents
 from .manifest import load_manifest, read_json
+from .windows_safe import atomic_write_text
 
 #: How far the place may stand from where its city was sited and still be on its ground.
 MOVED_M = 25.0
@@ -267,7 +270,8 @@ def place_city(world_dir: str, place_id: str) -> Optional[Dict[str, Any]]:
         'culture': header.get('culture'), 'stats': stats(header, names),
         'kept_people': [p['name'] for row in header.get('author', {}).get('buildings', {}).values()
                         for p in row.get('occupants', {}).values() if p['keep'] and p.get('name')],
-        'named': named_features(header, names), 'ground': ground_state(world_dir, header, _place_record(world_dir, place_id)),
+        'named': named_features(header, names), 'ground': {**ground_state(world_dir, header, _place_record(world_dir, place_id)),
+                                                           'previous': _ground_kept(folder, header) is not None},
         'growth': growth_lore(header, names),
         'updated_at': (folder / 'city.json').stat().st_mtime,
     }
@@ -491,6 +495,36 @@ def index_stamp(world_dir: str) -> tuple:
 # Reading the ground again
 # ---------------------------------------------------------------------------
 
+#: The ground a city stood on before it was read again, for :func:`restore_ground`.
+PREVIOUS_GROUND = 'previous-ground.json'
+
+
+def _ground_kept(folder: Path, header: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The ground before the last reading, while the city has not been saved since."""
+    kept = read_json(str(folder / PREVIOUS_GROUND), None)
+    return kept if isinstance(kept, dict) and kept.get('revision') == header['revision'] else None
+
+
+def restore_ground(world_dir: str, place_id: str) -> Dict[str, Any]:
+    """Put back the ground the city stood on before :func:`refresh_ground`."""
+    folder = city_folder(world_dir, place_id)
+    if folder is None:
+        raise FileNotFoundError('This place has no city yet')
+    header = documents.read_header(folder)
+    kept = _ground_kept(folder, header)
+    if kept is None:
+        raise ValueError('The city was changed after its ground was read again')
+    updated = {**header, 'terrain': kept['terrain'], 'frame': kept['frame']}
+    updated.pop('world_ground', None)
+    if kept.get('world_ground'):
+        updated['world_ground'] = kept['world_ground']
+    saved = documents.save(place_id, {'document': updated, 'base_revision': header['revision'],
+                                      'terrain': {'height': kept['height'], 'water': kept['water']}},
+                           world_dir=world_dir)
+    (folder / PREVIOUS_GROUND).unlink(missing_ok=True)
+    return {'document': saved, 'ground': ground_state(world_dir, saved, _place_record(world_dir, place_id))}
+
+
 def refresh_ground(world_dir: str, world_id: str, place_id: str, *, region: Optional[str] = None) -> Dict[str, Any]:
     """Read the city's ground from the map as it is now, keeping its grid, districts and names.
 
@@ -512,14 +546,21 @@ def refresh_ground(world_dir: str, world_id: str, place_id: str, *, region: Opti
     updated = dict(header)
     updated['terrain'] = {**terrain, 'cell_m': fresh['cell_m'], 'origin': fresh['origin'],
                           'cols': fresh['cols'], 'rows': fresh['rows'], 'provenance': fresh['provenance']}
-    updated['frame'] = {**header['frame'], 'site': {**(header['frame'].get('site') or {}), **answer['site']}}
+    # Where the place was recorded comes with the new site or not at all: kept from
+    # the old one, the city read as moved for ever after.
+    site = {k: v for k, v in (header['frame'].get('site') or {}).items() if k != 'recorded_lonlat'}
+    updated['frame'] = {**header['frame'], 'site': {**site, **answer['site']}}
     manifest = load_manifest(world_dir) or {}
     updated['world_ground'] = {'revision': manifest.get('active_revision'), 'read_at': int(time.time())}
     water = {'format': 'cartovox-city-water', 'version': 1, 'bodies': fresh.get('water') or [],
              'cliffs': fresh.get('cliffs') or []}
+    before = {'terrain': terrain, 'frame': header['frame'], 'world_ground': header.get('world_ground'),
+              'height': base64.b64encode(documents.read_terrain(folder)).decode('ascii'),
+              'water': documents.read(folder)['water']}
     saved = documents.save(place_id, {'document': updated, 'base_revision': header['revision'],
                                       'terrain': {'height': fresh['height']['data'], 'water': water}},
                            world_dir=world_dir)
+    atomic_write_text(folder / PREVIOUS_GROUND, json.dumps({'revision': saved['revision'], **before}))
     return {'document': saved, 'ground': ground_state(world_dir, saved, _place_record(world_dir, place_id))}
 
 

@@ -1,4 +1,4 @@
-"""Sculpt reflows the stage and keeps the geographic camera on its subject."""
+"""Sculpt opens over the map, which keeps its size and its camera."""
 import pytest
 
 from test_sculpt_protection_flow import raise_sculptor
@@ -52,8 +52,8 @@ def assert_view_anchored(now, before):
         assert now['zoom'] == 1 and now['pan'] == {'x': 0, 'y': 0}, now
 
 
-@pytest.mark.viewports('desktop', 'laptop', reason='the wide layout reserves a side dock for Sculpt')
-def test_the_sculptor_docks_without_moving_the_view(atlas_page):
+@pytest.mark.viewports('desktop', 'laptop', reason='the wide layout opens Sculpt over the map')
+def test_the_sculptor_opens_without_moving_the_view(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     page.locator('#map-view-menu > summary').click()
@@ -73,9 +73,9 @@ def test_the_sculptor_docks_without_moving_the_view(atlas_page):
 
     raise_sculptor(page)
     atlas_page.wait_for_map_ready()
-    docked = page.evaluate(MIDDLE)
-    assert docked['stage'][2] < before['stage'][2]
-    assert_view_anchored(docked, before)
+    opened = page.evaluate(MIDDLE)
+    assert opened['stage'] == pytest.approx(before['stage'], abs=1), 'the map gives up no room'
+    assert_view_anchored(opened, before)
 
     page.locator('#btn-close-sculptor').click()
     page.wait_for_function("() => !document.getElementById('editor-toolbar').open")
