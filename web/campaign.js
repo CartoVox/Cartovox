@@ -1224,9 +1224,23 @@ function renderRegionCampaignMap(campaign, region) {
     left: (plate.box.left * 1000 - frame.x) / frame.width, top: (plate.box.top * 500 - frame.y) / frame.height,
     width: plate.box.width * 1000 / frame.width, height: plate.box.height * 500 / frame.height,
   });
-  if (el.image?.getAttribute('src') !== url) el.image.src = url;
+  if (el.image?.getAttribute('src') !== url) {
+    el.image.src = url;
+    // The first drawing of a sheet takes a while: say so, not a blank map.
+    const settle = error => {
+      if (el.image.getAttribute('src') !== url) return;
+      if (error) el.image.removeAttribute('src');
+      if (error && el.emptyTitle) el.emptyTitle.textContent = t('The region could not be read');
+      el.empty?.classList.toggle('hidden', !error);
+    };
+    el.image.addEventListener?.('load', () => settle(false), { once: true });
+    el.image.addEventListener?.('error', () => settle(true), { once: true });
+  }
+  const drawing = el.image?.complete === false;
+  if (drawing && el.emptyTitle) el.emptyTitle.textContent = t('Laying out the region…');
+  if (drawing && el.emptyDetail) el.emptyDetail.textContent = '';
   el.emptyAction?.classList.add('hidden');
-  el.empty?.classList.add('hidden');
+  el.empty?.classList.toggle('hidden', !drawing);
   const categories = new Map((state.loreMapData?.categories || []).map(row => [row.id, row]));
   // The planet's places are not the region's: only the author's story pins
   // that fall inside the region are drawn over the sheet.
