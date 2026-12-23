@@ -338,6 +338,8 @@
         for (const url of candidateFrameUrls.splice(0)) win.URL?.revokeObjectURL?.(url);
         if (firstFrameUrl) win.URL?.revokeObjectURL?.(firstFrameUrl);
         firstFrameUrl = '';
+        // The build before this one left its words ("Finished") by the picture.
+        renderLivePreviewCopy({ alt: '', label: '', tag: '', note: '' });
         const time = node('build-time-left');
         if (time) time.textContent = '';
         setStage({ current_step: '' });

@@ -43,7 +43,8 @@ ALGORITHM = "earth-region-ground-1"
 #: earth-region-rules-2: the finest step's own ponds stand only on surveyed
 #: lakes (:func:`pond_ground`).
 #: earth-region-rules-3: islands of a few score km² take the shore's climate
-#: too (:func:`_land_shares`).
+#: too (:func:`_land_shares`); a pack's sea floor eases into the world's own
+#: where the pack has no block (:func:`_sea_share`).
 RULES = "earth-region-rules-3"
 FILE_NAME = "earth-ground.npz"
 #: Land stands at least this far above the sea, and sea this far below.
@@ -165,6 +166,19 @@ def measured_heights(lat: np.ndarray, lon: np.ndarray, heights: Optional[str]
             covered = covered.reshape(ground.shape)
             ground = np.where(covered, fine.reshape(ground.shape), ground)
     return ground, covered
+
+
+def _sea_share(lat: np.ndarray, lon: np.ndarray, heights: Optional[str]) -> np.ndarray:
+    """How far (0-1) the sea floor at points is the height pack's. A pack has
+    no block of open sea: read alone, the North Sea off Norway stepped from
+    the world's 20 m to the pack's 150 m along the sixth meridian. It eases
+    across, as the World map's own floor does (world/map_tiles.py)."""
+    from .earth_heights import finest, identity
+    from .map_tiles import PACK_SEA_FADE_DEG
+    pack = finest() if heights and identity() == heights else None
+    if pack is None:
+        return np.zeros(np.shape(lat), dtype=np.float32)
+    return pack.reach(lon, lat, PACK_SEA_FADE_DEG)
 
 
 def measured_land(lat: np.ndarray, lon: np.ndarray, cell_km: float) -> np.ndarray:
@@ -377,7 +391,8 @@ def hold(z: np.ndarray, land: np.ndarray, window, earth: Mapping[str, Any], *,
     sunk = np.minimum(sea_level + np.minimum(ground, -np.minimum(SEA_FALL * shore, SEA_CAP_M)), high)
     held = np.where(moved, np.where(out, raised, sunk), z)
     if covered.any():
+        share = _sea_share(lat, lon, earth.get("heights"))
         kept = np.where(out, np.maximum(sea_level + ground + PACK_DETAIL_SHARE * detail, low),
-                        np.minimum(sea_level + ground, high))
+                        np.minimum(share * (sea_level + ground) + (1.0 - share) * held, high))
         held = np.where(covered, kept, held)
     return held, out, moved

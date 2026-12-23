@@ -58,3 +58,24 @@ def test_ponds_may_stand_on_surveyed_lakes_and_off_earths_own_ground(tmp_path):
              cells=np.packbits(np.zeros((ROWS, COLS), dtype=bool)))
     assert eg.pond_ground(window, none).all()
     assert eg.pond_ground(window, {"drawing": True}) is None
+
+
+def test_the_packs_sea_floor_eases_into_the_worlds_where_it_has_no_block(tmp_path, monkeypatch):
+    """A pack leaves out the blocks of open sea: the North Sea off Norway
+    stepped 130 m along the sixth meridian."""
+    from world import earth_heights as eh
+    block = eh.encode_block(np.full((30, 30), -150, dtype=np.int16))
+    eh.write_pack(tmp_path / "p.cvxh", {"samples_per_degree": 30}, {
+        (90 - 58, 180 + east): block for east in range(6, 9)})
+    pack = eh.Pack(tmp_path / "p.cvxh")
+    monkeypatch.setattr(eh, "finest", lambda: pack)
+    monkeypatch.setattr(eh, "identity", lambda: "p")
+    lon = np.linspace(5.0, 7.5, 251)[None, :].repeat(3, axis=0)
+    window = SimpleNamespace(lat=np.full(lon.shape, 57.5), lon=lon, cell_km=0.6, factor=1,
+                             reached=np.ones(lon.shape, dtype=bool))
+    z = np.full(lon.shape, -20.0)
+    held, land, moved = eg.hold(z, np.zeros(lon.shape, dtype=bool), window,
+                                {**_earth(tmp_path), "heights": "p"}, sea_level=0.0)
+    assert not land.any() and not moved.any()
+    assert held[1, 0] == -20.0 and held[1, -1] == pytest.approx(-150.0)
+    assert np.abs(np.diff(held[1])).max() < 6.0

@@ -2440,7 +2440,7 @@ def post_region_wind(world_id: str, world_dir: str, body: Body,
     updated = {**saved, **fields}
     spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, fields, updated,
-        revision_kind="climate", subject="climate", review=True, region_home=True)
+        revision_kind="climate", subject="climate", review=True)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — {label}",
