@@ -3860,6 +3860,7 @@
           : plan.freshness?.can_refresh
             ? t('Its plates are framed but not drawn yet. Refresh sheets and export draws them, then binds the PDF.')
             : t('Create the illustrated atlas first.');
+        if (summary && book?.to_draw) summary.textContent += ' ' + say(book.i18n?.message, book.message);
         const counts = plan.counts || {};
         const sheets = node('atlas-pdf-plan-sheets');
         if (sheets) sheets.textContent = hasPlates
