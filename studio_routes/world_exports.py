@@ -1455,7 +1455,8 @@ def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
 
 def get_script_fonts(_world_id: str, world_dir: str, query: Query,
                      _params: Mapping[str, str]) -> RouteResponse:
-    """Which Chinese, Japanese or Korean names this computer cannot draw."""
+    """Which Chinese, Japanese or Korean names this computer cannot draw.
+    Han alone is named as Chinese or Japanese characters."""
     from world.glyph_fallback import world_script_font_notice
     from world.ui_text import sidecars
     extra = []
