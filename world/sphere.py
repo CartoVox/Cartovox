@@ -716,7 +716,9 @@ def jump_flood_distance(grid: Grid, mask: np.ndarray, labels: np.ndarray | None 
         gap = np.where(take_east, east - cols, cols - west)
 
     lat = np.asarray(grid.lat, dtype=np.float64)
-    a = np.cos(lat[rows])[:, None] * np.cos(gap * (2.0 * np.pi / w))
+    # A crop's columns (world/local_crop.py ``crop_grid``) are the world's, not
+    # a whole circle of their own.
+    a = np.cos(lat[rows])[:, None] * np.cos(gap * getattr(grid, "lon_step", 2.0 * np.pi / w))
     b = np.sin(lat[rows])
 
     # Pass 2: per column, the upper envelope of a cos p + b sin p over rows,
