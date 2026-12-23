@@ -16643,6 +16643,7 @@
     "Location map view": "Vue de la carte des emplacements",
     "Location on this world": "Emplacement sur ce monde",
     "Location: {latitude}°, {longitude}°": "Position : {latitude}°, {longitude}°",
+    "Location: {place}": "Position : {place}",
     "Lock": "Verrouiller",
     "Lock a canonical name": "Verrouiller un nom canonique",
     "Lock a district": "Verrouiller un quartier",

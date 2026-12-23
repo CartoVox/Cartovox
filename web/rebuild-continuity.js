@@ -19,7 +19,10 @@
   function evidence(host,value,caption) {
     const detail=document.createElement('dl'); text(detail,'dt',caption);
     text(detail,'dd',uiText('{name} · {tier} · saved ID {id}',{name:value.name,tier:value.tier,id:value.id}));
-    if(value.position) text(detail,'dd',uiText('Location: {latitude}°, {longitude}°',{latitude:value.position[0],longitude:value.position[1]}));
+    if(value.position) {
+      const shaped=globalThis.AtlasMapGeometry?.shapedPointText?.({lat:Number(value.position[0]),lon:Number(value.position[1])});
+      text(detail,'dd',shaped?uiText('Location: {place}',{place:shaped}):uiText('Location: {latitude}°, {longitude}°',{latitude:value.position[0],longitude:value.position[1]}));
+    }
     if(value.kind) text(detail,'dd',uiText('Character: {kind}',{kind:value.kind}));
     if(typeof value.port==='boolean') text(detail,'dd',value.port?uiText('Port'):uiText('Not a port'));
     if(value.endpoints) text(detail,'dd',uiText('Saved endpoints: {endpoints}',{endpoints:value.endpoints.join(' ↔ ')}));
