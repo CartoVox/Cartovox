@@ -1345,9 +1345,12 @@
     // written since, was never shown until another world had been opened.
     async function loadTimeline() {
       const id = worldId();
-      if (!id) return;
+      if (!id) return false;
       time.loadedFor = id;
-      time.lanes = [];
+      // A slow answer of an earlier opening, or of the world before, is dropped.
+      const run = time.reading = {};
+      const lanes = [];
+      let hasHistory = false;
       const calendar = win.AtlasWorldCalendar;
       try {
         await calendar?.load?.(id);
@@ -1355,7 +1358,7 @@
         const data = await response.json();
         const eras = Array.isArray(data.eras) ? data.eras : [];
         if (eras.length) {
-          time.lanes.push({
+          lanes.push({
             id: 'chronicle', label: 'Chronicle', kind: 'events',
             steps: eras.map(era => ({
               id: era.id, ...eraWords(era, calendar),
@@ -1370,7 +1373,6 @@
          Time showed whichever plates had been simulated last, over its own
          map, and every world showed the same one. A world without a history
          has no lane and says so. */
-      time.hasHistory = false;
       try {
         const recordResponse = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/build-record`);
         const record = await recordResponse.json();
@@ -1383,8 +1385,8 @@
               ?? record.geologic_foundation_age_myr);
             const snapshots = (history.snapshots || []).filter(row => row.frame_url);
             if (snapshots.length) {
-              time.hasHistory = true;
-              time.lanes.push({
+              hasHistory = true;
+              lanes.push({
                 id: 'deep-time', label: 'Deep Time · this world’s plates', kind: 'frames',
                 steps: snapshots.map(row => deepTimeStep(row, present)),
               });
@@ -1392,6 +1394,10 @@
           }
         }
       } catch (_error) { /* no saved deep-time history */ }
+      if (time.reading !== run) return false;
+      time.lanes = lanes;
+      time.hasHistory = hasHistory;
+      return true;
     }
 
     /* An era as the strip names it, its years in the world's calendar. Under
@@ -1667,8 +1673,7 @@
       time.nodes.title.textContent = t('Reading the world’s history…');
       time.nodes.caption.textContent = '';
       const requestedWorld = worldId();
-      await loadTimeline();
-      if (!time.on || worldId() !== requestedWorld) return;
+      if (!await loadTimeline() || !time.on || worldId() !== requestedWorld) return;
       time.lane = 0;
       renderTimeline();
     }

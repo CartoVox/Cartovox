@@ -223,3 +223,36 @@ def test_the_website_dialog_never_offers_another_worlds_file(atlas_page, second_
     page.evaluate("document.getElementById('btn-dl-world-website').click()")
     expect(dialog).to_be_visible()
     expect(link).to_be_hidden()
+
+
+def test_the_time_strip_tells_only_the_open_worlds_history(atlas_page, second_world):
+    """Read again at each opening, a slow answer was added to the next one's:
+    the Chronicle twice, or another world's in this one."""
+    page = atlas_page.page
+    _open(atlas_page, FIRST_ID)
+    held = []
+    page.route(f"**/api/worlds/{FIRST_ID}/historical-map", lambda route: held.append(route))
+    button = page.locator("#btn-map-timeline")
+    button.evaluate("node => node.click()")
+    page.wait_for_function("() => document.querySelector('.map-timeline-title')?.textContent")
+    _open(atlas_page, SECOND_ID)
+    lanes = page.locator(".map-timeline-lane option")
+    second = {"title": "A history of the second world", "eras": [
+        {"id": "only", "title": "The second world's era", "year_label": "Years 0-9", "events": []}]}
+    page.route(f"**/api/worlds/{SECOND_ID}/historical-map", lambda route: route.fulfill(json=second))
+    if page.locator(".map-timeline").is_visible():
+        page.locator(".map-timeline-close").evaluate("node => node.click()")
+    button.evaluate("node => node.click()")
+    assert len(held) == 1
+    with page.expect_response(f"**/api/worlds/{FIRST_ID}/historical-map"):
+        held[0].fulfill(json={"eras": [{"id": "old", "title": "The first world's era",
+                                        "year_label": "Years 0-9", "events": []}]})
+    expect(page.locator(".map-timeline-title")).to_have_text("The second world's era")
+    page.wait_for_timeout(300)
+    # Opened again, the strip still has the one history it read.
+    page.locator(".map-timeline-close").evaluate("node => node.click()")
+    page.evaluate("""() => { const b = document.getElementById('btn-map-timeline');
+      b.click(); document.querySelector('.map-timeline-close').click(); b.click(); }""")
+    expect(page.locator(".map-timeline-title")).to_have_text("The second world's era")
+    page.wait_for_timeout(300)
+    expect(lanes).to_have_count(1)
