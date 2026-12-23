@@ -17,7 +17,7 @@ import tempfile
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
-from . import map_tiles, offline_web_map as owm
+from . import map_tiles, offline_web_map as owm, website_pictures
 from .inline_text import html_line, join_breaks
 from .manifest import load_world_brief, read_json
 from .ui_text import Text, say
@@ -99,8 +99,10 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]], *, 
             "tags": [],
             "facts": [],
             "structured": None,
+            "pictures": website_pictures.of_vault_page(row["folder"], desc) if row.get("folder") else None,
             "search": " ".join(filter(None, [
-                name, row.get("kind_label"), row.get("subtitle"), row.get("search"), _words(desc),
+                name, row.get("kind_label"), row.get("subtitle"), row.get("search"),
+                _words(website_pictures.without(desc)),
             ])).lower(),
         }
         pages.append(page)
@@ -128,7 +130,8 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]], *, 
         # a page can be shared and still name a place they have not found.
         entries = [row for row in entries if row.get("players")]
         hidden = hidden_names(world_dir, campaign) if entries else set()
-        entries = [{**row, "text": player_text(row.get("text"), hidden),
+        entries = [{**row, "shown": website_pictures.of_entry(row, hidden),
+                    "text": player_text(row.get("text"), hidden),
                     "structured": player_value(row.get("structured"), hidden),
                     "fields": player_value(row.get("fields") or {}, hidden),
                     "scope": player_value(row.get("scope") or {}, hidden)} for row in entries]
@@ -155,11 +158,12 @@ def _pages_and_places(world_dir: str, campaign: Optional[Mapping[str, Any]], *, 
             "tags": list(row.get("tags") or []),
             "facts": facts,
             "structured": structured,
+            "pictures": row["shown"] if "shown" in row else website_pictures.of_entry(row),
             "search": " ".join(filter(None, [
                 name, row.get("category_label"), scope_label,
                 structured_terms(row.get("structured")),
                 " ".join(row.get("tags") or ()),
-                _words(body),
+                _words(website_pictures.without(body)),
             ])).lower(),
         })
     return pages, places, radius
@@ -324,7 +328,9 @@ def estimate(world_dir: str, *, players: bool = False, campaign_id: Optional[str
     pages, _places, _radius = _pages_and_places(world_dir, campaign)
     timeline = _timeline_events(world_dir, campaign)
     graphs = _graphs(world_dir, pages, campaign)
-    extra_mib = round((len(pages) * 4 + len(timeline) * 0.2 + 64) / 1024, 2)
+    # A picture at a reader's size is about 160 KB.
+    drawn = sum(len((page.get("pictures") or {}).get("files") or ()) for page in pages)
+    extra_mib = round((drawn * 160 + len(pages) * 4 + len(timeline) * 0.2 + 64) / 1024, 2)
     return {
         **tile_est,
         "pages": len(pages),
@@ -336,24 +342,27 @@ def estimate(world_dir: str, *, players: bool = False, campaign_id: Optional[str
     }
 
 
-def _render_inline(text: str, name_to_slug: Mapping[str, str], prefix: str = "") -> str:
-    raw = _PICTURE_RE.sub("", str(text or "")).replace("\ue100", "").replace("\ue101", "")
+def _render_inline(text: str, name_to_slug: Mapping[str, str], prefix: str = "", pictures: Any = None) -> str:
+    raw = str(text or "").replace("\ue100", "").replace("\ue101", "")
     links: List[str] = []
+
+    def keep(made: str) -> str:
+        links.append(made)
+        return f"\ue100{len(links) - 1}\ue101"
+
+    raw = pictures.inline(raw, keep) if pictures is not None else website_pictures.without(raw)
 
     def link(match: re.Match) -> str:
         target = match.group(1).strip()
         label = html.escape((match.group(2) or target).strip())
         slug = name_to_slug.get(target.casefold())
-        links.append(f'<a class="wikilink" href="{prefix}{html.escape(slug)}.html">{label}</a>' if slug
-                     else f'<span class="wikilink is-plain">{label}</span>')
-        return f"\ue100{len(links) - 1}\ue101"
+        return keep(f'<a class="wikilink" href="{prefix}{html.escape(slug)}.html">{label}</a>' if slug
+                    else f'<span class="wikilink is-plain">{label}</span>')
 
     made = html_line(_WIKI_LINK_RE.sub(link, raw))
     return re.sub("\ue100(\\d+)\ue101", lambda match: links[int(match[1])], made)
 
 
-#: A picture in a page's text: the site has none of the vault's files.
-_PICTURE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]")
 _TABLE_RULE_RE = re.compile(r"^\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?$")
 
 
@@ -361,7 +370,7 @@ def _table_cells(line: str) -> List[str]:
     return [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", line.strip().removeprefix("|").removesuffix("|"))]
 
 
-def _markdown_to_html(body: str, name_to_slug: Mapping[str, str], prefix: str = "") -> str:
+def _markdown_to_html(body: str, name_to_slug: Mapping[str, str], prefix: str = "", pictures: Any = None) -> str:
     """A Compendium page's text for readers: its properties, the prompts for
     pages nobody has written yet, and headings with nothing under them are
     the author's tools and stay in the vault."""
@@ -373,7 +382,7 @@ def _markdown_to_html(body: str, name_to_slug: Mapping[str, str], prefix: str = 
     index = 0
 
     def inline(value: str) -> str:
-        return _render_inline(value.strip(), name_to_slug, prefix)
+        return _render_inline(value.strip(), name_to_slug, prefix, pictures)
 
     def run(pattern: str) -> List[str]:
         """The neighbouring lines from here that match, without their mark."""
@@ -412,9 +421,10 @@ def _markdown_to_html(body: str, name_to_slug: Mapping[str, str], prefix: str = 
                 index += 1
             blocks.append((0, f'<div class="table-scroll"><table><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'))
         else:
-            made = inline(line)
-            if made.strip():
-                blocks.append((0, f"<p>{made}</p>"))
+            alone = pictures.alone(line) if pictures is not None else None
+            made = inline(line) if alone is None else ""
+            if alone or made.strip():
+                blocks.append((0, alone or f"<p>{made}</p>"))
             index += 1
     out: List[Tuple[int, str]] = []
     for level, made in reversed(blocks):
@@ -599,6 +609,10 @@ h1, h2, h3 { font-family: var(--font-serif); margin-top: 0; }
 .wiki-item small { color: var(--ink-muted); }
 .wiki-article { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; align-items: start; }
 @media (max-width: 780px) { .wiki-article { grid-template-columns: 1fr; } }
+figure { margin: 0 0 1.2em; } figcaption { margin-top: 4px; color: var(--ink-muted); font-size: 0.88rem; }
+.wiki-article img { max-width: 100%; height: auto; border-radius: 6px; vertical-align: middle; }
+figure img { display: block; max-height: 80vh; width: auto; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-top: 1.4em; } .gallery figure { margin: 0; }
 blockquote { margin: 0 0 1em; padding: 2px 14px; border-left: 3px solid var(--line); color: var(--ink-muted); }
 .table-scroll { overflow-x: auto; margin-bottom: 1em; } .table-scroll table { border-collapse: collapse; }
 .table-scroll th, .table-scroll td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
@@ -1101,7 +1115,11 @@ def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] =
                 extra_scripts='<script src="map-viewer.js"></script>'))
             tick("map")
 
+            # Each picture is in the site once, under a name of its own bytes.
+            pictures = website_pictures.Pictures(
+                world_dir, lambda name, body: archive.writestr(name, body, ZIP_STORED))
             for p in pages:
+                shown = pictures.page(p.get("pictures"), "../")
                 facts_html = "".join(
                     f'<dt>{html.escape(f["label"])}</dt><dd>{html.escape(f["value"])}</dd>'
                     for f in p["facts"]
@@ -1111,7 +1129,7 @@ def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] =
                 if p.get("tags"):
                     facts_html += f'<dt>Tags</dt><dd>{" ".join("#" + html.escape(tag) for tag in p["tags"])}</dd>'
                 st_block = _structured_html(p["structured"], name_to_slug, prefix="") if p.get("structured") else ""
-                prose = _nature_html(p) + _markdown_to_html(p["body"], name_to_slug, prefix="")
+                prose = _nature_html(p) + _markdown_to_html(p["body"], name_to_slug, "", shown) + shown.gallery()
                 article_body = (
                     f'<p><a href="../compendium.html">← Compendium</a></p>'
                     f'<h1>{html.escape(p["name"])}</h1>'

@@ -110,7 +110,7 @@ def _places(world_dir, campaign, *, ids=False):
     those of its region alone, each with where it stands on the region's
     sheet (``at``, fractions from its north-west corner). ``ids`` adds what
     each is (``id``: its Compendium entry's, a town's ``cities:`` one for
-    players), which no page carries."""
+    players) and the vault ``folder`` its page is in, which no page carries."""
     home = home_map(world_dir)
     if campaign is None:
         from .gazetteer import build_gazetteer_index
@@ -127,6 +127,8 @@ def _places(world_dir, campaign, *, ids=False):
                 if note.is_relative_to(root) and note.suffix.lower() == ".md" and note.is_file():
                     with note.open(encoding="utf-8", errors="replace") as stream:
                         place["description"] = stream.read(2400)
+                    if ids:
+                        place["folder"] = note.parent.relative_to(Path(world_dir).resolve()).as_posix()
             if home is not None and row.get("lat") is not None:
                 place["at"] = _at(home, row)
             if ids:

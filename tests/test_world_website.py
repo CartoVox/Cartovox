@@ -218,3 +218,124 @@ tags:
 <li>third</li>
 <li>fourth</li>
 </ol>"""
+
+
+# ---------------------------------------------------------------------------
+# The pictures of its articles
+# ---------------------------------------------------------------------------
+
+def _picture_world(tmp_path, monkeypatch):
+    """A shared tavern whose page holds a picture in the open and one of every
+    kind the players may not see, each of its own colour."""
+    from world import lore_attachments, player_vault
+    world_dir = _setup_world(tmp_path, monkeypatch)
+    colours = {}
+
+    def attach(slug, name, size=(40, 30), mode="RGB"):
+        folder = world_dir / lore_attachments.FOLDER / slug
+        folder.mkdir(parents=True, exist_ok=True)
+        colour = tuple((37 * (len(colours) + 2) * step) % 200 + 20 for step in (1, 3, 7))
+        colours[name] = colour
+        Image.new(mode, size, colour if mode == "RGB" else (*colour, 90)).save(folder / name)
+
+    overrides = lore_override.get_lore_overrides(str(world_dir))
+    overrides["notes"]["tavern"] = (
+        "# The Tavern\n\nA low room.\n\n![The bar at dusk](bar.png)\n\n![[sign.png|The sign]] hangs outside.\n\n"
+        "The cellar leads to the Sunken Door. ![[cellar.png]]\n\n## The Sunken Door\n\n![[behind.png]]\n\n"
+        "## Beds\n\n![[beds.png]]\n\n![[sunken-door.png]]\n\n![Elsewhere](https://example.org/far.png)\n\n"
+        "![Out](../../../world.json)\n\n> [!secret]\n> ![[secret-map.png]]\n> The map is false. ![](bar2.png)\n\n"
+        "![[bar2.png]]\n")
+    overrides["note_meta"]["tavern"] = {"category": "place", "players": True}
+    for name in ("bar.png", "sign.png", "cellar.png", "behind.png", "beds.png", "sunken-door.png", "secret-map.png",
+                 "bar2.png", "loose.png"):
+        attach("tavern", name, size=(3000, 900) if name == "bar.png" else (40, 30),
+               mode="RGBA" if name == "sign.png" else "RGB")
+    # A page with nothing secret on it: what is attached to it is its gallery.
+    overrides["notes"]["bridge"] = "# The Bridge\n\nThree arches.\n"
+    overrides["note_meta"]["bridge"] = {"category": "place", "players": True}
+    attach("bridge", "arches.png")
+    attach("bridge", "to the Sunken Door.png")
+    # A page the players do not have, and one about a place they have not found.
+    overrides["notes"]["plot"] = "# The plot\n\n![[plot.png]]\n"
+    overrides["note_meta"]["plot"] = {"category": "note"}
+    attach("plot", "plot.png")
+    overrides["notes"]["rumour"] = "# A rumour\n\n![[view.png]]\n"
+    overrides["note_meta"]["rumour"] = {"category": "note", "players": True,
+                                        "scope": {"entries": [{"id": "powers:P1", "name": "Sunken Door"}]}}
+    attach("rumour", "view.png")
+    lore_override.save_lore_overrides(str(world_dir), overrides)
+    monkeypatch.setattr(player_vault, "build_lore_overlay", lambda _w, **_kw: {"features": [
+        {"id": "s1", "name": "Sunken Door", "category": "story_pins", "lon": 5, "lat": 5}]})
+    monkeypatch.setattr(offline_web_map, "_places", lambda _w, _c, **_k: ([], 6371.0))
+    return world_dir, colours
+
+
+def _pictures(filename, colours):
+    """The attached pictures a site holds, told by their colour, and its pages."""
+    import io
+    with ZipFile(filename) as zf:
+        found = {}
+        for name in zf.namelist():
+            if name.startswith("pictures/"):
+                with Image.open(io.BytesIO(zf.read(name))) as image:
+                    pixel = image.convert("RGB").getpixel((5, 5))
+                    size = image.size
+                near = min(colours, key=lambda key: sum(abs(a - b) for a, b in zip(colours[key], pixel)))
+                found[near] = (name, size)
+        pages = {name: zf.read(name).decode("utf-8") for name in zf.namelist() if name.endswith((".html", ".js"))}
+    Path(filename).unlink()
+    return found, pages
+
+
+def test_the_players_site_never_holds_a_picture_they_may_not_see(tmp_path, monkeypatch):
+    world_dir, colours = _picture_world(tmp_path, monkeypatch)
+    campaign = {"id": "c", "player_title": "Known Reach", "visible_map_views": ["relief"], "visible_lore_categories": ["story_pins"],
+                "revealed_feature_ids": [], "fog": {"enabled": False}}
+    monkeypatch.setattr(offline_web_map, "_campaign", lambda _w, _c: campaign)
+    found, pages = _pictures(world_website.build(str(world_dir), players=True, max_level=0), colours)
+    # In a secret (even where the page shows it again), in or under words that
+    # name a place not found, named after it, on a page not shared or about
+    # that place, and one attached to a page that has secrets and shown
+    # nowhere on it.
+    assert set(found) == {"bar.png", "sign.png", "beds.png", "arches.png"}
+    text = "\n".join(pages.values())
+    assert not [name for name in colours if name in text], "a file's own name is told nowhere"
+    assert "world.json" not in text and "example.org" not in text
+
+
+def test_an_article_shows_its_pictures_at_a_readers_size(tmp_path, monkeypatch):
+    world_dir, colours = _picture_world(tmp_path, monkeypatch)
+    found, pages = _pictures(world_website.build(str(world_dir), max_level=0), colours)
+    assert set(found) == set(colours), "the author's own site has every picture"
+    name, size = found["bar.png"]
+    assert size == (1280, 384) and name.endswith(".jpg")
+    assert found["sign.png"][0].endswith(".png"), "one with clear parts stays clear"
+    page = pages["wiki/the-tavern.html"]
+    assert f'<figure><img src="../{name}" width="1280" height="384" alt="The bar at dusk" loading="lazy">' in page
+    assert "<figcaption>The bar at dusk</figcaption>" in page
+    assert f'<img src="../{found["sign.png"][0]}" width="40" height="30" alt="The sign" loading="lazy"> hangs outside.' in page
+    # Attached and shown nowhere in the text: after it.
+    assert page.index(found["loose.png"][0]) > page.index(found["bar2.png"][0])
+
+
+def test_a_pages_picture_in_the_world_vault_is_on_its_page(tmp_path, monkeypatch):
+    world_dir = _setup_world(tmp_path, monkeypatch)
+    codex = world_dir / "codex" / "_generated"
+    (codex / "assets" / "city_plans").mkdir(parents=True)
+    (codex / "assets" / "arms").mkdir()
+    (codex / "cities").mkdir()
+    Image.new("RGB", (2000, 2000), (10, 200, 30)).save(codex / "assets" / "city_plans" / "C1-ash.webp")
+    (codex / "assets" / "arms" / "C1.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    Image.new("RGB", (20, 20), (1, 2, 3)).save(world_dir / "outside.png")
+    monkeypatch.setattr(offline_web_map, "_places", lambda _w, _c, **_k: ([{
+        "id": "cities:C1", "name": "Ash", "kind_label": "Town", "subtitle": "", "lat": 1.0, "lon": 2.0,
+        "folder": "codex/_generated/cities",
+        "description": "# Ash\n\n![City plan](../assets/city_plans/C1-ash.webp)\n\n![Arms](../assets/arms/C1.svg)\n\n"
+                       "![No](../../../outside.png)\n"}], 6371.0))
+    filename = world_website.build(str(world_dir), max_level=0)
+    with ZipFile(filename) as zf:
+        pictures = sorted(name for name in zf.namelist() if name.startswith("pictures/"))
+        assert sorted(name.rsplit(".", 1)[1] for name in pictures) == ["jpg", "svg"]
+        page = zf.read("wiki/ash.html").decode()
+        assert all(f"../{name}" in page for name in pictures) and "outside" not in page
+    Path(filename).unlink()
