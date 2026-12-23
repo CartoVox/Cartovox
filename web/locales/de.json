@@ -23969,6 +23969,7 @@
     "Regional subjects": "Regionale Themen",
     "Regional timelines": "Zeitleisten der Regionen",
     "Regional values summarize saved grid cells inside a great-circle lens. No second simulation is run.": "Die Regionswerte fassen gespeicherte Rasterzellen in einem Ausschnitt zusammen, dessen Radius entlang eines Großkreises gemessen wird. Es läuft keine zweite Simulation.",
+    "Regional values summarize saved grid cells within the chosen distance on the disc.": "Die Regionswerte fassen die gespeicherten Rasterzellen innerhalb der gewählten Entfernung auf der Scheibe zusammen.",
     "Regional values summarize saved grid cells within the chosen distance on the sheet.": "Die Regionswerte fassen die gespeicherten Rasterzellen innerhalb der gewählten Entfernung auf der Kartenfläche zusammen.",
     "Regional view.": "Regionalansicht.",
     "Regions": "Regionen",
