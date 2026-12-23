@@ -217,11 +217,12 @@ def _realm_colours(sheet: DiscSheet) -> Optional[Image.Image]:
 
 _KEPT: Dict[tuple, bytes] = {}
 _KEPT_MOST = 12
+_LAST: Optional["DiscSheet"] = None
 
 
 def picture(world_dir: str, face: Any = "front", view: str = "relief", size: int = 1024) -> bytes:
     """One face's ground in ``view`` as PNG bytes, ``size`` pixels square."""
-    from .region_views import render_picture, revision
+    from .region_views import render_picture
     disc = disc_of(str(world_dir))
     if disc is None:
         raise FileNotFoundError(Text("This world is not a disc."))
@@ -235,8 +236,7 @@ def picture(world_dir: str, face: Any = "front", view: str = "relief", size: int
         from .freshness import stat_stamp
         from .region_peoples import peoples_path
         stamp = (stat_stamp(peoples_path(sheet.world_dir, sheet.region, sheet.level)),)
-    key = (sheet.world_dir, sheet.region, sheet.level, revision(sheet.world_dir, sheet.region, sheet.level),
-           view, size, stamp)
+    key = (sheet.map.key, view, size, stamp)
     if key in _KEPT:
         return _KEPT[key]
     ground = "relief" if view == "realms" else view
@@ -282,8 +282,19 @@ def weather_image(sheet: DiscSheet, layer: str, step: Any, steps: Any, *, ice: b
         return sheet.finish(np.asarray(sheet.cut(drawn)))
 
 
+def _steady_sheet(world_dir: str, disc: Mapping[str, Any], face: str) -> DiscSheet:
+    """The face last asked for, kept with its ground: a year is asked for
+    step after step, and its ground is read once."""
+    global _LAST
+    sheet = DiscSheet(world_dir, disc, face)
+    if _LAST is None or _LAST.map.key != sheet.map.key or _LAST.disc != sheet.disc:
+        _LAST = sheet
+    return _LAST
+
+
 def weather_png(world_dir: str, disc: Mapping[str, Any], face: Any, *args, **kwargs) -> bytes:
     """:func:`weather_image` as PNG bytes."""
     buffer = io.BytesIO()
-    weather_image(DiscSheet(str(world_dir), disc, clean_face(disc, face)), *args, **kwargs).save(buffer, format="PNG", compress_level=3)
+    weather_image(_steady_sheet(str(world_dir), disc, clean_face(disc, face)), *args,
+                  **kwargs).save(buffer, format="PNG", compress_level=3)
     return buffer.getvalue()
