@@ -149,6 +149,10 @@
     let heirStale = false;
     // Sketched members taken off the tree since the last save.
     let removed = new Set();
+    // The member whose fields were typed in since the form was filled, and
+    // whether anything at all waits for Save.
+    let typed = false, unsaved = false;
+    let loading = 0;
 
     function readCustomForm() {
       return {
@@ -252,6 +256,7 @@
       svgHost.innerHTML = `<g id="dynasty-viewport" transform="translate(${panX},${panY}) scale(${zoom})">${edgeMarkup}${nodeMarkup}</g>`;
       svgHost.querySelectorAll('[data-dynasty-node]').forEach(el => {
         el.addEventListener('click', () => {
+          keepTyped();
           selectedId = el.getAttribute('data-dynasty-node') || '';
           syncMemberForm();
           renderCanvas();
@@ -278,6 +283,7 @@
     }
 
     function syncMemberForm() {
+      typed = false;
       fillSelect(memberSelect, t('Select member'));
       if (selectedId && [...(memberSelect?.options || [])].some(o => o.value === selectedId)) {
         memberSelect.value = selectedId;
@@ -341,19 +347,30 @@
     async function load() {
       const worldId = activeWorldId();
       if (!worldId) return;
+      const ask = ++loading;
+      // Until this world's family is read there is none to show or to save.
+      data = { revision: '', members: [], thrones: [], houses: [], laws: [] };
+      selectedId = '';
+      unsaved = false;
+      removed = new Set();
+      syncAll();
+      svgHost?.replaceChildren?.();
+      if (saveBtn) saveBtn.disabled = true;
       if (statusEl) statusEl.textContent = t('Loading dynasty…');
       try {
         const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/dynasty`);
         const body = await res.json();
+        if (ask !== loading) return;
         if (!res.ok) throw new Error(body.error || t('Could not load dynasty.'));
         data = body;
+        if (saveBtn) saveBtn.disabled = false;
         panX = 0; panY = 0; zoom = 1;
         heirStale = false;
         removed = new Set();
         syncAll();
         if (statusEl) statusEl.textContent = '';
       } catch (err) {
-        if (statusEl) statusEl.textContent = err.message || t('Could not load dynasty.');
+        if (ask === loading && statusEl) statusEl.textContent = err.message || t('Could not load dynasty.');
       }
     }
 
@@ -361,6 +378,13 @@
        character page or an earlier marriage gave are kept beside them. */
     function withFirst(kin, first) {
       return [...new Set([first, ...(kin || []).slice(1)].filter(Boolean))];
+    }
+
+    /* What was typed about a member stays with them when another is chosen,
+       added or removed; Save writes it. */
+    function keepTyped() {
+      if (typed) applyCurrentMemberEdits();
+      typed = false;
     }
 
     function applyCurrentMemberEdits() {
@@ -420,6 +444,7 @@
         data = body;
         heirStale = false;
         removed = new Set();
+        unsaved = false;
         syncAll();
         globalThis.CartovoxRecords?.kept(dialog, worldId);
         if (statusEl) statusEl.textContent = t('Dynasty and succession saved. Manuscript continuity checks now read this heir.');
@@ -459,9 +484,33 @@
       if (!dialog.open) dialog.showModal();
       load();
     });
-    closeBtn?.addEventListener('click', () => dialog.close());
-    memberSelect?.addEventListener('change', () => { selectedId = memberSelect.value; syncMemberForm(); renderCanvas(); });
+    /* Unsaved work on the tree is asked about, never dropped by a close. */
+    let asking = false;
+    async function leave() {
+      const ask = globalThis.requestConfirmation;
+      if (asking) return;
+      if (unsaved) keepTyped();
+      asking = true;
+      const stay = unsaved && ask && !await ask({
+        title: t('Discard your changes to “{title}”?', { title: activeThrone().name || t('The Crown') }),
+        description: t('They have not been saved.'), confirmLabel: t('Discard changes'),
+      });
+      asking = false;
+      if (stay) return;
+      unsaved = false;
+      dialog.close();
+    }
+    closeBtn?.addEventListener('click', leave);
+    dialog.addEventListener('cancel', event => { event.preventDefault(); leave(); });
+    for (const kind of ['input', 'change']) dialog.addEventListener(kind, event => {
+      if (event.target === memberSelect) return;
+      unsaved = true;
+      if (event.target.id?.startsWith('dynasty-member-')) typed = true;
+    });
+    memberSelect?.addEventListener('change', () => { keepTyped(); selectedId = memberSelect.value; syncMemberForm(); renderCanvas(); });
     addMemberBtn?.addEventListener('click', () => {
+      keepTyped();
+      unsaved = true;
       const id = uid('dyn');
       const created = {
         id, name: t('New member'), house: activeThrone().house || '', cadet_house: '',
@@ -476,6 +525,7 @@
     removeMemberBtn?.addEventListener('click', () => {
       const gone = data.members.find(row => row.id === selectedId);
       if (!gone || gone.from_character) return;
+      unsaved = true;
       removed.add(gone.id);
       data.members = data.members.filter(row => row.id !== gone.id);
       for (const row of data.members) {
@@ -498,6 +548,7 @@
        server worked out under the old choice no longer stands until Save. */
     function noteThroneEdit() {
       const throne = activeThrone();
+      throne.name = (throneName?.value || '').trim() || throne.name;
       const law = throneLaw?.value || 'primogeniture';
       // Keep the written parameters when the author steps away and back,
       // but only a chosen "your own law" is what gets saved.

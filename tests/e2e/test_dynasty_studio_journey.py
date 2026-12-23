@@ -95,3 +95,68 @@ def test_a_save_keeps_a_second_parent_and_a_member_can_leave_the_tree(atlas_page
     assert rows["dyn-child"]["died"] == "490"
     inspector = page.locator(".dynasty-inspector")
     assert inspector.evaluate("node => node.scrollWidth <= node.clientWidth")
+
+
+def _open(page):
+    trigger = page.locator("#btn-open-dynasty")
+    group = trigger.locator("xpath=ancestor::details[1]")
+    if group.count() and group.get_attribute("open") is None:
+        group.locator(":scope > summary").click()
+    trigger.click()
+    expect(page.locator("#dynasty-save")).to_be_enabled()
+
+
+def test_typed_details_stay_when_another_member_is_added_or_the_law_changes(atlas_page):
+    """Only "Update member" used to keep what was typed: adding the next member,
+    choosing another or changing the law put the old words back."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    _open(page)
+    page.locator("#dynasty-add-member").click()
+    page.locator("#dynasty-member-name").fill("Ysolde")
+    page.locator("#dynasty-member-born").fill("610")
+    page.locator("#dynasty-add-member").click()
+    page.locator("#dynasty-member-name").fill("Berengar")
+    page.locator("#dynasty-member-select").select_option(label="Ysolde")
+    expect(page.locator("#dynasty-member-born")).to_have_value("610")
+    expect(page.locator("#dynasty-canvas")).to_contain_text("Berengar")
+    page.locator("#dynasty-throne-name").fill("The Amber Seat")
+    page.locator("#dynasty-throne-law").select_option("absolute")
+    expect(page.locator("#dynasty-throne-name")).to_have_value("The Amber Seat")
+
+
+def test_closing_the_studio_asks_before_it_drops_unsaved_work(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    _open(page)
+    page.locator("#dynasty-add-member").click()
+    page.locator("#dynasty-member-name").fill("Ysolde")
+    page.keyboard.press("Escape")
+    question = page.locator("#text-input-modal")
+    expect(question).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(question).to_be_hidden()
+    expect(page.locator("#dynasty-dialog")).to_be_visible()
+    expect(page.locator("#dynasty-member-name")).to_have_value("Ysolde")
+    page.locator("#dynasty-close").click()
+    question.locator("button[type=submit]").click()
+    expect(page.locator("#dynasty-dialog")).to_be_hidden()
+    _open(page)
+    expect(page.locator("#dynasty-canvas")).not_to_contain_text("Ysolde")
+    page.locator("#dynasty-close").click()
+    expect(page.locator("#dynasty-dialog")).to_be_hidden()
+
+
+def test_a_family_that_cannot_be_read_leaves_nothing_to_save(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    _open(page)
+    page.locator("#dynasty-close").click()
+    page.route("**/dynasty", lambda route: route.fulfill(status=500, json={"error": "The disk is away."}))
+    page.locator("#btn-open-dynasty").click()
+    expect(page.locator("#dynasty-status")).to_have_text("The disk is away.")
+    expect(page.locator("#dynasty-save")).to_be_disabled()
+    atlas_page.failures.console_errors.clear()
