@@ -33,6 +33,7 @@ def _make_returned_docx(chapter_title: str) -> bytes:
         '<w:commentRangeEnd w:id="10"/>'
         '<w:r><w:commentReference w:id="10"/></w:r>'
         "</w:p>"
+        "<w:p><w:r><w:t>Lanterns swayed.</w:t></w:r></w:p>"
         "</w:body></w:document>"
     )
     comments_xml = (
@@ -95,6 +96,96 @@ def test_beta_docx_export_and_import_into_suggest_review(tmp_path):
     # Comment is persisted in chapter annotations.
     notes = reloaded.get("annotations") or []
     assert any(n["id"] == "beta_c_10" and "lighthouse bell" in n["text"] and n.get("by") == "Mira" for n in notes)
+
+
+RICH = """<!-- atlas:scene id=sc1 -->
+
+<!-- atlas:layout align=center indent=0 -->
+The *old* **har*bour*** cost 5 \\* 3 <!-- atlas:note id=n1 -->crowns<!-- /atlas:note -->.[^1]
+
+* salt
+* ash
+
+Roses are red\\
+Violets are blue.
+
+![[01_relief.png|A map]]
+
+<!-- atlas:scene id=sc2 -->
+
+She <!-- atlas:ins id=i1 by="Me" at=2026-01-01T00:00:00Z -->never <!-- /atlas:ins -->slept.
+
+[^1]: A note.
+"""
+
+
+def _changed(raw: bytes, *swaps) -> bytes:
+    """The exported file with its document changed, as Word would save it."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw)) as old, zipfile.ZipFile(out, "w") as new:
+        for name in old.namelist():
+            data = old.read(name)
+            if name == "word/document.xml":
+                text = data.decode("utf-8")
+                for before, after in swaps:
+                    assert before in text, before
+                    text = text.replace(before, after, 1)
+                data = text.encode("utf-8")
+            new.writestr(name, data)
+    return out.getvalue()
+
+
+def _run(text, kind="t"):
+    return f'<w:r><w:{kind} xml:space="preserve">{text}</w:{kind}></w:r>'
+
+
+def test_a_reader_sees_prose_and_an_untouched_file_changes_nothing():
+    raw = docx_roundtrip.build_beta_docx_bytes("Harbour", RICH)
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        document = archive.read("word/document.xml").decode("utf-8")
+    texts = [row.text for row in docx_roundtrip.beta_paragraphs(RICH)]
+    assert texts[:6] == ["* * *", "The old harbour cost 5 * 3 crowns.[^1]", "\u2022\tsalt", "\u2022\tash",
+                         "Roses are red\nViolets are blue.", "[A map]"]
+    assert "She slept." in texts and "atlas:" not in document and "<w:i/>" in document
+    back = docx_roundtrip.parse_beta_docx(raw, chapter_title="Harbour", markdown=RICH)
+    assert back["markdown"] == RICH
+    assert (back["insertions"], back["deletions"], back["comments"]) == (0, 0, [])
+
+
+def test_a_readers_changes_are_laid_over_the_chapter_as_it_is():
+    """Scenes, private notes, layout, lists, a poem's lines and a pending
+    suggestion used to be lost when a beta file came back."""
+    raw = docx_roundtrip.build_beta_docx_bytes("Harbour", RICH)
+    tracked = 'w:author="Mira" w:date="2026-11-25T10:00:00Z"'
+    returned = _changed(
+        raw,
+        (_run("bour").replace("<w:r>", "<w:r><w:rPr><w:b/><w:i/></w:rPr>"),
+         f'<w:del w:id="4" {tracked}>{_run("bour", "delText")}</w:del><w:ins w:id="5" {tracked}>{_run("vest_*")}</w:ins>'),
+        ("ash</w:t>", "fine ash</w:t>"),                       # typed with tracking off
+        ("She slept.", "She slept badly."),
+        ("</w:body>", f"<w:p>{_run('A new last line.')}</w:p></w:body>"))
+    back = docx_roundtrip.parse_beta_docx(returned, chapter_title="Harbour", markdown=RICH, default_author="Mira")
+    made = back["markdown"]
+    assert suggestions.as_written(made).strip() == suggestions.as_written(RICH).strip()
+    accepted = suggestions.as_accepted(made)
+    assert "The *old* **har*vest\\_\\**** cost 5 \\* 3" in accepted
+    assert "* fine ash" in accepted and "slept badly." in accepted and "A new last line." in accepted
+    for kept in ("<!-- atlas:scene id=sc1 -->", "<!-- atlas:layout align=center indent=0 -->",
+                 "<!-- atlas:note id=n1 -->crowns<!-- /atlas:note -->", "Roses are red\\\nViolets are blue.",
+                 "<!-- atlas:ins id=i1 ", "![[01_relief.png|A map]]", "[^1]: A note."):
+        assert kept in made, kept
+    assert back["deletions"] == 1 and back["insertions"] == 4
+
+
+def test_a_paragraph_taken_out_with_tracking_off_is_proposed_not_lost():
+    raw = docx_roundtrip.build_beta_docx_bytes("Harbour", RICH)
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        document = archive.read("word/document.xml").decode("utf-8")
+    poem = next(row for row in document.split("<w:p>") if "Roses" in row)
+    back = docx_roundtrip.parse_beta_docx(_changed(raw, ("<w:p>" + poem, "")), chapter_title="Harbour", markdown=RICH)
+    assert back["deletions"] == 1 and back["insertions"] == 0
+    assert "Roses" in suggestions.as_written(back["markdown"])
+    assert "Roses" not in suggestions.as_accepted(back["markdown"])
 
 
 def test_full_wrap_cover_geometry_cmyk_notice_and_pdf_export(tmp_path):
