@@ -139,10 +139,15 @@ def _check_closer_ink(page):
         assert result["inside"] > 0 and result["outside"] == 0, (zoom, result)
 
 
-def _check_reasons(page, destination="World map"):
+def _check_reasons(page, destination="World map", own_climate=False):
     page.locator("#map-tools-menu > summary").click()
     for button, word in [("#btn-director-audit", "plates"), ("#btn-climate-lab", "climate")]:
         control = page.locator(button)
+        if own_climate and word == "climate":
+            # A region world's climate is changed from its own map
+            # (test_region_climate_flow.py).
+            expect(control).to_be_enabled()
+            continue
         expect(control).to_be_disabled()
         for attr in ("data-tip", "data-disabled-reason", "aria-description"):
             expect(control).to_have_attribute(attr, re.compile(destination + ".*" + word))
@@ -171,7 +176,7 @@ def test_region_tools_explain_the_host_planet(atlas_page, tmp_path, region_snaps
     atlas_page.reload()
     page.locator(f'#archive-grid button.card-media-open[data-world-id="{world.name}"]').click()
     _on_its_region(page, world.name)
-    _check_reasons(page, "Show the planet")
+    _check_reasons(page, "Show the planet", own_climate=True)
     page.locator("#map-tools-menu > summary").click()
     page.screenshot(path=str(tmp_path / "region.png"))
 
