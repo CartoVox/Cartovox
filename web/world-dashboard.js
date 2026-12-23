@@ -1714,14 +1714,16 @@
           const data = preview.data?.preview;
           const grid = check.place?.grid || [];
           const pitLabel = row => {
-            if (Number.isFinite(row.latitude) && Number.isFinite(row.longitude)) {
-              return `${value(row.latitude)}°, ${value(row.longitude)}°`;
+            let lat = Number(row.latitude), lon = Number(row.longitude);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+              const width = Number(grid[0]), height = Number(grid[1]);
+              if (!(width > 0 && height > 0)) return value(row.cell);
+              lat = Number((90 - (Math.floor(row.cell / width) + .5) * 180 / height).toFixed(2));
+              lon = Number(((row.cell % width + .5) * 360 / width - 180).toFixed(2));
             }
-            const width = Number(grid[0]), height = Number(grid[1]);
-            if (!(width > 0 && height > 0)) return value(row.cell);
-            const lat = (90 - (Math.floor(row.cell / width) + .5) * 180 / height).toFixed(2);
-            const lon = ((row.cell % width + .5) * 360 / width - 180).toFixed(2);
-            return `${value(Number(lat))}°, ${value(Number(lon))}°`;
+            const shaped = globalThis.AtlasMapGeometry?.shapedPointText?.({ lat, lon });
+            if (shaped) return shaped;
+            return `${value(lat)}°, ${value(lon)}°`;
           };
           const status = preview.loading ? t('Measuring what it reaches on the saved world…') : preview.error || '';
           return `<div class="health-repair-preview health-basin-preview" data-health-repair-card="${escapeHtml(check.id)}" role="group" aria-label="${escapeHtml(t('Basin outlet repair'))}">
