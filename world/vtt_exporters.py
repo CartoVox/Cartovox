@@ -191,6 +191,17 @@ def _norm_pins(pins: Sequence[Mapping[str, Any]], width: int, height: int) -> Li
     return out
 
 
+#: What XML 1.0 has no place for: control characters, and half of a character
+#: outside the basic plane, as cutting a label at a length leaves.
+_NOT_XML = re.compile(r"[\x00-\x08\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def _xml_text(value: Any) -> str:
+    """An author's words as an XML file may hold them. A line break pasted
+    from Word (a vertical tab) stays a line break."""
+    return _NOT_XML.sub("", str(value).replace("\x0b", "\n"))
+
+
 # ==========================================================================
 # 1. Fantasy Grounds Unity (.mod)
 # ==========================================================================
@@ -218,6 +229,7 @@ def fgu_module(image_png: bytes, *, name: str = "CartoVox Map",
     """
     png_bytes, width, height = _normalize_png(image_png)
     slug = _slug(name)
+    name, author = _xml_text(name).strip() or "CartoVox Map", _xml_text(author)
     bitmap_rel = f"images/{slug}.png"
     grid = max(10, int(grid_px or DEFAULT_GRID_PX))
 
@@ -307,9 +319,9 @@ def fgu_module(image_png: bytes, *, name: str = "CartoVox Map",
     for idx, pin in enumerate(norm_pins, 1):
         rec_id = f"id-{idx:05d}"
         enc_rec = ET.SubElement(encounter_sec, rec_id)
-        ET.SubElement(enc_rec, "name", {"type": "string"}).text = pin["label"]
+        ET.SubElement(enc_rec, "name", {"type": "string"}).text = _xml_text(pin["label"]).strip()
         ft = ET.SubElement(enc_rec, "text", {"type": "formattedtext"})
-        for para in pin["body"].split("\n\n"):
+        for para in _xml_text(pin["body"]).split("\n\n"):
             if para.strip():
                 ET.SubElement(ft, "p").text = para.strip()
         sc_el = ET.SubElement(shortcuts_el, "shortcut")
