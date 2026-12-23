@@ -13,6 +13,7 @@ import os
 import re
 from typing import Any, Dict, List
 
+from ..glyph_fallback import ScriptDraw
 from .. import gazetteer as gz
 from .base import ManuscriptError
 from .scene_map import FIGURES_DIR, SHEETS
@@ -107,7 +108,7 @@ def journey_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
         crop = sheet.crop(box)
     scale = max(1.0, 1100.0 / max(crop.size))
     crop = crop.resize((int(crop.size[0] * scale), int(crop.size[1] * scale)), Image.LANCZOS)
-    draw = ImageDraw.Draw(crop)
+    draw = ScriptDraw(ImageDraw.Draw(crop))
 
     def xy(stop):
         return (((stop["lon"] + 180.0) / 360.0 * width - box[0]) * scale,
@@ -147,7 +148,7 @@ def calendar_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
     width, left, right = 1200, 30, 30
     strip_top, strip_h = 70, 44
     image = Image.new("RGB", (width, 200), (250, 247, 240))
-    draw = ImageDraw.Draw(image)
+    draw = ScriptDraw(ImageDraw.Draw(image))
     font, small = _font(16), _font(12)
     span = width - left - right
 
@@ -246,7 +247,7 @@ def weather_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
              for item in rows]
     font, bold, small = _font(15), _font(15), _font(12)
     width, pad, line_h, top = 1200, 10, 32, 56
-    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    probe = ScriptDraw(ImageDraw.Draw(Image.new("RGB", (1, 1))))
     natural = [max(probe.textlength(text, font=font) for text in [header] + [cell[i] for cell in cells]) + 2 * pad
                for i, header in enumerate(headers)]
     # Squeeze only the wide text columns (place, sky, wind, storms) when the
@@ -260,7 +261,7 @@ def weather_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
             widths[i] = max(60.0, widths[i] - excess * widths[i] / room)
     height = top + line_h * (len(cells) + 1) + 44
     image = Image.new("RGB", (width, height), (250, 247, 240))
-    draw = ImageDraw.Draw(image)
+    draw = ScriptDraw(ImageDraw.Draw(image))
     source = "the saved weather year" if all(item["source"] == "frames" for item in rows) else "the four saved seasons"
     draw.text((20, 18), f"Weather in {row['title']}, at each scene's place and day", font=font, fill=(30, 30, 30))
 

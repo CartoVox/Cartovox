@@ -20,6 +20,8 @@ import threading
 from collections import OrderedDict
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from .glyph_fallback import draw_text, text_bbox
+
 #: The views a campaign table offers: the ground as the players would see
 #: it on a map, never a hazard or a prospect.
 PLAYER_VIEWS = ("natural_colour", "relief", "biomes", "vegetation_types")
@@ -133,9 +135,8 @@ def _draw_marks(image, record: Mapping[str, Any]) -> None:
                      fill=(116, 86, 168, 245), outline=(252, 248, 236, 255))
         if feature.get("name"):
             font = _font_for({}, max(9, round(14 * unit)))
-            draw.text((x + r + 2 * unit, y), feature["name"], font=font, anchor="lm",
-                      fill=(34, 24, 18, 255), stroke_width=max(1, round(2 * unit)),
-                      stroke_fill=(252, 248, 236, 230))
+            draw_text(draw, (x + r + 2 * unit, y), feature["name"], font, (34, 24, 18, 255), anchor="lm",
+                      stroke_width=max(1, round(2 * unit)), stroke_fill=(252, 248, 236, 230))
     # Names, largest places first, none over another.
     for p in order:
         size = NAMED.get(p["class"])
@@ -144,16 +145,16 @@ def _draw_marks(image, record: Mapping[str, Any]) -> None:
         font = _font_for({}, max(9, round(size * unit)))
         x, y = xy(p["at"])
         offset = (PLACE_STYLE[p["class"]][1] + 3) * unit
-        box = draw.textbbox((x + offset, y), p["name"], font=font, anchor="lm")
+        box = text_bbox(draw, (x + offset, y), p["name"], font, anchor="lm")
         if box[2] > w or box[0] < 0 or box[1] < 0 or box[3] > h:
-            box = draw.textbbox((x - offset, y), p["name"], font=font, anchor="rm")
+            box = text_bbox(draw, (x - offset, y), p["name"], font, anchor="rm")
             anchor, at = "rm", (x - offset, y)
         else:
             anchor, at = "lm", (x + offset, y)
         if any(not (box[2] < a[0] or box[0] > a[2] or box[3] < a[1] or box[1] > a[3]) for a in placed):
             continue
         placed.append(box)
-        draw.text(at, p["name"], font=font, anchor=anchor, fill=(34, 24, 18, 255),
+        draw_text(draw, at, p["name"], font, (34, 24, 18, 255), anchor=anchor,
                   stroke_width=max(1, round(2 * unit)), stroke_fill=(252, 248, 236, 230))
 
 

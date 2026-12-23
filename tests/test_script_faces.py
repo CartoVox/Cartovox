@@ -87,3 +87,38 @@ def test_a_line_is_measured_and_broken_in_the_faces_that_draw_it():
     lines = wrap_text("Северная империя " + "ж" * 40, face, 300)
     assert all(font_length(line, face) <= 300 for line in lines)
     assert "".join(lines).replace(" ", "") == "Севернаяимперия" + "ж" * 40
+
+
+def test_a_drawing_sets_measures_and_boxes_words_in_any_script():
+    from PIL import Image, ImageDraw
+    from world.glyph_fallback import ScriptDraw, face_for, font_length
+    face = glyph_fallback.ImageFont.truetype("web/vendor/fonts/Cinzel-Variable.ttf", 40)
+    image = Image.new("L", (600, 80))
+    draw = ScriptDraw(ImageDraw.Draw(image))
+    assert draw.textlength("Москва", font=face) == font_length("Москва", face)
+    draw.text((300, 10), "Москва", fill=255, font=face, anchor="ma")
+    left, _top, right, _bottom = draw.textbbox((300, 10), "Москва", font=face, anchor="ma")
+    ink = image.getbbox()
+    assert abs(ink[0] - left) <= 4 and abs(ink[2] - right) <= 4
+    draw.rectangle((0, 0, 5, 5), fill=255)
+    assert image.getpixel((2, 2)) == 255
+    assert face_for("Ash", face) is face
+    assert all(glyph_fallback.font_covers(face_for("Град Ash", face), ch) for ch in "ГрадAsh")
+
+
+def test_a_region_sheet_and_a_caption_letter_names_in_any_script():
+    from PIL import Image
+    from world import map_lettering, region_sheet
+    from world.glyph_fallback import font_covers
+    place = {"class": "city", "population": 9000, "at": [.4, .5]}
+    pictures = []
+    for name in ("Москва", "Осквам"):
+        image = Image.new("RGBA", (800, 400), (200, 200, 180, 255))
+        region_sheet._draw_marks(image, {"places": [{**place, "name": name}]})
+        pictures.append(image.tobytes())
+    # Two names of the same letters in another order: boxes would look alike.
+    assert pictures[0] != pictures[1]
+    record = dict(text="Море", x=50, y=50, size=1, font="display", angle=0, curve=0, path=None, spacing=0, role="sea",
+                  upright=True, path_offset=50, path_shift=0)
+    laid = map_lettering.layout(record, {"layer_styles": {}}, 1000, 500, {})
+    assert all(font_covers(laid["font"], ch) for ch in "Море")

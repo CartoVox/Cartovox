@@ -323,6 +323,43 @@ def draw_text(draw, xy, text: str, font, fill, *, anchor: str = "la",
     draw_runs(draw, xy, font_runs(text, font, extra), fill, anchor=anchor, font=font, **kwargs)
 
 
+def face_for(text: str, font, extra: Iterable = ()):
+    """The one face that sets the whole of ``text``: ``font`` when it can, else
+    the first fallback with every letter, else the one with the most."""
+    letters = [ch for ch in str(text) if not ch.isspace()]
+    if all(font_covers(font, ch) for ch in letters):
+        return font
+    faces = (font, *fallback_fonts(font, extra))
+    return max(faces, key=lambda face: sum(font_covers(face, ch) for ch in letters))
+
+
+class ScriptDraw:
+    """A Pillow drawing whose words are set, measured and boxed in the faces
+    that have their letters; everything else is the drawing's own."""
+
+    def __init__(self, draw):
+        self._draw = draw
+
+    def __getattr__(self, name):
+        return getattr(self._draw, name)
+
+    def text(self, xy, text, fill=None, font=None, anchor=None, **kwargs) -> None:
+        if font is None or "\n" in str(text):
+            self._draw.text(xy, text, fill=fill, font=font, anchor=anchor, **kwargs)
+        else:
+            draw_text(self._draw, xy, str(text), font, fill, anchor=anchor or "la", **kwargs)
+
+    def textlength(self, text, font=None, **kwargs) -> float:
+        if font is None:
+            return self._draw.textlength(text, font=font, **kwargs)
+        return text_length(self._draw, str(text), font)
+
+    def textbbox(self, xy, text, font=None, anchor=None, stroke_width=0, **kwargs):
+        if font is None or "\n" in str(text):
+            return self._draw.textbbox(xy, text, font=font, anchor=anchor, stroke_width=stroke_width, **kwargs)
+        return text_bbox(self._draw, xy, str(text), font, anchor=anchor or "la", stroke_width=stroke_width)
+
+
 def path_covers(path: str, ch: str) -> bool:
     """Whether the font file at ``path`` has a glyph for ``ch``."""
     if not ch or ch.isspace():
