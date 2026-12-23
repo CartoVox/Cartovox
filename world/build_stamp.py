@@ -707,7 +707,7 @@ GENERATOR_CHANGES = (
     (256, "CartoVox 1.3.1",
      "On region maps, bogs follow the ground and tundra grows no trees; Real Earth's regions keep only Earth's own lakes."),
     (258, "CartoVox 1.3.1",
-     "Rectangles and shapes described on a new world are sized by its own planet; regions you described before keep their size."),
+     "Rectangles and shapes described on a new world are sized by its own planet; earlier ones keep their size."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its

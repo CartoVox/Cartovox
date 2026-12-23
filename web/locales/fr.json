@@ -23809,7 +23809,7 @@
     "Rectangle": "Rectangle",
     "Rectangle coordinates": "Coordonnées du rectangle",
     "Rectangle width / height": "Largeur / hauteur du rectangle",
-    "Rectangles and shapes described on a new world are sized by its own planet; regions you described before keep their size.": "Les rectangles et formes décrits sur un nouveau monde sont mesurés sur sa propre planète ; les régions décrites auparavant gardent leur taille.",
+    "Rectangles and shapes described on a new world are sized by its own planet; earlier ones keep their size.": "Les rectangles et formes décrits sur un nouveau monde sont mesurés sur sa propre planète ; les régions décrites auparavant gardent leur taille.",
     "Rectangular planned town": "Ville planifiée rectangulaire",
     "Recycled continental moisture is real, so this is a question rather than an error. The diagnostic measures ocean fetch, not all terrestrial evapotranspiration and moisture recycling.": "L’humidité continentale recyclée existe réellement : c’est donc une question plutôt qu’une erreur. Le diagnostic mesure le parcours océanique, pas toute l’évapotranspiration terrestre ni le recyclage de l’humidité.",
     "Recycled land share": "Part recyclée sur terre",

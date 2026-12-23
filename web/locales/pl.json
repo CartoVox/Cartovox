@@ -23809,7 +23809,7 @@
     "Rectangle": "Prostokąt",
     "Rectangle coordinates": "Współrzędne prostokąta",
     "Rectangle width / height": "Szerokość / wysokość prostokąta",
-    "Rectangles and shapes described on a new world are sized by its own planet; regions you described before keep their size.": "Prostokąty i kształty opisane w nowym świecie są mierzone według jego planety; regiony opisane wcześniej zachowują swój rozmiar.",
+    "Rectangles and shapes described on a new world are sized by its own planet; earlier ones keep their size.": "Prostokąty i kształty opisane w nowym świecie są mierzone według jego planety; regiony opisane wcześniej zachowują swój rozmiar.",
     "Rectangular planned town": "Prostokątne miasto planowe",
     "Recycled continental moisture is real, so this is a question rather than an error. The diagnostic measures ocean fetch, not all terrestrial evapotranspiration and moisture recycling.": "Odzyskana wilgoć kontynentalna istnieje naprawdę, więc to pytanie, a nie błąd. Diagnostyka mierzy rozbieg nad oceanem, a nie całą ewapotranspirację lądową i odzysk wilgoci.",
     "Recycled land share": "Udział z recyklingu nad lądem",
