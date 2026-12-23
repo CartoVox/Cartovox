@@ -635,6 +635,7 @@ LOGIC = frozenset({
     "test_reference_geography_flow.py",
     "test_reference_map_flow.py",
     "test_regiments_flow.py",
+    "test_region_climate_flow.py",
     "test_region_living_world_flow.py",
     "test_region_place_flow.py",
     "test_region_sculpt_flow.py",
