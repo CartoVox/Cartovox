@@ -205,3 +205,22 @@ def test_city_titles_translate_stages_but_keep_place_and_event_names(tmp_path, m
     stages = [t["values"]["stage"] for t in titles]
     assert stages[3] == "Fire"
     assert [s["key"] for s in stages if isinstance(s, dict)] == ["Hamlet", "Market town", "Walls", "Fire"]
+
+
+def test_a_famine_is_not_filed_among_the_wars(tmp_path):
+    """Disasters and migrations sat in the Wars lane, and so did a lore event
+    whose title only contains the letters: "The Warden is crowned"."""
+    world_dir = str(tmp_path)
+    for name, body in {
+        "world_config.json": {"name": "Aethel", "year_length_days": 365},
+        "world_lore.json": {"timeline": [{"era": "Dawn", "events": [
+            {"year": 210, "event": "The Warden is crowned"}, {"year": 220, "event": "The Iron War"}]}]},
+        "historical_map.json": {"eras": [{"id": "e", "title": "Crowns", "start_year": 200, "events": [
+            {"id": "a", "year": 230, "type": "disaster", "title": "Famine in Ember"},
+            {"id": "b", "year": 231, "type": "migration", "title": "Hunger drives many from Ember"},
+            {"id": "c", "year": 232, "type": "war", "title": "Ember takes Vale"}]}]},
+    }.items():
+        (tmp_path / name).write_text(json.dumps(body), encoding="utf-8")
+    lanes = {row["title"]: row["lane"] for row in mt.build(world_dir)["items"]}
+    assert lanes["Famine in Ember"] == lanes["Hunger drives many from Ember"] == lanes["The Warden is crowned"] == "realms"
+    assert lanes["Ember takes Vale"] == lanes["The Iron War"] == "wars"

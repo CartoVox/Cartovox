@@ -53,6 +53,12 @@ def test_an_era_is_told_by_who_rose_fell_and_broke_away():
     assert "The Red Cough" in story["titles"]
 
 
+def test_a_single_famine_is_not_called_the_worst_of_one():
+    events = [row for row in _events() if row["id"] != "y55-famine-r4"]
+    text = " ".join(lh.era_story(events, _run(), 0, 99)["lines"])
+    assert "Famine in Thaloren (50–52) killed 40 thousand." in text and "the worst" not in text
+
+
 def test_a_great_mortality_names_its_era():
     story = lh.era_story(_events(), _run(population=10e6), 0, 99)
     assert story["titles"][0] == "The Red Cough"
@@ -83,5 +89,43 @@ def test_an_era_with_no_story_counts_its_events_in_good_english():
     # untold, and the first read "1 events from the world's own pressures".
     one = lh.untold_era_summary("steady", 1)
     assert "1 event from" in one and "1 events" not in one
-    assert "0 events from" in lh.untold_era_summary("steady", 0)
+    # A small, quiet world filed nothing: "0 events ... Edit any of them" read as a fault.
+    assert lh.untold_era_summary("steady", 0).endswith("nothing of note happened in these years.")
     assert "3 events from" in lh.untold_era_summary("steady", 3)
+
+
+def test_a_place_without_a_town_is_placed_as_its_own_world_places_it():
+    """A flat world has no degrees, and a disc's are its hidden globe's."""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from world.history_engine import Engine
+    from world.planar_grid import Sheet, measuring
+
+    def at(lat, lon, **ground):
+        engine = SimpleNamespace(g=SimpleNamespace(lat=np.array([lat]), lon=np.array([lon]), **ground))
+        return Engine._bearing(engine, 0)
+
+    assert at(24.0, -124.0) == "at 24°N 124°W"
+    with measuring(Sheet(3600.0, 1800.0)):
+        assert at(24.0, -124.0) == "1,240 km west and 240 km north of the middle"
+    disc = {"globe_radius_km": 871.7, "rim_km": 1000.0, "faces": 1}
+    assert at(90.0, 0.0, disc=disc).startswith("0 km from the hub")
+    assert "°N" not in at(40.0, 10.0, disc=disc) and "bearing" in at(40.0, 10.0, disc=disc)
+
+
+def test_a_discs_history_has_no_ground_past_the_rim():
+    """The hidden globe under a disc has land past the rim: no one lives there."""
+    import numpy as np
+
+    from world.disc_worlds import outside, plane_km
+    from world.history_ground import _lat_lon, within_rim
+
+    disc = {"globe_radius_km": 871.7, "rim_km": 1000.0, "faces": 1}
+    world = {"arrays": {"land": np.ones((36, 72), dtype=np.uint8), "realm": np.ones((36, 72), dtype=np.int16)}}
+    land = within_rim(world, disc)["arrays"]["land"]
+    lat, lon = np.meshgrid(*_lat_lon(36, 72), indexing="ij")
+    past = outside(*plane_km(disc, lat, lon), disc)
+    assert past.any() and not land[past].any() and land[~past].all()
+    assert world["arrays"]["land"].all()

@@ -39,6 +39,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .travel_settings import season_choices
 from .ui_text import Figure, Joined, Text
 
 #: The ways to travel a region. Speeds are km/h on level ground in good
@@ -346,7 +347,7 @@ def catalog(world_dir: str) -> Dict[str, Any]:
         "places": places,
         "modes": [{"id": key, "label": row["label"], "hours_per_day": row["hours_per_day"]}
                   for key, row in MODES.items()],
-        "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
+        "seasons": season_choices(world_dir),
         "profiles": [{"id": key, "label": row["label"], "description": row["description"]}
                      for key, row in PROFILES.items()],
         "history_branches": [{"id": "canon", "title": "Canon"}],
@@ -1292,6 +1293,8 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
         from .region_peoples import _sample_world
         offsets = [np.asarray(g.fields["temp_annual"], dtype=np.float64)
                    - _sample_world(data, "temp_annual", g.lat, g.lon, False) for g in grounds]
+    from .disc_worlds import disc_of
+    other_half = "back" if disc_of(world_dir) is not None else "southern"
     rows = (result.get("chosen") or {}).get("timeline") or []
     for row in rows:
         k = side_of(float(row["lat"]))
@@ -1311,7 +1314,7 @@ def route_weather(world_dir: str, *, face: str = "front", **options: Any) -> Dic
             date = row.get("date", "")
             if isinstance(date, Joined) and date.parts:
                 # The date's last piece is its season (weather_year.date_label).
-                row["date"] = Joined([*date.parts[:-1], season_words("southern", local, bool(row.get("by_light")))],
+                row["date"] = Joined([*date.parts[:-1], season_words(other_half, local, bool(row.get("by_light")))],
                                      date.separator)
             else:
                 row["date"] = str(date).replace("northern " + northern, "southern " + local)

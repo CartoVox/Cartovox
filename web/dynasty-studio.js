@@ -133,6 +133,7 @@
     const memberReignEnd = doc.getElementById('dynasty-member-reign-end');
     const addMemberBtn = doc.getElementById('dynasty-add-member');
     const applyMemberBtn = doc.getElementById('dynasty-apply-member');
+    const removeMemberBtn = doc.getElementById('dynasty-remove-member');
     const saveBtn = doc.getElementById('dynasty-save');
     const exportSvgBtn = doc.getElementById('dynasty-export-svg');
     const exportPdfBtn = doc.getElementById('dynasty-export-pdf');
@@ -146,6 +147,8 @@
     let drag = null;
     // A law or ruler change drops the heir the server last worked out.
     let heirStale = false;
+    // Sketched members taken off the tree since the last save.
+    let removed = new Set();
 
     function readCustomForm() {
       return {
@@ -224,9 +227,9 @@
         const cls = ['dynasty-node', `is-${n.branch || 'main'}`, isRuler ? 'is-ruler' : '', isHeir ? 'is-heir' : '', isSel ? 'is-selected' : '']
           .filter(Boolean).join(' ');
         const display = `${n.name}${n.regnal_number ? ` ${n.regnal_number}` : ''}`;
-        const houseLine = [n.cadet_house || n.house, n.branch !== 'main' ? `(${n.branch})` : ''].filter(Boolean).join(' ');
+        const houseLine = [n.cadet_house || n.house, n.branch === 'cadet' ? `(${t('Cadet branch')})` : n.branch === 'illegitimate' ? `(${t('Illegitimate')})` : ''].filter(Boolean).join(' ');
         const reign = (n.reign_start || n.reign_end)
-          ? t('r. {start}–{end}', { start: n.reign_start || '?', end: n.reign_end || t('present') }) : '';
+          ? t('r. {start}–{end}', { start: n.reign_start || '?', end: n.reign_end || n.died || t('present') }) : '';
         const life = [n.born, n.died].filter(Boolean).join('–');
         const meta = [reign, life].filter(Boolean).join(' · ');
         const badge = isRuler ? t('Ruler') : isHeir ? t('Current heir') : '';
@@ -297,6 +300,12 @@
       if (memberRegnal) memberRegnal.value = m?.regnal_number || '';
       if (memberReignStart) memberReignStart.value = m?.reign_start || '';
       if (memberReignEnd) memberReignEnd.value = m?.reign_end || '';
+      // A person with a page of their own is removed there, not here.
+      if (removeMemberBtn) {
+        removeMemberBtn.disabled = !m || Boolean(m.from_character);
+        removeMemberBtn.title = m?.from_character
+          ? t('{name} has a character page. Remove the page in the Manuscript.', { name: m.name }) : '';
+      }
     }
 
     function syncThroneForm() {
@@ -340,11 +349,18 @@
         data = body;
         panX = 0; panY = 0; zoom = 1;
         heirStale = false;
+        removed = new Set();
         syncAll();
         if (statusEl) statusEl.textContent = '';
       } catch (err) {
         if (statusEl) statusEl.textContent = err.message || t('Could not load dynasty.');
       }
+    }
+
+    /* The form shows a member's first parent and first spouse; the others a
+       character page or an earlier marriage gave are kept beside them. */
+    function withFirst(kin, first) {
+      return [...new Set([first, ...(kin || []).slice(1)].filter(Boolean))];
     }
 
     function applyCurrentMemberEdits() {
@@ -354,8 +370,13 @@
       m.house = (memberHouse?.value || '').trim();
       m.branch = memberBranch?.value || 'main';
       m.cadet_house = (memberCadet?.value || '').trim();
-      m.parents = memberParent?.value ? [memberParent.value] : [];
-      m.spouses = memberSpouse?.value ? [memberSpouse.value] : [];
+      m.parents = withFirst(m.parents, memberParent?.value);
+      const before = m.spouses || [];
+      m.spouses = withFirst(before, memberSpouse?.value);
+      // A marriage is written on both sides: one taken off comes off both.
+      for (const row of data.members) {
+        if (before.includes(row.id) && !m.spouses.includes(row.id)) row.spouses = (row.spouses || []).filter(id => id !== m.id);
+      }
       m.sex = memberSex?.value || 'U';
       m.born = (memberBorn?.value || '').trim();
       m.died = (memberDied?.value || '').trim();
@@ -374,7 +395,7 @@
       throne.ruler_id = throneRuler?.value || '';
       throne.elective_heir_id = throneElect?.value || '';
       if (throne.law === 'custom') throne.custom = readCustomForm();
-      const membersMap = {};
+      const membersMap = Object.fromEntries([...removed].map(id => [id, null]));
       for (const m of data.members) {
         membersMap[m.id] = {
           name: m.name, house: m.house, cadet_house: m.cadet_house, branch: m.branch,
@@ -398,6 +419,7 @@
         if (!res.ok) throw new Error(body.error || t('Could not save dynasty.'));
         data = body;
         heirStale = false;
+        removed = new Set();
         syncAll();
         globalThis.CartovoxRecords?.kept(dialog, worldId);
         if (statusEl) statusEl.textContent = t('Dynasty and succession saved. Manuscript continuity checks now read this heir.');
@@ -450,6 +472,26 @@
       selectedId = id;
       syncAll();
       memberName?.focus?.();
+    });
+    removeMemberBtn?.addEventListener('click', () => {
+      const gone = data.members.find(row => row.id === selectedId);
+      if (!gone || gone.from_character) return;
+      removed.add(gone.id);
+      data.members = data.members.filter(row => row.id !== gone.id);
+      for (const row of data.members) {
+        row.parents = (row.parents || []).filter(id => id !== gone.id);
+        row.spouses = (row.spouses || []).filter(id => id !== gone.id);
+      }
+      for (const throne of data.thrones) {
+        if (throne.ruler_id === gone.id) throne.ruler_id = '';
+        if (throne.elective_heir_id === gone.id) throne.elective_heir_id = '';
+        delete throne.current_heir;
+        throne.line_of_succession = [];
+      }
+      heirStale = true;
+      selectedId = '';
+      syncAll();
+      if (statusEl) statusEl.textContent = t('{name} is off the tree. Save the dynasty to keep the change.', { name: gone.name });
     });
     applyMemberBtn?.addEventListener('click', () => { applyCurrentMemberEdits(); syncAll(); });
     /* The board shows a change of ruler or law as it is made; the heir the

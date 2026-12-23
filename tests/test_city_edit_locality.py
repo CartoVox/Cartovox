@@ -235,3 +235,54 @@ for(const population of [8000,30000]){
 }
 out({});
 """)
+
+
+def test_a_road_on_a_city_of_an_earlier_version_leaves_the_city_as_it_was():
+    """An earlier version planned a town of 8,000 in districts, this one as a
+    whole. The first road drawn on such a city, opened from its file, gave it
+    other walls, another castle and other quarters."""
+    run("""
+const made=await city.generateCity(inputFor(8000));
+const old={...made,header:structuredClone(made.header)};
+delete old.header.plan.town_wards;
+delete old.terrain;
+const lay=old.header.plan;
+const known=lay.arterials.edges.length;
+lay.arterials.edges.push({id:'r1-2',points:[[-300,900],[300,900]],class:'royal',width:9,kind:'radial'});
+const points=[[-60,700],[0,640],[80,700]];
+const drawn=await commands.apply(old,{type:'draw-arterial',id:'mine',points,class:'avenue'},{});
+const at=h=>h.plan.districts.filter(d=>d.type!=='network').map(d=>[d.id,JSON.stringify(d.boundary)]);
+assert.deepEqual(at(drawn.doc.header),at(old.header));
+assert.deepEqual(drawn.doc.header.plan.walls,old.header.plan.walls);
+const kept=at(old.header).filter(([id])=>drawn.doc.chunks.get(id)===old.chunks.get(id)).length;
+assert.ok(kept>=at(old.header).length/2,'most quarters are untouched');
+const edges=drawn.doc.header.plan.arterials.edges;
+assert.ok(edges.some(e=>e.id==='r1-2'),'its own main roads stay');
+assert.equal(edges.filter(e=>e.id==='mine').length,1);
+// Moved and drawn again, the author's road is there once.
+const again=await commands.apply(drawn.doc,{type:'draw-arterial',id:'mine',points:points.map(p=>[p[0],p[1]+20]),class:'avenue'},{});
+assert.equal(again.doc.header.plan.arterials.edges.filter(e=>e.id==='mine').length,1);
+const back=await commands.apply(drawn.doc,drawn.inverse,{});
+assert.deepEqual(back.doc.header,old.header);
+// Regenerating it is still a new city.
+const fresh=await commands.apply(old,{type:'regenerate-all',seed:7},{});
+assert.notDeepEqual(at(fresh.doc.header),at(old.header));
+out({});
+""")
+
+
+def test_a_road_drawn_through_the_wall_has_a_gate():
+    """Drawn through a town's own wall, a high street ended at the stones."""
+    run("""
+const made=await city.generateCity(inputFor(8000,{settlement:{name:'Walled',population:8000,walls:true}}));
+const wall=made.header.plan.walls.find(w=>!w.citadel);
+const far=wall.ring.reduce((a,b)=>Math.hypot(...b)>Math.hypot(...a)?b:a);
+const points=[far.map(v=>v*1.3),far.map(v=>v*.7)];
+const drawn=await commands.apply(made,{type:'draw-arterial',id:'mine',points,class:'high'},{});
+const gates=h=>h.plan.walls.find(w=>w.id===wall.id).gates;
+const near=g=>Math.hypot(g.point[0]-far[0],g.point[1]-far[1])<30;
+assert.ok(gates(drawn.doc.header).some(near));
+const gone=await commands.apply(drawn.doc,{type:'delete',id:'mine'},{});
+assert.ok(!gates(gone.doc.header).some(g=>g.arterial==='mine'));
+out({});
+""")

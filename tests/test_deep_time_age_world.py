@@ -155,6 +155,18 @@ def test_only_globes_can_be_aged_and_say_why(built, tmp_path):
     assert not (tmp_path / ".geologic-history").exists()
 
 
+def test_a_disc_kept_as_a_region_world_is_refused_as_a_disc(built, tmp_path, monkeypatch):
+    import world.geologic_from_world as source
+    world = _copy(built, tmp_path, "plate")
+    manifest = json.loads((world / "world.json").read_text()) if (world / "world.json").is_file() else {}
+    (world / "world.json").write_text(json.dumps({**manifest, "region_world": {"name": "Plate"}}))
+    monkeypatch.setattr(source, "disc_of", lambda _dir: {"radius_km": 4000})
+    row = world_source(str(world), "plate")
+    assert (row["shape"], row["supported"]) == ("disc", False) and "disc" in row["reason"]
+    monkeypatch.setattr(source, "disc_of", lambda _dir: None)
+    assert world_source(str(world), "plate")["reason"].startswith("Region worlds")
+
+
 def test_aging_publishes_a_history_and_leaves_the_world_untouched(built, tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "REGISTRY", JobRegistry("test_age_world", MemoryGate()))
     world = _copy(built, tmp_path)

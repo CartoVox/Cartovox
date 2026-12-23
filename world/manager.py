@@ -226,6 +226,28 @@ def _summary_facts(world_dir: str, shared: bool = False, *,
     return {**light, "summary": summary}
 
 
+def _writing_saved_at(world_dir: str) -> int:
+    """When a chapter of the world's books was last saved, 0 for none.
+
+    A chapter is saved in its book's folder, not in the world's own record, so
+    an evening's writing left the Library's "Last saved" where it was. The
+    books' own stamps are read, not the files' dates: a copied folder has new
+    dates and no new writing."""
+    root = os.path.join(world_dir, "codex", "novels")
+    if not os.path.isdir(root):
+        return 0
+    saved = 0
+    for name in os.listdir(root):
+        book = read_json(os.path.join(root, name, "manuscript.json"), None)
+        if not isinstance(book, dict):
+            continue
+        for row in (book, *(book.get("chapters") or [])):
+            stamp = row.get("updated_at") if isinstance(row, dict) else None
+            if isinstance(stamp, (int, float)) and not isinstance(stamp, bool):
+                saved = max(saved, int(stamp))
+    return saved
+
+
 def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
                     include_summary: bool = False, *, worlds_root: Optional[str] = None,
                     read_summary: bool = True, live_job: bool = False) -> Dict[str, Any]:
@@ -311,7 +333,8 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         "name": name,
         "preset": (manifest or {}).get("preset", cached.get("preset", "balanced")),
         "created_at": (manifest or {}).get("created_at", cached.get("created_at", 0)),
-        "updated_at": (manifest or {}).get("updated_at", cached.get("created_at", 0)),
+        "updated_at": max(int((manifest or {}).get("updated_at", cached.get("created_at", 0)) or 0),
+                          _writing_saved_at(world_dir)),
         "is_favorite": (manifest or {}).get("is_favorite", cached.get("is_favorite", False)),
         "archived": bool((manifest or {}).get("archived_at")),
         "tags": list((manifest or {}).get("tags", cached.get("tags", [])) or []),

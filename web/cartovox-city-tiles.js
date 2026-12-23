@@ -291,6 +291,17 @@ export function legendFor(view,area,mpp,style){
  return legendKeys(ops);
 }
 
+/** Building boxes in frame metres that meet `area`, for a PDF map key to keep off. */
+export function buildingBoxes(view,area){
+ const boxes=[];
+ for(const chunk of view.chunks.values()){
+  const packed=chunk.classes.buildings.boxes;
+  for(const i of query(chunk,'buildings',...area))
+   boxes.push([packed[4*i],packed[4*i+1],packed[4*i+2],packed[4*i+3]]);
+ }
+ return boxes;
+}
+
 /** An area as an SVG document of `width` × `height` pixels, furniture on top. */
 export async function areaSvg(view,{area,width,height,style='plan',furniture=[],avoid=[],title='',description='',textScale=1}){
  const mpp=(area[2]-area[0])/width;

@@ -462,7 +462,7 @@
 
     /* Moving an entry: its category, what it applies to, or both. */
     function saveFiling(row, category, scope, control, { tags = row.tags || [], parent = row.saved_parent ?? row.parent ?? null,
-                                                         fields = undefined } = {}) {
+                                                         fields = undefined, said = '' } = {}) {
       return run(async () => {
         if (row.source === 'imported') {
           // Its infobox is sent only when it changed, so a record's fields
@@ -494,7 +494,7 @@
         highlight = row.id;
         globalThis.CartovoxReading?.edited(state.activeWorldId, 'lore', highlight);
         reveal = true;
-      }, control, t('Saving…'), t('{title} is filed as {category}.', { title: row.title, category: CATEGORY_LABELS[category] ? t(CATEGORY_LABELS[category]) : t('a note') }));
+      }, control, t('Saving…'), said || t('{title} is filed as {category}.', { title: row.title, category: CATEGORY_LABELS[category] ? t(CATEGORY_LABELS[category]) : t('a note') }));
     }
 
     function saveSharing(row, players, control) {
@@ -978,7 +978,9 @@
           'aria-label': t('File {entry} as applying to the places it names', { entry: row.title }),
         });
         apply.disabled = busy;
-        apply.addEventListener('click', () => saveFiling(row, row.category, scopeValue('entries', suggested), apply));
+        apply.addEventListener('click', () => saveFiling(row, row.category, scopeValue('entries', suggested), apply, {
+          said: t('{title} now applies to {places}.', { title: row.title, places: suggested.map(entry => entry.name).join(', ') }),
+        }));
         offer.append(apply);
         card.append(offer);
       }

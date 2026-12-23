@@ -68,6 +68,8 @@ import json
 import math
 import os
 import re
+import zipfile
+import zlib
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 from .windows_safe import replacing
 
@@ -263,7 +265,7 @@ def _previous_region_map(world_dir: str) -> Optional[Any]:
     try:
         with np.load(path, allow_pickle=False) as saved:
             return np.asarray(saved[REGION_MAP]) if REGION_MAP in saved.files else None
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error):
         return None
 
 
@@ -734,6 +736,89 @@ def _follow_campaign_table(campaign: Dict[str, Any], fates: Fates,
     return changed
 
 
+def _history_fate(fates: Fates, ident: Any) -> Tuple[str, Any, str, str]:
+    """``(fate, id now, bucket, number)`` of a settlement (``s1``) or a realm
+    as lore files it (``realm_4``, the names' ``C4``)."""
+    realm = re.fullmatch(r"realm_(\d+)", str(ident or ""))
+    if realm:
+        number = f"C{realm.group(1)}"
+        fate, new = fates.of("realms", number)
+        return fate, (f"realm_{new[1:]}" if new is not None else None), "realms", number
+    if isinstance(ident, str) and re.fullmatch(ID_PATTERNS["cities"], ident):
+        return (*fates.of("cities", ident), "cities", ident)
+    return "keep", ident, "", str(ident or "")
+
+
+def _follow_history(world_dir: str, fates: Fates, moved: Callable[..., None],
+                    released_entry: Callable[..., None], write: Callable[[str, Any], None]) -> None:
+    """The author's history follows its places: the pins of Living History and
+    a Chronicle event's dated map changes name settlements and realms by id.
+    Left as they were, "Zhar'Azoth is renamed in 40" renamed whichever town
+    took its number. One whose place is gone is taken out and listed."""
+    def follow(record: Dict[str, Any], keys: Tuple[str, ...]) -> Tuple[bool, List[Tuple[str, str]]]:
+        changed, gone = False, []
+        for key in keys:
+            fate, new, bucket, number = _history_fate(fates, record.get(key))
+            if fate == "move":
+                record[key], changed = new, True
+                moved(bucket, number, fates.of(bucket, number)[1])
+            elif fate == "release":
+                gone.append((bucket, number))
+        return changed, gone
+
+    pins = _read(os.path.join(world_dir, "history_pins.json"))
+    if isinstance(pins, dict) and isinstance(pins.get("pins"), list):
+        changed, kept = False, []
+        for pin in pins["pins"]:
+            touched, gone = follow(pin, ("realm", "other", "settlement")) if isinstance(pin, dict) else (False, [])
+            changed = changed or touched or bool(gone)
+            for bucket, number in gone:
+                released_entry("history_pin", bucket, number)
+            if not gone:
+                kept.append(pin)
+        if changed:
+            write("history_pins.json", {**pins, "pins": kept})
+
+    chronicle = _read(os.path.join(world_dir, "historical_map.json"))
+    if not isinstance(chronicle, dict):
+        return
+    changed = False
+    lines = [chronicle, *(row for row in chronicle.get("branches") or [] if isinstance(row, dict))]
+    for event in (event for line in lines for era in line.get("eras") or [] if isinstance(era, dict)
+                  for event in era.get("events") or [] if isinstance(event, dict)):
+        kept = []
+        for row in event.get("state_changes") or []:
+            touched, gone = follow(row, ("target_id", "realm_id")) if isinstance(row, dict) else (False, [])
+            changed = changed or touched or bool(gone)
+            for bucket, number in gone:
+                released_entry("chronicle", bucket, number, owner=str(event.get("title") or "")[:160])
+            if not gone:
+                kept.append(row)
+        if len(kept) != len(event.get("state_changes") or []):
+            event["state_changes"] = kept
+    if changed:
+        write("historical_map.json", chronicle)
+
+
+def _given_names(world_dir: str) -> Dict[Tuple[str, str], str]:
+    """The author's own name for each place, by bucket and id."""
+    given: Dict[Tuple[str, str], str] = {}
+    choices = _read(os.path.join(world_dir, "name_choices.json"))
+    entities = choices.get("entities") if isinstance(choices, dict) else None
+    for key, choice in (entities.items() if isinstance(entities, dict) else ()):
+        selected = choice.get("selected") if isinstance(choice, Mapping) else None
+        if isinstance(selected, str) and selected:
+            bucket, _, ident = str(key).partition(":")
+            given[bucket, ident] = selected
+    overrides = _read(os.path.join(world_dir, "lore_overrides.json"))
+    renames = overrides.get("renames") if isinstance(overrides, dict) else None
+    for bucket, rows in (renames.items() if isinstance(renames, dict) else ()):
+        for ident, name in (rows.items() if isinstance(rows, dict) else ()):
+            if isinstance(name, str) and name:
+                given.setdefault((bucket, str(ident)), name)
+    return given
+
+
 def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
                       before: Optional[Mapping[str, Any]], *, hold: Any = None,
                       power_rows=None) -> Dict[str, Any]:
@@ -766,9 +851,14 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
             "choice": choice, "rename": rename if isinstance(rename, str) else None,
             "generated_fallback": generated, "released_by": "rebuild", "site": fates.site(bucket, ident)})
 
+    # What the author called the place, read before the names are let go: a
+    # note on Port Wren was kept under the name it was generated with.
+    given = _given_names(world_dir)
+
     def released_entry(section: str, bucket: str, ident: str, **extra: Any) -> None:
         report["released_entries"].append({"section": section, "bucket": bucket, "feature_id": ident,
-                                           "name": fates.name(bucket, ident), "released_by": "rebuild",
+                                           "name": given.get((bucket, ident)) or fates.name(bucket, ident),
+                                           "released_by": "rebuild",
                                            "site": fates.site(bucket, ident), **extra})
 
     def write(name: str, payload: Any) -> None:
@@ -993,6 +1083,7 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
         if changed:
             write(name, data)
 
+    _follow_history(world_dir, fates, moved, released_entry, write)
     report["scenes"] = _scene_moves(world_dir, fates, released_entry, moved)
     # A town's city follows its number (world/city_world.py); planned here,
     # its folder moved after the commit, as the scene links are.
@@ -1106,6 +1197,26 @@ def read_released(world_dir: str) -> Dict[str, List[Dict[str, Any]]]:
             out[key] = [row for row in (value.get(key) or []) if isinstance(row, dict)] \
                 if isinstance(value.get(key), list) else []
     return out
+
+
+def _author_named(row: Mapping[str, Any]) -> bool:
+    rename = row.get("rename")
+    choice = row.get("choice")
+    selected = choice.get("selected") if isinstance(choice, Mapping) else None
+    return (isinstance(rename, str) and bool(rename)) or (isinstance(selected, str) and bool(selected))
+
+
+def review_waiting(world_dir: str) -> Dict[str, int]:
+    """How many names and notes wait in the review, and how many of those
+    are renamed capitals the finer grid left unpaired."""
+    held = read_released(world_dir)
+    names, entries = held["released_names"], held["released_entries"]
+    capitals = 0
+    for row in names:
+        ident = str(row.get("feature_id") or "")
+        if row.get("bucket") == "cities" and ident.startswith("C") and _author_named(row):
+            capitals += 1
+    return {"waiting": len(names) + len(entries), "capitals": capitals}
 
 
 def write_released(world_dir: str, report: Mapping[str, Any], named: Mapping[str, Any]) -> Optional[str]:

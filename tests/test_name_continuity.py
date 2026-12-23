@@ -301,7 +301,7 @@ def test_notes_follow_their_place_and_notes_on_a_vanished_place_are_released(tmp
     (tmp_path / "lore_overrides.json").write_text(json.dumps({
         "settlements": {"cities:t3": {"history": "Founded by…"}, "t2": {"history": "Old"}},
         "realms": {"C1": {"motto": "Hold"}, "Vale": {"motto": "By name"}},
-        "renames": {"cities": {"Oldmoor": "Newmoor", "t2": "Twoford"}, "lakes": {"K3": "Mere"}}}))
+        "renames": {"cities": {"Oldmoor": "Newmoor", "t2": "Twoford", "t3": "Port Wren"}, "lakes": {"K3": "Mere"}}}))
     (tmp_path / "campaigns.json").write_text(json.dumps({"campaigns": [
         {"id": "c1", "name": "The Ride", "revealed_feature_ids": ["t1", "t2", "t3", "P1", "poi_2"]}]}))
     (tmp_path / "regional_projects.json").write_text(json.dumps({"projects": [
@@ -325,7 +325,9 @@ def test_notes_follow_their_place_and_notes_on_a_vanished_place_are_released(tmp
     assert report["moved"] == ["cities:t2 → t5 (Kurahara)", "cities:t2 → t5 (Kurahara)",
                                "cities:t2 → t5 (Kurahara)", "cities:t2 → t5 (Kurahara)"]
     released = {(row["bucket"], row["feature_id"], row["name"]) for row in report["released_names"]}
-    assert released == {("lakes", "K3", "Mere")}
+    assert released == {("lakes", "K3", "Mere"), ("cities", "t3", "Port Wren")}
+    # What was written on a place the author named waits under their name.
+    assert {row["name"] for row in report["released_entries"]} == {"Port Wren"}
     entries = {(row["section"], row["feature_id"]) for row in report["released_entries"]}
     assert entries == {("settlements", "t3"), ("campaign", "t3"), ("region", "t3")}
     assert next(row for row in report["released_entries"] if row["section"] == "settlements")["entry"] \
@@ -333,9 +335,9 @@ def test_notes_follow_their_place_and_notes_on_a_vanished_place_are_released(tmp
     # The review is written after the commit; a name carried again is not listed.
     nc.write_released(str(tmp_path), report, {"lakes": {"K1": "Other"}, "cities": {}})
     review = json.loads((tmp_path / "world_name_reconciliation.json").read_text())
-    assert [row["name"] for row in review["released_names"]] == ["Mere"]
+    assert [row["name"] for row in review["released_names"]] == ["Port Wren", "Mere"]
     assert len(review["released_entries"]) == 3
-    nc.write_released(str(tmp_path), report, {"lakes": {"K1": "mere"}, "cities": {}})
+    nc.write_released(str(tmp_path), report, {"lakes": {"K1": "mere"}, "cities": {"t1": "Port Wren"}})
     review = json.loads((tmp_path / "world_name_reconciliation.json").read_text())
     assert review["released_names"] == []
 
@@ -631,3 +633,19 @@ def test_a_summit_keeps_its_name_while_its_range_is_the_same_range():
     named = {"peaks": {"S5": "Fresh"}}
     assert nc.carry_peaks(before, named, {"M5": "M2"}) == 1
     assert named["peaks"]["S5"] == "Gulloscaer Horn"
+
+
+def test_a_renamed_capital_waiting_in_the_review_is_counted(tmp_path):
+    """A finer rebuild leaves a renamed capital in the name review. The
+    finish screen has to know that, not only that some names need a place."""
+    (tmp_path / nc.RELEASED_FILE).write_text(json.dumps({
+        "released_names": [
+            {"bucket": "cities", "feature_id": "C1", "name": "Highcairn",
+             "rename": "Highcairn", "released_by": "rebuild"},
+            {"bucket": "cities", "feature_id": "t4", "name": "Port Wren",
+             "rename": "Port Wren", "released_by": "rebuild"},
+        ],
+        "released_entries": [],
+    }), encoding="utf-8")
+    waiting = nc.review_waiting(str(tmp_path))
+    assert waiting == {"waiting": 2, "capitals": 1}

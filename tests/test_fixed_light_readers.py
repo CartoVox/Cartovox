@@ -87,10 +87,11 @@ def test_fixed_scene_calendar_phase_is_not_a_physical_local_season(tmp_path, pla
     config['illumination_mode'] = 'fixed'
     path.write_text(json.dumps(config))
     fixed = scene_context(str(world), place, day=1)
-    assert fixed['date']['season'] == old['date']['season']
+    # The sun never moves, so no day of the year is in a season at all.
+    assert old['date']['season'] and fixed['date']['season'] is None
     assert fixed['date']['local_season'] is None
     assert not any(line.startswith('It is winter') or line.startswith('It is summer') for line in fixed['prose'])
-    assert any('The calendar calls this phase' in line for line in fixed['prose'])
+    assert not any('The calendar calls this phase' in line for line in fixed['prose'])
 
 
 def test_fixed_climate_checks_keep_saved_numbers_without_farm_season_inference(tmp_path, monkeypatch):
@@ -106,10 +107,7 @@ def test_fixed_climate_checks_keep_saved_numbers_without_farm_season_inference(t
         raise AssertionError('Fixed illumination must not infer physical farm seasons')
     monkeypatch.setattr(prose_claims, 'season_issues', forbidden_season_inference)
     # The current saved phase has low rainfall, independently of its calendar name.
-    from world import gazetteer as gz
-    from world.calendar import date_for_day
-    season = date_for_day(gz._World(str(world)).calendar, 199)['season']
-    key = {'summer': 'midsummer', 'winter': 'midwinter'}.get(season, season)
+    key = 'autumn'
     data_path = world / 'world_data.npz'
     with np.load(data_path, allow_pickle=False) as data:
         fields = {name: data[name] for name in data.files}

@@ -43,6 +43,8 @@ import math
 import os
 import re
 import time
+import zipfile
+import zlib
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
 import numpy as np
@@ -481,7 +483,7 @@ def previous_ground(world_dir: str) -> Optional[Tuple[np.ndarray, np.ndarray]]:
             if "elevation" not in saved.files or "land" not in saved.files:
                 return None
             return np.asarray(saved["elevation"]), np.asarray(saved["land"], dtype=bool)
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error):
         return None
 
 

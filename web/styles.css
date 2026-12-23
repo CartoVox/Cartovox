@@ -3739,6 +3739,8 @@ g.plate-mark * { vector-effect: none; }
 }
 /* The place a single click selected (map-interactions.js): a ring that
    takes no pointer, so the second click of a double-click reaches the map. */
+.map-focus-marker.is-at-top :is(.map-point-hit, .map-point-affordance) { transform: scaleY(-1); }
+.map-focus-marker.is-at-top .map-point-label { transform: translateY(42px); }
 .map-point-marker.map-selection-marker { pointer-events: none; cursor: default; }
 .map-selection-ring {
   fill: none;
@@ -5493,7 +5495,8 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 /* A name asked for by its meaning (web/name-by-meaning.js). */
 .name-meaning-content { width: min(720px, 100%); }
 .name-meaning-ask { display: flex; gap: 10px; align-items: flex-end; margin: 10px 0; }
-.name-meaning-ask .travel-field { flex: 1; }
+.name-meaning-ask > .travel-field { flex: 1; }
+#app :is(.name-meaning-ask, .name-meaning-generate) > .travel-field { margin-bottom: 0; }
 .name-meaning-generate { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 10px 0; }
 .name-meaning-generate .travel-field { flex: 1; min-width: 150px; }
 .name-meaning-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
@@ -12262,11 +12265,12 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .dynasty-node-badge { fill: var(--accent); font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; }
 .dynasty-inspector { display: grid; gap: var(--space-2); align-content: start; max-height: 70vh; overflow: auto; }
 .dynasty-fieldset {
-  display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2);
+  display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: var(--space-2);
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised);
 }
 .dynasty-fieldset legend { font-size: var(--text-xs); color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
 .dynasty-fieldset label { display: grid; gap: 2px; font-size: var(--text-xs); color: var(--ink-2); min-width: 0; }
+.dynasty-fieldset .btn-row { flex-wrap: wrap; }
 .dynasty-custom { display: grid; gap: var(--space-2); min-width: 0; }
 .dynasty-fieldset select { font-size: var(--text-xs); }
 /* Fields fill their cell: a text box's own width ran Born, Died and the reign
@@ -13150,6 +13154,7 @@ body.has-beside-build #map-build-preview { display: none; }
 :is(#lore-map-overlay, #deposit-map-overlay, #map-point-overlay)[data-layout-scale] * {
   vector-effect: none;
 }
+.deposits-panel.is-unavailable .deposits-body > :not(#deposits-summary) { display: none; }
 .deposits-panel .deposits-body {
   padding: 10px var(--space-3) var(--space-3);
   display: grid;

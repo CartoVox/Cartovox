@@ -583,7 +583,12 @@ def _world_places(summary: Mapping[str, Any], to_cell) -> List[Dict[str, Any]]:
 
 
 def world_ground(world_dir: str) -> Ground:
-    """The World map's ground: its saved grid, equirectangular."""
+    """The World map's ground: its saved grid, equirectangular; a disc
+    world's own map, whose front it is on a disc of two faces."""
+    from .disc_worlds import disc_of, saved_level
+    disc = disc_of(world_dir)
+    if disc is not None and disc.get("region"):
+        return region_ground(world_dir, str(disc["region"]), saved_level(world_dir))
     from .hydrology_export import saved_river_records
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
@@ -1448,6 +1453,26 @@ def continent_ground(world_dir: str, number: int) -> Ground:
         frame=_frame_facts(frame))
 
 
+def _held(ground: np.ndarray, row: float, col: float) -> bool:
+    r, c = int(round(row)), int(round(col))
+    return 0 <= r < ground.shape[0] and 0 <= c < ground.shape[1] and bool(ground[r, c])
+
+
+def _rivers_inside(rivers: List[Dict[str, Any]], ground: np.ndarray) -> List[Dict[str, Any]]:
+    """The parts of ``rivers`` that lie on ``ground``."""
+    out = []
+    for river in rivers:
+        held = np.array([_held(ground, row, col) for row, col in zip(river["rows"], river["cols"])])
+        if held.all():
+            out.append(river)
+            continue
+        runs = np.split(np.arange(held.size), np.flatnonzero(np.diff(held)) + 1)
+        for part, run in enumerate((run for run in runs if held[run[0]] and run.size > 1), 1):
+            out.append({**river, "id": f"{river['id']}-{part}",
+                        "cols": [river["cols"][i] for i in run], "rows": [river["rows"][i] for i in run]})
+    return out
+
+
 def region_ground(world_dir: str, rid: str, level: str) -> Ground:
     """A region map's ground: the finest step its heightmap is drawn from
     (world/region_views.py ``region_heightmap``)."""
@@ -1494,8 +1519,23 @@ def region_ground(world_dir: str, rid: str, level: str) -> Ground:
     cell_m = float(frame.cell_km) * 1000.0
     # A disc world's own map is a region map, but the disc is the world.
     from .disc_worlds import disc_for_region
-    disc = disc_for_region(world_dir, rid) is not None
+    disc = disc_for_region(world_dir, rid)
     notes = []
+    elevation = np.asarray(fields["elevation"], dtype=np.float32)
+    land = np.asarray(fields["land"], dtype=bool)
+    if disc is not None:
+        # Past its rim lies only the ground of the globe it is simulated on.
+        from .disc_worlds import lowered_past_rim, past_rim, plane_facts
+        past = past_rim(frame, disc)
+        elevation, land = lowered_past_rim(elevation, past), land & ~past
+        for name in ("canopy", "snowpack_mm", "land_ice", "lake", "is_river"):
+            if fields.get(name) is not None:
+                fields[name] = np.where(past, 0, fields[name]).astype(np.asarray(fields[name]).dtype)
+        rivers = _rivers_inside(rivers, ~past)
+        places = [place for place in places if _held(~past, place["row"], place["col"])]
+        notes.append(f"The disc is {float(disc['diameter_km']):,.6g} km across, its hub in the "
+                     "middle of the map. Past the rim there is no ground: the heightmap is at its "
+                     "lowest there and the water mask is white.")
     if simulated_m is not None and cell_m < simulated_m * 0.999:
         notes.append(
             f"{'Disc' if disc else 'Region'} detail finer than the simulated step is drawn, "
@@ -1509,13 +1549,14 @@ def region_ground(world_dir: str, rid: str, level: str) -> Ground:
                      "drawn from.")
     return Ground(
         name=str(plan["spec"].get("name") or ""), scope="disc" if disc else "region",
-        elevation=np.asarray(fields["elevation"], dtype=np.float32),
-        land=np.asarray(fields["land"], dtype=bool), cell_m=cell_m,
+        elevation=elevation, land=land, cell_m=cell_m,
         biome_id=fields.get("biome_id"), canopy=fields.get("canopy"),
         snow_mm=fields.get("snowpack_mm"), ice=fields.get("land_ice"), water=_water(fields),
         lake=fields.get("lake"),
         rivers=rivers, places=places, simulated_m=simulated_m, detail_notes=notes,
-        frame={**_frame_facts(frame), "detail": level})
+        frame={**(_frame_facts(frame) if disc is None else
+                  {key: value for key, value in plane_facts(disc, frame).items()
+                   if key not in ("cell_m", "rim_deg")}), "detail": level})
 
 
 def file_stem(name: str, fallback: str) -> str:

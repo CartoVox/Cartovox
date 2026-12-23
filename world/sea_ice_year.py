@@ -249,8 +249,8 @@ def compression_rate(year, phase: float) -> np.ndarray:
     h, w = year.shape
     if min(h, w) < 2:
         return np.full(year.shape, np.nan, dtype=np.float32)
-    radius = year.radius_km * 1000.0
-    cos_lat = np.cos(np.deg2rad(year.latitude_deg))[:, None]
+    across, down = year.cells_km()
+    cos_lat = (across / across.max())[:, None]
 
     def derivative(values, axis, spacing):
         before = np.roll(active, 1, axis=axis)
@@ -263,8 +263,8 @@ def compression_rate(year, phase: float) -> np.ndarray:
         steps = before.astype(np.float32) + after
         return (toward - from_) / (spacing * np.maximum(steps, 1)), steps > 0
 
-    dx = radius * (2 * math.pi / w) * np.maximum(cos_lat, .02)
-    dy = radius * (math.pi / h)
+    dx = across.max() * 1000.0 * np.maximum(cos_lat, .02)
+    dy = down * 1000.0
     du, east_known = derivative(east, 1, dx)
     # Rows run south. The meridional flux includes the length of a latitude
     # circle, which shrinks at the poles. A polar row never reads its opposite.

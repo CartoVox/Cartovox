@@ -21,12 +21,6 @@
     return held?.activeWorldId || '';
   }
 
-  function attachmentName(response, fallback) {
-    const header = response?.headers?.get?.('Content-Disposition') || '';
-    const match = /filename="?([^";\n]+)"?/i.exec(header);
-    return match ? match[1] : fallback;
-  }
-
   function init(doc) {
     if (!doc || doc.__atlasWorldWebsite) return;
     const trigger = doc.getElementById('btn-dl-world-website');
@@ -42,9 +36,23 @@
     const estimateEl = doc.getElementById('world-website-estimate');
     const progressEl = doc.getElementById('world-website-progress');
     const statusEl = doc.getElementById('world-website-status');
-    const submitBtn = doc.getElementById('world-website-download');
+    const timeEl = doc.getElementById('world-website-time');
+    const website = globalThis.AtlasWebExports.createExport({
+      nodes: {
+        bar: progressEl, status: statusEl, start: doc.getElementById('world-website-download'),
+        stop: doc.getElementById('world-website-stop'), link: doc.getElementById('world-website-file'),
+      },
+      finished: (state, detail) => {
+        const notify = globalThis.AtlasEditorBridge?.notify;
+        if (state === 'completed') {
+          statusEl.textContent = t('World website downloaded. Unzip and open index.html, or upload the folder to GitHub Pages, Netlify or itch.io.');
+          if (!dialog.open) notify?.('completed', t('World website downloaded.'), detail);
+        } else if (state === 'failed' && !dialog.open) {
+          notify?.('failed', t('Could not export the world website.'), detail);
+        }
+      },
+    });
     let campaignId = '';
-    let busy = false;
     let estimateSeq = 0;
 
     function params(extra = {}) {
@@ -70,6 +78,7 @@
         preview.querySelector('ul').replaceChildren();
       }
       estimateEl.textContent = t('Estimating website size…');
+      if (timeEl) timeEl.textContent = '';
       try {
         const res = await globalThis.fetch(
           `/api/worlds/${encodeURIComponent(worldId)}/export/world-website?${params({ estimate: '1' })}`);
@@ -94,6 +103,7 @@
           low: data.low_mib, high: data.high_mib, tiles: data.tiles, layers: data.layers,
           pages: data.pages, graphs: data.graphs,
         });
+        if (timeEl) timeEl.textContent = globalThis.AtlasWebExports.timeText(data);
       } catch (err) {
         if (ticket === estimateSeq) estimateEl.textContent = err.message || t('Could not estimate the world website.');
       }
@@ -102,9 +112,9 @@
     trigger.addEventListener('click', event => {
       event.preventDefault();
       if (!activeWorldId()) return;
-      if (statusEl) statusEl.textContent = '';
-      if (progressEl) progressEl.hidden = true;
       if (!dialog.open) dialog.showModal();
+      if (website.running()) return;
+      if (statusEl) statusEl.textContent = '';
       refreshEstimate();
     });
 
@@ -112,36 +122,15 @@
     zoomSel?.addEventListener('change', refreshEstimate);
     playersBox?.addEventListener('change', refreshEstimate);
 
-    form?.addEventListener('submit', async event => {
+    form?.addEventListener('submit', event => {
       event.preventDefault();
       const worldId = activeWorldId();
-      if (!worldId || busy) return;
-      busy = true;
-      if (submitBtn) submitBtn.disabled = true;
-      if (progressEl) { progressEl.hidden = false; progressEl.removeAttribute('value'); }
-      if (statusEl) statusEl.textContent = t('Building static website and deep-zoom tiles…');
-      try {
-        const res = await globalThis.fetch(
-          `/api/worlds/${encodeURIComponent(worldId)}/export/world-website?${params()}`);
-        const blob = await globalThis.AtlasHelpers.binaryExport(res, t('Could not export the world website.'));
-        const url = globalThis.URL.createObjectURL(blob);
-        try {
-          const a = doc.createElement('a');
-          a.href = url;
-          a.download = attachmentName(res, 'world-website.zip');
-          a.click();
-        } finally {
-          globalThis.URL.revokeObjectURL?.(url);
-        }
-        if (progressEl) { progressEl.value = 100; progressEl.max = 100; }
-        if (statusEl) statusEl.textContent = t('World website downloaded. Unzip and open index.html, or upload the folder to GitHub Pages, Netlify or itch.io.');
-      } catch (err) {
-        if (progressEl) progressEl.hidden = true;
-        if (statusEl) statusEl.textContent = err.message || t('Could not export the world website.');
-      } finally {
-        busy = false;
-        if (submitBtn) submitBtn.disabled = false;
-      }
+      if (!worldId) return;
+      website.start(worldId, {
+        kind: 'website', theme: themeSel?.value || 'parchment', max_level: zoomSel?.value || '3',
+        players: Boolean(playersBox?.checked), campaign: playersBox?.checked ? campaignId : '',
+        language: doc.documentElement?.lang || 'en',
+      });
     });
   }
 

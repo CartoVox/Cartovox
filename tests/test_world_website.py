@@ -16,7 +16,8 @@ def _setup_world(tmp_path: Path, monkeypatch):
     tile = tmp_path / "tile.png"
     Image.new("RGB", (516, 516), (120, 160, 90)).save(tile)
     monkeypatch.setattr(offline_web_map.map_tiles, "capability", lambda *_: {"revision": "rev1"})
-    monkeypatch.setattr(offline_web_map.map_tiles, "render_tile", lambda *args, **_kw: tile)
+    monkeypatch.setattr(offline_web_map.map_tiles, "render_place",
+                        lambda _world, layers, *_place, before=None: [tile for _layer in layers])
 
     world_dir = tmp_path / "world"
     world_dir.mkdir()
@@ -156,7 +157,7 @@ def test_a_shared_page_does_not_name_a_place_the_players_have_not_found(tmp_path
     lore_override.save_lore_overrides(str(world_dir), overrides)
     monkeypatch.setattr(player_vault, "build_lore_overlay", lambda _w, **_kw: {"features": [
         {"id": "s1", "name": "Sunken Door", "category": "story_pins", "lon": 5, "lat": 5}]})
-    monkeypatch.setattr(offline_web_map, "_places", lambda _w, _c: ([], 6371.0))
+    monkeypatch.setattr(offline_web_map, "_places", lambda _w, _c, **_k: ([], 6371.0))
     campaign = {"id": "c", "visible_lore_categories": ["story_pins"], "revealed_feature_ids": []}
     said = json.dumps(world_website._pages_and_places(str(world_dir), campaign)[0], ensure_ascii=False)
     assert "Sunken Door" not in said and "back room" not in said

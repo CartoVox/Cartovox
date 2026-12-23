@@ -748,11 +748,8 @@ def disc_map(world_dir: str, names) -> Optional[Dict[str, Any]]:
         return None
     from . import region_generation as rg
     from . import region_maps as rm
-    from .manifest import load_manifest
-    from .region_worlds import MANIFEST_KEY
     rid = str(disc["region"])
-    level = str(((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {}).get("level")
-                or "standard")
+    level = saved_level(world_dir)
     record = rg.build_path(world_dir, rid, level)
     try:
         stamp = os.path.getmtime(record)
@@ -792,15 +789,12 @@ def disc_cell(world_dir: str, lat, lon) -> Optional[Dict[str, Any]]:
     if disc is None or not disc.get("region"):
         return None
     from . import region_views as rv
-    from .manifest import load_manifest
-    from .region_worlds import MANIFEST_KEY
     rid = str(disc["region"])
     if two_sided(disc) and float(lat) < 0.0:
         if not disc.get("back_region"):
             return None
         rid = str(disc["back_region"])
-    level = str(((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {}).get("level")
-                or "standard")
+    level = saved_level(world_dir)
     x, y = plane_km(disc, float(lat), float(lon))
     x, y = float(x), float(y)
     if math.hypot(x, y) > float(disc["rim_km"]):
@@ -900,6 +894,79 @@ def outside(x_km, y_km, disc: Mapping[str, Any]) -> np.ndarray:
     """Plane points past the rim: the Edge and the dark beyond, never land."""
     return np.hypot(np.asarray(x_km, dtype=float), np.asarray(y_km, dtype=float)) \
         > float(disc["rim_km"])
+
+
+def past_rim(frame, disc: Mapping[str, Any]) -> np.ndarray:
+    """Which cells of a face's ``frame`` lie past the rim."""
+    x = frame.x_min_km + (np.arange(frame.w) + 0.5) * frame.cell_km
+    y = frame.y_max_km - (np.arange(frame.h) + 0.5) * frame.cell_km
+    return outside(x[None, :], y[:, None], disc)
+
+
+def lowered_past_rim(elevation: np.ndarray, past: np.ndarray) -> np.ndarray:
+    """A face's heights with everything ``past`` its rim at the lowest height
+    of the disc. Its hidden globe has ground there, a disc has none."""
+    elevation = np.asarray(elevation)
+    if not past.any() or past.all():
+        return elevation
+    return np.where(past, np.nanmin(elevation[~past]), elevation).astype(elevation.dtype, copy=False)
+
+
+def saved_level(world_dir: str) -> str:
+    """The detail level a disc world's own map was built at."""
+    from .manifest import load_manifest
+    from .region_worlds import MANIFEST_KEY
+    return str(((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {}).get("level") or "standard")
+
+
+#: What a heightmap calls a disc's plane in its text (world/heightmap.py);
+#: an import lays such a sheet back on a disc (world/shape_import.py).
+PLANE_PROJECTION = "disc_plane"
+
+
+def ground_heights(world_dir: str, disc: Mapping[str, Any], most_cells: int
+                   ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """A disc world's whole ground and what a heightmap says of it: one
+    square with the hub in the middle, a little wider than the rim, or a
+    two-sided disc's front with its back on the right, as an import reads
+    them. Past the rim is the lowest height. No side is over ``most_cells``."""
+    from . import region_generation as rg
+    from . import region_maps as rm
+    from .ui_text import Text
+    faces = ("front", "back") if two_sided(disc) else ("front",)
+    level = saved_level(world_dir)
+    parts, frame = [], None
+    for face in faces:
+        rid = face_region(disc, face)
+        try:
+            spec = rm.read_spec(world_dir, str(rid))
+            plan = rm.plan_level(world_dir, spec, level)
+            ready = rg.level_status(world_dir, spec, level, plan=plan)["status"] == "generated"
+        except (OSError, ValueError, KeyError):
+            ready = False
+        if not rid or not ready:
+            raise FileNotFoundError(Text("This disc's own map is not built yet."))
+        steps = plan["steps"]
+        sf = next((s for s in reversed(steps)
+                   if s.frame.w * len(faces) <= most_cells and s.frame.h <= most_cells), steps[0])
+        frame = sf.frame
+        heights = rg.level_fields(world_dir, rid, level, ["elevation"], step=sf.step,
+                                  plan=plan)["elevation"]
+        parts.append(lowered_past_rim(heights, past_rim(frame, disc)))
+    if len(parts) > 1:
+        low = min(float(part.min()) for part in parts)
+        past = past_rim(frame, disc)
+        parts = [np.where(past, low, part).astype(part.dtype) for part in parts]
+    return np.concatenate(parts, axis=1), {**plane_facts(disc, frame, len(parts)), "detail": level}
+
+
+def plane_facts(disc: Mapping[str, Any], frame, faces: int = 1) -> Dict[str, Any]:
+    """What a heightmap of a disc says about its ground (its PNG text)."""
+    return {"projection": PLANE_PROJECTION, "cell_m": round(frame.cell_km * 1000.0, 3),
+            "width_km": round(frame.w * frame.cell_km * faces, 3),
+            "height_km": round(frame.h * frame.cell_km, 3),
+            "diameter_km": float(disc["diameter_km"]), "rim_deg": float(disc["rim_deg"]),
+            "faces": faces, "past_the_rim": "the lowest grey"}
 
 
 # ---------------------------------------------------------------------------
@@ -1180,10 +1247,7 @@ def faces_picture(world_dir: str, view: str = "both", size: int = 640) -> bytes:
     disc = disc_of(world_dir)
     if not two_sided(disc) or not disc.get("back_region"):
         raise FileNotFoundError("This disc has no back")
-    from .manifest import load_manifest
-    from .region_worlds import MANIFEST_KEY
-    level = str(((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {}).get("level")
-                or "standard")
+    level = saved_level(world_dir)
     size = int(min(max(int(size), 128), 1600))
     front, front_frame = _face_pixels(world_dir, str(disc["region"]), level, size)
     back, back_frame = _face_pixels(world_dir, str(disc["back_region"]), level, size)

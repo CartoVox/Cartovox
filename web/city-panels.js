@@ -310,7 +310,7 @@ export function createPanels(ctx){
     state.lastScene=answer.scene.id;
     await linkScene(shape.place,'plans',answer.scene.id,t('Step inside a building'));
     note.textContent=t('Made {inside}, inside {name}: open it, or its street, from Scene Studio.',{inside:answer.scene.name,name:scene.name});
-    status(t('Made {inside}.',{inside:answer.scene.name}));
+    status(note.textContent);
    }catch(error){fail('city-sheet-note',error);status(error.message||String(error));}
   });
  }

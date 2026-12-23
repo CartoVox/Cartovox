@@ -688,6 +688,15 @@
     'btn-director-audit': 'Open the World map to inspect the planet’s plates.',
     'btn-political-hierarchy': 'Open the Compendium to edit the world’s political tiers.',
     'btn-climate-lab': 'Open the World map to adjust the whole planet’s climate.',
+    'btn-map-hd': 'Use Finer detail here, at the top right of this map.',
+    'btn-tool-detail-preview': 'Use Finer detail here, at the top right of this map.',
+  });
+  // Tools that work on a picture of the whole planet alone: a disc has none
+  // behind it to go to, so these rest on a disc's own map too.
+  const WHOLE_PLANET_TOOLS = Object.freeze({
+    'btn-turn-world': 'A disc has one way up: there is no planet to turn.',
+    'btn-map-hd': 'Use Finer detail here, at the top right of this map.',
+    'btn-tool-detail-preview': 'Use Finer detail here, at the top right of this map.',
   });
   const DISC_VOID = [13, 16, 24];
 
@@ -3569,7 +3578,7 @@
     function syncMapToolAvailability() {
       // A disc is its world's own map, with no World map behind it to send
       // the author to: its tools stay on it.
-      const closer = Boolean(open) && !open.info?.disc;
+      const disc = Boolean(open?.info?.disc);
       const setDisabled = win.AtlasInteractionState?.setDisabled;
       if (!setDisabled) return;
       for (const [id, worldReason] of Object.entries(WORLD_TOOL_REASONS)) {
@@ -3577,10 +3586,14 @@
         if (!control) continue;
         // A region world's climate is changed from its own map: the panel
         // reads and rebuilds the planet under it, then the region follows.
-        if (closer && !(open.home && id === 'btn-climate-lab')) {
-          if (control.disabled && !Object.hasOwn(control.dataset, 'closerDisabled')) continue;
+        const rests = disc ? Object.hasOwn(WHOLE_PLANET_TOOLS, id)
+          : Boolean(open) && !(open.home && id === 'btn-climate-lab');
+        if (rests) {
+          // Turn view waits, disabled, for the World sheet behind this map
+          // (map-interactions.js): taken now, or it came on once that loaded.
+          if (control.disabled && id !== 'btn-turn-world' && !Object.hasOwn(control.dataset, 'closerDisabled')) continue;
           control.dataset.closerDisabled = '';
-          let reason = worldReason;
+          let reason = disc ? WHOLE_PLANET_TOOLS[id] : worldReason;
           if (open.home && id === 'btn-director-audit') {
             reason = 'Choose Show the planet to inspect plates across the whole world.';
           }
@@ -7286,13 +7299,25 @@
       }
       event.preventDefault();
       event.stopPropagation();
+      showMapView(view);
+    }
+
+    /* A view asked for by its key or from Ask or do anything. A continent's
+       or region's map that has no such view gives way to the World map, which
+       has them all; a world that is one region has no other map to give. */
+    function showMapView(view, title = '') {
       const row = open.info.views.find(item => item.id === view);
-      if (!row) {
-        note(t('This map has no {view} view', { view: t(MAP_MODE_TITLES[view] || view) }));
-        return;
+      if (row) {
+        setView(view, null);
+        note(t('Map mode: {view}', { view: t(row.title) }));
+        return true;
       }
-      setView(view, null);
-      note(t('Map mode: {view}', { view: t(row.title) }));
+      if (title && !open.home) {
+        close();
+        return false;
+      }
+      note(t('This map has no {view} view', { view: title || t(MAP_MODE_TITLES[view] || view) }));
+      return true;
     }
 
     const MAP_MODE_TITLES = Object.freeze({ realms: 'Realm territories', civilization: 'Settlement',
@@ -7565,7 +7590,7 @@
     }
 
     return Object.freeze({
-      init, load, openContinent, openRegion, openHome, close, setView, zoomBy, fit, finishedInDock,
+      init, load, openContinent, openRegion, openHome, close, setView, showMapView, zoomBy, fit, finishedInDock,
       openHexWidth, setGridMode: mode => grid()?.setMode(mode),
       isOpen: () => Boolean(open),
       /* The open map's flat sheet in km (a flat world's, a ring's, a

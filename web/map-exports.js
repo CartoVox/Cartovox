@@ -685,6 +685,18 @@
         return Boolean(state.activeWorldData?.flat_world || globalThis.AtlasFlatSheet);
       }
 
+      /* A projection, globe gores and the polyhedral sheet unroll a globe
+         (world/globe_only.py); a disc and a flat surface have none to unroll.
+         Says so and answers true on such a world. */
+      function hasNoGlobe(title) {
+        const disc = globalThis.AtlasContinentMaps?.instance?.disc?.();
+        if (!state.activeWorldId || !(disc || sheetWorld())) return false;
+        announce('unavailable', title, disc
+          ? t('A disc is flat, so it has no globe to unroll. Its Large map holds the whole disc and its Edge.')
+          : t('This world is a flat surface, so it has no globe to unroll. Its Large map and its heightmap hold the whole surface.'));
+        return true;
+      }
+
       function syncSheetExports(menu) {
         const flat = sheetWorld();
         const turn = node('btn-dl-planet-turntable');
@@ -924,6 +936,7 @@
          shown) saves that one. */
       function exportMercator(event) {
         event?.preventDefault?.();
+        if (hasNoGlobe(t('Mercator'))) return;
         const worldId = requireWorld(
           t('Mercator export needs a saved world'),
           t('Open or generate a committed world before exporting it.'));
@@ -1039,6 +1052,7 @@
           icosahedron:'Polyhedral',
         };
         const label = t(labels[projection] || 'Projection');
+        if (hasNoGlobe(label)) return;
         const worldId = requireWorld(
           t('{label} export needs a saved world', { label }),
           t('Open or generate a committed world before exporting it.'));
@@ -2273,6 +2287,7 @@
 
       function showPolyhedralSetup(event) {
         event?.preventDefault?.();
+        if (hasNoGlobe(t('Polyhedral world map'))) return null;
         const worldId = requireWorld(t('A polyhedral map needs a saved world'),
           t('Open or generate a committed world before exporting a polyhedral map.'));
         if (!worldId) return null;
@@ -2424,6 +2439,7 @@
 
       function showGoreSetup(event) {
         event?.preventDefault?.();
+        if (hasNoGlobe(t('Paper globe gores'))) return null;
         const worldId = requireWorld(t('Paper globe gores need a saved world'),
           t('Open or generate a committed world before exporting paper globe gores.'));
         if (!worldId) return null;
@@ -3633,50 +3649,66 @@
         }
       }
 
+      /* The offline web map, for the author or the open campaign's players:
+         what it holds, how big and how long, then made in the background
+         (web-exports.js). One at a time; opening the dialog again while one
+         is made shows how far it is. */
+      let webMap = null;
+      let webMapAsked = 0;
+
       async function exportOfflineMap(event, players) {
         event?.preventDefault?.();
         const worldId = requireWorld(t('The interactive map needs a saved world'),
           t('Open or generate a committed world before exporting it.'));
-        if (!worldId) return;
-        const title = players ? t('Web map for players') : t('Share as a web map');
-        const query = new URLSearchParams({players: players ? '1' : '0',
-          language: doc.documentElement.lang || 'en'});
-        const base = `/api/worlds/${encodeURIComponent(worldId)}/export/offline-web-map`;
-        const errorMessage = async response => {
-          const body = await response.json().catch(() => ({}));
-          return globalThis.AtlasInterfaceLanguage?.say(body.i18n?.error, body.error)
-            || t('Could not export the web map.');
-        };
+        const dialog = node('web-map-dialog');
+        const maker = globalThis.AtlasWebExports;
+        if (!worldId || !dialog || !maker) return;
+        if (!webMap) {
+          webMap = maker.createExport({
+            nodes: { bar: node('web-map-progress'), status: node('web-map-status'), start: node('web-map-start'),
+              stop: node('web-map-stop'), link: node('web-map-file') },
+            finished: (state, detail) => {
+              if (dialog.open) return;
+              if (state === 'completed') announce('completed', t('Web map downloaded.'), detail);
+              else if (state === 'failed') announce('failed', t('Could not export the web map.'), detail);
+            },
+          });
+          listen(node('web-map-close'), 'click', () => dialog.close());
+          listen(node('web-map-start'), 'click', () => webMap.start(dialog.dataset.world, JSON.parse(dialog.dataset.request)));
+        }
+        if (!dialog.open) dialog.showModal();
+        if (webMap.running()) return;
+        const ticket = ++webMapAsked;
+        const start = node('web-map-start');
+        node('web-map-title').textContent = players ? t('Web map for players') : t('Share as a web map');
+        node('web-map-sharing').textContent = players
+          ? t('This copy uses the active campaign’s player view and fog.')
+          : t('This copy includes the author’s gazetteer and timeline.');
+        node('web-map-status').textContent = '';
+        node('web-map-time').textContent = '';
+        node('web-map-file').hidden = true;
+        node('web-map-estimate').textContent = t('Estimating…');
+        start.disabled = true;
+        const query = new URLSearchParams({players: players ? '1' : '0', estimate: '1'});
         try {
-          const preview = await request(`${base}?${query}&estimate=1`);
-          if (!preview.ok) throw Error(await errorMessage(preview));
-          const size = await preview.json();
-          if (size.campaign) query.set('campaign', size.campaign);
-          const estimate = t('Estimated ZIP size: {low}–{high} MB for {layers} map layers.', {
+          const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/export/offline-web-map?${query}`);
+          const size = await response.json().catch(() => ({}));
+          if (ticket !== webMapAsked || webMap.running()) return;
+          if (!response.ok) {
+            throw Error(globalThis.AtlasInterfaceLanguage?.say(size.i18n?.error, size.error)
+              || t('Could not export the web map.'));
+          }
+          dialog.dataset.world = worldId;
+          dialog.dataset.request = JSON.stringify({kind: 'web-map', players: Boolean(players),
+            campaign: size.campaign || '', language: doc.documentElement.lang || 'en'});
+          node('web-map-estimate').textContent = t('Estimated ZIP size: {low}–{high} MB for {layers} map layers.', {
             low: size.low_mib, high: size.high_mib, layers: size.layers,
           });
-          const sharing = players ? t('This copy uses the active campaign’s player view and fog.')
-            : t('This copy includes the author’s gazetteer and timeline.');
-          const how = t('Unzip the download and open index.html. No server is needed.');
-          if (!await context.requestConfirmation?.({title, description: `${estimate} ${sharing} ${how}`,
-            confirmLabel: t('Export web map')})) return;
-          if (worldId !== state.activeWorldId) return;
-          await exportWork('the offline web map', async () => {
-            const response = await request(`${base}?${query}`);
-            const blob = await Helpers.binaryExport(response, t('Could not export the web map.'));
-            const href = urlApi.createObjectURL(blob);
-            try {
-              const link = doc.createElement('a');
-              link.href = href;
-              link.download = attachmentName(response, 'web-map.zip');
-              link.click();
-              announce('completed', t('Web map downloaded.'), how);
-            } finally {
-              urlApi.revokeObjectURL?.(href);
-            }
-          });
+          node('web-map-time').textContent = maker.timeText(size);
+          start.disabled = false;
         } catch (error) {
-          announce('failed', t('Could not export the web map.'), error.message);
+          if (ticket !== webMapAsked) return;
+          node('web-map-estimate').textContent = error.message || t('Could not export the web map.');
         }
       }
 

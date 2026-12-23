@@ -1026,12 +1026,15 @@ function generateNamingStudio(world, actionTargets = []) {
       return { entity_id: record.id, selected: alternative.name,
                current: record.canonical, scope: record.scope };
     }).filter(Boolean);
+  // The tongue by its name: an author's own is kept as "tongue:ashkarin".
+  const tongueName = key => state.activeWorldData?.summary?.names?.tongues?.[key]?.label
+    || String(key).replace(/^tongue:/, '').replace(/-/g, ' ').replace(/^\p{L}/u, letter => letter.toUpperCase());
   const recordCard = record => `<article class="name-record ${(record.conflicts?.length || record.review_warnings?.length) ? 'has-conflict' : ''}">
 <span class="eyebrow">${escapeHtml(record.type)} · ${escapeHtml(record.scope)} · ${escapeHtml(record.feature_id)}</span>
 <h3>${escapeHtml(record.canonical)}</h3>
 <p>${record.gloss ? escapeHtml(record.gloss) : escapeHtml(uiText('Meaning not yet recorded'))}${
   record.meaning_source === 'author' ? ` <em>${escapeHtml(uiText('(your meaning)'))}</em>` : ''} ${
-  record.language ? `· ${escapeHtml(record.language)}` : ''} · ${trustedActionLink(actionTargets, {
+  record.language ? `· ${escapeHtml(tongueName(record.language))}` : ''} · ${trustedActionLink(actionTargets, {
     uiAction: 'name-meaning', entityId: record.id,
   }, escapeHtml(record.gloss ? uiText('Edit meaning') : uiText('Add meaning')), 'text-btn')}</p>
 ${record.replaced ? `<p>${Number.isInteger(record.since_year)
@@ -1197,6 +1200,9 @@ function releasedEntriesSection(world, actionTargets) {
         : row.section === 'board' ? uiText('The campaign board card {owner} links to it; the link stays on the card, marked as not found, and opens nothing.', {owner})
         : row.section === 'quest' ? uiText('The quest {owner} listed it; the place was removed from the quest.', {owner})
         : row.section === 'link' ? uiText('{owner} links to it; the link is left as you wrote it, with nothing to open.', {owner: row.owner || uiText('Your writing')})
+        : row.section === 'history_pin' ? uiText('A history pin held it; the pin was removed.')
+        : row.section === 'chronicle' ? uiText('The Chronicle event “{owner}” changed it on the map; that map change was removed from the event.', {owner})
+        : row.section === 'atlas_plates' ? uiText('An atlas plate had been edited for it; that edit was removed.')
         : row.section === 'atlas_labels' ? uiText('Its name had been moved or restyled on an atlas plate; that edit was removed.')
         : uiText('The scene {owner} was linked to it; the link now names the world only.', {owner});
       return `<article class="name-record released-name">
@@ -1503,7 +1509,7 @@ function previewName(entityId, name, options = {}) {
       if (!isCurrent()) { close(); return; }
       apply.disabled = cancel.disabled = true;
       status.textContent = uiText('Saving…');
-      saved = await lockName(entityId, name, {meaning: options.meaning, revision, reloadMapCatalog: false});
+      saved = await lockName(entityId, name, {meaning: options.meaning, language: options.language, revision, reloadMapCatalog: false});
       if (saved) { close(); return; }
       cancel.disabled = false;
       apply.disabled = state.activeWorldData?.names_revision !== revision;
@@ -1583,7 +1589,8 @@ async function lockName(entityId, suggested, options = {}) {
   try {
     await trackWork(async () => {
       await saveNames(worldId, revision, 'names', { entity_id: entityId, selected, locked: true,
-                               ...(meaning ? { meaning } : {}) }, options);
+                               ...(meaning ? { meaning } : {}),
+                               ...(suggested && options.language ? { language: options.language } : {}) }, options);
       delete drafts[draftKey];
       if (state.activeWorldId !== worldId) return;
       await refreshWorldData(options.reloadMapCatalog === false

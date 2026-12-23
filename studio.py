@@ -1064,6 +1064,14 @@ class StudioHandler(BaseHTTPRequestHandler):
     # Several endpoints did exactly that on a non-numeric field. Anything
     # unhandled becomes a 500 with a logged traceback instead.
     def _guarded(self, dispatch):
+        from world.ui_text import REQUESTED_WORLD
+        asked = REQUESTED_WORLD.set(self._requested_world_dir())
+        try:
+            return self._answered(dispatch)
+        finally:
+            REQUESTED_WORLD.reset(asked)
+
+    def _answered(self, dispatch):
         try:
             return dispatch()
         except CLIENT_DISCONNECTS:
@@ -1076,7 +1084,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             traceback.print_exc()
             # An answer may have been half sent: never keep this connection.
             self.close_connection = True
-            # A full disk or a locked folder is the author's to put right.
+            # A full disk, a locked folder or a damaged world is the author's
+            # to put right.
             from world.ui_text import error_body, write_refusal
             if write_refusal(exc) is not None:
                 return self._send_json({**error_body(exc), "reason": "write_refused"}, 500)
@@ -1088,6 +1097,15 @@ class StudioHandler(BaseHTTPRequestHandler):
                            f"request ({reason})."),
                  "reason": "server_error"},
                 500)
+
+    def _requested_world_dir(self) -> str | None:
+        """The folder of the world this request's path names, or None."""
+        parts = urllib.parse.urlparse(str(getattr(self, "path", ""))).path.split("/")
+        if parts[1:3] != ["api", "worlds"] or len(parts) < 4:
+            return None
+        name = urllib.parse.unquote(parts[3])
+        folder = os.path.join(worlds_dir(), name)
+        return folder if name not in ("", ".", "..") and os.path.basename(name) == name and os.path.isdir(folder) else None
 
     def do_GET(self):
         return self._guarded(self._read_get)
@@ -1474,7 +1492,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not os.path.isdir(directory): return callback()
         if canon_edit:
             world_id = os.path.basename(directory)
-        from world.document_lock import document_lock
+        from world.document_lock import EDIT_TIMEOUT, document_lock
         from world.edit_session import claim
         from world.custom_biomes import world_biomes
         from world.markets import world_goods
@@ -1483,7 +1501,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             labels_before = labels_changed_stamp(directory)
         except (OSError, ValueError):
             labels_before = None
-        with document_lock(directory), world_goods(directory), world_biomes(directory):
+        with document_lock(directory, timeout=EDIT_TIMEOUT), world_goods(directory), world_biomes(directory):
             claim(directory)
             result = callback()
         try:
