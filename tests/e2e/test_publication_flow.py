@@ -24,7 +24,7 @@ def test_write_library_while_map_is_open(atlas_page, monkeypatch):
     ready = threading.Event()
     waiting = threading.Event()
 
-    def wait(_directory):
+    def wait(_directory, only_listed=False):
         waiting.set()
         return ready.wait(30)
 
