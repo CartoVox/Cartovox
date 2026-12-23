@@ -10,7 +10,7 @@ import pytest
 
 from studio_routes.world_exports import get_beta_docx_export, get_full_wrap_cover
 from studio_routes.world_mutations import patch_manuscript_beta_docx
-from studio_routes.world_read import get_manuscript_cover_spec
+from studio_routes.world_read import dispatch_world_read_route
 from world import author_fonts
 from world.manuscript import books as ms_books
 from world.manuscript import cover_builder, docx_roundtrip, suggestions
@@ -211,8 +211,15 @@ def test_full_wrap_cover_geometry_cmyk_notice_and_pdf_export(tmp_path):
     assert g_lulu["spine_width_in"] == pytest.approx(120 * 0.002347, abs=1e-4)
 
     # Spec route returns printers, trims, maps, fonts, and CMYK notice.
-    spec_resp = get_manuscript_cover_spec("cover_world", world_dir, {}, {"printer": "kdp", "trim": "6x9", "pages": "320"})
+    # Asked as the server asks it, the preview keeps the printer, size, paper and pages chosen.
+    def spec(**query):
+        return dispatch_world_read_route("/api/worlds/cover_world/manuscript/cover-spec",
+                                         query=query, worlds_root=os.path.dirname(world_dir))
+
+    spec_resp = spec(printer=["lulu"], trim=["8.5x11"], stock=["color_premium"], pages=["120"])
     assert spec_resp.status == 200
+    assert spec_resp.body["geometry"] == g_lulu
+    assert spec(pages=["many"]).status == 400
     assert any(m["id"] == "world_map.png" for m in spec_resp.body["maps"])
     assert spec_resp.body["cmyk_available"] is False
 

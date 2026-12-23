@@ -7,7 +7,7 @@ import os
 import pytest
 
 from studio_routes.series import get_series, get_series_diagram, post_series
-from studio_routes.world_read import get_series_crosslink
+from studio_routes.world_read import dispatch_world_read_route
 from world import series_hub, sky_dates
 from world.manuscript import books as ms_books
 from world.manuscript import check_report
@@ -105,11 +105,16 @@ def test_cross_world_links_and_manuscript_continuity(tmp_path, monkeypatch):
     assert "Vespera::Lyra" not in targets
     assert "Vespera::Ghost" in targets
 
-    # Route test
-    r_ok = get_series_crosslink("world_a", w1, {}, {"target": "Vespera::Lyra"})
+    # The route, called as the server calls it: a parsed query, through the registry.
+    def follow(**query):
+        return dispatch_world_read_route("/api/worlds/world_a/series/resolve",
+                                         query=query, worlds_root=worlds_dir)
+
+    r_ok = follow(target=["Vespera::Lyra"])
     assert r_ok.status == 200 and r_ok.body["resolved"] is True
-    r_miss = get_series_crosslink("world_a", w1, {}, {"target": "Vespera::Ghost"})
-    assert r_miss.status == 404
+    assert follow(target=["Vespera::Ghost"]).status == 404
+    for refused in (follow(), follow(target=["No separator"])):
+        assert refused.status == 400 and "World" in refused.body["error"]
 
 
 def test_shared_calendar_anchors_and_sky_dates_conversion(tmp_path, monkeypatch):

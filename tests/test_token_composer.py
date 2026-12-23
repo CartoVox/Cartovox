@@ -217,3 +217,13 @@ def test_http_routes_read_mutate_and_export(tmp_path):
     assert pdf_resp.status == 200
     assert pdf_resp.content_type == "application/pdf"
     assert pdf_resp.body.startswith(b"%PDF")
+
+
+def test_a_seal_offers_the_authors_own_fonts(tmp_path, monkeypatch):
+    from world import author_fonts
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    raw = Path("web/vendor/fonts/AtkinsonHyperlegible-Regular.ttf").read_bytes()
+    entry = author_fonts.import_bytes(raw, "Seal.ttf", name="Seal Hand")["font"]
+    offered = {row["id"]: row["label"] for row in token_composer.list_tokens(str(_make_world(tmp_path)))["fonts"]}
+    assert offered.get(entry["spec"]) == "Seal Hand"
+    assert author_fonts.is_author_font(entry["spec"])
