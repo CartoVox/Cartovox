@@ -13121,6 +13121,7 @@ body.has-beside-build #map-build-preview { display: none; }
   filter: drop-shadow(0 2px 4px rgba(0,0,0,.65));
 }
 .deposit-pin { pointer-events: auto; cursor: pointer; outline: none; }
+.deposit-map-overlay.is-placing .deposit-pin { pointer-events: none; }
 .deposit-pin .deposit-pin-halo {
   fill: none;
   stroke: rgba(10, 12, 16, .9);
