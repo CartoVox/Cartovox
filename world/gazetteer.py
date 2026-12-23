@@ -7731,9 +7731,19 @@ def _sky_overview_dossier(world: _World) -> Dict[str, Any]:
     stories = [{"kind": "story", "title": row["name"], "text": excerpt(row["lore"]["story"]), "status": AUTHORED}
                for row in sky["figures"] if row["lore"].get("story")]
     dossier["sections"].append(_section("stories", Text("Stories in the stars"), items=stories, status=AUTHORED))
-    dossier["caveats"].append(Text("The constellations are the author's where they drew them, else the "
-                                   "observatory's; seasons are where the sun stands opposite a figure at "
-                                   "midnight, in the northern hemisphere's words."))
+    if world.disc is not None:
+        sky_caveat = Text("The constellations are the author's where they drew them, else the "
+                          "observatory's; seasons are where the sun stands opposite a figure at "
+                          "midnight, in the hub's and the rim's words.")
+    elif world.sheet is not None:
+        sky_caveat = Text("The constellations are the author's where they drew them, else the "
+                          "observatory's; seasons are where the sun stands opposite a figure at "
+                          "midnight, in the sheet's words.")
+    else:
+        sky_caveat = Text("The constellations are the author's where they drew them, else the "
+                          "observatory's; seasons are where the sun stands opposite a figure at "
+                          "midnight, in the northern hemisphere's words.")
+    dossier["caveats"].append(sky_caveat)
     return _finish(world, dossier)
 
 

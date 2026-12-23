@@ -53,3 +53,27 @@ def test_a_flat_sea_anomaly_names_the_sheet_not_a_latitude(tmp_path):
     said = _sst_words(_world(tmp_path, flat=True))
     assert "latitude" not in said
     assert "sheet" in said
+
+
+def _sky_words(world, monkeypatch):
+    monkeypatch.setattr("world.sky_lore.overview",
+                        lambda world_dir: {"figures": [], "stars": []})
+    dossier = gazetteer._sky_overview_dossier(world)
+    return " ".join(str(row) for row in dossier.get("caveats") or []).lower()
+
+
+def test_a_globe_sky_still_names_the_northern_hemisphere(tmp_path, monkeypatch):
+    said = _sky_words(_world(tmp_path), monkeypatch)
+    assert "hemisphere" in said
+
+
+def test_a_disc_sky_does_not_name_a_hemisphere(tmp_path, monkeypatch):
+    said = _sky_words(_world(tmp_path, disc=True), monkeypatch)
+    assert "hemisphere" not in said
+    assert "hub" in said or "rim" in said
+
+
+def test_a_flat_sky_does_not_name_a_hemisphere(tmp_path, monkeypatch):
+    said = _sky_words(_world(tmp_path, flat=True), monkeypatch)
+    assert "hemisphere" not in said
+    assert "sheet" in said or "middle" in said
