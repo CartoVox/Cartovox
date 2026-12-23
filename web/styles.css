@@ -4037,6 +4037,7 @@ g.plate-mark * { vector-effect: none; }
 .map-measure-legs { color: var(--ink-3); font-size: var(--text-2xs); white-space: nowrap; }
 .map-measure-row-btn {
   flex: 0 0 auto;
+  min-height: 24px;
   padding: 2px 6px;
   border: 1px solid transparent;
   border-radius: var(--r-sm);
