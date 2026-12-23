@@ -57,6 +57,25 @@
   function create(context) {
     const {document: doc, state, escapeHtml, save, load, fields, openDossier, nameByMeaning} = context;
     let open = null, status = '';
+    /* What is written and not kept yet, by world and place: Escape, another
+       place or a reload puts the drawer away, never the words. */
+    const DRAFTS = 'cartovox:place-notes-unkept';
+    const storage = doc.defaultView?.localStorage;
+    let drafts = {};
+    try { drafts = JSON.parse(storage?.getItem(DRAFTS) || '{}') || {}; } catch { drafts = {}; }
+    const draftKey = where => `${state.activeWorldId || ''} ${where.bucket} ${where.key}`;
+    function setDraft(where, values) {
+      const lore = state.activeWorldData?.lore || null;
+      const changed = values && Object.entries(values).some(([field, value]) =>
+        value !== current(state.loreOverrides, lore, where, field));
+      if (changed) drafts[draftKey(where)] = values; else delete drafts[draftKey(where)];
+      try {
+        if (Object.keys(drafts).length) storage?.setItem(DRAFTS, JSON.stringify(drafts));
+        else storage?.removeItem(DRAFTS);
+      } catch { /* a full or blocked store keeps it for this session */ }
+    }
+    const written = panel => Object.fromEntries([...panel.querySelectorAll('[data-canon-field]')]
+      .map(box => [box.dataset.canonField, box.value]));
     const drawer = () => doc.getElementById('place-canon-drawer');
 
     function close() {
@@ -72,7 +91,7 @@
       // read it here too if it has not been, so this save drops nothing.
       if (!state.loreOverrides) await load?.();
       open = {feature, where};
-      status = '';
+      status = drafts[draftKey(where)] ? t('Not saved yet.') : '';
       render();
       return true;
     }
@@ -82,6 +101,7 @@
       if (!panel || !open) return;
       const lore = state.activeWorldData?.lore || null;
       const boxes = fields?.[open.where.kind] || [];
+      const draft = drafts[draftKey(open.where)] || {};
       panel.innerHTML = `
         <div class="explorer-panel-head">
           <div><span class="eyebrow">${escapeHtml(open.where.kind === 'settlements' ? t('Write about this town') : t('Write about this place'))}</span>
@@ -91,7 +111,7 @@
         <div class="place-canon-body">
           <p class="side-note" data-i18n="What you write here is canon: it is on the place’s dossier and Compendium page, and survives rebuilds.">What you write here is canon: it is on the place’s dossier and Compendium page, and survives rebuilds.</p>
           ${boxes.map(box => `<label class="travel-field"><span>${escapeHtml(t(box.label))}</span>
-            <textarea rows="${box.lines || 2}" data-canon-field="${escapeHtml(box.key)}">${escapeHtml(current(state.loreOverrides, lore, open.where, box.key))}</textarea></label>`).join('')}
+            <textarea rows="${box.lines || 2}" data-canon-field="${escapeHtml(box.key)}">${escapeHtml(draft[box.key] ?? current(state.loreOverrides, lore, open.where, box.key))}</textarea></label>`).join('')}
           <div class="btn-row">
             <button type="button" class="btn btn-primary btn-sm" data-canon-keep data-i18n="Keep it">Keep it</button>
             <button type="button" class="btn btn-ghost btn-sm" data-canon-dossier data-i18n="Open its dossier">Open its dossier</button>
@@ -107,17 +127,26 @@
     async function keep() {
       if (!open) return;
       const panel = drawer();
-      const values = Object.fromEntries([...panel.querySelectorAll('[data-canon-field]')]
-        .map(box => [box.dataset.canonField, box.value]));
+      const values = written(panel), where = open.where;
       const lore = state.activeWorldData?.lore || null;
       state.loreOverrides = state.loreOverrides || {};
       state.loreOverrides[open.where.bucket] = nextBucket(state.loreOverrides[open.where.bucket], open.where, values, lore);
       const name = open.feature.name;
       status = t('Keeping…');
       render();
-      status = await save(`what you wrote about ${name}`) ? t('Kept. {name}’s dossier and Compendium page say it now.', { name }) : t('Not kept; see the status above.');
+      const kept = await save(`what you wrote about ${name}`);
+      if (kept) setDraft(where, null);
+      status = kept ? t('Kept. {name}’s dossier and Compendium page say it now.', { name }) : t('Not kept; see the status above.');
       if (open) render();
     }
+
+    doc.addEventListener('input', event => {
+      const panel = drawer();
+      if (!open || !panel?.contains(event.target) || !event.target.matches?.('[data-canon-field]')) return;
+      setDraft(open.where, written(panel));
+      const line = panel.querySelector('#place-canon-status');
+      if (line) line.textContent = status = drafts[draftKey(open.where)] ? t('Not saved yet.') : '';
+    });
 
     doc.addEventListener('click', event => {
       const panel = drawer();

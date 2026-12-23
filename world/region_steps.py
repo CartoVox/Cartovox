@@ -702,6 +702,9 @@ def own_stream_km2(cfg, above_factor: Optional[int], window: TileWindow) -> Opti
 #: ``continent_hydrology.MIN_LAKE_DEPTH_M`` deep; a smaller one is filled
 #: (:func:`stream_ponds`).
 POND_MIN_SHARE = 0.25
+#: On Real Earth, a pond stands where at least this share of its hollow is a
+#: surveyed lake: the hollow is the invented ground's, never the lake's shape.
+POND_SURVEYED_SHARE = 0.3
 
 
 def uncrossed(receiver: np.ndarray, rivers: np.ndarray, kept: np.ndarray,
@@ -758,7 +761,8 @@ def uncrossed(receiver: np.ndarray, rivers: np.ndarray, kept: np.ndarray,
 
 
 def stream_ponds(window: TileWindow, z: np.ndarray, flowing: np.ndarray, streams: np.ndarray,
-                 filled: np.ndarray, ponds: bool = True):
+                 filled: np.ndarray, ponds: bool = True,
+                 surveyed: Optional[np.ndarray] = None):
     """The closed hollows a tile's own streams cross, as ponds or filled.
 
     The fine ground is pitted, and a stream routed through a hollow leaves
@@ -774,7 +778,10 @@ def stream_ponds(window: TileWindow, z: np.ndarray, flowing: np.ndarray, streams
     stream's sediment fills it (the world fills such small hollows too).
     Without ``ponds`` (a carried river, whose lakes are the step above's) a
     hollow smaller than a cell of the step above is filled and a larger one
-    left to its river's channel.
+    left to its river's channel. ``surveyed`` (a region of Real Earth,
+    ``earth_region_ground.pond_ground``) is where a pond may stand: a hollow
+    with less than :data:`POND_SURVEYED_SHARE` of itself there is not a lake
+    on Earth, and is filled.
 
     Returns the pond mask, each pond cell's level, its lake id (as a
     simulated step numbers the lakes of its own hollows, by its deepest
@@ -809,6 +816,10 @@ def stream_ponds(window: TileWindow, z: np.ndarray, flowing: np.ndarray, streams
     open_cells = np.bincount(group[core], minlength=size.size)
     large = (open_cells >= POND_MIN_SHARE * int(window.factor) ** 2) \
         & (deepest >= MIN_LAKE_DEPTH_M)
+    if surveyed is not None:
+        on_lake = np.bincount(group, weights=surveyed.ravel()[flat].astype(float),
+                              minlength=size.size)
+        large &= on_lake >= POND_SURVEYED_SHARE * size
     # Each pond's deepest cell names it.
     order = np.lexsort((z.ravel()[flat], group))
     pit = np.zeros(size.size, dtype=np.int64)
@@ -1043,9 +1054,10 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     footprint = fields.get("sealed_runoff_mask")
     paved = (np.zeros_like(land) if footprint is None else
              np.asarray(footprint, dtype=bool)[row, col] & land)
-    may = None
+    may = surveyed = None
     if earth:
-        from .earth_region_ground import lake_ground
+        from .earth_region_ground import lake_ground, pond_ground
+        surveyed = pond_ground(window, earth)
         z, may = lake_ground(z, land, window, crop, earth, float(getattr(cfg, "sea_level_m", 0.0)))
     lake, level, lake_id = world_lakes(window, crop, z, land & ~paved, may)
     flowing = land & ~lake & ~paved
@@ -1151,7 +1163,7 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
         drainage = np.where(streams, np.minimum(stream_drainage, cap), drainage)
         # The hollows they cross hold ponds or are filled, never cut through.
         pond, pond_level, pond_id, fill = stream_ponds(window, z, flowing, streams,
-                                                       stream_filled)
+                                                       stream_filled, surveyed=surveyed)
         lake = lake | pond
         level = np.where(pond, pond_level, level)
         lake_id = np.where(pond, pond_id, lake_id)

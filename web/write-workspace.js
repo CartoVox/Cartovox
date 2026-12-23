@@ -502,6 +502,9 @@
           ? ({ 'new-book': 'manuscript-new-book', 'new-chapter': 'manuscript-new-chapter' }[key])
           : null;
         let host = copy.querySelector('.write-empty-action');
+        // Making the first book swaps the button the keyboard stands on for
+        // the next step's: the focus goes on with it.
+        const held = Boolean(host?.contains(doc.activeElement));
         if (id && !host) {
           host = element('div', 'write-empty-action');
           copy.appendChild(host);
@@ -520,6 +523,7 @@
         }
         proxy.hidden = Boolean(id && startingActions.has(id));
         if (host) host.hidden = !proxy.hidden;
+        if (held && id && !host.contains(doc.activeElement)) node(id)?.focus({ preventScroll: true });
       }
 
       /* The left column is the book: its Book group, its chapters, and the

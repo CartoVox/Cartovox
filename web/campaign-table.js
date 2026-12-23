@@ -87,7 +87,7 @@
        or the whole world. Every mark and pointer of the table goes through it. */
     const regionPlate = () => globalThis.AtlasCampaignRegion?.plate?.(state) || null;
     const project = (lon, lat) =>
-      (regionPlate()?.project || campaign.projectPresentation || annotations.projectWorld)(lon, lat);
+      (campaign.projectPresentation || regionPlate()?.project || annotations.projectWorld)(lon, lat);
     const marks = {
       pathMarkup: (coordinates, style) => annotations.pathMarkup(coordinates, style, project),
       pointMarkup: (lon, lat, style) => annotations.pointMarkup(lon, lat, style, project),
@@ -95,7 +95,7 @@
     const toPlace = (x, y) => regionPlate()?.unproject(x, y) || unproject(x, y);
     let tool = null, draft = [], drag = null, mounted = false, militaryPick = null;
     const rolls = globalThis.AtlasRollTables?.create({document:doc, state, fetch:request, escapeHtml, requestConfirmation});
-    const beasts = globalThis.AtlasBestiary?.create({document:doc, state, fetch:request, escapeHtml, openSpecies});
+    const beasts = globalThis.AtlasBestiary?.create({document:doc, state, fetch:request, escapeHtml, openSpecies, requestConfirmation});
     // The world moving with the clock (web/living-world.js): news, markets, rumours.
     const living = globalThis.AtlasLivingWorld?.create({document: doc, state, fetch: request, escapeHtml, command,
       status: text => status(text)});
@@ -434,6 +434,7 @@
         ? `${frame.x} ${frame.y} ${frame.width} ${frame.height}` : '0 0 1000 500');
       layer.innerHTML = current && fog ? fog.svg(current.fog, regionPlate()?.projectAll || annotations.projectWorld, {
         radiusKm: fog.measureFor(state.activeWorldData?.summary, state.loreMapData?.planet),
+        sheet: regionPlate()?.box || null,
         className: playerMode() ? 'campaign-fog' : 'campaign-fog is-author'}) : '';
     }
 

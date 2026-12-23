@@ -301,3 +301,19 @@ def test_a_local_build_picture_and_its_progress_card_can_move(atlas_page):
     page.evaluate("setBesideMap(document.getElementById('generation-modal'), false)")
     expect(progress.locator('.map-panel-grip')).to_be_hidden()
     expect(progress).not_to_have_attribute('data-panel-dock', 'bottom')
+
+
+def test_a_tools_heading_leaves_room_for_the_tool_at_the_largest_text(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("atlasAppSettings.set({appearance: {textScale: 1.25, language: 'de'}})")
+    page.locator('#map-tools-menu > summary').click()
+    page.locator('#btn-cataclysm-lab').evaluate('node => node.click()')
+    head = page.locator('#cataclysm-lab-panel > .explorer-panel-head')
+    expect(head).to_be_visible()
+    # "Was, wenn hier eine Katastrophe einträfe?" stood a word a line beside the pin.
+    page.wait_for_function('''() => {
+      const title = document.querySelector('#cataclysm-lab-panel > .explorer-panel-head strong');
+      return title.getBoundingClientRect().height < 3.5 * parseFloat(getComputedStyle(title).fontSize) * 1.3;
+    }''')
+    expect(head.locator('.world-tool-pin')).to_be_visible()

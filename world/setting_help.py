@@ -141,6 +141,7 @@ _SYSTEM_BY_ID = {s["id"]: s for s in SYSTEMS}
 #: failing test rather than a silently unattributed read.
 MODULE_SYSTEM: Dict[str, str] = {
     "tectonics": "tectonics",
+    "held_lakes": "hydrology",
     "plates": "tectonics",
     "tectonic_intent": "tectonics",
     "tectonic_director": "tectonics",

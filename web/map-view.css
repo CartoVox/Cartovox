@@ -181,9 +181,16 @@
 }
 .map-location-menu button {
   display: block;
-  max-width: 100%;
+  width: 100%;
   padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.map-location-menu button:is(:hover, :focus-visible) { background: var(--bg-hover); }
 }

@@ -202,13 +202,51 @@ def extent_mask(year, phase: float) -> np.ndarray:
     return concentration(year, phase) >= EXTENT_CONCENTRATION
 
 
+def _disc_extent_km2(year, mask: np.ndarray, disc) -> Dict[str, float]:
+    """Ice on the disc, and ice on the hidden globe past the rim.
+
+    Cell size is the plane distance to the next cell, the same measure
+    ``surface_km`` uses between two places of the disc.
+    """
+    from .disc_worlds import outside, plane_km
+    height, width = year.shape
+    lon = np.linspace(-180.0, 180.0, width, endpoint=False) + 180.0 / width
+    lat = np.asarray(year.latitude_deg, dtype=float)[:, None]
+    x, y = plane_km(disc, lat, lon[None, :])
+    # Plane distance to the next cell: the same measure surface_km uses
+    # between two places of the disc.
+    dx = np.hypot(np.roll(x, -1, axis=1) - x, np.roll(y, -1, axis=1) - y)
+    south_x = np.empty_like(x)
+    south_y = np.empty_like(y)
+    if height > 1:
+        south_x[:-1], south_y[:-1] = x[1:], y[1:]
+        south_x[-1], south_y[-1] = x[-2], y[-2]
+    else:
+        south_x[:], south_y[:] = x, y
+    dy = np.hypot(south_x - x, south_y - y)
+    area = dx * dy
+    past = outside(x, y, disc)
+    on_disc = float(((mask & ~past) * area).sum())
+    past_rim = float(((mask & past) * area).sum())
+    return {"north_km2": round(on_disc, -2), "south_km2": round(past_rim, -2)}
+
+
 def extent_km2(year, phase: float) -> Dict[str, float]:
-    """The northern and southern ice extent, square kilometres."""
+    """The northern and southern ice extent, square kilometres.
+
+    On a disc the first figure is ice on the disc and the second is ice
+    on the hidden globe past the rim.
+    """
+    mask = extent_mask(year, phase)
+    if year.source_world:
+        from .disc_worlds import disc_of
+        disc = disc_of(year.source_world)
+        if disc is not None:
+            return _disc_extent_km2(year, mask, disc)
     height, width = year.shape
     band = math.pi / height
     rows = np.deg2rad(year.latitude_deg)
     area = (year.radius_km ** 2) * (2 * math.pi / width) * band * np.cos(rows)
-    mask = extent_mask(year, phase)
     per_row = mask.sum(axis=1) * area
     north = float(per_row[year.latitude_deg >= 0].sum())
     south = float(per_row[year.latitude_deg < 0].sum())

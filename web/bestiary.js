@@ -21,7 +21,7 @@
   const PROFILES = {'': 'From its lair', quadruped: 'Four-legged', winged: 'Winged', serpentine: 'Serpentine', finned: 'Finned'};
   const LAIRS = {'': 'No lair', cave: 'A cave', crag: 'A high crag', forest: 'Deep forest', water: 'Rivers and lakes'};
 
-  function create({document: doc, state, fetch: request, escapeHtml: escape, openSpecies, previewCreature, instance = ''}) {
+  function create({document: doc, state, fetch: request, escapeHtml: escape, openSpecies, previewCreature, requestConfirmation, instance = ''}) {
     let panel, world = null, data = null, selected = '', busy = false, embedded = false;
     const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
@@ -33,6 +33,28 @@
     const message = text => { if (node('status')) node('status').textContent = text; };
     const url = path => `/api/worlds/${encodeURIComponent(world)}/bestiary${path || ''}`;
     const current = () => data?.creatures.find(row => row.id === selected);
+
+    /* A creature being written is kept on this computer, by world and
+       creature ('new' for one not saved yet), until it is saved or its
+       changes are discarded. */
+    const UNSAVED = 'cartovox:creature-unsaved';
+    let editing = '', saved = '';
+    function kept() {
+      try { return JSON.parse(globalThis.localStorage?.getItem(UNSAVED) || '{}') || {}; } catch (_error) { return {}; }
+    }
+    function keep(row) {
+      const all = kept();
+      all[world] = {...all[world]};
+      if (row) all[world][editing] = row; else delete all[world][editing];
+      if (!Object.keys(all[world]).length) delete all[world];
+      try { globalThis.localStorage?.setItem(UNSAVED, JSON.stringify(all)); } catch (_error) { /* It stays in the form. */ }
+    }
+    function typed() {
+      const row = draft(), changed = JSON.stringify(row) !== saved;
+      keep(changed ? row : null);
+      node('discard').hidden = !changed;
+      message(changed ? t('Not saved yet.') : '');
+    }
 
     function notifyChanged() {
       const EventClass = doc.defaultView?.CustomEvent || globalThis.CustomEvent;
@@ -65,14 +87,17 @@
         data.species = detail.species;
         renderSpecies();
       });
-      if (previewCreature) node('editor').addEventListener('input', readDraft);
-      node('select').addEventListener('change', () => { selected = node('select').value; renderEditor(); });
-      node('new').addEventListener('click', () => { selected = ''; renderEditor(true); });
+      node('editor').addEventListener('input', () => { typed(); if (previewCreature) readDraft(); });
+      node('select').addEventListener('change', () => { selected = node('select').value; message(''); renderEditor(); });
+      node('new').addEventListener('click', () => { selected = ''; message(''); renderEditor(true); });
       panel.addEventListener('click', event => {
         const button = event.target.closest('button');
         if (!button || busy || state.campaignPlayerMode) return;
         if (button.id === nodeId('save')) save();
         else if (button.id === nodeId('delete')) remove();
+        else if (button.id === nodeId('discard')) {
+          keep(null); message(''); renderEditor(editing === 'new'); node('name').focus();
+        }
         else if (button.id === nodeId('food-web')) {
           const biome = current()?.biomes?.[0] || '';
           globalThis.AtlasFoodWeb?.open({document: doc, fetch: request, worldId: world, biome});
@@ -100,7 +125,19 @@
         editor.innerHTML = `<p class="side-note">${escape(t(data?.creatures.length ? 'Choose a creature.' : 'No creatures yet. Add one to give it a range.'))}</p>`;
         return;
       }
-      const value = row || {name: '', description: '', danger: 2, lair: '', biomes: [], near_volcanoes: false, near_power: false};
+      editing = row ? row.id : 'new';
+      node('select').value = row ? row.id : '';
+      const blank = {name: '', description: '', danger: 2, lair: '', biomes: [], near_volcanoes: false, near_power: false};
+      fillEditor(row, row || blank);
+      saved = JSON.stringify(draft());
+      const waiting = kept()[world]?.[editing];
+      if (!waiting) return;
+      fillEditor(row, {...(row || blank), ...waiting});
+      typed();
+    }
+
+    function fillEditor(row, value) {
+      const editor = node('editor');
       const limits = LIMITS.map(([key, label, low, high, step]) => `<div class="btn-row"><span>${escape(t(label, {unit: Units.unit('temperature-c', 'metric')}))}</span>
         <input id="${nodeId(key + '_min')}" type="number" min="${low}" max="${high}" step="${globalThis.AtlasFormatting?.decimalStep(value[key + '_min'], low) ?? step}" value="${value[key + '_min'] ?? ''}" placeholder="${escape(t('lowest'))}" aria-label="${escape(t('{limit}: lowest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}">
         <input id="${nodeId(key + '_max')}" type="number" min="${low}" max="${high}" step="${globalThis.AtlasFormatting?.decimalStep(value[key + '_max'], low) ?? step}" value="${value[key + '_max'] ?? ''}" placeholder="${escape(t('highest'))}" aria-label="${escape(t('{limit}: highest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}"></div>`).join('');
@@ -125,6 +162,7 @@
         <label><input id="${nodeId('near_power')}" type="checkbox"${value.near_power ? ' checked' : ''}> ${escape(t('Keeps near places of power'))}</label>
         ${previewCreature ? `<details id="${nodeId('preview')}"><summary>${escape(t('Preview'))}</summary><article></article></details>` : ''}
         <div class="btn-row"><button type="button" id="${nodeId('save')}" class="btn btn-secondary btn-sm">${escape(t('Save creature'))}</button>
+          <button type="button" id="${nodeId('discard')}" class="btn btn-ghost btn-sm" hidden>${escape(t('Discard changes'))}</button>
           ${row ? `<button type="button" id="${nodeId('delete')}" class="btn btn-ghost btn-sm">${escape(t('Delete creature'))}</button>` : ''}
           ${row && previewCreature && (globalThis.AtlasPropsStudio || globalThis.AtlasTokenComposer) ? '</div>' + heading('Links') + '<div class="btn-row">' : ''}
           ${row && globalThis.AtlasPropsStudio ? `<button type="button" class="btn btn-ghost btn-sm" data-bestiary-prop="field_plate">${escape(t('Field plate'))}</button>
@@ -140,11 +178,11 @@
 
     function display() {
       if (!current() && selected) selected = '';
-      if (!selected) selected = data.creatures[0]?.id || '';
+      const writing = !selected && kept()[world]?.new;
+      if (!selected && !writing) selected = data.creatures[0]?.id || '';
       node('select').innerHTML = data.creatures.map(row => `<option value="${escape(row.id)}">${escape(row.name)}</option>`).join('');
-      node('select').value = selected;
       renderSpecies();
-      renderEditor();
+      renderEditor(Boolean(writing));
     }
 
     function renderSpecies() {
@@ -165,7 +203,7 @@
     async function load() {
       if (!world || state.campaignPlayerMode || busy) return;
       busy = true; message(t('Reading the bestiary and its ranges…'));
-      try { data = await response(''); display(); message(''); }
+      try { data = await response(''); message(''); display(); }
       catch (error) { message(error.message); }
       finally { busy = false; }
     }
@@ -199,6 +237,7 @@
         await response('', {method: 'PATCH', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({revision: data.revision, action: 'save', creature: draft()})});
         data = await response('');
+        keep(null);
         selected = selected || data.creatures.find(row => !before.has(row.id))?.id || '';
         display(); message(t('Creature saved. New encounter tables include it where its range reaches.'));
         notifyChanged();
@@ -208,11 +247,13 @@
 
     async function remove() {
       const row = current(); if (!row) return;
+      if (requestConfirmation && !await requestConfirmation({title: t('Delete {name}? This cannot be undone.', {name: row.name}),
+        confirmLabel: t('Delete creature')})) return;
       busy = true;
       try {
         await response('', {method: 'PATCH', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({revision: data.revision, action: 'delete', id: row.id})});
-        data = await response(''); selected = ''; display(); message(t('Creature deleted.'));
+        data = await response(''); keep(null); selected = ''; display(); message(t('Creature deleted.'));
         notifyChanged();
       } catch (error) { message(error.message); }
       finally { busy = false; }

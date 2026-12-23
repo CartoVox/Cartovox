@@ -161,3 +161,50 @@ def test_religions_tab_lists_faiths_opens_their_pages_and_edits_in_place(atlas_p
     expect(content.get_by_text("Saved", exact=True)).to_be_visible(timeout=30000)
     content.get_by_role("button", name="Back to Religions").click()
     expect(content.get_by_text("Tides", exact=True)).to_be_visible(timeout=30000)
+
+
+def test_a_creature_being_written_is_kept_and_deleting_one_asks(atlas_page):
+    """Another creature, New creature or a reload dropped what was typed, and
+    Delete creature took one away at once with no way back."""
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    world = _world(atlas_page)
+    _seed_species(world)
+
+    def edit():
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace("write", "dossier")
+        open_compendium_section(page, "species")
+        page.locator('#dossier-content [data-species-creature="fenhound1"]').click()
+        page.locator("#dossier-content [data-species-edit-creature]").click()
+
+    description = page.locator("#codex-bestiary-description")
+    edit()
+    description.fill("Howls at the spring tide.")
+    page.locator("#codex-bestiary-new").click()
+    expect(description).to_have_value("")
+    page.locator("#codex-bestiary-name").fill("Mud drake")
+    page.locator("#codex-bestiary-select").select_option("fenhound1")
+    expect(description).to_have_value("Howls at the spring tide.")
+    expect(page.locator("#codex-bestiary-status")).to_have_text("Not saved yet.")
+
+    atlas_page.reload()
+    edit()
+    expect(description).to_have_value("Howls at the spring tide.")
+    page.locator("#codex-bestiary-new").click()
+    expect(page.locator("#codex-bestiary-name")).to_have_value("Mud drake")
+    page.locator("#codex-bestiary-discard").click()
+    expect(page.locator("#codex-bestiary-name")).to_have_value("")
+    page.locator("#codex-bestiary-select").select_option("fenhound1")
+    page.locator("#codex-bestiary-discard").click()
+    expect(description).to_have_value("Hunts the reed beds at dusk.")
+    expect(page.locator("#codex-bestiary-discard")).to_be_hidden()
+
+    page.locator("#codex-bestiary-delete").click()
+    ask = page.get_by_role("dialog", name="Delete Fen hound? This cannot be undone.")
+    ask.locator(".btn", has_text="Cancel").click()
+    assert json.loads((world / "bestiary.json").read_text())["creatures"]
+    page.locator("#codex-bestiary-delete").click()
+    ask.get_by_role("button", name="Delete creature").click()
+    expect(page.locator("#codex-bestiary-status")).to_have_text("Creature deleted.")
+    assert not json.loads((world / "bestiary.json").read_text())["creatures"]

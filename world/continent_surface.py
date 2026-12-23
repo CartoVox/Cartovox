@@ -45,6 +45,7 @@ from typing import Any, Dict, Mapping, Optional, Sequence
 import numpy as np
 
 from .continent_tiles import TileWindow, WorldCrop
+from .sphere import smoothstep
 
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 
@@ -268,6 +269,9 @@ def world_scale_grade(window: TileWindow, crop: WorldCrop, z: np.ndarray,
     return base * ground_texture(z, window.cell_km, window.factor, texture)
 
 
+#: Below the tundra's line on a region map the canopy thins to nothing over
+#: this many degrees of the warmest month, °C.
+TREELESS_C = 4.0
 #: The flattest grade the texture reads, m/m: a lake's floor or a delta
 #: has no grade to compare.
 TEXTURE_FLOOR = 1e-4
@@ -364,12 +368,14 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
                  weights: Sequence[float],
                  samples: Mapping[str, Mapping[str, float]],
                  painted: Optional[Mapping[str, Any]] = None,
-                 texture: float = 0.0) -> Dict[str, np.ndarray]:
+                 texture: float = 0.0,
+                 peat: Optional[Mapping[str, Any]] = None) -> Dict[str, np.ndarray]:
     """The surface and life fields of one tile's window, on the ground and
     water every tile stored (``continent_hydrology.assemble``). ``painted``
     is a drawn region's biome guide on the window (world/region_drawing.py),
     followed as the world import follows one; ``texture`` is the fine
-    ground's say in the grade (:func:`world_scale_grade`)."""
+    ground's say in the grade (:func:`world_scale_grade`) and ``peat`` a
+    region map's patches of wetter ground (region_surface.peat_ground)."""
     from .allocator import release_freed_blocks
     from .biomes import BIOME_INDEX, classify
     from .disc_shape import ROUND_FIELDS, plane_xy, round_bodies, round_share
@@ -462,6 +468,9 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
                             coastal_range_m=tide)
     hydro = SimpleNamespace(max_slope=slope, lake=lake & ~salt, salt_pan=salt, is_river=river,
                             tides=tides)
+    if peat:
+        from .region_surface import peat_ground
+        hydro.peat_ground = peat_ground(window, peat)
     world_biome = nearest("biome_id", -1).astype(np.int16)
     from .custom_biomes import from_config, signature_ids
     habitat_plane = None
@@ -487,6 +496,14 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     biome = np.where(authored, world_biome, biome).astype(np.int16)
     biome = _world_folded_deserts(biome, world_biome, nearest("aridity", 1.0), land)
     canopy = np.where(authored, 0.0, canopy)
+    if peat and painted is None:
+        # A region map: past the tundra's line no month is warm enough to
+        # grow a tree, and the last ones stand in the first few degrees. The
+        # world's canopy reads the year's mean, and a land held at 4 °C all
+        # year stood in conifers.
+        from .biomes import biome_lines
+        line = biome_lines(cfg)["tundra"]
+        canopy = canopy * smoothstep(line - TREELESS_C, line, climate.temp_warmest)
     if "_airless" in fields:
         # A ring's strip beyond its field: bare regolith, nothing grows
         # (the world's class for it, world/flat_climate.py).
@@ -656,7 +673,7 @@ def run_surface(task: Mapping[str, Any], window: TileWindow, crop: WorldCrop, ow
     result = tile_surface(window, crop, ground, cfg, weights=task["season_weights"],
                           samples=task["season_samples"],
                           painted=tile_painted(task.get("drawing"), window),
-                          texture=float(task.get("texture") or 0.0))
+                          texture=float(task.get("texture") or 0.0), peat=task.get("peat"))
     timings["surface"] = round(time.perf_counter() - clock, 4)
     del ground
     release_freed_blocks()

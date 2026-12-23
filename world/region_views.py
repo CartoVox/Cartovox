@@ -1353,6 +1353,13 @@ def _frame_fields(frame) -> Dict[str, Any]:
                               "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km})
 
 
+def frame_fields(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
+    """A built region map's finest frame alone, as :func:`describe` gives it.
+    The rest of that record lists every view of the world, which took six
+    seconds of each shared page and sheet that only asked where the map lies."""
+    return _frame_fields(_plan(world_dir, rid, level)[0]["steps"][-1].frame)
+
+
 def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
     """The frame, the tile pyramid, the views and the steps: what the
     browser needs to open a built region map."""

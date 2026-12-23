@@ -317,6 +317,8 @@
     deleteBtn?.addEventListener('click', async () => {
       const ser = activeSeries();
       if (!ser) return;
+      if (globalThis.requestConfirmation && !await globalThis.requestConfirmation({
+        title: t('Delete {name}? This cannot be undone.', { name: ser.name }), confirmLabel: t('Delete') })) return;
       try {
         await apiPost({ action: 'delete', id: ser.id });
         activeId = '';

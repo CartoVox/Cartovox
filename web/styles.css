@@ -4037,6 +4037,7 @@ g.plate-mark * { vector-effect: none; }
 .map-measure-legs { color: var(--ink-3); font-size: var(--text-2xs); white-space: nowrap; }
 .map-measure-row-btn {
   flex: 0 0 auto;
+  min-height: 24px;
   padding: 2px 6px;
   border: 1px solid transparent;
   border-radius: var(--r-sm);
@@ -4163,6 +4164,7 @@ g.plate-mark * { vector-effect: none; }
   --control-ink-muted:   var(--dock-ink-3);
   --control-border:      var(--dock-line-strong);
   --control-focus:       var(--dock-accent);
+  --focus-ring:          var(--dock-accent-hi);
   /* The state and removal tokens resolve at the root, so they would carry
      the theme's brass and red into the dock; restate them from the dock's. */
   --state-selected-ink:  var(--dock-accent-hi);
@@ -4190,6 +4192,8 @@ g.plate-mark * { vector-effect: none; }
 .place-canon-drawer { top: var(--world-drawer-top, 14px); right: 14px; bottom: 14px; width: min(460px, calc(100% - 28px)); z-index: 17;
   display: flex; flex-direction: column; overflow: hidden; }
 .place-canon-drawer.hidden { display: none; }
+/* The place's name keeps its line however long the boxes below are. */
+.place-canon-drawer > .explorer-panel-head { flex: none; }
 .place-canon-body { overflow-y: auto; padding: var(--space-1) 14px 14px; display: grid; gap: var(--space-2); }
 .place-canon-body textarea { width: 100%; resize: vertical; }
 .lore-overlay-categories { display: grid; gap: var(--space-1); padding: 10px var(--space-3) var(--space-1); }
@@ -5514,15 +5518,15 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 /* A dialog's description keeps the line breaks its caller wrote. The import
    preview lists chapters one per line, and collapsing them into a paragraph
    turned the one thing an author needs to scan into a wall. */
-.text-input-body label {
-  color: var(--ink-2); font-size: var(--text-base); line-height: 1.45;
+.text-input-body label { color: var(--ink-2); font-size: var(--text-base); line-height: 1.45; }
+.text-input-body > label {
   white-space: pre-line; max-height: 46vh; overflow-y: auto;
 }
 /* A confirmation that lists things, such as the generator changes an update
    brings (web/dialogs.js `wide`): wider lines and more height, so eight
    changes and what follows them read without scrolling on a laptop. */
 .text-input-wide .text-input-content { width: min(720px, 100%); max-height: calc(100vh - 2 * var(--space-5)); }
-.text-input-wide .text-input-body label { max-height: 62vh; }
+.text-input-wide .text-input-body > label { max-height: 62vh; }
 /* The update confirmation (web/library.js versionUpdateContent): the time
    it takes leads, each release's name is a small heading over a list of its
    changes, the count of the rest is quiet, the closing notes are paragraphs. */
@@ -13131,6 +13135,7 @@ body.has-beside-build #map-build-preview { display: none; }
   filter: drop-shadow(0 2px 4px rgba(0,0,0,.65));
 }
 .deposit-pin { pointer-events: auto; cursor: pointer; outline: none; }
+.deposit-map-overlay.is-placing .deposit-pin { pointer-events: none; }
 .deposit-pin .deposit-pin-halo {
   fill: none;
   stroke: rgba(10, 12, 16, .9);

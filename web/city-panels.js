@@ -102,7 +102,7 @@ async function sheetPng(svg,size,onBand=()=>{}){
 }
 
 export function createPanels(ctx){
- const {t,number,editor,view,state,status}=ctx;
+ const {t,number,editor,view,state,status,ask:askAuthor}=ctx;
  const node=id=>document.getElementById(id);
  const cache=new Map();
  const supplyLayer=new SupplyLayer(view),mask=new GrowthMask(view);
@@ -485,10 +485,10 @@ export function createPanels(ctx){
  }
  range.addEventListener('input',()=>{stop();showStep(Number(range.value)-1);});
  node('city-growth-play').addEventListener('click',play);
- node('city-growth-keep').addEventListener('click',()=>{
+ node('city-growth-keep').addEventListener('click',async()=>{
   if(!growth||step===null)return;
   const people=Math.max(1,growth.steps[step].people);
-  if(!confirm(t('Plan the city again for {people} {people|one:person|other:people}, the city as it stood then? Undo puts it back.',{people:number(people)})))return;
+  if(!await askAuthor(t('Plan the city again for {people} {people|one:person|other:people}, the city as it stood then? Undo puts it back.',{people:number(people)})))return;
   step=null;
   ctx.run({type:'city.set',changes:{population:people}},t('Plan for {people} {people|one:person|other:people}',{people:number(people)}));
  });

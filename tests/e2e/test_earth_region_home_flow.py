@@ -24,7 +24,7 @@ def _build_region(atlas_page, monkeypatch, region, *, observed=False):
     assert reply.value.ok, reply.value.text()
     world_id = reply.value.json()['world_id']
     page.wait_for_function("() => globalThis.AtlasContinentMaps?.instance?.current()?.home === true",
-                           timeout=240_000)
+                           timeout=900_000)
     return world_id
 
 

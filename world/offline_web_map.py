@@ -126,7 +126,8 @@ def _places(world_dir, campaign, *, ids=False):
                 note = (Path(world_dir) / row["page"]).resolve()
                 if note.is_relative_to(root) and note.suffix.lower() == ".md" and note.is_file():
                     with note.open(encoding="utf-8", errors="replace") as stream:
-                        place["description"] = stream.read(2400)
+                        # The offline map shows a page's opening, the website the whole page.
+                        place["description"] = stream.read(-1 if ids else 2400)
                     if ids:
                         place["folder"] = note.parent.relative_to(Path(world_dir).resolve()).as_posix()
             if home is not None and row.get("lat") is not None:

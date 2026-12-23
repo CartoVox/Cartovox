@@ -51,7 +51,7 @@
      `tab:` a section tab's data-tab, `tool:` a MAP_TOOLS button id,
      `sculpt:` a Sculptor button's data-tool, `guide:` a Make guide id. */
   const ALIASES = Object.freeze({
-    'tab:manuscript': ['book', 'novel', 'writing desk', 'chapters',
+    'tab:manuscript': ['new chapter', 'start a chapter', 'write a chapter', 'write a story', 'write a scene', 'book', 'novel', 'writing desk', 'chapters',
       // Tools inside the Manuscript: the Outline's Threads view and the Draft tab's shelf.
       'threads', 'setup and payoff', 'research shelf'],
     'tab:campaign': ['campaign planner', 'adventure', 'sessions', 'quests', 'party',
@@ -61,7 +61,7 @@
       'roll the road', 'road encounters'],
     'tab:history': ['plate tectonics', 'geology'],
     'tab:make': ['making guides', 'guides'],
-    'tab:dossier': ['lore', 'encyclopedia', 'wiki', 'start from a template', 'add several',
+    'tab:dossier': ['notes', 'add a note', 'write a note', 'add a character', 'characters', 'lore', 'encyclopedia', 'wiki', 'start from a template', 'add several',
       'faith question', 'say it in a tongue'],
     'tool:btn-coast-lab': ['coastline lab', 'coastal erosion'],
     'tool:btn-cataclysm-lab': ['disaster', 'tsunami', 'asteroid impact', 'supervolcano'],
@@ -79,11 +79,15 @@
     'sculpt:region': ['White sand', 'White gypsum sand', 'Black volcanic sand'],
     'sculpt:move-island': ['relocate island', 'move continent', 'drag island'],
     'sculpt:wall': ['city wall', 'sea wall', 'rampart'],
-    'sculpt:pin': ['landmark', 'point of interest'],
-    'sculpt:settlement': ['place a town', 'move a town'],
+    'sculpt:pin': ['add a pin', 'place a pin', 'map pin', 'map marker', 'landmark', 'point of interest'],
+    'sculpt:settlement': ['add a town', 'add a city', 'new town', 'place a town', 'move a town'],
     'guide:region': ['play map', 'hex map', 'hexcrawl'],
     'guide:chapter': ['map in a book', 'chapter map'],
     'guide:artwork': ['finished map', 'poster map'],
+    'sculpt:mountains': ['raise mountains', 'add mountains'],
+    'sculpt:raise': ['raise land'],
+    'tool:btn-nations': ['rename a kingdom', 'change borders'],
+    'tool:btn-regions': ['rename a place', 'name a region'],
     'export:btn-dl-sea-chart': ['sea chart', 'nautical chart', 'butterfly poster'],
   });
 

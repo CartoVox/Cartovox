@@ -223,7 +223,15 @@ def plate_sequence(world_dir: str, *, labelled: bool = True,
     The unlabelled variants are a separate product -- a map to letter yourself --
     so an atlas takes one or the other rather than both. ``plates_dir`` binds
     plates drawn elsewhere, as a campaign's player copy is.
+
+    A region world's atlas is of its region, not of the planet it lies on:
+    its sheets come from world/region_book.py, drawn or still to draw.
     """
+    if plates_dir is None:
+        from .region_book import author_book
+        book = author_book(world_dir, labelled=labelled)
+        if book is not None:
+            return book.sheets()
     plates_dir = plates_dir or os.path.join(world_dir, "plates")
     # Numeric slots are stable when a canon name changes; their old filename
     # is not the title of the freshly redrawn sheet.
@@ -334,6 +342,8 @@ def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
                  plate_regions=plate_regions, legend=legend, allow_older=allow_older)[0]
 
 
+#: What a region's sheet not drawn yet is taken to weigh.
+SHEET_BYTES = 5_000_000
 #: The front matter before the legend: the cover and the contents.
 FRONT_PAGES = 2
 
@@ -344,7 +354,7 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
           places: Optional[Sequence[Mapping[str, Any]]],
           plate_regions: Optional[Mapping[str, Sequence[float]]],
           legend: Optional[Mapping[str, Any]] = None,
-          allow_older: bool = False, source_fingerprint=None
+          allow_older: bool = False, source_fingerprint=None, book=None
           ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """The plan, and the legend and gazetteer typeset for it.
 
@@ -358,9 +368,22 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
     _check_edges(edges)
     _check_colour(colour)
     from . import pdf_cmyk
-    plates = plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir)
+    from .region_book import author_book, contents as book_contents, freshness as book_freshness
+    if book is None and plates_dir is None:
+        book = author_book(world_dir, labelled=labelled)
+    plates = (book.sheets() if book is not None
+              else plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir))
     from .atlas_freshness import freshness, binding_fingerprint, older_facts, saved_editions
-    fresh = freshness(world_dir, plates, labelled=labelled) if plates_dir is None else {
+    if book is not None:
+        # Its sheets are named by what they are drawn from, so one that is
+        # kept is current; the rest are drawn as the book is bound.
+        allow_older = False
+        facts = {**book.facts(), **(facts or {})}
+        places = book.places() if places is None else places
+        plate_regions = book.windows()
+        legend = {"skip": True}
+    fresh = book_freshness(plates) if book is not None else freshness(
+        world_dir, plates, labelled=labelled) if plates_dir is None else {
         "status": "external", "current": True, "not_drawn": 0, "plates": [],
         "message": "Caller-supplied plates and reference data.", "can_refresh": False}
     older = bool(allow_older and (not fresh['current'] or fresh['not_drawn']))
@@ -395,10 +418,16 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
                 "reduced": placement["reduced"],
             })
         except OSError:
+            if book is not None:
+                source_bytes += SHEET_BYTES
+                placement = _plate_placement(page, *plate["size"])
+                density.append({"file": plate["file"], "title": plate["title"], "pixels": plate["size"],
+                                "dpi": placement["dpi"], "native_dpi": placement["native_dpi"],
+                                "reduced": placement["reduced"]})
             continue
     key = (_legend(world_dir, page, plates, plates_dir=plates_dir,
                   plate_regions=plate_regions, printed_width=printed_width,
-                  legend=legend) if not older else
+                  legend=legend) if not older and not (legend or {}).get("skip") else
            {"facts": {"rows": [], "scales": [], "projections": [], "source": "none"},
             "layout": {"pages": []}, "seed": 0, "variants": 6, "palette": "atlas"})
     first_plate = FRONT_PAGES + 1 + len(key["layout"]["pages"])
@@ -429,10 +458,14 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
         "plates": len(plates),
         "pages": pages,
         "world": facts["name"],
+        **({"region_grid": list(facts["grid"])} if book is not None else {}),
         "counts": {
             kind: sum(1 for plate in plates if plate["kind"] == kind)
             for kind in ("world", "continent", "region")
         },
+        # A region world's book: how many of its sheets are of what, and how
+        # many are still to be drawn before it is bound (world/region_book.py).
+        "region_book": None if book is None else book_contents(plates),
         "source_bytes": source_bytes,
         "estimated_bytes": int(image_bytes * (CMYK_IN_PDF if cmyk else 1.0)) + TYPE_BYTES,
         "density": {
@@ -461,7 +494,7 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
         "edition": "saved_sheets" if older else "current",
         "source_fingerprint": (source_fingerprint if source_fingerprint is not None
                                else binding_fingerprint(world_dir, plates)),
-        "ready": bool(plates) and (allow_older or (fresh['current'] and not fresh['not_drawn'])),
+        "ready": bool(plates) and (book is not None or allow_older or (fresh['current'] and not fresh['not_drawn'])),
     }
     plan["saved_editions"] = saved_editions(world_dir, plan['source_fingerprint']) if plates_dir is None else []
     if older:
@@ -711,13 +744,14 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
                     places: Optional[Sequence[Mapping[str, Any]]] = None,
                     plate_regions: Optional[Mapping[str, Sequence[float]]] = None,
                     legend: Optional[Mapping[str, Any]] = None,
-                    allow_older: bool = False, stop=None, _proof=None
+                    allow_older: bool = False, stop=None, _proof=None, book=None
                     ) -> Dict[str, Any]:
     """Bind the rendered plates into ``out_path`` and describe the result.
 
     ``plates_dir`` and ``facts`` bind other plates under another title page,
     ``places`` and ``plate_regions`` index them and ``legend`` keys them, as
-    a campaign's player copy does (world/player_atlas.py).
+    a campaign's player copy does (world/player_atlas.py). ``book`` binds a
+    region world's drawn book as it is (world/region_book.py).
     """
     import matplotlib
     matplotlib.use("Agg", force=False)
@@ -726,11 +760,16 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     from PIL import Image
 
     from .atlas_freshness import BindingProof, AtlasSourceChanged, AtlasNeedsReview, older_facts
-    proof = _proof or BindingProof(world_dir, plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir))
+    if plates_dir is None and _proof is None and book is None:
+        progress = _draw_region_book(world_dir, labelled, progress, stop)
+    def sequence():
+        return (book.sheets() if book is not None
+                else plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir))
+    proof = _proof or BindingProof(world_dir, sequence())
     def guard():
         if stop is not None:
             stop()
-        if not proof.check(plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir)):
+        if not proof.check(sequence()):
             raise AtlasSourceChanged("The saved world or plates changed while binding. Review the new plan and retry; the previous PDF was kept.")
 
     guard()
@@ -738,8 +777,10 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
                           edges=edges, colour=colour, plates_dir=plates_dir, facts=facts,
                           places=places, plate_regions=plate_regions,
                           legend=legend, allow_older=allow_older,
-                          source_fingerprint=proof.fingerprint)
+                          source_fingerprint=proof.fingerprint, book=book)
     gazetteer, key = typeset["gazetteer"], typeset["legend"]
+    if plan["region_book"] is not None:
+        facts = {**(facts or {}), "name": plan["world"], "grid": tuple(plan["region_grid"])}
     if not plan["available"]:
         raise FileNotFoundError(
             "This world has no illustrated plates to bind. Draw the atlas "
@@ -1052,7 +1093,7 @@ def _plate_page(pdf, page, plate, faces, margin, Image, page_number,
         label.set_ylim(0, 1)
         label.patch.set_alpha(0)
         _running_head(label, faces, width, height, margin, world,
-                      f"{PLATE_SECTIONS.get(plate['kind'], 'Plates')} · "
+                      f"{plate.get('section') or PLATE_SECTIONS.get(plate['kind'], 'Plates')} · "
                       f"Plate {plate['numeral']}")
         foot = (margin * 0.45) / height
         _plate_caption(label, faces, width, foot + 0.018, plate, margin)
@@ -1154,6 +1195,9 @@ def colophon_lines(facts: Mapping[str, Any], plan: Mapping[str, Any],
         ("Colour is sRGB throughout, with no CMYK separation and no ICC "
          "profile, so a press will convert it or ask for one."),
         "",
+        "The coast and the heights here are the Earth's own, as measured; the "
+        "settlements, roads, borders and names are the simulation's."
+        if facts.get("measured") else
         "Every coastline, river, desert and settlement here is a consequence "
         "of the simulation, not a decoration placed by hand.",
     ]
@@ -1289,6 +1333,9 @@ def _plate_windows(world_dir: str, plates: Sequence[Mapping[str, Any]],
     windows = {}
     for plate in plates:
         region = plate_regions.get(plate["file"])
+        if hasattr(region, "holds"):
+            windows[plate["file"]] = region
+            continue
         try:
             lat_min, lat_max, lon_min, lon_max = (float(value) for value in region)
         except (TypeError, ValueError):
@@ -1309,6 +1356,9 @@ def place_on_plate(lat: float, lon: float, region: Sequence[float],
     a window running from 170 to 190 agree. A pole, or a window that goes all the way
     round, is not an edge the frame cuts, so it takes no inset.
     """
+    if hasattr(region, "holds"):
+        # A region's plate lies on the region's own plane (world/region_book.py).
+        return region.holds(lat, lon)
     lat_min, lat_max, lon_min, lon_max = (float(value) for value in region)
     lat_span = lat_max - lat_min
     if lat_span <= 0:
@@ -1394,7 +1444,7 @@ def gazetteer_entries(places: Sequence[Mapping[str, Any]],
     for place in places:
         holding = [(number, page, plate["kind"]) for number, page, plate in numbered
                    if place_on_plate(place["lat"], place["lon"], windows[plate["file"]])]
-        closer = [(number, page) for number, page, kind in holding if kind != "world"]
+        closer = [(number, page) for number, page, kind in holding if kind not in ("world", "home")]
         cited = closer or [(number, page) for number, page, _kind in holding]
         if not cited:
             unplotted += 1
@@ -1416,6 +1466,7 @@ def gazetteer_entries(places: Sequence[Mapping[str, Any]],
         "places": len(placed), "listed": len(entries), "omitted": len(left_out),
         "omitted_kinds": sorted({str(place.get("source")) for place, _pages in left_out}),
         "unplotted": unplotted, "cap": cap,
+        **({"region": True} if any(plate["kind"] == "home" for plate in plates) else {}),
     }
 
 
@@ -1589,7 +1640,8 @@ def _intro(stats: Mapping[str, Any]) -> str:
     text = ("Every named place on the plates, with what it is and the plates "
             "that show it, by the numeral each plate carries at its head and in "
             "the contents. A place is cited on the closest plates that hold it, "
-            "and on the world plate only when no other does.")
+            + ("and on the plate of the whole region only when no other does."
+               if stats.get("region") else "and on the world plate only when no other does."))
     if stats.get("omitted"):
         text += (f" The index stops at {int(stats.get('cap') or GAZETTEER_CAP):,} places; "
                  f"{_omitted_words(stats)} are left out.")
@@ -1777,6 +1829,24 @@ def atlas_file_suffix(labelled: bool, edges: str = DEFAULT_EDGES,
             + ("-cmyk" if colour == "cmyk" else ""))
 
 
+def _draw_region_book(world_dir: str, labelled: bool, progress, stop):
+    """Draw what a region world's book still lacks (world/region_book.py)
+    before its sheets are read, and give the progress the binding goes on
+    with. Every other world's plates are drawn by its own jobs."""
+    from .region_book import author_book
+    book = author_book(world_dir, labelled=labelled)
+    if book is None or not book.missing():
+        return progress
+
+    def stopped() -> bool:
+        if stop is not None:
+            stop()
+        return False
+    said = progress or (lambda *_a: None)
+    book.draw(progress=lambda fraction, message: said(0.85 * fraction, message), stop=stopped)
+    return lambda fraction, message: said(0.85 + 0.15 * fraction, message)
+
+
 def export_pdf_atlas(world_dir: str, *, page: str = DEFAULT_PAGE,
                      labelled: bool = True, edges: str = DEFAULT_EDGES,
                      colour: str = DEFAULT_COLOUR,
@@ -1787,6 +1857,7 @@ def export_pdf_atlas(world_dir: str, *, page: str = DEFAULT_PAGE,
     _check_edges(edges)
     _check_colour(colour)
     from .atlas_freshness import BindingProof, AtlasSourceChanged, file_hash
+    progress = _draw_region_book(world_dir, labelled, progress, stop)
     proof = BindingProof(world_dir, plate_sequence(world_dir, labelled=labelled))
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)

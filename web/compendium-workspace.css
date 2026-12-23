@@ -479,8 +479,9 @@
 }
 /* Political titles fit beside the existing compact Lore fields. */
 @layer workspaces {
-  .le-hierarchy-settings, .le-hierarchy-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .le-hierarchy-settings, .le-hierarchy-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: 10px; margin-bottom: 10px; }
   .le-hierarchy-settings label, .le-hierarchy-names label { display: grid; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-2); }
+  .le-hierarchy-names input { width: 100%; min-width: 0; box-sizing: border-box; }
   .le-hierarchy-names [hidden] { display: none; }
   .le-hierarchy-preview { color: var(--accent); font-size: var(--text-sm); margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 }
@@ -888,7 +889,15 @@
    facts and the physical dossier in place, each in its own section, with a
    short contents list above them. */
 @layer workspaces {
-  .world-reference { display: grid; gap: var(--space-4); min-width: 0; }
+  .world-reference {
+    display: grid; gap: var(--space-4); min-width: 0;
+    /* World facts is drawn for the dark map panels; here it stands on the
+       page, so it takes the page's own ink and lines in every theme. */
+    --dock-ink: var(--ink); --dock-ink-2: var(--ink-2); --dock-ink-3: var(--ink-3);
+    --dock-line: var(--line); --dock-line-strong: var(--line-strong);
+    --dock-surface: transparent; --dock-bg-hover: var(--sheet-3); --dock-bg-sunken: var(--sheet-2);
+    --dock-accent-hi: var(--accent); --dock-accent-line: var(--accent);
+  }
   .world-reference > h1 { margin: 0; }
   .world-reference-contents {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
@@ -952,7 +961,7 @@
     margin: var(--space-2) 0;
     font-size: var(--text-sm);
   }
-  .compendium-suggestions summary { cursor: pointer; padding: var(--space-2); }
+  .compendium-suggestions summary { cursor: pointer; padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-5) + 2px); }
   .compendium-edited, .record-actions, .record-studios, .record-rename-result {
     display: flex;
     flex-wrap: wrap;

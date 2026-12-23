@@ -267,8 +267,8 @@ def list_tokens(world_dir: str) -> Dict[str, Any]:
     fonts: List[Dict[str, str]] = [{"id": "", "label": "Display serif"}]
     try:
         from . import author_fonts
-        for f in author_fonts.list_fonts():
-            fid = str(f.get("id") or "")
+        for f in author_fonts.listing()["fonts"]:
+            fid = str(f.get("spec") or "")
             if fid:
                 fonts.append({"id": fid, "label": _clean(f.get("name") or fid)})
     except Exception:  # noqa: BLE001

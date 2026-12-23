@@ -116,9 +116,20 @@
 
         btn.classList.add('active');
         const targetView = doc.getElementById(`tab-${tabId}`);
+        const held = doc.activeElement;
         if (targetView) targetView.classList.add('active');
         if (doc.body?.dataset) doc.body.dataset.activeTab = tabId;
         onTabShown(tabId);
+        // "Resume", "Back to World" and a link to the map leave the view they
+        // stand in: the keyboard goes to the tab that is open now, once its
+        // strip is shown, unless the view took it itself.
+        const left = held?.closest?.('.tab-view');
+        if (left && !left.classList.contains('active')) {
+          schedule(() => {
+            if (btn.classList.contains('active')
+                && [held, doc.body, null].includes(doc.activeElement)) btn.focus?.({ preventScroll: true });
+          }, 0);
+        }
 
         if (tabId === 'studio') {
           schedule(onPlanetResize, 60);

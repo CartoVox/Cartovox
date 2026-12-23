@@ -162,6 +162,81 @@ def test_saving_again_keeps_the_page_it_replaces_inside_the_world(world):
     assert len(json.loads((world / "world_hotspots.json").read_text())["pins"]) == 1
 
 
+def _two_empires():
+    body = _run([])
+    body["empires"] = [
+        {"name": "Empire I", "pop": 5000, "towns": 3, "capital_name": "Ashford"},
+        {"name": "Empire II", "pop": 4000, "towns": 2, "capital_name": "Westford"},
+    ]
+    return body
+
+
+def test_saving_again_with_fewer_empires_drops_untouched_pages_and_keeps_edited_ones(world):
+    empires = world / "codex" / "Empire Chronicles" / "empires-of-the-vale" / "Empires"
+    gone = "codex/Empire Chronicles/empires-of-the-vale/Empires/Empire II.md"
+    two = _two_empires()
+    one = {**two, "empires": [two["empires"][0]]}
+    assert post_empire_lore("w", str(world), two, {}).status == 200
+    assert (empires / "Empire II.md").is_file()
+    answer = post_empire_lore("w", str(world), one, {})
+    assert answer.status == 200, answer.body
+    assert not (empires / "Empire II.md").exists()
+    assert (empires / "Empire I.md").is_file()
+    assert gone not in json.loads((world / REGISTRY_FILE).read_text())["pages"]
+    assert answer.body.get("pages_left") == []
+
+    assert post_empire_lore("w", str(world), two, {}).status == 200
+    (empires / "Empire II.md").write_text("The author's own notes.\n", encoding="utf-8")
+    answer = post_empire_lore("w", str(world), one, {})
+    assert answer.status == 200, answer.body
+    assert (empires / "Empire II.md").read_text(encoding="utf-8") == "The author's own notes.\n"
+    assert answer.body["pages_left"] == [gone]
+    assert "edited" in answer.body["note"]
+    assert answer.body["i18n"]["note"]["key"].startswith("These empire pages were left")
+    page = (WEB / "empire-sim.js").read_text(encoding="utf-8")
+    assert "These empire pages were left because they were edited: {pages}." in page
+
+
+def test_the_authors_notes_survive_every_later_save(world):
+    page = world / "codex" / "Empire Chronicles" / "empires-of-the-vale" / "Locations" / "Ashford.md"
+    kept = world / "revisions" / "empire-chronicles" / "codex" / "Empire Chronicles" / "empires-of-the-vale"
+    post_empire_lore("w", str(world), _run([_pin(0)]), {})
+    for notes in ("First notes.\n", "Second notes.\n"):
+        page.write_text(notes, encoding="utf-8")
+        for population in (6000, 7000, 8000):
+            assert post_empire_lore("w", str(world), _run([{**_pin(0), "pop": population}]), {}).status == 200
+    # Both of the author's versions, and none of the pages nobody had touched.
+    assert sorted(path.read_text(encoding="utf-8") for path in kept.rglob("*.md")) == ["First notes.\n", "Second notes.\n"]
+
+
+def test_an_unreadable_registry_is_set_aside_not_written_over(world):
+    (world / REGISTRY_FILE).write_text('{"version": 1, "vaults": {"old-run": {"run_ti', encoding="utf-8")
+    assert post_empire_lore("w", str(world), _run([_pin(0)]), {}).status == 200
+    aside = list(world.glob(REGISTRY_FILE + ".unreadable-*"))
+    assert len(aside) == 1 and "old-run" in aside[0].read_text(encoding="utf-8")
+    assert list(get_empire_lore("w", str(world), {}, {}).body["vaults"])[0]["run_slug"] == "empires-of-the-vale"
+
+
+def test_a_region_is_cut_at_the_worlds_own_radius_and_names_it(world):
+    ask = {"lat": ["0"], "lon": ["0"], "span_km": ["1000"], "size": ["128"], "map_px": ["512"], "map_style": ["none"]}
+    earth = get_empire_region("w", str(world), ask, {}).body["bounds"]
+    (world / "world_config.json").write_text(json.dumps({"world_shape": "disc", "radius_km": 1274.2}))
+    (world / "world.json").write_text(json.dumps({"id": "w", "name": "Leonida"}))
+    small = get_empire_region("w", str(world), ask, {}).body
+    # A planet a fifth of Earth's radius: a thousand km is five times the degrees.
+    assert small["bounds"]["lat_n"] == pytest.approx(5 * earth["lat_n"], rel=0.01)
+    assert small["world"]["name"] == "Leonida"
+    # Nothing is wider than half way round.
+    wide = get_empire_region("w", str(world), {**ask, "span_km": ["14000"]}, {}).body
+    assert wide["span_km"] == pytest.approx(np.pi * 1274.2, abs=0.1)
+
+
+def test_a_place_past_the_date_line_is_pinned_where_it_is(world):
+    answer = post_empire_lore("w", str(world), _run([{**_pin(0), "lon": 183.5}, {**_pin(1, "Westford"), "lon": -181.0}]), {})
+    assert answer.body["pins_added"] == 2
+    assert [pin["lon"] for pin in json.loads((world / "world_hotspots.json").read_text())["pins"]] == [-176.5, 179.0]
+
+
 def test_a_run_over_the_pin_cap_writes_nothing(world):
     from world import world_hotspots
     pins = [_pin(i, f"Town {i}") for i in range(world_hotspots.MAX_PINS + 1)]

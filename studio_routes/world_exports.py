@@ -17,7 +17,7 @@ from studio_routes.request import resolve_world_directory
 from studio_routes.story_canvas import get_story_canvas_export
 from world.world_ids import export_stem as _stem
 from world.manifest import load_manifest, read_shared_json
-from world.ui_text import Text, error_body
+from world.ui_text import Text, error_body, sidecars
 from world.windows_safe import atomic_write_bytes, replace_file
 
 

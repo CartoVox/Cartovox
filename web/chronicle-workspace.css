@@ -237,6 +237,7 @@
 @supports (appearance: base-select) {
   #app .chronicle-edit-block select,
   #app .chronicle-edit-block select::picker(select) { appearance: base-select; }
+  #app .chronicle-edit-block select::picker-icon { display: none; } /* the app draws its own arrow */
   #app .chronicle-edit-block select::picker(select) { max-width: min(32rem, 94vw); }
 }
 }

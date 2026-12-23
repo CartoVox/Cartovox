@@ -28,6 +28,8 @@
   padding: var(--space-3) var(--space-2);
   background: var(--dock-bg-sunken); border-bottom: 1px solid var(--dock-line);
 }
+/* A tool reached by Tab stops below the picker, not under it. */
+#editor-toolbar .sculpt-palette { scroll-padding-top: var(--sculpt-picker-h, 0px); }
 #editor-toolbar .sculpt-tool-picker > label { align-self: center; }
 #editor-toolbar #sculpt-browse-tools { grid-column: 1 / -1; height: auto; min-height: var(--control-h-sm); padding-block: var(--space-1); white-space: normal; line-height: 1.25; }
 #editor-toolbar #sculpt-tool-select {
@@ -134,7 +136,8 @@
 }
 #editor-toolbar .sculpt-status {
   margin: 0; padding: 0 var(--space-3) var(--space-1);
-  max-height: 3.5em; overflow: auto; font-size: var(--text-sm);
+  /* Whole lines: three stand, and the rest scrolls. */
+  max-height: calc(3lh + var(--space-1)); overflow: auto; font-size: var(--text-sm);
 }
 #editor-toolbar #sculpt-edit-review h3 .badge { margin-left: var(--space-2); }
 #editor-toolbar #sculpt-edit-review h3 { margin: 0 0 var(--space-2); font-size: var(--text-base); }

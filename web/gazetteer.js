@@ -2790,6 +2790,9 @@
         }
       }
       if (state.activeWorldId === worldId) await context.refreshWorldData?.();
+      const name = !family && state.activeWorldId === worldId
+        && view.index?.entries?.find(row => row.id === id || row.id === qualifiedId)?.name;
+      if (name) announce('completed', t('Saved {name}', { name }), t('Undo canon edit takes it back.'));
     }
 
     /* The world calendar changed (web/world-calendar.js, FK-12): a dossier's
