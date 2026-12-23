@@ -126,6 +126,7 @@
           repaintKeyboardCursor = win.AtlasMapKeyboard?.mount({
             document: doc, state, currentGeoRect, openLocationMenu: (...args) => locationMenu?.show(...args), displayUnit: context.displayUnit, listen,
             request: (...args) => win.fetch(...args),
+            openPlace: (lat, lon, name) => context.inspectMapCell?.(lat, lon, { selectionLabel: name }),
             center: (lat, lon) => {
               const rect = currentGeoRect();
               const point = geometry.latLonToPoint(rect, lat, lon);
@@ -1068,6 +1069,8 @@
         // A flat world's sheet is read in km from its middle (map-geometry.js).
         const onSheet = globalThis.AtlasMapGeometry?.sheetPointText?.(point);
         if (onSheet) return action ? `${onSheet} · ${action}` : onSheet;
+        const onDisc = globalThis.AtlasMapGeometry?.discPointText?.(point);
+        if (onDisc) return action ? `${onDisc} · ${action}` : onDisc;
         const lon = Number(point.lon).toFixed(1);
         const lat = Number(point.lat).toFixed(1);
         const ns = Number(lat) >= 0 ? 'N' : 'S';

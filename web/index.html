@@ -606,7 +606,7 @@
       <div class="title-welcome-head">
         <div class="title-welcome-heading">
           <span class="title-welcome-eyebrow" data-i18n="Welcome to CartoVox">Welcome to CartoVox</span>
-          <h2 class="title-welcome-title" id="title-welcome-heading" data-i18n="Double-click a place. Ask it why.">Double-click a place. Ask it why.</h2>
+          <h2 class="title-welcome-title" id="title-welcome-heading" data-i18n="Click a place. Ask it why.">Click a place. Ask it why.</h2>
         </div>
         <button type="button" class="title-welcome-close" id="title-welcome-close" data-close-tour data-panel-close
                   aria-label="Close welcome" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -627,7 +627,7 @@
             <button type="button" class="text-btn" data-tour-why-pick="dry" data-i18n="a dry place" data-i18n-attrs="title" title="Choose a map cell to explain its climate">a dry place</button>
             or <button type="button" class="text-btn" data-tour-why-pick="wet" data-i18n="a wet place" data-i18n-attrs="title" title="Choose a map cell to explain its climate">a wet place</button>.</p>
           <button type="button" class="text-btn title-welcome-again hidden" id="tour-why-again"
-                  data-i18n="Back to the welcome" data-i18n-attrs="title" title="Double-click a place. Ask it why.">Back to the welcome</button>
+                  data-i18n="Back to the welcome" data-i18n-attrs="title" title="Click a place. Ask it why.">Back to the welcome</button>
         </div>
         <div class="title-welcome-actions">
           <button type="button" id="tour-example" class="btn btn-primary btn-sm"
@@ -698,7 +698,7 @@
           </div>
         </details>
         <button type="button" class="btn btn-secondary" id="title-focus-tour" data-start-tutorial="focus" data-focus-tour hidden data-i18n="Tour for my focus">Tour for my focus</button>
-        <button type="button" class="btn btn-secondary" data-title-welcome-open data-i18n="Double-click a place. Ask it why." title="Welcome to CartoVox" data-i18n-attrs="title">Double-click a place. Ask it why.</button>
+        <button type="button" class="btn btn-secondary" data-title-welcome-open data-i18n="Click a place. Ask it why." title="Welcome to CartoVox" data-i18n-attrs="title">Click a place. Ask it why.</button>
         <div class="title-tip" id="title-tip" hidden>
           <button type="button" class="title-chip title-tip-toggle" id="title-tip-toggle"
                   aria-expanded="false" aria-controls="title-tip-line" data-i18n="Tips" data-i18n-attrs="title" title="Show or hide tips about using CartoVox.">Tips</button>
@@ -1679,10 +1679,11 @@
               </label>
               <p id="brief-story-privacy" class="side-note" data-keep-note
                  data-i18n="CartoVox reads your story on this computer using fixed rules. It uses no AI and sends nothing.">CartoVox reads your story on this computer using fixed rules. It uses no AI and sends nothing.</p>
-              <!-- The reading (world/brief.py) knows English words only, so a
+              <!-- The reading (world/brief.py) knows English words only, but for the
+                   seasons (world/season_words.py), so a
                    reader of another interface language is told before writing
                    a description it cannot act on. Hidden in English. -->
-              <p id="brief-language-note" class="brief-language-note" data-i18n="The description is read in English: write it in English and CartoVox sets the map from your words.">The description is read in English: write it in English and CartoVox sets the map from your words.</p>
+              <p id="brief-language-note" class="brief-language-note" data-i18n="The description is read in English: write it in English and CartoVox sets the map from your words. Only the seasons are also read in your language: “eternal winter” or “no summer”.">The description is read in English: write it in English and CartoVox sets the map from your words. Only the seasons are also read in your language: “eternal winter” or “no summer”.</p>
               <!-- Genres to start from (world/brief.py GENRE_STARTS): each
                    writes a description in words the reader acts on. -->
               <div id="brief-genres" class="brief-genres" role="group"
@@ -1817,7 +1818,7 @@
                   </div>
                   <!-- Climates with a place, proposed by the thesis reading
                        ("a large desert in the centre of the continent"). -->
-                  <div class="brief-climate-zones" id="brief-climate-zones" hidden></div>
+                  <div class="brief-climate-zones" id="brief-climate-zones" role="group" aria-label="Placed climates" data-i18n-attrs="aria-label" hidden></div>
                 </details>
               </div>
             </section>
@@ -6471,7 +6472,7 @@
                   <button type="button" id="keyboard-map-start" class="btn btn-sm" data-i18n="Move map cursor">Move map cursor</button>
                   <div id="keyboard-map-surface" role="application" tabindex="-1"
                        aria-label="Map cursor" aria-describedby="keyboard-map-help" data-i18n-attrs="aria-label">
-                    <p id="keyboard-map-help" data-i18n="Use the arrow keys to explore. Enter clicks the map at the cursor. Press Tab to leave the map cursor.">Use the arrow keys to explore. Enter clicks the map at the cursor. Press Tab to leave the map cursor.</p>
+                    <p id="keyboard-map-help" data-i18n="Use the arrow keys to explore. Enter selects the place under the cursor, and Enter again opens it. Press Tab to leave the map cursor, or Escape to put it away.">Use the arrow keys to explore. Enter selects the place under the cursor, and Enter again opens it. Press Tab to leave the map cursor, or Escape to put it away.</p>
                   </div>
                   <div class="keyboard-map-jump">
                     <label for="keyboard-map-kind" data-i18n="Jump to">Jump to</label>
@@ -7073,6 +7074,7 @@
                   <input id="climate-adjust-strength" type="range" min="0" max="200" step="5" value="100"
                          aria-describedby="climate-adjust-seasons-note">
                   <p id="climate-adjust-seasons-note" class="side-note" data-keep-note></p>
+                  <p id="climate-adjust-seasons-reading" class="side-note" data-keep-note hidden></p>
                   <!-- A disc world's warm and cold rings (world/disc_worlds.py ring_changes). -->
                   <fieldset id="climate-adjust-disc" class="climate-adjust-disc" hidden>
                     <legend data-i18n="The disc’s rings">The disc’s rings</legend>
@@ -9157,6 +9159,27 @@
               <label class="travel-field"><span data-i18n="Player base map">Player base map</span>
                 <select id="campaign-base-map"></select>
               </label>
+              <!-- A region world's region as this campaign's table (campaign.js
+                   renderRegionTable, world/region_table.py). -->
+              <section id="campaign-region-table" class="campaign-region-table" aria-labelledby="campaign-region-heading" hidden>
+                <h3 id="campaign-region-heading" data-i18n="The region as the table">The region as the table</h3>
+                <p id="campaign-region-size" class="side-note"></p>
+                <div class="campaign-region-grid">
+                  <label class="travel-field"><span data-i18n="Map">Map</span><select id="campaign-region-view"></select></label>
+                  <label class="travel-field"><span data-i18n="Grid">Grid</span><select id="campaign-region-grid">
+                    <option value="hex" data-i18n="Hexes">Hexes</option><option value="square" data-i18n="Squares">Squares</option></select></label>
+                  <label class="travel-field"><span data-i18n="Cell size">Cell size</span><select id="campaign-region-cell"></select></label>
+                  <label class="travel-field"><span data-i18n="Measure in">Measure in</span><select id="campaign-region-unit">
+                    <option value="mi" data-i18n="Miles">Miles</option><option value="km" data-i18n="Kilometres">Kilometres</option></select></label>
+                </div>
+                <div class="campaign-region-station">
+                  <label class="travel-field"><span data-i18n="Regiment, fleet or party">Regiment, fleet or party</span><select id="campaign-region-token"></select></label>
+                  <label class="travel-field"><span data-i18n="Stationed at">Stationed at</span><select id="campaign-region-place" data-picker-threshold="12"></select></label>
+                  <button type="button" id="campaign-region-station" class="btn btn-ghost btn-sm" data-i18n="Station it there">Station it there</button>
+                </div>
+                <button type="button" id="campaign-region-open" class="btn btn-primary btn-block" data-i18n="Open the region on the tabletop">Open the region on the tabletop</button>
+                <p id="campaign-region-status" class="side-note" role="status"></p>
+              </section>
               <details data-focus-panel="maps" class="campaign-disclosure" open>
                 <summary data-i18n="Visible map layers">Visible map layers</summary>
                 <div id="campaign-map-views" class="campaign-check-list"></div>
@@ -9198,27 +9221,6 @@
               </div>
               </div>
             </div>
-            <!-- A region world's region as this campaign's table (campaign.js
-                 renderRegionTable, world/region_table.py). -->
-            <section id="campaign-region-table" class="campaign-region-table" aria-labelledby="campaign-region-heading" hidden>
-              <h3 id="campaign-region-heading" data-i18n="The region as the table">The region as the table</h3>
-              <p id="campaign-region-size" class="side-note"></p>
-              <div class="campaign-region-grid">
-                <label class="travel-field"><span data-i18n="Map">Map</span><select id="campaign-region-view"></select></label>
-                <label class="travel-field"><span data-i18n="Grid">Grid</span><select id="campaign-region-grid">
-                  <option value="hex" data-i18n="Hexes">Hexes</option><option value="square" data-i18n="Squares">Squares</option></select></label>
-                <label class="travel-field"><span data-i18n="Cell size">Cell size</span><select id="campaign-region-cell"></select></label>
-                <label class="travel-field"><span data-i18n="Measure in">Measure in</span><select id="campaign-region-unit">
-                  <option value="mi" data-i18n="Miles">Miles</option><option value="km" data-i18n="Kilometres">Kilometres</option></select></label>
-              </div>
-              <div class="campaign-region-station">
-                <label class="travel-field"><span data-i18n="Regiment, fleet or party">Regiment, fleet or party</span><select id="campaign-region-token"></select></label>
-                <label class="travel-field"><span data-i18n="Stationed at">Stationed at</span><select id="campaign-region-place" data-picker-threshold="12"></select></label>
-                <button type="button" id="campaign-region-station" class="btn btn-ghost btn-sm" data-i18n="Station it there">Station it there</button>
-              </div>
-              <button type="button" id="campaign-region-open" class="btn btn-primary btn-block" data-i18n="Open the region on the tabletop">Open the region on the tabletop</button>
-              <p id="campaign-region-status" class="side-note" role="status"></p>
-            </section>
             <button type="button" id="campaign-open-tabletop" class="btn btn-secondary btn-block" data-open-tabletop="" data-tabletop-current-world data-i18n="Open tabletop" data-i18n-attrs="title" title="Choose a saved scene to start or resume a table.">Open tabletop</button>
             <p id="campaign-status" class="side-note" role="status" data-i18n="Open a generated world to begin.">Open a generated world to begin.</p>
           </aside>
@@ -11252,6 +11254,7 @@
                 <span><strong data-i18n="Begin with Deep Time">Begin with Deep Time</strong></span>
               </button>
             </div>
+            <button type="button" class="btn btn-ghost btn-sm home-start-earth" data-open-tab="explorer" data-create-choice="earth"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n="Start with Earth: all of it, or a place such as Denmark or Iceland">Start with Earth: all of it, or a place such as Denmark or Iceland</span></button>
           </section>
           <header class="page-head">
             <div>
@@ -13503,7 +13506,7 @@
         <div class="modal-head">
           <div>
             <span class="eyebrow" data-i18n="CartoVox field guide">CartoVox field guide</span>
-            <h2 id="manual-title" data-i18n="From a promising seed to a world you can keep">From a promising seed to a world you can keep</h2>
+            <h2 id="manual-title" data-i18n="From a first idea to a world you can keep">From a first idea to a world you can keep</h2>
           </div>
           <button type="button" class="close-modal" data-close-manual data-panel-close aria-label="Close manual" data-i18n-attrs="aria-label">&times;</button>
         </div>
@@ -13516,8 +13519,8 @@
                    autocomplete="off" spellcheck="false" data-i18n-attrs="placeholder aria-label">
             <span id="manual-search-count" class="manual-find-count" aria-live="polite"></span>
           </div>
-          <p class="manual-intro" data-i18n="Preview candidates first; spend the long build on a seed you like."><strong data-i18n="CartoVox is a desktop instrument.">CartoVox is a desktop instrument.</strong>
-             Preview candidates first; spend the long build on a seed you like.</p>
+          <p class="manual-intro" data-i18n="Describe a world, compare small previews, then build the one you like in full."><strong data-i18n="CartoVox makes worlds on your own computer.">CartoVox makes worlds on your own computer.</strong>
+             Describe a world, compare small previews, then build the one you like in full.</p>
           <p class="manual-pictures-note" data-i18n="These maps show Eofordal. Browse Discover to find worlds you can build.">These maps show Eofordal. Browse Discover to find worlds you can build.</p>
 
           <!-- Help opens on its pictures (re-audit 2, #19): each card scrolls to

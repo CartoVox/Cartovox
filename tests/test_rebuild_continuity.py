@@ -136,3 +136,15 @@ def test_flat_distances_and_identity_respect_both_sheet_edges(tmp_path, edge):
         assert result["counts"] == {"possible": 1, "unchanged": 1}
         moved = next(row for row in places(result) if row["status"] == "possible")
         assert moved["distance_km"] == pytest.approx((80**2 + 40**2)**0.5, abs=.001)
+
+
+def test_a_disc_comparison_records_the_disc_not_only_the_hidden_globe(tmp_path):
+    (tmp_path / "world_config.json").write_text(json.dumps({"radius_km": 871.723}))
+    (tmp_path / "world.json").write_text(json.dumps({
+        "region_world": {"shape": "disc", "region": "disc-home",
+                         "disc": {"diameter_km": 2000, "rim_km": 1000,
+                                  "globe_radius_km": 871.723, "rim_deg": 70}}}))
+    result = compare(tmp_path, tmp_path, summary([("Alpha", 22, -35)]), summary([("Alpha", 22, -35)]))
+    assert result["disc"]["rim_km"] == 1000
+    assert result["disc"]["globe_radius_km"] == 871.723
+    assert "sheet" not in result

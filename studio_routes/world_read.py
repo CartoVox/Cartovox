@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 import re
 
 from world.allocator import release_freed_blocks
+from world.ui_text import Text, error_body
 from studio_routes.map_views import get_map_views
 from studio_routes.wildlife import get_food_web, get_food_web_cascade, get_foodways_file, get_wildlife
 from studio_routes.map_sketches import get_map_sketches
@@ -97,7 +99,7 @@ from studio_routes.place_finder import get_place_finder, get_place_shortlists
 from studio_routes.plate_zoom_reads import (get_plate_zoom, get_plate_zoom_block,
                                             get_plate_zoom_labels)
 from studio_routes.sync_safety import get_sync_safety
-from studio_routes.parsers import JsonResponse, RouteResponse
+from studio_routes.parsers import JsonResponse, RouteResponse, query_value
 from studio_routes.request import resolve_world_directory
 from studio_routes.world_climate_reads import (
     get_climate_moisture_path,
@@ -315,8 +317,8 @@ def get_publication(_world_id, world_dir, _query, _params):
 
 
 def get_multitrack_timeline(_world_id: str, world_dir: str,
-                            _params: Mapping[str, str],
-                            _query: Mapping[str, str]) -> JsonResponse:
+                            _query: Query,
+                            _params: Mapping[str, str]) -> JsonResponse:
     """Unified multi-track timeline across realms, wars, characters, faiths and chapters."""
     from world.multitrack_timeline import build as build_multitrack_timeline
     try:
@@ -326,28 +328,27 @@ def get_multitrack_timeline(_world_id: str, world_dir: str,
 
 
 def get_manuscript_cover_spec(_world_id: str, world_dir: str,
-                              _params: Mapping[str, str],
-                              query: Mapping[str, str]) -> JsonResponse:
+                              query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
     """Full-wrap cover builder geometry, printer presets, maps, fonts and CMYK notice."""
     from world.manuscript import cover_builder
     try:
-        pages_raw = query.get("pages", "300")
-        pages = int(pages_raw) if str(pages_raw).strip() else 300
+        pages = int((query_value(query, "pages") or "").strip() or 300)
         return JsonResponse(cover_builder.cover_spec(
             world_dir,
-            printer=query.get("printer", "kdp"),
-            trim=query.get("trim", "6x9"),
-            stock=query.get("stock", "cream"),
+            printer=query_value(query, "printer", "kdp"),
+            trim=query_value(query, "trim", "6x9"),
+            stock=query_value(query, "stock", "cream"),
             pages=pages,
-            book=query.get("book") or None,
+            book=query_value(query, "book") or None,
         ))
     except (OSError, KeyError, TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
 
 
 def get_vector_edits(_world_id: str, world_dir: str,
-                     _params: Mapping[str, str],
-                     _query: Mapping[str, str]) -> JsonResponse:
+                     _query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
     """Editable borders, coasts, rivers, roads, sea lanes, snap guides and rebuild notice."""
     from world.vector_edits import read_vectors
     try:
@@ -357,11 +358,11 @@ def get_vector_edits(_world_id: str, world_dir: str,
 
 
 def get_series_crosslink(_world_id: str, world_dir: str,
-                         _params: Mapping[str, str],
-                         query: Mapping[str, str]) -> JsonResponse:
+                         query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
     """Resolve a [[World name::Place]] cross-world link inside a shared Series."""
     from world.series_hub import resolve_cross_link
-    target = str(query.get("target") or "").strip()
+    target = (query_value(query, "target") or "").strip()
     if not target:
         return JsonResponse(error_body(Text("Give a World::Place link target.")), 400)
     try:
@@ -374,8 +375,8 @@ def get_series_crosslink(_world_id: str, world_dir: str,
 
 
 def get_tokens(_world_id: str, world_dir: str,
-               _params: Mapping[str, str],
-               _query: Mapping[str, str]) -> JsonResponse:
+               _query: Query,
+               _params: Mapping[str, str]) -> JsonResponse:
     """List saved tokens/medallions, presets, and selectable characters/creatures/realms."""
     from world.token_composer import list_tokens
     try:

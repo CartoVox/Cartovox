@@ -38,6 +38,19 @@
     let root = familyChart, up = 2, down = 2, data, request, zoom = 1, drag;
     const history = [];
     let saving = false, changed = false, moved = false;
+    /* Choices in the relation dialog stay on this computer, by world, until
+       the relation is saved or the dialog is cleared. */
+    const UNSAVED = 'cartovox:family-unsaved';
+    function kept() {
+      try { return JSON.parse(globalThis.localStorage?.getItem(UNSAVED) || '{}') || {}; } catch (_error) { return {}; }
+    }
+    function keep(key, row) {
+      const all = kept();
+      all[world] = {...all[world]};
+      if (row) all[world][key] = row; else delete all[world][key];
+      if (!Object.keys(all[world] || {}).length) delete all[world];
+      try { globalThis.localStorage?.setItem(UNSAVED, JSON.stringify(all)); } catch (_error) { /* It stays in the form. */ }
+    }
     const dialog = document.createElement('dialog');
     dialog.className = 'family-chart';
     dialog.setAttribute('aria-labelledby', 'family-chart-title');
@@ -127,6 +140,7 @@
           return;
         }
         changed = true;
+        if (editor?.dataset.draft) keep(editor.dataset.draft, null);
         editor?.close();
         let target = result.ids?.[focusId] || root;
         if (change.operation === 'remove' && (focusId === change.from || focusId === change.to)
@@ -229,9 +243,28 @@
       secret.type = 'checkbox';
       secret.checked = Boolean(edge?.secret);
       secret.title = t('Hide secret relations in the chart and its exports.');
+      const draftId = [person.id, other?.id || '', edge ? edge.kind : 'new'].join('|');
+      editor.dataset.draft = draftId;
+      function snapshot() {
+        return {kind: role.value, search: search?.value || '', person: results?.value || '',
+          status: statusInput.value, custom: custom.value, secret: secret.checked};
+      }
+      function restore(row) {
+        if (!row) return;
+        if (!edge && row.kind) { role.value = row.kind; role.onchange(); }
+        if (search) { search.value = row.search || ''; search.oninput(); }
+        if (results && row.person) results.value = row.person;
+        if (row.status !== undefined) statusInput.value = row.status;
+        custom.value = row.custom || '';
+        statusInput.onchange();
+        secret.checked = Boolean(row.secret);
+      }
+      restore(kept()[world]?.[draftId]);
+      form.addEventListener('input', () => keep(draftId, snapshot()));
+      form.addEventListener('change', () => keep(draftId, snapshot()));
       if (edge) action('Remove relationship', () => save({operation: 'remove', from: edge.from,
         to: edge.to, kind: edge.kind}, editor, root));
-      action('Cancel', () => editor.close());
+      action('Cancel', () => { keep(draftId, null); editor.close(); });
       action('Save', null, true);
       form.onsubmit = event => {
         event.preventDefault();

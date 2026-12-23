@@ -400,6 +400,106 @@
     return `${figure(at.x)} ${direction(at.x >= 0 ? 'E' : 'W')} · ${figure(at.y)} ${direction(at.y >= 0 ? 'N' : 'S')}`;
   }
 
+  /** A place on a flat sheet as km east or west and north or south of the
+      middle, or null on a globe or a disc. */
+  function sheetMiddleText(point, sheet = flatSheet()) {
+    const at = sheetPointKm(point, sheet);
+    if (!at) return null;
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    const values = { east: Math.round(Math.abs(at.x)), north: Math.round(Math.abs(at.y)) };
+    if (at.x >= 0) {
+      return at.y >= 0
+        ? t('{east} km east and {north} km north of the middle', values)
+        : t('{east} km east and {north} km south of the middle', values);
+    }
+    return at.y >= 0
+      ? t('{east} km west and {north} km north of the middle', values)
+      : t('{east} km west and {north} km south of the middle', values);
+  }
+
+  /** The open disc, or null on a globe or a flat sheet. */
+  function openDisc() {
+    const maps = typeof globalThis !== 'undefined' ? globalThis.AtlasContinentMaps : null;
+    const disc = maps?.instance?.disc?.() || null;
+    return disc && Number(disc.globe_radius_km) > 0 ? disc : null;
+  }
+
+  /** A place on the open disc as km from the hub and a bearing, or null
+      on a globe or a flat sheet. Uses discPlane when that map is loaded. */
+  function discPointKm(point) {
+    const disc = openDisc();
+    if (!disc || !point) return null;
+    const lat = Number(point.lat);
+    const lon = Number(point.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    const plane = globalThis.AtlasContinentMaps?.discPlane;
+    if (plane?.reading) {
+      const at = plane.reading(disc, lat, lon);
+      return { distance_km: at.distance_km, bearing_deg: at.bearing_deg };
+    }
+    const back = disc.face === 'back';
+    const arc = back ? 90 + lat : 90 - lat;
+    const rho = 2 * Number(disc.globe_radius_km) * Math.sin(arc * Math.PI / 360);
+    const turn = lon * Math.PI / 180;
+    const x = back ? -rho * Math.sin(turn) : rho * Math.sin(turn);
+    const y = back ? -rho * Math.cos(turn) : -rho * Math.cos(turn);
+    return {
+      distance_km: Math.hypot(x, y),
+      bearing_deg: (Math.atan2(x, y) * 180 / Math.PI + 360) % 360,
+    };
+  }
+
+  /** A hub distance and bearing back to a disc place, or null off a disc.
+      Uses discPlane when that map is loaded. */
+  function discLatLon(distance, bearing) {
+    const disc = openDisc();
+    if (!disc) return null;
+    const turn = Number(bearing) * Math.PI / 180;
+    const far = Math.max(0, Number(distance));
+    if (!Number.isFinite(turn) || !Number.isFinite(far)) return null;
+    const x = far * Math.sin(turn);
+    const y = far * Math.cos(turn);
+    const plane = globalThis.AtlasContinentMaps?.discPlane;
+    if (plane?.inverse) return plane.inverse(disc, x, y);
+    const back = disc.face === 'back';
+    const rho = Math.hypot(x, y);
+    const arc = 2 * Math.asin(Math.min(1, rho / (2 * Number(disc.globe_radius_km))));
+    const lon = rho > 1e-9 ? (back ? Math.atan2(-x, -y) : Math.atan2(x, -y)) * 180 / Math.PI : 0;
+    return { lat: back ? -90 + arc * 180 / Math.PI : 90 - arc * 180 / Math.PI, lon };
+  }
+
+  /** Km east and north of a flat sheet's middle, back to a frame-degree
+      place, or null off a sheet. */
+  function sheetLatLon(east, north, sheet = flatSheet()) {
+    if (!sheet) return null;
+    const x = Number(east);
+    const y = Number(north);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return {
+      lon: (x + sheet.width_km / 2) / sheet.width_km * 360 - 180,
+      lat: y / (sheet.height_km / 2) * 90,
+    };
+  }
+
+  /** A pointer's place on a disc in words (km from the hub, bearing),
+      or null on a globe or a flat sheet. */
+  function discPointText(point) {
+    const at = discPointKm(point);
+    if (!at) return null;
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    return t('{distance} from the hub, bearing {bearing}°', {
+      distance: Units.format('distance-km', at.distance_km),
+      bearing: Math.round(at.bearing_deg) % 360,
+    });
+  }
+
+  /** A disc or flat-sheet place in the world's own words, or null on a globe. */
+  function shapedPointText(point) {
+    return discPointText(point) || sheetMiddleText(point);
+  }
+
   /* The flat sheet the open map measures on, for every overlay drawn in
      km (True size, Measure, brush footprints): a continent or region map's
      own frame sheet while one is open (null there on a globe or a disc),
@@ -834,8 +934,15 @@
     groundPathKm,
     groundAreaKm2,
     sheetPointKm,
+    sheetLatLon,
     sheetDistanceKm,
     sheetPointText,
+    sheetMiddleText,
+    openDisc,
+    discPointKm,
+    discLatLon,
+    discPointText,
+    shapedPointText,
     initialBearingDegrees,
     destinationPoint,
     rhumbLine,

@@ -332,16 +332,21 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         page.locator("#manuscript-delete-chapter").click()
         modal = page.locator("#text-input-modal")
         modal.wait_for(state="visible")
+        assert modal.locator("#text-input-description").inner_text() == "Manage › Trash brings it back."
         modal.get_by_role("button", name="Move to trash", exact=True).click()
         modal.wait_for(state="hidden")
         page.locator("#write-rail-book-menu > summary").click()
         page.locator("#manuscript-trash-open").click()
+        # The page of the chapter put away is not there to be typed into.
+        editor.wait_for(state="hidden")
+        page.wait_for_function("document.activeElement?.id === 'manuscript-side-close'")
         restore = page.locator("#manuscript-trash-list").get_by_role(
             "button", name="Restore", exact=True)
         restore.wait_for(state="visible")
         restore.click()
         editor.wait_for(state="visible")
         assert "Baraziath" in editor.inner_text()
+        page.wait_for_function("document.activeElement?.matches('[data-chapter][aria-current=\"true\"]')")
 
         atlas_page.reload()
         atlas_page.open_workspace("write", "manuscript")

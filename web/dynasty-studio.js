@@ -149,6 +149,8 @@
     let heirStale = false;
     // Sketched members taken off the tree since the last save.
     let removed = new Set();
+    // Anything changed since the last save: closing asks before it goes.
+    let edited = false;
 
     function readCustomForm() {
       return {
@@ -350,6 +352,7 @@
         panX = 0; panY = 0; zoom = 1;
         heirStale = false;
         removed = new Set();
+        edited = false;
         syncAll();
         if (statusEl) statusEl.textContent = '';
       } catch (err) {
@@ -420,6 +423,7 @@
         data = body;
         heirStale = false;
         removed = new Set();
+        edited = false;
         syncAll();
         globalThis.CartovoxRecords?.kept(dialog, worldId);
         if (statusEl) statusEl.textContent = t('Dynasty and succession saved. Manuscript continuity checks now read this heir.');
@@ -460,6 +464,10 @@
       load();
     });
     closeBtn?.addEventListener('click', () => dialog.close());
+    const note = event => { if (event.target !== memberSelect) edited = true; };
+    dialog.addEventListener('input', note);
+    dialog.addEventListener('change', note);
+    globalThis.CartoVoxClose?.guard(dialog, () => edited, { closers: '#dynasty-close' });
     memberSelect?.addEventListener('change', () => { selectedId = memberSelect.value; syncMemberForm(); renderCanvas(); });
     addMemberBtn?.addEventListener('click', () => {
       const id = uid('dyn');
@@ -469,6 +477,7 @@
         sex: 'U', born: '', died: '', regnal_number: '', reign_start: '', reign_end: '',
       };
       data.members.push(created);
+      edited = true;
       selectedId = id;
       syncAll();
       memberName?.focus?.();
@@ -477,6 +486,7 @@
       const gone = data.members.find(row => row.id === selectedId);
       if (!gone || gone.from_character) return;
       removed.add(gone.id);
+      edited = true;
       data.members = data.members.filter(row => row.id !== gone.id);
       for (const row of data.members) {
         row.parents = (row.parents || []).filter(id => id !== gone.id);

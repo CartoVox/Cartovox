@@ -108,6 +108,13 @@
           window.setTimeout(() => carryCreateChoice(path, attempt + 1), 100);
           return true;
         }
+        if (path === 'earth') {
+          // Real Earth's card opens on the start page, over its choices.
+          openCreateRouteChooser();
+          const earth = document.getElementById('create-start-earth');
+          if (earth?.getAttribute('aria-expanded') !== 'true') earth?.click();
+          return true;
+        }
         const workspace = window.AtlasCreateWorkspaceController;
         const purpose = workspace?.knownPurpose?.() || '';
         if (!purpose && route.surfaceMode === 'asking') {

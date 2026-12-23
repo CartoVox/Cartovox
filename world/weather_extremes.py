@@ -666,3 +666,24 @@ NOTE = Text("Heatwaves are three or more days above the local 90th percentile fo
             "thunderstorms with standard gust factors; the polar vortex is a "
             "thermal-wind index of each winter pole. Day-to-day spread is "
             "estimated, not simulated: plausible, never a forecast.")
+DISC_NOTE = Text("Heatwaves are three or more days above the local 90th percentile for "
+                 "the time of year; gusts combine the seasonal winds, storms and "
+                 "thunderstorms with standard gust factors; the hub vortex is a "
+                 "thermal-wind index of the winter hub. Day-to-day spread is "
+                 "estimated, not simulated: plausible, never a forecast.")
+FLAT_NOTE = Text("Heatwaves are three or more days above the local 90th percentile for "
+                 "the time of year; gusts combine the seasonal winds, storms and "
+                 "thunderstorms with standard gust factors; the winter vortex is a "
+                 "thermal-wind index of the cold season on the sheet. Day-to-day spread is "
+                 "estimated, not simulated: plausible, never a forecast.")
+
+
+def note_for(year) -> Text:
+    """The extremes note, in the words of this world's shape."""
+    if getattr(year, "flat_world", False):
+        return FLAT_NOTE
+    from .disc_worlds import disc_of
+    world_dir = getattr(year, "source_world", None)
+    if world_dir and disc_of(world_dir) is not None:
+        return DISC_NOTE
+    return NOTE

@@ -513,7 +513,9 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
     # A disc world's latitudes are rings round its hub (world/disc_worlds.py):
     # the same baseline, said as the disc reads it.
     from .disc_worlds import disc_of
+    from .flat_closer import sheet_for
     disc = disc_of(world_dir)
+    sheet = None if disc is not None else sheet_for(world_dir)
 
     result: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -539,6 +541,15 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
             "diagnostics read from the solved fields rather than a re-run of the "
             "model, so what they do not account for is reported as unexplained "
             "rather than folded into the largest term.")
+    elif sheet is not None:
+        result["flat"] = True
+        result["method"] = Text(
+            "Each figure is a departure from the average across this band of the "
+            "sheet, attributed to a named cause. These are diagnostics read from "
+            "the solved fields rather than a re-run of the model, so what they do "
+            "not account for is reported as unexplained rather than folded into "
+            "the largest term.")
+    shape = "disc" if disc is not None else "flat" if sheet is not None else "globe"
 
     prepared = model if model is not None else build_model(world_dir)
     models = prepared["models"]
@@ -569,7 +580,8 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
             values = np.asarray(fields[field_name], dtype=float)
             result[key] = _explain_block(
                 label, unit, float(values[row, column]),
-                float(np.mean(values[band, :])), models[key], cell_predictors)
+                float(np.mean(values[band, :])), models[key], cell_predictors,
+                shape)
 
     if "seasonality" in models:
         swing = (np.asarray(fields["temp_warmest"], dtype=float)
@@ -577,7 +589,7 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
         block = _explain_block(
             Text("Summer-to-winter range"), "C", float(swing[row, column]),
             float(np.mean(swing[band, :])), models["seasonality"],
-            cell_predictors)
+            cell_predictors, shape)
         block["axial_tilt_deg"] = round(
             float(getattr(prepared["config"], "axial_tilt_deg", 0.0)), 2)
         result["seasonality"] = block
@@ -837,13 +849,41 @@ _NOTES = {
 }
 
 
-def _note_for(name: str, value: float) -> str:
+def _note_for(name: str, value: float, shape: str = "globe") -> str:
     """A plain sentence for a fitted predictor, filled with the cell's
     figure: interface text (world/ui_text.py), said in the reader's
     language, whose one value is always ``{value}``."""
     if name not in _NOTES:
         return f"{value:.2f}"
     figure, above = _NOTES[name](value), value >= 0
+    if shape == "disc":
+        if name == "elevation":
+            return (Text("{value} m above the average height at this distance from the hub.", value=figure) if above
+                    else Text("{value} m below the average height at this distance from the hub.", value=figure))
+        if name in ("continentality", "distance from the sea"):
+            return Text("{value} of the way inland, against the average at this distance from the hub.", value=figure)
+        if name == "ocean current":
+            return (Text("The water upwind runs {value} C warmer than is usual at this distance from the hub.", value=figure) if above
+                    else Text("The water upwind runs {value} C cooler than is usual at this distance from the hub.", value=figure))
+        if name == "upwind fetch":
+            return (Text("The wind crosses {value}% more sea on its way here than is usual at this distance from the hub.",
+                         value=figure) if above
+                    else Text("The wind crosses {value}% less sea on its way here than is usual at this distance from the hub.",
+                              value=figure))
+    elif shape == "flat":
+        if name == "elevation":
+            return (Text("{value} m above the average height of this band of the sheet.", value=figure) if above
+                    else Text("{value} m below the average height of this band of the sheet.", value=figure))
+        if name in ("continentality", "distance from the sea"):
+            return Text("{value} of the way inland, against the average of this band of the sheet.", value=figure)
+        if name == "ocean current":
+            return (Text("The water upwind runs {value} C warmer than is usual in this band of the sheet.", value=figure) if above
+                    else Text("The water upwind runs {value} C cooler than is usual in this band of the sheet.", value=figure))
+        if name == "upwind fetch":
+            return (Text("The wind crosses {value}% more sea on its way here than is usual in this band of the sheet.",
+                         value=figure) if above
+                    else Text("The wind crosses {value}% less sea on its way here than is usual in this band of the sheet.",
+                              value=figure))
     if name == "elevation":
         return (Text("{value} m above the average height at this latitude.", value=figure) if above
                 else Text("{value} m below the average height at this latitude.", value=figure))
@@ -864,20 +904,23 @@ def _note_for(name: str, value: float) -> str:
 
 def _explain_block(label: str, unit: str, value: float, baseline: float,
                    model: Mapping[str, Any],
-                   cell_predictors: Mapping[str, float]) -> Dict[str, Any]:
+                   cell_predictors: Mapping[str, float],
+                   shape: str = "globe") -> Dict[str, Any]:
     terms = []
     for name, coefficient in (model.get("fixed") or {}).items():
         contribution = coefficient * float(cell_predictors.get(name, 0.0))
         if abs(contribution) >= 0.005:
             terms.append(_term(name, contribution, unit,
                                _note_for(name,
-                                         float(cell_predictors.get(name, 0.0)))))
+                                         float(cell_predictors.get(name, 0.0)),
+                                         shape)))
     for name, coefficient in (model.get("coefficients") or {}).items():
         contribution = coefficient * float(cell_predictors.get(name, 0.0))
         if abs(contribution) < 0.005:
             continue
         terms.append(_term(name, contribution, unit,
-                           _note_for(name, float(cell_predictors.get(name, 0.0)))))
+                           _note_for(name, float(cell_predictors.get(name, 0.0)),
+                                     shape)))
     block = _departure_block(value, baseline, terms, unit, label)
     block["fit"] = {
         "r_squared": model.get("r_squared", 0.0),
@@ -901,9 +944,15 @@ def _summarise(result: Mapping[str, Any]) -> List[str]:
         if not block:
             continue
         unit = block["unit"]
+        if result.get("disc"):
+            against = "for this distance from the hub"
+        elif result.get("flat"):
+            against = "for this band of the sheet"
+        else:
+            against = "for this latitude"
         lines.append(
             f"{block['label']} is {block['value']} {unit}, against "
-            f"{block['latitude_average']} {unit} for this latitude.")
+            f"{block['latitude_average']} {unit} {against}.")
         ranked = sorted(block["attribution"],
                         key=lambda term: -abs(term["effect"]))
         for term in ranked[:2]:

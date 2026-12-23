@@ -82,6 +82,7 @@
       const ownedListeners = [];
       let initialized = false;
       let settings = null;
+      let home = null;
       let settingsVersion = 0;
       let applyVersion = 0;
       // The last review, for the world it was made on: a finished rebuild
@@ -269,11 +270,46 @@
                 : chosen.hold === 'summer' ? t('Each place stays near its summer all year. The days still lengthen and shorten.')
                   : t('Summer and winter move toward or away from each place’s yearly average. The days still lengthen and shorten.');
         }
+        readSeasons();
         syncDisc();
         const asked = Object.keys(changes()).length > 0;
         const reset = el('btn-climate-adjust-reset');
         if (reset) reset.disabled = !asked;
         onPending();
+      }
+
+      /* A Real Earth region world: what the asked seasons and warmth make of
+         the region's middle, as Create says it before the build. */
+      let seasonsRead = '';
+      function readSeasons() {
+        const line = el('climate-adjust-seasons-reading');
+        const asked = seasonsAsked();
+        if (!line) return;
+        if (!home || !asked) {
+          line.hidden = true;
+          seasonsRead = '';
+          return;
+        }
+        const warmer = Number(settings.atmospheric_greenhouse_c || 0)
+          + Number(el('climate-adjust-temperature')?.value || 0);
+        const query = new URLSearchParams({ preset: 'own', lat: home.lat, lon: home.lon, hold: asked.hold,
+          strength: asked.strength, warmer: Math.max(-30, Math.min(30, warmer)) }).toString();
+        const key = `${query}&${globalThis.document?.documentElement?.lang || ''}`;
+        if (key === seasonsRead) return;
+        seasonsRead = key;
+        setTimeout(async () => {
+          if (key !== seasonsRead) return;
+          const answer = await request(`/api/real-earth/seasons?${query}`).then(
+            response => (response.ok ? response.json() : null)).catch(() => null);
+          if (key !== seasonsRead) return;
+          const seen = answer?.reading;
+          line.hidden = !seen;
+          if (!seen) return;
+          const degrees = value => Units.format('temperature-c', value);
+          line.textContent = `${t('{place}, the coldest month is about {cold} and the warmest about {warm}.', {
+            place: t('In the middle of this region'), cold: degrees(seen.coldest_c), warm: degrees(seen.warmest_c) })} ${
+            globalThis.AtlasInterfaceLanguage?.say?.(seen.i18n?.note, seen.note) ?? seen.note}`;
+        }, 250);
       }
 
       function reset() {
@@ -298,8 +334,9 @@
           const data = await answer.json();
           if (!answer.ok || version !== settingsVersion || state.activeWorldId !== worldId) return;
           settings = data.settings && typeof data.settings === 'object' ? data.settings : null;
+          home = data.home || null;
         } catch (_error) {
-          if (version === settingsVersion) settings = null;
+          if (version === settingsVersion) settings = home = null;
         }
         showSeasons();
         sync();
@@ -418,7 +455,7 @@
         if (!initialized || worldId !== state.activeWorldId) return;
         settingsVersion += 1;
         applyVersion += 1;
-        settings = null;
+        settings = home = null;
         reset();
         renderReview();
         if (isOpen()) await load();

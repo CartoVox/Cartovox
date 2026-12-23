@@ -246,6 +246,10 @@
       } finally {
         if (turn === visit) {
           setBusy(false);
+          if (session) {
+            read();
+            session.opened = JSON.stringify([session.mode, draft]);
+          }
           fields.querySelector(needsPreset() ? '[name="habitat-preset"]' : '[name="name"]')?.focus();
         }
       }
@@ -308,6 +312,12 @@
     panel.addEventListener('cancel', event => {
       if (session && busy) event.preventDefault();
     });
+    const changed = () => {
+      if (!session || busy) return false;
+      read();
+      return session.opened !== undefined && JSON.stringify([session.mode, draft]) !== session.opened;
+    };
+    root.CartoVoxClose?.guard(panel, changed);
     panel.addEventListener('close', () => {
       visit++;
       setBusy(false);

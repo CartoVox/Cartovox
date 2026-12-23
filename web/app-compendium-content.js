@@ -20,6 +20,7 @@
           escapeHtml: actions.escapeHtml,
           host: () => elements.dossierContent,
           openEntry: id => openGazetteerEntry(id),
+          requestConfirmation: actions.requestConfirmation,
         });
       }
 
@@ -114,6 +115,7 @@
             fetch: (...args) => window.fetch(...args),
             escapeHtml: actions.escapeHtml,
             openSpecies: id => services.gazetteerDomain.show(`species:${id}`),
+            requestConfirmation: actions.requestConfirmation,
             previewCreature: (target, row) => services.speciesBrowserDomain.previewCreature(target, row),
             instance: 'codex',
           });
@@ -170,6 +172,7 @@
           fetch: (...args) => window.fetch(...args),
           host: () => elements.dossierContent,
           announce: actions.announceInteraction,
+          requestConfirmation: actions.requestConfirmation,
         });
       }
 
@@ -185,6 +188,7 @@
           openGazetteer: id => services.gazetteerDomain.show(id),
           followJob: () => actions.restoreGenerationState(),
           openExternal: actions.openAppFile,
+          requestConfirmation: actions.requestConfirmation,
         });
       }
 
@@ -201,6 +205,7 @@
           suggestNames: (draft, onSelect) => services.nameByMeaningDomain.showDraft(draft, onSelect),
           insertName: (input, name) => services.nameByMeaningDomain.insertInto(input, name),
           announce: actions.announceInteraction,
+          confirm: actions.requestConfirmation,
           rerender: () => {
             if (['lore', 'overview', 'cultures', 'species', 'timeline', 'religions', 'places_of_power']
               .includes(state.activeCodexView)

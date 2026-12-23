@@ -174,7 +174,7 @@ PATHS: tuple = (
     {
         "id": "generate",
         "name": "Generate a world",
-        "summary": "Describe it, then choose from matching seeds.",
+        "summary": "Describe it, compare a few previews and build the one you like.",
         "detail": "Candidate seeds are scored against your brief before you "
                   "build one.",
         "tab": "explorer",

@@ -217,3 +217,27 @@ def test_http_routes_read_mutate_and_export(tmp_path):
     assert pdf_resp.status == 200
     assert pdf_resp.content_type == "application/pdf"
     assert pdf_resp.body.startswith(b"%PDF")
+
+
+def test_the_composer_saves_the_design_it_sends(tmp_path):
+    """The form sends its design under "token"; read from the top level, every
+    save made another plain gold "Token" and the author's design was lost."""
+    from studio_routes.world_mutations import patch_tokens
+    wdir = _make_world(tmp_path)
+    form = {"id": "", "name": "Captain Veyra", "content": "monogram", "monogram": "VE",
+            "ring": "silver", "banner_text": "Veyra"}
+    saved = patch_tokens("w", str(wdir), {"action": "save", "token": form}, {}).body["saved"]
+    assert (saved["name"], saved["monogram"], saved["ring"], saved["banner_text"]) == \
+        ("Captain Veyra", "VE", "silver", "Veyra")
+    again = patch_tokens("w", str(wdir), {"action": "save", "token": {**saved, "ring": "iron"}}, {}).body
+    assert [(row["id"], row["ring"]) for row in again["tokens"]] == [(saved["id"], "iron")]
+
+
+def test_a_seal_offers_the_authors_own_fonts(tmp_path, monkeypatch):
+    from world import author_fonts
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    raw = Path("web/vendor/fonts/AtkinsonHyperlegible-Regular.ttf").read_bytes()
+    entry = author_fonts.import_bytes(raw, "Seal.ttf", name="Seal Hand")["font"]
+    offered = {row["id"]: row["label"] for row in token_composer.list_tokens(str(_make_world(tmp_path)))["fonts"]}
+    assert offered.get(entry["spec"]) == "Seal Hand"
+    assert author_fonts.is_author_font(entry["spec"])

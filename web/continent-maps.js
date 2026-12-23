@@ -2373,6 +2373,10 @@
         : open.info.name || t('Continent {number}', { number: open.number });
       // A region or disc world's own map is the whole world, not a region of it.
       const disc = Boolean(open.home && open.info.disc);
+      // Its name is the world's, already at the top of the window: said again
+      // here, a long one folded the rail into two rows.
+      const named = open.home && !disc;
+      el('continent-scope-here').hidden = named;
       el('continent-find-input')?.setAttribute('placeholder', disc ? t('A name on this disc')
         : open.home ? t('A name in this world')
           : open.region ? t('A name in this region') : t('A name on this continent'));
@@ -2380,7 +2384,7 @@
       // A region world's planet is shown only when asked for, by name; a
       // disc world's globe never: the disc is the world.
       back.hidden = disc;
-      el('continent-scope')?.querySelector('.continent-scope-dot')?.toggleAttribute('hidden', disc);
+      el('continent-scope')?.querySelector('.continent-scope-dot')?.toggleAttribute('hidden', disc || named);
       back.textContent = open.home ? t('Show the planet') : t('World');
       back.title = open.home ? t('Show the planet this region lies on (Esc)') : t('Back to the world (Esc)');
       // World › continent › region: the continent a region lies on, a step
@@ -6953,6 +6957,20 @@
           : t('Double-click to open');
       }
     }
+    /* A click on the map, from the pointer or the keyboard's map cursor
+       (map-keyboard.js). Tools > Close-up looks closer here; measuring takes
+       the click as a point; with no tool waiting it selects the place, and
+       a double-click opens it. Reports whether a tool took it. */
+    function pressAt(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      if (closeUpAt(x, y) || measurer?.click(x, y) || placeToolPoint(x, y)) return true;
+      if (appState().climateExplainArmed) { readAt(x, y); return true; }
+      if (pickToolPoint(x, y)) return true;
+      selectAt(clientX, clientY);
+      return false;
+    }
     /* What a double-click opens at a point of the canvas: a name's or a
        mark's card, else a reading. */
     function openAt(x, y) {
@@ -7022,20 +7040,7 @@
           draw();
           return;
         }
-        {
-          const rect = canvas.getBoundingClientRect();
-          const x = event.clientX - rect.left;
-          const y = event.clientY - rect.top;
-          // Tools > Close-up looks closer here; measuring takes the click
-          // as a point; passive place/cell cards open on double-click.
-          const took = () => { pressNotOpening = event.timeStamp ?? Date.now(); };
-          if (closeUpAt(x, y)) { took(); return; }
-          if (measurer?.click(x, y)) { took(); return; }
-          if (placeToolPoint(x, y)) { took(); return; }
-          if (appState().climateExplainArmed) { took(); readAt(x, y); return; }
-          if (pickToolPoint(x, y)) { took(); return; }
-          selectAt(event.clientX, event.clientY);
-        }
+        if (pressAt(event.clientX, event.clientY)) pressNotOpening = event.timeStamp ?? Date.now();
       });
       canvas.addEventListener('dblclick', event => {
         if (!open || toolPress || drag?.moved || sculptor?.active?.()) return;
@@ -7620,6 +7625,7 @@
          a point of the globe on the screen; the km one screen pixel spans. */
       placeAt,
       screenAt,
+      pressKeyboardPlace: pressAt,
       keyboardPlaceOnMap: (lat, lon) => Boolean(open && onMap(lat, lon)
         && (open.projection === 'laea' || sheetScreen(lat, lon))),
       panKeyboardPlace: (lat, lon, onlyOutside = false) => {

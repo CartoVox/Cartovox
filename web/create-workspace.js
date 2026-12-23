@@ -1758,6 +1758,8 @@
         }
         watch('build-next-steps', steps => node('generation-modal')?.classList.toggle(
           'next-steps-open', !steps.classList.contains('hidden')), classes);
+        watch('build-source-note', note => node('generation-modal')?.classList.toggle(
+          'source-note-open', !note.hidden));
         watch('generation-preview', preview => preview.parentElement.classList.toggle(
           'showing-preview', !preview.classList.contains('hidden')), classes);
       }

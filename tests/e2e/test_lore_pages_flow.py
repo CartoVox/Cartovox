@@ -7,6 +7,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from compendium_helpers import open_compendium_section
 from test_lore_writing_tools_flow import composer
 
 pytestmark = pytest.mark.e2e
@@ -161,3 +162,32 @@ def test_tags_group_pages_in_your_lore_and_the_compendium(atlas_page):
     expect(page.locator(".gazetteer-az .gazetteer-az-entry")).to_have_count(1)
     expect(page.locator(".gazetteer-az")).to_contain_text("The Grey Blight")
     expect(page.locator('.gazetteer-tags [data-gazetteer-tag="plague"]')).to_have_attribute("aria-pressed", "true")
+
+
+def test_an_entry_is_kept_unsaved_over_a_reload_then_edited_deleted_and_undone(atlas_page):
+    page, draft = composer(atlas_page)
+    draft.get_by_label("Title of the new entry", exact=True).fill("The Glass War")
+    draft.get_by_label("Text of the new entry", exact=True).fill("Nobody won it.")
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    open_compendium_section(page, "lore")
+    draft = page.locator("#lore-catalog-new")
+    expect(draft.get_by_label("Text of the new entry", exact=True)).to_have_value("Nobody won it.", timeout=30_000)
+    draft.get_by_role("button", name="Save entry", exact=True).click()
+    entry = page.locator("article.lore-entry", has_text="The Glass War")
+    expect(entry).to_contain_text("Nobody won it.", timeout=30_000)
+
+    # Its words can be changed where they were written.
+    entry.get_by_role("button", name="Edit The Glass War", exact=True).click()
+    expect(page.locator("#lore-new-title")).to_be_focused()
+    draft.get_by_label("Text", exact=True).fill("Everybody lost it.")
+    draft.get_by_role("button", name="Save entry", exact=True).click()
+    expect(entry).to_contain_text("Everybody lost it.", timeout=30_000)
+    expect(page.locator("article.lore-entry")).to_have_count(1)
+
+    entry.get_by_role("button", name="Delete The Glass War", exact=True).click()
+    page.locator("#text-input-modal").get_by_role("button", name="Delete", exact=True).click()
+    expect(entry).to_have_count(0, timeout=30_000)
+    page.locator("#le-undo").evaluate("node => node.click()")
+    expect(entry).to_contain_text("Everybody lost it.", timeout=30_000)

@@ -181,3 +181,21 @@ def test_a_word_quote_style_comes_back_as_a_markdown_quote():
 @pytest.mark.parametrize("typed", ["* * *", "***", "#", "~"])
 def test_an_ornament_from_word_stays_a_scene_break(typed):
     assert inline_text.escape(typed) == typed
+
+
+def test_a_writers_tildes_break_a_scene_and_never_turn_the_chapter_into_code():
+    """``~~~`` opened a block of code: the rest of the chapter was printed in
+    a typewriter face, with the author's private marks showing."""
+    chapter = ("He left.\n\n~~~\n\nShe <!-- atlas:note id=n1 -->stayed<!-- /atlas:note --> *all* night.\n\n"
+               "<!-- atlas:scene id=s2 -->\n\nThe end.\n\n```\nnever closed\n")
+    body, _figures = export._chapter_html(chapter, "../")
+    assert "<pre>" not in body and "atlas:" not in body
+    assert "stayed <em>all</em> night." in body and "never closed" in body
+    raw = export._book_docx(MANIFEST, [{**_page(), "markdown": chapter}])
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        document = archive.read("word/document.xml").decode()
+    assert "Courier" not in document and "atlas:" not in document
+
+    from world.manuscript.scenes import marked_scene_breaks, split_scenes
+    for line in ("~~~", "~ ~ ~", "~~~~~~", "\\~\\~\\~"):
+        assert len(split_scenes(marked_scene_breaks(f"He left.\n\n{line}\n\nShe stayed.\n"))) == 2, line

@@ -586,6 +586,20 @@ def wait(directory, only_listed=False):
     return True
 
 
+def stop(directory):
+    """End a library still being written, for a world about to be deleted. It
+    is never started again here: a library that cannot be written (a full
+    disk) must not keep the world from being deleted."""
+    with _lock:
+        run = _active.get(os.path.realpath(directory))
+        if not run or run.done.is_set():
+            return
+        run.stop.set()
+        if run.state == 'writing':
+            run.state = 'stopping'
+    run.done.wait()
+
+
 def _publish(root, run, checkpoint, cleanup=None, *, reporter=None):
     from . import publication
     from .folder_access import reading

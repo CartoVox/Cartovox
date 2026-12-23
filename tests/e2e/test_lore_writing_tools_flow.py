@@ -41,6 +41,7 @@ def test_template_prompts_preserve_prose_and_return_after_reload(atlas_page):
     expect(page.locator("#lore-category-faction")).to_contain_text("The Salt Guild")
     atlas_page.reload()
     atlas_page.open_workspace("write", "dossier")
+    page.get_by_role("button", name="Write in this world", exact=True).click()
     open_compendium_section(page, "lore")
     page.get_by_role("button", name="Write a new entry", exact=True).click()
     draft = page.locator("#lore-catalog-new")

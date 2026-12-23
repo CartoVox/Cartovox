@@ -9,6 +9,10 @@
   max-height: calc(100dvh - 48px);
   padding: 0; box-sizing: border-box; overflow: hidden;
   color: var(--ink); background: var(--bg-raised);
+  /* The handle and buttons a panel gets when it docks on the map are drawn
+     for dark panels; on this page they take its ink. */
+  --dock-ink: var(--ink); --dock-ink-2: var(--ink-2); --dock-ink-3: var(--ink-3);
+  --dock-line: var(--line); --dock-line-strong: var(--line-strong);
   border: 1px solid var(--line-strong); border-radius: 0;
   box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
 }

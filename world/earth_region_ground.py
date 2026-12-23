@@ -16,6 +16,8 @@ own map holds the drawing's (world/region_drawing.py ``hold_tile``).
 * A lake the globe holds as whole cells takes its surveyed shore
   (:func:`lake_ground`): held as cells, Observed Earth's half-degree lakes
   covered a quarter of Sweden and Norway in squares.
+* The finest step's own ponds stand only where a lake was surveyed
+  (:func:`pond_ground`).
 * An island the globe holds as sea takes the climate of the nearest land,
   not the open sea's (:func:`shore_climate`): Bornholm, Oland and Lolland
   stood under ice in a Denmark whose coasts were 9 C.
@@ -39,6 +41,13 @@ import numpy as np
 from .windows_safe import atomic_write_bytes
 
 ALGORITHM = "earth-region-ground-1"
+#: How a region's tiles hold it; a change builds Real Earth's regions again.
+#: earth-region-rules-2: the finest step's own ponds stand only on surveyed
+#: lakes (:func:`pond_ground`).
+#: earth-region-rules-3: islands of a few score km² take the shore's climate
+#: too (:func:`_land_shares`); a pack's sea floor eases into the world's own
+#: where the pack has no block (:func:`_sea_share`).
+RULES = "earth-region-rules-3"
 FILE_NAME = "earth-ground.npz"
 #: Land stands at least this far above the sea, and sea this far below.
 SHORE_M = 0.5
@@ -100,7 +109,7 @@ def task(world_dir: str, spec: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     if cells is None:
         return None
     packed = np.packbits(cells)
-    digest = hashlib.sha256(repr((held.get("algorithm"), held.get("coast"), held.get("heights"),
+    digest = hashlib.sha256(repr((RULES, held.get("algorithm"), held.get("coast"), held.get("heights"),
                                   cells.shape)).encode() + packed.tobytes()).hexdigest()[:32]
     path = os.path.join(os.path.dirname(spec_path(world_dir, spec["id"])), FILE_NAME)
     try:
@@ -158,6 +167,19 @@ def measured_heights(lat: np.ndarray, lon: np.ndarray, heights: Optional[str]
     return ground, covered
 
 
+def _sea_share(lat: np.ndarray, lon: np.ndarray, heights: Optional[str]) -> np.ndarray:
+    """How far (0-1) the sea floor at points is the height pack's. A pack has
+    no block of open sea: read alone, the North Sea off Norway stepped from
+    the world's 20 m to the pack's 150 m along the sixth meridian. It eases
+    across, as the World map's own floor does (world/map_tiles.py)."""
+    from .earth_heights import finest, identity
+    from .map_tiles import PACK_SEA_FADE_DEG
+    pack = finest() if heights and identity() == heights else None
+    if pack is None:
+        return np.zeros(np.shape(lat), dtype=np.float32)
+    return pack.reach(lon, lat, PACK_SEA_FADE_DEG)
+
+
 def measured_land(lat: np.ndarray, lon: np.ndarray, cell_km: float) -> np.ndarray:
     """Which cells ``cell_km`` across, centred at ``lat`` and ``lon``, are
     Earth's land: a cell finer than the bitmap by its curve, a coarser one
@@ -193,9 +215,10 @@ def shore_climate(crop, earth: Optional[Mapping[str, Any]], cfg):
     land = np.asarray(fields["land"], dtype=bool)
     if land.all() or not land.any():
         return crop
-    share = _land_shares(crop.height, crop.width)[np.ix_(crop.rows, crop.cols)]
     cells = _cells(earth["path"], earth["digest"])[np.ix_(crop.rows, crop.cols)]
-    lit = ~land & cells & (share >= SHORE_SHARE)
+    lit = ~land & cells
+    lit[lit] = _land_shares(crop.height, crop.width, np.asarray(crop.rows)[np.nonzero(lit)[0]],
+                            np.asarray(crop.cols)[np.nonzero(lit)[1]]) >= SHORE_SHARE
     if not lit.any():
         return crop
     import cv2
@@ -220,10 +243,23 @@ def shore_climate(crop, earth: Optional[Mapping[str, Any]], cfg):
     return crop.with_fields(out)
 
 
-@lru_cache(maxsize=2)
-def _land_shares(rows: int, cols: int) -> np.ndarray:
+def _land_shares(rows: int, cols: int, row: np.ndarray, col: np.ndarray) -> np.ndarray:
+    """Earth's land share of cells of a ``rows`` x ``cols`` globe, read every
+    other sample of the coast: at sixteen points a cell a half-degree one
+    held no Aero and no Laeso, and they stood under the open sea's ice."""
     from . import earth_coast
-    return earth_coast.cell_land_share(earth_coast.bitmap(), rows, cols)
+    coast, side = earth_coast.bitmap(), earth_coast.SAMPLES_PER_DEGREE
+    count = max(4, int(np.ceil(180.0 / rows * side / 2)))
+    offsets = (np.arange(count) + 0.5) / count
+    out = np.zeros(row.size, dtype=np.float32)
+    for at in range(0, row.size, 1024):
+        r, c = row[at:at + 1024, None], col[at:at + 1024, None]
+        v = np.floor((r + offsets) * 180.0 / rows * side).astype(np.int64)
+        u = np.floor((c + offsets) * 360.0 / cols * side).astype(np.int64)
+        shape = (v.shape[0], count, count)
+        out[at:at + 1024] = coast.bits(np.broadcast_to(v[:, :, None], shape),
+                                       np.broadcast_to(u[:, None, :], shape)).mean(axis=(1, 2))
+    return out
 
 
 @lru_cache(maxsize=1)
@@ -254,6 +290,20 @@ def _trusted_here(earth: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray) ->
     rows, cols = cells.shape
     return cells[np.clip(np.floor((90.0 - lat) * rows / 180.0).astype(np.int64), 0, rows - 1),
                  np.floor((lon + 180.0) * cols / 360.0).astype(np.int64) % cols]
+
+
+def pond_ground(window, earth: Mapping[str, Any]) -> Optional[np.ndarray]:
+    """Where a procedural tile's own streams may leave a pond: on Earth's
+    surveyed lakes, and anywhere on ground that is not Earth's as measured.
+    The fine ground's hollows are invented, and the ponds in them drowned
+    3.8% of an Iceland whose lakes cover 0.6%. None (anywhere) off Real
+    Earth or without the survey."""
+    if not earth.get("earth"):
+        return None
+    lat = np.asarray(window.lat, float)
+    lon = (np.asarray(window.lon, float) + 180.0) % 360.0 - 180.0
+    lakes = measured_lakes(lat, lon, float(window.cell_km))
+    return None if lakes is None else lakes | ~_trusted_here(earth, lat, lon)
 
 
 def lake_ground(z: np.ndarray, land: np.ndarray, window, crop, earth: Optional[Mapping[str, Any]],
@@ -340,7 +390,8 @@ def hold(z: np.ndarray, land: np.ndarray, window, earth: Mapping[str, Any], *,
     sunk = np.minimum(sea_level + np.minimum(ground, -np.minimum(SEA_FALL * shore, SEA_CAP_M)), high)
     held = np.where(moved, np.where(out, raised, sunk), z)
     if covered.any():
+        share = _sea_share(lat, lon, earth.get("heights"))
         kept = np.where(out, np.maximum(sea_level + ground + PACK_DETAIL_SHARE * detail, low),
-                        np.minimum(sea_level + ground, high))
+                        np.minimum(share * (sea_level + ground) + (1.0 - share) * held, high))
         held = np.where(covered, kept, held)
     return held, out, moved

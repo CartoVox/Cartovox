@@ -118,3 +118,68 @@ def test_a_world_is_divided_and_a_province_named(province_page, tmp_path):
         choice.check()
     page.locator('.lore-marker.is-province[aria-label="The Harbour Shire"]').wait_for(state="attached")
     assert page.locator(".lore-route.is-provinces").count() >= 1
+
+
+def test_unkept_provinces_armies_and_markets_survive_another_realm_and_a_reload(province_page):
+    """Rows are redrawn whole for another realm: what was typed in them, a
+    raised regiment and a struck good were lost without a word."""
+    page = province_page.page
+    province_page.failures.ignore_navigation_aborts = True
+    derive_saved_lore(province_page)
+    open_and_divide(province_page)
+    sections = page.get_by_label("Jump to a Lore editor section", exact=True)
+
+    def realm(value):
+        page.evaluate("""value => { const select = document.getElementById('le-realm-select');
+          select.value = value; select.dispatchEvent(new Event('change', {bubbles: true})); }""", value)
+
+    name = page.locator('[data-province-name="province_C1"]')
+    name.fill("The Harbour Shire")
+    page.locator('#le-hierarchy-name-1').fill("Shire")
+    sections.select_option("le-regiments")
+    before = page.locator('.le-regiment').count()
+    page.locator('#le-regiments-raise').click()
+    raised = page.locator('.le-regiment').last
+    raised.locator('[data-regiment-name]').fill("The Lantern Watch")
+    sections.select_option("le-markets")
+    market = page.locator('#le-markets-rows [data-market]').first
+    goods = market.locator('[data-good]').count()
+    market.locator('[data-market-famous]').fill("Lantern oil")
+    if goods:
+        market.locator('[data-good-remove]').first.click()
+
+    def kept():
+        expect(name).to_have_value("The Harbour Shire")
+        expect(page.locator('#le-hierarchy-name-1')).to_have_value("Shire")
+        expect(page.locator('#le-provinces-keep')).to_be_enabled()
+        expect(page.locator('.le-regiment')).to_have_count(before + 1)
+        expect(raised.locator('[data-regiment-name]')).to_have_value("The Lantern Watch")
+        expect(page.locator('#le-regiments-keep')).to_be_enabled()
+        expect(market.locator('[data-market-famous]')).to_have_value("Lantern oil")
+        expect(market.locator('[data-good]')).to_have_count(max(0, goods - 1))
+        expect(page.locator('#le-markets-keep')).to_be_enabled()
+
+    realm("realm_1")
+    expect(name).to_have_count(0)
+    realm("realm_0")
+    kept()
+
+    province_page.reload()
+    open_and_divide(province_page)
+    kept()
+
+    sections.select_option("le-regiments")
+    page.locator('#le-regiments-keep').click()
+    page.locator('#le-regiments-status').filter(has_text="Kept as the armies of Westreach").wait_for()
+    # A save in one list redraws the others and leaves their drafts.
+    expect(name).to_have_value("The Harbour Shire")
+    sections.select_option("le-provinces")
+    page.locator('#le-provinces-keep').click()
+    page.locator('#le-provinces-status').filter(has_text="Kept as the provinces of Westreach").wait_for()
+    realm("realm_1")
+    realm("realm_0")
+    expect(name).to_have_value("The Harbour Shire")
+    expect(page.locator('#le-provinces-keep')).to_be_disabled()
+    expect(page.locator('#le-regiments-keep')).to_be_disabled()
+    expect(page.locator('.le-regiment')).to_have_count(before + 1)
+    expect(page.locator('#le-markets-keep')).to_be_enabled()

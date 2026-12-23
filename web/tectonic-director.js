@@ -1778,13 +1778,17 @@
         const scope = saved.model_scope || {};
         const settings = saved.settings || {};
         // On a disc its hidden globe's plates are read on the disc: the map
-        // laid flat round the hub, a pole so far from it.
+        // laid flat round the hub. A flat sheet names kilometres from the middle.
         const maps = globalThis.AtlasContinentMaps;
         const disc = maps?.instance?.disc?.();
-        const pole = row => (disc?.globe_radius_km && maps.discPlane
-          ? `Euler pole ${maps.discPlane.where(disc, row.latitude_deg, row.longitude_deg)}`
-          : `Euler pole ${number(row.latitude_deg)}° latitude,
-                ${number(row.longitude_deg)}° longitude`);
+        const pole = row => {
+          const shaped = globalThis.AtlasMapGeometry?.shapedPointText?.({
+            lat: Number(row.latitude_deg), lon: Number(row.longitude_deg),
+          });
+          if (shaped) return t('Euler pole {where}', { where: shaped });
+          return `Euler pole ${number(row.latitude_deg)}° latitude,
+                ${number(row.longitude_deg)}° longitude`;
+        };
         host.innerHTML = `
           ${saved.map_available ? `<img class="director-world-map"
             src="/api/worlds/${encodeURIComponent(worldId)}/file/04_tectonics.png"
@@ -1818,7 +1822,7 @@
                 ? ` · ${escapeHtml(t('{share}% continental crust', { share: number(Math.round(plate.continental_crust_share * 100)) }))}` : ''}${
               finite(plate.angular_speed_deg_per_myr)
                 ? ` · ${number(plate.angular_speed_deg_per_myr)}°/Myr` : ''}${
-              plate.euler_pole ? ` · ${pole(plate.euler_pole)}` : ''}</li>`).join('')}</ul></details>` : ''}
+              plate.euler_pole ? ` · ${escapeHtml(pole(plate.euler_pole))}` : ''}</li>`).join('')}</ul></details>` : ''}
           <dl class="director-world-facts">
             ${plates.length ? `<div><dt>${escapeHtml(t('Plates|tectonic'))}</dt><dd>${plates.length}</dd></div>` : ''}
             ${[['seed', 'Seed'], ['n_plates', 'Plates asked for'],

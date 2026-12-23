@@ -243,11 +243,24 @@
     return wanted.every(word => words.some(candidate => candidate.startsWith(word)))
       ? 60 + Math.min(wanted.length, 9) : 0;
   }
+  /* "Add a pin to my map" asks for "add pin map": the small words an author
+     types around the words that matter. */
+  const SMALL_WORDS = new Set(['a', 'an', 'the', 'my', 'some', 'to', 'in', 'on', 'of', 'this',
+    'ein', 'eine', 'einen', 'der', 'die', 'das', 'den', 'un', 'une', 'le', 'la', 'les', 'una', 'el', 'um', 'uma']);
+  function mainWords(query) {
+    const words = normal(query).split(' ');
+    return words.filter(word => !SMALL_WORDS.has(word)).join(' ') || words.join(' ');
+  }
+  function rank(query, cmd) {
+    const exact = rankWords(query, cmd);
+    const main = mainWords(query);
+    return main === normal(query) ? exact : Math.max(exact, rankWords(main, cmd) - 1);
+  }
   /* A command's standing for a query. A tool or feature answering to its
      own name or one of its other names comes before every caption that only
      mentions the words, so a direct name always leads to the thing named.
      A tool's own name outranks the same words as another tool's other name. */
-  function rank(query, cmd) {
+  function rankWords(query, cmd) {
     // A row folded under a grouped result (command-actions.js: the nine
     // projections under one) answers only to its own name.
     if (cmd.onlyByName && Math.max(...cmd.onlyByName.map(name => score(query, name, { loose: false }))) < 60) {
@@ -863,9 +876,12 @@
       const lat = Number(match[1]);
       const lon = Number(match[2]);
       if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
+      const shaped = globalThis.AtlasMapGeometry?.shapedPointText?.({ lat, lon }) || null;
       return {
         id: 'goto:coordinates', group: 'Go to',
-        label: uiText('Go to {lat}°{ns}, {lon}°{ew}', {
+        label: shaped
+          ? uiText('Go to {place}', { place: shaped })
+          : uiText('Go to {lat}°{ns}, {lon}°{ew}', {
           lat: decimalText(Math.abs(lat).toFixed(2)), ns: lat < 0 ? uiText('S') : uiText('N'),
           lon: decimalText(Math.abs(lon).toFixed(2)), ew: lon < 0 ? uiText('W') : uiText('E') }),
         hint: 'Centre the map there and open the inspector', needsWorld: true,

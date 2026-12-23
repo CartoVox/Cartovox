@@ -146,7 +146,10 @@
         services.capabilityTour.requested = false;
         try { localStorage.setItem(CAPABILITY_TOUR_KEY, 'true'); }
         catch (_error) { /* dismissal is only a convenience */ }
+        const held = document.getElementById('capability-tour')?.contains?.(document.activeElement);
         renderCapabilityTour();
+        // Help starts it again, so the keyboard goes back there.
+        if (held) document.querySelector('#app [data-open-manual]')?.focus({ preventScroll: true });
       }
 
       function prepareCapabilityTask(task) {
@@ -382,6 +385,11 @@
 
         document.getElementById('capability-tour-dismiss')
           ?.addEventListener('click', dismissCapabilityTour);
+        document.getElementById('capability-tour')?.addEventListener?.('keydown', event => {
+          if (event.key !== 'Escape') return;
+          event.stopPropagation();
+          dismissCapabilityTour();
+        });
         // A corner chosen for one window size is the wrong corner in another.
         window.addEventListener('resize', () => {
           const task = capabilityTourTasks()[services.capabilityTour.index];
@@ -417,6 +425,8 @@
             catch (_error) { /* restart still works for this session */ }
             actions.setManualOpen(false);
             renderCapabilityTour();
+            // After the closing manual has given the focus back to its button.
+            window.setTimeout?.(() => document.getElementById('capability-tour-go')?.focus?.({ preventScroll: true }), 50);
           });
         });
         // The styled chooser hides its file input inside a label. Make the tour's

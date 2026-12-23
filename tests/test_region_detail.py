@@ -629,6 +629,22 @@ def test_a_hollow_on_a_stream_holds_a_pond_and_a_groove_is_filled():
     assert np.isfinite(fill[groove]).all() and not np.isfinite(fill[round_hollow]).any()
 
 
+def test_a_real_earth_pond_stands_only_on_a_surveyed_lake():
+    window, z, flowing, streams, filled, round_hollow, _groove = _pitted_slope()
+    none = np.zeros(z.shape, dtype=bool)
+    pond, _level, _ids, fill = rs.stream_ponds(window, z, flowing, streams, filled, surveyed=none)
+    # No lake there on Earth: the hollow is filled to its spill level.
+    assert not pond.any()
+    inside = round_hollow & (filled - z > 1.0)
+    assert np.allclose(fill[inside], filled[inside])
+    # A surveyed lake over a third of the hollow keeps the whole pond.
+    cols = np.indices(z.shape)[1]
+    some = round_hollow & (cols < 14)
+    kept = rs.stream_ponds(window, z, flowing, streams, filled, surveyed=some)
+    anywhere = rs.stream_ponds(window, z, flowing, streams, filled)
+    assert all(np.array_equal(x, y, equal_nan=True) for x, y in zip(kept, anywhere))
+
+
 def test_a_carried_course_leaves_the_window_where_it_runs_off():
     # The boundary's exit lay where the straight link crossed the edge, on
     # the valley's side; the course's own last cell inside is the exit.

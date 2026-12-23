@@ -49,6 +49,43 @@
       let landedSection = null;
       const authorDrafts = new Map();
 
+      /* A globe names a place by latitude and longitude. A disc has a hub
+         and a rim; a flat sheet has a middle and edges. */
+      function worldShape() {
+        const sheet = globalThis.AtlasFlatSheet;
+        if (sheet && Number(sheet.width_km) > 0 && Number(sheet.height_km) > 0) return 'flat';
+        const disc = state.activeWorldData?.region_world?.disc;
+        if (disc && Number(disc.globe_radius_km) > 0) return 'disc';
+        return 'globe';
+      }
+
+      function placeText(lat, lon) {
+        const la = Number(lat);
+        const lo = Number(lon);
+        const shape = worldShape();
+        if (shape === 'disc') {
+          const disc = state.activeWorldData.region_world.disc;
+          const plane = globalThis.AtlasContinentMaps?.discPlane;
+          if (plane?.where) return plane.where(disc, la, lo);
+          const arc = 90 - la;
+          const rho = 2 * Number(disc.globe_radius_km) * Math.sin(arc * Math.PI / 360);
+          const turn = lo * Math.PI / 180;
+          const x = rho * Math.sin(turn);
+          const y = -rho * Math.cos(turn);
+          return t('{distance} km from the hub, bearing {bearing}°', {
+            distance: Math.round(Math.hypot(x, y)),
+            bearing: Math.round((Math.atan2(x, y) * 180 / Math.PI + 360) % 360) % 360,
+          });
+        }
+        if (shape === 'flat') {
+          return globalThis.AtlasMapGeometry?.sheetMiddleText?.({ lat: la, lon: lo })
+            || `${decimalText(Math.abs(la).toFixed(2))}°${la >= 0 ? 'N' : 'S'}, `
+            + `${decimalText(Math.abs(lo).toFixed(2))}°${lo >= 0 ? 'E' : 'W'}`;
+        }
+        return `${decimalText(Math.abs(la).toFixed(2))}°${la >= 0 ? 'N' : 'S'}, `
+          + `${decimalText(Math.abs(lo).toFixed(2))}°${lo >= 0 ? 'E' : 'W'}`;
+      }
+
       /* Breathing room between the panel head and the reading it just
          scrolled to, so the heading does not sit flush against the rule. */
       const SECTION_GAP_PX = 6;
@@ -146,6 +183,7 @@
         // to each transient button node.
         listen(doc, 'click', handleDocumentClick);
         listen(doc, 'change', handleDocumentChange);
+        listen(doc, 'cartovox:map-names-changed', () => { void refreshNames(); });
         return controller;
       }
 
@@ -606,6 +644,24 @@
         }
       }
 
+      let lastReading = null;
+      /* A name saved from this card (Edit all fields) or anywhere else: the
+         open card is read again where it stands, with its scroll and the
+         button the author is on. */
+      async function refreshNames() {
+        const { cellInspector: panel, cellInspectorBody: body } = elements;
+        if (!lastReading || !panel || panel.classList?.contains('hidden')
+            || lastReading.worldId !== state.activeWorldId) return;
+        const { lat, lon, options, town } = lastReading;
+        const top = body?.scrollTop || 0;
+        const buttons = () => [...body?.querySelectorAll?.('button, a, summary, select, input') || []];
+        const at = buttons().indexOf(doc.activeElement);
+        await inspect(lat, lon, { selectionLabel: options.selectionLabel, selectionDetail: options.selectionDetail,
+          renamedFrom: town || '\u0000' });
+        if (body) body.scrollTop = top;
+        if (at >= 0 && doc.activeElement === doc.body) buttons()[at]?.focus?.({ preventScroll: true });
+      }
+
       async function inspect(lat, lon, options = {}) {
         if (!state.activeWorldId || !elements.cellInspector) return;
         context.disposeRockEditor?.();
@@ -627,12 +683,13 @@
         };
         context.claimWorldPanel?.('cell-inspector');
         elements.cellInspector.classList?.remove('hidden');
-        if (elements.cellInspectorTitle) {
-          elements.cellInspectorTitle.textContent =
-            `${decimalText(Math.abs(lat).toFixed(2))}°${lat >= 0 ? 'N' : 'S'} · `
-            + `${decimalText(Math.abs(lon).toFixed(2))}°${lon >= 0 ? 'E' : 'W'}`;
+        if (elements.cellInspectorTitle && !options.renamedFrom) {
+          elements.cellInspectorTitle.textContent = worldShape() === 'globe'
+            ? `${decimalText(Math.abs(lat).toFixed(2))}°${lat >= 0 ? 'N' : 'S'} · `
+              + `${decimalText(Math.abs(lon).toFixed(2))}°${lon >= 0 ? 'E' : 'W'}`
+            : placeText(lat, lon);
         }
-        if (elements.cellInspectorBody) {
+        if (elements.cellInspectorBody && !options.renamedFrom) {
           elements.cellInspectorBody.innerHTML =
             '<p class="cell-loading" data-i18n="Reading saved simulation fields…">Reading saved simulation fields…</p>';
         }
@@ -655,6 +712,11 @@
             context.showLandRegionPage?.(data.natural_region.id);
             return;
           }
+          const town = data.civilization?.settlement?.name || '';
+          if (options.renamedFrom && town && options.selectionLabel) {
+            options.selectionLabel = String(options.selectionLabel).split(options.renamedFrom).join(town);
+          }
+          lastReading = { worldId, lat, lon, options, town };
           renderCell(data, options);
           fillStation(lat, lon, version, worldId);
           fillDeposits(lat, lon, version, worldId);
@@ -1140,10 +1202,15 @@
             ...(gazetteerLinks.length ? [['Read the dossier', gazetteerLinks.join(' ')]] : []),
           ])}${d ? '<p class="cell-grid-note" data-i18n="First farming source is spread ancestry; numbered cradle cells are the modelled origins.">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}${gazetteerLinks.length ? '<p class="cell-grid-note" data-i18n="The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.">The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.</p>' : ''}</section>`, groups)}
           ${options.explainClimate ? '' : climateExplanation}
-          <p class="cell-grid-note">${escapeHtml(t('Square {row}, {column} of the world grid · centre {latitude}, {longitude}', {
+          <p class="cell-grid-note">${escapeHtml(worldShape() === 'globe'
+            ? t('Square {row}, {column} of the world grid · centre {latitude}, {longitude}', {
             row: data.coordinates.row + 1, column: data.coordinates.column + 1,
             latitude: `${decimalText(Math.abs(data.coordinates.cell_center_latitude).toFixed(2))}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}`,
             longitude: `${decimalText(Math.abs(data.coordinates.cell_center_longitude).toFixed(2))}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}`,
+          })
+            : t('Square {row}, {column} of the world grid · centre {place}', {
+            row: data.coordinates.row + 1, column: data.coordinates.column + 1,
+            place: placeText(data.coordinates.cell_center_latitude, data.coordinates.cell_center_longitude),
           }))}</p>`;
       }
 
@@ -1242,8 +1309,9 @@
       const plainCause = term => (PLAIN_CAUSES[term.id] ? t(PLAIN_CAUSES[term.id]) : term.cause);
 
       function inShort(data) {
-        // A disc's baseline is a ring round its hub, not a latitude.
-        if (data.disc) return '';
+        // A disc's baseline is a ring round its hub; a flat sheet has bands
+        // across it. Neither is a latitude.
+        if (data.disc || worldShape() !== 'globe') return '';
         const lines = [];
         const leading = block => (block?.attribution || [])
           .slice().sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect))[0] || null;
@@ -1316,7 +1384,8 @@
                 <strong>${escapeHtml(reading(b.value))}</strong>
               </div>
               <div class="cell-reading cell-why-base">
-                ${data.disc ? `<span data-i18n="average for this distance from the hub">${escapeHtml(t('average for this distance from the hub'))}</span>`
+                ${data.disc || worldShape() === 'disc' ? `<span data-i18n="average for this distance from the hub">${escapeHtml(t('average for this distance from the hub'))}</span>`
+                  : worldShape() === 'flat' ? `<span data-i18n="average for this band of the sheet">${escapeHtml(t('average for this band of the sheet'))}</span>`
                   : '<span data-i18n="average for this latitude">average for this latitude</span>'}
                 <strong>${escapeHtml(reading(b.latitude_average))}</strong>
               </div>
@@ -1353,8 +1422,10 @@
       function renderClimateContext(target, path, profile) {
         if (!target) return;
         const rows = [];
-        const location = site => `${decimalText(Math.abs(site.latitude_deg).toFixed(1))}°${site.latitude_deg >= 0 ? 'N' : 'S'} · `
-          + `${decimalText(Math.abs(site.longitude_deg).toFixed(1))}°${site.longitude_deg >= 0 ? 'E' : 'W'}`;
+        const location = site => worldShape() === 'globe'
+          ? `${decimalText(Math.abs(site.latitude_deg).toFixed(1))}°${site.latitude_deg >= 0 ? 'N' : 'S'} · `
+            + `${decimalText(Math.abs(site.longitude_deg).toFixed(1))}°${site.longitude_deg >= 0 ? 'E' : 'W'}`
+          : placeText(site.latitude_deg, site.longitude_deg);
         const rainDepth = value => displayUnit('precipitation-mm', value, currentUnits() === 'imperial' ? 2 : 1);
         const reading = (label, value) => `<div class="cell-reading"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
         const sources = path?.source_accounting?.source_mm;
@@ -1426,9 +1497,9 @@
           // Fetched after the attribution so the main answer appears at once.
           const [path, profile] = await Promise.all([
             fetchRequest(`${base}/climate-moisture-path${query}`)
-              .then(responseValue => responseValue.json()).catch(() => null),
+              .then(responseValue => responseValue.json()).then(sayAll).catch(() => null),
             fetchRequest(`${base}/climate-profiles${query}`)
-              .then(responseValue => responseValue.json()).catch(() => null),
+              .then(responseValue => responseValue.json()).then(sayAll).catch(() => null),
           ]);
           if (version !== explanationVersion || state.activeWorldId !== worldId
               || doc.getElementById?.('cell-why') !== target) return;

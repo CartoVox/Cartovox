@@ -614,8 +614,10 @@
             }
             if (!fresh) actions.restoreWorldPanelArrangement();
 
-            // A region world opens on its region (continent-maps.js).
-            if (fresh && !triedRegionHome) regionMaps?.openHome(world);
+            // A region world opens on its region (continent-maps.js). One
+            // whose world was rebuilt under it while open builds it again.
+            if ((fresh || (rebuilt && world.region_world?.status === 'rebuild_needed'))
+                && !triedRegionHome) regionMaps?.openHome(world);
             if (options.restoreTab !== false
                 && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
               actions.switchTab('studio');

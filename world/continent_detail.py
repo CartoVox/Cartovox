@@ -215,7 +215,7 @@ def standard_stamp(world_dir: str, number: int,
     from .continent_sculpt import digest as edits_digest
     from .continent_sculpt import fold_records
     from .region_generation import TILE_ALGORITHM
-    from .region_surface import ALGORITHM as SURFACE_ALGORITHM
+    from .region_surface import CONTINENT_ALGORITHM as SURFACE_ALGORITHM
     record = standard if standard is not None else cn.continent_record(world_dir, number)
     if record.get("status") != "generated":
         return None
@@ -749,6 +749,8 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
         # Built by other rules: nothing of it is kept.
         free(world_dir, number)
         record = _empty(record.get("budget_bytes") or DEFAULT_BUDGET_BYTES)
+    if record.get("stamp") != stamp:
+        _drop_slope_tiers(world_dir, number, record)
     if budget_bytes is not None:
         record["budget_bytes"] = int(budget_bytes)
     asked = plan(world_dir, number, level, window, record["budget_bytes"],
@@ -1041,6 +1043,19 @@ def _parents_of(task: Mapping[str, Any], digests: Mapping[str, str]) -> Dict[str
     return {f"up:{t['id']}": digests.get(t["id"]) for t in task["parent"]["tiles"]}
 
 
+def _drop_slope_tiers(world_dir: str, number: int, record: Dict[str, Any]) -> None:
+    """Forget the slope tiers of a record whose Standard has changed: they
+    are cut from it whole, and under its new stamp they would draw the old
+    ground over the new. The author's curve stays in the record."""
+    levels = record.get("levels") or {}
+    if not any(name in levels for name in STEEP_LEVELS):
+        return
+    record["levels"] = {name: row for name, row in levels.items() if name not in STEEP_LEVELS}
+    record["slope_curve_active"] = False
+    _save(world_dir, number, record)
+    shutil.rmtree(os.path.join(cg.continent_dir(world_dir, number), "steep"), ignore_errors=True)
+
+
 def has_detail(world_dir: str, number: int) -> bool:
     """Whether any finer tile of the continent is built."""
     record = read_record(world_dir, number)
@@ -1049,10 +1064,22 @@ def has_detail(world_dir: str, number: int) -> bool:
 
 def update(world_dir: str, number: int, **kwargs) -> Optional[Dict[str, Any]]:
     """Bring the finer tiles already built up to date with Standard (after a
-    sculpt, an update); None when there are none."""
+    sculpt, an update), the slope tiers with the curve the author chose; None
+    when there are none."""
     if not has_detail(world_dir, number):
         return None
-    return generate(world_dir, number, None, None, **kwargs)
+    record = read_record(world_dir, number)
+    curve = record.get("slope_curve") if any(built_tiles(record, name) for name in STEEP_LEVELS) else None
+    if not curve or record.get("stamp") == standard_stamp(world_dir, number):
+        return generate(world_dir, number, None, None, **kwargs)
+    from .continent_slope_detail import generate_slope_detail
+    progress = kwargs.pop("progress", None) or (lambda _fraction, _label: None)
+    out = generate(world_dir, number, None, None,
+                   progress=lambda fraction, label: progress(0.3 * fraction, label), **kwargs)
+    built = generate_slope_detail(
+        world_dir, number, {**curve, "keep_existing_base": True}, stop=kwargs.get("stop"),
+        log=kwargs.get("log"), progress=lambda fraction, label: progress(0.3 + 0.7 * fraction, label))
+    return {**out, "summary": built["detail"]}
 
 
 def run_job(handle, world_dir: str, number: int, level: Optional[str],

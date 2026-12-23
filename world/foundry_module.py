@@ -11,6 +11,7 @@ import io
 import json
 import math
 from pathlib import Path
+import re
 import tempfile
 import zipfile
 
@@ -61,6 +62,11 @@ def _ready(root, manifest):
         raise NotReady('Wait for this world’s running job to finish before exporting to Foundry')
 
 
+#: A sheet drawn sharper for one export and kept (world/upsample.py). It comes
+#: from the sheet beside it, so another export making it is no change.
+_SHARPER = re.compile(r'@[0-9]+x\.[a-z]+(?:\.cache\.json)?$')
+
+
 def _stamp(root, names):
     result = []
     for name in names:
@@ -71,7 +77,7 @@ def _stamp(root, names):
         for item in paths:
             if item.is_symlink():
                 raise ValueError('Foundry sources must not be symbolic links')
-            if item.is_file():
+            if item.is_file() and not _SHARPER.search(item.name):
                 info = item.stat()
                 result.append((item.relative_to(root).as_posix(), info.st_size,
                                info.st_mtime_ns, info.st_ino))

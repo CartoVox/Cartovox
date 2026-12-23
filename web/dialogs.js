@@ -358,8 +358,10 @@ function focusWhenShown(control, select = false) {
   if (!control) return;
   const apply = () => {
     control.focus();
+    // One line opens selected, so typing replaces "Untitled book" or the old
+    // name; a longer text opens at its end.
     if (select && typeof control.setSelectionRange === 'function') {
-      control.setSelectionRange(control.value.length, control.value.length);
+      control.setSelectionRange(control === elements.textInputTextarea ? control.value.length : 0, control.value.length);
     }
   };
   apply();

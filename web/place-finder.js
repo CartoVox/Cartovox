@@ -51,11 +51,11 @@
     function options() {
       const kinds = new Map(), realms = new Map(), biomes = new Set();
       for (const row of catalog.entries) {
-        kinds.set(row.kind, row.kind_label);
+        kinds.set(row.kind, t(row.kind_label));
         if (row.facts.realm) realms.set(row.facts.realm.id, row.facts.realm.name);
         if (row.facts.biome) biomes.add(row.facts.biome);
       }
-      for (const [key, values] of [['kind', kinds], ['realm', realms], ['biome', new Map([...biomes].map(value => [value, value]))]]) {
+      for (const [key, values] of [['kind', kinds], ['realm', realms], ['biome', new Map([...biomes].map(value => [value, t(value)]))]]) {
         // Obsolete criteria remain visible when a saved list is reopened.
         if (criteria[key] && !values.has(criteria[key])) values.set(criteria[key], t('{name} (no longer available)', { name: criteria[key] }));
         node(key).innerHTML = option('', t('Any')) + [...values].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => option(id, name)).join('');
@@ -88,7 +88,7 @@
           .map(([id, name, count]) => `<button type="button" class="finder-kind" data-kind="${esc(id)}" aria-pressed="false" data-i18n-attrs="data-tip" data-tip="${id ? 'Show places of this kind.' : 'Include every kind of place.'}">${
             esc(name)} <span>${esc(localeNumber(count))}</span></button>`).join('')
           + (kindRows.length > shown.length
-            ? `<button type="button" class="finder-kind is-more" data-more-kinds aria-controls="finder-more">${esc(t('More kinds…'))}</button>` : '');
+            ? `<button type="button" class="finder-kind is-more" data-more-kinds aria-controls="finder-more">${esc(t('More kinds'))}</button>` : '');
       }
       syncKinds();
     }
@@ -122,13 +122,19 @@
       node('selection-count').textContent = t('{count} selected · up to 200 places per list', { count: selection.size });
     }
     /* Where a place is: on a disc world, so far from the hub on a bearing,
-       as the disc's map reads it (world/place_finder.py); else its degrees. */
+       as the disc's map reads it (world/place_finder.py); on a flat sheet,
+       km from the middle; else its degrees. */
     function where(found) {
-      if (!found.hub) return `${decimalText(unsignedZero(found.lat.toFixed(2)))}°, ${decimalText(unsignedZero(found.lon.toFixed(2)))}°`;
-      const values = { distance: localeNumber(Math.round(found.hub.distance_km)),
-        bearing: Math.round(found.hub.bearing_deg) };
-      return globalThis.AtlasInterfaceLanguage?.t('{distance} km from the hub, bearing {bearing}°', values)
-        ?? `${values.distance} km from the hub, bearing ${values.bearing}°`;
+      if (found.hub) {
+        const values = { distance: localeNumber(Math.round(found.hub.distance_km)),
+          bearing: Math.round(found.hub.bearing_deg) };
+        return globalThis.AtlasInterfaceLanguage?.t('{distance} km from the hub, bearing {bearing}°', values)
+          ?? `${values.distance} km from the hub, bearing ${values.bearing}°`;
+      }
+      const onSheet = globalThis.AtlasMapGeometry?.sheetMiddleText?.(
+        { lat: found.lat, lon: found.lon });
+      if (onSheet) return onSheet;
+      return `${decimalText(unsignedZero(found.lat.toFixed(2)))}°, ${decimalText(unsignedZero(found.lon.toFixed(2)))}°`;
     }
     /* One calm row a place: where it is on the map, its name, what it is
        and the one reading that places it (realm, else biome); the rest of
@@ -137,8 +143,8 @@
       const id = row.id, found = entry(id), checked = selection.has(id);
       const icon = ['cities', 'regionplaces'].includes(found?.kind) ? 'sc-settlement' : ['rivers', 'lakes', 'waters', 'oceans'].includes(found?.kind) ? 'wc-water' : 'sc-mountains';
       const readings = found ? model.evidence(found) : [];
-      const setting = found?.facts?.realm?.name || found?.facts?.biome || '';
-      const line = found ? [found.ring_name, found.kind_label, setting].filter(Boolean).join(' · ') : t('Missing place');
+      const setting = found?.facts?.realm?.name || (found?.facts?.biome ? t(found.facts.biome) : '');
+      const line = found ? [found.ring_name, t(found.kind_label), setting].filter(Boolean).join(' · ') : t('Missing place');
       return `<article class="finder-place" data-place-id="${esc(id)}">
         <div class="finder-place-heading">
           ${(found && locatorFor(found)) || `<svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>`}

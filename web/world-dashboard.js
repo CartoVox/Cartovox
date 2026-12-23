@@ -274,13 +274,15 @@
         const solved = (input, text) => (input === null || input === undefined ? unsolved : text);
         // A share in the reader's own decimal mark (30,2 % in Polish).
         const share = (input, suffix) => value(Formatting?.localDecimal?.(input) ?? input, suffix);
+        const disc = state.activeWorldData?.region_world?.disc;
+        const onDisc = Boolean(disc && Number(disc.globe_radius_km) > 0);
         const chips = [
           { label: 'Continents', val: solved(stats.continent_count, value(stats.continent_count)) },
           { label: 'Largest landmass', val: solved(stats.largest_continent_mkm2, displayUnit('million-area-km2', stats.largest_continent_mkm2, 2)) },
           { label: 'Total land', val: solved(stats.land_fraction_pct, share(stats.land_fraction_pct, '%')) },
           { label: 'Usable belt', val: solved(stats.usable_land_pct, share(stats.usable_land_pct, '%')) },
-          { label: 'Polar land', val: solved(stats.polar_land_pct, share(stats.polar_land_pct, '%')) },
-          { label: 'North / south', val: solved(stats.northern_hemisphere_pct, share(stats.northern_hemisphere_pct, '% N')) },
+          { label: onDisc ? 'Hub land' : 'Polar land', val: solved(stats.polar_land_pct, share(stats.polar_land_pct, '%')) },
+          ...(onDisc ? [] : [{ label: 'North / south', val: solved(stats.northern_hemisphere_pct, share(stats.northern_hemisphere_pct, '% N')) }]),
           { label: 'Tallest peak', val: solved(stats.highest_peak_m, displayUnit('length-m', stats.highest_peak_m, 0)),
             locate: stats.highest_peak_m != null ? 'highest' : '' },
           { label: 'Deepest trench', val: solved(stats.deepest_trench_m, displayUnit('length-m', stats.deepest_trench_m, 0)),
@@ -1712,14 +1714,16 @@
           const data = preview.data?.preview;
           const grid = check.place?.grid || [];
           const pitLabel = row => {
-            if (Number.isFinite(row.latitude) && Number.isFinite(row.longitude)) {
-              return `${value(row.latitude)}°, ${value(row.longitude)}°`;
+            let lat = Number(row.latitude), lon = Number(row.longitude);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+              const width = Number(grid[0]), height = Number(grid[1]);
+              if (!(width > 0 && height > 0)) return value(row.cell);
+              lat = Number((90 - (Math.floor(row.cell / width) + .5) * 180 / height).toFixed(2));
+              lon = Number(((row.cell % width + .5) * 360 / width - 180).toFixed(2));
             }
-            const width = Number(grid[0]), height = Number(grid[1]);
-            if (!(width > 0 && height > 0)) return value(row.cell);
-            const lat = (90 - (Math.floor(row.cell / width) + .5) * 180 / height).toFixed(2);
-            const lon = ((row.cell % width + .5) * 360 / width - 180).toFixed(2);
-            return `${value(Number(lat))}°, ${value(Number(lon))}°`;
+            const shaped = globalThis.AtlasMapGeometry?.shapedPointText?.({ lat, lon });
+            if (shaped) return shaped;
+            return `${value(lat)}°, ${value(lon)}°`;
           };
           const status = preview.loading ? t('Measuring what it reaches on the saved world…') : preview.error || '';
           return `<div class="health-repair-preview health-basin-preview" data-health-repair-card="${escapeHtml(check.id)}" role="group" aria-label="${escapeHtml(t('Basin outlet repair'))}">

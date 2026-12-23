@@ -80,6 +80,38 @@ def _revision_name(world_dir: str, revision_id: str) -> str:
     return Text(str(row["label"])) if row.get("label") else revision_id
 
 
+def _follow_home(world_dir: str, handle: JobHandle) -> None:
+    """A region world opens on its region: a rebuild that moved the world
+    under it builds the region again before the job says it is done, as
+    Update does. Without this the finished job showed, and opened, the
+    region as it was before the change. Any other world, and a region the
+    change did not reach, is left alone. The time left is what the region
+    took last time."""
+    from .manifest import read_json
+    from .region_generation import TILES_SHARE, build_path
+    from .region_worlds import MANIFEST_KEY, home_state, rebuild_home
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    if not isinstance(record, Mapping) or not record.get("region") or not record.get("level"):
+        return
+    rid, level = str(record["region"]), str(record["level"])
+    try:
+        if home_state(world_dir, rid, level) == "ready":
+            return
+        built = (read_json(build_path(world_dir, rid, level), None) or {}).get("measured") or {}
+        took = float(built.get("seconds") or 0.0) / TILES_SHARE
+        started = time.time()
+
+        def left():
+            remaining = max(5, round(took - (time.time() - started)))
+            return {"eta": remaining, "range": None, "confidence": None} if took else None
+
+        rebuild_home(world_dir, log=handle.log, progress=lambda fraction, label: handle.progress(
+            0.95 + 0.045 * fraction, label, left))
+    except Exception as exc:  # noqa: BLE001 - the host world itself rebuilt cleanly
+        handle.log(f"[region] the region map could not be rebuilt ({exc}); "
+                   "it is built again when the world opens")
+
+
 def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
     from .override import resimulate_with_overrides
 
@@ -112,6 +144,7 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel,
             output_dir=world_dir, register=not spec.system_root)
+        _follow_home(world_dir, handle)
         record_revision(
             world_dir, kind="restore", label=Text("Restored {revision}", revision=name),
             resolved_config=_saved_config(world_dir),
@@ -196,9 +229,6 @@ class ErosionAcceptSpec:
     #: manifest once the rebuild has finished.
     disc: Mapping[str, Any] | None = None
     setup: Mapping[str, Any] | None = None
-    #: A region world's region built again on the rebuilt world before the
-    #: job ends (a what-if wind, world/whatif_wind.py), as Update builds it.
-    region_home: bool = False
     # Only the home-orbit editor stages extra moon changes for tides.
     sky_moons: list | None = None
     sky_revision: str | None = None
@@ -304,21 +334,13 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
                 name_continuity=True,
                 output_dir=world_dir,
                 repair_attempts=[spec.repair] if spec.repair else ())
-        if spec.region_home:
-            from .region_worlds import rebuild_home
-            try:
-                rebuild_home(world_dir, log=handle.log,
-                             progress=lambda fraction, label: handle.progress(
-                                 0.95 + 0.045 * fraction, label))
-            except Exception as exc:  # noqa: BLE001 - the host world itself rebuilt cleanly
-                handle.log(f"[region] the region map could not be rebuilt ({exc}); "
-                           "it is built again when the world opens")
         if spec.setup:
             _save_setup(world_dir, spec.setup, handle, rebuilt=bool(spec.settings))
         if spec.brief_updates:
             _update_brief(world_dir, spec.brief_updates)
         if spec.disc:
             _update_disc(world_dir, spec.disc)
+        _follow_home(world_dir, handle)
         extra: dict = {f"{spec.subject}_settings": dict(spec.settings)}
         outputs = None
         after = _measured(world_dir) if before is not None else None
@@ -386,7 +408,7 @@ def _save_setup(world_dir, setup, handle, *, rebuilt):
 
 def _update_disc(world_dir: str, disc: Mapping[str, Any]) -> None:
     """The disc world's record says where its warm ring now falls, as its
-    rebuilt climate has it; its region is built again when it next opens."""
+    rebuilt climate has it; its region is built again after it (_follow_home)."""
     from .manifest import load_manifest, update_manifest
     from .region_worlds import MANIFEST_KEY
     record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)

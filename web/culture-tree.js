@@ -247,6 +247,14 @@
       }
     }
 
+    /* An author's own goes for good, unlike a world's that is hidden. */
+    async function remove(action, kind, id) {
+      const name = (tree?.[kind]?.nodes || []).find(row => row.id === id)?.name || '';
+      if (context.requestConfirmation && !await context.requestConfirmation({
+        title: t('Delete {name}? This cannot be undone.', { name }), confirmLabel: t('Remove') })) return;
+      act({ action, id });
+    }
+
     function onSubmit(event) {
       const form = event.target;
       if (!form?.matches?.('[data-culture-form], [data-language-form]')) return;
@@ -314,10 +322,10 @@
       const languageRemove = pick('data-language-remove');
       if (cultureHide) act({ action: 'hide-culture', id: cultureHide });
       else if (cultureRestore) act({ action: 'restore-culture', id: cultureRestore });
-      else if (cultureRemove) act({ action: 'remove-culture', id: cultureRemove });
+      else if (cultureRemove) remove('remove-culture', 'cultures', cultureRemove);
       else if (languageHide) act({ action: 'hide-language', id: languageHide });
       else if (languageRestore) act({ action: 'restore-language', id: languageRestore });
-      else if (languageRemove) act({ action: 'remove-language', id: languageRemove });
+      else if (languageRemove) remove('remove-language', 'languages', languageRemove);
     }
 
     function onInput(event) {

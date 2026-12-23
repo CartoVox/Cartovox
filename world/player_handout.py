@@ -199,7 +199,12 @@ def _overlay(campaign: Mapping[str, Any], width: int, height: int, radius_km: fl
         size = max(6.0, width / 300.0)
         parts.append(f'<g class="token" transform="translate({x} {y})"><title>{name}</title>'
                      f'<circle r="{size:.1f}" fill="{colour}"/>'
-                     f'<text x="{size * 1.5:.1f}" y="{size * 0.5:.1f}" font-size="{size * 2.2:.1f}">{name}</text></g>')
+                     # A region's sheet writes the town's own name beside it.
+                     + (f'<text x="{size * 1.5:.1f}" y="{size * 0.5:.1f}" font-size="{size * 2.2:.1f}">{name}'
+                        if home is None else
+                        f'<text x="0" y="{size * -1.5:.1f}" font-size="{size * 2.2:.1f}" text-anchor="middle" '
+                        f'paint-order="stroke" stroke="#fff" stroke-width="{size * 0.5:.1f}">{name}')
+                     + '</text></g>')
     for note in campaign.get("player_notes") or []:
         # A note a player pinned from their own device: every player sees it,
         # unless the game master has since put fog over where it stands.
@@ -280,12 +285,14 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, max_width=4096) 
                  ) if (campaign.get('fog') or {}).get('enabled') else None
     from .region_share import features as region_features, home_map
     home = home_map(world_dir)
+    start = None
     if home is not None:
         # A region world's players see its region, never the planet round it.
         overlay = {**overlay, "features": region_features(world_dir, overlay, home)}
         sheet = home.picture(source, min(max_width, 4096), home.marks(campaign))
         if transform is not None:
             sheet = home.concealed(sheet, campaign["fog"], radius_km)
+            start = home.seen_box(sheet)
         relative = f"regions/{home.rid}"
     else:
         sheet, relative = _sheet(world_dir, source, max_width=max_width, transform=transform)
@@ -332,13 +339,13 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, max_width=4096) 
         intro += " News: " + " ".join(news)
     data = {"world": title, "map": SOURCES[source][0], "places": rows, "groups": groups,
             "width": sheet.width, "height": sheet.height, "subtitle": subtitle, "intro": intro,
-            **({"frame": home.record()} if home is not None else {})}
+            **({"frame": home.record()} if home is not None else {}), **({"start": start} if start else {})}
     # The campaign board's cards shown to players, never a GM-only one.
     calendar = world_calendar(world_dir)
     design = campaign_calendar(world_dir, campaign, calendar)
-    start = (campaign.get("clock") or {}).get("start_day_of_year") or 0.0
+    first_day = (campaign.get("clock") or {}).get("start_day_of_year") or 0.0
     board = campaign_board.player_cards(
-        campaign.get("board"), lambda day: clock_label(calendar, {"day": day, "start_day_of_year": start}, design))
+        campaign.get("board"), lambda day: clock_label(calendar, {"day": day, "start_day_of_year": first_day}, design))
     if board:
         data["board"] = board
     battles = campaign_battles.player_battles(campaign)

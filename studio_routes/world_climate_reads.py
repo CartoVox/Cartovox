@@ -67,8 +67,9 @@ def get_climate_profiles(_world_id: str, world_dir: str, query: Query,
                          _params: Mapping[str, str]) -> JsonResponse:
     try:
         from world.climate_lab import profiles
+        from world.ui_text import sidecars
         latitude, longitude = _climate_coordinates(query)
-        return JsonResponse(profiles(world_dir, latitude, longitude))
+        return JsonResponse(sidecars(profiles(world_dir, latitude, longitude)))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
@@ -107,6 +108,20 @@ def get_planet_whatif(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def _earth_home(world_dir: str) -> dict | None:
+    from world import region_maps
+    from world.manifest import read_json
+    from world.region_worlds import home
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if config.get("real_earth") != "observed":
+        return None
+    try:
+        frame = region_maps.read_spec(world_dir, str(home(world_dir)["region"]))["frame"]
+        return {"lat": round(float(frame["lat0"]), 4), "lon": round(float(frame["lon0"]), 4)}
+    except (FileNotFoundError, KeyError, TypeError, ValueError):
+        return None
+
+
 def get_climate_seasons(_world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> JsonResponse:
     at = None
@@ -125,6 +140,11 @@ def get_climate_seasons(_world_id: str, world_dir: str, query: Query,
             world_dir, query_value(query, "layer", "temperature"), at=at)
         # What the Climate Lab's "change one thing" field starts from.
         payload["settings"] = current_settings(world_dir)
+        # A Real Earth region world's middle: the Climate panel reads there
+        # what other seasons would make of it (/api/real-earth/seasons).
+        home = _earth_home(world_dir)
+        if home:
+            payload["home"] = home
         return JsonResponse(sidecars(payload))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
@@ -269,10 +289,11 @@ def get_climate_plausibility(
     try:
         from world.climate_lab import plausibility
         from world.kept_answers import compute_settings, kept
+        from world.ui_text import sidecars
         # Kept by the saved files it is drawn from (world/kept_answers.py),
         # and the compute settings that name the kernels it uses.
         return JsonResponse(kept(world_dir, "climate-plausibility",
-                                 lambda: plausibility(world_dir),
+                                 lambda: sidecars(plausibility(world_dir)),
                                  parts=os.path.basename(world_dir),
                                  roots=(compute_settings(),)))
     except FileNotFoundError as exc:

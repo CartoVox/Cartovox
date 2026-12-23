@@ -171,7 +171,16 @@
         const remove = element(doc, 'button', 'btn btn-ghost btn-sm', t('Remove'));
         remove.type = 'button'; remove.dataset.focusKey = 'note-' + row.id;
         remove.setAttribute('aria-label', t('Remove the note “{title}”', {title: row.title}));
-        remove.addEventListener('click', () => send({action: 'remove-note', note: row.id}, 'Note removed.'));
+        remove.addEventListener('click', async () => {
+          const ask = options.requestConfirmation
+            || globalThis.AtlasEditorBridge?.requestConfirmation
+            || globalThis.requestConfirmation;
+          if (typeof ask === 'function' && !await ask({
+            title: t('Delete {name}? This cannot be undone.', { name: row.title }),
+            confirmLabel: t('Delete'),
+          })) return;
+          send({action: 'remove-note', note: row.id}, 'Note removed.');
+        });
         item.append(remove);
         list.append(item);
       }

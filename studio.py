@@ -1464,8 +1464,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         directory = self._resolve_world_dir(world_id, must_exist=canon_edit)
         if directory is None:
             return
-        from world.publication_work import wait
-        if not wait(directory):
+        from world.publication_work import stop, wait
+        if self.command == "DELETE" and path.count("/") == 3:
+            stop(directory)  # The world itself goes: its library is not needed.
+        elif not wait(directory):
             return self._unfinished_publication()
         # Starting or discarding private trade output cannot claim the
         # author's project. Restrict this to the two exact preview actions.

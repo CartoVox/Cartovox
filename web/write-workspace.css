@@ -364,9 +364,6 @@ body.write-workspace-ready {
 
 :where(body.write-workspace-ready) #tab-manuscript .write-chapter .write-menu-body > #manuscript-delete-chapter {
   margin-top: var(--space-1);
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  padding-top: var(--space-2);
   color: var(--remove-ink);
 }
 
@@ -1239,6 +1236,11 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
 #app #manuscript-main[data-write-desk-wide="false"].side-open #manuscript-side {
   position: absolute; inset: 0 0 var(--write-status-h, 0px) auto; width: min(390px, 100%);
 }
+/* Trash or the world reference with no chapter open: the panel is the page.
+   The page of a chapter that was put away must not show, or take typing. */
+#app #manuscript-main.manuscript-panel-only :is(#write-desk, #write-chapter-menu, #manuscript-format, #manuscript-save) { display: none; }
+#app #manuscript-main.manuscript-panel-only.side-open .manuscript-body { grid-template-columns: minmax(0, 1fr); }
+#app #manuscript-main.manuscript-panel-only.side-open #manuscript-side { position: static; width: auto; box-shadow: none; }
 }
 
 @media (max-width: 760px) {
@@ -1293,7 +1295,8 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
   }
   #app .write-empty-action .btn { margin-top: 0; white-space: normal; }
   #app #tab-manuscript[data-write-state="no-book"] .manuscript-book-actions > :disabled { display: none; }
-  #app #manuscript-new-chapter { color: var(--accent); border-color: var(--accent); }
+  /* In the rail only: on the empty desk it is the one filled button. */
+  #app #manuscript-new-chapter.btn-ghost { color: var(--accent); border-color: var(--accent); }
   #app .is-split > .write-focused-pane {
     outline: 2px solid var(--accent);
     outline-offset: -2px;

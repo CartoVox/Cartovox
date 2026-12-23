@@ -187,7 +187,9 @@
       writeText(scale.querySelector('.map-distance-label'), distance);
       writeText(scale.querySelector('.map-distance-at'), parallel);
       if (scale.dataset.km !== String(now.km)) scale.dataset.km = String(now.km);
-      const label = t('Scale: the bar is {distance} on the ground, measured along the parallel {parallel}', { distance, parallel });
+      const label = parallel
+        ? t('Scale: the bar is {distance} on the ground, measured along the parallel {parallel}', { distance, parallel })
+        : t('Scale: the bar is {distance} on the ground', { distance });
       if (scale.getAttribute('aria-label') !== label) scale.setAttribute('aria-label', label);
       if (scale.hidden) scale.hidden = false;
     }

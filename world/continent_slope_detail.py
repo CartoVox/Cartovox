@@ -1667,7 +1667,7 @@ def generate_slope_detail(world_dir: str, number: int, config: Mapping[str, Any]
     os.makedirs(_steep_root(stage), exist_ok=True)
 
     new_levels: Dict[str, Any] = {}
-    if keep_existing_base:
+    if keep_existing_base and cur_record.get("stamp") == stamp:
         for base_name in ("fine", "finest"):
             src_base = os.path.join(cg.continent_dir(world_dir, number), base_name)
             if os.path.isdir(src_base) and ((cur_record.get("levels") or {}).get(base_name) or {}).get("tiles"):

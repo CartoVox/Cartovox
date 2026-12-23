@@ -134,6 +134,7 @@
        host (the centred App settings panel) is its containing block, so the
        clearance is measured from the host's own left edge. Only a heading
        the button actually covers earns the clearance. */
+    let carrier = null, sizes = null;
     function clearHeading(host) {
       if (!host || host === home || host === doc.body) return;
       const box = host.getBoundingClientRect?.();
@@ -193,7 +194,10 @@
     function paint(route) {
       // Native modal dialogs make the rail inert. Carry the same control
       // into their top layer, anchored to the rail's position.
-      const layer = route.dialog ? byId(route.dialog) : route.title ? byId('title-screen') : null;
+      const dialog = route.dialog ? byId(route.dialog) : null;
+      // A panel docked on the map is a dialog that leaves the rail in reach.
+      const docked = dialog?.tagName === 'DIALOG' && !dialog.matches(':modal');
+      const layer = dialog ? (docked ? null : dialog) : route.title ? byId('title-screen') : null;
       const host = layer || (visible(home) ? home : doc.body);
       if (button.parentElement !== host) {
         if (button.parentElement === home && visible(button)) {
@@ -211,7 +215,17 @@
       button.disabled = (!showingDetails && !stack.previous() && !picking(route) && !state.campaignPlayerMode) || busy;
       button.hidden = Boolean(route.title && !route.dialog && !stack.previous());
       clearHeading(host);
-      if (host !== home && host !== doc.body) clearHeadingSoon(host);
+      watchHeading(host === home || host === doc.body ? null : host);
+    }
+    /* A centred dialog that fills in after it opens grows upward, and its
+       heading can move under the Back that stood clear of it. */
+    function watchHeading(host) {
+      if (host) clearHeadingSoon(host);
+      if (host === carrier) return;
+      carrier = host;
+      sizes ||= win.ResizeObserver ? new win.ResizeObserver(() => { if (carrier) clearHeadingSoon(carrier); }) : null;
+      sizes?.disconnect();
+      if (host) sizes?.observe(host);
     }
     win.addEventListener?.('resize', () => {
       const hostNow = button.parentElement;

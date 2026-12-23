@@ -6934,7 +6934,7 @@
     "globe": "the-salt-marches/globe.webp",
     "card": "the-salt-marches/card.webp"
    },
-   "measured_bytes": 188198933,
+   "measured_bytes": 187821085,
    "measured_seconds": 40.1
   },
   {
@@ -6967,7 +6967,7 @@
     "card": "the-fjordmark/card.webp"
    },
    "measured_seconds": 46.3,
-   "measured_bytes": 213217116
+   "measured_bytes": 212825587
   },
   {
    "kind": "region",
@@ -7000,7 +7000,7 @@
     "card": "the-reedmouth/card.webp"
    },
    "measured_seconds": 47.3,
-   "measured_bytes": 202284793
+   "measured_bytes": 201790572
   },
   {
    "kind": "region",
@@ -7032,7 +7032,7 @@
     "card": "the-ochre-waste/card.webp"
    },
    "measured_seconds": 48.4,
-   "measured_bytes": 235153781
+   "measured_bytes": 234010719
   },
   {
    "kind": "region",
@@ -7062,7 +7062,7 @@
     "card": "the-cinnamon-isles/card.webp"
    },
    "measured_seconds": 44.5,
-   "measured_bytes": 193310072
+   "measured_bytes": 193909861
   },
   {
    "kind": "region",
@@ -7094,7 +7094,7 @@
     "card": "the-long-water/card.webp"
    },
    "measured_seconds": 58.2,
-   "measured_bytes": 229886325
+   "measured_bytes": 229518607
   },
   {
    "kind": "disc",
@@ -8199,7 +8199,7 @@
     "card": "ashen-teeth/card.webp"
    },
    "measured_seconds": 42.6,
-   "measured_bytes": 198035521
+   "measured_bytes": 198864487
   },
   {
    "id": "floodplain-moot",
@@ -8232,7 +8232,7 @@
     "card": "floodplain-moot/card.webp"
    },
    "measured_seconds": 43.3,
-   "measured_bytes": 191608784
+   "measured_bytes": 192630437
   },
   {
    "id": "glasswater-isles",
@@ -8265,7 +8265,7 @@
     "card": "glasswater-isles/card.webp"
    },
    "measured_seconds": 39.2,
-   "measured_bytes": 189955739
+   "measured_bytes": 189836080
   },
   {
    "id": "the-lotus-crown",
@@ -8298,7 +8298,7 @@
     "card": "the-lotus-crown/card.webp"
    },
    "measured_seconds": 43.6,
-   "measured_bytes": 200596179
+   "measured_bytes": 200498627
   },
   {
    "id": "the-lantern-crown",

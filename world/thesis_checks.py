@@ -55,7 +55,8 @@ _PHRASES: Tuple[Tuple[str, str, str], ...] = (
      r"varied|varying)\s+sizes?|large\s+and\s+small\s+continents|"
      r"unequal(?:ly[\s-]sized)?\s+continents)\b",
      "graded continent sizes", "large and small continents"),
-    (r"\b(?:many|numerous|countless|plenty\s+of)\s+(?:small\s+)?islands\b",
+    (r"\b(?:many|numerous|countless|(?:plenty|lots|hundreds|thousands)\s+of)\s+"
+     r"(?:(?:small|little|tiny)\s+)?islands\b",
      "many islands", "many islands"),
     (r"\b(?:some|a\s+scattering\s+of|a\s+handful\s+of|a\s+few)\s+"
      r"(?:small\s+)?islands\b",

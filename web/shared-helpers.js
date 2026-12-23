@@ -705,7 +705,67 @@
     }
   }
 
+  /* Unkept edits in the lore editor's lists of rows (provinces, armies,
+     markets), which are redrawn whole when another realm is chosen or a save
+     lands elsewhere. Each is kept on this computer, per world, until its
+     list's own Keep. A row carries data-draft-row, its fields data-draft. */
+  const ROW_DRAFTS = 'cartovox.rowDrafts.v1:';
+  function rowDrafts(state) {
+    const store = () => (state.activeWorldId ? globalThis.localStorage : null);
+    const key = () => ROW_DRAFTS + state.activeWorldId;
+    function read() {
+      try { return JSON.parse(store()?.getItem(key()) || '{}') || {}; } catch (_error) { return {}; }
+    }
+    function write(all) {
+      try {
+        if (Object.keys(all).length) store()?.setItem(key(), JSON.stringify(all));
+        else store()?.removeItem(key());
+      } catch (_error) { /* The list still says that it is not kept yet. */ }
+    }
+    function put(id, value) {
+      const all = read();
+      if (value === undefined) delete all[id]; else all[id] = value;
+      write(all);
+    }
+    const idOf = field => {
+      const row = field.closest('[data-draft-row]')?.dataset.draftRow;
+      return row ? `${row}/${field.dataset.draft}` : null;
+    };
+    const initial = field => (field.tagName === 'SELECT'
+      ? [...field.options].find(option => option.defaultSelected)?.value : field.defaultValue);
+    return {
+      get: id => read()[id],
+      put,
+      /* A field was changed; back at its saved value it holds no draft. */
+      note(field) {
+        const id = field?.matches?.('[data-draft]') ? idOf(field) : null;
+        if (id) put(id, field.value === initial(field) ? undefined : field.value);
+      },
+      /* Puts the drafts back into freshly drawn rows; says if there were any. */
+      restore(container) {
+        const all = read();
+        let found = false;
+        for (const field of container.querySelectorAll('[data-draft]')) {
+          const id = idOf(field);
+          if (!id || !(id in all) || all[id] === initial(field)) continue;
+          field.value = all[id];
+          found = true;
+        }
+        return found;
+      },
+      /* These rows were kept, or went back to the world's own. */
+      forget(container) {
+        const rows = [container, ...container.querySelectorAll('[data-draft-row]')]
+          .map(row => row.dataset.draftRow).filter(Boolean);
+        write(Object.fromEntries(Object.entries(read())
+          .filter(([id]) => !rows.some(row => id.startsWith(`${row}/`)))));
+      },
+      clear: () => write({}),
+    };
+  }
+
   return {
+    rowDrafts,
     binaryExport,
     tellUndrawableScripts,
     warnUndrawableScripts,
