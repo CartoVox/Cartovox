@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .ui_text import Text
+from .ui_text import Joined, Text
 
 WORLD_CALENDAR = "world"
 #: The widest years a conversion reaches either side of an era's first.
@@ -233,19 +233,20 @@ def _moons_at(cfg, setup, time: float) -> Tuple[List[Dict[str, Any]], Any, float
     return out, sun, solar_lon, tilt
 
 
-def eclipses_on(cfg, setup, day: float) -> List[Dict[str, Any]]:
+def eclipses_on(cfg, setup, day: float, span: float = 1.0) -> List[Dict[str, Any]]:
     """The eclipses of the whole day holding ``day``: a moon's shadow
     falling on the planet (a central eclipse of the sun) or a moon in the
-    planet's shadow (an eclipse of that moon), each once with its moon."""
+    planet's shadow (an eclipse of that moon), each once with its moon.
+    ``day`` is in turns of the planet and the whole day ``span`` of them."""
     from .sky_observatory import SUN_RADIUS_KM, bodies
     if cfg.illumination_mode == "fixed":
         return []
-    start = math.floor(day)
+    start = math.floor(day / span) * span
     star_radius = setup["star_radius_solar"] * SUN_RADIUS_KM
     radius = float(cfg.radius_km)
     found: Dict[Tuple[str, str], Dict[str, Any]] = {}
     for step in range(ECLIPSE_STEPS):
-        moment = start + step / ECLIPSE_STEPS
+        moment = start + span * step / ECLIPSE_STEPS
         sun, dist, moons, *_rest = bodies(cfg, setup, moment)
         sun = np.asarray(sun, dtype=float)
         for moon in moons:
@@ -325,7 +326,7 @@ def _plain(design: Mapping[str, Any], date: Mapping[str, Any]) -> Dict[str, Any]
 def day_report(world_dir: str, absolute: float) -> Dict[str, Any]:
     """The day ``absolute`` in every calendar, with its season, moons,
     eclipses and planets."""
-    from .calendar import date_for_day
+    from .calendar import counted_day_note, date_for_day, turns_of
     from .calendar_designer import civil_date
     world_cal, designs = _world(world_dir)
     year_days = float(world_cal["year"]["days"])
@@ -349,14 +350,19 @@ def day_report(world_dir: str, absolute: float) -> Dict[str, Any]:
                        else Text("A flat world's sky has no moons or planets to read."))
         return out
     cfg, setup = sky
-    moons, _sun, _solar, _tilt = _moons_at(cfg, setup, math.floor(absolute) + 0.5)
+    middle = turns_of(world_cal, math.floor(absolute) + 0.5)
+    moons, _sun, _solar, _tilt = _moons_at(cfg, setup, middle)
     out["sky"] = {
         "moons": [{key: row[key] for key in ("name", "lit", "waxing", "phase")} for row in moons],
-        "eclipses": eclipses_on(cfg, setup, absolute),
-        **planets_on(cfg, setup, math.floor(absolute) + 0.5),
+        "eclipses": eclipses_on(cfg, setup, turns_of(world_cal, absolute),
+                                turns_of(world_cal, 1.0)),
+        **planets_on(cfg, setup, middle),
     }
     out["note"] = Text("Moon phases at the day's middle; eclipses anywhere on the world that day. "
                        "The sky is the Sky & planet explorer's: circular orbits, no refraction.")
+    counted = counted_day_note(world_cal)
+    if counted:
+        out["note"] = Joined([out["note"], counted])
     return out
 
 
@@ -518,10 +524,17 @@ def sky_at(world_dir: str, absolute: float, hour: float, lat: float, lon: float)
     if sky is None:
         raise ValueError(Text("A flat world's sky has no wheel to draw."))
     cfg, setup = sky
-    day_hours = float(cfg.day_length_hours)
+    from .calendar import counted_per_turn
+    per_turn = counted_per_turn(cfg.day_length_hours)
+    day_hours = float(cfg.day_length_hours) / per_turn
     hour = min(max(float(hour), 0.0), day_hours)
-    clock = hour / day_hours - rotation_sign(cfg) * float(lon) / 360.0
-    time = math.floor(float(absolute)) + clock
+    if per_turn == 1.0:
+        clock = hour / day_hours - rotation_sign(cfg) * float(lon) / 360.0
+        time = math.floor(float(absolute)) + clock
+    else:
+        # A counted day's hour is the same everywhere on so slow a world.
+        time = (math.floor(float(absolute)) + hour / day_hours) / per_turn
+        clock = time % 1.0
     sun, dist, moons_raw, _mass, solar_lon, tilt = bodies(cfg, setup, time)
     theta, sun_body = _star_direction(cfg, sun, clock, time)
     sun_cel = rz(np.asarray(sun_body, dtype=float), theta)
@@ -578,7 +591,7 @@ def sky_at(world_dir: str, absolute: float, hour: float, lat: float, lon: float)
         "day_hours": day_hours, "tilt_deg": round(math.degrees(tilt), 2),
         "ascendant_deg": round(asc_lon, 2), "midheaven_deg": round(_ecliptic(midheaven, tilt)[0], 2),
         "rising": rising, "bodies": bodies_out, "aspects": _aspects(bodies_out),
-        "eclipses": eclipses_on(cfg, setup, time),
+        "eclipses": eclipses_on(cfg, setup, time, 1.0 / per_turn),
         "figures": [{"name": row["name"], "lon": round(row["lon"], 2), "lat": round(row["lat"], 2),
                      "stars": row["stars"], "edges": row["edges"]} for row in figures],
         "stars": [{"lon": round(row["lon"], 2), "lat": round(row["lat"], 2),

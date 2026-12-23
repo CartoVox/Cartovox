@@ -529,11 +529,13 @@ class _World:
             except (OSError, ValueError, KeyError, LookupError, TypeError):
                 pass
         try:
+            from .calendar_eras import era_title
             from .city_chronicle import place_chronicle
+            from .history_years import told as said
             radius = float((self.summary.get("planet") or {}).get("radius_km") or 6371.0)
             told = place_chronicle(self.dir, place["id"], place["name"], (place["lon"], place["lat"]), radius)
             for row in reversed(told["events"]):
-                add(row["title"], row.get("era") or "", self.tr('Year {year}', year=self.year(row['year'])))
+                add(said(row, "title", self.reckoning), era_title(self.reckoning, row.get("era") or ""), self.tr('Year {year}', year=self.year(row['year'])))
         except (OSError, ValueError, KeyError, LookupError, TypeError):
             pass
         names = {str(place.get("name") or "").casefold(), str((realm or {}).get("name") or "").casefold()} - {""}

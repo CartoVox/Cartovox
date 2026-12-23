@@ -607,12 +607,15 @@ def chronicle_years(source_dir, branch, frames):
     data = load_historical_map(source_dir, branch=branch)
     if data.get("branch_id") != branch:
         raise ValueError("The selected history branch is unavailable.")
+    from .calendar_eras import load
+    from .history_years import told
+    reckoning = load(str(source_dir))
     events, marks, span = [], [], []
     for era in data.get("eras") or []:
         for event in era.get("events") or []:
             year = _event_year(event, era)
             if year is not None and _accepted(event):
-                events.append((year, str(event.get("title") or "")))
+                events.append((year, told(event, "title", reckoning)))
                 span.append(year)
                 if event.get("geometry", {}).get("coordinates"):
                     marks.append((year, event["geometry"]))

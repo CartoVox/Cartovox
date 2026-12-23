@@ -45,7 +45,8 @@ def _timeline(world_dir: str) -> List[str]:
     # The world calendar (FK-12); unset, every year reads as the history counts it.
     reckoning = calendar_eras.load(world_dir)
     lines: List[str] = []
-    for era in load_historical_map(world_dir, branch="canon").get("eras") or []:
+    from .history_years import reader_eras
+    for era in reader_eras(world_dir, load_historical_map(world_dir, branch="canon").get("eras") or []):
         if _is_private(era):
             continue
         # Readers get what the player chronicle gives: no hidden events or

@@ -144,8 +144,11 @@ def _sky(world_dir: str, latitude: float, day_number: Optional[float]) -> Dict[s
         summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
         tilt = season_tilt((summary.get("planet") or {}), raw if isinstance(raw, dict) else {})
         sun = sun_on(calendar, year_days, float(tilt), day_hours, latitude, day)
-        out["sunrise"] = sun.get("sunrise")
-        out["sunrise_day"] = round(day, 1)
+        # On a slow world the sun is up for days on end: no hour of a day is
+        # its rising.
+        if not calendar["day"].get("per_turn"):
+            out["sunrise"] = sun.get("sunrise")
+            out["sunrise_day"] = round(day, 1)
         out["year_days"] = year_days
         period = semidiurnal_period_hours(
             float(cfg.day_length_hours), float(cfg.moon_orbital_period_days),

@@ -1348,6 +1348,10 @@
             wind: measure('wind-ms', total.strongest.peak_wind),
           })));
         }
+        // The world turns too slowly for its turn to be a day: which day the
+        // dates and the storms' lengths count (world/calendar.py).
+        const turn = Number(year.index?.calendar?.turn_hours);
+        if (turn) parts.push(escapeHtml(t('days of 24 hours (one turn of this world takes {hours} hours)', { hours: Math.round(turn) })));
         const extremes = data.extremes?.summary;
         if (extremes) {
           const hottest = extremes.hottest?.peak_c;
@@ -1501,7 +1505,7 @@
             + `<button type="button" data-tip="Go to the first date of this event." data-event-id="${escapeHtml(largest.id)}">${escapeHtml(t('Icebergs'))}</button>`
             + `<span class="side-note">${escapeHtml(bergs.length === 1
               ? t('1 adrift, calved {length} long', { length: measure('length-m', largest.length_m) })
-              : t('{count} adrift, the largest calved {length} m long', { count: bergs.length, length: measure('length-m', largest.length_m) }))}</span></li>`);
+              : t('{count} adrift, the largest calved {length} long', { count: bergs.length, length: measure('length-m', largest.length_m) }))}</span></li>`);
         }
         (data.blooms?.events || []).filter(event => (event.steps || []).includes(year.step)).slice(0, 6).forEach(event => {
           const line = [eventDate(event),

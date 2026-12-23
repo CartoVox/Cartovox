@@ -503,7 +503,7 @@ def sky(cfg, world_dir: Optional[str] = None) -> Tuple[List[Body], Dict[str, Any
                 phase0 = float(phase) if phase is not None else 0.0
                 synodic = (calendar.get("month") or {}).get("synodic_days")
                 if synodic:
-                    month_days = float(synodic)
+                    month_days = float(synodic) / float((calendar.get("day") or {}).get("per_turn") or 1.0)
             except (KeyError, TypeError, ValueError):
                 pass
     if not is_moonless(moon_mass):

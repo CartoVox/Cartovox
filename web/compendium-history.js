@@ -4,6 +4,13 @@
   'use strict';
   const t = (key, values) => root.AtlasInterfaceLanguage.t(key, values);
 
+  // The history's years, alone and inside its sentences, as the world's
+  // calendar writes them (web/world-calendar.js); unset, as saved.
+  const calendar = () => root.AtlasWorldCalendar;
+  const year = value => calendar()?.year?.(value) ?? value;
+  const told = (row, field) => calendar()?.told?.(row, field) ?? String(row?.[field] ?? '');
+  const eraTitle = era => calendar()?.eraTitle?.(era.title) ?? era.title;
+
   function create({document, state, chronicle, host, confirm, related}) {
     let loading = null;
     const node = (tag, text) => {
@@ -68,8 +75,8 @@
 
     async function remove(era, event) {
       const accepted = await confirm({eyebrow: t('History'),
-        title: event ? t('Delete the event “{title}”?', {title: event.title})
-          : t('Delete the “{title}” historical era?', {title: era.title}),
+        title: event ? t('Delete the event “{title}”?', {title: told(event, 'title')})
+          : t('Delete the “{title}” historical era?', {title: eraTitle(era)}),
         description: t(event ? 'It leaves this era of the chronicle.' : 'Its events go with it.'),
         confirmLabel: t(event ? 'Delete event' : 'Delete era')});
       if (accepted) return event ? {action: 'delete_event', era_id: era.id, event_id: event.id}
@@ -142,16 +149,16 @@
         picker.setAttribute('aria-label', t('Era'));
         for (const era of data.eras) {
           const choice = button(picker, 'Era', () => chronicle.selectEra(era.id, {readByEra: true}));
-          choice.textContent = era.title;
+          choice.textContent = eraTitle(era);
           choice.setAttribute('aria-pressed', String(era === reading));
         }
       }
       for (const era of query ? data.eras : [reading].filter(Boolean)) {
         const events = matches(era.title, era.summary, era.year_label) ? era.events
-          : era.events.filter(e => matches(e.title, e.description, e.year, ...e.participants));
+          : era.events.filter(e => matches(e.title, e.description, told(e, 'title'), told(e, 'description'), e.year, year(e.year), ...e.participants));
         if (!events.length && !matches(era.title, era.summary, era.year_label)) continue;
         const section = node('section');
-        section.append(node('h2', era.title), node('p', [era.year_label, era.summary].filter(Boolean).join(' · ')));
+        section.append(node('h2', eraTitle(era)), node('p', [calendar()?.eraLabel?.(era.year_label) ?? era.year_label, told(era, 'summary')].filter(Boolean).join(' · ')));
         page.append(section);
         const controls = bar(section);
         action(controls, 'Add an event', () => edit('event', era));
@@ -160,15 +167,15 @@
         for (const event of events) {
           const article = node('article');
           section.append(article);
-          article.append(node('h3', event.title));
+          article.append(node('h3', told(event, 'title')));
           const origin = root.AtlasChronicle.provenance(event).label;
-          article.append(node('p', [event.year, event.end_year == null ? '' : t('Until') + ' ' + event.end_year,
+          article.append(node('p', [year(event.year), event.end_year == null ? '' : t('Until') + ' ' + year(event.end_year),
             origin, ...event.participants].filter(word => word != null && word !== '').join(' · ')));
-          if (event.description) article.append(node('p', event.description));
+          if (event.description) article.append(node('p', told(event, 'description')));
           if (event.author_question && !event.description.includes(event.author_question)) {
             article.append(node('p', event.author_question));
           }
-          for (const item of event.measured_evidence) article.append(node('p', [item.label, item.value].join(' · ')));
+          for (const item of event.measured_evidence) article.append(node('p', [item.label, told(item, 'value')].join(' · ')));
           const controls = bar(article);
           action(controls, 'Edit event', () => edit('event', era, event));
           action(controls, 'Delete event', () => remove(era, event));

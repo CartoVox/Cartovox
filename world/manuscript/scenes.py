@@ -157,6 +157,8 @@ def world_calendar(world_dir: str) -> dict[str, Any]:
     hours = (gz._num((world.summary.get("planet") or {}).get("day_length_hours"))
              or gz._num(((world.calendar or {}).get("day") or {}).get("hours"))
              or gz._num(world.config.get("day_length_hours")) or 24.0)
+    from ..calendar import hours_in_day
+    hours = hours_in_day(world.calendar, hours)
     return {"year_days": round(year, 2), "day_hours": round(hours, 2),
             "last_day": max(1, math.floor(year)),
             "last_hour": max(0, math.ceil(hours) - 1)}

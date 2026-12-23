@@ -28,6 +28,8 @@
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   // A history year as the world's calendar writes it (web/world-calendar.js).
   const calendarYear = year => globalThis.AtlasWorldCalendar?.year?.(year) ?? year;
+  // A sentence of a history record, its years in the world's calendar.
+  const told = (row, field) => globalThis.AtlasWorldCalendar?.told?.(row, field) ?? String(row?.[field] ?? '');
 
   const finite = value => typeof value === 'number' && Number.isFinite(value);
   /* The tracer tells this many changes of hands before folding the rest. */
@@ -287,7 +289,7 @@
     const active = year => covers(data.eras, year);
     const range = () => (data.eras ? {min: data.eras.start_year, max: data.eras.end_year} : null);
 
-    function pinText(pin) { return pin.text || pin.kind; }
+    function pinText(pin) { return told(pin, 'text') || pin.kind; }
 
     function renderPins() {
       const target = el().pins;
@@ -299,7 +301,7 @@
         const said = !outcome ? t('not yet run')
           : outcome.status === 'held_by_pin' ? (outcome.forced === 1 ? t('held by your pin · changed 1 outcome')
             : t('held by your pin · changed {count} outcomes', {count: outcome.forced}))
-          : outcome.status === 'broken' ? t('could not hold · {reason}', {reason: outcome.reason})
+          : outcome.status === 'broken' ? t('could not hold · {reason}', {reason: told(outcome, 'reason')})
           : outcome.status === 'outside' ? t('outside the years run') : t('held without help');
         return `<article class="chronicle-pin is-${escapeHtml(outcome?.status || 'new')}"><span><strong>${escapeHtml(pinText(pin))}</strong><small>${escapeHtml(said)}</small></span><button type="button" class="icon-btn" data-history-unpin="${escapeHtml(pin.id)}" aria-label="${escapeHtml(t('Remove the pin “{pin}”', {pin: pinText(pin)}))}">×</button></article>`;
       }).join('') : '<p class="side-note" data-keep-note data-i18n="No pins yet.">No pins yet.</p>';
@@ -585,17 +587,17 @@
       const why = data.why;
       e.why?.classList?.toggle('hidden', !why);
       if (!why) { e.whyBody.innerHTML = ''; return; }
-      if (!why.found) { e.whyBody.innerHTML = `<p class="side-note">${escapeHtml(why.message)}</p>`; return; }
+      if (!why.found) { e.whyBody.innerHTML = `<p class="side-note">${escapeHtml(told(why, 'message'))}</p>`; return; }
       // Newest first, back towards the ground: each change of hands with the
       // pressure that tripped it, the rest of its chain folded away.
       const shown = (why.steps || []).slice(0, WHY_STEPS);
       const steps = shown.map(step => {
         const [first, ...rest] = step.causes || [];
-        const more = rest.map(cause => `<p><span>${escapeHtml(cause.label)}</span> ${escapeHtml(cause.value)}</p>`).join('')
-          + (step.consequence ? `<p><span data-i18n="Then">Then</span> ${escapeHtml(step.consequence)}</p>` : '');
-        return `<li><strong>${escapeHtml(t('Year {year} — {title}', {year: calendarYear(step.year), title: step.title}))}</strong>`
+        const more = rest.map(cause => `<p><span>${escapeHtml(cause.label)}</span> ${escapeHtml(told(cause, 'value'))}</p>`).join('')
+          + (step.consequence ? `<p><span data-i18n="Then">Then</span> ${escapeHtml(told(step, 'consequence'))}</p>` : '');
+        return `<li><strong>${escapeHtml(t('Year {year} — {title}', {year: calendarYear(step.year), title: told(step, 'title')}))}</strong>`
           + `<small>${escapeHtml([...new Set(step.places || [])].join('; '))}</small>`
-          + (first ? `<p><span>${escapeHtml(first.label)}</span> ${escapeHtml(first.value)}</p>` : '')
+          + (first ? `<p><span>${escapeHtml(first.label)}</span> ${escapeHtml(told(first, 'value'))}</p>` : '')
           + (more ? `<details><summary data-i18n="The whole chain">The whole chain</summary>${more}</details>` : '') + '</li>';
       }).join('');
       const earlier = (why.steps || []).length - shown.length;
@@ -604,7 +606,7 @@
         + (steps ? `<ol class="history-why-steps">${steps}</ol>` : '<p class="side-note" data-i18n="No event of the run moved it.">No event of the run moved it.</p>')
         + (earlier > 0 ? `<p class="side-note">${escapeHtml(earlier === 1 ? t('…and 1 earlier change of hands on these two provinces.')
           : t('…and {count} earlier changes of hands on these two provinces.', {count: earlier}))}</p>` : '')
-        + `<p class="history-why-origin">${escapeHtml(why.origin)}</p><p class="history-why-ground">${escapeHtml(why.geography?.text || '')}</p>`;
+        + `<p class="history-why-origin">${escapeHtml(told(why, 'origin'))}</p><p class="history-why-ground">${escapeHtml(why.geography?.text || '')}</p>`;
     }
 
     function clearWhy() { data.why = null; renderWhy(); redraw(); }

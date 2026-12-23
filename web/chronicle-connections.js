@@ -8,6 +8,8 @@
   // Interface text in the reader's language (web/interface-language.js).
   // A history year as the world's calendar writes it (web/world-calendar.js).
   const calendarYear = year => globalThis.AtlasWorldCalendar?.year?.(year) ?? year;
+  // A sentence of a history record, its years in the world's calendar.
+  const told = (row, field) => globalThis.AtlasWorldCalendar?.told?.(row, field) ?? String(row?.[field] ?? '');
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function create(ctx) {
@@ -34,7 +36,7 @@
       box.hidden = !selected;
       if (!selected) return;
       const event = data?.event;
-      const title = event?.title || t('Places & writing');
+      const title = told(event, 'title') || t('Places & writing');
       // Edit event sits by the title: reading comes first, editing is one
       // click from it wherever the account is scrolled.
       const edit = data && !error ? '<button type="button" class="btn btn-secondary btn-sm" data-connection-edit data-i18n="Edit event">Edit event</button>' : '';
@@ -47,7 +49,7 @@
       const others = data.places.filter(row => !row.relation);
       const choices = (rows, label) => rows.length ? `<optgroup label="${esc(t(label))}">${rows.map(row => `<option value="${esc(row.id)}" ${row.id === placeId ? 'selected' : ''}>${esc(row.name)} · ${esc(row.relation || row.kind)}${row.presence === 'absent' ? ` · ${esc(t('absent in this year'))}` : ''}</option>`).join('')}</optgroup>` : '';
       box.innerHTML = heading + `<p class="chronicle-connection-meta">${esc(ctx.provenance(event).label)} · ${esc(data.branch.title)} · ${esc(globalThis.AtlasWorldCalendar?.eraTitle?.(data.era.title) ?? data.era.title)} · ${esc(data.year === null ? t('Undated') : event.day_of_year ? t('Year {year} · day {day}', {year: calendarYear(data.year), day: event.day_of_year}) : t('Year {year}', {year: calendarYear(data.year)}))}</p>
-        ${event.description ? `<p class="chronicle-connection-description">${esc(event.description)}</p>` : ''}
+        ${event.description ? `<p class="chronicle-connection-description">${esc(told(event, 'description'))}</p>` : ''}
         ${causes()}
         <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-map ${event.geometry?.coordinates?.length ? '' : 'disabled'} data-i18n="Show mapped event">Show mapped event</button></div>
         <div class="chronicle-connection-columns"><section aria-label="Places for this event" data-i18n-attrs="aria-label">
@@ -58,7 +60,7 @@
           <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-place data-i18n="Open place dossier">Open place dossier</button><button type="button" class="btn btn-primary btn-sm" data-connection-write data-i18n="Write a scene">Write a scene</button></div>
           <p id="chronicle-connection-status" role="status"></p>
         </section><section aria-label="Linked manuscript scenes" data-i18n-attrs="aria-label"><h3 data-i18n="Linked manuscript scenes"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg> Linked manuscript scenes</h3>
-          ${data.scenes.length ? `<ul class="chronicle-linked-scenes">${data.scenes.map((scene, index) => `<li><button type="button" class="btn btn-ghost" data-connection-scene="${index}"><strong>${esc(scene.title)}</strong><span>${esc(scene.book_title)} / ${esc(scene.chapter_title)}${scene.year === null ? '' : ` · ${esc(t('year {year}', {year: scene.year}))}`}</span></button></li>`).join('')}</ul>` : '<p data-i18n="No manuscript scene is linked yet.">No manuscript scene is linked yet.</p>'}
+          ${data.scenes.length ? `<ul class="chronicle-linked-scenes">${data.scenes.map((scene, index) => `<li><button type="button" class="btn btn-ghost" data-connection-scene="${index}"><strong>${esc(scene.title)}</strong><span>${esc(scene.book_title)} / ${esc(scene.chapter_title)}${scene.year === null ? '' : ` · ${esc(t('year {year}', {year: calendarYear(scene.year)}))}`}</span></button></li>`).join('')}</ul>` : '<p data-i18n="No manuscript scene is linked yet.">No manuscript scene is linked yet.</p>'}
         </section></div>`;
       syncPlace();
     }
@@ -69,7 +71,7 @@
       const lists = [['because', 'Because of'], ['followed', 'What it led to']]
         .filter(([key]) => (data[key] || []).length);
       if (!lists.length) return '';
-      const row = item => `<li><button type="button" class="btn btn-ghost" data-connection-follow="${esc(item.id)}"><span class="chronicle-cause-year">${esc(item.year === null || item.year === undefined ? t('Undated') : t('Year {year}', {year: calendarYear(item.year)}))}</span><strong>${esc(item.title)}</strong></button></li>`;
+      const row = item => `<li><button type="button" class="btn btn-ghost" data-connection-follow="${esc(item.id)}"><span class="chronicle-cause-year">${esc(item.year === null || item.year === undefined ? t('Undated') : t('Year {year}', {year: calendarYear(item.year)}))}</span><strong>${esc(told(item, 'title'))}</strong></button></li>`;
       return `<div class="chronicle-connection-causes">${lists.map(([key, label]) => `<section aria-labelledby="chronicle-causes-${key}"><h3 id="chronicle-causes-${key}">${esc(t(label))}</h3><ul class="chronicle-cause-list">${data[key].map(row).join('')}</ul></section>`).join('')}</div>`;
     }
     function place() {
@@ -126,7 +128,7 @@
         else if (target.closest('[data-connection-place]')) { const row = place(); if (row) await ctx.onPlace(row); }
         else if (target.closest('[data-connection-write]')) {
           const row = place();
-          if (row?.can_start) await ctx.onWrite(row, {id: report.event.id, title: report.event.title,
+          if (row?.can_start) await ctx.onWrite(row, {id: report.event.id, title: report.event.title, dated: report.event.dated,
             year: report.year, day: report.event.day_of_year, history_branch: report.branch.id});
         } else {
           const button = target.closest('[data-connection-scene]');

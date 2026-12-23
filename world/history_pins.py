@@ -33,6 +33,7 @@ import time
 import uuid
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
+from .history_years import year as dated
 from .manifest import atomic_write_json, read_json
 
 PINS_FILE = "history_pins.json"
@@ -145,9 +146,14 @@ def pins_digest(pins: Iterable[Mapping[str, Any]]) -> str:
     return hashlib.sha256("\n".join(rows).encode()).hexdigest()[:16]
 
 
+def _said(value: Any) -> str:
+    return dated(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
+
+
 def describe(pin: Mapping[str, Any], realm_names: Mapping[str, str],
              settlement_names: Mapping[str, str]) -> str:
-    """The pin as the author would say it."""
+    """The pin as the author would say it, its years marked
+    (world/history_years.py): a caller that shows or keeps it settles them."""
     realm = realm_names.get(str(pin.get("realm")), str(pin.get("realm") or "the realm"))
     other = realm_names.get(str(pin.get("other")), str(pin.get("other") or "the other realm"))
     place = settlement_names.get(str(pin.get("settlement")), str(pin.get("settlement") or "the settlement"))
@@ -159,16 +165,16 @@ def describe(pin: Mapping[str, Any], realm_names: Mapping[str, str],
     if kind == "border_holds":
         span = ""
         if pin.get("from_year") is not None and pin.get("to_year") is not None:
-            span = f" from year {pin['from_year']} to year {pin['to_year']}"
+            span = f" from year {dated(pin['from_year'])} to year {dated(pin['to_year'])}"
         elif pin.get("from_year") is not None:
-            span = f" from year {pin['from_year']}"
+            span = f" from year {dated(pin['from_year'])}"
         elif pin.get("to_year") is not None:
-            span = f" until year {pin['to_year']}"
+            span = f" until year {dated(pin['to_year'])}"
         return f"The border between {realm} and {other} holds{span}"
     if kind == "realm_ends":
-        return f"{realm} ends in year {pin.get('year')}"
+        return f"{realm} ends in year {_said(pin.get('year'))}"
     if kind == "realm_founded":
-        return f"{pin.get('name')} is founded at {place} in year {pin.get('year')}"
+        return f"{pin.get('name')} is founded at {place} in year {_said(pin.get('year'))}"
     if kind == "settlement_endures":
         return f"{place} endures"
     return str(kind)

@@ -154,9 +154,11 @@ def contents(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any
     # The years as the world's calendar writes them (FK-12); unset, as saved.
     reckoning = load_reckoning(world_dir)
     eras = []
+    from .history_years import reader_era
     for era in data.get("eras") or []:
         if not isinstance(era, Mapping) or _is_private(era):
             continue
+        era = reader_era(era, reckoning)
         rows = _event_rows(era, campaign)
         summary = player_prose(era.get("summary") or "", engine=_engine_era(era))
         if not rows and not summary:

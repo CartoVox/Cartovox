@@ -10,6 +10,11 @@ What is derived here, and from what:
 
 * **The day** is `day_length_hours`. A twenty-six hour day is a different
   working day and the calendar should say so.
+* **A slow world's days are counted, not lived.** Past
+  :data:`LONGEST_LIVED_DAY_HOURS` nobody sleeps from one turn to the next, and
+  a planet locked to its star has no days at all. Its calendar, its campaign
+  clock, its weather year and its cultures count days of 24 hours instead
+  (:func:`counted_calendar`), and say so.
 * **The month** is the moon's synodic period — how long the moon takes to
   return to the same phase as seen from the ground, which is longer than its
   orbit because the planet has moved meanwhile. This is the *only* honest
@@ -72,6 +77,85 @@ SEASON_SPANS = (
 #: A week is the moon quartered. Real weeks cluster around this because the
 #: quarters are what anybody can see without instruments.
 WEEK_QUARTERS = 4
+
+
+#: The longest turn a calendar counts as its day. A twenty-six or a forty hour
+#: day is a different working day; a turn of weeks is not a day anyone keeps.
+LONGEST_LIVED_DAY_HOURS = 48.0
+#: What a calendar counts past it.
+COUNTED_DAY_HOURS = 24.0
+
+
+def counted_per_turn(day_length_hours: Any) -> float:
+    """How many of the calendar's days one turn of the planet takes: 1 where
+    the turn is the day, its hours over 24 where days are counted."""
+    try:
+        hours = float(day_length_hours)
+    except (TypeError, ValueError):
+        return 1.0
+    return hours / COUNTED_DAY_HOURS if hours > LONGEST_LIVED_DAY_HOURS else 1.0
+
+
+def counted_calendar(calendar: Dict[str, Any]) -> Dict[str, Any]:
+    """The calendar in the days its people count (see the module's note).
+
+    An ordinary world's comes back as it is. A slow world's has every length
+    and date in days of 24 hours, ``day.hours`` 24, and the planet's own turn
+    kept as ``day.turn_hours`` and ``day.per_turn`` (counted days in a turn),
+    by which a reader that asks the sky converts a date."""
+    day = calendar.get("day") or {}
+    per_turn = counted_per_turn(day.get("hours"))
+    if per_turn == 1.0 or day.get("per_turn"):
+        return calendar
+
+    def days(value, places=3):
+        return round(float(value) * per_turn, places)
+    out = dict(calendar)
+    out["day"] = {**day, "hours": COUNTED_DAY_HOURS, "ratio_to_earth_day": 1.0,
+                  "turn_hours": day["hours"], "per_turn": per_turn}
+    year = days(calendar["year"]["days"], 4)
+    out["year"] = {**calendar["year"], "days": year}
+    out["marks"] = [{**row, "day_of_year": days(row["day_of_year"])} for row in calendar.get("marks") or []]
+    out["seasons"] = [{**row, "starts_on_day": days(row["starts_on_day"]), "length_days": days(row["length_days"])}
+                      for row in calendar.get("seasons") or []]
+    if "season_inequality_days" in calendar:
+        out["season_inequality_days"] = days(calendar["season_inequality_days"])
+    month = calendar.get("month")
+    if month:
+        synodic = days(month["synodic_days"], 4)
+        out["month"] = {**month, "synodic_days": synodic, "orbital_days": days(month["orbital_days"], 4)}
+        week = synodic / WEEK_QUARTERS
+        out["week"] = {**(calendar.get("week") or {}), "days": round(week, 4), "whole_days": max(1, int(round(week)))}
+        whole = month["whole_months_in_a_year"]
+        out["intercalation"] = _intercalation(year, synodic, whole, year - whole * synodic,
+                                              bool(calendar.get("seasonless")))
+    if calendar.get("syzygy"):
+        syzygy = calendar["syzygy"]
+        out["syzygy"] = {**syzygy, "period_days": days(syzygy["period_days"]),
+                         "dates": [days(float(value) - 1.0) + 1.0 for value in syzygy["dates"]]}
+    return out
+
+
+def hours_in_day(calendar: Optional[Mapping[str, Any]], lived_hours: float) -> float:
+    """Hours in the day a world's dates count: ``lived_hours``, the planet's
+    own, unless its calendar counts days of 24 hours."""
+    day = (calendar or {}).get("day") or {}
+    return float(day["hours"]) if day.get("per_turn") else float(lived_hours)
+
+
+def counted_day_note(calendar: Optional[Mapping[str, Any]]):
+    """Which day the dates mean, where it is not the planet's own; else None."""
+    turn = ((calendar or {}).get("day") or {}).get("turn_hours")
+    if not turn:
+        return None
+    from .ui_text import Figure, Text
+    return Text("Days here are days of 24 hours: one turn of this world takes {hours} hours.",
+                hours=Figure(float(turn), ",.0f"))
+
+
+def turns_of(calendar: Optional[Mapping[str, Any]], day: float) -> float:
+    """A calendar's day as turns of the planet, which the sky is reckoned by."""
+    return float(day) / float(((calendar or {}).get("day") or {}).get("per_turn") or 1.0)
 
 
 def is_moonless(moon_mass_lunar: Any) -> bool:
@@ -454,7 +538,13 @@ def saved_climate_orbit(world_dir: str, *, archive_orbit=None) -> dict[str, floa
 
 
 def world_calendar(world_dir: str, cfg) -> Dict[str, Any]:
-    """A saved world's equinox-based calendar on its solved climate orbit."""
+    """A saved world's equinox-based calendar on its solved climate orbit, in
+    the days its people count (:func:`counted_calendar`)."""
+    return counted_calendar(turn_calendar(world_dir, cfg))
+
+
+def turn_calendar(world_dir: str, cfg) -> Dict[str, Any]:
+    """The same calendar in turns of the planet, whatever their length."""
     shape = cfg.get("world_shape") if isinstance(cfg, Mapping) else getattr(cfg, "world_shape", None)
     if shape == "flat":
         cal = build_calendar(cfg, world_dir=world_dir)
@@ -575,6 +665,13 @@ def describe(calendar: Mapping[str, Any]) -> List[str]:
                f"place in the sky ({solar / 24.0:,.1f} Earth days)."
                if solar else
                "always with the same face to its sun: there is no solar day."))
+    turn = calendar["day"].get("turn_hours")
+    if turn:
+        lines[0] = lines[0].replace(f"{calendar['day']['hours']:.1f} hours", f"{turn:.1f} hours", 1)
+        if "solar_day_hours" not in calendar["day"]:
+            lines[0] = f"The planet turns once every {turn:.1f} hours."
+        lines[1] = (f"So slow a turn is no day to live by: the calendar counts days of "
+                    f"{calendar['day']['hours']:.0f} hours, and a year is {calendar['year']['days']:.1f} of them.")
     if calendar.get("seasons_by_light"):
         held = {"winter": "Winter's cold stays all year",
                 "summer": "Summer's warmth stays all year"}.get(calendar.get("seasons_held"),

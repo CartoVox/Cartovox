@@ -1051,6 +1051,15 @@ def place_geometry(geometry: Mapping[str, Any], placement: Mapping[str, Any], *,
     return output
 
 
+def homeland_radius_km(points: Sequence[Sequence[float]], radius_km: float) -> float:
+    """How far a realm's homeland reaches when its border says so: three
+    quarters of the circle its drawn ground covers on a globe of
+    ``radius_km``, within the roster's own limits."""
+    from .nation_brief import MAX_HOMELAND_KM, MIN_HOMELAND_KM
+    radius = math.sqrt(max(polygon_area_km2(points, radius_km), 1.0) / math.pi) * 0.75
+    return round(max(MIN_HOMELAND_KM, min(MAX_HOMELAND_KM, radius)), 1)
+
+
 def roster_realms_from_drawing(drawn: Mapping[str, Any]) -> List[Dict[str, Any]]:
     """Realm roster rows for a drawing or an imported file's borders.
 
@@ -1081,8 +1090,6 @@ def roster_from_drawing(realms: Sequence[Mapping[str, Any]],
     was free to found the capital several hundred kilometres from the dot and
     routinely did.
     """
-    from .nation_brief import DEFAULT_HOMELAND_KM, MAX_HOMELAND_KM, MIN_HOMELAND_KM
-
     rows = []
     for realm in realms:
         points = realm.get("points") or []
@@ -1103,9 +1110,6 @@ def roster_from_drawing(realms: Sequence[Mapping[str, Any]],
         capital = next((city for city in mine if city.get("kind") == "capital"), None)
         towns = [city for city in mine if city is not capital]
         centre_lon, centre_lat = polygon_centroid(points)
-        area = polygon_area_km2(points, radius_km)
-        radius = math.sqrt(max(area, 1.0) / math.pi) * 0.75
-        radius = max(MIN_HOMELAND_KM, min(MAX_HOMELAND_KM, radius))
         rows.append({
             "name": name,
             "capital": str(capital["name"]) if capital else "",
@@ -1113,7 +1117,7 @@ def roster_from_drawing(realms: Sequence[Mapping[str, Any]],
             "homeland": {
                 "lat": float(capital["lat"]) if capital else centre_lat,
                 "lon": float(capital["lon"]) if capital else centre_lon,
-                "radius_km": round(radius, 1),
+                "radius_km": homeland_radius_km(points, radius_km),
                 "pinned": capital is not None,
             },
             # Where the hearth is founded when no capital was placed: inside

@@ -98,7 +98,9 @@ def _chronicle_events(world_dir: str, place_id: str, names, at, radius_km: float
             title = str(event.get("title") or "").strip()
             events.append({"year": year, "title": title[:180], "kind": str(event.get("type") or "other"),
                            "era": str(era.get("title") or "")[:160], "source": "chronicle",
-                           "founding": event.get("type") == "settlement" and bool(_FOUNDING.search(title))})
+                           "founding": event.get("type") == "settlement" and bool(_FOUNDING.search(title)),
+                           # Which of the title's numbers are years (world/history_years.py).
+                           **({"dated": event["dated"]} if (event.get("dated") or {}).get("title") else {})})
     return events, latest
 
 

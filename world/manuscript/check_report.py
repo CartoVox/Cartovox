@@ -211,6 +211,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     world_summary, _ = _read(lambda: world.summary, {})
     day_hours = (gz._num((world_summary.get('planet') or {}).get('day_length_hours'))
                  or gz._num(world_config.get('day_length_hours')) or 24.0)
+    from ..calendar import hours_in_day
+    day_hours = hours_in_day(calendar, day_hours)
     current_names = {str(entry.get("name") or "").casefold() for entry in entries}
     reference_names = current_names | {
         str(alias).casefold() for entry in entries for alias in entry.get("aliases", ())}

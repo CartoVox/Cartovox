@@ -275,9 +275,11 @@
     const parts = [layout.lunar
       ? t('{count} {count|one:month|other:months}, each the moon’s {days} {days|one:day|other:days}', {count: layout.months, days: decimalText(Number(layout.month_days).toFixed(1))})
       : t('{count} {count|one:month|other:months} of {days} {days|one:day|other:days}, by agreement', {count: layout.months, days: decimalText(Number(layout.month_days).toFixed(1))})];
+    if (layout.turn_hours) parts.push(t('days of 24 hours (one turn of this world takes {hours} hours)', {hours: Math.round(layout.turn_hours)}));
     if (layout.outside_days) parts.push(t('{count} {count|one:day|other:days} outside the months', {count: layout.outside_days}));
     const leap = draft.intercalation?.leap_month;
     if (leap) parts.push(t('a leap month every {years} years', {years: leap.every}));
+    else if (layout.leap_fraction > 2 / 3) parts.push(t('a leap day in most years'));
     else if (layout.leap_fraction >= 0.01) parts.push(t('a leap day about every {years} years', {years: Math.round(1 / layout.leap_fraction)}));
     return parts.join(' · ');
   }

@@ -114,6 +114,12 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- History texts give their years in your world's own calendar and follow when you change it. Run the history again to update older ones.
+- Changing the language keeps the era you had open in the Chronicle.
+- On worlds that turn very slowly, calendars, weather and dates count days of 24 hours and say so, and culture calendars have proper months.
+- The number of storms in a year fits the planet's size and the length of its year, and heatwaves on small planets stay possible.
+- Homelands drawn for a realm, and archipelagos, are sized for your planet instead of Earth.
+- The World Bible can be made again for player copies and for worlds without atlas plates.
 - The Deep Time strip on the map names each step in your language.
 - The Library loads less at start: the map toolbar and the borders control arrive with the World map.
 - A hidden place named in a custom field's name stays off the players' website.

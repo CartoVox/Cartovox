@@ -8,6 +8,7 @@ import pytest
 from tests.test_history_transport import islands
 from world.history_engine import Engine, RunParams, LABOUR_YIELD, WAR_BASE
 from world.history_ground import build_ground
+from world.history_years import plain
 
 
 def scenario(engine_type=Engine):
@@ -188,7 +189,7 @@ def test_deduplicated_receipts_never_add_an_extra_shock_or_extra_hazard():
     assert model._hunger_opening(1) == opening
     assert model.realms[1]['stability'] == stability
     shocks = [c for c in model._unrest_causes(1, model._sums()) if c['label'] == 'Shocks']
-    assert len(shocks) == 1 and shocks[0]['value'].count('the lean year of 10') == 1
+    assert len(shocks) == 1 and plain(shocks[0]['value']).count('the lean year of 10') == 1
 
 
 def test_saturated_opening_still_cites_the_strongest_annual_share():

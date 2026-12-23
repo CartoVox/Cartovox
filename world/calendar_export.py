@@ -129,6 +129,10 @@ def year_sheet(world_dir: str, design: Mapping[str, Any], world_cal: Mapping[str
         raise ValueError("A year sheet is SVG, PDF or PNG")
     found = _hearth_eclipses(world_dir, design) if eclipses and year_index == 0 and not world_cal.get("flat_world") else []
     sky = _year_sky(world_dir) if year_index == 0 and not world_cal.get("flat_world") else []
+    # Both are reckoned in turns of the planet (world/calendar.py turns_of).
+    turn = float(world_cal["day"].get("per_turn") or 1.0)
+    if turn != 1.0:
+        found, sky = ([{**row, "day": (float(row["day"]) - 1.0) * turn + 1.0} for row in rows] for rows in (found, sky))
     sheet = sheet_days(design, world_cal, year_index, found, sky)
     months = sheet["months"]
     week = max(1, len(sheet["weekdays"]) or 7)

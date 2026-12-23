@@ -9253,6 +9253,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .weather-year-log button {
   all: unset; cursor: pointer; color: var(--ink); text-decoration: underline;
   text-decoration-color: var(--line-strong); text-underline-offset: 2px;
+  overflow-wrap: break-word;
 }
 .weather-year-log button:hover, .weather-year-log button:focus-visible { color: var(--accent-hi); }
 .weather-year-log .weather-year-swatch {

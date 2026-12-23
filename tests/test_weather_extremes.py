@@ -196,3 +196,15 @@ def test_a_journey_carries_gusts_and_spells_and_a_campaign_keeps_them(world):
     })
     assert kept["encounters"][0]["gust"] == 41.5
     assert kept["heatwave_days"] == found["chosen"]["summary"]["heatwave_days"]
+
+
+def test_a_small_globes_days_swing_no_wilder_than_its_size_allows(world):
+    """The same warm middle and cold ends on a globe a sixth as wide make a
+    gradient six times as steep; its eddies are smaller by as much."""
+    import dataclasses
+    earth = wy.load_year(world)
+    temperature = np.asarray(earth.frames[earth.seasons[0]]["temperature"], dtype=np.float64)
+    felt = {radius: float(wx._zonal_gradient(dataclasses.replace(earth, radius_km=radius), temperature).max())
+            for radius in (6371.0, 4200.0, 2100.0, 1050.0)}
+    assert felt[4200.0] == pytest.approx(felt[6371.0] * 6371.0 / 4200.0)
+    assert felt[2100.0] == pytest.approx(felt[4200.0]) == pytest.approx(felt[1050.0])

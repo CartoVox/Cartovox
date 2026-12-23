@@ -298,8 +298,13 @@ class TradeEngine(Engine):
         towns = [{**{k: t[k] for k in ("id", "name", "parcel", "founded", "ended", "port")},
                   "at": geographic(g.frame, t["lon"], t["lat"]), "role": self.roles[t["id"]]}
                  for t in self.towns]
+        # A realm's notes keep the year marks they were written with
+        # (world/history_years.py); the saved run holds plain sentences.
+        from .history_years import split
+        realms = [{**r, "notes": [[row[0], row[1], split(row[2])[0], *row[3:]] for row in r.get("notes") or ()]}
+                  for r in self.realms]
         return dict(schema_version=1, engine_version=ENGINE_VERSION, world_seed=g.seed,
-                    labels=encode_labels(g.labels), events=self.events, realms=self.realms,
+                    labels=encode_labels(g.labels), events=self.events, realms=realms,
                     history_towns=self.towns, roads=self.roads, run_seed=self.run_seed,
                     params=self.params.as_dict(), fingerprint=g.fingerprint, native_shape=list(g.native_shape),
                     grid=list(g.shape), points=[geographic(g.frame, *pair) for pair in zip(*g.seed_lonlat)],

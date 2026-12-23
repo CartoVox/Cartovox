@@ -9,6 +9,7 @@ import living_history_world as fixture  # noqa: E402
 
 from world import living_history as lh  # noqa: E402
 from world.historical_maps import load_historical_map  # noqa: E402
+from world.history_years import plain
 
 
 def _run(population=100e6):
@@ -40,7 +41,7 @@ def _events():
 
 def test_an_era_is_told_by_who_rose_fell_and_broke_away():
     story = lh.era_story(_events(), _run(), 0, 99)
-    text = " ".join(story["lines"])
+    text = plain(" ".join(story["lines"]))
     assert "Aranerim won 300,000 km² in 2 wars, swallowing Nimehir." in text
     assert "Fell: Nimehir (to Aranerim, 30)." in text
     # A realm too small to matter is left out of the telling.
@@ -55,7 +56,7 @@ def test_an_era_is_told_by_who_rose_fell_and_broke_away():
 
 def test_a_single_famine_is_not_called_the_worst_of_one():
     events = [row for row in _events() if row["id"] != "y55-famine-r4"]
-    text = " ".join(lh.era_story(events, _run(), 0, 99)["lines"])
+    text = plain(" ".join(lh.era_story(events, _run(), 0, 99)["lines"]))
     assert "Famine in Thaloren (50–52) killed 40 thousand." in text and "the worst" not in text
 
 

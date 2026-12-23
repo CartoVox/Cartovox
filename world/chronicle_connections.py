@@ -102,7 +102,8 @@ def causal_links(data, event):
     rows = {}
     for era in data['eras']:
         for item in era['events']:
-            rows[item['id']] = ({'id': item['id'], 'title': item['title'], 'type': item['type'],
+            rows[item['id']] = ({'id': item['id'], 'title': item['title'], **({'dated': item['dated']} if item.get('dated') else {}),
+                                 'type': item['type'],
                                  'year': item['year'] if item.get('year') is not None else era.get('start_year'),
                                  'era': era['title']}, item)
     because = [rows[cid][0] for cid in event.get('led_from') or [] if cid in rows and cid != event['id']]

@@ -187,6 +187,53 @@ class Cyclones(Fixture):
         self.assertEqual(self.year["summary"]["landfalls"], seen)
 
 
+class Room(Fixture):
+    """A storm is one size on every world, so a year's count follows the
+    world's area and its year's length in hours."""
+
+    def _expected(self, **changes):
+        import dataclasses
+        from unittest import mock
+        saved = we.load_year(self.world)
+        orbit = {**saved.orbit, **{k: v for k, v in changes.items() if k in saved.orbit}}
+        year = dataclasses.replace(saved, orbit=orbit, radius_km=changes.get("radius_km", saved.radius_km))
+        with mock.patch.object(we, "load_year", lambda *_args, **_kwargs: year):
+            return year, we.weather_events(self.world, seed=11, steps=12, variability=0)
+
+    def test_earth_has_room_for_one_earth(self):
+        self.assertAlmostEqual(we.storm_room(we.load_year(self.world)), 1.0, places=2)
+
+    def test_a_small_world_has_fewer_and_a_large_one_more(self):
+        whole = self.year["character"]["expected_frontal"]
+        _year, small = self._expected(radius_km=6371.0 / 4)
+        _year, large = self._expected(radius_km=6371.0 * 1.5)
+        self.assertAlmostEqual(small["character"]["expected_frontal"], whole / 16, delta=0.2)
+        self.assertAlmostEqual(large["character"]["expected_frontal"], whole * 2.25, delta=1.0)
+        self.assertEqual(str(large["note"]), str(self.year["note"]))
+
+    def test_the_largest_world_lists_part_of_its_storms_and_says_so(self):
+        _year, giant = self._expected(radius_km=40000.0)
+        self.assertAlmostEqual(giant["character"]["expected_frontal"],
+                               self.year["character"]["expected_frontal"] * we.STORM_ROOM_MOST, delta=3.0)
+        self.assertIn("one in 10 is drawn", str(giant["note"]))
+        self.assertIn("join", giant["i18n"]["note"])
+
+    def test_a_short_year_has_a_short_years_storms(self):
+        _year, short = self._expected(year_length_days=36.525)
+        self.assertAlmostEqual(short["character"]["expected_frontal"],
+                               self.year["character"]["expected_frontal"] / 10, delta=2.0)
+
+    def test_an_edged_sheet_is_reached_by_storms_from_beyond_it(self):
+        import dataclasses
+        from world.planar_grid import Sheet
+        year = we.load_year(self.world)
+        open_sheet = dataclasses.replace(year, sheet=Sheet(2000.0, 2000.0))
+        wrapped = dataclasses.replace(year, sheet=Sheet(2000.0, 2000.0, wraps=True))
+        self.assertAlmostEqual(we.storm_room(wrapped), 4e6 / we.EARTH_AREA_KM2, places=4)
+        self.assertAlmostEqual(we.storm_room(open_sheet),
+                               (4e6 + 8000.0 * 3000.0 / 3.14159265) / we.EARTH_AREA_KM2, places=4)
+
+
 class Dials(Fixture):
     def test_frequency_scales_the_expected_counts(self):
         quiet = we.weather_events(self.world, seed=11, steps=12, frequency=0.5, variability=0)

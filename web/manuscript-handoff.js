@@ -94,7 +94,7 @@
       const branch = event?.history_branch || journey?.history_branch || 'canon';
       node('scene-start-year').value = event?.year ?? journey?.year ?? '';
       const eventNote = node('scene-start-event');
-      const said = event ? t('Linked Chronicle event: {title}', { title: event.title }) : journey?.note || '';
+      const said = event ? t('Linked Chronicle event: {title}', { title: globalThis.AtlasWorldCalendar?.told?.(event, 'title') || event.title }) : journey?.note || '';
       if (eventNote) { eventNote.hidden = !said; eventNote.textContent = said; }
       node('scene-start-history-branch').innerHTML = `<option value="${escape(branch)}">${escape(branch)}</option>`;
       node('scene-start-modal').classList.remove('hidden');

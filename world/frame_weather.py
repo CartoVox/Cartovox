@@ -787,10 +787,13 @@ def weather_at(world_dir: str, fm: FrameMap, fx: float, fy: float, step: Any = 0
     else:
         extra = {}
         toward = _compass(u, v)
+    from .calendar import counted_day_note
+    counted = counted_day_note(year.calendar)
     return {
-        **extra,
+        **extra, **({"day_note": counted} if counted else {}),
         "available": True, "step": index, "steps": count,
-        "date": date["label"], "i18n": {"date": date["i18n"]["label"]},
+        "date": date["label"], "i18n": {"date": date["i18n"]["label"],
+                                           **({"day_note": counted.message()} if counted else {})},
         "day_of_year": date["day_of_year"],
         "season": season, **({"by_light": True} if date.get("by_light") else {}), "hemisphere": "southern" if southern else "northern",
         "latitude": round(lat, 4), "longitude": round(lon, 4), "land": bool(cell["land"]),

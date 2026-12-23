@@ -229,6 +229,7 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
     clim = climatology(year)
     diurnal = float(clim["diurnal"][row, col])
     spread = [float(values[row, col]) for values in clim["spread"]]
+    from .calendar import counted_day_note
     clock = DayClock(year)
     year_days = clock.year_days
     spans = month_spans(year_days, year.calendar)
@@ -298,6 +299,7 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
         Text("The flat world's own twelve months, as its sun makes them; the daily range, "
              "the warmest day and the coldest night are estimates from the seasons' "
              "spread, plausible and never records."),
+        *([counted] if (counted := counted_day_note(year.calendar)) else []),
     ], " ")
     out = {
         "schema_version": SCHEMA_VERSION, "available": True,

@@ -15,6 +15,7 @@ import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import gazetteer as gz
+from .history_years import KEY, settle, shortened, year as written_year
 from .manifest import atomic_write_json, read_json, read_shared_json
 from .map_documents import synchronized
 from .region_worlds import surface_km
@@ -77,6 +78,16 @@ def _travel_days(world_dir: str, a_entry: Mapping[str, Any], b_entry: Mapping[st
         pass
     # Conservative fast-messenger speed fallback (60 km/day on horse / road).
     return round(dist, 1), round(dist / 60.0, 2)
+
+
+def _dated(record: Mapping[str, Any], **fields: Tuple[str, str]) -> Dict[str, Any]:
+    """Which numbers of a shown sentence are history years, from the marks of
+    the Chronicle sentence it was cut from (world/history_years.py)."""
+    held = record.get(KEY)
+    marks = {name: shortened(held.get(field), text) for name, (text, field) in fields.items()} \
+        if isinstance(held, Mapping) else {}
+    marks = {name: row for name, row in marks.items() if row}
+    return {KEY: marks} if marks else {}
 
 
 def _settlement_foundings(world_dir: str, chronicle: Mapping[str, Any], lore: Mapping[str, Any]) -> Dict[str, Tuple[str, float]]:
@@ -265,7 +276,8 @@ def build(world_dir: str) -> Dict[str, Any]:
     from .manuscript import books as ms_books, characters as ms_chars, scenes as ms_scenes
 
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    year_days = float(config.get("year_length_days") or 365.0)
+    from .calendar import counted_per_turn
+    year_days = float(config.get("year_length_days") or 365.0) * counted_per_turn(config.get("day_length_hours"))
     if year_days <= 0:
         year_days = 365.0
     lore = read_shared_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
@@ -336,6 +348,7 @@ def build(world_dir: str) -> Dict[str, Any]:
                 "subtitle": "Era",
                 "kind": "era",
                 "detail": _clean_text(era.get("summary"), 200),
+                **_dated(era, detail=(_clean_text(era.get("summary"), 200), "summary")),
             })
         for ev_idx, ev in enumerate(era.get("events") or (), 1):
             if not isinstance(ev, Mapping):
@@ -365,6 +378,7 @@ def build(world_dir: str) -> Dict[str, Any]:
                 "end_year": ev_end if ev_end is not None and ev_end >= yr else yr,
                 "subtitle": era_title,
                 "detail": _clean_text(ev.get("description") or ev.get("summary"), 200),
+                **_dated(ev, title=(title, "title"), detail=(_clean_text(ev.get("description"), 200), "description")),
                 "kind": "event",
                 "caused_by": ev.get("caused_by") or "",
                 "led_from": [str(cid) for cid in ev.get("led_from") or () if cid],
@@ -568,8 +582,8 @@ def build(world_dir: str) -> Dict[str, Any]:
                     "founded_year": int(founded_yr),
                     "item_ids": [sc["id"]],
                     "message": (
-                        f"Scene “{sc['title']}” is set in {place_label} in year {int(sc['year'])}, "
-                        f"before {place_label} was founded in year {int(founded_yr)}."
+                        f"Scene “{sc['title']}” is set in {place_label} in year {written_year(sc['year'])}, "
+                        f"before {place_label} was founded in year {written_year(founded_yr)}."
                     ),
                 })
         # Bonus age impossibility check (character before birth or after death)
@@ -582,8 +596,8 @@ def build(world_dir: str) -> Dict[str, Any]:
                 "born_year": int(sc["born_year"]),
                 "item_ids": [sc["id"]],
                 "message": (
-                    f"Scene “{sc['title']}” features {sc['pov']} in year {int(sc['year'])}, "
-                    f"before their birth in year {int(sc['born_year'])}."
+                    f"Scene “{sc['title']}” features {sc['pov']} in year {written_year(sc['year'])}, "
+                    f"before their birth in year {written_year(sc['born_year'])}."
                 ),
             })
 
@@ -603,7 +617,7 @@ def build(world_dir: str) -> Dict[str, Any]:
         "span": {"min_year": min_year, "max_year": max_year},
         "items": items,
         "links": links,
-        "impossibilities": impossibilities,
+        "impossibilities": [settle(row, ("message",)) for row in impossibilities],
     }
 
 

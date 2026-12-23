@@ -17,6 +17,8 @@
   const calendarSpan = (first, last) => globalThis.AtlasWorldCalendar?.span?.(first, last) ?? `${first}–${last}`;
   const calendarEra = label => globalThis.AtlasWorldCalendar?.eraLabel?.(label) ?? label;
   const calendarTitle = title => globalThis.AtlasWorldCalendar?.eraTitle?.(title) ?? title;
+  // A sentence of a history record, its years in the world's calendar.
+  const told = (row, field) => globalThis.AtlasWorldCalendar?.told?.(row, field) ?? String(row?.[field] ?? '');
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   const InteractionState = typeof module !== 'undefined' && module.exports
@@ -553,7 +555,7 @@ function renderEventHeading() {
   const event = found?.event || null;
   const target = found?.era || (state.historicalMapData?.eras || []).find(row => row.id === state.historicalEditingEraId)
     || activeHistoricalEra();
-  if (el.eventHeading) el.eventHeading.textContent = event ? event.title : t('New event');
+  if (el.eventHeading) el.eventHeading.textContent = event ? told(event, 'title') : t('New event');
   if (el.eventProvenance) {
     const from = event ? provenance(event) : {kind: 'new'};
     el.eventProvenance.textContent = `${provenanceNote(event)}${target ? ` ${t('In {era}.', {era: target.title})}` : ''}`;
@@ -871,7 +873,7 @@ function chronicleMapViews() {
    Read list's small print, the map's colour key): a proposal without its
    "Proposal:" prefix, so twelve rows do not open with the same word. */
 function shownTitle(event) {
-  const title = String(event?.title || '');
+  const title = told(event, 'title');
   if (event?.canon_status !== 'generated_proposal' || !/^Proposal:\s*/i.test(title)) return title;
   const rest = title.replace(/^Proposal:\s*/i, '');
   return rest.charAt(0).toLocaleUpperCase() + rest.slice(1);
@@ -888,7 +890,7 @@ function chronicleEventGeometry(event, historical = false, change = '', labelled
   if (geometry.type === 'point' && geometry.coordinates?.length >= 2) {
     const [lon, lat] = geometry.coordinates;
     // Hovering a dot reads its whole title, then what it says.
-    const said = [number ? `${number}. ${shownTitle(event)}` : shownTitle(event), event.description]
+    const said = [number ? `${number}. ${shownTitle(event)}` : shownTitle(event), told(event, 'description')]
       .filter(Boolean).join(' — ');
     return annotations.pointMarkup(lon, lat, {
       className: classes, colourVar: annotations.COLOUR_VARIABLES.event, colour: event.colour,
@@ -904,7 +906,7 @@ function chronicleEventGeometry(event, historical = false, change = '', labelled
   if ((geometry.type === 'line' || geometry.type === 'area') && geometry.coordinates?.length >= 2) {
     return annotations.pathMarkup(geometry.coordinates, {
       line: classes, colourVar: annotations.COLOUR_VARIABLES.event, colour: event.colour,
-      title: event.title, closed: geometry.type === 'area',
+      title: told(event, 'title'), closed: geometry.type === 'area',
     }, plate.project);
   }
   return '';
@@ -1385,7 +1387,7 @@ function renderChronicle() {
   if (kind && (data.event_types || []).some(row => row.id === kind)) el.eventType.value = kind;
   renderEventHeading();
   el.heading.textContent = calendarTitle(era.title);
-  el.summary.textContent = era.summary || t('An authored era of the world.');
+  el.summary.textContent = told(era, 'summary') || t('An authored era of the world.');
   const range = displayRange(data.eras);
   if (!range) state.chronicleScale = 'era';
   if (el.scale) {
@@ -1457,7 +1459,7 @@ function renderChronicle() {
     const drag = orderable ? ` draggable="true" data-chronicle-order="${escapeHtml(event.id)}"` : '';
     const keys = orderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : '';
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-tip="Read this event, or edit it while Edit is open." data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i>${marker}<span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(eventKindName(event.type))}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('on the map') : t('not on the map'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-tip="Read the places and writing linked to this event." data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-tip="Read this event, or edit it while Edit is open." data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i>${marker}<span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(eventKindName(event.type))}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('on the map') : t('not on the map'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-tip="Read the places and writing linked to this event." data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: told(event, 'title')}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
   }).join('')
     : `<p class="side-note" data-keep-note>${escapeHtml(byYear() ? t('Nothing recorded in this year.') : t('No events in this era.'))}</p>`;
   renderReadLine(era);
@@ -1491,7 +1493,7 @@ async function moveChronicleEvent(id, index) {
     await loadHistoricalMap();
     return false;
   }
-  const title = era.events.find(row => row.id === id)?.title || '';
+  const title = told(era.events.find(row => row.id === id), 'title');
   setChronicleStatus(t('Moved “{title}” to place {place} of {count}', { title, place: to + 1, count: ids.length }));
   // The moved row keeps the focus, so Alt+Up can be pressed again.
   [...(chronicleElements().events.querySelectorAll?.('[data-chronicle-edit-event]') || [])]
@@ -1660,7 +1662,7 @@ function renderChronicleChanges() {
   const year = chronicleYearNow();
   const changes = compareLines(against.eras, against.year, state.historicalMapData.eras, year,
     {cumulative: el.cumulative?.checked});
-  const names = rows => rows.map(row => escapeHtml(row.event.title)).join(', ') || escapeHtml(t('nothing'));
+  const names = rows => rows.map(row => escapeHtml(told(row.event, 'title'))).join(', ') || escapeHtml(t('nothing'));
   el.changesHeading.textContent = against.other
     ? t('{title} in year {from}, against this history in year {year}', {title: against.title, from: calendarYear(against.year), year: calendarYear(year)})
     : t('Between year {from} and year {year}', {from: calendarYear(against.year), year: calendarYear(year)});
@@ -1926,7 +1928,7 @@ async function moveEventToYear(id, year) {
       author_question: original.author_question,
       measured_evidence: original.measured_evidence || [],
     }});
-    setChronicleStatus(t('Moved “{title}” to year {year}', {title: original.title, year: calendarYear(moved.year)}));
+    setChronicleStatus(t('Moved “{title}” to year {year}', {title: told(original, 'title'), year: calendarYear(moved.year)}));
     return true;
   } catch (error) {
     setChronicleStatus(error.message, true);
@@ -2124,7 +2126,7 @@ function setupChronicle() {
     const from = provenance(found.event);
     if (!await requestConfirmation({
       eyebrow: 'Chronicle',
-      title: t('Delete the event “{title}”?', {title: found.event.title}),
+      title: t('Delete the event “{title}”?', {title: told(found.event, 'title')}),
       description: from.kind === 'run' || from.fromRun
         ? 'It leaves this era of the chronicle, and stays deleted when history is run again.'
         : 'It leaves this era of the chronicle.',
@@ -2136,7 +2138,7 @@ function setupChronicle() {
       clearChronicleEventForm();
       contextOpener = null;
       setChronicleContext('read', {focus: el.contextTabs.read});
-      setChronicleStatus(t('“{title}” is deleted.', {title: found.event.title}));
+      setChronicleStatus(t('“{title}” is deleted.', {title: told(found.event, 'title')}));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.baseMap, 'change', async () => {
@@ -2433,6 +2435,11 @@ function setupChronicle() {
   globalThis.AtlasWorldCalendar?.mountEditor?.(document);
   listen(globalThis, 'cartovox:world-calendar-changed', () => {
     history?.render?.();
+    if (state.historicalMapData) renderChronicle();
+  });
+  // A language switch puts the page's own starting words back ("No historical
+  // eras yet"), so the open era is written again, in the new language.
+  listen(globalThis, 'atlas:interface-language-changed', () => {
     if (state.historicalMapData) renderChronicle();
   });
   // Last, so disposing (which removes the history's listeners first) undoes
