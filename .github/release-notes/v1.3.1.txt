@@ -97,6 +97,8 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - GIS files hold every small island, lake shapes, your labels, and the names of seas, ranges and regions; scientific rasters open in the right place, at your planet's size.
 - Tabletop packs have a sharp map, your own pins, every place, the right scale and doors that open. Foundry modules work for worlds with up to 20,000 places.
 - A beta reader's Word file adds only their changes and comments, and leaves your scenes, notes and formatting alone. Books keep bold italics, lists, links, line breaks and emoji, both ways.
+- The web map and the world website are made in the background, with progress, the time left and a Stop button; the first web map takes about half as long.
+- The world website has pages for rivers, seas, mountain ranges, lakes, deserts and continents, linked with the places they pass and found by search. The players' website shows only what the party has seen.
 - The published website shows Compendium pages as clean text with real tables, and its search knows every word.
 - A CartoVox heightmap of a region, flat world or ringworld comes back as that shape, at its own size, and project backups keep the map you drew for a region world.
 - Lexicon: define your own tongue in a finished world, and names keep the tongue you give them.
@@ -107,6 +109,9 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- A disc world's heightmap, engine pack and print tiles stop at its rim, and its heightmap imports again as a disc of the same size.
+- A flat world's or ringworld's heightmap keeps its enclosed seas when you import it again, and level ground no longer turns into shallow lakes.
+- Projections, paper globe gores and the polyhedral sheet say why a disc or flat world cannot be unrolled, and name the exports that hold it.
 - The map key on a city PDF stands in the margin or on open ground, never on buildings.
 - The finish screen of a rebuilt world says when a renamed capital waits in the name review, with a button to it.
 - The Map grid card no longer covers the System view of a ring system.

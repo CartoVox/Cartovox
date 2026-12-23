@@ -936,7 +936,7 @@
          shown) saves that one. */
       function exportMercator(event) {
         event?.preventDefault?.();
-        if (hasNoGlobe('Mercator')) return;
+        if (hasNoGlobe(t('Mercator'))) return;
         const worldId = requireWorld(
           t('Mercator export needs a saved world'),
           t('Open or generate a committed world before exporting it.'));
