@@ -25,6 +25,7 @@ from uuid import uuid4
 from .jobs import GenerationCancelled
 from .manifest import atomic_write_json, read_json
 from .ui_text import Text
+from .windows_safe import move_path
 
 ROOT_NAME = ".web-exports"
 KINDS = {"web-map": "web map", "website": "world website"}
@@ -188,7 +189,7 @@ def run_job(handle, world_dir: str, world_id: str, request: Mapping[str, Any], e
         folder.mkdir(parents=True)
         path = build(world_dir, request, watch)
         try:
-            shutil.move(path, folder / "export.zip")
+            move_path(path, folder / "export.zip")
         finally:
             Path(path).unlink(missing_ok=True)
         meta = {"id": export_id, "world_id": world_id, "name": download_name(world_dir, request),
