@@ -100,8 +100,15 @@ CartoVox 1.3.1 follows CartoVox 1.3, released on 18 December 2026.
 - The published website shows Compendium pages as clean text with real tables, and its search knows every word.
 - A CartoVox heightmap of a region, flat world or ringworld comes back as that shape, at its own size, and project backups keep the map you drew for a region world.
 - Lexicon: define your own tongue in a finished world, and names keep the tongue you give them.
+- On a two-sided disc, a journey over the Edge shows its sea leg on both sides, and the ship sails round the land, so days and distances are more accurate.
+- Word's quote styles come in as block quotes and stay quotes when the chapter goes back to Word.
+- Before a PDF, poster, cover, chart or large map is made, CartoVox says if Chinese, Japanese or Korean names cannot be drawn on this computer.
+- Continent maps in game-engine packs name their rivers as the map does.
+- The help and guides describe this version's features, and this release's German, French, Spanish, Portuguese and Polish texts were checked and corrected.
 
 ## Fixes
+- The Map grid card no longer covers the System view of a ring system.
+- Compare's map list, the time strip, the detail preview and the vector map's Preview button explain themselves on hover.
 - Choosing a place in search goes to it on the map again and marks it.
 - A world rebuilt at finer detail keeps its chapters, city plans, map documents and drawn regions, and says which names and notes still need a place.
 - Editing a city from an earlier version changes only the part you edit, and city ground read again from the map can be put back.
