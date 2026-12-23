@@ -315,8 +315,15 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
     assert result.stdout.strip() == 'passed'
 
 
+def _no_field_picture(*_args, **_options):
+    raise ValueError("this world keeps no field for the view")
+
+
 def test_raw_legacy_projection_can_be_reconstructed_without_simulation(saved, monkeypatch):
+    """The picture is drawn from the world's own fields; one that keeps none
+    for the view has its saved sheet drawn again."""
     from world import projection
+    monkeypatch.setattr('world.upsample.sharp_source', _no_field_picture)
     (saved / 'projection_sources/01_relief.png').unlink()
     calls = []
     def draw(folder, view):
@@ -418,6 +425,8 @@ def test_encounter_geometry_and_light_radii_follow_authored_units(saved, unit):
 
 @pytest.mark.parametrize('view', ['biomes', 'precipitation'])
 def test_regional_scene_keeps_the_saved_view(saved, monkeypatch, view):
+    # The saved sheets stand in for the ones drawn from the fields.
+    monkeypatch.setattr('world.upsample.sharp_source', _no_field_picture)
     from world.regional_projects import save_regional_projects
     save_regional_projects(str(saved), {'projects':[dict(id='biomes', title='Habitats',
         view=view, center={'lat':0,'lon':0}, radius_km=1200)]})

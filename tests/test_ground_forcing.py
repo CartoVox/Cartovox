@@ -137,7 +137,7 @@ def test_dossier_ground_text_uses_the_inspector_reading(tmp_path):
     from world.gazetteer import _climate_sections
     build_world(tmp_path)
     cell = inspect_world_cell(str(tmp_path), 11.25, 11.25)
-    sections = _climate_sections(SimpleNamespace(), cell, 11.25, 11.25)
+    sections = _climate_sections(SimpleNamespace(still_sun=False), cell, 11.25, 11.25)
     facts = [fact for section in sections for fact in section.get('facts', [])]
     fact = next(fact for fact in facts if fact['label'] == 'Ground underfoot')
     expected = f"{cell['climate']['ground']['summer']['midday_c']:.0f} °C at midday"

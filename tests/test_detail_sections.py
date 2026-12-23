@@ -267,9 +267,11 @@ def test_reload_can_list_sections_while_a_writer_holds_the_document_lock(tmp_pat
     world = _world(tmp_path)
     monkeypatch.setattr(studio, "worlds_dir", lambda: str(tmp_path))
 
-    def busy(_directory):
+    def busy(_directory, **_wait):
         raise document_lock.DocumentBusy("project busy")
 
+    # A module first loaded while the stand-in is there would keep it.
+    from world import city_document, edit_session, publication_journal  # noqa: F401
     monkeypatch.setattr(document_lock, "document_lock", busy)
     handler = studio.StudioHandler.__new__(studio.StudioHandler)
     handler.command = "POST"

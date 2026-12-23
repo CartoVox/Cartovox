@@ -2544,12 +2544,12 @@ def sharp_source(world_dir: str, source_key: str, max_width: int | None = None) 
     360 pixels across, and one that took "the sharpest copy saved" depended
     on what had been looked at before.
     """
-    with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as stream:
-        config = json.load(stream)
     try:
+        with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as stream:
+            config = json.load(stream)
         width, height = int(config["width"]), int(config["height"])
-    except (KeyError, TypeError, ValueError):
-        # A world saved without its size: the picture at the size it has.
+    except (OSError, KeyError, TypeError, ValueError):
+        # A world saved without its settings or size: the picture at the size it has.
         return render_scaled_source(world_dir, source_key, 1)
     wanted = [n for n in SUPPORTED_SCALES if n == 1 or width * height * n * n <= MAX_PICTURE_PIXELS]
     if max_width:
