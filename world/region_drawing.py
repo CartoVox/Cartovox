@@ -888,7 +888,10 @@ def hold_water(fields: Dict[str, Any], drawing: Mapping[str, Any], window, land:
     with the water found beside it, every cell of a drawn lake is that lake
     at its level, and where the author asked for only their own waters no
     other river runs on their map (nor, once they drew lakes, any other
-    lake)."""
+    lake). Real Earth's own coast (world/earth_region_ground.py) is held the
+    way a drawing's is and draws no water: its rivers are the climate's."""
+    if drawing.get("earth"):
+        return
     import cv2
     sheet = load(drawing["path"], drawing["digest"])
     ground = np.asarray(land, dtype=bool) & ~np.asarray(fields["sealed_runoff_mask"], dtype=bool)
