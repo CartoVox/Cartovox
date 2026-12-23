@@ -275,7 +275,9 @@ def test_trade_draws_the_river_course_between_landings(history_page):
     page = _open_chronicle(history_page)
     page.locator("#chronicle-history-span").fill("100")
     page.locator("#trade-panel summary").click()
-    page.locator("#trade-seed").fill("0")
+    # Whether a river's service earns its keep is the run's own story: in this
+    # one it opens in the first years and still carries freight in the last.
+    page.locator("#trade-seed").fill("23")
     page.locator("#trade-run").click()
     expect(page.locator("#trade-apply")).to_be_visible(timeout=45000)
     expect(page.locator("#trade-review")).to_contain_text("River service")
