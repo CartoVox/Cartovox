@@ -233,13 +233,26 @@ def _whole_world_maps(atlas_page, front):
         assert image.size == (1440, 1512)
         assert max(image.convert("RGB").getpixel((20, 20))) < 40, "dark past the rim"
 
+    # One thing that happened under the disc, near the back's hub.
+    page.evaluate("""async world => {
+      for (const body of [{action: 'add_era', era: {id: 'faces', title: 'The first years', start_year: 1, end_year: 100}},
+          {action: 'save_event', era_id: 'faces', event: {id: 'faces-e', title: 'A hall is raised', type: 'settlement',
+            year: 50, geometry: {type: 'point', coordinates: [0, -80]}}}]) {
+        const said = await fetch(`/api/worlds/${world}/historical-map`, {method: 'PATCH',
+          headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+        if (!said.ok) throw Error(await said.text());
+      }
+    }""", page.evaluate("() => state.activeWorldId"))
     atlas_page.open_workspace("write", "chronicle")
     drawn = """face => { const image = document.getElementById('chronicle-map-image');
       return image.src.includes(`/disc-sheet?face=${face}`) && image.complete && image.naturalWidth === image.naturalHeight
         && image.naturalWidth > 0; }"""
     page.wait_for_function(drawn, arg="back", timeout=180_000)
+    marks = page.locator("#chronicle-map-overlay [data-chronicle-marker]")
+    assert marks.count() == 1 and "on the back" in page.locator("#chronicle-events").inner_text()
     page.locator('[data-chronicle-face="front"]').click()
     page.wait_for_function(drawn, arg="front", timeout=180_000)
+    assert marks.count() == 0, "it happened on the other face"
     box = page.locator("#chronicle-map").bounding_box()
     assert abs(box["width"] - box["height"]) < 3
     assert page.locator("#chronicle-map-overlay").get_attribute("viewBox") == "0 0 720 720"
