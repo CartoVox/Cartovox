@@ -205,6 +205,7 @@
     let localUndo = [];
     let localRedo = [];
     let dragging = null;
+    let saves = 0;
 
     function activeFeature() {
       return (data.features || []).find(f => f.id === selectedId) || null;
@@ -345,6 +346,11 @@
     async function load() {
       const worldId = activeWorldId();
       if (!worldId) return;
+      // The lines of a world read before are not this one's to show or save.
+      data = { ...data, features: [], snap_guides: [], can_undo: false, can_redo: false, needs_rebuild: false };
+      draftNodes = null;
+      syncFeatureSelect();
+      render();
       if (statusEl) statusEl.textContent = t('Loading vector layers…');
       try {
         const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/vector-edits`);
@@ -382,6 +388,7 @@
       } else {
         payload = { action: extraAction, id: feat?.id || '' };
       }
+      const ask = ++saves;
       try {
         const res = await globalThis.fetch(`/api/worlds/${encodeURIComponent(worldId)}/vector-edits`, {
           method: 'PATCH',
@@ -391,6 +398,9 @@
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || t('Could not save vector edit.'));
         data = body;
+        // A node moved since this was sent has its own save to come: its line
+        // stays as drawn, and under the hand that holds it.
+        if (ask !== saves || dragging) { render(); return; }
         draftNodes = null;
         localUndo = [];
         localRedo = [];
