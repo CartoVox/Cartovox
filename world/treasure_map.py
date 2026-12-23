@@ -128,7 +128,7 @@ def spots(world_dir: str) -> Dict[str, Any]:
     places = sorted((dict(id=row["id"], name=row["name"], lat=row["lat"], lon=row["lon"])
                      for row in features if _landmark(row)),
                     key=lambda row: row["name"])
-    return {"hoards": hoards, "places": places[:400], "script": _script_tongue(world_dir) is not None}
+    return {"hoards": hoards, "places": places, "script": _script_tongue(world_dir) is not None}
 
 
 def _km(radius_km: float, lat1, lon1, lat2, lon2) -> float:

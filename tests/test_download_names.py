@@ -230,6 +230,7 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_mbtiles"): ["f'{_stem(world_dir)}_{source}.mbtiles'"],
     ("world_exports.py", "get_xyz_tiles"): ["f'{_stem(world_dir)}_{source}_tiles.zip'"],
     ("world_exports.py", "get_map_pack"): ["f'{_stem(world_dir)}_map_pack.zip'"],
+    ("world_exports.py", "get_vector_zip"): ["name"],
     ("world_exports.py", "get_vtt_map"): [
         "f'{_stem(world_dir)}.atlas-collection.zip' if kind == 'atlas' else f'{_stem(world_dir)}_{kind}_map.zip'"],
     ("world_exports.py", "get_hexcrawl"): [

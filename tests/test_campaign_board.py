@@ -121,6 +121,13 @@ def test_players_are_given_only_the_cards_shown_to_them_and_never_links():
     assert "Hidden Door" not in json.dumps(cards)
 
 
+def test_a_shown_cards_secret_block_stays_with_the_game_master():
+    """The same quote is left out of every lore page a player reads."""
+    board = board_with({"id": "a", "lane": "lane_play", "kind": "npc", "title": "The ferryman", "player_visible": True,
+                        "body": "Knows the way.\n\n> [!secret] He is the lich\n> and waits.\n\nAsks two coppers."})
+    assert campaign_board.player_cards(board)[0]["body"] == "Knows the way.\n\nAsks two coppers."
+
+
 def test_the_game_masters_markdown_has_every_card_its_lane_reveal_and_links():
     campaign = {"name": "The Ashen Road", "clock_label": "Day 3", "board": board_with(
         {"id": "a", "lane": "lane_ideas", "kind": "npc", "title": "The ferryman", "body": "Knows the way.",
@@ -157,7 +164,7 @@ def test_the_browser_moves_cards_and_puts_a_change_back_on_top_of_another_window
       // Both renamed C differently: nothing to merge.
       const left = JSON.parse(JSON.stringify(base)), right = JSON.parse(JSON.stringify(base));
       left.cards[2].title = 'Mine'; right.cards[2].title = 'Theirs';
-      const shown = board.playerView({{lanes: base.lanes, cards: [{{id: 'x', player_visible: true, links: [1]}}, {{id: 'y'}}]}});
+      const shown = board.playerView({{lanes: base.lanes, cards: [{{id: 'x', player_visible: true, links: [1], body: 'Seen.\\n\\n > [!Secret]+ Lich\\n> waits\\n\\n> A quote.'}}, {{id: 'y'}}]}});
       process.stdout.write(JSON.stringify({{moved: order(mine), last: order(board.moveCard(base, 'a', 'lane_next', 99)),
         merged: order(merged), title: merged.cards.find(card => card.id === 'a').title,
         conflict: board.rebase(base, left, right), shown, labelled: 'date_label' in base.cards[2]}}));
@@ -167,7 +174,7 @@ def test_the_browser_moves_cards_and_puts_a_change_back_on_top_of_another_window
     assert out["last"] == "ideas:b next:c next:a"
     assert out["merged"] == "ideas:a ideas:d next:b next:c" and out["title"] == "A renamed"
     assert out["conflict"] is None
-    assert out["shown"]["cards"] == [{"id": "x", "player_visible": True}]
+    assert out["shown"]["cards"] == [{"id": "x", "player_visible": True, "body": "Seen.\n\n> A quote."}]
     assert out["labelled"] is False
 
 

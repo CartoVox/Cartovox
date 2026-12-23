@@ -98,6 +98,32 @@ def _fields(world_dir: str, names) -> Dict[str, np.ndarray]:
         return {name: np.asarray(data[name]) for name in names if name in data.files}
 
 
+#: Fields up to this size stay decoded between two cells of one world.
+KEEP_FIELD_BYTES = 64 * 1024 * 1024
+_KEPT: Dict[str, Any] = {}
+
+
+def _cell_fields(world_dir: str) -> Dict[str, np.ndarray]:
+    """The fields :func:`cell` reads. A book or a tabletop module asks for a
+    thousand cells of one world, and each decoded all of them again: a small
+    world's are kept, until its archive changes or another world is read."""
+    path = os.path.join(world_dir, "world_data.npz")
+    try:
+        info = os.stat(path)
+        stamp = (os.path.realpath(path), info.st_size, info.st_mtime_ns, info.st_ino)
+    except OSError:
+        return _fields(world_dir, CELL_FIELDS)
+    kept = _KEPT.get("fields")
+    if kept and kept[0] == stamp:
+        return kept[1]
+    fields = _fields(world_dir, CELL_FIELDS)
+    if sum(field.nbytes for field in fields.values()) <= KEEP_FIELD_BYTES:
+        for field in fields.values():
+            field.setflags(write=False)
+        _KEPT["fields"] = (stamp, fields)
+    return fields
+
+
 def saved_grid(world_dir: str, fields: Optional[Dict[str, np.ndarray]] = None):
     """The flat world's grid as it was built, its outline from the archive."""
     from .planar_grid import saved_planar_grid
@@ -427,7 +453,7 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
     from .ui_text import sidecars
     if not (math.isfinite(latitude) and math.isfinite(longitude)) or not -90.0 <= latitude <= 90.0:
         raise ValueError("Latitude must be between -90 and 90")
-    fields = _fields(world_dir, CELL_FIELDS)
+    fields = _cell_fields(world_dir)
     if "elevation" not in fields:
         raise ValueError("This flat world has no saved ground")
     height, width = fields["elevation"].shape
@@ -534,8 +560,8 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
 def settlements(world_dir: str) -> List[Dict[str, Any]]:
     """The flat world's places as saved (world/flat_publish.py), each with its
     id (``C1``, ``s3``, ``t42``), name as it reads now, tier and cell."""
-    from .manifest import read_json
-    world_summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    from .manifest import read_shared_json
+    world_summary = read_shared_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     names = (world_summary.get("names") or {}).get("cities") or {}
     out = []
     from .nations import settlement_roles
@@ -554,8 +580,8 @@ def settlements(world_dir: str) -> List[Dict[str, Any]]:
 def realm_names(world_dir: str) -> Dict[int, str]:
     """Each realm's name by its value in the ``realm`` field (realm ``C<n>``
     is value n - 1, as on a globe)."""
-    from .manifest import read_json
-    world_summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    from .manifest import read_shared_json
+    world_summary = read_shared_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     out = {}
     for key, name in ((world_summary.get("names") or {}).get("realms") or {}).items():
         if isinstance(key, str) and key[:1] == "C" and key[1:].isdigit():

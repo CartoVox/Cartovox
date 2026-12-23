@@ -501,7 +501,7 @@ def export_bytes(world_dir: str, name: Any = None, note: Any = None, drawing: An
 
 
 def download_name(name: str) -> str:
-    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-.")[:60] or "style"
+    stem = re.sub(r"[^\w.-]+", "-", name).strip("-.")[:60] or "style"
     return f"{stem}{SUFFIX}"
 
 

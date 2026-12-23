@@ -95,7 +95,39 @@ def _world_file(width: int, height: int) -> str:
     ))
 
 
-def _save_numeric_tiff(path: str, name: str, field: np.ndarray) -> Dict[str, Any]:
+def _georeference(width: int, height: int, radius_km: float):
+    """The GeoTIFF tags that place a whole-globe raster on this planet.
+
+    QGIS and GDAL read a TIFF's place and sphere from its own tags and not
+    from a ``.prj`` beside it, so without these every raster opened with no
+    coordinate system.
+    """
+    from PIL.TiffImagePlugin import ImageFileDirectory_v2
+    from PIL.TiffTags import ASCII, DOUBLE, SHORT
+    radius_m = float(radius_km) * 1000.0
+    citation = "Fantasy Planet|"
+    keys = ((1024, 0, 1, 2),                    # geographic, not projected
+            (1025, 0, 1, 1),                    # a cell is an area
+            (2048, 0, 1, 32767),                # its own system,
+            (2049, 34737, len(citation), 0),    # by name
+            (2050, 0, 1, 32767),
+            (2054, 0, 1, 9102),                 # degrees
+            (2056, 0, 1, 32767),
+            (2057, 34736, 1, 0),                # on a sphere of this radius
+            (2058, 34736, 1, 1))
+    tags = ImageFileDirectory_v2()
+    for tag, kind, values in (
+            (33550, DOUBLE, (360.0 / width, 180.0 / height, 0.0)),
+            (33922, DOUBLE, (0.0, 0.0, 0.0, -180.0, 90.0, 0.0)),
+            (34735, SHORT, (1, 1, 0, len(keys), *(value for key in keys for value in key))),
+            (34736, DOUBLE, (radius_m, radius_m)),
+            (34737, ASCII, citation)):
+        tags.tagtype[tag] = kind
+        tags[tag] = values
+    return tags
+
+
+def _save_numeric_tiff(path: str, name: str, field: np.ndarray, radius_km: float) -> Dict[str, Any]:
     if name in _BOOLEAN:
         exported = np.asarray(field, dtype=np.uint8)
         mode = "L"
@@ -111,7 +143,8 @@ def _save_numeric_tiff(path: str, name: str, field: np.ndarray) -> Dict[str, Any
         exported = np.asarray(field, dtype=np.float32)
         mode = "F"
     Image.fromarray(exported, mode=mode).save(
-        path, format="TIFF", compression="tiff_deflate")
+        path, format="TIFF", compression="tiff_deflate",
+        tiffinfo=_georeference(exported.shape[1], exported.shape[0], radius_km))
     return {"storage_dtype": str(exported.dtype), "tiff_mode": mode}
 
 
@@ -155,12 +188,12 @@ def build_data_dictionary(archive: Mapping[str, np.ndarray], *,
             "longitude_wraps": True,
             "row_order": "north to south",
             "planet_radius_km": float(radius_km),
-            "crs": "custom spherical geographic coordinates; see fantasy_planet.prj",
+            "crs": "custom spherical geographic coordinates, in each raster's own GeoTIFF tags and in its .prj",
         },
         "fields": fields,
         "notes": [
             "GeoTIFF cell values are numerical data, not colour-mapped images.",
-            "The accompanying TFW and PRJ files make the rasters directly placeable in GIS software.",
+            "Every raster carries its place and its sphere in its own GeoTIFF tags; the TFW and PRJ files beside it say the same for programs that read those.",
             "The custom sphere is not Earth and must not be silently assigned EPSG:4326.",
             "Generated category lookups and physical reports are under metadata/ when the saved world provides them.",
             "The original NPZ is included as the lossless native archive.",
@@ -239,7 +272,7 @@ def export_scientific_bundle(world_dir: str) -> str:
                 for name, metadata in dictionary["fields"].items():
                     tiff_path = os.path.join(raster_dir, f"{name}.tif")
                     metadata.update(_save_numeric_tiff(
-                        tiff_path, name, np.asarray(exported[name])))
+                        tiff_path, name, np.asarray(exported[name]), radius_km))
                     with open(os.path.join(raster_dir, f"{name}.tfw"),
                               "w", encoding="ascii") as handle:
                         handle.write(world_text)
@@ -254,9 +287,10 @@ def export_scientific_bundle(world_dir: str) -> str:
             readme_path = os.path.join(staging, "README.txt")
             with open(readme_path, "w", encoding="utf-8") as handle:
                 handle.write(
-                    "FANTASY MAP GENERATOR — SCIENTIFIC DATA\n\n"
-                    "Open any rasters/*.tif in QGIS or another GIS package. "
-                    "Keep its matching .tfw and .prj beside it. Values and "
+                    "CARTOVOX: SCIENTIFIC DATA\n\n"
+                    "Open any rasters/*.tif in QGIS or another GIS package: "
+                    "each knows its place and this planet's size. The .tfw and "
+                    ".prj beside it are for programs that read those. Values and "
                     "units are documented in data_dictionary.json. Category "
                     "lookups and physical reports are under metadata/. The "
                     "NPZ file is the lossless generated dataset. Named-rock TIFFs include author choices; metadata/geology.json describes their IDs and provenance.\n")

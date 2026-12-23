@@ -10,19 +10,15 @@ from __future__ import annotations
 
 import math
 import os
-import re
 from typing import Any, Dict, List
 
+from ..glyph_fallback import ScriptDraw
 from .. import gazetteer as gz
 from .base import ManuscriptError
-from .scene_map import FIGURES_DIR, SHEETS
+from .scene_map import FIGURES_DIR, SHEETS, figure_slug
 from .storage import _book_dir, _find_chapter, _inside, _load_manifest, _read_text
 
 KINDS = ("journey", "calendar", "weather")
-
-
-def _slug(value: Any) -> str:
-    return re.sub(r"[^A-Za-z0-9]+", "-", str(value or "")).strip("-").lower() or "chapter"
 
 
 def _chapter_scenes(world_dir: str, book: Any, chapter: Any):
@@ -107,7 +103,7 @@ def journey_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
         crop = sheet.crop(box)
     scale = max(1.0, 1100.0 / max(crop.size))
     crop = crop.resize((int(crop.size[0] * scale), int(crop.size[1] * scale)), Image.LANCZOS)
-    draw = ImageDraw.Draw(crop)
+    draw = ScriptDraw(ImageDraw.Draw(crop))
 
     def xy(stop):
         return (((stop["lon"] + 180.0) / 360.0 * width - box[0]) * scale,
@@ -126,7 +122,7 @@ def journey_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
         right = x + r + 4 + draw.textlength(label, font=font) <= crop.size[0] - 4
         draw.text((x + r + 4, y) if right else (x - r - 4, y), label, font=font, fill=(20, 20, 20),
                   anchor="lm" if right else "rm", stroke_width=3, stroke_fill=(255, 255, 255))
-    saved = _save(world_dir, crop, f"journey-{_slug(row['file'])}.png")
+    saved = _save(world_dir, crop, f"journey-{figure_slug(row['file'], 'chapter')}.png")
     route = " → ".join(stop["name"] for stop in stops)
     all_days = [int(scene["day"]) for stop in stops for scene in stop["scenes"] if scene.get("day") is not None]
     span = f", days {min(all_days)}–{max(all_days)}" if len(set(all_days)) > 1 else ""
@@ -147,7 +143,7 @@ def calendar_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
     width, left, right = 1200, 30, 30
     strip_top, strip_h = 70, 44
     image = Image.new("RGB", (width, 200), (250, 247, 240))
-    draw = ImageDraw.Draw(image)
+    draw = ScriptDraw(ImageDraw.Draw(image))
     font, small = _font(16), _font(12)
     span = width - left - right
 
@@ -190,7 +186,7 @@ def calendar_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
     draw.text((left, 16), f"The year, {int(year_days)} days, with the scenes of {row['title']}"
               + (" · circles mark full moons" if month else " · no moon"), font=font, fill=(30, 30, 30))
     draw.text((left, 172), "Numbers are scenes of the chapter, at their day of the year.", font=small, fill=(90, 90, 90))
-    saved = _save(world_dir, image, f"calendar-{_slug(row['file'])}.png")
+    saved = _save(world_dir, image, f"calendar-{figure_slug(row['file'], 'chapter')}.png")
     marked = sorted({day for _number, day in days})
     return {**saved, "caption": f"{row['title']} on the year: days " + ", ".join(str(d) for d in marked),
             "scenes": len(days)}
@@ -246,7 +242,7 @@ def weather_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
              for item in rows]
     font, bold, small = _font(15), _font(15), _font(12)
     width, pad, line_h, top = 1200, 10, 32, 56
-    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    probe = ScriptDraw(ImageDraw.Draw(Image.new("RGB", (1, 1))))
     natural = [max(probe.textlength(text, font=font) for text in [header] + [cell[i] for cell in cells]) + 2 * pad
                for i, header in enumerate(headers)]
     # Squeeze only the wide text columns (place, sky, wind, storms) when the
@@ -260,7 +256,7 @@ def weather_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
             widths[i] = max(60.0, widths[i] - excess * widths[i] / room)
     height = top + line_h * (len(cells) + 1) + 44
     image = Image.new("RGB", (width, height), (250, 247, 240))
-    draw = ImageDraw.Draw(image)
+    draw = ScriptDraw(ImageDraw.Draw(image))
     source = "the saved weather year" if all(item["source"] == "frames" for item in rows) else "the four saved seasons"
     draw.text((20, 18), f"Weather in {row['title']}, at each scene's place and day", font=font, fill=(30, 30, 30))
 
@@ -290,7 +286,7 @@ def weather_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
     if table["skipped"]:
         note += f" {table['skipped']} scene{'s' if table['skipped'] != 1 else ''} without a Place and Day left out."
     draw.text((20, y + 14), note, font=small, fill=(90, 90, 90))
-    saved = _save(world_dir, image, f"weather-{_slug(row['file'])}.png")
+    saved = _save(world_dir, image, f"weather-{figure_slug(row['file'], 'chapter')}.png")
     temperatures = [item["temperature_c"] for item in rows]
     span = (f"{min(temperatures):.0f} to {max(temperatures):.0f} °C" if len(set(temperatures)) > 1
             else f"{temperatures[0]:.0f} °C")

@@ -233,6 +233,24 @@ def test_project_backup_omits_display_cache_unless_asked(tmp_path):
     assert metadata["includes_display_cache"] is True
 
 
+def test_a_region_worlds_drawn_map_is_the_authors_and_goes_in_the_project_backup(tmp_path):
+    """The coast an author drew or imported for a region is kept nowhere else:
+    a backup without it, or a cleaning that takes it, loses their map."""
+    world = _world(tmp_path / "worlds")
+    region = world / "regions" / "r0123456789"
+    (region / "standard" / "step-0").mkdir(parents=True)
+    (world / "regions" / ".drawings").mkdir()
+    for name in ("region.json", "drawing.npz", "drawing.json", "standard/step-0/0-0.npz",
+                 "standard/build.json", "../.drawings/d1.npz"):
+        (region / name).write_bytes(b"{}")
+    with zipfile.ZipFile(export_project_backup(str(world))) as bundle:
+        names = {name for name in bundle.namelist() if "/regions/" in name}
+    assert names == {f"project/regions/r0123456789/{name}"
+                     for name in ("region.json", "drawing.npz", "drawing.json")}
+    assert storage.classify_path("regions/r0123456789/drawing.npz") == "authored"
+    assert storage.classify_path("regions/.trash/r0123456789-1/drawing.npz") == "derived_cache"
+
+
 def test_storage_routes_are_governed_and_preview_gates_cleanup(tmp_path):
     worlds = tmp_path / "worlds"
     _world(worlds)

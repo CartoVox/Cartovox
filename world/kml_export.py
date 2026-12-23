@@ -401,6 +401,25 @@ def _places_kml(world_dir: str, model: Dict[str, Any] | None) -> Dict[str, Any]:
         parts.append(f"    <Folder>\n      <name>{_text(label)}</name>\n")
         parts.extend(folders[kind])
         parts.append("    </Folder>\n")
+    # The author's own words and pins, which are no entry of the gazetteer.
+    from .gis_places import label_features, story_pin_features
+    for title_of, rows in (("Your labels", label_features(world_dir)),
+                           ("Story pins", story_pin_features(world_dir))):
+        if not rows:
+            continue
+        counts[title_of.lower().replace(" ", "_")] = len(rows)
+        parts.append(f"    <Folder>\n      <name>{title_of}</name>\n")
+        for row in rows:
+            about, (lon, lat) = row["properties"], row["geometry"]["coordinates"]
+            words = about.get("description") or about.get("kind_label") or ""
+            parts.append(
+                "      <Placemark>\n"
+                f"        <name>{_text(about['name'])}</name>\n"
+                f"        <description>{_text(words)}</description>\n"
+                f"        <ExtendedData><Data name=\"cartovox_id\"><value>{_text(about['id'])}</value></Data></ExtendedData>\n"
+                f"        <Point><coordinates>{lon:.5f},{lat:.5f},0</coordinates></Point>\n"
+                "      </Placemark>\n")
+        parts.append("    </Folder>\n")
     routes = route_counts
     parts.extend(deposit_parts)
     parts.extend(route_parts)

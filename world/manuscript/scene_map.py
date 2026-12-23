@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 import os
 import re
+import unicodedata
+import zlib
 from typing import Any, Dict
 
 from .. import gazetteer as gz
@@ -14,6 +16,17 @@ from .storage import _inside
 FIGURES_DIR = os.path.join("renders", "manuscript", "figures")
 SHEETS = ("01_relief.png", "00_relief.png", "02_biomes.png")
 MIN_KM, MAX_KM, DEFAULT_KM = 50, 4000, 400
+
+
+def figure_slug(name: Any, fallback: str) -> str:
+    """A name as part of a figure's file name, which keeps to plain letters.
+    A name with letters it cannot hold carries a mark of its own, so two
+    chapters or places in Cyrillic never share one picture."""
+    text = unicodedata.normalize("NFC", str(name or ""))
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-").lower() or fallback
+    if re.search(r"[^\W_a-zA-Z0-9]", text):
+        slug += f"-{zlib.crc32(text.encode('utf-8')):08x}"
+    return slug
 
 
 def scene_map(world_dir: str, location: Any, km: Any = DEFAULT_KM, sheet: Any = "", *,
@@ -77,7 +90,7 @@ def scene_map(world_dir: str, location: Any, km: Any = DEFAULT_KM, sheet: Any = 
         draw.ellipse((cx - r + 2, cy - r + 2, cx + r - 2, cy + r - 2), outline=(20, 20, 20), width=1)
         folder = os.path.join(root, FIGURES_DIR)
         os.makedirs(folder, exist_ok=True)
-        slug = re.sub(r"[^A-Za-z0-9]+", "-", entry["name"]).strip("-").lower() or "place"
+        slug = figure_slug(entry["name"], "place")
         file_name = file_name or f"{slug}-{int(span)}km.png"
         target = os.path.realpath(os.path.join(folder, file_name))
         if not _inside(root, target):

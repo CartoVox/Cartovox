@@ -1218,7 +1218,16 @@ def _sheet_surface(rows, cols, elevation, grid):
     return vertices[used], indices.reshape(faces.shape)
 
 
-def terrain_mesh(elevation, width=None, detail='full', *, grid=None):
+def _sheet_metres(radius_km, grid=None):
+    """The surface's width and height in metres: the world's own equator and
+    meridian, or a drawing's with no radius yet, taken as the Earth's."""
+    if grid is not None:
+        return grid.width_km * 1000, grid.height_km * 1000
+    width = 2.0 * np.pi * float(radius_km) * 1000.0 if radius_km else 40_000_000.0
+    return width, width / 2.0
+
+
+def terrain_mesh(elevation, width=None, detail='full', *, grid=None, radius_km=None):
     elevation = np.asarray(elevation, dtype=float)
     if elevation.ndim != 2 or min(elevation.shape) < 2 or not np.isfinite(elevation).all():
         raise ValueError('Saved terrain must be a finite 2D elevation grid')
@@ -1234,16 +1243,12 @@ def terrain_mesh(elevation, width=None, detail='full', *, grid=None):
     rows = np.unique(np.linspace(0, h-1, min(h, max(2, round(width*h/w)))).round().astype(int))
     if grid is not None:
         return _sheet_surface(rows, cols, elevation, grid)
-    # Flat equirectangular terrain in metres. No extra simulation detail is invented.
-    x, y = np.meshgrid(cols / max(w-1, 1) * 40_000_000, (1-rows / max(h-1, 1)) * 20_000_000)
+    # Flat equirectangular terrain in metres, each height at the middle of its
+    # cell. No extra simulation detail is invented.
+    across, up = _sheet_metres(radius_km)
+    x, y = np.meshgrid((cols + .5) / w * across, (1 - (rows + .5) / h) * up)
     vertices = np.column_stack((x.ravel(), y.ravel(), elevation[np.ix_(rows, cols)].ravel()))
-    nh, nw = x.shape
-    faces = []
-    for r in range(nh-1):
-        for c in range(nw-1):
-            a = r*nw+c
-            faces.extend(((a, a+nw, a+1), (a+1, a+nw, a+nw+1)))
-    return vertices, np.asarray(faces, dtype=int)
+    return vertices, _grid_faces(*x.shape)
 
 
 #: A printable solid: the world's relief on a base, sized in millimetres.
@@ -1373,10 +1378,10 @@ def _encode(vertices, faces, kind, header):
     return header.encode('ascii', 'replace')[:80].ljust(80, b'\0') + struct.pack('<I', len(faces)) + records.tobytes()
 
 
-def mesh_bytes(elevation, kind: str, detail: str = 'full', *, grid=None):
+def mesh_bytes(elevation, kind: str, detail: str = 'full', *, grid=None, radius_km=None):
     if kind not in {'obj', 'stl'}:
         raise ValueError('Choose OBJ or STL')
-    vertices, faces = terrain_mesh(elevation, detail=detail, grid=grid)
+    vertices, faces = terrain_mesh(elevation, detail=detail, grid=grid, radius_km=radius_km)
     header = ('CartoVox terrain: X east, Y north, Z up; metres; open surface' if kind == 'obj'
               else 'CartoVox terrain; metres; X east Y north Z up; open surface')
     return _encode(vertices, faces, kind, header)
@@ -1399,7 +1404,8 @@ def _vertex_normals(positions, faces):
     return normals
 
 
-def glb_bytes(elevation, detail: str = 'full', texture: bytes | None = None, *, grid=None):
+def glb_bytes(elevation, detail: str = 'full', texture: bytes | None = None, *, grid=None,
+              radius_km=None):
     """The terrain as binary glTF 2.0, textured with the relief sheet if given.
 
     Same grid and metres as the STL/OBJ surface, turned to glTF's axes (X
@@ -1407,10 +1413,9 @@ def glb_bytes(elevation, detail: str = 'full', texture: bytes | None = None, *, 
     it. ``texture`` is JPEG bytes of a whole-world equirectangular sheet; the
     UVs lay it exactly over the grid.
     """
-    vertices, faces = terrain_mesh(elevation, detail=detail, grid=grid)
+    vertices, faces = terrain_mesh(elevation, detail=detail, grid=grid, radius_km=radius_km)
     x, y, z = vertices[:, 0], vertices[:, 1], vertices[:, 2]
-    width, height = ((grid.width_km * 1000, grid.height_km * 1000)
-                     if grid is not None else (40_000_000.0, 20_000_000.0))
+    width, height = _sheet_metres(radius_km, grid)
     positions = np.column_stack((x - width / 2, z, height / 2 - y))
     normals = _vertex_normals(positions, faces).astype('<f4')
     uvs = np.column_stack((x / width, 1.0 - y / height)).astype('<f4')
@@ -1534,17 +1539,15 @@ def export_mesh(world_dir: str, kind: str, detail: str = 'full', printed=None):
                 raise ValueError('Choose an open terrain surface for this flat world')
             h, w = elevation.shape
             grid = saved_planar_grid(config, w, h, inside=saved.get('flat_inside'))
-        if kind == 'glb':
-            data = glb_bytes(elevation, detail, _relief_texture(world_dir), grid=grid)
-        elif printed is None:
-            data = mesh_bytes(elevation, kind, detail, grid=grid)
-        else:
+        try:
+            radius = float(config.get('radius_km') or 6371.0)
+        except (ValueError, TypeError):
             radius = 6371.0
-            try:
-                with open(os.path.join(world_dir, 'world_config.json'), encoding='utf-8') as stream:
-                    radius = float(json.load(stream).get('radius_km') or radius)
-            except (OSError, ValueError, TypeError):
-                pass
+        if kind == 'glb':
+            data = glb_bytes(elevation, detail, _relief_texture(world_dir), grid=grid, radius_km=radius)
+        elif printed is None:
+            data = mesh_bytes(elevation, kind, detail, grid=grid, radius_km=radius)
+        else:
             land = saved['land'] if 'land' in saved.files else None
             shape = printed.get('shape') or 'flat'
             if shape not in ('flat', 'globe'):

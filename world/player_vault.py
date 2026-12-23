@@ -191,6 +191,36 @@ def shared_lore(world_dir: str) -> List[Dict[str, Any]]:
     return [row for row in rows if row.get("players")]
 
 
+def player_text(text: Any, hidden_names: Set[str]) -> str:
+    """The author's words as a player may read them: no front matter, no
+    secret block, and no paragraph that names a place the party has not been
+    shown or someone it has not met."""
+    from .lore_scope import split_secrets
+    body = re.sub(r"^---\n.*?\n---\n", "", split_secrets(text)[0], flags=re.S)
+    return "\n\n".join(part for part in body.split("\n\n")
+                       if not _mentions(_WIKI_LINK.sub(lambda m: f"{m[2]} {m[4] or ''}", part), hidden_names))
+
+
+def player_value(value: Any, hidden_names: Set[str]) -> Any:
+    """A filed page's own fields for the players: each row of a list that
+    names something hidden is left out, and any other such field is blank."""
+    if isinstance(value, str):
+        return "" if _mentions(value, hidden_names) else value
+    if isinstance(value, Mapping):
+        return {key: player_value(item, hidden_names) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        def named(row):
+            words = row.get("name") or row.get("title") if isinstance(row, Mapping) else row
+            return isinstance(words, str) and _mentions(words, hidden_names)
+        return [player_value(row, hidden_names) for row in value if not named(row)]
+    return value
+
+
+def hidden_names(world_dir: str, campaign: Mapping[str, Any]) -> Set[str]:
+    """The names a campaign's players must not read."""
+    return _entries(world_dir, campaign)[1]
+
+
 def shared_page(row: Mapping[str, Any], links: Mapping[str, str], hidden_names: Set[str]) -> str:
     """One shared lore page as the players read it.
 
@@ -198,8 +228,7 @@ def shared_page(row: Mapping[str, Any], links: Mapping[str, str], hidden_names: 
     party has not been shown or someone it has not met. A link stays a link
     only to a page the vault holds; any other reads as its words.
     """
-    from .lore_scope import split_secrets
-    body = re.sub(r"^---\n.*?\n---\n", "", split_secrets(row.get("text") or "")[0], flags=re.S)
+    body = player_text(row.get("text") or "", hidden_names)
     body = re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", body, count=1)
     known = {name.split("|", 1)[0].casefold() for name in links.values()}
 
@@ -211,8 +240,7 @@ def shared_page(row: Mapping[str, Any], links: Mapping[str, str], hidden_names: 
             return match[0]
         return (match[4] or target.rsplit("/", 1)[-1]).strip()
 
-    kept = [part.strip() for part in body.split("\n\n")
-            if part.strip() and not _mentions(_WIKI_LINK.sub(lambda m: m[4] or m[2], part), hidden_names)]
+    kept = [part.strip() for part in body.split("\n\n") if part.strip()]
     front = ["---", f"kind: {json.dumps(str(row.get('category_label') or 'Note'), ensure_ascii=False)}", "---"]
     lines = front + ["", f"# {row.get('title') or 'Untitled'}", ""]
     lines.append("\n\n".join(_WIKI_LINK.sub(link, part) for part in kept))

@@ -36,13 +36,26 @@ def test_a_family_exports_as_gedcom_with_houses_dates_and_families(tmp_path):
     assert next(p for p in people.values() if p["given"] == "Mira")["birthplace"] == "Harrowgate"
 
 
+def test_a_worlds_own_family_file_finds_every_page_again(tmp_path):
+    """Odo's page is called Odo; his house comes from his mother. Reading the
+    file back into the same world used to make a second page, Odo Vane."""
+    folder = family(tmp_path)
+    create_character(folder, "Mary", {"house": "Vane", "parents": "Aldric Vane", "died": "12 MAR 1099"})
+    text = gedcom.export(folder)
+    assert "1 NAME Odo /Vane/" in text and "2 _CVX_NAME Odo" in text
+    assert "_CVX_NAME Aldric" not in text
+    # A date a genealogy program reads stays a date, not a phrase in brackets.
+    assert "2 DATE 12 MAR 1099" in text
+    assert [row["name"] for row in gedcom.plan(folder, text)["create"]] == ["Garrow the Smith"]
+
+
 def test_import_makes_missing_pages_and_fills_only_empty_fields(tmp_path):
     source = gedcom.export(family(tmp_path))
     other = tmp_path / "other"
     other.mkdir()
     create_character(str(other), "Mira Vane", {"born": "the year of the comet"})
     steps = gedcom.plan(str(other), source)
-    assert {row["name"] for row in steps["create"]} == {"Aldric Vane", "Tamsin Vane", "Odo Vane", "Garrow the Smith"}
+    assert {row["name"] for row in steps["create"]} == {"Aldric Vane", "Tamsin Vane", "Odo", "Garrow the Smith"}
     mira = next(row for row in steps["update"] if row["name"] == "Mira Vane")
     assert "born" not in mira["fill"] and mira["fill"]["house"] == "Vane"
     assert mira["fill"]["spouses"] == "Aldric Vane"

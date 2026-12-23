@@ -518,3 +518,14 @@ def test_planet_uses_the_saved_system_revision_but_its_own_assets(saved, monkeyp
     manifest.write_text(json.dumps(dict(project, active_revision=None)))
     with pytest.raises(module.NotReady, match="Complete and save"):
         module.build(planet)
+
+
+def test_a_world_with_a_region_in_it_is_not_too_large(saved, monkeypatch):
+    from world import gazetteer
+    index = gazetteer.build_gazetteer_index(str(saved))
+    monkeypatch.setattr(gazetteer, 'build_gazetteer_index', lambda _root: {**index, 'entries': index['entries'] + [
+        dict(id=f'place:{number}', name=f'Place {number}', kind='regionplaces') for number in range(4000)]})
+    monkeypatch.setattr(gazetteer, 'build_gazetteer_entry',
+                        lambda _root, key, world=None: dict(id=key, name=key))
+    built = module.build(saved)
+    assert built['journals'] > 4000

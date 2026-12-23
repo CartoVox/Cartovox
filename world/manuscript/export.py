@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import io
+import itertools
 import json
 import os
 import re
@@ -28,7 +29,8 @@ from .base import (
     SCHEMA_VERSION,
     W_NS,
 )
-from ..writing_interchange import INLINE_MARKDOWN_RE, inline_markdown
+from ..inline_text import html_line, join_breaks, pieces
+from ..writing_interchange import LIST_ITEM_RE, docx_run, inline_markdown, list_level, numbered_name
 from .figures import figure_file, figure_label, figure_options, is_figure_path
 from .book_language import book_language, book_parts, chapter_heading, chapter_numbers, copyright_text, words
 from . import storage
@@ -46,9 +48,8 @@ _NOTE_RE = re.compile(r"<!-- /?atlas:note(?: id=[A-Za-z0-9_-]+)? -->")
 #: A markdown footnote, as an import writes it: `[^1]` where the reference
 #: stands and `[^1]: …` on a line of its own. Word gets a real footnote back.
 _FOOTNOTE_DEF_RE = re.compile(r"^\s*\[\^([^\]\s]+)\]:\s*(.*)$")
-_FOOTNOTE_REF_RE = re.compile(r"\[\^([^\]\s]+)\]")
-_DOCX_SPLIT_RE = re.compile(
-    r"\[([^\]]+)\]\(((?:https?://|mailto:)[^\s)]+)\)|\[\^([^\]\s]+)\]")
+
+_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 LAYOUT_RE = re.compile(r"<!-- atlas:layout align=(left|center|right|justify|inherit) indent=([0-4])(?: style=(plain|first|verse|letter|epigraph))? -->")
 
 
@@ -129,27 +130,14 @@ def _part_line(part: dict[str, str]) -> str:
     return part.get("line") or part["label"]
 
 
-#: Kept under its old name for the package surface; the one definition lives
-#: in `writing_interchange`, where every writer of a word-processor file
-#: reaches it.
-_INLINE_RE = INLINE_MARKDOWN_RE
-
-
 def _docx_runs(text: str) -> str:
     """Bold, italic and code from the Markdown line, as Word runs.
 
-    The split lives in `writing_interchange` so the book export and the two
-    world transfers all read a line the same way; they used to disagree, and
-    the transfers simply typed the asterisks out.
+    The line is read by `inline_text` so the book export and the two world
+    transfers all read it the same way; they used to disagree, and the
+    transfers simply typed the asterisks out.
     """
-    runs = []
-    for content, bold, italic, code in inline_markdown(text):
-        props = ("<w:b/>" if bold else "") + ("<w:i/>" if italic else "")
-        if code:
-            props += '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>'
-        props = f"<w:rPr>{props}</w:rPr>" if props else ""
-        runs.append(f'<w:r>{props}<w:t xml:space="preserve">{html.escape(content, quote=False)}</w:t></w:r>')
-    return "".join(runs)
+    return "".join(docx_run(*run) for run in inline_markdown(text))
 
 
 def _docx_ornament(mark: str = "* * *") -> str:
@@ -286,6 +274,42 @@ def _docx_opening(text: str, opening: str, font: str, size: int, line: float) ->
     return lead + "\x00" + runs, text[match.end(3):]
 
 
+#: The order Word's schema gives a paragraph's properties. A file that
+#: breaks it opens in some programs and is called damaged by others.
+_PPR_ORDER = {name: at for at, name in enumerate((
+    "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr", "spacing", "ind", "jc",
+    "rPr", "sectPr"))}
+_PPR_RE = re.compile(r"<w:pPr>(.+?)</w:pPr>", re.S)
+_PROPERTY_RE = re.compile(r"<w:(\w+)(?:\s[^>]*)?(?:/>|(?<!/)>.*?</w:\1>)", re.S)
+
+
+def _in_word_order(xml: str) -> str:
+    def ordered(match: re.Match) -> str:
+        rows = [(_PPR_ORDER.get(row[1], 7), row[0]) for row in _PROPERTY_RE.finditer(match[1])]
+        return "<w:pPr>" + "".join(row for _at, row in sorted(rows, key=lambda row: row[0])) + "</w:pPr>"
+    return _PPR_RE.sub(ordered, xml)
+
+
+def _docx_numbering(numbered: list[tuple[int, int]]) -> str:
+    """Word's list definitions: list 1 is every list of bullets; each numbered
+    list after it starts at its own number, on its own level."""
+    def levels(row):
+        return "".join(
+            f'<w:lvl w:ilvl="{level}"><w:start w:val="1"/>{row(level)}<w:lvlJc w:val="left"/>'
+            f'<w:pPr><w:ind w:left="{720 * (level + 1)}" w:hanging="360"/></w:pPr></w:lvl>' for level in range(9))
+    bullets = levels(lambda level: '<w:numFmt w:val="bullet"/><w:lvlText w:val="%s"/>' % "\u2022\u25e6\u25aa"[level % 3])
+    numbers = levels(lambda level: f'<w:numFmt w:val="decimal"/><w:lvlText w:val="%{level + 1}."/>')
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            f'<w:numbering xmlns:w="{W_NS}">'
+            f'<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>{bullets}</w:abstractNum>'
+            f'<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>{numbers}</w:abstractNum>'
+            '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+            + "".join(f'<w:num w:numId="{at}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="{level}">'
+                      f'<w:startOverride w:val="{start}"/></w:lvlOverride></w:num>'
+                      for at, (level, start) in enumerate(numbered, 2))
+            + "</w:numbering>")
+
+
 def _docx_para(text: str, style: str = "", extra: str = "") -> str:
     props = ""
     if style or extra:
@@ -344,7 +368,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
     note_ids: list[dict[str, int]] = []
     for page in pages:
         found: dict[str, int] = {}
-        for line in str(page.get("markdown") or "").splitlines():
+        for line in join_breaks(page.get("markdown")).splitlines():
             definition = _FOOTNOTE_DEF_RE.match(line)
             if definition and definition[2].strip():
                 found[definition[1]] = len(footnotes) + 1
@@ -390,30 +414,40 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             pic += _docx_para(caption, "Caption", f'<w:jc w:val="{align}"/>')
         return pic
 
-    def paragraph(text, paragraph_style="", extra="", notes=None):
+    def paragraph(text, paragraph_style="", extra="", notes=None, italic=False):
         # Keep website/email links clickable while retaining their visible
         # text, and turn a markdown footnote marker into a footnote Word knows
         # is one, rather than leaving `[^1]` sitting in the prose.
         parts = []
-        last = 0
-        for match in _DOCX_SPLIT_RE.finditer(text):
-            identifier = (notes or {}).get(match[3]) if match[3] else None
-            if match[3] and identifier is None:
-                continue          # a marker with no note stays as it is
-            parts.append(_docx_runs(text[last:match.start()]))
-            if identifier is not None:
-                parts.append(
-                    '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
-                    f'<w:footnoteReference w:id="{identifier}"/></w:r>')
-            else:
-                links.append(match[2])
-                parts.append(f'<w:hyperlink r:id="rIdLink{len(links)}">{_docx_runs(match[1])}</w:hyperlink>')
-            last = match.end()
-        if not parts:
-            return _docx_para(text, paragraph_style, extra)
-        parts.append(_docx_runs(text[last:]))
+        for href, group in itertools.groupby(pieces(text, links=True, notes=notes or ()), key=lambda piece: piece.href):
+            runs = "".join(
+                '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
+                f'<w:footnoteReference w:id="{notes[piece.note]}"/></w:r>' if piece.note else
+                docx_run(piece.text, piece.bold, piece.italic or italic, piece.code) for piece in group)
+            if href:
+                links.append(href)
+                runs = f'<w:hyperlink r:id="rIdLink{len(links)}">{runs}</w:hyperlink>'
+            parts.append(runs)
         props = f'<w:pStyle w:val="{paragraph_style}"/>' if paragraph_style else ''
         return f'<w:p><w:pPr>{props}{extra}</w:pPr>{"".join(parts)}</w:p>'
+
+    # A list is a list in Word, not typed bullets: every list of bullets
+    # shares one definition; each numbered list has its own, so it counts
+    # from where the author's does.
+    numbered: list[tuple[int, int]] = []
+    indents: list[int] = []
+
+    def list_paragraph(item, open_lists, notes):
+        level = list_level(item, indents)
+        kind = "bullet" if item["bullet"] else "number"
+        for deeper in [key for key in open_lists if key > level]:
+            del open_lists[deeper]
+        if open_lists.get(level, ("",))[0] != kind:
+            if kind == "number":
+                numbered.append((level, int(item["number"])))
+            open_lists[level] = (kind, 1 if kind == "bullet" else len(numbered) + 1)
+        return paragraph(item["text"], "", f'<w:numPr><w:ilvl w:val="{level}"/>'
+                         f'<w:numId w:val="{open_lists[level][1]}"/></w:numPr>', notes)
 
     body: list[str] = []
     if style.get("cover_enabled", True):
@@ -490,8 +524,16 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         first = True
         layout = None
         # Put figures on their own paragraphs before handling ordinary Markdown.
-        source = re.sub(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: "\n" + m[0] + "\n", page["markdown"])
+        source = re.sub(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: "\n" + m[0] + "\n",
+                        join_breaks(page["markdown"]))
+        open_lists: dict[int, tuple[str, int]] = {}
+        fence = ""
         for line in source.splitlines():
+            mark_line = _FENCE_RE.match(line)
+            if mark_line and (not fence or mark_line[1].startswith(fence)):
+                fence = "" if fence else mark_line[1]; continue
+            if fence:
+                body.append(f'<w:p><w:pPr><w:ind w:left="480"/></w:pPr>{docx_run(line, code=True)}</w:p>'); continue
             hint = LAYOUT_RE.fullmatch(line.strip())
             if hint:
                 layout = hint[1], int(hint[2]), hint[3] or ""; continue
@@ -518,9 +560,12 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             if layout and layout[1]:
                 extra += f'<w:ind w:left="{layout[1] * 480}"/>'
             style_name = layout[2] if layout and len(layout) > 2 else ""
+            item = LIST_ITEM_RE.match(line)
+            if line.strip() and not item:
+                open_lists.clear()
+                indents.clear()
             if style_name == "epigraph":
                 extra = '<w:jc w:val="center"/><w:ind w:left="1440" w:right="1440"/>'
-                line = f"*{line.strip('*')}*" if line.strip() else line
             elif style_name == "letter":
                 extra = f'<w:jc w:val="{alignment}"/><w:ind w:left="1080" w:right="1080"/>'
             elif style_name == "verse":
@@ -529,6 +574,8 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
                 body.append(paragraph(heading[2], f"Heading{min(len(heading[1]) + 1, 3)}", extra, notes)); first = True
             elif re.fullmatch(r"\s*(?:---|\*\*\*|\* \* \*)\s*", line):
                 body.append(_docx_ornament(mark)); first = True
+            elif item:
+                body.append(list_paragraph(item, open_lists, notes)); first = False
             elif line.startswith(">"):
                 body.append(paragraph(line.lstrip("> "), "", '<w:ind w:left="720" w:right="720"/>', notes))
             elif line.strip():
@@ -538,7 +585,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
                 if not opened and style_name in ("", "plain"):
                     lead, line = _docx_opening(line, opening, font, font_size, float(style["line_height"]))
                     opened = True
-                made = paragraph(line, "", extra, notes)
+                made = paragraph(line, "", extra, notes, italic=style_name == "epigraph")
                 if lead:
                     frame, runs = lead.split("\x00")
                     made = frame + made.replace("</w:pPr>", "</w:pPr>" + runs, 1)
@@ -627,16 +674,17 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
     document = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<w:document xmlns:w="{W_NS}" xmlns:r="{rel_ns}"><w:body>'
-        + "".join(body)
-        + f'<w:sectPr>{refs}<w:pgNumType w:start="{style.get("page_start", 1)}"/><w:pgSz w:w="{width}" w:h="{height}"/>'
-          f'{page_margins}{columns}</w:sectPr></w:body></w:document>')
+        + _in_word_order("".join(body))
+        + f'<w:sectPr>{refs}<w:pgSz w:w="{width}" w:h="{height}"/>{page_margins}'
+          f'<w:pgNumType w:start="{style.get("page_start", 1)}"/>{columns}</w:sectPr></w:body></w:document>')
     styles_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<w:styles xmlns:w="{W_NS}">'
-        '<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="Caption"/><w:rPr><w:i/><w:sz w:val="20"/></w:rPr></w:style>'
         f'<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}"/>'
         f'<w:sz w:val="{font_size}"/></w:rPr></w:rPrDefault>'
         f'<w:pPrDefault><w:pPr>{widows}<w:spacing w:line="{line_spacing}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+        '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+        '<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:rPr><w:i/><w:sz w:val="20"/></w:rPr></w:style>'
         f'<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="56"/></w:rPr></w:style>'
         '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:rPr><w:i/><w:sz w:val="32"/></w:rPr></w:style>'
         f'<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:keepNext/><w:spacing w:before="480" w:after="360"/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="40"/></w:rPr></w:style>'
@@ -676,6 +724,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         + '<w:defaultTabStop w:val="720"/>' + ('<w:evenAndOddHeaders/>' if paperback else '')
         + '<w:compat><w:compatSetting w:name="compatibilityMode" '
         'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>')
+    has_lists = any("<w:numPr>" in part for part in body)
     ctype = "application/vnd.openxmlformats-officedocument.wordprocessingml"
     content_types = (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -691,11 +740,14 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
            f'<Override PartName="/word/footer2.xml" ContentType="{ctype}.footer+xml"/>' if paperback else '')
         + (f'<Override PartName="/word/footnotes.xml" ContentType="{ctype}.footnotes+xml"/>'
            if footnotes else '')
-        + '</Types>')
+        + (f'<Override PartName="/word/numbering.xml" ContentType="{ctype}.numbering+xml"/>' if has_lists else '')
+        + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+        '</Types>')
     relationships = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
         '</Relationships>')
     document_rels = (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -708,6 +760,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
            f'<Relationship Id="rIdFooterEven" Type="{rel_ns}/footer" Target="footer2.xml"/>' if paperback else '')
         + (f'<Relationship Id="rIdFootnotes" Type="{rel_ns}/footnotes" Target="footnotes.xml"/>'
            if footnotes else '')
+        + (f'<Relationship Id="rIdNumbering" Type="{rel_ns}/numbering" Target="numbering.xml"/>' if has_lists else '')
         + '</Relationships>')
     additions = ''.join(f'<Relationship Id="rIdImage{i}" Type="{rel_ns}/image" Target="media/map{i}.png"/>' for i in range(1, len(media) + 1))
     additions += ''.join(f'<Relationship Id="rIdLink{i}" Type="{rel_ns}/hyperlink" Target="{html.escape(url, quote=True)}" TargetMode="External"/>' for i, url in enumerate(links, 1))
@@ -728,6 +781,15 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             archive.writestr("word/footer2.xml", footer_xml)
         if footnotes:
             archive.writestr("word/footnotes.xml", footnotes_xml)
+        if has_lists:
+            archive.writestr("word/numbering.xml", _docx_numbering(numbered))
+        archive.writestr("docProps/core.xml", (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            f'<dc:title>{html.escape(manifest["title"], quote=False)}</dc:title>'
+            f'<dc:creator>{html.escape(style.get("author") or "", quote=False)}</dc:creator>'
+            f'<dc:language>{html.escape(book_language(style), quote=False)}</dc:language></cp:coreProperties>'))
         archive.writestr("word/_rels/document.xml.rels", document_rels)
     return output.getvalue()
 
@@ -842,32 +904,21 @@ def _ratings_markdown(manifest: dict[str, Any], pages: list[dict[str, Any]], cod
 # HTML and EPUB
 # --------------------------------------------------------------------------
 
-_INLINE_HTML = (
-    (re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*"), r"<strong>\1</strong>"),
-    (re.compile(r"(?<![\w*])\*(?=\S)(.+?)(?<=\S)\*(?![\w*])"), r"<em>\1</em>"),
-    (re.compile(r"(?<!\w)_(?=\S)(.+?)(?<=\S)_(?!\w)"), r"<em>\1</em>"),
-    (re.compile(r"`([^`]+)`"), r"<code>\1</code>"),
-)
-_LINK_HTML = re.compile(r"\[([^\]]+)\]\(((?:https?://|mailto:)[^)\s]+)\)")
-
-
 #: Any of CartoVox's own markers left in a line (a comment's anchors, a
 #: suggestion's hint): private to the editor, never printed.
 _MARKER_RE = re.compile(r"<!-- /?atlas:[^>]*-->")
 
 
-def _inline_html(text: str) -> str:
-    """Emphasis, code, web links and wiki links as XHTML, everything else escaped."""
+def _inline_html(text: str, notes: Iterable[str] = (), reference=None) -> str:
+    """Emphasis, code, web links and wiki links as XHTML, everything else
+    escaped; ``reference`` writes the mark of a footnote named in ``notes``."""
     text = _MARKER_RE.sub("", _NOTE_RE.sub("", text))
     text = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: (m.group(2) or m.group(1).rsplit("/", 1)[-1]).strip(), text)
-    out = html.escape(text, quote=False)
-    for pattern, repl in _INLINE_HTML:
-        out = pattern.sub(repl, out)
-    out = _LINK_HTML.sub(lambda m: f'<a href="{html.escape(m.group(2), quote=True)}">{m.group(1)}</a>', out)
-    return out
+
+    return html_line(text, set(notes), reference)
 
 
-def _opening_html(text: str, opening: str) -> str:
+def _opening_html(text: str, opening: str, notes: Iterable[str] = (), reference=None) -> str:
     """A chapter's first paragraph with its opening as spans: the drop
     capital floated in ``span.drop`` and the first words in ``span.lead``.
 
@@ -877,7 +928,7 @@ def _opening_html(text: str, opening: str) -> str:
     """
     match = _OPENING_RE.match(text)
     if not match or opening == "plain":
-        return _inline_html(text)
+        return _inline_html(text, notes, reference)
     quotes, letter, rest = match[1], match[2], match[3]
     lead = ""
     if opening in ("drop-cap", "both"):
@@ -886,7 +937,7 @@ def _opening_html(text: str, opening: str) -> str:
         rest = quotes + letter + rest
     if rest:
         lead += f'<span class="lead">{html.escape(rest, quote=False)}</span>'
-    return lead + _inline_html(text[match.end(3):])
+    return lead + _inline_html(text[match.end(3):], notes, reference)
 
 
 def _chapter_html(markdown: str, image_prefix: str,
@@ -904,16 +955,14 @@ def _chapter_html(markdown: str, image_prefix: str,
     figure for a reader who cannot see it, from its path.
     """
     alt = alt or (lambda path: figure_label(path))
+    markdown = join_breaks(markdown)
     notes: dict[str, str] = {}
     for line in markdown.splitlines():
         definition = _FOOTNOTE_DEF_RE.match(line)
         if definition and definition[2].strip():
             notes[definition[1]] = definition[2].strip()
 
-    def reference(match: re.Match) -> str:
-        name = match[1]
-        if name not in notes:
-            return match[0]
+    def reference(name: str) -> str:
         if notes_as == "omit":
             return ""
         anchor = html.escape(f"{key}-{name}", quote=True)
@@ -923,7 +972,7 @@ def _chapter_html(markdown: str, image_prefix: str,
                 f"{number}</a></sup>")
 
     def inline(text: str) -> str:
-        return _FOOTNOTE_REF_RE.sub(reference, _inline_html(text))
+        return _inline_html(text, notes, reference)
 
     figures: list[str] = []
     parts: list[str] = []
@@ -966,7 +1015,7 @@ def _chapter_html(markdown: str, image_prefix: str,
         if not opened and not any(name.startswith("ms-style-") for name in classes):
             classes.append("opening")
             if opening:
-                content = _FOOTNOTE_REF_RE.sub(reference, _opening_html(text, opening))
+                content = _opening_html(text, opening, notes, reference)
         opened = True
         attrs = (f' class="{" ".join(classes)}"' if classes else "") + (f' style="{style}"' if style else "")
         parts.append(f"<p{attrs}>{content if content is not None else inline(text)}</p>")
@@ -974,9 +1023,21 @@ def _chapter_html(markdown: str, image_prefix: str,
         first = False
 
     source = re.sub(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: "\n" + m[0] + "\n", markdown)
+    code: list[str] | None = None
+    fence = ""
     for raw in source.splitlines():
         line = raw.rstrip()
         stripped = line.strip()
+        mark_line = _FENCE_RE.match(line)
+        if mark_line and (not fence or mark_line[1].startswith(fence)):
+            flush_paragraph(); close_list()
+            if fence:
+                parts.append("<pre><code>" + html.escape("\n".join(code or []), quote=False) + "</code></pre>")
+            fence, code = ("" if fence else mark_line[1]), []
+            continue
+        if fence:
+            code.append(raw)
+            continue
         hint = LAYOUT_RE.fullmatch(stripped)
         if hint:
             flush_paragraph()
@@ -1028,13 +1089,16 @@ def _chapter_html(markdown: str, image_prefix: str,
             kind = "ul" if item[1] else "ol"
             if in_list != kind:
                 close_list()
-                parts.append(f"<{kind}>"); in_list = kind
+                start = f' start="{int(item[2])}"' if item[2] and int(item[2]) != 1 else ""
+                parts.append(f"<{kind}{start}>"); in_list = kind
             parts.append(f"<li>{inline(item[3])}</li>")
             continue
         if in_list:
             close_list()
         paragraph.append(stripped)
     flush_paragraph(); close_list()
+    if fence:
+        parts.append("<pre><code>" + html.escape("\n".join(code or []), quote=False) + "</code></pre>")
     if notes and notes_as == "epub":
         # One aside per note: a reading app shows it as a pop-up from its
         # reference and leaves it out of the running text.
@@ -1252,8 +1316,7 @@ def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None,
         scene_metadata = []
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             for index, page in enumerate(pages, 1):
-                safe = re.sub(r"[^A-Za-z0-9._-]+", "-", page["source"]).strip(".-")
-                archive.writestr(f"chapters/{index:03d}-{safe}", _portable(page["markdown"]))
+                archive.writestr("chapters/" + numbered_name(index, page["source"]), _portable(page["markdown"]))
             for index, page in enumerate(pages, 1):
                 chapter = manifest['chapters'][index - 1]
                 raw_path = f"cartovox/chapters/{index:03d}.md"

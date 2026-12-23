@@ -2566,7 +2566,7 @@ class _Builder:
             if where is None or not self.lens.visible(where[1], where[0]):
                 continue
             x, y = self.lens.point(*where)
-            rows.append({"id": f"P{index}", "x": x, "y": y,
+            rows.append({"id": f"P{index}", "x": x, "y": y, "lon": where[0], "lat": where[1],
                          "name": str(powers.get(f"P{index}") or entry.get("name") or f"Place of power {index}")})
         return rows
 
@@ -2843,6 +2843,7 @@ class _Builder:
                     places.items.append(Label(self.ids(f"name {row['name']}"), row["name"], spot[0],
                                               spot[1], size, INK, anchor=spot[2], bold=tiers[tier][1]))
 
+        own = self._own_labels()
         self._realm_labels(realms)
         self._water_labels(waters, ("ocean_sites", "water_sites"))
 
@@ -2852,7 +2853,7 @@ class _Builder:
                 spot = self._place(row["name"], row["x"], row["y"], size, 4.0 * self.scale)
                 if spot:
                     powers.items.append(Label(self.ids(f"name {row['name']}"), row["name"], spot[0],
-                                              spot[1], size, POWER_INK if self.sea_text() == WATER_TEXT else "#a98bff",
+                                              spot[1], size, self._power_ink(row),
                                               anchor=spot[2], italic=True))
         underworld = None
         if self.underworld_rows():
@@ -2878,6 +2879,8 @@ class _Builder:
                                           spot[1], size, INK, anchor=spot[2]))
         self._water_labels(waters, ("lake_sites",))
         layer.sublayers.extend([title, realms, waters, ranges, rivers, places, powers])
+        if own.items:
+            layer.sublayers.append(own)
         if underworld is not None and underworld.items:
             layer.sublayers.append(underworld)
         # Built islands are named like other places (world/built_islands.py);
@@ -2945,6 +2948,7 @@ class _Builder:
                                                   bold=bold))
 
         name_places(("capital", "city"))
+        own = self._own_labels()
         self._water_labels(waters, ("ocean_sites", "water_sites"))
         self._range_labels(ranges)
         self._realm_labels(realms)
@@ -2968,10 +2972,12 @@ class _Builder:
         self._river_labels(rivers)
         name_places(("town",))
         self._water_labels(waters, ("lake_sites",))
-        for item in walk_items([realms, waters, summits, ranges, rivers, places, powers]):
+        for item in walk_items([realms, waters, summits, ranges, rivers, places, powers, own]):
             if isinstance(item, Label):
                 item.halo = WALL_TEXT_HALO
         layer.sublayers.extend([title, realms, waters, summits, ranges, rivers, places, powers])
+        if own.items:
+            layer.sublayers.append(own)
         if underworld is not None and underworld.items:
             layer.sublayers.append(underworld)
         return layer
@@ -3085,6 +3091,29 @@ class _Builder:
                 target.items.append(Label(self.ids(f"realm name {name}"), text, x, y + size * 0.3, size,
                                           "#5b4636", anchor="middle", spacing=spacing))
 
+    def _own_labels(self) -> Layer:
+        """The names the author wrote on the map or brought with one (the
+        World map's hand-written labels), set before any name the world made
+        so that none of those takes their place."""
+        from .gis_places import author_labels
+        layer = Layer(self.ids("Your-labels"), "Your labels")
+        for row in author_labels(self.world_dir):
+            if not self.lens.visible(row["lat"], row["lon"]):
+                continue
+            x, y = self.lens.point(row["lon"], row["lat"])
+            region, water = row["kind"] in ("region", "range"), row["kind"] in ("water", "river")
+            size = self.name_size(6.5 if region or row["kind"] == "water" else 5.5)
+            text = row["text"].upper() if region else row["text"]
+            spacing = round(size * (0.15 if region else 0.0), 2)
+            for dy in (0.0, -1.3, 1.3, -2.6, 2.6):
+                if self._centred(text, x, y + dy * size, size, spacing=spacing, caps=region):
+                    layer.items.append(Label(
+                        self.ids(f"label {row['text']}"), text, x, y + dy * size + size * 0.3, size,
+                        self.sea_text(row["lon"], row["lat"]) if water else "#5b4636" if region else INK,
+                        anchor="middle", italic=water, spacing=spacing))
+                    break
+        return layer
+
     def _water_labels(self, target: Layer, keys: Sequence[str]) -> None:
         for key in keys:
             for entry in self.names.get(key) or []:
@@ -3102,15 +3131,50 @@ class _Builder:
                 size = self.name_size(base)
                 name = str(entry["name"])
                 spacing = round(size * (0.15 if base >= 7 else 0.0), 2)
-                ink = WATER_TEXT if key == "lake_sites" else self.sea_text()
+                ink = WATER_TEXT if key == "lake_sites" else self.sea_text(*where)
+                x = self._inside_edge(x, y, self._text_width(name, size, spacing))
                 if self._centred(name, x, y, size, spacing=spacing):
                     target.items.append(Label(self.ids(f"water {name}"), name, x, y + size * 0.3, size,
                                               ink, anchor="middle", italic=True, spacing=spacing))
 
-    def sea_text(self) -> str:
-        """Sea names in a colour that reads on this style's open water."""
+    def _power_ink(self, row: Mapping[str, Any]) -> str:
+        """A place of power's name in violet, paler where it stands in deep water."""
+        rows, cols = self.shape
+        at = (int(np.clip((90.0 - row["lat"]) / 180.0 * rows, 0, rows - 1)),
+              int((row["lon"] + 180.0) / 360.0 * cols) % cols)
+        dark = (self.sea_text(row["lon"], row["lat"]) if self.source.elevation[at] < 0 else self.sea_text()) != WATER_TEXT
+        return "#c9b8ff" if dark and self.source.elevation[at] < 0 else "#a98bff" if dark else POWER_INK
+
+    def _inside_edge(self, x: float, y: float, width: float) -> float:
+        """A sea name's middle, moved in from the round edge of the sheet the
+        name would run over. Where the row is too narrow for it, unmoved."""
+        left, top, wide, high = self.box
+        across = np.linspace(0.0, 1.0, 201)
+        _lon, _lat, on = self.lens.inverse(across, np.full(across.shape, (y - top) / high))
+        middle = int(np.clip(round((x - left) / wide * 200.0), 0, 200))
+        if on.all() or not on[middle]:
+            return x
+        off = np.nonzero(~on)[0]
+        low = left + (max([i for i in off if i < middle], default=-1) + 1) * wide / 200.0
+        high_x = left + (min([i for i in off if i > middle], default=201) - 1) * wide / 200.0
+        if high_x - low < width * 1.1:
+            return x
+        return min(max(x, low + width * 0.55), high_x - width * 0.55)
+
+    def sea_text(self, lon: Optional[float] = None, lat: Optional[float] = None) -> str:
+        """Sea names in a colour that reads on this style's open water, or on
+        the water at one place: the deep floor is far darker than the shelf."""
         from .map_appearance import FLAT_SEA_DEPTH_M, ramp
         depth = -2000.0 if "sea-depths" in self.layers_on else FLAT_SEA_DEPTH_M
+        if lon is not None and lat is not None and "sea-depths" in self.layers_on:
+            rows, cols = self.shape
+            row = int(np.clip((90.0 - lat) / 180.0 * rows, 0, rows - 1))
+            reach = max(1, cols // 90)      # about the length of a sea's name
+            window = self.source.elevation[max(0, row - reach // 4):row + reach // 4 + 1][
+                :, np.arange(int((lon + 180.0) / 360.0 * cols) - reach,
+                             int((lon + 180.0) / 360.0 * cols) + reach + 1) % cols]
+            if (window < 0).any():
+                depth = float(np.median(window[window < 0]))
         red, green, blue = ramp(np.array([depth]), self.sea_stops)[0] / 255.0
         luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
         return "#dce8ee" if luminance < 0.4 else WATER_TEXT

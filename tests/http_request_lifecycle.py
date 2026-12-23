@@ -1,7 +1,9 @@
 """Drain real HTTP handlers before a fixture removes their temporary data."""
 from contextlib import contextmanager
 import selectors
+import sys
 import threading
+import traceback
 
 
 class RequestLifecycle:
@@ -9,6 +11,13 @@ class RequestLifecycle:
         self._condition = threading.Condition()
         self._active = 0
         self._paused = False
+        self._threads = set()
+
+    def _still_running(self):
+        """Where each unfinished handler is, for the drain that gave up."""
+        frames = sys._current_frames()
+        return "".join(f"\n--- handler {ident}\n" + "".join(traceback.format_stack(frames[ident])[-14:])
+                       for ident in sorted(self._threads) if ident in frames)
 
     def install(self, server):
         dispatch = server.process_request
@@ -27,15 +36,45 @@ class RequestLifecycle:
         def tracked_handler(request, address):
             try:
                 self._await_request(request)
+                self._threads.add(threading.get_ident())
                 handle(request, address)
             finally:
+                self._threads.discard(threading.get_ident())
                 self._finished()
 
+        server.RequestHandlerClass = self._between_requests(server.RequestHandlerClass)
         server.process_request = tracked_dispatch
         server.process_request_thread = tracked_handler
         return self
 
-    def _await_request(self, request):
+    def _between_requests(self, handler):
+        """The same for a kept-alive connection whose last request is answered:
+        it waits for the page's next one, which a page that is gone never
+        sends, so its thread is in readline, not in a read."""
+        lifecycle = self
+
+        class Tracked(handler):
+            def handle_one_request(self):
+                if getattr(self, "_answered_once", False) and not self._sent_ahead():
+                    lifecycle._await_request(self.connection, self.connection.gettimeout())
+                self._answered_once = True
+                super().handle_one_request()
+
+            def _sent_ahead(self):
+                """Whether bytes of the next request are already buffered."""
+                timeout = self.connection.gettimeout()
+                self.connection.settimeout(0)
+                try:
+                    return bool(self.rfile.peek(1))
+                except OSError:
+                    return True     # closed: the handler's own read says so
+                finally:
+                    self.connection.settimeout(timeout)
+
+        Tracked.__name__ = Tracked.__qualname__ = handler.__name__
+        return Tracked
+
+    def _await_request(self, request, timeout=None):
         """A connection the browser opened but has sent nothing on (a
         preconnect, or a spare it kept after the page left) is no read: it
         does not hold up a drain while it waits. WebKit leaves one open after
@@ -49,7 +88,7 @@ class RequestLifecycle:
                 self._active -= 1
                 self._condition.notify_all()
             try:
-                waiting.select()
+                waiting.select(timeout)
             finally:
                 with self._condition:
                     self._condition.wait_for(lambda: not self._paused)
@@ -75,7 +114,8 @@ class RequestLifecycle:
             if not self._condition.wait_for(lambda: self._active == 0, timeout):
                 self._paused = False
                 self._condition.notify_all()
-                raise TimeoutError('HTTP handlers did not finish before fixture cleanup')
+                raise TimeoutError('HTTP handlers did not finish before fixture cleanup'
+                                   + self._still_running())
         try:
             yield
         finally:

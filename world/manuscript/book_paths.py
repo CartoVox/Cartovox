@@ -18,6 +18,7 @@ import math
 import os
 from typing import Any, Dict, List, Optional, Sequence
 
+from ..glyph_fallback import ScriptDraw
 from .. import gazetteer as gz
 from .base import ManuscriptError
 from .chapter_figures import _font, _save, _slug
@@ -142,7 +143,7 @@ def draw_figure(world_dir: str, book: Any, characters: Optional[Sequence[str]] =
         crop = sheet.crop(box)
     scale = max(1.0, 1400.0 / max(crop.size))
     crop = crop.resize((int(crop.size[0] * scale), int(crop.size[1] * scale)), Image.LANCZOS)
-    draw = ImageDraw.Draw(crop, "RGBA")
+    draw = ScriptDraw(ImageDraw.Draw(crop, "RGBA"))
 
     def xy(row):
         return (((row["lon"] + 180.0) / 360.0 * width - box[0]) * scale,
