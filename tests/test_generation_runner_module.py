@@ -96,6 +96,29 @@ def test_finished_rebuild_refreshes_without_taking_over_navigation(active, modal
     assert result == ([] if expected is None else [['rebuilt', expected]])
 
 
+@pytest.mark.parametrize('second', [True, False])
+def test_the_globe_of_a_region_build_is_not_offered_as_the_map(second):
+    """Between its two builds the reveal said Finished and offered to open the globe."""
+    result = _run("""
+      const state={activeWorldId:'other'},handed=[];
+      for(const id of ['generation-preview','generation-preview-tag'])nodes[id]=node(id);
+      elements.generationModal.classList.remove('hidden');
+      const controller=generationRunner.create({document,state,elements,
+        setInterval,clearInterval,loadArchive:async()=>{},loadWorldIntoStudio:async()=>{},
+        fetch:async()=>({ok:true,json:async()=>({status:'completed',world_id:'globe',kind:'generation',
+          progress:100,logs:[],log_from:0,log_total:0})})});
+      controller.init();
+      controller.poll('globe',{kind:'generation',reveal:true,
+        onComplete:()=>{handed.push(elements.btnViewGeneratedWorld.classList.contains('hidden'));},
+        ...(SECOND?{next:'The region is drawn next.',nextStep:'Framing the region…'}:{})});
+      nodes['generation-preview'].classList.remove('hidden');
+      nodes['generation-preview-tag'].textContent='Still taking shape';
+      timerCallbacks.get(2)().then(()=>{controller.dispose();
+        process.stdout.write(JSON.stringify([handed,nodes['generation-preview-tag'].textContent]));});
+    """.replace('SECOND', json.dumps(second)))
+    assert result == ([[True], 'Still taking shape'] if second else [[False], 'Finished'])
+
+
 @pytest.mark.parametrize('kind,expected_fresh', [('generation', True), ('rebuild', None)])
 def test_completion_fits_generations_and_clears_old_rebuild_recipes(kind, expected_fresh):
     result = _run("""

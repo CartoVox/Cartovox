@@ -1438,11 +1438,12 @@
                   + t('Built in {time}.', { time: formatDuration(elapsed) }));
                 elements.generationModal?.classList?.add('is-revealed');
               }
-              elements.btnViewGeneratedWorld?.classList?.remove('hidden');
+              // The globe alone is not the map they asked for: nothing to open yet.
+              elements.btnViewGeneratedWorld?.classList?.toggle('hidden', handover);
               /* The last picture's caption said the maps and story were
                  "still being written" under "World ready" (fresh-eyes walk,
                  Delta V16): once the build ends it is the finished map. */
-              if (!node('generation-preview')?.classList?.contains('hidden')) {
+              if (!handover && !node('generation-preview')?.classList?.contains('hidden')) {
                 const tag = node('generation-preview-tag');
                 if (tag) tag.textContent = t('Finished');
                 const note = node('generation-preview-note');
