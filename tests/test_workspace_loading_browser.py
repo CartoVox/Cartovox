@@ -80,10 +80,14 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
     for name in ('manuscript.js','vendor/atlas-editor.min.js','chronicle.js','render-studio.js',
                  'world-canvas.js','editor.js','voxels.js','vendor/three.min.js','map-wrap.js',
                  'travel.js','campaign.js','lore-import.js','geologic-history.js',
-                 'import-viewer.js','import-mosaic.js','map-exports.js','map-view-picture.js'):
+                 'import-viewer.js','import-mosaic.js','map-exports.js','map-view-picture.js',
+                 'map-dock.js'):
         assert '/' + name not in scripts
     assert page.evaluate('typeof AtlasManuscript') == 'undefined'
     assert page.evaluate('typeof AtlasRenderStudio') == 'undefined'
+    assert page.evaluate('typeof AtlasMapDock') == 'undefined'
+    assert page.locator('#map-view-menu').count() == 0
+    assert page.locator('#world-task-rail').count() == 0
     page.wait_for_function("performance.getEntriesByName('cartovox.library.paint').length === 1")
     # The budget is what the Library asked for before it painted. The
     # tooltip layer (the `hints` group, hover-only and grown by the control
@@ -99,6 +103,8 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
         after: rows.filter(r=>r.startTime >= paint).map(r=>new URL(r.name).pathname)};
     }""")
     assert_library_budget(report['before'], "runtime decoded")
+    from scripts.startup_payload_policy import LIBRARY_SCRIPT_BUDGET_BYTES
+    assert LIBRARY_SCRIPT_BUDGET_BYTES - report['before'] >= 25_000
     idle = set(re.findall(r'src="/?([^"]+\.js)"[^>]*data-workspace-asset="(?:hints|focus-switch|brief)"', INDEX))
     assert 'ui-hints.js' in idle and 'focus-switch.js' in idle and len(idle) > 1
     assert [path for path in report['after'] if path.lstrip('/') not in idle] == []
@@ -124,7 +130,7 @@ def test_changing_display_units_in_library_keeps_world_tools_unloaded(page):
     # which may arrive in the idle moment after the Library paints; only the
     # World workspace's own tools must stay unopened.
     for name in ('climate-lab.js', 'erosion-lab.js',
-                 'world-exploration.js', 'editor.js'):
+                 'world-exploration.js', 'editor.js', 'map-dock.js'):
         assert '/' + name not in scripts
 
 
@@ -216,12 +222,33 @@ def test_canvas_modules_draw_and_restore_in_the_actual_browser(page):
     assert result == {"ready": True, "restored": True, "closed": True}
 
 
+def test_palette_and_back_open_the_world_dock_from_the_library(page):
+    page.keyboard.press('Control+k')
+    page.wait_for_selector('.cmdk-input')
+    page.locator('.cmdk-row[data-cmd-id="go:studio"]').click()
+    page.wait_for_selector('#tab-studio.active')
+    assert page.evaluate("workspaceAssets.isLoaded('world')")
+    assert page.locator('#map-view-menu').count() == 1
+    assert page.locator('#map-tools-menu').count() == 1
+    assert page.locator('#map-dock-corner').count() == 1
+    assert page.locator('#world-task-rail').count() == 1
+    page.locator('#app-back').click()
+    page.wait_for_selector('#tab-archive.active')
+    assert page.locator('#tab-archive').evaluate("el => el.classList.contains('active')")
+
+
 def test_world_then_create_initializes_late_tools_and_shares_three_once(page):
     assert page.evaluate('window.mapEditor == null && window.planetGlobe == null')
     page.evaluate("switchTab('studio')")
     page.wait_for_selector('#tab-studio.active')
     assert page.evaluate("window.mapEditor instanceof MapEditor")
     assert page.evaluate("window.planetGlobe instanceof PlanetGlobe && planetGlobe.ready")
+    assert page.evaluate('typeof AtlasMapDock.create') == 'function'
+    assert page.locator('#map-view-menu').count() == 1
+    assert page.locator('#map-tools-menu').count() == 1
+    assert page.locator('#map-dock-corner').count() == 1
+    assert page.locator('#world-task-rail').count() == 1
+    assert page.evaluate('AtlasWorldWorkspaceController.isInitialized()')
     assert page.evaluate("typeof THREE.WebGLRenderer") == 'function'
     # Create's group follows the Library in the idle moment after it paints
     # (app-startup.js), so its way in is settled before Create opens; never twice.

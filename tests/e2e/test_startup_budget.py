@@ -35,11 +35,13 @@ def test_library_script_budget_and_deferred_workspaces(atlas_page, request):
     assert report['scripts'], 'The resource inventory must measure actual requests'
     assert all(row['bytes'] > 0 for row in report['scripts']), report
     assert_library_budget(report["bytes"], f"runtime decoded ({target})")
+    from scripts.startup_payload_policy import LIBRARY_SCRIPT_BUDGET_BYTES
+    assert LIBRARY_SCRIPT_BUDGET_BYTES - report["bytes"] >= 25_000
     paths = {row['path'] for row in report['scripts']}
     for asset in ('manuscript.js', 'vendor/atlas-editor.min.js', 'chronicle.js',
                   'render-studio.js', 'world-canvas.js', 'editor.js', 'voxels.js',
                   'vendor/three.min.js', 'travel.js', 'campaign.js', 'lore-import.js',
                   'geologic-history.js', 'import-viewer.js', 'import-mosaic.js',
-                  'map-exports.js', 'map-view-picture.js', 'world-brief.js',
+                  'map-exports.js', 'map-view-picture.js', 'map-dock.js', 'world-brief.js',
                   'advanced-settings.js', 'candidate-results.js', 'tectonic-director.js'):
         assert '/' + asset not in paths, f"Library eagerly loaded {asset}: {target}"

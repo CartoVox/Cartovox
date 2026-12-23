@@ -277,6 +277,9 @@ for (const [name, action] of Object.entries(appActions)) {
 const workspaceAssets = appActions.composeWorkspaceAssets();
 workspaceAssets.register('world', async () => {
   await workspaceAssets.ready();
+  // map-dock.js starts the World shell as it loads; this covers a retry
+  // that finds the dock already present.
+  window.AtlasWorldWorkspace?.start?.();
   if (!window.mapEditor) window.mapEditor = new MapEditor();
   if (!window.planetGlobe) {
     window.planetGlobe = new PlanetGlobe('globe-canvas', 'globe-container');

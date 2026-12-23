@@ -968,7 +968,12 @@
   }
   root.AtlasMapDock = { create, STORE };
   if (typeof document !== 'undefined') {
-    const start = () => { root.AtlasMapDock.instance = create(); root.AtlasMapDock.instance.init(); };
+    const start = () => {
+      root.AtlasMapDock.instance = create();
+      root.AtlasMapDock.instance.init();
+      // The World shell waits for these menus and the zoom corner.
+      root.AtlasWorldWorkspace?.start?.();
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
     else start();
   }
