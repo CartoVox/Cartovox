@@ -117,15 +117,21 @@
         return false;
       }
       mine.id = answer.body.export_id;
+      // Stop, pressed before the export had a name to stop.
+      if (mine.stopping) cancel(mine);
       await follow(mine);
       return true;
     }
 
     async function stop() {
       const mine = run;
-      if (!mine?.id || mine.stopping) return;
+      if (!mine || mine.stopping) return;
       mine.stopping = true;
       show(t('Stopping…'), { going: true });
+      if (mine.id) await cancel(mine);
+    }
+
+    async function cancel(mine) {
       let ok = false;
       try {
         ({ ok } = await request('/api/generate/cancel', { world_id: mine.id }));
@@ -134,7 +140,7 @@
     }
 
     nodes.stop?.addEventListener('click', stop);
-    return { start, stop, running: () => Boolean(run) };
+    return { start, stop, running: () => Boolean(run), forget: () => { if (!run) offer(null); } };
   }
 
   /* "About 2 to 8 min on this machine.", and why the first time is longer. */
